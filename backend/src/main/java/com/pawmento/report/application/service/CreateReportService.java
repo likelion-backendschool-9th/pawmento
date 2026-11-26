@@ -40,9 +40,9 @@ public class CreateReportService implements CreateReportUseCase {
 		ReportTarget target = loadReportTargetPort.load(type, command.targetId())
 			.orElseThrow(ReportTargetNotFoundException::new);
 		Report report = Report.receive(target, command.memberId(), command.reasonType(), command.reasonDetail());
-		// 처리 대기 중인 신고가 있으면 다시 받지 않는다
+		// 재신고 판정은 그 회원의 가장 최근 신고만 본다. 기각된 뒤 대상이 고쳐졌을 때만 다시 받는다(#112-S4)
 		loadLatestReportPort.findLatest(type, target.id(), command.memberId())
-			.filter(previous -> !previous.dismissed())
+			.filter(previous -> !previous.allowsNewReportOn(target.version()))
 			.ifPresent(previous -> {
 				throw new DuplicateReportException();
 			});
