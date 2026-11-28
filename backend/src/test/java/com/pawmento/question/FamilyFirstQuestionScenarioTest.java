@@ -34,6 +34,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
+import com.pawmento.support.SignUpTokens;
 
 // 실제 회원가입/로그인 쿠키와 초대/가입 API를 사용한다. 테스트 바깥 트랜잭션 없이 요청마다 커밋한다.
 @SpringBootTest(
@@ -47,6 +48,7 @@ class FamilyFirstQuestionScenarioTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
+  @Autowired SignUpTokens signUpTokens;
   @MockitoSpyBean QuestionProgressStorePort progress;
 
   record Actor(long id, Cookie cookie) {}
@@ -187,7 +189,7 @@ class FamilyFirstQuestionScenarioTest {
     postJson(
         "/api/v1/auth/signup",
         null,
-        Map.of("email", email, "password", "Password123!", "nickname", nickname),
+        Map.of("email", email, "password", "Password123!", "nickname", nickname, "verificationToken", signUpTokens.issue(email)),
         201);
     var login =
         postJson(
