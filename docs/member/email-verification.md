@@ -72,7 +72,7 @@
 
 #279-S11 다른 도메인 테스트의 가입 [테스트]
 - 인증은 항상 필수다. 끄는 설정값은 두지 않는다
-- `/auth/signup`을 직접 부르던 시나리오 테스트(community·diary·map·media·pet·member)는 공용 테스트 도우미 `SignUpTokens`(테스트 소스 `com.pawmento.support`)로 토큰을 받아 가입 요청에 넣는다. 도우미는 확인을 마친 인증 줄을 DB에 바로 만들고 토큰을 준다. 가입 API는 이 토큰을 실제와 똑같이 검사하고 쓰며, 보내기·확인 API는 member의 `EmailVerification*ScenarioTest`가 따로 확인한다 (고침 #279: 메일 포트를 테스트마다 바꾸지 않도록 확인 단계만 DB로 준비)
+- `/auth/signup`을 직접 부르던 시나리오 테스트(architecture·community·diary·family·map·media·member·pet·question)는 공용 테스트 도우미 `SignUpTokens`(테스트 소스 `com.pawmento.support`)로 토큰을 받아 가입 요청에 넣는다. 도우미는 확인을 마친 인증 줄을 DB에 바로 만들고 토큰을 준다. 가입 API는 이 토큰을 실제와 똑같이 검사하고 쓰며, 보내기·확인 API는 member의 `EmailVerification*ScenarioTest`가 따로 확인한다 (고침 #279: 메일 포트를 테스트마다 바꾸지 않도록 확인 단계만 DB로 준비)
 - 각 테스트의 가입 도우미 메서드만 도우미 호출로 바꾸고, 테스트가 확인하는 내용은 바꾸지 않는다. 담당자 동의를 PR에 남긴다 (팀 테스트가 끝난 뒤 진행)
 
 ## 4. 가입 화면 (#279-R4)
@@ -94,7 +94,7 @@
 | `token_hash`, `token_expires_at` | 확인 뒤 내준 토큰(32바이트 무작위)의 해시와 만료. 해시는 인증번호와 같은 `VerificationCodes.hash()`(서버 키 HMAC-SHA256)이고, 발급(확인)과 사용(가입)이 같은 규칙으로 비교한다 (고침 #279: 계획의 SHA-256 대신 이미 있는 HMAC 하나로 통일) |
 | `verified_at` | 확인한 시각. 가입에 쓰면 줄을 지운다 |
 
-- 확인·사용은 모두 한 문장의 조건부 UPDATE이고 바뀐 줄 수로 성공을 판단한다(가족 초대 코드의 `deleteUsable`과 같은 방식)
+- 확인은 조건부 UPDATE, 사용은 조건부 DELETE 한 문장이고, 둘 다 바뀐 줄 수로 성공을 판단한다(가족 초대 코드의 `deleteUsable`과 같은 방식) (고침 #279: 사용은 `used_at` 대신 줄을 지운다)
 - 확인 저장은 한 트랜잭션에서 먼저 줄을 잠그고(`SELECT … FOR UPDATE`), 잠금을 얻은 뒤 저장 문장이 그 순간의 DB 시각(`clock_timestamp()`)으로 만료를 본다. `now()`는 트랜잭션 시작 시각이라 대기가 빠지고, UPDATE 하나로만 하면 조건을 먼저 본 뒤 잠금을 기다리다 상대가 줄을 바꾸지 않고 놓을 때 조건을 다시 보지 않는다 (고침 #279: 잠금 대기 중 만료). 저장 문장만 native SQL이다
 - 틀린 횟수 올리기는 `REQUIRES_NEW`로 늘 따로 커밋한다. 바깥에 트랜잭션이 있어 400 예외로 롤백돼도 횟수는 남는다
 - 토큰 사용은 가입의 한 번 시도(`signUpOnce`) 트랜잭션 안에서 조건부 DELETE로 한다(`MANDATORY`). 시도가 롤백되면 지운 줄도 되살아난다

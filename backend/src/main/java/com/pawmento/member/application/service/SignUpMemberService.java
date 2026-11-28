@@ -37,6 +37,8 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 	private final UseEmailVerificationTokenPort useVerificationTokenPort;
 	private final VerificationCodes codes;
 
+	// 태그 충돌은 실패한 트랜잭션 안에서 다시 시도할 수 없어, 메서드에는 트랜잭션을 걸지 않는다.
+	// 한 번의 시도를 새 트랜잭션으로 실행하고, 지면 그 시도만 롤백한 뒤 처음부터 다시 한다 (#137-S10)
 	@Override
 	@Transactional(propagation = Propagation.NEVER)
 	public MemberResult signUp(SignUpMemberCommand command) {

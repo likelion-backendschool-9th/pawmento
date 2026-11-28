@@ -28,8 +28,8 @@ public record SignUpMemberRequest(
 	// 로그나 오류 메시지에 비밀번호가 남지 않게 한다
 	@Override
 	public String toString() {
-				return "SignUpMemberRequest[email=" + email + ", password=****, nickname=" + nickname
-				+ ", verificationToken=****]";
+		return "SignUpMemberRequest[email=" + email + ", password=****, nickname=" + nickname
+			+ ", verificationToken=****]";
 	}
 
 }

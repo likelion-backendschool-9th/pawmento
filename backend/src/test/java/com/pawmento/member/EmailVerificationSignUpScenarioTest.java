@@ -39,6 +39,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.application.service.MemberTagGenerator;
+import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.member.domain.VerificationPurpose;
 
 // 시나리오는 docs/member/email-verification.md #279-S8~S10. 보내기 → 확인 → 가입을 실제 API로 잇는다.
@@ -61,6 +62,9 @@ class EmailVerificationSignUpScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private VerificationCodes codes;
 
 	@MockitoSpyBean
 	private MemberTagGenerator tags;
@@ -192,6 +196,30 @@ class EmailVerificationSignUpScenarioTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value(REQUIRED));
 		assertThat(members(email)).isZero();
+	}
+
+	@Test
+	@DisplayName("#279-S9 같은 이메일이라도 다른 용도(PASSWORD_RESET)로 확인한 토큰으로는 가입할 수 없고, 그 줄은 그대로 남는다")
+	void otherPurposeTokenCannotSignUp() throws Exception {
+		String email = newEmail();
+		// 비밀번호 재설정(#280) 용도로 확인을 마친 줄을 만든다. 만료 전이고 토큰도 맞는다
+		String token = codes.newToken();
+		jdbcTemplate.update("""
+				insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at,
+					sent_at, verified_at, token_hash, token_expires_at)
+				values (?, 'PASSWORD_RESET', ?, ?, 0, now() + interval '5 minutes', now(), now(), ?,
+					now() + interval '30 minutes')
+				""", email, codes.hash("000000"), UUID.randomUUID().toString(), codes.hash(token));
+
+		signUp(email, "보호자", token)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value(REQUIRED));
+
+		assertThat(members(email)).isZero();
+		assertThat(jdbcTemplate.queryForObject(
+				"select count(*) from email_verification where email = ? and purpose = 'PASSWORD_RESET'", Integer.class,
+				email)).isEqualTo(1);
 	}
 
 	@Test
