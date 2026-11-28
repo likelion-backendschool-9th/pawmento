@@ -402,6 +402,60 @@ class MediaUploadScenarioTest {
   }
 
   @Test
+  @DisplayName("#268-S2/S4 ffprobe를 통과한 가운데 손상 JPEG도 실제 전체 디코딩에서 거부하고 재시도하지 않는다")
+  void jpegEntropyCorruptionRejected() throws Exception {
+    byte[] broken = fixture("sample.jpg");
+    int scan = -1;
+    for (int i = 0; i < broken.length - 3; i++) {
+      if ((broken[i] & 255) == 255 && (broken[i + 1] & 255) == 0xda) {
+        scan = i + 2 + ((broken[i + 2] & 255) << 8 | (broken[i + 3] & 255));
+        break;
+      }
+    }
+    assertThat(scan).isPositive().isLessThan(broken.length - 2);
+    // SOI/SOS 헤더와 EOI는 유지하고 압축 스캔 데이터만 손상시킨다.
+    broken[scan] = (byte) 255;
+    Path candidate = ROOT.resolve("corrupt-scan.jpg");
+    Files.write(candidate, broken);
+    var probe =
+        parserProcess.run(
+            List.of(
+                parserProperties.ffprobe(),
+                "-v",
+                "error",
+                "-threads",
+                "1",
+                "-f",
+                "jpeg_pipe",
+                "-i",
+                candidate.toString(),
+                "-count_frames",
+                "-show_entries",
+                "stream=codec_name,codec_type,width,height,nb_read_frames",
+                "-of",
+                "json"));
+    var info = tools.jackson.databind.json.JsonMapper.builder().build().readTree(probe);
+    assertThat(info.path("streams").size()).isEqualTo(1);
+    assertThat(info.path("streams").get(0).path("nb_read_frames").asText()).isEqualTo("1");
+    Owner a = owner();
+    long id = received(a, "image/jpeg", broken);
+    drain();
+    assertThat(state(id)).isEqualTo("REJECTED");
+    var asset = assets.findById(id).orElseThrow();
+    assertThat(asset.getFailureReason()).isEqualTo("INVALID_MEDIA");
+    assertThat(asset.getVerified()).isNull();
+    assertThat(asset.isTemporaryFileDeleted()).isTrue();
+    assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("DONE");
+    org.mockito.Mockito.verify(parserProcess)
+        .run(
+            org.mockito.ArgumentMatchers.argThat(
+                args ->
+                    args.contains("-xerror")
+                        && args.contains("jpeg_pipe")
+                        && args.contains("null")));
+  }
+
+  @Test
   @DisplayName("#33-S10 EXIF 방향을 보정하고 원본 메타데이터를 서비스본에서 제거한다")
   void orientationAndPrivacy() throws Exception {
     Owner a = owner();

@@ -86,8 +86,8 @@ public class BoundedMediaProcess {
       if (process.exitValue() != 0) {
         int exit = process.exitValue();
         var cause = new IOException("Media process exited " + exit + ": " + stderr);
-        // 강제 종료는 형식 오류처럼 보이는 stderr보다 우선한다. 원본을 보존하고 재시도한다.
-        if (exit > 128)
+        // 필요한 신호 코드만 우선한다. FFmpeg의 AVERROR 종료 코드(183/187 등)와 구분한다.
+        if (exit == 137 || exit == 152)
           throw failure(
               cause,
               MediaProcessUnavailableException.Reason.ABNORMAL_EXIT,

@@ -125,7 +125,7 @@ class BoundedMediaProcessTest {
     assertThat(d.elapsedMillis()).isNotNegative();
     assertThat(d.reason())
         .isEqualTo(
-            exit > 128
+            (exit == 137 || exit == 152)
                 ? com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
                     .ABNORMAL_EXIT
                 : com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
@@ -209,5 +209,52 @@ class BoundedMediaProcessTest {
       thread.interrupt();
       thread.join(3000);
     }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"183,false", "183,true", "187,false", "187,true"})
+  @DisplayName("#268-S2/S4 FFmpeg AVERROR 종료는 일반·음성 경로 모두 형식 오류로 분류한다")
+  void avErrorIsNotASignal(int exit, boolean audio) {
+    var command =
+        List.of(
+            "/usr/bin/python3",
+            "-c",
+            "import sys;sys.stderr.write('"
+                + (exit == 183 ? "Invalid data found when processing input" : "End of file")
+                + "');sys.exit("
+                + exit
+                + ")");
+    assertThatThrownBy(
+            () -> {
+              if (audio) process.runAudioConversion(command);
+              else process.run(command);
+            })
+        .isInstanceOf(MediaValidationFailedException.class)
+        .satisfies(
+            e ->
+                assertThat(((MediaValidationFailedException) e).reason())
+                    .isEqualTo("INVALID_MEDIA"));
+  }
+
+  @Test
+  @DisplayName("#268-S4 없는 파일의 종료 코드 254는 신호 경고가 아닌 기존 실행 장애다")
+  void missingFileIsExecutionFailure() {
+    var e =
+        catchThrowable(
+            () ->
+                process.run(
+                    List.of(
+                        "/usr/bin/python3",
+                        "-c",
+                        "import sys;sys.stderr.write('No such file or directory');sys.exit(254)")));
+    assertThat(e)
+        .isInstanceOf(
+            com.pawmento.media.application.exception.MediaProcessUnavailableException.class);
+    var failure = (com.pawmento.media.application.exception.MediaProcessUnavailableException) e;
+    assertThat(failure.diagnostic().reason())
+        .isEqualTo(
+            com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
+                .EXECUTION_FAILURE);
+    assertThat(failure.budgetRetryCandidate()).isFalse();
   }
 }
