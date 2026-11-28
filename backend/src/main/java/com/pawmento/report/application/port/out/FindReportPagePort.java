@@ -17,7 +17,8 @@ public interface FindReportPagePort {
 	record Match(List<Item> items, boolean hasMore) {
 	}
 
-	record Item(Long reportId, Long postId, String status, String reasonType, Instant createdAt,
-			String snapshotTitle, String postState) {
+	// 신고 테이블의 값만 담는다. 대상의 현재 상태는 FindTargetStatesPort가 붙인다
+	record Item(Long reportId, String targetType, Long targetId, String status, String reasonType,
+			Instant createdAt, String snapshotTitle, boolean snapshotExpired) {
 	}
 }

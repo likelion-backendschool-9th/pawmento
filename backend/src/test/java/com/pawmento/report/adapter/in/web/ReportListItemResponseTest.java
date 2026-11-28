@@ -10,8 +10,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.pawmento.report.application.port.in.ListReportItemResult;
-import com.pawmento.report.application.port.in.ListReportItemResult.PostState;
 import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
+import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
+import com.pawmento.report.application.port.in.ListReportItemResult.TargetType;
 import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.report.application.port.in.ListReportsUseCase.Page;
 
@@ -19,12 +20,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ReportListItemResponseTest {
 	@Test
-	@DisplayName("#92-S1 목록 JSON은 합의된 7개 필드만 제공하고 신고 당시 제목과 현재 상태를 구분한다 (항목 매핑 부분 검사)")
+	@DisplayName("#92-S1 목록 JSON은 합의된 9개 필드만 제공하고 신고 당시 제목과 현재 상태를 구분한다 (항목 매핑 부분 검사)")
 	void onlyAgreedSummaryFieldsAreExposed() {
 		var mapper = JsonMapper.builder().build();
 		var createdAt = Instant.parse("2026-11-21T00:00:00Z");
-		var result = new ListReportItemResult(101L, 201L, ReportStatus.PENDING, ReasonType.PRIVACY, createdAt,
-				"신고 당시 제목", PostState.DELETED);
+		var result = new ListReportItemResult(101L, TargetType.POST, 201L, ReportStatus.PENDING, ReasonType.PRIVACY,
+				createdAt, "신고 당시 제목", TargetState.DELETED, true);
 		var page = mapper.readTree(mapper.writeValueAsString(ReportListResponse.from(new Page(List.of(result), 101L))));
 		assertThat(page.properties().stream().map(Map.Entry::getKey).toList())
 				.containsExactlyInAnyOrder("items", "nextCursor");
@@ -33,15 +34,18 @@ class ReportListItemResponseTest {
 		var json = page.get("items").get(0);
 
 		assertThat(json.properties().stream().map(Map.Entry::getKey).toList())
-			.containsExactlyInAnyOrder("reportId", "postId", "status", "reasonType", "createdAt", "snapshotTitle", "postState");
+			.containsExactlyInAnyOrder("reportId", "targetType", "targetId", "status", "reasonType", "createdAt",
+					"snapshotTitle", "targetState", "snapshotExpired");
 		assertThat(json.get("reportId").asLong()).isEqualTo(101L);
-		assertThat(json.get("postId").asLong()).isEqualTo(201L);
+		assertThat(json.get("targetType").asString()).isEqualTo("POST");
+		assertThat(json.get("targetId").asLong()).isEqualTo(201L);
 		assertThat(json.get("status").asString()).isEqualTo("PENDING");
 		assertThat(json.get("reasonType").asString()).isEqualTo("PRIVACY");
 		assertThat(json.get("createdAt").isString()).isTrue();
 		assertThat(json.get("createdAt").asString()).isEqualTo("2026-11-21T00:00:00Z");
 		assertThat(json.get("snapshotTitle").asString()).isEqualTo("신고 당시 제목");
-		assertThat(json.get("postState").asString()).isEqualTo("DELETED");
+		assertThat(json.get("targetState").asString()).isEqualTo("DELETED");
+		assertThat(json.get("snapshotExpired").asBoolean()).isTrue();
 	}
 
 	@Test
