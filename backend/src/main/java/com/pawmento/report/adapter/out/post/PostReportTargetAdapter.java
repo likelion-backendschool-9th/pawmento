@@ -7,9 +7,11 @@ import org.springframework.stereotype.Component;
 import com.pawmento.community.application.port.in.GetPostForReportQuery;
 import com.pawmento.community.application.port.in.GetPostForReportUseCase;
 import com.pawmento.community.application.port.in.PostForReportResult;
+import com.pawmento.report.application.exception.StoredReportTargetInvalidException;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.domain.ReportTarget;
 import com.pawmento.report.domain.TargetType;
+import com.pawmento.report.domain.exception.InvalidReportException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,9 +30,15 @@ class PostReportTargetAdapter implements LoadReportTargetPort {
 		};
 	}
 
+	// community가 돌려준 글은 작성자·버전·제목·본문·카테고리를 늘 가진다. 비어 있으면 신고자에게 400을 주지 않고
+	// 글 데이터가 깨진 것으로 보고 서버 오류로 처리한다(#112-S16)
 	private static ReportTarget toTarget(PostForReportResult post) {
-		return new ReportTarget(TargetType.POST, post.postId(), post.authorId(), post.version(), post.title(),
-				post.body(), post.categoryCode());
+		try {
+			return new ReportTarget(TargetType.POST, post.postId(), post.authorId(), post.version(), post.title(),
+					post.body(), post.categoryCode());
+		} catch (InvalidReportException e) {
+			throw new StoredReportTargetInvalidException(TargetType.POST, post.postId(), e);
+		}
 	}
 
 }
