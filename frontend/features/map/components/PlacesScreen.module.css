@@ -292,6 +292,8 @@
 /* 지도 아래쪽 묶음(#226): 위쪽에 "내 위치" 버튼, 그 아래에 가까운 순 목록 시트. 위쪽은 비워 두고(클릭이 지도로 지나가게) 아래쪽에 붙인다.
    아래 40px은 네이버 지도의 로고(왼쪽 아래)와 저작권 표기를 가리지 않으려고 비운다. 시트의 높이는 지도 절반을 넘지 않아 가운데의 내 위치 점을 가리지 않는다. */
 .dock {
+  /* 시트가 지도 높이에 맞춰 모양을 바꾸도록(NearbySheet.module.css의 @container) 묶음 자체를 기준으로 삼는다 */
+  container-type: size;
   position: absolute;
   z-index: 5;
   top: 0;
@@ -307,9 +309,14 @@
 .dock > * {
   pointer-events: auto;
 }
+/* 버튼 행의 빈 곳은 터치를 지도와 위에 겹친 알림(.areaError)으로 지나가게 하고, 버튼만 입력을 받는다 */
 .dockRow {
   display: flex;
   justify-content: flex-end;
+  pointer-events: none;
+}
+.dockRow > * {
+  pointer-events: auto;
 }
 
 /* 휴대폰에서는 지도가 머리글과 하단 메뉴 사이를 가득 채운다. 위쪽 제목은 접고, 카드는 하단 메뉴 위에 붙는 시트가 된다.
@@ -419,7 +426,7 @@
 /* 내 위치 기준일 때 지도 영역 조회 오류 알림(#172-S18). 검색창과 종류 칩 아래에 한 줄로 두고 다시 불러오기 버튼을 붙인다 */
 .areaError {
   position: absolute;
-  z-index: 4;
+  z-index: 5;
   top: 112px;
   right: 12px;
   left: 12px;

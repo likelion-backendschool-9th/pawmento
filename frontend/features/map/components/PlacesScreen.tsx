@@ -131,6 +131,8 @@ export function PlacesScreen() {
   }
   // 결과를 누르면 검색 화면을 닫고, 그 장소로 지도를 옮기고, 마커를 고르고 카드를 연다. 검색창에는 검색어가 남는다(#195-S11)
   function chooseResult(place: Place, text: string) {
+    // 검색으로 장소를 바꾸면 이전에 목록에서 열었다는 기억은 버린다(이 카드를 닫을 때 이전 목록 행으로 초점이 가지 않게)
+    listReturn.current = null;
     setSearchOpen(false);
     setPinned(place);
     setSearchText(text);
