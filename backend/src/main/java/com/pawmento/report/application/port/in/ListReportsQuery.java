@@ -1,4 +1,4 @@
-package com.pawmento.community.application.port.in.report;
+package com.pawmento.report.application.port.in;
 
 public record ListReportsQuery(ReportStatus status, int size, Long beforeReportId) {
 }

@@ -1,4 +1,4 @@
-package com.pawmento.community.adapter.in.web.report.exception;
+package com.pawmento.report.adapter.in.web.exception;
 
 import com.pawmento.global.exception.RuleViolationException;
 

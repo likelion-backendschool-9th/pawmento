@@ -1,4 +1,4 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,11 +9,11 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.pawmento.community.application.port.in.report.ListReportItemResult;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.PostState;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.ReasonType;
-import com.pawmento.community.application.port.in.report.ReportStatus;
-import com.pawmento.community.application.port.in.report.ListReportsUseCase.Page;
+import com.pawmento.report.application.port.in.ListReportItemResult;
+import com.pawmento.report.application.port.in.ListReportItemResult.PostState;
+import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
+import com.pawmento.report.application.port.in.ReportStatus;
+import com.pawmento.report.application.port.in.ListReportsUseCase.Page;
 
 import tools.jackson.databind.json.JsonMapper;
 

@@ -1,9 +1,9 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.pawmento.community.application.port.in.report.ListReportsUseCase.Page;
+import com.pawmento.report.application.port.in.ListReportsUseCase.Page;
 
 record ReportListResponse(
 		List<ReportListItemResponse> items,

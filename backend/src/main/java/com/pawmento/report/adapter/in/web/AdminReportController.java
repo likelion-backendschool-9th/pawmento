@@ -1,9 +1,9 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-import com.pawmento.community.application.port.in.report.ListReportsUseCase;
+import com.pawmento.report.application.port.in.ListReportsUseCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 

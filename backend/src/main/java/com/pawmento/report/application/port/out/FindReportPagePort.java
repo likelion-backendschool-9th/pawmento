@@ -1,4 +1,4 @@
-package com.pawmento.community.application.port.out.report;
+package com.pawmento.report.application.port.out;
 
 import java.time.Instant;
 import java.util.List;

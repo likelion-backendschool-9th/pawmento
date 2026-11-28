@@ -1,4 +1,4 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,12 +32,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.pawmento.community.application.port.in.report.ListReportItemResult;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.PostState;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.ReasonType;
-import com.pawmento.community.application.port.in.report.ListReportsQuery;
-import com.pawmento.community.application.port.in.report.ListReportsUseCase;
-import com.pawmento.community.application.port.in.report.ReportStatus;
+import com.pawmento.report.application.port.in.ListReportItemResult;
+import com.pawmento.report.application.port.in.ListReportItemResult.PostState;
+import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
+import com.pawmento.report.application.port.in.ListReportsQuery;
+import com.pawmento.report.application.port.in.ListReportsUseCase;
+import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.JwtClaims;
 

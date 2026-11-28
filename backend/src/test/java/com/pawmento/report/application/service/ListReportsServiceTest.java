@@ -1,4 +1,4 @@
-package com.pawmento.community.application.service.report;
+package com.pawmento.report.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,15 +12,15 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.pawmento.community.application.port.in.report.ListReportItemResult;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.PostState;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.ReasonType;
-import com.pawmento.community.application.port.in.report.ListReportsQuery;
-import com.pawmento.community.application.port.in.report.ReportStatus;
-import com.pawmento.community.application.port.out.report.FindReportPagePort;
-import com.pawmento.community.application.port.out.report.FindReportPagePort.Criteria;
-import com.pawmento.community.application.port.out.report.FindReportPagePort.Item;
-import com.pawmento.community.application.port.out.report.FindReportPagePort.Match;
+import com.pawmento.report.application.port.in.ListReportItemResult;
+import com.pawmento.report.application.port.in.ListReportItemResult.PostState;
+import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
+import com.pawmento.report.application.port.in.ListReportsQuery;
+import com.pawmento.report.application.port.in.ReportStatus;
+import com.pawmento.report.application.port.out.FindReportPagePort;
+import com.pawmento.report.application.port.out.FindReportPagePort.Criteria;
+import com.pawmento.report.application.port.out.FindReportPagePort.Item;
+import com.pawmento.report.application.port.out.FindReportPagePort.Match;
 
 class ListReportsServiceTest {
 	private final FindReportPagePort reports = mock(FindReportPagePort.class);
