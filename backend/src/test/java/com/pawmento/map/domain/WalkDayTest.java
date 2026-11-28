@@ -1,7 +1,6 @@
 package com.pawmento.map.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -34,12 +33,6 @@ class WalkDayTest {
 		}
 		assertThat(new WalkDay(LocalDate.of(2028, 2, 29)).endExclusive())
 			.isEqualTo(Instant.parse("2028-02-29T15:00:00Z"));
-	}
-
-	@Test
-	@DisplayName("#73-S7 날짜가 없으면 프로그래밍 오류로 거절한다")
-	void dateIsRequired() {
-		assertThatThrownBy(() -> new WalkDay(null)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 }

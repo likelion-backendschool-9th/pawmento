@@ -10,7 +10,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import com.pawmento.map.domain.exception.InvalidWalkPointBatchException;
 import com.pawmento.map.domain.exception.NotWalkOwnerException;
@@ -90,30 +89,24 @@ class WalkTest {
 	}
 
 	@Test
-	@DisplayName("#73-S9 다른 회원은 산책을 끝낼 수 없고 산책은 바뀌지 않는다")
+	@DisplayName("#73-S9 다른 회원은 산책을 끝낼 수 없고 산책은 바뀌지 않는다. 소유자 확인이 상태 확인보다 먼저라서 이미 끝났거나 중단된 산책도 거절한다")
 	void otherMemberCannotEnd() {
 		Walk walk = startedAt(START);
 
 		assertThatThrownBy(() -> walk.end(2L, START.plusSeconds(60))).isInstanceOf(NotWalkOwnerException.class);
-
 		assertThat(walk.getEndedAt()).isNull();
 		assertThat(walk.status(START.plusSeconds(60))).isEqualTo(WalkStatus.IN_PROGRESS);
-	}
 
-	@Test
-	@DisplayName("#73-S9 소유자 확인이 상태 확인보다 먼저라서 이미 끝났거나 중단된 산책도 다른 회원에게는 거절한다")
-	void ownerCheckComesBeforeStateCheck() {
 		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
 		Walk interrupted = restored(null, START);
 		Instant now = START.plusSeconds(600);
-
 		assertThatThrownBy(() -> ended.end(2L, now)).isInstanceOf(NotWalkOwnerException.class);
 		assertThatThrownBy(() -> interrupted.end(2L, now)).isInstanceOf(NotWalkOwnerException.class);
 		assertThat(interrupted.getEndedAt()).isNull();
 	}
 
 	@Test
-	@DisplayName("#73-S4 좌표를 받았다고 기록하면 마지막 활동 시각이 갱신되어 중단 시각이 뒤로 밀린다")
+	@DisplayName("#73-S4 좌표를 받았다고 기록하면 마지막 활동 시각이 갱신되어 중단 시각이 뒤로 밀린다. 정확히 5분 전에 마지막 활동한 산책도 갱신할 수 있다")
 	void markPointsReceivedRefreshesActivity() {
 		Walk walk = startedAt(START);
 		Instant later = START.plusSeconds(240);
@@ -123,6 +116,10 @@ class WalkTest {
 
 		assertThat(walk.getLastActivityAt()).isEqualTo(later);
 		assertThat(walk.status(later.plusSeconds(300))).isEqualTo(WalkStatus.IN_PROGRESS);
+
+		Walk atBoundary = startedAt(START);
+		atBoundary.markPointsReceived(START.plusSeconds(300));
+		assertThat(atBoundary.getLastActivityAt()).isEqualTo(START.plusSeconds(300));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -138,17 +135,6 @@ class WalkTest {
 
 		assertThat(walk.getLastActivityAt()).isEqualTo(lastActivity);
 		assertThat(walk.status(now)).isEqualTo(status);
-	}
-
-	@Test
-	@DisplayName("#73-S4 정확히 5분 전에 마지막 활동한 산책은 아직 진행 중이라 활동 시각을 갱신할 수 있다")
-	void markPointsReceivedAtExactBoundary() {
-		Walk walk = startedAt(START);
-		Instant boundary = START.plusSeconds(300);
-
-		walk.markPointsReceived(boundary);
-
-		assertThat(walk.getLastActivityAt()).isEqualTo(boundary);
 	}
 
 	@Test
@@ -179,32 +165,30 @@ class WalkTest {
 	}
 
 	@Test
-	@DisplayName("#73-S14 한 요청에 101개를 보내면 거절하고, 산책이 이미 끝났어도 개수 규칙을 먼저 본다")
+	@DisplayName("#73-S14 빈 묶음이나 101개 묶음은 거절하고 마지막 활동 시각을 바꾸지 않으며, 산책이 이미 끝났어도 개수 규칙을 먼저 본다")
 	void batchLimitComesFirst() {
+		Walk walk = startedAt(START);
 		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
 
-		assertThatThrownBy(() -> startedAt(START).requireAcceptingPoints(1L, START, 101))
-			.isInstanceOf(InvalidWalkPointBatchException.class);
+		for (int size : new int[] { 0, 101 }) {
+			assertThatThrownBy(() -> walk.requireAcceptingPoints(1L, START.plusSeconds(60), size)).as("%d개", size)
+				.isInstanceOf(InvalidWalkPointBatchException.class);
+		}
+		assertThat(walk.getLastActivityAt()).isEqualTo(START);
 		assertThatThrownBy(() -> ended.requireAcceptingPoints(1L, START.plusSeconds(61), 101))
 			.isInstanceOf(InvalidWalkPointBatchException.class);
-		startedAt(START).requireAcceptingPoints(1L, START, 100);
+		walk.requireAcceptingPoints(1L, START, 100);
 	}
 
 	@Test
-	@DisplayName("#73-S9 requireOwner는 시작한 회원이면 통과하고 아니면 소유자 오류다")
-	void requireOwner() {
+	@DisplayName("#73-S9 시작한 회원이 아니면 소유자 오류이고 좌표 묶음도 받지 않는다. 이 검사가 크기·상태 검사보다 먼저다")
+	void onlyOwnerMayAddPoints() {
 		Walk walk = startedAt(START);
+		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
 
 		walk.requireOwner(1L);
 		assertThatThrownBy(() -> walk.requireOwner(2L)).isInstanceOf(NotWalkOwnerException.class);
 		assertThatThrownBy(() -> walk.requireOwner(null)).isInstanceOf(NotWalkOwnerException.class);
-	}
-
-	@Test
-	@DisplayName("#73-S9 시작한 회원이 아니면 좌표 묶음을 받지 않고, 이 검사가 크기·상태 검사보다 먼저다")
-	void onlyOwnerMayAddPoints() {
-		Walk walk = startedAt(START);
-		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
 
 		assertThatThrownBy(() -> walk.requireAcceptingPoints(2L, START, 4)).isInstanceOf(NotWalkOwnerException.class);
 		// 크기를 넘거나 끝난 산책이어도 남의 산책이면 소유자 오류가 먼저다
@@ -214,43 +198,15 @@ class WalkTest {
 		assertThat(walk.getLastActivityAt()).isEqualTo(START);
 	}
 
-	@ParameterizedTest(name = "{0}개")
-	@ValueSource(ints = { 0, 101 })
-	@DisplayName("#73-S14 빈 묶음이나 101개 묶음은 입력 규칙 위반으로 거절하고 마지막 활동 시각을 바꾸지 않는다")
-	void badBatchSizeKeepsActivity(int size) {
-		Walk walk = startedAt(START);
-
-		assertThatThrownBy(() -> walk.requireAcceptingPoints(1L, START.plusSeconds(60), size))
-			.isInstanceOf(InvalidWalkPointBatchException.class);
-
-		assertThat(walk.getLastActivityAt()).isEqualTo(START);
-	}
-
-	@ParameterizedTest(name = "쌓인 {0} + 새로 {1}")
-	@CsvSource({ "4950, 50", "4900, 100" })
-	@DisplayName("#73-S14 새로 쌓인 좌표를 더해 누적 5,000개까지는 받는다")
-	void totalUpToLimitIsAccepted(int stored, int added) {
-		Walk walk = startedAt(START);
-
-		assertThatCode(() -> walk.requireCapacity(stored, added)).doesNotThrowAnyException();
-	}
-
 	@Test
-	@DisplayName("#73-S14 새로 쌓인 좌표가 누적 5,000개를 넘기면 거절한다")
-	void totalOverLimitIsRejected() {
+	@DisplayName("#73-S14 새로 쌓인 좌표를 더해 누적 5,000개까지는 받고, 넘기면 거절한다. 새로 쌓인 개수가 음수이면 잘못된 호출이다")
+	void totalUpToLimitIsAccepted() {
 		Walk walk = startedAt(START);
 
-		assertThatThrownBy(() -> walk.requireCapacity(4950, 51))
-			.isInstanceOf(WalkPointLimitExceededException.class);
-	}
-
-	@Test
-	@DisplayName("#73-S14 새로 쌓인 개수가 음수이면 잘못된 호출이다")
-	void negativeNewCount() {
-		Walk walk = startedAt(START);
-
-		assertThatThrownBy(() -> walk.requireCapacity(0, -1))
-			.isInstanceOf(IllegalArgumentException.class);
+		assertThatCode(() -> walk.requireCapacity(4950, 50)).doesNotThrowAnyException();
+		assertThatCode(() -> walk.requireCapacity(4900, 100)).doesNotThrowAnyException();
+		assertThatThrownBy(() -> walk.requireCapacity(4950, 51)).isInstanceOf(WalkPointLimitExceededException.class);
+		assertThatThrownBy(() -> walk.requireCapacity(0, -1)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test

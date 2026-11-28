@@ -295,3 +295,22 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 | `map-my-location.test.ts` #226-S2: 지도 높이 620px 이하는 한 줄 카드, 넘으면 큰 카드이고, 경계 양쪽에서 내 위치 점이 카드에 가려지지 않음 | `map-nearby-list.test.ts` #226-S5~S9: 시트에 보일 내용(목록·넓혀 보기·없음·잘림·조회 중·실패·종류 끔)을 값으로 확인 | 시트가 내 위치 점을 가리지 않는 것(시트 최대 높이 `calc(50% − 56px)`)은 계산 규칙이 아니라 CSS라서 자동 테스트가 없다. 브라우저에서 지도 높이 638·461·354·274px로 시트 윗면이 점 아래에 있는지 직접 확인했다(354px에서 점과 26px 간격). 아주 낮은 화면에서는 시트가 작아져 목록은 스크롤해서 본다. 실행 결과는 PR에 기록한다 |
 
 설계 문서: [내 주변 가까운 순](map/near-me.md)
+
+## 테스트를 쓰는 기준에 맞춘 축소 (#305)
+
+[테스트를 쓰는 기준](testing.md#테스트를-쓰는-기준)에 맞춰 도메인별로 줄인다. 대부분은 같은 시나리오의 경우를 한 테스트에 모은 것이고 단언은 그대로 옮겼다. 지운 테스트만 아래에 묶어서 적는다. 내부 포트의 호출 생략은 적지 않는다.
+
+### map: 산책 (95 → 68)
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| 인코딩한 키·받지 않는 파라미터를 API마다 다시 보던 시나리오 2개(`WalkCurrentScenarioTest`, `WalkListScenarioTest`의 #167-S5·#73-S7) | `MapQueryParametersTest`의 `readsValues`·`encodingIsCheckedOnlyForAcceptedKeys`. 헤더로 채우기 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`, API마다 대표 400은 각 `invalidQueryIsRejected` | 컨트롤러가 `MapQueryParameters`를 쓰지 않게 바뀌면 인코딩한 키를 읽는지 요청으로는 확인하지 않는다. 지도 쿼리를 읽는 API는 모두 이 클래스를 쓴다 |
+| `WalkListScenarioTest.othersCannotChangeMyWalk`(#73-S9) | `WalkPointsScenarioTest.onlyOwnerAddsPoints`(403과 좌표 0개), `WalkStartEndScenarioTest.endOthersOrMissingWalk`(403과 `ended_at` 그대로) | 없음 |
+| `WalkPersistenceAdapterTest`의 저장·재저장(#73-S1·S2), 여러 산책 좌표 묶기(#73-S7), 빈 조회 조건 거절(#73-S9) | `WalkStartEndScenarioTest`의 `startWalk`·`endWalk`, `WalkListScenarioTest.listsWalksStartedOnTheDay`(두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣고, 산책마다 좌표 값과 기록 시각 순서를 확인)·`daysSplitAtSeoulMidnight`(좌표 없는 산책) | `created_at`·`updated_at`이 채워지는지. `loadStartedBetween`에 null을 넘길 때의 거절(서비스가 늘 값을 넘긴다) |
+| `WalkDayTest.dateIsRequired`(#73-S7) | 없음 | `new WalkDay(null)`의 거절. 웹 요청이 날짜 없이는 400으로 먼저 막는다 |
+
+합친 테스트: 현재 산책 조회의 API 흐름·본문 없는 204·다른 반려동물, 날짜별 조회의 다른 반려동물, 좌표 재전송과 묶음 안 중복, 산책 시작의 다른 반려동물·petId 형식, 저장소의 끝낸 시각·진행 중 판정, 잠금 변환의 분류되지 않은 예외, `WalkTest`의 소유자·활동 시각·묶음 크기·누적 한도 경계, `WalkPointTest`의 필수 값.
+
+남긴 테스트: 동시 시작·동시 좌표 쌓기, 시작과 좌표 요청의 경합(`WalkStartPointsRaceTest`), 같은 스냅샷 읽기, 행 잠금, 5,000개 한도와 재전송, 서울 0시 경계는 하나도 지우지 않았다.
+
+산책 API는 5개라 기본 예산은 30~35개다. HTTP+DB 테스트가 38개(시나리오 35, 경합 3)라 예산을 조금 넘는다. 동시성·경합 테스트 4개와 5,000개 한도 테스트가 따로 확인해야 하는 동작이라 남겼다.

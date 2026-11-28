@@ -68,16 +68,21 @@ class WalkListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S7 11월 17일에 시작한 산책 2개가 시작 순서로 나오고, 자정을 넘겨 중단된 산책도 17일에 나오며, 18일에 시작한 산책은 나오지 않는다")
+	@DisplayName("#73-S7 11월 17일에 시작한 산책 2개가 시작 순서로 나오고 좌표는 산책별로 기록 시각 순서이며, 자정을 넘겨 중단된 산책도 17일에 나오며, 18일에 시작한 산책과 다른 반려동물의 산책은 나오지 않는다")
 	void listsWalksStartedOnTheDay() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
 		// 서울 기준: 17일 10:00에 시작해 10:40에 끝낸 산책(좌표 40개)
 		long ended = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", "2026-11-17T01:40:00Z", "2026-11-17T01:40:00Z");
-		seedPoints(ended, "2026-11-17T01:00:00Z", 40);
-		// 17일 23:50에 시작해 18일 00:20에 마지막 좌표를 받고 중단된 산책(좌표 40개)
+		// 17일 23:50에 시작해 18일 00:20에 마지막 좌표를 받고 중단된 산책
 		long interrupted = insertWalk(pet, me.id(), "2026-11-17T14:50:00Z", null, "2026-11-17T15:20:00Z");
-		seedPoints(interrupted, "2026-11-17T14:50:00Z", 40);
+		// 두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣는다. 응답은 산책별로 묶고 기록 시각 순서여야 한다
+		insertPoint(interrupted, 37.23, "2026-11-17T15:20:00Z");
+		insertPoint(ended, 37.13, "2026-11-17T01:30:00Z");
+		insertPoint(interrupted, 37.21, "2026-11-17T14:50:00Z");
+		insertPoint(ended, 37.11, "2026-11-17T01:00:00Z");
+		insertPoint(interrupted, 37.22, "2026-11-17T15:05:00Z");
+		insertPoint(ended, 37.12, "2026-11-17T01:10:00Z");
 		// 18일 09:00에 시작한 산책
 		long nextDay = insertWalk(pet, me.id(), "2026-11-18T00:00:00Z", null, "2026-11-18T00:10:00Z");
 		seedPoints(nextDay, "2026-11-18T00:00:00Z", 5);
@@ -90,13 +95,13 @@ class WalkListScenarioTest {
 		assertThat(first.get("startedAt").asText()).isEqualTo("2026-11-17T01:00:00Z");
 		assertThat(first.get("endedAt").asText()).isEqualTo("2026-11-17T01:40:00Z");
 		assertThat(first.get("status").asText()).isEqualTo("ENDED");
-		assertThat(first.get("points")).hasSize(40);
+		assertThat(latitudes(first)).containsExactly(37.11, 37.12, 37.13);
 		JsonNode second = walks.get(1);
 		assertThat(second.get("walkId").asLong()).isEqualTo(interrupted);
 		assertThat(second.get("status").asText()).isEqualTo("INTERRUPTED");
 		// 끝내지 않은 산책은 endedAt이 비어 있다(null)
 		assertThat(second.get("endedAt").isNull()).isTrue();
-		assertThat(second.get("points")).hasSize(40);
+		assertThat(latitudes(second)).containsExactly(37.21, 37.22, 37.23);
 		// 좌표는 기록 시각 순서이고 위도·경도·시각이 모두 있다
 		Instant previous = Instant.MIN;
 		for (JsonNode point : second.get("points")) {
@@ -112,6 +117,11 @@ class WalkListScenarioTest {
 		assertThat(next).hasSize(1);
 		assertThat(next.get(0).get("walkId").asLong()).isEqualTo(nextDay);
 		assertThat(next.get(0).get("points")).hasSize(5);
+
+		// 같은 날 다른 반려동물의 산책은 나오지 않는다
+		long otherPet = createPet(me);
+		insertWalk(otherPet, me.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
+		assertThat(walkIds(list(me, pet, "2026-11-17"))).containsExactly(ended, interrupted);
 	}
 
 	@Test
@@ -160,41 +170,6 @@ class WalkListScenarioTest {
 		long othersWalk = insertWalk(pet, other.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
 		assertThat(walkIds(list(owner, pet, "2026-11-17"))).containsExactly(walk);
 		assertThat(walkIds(list(other, pet, "2026-11-17"))).containsExactly(othersWalk);
-	}
-
-	@Test
-	@DisplayName("#73-S9 다른 회원이 내 산책에 좌표를 쌓거나 끝내려 하면 403이고 아무것도 바뀌지 않는다")
-	void othersCannotChangeMyWalk() throws Exception {
-		Guardian owner = signUpAndLogin();
-		Guardian other = signUpAndLogin();
-		long pet = createPet(owner);
-		long walk = startedWalk(owner, pet);
-
-		mockMvc
-			.perform(post("/api/v1/maps/walks/" + walk + "/points").cookie(other.cookie())
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"points\":[{\"latitude\":37.5,\"longitude\":127.0,\"recordedAt\":\"2026-11-17T01:00:01Z\"}]}"))
-			.andExpect(status().isForbidden());
-		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(other.cookie()))
-			.andExpect(status().isForbidden());
-
-		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Integer.class,
-				walk))
-			.isZero();
-		assertThat(jdbcTemplate.queryForObject("select ended_at is null from walks where id = ?", Boolean.class, walk))
-			.isTrue();
-	}
-
-	@Test
-	@DisplayName("#73-S7 다른 반려동물의 산책은 나오지 않는다")
-	void otherPetsWalksAreExcluded() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		long otherPet = createPet(me);
-		long mine = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", null, "2026-11-17T01:00:00Z");
-		insertWalk(otherPet, me.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
-
-		assertThat(walkIds(list(me, pet, "2026-11-17"))).containsExactly(mine);
 	}
 
 	@Test
@@ -328,22 +303,6 @@ class WalkListScenarioTest {
 		assertThat(readBody(dateHeader).get("message").asText()).isEqualTo("date를 입력해 주세요.");
 	}
 
-	@Test
-	@DisplayName("#73-S7 인코딩한 키는 읽고, 이 API가 받지 않는 파라미터는 인코딩이 잘못돼도 무시한다")
-	void encodedKeysAndIgnoredParameters() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		long walk = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", null, "2026-11-17T01:00:00Z");
-
-		for (String query : new String[] { "%70etId=" + pet + "&date=2026-11-17",
-				"petId=" + pet + "&date=2026-11-17&utm_source=%E0&%E0=x" }) {
-			MvcResult result = mockMvc.perform(withRawQuery(query).cookie(me.cookie())).andReturn();
-			assertThat(result.getResponse().getStatus()).as("query=%s", query).isEqualTo(200);
-			assertThat(readBody(result).get("walks").get(0).get("walkId").asLong()).as("query=%s", query)
-				.isEqualTo(walk);
-		}
-	}
-
 	// ---- 도우미
 
 	// 인코딩한 키·값과 잘못된 인코딩을 있는 그대로 보낸다. 유효한 URI면 요청 파라미터와 원본 쿼리 문자열을 함께 채우고
@@ -385,6 +344,17 @@ class WalkListScenarioTest {
 	}
 
 	// 시작 시각부터 30초 간격으로 count개의 좌표를 넣는다. 위도는 점점 커진다
+	private void insertPoint(long walkId, double latitude, String recordedAt) {
+		jdbcTemplate.update("insert into walk_points (walk_id, latitude, longitude, recorded_at) values (?, ?, 127.0, ?)",
+				walkId, latitude, Timestamp.from(Instant.parse(recordedAt)));
+	}
+
+	private static java.util.List<Double> latitudes(JsonNode walk) {
+		java.util.List<Double> values = new java.util.ArrayList<>();
+		walk.get("points").forEach(point -> values.add(point.get("latitude").asDouble()));
+		return values;
+	}
+
 	private void seedPoints(long walkId, String from, int count) {
 		jdbcTemplate.update("""
 				insert into walk_points (walk_id, latitude, longitude, recorded_at)

@@ -3,6 +3,7 @@ package com.pawmento.map.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -50,7 +51,7 @@ class WalkLockTranslationTest {
 	}
 
 	@Test
-	@DisplayName("#72-S10 잠금 대기 시간 초과(SQLSTATE 55P03)는 Hibernate LockTimeoutException을 PessimisticLockException이 감싼 모양이어도 일시 장애로 바꾸고 원인을 보존한다")
+	@DisplayName("#72-S10 잠금 대기 시간 초과(SQLSTATE 55P03)는 Hibernate LockTimeoutException을 PessimisticLockException이 감싼 모양이어도 일시 장애로 바꾸고 원인을 보존하며, 분류되지 않은 JPA 예외는 그대로 올린다")
 	void postgresLockTimeoutIsTranslated() {
 		// 실제 경로처럼 쿼리를 만들 때가 아니라 실행(getSingleResult)할 때, SQLSTATE 55P03을 단 예외가 난다
 		LockTimeoutException hibernateFailure = new LockTimeoutException("lock timeout",
@@ -63,15 +64,11 @@ class WalkLockTranslationTest {
 
 		assertThatThrownBy(() -> adapter.lock(10L)).isInstanceOf(WalkPersistenceUnavailableException.class)
 			.hasCause(cause);
-	}
 
-	@Test
-	@DisplayName("#72-S10 잠금 호출에서 분류되지 않은 JPA 예외는 일시 장애로 바꾸지 않고 그대로 올린다")
-	void unclassifiedPersistenceExceptionPassesThrough() {
-		PersistenceException cause = new PersistenceException("unclassified");
-		when(entityManager.createNativeQuery(anyString(), any(Class.class))).thenThrow(cause);
-
-		assertThatThrownBy(() -> adapter.lock(10L)).isSameAs(cause);
+		// 분류되지 않은 JPA 예외는 일시 장애로 바꾸지 않고 그대로 올린다
+		PersistenceException unclassified = new PersistenceException("unclassified");
+		doThrow(unclassified).when(query).getSingleResult();
+		assertThatThrownBy(() -> adapter.lock(10L)).isSameAs(unclassified);
 	}
 
 }
