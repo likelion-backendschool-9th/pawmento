@@ -3,6 +3,7 @@ package com.pawmento.media.application.service;
 import com.pawmento.global.exception.StorageUnavailableException;
 import com.pawmento.media.application.exception.MediaAssetNotFoundException;
 import com.pawmento.media.application.exception.MediaConcurrentModificationException;
+import com.pawmento.media.application.exception.MediaProcessUnavailableException;
 import com.pawmento.media.application.exception.MediaValidationFailedException;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
@@ -52,6 +53,24 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
         transactions.finished(w);
       }
     } catch (RuntimeException e) {
+      if (w.kind().equals("VALIDATE")
+          && w.attempt() >= 3
+          && e instanceof MediaProcessUnavailableException processFailure
+          && processFailure.budgetRetryCandidate()) {
+        var d = processFailure.diagnostic();
+        log.warn(
+            "MEDIA_VALIDATION_BUDGET_RETRY assetId={} attempt={} stage={} reason={} exitCode={}"
+                + " cpuLimitSeconds={} timeoutSeconds={} elapsedMillis={} cpuMillis={}",
+            w.assetId(),
+            w.attempt(),
+            d.stage(),
+            d.reason(),
+            d.exitCode(),
+            d.cpuLimitSeconds(),
+            d.timeoutSeconds(),
+            d.elapsedMillis(),
+            d.cpuMillis());
+      }
       log.error(
           "Media work failed: assetId={}, kind={}, attempt={}",
           w.assetId(),

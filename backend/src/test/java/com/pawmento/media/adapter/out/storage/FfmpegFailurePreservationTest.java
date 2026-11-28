@@ -32,7 +32,7 @@ class FfmpegFailurePreservationTest {
             input,
             output,
             new MediaStorageProperties(root),
-            new MediaParserProperties("ffmpeg", "ffprobe", 30),
+            new MediaParserProperties("ffmpeg", "ffprobe", 30, 45, 60),
             process,
             json,
             cleanup);

@@ -8,19 +8,39 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class BoundedMediaProcess {
   private final MediaParserProperties properties;
 
   public String run(List<String> args) {
+    return run(args, 25, properties.timeoutSeconds(), "PARSER");
+  }
+
+  public String runAudioConversion(List<String> args) {
+    return run(
+        args,
+        properties.audioConversionCpuSeconds(),
+        properties.audioConversionTimeoutSeconds(),
+        "AUDIO_CONVERSION");
+  }
+
+  private String run(List<String> args, int cpuLimit, int timeout, String stage) {
+    long started = System.nanoTime();
     // util-linux prlimit caps the child and all of its decoder threads. No shell or user options.
     var command =
         new ArrayList<>(
             List.of(
-                "prlimit", "--as=1073741824", "--cpu=25", "--fsize=16777216", "--nofile=64", "--"));
+                "prlimit",
+                "--as=1073741824",
+                "--cpu=" + cpuLimit,
+                "--fsize=16777216",
+                "--nofile=64",
+                "--"));
     command.addAll(args);
     Process process;
     try {
@@ -49,14 +69,34 @@ public class BoundedMediaProcess {
                   return bytes.toString(StandardCharsets.UTF_8);
                 }
               });
-      if (!process.waitFor(properties.timeoutSeconds(), TimeUnit.SECONDS)) {
+      if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
         process.destroyForcibly();
-        throw new MediaStorageUnavailableException(new TimeoutException("Media process timed out"));
+        throw failure(
+            new TimeoutException("Media process timed out"),
+            MediaProcessUnavailableException.Reason.TIMEOUT,
+            null,
+            process,
+            stage,
+            cpuLimit,
+            timeout,
+            started);
       }
       String result = output.get(2, TimeUnit.SECONDS);
       String stderr = errors.get(2, TimeUnit.SECONDS);
       if (process.exitValue() != 0) {
-        var cause = new IOException("Media process exited " + process.exitValue() + ": " + stderr);
+        int exit = process.exitValue();
+        var cause = new IOException("Media process exited " + exit + ": " + stderr);
+        // 강제 종료는 형식 오류처럼 보이는 stderr보다 우선한다. 원본을 보존하고 재시도한다.
+        if (exit > 128)
+          throw failure(
+              cause,
+              MediaProcessUnavailableException.Reason.ABNORMAL_EXIT,
+              exit,
+              process,
+              stage,
+              cpuLimit,
+              timeout,
+              started);
         // Positive identification only: unknown errors are infrastructure failures, never a reason
         // to delete input.
         String error = stderr.toLowerCase(Locale.ROOT);
@@ -93,12 +133,28 @@ public class BoundedMediaProcess {
                 .anyMatch(error::contains);
         if (process.exitValue() != 127 && invalid && !ioFailure)
           throw new MediaValidationFailedException("INVALID_MEDIA", cause);
-        throw new MediaStorageUnavailableException(cause);
+        throw failure(
+            cause,
+            MediaProcessUnavailableException.Reason.EXECUTION_FAILURE,
+            exit,
+            process,
+            stage,
+            cpuLimit,
+            timeout,
+            started);
       }
       return result;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new MediaStorageUnavailableException(e);
+      throw failure(
+          e,
+          MediaProcessUnavailableException.Reason.INTERRUPTED,
+          null,
+          process,
+          stage,
+          cpuLimit,
+          timeout,
+          started);
     } catch (ExecutionException e) {
       if (e.getCause() instanceof OutputLimitException)
         throw new MediaValidationFailedException("PARSER_OUTPUT_LIMIT", e.getCause());
@@ -109,6 +165,43 @@ public class BoundedMediaProcess {
       if (process.isAlive()) process.destroyForcibly();
       pool.shutdownNow();
     }
+  }
+
+  private static MediaProcessUnavailableException failure(
+      Throwable cause,
+      MediaProcessUnavailableException.Reason reason,
+      Integer exitCode,
+      Process process,
+      String stage,
+      int cpuLimit,
+      int timeout,
+      long started) {
+    Long cpuMillis = null;
+    try {
+      cpuMillis = process.info().totalCpuDuration().map(java.time.Duration::toMillis).orElse(null);
+    } catch (RuntimeException ignored) {
+      // 종료된 프로세스의 CPU 정보 수집 실패가 원래 장애를 덮어쓰지 않는다.
+    }
+    var diagnostic =
+        new MediaProcessUnavailableException.Diagnostic(
+            stage,
+            reason,
+            exitCode,
+            cpuLimit,
+            timeout,
+            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+            cpuMillis);
+    log.warn(
+        "MEDIA_PROCESS_FAILED stage={} reason={} exitCode={} cpuLimitSeconds={} timeoutSeconds={}"
+            + " elapsedMillis={} cpuMillis={}",
+        stage,
+        reason,
+        exitCode,
+        cpuLimit,
+        timeout,
+        diagnostic.elapsedMillis(),
+        cpuMillis);
+    return new MediaProcessUnavailableException(cause, diagnostic);
   }
 
   private static final class OutputLimitException extends IOException {}
