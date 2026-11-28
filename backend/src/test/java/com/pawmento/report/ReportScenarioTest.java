@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -116,6 +118,32 @@ class ReportScenarioTest {
 				"SELECT COUNT(*) FROM reports WHERE target_type = 'POST' AND target_id = ? AND status = 'PENDING'",
 				Integer.class, postId))
 			.isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("#112-S3 신고 스키마 SQL을 다시 적용해도 저장된 신고와 인덱스가 그대로이고 처리 대기 중 재신고는 409다")
+	void reapplySchema() throws Exception {
+		Member a = loginAsNewMember();
+		Member b = loginAsNewMember();
+		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
+		Long reportId = reportId(a, postId, "SPAM");
+		Map<String, Object> before = reportRow(reportId);
+
+		jdbcTemplate.execute(
+				new ClassPathResource("db/report-schema.sql").getContentAsString(StandardCharsets.UTF_8));
+
+		assertThat(reportRow(reportId)).isEqualTo(before);
+		assertThat(jdbcTemplate.queryForList("SELECT indexname FROM pg_indexes WHERE tablename = 'reports'"
+				+ " AND indexname IN ('ux_reports_pending', 'ix_reports_status_id', 'ix_reports_target_reporter')",
+				String.class))
+			.containsExactlyInAnyOrder("ux_reports_pending", "ix_reports_status_id", "ix_reports_target_reporter");
+		assertThat(jdbcTemplate.queryForObject(
+				"SELECT indexdef FROM pg_indexes WHERE tablename = 'reports' AND indexname = 'ux_reports_pending'",
+				String.class))
+			.startsWith("CREATE UNIQUE INDEX")
+			.contains("WHERE");
+		expectDuplicate(report(a, postId, "ABUSE"));
+		assertThat(reportCount(postId, a.id())).isEqualTo(1);
 	}
 
 	@Test
