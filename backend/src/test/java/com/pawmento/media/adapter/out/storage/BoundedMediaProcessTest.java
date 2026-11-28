@@ -119,6 +119,7 @@ class BoundedMediaProcessTest {
         ((com.pawmento.media.application.exception.MediaProcessUnavailableException) failure)
             .diagnostic();
     assertThat(d.exitCode()).isEqualTo(exit);
+    assertThat(d.cpuMillis()).isNull();
     assertThat(d.stage()).isEqualTo("AUDIO_CONVERSION");
     assertThat(d.cpuLimitSeconds()).isEqualTo(45);
     assertThat(d.timeoutSeconds()).isEqualTo(60);
@@ -256,5 +257,26 @@ class BoundedMediaProcessTest {
             com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
                 .EXECUTION_FAILURE);
     assertThat(failure.budgetRetryCandidate()).isFalse();
+  }
+
+  @Test
+  @DisplayName("#268-S4 타임아웃은 강제 종료 전에 Linux 프로세스 CPU 시간을 수집한다")
+  void timeoutCapturesCpuBeforeKill() {
+    var error =
+        catchThrowable(() -> process.run(List.of("/usr/bin/python3", "-c", "while True: pass")));
+    assertThat(error)
+        .isInstanceOf(
+            com.pawmento.media.application.exception.MediaProcessUnavailableException.class);
+    var d =
+        ((com.pawmento.media.application.exception.MediaProcessUnavailableException) error)
+            .diagnostic();
+    assertThat(d.reason())
+        .isEqualTo(
+            com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
+                .TIMEOUT);
+    assertThat(d.cpuMillis()).isNotNull().isNotNegative();
+    assertThat(d.exitCode()).isNull();
+    assertThat(d.timeoutSeconds()).isEqualTo(1);
+    assertThat(d.elapsedMillis()).isGreaterThanOrEqualTo(1000);
   }
 }

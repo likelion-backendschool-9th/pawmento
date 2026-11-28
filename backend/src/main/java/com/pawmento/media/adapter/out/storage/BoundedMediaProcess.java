@@ -70,12 +70,13 @@ public class BoundedMediaProcess {
                 }
               });
       if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
+        Long cpuMillis = readCpuMillis(process);
         process.destroyForcibly();
         throw failure(
             new TimeoutException("Media process timed out"),
             MediaProcessUnavailableException.Reason.TIMEOUT,
             null,
-            process,
+            cpuMillis,
             stage,
             cpuLimit,
             timeout,
@@ -92,7 +93,7 @@ public class BoundedMediaProcess {
               cause,
               MediaProcessUnavailableException.Reason.ABNORMAL_EXIT,
               exit,
-              process,
+              null,
               stage,
               cpuLimit,
               timeout,
@@ -137,7 +138,7 @@ public class BoundedMediaProcess {
             cause,
             MediaProcessUnavailableException.Reason.EXECUTION_FAILURE,
             exit,
-            process,
+            null,
             stage,
             cpuLimit,
             timeout,
@@ -150,7 +151,7 @@ public class BoundedMediaProcess {
           e,
           MediaProcessUnavailableException.Reason.INTERRUPTED,
           null,
-          process,
+          readCpuMillis(process),
           stage,
           cpuLimit,
           timeout,
@@ -167,21 +168,24 @@ public class BoundedMediaProcess {
     }
   }
 
+  private static Long readCpuMillis(Process process) {
+    try {
+      return process.info().totalCpuDuration().map(java.time.Duration::toMillis).orElse(null);
+    } catch (RuntimeException ignored) {
+      // 수집 실패가 원래 장애를 덮어쓰지 않는다. 종료 전에도 정보 제공은 보장되지 않는다.
+      return null;
+    }
+  }
+
   private static MediaProcessUnavailableException failure(
       Throwable cause,
       MediaProcessUnavailableException.Reason reason,
       Integer exitCode,
-      Process process,
+      Long cpuMillis,
       String stage,
       int cpuLimit,
       int timeout,
       long started) {
-    Long cpuMillis = null;
-    try {
-      cpuMillis = process.info().totalCpuDuration().map(java.time.Duration::toMillis).orElse(null);
-    } catch (RuntimeException ignored) {
-      // 종료된 프로세스의 CPU 정보 수집 실패가 원래 장애를 덮어쓰지 않는다.
-    }
     var diagnostic =
         new MediaProcessUnavailableException.Diagnostic(
             stage,
