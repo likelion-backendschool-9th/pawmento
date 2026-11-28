@@ -13,6 +13,7 @@
 | 구조·인증 | [백엔드 구조](../backend-architecture.md), [인증](../member/README.md) |
 | 기존 저장 방식 논의 | [#4](https://github.com/likelion-backendschool-9th/pawmento/issues/4). 개발 서버 Docker volume 저장 결정과 연결 |
 | 개발 이슈 | [#33](https://github.com/likelion-backendschool-9th/pawmento/issues/33) |
+| 5분 음성 변환 안정화 | [수정 계획](audio-validation.md), [#268](https://github.com/likelion-backendschool-9th/pawmento/issues/268) |
 | 볼륨·권한·백업 배포 결정 | [#47](https://github.com/likelion-backendschool-9th/pawmento/issues/47) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
 
