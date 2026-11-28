@@ -15,7 +15,7 @@ class WalkPointTest {
 	private static final Instant AT = Instant.parse("2026-11-17T01:00:00Z");
 
 	@Test
-	@DisplayName("#73-S4 산책, 좌표, 기록 시각으로 좌표를 만든다")
+	@DisplayName("#73-S4 산책, 좌표, 기록 시각으로 좌표를 만들고, 산책 id나 기록 시각이 없으면 만들 수 없다")
 	void of() {
 		WalkPoint point = WalkPoint.of(5L, 37.4979, 127.0276, AT);
 
@@ -23,6 +23,8 @@ class WalkPointTest {
 		assertThat(point.getLatitude()).isEqualTo(37.4979);
 		assertThat(point.getLongitude()).isEqualTo(127.0276);
 		assertThat(point.getRecordedAt()).isEqualTo(AT);
+		assertThatThrownBy(() -> WalkPoint.of(null, 37.0, 127.0, AT)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> WalkPoint.of(5L, 37.0, 127.0, null)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
@@ -36,13 +38,6 @@ class WalkPointTest {
 			.isInstanceOf(InvalidCoordinatesException.class);
 		WalkPoint.of(5L, 90.0, 180.0, AT);
 		WalkPoint.of(5L, -90.0, -180.0, AT);
-	}
-
-	@Test
-	@DisplayName("#73-S4 산책 id나 기록 시각이 없으면 만들 수 없다")
-	void requiresWalkAndTime() {
-		assertThatThrownBy(() -> WalkPoint.of(null, 37.0, 127.0, AT)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> WalkPoint.of(5L, 37.0, 127.0, null)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 }

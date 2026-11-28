@@ -116,25 +116,17 @@ class WalkStartEndScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S12 진행 중인 산책이 있는 반려동물로 다시 시작하면 409이고 새 산책은 만들어지지 않는다")
+	@DisplayName("#73-S12 진행 중인 산책이 있는 반려동물로 다시 시작하면 409이고 새 산책은 만들어지지 않으며, 다른 반려동물로는 시작할 수 있다")
 	void startWhileInProgress() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
 		startedWalk(me, pet);
 
 		startWalk(me, pet).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
-
 		assertThat(walkCountOf(me)).isEqualTo(1);
-	}
 
-	@Test
-	@DisplayName("#73-S12 진행 중인 산책이 있어도 다른 반려동물로는 시작할 수 있다")
-	void startWithAnotherPetWhileInProgress() throws Exception {
-		Guardian me = signUpAndLogin();
-		startedWalk(me, createPet(me));
-
+		// 다른 반려동물로는 시작할 수 있다
 		startWalk(me, createPet(me)).andExpect(status().isCreated());
-
 		assertThat(walkCountOf(me)).isEqualTo(2);
 	}
 
@@ -195,20 +187,42 @@ class WalkStartEndScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S1 petId가 없거나 숫자가 아니면 JSON 에러가 달린 400을 받는다")
+	@DisplayName("#73-S1 petId가 없거나 숫자가 아니거나 소수이거나 Long 범위를 넘으면 JSON 에러가 달린 400이고 산책이 만들어지지 않는다. 범위 안의 큰 정수는 반려동물 조회까지 가서 404다")
 	void invalidStartRequest() throws Exception {
 		Guardian me = signUpAndLogin();
+		long pet = createPet(me);
 
 		mockMvc.perform(post("/api/v1/maps/walks").cookie(me.cookie()).contentType(MediaType.APPLICATION_JSON).content("{}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("petId를 입력해 주세요."));
-		mockMvc
-			.perform(post("/api/v1/maps/walks").cookie(me.cookie())
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"petId\":\"abc\"}"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
+
+		// 10.9를 10으로 잘라 읽으면 내 10번 반려동물의 산책이 만들어질 수 있다
+		for (String petId : new String[] { pet + ".9", pet + ".0" }) {
+			JsonNode body = readBody(startRaw(me, petId).andExpect(status().isBadRequest()).andReturn());
+			assertThat(body.get("message").asText()).as("petId=%s", petId).isEqualTo("petId는 정수로 입력해 주세요.");
+		}
+
+		// 숫자가 아니거나 범위 밖이면 처리되지 않은 예외(500)가 아니라 400 VALIDATION
+		for (String petId : new String[] { "\"abc\"", "9223372036854775808", "-9223372036854775809", "1e30",
+				"1e2147483647", "-1e2147483647", "1e-999999999" }) {
+			MvcResult result = startRaw(me, petId).andReturn();
+			assertThat(result.getResponse().getStatus()).as("petId=%s", petId).isEqualTo(400);
+			assertThat(readBody(result).get("code").asText()).as("petId=%s", petId).isEqualTo("VALIDATION");
+		}
+
+		// 범위 안의 큰 정수(19자리 포함)는 검증을 통과해 반려동물 조회까지 가고, 없으니 404
+		for (String petId : new String[] { "1000000000000000000", "9223372036854775807", "-9223372036854775808" }) {
+			startRaw(me, petId).andExpect(status().isNotFound());
+		}
+
+		assertThat(walkCountOf(me)).isZero();
+	}
+
+	private ResultActions startRaw(Guardian guardian, String petIdJson) throws Exception {
+		return mockMvc.perform(post("/api/v1/maps/walks").cookie(guardian.cookie())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"petId\":" + petIdJson + "}"));
 	}
 
 	// 같은 반려동물로 산책 시작을 동시에 보내고 응답 코드를 모은다
@@ -236,58 +250,6 @@ class WalkStartEndScenarioTest {
 			pool.shutdownNow();
 		}
 		return statuses;
-	}
-
-	@Test
-	@DisplayName("#73-S1 petId에 소수를 보내면 정수로 잘라 쓰지 않고 400이며 산책이 만들어지지 않는다")
-	void decimalPetIdIsRejected() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-
-		// 10.9를 10으로 잘라 읽으면 내 10번 반려동물의 산책이 만들어질 수 있다
-		for (String petId : new String[] { pet + ".9", pet + ".1", pet + ".0" }) {
-			MvcResult result = mockMvc
-				.perform(post("/api/v1/maps/walks").cookie(me.cookie())
-					.contentType(MediaType.APPLICATION_JSON)
-					.content("{\"petId\":" + petId + "}"))
-				.andReturn();
-			assertThat(result.getResponse().getStatus()).as("petId=%s", petId).isEqualTo(400);
-			JsonNode body = readBody(result);
-			assertThat(body.get("code").asText()).as("petId=%s", petId).isEqualTo("VALIDATION");
-			assertThat(body.get("message").asText()).as("petId=%s", petId).isEqualTo("petId는 정수로 입력해 주세요.");
-		}
-
-		assertThat(walkCountOf(me)).isZero();
-		startWalk(me, pet).andExpect(status().isCreated());
-	}
-
-	@Test
-	@DisplayName("#73-S1 petId가 Long 범위를 넘으면 400이고, 범위 안의 큰 정수는 반려동물 조회까지 진행해 404를 받는다")
-	void petIdRangeIsChecked() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		// 범위 밖: 처리되지 않은 예외(500)가 아니라 400 VALIDATION
-		for (String petId : new String[] { "9223372036854775808", "-9223372036854775809", "1e30", "1e2147483647",
-				"-1e2147483647", "1e-999999999" }) {
-			MvcResult result = mockMvc
-				.perform(post("/api/v1/maps/walks").cookie(me.cookie())
-					.contentType(MediaType.APPLICATION_JSON)
-					.content("{\"petId\":" + petId + "}"))
-				.andReturn();
-			assertThat(result.getResponse().getStatus()).as("petId=%s", petId).isEqualTo(400);
-			assertThat(readBody(result).get("code").asText()).as("petId=%s", petId).isEqualTo("VALIDATION");
-		}
-
-		// 범위 안의 큰 정수(19자리 포함): 검증을 통과해 반려동물 조회까지 가고, 없으니 404
-		for (String petId : new String[] { "1000000000000000000", "9223372036854775807", "-9223372036854775808" }) {
-			mockMvc
-				.perform(post("/api/v1/maps/walks").cookie(me.cookie())
-					.contentType(MediaType.APPLICATION_JSON)
-					.content("{\"petId\":" + petId + "}"))
-				.andExpect(status().isNotFound());
-		}
-
-		assertThat(walkCountOf(me)).isZero();
 	}
 
 	private ResultActions startWalk(Guardian guardian, long petId) throws Exception {

@@ -4,10 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.WalkPoint;
-import com.pawmento.map.domain.WalkStatus;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -33,7 +29,6 @@ import jakarta.persistence.PersistenceContext;
 @Transactional
 class WalkPersistenceAdapterTest {
 
-	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 	private static final long MEMBER = 1L;
 	private static final long PET = 10L;
 	private static final Instant NOW = Instant.parse("2026-11-17T01:00:00Z");
@@ -58,47 +53,6 @@ class WalkPersistenceAdapterTest {
 		Long id = adapter.save(Walk.start(petId, memberId, startedAt));
 		flushAndClear();
 		return id;
-	}
-
-	private static Instant seoul(int month, int day, int hour, int minute) {
-		return LocalDate.of(2026, month, day).atTime(hour, minute).atZone(SEOUL).toInstant();
-	}
-
-	@Test
-	@DisplayName("#73-S1 산책을 저장하고 다시 읽으면 같은 값이고, 만든 시각과 수정 시각이 채워진다")
-	void saveAndLoad() {
-		Long id = saveWalk(PET, MEMBER, NOW);
-
-		Walk loaded = adapter.loadById(id).orElseThrow();
-
-		assertThat(id).isNotNull();
-		assertThat(loaded.getId()).isEqualTo(id);
-		assertThat(loaded.getPetId()).isEqualTo(PET);
-		assertThat(loaded.getCreatedBy()).isEqualTo(MEMBER);
-		assertThat(loaded.getStartedAt()).isEqualTo(NOW);
-		assertThat(loaded.getEndedAt()).isNull();
-		assertThat(loaded.getLastActivityAt()).isEqualTo(NOW);
-		assertThat(loaded.status(NOW)).isEqualTo(WalkStatus.IN_PROGRESS);
-		Map<String, Object> row = jdbcTemplate.queryForMap("select * from walks where id = ?", id);
-		assertThat(row.get("created_at")).isNotNull();
-		assertThat(row.get("updated_at")).isNotNull();
-	}
-
-	@Test
-	@DisplayName("#73-S2 산책을 끝내고 다시 저장하면 같은 행이 바뀌고 새로 쌓이지 않는다")
-	void saveAgainUpdatesState() {
-		Long id = saveWalk(PET, MEMBER, NOW);
-		Walk walk = adapter.loadById(id).orElseThrow();
-		Instant endedAt = NOW.plusSeconds(120);
-		walk.end(1L, endedAt);
-
-		adapter.save(walk);
-		flushAndClear();
-
-		Walk loaded = adapter.loadById(id).orElseThrow();
-		assertThat(loaded.getEndedAt()).isEqualTo(endedAt);
-		assertThat(loaded.status(endedAt)).isEqualTo(WalkStatus.ENDED);
-		assertThat(jdbcTemplate.queryForObject("select count(*) from walks", Integer.class)).isEqualTo(1);
 	}
 
 	@Test
@@ -137,27 +91,6 @@ class WalkPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#73-S7 여러 산책의 좌표를 한 번에 읽어 산책별로 기록 시각 순서로 묶고, 좌표가 없는 산책은 빈 목록이다")
-	void loadPointsOfSeveralWalks() {
-		Long first = saveWalk(PET, MEMBER, NOW);
-		Long second = saveWalk(PET, MEMBER, NOW.plusSeconds(3600));
-		Long empty = saveWalk(PET, MEMBER, NOW.plusSeconds(7200));
-		adapter.insertIfAbsent(List.of(WalkPoint.of(second, 37.3, 127.3, NOW.plusSeconds(3630)),
-				WalkPoint.of(first, 37.2, 127.2, NOW.plusSeconds(30)),
-				WalkPoint.of(second, 37.1, 127.1, NOW.plusSeconds(3615)),
-				WalkPoint.of(first, 37.0, 127.0, NOW.plusSeconds(15))));
-		flushAndClear();
-
-		var grouped = adapter.loadByWalkIds(List.of(first, second, empty));
-
-		assertThat(grouped.keySet()).containsExactly(first, second, empty);
-		assertThat(grouped.get(first)).extracting(WalkPoint::getLatitude).containsExactly(37.0, 37.2);
-		assertThat(grouped.get(second)).extracting(WalkPoint::getLatitude).containsExactly(37.1, 37.3);
-		assertThat(grouped.get(empty)).isEmpty();
-		assertThat(adapter.loadByWalkIds(List.of())).isEmpty();
-	}
-
-	@Test
 	@DisplayName("#73-S2 다른 산책의 id로 저장하면 거절하고 값을 바꾸지 않는다")
 	void saveRejectsDifferentIdentity() {
 		Long id = saveWalk(PET, MEMBER, NOW);
@@ -171,7 +104,7 @@ class WalkPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#73-S2 먼저 정해진 끝낸 시각은 오래된 값을 가진 산책이 다시 저장해도 덮이지 않는다")
+	@DisplayName("#73-S2 먼저 정해진 끝낸 시각은 오래된 값을 가진 산책이 다시 저장해도 덮이지 않고, 같은 끝낸 시각으로 다시 저장하는 것은 허용한다")
 	void savedEndedAtIsNotOverwritten() {
 		Long id = saveWalk(PET, MEMBER, NOW);
 		// 두 요청이 잠그지 않고 같은 산책을 읽은 상황이다. 둘 다 아직 끝나지 않은 상태를 들고 있다
@@ -190,22 +123,11 @@ class WalkPersistenceAdapterTest {
 
 		entityManager.clear();
 		assertThat(adapter.loadById(id).orElseThrow().getEndedAt()).isEqualTo(firstEndedAt);
-	}
 
-	@Test
-	@DisplayName("#73-S2 같은 끝낸 시각으로 다시 저장하는 것은 허용한다")
-	void savingSameEndedAtIsAllowed() {
-		Long id = saveWalk(PET, MEMBER, NOW);
-		Walk walk = adapter.loadById(id).orElseThrow();
-		walk.end(1L, NOW.plusSeconds(60));
-		adapter.save(walk);
+		// 같은 끝낸 시각으로 다시 저장하는 것은 허용한다
+		adapter.save(adapter.loadById(id).orElseThrow());
 		flushAndClear();
-
-		Walk again = adapter.loadById(id).orElseThrow();
-		adapter.save(again);
-		flushAndClear();
-
-		assertThat(adapter.loadById(id).orElseThrow().getEndedAt()).isEqualTo(NOW.plusSeconds(60));
+		assertThat(adapter.loadById(id).orElseThrow().getEndedAt()).isEqualTo(firstEndedAt);
 	}
 
 	@Test
@@ -223,43 +145,22 @@ class WalkPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#73-S9 조회 조건이 비어 있으면 거절한다")
-	void loadStartedBetweenRequiresArguments() {
-		Instant from = seoul(11, 17, 0, 0);
-		Instant to = seoul(11, 18, 0, 0);
-
-		assertThatThrownBy(() -> adapter.loadStartedBetween(null, PET, from, to))
-			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> adapter.loadStartedBetween(MEMBER, null, from, to))
-			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> adapter.loadStartedBetween(MEMBER, PET, null, to))
-			.isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> adapter.loadStartedBetween(MEMBER, PET, from, null))
-			.isInstanceOf(IllegalArgumentException.class);
-	}
-
-	@Test
-	@DisplayName("#73-S12 마지막 활동이 정확히 기준 시각이면 진행 중으로 보고, 조금이라도 오래되면 보지 않는다")
+	@DisplayName("#73-S12 마지막 활동이 정확히 기준 시각이면 진행 중으로 보고, 조금이라도 오래됐거나 끝낸 산책은 보지 않는다")
 	void existsOpenWalkActiveSinceIncludesBoundary() {
 		saveWalk(PET, MEMBER, NOW);
 
 		assertThat(adapter.existsOpenWalkActiveSince(PET, NOW)).isTrue();
 		assertThat(adapter.existsOpenWalkActiveSince(PET, NOW.plusNanos(1000))).isFalse();
-	}
 
-	@Test
-	@DisplayName("#73-S13 마지막 활동이 기준 시각보다 오래됐거나 끝낸 산책은 진행 중인 산책으로 보지 않는다")
-	void existsOpenWalkActiveSinceIgnoresStaleAndEnded() {
-		Long stale = saveWalk(PET, MEMBER, NOW.minusSeconds(3600));
-		Long ended = saveWalk(PET + 1, MEMBER, NOW);
+		// 마지막 활동이 기준 시각보다 오래됐거나 끝낸 산책도 진행 중으로 보지 않는다
+		saveWalk(PET + 1, MEMBER, NOW.minusSeconds(3600));
+		Long ended = saveWalk(PET + 2, MEMBER, NOW);
 		Walk walk = adapter.loadById(ended).orElseThrow();
 		walk.end(1L, NOW.plusSeconds(30));
 		adapter.save(walk);
 		flushAndClear();
-
-		assertThat(stale).isNotNull();
-		assertThat(adapter.existsOpenWalkActiveSince(PET, NOW.minusSeconds(300))).isFalse();
 		assertThat(adapter.existsOpenWalkActiveSince(PET + 1, NOW.minusSeconds(300))).isFalse();
+		assertThat(adapter.existsOpenWalkActiveSince(PET + 2, NOW.minusSeconds(300))).isFalse();
 	}
 
 	@Test

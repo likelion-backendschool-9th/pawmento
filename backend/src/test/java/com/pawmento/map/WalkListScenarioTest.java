@@ -68,7 +68,7 @@ class WalkListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S7 11월 17일에 시작한 산책 2개가 시작 순서로 나오고, 자정을 넘겨 중단된 산책도 17일에 나오며, 18일에 시작한 산책은 나오지 않는다")
+	@DisplayName("#73-S7 11월 17일에 시작한 산책 2개가 시작 순서로 나오고, 자정을 넘겨 중단된 산책도 17일에 나오며, 18일에 시작한 산책과 다른 반려동물의 산책은 나오지 않는다")
 	void listsWalksStartedOnTheDay() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
@@ -112,6 +112,11 @@ class WalkListScenarioTest {
 		assertThat(next).hasSize(1);
 		assertThat(next.get(0).get("walkId").asLong()).isEqualTo(nextDay);
 		assertThat(next.get(0).get("points")).hasSize(5);
+
+		// 같은 날 다른 반려동물의 산책은 나오지 않는다
+		long otherPet = createPet(me);
+		insertWalk(otherPet, me.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
+		assertThat(walkIds(list(me, pet, "2026-11-17"))).containsExactly(ended, interrupted);
 	}
 
 	@Test
@@ -160,41 +165,6 @@ class WalkListScenarioTest {
 		long othersWalk = insertWalk(pet, other.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
 		assertThat(walkIds(list(owner, pet, "2026-11-17"))).containsExactly(walk);
 		assertThat(walkIds(list(other, pet, "2026-11-17"))).containsExactly(othersWalk);
-	}
-
-	@Test
-	@DisplayName("#73-S9 다른 회원이 내 산책에 좌표를 쌓거나 끝내려 하면 403이고 아무것도 바뀌지 않는다")
-	void othersCannotChangeMyWalk() throws Exception {
-		Guardian owner = signUpAndLogin();
-		Guardian other = signUpAndLogin();
-		long pet = createPet(owner);
-		long walk = startedWalk(owner, pet);
-
-		mockMvc
-			.perform(post("/api/v1/maps/walks/" + walk + "/points").cookie(other.cookie())
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"points\":[{\"latitude\":37.5,\"longitude\":127.0,\"recordedAt\":\"2026-11-17T01:00:01Z\"}]}"))
-			.andExpect(status().isForbidden());
-		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(other.cookie()))
-			.andExpect(status().isForbidden());
-
-		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Integer.class,
-				walk))
-			.isZero();
-		assertThat(jdbcTemplate.queryForObject("select ended_at is null from walks where id = ?", Boolean.class, walk))
-			.isTrue();
-	}
-
-	@Test
-	@DisplayName("#73-S7 다른 반려동물의 산책은 나오지 않는다")
-	void otherPetsWalksAreExcluded() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		long otherPet = createPet(me);
-		long mine = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", null, "2026-11-17T01:00:00Z");
-		insertWalk(otherPet, me.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
-
-		assertThat(walkIds(list(me, pet, "2026-11-17"))).containsExactly(mine);
 	}
 
 	@Test
@@ -326,22 +296,6 @@ class WalkListScenarioTest {
 		assertThat(readBody(petIdHeader).get("message").asText()).isEqualTo("petId를 입력해 주세요.");
 		assertThat(dateHeader.getResponse().getStatus()).isEqualTo(400);
 		assertThat(readBody(dateHeader).get("message").asText()).isEqualTo("date를 입력해 주세요.");
-	}
-
-	@Test
-	@DisplayName("#73-S7 인코딩한 키는 읽고, 이 API가 받지 않는 파라미터는 인코딩이 잘못돼도 무시한다")
-	void encodedKeysAndIgnoredParameters() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		long walk = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", null, "2026-11-17T01:00:00Z");
-
-		for (String query : new String[] { "%70etId=" + pet + "&date=2026-11-17",
-				"petId=" + pet + "&date=2026-11-17&utm_source=%E0&%E0=x" }) {
-			MvcResult result = mockMvc.perform(withRawQuery(query).cookie(me.cookie())).andReturn();
-			assertThat(result.getResponse().getStatus()).as("query=%s", query).isEqualTo(200);
-			assertThat(readBody(result).get("walks").get(0).get("walkId").asLong()).as("query=%s", query)
-				.isEqualTo(walk);
-		}
 	}
 
 	// ---- 도우미

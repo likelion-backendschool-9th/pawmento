@@ -186,7 +186,7 @@ class WalkPointsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S6 같은 묶음을 다시 보내면 204이고 같은 좌표가 두 번 쌓이지 않으며, 좌표가 달라도 먼저 쌓인 값이 남는다")
+	@DisplayName("#73-S6 같은 묶음을 다시 보내면 204이고 같은 좌표가 두 번 쌓이지 않으며, 좌표가 달라도 먼저 쌓인 값이 남는다. 묶음 안의 같은 시각과 나노초 시각도 한 번만 쌓인다")
 	void resendKeepsFirstValue() throws Exception {
 		Guardian me = signUpAndLogin();
 		long walk = startedWalk(me, createPet(me));
@@ -199,21 +199,16 @@ class WalkPointsScenarioTest {
 		List<Double> latitudes = jdbcTemplate.queryForList(
 				"select latitude from walk_points where walk_id = ? order by recorded_at", Double.class, walk);
 		assertThat(latitudes).containsExactly(37.1, 37.2, 37.3);
-	}
 
-	@Test
-	@DisplayName("#73-S6 한 묶음 안에서 같은 시각이 겹치면 한 번만 쌓이고, 마이크로초보다 정밀한 시각도 같은 값으로 비교한다")
-	void duplicatesInsideBatchAndNanos() throws Exception {
-		Guardian me = signUpAndLogin();
-		long walk = startedWalk(me, createPet(me));
+		// 한 묶음 안에서 같은 시각이 겹쳐도 한 번만 쌓인다
+		addPoints(me, walk, point(37.4, 127.4, 4), point(37.9, 127.9, 4)).andExpect(status().isNoContent());
+		assertThat(pointCount(walk)).isEqualTo(4);
 
-		addPoints(me, walk, point(37.1, 127.1, 1), point(37.9, 127.9, 1)).andExpect(status().isNoContent());
-		assertThat(pointCount(walk)).isEqualTo(1);
-
+		// 마이크로초보다 정밀한 시각도 같은 값으로 비교해 두 번 쌓이지 않는다
 		String nanos = "{\"latitude\":37.5,\"longitude\":127.5,\"recordedAt\":\"2026-11-17T01:10:00.123456789Z\"}";
 		addRaw(me, walk, "{\"points\":[" + nanos + "]}").andExpect(status().isNoContent());
 		addRaw(me, walk, "{\"points\":[" + nanos + "]}").andExpect(status().isNoContent());
-		assertThat(pointCount(walk)).isEqualTo(2);
+		assertThat(pointCount(walk)).isEqualTo(5);
 	}
 
 	@Test
