@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -103,22 +104,32 @@ class FamilyFirstQuestionScenarioTest {
     var firstActor = secondFamilyFirst ? familyB : familyA;
     var waitingActor = secondFamilyFirst ? familyA : familyB;
     MvcResult created;
-    try (var pool = Executors.newFixedThreadPool(2)) {
-      try {
-        var first = pool.submit(() -> postJson(path, firstActor, Map.of(), 201));
-        assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-        var second = pool.submit(() -> postJson(path, waitingActor, Map.of(), 200));
-        awaitDatabaseWait(blockerPid.get());
-        assertThat(second.isDone()).as("두 번째 가족 요청은 실제 DB 잠금을 기다린다").isFalse();
-        release.countDown();
-        created = first.get(15, TimeUnit.SECONDS);
-        var existing = second.get(15, TimeUnit.SECONDS);
-        assertThat(value(created, "$.prompt")).isEqualTo(value(existing, "$.prompt"));
-        assertThat(value(created, "$.mode")).isEqualTo(mode);
-        assertThat(value(existing, "$.mode")).isEqualTo(mode);
-      } finally {
-        release.countDown();
-      }
+    // 인터럽트에 반응하지 않는 요청도 테스트 JVM 종료를 막지 않게 한다.
+    var pool =
+        Executors.newFixedThreadPool(
+            2, Thread.ofPlatform().daemon().name("family-first-question-", 0).factory());
+    Future<MvcResult> first = null;
+    Future<MvcResult> second = null;
+    try {
+      first = pool.submit(() -> postJson(path, firstActor, Map.of(), 201));
+      assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+      second = pool.submit(() -> postJson(path, waitingActor, Map.of(), 200));
+      awaitDatabaseWait(blockerPid.get());
+      assertThat(second.isDone()).as("두 번째 가족 요청은 실제 DB 잠금을 기다린다").isFalse();
+      release.countDown();
+      created = first.get(15, TimeUnit.SECONDS);
+      var existing = second.get(15, TimeUnit.SECONDS);
+      assertThat(value(created, "$.prompt")).isEqualTo(value(existing, "$.prompt"));
+      assertThat(value(created, "$.mode")).isEqualTo(mode);
+      assertThat(value(existing, "$.mode")).isEqualTo(mode);
+    } finally {
+      release.countDown();
+      if (first != null && !first.isDone()) first.cancel(true);
+      if (second != null && !second.isDone()) second.cancel(true);
+      pool.shutdownNow();
+      assertThat(pool.awaitTermination(5, TimeUnit.SECONDS))
+          .as("요청 실행기는 취소 후 최대 5초 안에 종료한다")
+          .isTrue();
     }
 
     long prompt = number(created, "$.prompt.promptId");
