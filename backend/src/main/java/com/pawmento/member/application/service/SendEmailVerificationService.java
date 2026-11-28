@@ -77,14 +77,20 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
                 deletePort.delete(sent.getId(), sent.getSendId());
                 throw e;
             }
-                 // 메일 서버를 기다린 시간을 빼려고 응답 직전에 시계를 다시 읽는다
+        // 메일 서버를 기다린 시간을 빼려고 응답 직전에 시계를 다시 읽는다
         Instant answered = Instant.now(clock);
         return new SendEmailVerificationResult(email, sent.getCodeExpiresAt(), sent.resendableAt(),
                 secondsLeft(answered, sent.getCodeExpiresAt()),
-                secondsLeft(answered, sent.resendableAt()));
+                secondsToWait(answered, sent.resendableAt()));
     }
 
+    // 만료까지 남은 초는 버린다. 화면이 조금 일찍 만료를 보여 주는 쪽이 안전하다
     private static long secondsLeft(Instant from, Instant until) {
         return Math.max(0, Duration.between(from, until).toSeconds());
+    }
+
+    // 다시 받기까지 기다릴 초는 올린다. 버튼이 서버보다 일찍 열리면 409를 받는다
+    private static long secondsToWait(Instant from, Instant until) {
+        return Math.max(0, Math.ceilDiv(Duration.between(from, until).toMillis(), 1000));
     }
 }

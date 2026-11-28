@@ -241,6 +241,29 @@ class SendEmailVerificationServiceTest {
 	}
 
 	@Test
+	@DisplayName("#279-S12 남은 시간이 초로 딱 떨어지지 않으면 만료는 버리고 다시 받기는 올려, 버튼이 서버보다 일찍 열리지 않는다")
+	void resendWaitRoundsUpAndExpiryRoundsDown() {
+		MovingClock clock = new MovingClock(NOW);
+		codes = new VerificationCodes("test-secret", scripted(123_456));
+		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
+				deletePort, mailPort, codes, clock);
+		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
+		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
+		doAnswer(call -> {
+			clock.advance(Duration.ofMillis(200));
+			return null;
+		}).when(mailPort).send(anyString(), any(), anyString(), any());
+
+		SendEmailVerificationResult result = service.send(signup(EMAIL));
+
+		// 만료까지 299.8초 → 299초, 다시 받기까지 59.8초 → 60초
+		assertThat(result.expiresInSeconds()).isEqualTo(299);
+		assertThat(result.retryAfterSeconds()).isEqualTo(60);
+		// 화면이 응답 시각에 더해 버튼을 여는 시각은 서버의 다시 받기 시각보다 앞서지 않는다
+		assertThat(clock.instant().plusSeconds(result.retryAfterSeconds())).isAfterOrEqualTo(result.retryAfter());
+	}
+
+	@Test
 	@DisplayName("#279-S12 메일 발송이 다시 받기 간격보다 오래 걸리면 남은 초는 음수가 아니라 0이다")
 	void secondsLeftNeverGoBelowZero() {
 		MovingClock clock = new MovingClock(NOW);
