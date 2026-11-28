@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 
+@org.junit.jupiter.api.extension.ExtendWith(
+    org.springframework.boot.test.system.OutputCaptureExtension.class)
 class ProcessMediaWorkServiceTest {
   final MediaWorkTransactions tx = mock(MediaWorkTransactions.class);
   final LoadMediaAssetPort load = mock(LoadMediaAssetPort.class);
@@ -135,5 +137,85 @@ class ProcessMediaWorkServiceTest {
     service.processNext();
     verifyNoInteractions(temporary, deletion);
     verify(tx).retry(work, "IllegalArgumentException", false);
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "1,TIMEOUT,false",
+    "2,ABNORMAL_EXIT,false",
+    "3,TIMEOUT,true",
+    "4,ABNORMAL_EXIT,true",
+    "3,EXECUTION_FAILURE,false",
+    "3,INTERRUPTED,false"
+  })
+  @DisplayName("#268-S7 반복 예산 실패는 세 번째 시도부터 경고하고 원본 보존·재시도를 유지한다")
+  void budgetWarning(
+      int attempt,
+      String reason,
+      boolean expected,
+      org.springframework.boot.test.system.CapturedOutput output) {
+    var current = new MediaWork(1L, work.token(), attempt, "VALIDATE");
+    when(tx.claim()).thenReturn(Optional.of(current));
+    var r = MediaProcessUnavailableException.Reason.valueOf(reason);
+    var diagnostic =
+        new MediaProcessUnavailableException.Diagnostic(
+            "AUDIO_CONVERSION",
+            r,
+            r == MediaProcessUnavailableException.Reason.ABNORMAL_EXIT ? 137 : null,
+            45,
+            60,
+            60000,
+            null);
+    when(validator.validate(any(), anyString()))
+        .thenThrow(
+            new MediaProcessUnavailableException(
+                new java.io.IOException("process failure"), diagnostic));
+    service.processNext();
+    var warning =
+        output.getAll().lines().filter(l -> l.contains("MEDIA_VALIDATION_BUDGET_RETRY")).toList();
+    assertThat(warning).hasSize(expected ? 1 : 0);
+    if (expected)
+      assertThat(warning.getFirst())
+          .contains(
+              "assetId=1",
+              "attempt=" + attempt,
+              "stage=AUDIO_CONVERSION",
+              "reason=" + reason,
+              "cpuLimitSeconds=45",
+              "timeoutSeconds=60",
+              "elapsedMillis=60000")
+          .doesNotContain(work.token(), "process failure");
+    verify(tx).retry(current, "MediaProcessUnavailableException", true);
+    verify(tx, never()).rejected(any(), anyString());
+    verifyNoInteractions(temporary, deletion);
+  }
+
+  @Test
+  @DisplayName("#268-S7 형식 오류는 세 번째 시도라도 반복 예산 경고로 분류하지 않는다")
+  void noBudgetWarningForFormatError(org.springframework.boot.test.system.CapturedOutput output) {
+    var current = new MediaWork(1L, work.token(), 3, "VALIDATE");
+    when(tx.claim()).thenReturn(Optional.of(current));
+    when(validator.validate(any(), anyString()))
+        .thenThrow(new MediaValidationFailedException("INVALID_MEDIA"));
+    when(tx.rejected(current, "INVALID_MEDIA")).thenReturn(true);
+    service.processNext();
+    assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
+    verify(tx).rejected(current, "INVALID_MEDIA");
+    verify(tx, never()).retry(any(), anyString(), anyBoolean());
+  }
+
+  @Test
+  @DisplayName("#268-S7 세 번째 검증 성공에는 예산 경고를 남기지 않는다")
+  void noWarningOnSuccess(org.springframework.boot.test.system.CapturedOutput output) {
+    var current = new MediaWork(1L, work.token(), 3, "VALIDATE");
+    when(tx.claim()).thenReturn(Optional.of(current));
+    var verified =
+        new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
+    when(validator.validate(any(), anyString())).thenReturn(verified);
+    when(tx.success(current, verified)).thenReturn(true);
+    service.processNext();
+    assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
+    verify(tx).finished(current);
+    verify(tx, never()).retry(any(), anyString(), anyBoolean());
   }
 }

@@ -37,6 +37,9 @@ spring:
 pawmento:
   media:
     root: ${PAWMENTO_MEDIA_ROOT:./.local/media}
+    parser:
+      audio-conversion-cpu-seconds: ${PAWMENTO_MEDIA_PARSER_AUDIO_CONVERSION_CPU_SECONDS:45}
+      audio-conversion-timeout-seconds: ${PAWMENTO_MEDIA_PARSER_AUDIO_CONVERSION_TIMEOUT_SECONDS:60}
   postcard:
     # 베타 기간 표시와 하루 제한. 결제 상황에 따라 코드 변경 없이 바꾼다 (docs/postcard/generate.md)
     beta: ${PAWMENTO_POSTCARD_BETA:true}

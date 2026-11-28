@@ -112,7 +112,7 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
                 "-b:a",
                 "128k",
                 "-ac",
-                "2",
+                "1",
                 "-ar",
                 "48000",
                 "-t",
@@ -130,7 +130,8 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
               "-f",
               format,
               service.toString()));
-      process.run(command);
+      if (image) process.run(command);
+      else process.runAudioConversion(command);
       requireSize(service, MediaAsset.MAX_FILE_BYTES);
       String serviceDemux = image ? (jpeg ? "jpeg_pipe" : "png_pipe") : "mov";
       var verified = probe(service, serviceDemux);

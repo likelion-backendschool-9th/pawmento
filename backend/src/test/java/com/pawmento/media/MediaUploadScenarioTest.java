@@ -54,6 +54,7 @@ class MediaUploadScenarioTest {
   @Autowired CreateMediaUploadUseCase createUseCase;
   @LocalServerPort int port;
   @Autowired ProcessMediaWorkUseCase worker;
+  @Autowired com.pawmento.media.adapter.out.storage.MediaParserProperties parserProperties;
 
   @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
   com.pawmento.media.adapter.out.storage.BoundedMediaProcess parserProcess;
@@ -283,7 +284,8 @@ class MediaUploadScenarioTest {
         .andExpect(jsonPath("$.status").value("PENDING"));
   }
 
-  HttpResponse<String> raw(String url, Cookie cookie, String header, String origin) throws Exception {
+  HttpResponse<String> raw(String url, Cookie cookie, String header, String origin)
+      throws Exception {
     var builder =
         HttpRequest.newBuilder(URI.create(url))
             .timeout(Duration.ofSeconds(15))
@@ -293,7 +295,9 @@ class MediaUploadScenarioTest {
     if (header != null) builder.header("X-Pawmento-Upload", header);
     if (origin != null) builder.header("Origin", origin);
     return HttpClient.newHttpClient()
-        .send(builder.build(), HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
+        .send(
+            builder.build(),
+            HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
   }
 
   long fileCount() throws Exception {
@@ -395,6 +399,60 @@ class MediaUploadScenarioTest {
       mvc.perform(get(path(a, id, "/preview")).cookie(a.cookie())).andExpect(status().isConflict());
       assertThat(assets.findById(id).orElseThrow().isTemporaryFileDeleted()).isTrue();
     }
+  }
+
+  @Test
+  @DisplayName("#268-S2/S4 ffprobe를 통과한 가운데 손상 JPEG도 실제 전체 디코딩에서 거부하고 재시도하지 않는다")
+  void jpegEntropyCorruptionRejected() throws Exception {
+    byte[] broken = fixture("sample.jpg");
+    int scan = -1;
+    for (int i = 0; i < broken.length - 3; i++) {
+      if ((broken[i] & 255) == 255 && (broken[i + 1] & 255) == 0xda) {
+        scan = i + 2 + ((broken[i + 2] & 255) << 8 | (broken[i + 3] & 255));
+        break;
+      }
+    }
+    assertThat(scan).isPositive().isLessThan(broken.length - 2);
+    // SOI/SOS 헤더와 EOI는 유지하고 압축 스캔 데이터만 손상시킨다.
+    broken[scan] = (byte) 255;
+    Path candidate = ROOT.resolve("corrupt-scan.jpg");
+    Files.write(candidate, broken);
+    var probe =
+        parserProcess.run(
+            List.of(
+                parserProperties.ffprobe(),
+                "-v",
+                "error",
+                "-threads",
+                "1",
+                "-f",
+                "jpeg_pipe",
+                "-i",
+                candidate.toString(),
+                "-count_frames",
+                "-show_entries",
+                "stream=codec_name,codec_type,width,height,nb_read_frames",
+                "-of",
+                "json"));
+    var info = tools.jackson.databind.json.JsonMapper.builder().build().readTree(probe);
+    assertThat(info.path("streams").size()).isEqualTo(1);
+    assertThat(info.path("streams").get(0).path("nb_read_frames").asText()).isEqualTo("1");
+    Owner a = owner();
+    long id = received(a, "image/jpeg", broken);
+    drain();
+    assertThat(state(id)).isEqualTo("REJECTED");
+    var asset = assets.findById(id).orElseThrow();
+    assertThat(asset.getFailureReason()).isEqualTo("INVALID_MEDIA");
+    assertThat(asset.getVerified()).isNull();
+    assertThat(asset.isTemporaryFileDeleted()).isTrue();
+    assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("DONE");
+    org.mockito.Mockito.verify(parserProcess)
+        .run(
+            org.mockito.ArgumentMatchers.argThat(
+                args ->
+                    args.contains("-xerror")
+                        && args.contains("jpeg_pipe")
+                        && args.contains("null")));
   }
 
   @Test
@@ -698,15 +756,145 @@ class MediaUploadScenarioTest {
     assertThat(original).doesNotExist();
   }
 
-  @Test
-  @DisplayName("#33-S3 5분 경계 음성은 컨테이너 패딩 대신 서비스본의 실제 길이로 검증한다")
-  void audioDurationBoundary() throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  @DisplayName("#33-S3 #268-S1 5분 모노·스테레오 원본은 실제 길이를 검사해 모노 AAC 서비스본으로 검증한다")
+  void audioDurationBoundary(boolean stereo) throws Exception {
     Owner a = owner();
-    long id = received(a, "audio/ogg", fixture("five-minutes.ogg"));
+    byte[] input =
+        stereo ? generatedAudio("stereo-five-minutes", 2, 300) : fixture("five-minutes.ogg");
+    long id = received(a, "audio/ogg", input);
+    drain();
+    assertThat(state(id))
+        .as("검증 실패 사유: %s", assets.findById(id).orElseThrow().getFailureReason())
+        .isEqualTo("READY");
+    var verified = assets.findById(id).orElseThrow().getVerified();
+    assertThat(verified.durationMs()).isLessThanOrEqualTo(300000L);
+    Path service = ROOT.resolve("files").resolve(verified.storageKey() + ".media");
+    var info = audioInfo(service);
+    assertThat(info.path("streams").get(0).path("codec_name").asText()).isEqualTo("aac");
+    assertThat(info.path("streams").get(0).path("channels").asInt()).isEqualTo(1);
+    assertThat(info.path("streams").get(0).path("sample_rate").asText()).isEqualTo("48000");
+  }
+
+  @Test
+  @DisplayName("#268-S2 5분을 넘는 실제 음성은 변환 예산이 늘어나도 검증 거부한다")
+  void excessiveDuration() throws Exception {
+    Owner a = owner();
+    long id = received(a, "audio/ogg", generatedAudio("too-long", 1, 301));
+    drain();
+    assertThat(state(id)).isEqualTo("REJECTED");
+    assertThat(assets.findById(id).orElseThrow().getFailureReason()).isEqualTo("AUDIO_TOO_LONG");
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(ints = {137, 152})
+  @DisplayName("#268-S4/S5 강제 종료와 형식 오류 stderr가 함께 와도 원본을 보존하고 재시도 후 READY다")
+  void signalledConversionRetried(int exit) throws Exception {
+    var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+    org.mockito.Mockito.doAnswer(
+            inv -> {
+              if (first.compareAndSet(true, false))
+                return new com.pawmento.media.adapter.out.storage.BoundedMediaProcess(
+                        parserProperties)
+                    .runAudioConversion(
+                        List.of(
+                            "/usr/bin/python3",
+                            "-c",
+                            "import sys;sys.stderr.write('corrupt end of file');sys.exit("
+                                + exit
+                                + ")"));
+              return inv.callRealMethod();
+            })
+        .when(parserProcess)
+        .runAudioConversion(org.mockito.ArgumentMatchers.anyList());
+    Owner a = owner();
+    byte[] input = fixture("sample.ogg");
+    long id = received(a, "audio/ogg", input);
+    var original =
+        ROOT.resolve("tmp/uploads")
+            .resolve(assets.findById(id).orElseThrow().getTemporaryStorageKey() + ".upload");
+    drain();
+    assertThat(state(id)).isEqualTo("PROCESSING");
+    assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("RETRY");
+    assertThat(Files.readAllBytes(original)).isEqualTo(input);
+    jdbc.update(
+        "update media_validation_jobs set next_attempt_at=? where asset_id=?",
+        java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
+        id);
     drain();
     assertThat(state(id)).isEqualTo("READY");
-    assertThat(assets.findById(id).orElseThrow().getVerified().durationMs())
-        .isLessThanOrEqualTo(300000L);
+    assertThat(original).doesNotExist();
+  }
+
+  private byte[] generatedAudio(String name, int channels, int seconds) throws Exception {
+    Path directory = ROOT.resolve("test-fixtures");
+    Files.createDirectories(directory);
+    Path input = directory.resolve("source.ogg");
+    if (!Files.exists(input)) Files.write(input, fixture("five-minutes.ogg"));
+    Path output = directory.resolve(name + ".ogg");
+    if (!Files.exists(output)) {
+      Path log = directory.resolve(name + ".log");
+      var command =
+          new ArrayList<>(
+              List.of(
+                  parserProperties.ffmpeg(),
+                  "-nostdin",
+                  "-v",
+                  "error",
+                  "-y",
+                  "-i",
+                  input.toString(),
+                  "-map_metadata",
+                  "-1"));
+      // 정상 5분 입력에는 무음을 추가하지 않고, 길이 초과 픽스처만 연장한다.
+      if (seconds > 300) command.addAll(List.of("-af", "apad"));
+      command.addAll(
+          List.of(
+              "-t",
+              Integer.toString(seconds),
+              "-ac",
+              Integer.toString(channels),
+              "-ar",
+              "48000",
+              "-c:a",
+              "libopus",
+              "-b:a",
+              "96k",
+              "-threads",
+              "1",
+              output.toString()));
+      var process =
+          new ProcessBuilder(command)
+              .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+              .redirectError(log.toFile())
+              .start();
+      try {
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+        assertThat(process.exitValue()).as("픽스처 생성: %s", Files.readString(log)).isZero();
+      } finally {
+        if (process.isAlive()) process.destroyForcibly();
+      }
+    }
+    assertThat(Files.size(output)).isLessThanOrEqualTo(15L * 1024 * 1024);
+    var stream = audioInfo(output).path("streams").get(0);
+    assertThat(stream.path("channels").asInt()).isEqualTo(channels);
+    assertThat(stream.path("codec_name").asText()).isEqualTo("opus");
+    return Files.readAllBytes(output);
+  }
+
+  private tools.jackson.databind.JsonNode audioInfo(Path file) {
+    String result =
+        parserProcess.run(
+            List.of(
+                parserProperties.ffprobe(),
+                "-v",
+                "error",
+                "-show_streams",
+                "-of",
+                "json",
+                file.toString()));
+    return tools.jackson.databind.json.JsonMapper.builder().build().readTree(result);
   }
 
   @Test
@@ -817,19 +1005,20 @@ class MediaUploadScenarioTest {
         new String[] {
           "", "?petId=", "?petId=0", "?petId=abc", "?petId=1&petId=2", "?petId=1&%70etId=2"
         }) {
-      var requests = List.of(
-          post(URI.create("/api/v1/media/uploads" + query))
-              .contentType(MediaType.APPLICATION_JSON)
-              .content(body("image/png", 3).replace("}", ",\"petId\":" + a.petId() + "}")),
-          get(URI.create(base + query)),
-          get(URI.create(base + "/preview" + query)),
-          get(URI.create(base + "/thumbnail" + query)),
-          delete(URI.create(base + query)),
-          multipart(URI.create(base + "/content" + query))
-              .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
-              .param("petId", a.petId().toString())
-              .header("Origin", "http://localhost")
-              .header("X-Pawmento-Upload", "1"));
+      var requests =
+          List.of(
+              post(URI.create("/api/v1/media/uploads" + query))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(body("image/png", 3).replace("}", ",\"petId\":" + a.petId() + "}")),
+              get(URI.create(base + query)),
+              get(URI.create(base + "/preview" + query)),
+              get(URI.create(base + "/thumbnail" + query)),
+              delete(URI.create(base + query)),
+              multipart(URI.create(base + "/content" + query))
+                  .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
+                  .param("petId", a.petId().toString())
+                  .header("Origin", "http://localhost")
+                  .header("X-Pawmento-Upload", "1"));
       for (var request : requests)
         mvc.perform(request.cookie(a.cookie()).header("petId", a.petId().toString()))
             .andExpect(status().isBadRequest())

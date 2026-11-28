@@ -8,6 +8,7 @@
 - 로컬 실행과 미디어 테스트에는 `ffmpeg`, `ffprobe`, `prlimit`가 PATH에 있어야 한다. Ubuntu/Debian에서는 `apt-get install ffmpeg util-linux`로 준비한다. Docker 이미지와 CI는 이 도구를 설치한다. 파서 자원 제한 단위 테스트는 Python 3도 사용한다(애플리케이션 실행에는 불필요).
 - `PAWMENTO_MEDIA_ROOT`는 Docker에서 `/var/lib/pawmento/media`, 로컬 기본값은 실행 폴더의 `.local/media`다. 공개 정적 경로로 연결하지 않는다.
 - `pawmento.media.parser.ffmpeg`, `.ffprobe`로 도구 경로를 지정할 수 있다. `.timeout-seconds`는 실행 1회의 벽시계 제한(기본 30초, 최대 60초)이다. 자식 프로세스에 가상 메모리 1GiB·CPU 25초·출력 파일 16MiB·열린 파일 64개 제한을 적용한다. 파서 표준 출력은 64KiB까지 읽는다.
+- 음성 서비스본 변환만 CPU 기본 45초·실제 경과 시간 기본 60초를 사용한다. `pawmento.media.parser.audio-conversion-cpu-seconds`와 `.audio-conversion-timeout-seconds`로 조정하며 환경 변수는 `PAWMENTO_MEDIA_PARSER_AUDIO_CONVERSION_CPU_SECONDS`, `PAWMENTO_MEDIA_PARSER_AUDIO_CONVERSION_TIMEOUT_SECONDS`다. 각각 1~60초이고 CPU 예산은 경과 시간 이하여야 한다. 기본 경과 시간이 상한이므로 60초 초과가 필요하면 코드·실행 자원을 검토한다. 이미지·ffprobe·서비스본 재검사는 기존 CPU 25초와 `.timeout-seconds`를 사용한다.
 - 작업은 기본 2초, 정리는 60초 간격으로 확인한다. `pawmento.media.worker.enabled=false`로 자동 처리를 끄며, `.delay-ms`, `.cleanup-delay-ms`로 간격을 변경한다.
 
 도구는 셸 없이 고정 옵션으로 실행한다. 입력 컨테이너와 로컬 파일 프로토콜만 허용한다. [FFmpeg](https://ffmpeg.org/ffmpeg.html)·[ffprobe](https://ffmpeg.org/ffprobe.html) 공식 문서를 따른다. FFmpeg 빌드·라이선스는 배포판 패키지 기준으로 관리하며 Java 코드에 바이너리를 포함하거나 링크하지 않는다.
@@ -16,9 +17,11 @@
 
 1. 수신 뒤 PROCESSING과 검증 작업을 같은 DB 트랜잭션으로 저장한다. 작업자는 10분 임대와 토큰으로 처리하고, 파일 I/O는 DB 트랜잭션 밖에서 수행한다.
 2. 수신 크기·SHA-256·실제 시그니처·컨테이너·트랙·코덱과 전체 디코딩을 검사한다. 이미지 최대 4천만 픽셀, 음성 최대 5분, 입력·서비스본 최대 15MiB다. 영상·여러 트랙·미지원 코덱·손상 파일을 거부한다.
-3. JPEG는 JPEG, PNG/WebP는 PNG 서비스본과 최대 512px JPEG 썸네일을 만든다. EXIF 방향을 보정하고 원본 메타데이터를 복사하지 않는다. WebM/Ogg의 Opus, MP4의 AAC, MP3 음성은 메타데이터를 복사하지 않는 M4A/AAC 서비스본으로 변환한다.
+3. JPEG는 JPEG, PNG/WebP는 PNG 서비스본과 최대 512px JPEG 썸네일을 만든다. EXIF 방향을 보정하고 원본 메타데이터를 복사하지 않는다. WebM/Ogg의 Opus, MP4의 AAC, MP3 음성은 메타데이터를 복사하지 않는 M4A/AAC·128kbps·48kHz·모노 서비스본으로 변환한다. 입력은 기존 허용 범위에서 모노·스테레오를 받으며 기존 READY 파일을 일괄 변환하지 않는다.
 4. 서비스본은 서버 생성 키로 CREATE_NEW 저장한 뒤 실제 메타데이터와 함께 READY로 갱신한다. 원본은 제거하고 사용자에게 제공하지 않는다. 형식 오류는 REJECTED와 안전한 실패 코드로 기록한다.
 5. 원본 정리까지 마친 작업만 DONE이 된다. 재시작 시 임대 만료 후 처리하며, 일시 장애는 지수 간격(최대 1시간)으로 재시도한다. 시도 수·오류 종류를 DB에 남긴다. FFmpeg stderr는 최대 16KiB까지 보존하며, 식별된 형식 오류만 REJECTED로 분류한다. I/O·알 수 없는 종료·타임아웃은 원본을 보존해 계속 재시도한다. 내부 계약·프로그래밍 오류는 자동 재시도 없이 FAILED로 남기고 원본을 보존하며, 운영자가 원인을 확인하거나 사용자가 취소할 수 있다. READY는 정리 실패로 되돌리지 않는다.
+
+종료 코드 137(SIGKILL)·152(SIGXCPU)만 stderr 형식 오류 키워드보다 먼저 재시도 장애로 분류한다. 128 초과 전체를 신호로 간주하지 않으며 FFmpeg AVERROR의 183/187 등도 기존 stderr/입출력 오류 분류를 따른다. 식별된 형식 오류는 REJECTED이고, 없는 파일의 254 등 실행 장애는 재시도한다. 종료 코드만으로 CPU 제한이나 OOM을 확정하지 않는다. 파서의 안전한 진단에는 단계·실패 종류·종료 코드·적용 CPU/경과 시간 제한·경과 시간·수집 가능한 CPU 시간이 담긴다. 시간 초과는 강제 종료 전에 CPU 시간을 한 번 수집하며, 인터럽트도 종료 정리 전에 수집을 시도한다. 제공되지 않으면 null이고 원래 장애를 유지한다. `waitFor`가 종료 코드를 반환한 경로는 이미 프로세스가 회수되어 CPU 시간을 수집할 수 없으므로 `cpuMillis=null`이다. 이 경우 종료 코드·`elapsedMillis`·적용 제한을 참고하고 CPU 제한/OOM/외부 종료 구분에는 커널·cgroup 등 실행 환경의 근거를 추가로 확인한다. VALIDATE 작업의 현재 시도 번호가 3 이상이고 이번 실패가 TIMEOUT/ABNORMAL_EXIT이면 `MEDIA_VALIDATION_BUDGET_RETRY` WARN을 추가한다. 자산 ID와 작업의 attempts/상태/다음 실행 시각을 대조해 반복 PROCESSING을 확인한다. 원본 경로·stderr 전문을 추가 경고에 넣지 않으며 경고만으로 재시도를 중단하거나 자산을 거부하지 않는다. 상세 계약과 검증 범위는 [음성 안정화 계획](audio-validation.md)을 따른다.
 
 원본 이미지는 단일 프레임만 지원한다. PNG의 청크 길이·CRC·IEND 뒤 데이터와 APNG 청크, WebP의 RIFF 길이·애니메이션 청크, JPEG의 EOI 뒤 데이터를 검사하고 전체 원본 프레임 수와 디코딩을 확인한다. 다중 프레임과 뒤따르는 데이터는 거부하고 허용된 메타데이터는 서비스본에서 제거한다.
 
