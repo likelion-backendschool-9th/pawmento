@@ -25,8 +25,9 @@
 - Given 회원 B가 쓴 글 7(제목 `산책 후기`, 카테고리 `LIFE`, version 2)이 있다
 - When  A의 접수 트랜잭션이 글 7을 읽은 뒤 멈추고, 그사이 별도 트랜잭션에서 B가 글 7을 제목 `수정한 글`로 고쳐 커밋한 다음 접수가 이어진다(실제 PostgreSQL, latch로 순서 제어)
 - Then  201이고 신고의 snapshot 제목·본문·카테고리·targetVersion은 처음 읽은 `산책 후기`·원래 본문·`LIFE`·2다
+- Then  신고의 `created_at`(캡처 시각)은 글을 읽기 직전 시각이라, 뒤에 커밋된 수정의 `updated_at`보다 앞선다. 테스트는 시계를 고정해 글 작성·캡처를 같은 시각으로, 수정은 1초 뒤로 둔다 (고침 #112: 캡처 시각을 저장 직전에 정하면 수정 전 내용에 수정 뒤 시각이 붙는다)
 - When  같은 순서에서 B가 수정 대신 글 7을 지워 커밋한다
-- Then  201이고 snapshot은 처음 읽은 값이며, 운영 목록(`ListReportsUseCase`, PENDING, size 20)에서 그 신고의 `targetState`는 `DELETED`다 (고침 #112: `postState`를 `targetState`로)
+- Then  201이고 snapshot은 처음 읽은 값이고 `created_at`은 삭제의 `deleted_at`보다 앞서며, 운영 목록(`ListReportsUseCase`, PENDING, size 20)에서 그 신고의 `targetState`는 `DELETED`다 (고침 #112: `postState`를 `targetState`로)
 
 ## 2. 중복 신고 (#112-R2)
 같은 회원이 같은 대상을 처리 대기 중에 다시 신고하면 409다. 기각된 뒤에는 대상이 그사이 수정됐을 때만 다시 접수한다. 다른 회원의 신고와는 상관없다.
@@ -78,6 +79,11 @@
 - When  `targetId`가 없거나 0 이하이거나 문자열 `"7"`이다
 - Then  400 `VALIDATION`이다
 - Then  모두 신고 행이 생기지 않는다
+
+#112-S16 실패: 깨진 글 데이터 [테스트]
+- Given community가 돌려준 글 7의 작성자·버전이 null이거나, 제목·본문·카테고리 코드 중 하나가 null·빈 문자열·공백뿐이다 (고침 #112: null만 거절하면 DB에 빈 제목이 있는 글이 빈 스냅샷으로 201 접수된다. 글은 세 값을 비울 수 없으므로 빈 값도 깨진 데이터다)
+- When  A가 글 7을 신고한다
+- Then  신고자 입력 오류인 400이 아니라 깨진 데이터로 보고 500 `INTERNAL_ERROR`이며 신고를 만들지 않는다. 도메인의 `ReportTarget` 검증(400)은 그대로 두고 `PostReportTargetAdapter`가 바꾼다 (PR #286 리뷰)
 
 ## 5. 신고 사유 입력 (#112-R5)
 유형은 필수이고 6개 중 하나를 고른다. 설명은 `OTHER`일 때만 받으며, 앞뒤 공백을 지운 뒤 1~200자다. 다른 유형에 설명을 보내면 거절한다.
@@ -153,8 +159,8 @@
 2. community의 신고용 글 조회 입력 포트 — S1, S7의 대상 조회
    - 파일: `community/application/port/in/GetPostForReportUseCase.java`·`PostForReportResult.java`(id·작성자·제목·본문·카테고리 코드·버전), `community/application/service/GetPostForReportService.java`(지운 글은 빈 결과)
    - 기존 `LoadPostPort`를 그대로 쓴다. 테스트는 3단계의 시나리오 테스트가 맡는다.
-3. 신고 테이블과 접수 API, 동시 접수 — S1, S2, S3, S5, S6, S7, S8, S9, S13, S14
-   - 파일: `report/adapter/out/persistence/ReportJpaEntity.java`·`ReportJpaRepository.java`·`ReportPersistenceAdapter.java`(저장 직후 `flush`, `ux_reports_pending` 위반만 `DuplicateReportException`으로 바꾸고 cause 보존), `resources/db/report-schema.sql`, `report/adapter/out/persistence/ReportSchemaConfiguration.java`, `report/adapter/out/post/PostReportTargetAdapter.java`(`LoadReportTargetPort`를 `GetPostForReportUseCase`로 구현), `report/application/port/in/CreateReportUseCase.java`·`CreateReportCommand.java`, `report/application/port/out/LoadReportTargetPort.java`·`SaveReportPort.java`·`LoadLatestReportPort.java`, `report/application/service/CreateReportService.java`, `report/application/exception/DuplicateReportException.java`·`ReportTargetNotFoundException.java`, `report/adapter/in/web/ReportController.java`(`POST /reports`)·`CreateReportRequest.java`·`CreateReportResponse.java`·`JsonStringOnly.java`, `test/.../report/ReportScenarioTest.java`, `test/.../report/ReportConcurrentCreateTest.java`
+3. 신고 테이블과 접수 API, 동시 접수 — S1, S2, S3, S5, S6, S7, S8, S9, S13, S14, S16
+   - 파일: `report/adapter/out/persistence/ReportJpaEntity.java`·`ReportJpaRepository.java`·`ReportPersistenceAdapter.java`(저장 직후 `flush`, `ux_reports_pending` 위반만 `DuplicateReportException`으로 바꾸고 cause 보존), `resources/db/report-schema.sql`, `report/adapter/out/persistence/ReportSchemaConfiguration.java`, `report/adapter/out/post/PostReportTargetAdapter.java`(`LoadReportTargetPort`를 `GetPostForReportUseCase`로 구현), `report/application/port/in/CreateReportUseCase.java`·`CreateReportCommand.java`, `report/application/port/out/LoadReportTargetPort.java`·`SaveReportPort.java`·`LoadLatestReportPort.java`, `report/application/service/CreateReportService.java`, `report/application/exception/DuplicateReportException.java`·`ReportTargetNotFoundException.java`·`StoredReportTargetInvalidException.java`, `report/adapter/in/web/ReportController.java`(`POST /reports`)·`CreateReportRequest.java`·`CreateReportResponse.java`·`JsonStringOnly.java`, `test/.../report/ReportScenarioTest.java`, `test/.../report/ReportConcurrentCreateTest.java`, `test/.../report/adapter/out/post/PostReportTargetAdapterTest.java`(S16)
    - PR #267이 `PostController`에 더한 `POST /{postId}/reports`와 `community` 아래의 신고 파일은 모두 옮기고, `PostScenarioTest`의 `post_reports` 정리는 되돌린다(신고 테이블이 `posts`를 FK로 참조하지 않는다).
    - S13은 `LoadReportTargetPort`를 `@Primary` 래퍼로 감싸 대상을 읽은 직후 latch로 멈추게 하고, 그사이 다른 스레드가 수정·삭제를 커밋한다. 3단계에서는 201과 스냅샷을 확인하고, 목록의 `targetState`는 5단계에서 같은 테스트에 더한다.
    - 확인: `./gradlew test --tests 'com.pawmento.report.ReportScenarioTest' --tests 'com.pawmento.report.ReportConcurrentCreateTest' --tests 'com.pawmento.community.PostScenarioTest'`
@@ -181,7 +187,7 @@
 - 신고할 때는 유형만 고르고, `OTHER`만 설명을 1~200자로 적는다. 다른 유형에 설명을 보내면 400이다. 신고 당시 글 원문을 스냅샷으로 저장하므로 관리자는 설명 없이도 판단할 수 있고, 신고자가 남의 글이나 개인정보를 옮겨 적는 일이 줄어든다. 처음 초안은 "모든 유형에서 설명 선택, 최대 500자"였고, 500자는 유형 없이 사유 문장 하나만 받던 프론트 데모의 상한이었다. (#112)
 - 일반 사용자 화면과 API에서 신고 여부와 건수를 알리지 않는 원칙은 [report README](README.md#정한-것)에 있다. 중복 신고의 409 "이미 신고한 게시글이에요."는 요청한 회원 본인의 신고만 보고 판정하므로 이 원칙에 맞는다. (#112)
 - 그 밖의 접수 규칙(중복·본인 글·대상 상태·유형 6개)과 운영 목록 필드는 [이슈 #112 본문](https://github.com/likelion-backendschool-9th/pawmento/issues/112)과 [관리자 목록 계약](../admin/report-management.md#목록에서-채택하는-계약)을 따른다. (#112)
-- 스냅샷은 접수 트랜잭션에서 대상 한 건을 읽어 `snapshot_title`·`snapshot_body`·`snapshot_category_code`·`snapshot_target_version`과 대상 작성자 ID `target_author_id`를 함께 저장한다. 작성자 ID는 관리자 상세의 `authorId`와 작성자 본인 처리 금지에 쓰며, 대상 행을 찾을 수 없는(`MISSING`) 신고에서도 이 판정이 되도록 접수 때 남긴다. 내부 ID라 개인정보 복제 금지 원칙에 걸리지 않는다. (PR #276 리뷰) 캡처 시각은 신고의 `created_at`이다. 닉네임·이메일·IP는 복제하지 않는다. `snapshot_category_code`는 글에만 있고 다른 대상은 null이다. ([관리자 계획 Q4](../admin/report-management.md#q4--접수-스냅샷과-운영-상세))
+- 스냅샷은 접수 트랜잭션에서 대상 한 건을 읽어 `snapshot_title`·`snapshot_body`·`snapshot_category_code`·`snapshot_target_version`과 대상 작성자 ID `target_author_id`를 함께 저장한다. 작성자 ID는 관리자 상세의 `authorId`와 작성자 본인 처리 금지에 쓰며, 대상 행을 찾을 수 없는(`MISSING`) 신고에서도 이 판정이 되도록 접수 때 남긴다. 내부 ID라 개인정보 복제 금지 원칙에 걸리지 않는다. (PR #276 리뷰) 캡처 시각은 신고의 `created_at`이고, 저장 직전이 아니라 대상을 읽기 직전에 정한다. 읽은 뒤 커밋된 수정·삭제보다 앞선 시각이 남는다(#112-S13). 마이크로초 절삭은 저장 형식이라 영속성 어댑터가 한다. (고침 #112: 저장 직전에 정하면 읽은 뒤 커밋된 수정의 시각이 수정 전 스냅샷에 붙는다) 닉네임·이메일·IP는 복제하지 않는다. `snapshot_category_code`는 글에만 있고 다른 대상은 null이다. ([관리자 계획 Q4](../admin/report-management.md#q4--접수-스냅샷과-운영-상세))
 - 글을 읽은 뒤 신고를 저장하기 전에 작성자가 글을 고치거나 지워도, 신고는 읽은 시점의 스냅샷으로 201 접수한다. 글 행을 잠그지 않는다. 신고자가 본 시점의 글은 공개 상태였고, 접수해 두어야 작성자가 바로 지운 글도 관리자가 신고 당시 내용으로 확인하고 관리할 수 있다. 지운 글의 신고가 목록에 `DELETED`로 남는 것과도 맞다. 이 순서는 #112-S13으로 확인한다. (#112)
 - 커서 경계·`hasMore`·마지막 페이지 표현은 관리자 쪽이 정했고, `FindReportPagePort`는 `beforeReportId` 배타 경계와 `hasMore`만 제공한다. (#92)
 - 운영 목록은 신고 테이블만으로 페이지를 정한 뒤 대상 상태를 붙인다. 대상 도메인 테이블과 SQL로 조인하지 않는다. 대상 조회 결과에 없는 신고도 목록에서 빼지 않고 `targetState: MISSING`으로 둔다. 글은 soft delete라 정상이라면 대상이 사라지지 않으므로, 이 값은 운영자가 데이터 이상을 알아볼 수 있게 `DELETED`와 구분한다. 페이지 크기와 커서는 대상 조회 결과와 상관없이 신고 id 기준이다. (#92 관리자 담당 답변, #112)
