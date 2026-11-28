@@ -112,7 +112,7 @@ class WalkCurrentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#167-S11 API로 시작한 산책은 첫 좌표 전에도 points가 빈 목록인 200이고, 이어서 쌓은 좌표가 나오며, 끝내면 204다. 좌표 없이 5분이 넘은 산책도 204다")
+	@DisplayName("#167-S11 API로 시작한 산책은 첫 좌표 전에도 points가 빈 목록인 200이고, 새로고침 뒤 이어서 쌓은 좌표까지 같은 산책에 나오며, 끝내면 204다. 좌표 없이 5분이 넘은 산책도 204다")
 	void aWalkWithoutPointsIsInProgressUntilFiveMinutes() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
@@ -129,6 +129,13 @@ class WalkCurrentScenarioTest {
 		assertThat(resumed.get("walkId").asLong()).isEqualTo(walk);
 		assertThat(resumed.get("points")).hasSize(1);
 		assertThat(resumed.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
+
+		// 복원한 뒤 이어서 보낸 좌표도 같은 산책에 쌓여, 기존 좌표와 함께 나온다
+		addPoints(me, walk, Instant.now().plusSeconds(15), 37.6);
+		JsonNode continued = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
+		assertThat(continued.get("walkId").asLong()).isEqualTo(walk);
+		assertThat(continued.get("points")).extracting(point -> point.get("latitude").asDouble())
+			.containsExactly(37.5, 37.6);
 
 		// 끝낸 산책은 더 이상 진행 중이 아니다(#167-S5)
 		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(me.cookie())).andExpect(status().isOk());
