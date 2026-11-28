@@ -90,6 +90,17 @@ class ReportTest {
 	}
 
 	@Test
+	@DisplayName("#112-S9 기타의 설명에 짝이 없는 서로게이트가 있으면 거절하고, 짝을 이룬 이모지는 받는다")
+	void rejectsUnpairedSurrogateInDetail() {
+		for (String detail : new String[] {"차량\uD83D번호", "차량\uDC36번호", "\uDC36\uD83D", "끝\uD83D"}) {
+			assertThatThrownBy(() -> receive("OTHER", detail)).as("설명 %s", detail.codePoints().boxed().toList())
+				.isInstanceOf(InvalidReportException.class)
+				.hasMessage("설명에 쓸 수 없는 문자가 있어요.");
+		}
+		assertThat(receive("OTHER", "강아지\uD83D\uDC36 사진").getReasonDetail()).isEqualTo("강아지\uD83D\uDC36 사진");
+	}
+
+	@Test
 	@DisplayName("#112-S9 기타가 아닌 유형에 설명을 보내면 빈 문자열이어도 거절한다")
 	void rejectsDetailOnNonOther() {
 		for (ReportReason reason : ReportReason.values()) {
@@ -131,6 +142,17 @@ class ReportTest {
 		for (String[] c : cases) {
 			assertThatThrownBy(() -> new ReportTarget(TargetType.POST, 7L, AUTHOR, 2L, c[0], c[1], c[2]))
 				.as("제목 %s, 본문 %s, 카테고리 %s", c[0], c[1], c[2])
+				.isInstanceOf(InvalidReportException.class);
+		}
+	}
+
+	@Test
+	@DisplayName("#112-S16 글 대상은 제목·본문·카테고리 중 하나라도 빈 문자열이거나 공백뿐이면 만들 수 없다")
+	void postTargetRejectsEmptyText() {
+		String[][] cases = { {"", "본문", "LIFE"}, {"제목", " \n", "LIFE"}, {"제목", "본문", "\u3000"} };
+		for (String[] c : cases) {
+			assertThatThrownBy(() -> new ReportTarget(TargetType.POST, 7L, AUTHOR, 2L, c[0], c[1], c[2]))
+				.as("제목 [%s], 본문 [%s], 카테고리 [%s]", c[0], c[1], c[2])
 				.isInstanceOf(InvalidReportException.class);
 		}
 	}
