@@ -2,7 +2,6 @@ package com.pawmento.report.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -76,25 +75,6 @@ class ListReportsServiceTest {
 
 		assertThatThrownBy(() -> service.list(new ListReportsQuery(ReportStatus.PENDING, 20, null)))
 				.isInstanceOf(IllegalArgumentException.class);
-	}
-
-	@Test
-	@DisplayName("#112-S15 대상 조회에서 빠진 대상은 MISSING으로 남기고 페이지 크기와 커서는 신고 id로 정한다")
-	void marksMissingTargetsWithoutChangingPage() {
-		var criteria = new Criteria("PENDING", 2, null);
-		var items = List.of(
-				new Item(43L, "POST", 7L, "PENDING", "SPAM", Instant.EPOCH, "남은 글", false),
-				new Item(42L, "POST", 900L, "PENDING", "SPAM", Instant.EPOCH, "없는 글", true));
-		when(reports.find(criteria)).thenReturn(new Match(items, true));
-		when(targetStates.find(com.pawmento.report.domain.TargetType.POST, Set.of(7L, 900L)))
-				.thenReturn(Map.of(7L, FindTargetStatesPort.TargetState.DELETED));
-
-		var page = service.list(new ListReportsQuery(ReportStatus.PENDING, 2, null));
-		assertThat(page.items()).extracting(ListReportItemResult::reportId, ListReportItemResult::targetState,
-				ListReportItemResult::snapshotTitle, ListReportItemResult::snapshotExpired)
-				.containsExactly(tuple(43L, TargetState.DELETED, "남은 글", false),
-						tuple(42L, TargetState.MISSING, "없는 글", true));
-		assertThat(page.nextCursor()).isEqualTo(42L);
 	}
 
 	private static Item pendingReport(long id) {

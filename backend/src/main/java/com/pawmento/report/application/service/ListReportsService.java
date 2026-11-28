@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.report.application.port.in.ListReportItemResult;
 import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
@@ -34,6 +35,7 @@ public class ListReportsService implements ListReportsUseCase {
 
 	// 페이지와 커서는 신고 id로만 정한다. 대상 상태 조회 결과가 빠져도 항목은 MISSING으로 남는다
 	@Override
+	@Transactional(readOnly = true)
 	public Page list(ListReportsQuery query) {
 		var match = reports.find(new Criteria(query.status().name(), query.size(), query.beforeReportId()));
 		var items = match.items();
