@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.stereotype.Service;
+
 import com.pawmento.report.application.port.in.ListReportItemResult;
 import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
 import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
@@ -20,6 +22,7 @@ import com.pawmento.report.application.port.out.FindReportPagePort.Item;
 import com.pawmento.report.application.port.out.FindTargetStatesPort;
 import com.pawmento.report.domain.TargetType;
 
+@Service
 public class ListReportsService implements ListReportsUseCase {
 	private final FindReportPagePort reports;
 	private final FindTargetStatesPort targetStates;

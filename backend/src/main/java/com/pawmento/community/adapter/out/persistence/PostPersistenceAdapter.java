@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.LoadPostStatesPort;
 import com.pawmento.community.application.port.out.SavePostPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Post;
@@ -22,7 +24,8 @@ import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
-class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort {
+class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort,
+		LoadPostStatesPort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
@@ -60,6 +63,11 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 				: postJpaRepository.findByCategoryIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(categoryId, cursor,
 						Limit.of(limit));
 		return found.stream().map(entity -> entity.toDomain(category)).toList();
+	}
+
+	@Override
+	public List<PostDeletion> findDeletions(Set<Long> postIds) {
+		return postJpaRepository.findDeletionsByIdIn(postIds);
 	}
 
 	@Override

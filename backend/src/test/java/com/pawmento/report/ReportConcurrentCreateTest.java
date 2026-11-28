@@ -2,6 +2,7 @@ package com.pawmento.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -32,6 +33,11 @@ import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.in.CreateReportCommand;
 import com.pawmento.report.application.port.in.CreateReportUseCase;
+import com.pawmento.report.application.port.in.ListReportItemResult;
+import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
+import com.pawmento.report.application.port.in.ListReportsQuery;
+import com.pawmento.report.application.port.in.ListReportsUseCase;
+import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.domain.PreviousReport;
@@ -59,6 +65,9 @@ class ReportConcurrentCreateTest {
 
 	@Autowired
 	private CreateReportUseCase createReportUseCase;
+
+	@Autowired
+	private ListReportsUseCase listReportsUseCase;
 
 	@Autowired
 	private CreatePostUseCase createPostUseCase;
@@ -106,6 +115,7 @@ class ReportConcurrentCreateTest {
 		assertThat(postVersion(postId)).isGreaterThan(version);
 		assertOriginalSnapshot(reportId, version);
 		assertCapturedBefore(reportId, postId, "updated_at");
+		assertListedTargetState(reportId, TargetState.VISIBLE);
 	}
 
 	@Test
@@ -125,6 +135,15 @@ class ReportConcurrentCreateTest {
 			.isNotNull();
 		assertOriginalSnapshot(reportId, version);
 		assertCapturedBefore(reportId, postId, "deleted_at");
+		assertListedTargetState(reportId, TargetState.DELETED);
+	}
+
+	// 목록의 현재 상태는 스냅샷이 아니라 끼어든 수정·삭제 뒤의 글을 따른다
+	private void assertListedTargetState(Long reportId, TargetState expected) {
+		var page = listReportsUseCase.list(new ListReportsQuery(ReportStatus.PENDING, 1, reportId + 1));
+		assertThat(page.items()).extracting(ListReportItemResult::reportId, ListReportItemResult::snapshotTitle,
+				ListReportItemResult::targetState)
+			.containsExactly(tuple(reportId, "산책 후기", expected));
 	}
 
 	private void assertOriginalSnapshot(Long reportId, Long version) {

@@ -2,6 +2,7 @@ package com.pawmento.report.adapter.out.persistence;
 
 import java.time.Instant;
 
+import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.domain.PreviousReport;
 import com.pawmento.report.domain.Report;
 
@@ -103,6 +104,11 @@ class ReportJpaEntity {
 		entity.snapshotTargetVersion = report.getSnapshotTargetVersion();
 		entity.createdAt = now;
 		return entity;
+	}
+
+	FindReportPagePort.Item toPageItem() {
+		return new FindReportPagePort.Item(id, targetType, targetId, status, reasonType, createdAt, snapshotTitle,
+				snapshotClearedAt != null);
 	}
 
 	PreviousReport toPrevious() {
