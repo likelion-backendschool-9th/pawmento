@@ -306,7 +306,7 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 | --- | --- | --- |
 | 인코딩한 키·받지 않는 파라미터를 API마다 다시 보던 시나리오 2개(`WalkCurrentScenarioTest`, `WalkListScenarioTest`의 #167-S5·#73-S7) | `MapQueryParametersTest`의 `readsValues`·`encodingIsCheckedOnlyForAcceptedKeys`. 헤더로 채우기 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`, API마다 대표 400은 각 `invalidQueryIsRejected` | 컨트롤러가 `MapQueryParameters`를 쓰지 않게 바뀌면 인코딩한 키를 읽는지 요청으로는 확인하지 않는다. 지도 쿼리를 읽는 API는 모두 이 클래스를 쓴다 |
 | `WalkListScenarioTest.othersCannotChangeMyWalk`(#73-S9) | `WalkPointsScenarioTest.onlyOwnerAddsPoints`(403과 좌표 0개), `WalkStartEndScenarioTest.endOthersOrMissingWalk`(403과 `ended_at` 그대로) | 없음 |
-| `WalkPersistenceAdapterTest`의 저장·재저장(#73-S1·S2), 여러 산책 좌표 묶기(#73-S7), 빈 조회 조건 거절(#73-S9) | `WalkStartEndScenarioTest`의 `startWalk`·`endWalk`, `WalkListScenarioTest.listsWalksStartedOnTheDay`(산책 2개의 좌표가 기록 시각 순서로 나뉨)·`daysSplitAtSeoulMidnight`(좌표 없는 산책) | `created_at`·`updated_at`이 채워지는지. `loadStartedBetween`에 null을 넘길 때의 거절(서비스가 늘 값을 넘긴다) |
+| `WalkPersistenceAdapterTest`의 저장·재저장(#73-S1·S2), 여러 산책 좌표 묶기(#73-S7), 빈 조회 조건 거절(#73-S9) | `WalkStartEndScenarioTest`의 `startWalk`·`endWalk`, `WalkListScenarioTest.listsWalksStartedOnTheDay`(두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣고, 산책마다 좌표 값과 기록 시각 순서를 확인)·`daysSplitAtSeoulMidnight`(좌표 없는 산책) | `created_at`·`updated_at`이 채워지는지. `loadStartedBetween`에 null을 넘길 때의 거절(서비스가 늘 값을 넘긴다) |
 | `WalkDayTest.dateIsRequired`(#73-S7) | 없음 | `new WalkDay(null)`의 거절. 웹 요청이 날짜 없이는 400으로 먼저 막는다 |
 
 합친 테스트: 현재 산책 조회의 API 흐름·본문 없는 204·다른 반려동물, 날짜별 조회의 다른 반려동물, 좌표 재전송과 묶음 안 중복, 산책 시작의 다른 반려동물·petId 형식, 저장소의 끝낸 시각·진행 중 판정, 잠금 변환의 분류되지 않은 예외, `WalkTest`의 소유자·활동 시각·묶음 크기·누적 한도 경계, `WalkPointTest`의 필수 값.
