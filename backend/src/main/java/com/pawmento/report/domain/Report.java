@@ -68,10 +68,26 @@ public class Report {
 		if (stripped.isEmpty() || stripped.length() > DETAIL_MAX_LENGTH) {
 			throw new InvalidReportException(message);
 		}
-		// PostgreSQL 문자열은 NUL(U+0000)을 저장하지 못한다. 저장에서 500이 나기 전에 400으로 거절한다
-		if (stripped.indexOf('\u0000') >= 0) {
+		// PostgreSQL 문자열은 NUL(U+0000)을 저장하지 못한다. 저장에서 500이 나기 전에 400으로 거절한다.
+		// 짝이 없는 서로게이트는 PostgreSQL 드라이버가 '?'로 바꿔 저장하므로 설명이 바뀌기 전에 거절한다
+		if (stripped.indexOf('\u0000') >= 0 || hasUnpairedSurrogate(stripped)) {
 			throw new InvalidReportException("설명에 쓸 수 없는 문자가 있어요.");
 		}
 		return stripped;
+	}
+
+	// 앞쪽(high) 서로게이트 바로 뒤에 뒤쪽(low) 서로게이트가 와야 한 글자다. 이모지 같은 짝은 받는다
+	private static boolean hasUnpairedSurrogate(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if (Character.isHighSurrogate(c) && i + 1 < value.length()
+					&& Character.isLowSurrogate(value.charAt(i + 1))) {
+				i++;
+			}
+			else if (Character.isSurrogate(c)) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

@@ -218,7 +218,7 @@ class ReportScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#112-S9 유형이 없거나 틀리거나, 기타 설명이 비었거나 저장할 수 없는 문자가 있거나, 문자열이 아니거나, 다른 유형에 설명을 보내면 400이고 신고가 생기지 않는다")
+	@DisplayName("#112-S9 유형이 없거나 틀리거나, 기타 설명이 비었거나 저장할 수 없는 문자(NUL, 짝 없는 서로게이트)가 있거나, 문자열이 아니거나, 다른 유형에 설명을 보내면 400이고 신고가 생기지 않는다")
 	void invalidReason() throws Exception {
 		Member a = loginAsNewMember();
 		Member b = loginAsNewMember();
@@ -231,6 +231,7 @@ class ReportScenarioTest {
 				,"reasonType":1}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"\\uFEFF "}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"차량\\u0000번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량\\uD83D번호"}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":123}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":true}""", "{" + target + """
 				,"reasonType":"SPAM","reasonDetail":"광고예요"}"""}) {
