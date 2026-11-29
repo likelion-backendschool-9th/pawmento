@@ -116,4 +116,33 @@ class SmtpVerificationMailAdapterTest {
 				""");
 		assertThat(text).doesNotContain("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
 	}
+
+	@Test
+	@DisplayName("#280-S15 변경 알림은 \"변경\"·\"설정\" 제목과 바꾼 기기·한국 시각이 담긴 본문이고, 링크는 넣지 않는다 (Q6·Q7)")
+	void sendsPasswordChangedMail() {
+		adapter.send("a@test.com", false, ORIGIN);
+		adapter.send("b@test.com", true, ORIGIN);
+
+		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		verify(mailSender, times(2)).send(sent.capture());
+		SimpleMailMessage changed = sent.getAllValues().get(0);
+		assertThat(changed.getFrom()).isEqualTo("team@pawmento.dev");
+		assertThat(changed.getTo()).containsExactly("a@test.com");
+		assertThat(changed.getSubject()).isEqualTo("[PawMento] 비밀번호가 변경되었어요");
+		assertThat(changed.getText()).isEqualTo("""
+				PawMento 계정의 비밀번호가 변경되었어요.
+
+				바꾼 기기: iPhone의 Safari
+				바꾼 시각: 2026-11-26 18:05
+
+				본인이 한 것이 맞다면 이 메일은 무시해도 됩니다.
+				본인이 아니라면 바로 로그인 화면의 [비밀번호 찾기]로 비밀번호를 다시 바꿔 주세요.
+				""");
+		assertThat(changed.getText()).doesNotContain("http");
+
+		SimpleMailMessage firstTime = sent.getAllValues().get(1);
+		assertThat(firstTime.getSubject()).isEqualTo("[PawMento] 비밀번호가 설정되었어요");
+		assertThat(firstTime.getText()).startsWith("PawMento 계정의 비밀번호가 설정되었어요.");
+	}
+
 }

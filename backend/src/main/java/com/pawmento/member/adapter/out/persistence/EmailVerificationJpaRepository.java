@@ -84,4 +84,16 @@ interface EmailVerificationJpaRepository extends JpaRepository<EmailVerification
 	int useToken(@Param("email") String email, @Param("purpose") VerificationPurpose purpose,
 			@Param("tokenHash") String tokenHash, @Param("now") Instant now);
 
+    // 비밀번호 바꾸기에 쓴 토큰은 비우기만 하고 줄은 남긴다. 보낸 시각과 그날 보낸 횟수가 남아야
+	// 바꾼 뒤 바로 다시 요청해도 다시 받기 간격과 하루 상한이 이어진다. 옛 번호로 다시 확인하지 못하게 틀린 횟수는 최대로 둔다
+	// 조건은 useToken과 같다. 같은 토큰으로 동시에 와도 먼저 바꾼 쪽만 1줄이다 (#280-S10·S14, 고침 #280: 리뷰)
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("""
+			update EmailVerificationJpaEntity v
+			set v.verifiedAt = null, v.tokenHash = null, v.tokenExpiresAt = null, v.failedAttempts = :max
+			where v.email = :email and v.purpose = :purpose and v.tokenHash = :tokenHash
+				and v.verifiedAt is not null and v.tokenExpiresAt > :now
+			""")
+	int spendToken(@Param("email") String email, @Param("purpose") VerificationPurpose purpose,
+			@Param("tokenHash") String tokenHash, @Param("now") Instant now, @Param("max") int max);
 }
