@@ -93,15 +93,20 @@ class PlaceSearchKeyBackfillFailureTest {
 	}
 
 	@Test
-	@DisplayName("#195-S19 시작할 때 조회가 실패해도 DB가 돌아오면 서버를 다시 켜지 않고, 공용 예약 스레드 밖의 전용 스레드가 다시 시도해 채운다")
-	void retriesOnItsOwnThreadAfterStartupFailureOnceTheDatabaseRecovers() {
+	@DisplayName("#195-S19 시작할 때 조회가 실패해도 DB가 돌아오면 서버를 다시 켜지 않고, 공용 예약 스레드 밖의 이름이 붙은 전용 스레드가 다시 시도해 채운다")
+	void retriesOnItsOwnThreadAfterStartupFailureOnceTheDatabaseRecovers() throws Exception {
 		when(repository.findTop500ByNameKeyIsNullAndIdGreaterThanOrderByIdAsc(0L))
 			.thenThrow(new IllegalStateException("DB에 연결할 수 없습니다"))
 			.thenReturn(List.of(entity(1, "하나")))
 			.thenReturn(List.of());
 		when(repository.findTop500ByNameKeyIsNullAndIdGreaterThanOrderByIdAsc(1L)).thenReturn(List.of());
+		// 다시 시도는 호출한 스레드가 아니라 이름이 붙은 전용 스레드에서 돈다
+		java.util.concurrent.CompletableFuture<String> retryThread = new java.util.concurrent.CompletableFuture<>();
 		when(repository.fillSearchKeys(eq(1L), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
-			.thenReturn(1);
+			.thenAnswer(invocation -> {
+				retryThread.complete(Thread.currentThread().getName());
+				return 1;
+			});
 
 		backfill.run(new DefaultApplicationArguments());
 		// 시작할 때는 채우지 못했고, 호출한 쪽을 붙잡지 않고 바로 돌아온다
@@ -113,6 +118,7 @@ class PlaceSearchKeyBackfillFailureTest {
 				org.mockito.ArgumentMatchers.any());
 		// 다 채웠으면 더 시도하지 않는다(시작 1번 + 다시 시도 1번)
 		verify(repository, after(300).times(2)).findTop500ByNameKeyIsNullAndIdGreaterThanOrderByIdAsc(0L);
+		assertThat(retryThread.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("place-search-key-backfill-retry");
 	}
 
 	@Test
@@ -138,23 +144,6 @@ class PlaceSearchKeyBackfillFailureTest {
 		backfill.run(new DefaultApplicationArguments());
 
 		verify(repository, after(300).times(1)).findTop500ByNameKeyIsNullAndIdGreaterThanOrderByIdAsc(0L);
-	}
-
-	@Test
-	@DisplayName("#195-S19 다시 시도는 호출한 스레드가 아니라 이름이 붙은 전용 스레드에서 돈다")
-	void retriesOnTheDedicatedThread() throws Exception {
-		java.util.concurrent.CompletableFuture<String> threadName = new java.util.concurrent.CompletableFuture<>();
-		when(repository.findTop500ByNameKeyIsNullAndIdGreaterThanOrderByIdAsc(0L)).thenAnswer(invocation -> {
-			if (!Thread.currentThread().getName().equals("place-search-key-backfill-retry")) {
-				throw new IllegalStateException("DB에 연결할 수 없습니다");
-			}
-			threadName.complete(Thread.currentThread().getName());
-			return List.of();
-		});
-
-		backfill.run(new DefaultApplicationArguments());
-
-		assertThat(threadName.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("place-search-key-backfill-retry");
 	}
 
 }

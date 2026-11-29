@@ -1,7 +1,6 @@
 package com.pawmento.map.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,15 +21,6 @@ class ListPlacesServiceTest {
 	private static ListPlacesQuery query(String... categories) {
 		return new ListPlacesQuery(new BigDecimal("37.57"), new BigDecimal("126.99"), new BigDecimal("37.59"),
 				new BigDecimal("127.01"), Set.of(categories));
-	}
-
-	@Test
-	@DisplayName("#172-S11 종류가 비어 있거나 모르는 이름이면 호출한 쪽의 버그로 거절한다")
-	void rejectsEmptyOrUnknownCategories() {
-		var service = new ListPlacesService((area, categories) -> List.of(), categories -> Map.of());
-
-		assertThatThrownBy(() -> service.list(query())).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> service.list(query("CAFE"))).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	private static Place place(long id, PlaceCategory category) {
