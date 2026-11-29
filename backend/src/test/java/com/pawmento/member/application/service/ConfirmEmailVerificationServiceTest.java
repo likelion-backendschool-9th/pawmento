@@ -101,7 +101,7 @@ class ConfirmEmailVerificationServiceTest {
 	}
 
 	@Test
-	@DisplayName("#279-S5 보낸 적 없는 이메일이면 같은 400이고 아무것도 저장하지 않는다")
+	@DisplayName("#279-S5 보낸 적 없는 이메일이면 같은 400이고 아무것도 저장하지 않는다 (없는 줄로 실패 기록은 한 번 한다)")
 	void unknownEmailIsSameError() {
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 
@@ -109,11 +109,13 @@ class ConfirmEmailVerificationServiceTest {
 				.isInstanceOf(InvalidVerificationCodeException.class)
 				.hasMessage("인증번호가 맞지 않거나 만료됐어요.");
 
-		verifyNoInteractions(failurePort, confirmPort);
+		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
+		verify(failurePort).recordFailure(0L, "");
+		verifyNoInteractions(confirmPort);
 	}
 
 	@Test
-	@DisplayName("#279-S5 만료된 번호는 맞아도 같은 400이고, 틀린 횟수를 세지 않는다")
+	@DisplayName("#279-S5 만료된 번호는 맞아도 같은 400이고, 그 발송의 틀린 횟수는 세지 않는다")
 	void expiredCodeIsSameError() {
 		EmailVerification expired = EmailVerification.restore(7L, EMAIL, VerificationPurpose.SIGNUP,
 				codes.hash("123456"), "send-1", 0, NOW, SENT_AT, null, null, null, null, 0);
@@ -122,11 +124,13 @@ class ConfirmEmailVerificationServiceTest {
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class);
 
-		verifyNoInteractions(failurePort, confirmPort);
+		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
+		verify(failurePort).recordFailure(0L, "");
+		verifyNoInteractions(confirmPort);
 	}
 
 	@Test
-	@DisplayName("#279-S6 다섯 번 틀린 뒤에는 맞는 번호도 400이고, 더 세지 않는다")
+	@DisplayName("#279-S6 다섯 번 틀린 뒤에는 맞는 번호도 400이고, 그 발송은 더 세지 않는다")
 	void fiveFailuresBlockRightCode() {
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP))
 				.thenReturn(Optional.of(stored("123456", EmailVerification.MAX_FAILED_ATTEMPTS)));
@@ -134,7 +138,9 @@ class ConfirmEmailVerificationServiceTest {
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class);
 
-		verifyNoInteractions(failurePort, confirmPort);
+		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
+		verify(failurePort).recordFailure(0L, "");
+		verifyNoInteractions(confirmPort);
 	}
 
 	@Test
@@ -146,7 +152,9 @@ class ConfirmEmailVerificationServiceTest {
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class);
 
-		verifyNoInteractions(failurePort, confirmPort);
+		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
+		verify(failurePort).recordFailure(0L, "");
+		verifyNoInteractions(confirmPort);
 	}
 
 	@Test
@@ -228,13 +236,30 @@ class ConfirmEmailVerificationServiceTest {
 	}
 
 	@Test
-	@DisplayName("#280-S9 가입되지 않은 이메일이면 #279-S5와 같은 400이고 줄을 읽지 않는다")
+	@DisplayName("#280-S9 가입되지 않은 이메일이면 #279-S5와 같은 400이고, 가입된 이메일과 같이 줄 찾기와 실패 기록을 한 번씩 한다 (고침 #280: 리뷰)")
 	void passwordResetConfirmForStranger() {
 		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class)
 				.hasMessage("인증번호가 맞지 않거나 만료됐어요.");
-		verifyNoInteractions(loadPort, failurePort, confirmPort);
+		verify(loadPort).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
+		verify(failurePort).recordFailure(0L, "");
+		verifyNoInteractions(confirmPort);
+	}
+
+	@Test
+	@DisplayName("#280-S9 가입된 이메일인데 번호를 받지 않았으면 가입되지 않은 이메일과 같은 포트를 같은 횟수로 부른다 (고침 #280: 리뷰)")
+	void memberWithoutRowLooksLikeStranger() {
+		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.of(member("bcrypt-hash")));
+		when(loadPort.load(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456")))
+				.isInstanceOf(InvalidVerificationCodeException.class);
+
+		verify(loadMemberPort).loadByEmail(EMAIL);
+		verify(loadPort).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
+		verify(failurePort).recordFailure(0L, "");
+		verifyNoInteractions(confirmPort);
 	}
 }

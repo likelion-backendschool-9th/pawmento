@@ -1,7 +1,6 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
@@ -10,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,6 +32,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
+import com.pawmento.member.application.port.out.BackgroundTaskPort;
 import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.domain.VerificationPurpose;
@@ -67,6 +66,14 @@ class EmailVerificationSendScenarioTest {
 		@Primary
 		FakeMailbox fakeMailbox() {
 			return new FakeMailbox();
+		}
+
+		// 맡긴 일을 그 자리에서 실행한다. 응답이 오면 뒤에서 할 일까지 끝나 있어 DB와 메일함을 바로 볼 수 있다.
+		// 실제로 기다리지 않는지는 VirtualBackgroundTaskAdapterTest가 확인한다 (#280 리뷰)
+		@Bean
+		@Primary
+		BackgroundTaskPort immediateBackgroundTasks() {
+			return Runnable::run;
 		}
 
 	}
@@ -288,7 +295,7 @@ class EmailVerificationSendScenarioTest {
 
 		expectSameResetResponse(sendPasswordReset(email.toUpperCase()));
 
-		await().atMost(Duration.ofSeconds(5)).until(() -> mailbox.to(email).size() == 1);
+		assertThat(mailbox.to(email)).hasSize(1);
 		SentMail mail = mailbox.to(email).get(0);
 		assertThat(mail.purpose()).isEqualTo(VerificationPurpose.PASSWORD_RESET);
 		assertThat(mail.origin().userAgent()).isEqualTo(MAC_CHROME);
@@ -314,13 +321,12 @@ class EmailVerificationSendScenarioTest {
 						+ signUpTokens.issue(email) + "\"}"))
 				.andExpect(status().isCreated());
 			expectSameResetResponse(sendPasswordReset(email));
-			await().atMost(Duration.ofSeconds(5)).until(() -> mailbox.to(email).size() == 1);
+			assertThat(mailbox.to(email)).hasSize(1);
 
 			// 60초 안 다시 요청도 409가 아니라 같은 202다
 			expectSameResetResponse(sendPasswordReset(email));
 
-			// 뒤에서 하는 일이 끝날 시간을 준 뒤, 새로 생긴 것이 없는지 본다
-			Thread.sleep(500);
+			// 맡긴 일은 응답 전에 끝났다(그 자리에서 실행). 새로 생긴 것이 없는지 본다
 			assertThat(rows(stranger)).isZero();
 			assertThat(mailbox.to(stranger)).isEmpty();
 			assertThat(mailbox.to(email)).hasSize(1);
