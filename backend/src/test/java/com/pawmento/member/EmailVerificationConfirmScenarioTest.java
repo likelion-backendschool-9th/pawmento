@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.domain.VerificationPurpose;
 
@@ -70,7 +71,8 @@ class EmailVerificationConfirmScenarioTest {
 		private final List<String[]> sent = new CopyOnWriteArrayList<>();
 
 		@Override
-		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt) {
+		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
+				MailRequestOrigin origin) {
 			sent.add(new String[] { email, code });
 		}
 
