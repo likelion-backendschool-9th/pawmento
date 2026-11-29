@@ -50,15 +50,18 @@ public class ConfirmEmailVerificationService implements ConfirmEmailVerification
                 .filter(current -> current.isConfirmableAt(now))
                 .orElse(null);
 
-        if (verification == null || command.code() == null
-                || !matches(codes.hash(command.code()), verification.getCodeHash())) {
-            // #279-S6 틀린 번호는 한 번 센다. 비교할 줄이 없어도 같은 쓰기를 한 번 해서 실패까지 하는 일을 같게 한다 (고침 #280: 리뷰)
-            if (verification == null) {
+        // 비교할 줄이 없다(없음·만료·5회·이미 확인)
+        if (verification == null) {
+            // #280 비밀번호 찾기만, 가입 여부와 상관없이 실패까지 DB에 가는 횟수를 같게 하려고 없는 id로 같은 쓰기를 한 번 한다.
+            // 가입 인증은 가입 여부를 숨기지 않아 바로 400이다 (고침 #280: 리뷰)
+            if (requested == VerificationPurpose.PASSWORD_RESET) {
                 failurePort.recordFailure(NO_ROW_ID, NO_ROW_SEND_ID);
             }
-            else {
-                failurePort.recordFailure(verification.getId(), verification.getSendId());
-            }
+            throw new InvalidVerificationCodeException();
+        }
+        if (command.code() == null || !matches(codes.hash(command.code()), verification.getCodeHash())) {
+            // #279-S6 틀린 번호는 한 번 센다. 다섯 번에서 멈추는 것은 저장 쿼리가 지킨다
+            failurePort.recordFailure(verification.getId(), verification.getSendId());
             throw new InvalidVerificationCodeException();
         }
 

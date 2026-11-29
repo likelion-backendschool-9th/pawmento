@@ -61,7 +61,7 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
         if (purpose == VerificationPurpose.PASSWORD_RESET) {
         // #280 Q3 가입 여부·다시 받기 간격·하루 상한을 응답 내용과 걸리는 시간 어디에도 드러내지 않으려고,
         // 회원 찾기부터 메일까지 전부 뒤에서 하고 늘 같은 응답을 준다
-        backgroundTasks.run(() -> sendPasswordReset(email, now, origin));
+        backgroundTasks.run(() -> sendPasswordReset(email, origin));
         return new SendEmailVerificationResult(email, now.plus(EmailVerification.CODE_VALID_FOR),
                 now.plus(EmailVerification.RESEND_AFTER), EmailVerification.CODE_VALID_FOR.toSeconds(),
                 EmailVerification.RESEND_AFTER.toSeconds());
@@ -114,7 +114,10 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
     }
 
     // #280-R6 뒤에서 실행된다. 어느 경우에도 예외를 밖으로 던지지 않는다. 응답은 이미 나갔다
-    private void sendPasswordReset(String email, Instant now, MailRequestOrigin origin) {
+    private void sendPasswordReset(String email, MailRequestOrigin origin) {
+        // 줄에서 기다린 시간이 번호 만료·다시 받기·하루 상한에 들어가도록 실행하는 시각을 다시 읽는다.
+        // 메일에 적는 요청 시각은 origin에 그대로 둔다 (고침 #280: 리뷰 — 오래 기다리면 만료된 번호를 보낼 수 있음)
+        Instant now = Instant.now(clock);
         Optional<Member> member = loadMemberPort.loadByEmail(email);
         if (member.isEmpty()) {
             return;   // #280-S5 가입되지 않은 이메일: 아무것도 하지 않는다
