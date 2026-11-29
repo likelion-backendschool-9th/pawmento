@@ -300,7 +300,7 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 [테스트를 쓰는 기준](testing.md#테스트를-쓰는-기준)에 맞춰 도메인별로 줄인다. 대부분은 같은 시나리오의 경우를 한 테스트에 모은 것이고 단언은 그대로 옮겼다. 지운 테스트만 아래에 묶어서 적는다. 내부 포트의 호출 생략은 적지 않는다.
 
-### map: 산책 (95 → 68)
+### map: 산책 (95 → 69)
 
 | 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
@@ -309,8 +309,25 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 | `WalkPersistenceAdapterTest`의 저장·재저장(#73-S1·S2), 여러 산책 좌표 묶기(#73-S7), 빈 조회 조건 거절(#73-S9) | `WalkStartEndScenarioTest`의 `startWalk`·`endWalk`, `WalkListScenarioTest.listsWalksStartedOnTheDay`(두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣고, 산책마다 좌표 값과 기록 시각 순서를 확인)·`daysSplitAtSeoulMidnight`(좌표 없는 산책) | `created_at`·`updated_at`이 채워지는지. `loadStartedBetween`에 null을 넘길 때의 거절(서비스가 늘 값을 넘긴다) |
 | `WalkDayTest.dateIsRequired`(#73-S7) | 없음 | `new WalkDay(null)`의 거절. 웹 요청이 날짜 없이는 400으로 먼저 막는다 |
 
-합친 테스트: 현재 산책 조회의 API 흐름·본문 없는 204·다른 반려동물, 날짜별 조회의 다른 반려동물, 좌표 재전송과 묶음 안 중복, 산책 시작의 다른 반려동물·petId 형식, 저장소의 끝낸 시각·진행 중 판정, 잠금 변환의 분류되지 않은 예외, `WalkTest`의 소유자·활동 시각·묶음 크기·누적 한도 경계, `WalkPointTest`의 필수 값.
+합친 테스트: 현재 산책 조회의 본문 없는 204·다른 반려동물·끝낸 뒤 204, 날짜별 조회의 다른 반려동물, 좌표 재전송과 묶음 안 중복, 산책 시작의 다른 반려동물·petId 형식, 저장소의 끝낸 시각·진행 중 판정, 잠금 변환의 분류되지 않은 예외, `WalkTest`의 소유자·활동 시각·묶음 크기·누적 한도 경계, `WalkPointTest`의 필수 값.
 
 남긴 테스트: 동시 시작·동시 좌표 쌓기, 시작과 좌표 요청의 경합(`WalkStartPointsRaceTest`), 같은 스냅샷 읽기, 행 잠금, 5,000개 한도와 재전송, 서울 0시 경계는 하나도 지우지 않았다.
 
-산책 API는 5개라 기본 예산은 30~35개다. HTTP+DB 테스트가 38개(시나리오 35, 경합 3)라 예산을 조금 넘는다. 동시성·경합 테스트 4개와 5,000개 한도 테스트가 따로 확인해야 하는 동작이라 남겼다.
+산책 API는 5개라 기본 예산은 30~35개다. HTTP+DB 테스트가 39개(시나리오 36, 경합 3)라 예산을 조금 넘는다. 동시성·경합 테스트 4개와 5,000개 한도 테스트가 따로 확인해야 하는 동작이라 남겼다.
+
+시나리오 번호로 걸러 실행할 수 있게 번호가 같은 테스트끼리만 합친다. 처음에 `#167-S11` 테스트에 넣었던 `#167-S1`(API로 시작한 산책의 이어서 쌓은 좌표)·`#167-S5`(끝낸 뒤 204) 확인은 각 번호의 테스트로 되돌렸다. (고침 #305: 번호가 다른 확인을 한 테스트에 섞지 않는다)
+
+### map: 추억 지도 핀·일기 위치 (62 → 38)
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `MapPinScenarioTest`의 쿼리 형식 4개(#19-S5): 헤더로 채우기·중복 키, 인코딩한 키·받지 않는 파라미터·`1e-7`, 십진수 정밀도(`90.000000000000001`), 엄격한 숫자(`0x1p3`·`1d`·`1e999`·`+1`·`%201`·petId 0·음수·소수) | 같은 입력을 `MapQueryParametersTest`의 `duplicates`·`readsValues`·`readsCoordinates`·`invalidCoordinateFormats`·`rangeIsCheckedOnTheDecimalValue`·`invalidPetId`·`encodingIsCheckedOnlyForAcceptedKeys`가 확인한다. 헤더 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`. 핀 API의 대표 400과 `1e-400` 대 `0`의 역전은 `MapPinScenarioTest.invalidAreaValues`에 남겼다 | 핀 API 요청으로 이 형식들을 보내 보는 확인. 핀 컨트롤러가 `MapQueryParameters`를 쓰지 않게 바뀌면 잡지 못한다 |
+| `MapPinScenarioTest.emptyArea`(#19-S5) | `onlyPinsInsideArea`가 영역 밖 핀만 있는 경우를 거르고 `truncated=false`를 본다 | 핀이 하나도 없을 때 `pins`가 빈 배열인지 |
+| `CoordinateRangeTest.rangeAndMessages`(#19-S5) | 문구는 `MapPinScenarioTest.invalidAreaValues`, 경계는 `CoordinateRangeTest.bothValidationsAgree` | 범위 상수 문자열(`"-90.0"` 등) 자체의 값 |
+| `DiaryLocationPersistenceAdapterTest.rejectsInvalidLimit`(#19-S6) | 없음 | `loadInArea`에 1보다 작은 limit을 넘길 때의 거절. 서비스는 늘 501을 넘긴다 |
+
+합친 테스트: 핀 조회의 경계선 위 핀·다른 반려동물 제외, 핀 API의 영역 순서·petId 오류, 500개·501개 잘림, `MapAreaTest`의 생성·같은 점·순서, 일기 위치 저장소의 없는 기록, 장애 변환의 프로그래밍 오류, 포트 값의 enum 동기화와 왕복, 위치 조회의 계약 위반, `DiaryLocationTest`의 좌표 경계(#19-S2)와 출처·revision(#44-S6). 시나리오 번호가 같은 것끼리만 합쳤다.
+
+남긴 테스트: 저장 행이 도메인 규칙을 어기면 500과 내부 정보 비노출, 401, 다른 회원의 핀 숨김, 회원·반려동물·영역이 없으면 빈 목록이 아니라 거절(`rejectsMissingArguments`), 유일 제약·인덱스·스키마 이관, JPA 컨텍스트 공유와 잠금 뒤 갱신.
+
+핀 조회 API는 1개라 기본 예산은 6~7개다. 시나리오가 6개라 예산 안이다. 나머지 32개는 API가 아니라 일기가 위치를 쓰는 입력 포트, 저장소, 도메인 규칙의 테스트다.
