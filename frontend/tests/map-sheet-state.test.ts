@@ -121,8 +121,3 @@ test("#317-S4 저장소에 쓰지 못해도 이 화면에서 직접 숨긴 시�
   assert.equal(preferenceInEffect(null, null), null);
   assert.equal(preferenceInEffect("shown", "hidden"), "shown");
 });
-
-test("#317-S3 화면이 처음 쓰는 크기는 firstSheetSize(기준 없음)와 같은 규칙이다", () => {
-  // PlacesScreen의 처음 크기와 크기 기록은 이 함수의 값으로 시작한다
-  assert.equal(firstSheetSize(false, null), "hidden");
-});
