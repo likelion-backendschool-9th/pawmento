@@ -22,7 +22,7 @@ test("#85-S4 등록은 서버에 한 번 요청하고 응답의 ID·태그·모�
       assert.deepEqual(JSON.parse(String(options?.body)), { name: "보리", species: "DOG" });
       return Response.json({
         petId: 85, name: "보리", tag: "b0ri", species: "DOG", breed: null,
-        birthday: null, mode: "ACTIVE", profilePhoto: null,
+        birthday: null, birthYear: null, ageByYear: null, mode: "ACTIVE", profilePhoto: null,
       }, { status: 201 });
     },
   });
@@ -72,7 +72,7 @@ test("#85-S5 응답을 못 받은 등록은 다시 전송하지 않는다", asyn
 
 const pet: ManagedPet = {
   id: "85", name: "보리", tag: "b0ri", species: "DOG", breed: null,
-  birthday: null, mode: "ACTIVE", profilePhotoUrl: null,
+  birthday: null, birthYear: null, ageByYear: null, mode: "ACTIVE", profilePhotoUrl: null,
 };
 
 test("#85-S5 진행 중 두 번째 제출을 무시하고 성공 처리를 한 번만 한다", async () => {

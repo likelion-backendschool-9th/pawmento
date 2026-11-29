@@ -3,7 +3,9 @@ import { today, validateDate } from "../../../lib/date.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
 
-type ManagedPetDto = Omit<ManagedPet, "id" | "profilePhotoUrl"> & {
+type ManagedPetDto = Omit<ManagedPet, "id" | "profilePhotoUrl" | "birthYear" | "ageByYear"> & {
+  birthYear?: number | null;
+  ageByYear?: number | null;
   petId: number | string;
   profilePhoto: { thumbnailUrl: string } | null;
 };
@@ -16,6 +18,8 @@ function toManagedPet(pet: ManagedPetDto): ManagedPet {
     species: pet.species,
     breed: pet.breed,
     birthday: pet.birthday,
+    birthYear: pet.birthYear ?? null,
+    ageByYear: pet.ageByYear ?? null,
     mode: pet.mode,
     profilePhotoUrl: pet.profilePhoto?.thumbnailUrl ?? null,
   };

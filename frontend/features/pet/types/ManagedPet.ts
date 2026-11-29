@@ -4,6 +4,8 @@ export type ManagedPet = Pick<Pet, "id" | "name" | "species" | "mode"> & {
   tag: string;
   breed: string | null;
   birthday: string | null;
+  birthYear: number | null;
+  ageByYear: number | null;
   profilePhotoUrl: string | null;
 };
 

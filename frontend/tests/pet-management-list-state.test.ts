@@ -19,6 +19,8 @@ const pet: ManagedPet = {
   tag: "b0ri",
   breed: null,
   birthday: null,
+  birthYear: null,
+  ageByYear: null,
   profilePhotoUrl: null,
 };
 
