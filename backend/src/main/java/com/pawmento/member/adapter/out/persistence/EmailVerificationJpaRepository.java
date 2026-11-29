@@ -51,6 +51,7 @@ interface EmailVerificationJpaRepository extends JpaRepository<EmailVerification
 			""")
 	int releaseSent(@Param("id") Long id, @Param("sendId") String sendId,
 			@Param("releasedSentAt") Instant releasedSentAt, @Param("max") int max);
+
     // 틀린 횟수를 한 문장으로 올린다. 동시에 여러 번 틀려도 max에서 멈춘다 (#279-S6)
 	@Modifying (clearAutomatically = true, flushAutomatically = true)
 	@Query("""

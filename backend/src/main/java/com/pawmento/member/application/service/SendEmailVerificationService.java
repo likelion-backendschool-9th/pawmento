@@ -83,7 +83,7 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
 			mailPort.send(email, purpose, code, sent.getCodeExpiresAt());
 		}
 		catch (VerificationMailUnavailableException e) {
-                // #279-S4 보내지 못한 번호는 지워서 바로 다시 요청할 수 있게 한다
+                // #279-S4 보내지 못한 번호는 쓸 수 없게 하고 바로 다시 요청할 수 있게 한다. 줄은 남겨 그날 보낸 횟수를 유지한다 (고침 #280)
                 releasePort.release(sent.getId(), sent.getSendId(), Instant.now(clock));
                 throw e;
             }
