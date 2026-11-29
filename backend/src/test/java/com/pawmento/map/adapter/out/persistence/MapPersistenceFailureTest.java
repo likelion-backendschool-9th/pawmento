@@ -128,7 +128,7 @@ class MapPersistenceFailureTest {
 	}
 
 	@Test
-	@DisplayName("#72-S10 분류되지 않은 무결성 오류, 잘못된 JPA 호출, 분류되지 않은 JPA 예외는 503으로 바꾸지 않고 그대로 올린다")
+	@DisplayName("#72-S10 분류되지 않은 무결성 오류, 잘못된 JPA 호출, 분류되지 않은 JPA 예외, 프로그래밍 실수, 우리가 던진 예외는 503으로 바꾸지 않고 그대로 올린다")
 	void nonTransientFailuresPassThrough() {
 		RuntimeException[] others = { new DataIntegrityViolationException("not null violated"),
 				new InvalidDataAccessApiUsageException("bad jpa call", new IllegalArgumentException("bad")),
@@ -148,13 +148,10 @@ class MapPersistenceFailureTest {
 
 		assertThatThrownBy(() -> locationAdapter.write(1L, 10L, 1L, 0, new com.pawmento.map.domain.DiaryLocationValue(37.5, 127, null)))
 			.isSameAs(other);
-	}
 
-	@Test
-	@DisplayName("#72-S10 프로그래밍 실수와 우리가 던진 예외는 저장소 장애로 바꾸지 않는다")
-	void programmingErrorsPassThrough() {
+		// 프로그래밍 실수와 우리가 던진 예외도 저장소 장애로 바꾸지 않는다
 		IllegalArgumentException bug = new IllegalArgumentException("unexpected bug");
-		when(walks.findById(1L)).thenThrow(bug);
+		doThrow(bug).when(walks).findById(1L);
 		Walk saved = Walk.restore(5L, 10L, 1L, AT, null, AT);
 		when(walks.findById(5L)).thenReturn(java.util.Optional.empty());
 
