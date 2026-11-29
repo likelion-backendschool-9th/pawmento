@@ -32,7 +32,20 @@ import {
   type NearbyRadius,
   type NearbyReference,
 } from "../utils/nearby";
-import { areaSheetView, nearbySheetView } from "../utils/nearbyView";
+import { areaSheetView, nearbySheetView, sheetCount } from "../utils/nearbyView";
+import {
+  firstSheetSize,
+  preferenceAfterChange,
+  preferenceInEffect,
+  readSheetPreference,
+  reopenButtonLabel,
+  sheetSizeAfterFix,
+  toggledSheetSize,
+  writeSheetPreference,
+  type PreferenceStorage,
+  type SheetPreference,
+  type SheetSize,
+} from "../utils/sheetState";
 import { LocationNotice } from "./LocationNotice";
 import { MyLocationButton } from "./MyLocationButton";
 import { NearbySheet } from "./NearbySheet";
@@ -46,6 +59,15 @@ const REQUEST_DELAY_MS = 250;
 
 // 정보 지도: 지도에서 병원·미용·보호센터를 보고 종류 칩으로 켜고 끈다(#172-S16, S18).
 // 지도를 옮기거나 확대·축소해서 멈춘 뒤에만 새 영역을 조회한다. 움직이는 동안에는 부르지 않는다.
+// 보임·숨김을 기억하는 이 기기의 브라우저 저장소. 쓸 수 없으면 null이고 화면은 기억 없이 동작한다(#317-S6)
+function browserStorage(): PreferenceStorage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export function PlacesScreen() {
   const { dependencies, state } = useApp();
   // 정원 모드의 반려동물을 보고 있으면 지도 바탕도 정원 색으로 보인다(MapScreen과 같다)
@@ -82,19 +104,57 @@ export function PlacesScreen() {
   useEffect(() => {
     pinnedId.current = pinned?.id ?? null;
   });
-  // 가까운 순 목록(#226-S5~S9). 기준은 가장 최근에 정한 지점이다(지금은 내 위치). 기준이 없으면 시트는 접힌 채 지도 영역의 장소를 거리 없이 보인다.
-  // 시트를 접었는지 폈는지는 사용자가 정하기 전(null)에는 기준이 있으면 펼친 것으로 본다
+  // 가까운 순 목록(#226-S5~S9). 기준은 가장 최근에 정한 지점이다(지금은 내 위치). 기준이 없으면 시트 없이 지도만 보이고,
+  // "이 지역 장소 보기"를 누르면 지도 영역의 장소를 거리 없이 보인다(#317-S3).
   const [reference, setReference] = useState<NearbyReference | null>(null);
   const [radius, setRadius] = useState<NearbyRadius>(DEFAULT_NEARBY_RADIUS);
-  const [sheetOpen, setSheetOpen] = useState<boolean | null>(null);
-  // 내 위치를 읽으면 지도를 그 위치로 옮기고(500m 반경이 보이게) 이전 선택과 검색어를 풀고, 그 위치를 기준으로 목록을 펼친다(#226-S2, S9)
+  // 시트의 크기(숨김·작게·절반). 처음에는 숨김이다. sizeRef는 위치를 읽은 순간의 값을 읽는 데 쓴다
+  // 처음 크기는 테스트하는 규칙(firstSheetSize)과 같은 값이다(#317-S3)
+  const [sheetSize, setSheetSizeState] = useState<SheetSize>(() => firstSheetSize(false, null));
+  const sheetSizeRef = useRef<SheetSize>(firstSheetSize(false, null));
+  // 이 화면에서 사용자가 직접 숨기거나 연 선택. 저장소에 쓰지 못해도 첫 위치를 읽은 뒤까지 지킨다
+  const sessionChoice = useRef<SheetPreference>(null);
+  const hadReference = useRef(false);
+  const sheetFocus = useRef<"reopen" | "sheet" | null>(null);
+  const reopenButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const target = sheetFocus.current;
+    sheetFocus.current = null;
+    if (target === "reopen") reopenButton.current?.focus();
+    if (target === "sheet") {
+      document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]")?.focus();
+    }
+  }, [sheetSize]);
+  // 크기를 바꾼다. 사용자가 숨기거나 열었으면 그 선택을 이 기기에 기억한다(#317-S6)
+  function changeSheetSize(next: SheetSize) {
+    const previous = sheetSizeRef.current;
+    const remembered = preferenceAfterChange(next, previous);
+    // 숨기면 다시 여는 버튼으로, 숨은 것을 열면 시트로 초점을 보낸다(#317-S9)
+    sheetFocus.current = next === "hidden" ? "reopen" : previous === "hidden" ? "sheet" : null;
+    sheetSizeRef.current = next;
+    setSheetSizeState(next);
+    if (remembered) {
+      sessionChoice.current = remembered;
+      writeSheetPreference(browserStorage(), remembered);
+    }
+  }
+  // 내 위치를 읽으면 지도를 그 위치로 옮기고(500m 반경이 보이게) 이전 선택과 검색어를 풀고, 그 위치를 기준으로 삼는다(#226-S2, S9).
+  // 시트는 이미 열려 있으면 그 크기를 그대로 두고, 숨겨 있으면 이 화면의 첫 기준일 때만 기억을 따른다(#317-S4). "내 위치"는 목록을 여닫는 버튼이 아니다
   const my = useMyLocation((fix) => {
     setPinned(null);
     setSearchText("");
     setSelectedId(null);
     setReference(myLocationReference(fix.point));
     setRadius(DEFAULT_NEARBY_RADIUS);
-    setSheetOpen(true);
+    const next = sheetSizeAfterFix({
+      size: sheetSizeRef.current,
+      hadReference: hadReference.current,
+      preference: preferenceInEffect(sessionChoice.current, readSheetPreference(browserStorage())),
+    });
+    hadReference.current = true;
+    // 위치를 읽어서 시트가 처음 열리는 것은 사용자가 고른 보임이 아니라 규칙이므로 기억을 바꾸지 않는다
+    sheetSizeRef.current = next;
+    setSheetSizeState(next);
     setFocus({ point: fix.point, token: Date.now(), fitRadiusMeters: DEFAULT_NEARBY_RADIUS });
   });
   // 반경을 바꾸면 목록을 다시 조회하고 지도 확대 수준도 그 반경에 맞춘다. 지도의 마커는 반경으로 거르지 않는다(#226-S6)
@@ -375,6 +435,8 @@ export function PlacesScreen() {
         {!selected && (
           <div className={styles.dock}>
             <div className={styles.dockRow}>
+              {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
+              {sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
               <MyLocationButton
                 reading={my.state.status === "reading"}
                 located={my.state.fix !== null}
@@ -382,17 +444,30 @@ export function PlacesScreen() {
                 onPress={() => void my.press()}
               />
             </div>
-            <NearbySheet
-              view={sheetView}
-              radius={radius}
-              showRadius={reference !== null}
-              open={sheetOpen ?? reference !== null}
-              note={sheetNote}
-              onToggle={() => setSheetOpen(!(sheetOpen ?? reference !== null))}
-              onRadius={changeRadius}
-              onPick={chooseNearby}
-              onRetry={reference ? nearby.retry : () => setAttempt((count) => count + 1)}
-            />
+            {sheetSize === "hidden" ? (
+              <button
+                ref={reopenButton}
+                type="button"
+                className={styles.reopen}
+                onClick={() => changeSheetSize("small")}
+              >
+                <Icon name="menu" size={18} />
+                {reopenButtonLabel(reference !== null, sheetCount(sheetView))}
+              </button>
+            ) : (
+              <NearbySheet
+                view={sheetView}
+                radius={radius}
+                showRadius={reference !== null}
+                size={sheetSize}
+                note={sheetNote}
+                onToggle={() => changeSheetSize(toggledSheetSize(sheetSize))}
+                onClose={() => changeSheetSize("hidden")}
+                onRadius={changeRadius}
+                onPick={chooseNearby}
+                onRetry={reference ? nearby.retry : () => setAttempt((count) => count + 1)}
+              />
+            )}
           </div>
         )}
         <LocationNotice
@@ -409,8 +484,9 @@ export function PlacesScreen() {
         )}
 
         {/* 지도 영역 조회 오류(#172-S18). 기준이 없으면 시트 안에 보이고, 카드가 열려 있으면 가운데 안내로 보인다.
-            내 위치 기준의 시트는 주변 목록만 읽으므로, 지도의 핀이 오래된 채로 남지 않게 위쪽에 따로 알리고 다시 불러오게 한다 */}
-        {error && !selected && reference && (
+            내 위치 기준의 시트는 주변 목록만 읽으므로, 지도의 핀이 오래된 채로 남지 않게 위쪽에 따로 알리고 다시 불러오게 한다.
+            기준이 없어도 시트가 숨어 있으면(처음 상태) 오류를 시트로 알릴 수 없으므로 같은 알림을 보인다(#317-S8) */}
+        {error && !selected && (reference !== null || sheetSize === "hidden") && (
           <div className={styles.areaError} role="alert">
             <span>지도의 장소를 불러오지 못했어요</span>
             <button type="button" onClick={() => setAttempt((count) => count + 1)}>

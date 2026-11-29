@@ -1,5 +1,7 @@
 /* 지도 아래쪽의 가까운 순 목록 시트(#226-S5~S9). 색은 디자인 토큰을 따른다 */
 .sheet {
+  /* ✕를 머리 오른쪽 위에 겹쳐 두는 기준 */
+  position: relative;
   /* 아래 묶음(.dock) 안에서 위쪽 "내 위치" 버튼 아래에 놓이고, 내 위치 점(지도 한가운데)을 가리지 않도록 지도 높이의 절반에서 약 48px을 뺀 높이까지만 커진다 */
   flex: 0 1 auto;
   min-height: 0;
@@ -24,7 +26,7 @@
   gap: 8px;
   flex: none;
   width: 100%;
-  padding: 20px 16px 12px;
+  padding: 20px 60px 12px 16px;
   border: 0;
   background: none;
   color: var(--text-primary);
@@ -60,17 +62,34 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chevron {
-  display: inline-flex;
-  color: var(--text-secondary);
-  transform: rotate(-90deg);
-  transition: transform 0.18s ease;
+/* ✕: 시트를 숨긴다(#317-S5, S6). 머리 오른쪽 위에 겹쳐 두고 터치 영역은 44px이다 */
+.close {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.sheet[data-open="false"] .chevron {
-  transform: rotate(90deg);
+.close::before {
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  content: "";
 }
-.sheet[data-open="false"] .head {
-  padding-bottom: 16px;
+.close:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
 }
 .head:focus-visible,
 .radius:focus-visible,
@@ -293,20 +312,8 @@
   .skeleton span {
     animation: none;
   }
-  .chevron {
-    transition: none;
-  }
 }
 
-/* 접힌 모양: 제목과 개수를 한 줄로 두어 지도를 덜 가린다 */
-.sheet[data-open="false"] .heading {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.sheet[data-open="false"] .head {
-  padding-top: 16px;
-}
 .summary {
   font-variant-numeric: tabular-nums;
 }

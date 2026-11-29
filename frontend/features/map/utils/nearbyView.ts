@@ -28,6 +28,14 @@ export type SheetView = { title: string; summary: string; body: SheetBody };
 
 const NOTHING_CHOSEN = "보고 싶은 종류를 골라 주세요";
 
+// 숨은 시트를 다시 여는 버튼에 붙일 개수(#317-S6). 불러오는 중이거나 오류면 모르므로 null이다
+export function sheetCount(view: SheetView): number | null {
+  const body = view.body;
+  if (body.kind === "rows") return body.rows.length;
+  if (body.kind === "widen" || body.kind === "none") return 0;
+  return null;
+}
+
 // 기준(내 위치 등)이 있을 때: 기준점을 가운데로 한 조회 결과를 반경 안으로 거르고 가까운 순으로 보인다
 export function nearbySheetView(
   list: NearbyListState,
