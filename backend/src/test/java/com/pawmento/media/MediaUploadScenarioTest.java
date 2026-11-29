@@ -132,7 +132,7 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S3 영상 신고·빈 파일·한도 초과·미확정 위치 동의 업로드를 거부한다")
+  @DisplayName("#33-S3 영상 신고·빈 파일·한도 초과와 위치 동의 정책 오류를 거부한다")
   void invalidSession() throws Exception {
     Owner a = owner();
     create(a, "video/mp4", 3).andExpect(status().isUnsupportedMediaType());
@@ -147,7 +147,46 @@ class MediaUploadScenarioTest {
                         .replace(
                             "}",
                             ",\"locationConsent\":{\"granted\":true,\"policyVersion\":\"unconfirmed\"}}")))
-        .andExpect(status().isConflict());
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  @DisplayName("#33-S13 유효한 정책 버전도 GPS·철회 연결 전에는 수집하지 않으며 기본 미동의를 보관한다")
+  void consentRemainsClosedUntilGpsAndRevocationReady() throws Exception {
+    Owner a = owner();
+    for (String consent :
+        List.of(
+            "{\"granted\":true}",
+            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v1\"}")) {
+      var result =
+          mvc.perform(
+              post("/api/v1/media/uploads?petId=" + a.petId())
+                  .cookie(a.cookie())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      body("image/png", 3).replace("}", ",\"locationConsent\":" + consent + "}")));
+      result.andExpect(
+          consent.contains("policyVersion") ? status().isConflict() : status().isBadRequest());
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from media_assets where pet_id=?", Long.class, a.petId()))
+        .isZero();
+    for (String consent :
+        List.of("", ",\"locationConsent\":{\"granted\":false,\"policyVersion\":\"ignored\"}")) {
+      var result =
+          mvc.perform(
+                  post("/api/v1/media/uploads?petId=" + a.petId())
+                      .cookie(a.cookie())
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(body("image/png", 3).replace("}", consent + "}")))
+              .andExpect(status().isCreated())
+              .andExpect(jsonPath("$.locationConsent").doesNotExist())
+              .andExpect(jsonPath("$.locationConsentPolicyVersion").doesNotExist())
+              .andReturn();
+      assertThat(assets.findById(number(result, "$.assetId")).orElseThrow().getLocationConsent())
+          .isEqualTo(com.pawmento.media.domain.MediaLocationConsent.none());
+    }
   }
 
   @Test

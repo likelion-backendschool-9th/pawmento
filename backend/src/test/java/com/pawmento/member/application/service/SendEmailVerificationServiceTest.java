@@ -72,6 +72,7 @@ class SendEmailVerificationServiceTest {
 
 	private SendEmailVerificationService service(Integer... drawn) {
 		codes = new VerificationCodes("test-secret", scripted(drawn));
+
 		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, releasePort, mailPort, loadMemberPort, backgroundTasks, codes,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
@@ -240,6 +241,7 @@ class SendEmailVerificationServiceTest {
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
 				releasePort, mailPort, loadMemberPort, backgroundTasks, codes, clock);
+
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -263,6 +265,7 @@ class SendEmailVerificationServiceTest {
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
 				releasePort, mailPort, loadMemberPort, backgroundTasks, codes, clock);
+
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -323,6 +326,7 @@ class SendEmailVerificationServiceTest {
 
 	private SendEmailVerificationService serviceAt(Instant now, Integer... drawn) {
 		codes = new VerificationCodes("test-secret", scripted(drawn));
+
 		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, releasePort, mailPort, loadMemberPort, backgroundTasks, codes,
 				Clock.fixed(now, ZoneOffset.UTC));
 	}
@@ -377,7 +381,6 @@ class SendEmailVerificationServiceTest {
 		assertThat(fresh.getValue().getSendDate()).isEqualTo(LocalDate.of(2026, 11, 27));
 		assertThat(fresh.getValue().getSendCount()).isEqualTo(1);
 	}
-
 
 	private static SendEmailVerificationCommand passwordReset(String email) {
 		return new SendEmailVerificationCommand(email, "PASSWORD_RESET", UA);
