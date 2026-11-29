@@ -3,6 +3,7 @@ package com.pawmento.media.domain;
 import com.pawmento.media.domain.exception.*;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Getter;
 
@@ -317,6 +318,16 @@ public class MediaAsset {
           MediaStateConflictException.Reason.INVALID_CLEANUP_STATE);
     temporaryFileDeleted = true;
     updatedAt = now;
+  }
+
+  public Optional<MediaLocationCandidate> acceptLocationCandidate(
+      Optional<MediaLocationCandidate> candidate) {
+    return candidate.filter(
+        value ->
+            purpose == MediaPurpose.DIARY_ATTACHMENT
+                && mediaType == MediaType.IMAGE
+                && locationConsent.granted()
+                && value.consentRevision() == locationConsent.revision());
   }
 
   public void validated(VerifiedMedia result, Instant now) {

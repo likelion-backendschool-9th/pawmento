@@ -33,17 +33,15 @@ public class ExifMediaLocationAdapter implements ExtractMediaLocationPort {
       MediaLocationCandidate candidate = null;
       for (var tiff : blocks) {
         try {
-          var gps = gpsDirectory(tiff);
+          var gps = gpsDirectory(tiff, consent.granted());
           if (gps == null) continue;
-          if (!consent.granted())
-            throw new MediaValidationFailedException("LOCATION_METADATA_NOT_ALLOWED");
           // 여러 GPS 디렉터리는 모호하므로 대표 좌표로 사용하지 않는다.
           if (found) return Optional.empty();
           found = true;
           candidate = coordinates(gps, consent.revision());
         } catch (MalformedExif e) {
           if (!consent.granted())
-            throw new MediaValidationFailedException("LOCATION_METADATA_NOT_ALLOWED");
+            throw new MediaValidationFailedException("INVALID_LOCATION_METADATA");
           return Optional.empty();
         }
       }
@@ -113,7 +111,7 @@ public class ExifMediaLocationAdapter implements ExtractMediaLocationPort {
     blocks.add(file.slice(at, length));
   }
 
-  private ByteBuffer gpsDirectory(ByteBuffer tiff) {
+  private ByteBuffer gpsDirectory(ByteBuffer tiff, boolean consented) {
     if (tiff.limit() < 8) throw new MalformedExif();
     int order = Short.toUnsignedInt(tiff.getShort(0));
     if (order != 0x4949 && order != 0x4d4d) throw new MalformedExif();
@@ -137,6 +135,7 @@ public class ExifMediaLocationAdapter implements ExtractMediaLocationPort {
           pending.add(uint(tiff, entry + 8));
         }
         if (tag == 0x8825) {
+          if (!consented) throw new MediaValidationFailedException("LOCATION_METADATA_NOT_ALLOWED");
           // 미동의는 포인터 존재만으로 거부한다. GPS IFD의 좌표 값은 읽지 않는다.
           if (gps != null) throw new MalformedExif();
           // 실제 포인터 해석은 동의 확인 뒤 coordinates()에서 한다.
@@ -153,6 +152,8 @@ public class ExifMediaLocationAdapter implements ExtractMediaLocationPort {
     int entry = pointer.position();
     if (ushort(pointer, entry + 2) != 4 || uint(pointer, entry + 4) != 1) throw new MalformedExif();
     int at = directory(pointer, uint(pointer, entry + 8));
+    // EXIF GPS IFD는 독립된 하위 IFD이며 다음 IFD 포인터는 0이어야 한다.
+    if (uint(pointer, at + 2 + ushort(pointer, at) * 12) != 0) throw new MalformedExif();
     Map<Integer, Integer> tags = new HashMap<>();
     for (int n = 0; n < ushort(pointer, at); n++) {
       int e = at + 2 + n * 12;

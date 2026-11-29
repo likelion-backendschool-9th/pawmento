@@ -21,11 +21,24 @@ public class MediaPersistenceAdapter
         FindMediaCleanupPort,
         CheckMediaStorageReferencePort,
         EnqueueMediaValidationPort,
-        MediaWorkQueuePort {
+        MediaWorkQueuePort,
+        StoreMediaLocationPort {
   private final MediaAssetJpaRepository repository;
   private final EntityManager entityManager;
   private final MediaValidationJobJpaRepository jobs;
   private final MediaPolicy policy;
+  private final MediaAssetLocationJpaRepository locations;
+
+  @Override
+  public void replace(Long assetId, Optional<MediaLocationCandidate> candidate) {
+    MediaPersistenceOperations.execute(
+        () -> {
+          if (candidate.isPresent())
+            locations.saveAndFlush(
+                MediaAssetLocationJpaEntity.from(assetId, candidate.orElseThrow()));
+          else locations.deleteById(assetId);
+        });
+  }
 
   @Override
   public List<MediaOwnership> loadOwnership(List<Long> ids) {

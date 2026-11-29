@@ -32,14 +32,7 @@ public class MediaWorkTransactions {
     if (a.getStatus() == MediaUploadStatus.PROCESSING) {
       a.validated(result, clock.instant(), policy);
       save.save(a);
-      locations.replace(
-          a.getId(),
-          candidate.filter(
-              value ->
-                  a.getPurpose() == MediaPurpose.DIARY_ATTACHMENT
-                      && a.getMediaType() == MediaType.IMAGE
-                      && a.getLocationConsent().granted()
-                      && value.consentRevision() == a.getLocationConsent().revision()));
+      locations.replace(a.getId(), a.acceptLocationCandidate(candidate));
       return true;
     }
     return false;

@@ -52,6 +52,11 @@ class ExifMediaLocationAdapterTest {
     var cycle = tiff();
     ByteBuffer.wrap(cycle).order(ByteOrder.LITTLE_ENDIAN).putInt(22, 8);
     invalid.add(cycle);
+    for (int next : new int[] {26, Integer.MAX_VALUE}) {
+      var invalidGpsNext = tiff();
+      ByteBuffer.wrap(invalidGpsNext).order(ByteOrder.LITTLE_ENDIAN).putInt(76, next);
+      invalid.add(invalidGpsNext);
+    }
     var hugeCount = tiff();
     ByteBuffer.wrap(hugeCount).order(ByteOrder.LITTLE_ENDIAN).putShort(8, (short) 65535);
     invalid.add(hugeCount);
@@ -86,6 +91,17 @@ class ExifMediaLocationAdapterTest {
               e ->
                   assertThat(((MediaValidationFailedException) e).reason())
                       .isEqualTo("LOCATION_METADATA_NOT_ALLOWED"));
+      assertThatThrownBy(
+              () ->
+                  adapter.extract(
+                      new ByteArrayInputStream(ExifFixtures.image(mime, new byte[4])),
+                      mime,
+                      MediaLocationConsent.none()))
+          .isInstanceOf(MediaValidationFailedException.class)
+          .satisfies(
+              e ->
+                  assertThat(((MediaValidationFailedException) e).reason())
+                      .isEqualTo("INVALID_LOCATION_METADATA"));
       byte[] noGps = tiff();
       ByteBuffer.wrap(noGps).order(ByteOrder.LITTLE_ENDIAN).putShort(10, (short) 0x0112);
       assertThat(

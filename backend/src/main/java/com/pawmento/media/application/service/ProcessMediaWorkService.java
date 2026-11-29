@@ -3,7 +3,6 @@ package com.pawmento.media.application.service;
 import com.pawmento.global.exception.StorageUnavailableException;
 import com.pawmento.media.application.exception.MediaAssetNotFoundException;
 import com.pawmento.media.application.exception.MediaConcurrentModificationException;
-import com.pawmento.media.application.exception.MediaLocationPersistenceUnavailableException;
 import com.pawmento.media.application.exception.MediaProcessUnavailableException;
 import com.pawmento.media.application.exception.MediaValidationFailedException;
 import com.pawmento.media.application.port.in.*;
@@ -72,21 +71,12 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
             d.elapsedMillis(),
             d.cpuMillis());
       }
-      if (e instanceof MediaLocationPersistenceUnavailableException) {
-        log.error(
-            "Media work failed: assetId={}, kind={}, attempt={}, failureType={}",
-            w.assetId(),
-            w.kind(),
-            w.attempt(),
-            e.getClass().getSimpleName());
-      } else {
-        log.error(
-            "Media work failed: assetId={}, kind={}, attempt={}",
-            w.assetId(),
-            w.kind(),
-            w.attempt(),
-            e);
-      }
+      log.error(
+          "Media work failed: assetId={}, kind={}, attempt={}",
+          w.assetId(),
+          w.kind(),
+          w.attempt(),
+          e);
       transactions.retry(
           w,
           e.getClass().getSimpleName(),

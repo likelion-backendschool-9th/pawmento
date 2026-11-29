@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
-import com.pawmento.media.application.exception.MediaLocationPersistenceUnavailableException;
+import com.pawmento.media.application.exception.MediaPersistenceUnavailableException;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaWorkTransactions;
@@ -155,24 +155,27 @@ class MediaGpsCandidateScenarioTest {
   @DisplayName("#33-S13 동의한 사진의 불완전 GPS·0 분모는 후보 없이 정상 사진으로 남는다")
   void malformedGpsDoesNotRejectValidPixels() throws Exception {
     for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
-      byte[] payload = ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN);
-      java.nio.ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).putInt(84, 0);
-      var a = processing(mime, ExifFixtures.image(mime, payload), true);
-      assertThat(worker.processNext()).isTrue();
-      assertThat(load.findById(a.getId()).orElseThrow().getStatus())
-          .isEqualTo(MediaUploadStatus.READY);
-      assertThat(candidateCount(a.getId())).isZero();
+      for (int fault : new int[] {0, 26, Integer.MAX_VALUE}) {
+        byte[] payload = ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN);
+        var bytes = java.nio.ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        if (fault == 0) bytes.putInt(84, 0);
+        else bytes.putInt(76, fault);
+        var a = processing(mime, ExifFixtures.image(mime, payload), true);
+        assertThat(worker.processNext()).isTrue();
+        assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+            .isEqualTo(MediaUploadStatus.READY);
+        assertThat(candidateCount(a.getId())).isZero();
+      }
     }
   }
 
   @Test
   @DisplayName("#33-S14 후보 DB 저장 실패는 READY도 롤백하고 원본을 보존해 재시도한다")
-  void candidateFailureRollsBackReady(org.springframework.boot.test.system.CapturedOutput output)
-      throws Exception {
+  void candidateFailureRollsBackReady() throws Exception {
     var a = processing("image/jpeg", photo("image/jpeg"), true);
     doThrow(
-            new MediaLocationPersistenceUnavailableException(
-                new IOException("database row -37.5 -127.5")))
+            new MediaPersistenceUnavailableException(
+                new java.sql.SQLTransientConnectionException("connection unavailable")))
         .when(locations)
         .replace(eq(a.getId()), any());
     try {
@@ -180,9 +183,6 @@ class MediaGpsCandidateScenarioTest {
       assertThat(load.findById(a.getId()).orElseThrow().getStatus())
           .isEqualTo(MediaUploadStatus.PROCESSING);
       assertThat(candidateCount(a.getId())).isZero();
-      assertThat(output.getAll())
-          .contains("failureType=MediaLocationPersistenceUnavailableException")
-          .doesNotContain("database row", "-37.5", "-127.5");
       assertThat(jobs.findById(a.getId()).orElseThrow().getStatus()).isEqualTo("RETRY");
       try (var input = files.open(a.getTemporaryStorageKey(), "upload")) {
         assertThat(input.read()).isNotEqualTo(-1);
@@ -198,6 +198,33 @@ class MediaGpsCandidateScenarioTest {
     assertThat(load.findById(a.getId()).orElseThrow().getStatus())
         .isEqualTo(MediaUploadStatus.READY);
     assertThat(candidateCount(a.getId())).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("#33-S14 실제 DB 제약 위반은 READY·후보를 롤백하고 전체 앱 로그에서 좌표를 숨기며 자동 재시도하지 않는다")
+  void realConstraintFailureDoesNotLeakOrRetry(
+      org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+    var a = processing("image/jpeg", photo("image/jpeg"), true);
+    // 도메인에서 유효한 좌표를 DB에서만 거부해 실제 JDBC/Hibernate 오류 상세를 발생시킨다.
+    jdbc.execute(
+        "alter table media_asset_location add constraint ck_test_candidate_failure check (latitude"
+            + " < -80) not valid");
+    try {
+      assertThat(worker.processNext()).isTrue();
+      assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+          .isEqualTo(MediaUploadStatus.PROCESSING);
+      assertThat(candidateCount(a.getId())).isZero();
+      assertThat(jobs.findById(a.getId()).orElseThrow().getStatus()).isEqualTo("FAILED");
+      assertThat(worker.processNext()).isFalse();
+      assertThat(output.getAll())
+          .contains("ck_test_candidate_failure", "DataIntegrityViolationException")
+          .doesNotContain("-37.5", "-127.5", "Failing row contains");
+      try (var input = files.open(a.getTemporaryStorageKey(), "upload")) {
+        assertThat(input.read()).isNotEqualTo(-1);
+      }
+    } finally {
+      jdbc.execute("alter table media_asset_location drop constraint ck_test_candidate_failure");
+    }
   }
 
   @Test
