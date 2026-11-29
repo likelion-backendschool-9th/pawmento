@@ -133,32 +133,21 @@ class NaverAddressAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#19-S3 주소가 없는 좌표이면 빈 값을 받는다")
+	@DisplayName("#19-S3 주소가 없는 좌표이거나, 외부 서비스가 오류를 돌려주거나, 알 수 없는 응답이어도 예외 없이 빈 값을 받는다")
 	void emptyWhenNoAddress() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET))
+		Fixture noAddress = fixture("test-id", "test-secret");
+		noAddress.server().expect(method(HttpMethod.GET))
 			.andRespond(withSuccess("{\"status\":{\"code\":3,\"name\":\"no results\"},\"results\":[]}",
 					MediaType.APPLICATION_JSON));
+		assertThat(noAddress.adapter().loadByCoordinates(0.0, 0.0)).isEmpty();
 
-		assertThat(f.adapter().loadByCoordinates(0.0, 0.0)).isEmpty();
-	}
+		Fixture serverError = fixture("test-id", "test-secret");
+		serverError.server().expect(method(HttpMethod.GET)).andRespond(withServerError());
+		assertThat(serverError.adapter().loadByCoordinates(37.4979, 127.0276)).isEmpty();
 
-	@Test
-	@DisplayName("#19-S3 외부 서비스가 오류를 돌려주어도 예외 없이 빈 값을 받는다")
-	void emptyWhenServerError() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withServerError());
-
-		assertThat(f.adapter().loadByCoordinates(37.4979, 127.0276)).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#19-S3 알 수 없는 응답이어도 예외 없이 빈 값을 받는다")
-	void emptyWhenUnexpectedBody() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess("not json", MediaType.APPLICATION_JSON));
-
-		assertThat(f.adapter().loadByCoordinates(37.4979, 127.0276)).isEmpty();
+		Fixture unexpected = fixture("test-id", "test-secret");
+		unexpected.server().expect(method(HttpMethod.GET)).andRespond(withSuccess("not json", MediaType.APPLICATION_JSON));
+		assertThat(unexpected.adapter().loadByCoordinates(37.4979, 127.0276)).isEmpty();
 	}
 
 	@Test
@@ -268,51 +257,28 @@ class NaverAddressAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#239-S9 도로명 주소 없이 지번만 있으면 도로명 전용 조회는 빈 값이다")
+	@DisplayName("#239-S9 도로명 주소 없이 지번만 있으면 도로명 전용 조회는 빈 값이고, 같은 응답에서 일기 위치의 조회(#19)는 여전히 지번을 받는다")
 	void roadOnlyLookupDoesNotFallBackToLotAddress() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(LOT_ADDRESS_ONLY_JSON, MediaType.APPLICATION_JSON));
+		Fixture road = fixture("test-id", "test-secret");
+		road.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(LOT_ADDRESS_ONLY_JSON, MediaType.APPLICATION_JSON));
+		assertThat(new NaverRoadAddressAdapter(road.adapter()).loadRoadAddressByCoordinates(37.4979, 127.0276)).isEmpty();
 
-		assertThat(new NaverRoadAddressAdapter(f.adapter()).loadRoadAddressByCoordinates(37.4979, 127.0276)).isEmpty();
+		Fixture lot = fixture("test-id", "test-secret");
+		lot.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(LOT_ADDRESS_ONLY_JSON, MediaType.APPLICATION_JSON));
+		assertThat(lot.adapter().loadByCoordinates(37.4979, 127.0276)).contains("서울특별시 강남구 역삼동 737-3");
 	}
 
 	@Test
-	@DisplayName("#239-S9 같은 응답에서 일기 위치의 조회(#19)는 여전히 지번을 받는다")
-	void lotLookupForDiaryLocationIsUnchanged() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(LOT_ADDRESS_ONLY_JSON, MediaType.APPLICATION_JSON));
-
-		assertThat(f.adapter().loadByCoordinates(37.4979, 127.0276)).contains("서울특별시 강남구 역삼동 737-3");
-	}
-
-	@Test
-	@DisplayName("#239-S9 도로명은 있지만 건물번호가 없으면 도로명 전용 조회는 빈 값이다")
+	@DisplayName("#239-S9 도로명 전용 조회는 건물번호가 없거나, 도로명이 비어 있거나, 지역 정보가 없는 불완전한 주소면 빈 값이다")
 	void roadOnlyLookupNeedsBuildingNumber() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET))
-			.andRespond(withSuccess(ROAD_WITHOUT_NUMBER_JSON, MediaType.APPLICATION_JSON));
-
-		assertThat(new NaverRoadAddressAdapter(f.adapter()).loadRoadAddressByCoordinates(37.5445, 127.0374)).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#239-S9 건물번호는 있지만 도로명이 비어 있으면 도로명 전용 조회는 빈 값이다")
-	void roadOnlyLookupNeedsRoadName() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET))
-			.andRespond(withSuccess(NUMBER_WITHOUT_ROAD_NAME_JSON, MediaType.APPLICATION_JSON));
-
-		assertThat(new NaverRoadAddressAdapter(f.adapter()).loadRoadAddressByCoordinates(37.5445, 127.0374)).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#239-S9 지역 정보 없이 도로명과 건물번호만 있으면 불완전한 주소라 빈 값이다")
-	void roadOnlyLookupNeedsRegion() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET))
-			.andRespond(withSuccess(ROAD_WITHOUT_REGION_JSON, MediaType.APPLICATION_JSON));
-
-		assertThat(new NaverRoadAddressAdapter(f.adapter()).loadRoadAddressByCoordinates(37.5445, 127.0374)).isEmpty();
+		for (String json : new String[] { ROAD_WITHOUT_NUMBER_JSON, NUMBER_WITHOUT_ROAD_NAME_JSON,
+				ROAD_WITHOUT_REGION_JSON }) {
+			Fixture f = fixture("test-id", "test-secret");
+			f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+			assertThat(new NaverRoadAddressAdapter(f.adapter()).loadRoadAddressByCoordinates(37.5445, 127.0374))
+				.as(json)
+				.isEmpty();
+		}
 	}
 
 	@Test

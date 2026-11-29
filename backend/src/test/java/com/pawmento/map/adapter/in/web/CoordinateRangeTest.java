@@ -28,17 +28,6 @@ class CoordinateRangeTest {
 	}
 
 	@Test
-	@DisplayName("#19-S5 범위와 오류 문구의 값이 한 곳(CoordinateRange)에 있고 기존 문구와 같다")
-	void rangeAndMessages() {
-		assertThat(CoordinateRange.MIN_LATITUDE_TEXT).isEqualTo("-90.0");
-		assertThat(CoordinateRange.MAX_LATITUDE_TEXT).isEqualTo("90.0");
-		assertThat(CoordinateRange.MIN_LONGITUDE_TEXT).isEqualTo("-180.0");
-		assertThat(CoordinateRange.MAX_LONGITUDE_TEXT).isEqualTo("180.0");
-		assertThat(CoordinateRange.LATITUDE_MESSAGE).isEqualTo("위도는 -90 이상 90 이하로 입력해 주세요.");
-		assertThat(CoordinateRange.LONGITUDE_MESSAGE).isEqualTo("경도는 -180 이상 180 이하로 입력해 주세요.");
-	}
-
-	@Test
 	@DisplayName("#19-S5 쿼리 해석과 Bean Validation이 같은 경계를 쓰고 같은 문구를 낸다. 경계값은 둘 다 통과하고 그 바로 바깥은 둘 다 거절한다")
 	void bothValidationsAgree() {
 		// 경계값

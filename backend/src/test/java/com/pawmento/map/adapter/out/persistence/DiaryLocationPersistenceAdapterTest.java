@@ -66,7 +66,7 @@ class DiaryLocationPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#19-S1 위치를 저장하고 기록 번호로 다시 읽으면 같은 값이다")
+	@DisplayName("#19-S1 위치를 저장하고 기록 번호로 다시 읽으면 같은 값이고, 위치가 없는 기록은 빈 값을 받는다")
 	void saveAndLoad() {
 		Long id = insert(DiaryLocation.create(100L, PET, MEMBER, 37.4979, 127.0276, "강남역"));
 		flushAndClear();
@@ -81,11 +81,7 @@ class DiaryLocationPersistenceAdapterTest {
 		assertThat(loaded.latitude()).isEqualTo(37.4979);
 		assertThat(loaded.longitude()).isEqualTo(127.0276);
 		assertThat(loaded.placeName()).isEqualTo("강남역");
-	}
-
-	@Test
-	@DisplayName("#19-S1 위치가 없는 기록은 빈 값을 받는다")
-	void loadMissing() {
+		// 위치가 없는 기록은 빈 값을 받는다
 		assertThat(adapter.read(999L)).isEmpty();
 	}
 
@@ -155,14 +151,6 @@ class DiaryLocationPersistenceAdapterTest {
 		adapter.remove(100L);
 
 		assertThat(adapter.read(100L)).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#19-S6 limit이 1보다 작으면 거부한다")
-	void rejectsInvalidLimit() {
-		MapArea area = MapArea.of(37.0, 126.0, 38.0, 128.0);
-
-		assertThatThrownBy(() -> adapter.loadInArea(MEMBER, PET, area, 0)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test

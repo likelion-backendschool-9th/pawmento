@@ -73,7 +73,7 @@ class PlaceSearchKeyBackfillStartupTest {
 	}
 
 	@Test
-	@DisplayName("#195-S19 서버가 시작할 때(run) 커밋돼 있던 장소의 비어 있는 검색용 열을 채우고, 이미 채워진 행은 다시 쓰지 않으며, 다시 실행하면 바꿀 행이 없다")
+	@DisplayName("#195-S19 서버가 시작할 때(run) 커밋돼 있던 장소의 비어 있는 검색용 열을 채우고, 이미 채워진 행은 다시 쓰지 않으며, 다시 실행하면 바꿀 행이 없다. 채우기는 두 열만 바꾸고 수정 시각과 이름·주소는 그대로 둔다")
 	void startupFillsOnlyTheRowsThatLackSearchKeys() {
 		insertWithoutKeys("a", token + " 서울숲 동물병원", "서울 성동구 서울숲(4길) 18");
 		insertWithoutKeys("noaddr", token + " 주소 없는 병원", null);
@@ -83,12 +83,18 @@ class PlaceSearchKeyBackfillStartupTest {
 				values ('HOSPITAL', ?, ?, ?, 37.58, 127.0, false, 'keep-name', 'keep-address', now(), now())
 				""", prefix + "done", token + " 이미 채워진 병원", "서울 어딘가");
 
+		jdbcTemplate.update("update places set updated_at = '2026-01-01T00:00:00Z' where source_id = ?", prefix + "a");
+
 		backfill.run(new DefaultApplicationArguments());
 
 		assertThat(column("name_key", "a")).isEqualTo(token + "서울숲동물병원");
 		assertThat(column("address_key", "a")).isEqualTo("서울성동구서울숲4길18");
 		assertThat(column("name_key", "noaddr")).isEqualTo(token + "주소없는병원");
 		assertThat(column("address_key", "noaddr")).isNull();
+		// 채우기는 두 열만 바꾸고 수정 시각과 이름·주소는 그대로 둔다
+		assertThat(column("name", "a")).isEqualTo(token + " 서울숲 동물병원");
+		assertThat(column("address", "a")).isEqualTo("서울 성동구 서울숲(4길) 18");
+		assertThat(column("to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD')", "a")).isEqualTo("2026-01-01");
 		// 이미 채워진 행은 건드리지 않는다
 		assertThat(column("name_key", "done")).isEqualTo("keep-name");
 		assertThat(column("address_key", "done")).isEqualTo("keep-address");
@@ -97,20 +103,7 @@ class PlaceSearchKeyBackfillStartupTest {
 	}
 
 	@Test
-	@DisplayName("#195-S19 채우기는 두 열만 바꾸고 수정 시각과 이름·주소는 그대로 둔다")
-	void fillsOnlyTheTwoKeyColumns() {
-		insertWithoutKeys("a", token + " 서울숲 동물병원", "서울 성동구 1");
-		jdbcTemplate.update("update places set updated_at = '2026-01-01T00:00:00Z' where source_id = ?", prefix + "a");
-
-		backfill.run(new DefaultApplicationArguments());
-
-		assertThat(column("name", "a")).isEqualTo(token + " 서울숲 동물병원");
-		assertThat(column("address", "a")).isEqualTo("서울 성동구 1");
-		assertThat(column("to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD')", "a")).isEqualTo("2026-01-01");
-	}
-
-	@Test
-	@DisplayName("#195-S19 읽은 뒤에 가져오기가 같은 행의 이름·주소를 먼저 갱신했으면, 채우기는 최신 정보와 검색용 열을 덮어쓰지 않는다")
+	@DisplayName("#195-S19 읽은 뒤에 가져오기가 같은 행의 이름·주소를 먼저 갱신했으면, 채우기는 최신 정보와 검색용 열을 덮어쓰지 않고, 바꾼 것이 없으면 읽은 값으로 두 열을 채운다")
 	void doesNotOverwriteWhatSyncUpdatedMeanwhile() {
 		long id = insertWithoutKeys("race", token + " 옛 이름 병원", "서울 옛 주소 1");
 		// 채우기가 행을 읽은 상태(검색용 열이 비어 있고 이름이 "옛 이름"). 트랜잭션 밖에서 읽었으므로 이미 분리된 값이다
@@ -128,13 +121,10 @@ class PlaceSearchKeyBackfillStartupTest {
 		assertThat(column("address", "race")).isEqualTo("서울 새 주소 2");
 		assertThat(column("name_key", "race")).isEqualTo(token + "새이름병원");
 		assertThat(column("address_key", "race")).isEqualTo("서울새주소2");
-	}
 
-	@Test
-	@DisplayName("#195-S19 읽은 뒤에 가져오기가 바꾼 것이 없으면(열도 그대로 비어 있음) 읽은 값으로 두 열을 채운다")
-	void fillsWhenSyncDidNotChangeTheRow() {
-		long id = insertWithoutKeys("calm", token + " 그대로 병원", "서울 그대로 1");
-		PlaceJpaEntity loaded = repository.findById(id).orElseThrow();
+		// 읽은 뒤에 가져오기가 바꾼 것이 없으면(열도 그대로 비어 있음) 읽은 값으로 두 열을 채운다
+		long calmId = insertWithoutKeys("calm", token + " 그대로 병원", "서울 그대로 1");
+		PlaceJpaEntity loaded = repository.findById(calmId).orElseThrow();
 
 		// 같은 값을 다시 가져와도 이름·주소가 그대로이면 열을 바꾸지 않는다(apply가 바뀐 것이 없다고 본다)
 		assertThat(syncRow("calm", draft("calm", token + " 그대로 병원", "서울 그대로 1"))).isFalse();

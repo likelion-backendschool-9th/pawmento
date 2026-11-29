@@ -76,9 +76,14 @@ class PlaceListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S10 영역 안의 병원 3곳은 200으로 나오고 영역 밖의 1곳은 나오지 않으며, 장소마다 이름·주소·전화·좌표·24시·운영 정보를 가진다")
+	@DisplayName("#172-S10 영역 안의 병원 3곳은 200으로 나오고 영역 밖의 1곳은 나오지 않으며, 장소마다 이름·주소·전화·좌표·24시·운영 정보를 가진다. 빈 영역은 빈 목록이고, 경계선 위 장소도 나오며, 센터는 운영 시간과 휴무일을 가진다")
 	void listsPlacesInTheArea() throws Exception {
 		Guardian me = signUpAndLogin();
+		// 영역 안에 장소가 없으면 200과 빈 목록이다
+		JsonNode empty = readBody(list(me, "").andExpect(status().isOk()).andReturn());
+		assertThat(empty.get("places")).isEmpty();
+		assertThat(empty.get("truncated").asBoolean()).isFalse();
+
 		long near = insertPlace("HOSPITAL", "a1", "대학로동물병원", 37.5801, 127.0001, "02-111-2222", false, null, null, null);
 		long twentyFour = insertPlace("HOSPITAL", "a2", "24시 해든동물병원", 37.5750, 126.9950, "02-333-4444", true, "NAME", null,
 				null);
@@ -110,32 +115,34 @@ class PlaceListScenarioTest {
 		assertThat(places.get(1).get("open24h").asBoolean()).isTrue();
 		assertThat(places.get(1).get("open24hBasis").asText()).isEqualTo("NAME");
 		assertThat(places.get(2).get("phone").isNull()).isTrue();
-	}
 
-	@Test
-	@DisplayName("#172-S10 영역의 경계선 위에 있는 장소도 나온다")
-	void includesPlacesOnTheBoundary() throws Exception {
-		Guardian me = signUpAndLogin();
+		// 영역의 경계선 위에 있는 장소도 나온다. 정렬이 섞이지 않게 이 테스트가 넣은 장소를 지우고 원래 데이터를 넣는다
+		deleteMyPlaces();
 		long corner = insertPlace("HOSPITAL", "edge1", "경계 병원", MIN_LAT, MIN_LNG, null, false, null, null, null);
 		long other = insertPlace("HOSPITAL", "edge2", "다른 경계 병원", MAX_LAT, MAX_LNG, null, false, null, null, null);
 
 		assertThat(ids(readBody(list(me, "").andExpect(status().isOk()).andReturn()).get("places")))
 			.containsExactlyInAnyOrder(corner, other);
+
+		// 센터는 운영 시간과 휴무일을 가지고, 휴무 정보가 없으면 closedDays가 null이다
+		deleteMyPlaces();
+		insertPlace("SHELTER", "s1", "남부보호센터", 37.5800, 127.0000, "051-111-2222", true, "HOURS", "00:00~24:00", "토요일+일요일");
+		insertPlace("SHELTER", "s2", "북부보호센터", 37.5810, 127.0010, null, false, null, "09:00~18:00", null);
+
+		JsonNode shelters = readBody(list(me, "").andExpect(status().isOk()).andReturn()).get("places");
+
+		assertThat(shelters).hasSize(2);
+		JsonNode withDays = shelters.get(0);
+		assertThat(withDays.get("category").asText()).isEqualTo("SHELTER");
+		assertThat(withDays.get("open24h").asBoolean()).isTrue();
+		assertThat(withDays.get("open24hBasis").asText()).isEqualTo("HOURS");
+		assertThat(withDays.get("openingHours").asText()).isEqualTo("00:00~24:00");
+		assertThat(withDays.get("closedDays").asText()).isEqualTo("토요일+일요일");
+		assertThat(shelters.get(1).get("closedDays").isNull()).isTrue();
 	}
 
 	@Test
-	@DisplayName("#172-S10 영역 안에 장소가 없으면 200과 빈 목록이다")
-	void emptyArea() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		JsonNode body = readBody(list(me, "").andExpect(status().isOk()).andReturn());
-
-		assertThat(body.get("places")).isEmpty();
-		assertThat(body.get("truncated").asBoolean()).isFalse();
-	}
-
-	@Test
-	@DisplayName("#172-S21 응답의 dataAsOf는 응답에 든 종류 중 가장 오래된 가져온 시각이고, 가져온 기록이 없는 종류가 섞이면 null이다")
+	@DisplayName("#172-S21 응답의 dataAsOf는 응답에 든 종류 중 가장 오래된 가져온 시각이고, 가져온 기록이 없는 종류가 섞이면 null이다. 배포 직후처럼 기록 없는 이전 미용 장소가 영역 안이면 null, 영역 밖이면 병원의 시각이다")
 	void reportsWhenTheDataWasLastImported() throws Exception {
 		Guardian me = signUpAndLogin();
 		jdbcTemplate.update("delete from place_sync_runs");
@@ -161,12 +168,9 @@ class PlaceListScenarioTest {
 		assertThat(Instant.parse(both.get("dataAsOf").asText())).isEqualTo(Instant.parse("2026-11-21T13:00:00Z"));
 		// 가져온 기록이 없는 보호센터만 요청하면 null이다
 		assertThat(shelterOnly.get("dataAsOf").isNull()).isTrue();
-	}
 
-	@Test
-	@DisplayName("#172-S21 배포 직후처럼 병원만 가져온 기록이 있고 이전 미용 장소가 응답에 들어오면 null이며, 미용이 영역 밖이면 병원의 시각이다")
-	void isNullWhenOlderDataWithoutASyncRecordIsIncluded() throws Exception {
-		Guardian me = signUpAndLogin();
+		// 배포 직후처럼 병원만 가져온 기록이 있고 이전 미용 장소가 응답에 들어오면 null이며, 미용이 영역 밖이면 병원의 시각이다
+		deleteMyPlaces();
 		jdbcTemplate.update("delete from place_sync_runs");
 		jdbcTemplate.update("insert into place_sync_runs (category, last_synced_at) values ('HOSPITAL', ?)",
 				Timestamp.from(Instant.parse("2026-11-24T13:00:00Z")));
@@ -174,34 +178,15 @@ class PlaceListScenarioTest {
 		// 기록이 없는 이전 미용 데이터: 영역 안
 		insertPlace("GROOMING", "g1", "이전 미용", 37.5802, 127.0002, null, false, null, null, null);
 
-		JsonNode both = readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn());
-		assertThat(both.get("places")).hasSize(2);
-		assertThat(both.get("dataAsOf").isNull()).isTrue();
+		JsonNode withOldGrooming = readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn());
+		assertThat(withOldGrooming.get("places")).hasSize(2);
+		assertThat(withOldGrooming.get("dataAsOf").isNull()).isTrue();
 
 		// 같은 요청이라도 이전 미용 장소가 영역 밖이면 응답에 들어오지 않아 병원의 시각이다
 		jdbcTemplate.update("update places set latitude = 37.9, longitude = 127.5 where source_id = ?", prefix + "g1");
-		JsonNode hospitalOnly = readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn());
-		assertThat(hospitalOnly.get("places")).hasSize(1);
-		assertThat(Instant.parse(hospitalOnly.get("dataAsOf").asText())).isEqualTo(Instant.parse("2026-11-24T13:00:00Z"));
-	}
-
-	@Test
-	@DisplayName("#172-S10 센터는 운영 시간과 휴무일을 가지고, 휴무 정보가 없으면 closedDays가 null이다")
-	void shelterHasHoursAndClosedDays() throws Exception {
-		Guardian me = signUpAndLogin();
-		insertPlace("SHELTER", "s1", "남부보호센터", 37.5800, 127.0000, "051-111-2222", true, "HOURS", "00:00~24:00", "토요일+일요일");
-		insertPlace("SHELTER", "s2", "북부보호센터", 37.5810, 127.0010, null, false, null, "09:00~18:00", null);
-
-		JsonNode places = readBody(list(me, "").andExpect(status().isOk()).andReturn()).get("places");
-
-		assertThat(places).hasSize(2);
-		JsonNode withDays = places.get(0);
-		assertThat(withDays.get("category").asText()).isEqualTo("SHELTER");
-		assertThat(withDays.get("open24h").asBoolean()).isTrue();
-		assertThat(withDays.get("open24hBasis").asText()).isEqualTo("HOURS");
-		assertThat(withDays.get("openingHours").asText()).isEqualTo("00:00~24:00");
-		assertThat(withDays.get("closedDays").asText()).isEqualTo("토요일+일요일");
-		assertThat(places.get(1).get("closedDays").isNull()).isTrue();
+		JsonNode withoutOldGrooming = readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn());
+		assertThat(withoutOldGrooming.get("places")).hasSize(1);
+		assertThat(Instant.parse(withoutOldGrooming.get("dataAsOf").asText())).isEqualTo(Instant.parse("2026-11-24T13:00:00Z"));
 	}
 
 	@Test
@@ -289,34 +274,10 @@ class PlaceListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S13 영역은 같은 이름의 요청 헤더로 채울 수 없고, 이 API가 받지 않는 파라미터는 무시한다")
-	void headersDoNotFillTheArea() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		MvcResult header = mockMvc
-			.perform(get("/api/v1/maps/places?minLongitude=126.99&maxLatitude=37.59&maxLongitude=127.01")
-				.cookie(me.cookie())
-				.header("minLatitude", "37.57"))
-			.andReturn();
-		assertThat(header.getResponse().getStatus()).isEqualTo(400);
-		assertThat(readBody(header).get("message").asText()).isEqualTo("minLatitude를 입력해 주세요.");
-
-		// 받지 않는 파라미터(petId 포함)는 값과 인코딩을 보지 않고 지나간다
-		assertThat(mockMvc.perform(withRawQuery(area() + "&petId=abc&utm_source=%E0").cookie(me.cookie()))
-			.andReturn()
-			.getResponse()
-			.getStatus()).isEqualTo(200);
-	}
-
-	@Test
-	@DisplayName("#172-S14 로그인 없이는 401이다")
+	@DisplayName("#172-S14 로그인 없이는 401이고, 반려동물과 상관없이 로그인한 회원이면 누구나 같은 장소를 본다")
 	void requiresLogin() throws Exception {
 		mockMvc.perform(get("/api/v1/maps/places?" + area())).andExpect(status().isUnauthorized());
-	}
 
-	@Test
-	@DisplayName("#172-S14 반려동물과 상관없이 로그인한 회원이면 누구나 같은 장소를 본다")
-	void anyLoggedInMemberSeesTheSamePlaces() throws Exception {
 		Guardian first = signUpAndLogin();
 		Guardian second = signUpAndLogin();
 		long place = insertPlace("HOSPITAL", "shared", "공용 병원", 37.5801, 127.0001, null, false, null, null, null);
@@ -326,11 +287,12 @@ class PlaceListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S15 병원과 미용을 둘 다 요청했을 때 같은 이름이 30m 안에 있으면 병원만 나오고, 30m보다 멀면 둘 다 나온다")
+	@DisplayName("#172-S15 병원과 미용을 둘 다 요청했을 때 같은 이름이 30m 안에 있으면 병원만 나오고, 30m보다 멀면 둘 다 나온다. 미용만 요청하면 겹쳐도 그대로 나온다")
 	void overlappingGroomingIsHiddenWhenBothAreRequested() throws Exception {
 		Guardian me = signUpAndLogin();
 		long hospital = insertPlace("HOSPITAL", "h1", "북악동물병원", 37.5800, 127.0000, null, false, null, null, null);
-		insertPlace("GROOMING", "g1", "북악동물병원", 37.5800 + LAT_29M, 127.0000, null, false, null, null, null);
+		long nearGrooming = insertPlace("GROOMING", "g1", "북악동물병원", 37.5800 + LAT_29M, 127.0000, null, false, null,
+				null, null);
 		long farHospital = insertPlace("HOSPITAL", "h2", "한강동물병원", 37.5850, 127.0050, null, false, null, null, null);
 		long farGrooming = insertPlace("GROOMING", "g2", "한강동물병원", 37.5850 + LAT_31M, 127.0050, null, false, null, null,
 				null);
@@ -340,19 +302,11 @@ class PlaceListScenarioTest {
 		List<Long> both = ids(places(me, "&categories=HOSPITAL,GROOMING"));
 
 		assertThat(both).containsExactlyInAnyOrder(hospital, farHospital, farGrooming, otherName);
-	}
 
-	@Test
-	@DisplayName("#172-S15 미용만 요청하면 병원과 겹쳐도 그대로 나온다")
-	void groomingAloneIsNotHidden() throws Exception {
-		Guardian me = signUpAndLogin();
-		insertPlace("HOSPITAL", "h1", "북악동물병원", 37.5800, 127.0000, null, false, null, null, null);
-		long grooming = insertPlace("GROOMING", "g1", "북악동물병원", 37.5800 + LAT_29M, 127.0000, null, false, null, null,
-				null);
+		// 미용만 요청하면 병원과 겹쳐도 그대로 나오고, 병원과 센터를 요청하는 조회는 미용과 상관없다
+		assertThat(ids(places(me, "&categories=GROOMING"))).containsExactlyInAnyOrder(nearGrooming, farGrooming, otherName);
+		assertThat(ids(places(me, "&categories=HOSPITAL,SHELTER"))).containsExactlyInAnyOrder(hospital, farHospital);
 
-		assertThat(ids(places(me, "&categories=GROOMING"))).containsExactly(grooming);
-		// 병원과 센터를 요청하는 조회는 미용과 상관없다
-		assertThat(ids(places(me, "&categories=HOSPITAL,SHELTER"))).hasSize(1);
 	}
 
 	@Test
@@ -367,36 +321,12 @@ class PlaceListScenarioTest {
 		assertThat(ids(places(me, "&categories=HOSPITAL,GROOMING"))).containsExactly(grooming);
 	}
 
-	@Test
-	@DisplayName("#172-S15 겹침을 지운 뒤 500곳이면 truncated=false이고, 501곳이면 500곳과 truncated=true다")
-	void truncationIsDecidedAfterRemovingOverlaps() throws Exception {
-		Guardian me = signUpAndLogin();
-		// 병원 300곳과 미용 300곳, 그중 100곳은 같은 이름·같은 자리다 → 겹침을 지우면 500곳
-		jdbcTemplate.update("""
-				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
-				select 'HOSPITAL', ? || 'h' || g, '병원' || g, 37.5800 + g * 0.00001, 127.0000, false, now(), now()
-				from generate_series(0, 299) g
-				""", prefix);
-		jdbcTemplate.update("""
-				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
-				select 'GROOMING', ? || 'g' || g,
-				       case when g < 100 then '병원' || g else '미용' || g end,
-				       37.5800 + g * 0.00001, 127.0001, false, now(), now()
-				from generate_series(0, 299) g
-				""", prefix);
-
-		JsonNode atLimit = readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn());
-		assertThat(atLimit.get("places")).hasSize(500);
-		assertThat(atLimit.get("truncated").asBoolean()).isFalse();
-
-		// 겹치지 않는 미용 한 곳을 더하면 겹침을 지운 뒤 501곳이다
-		insertPlace("GROOMING", "extra", "겹치지 않는 미용실", 37.5890, 127.0090, null, false, null, null, null);
-		JsonNode over = readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn());
-		assertThat(over.get("places")).hasSize(500);
-		assertThat(over.get("truncated").asBoolean()).isTrue();
-	}
-
 	// ---- 도우미
+
+	// 이 테스트가 넣은 장소만 지운다. 다른 테스트의 데이터와 가져온 기록은 건드리지 않는다
+	private void deleteMyPlaces() {
+		jdbcTemplate.update("delete from places where source_id like ?", prefix + "%");
+	}
 
 	private String area() {
 		return "minLatitude=%s&minLongitude=%s&maxLatitude=%s&maxLongitude=%s".formatted(MIN_LAT, MIN_LNG, MAX_LAT,

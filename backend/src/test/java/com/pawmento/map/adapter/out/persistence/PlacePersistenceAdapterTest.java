@@ -39,22 +39,16 @@ class PlacePersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#172-S1 같은 종류에 같은 관리번호를 두 번 넣으면 막는다")
+	@DisplayName("#172-S1 종류가 다르면 같은 관리번호도 들어가고, 같은 종류에 같은 관리번호를 두 번 넣으면 막는다")
 	void sourceIdIsUniquePerCategory() {
-		insert("HOSPITAL", "dup", 37.58, 127.0);
-
-		assertThatThrownBy(() -> insert("HOSPITAL", "dup", 37.58, 127.0))
-			.isInstanceOf(DataIntegrityViolationException.class);
-	}
-
-	@Test
-	@DisplayName("#172-S1 종류가 다르면 같은 관리번호도 들어간다")
-	void sameSourceIdInAnotherCategory() {
 		insert("HOSPITAL", "same", 37.58, 127.0);
 		insert("GROOMING", "same", 37.58, 127.0);
 
 		assertThat(jdbcTemplate.queryForObject("select count(*) from places where source_id = ?", Long.class,
 				prefix + "same")).isEqualTo(2);
+		// 제약 위반 뒤에는 트랜잭션을 더 쓸 수 없어 마지막에 확인한다
+		assertThatThrownBy(() -> insert("HOSPITAL", "same", 37.58, 127.0))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 }

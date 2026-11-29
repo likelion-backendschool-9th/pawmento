@@ -14,7 +14,7 @@ import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 
 class GetDiaryLocationServiceTest {
   @Test
-  @DisplayName("#44-S6 잘못된 일기 ID와 내부 명령 입력은 내부 계약 위반 예외로 거절한다")
+  @DisplayName("#44-S6 잘못된 일기 ID와 내부 명령 입력, 다른 일기의 관측값은 내부 계약 위반으로 거절하고, 손상 관측값은 재검증하지 않는다")
   void rejectsInvalidIdentityBeforeStorage() {
     var store = mock(DiaryLocationStorePort.class);
     var service = new GetDiaryLocationService(store);
@@ -26,10 +26,8 @@ class GetDiaryLocationServiceTest {
     assertThatThrownBy(() -> new ReconcileDiaryLocationCommand(1L, 1L, 1L, -1, null, null))
         .isInstanceOf(DiaryLocationContractViolation.class);
     verifyNoInteractions(store);
-  }
-  @Test
-  @DisplayName("#44-S6 다른 일기의 관측값은 계약 위반이고 손상 관측값은 재검증하지 않는다")
-  void internalContractIsServerError() throws Exception {
+
+    // 다른 일기의 관측값은 계약 위반이고 손상 관측값은 재검증하지 않는다
     var raw = new com.pawmento.map.application.port.in.DiaryLocationSnapshot(1L, 1L, 2L, 3L,
         Double.NaN, 999, "가".repeat(256), null, 4L, -1);
     org.assertj.core.api.Assertions.assertThat(DiaryLocationPortValues.state(raw).latitude()).isNaN();

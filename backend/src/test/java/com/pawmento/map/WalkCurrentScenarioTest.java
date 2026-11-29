@@ -112,7 +112,27 @@ class WalkCurrentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#167-S11 API로 시작한 산책은 첫 좌표 전에도 points가 빈 목록인 200이고, 새로고침 뒤 이어서 쌓은 좌표까지 같은 산책에 나오며, 끝내면 204다. 좌표 없이 5분이 넘은 산책도 204다")
+	@DisplayName("#167-S1 API로 시작하고 좌표를 쌓은 산책을 새로고침 뒤에 그대로 받고, 이어서 쌓은 좌표도 같은 산책에 기존 좌표와 함께 나온다")
+	void continuesAWalkStartedThroughTheApi() throws Exception {
+		Guardian me = signUpAndLogin();
+		long pet = createPet(me);
+		long walk = startedWalk(me, pet);
+		addPoints(me, walk, Instant.now(), 37.5);
+
+		JsonNode resumed = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
+		assertThat(resumed.get("walkId").asLong()).isEqualTo(walk);
+		assertThat(resumed.get("points")).hasSize(1);
+		assertThat(resumed.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
+
+		addPoints(me, walk, Instant.now().plusSeconds(15), 37.6);
+		JsonNode continued = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
+		assertThat(continued.get("walkId").asLong()).isEqualTo(walk);
+		assertThat(continued.get("points")).extracting(point -> point.get("latitude").asDouble())
+			.containsExactly(37.5, 37.6);
+	}
+
+	@Test
+	@DisplayName("#167-S11 첫 좌표를 보내기 전이라도 시작한 지 5분 이내면 200과 points가 빈 목록인 산책을 받고, 5분이 넘으면 204다")
 	void aWalkWithoutPointsIsInProgressUntilFiveMinutes() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
@@ -123,28 +143,9 @@ class WalkCurrentScenarioTest {
 		assertThat(body.get("status").asText()).isEqualTo("IN_PROGRESS");
 		assertThat(body.get("points")).isEmpty();
 
-		// 새로고침처럼 다시 조회하면 API로 쌓은 좌표가 같은 산책에 나온다(#167-S1)
-		addPoints(me, walk, Instant.now(), 37.5);
-		JsonNode resumed = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
-		assertThat(resumed.get("walkId").asLong()).isEqualTo(walk);
-		assertThat(resumed.get("points")).hasSize(1);
-		assertThat(resumed.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
-
-		// 복원한 뒤 이어서 보낸 좌표도 같은 산책에 쌓여, 기존 좌표와 함께 나온다
-		addPoints(me, walk, Instant.now().plusSeconds(15), 37.6);
-		JsonNode continued = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
-		assertThat(continued.get("walkId").asLong()).isEqualTo(walk);
-		assertThat(continued.get("points")).extracting(point -> point.get("latitude").asDouble())
-			.containsExactly(37.5, 37.6);
-
-		// 끝낸 산책은 더 이상 진행 중이 아니다(#167-S5)
-		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(me.cookie())).andExpect(status().isOk());
-		current(me, pet).andExpect(status().isNoContent());
-
 		// 좌표 없이 6분이 지난 산책은 중단이다. 마지막 활동 시각은 시작 시각이다
-		long idle = startedWalk(me, pet);
 		jdbcTemplate.update("update walks set started_at = ?, last_activity_at = ? where id = ?",
-				Timestamp.from(Instant.now().minusSeconds(360)), Timestamp.from(Instant.now().minusSeconds(360)), idle);
+				Timestamp.from(Instant.now().minusSeconds(360)), Timestamp.from(Instant.now().minusSeconds(360)), walk);
 		current(me, pet).andExpect(status().isNoContent());
 	}
 
@@ -185,7 +186,7 @@ class WalkCurrentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#167-S5 로그인 없이는 401이고, 다른 회원은 내 반려동물을 조회해도 204이며 내 산책과 경로는 나오지 않는다. 내 다른 반려동물과 없는 반려동물도 204다")
+	@DisplayName("#167-S5 로그인 없이는 401이고, 다른 회원은 내 반려동물을 조회해도 204이며 내 산책과 경로는 나오지 않는다. 내 다른 반려동물과 없는 반려동물도 204이고, 산책을 끝내면 다음 조회는 204다")
 	void onlyMyWalk() throws Exception {
 		Guardian owner = signUpAndLogin();
 		Guardian other = signUpAndLogin();
@@ -211,6 +212,10 @@ class WalkCurrentScenarioTest {
 		long otherPet = createPet(owner);
 		current(owner, otherPet).andExpect(status().isNoContent());
 		current(owner, 999_999_999L).andExpect(status().isNoContent());
+
+		// 진행 중인 산책을 API로 끝내면 다음 조회는 204다
+		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(owner.cookie())).andExpect(status().isOk());
+		current(owner, pet).andExpect(status().isNoContent());
 	}
 
 	@Test

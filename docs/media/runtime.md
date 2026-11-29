@@ -13,6 +13,13 @@
 
 도구는 셸 없이 고정 옵션으로 실행한다. 입력 컨테이너와 로컬 파일 프로토콜만 허용한다. [FFmpeg](https://ffmpeg.org/ffmpeg.html)·[ffprobe](https://ffmpeg.org/ffprobe.html) 공식 문서를 따른다. FFmpeg 빌드·라이선스는 배포판 패키지 기준으로 관리하며 Java 코드에 바이너리를 포함하거나 링크하지 않는다.
 
+## 위치 데이터와 DB 로그
+
+- 앱의 Hikari 연결은 `logServerErrorDetail=false`로 JDBC 예외의 실패 행 상세를 숨긴다. 이것만으로 PostgreSQL 서버 로그까지 보호되지는 않는다.
+- 공통 `compose.yaml`의 DB와 `backend/compose.yaml`의 로컬 DB는 `log_error_verbosity=terse`, `log_parameter_max_length=0`, `log_parameter_max_length_on_error=0`, `log_statement=none`, `log_min_error_statement=panic`으로 실패 행·바인딩 값·SQL 본문을 로그에서 제외한다. 기본 오류 메시지는 유지하며 `log_line_prefix`의 `%e`로 SQLState도 남긴다. [PostgreSQL 로그 설정](https://www.postgresql.org/docs/18/runtime-config-logging.html)을 따른다.
+- `compose.prod.yaml`은 공통 DB 명령을 상속한다. 기존 DB에도 명령 변경을 적용하려면 해당 Compose 구성으로 DB 컨테이너를 재생성해야 하므로 짧은 DB 재시작이 발생한다. 기존 데이터 볼륨은 유지하며 `down -v`는 사용하지 않는다. 배포 워크플로의 `up -d --no-build`도 변경된 DB 명령을 적용한다.
+- Testcontainers는 같은 Compose 명령으로 시작하고, 실제 후보 CHECK 위반으로 앱 출력과 DB 컨테이너의 서버 로그 모두에서 좌표 비노출을 검사한다. 외부 PostgreSQL을 사용하는 환경은 서버 관리자가 같은 로그 정책을 적용해야 한다. 설정 변경은 이미 기록된 과거 로그를 삭제하지 않는다.
+
 ## 검증과 저장
 
 1. 수신 뒤 PROCESSING과 검증 작업을 같은 DB 트랜잭션으로 저장한다. 작업자는 10분 임대와 토큰으로 처리하고, 파일 I/O는 DB 트랜잭션 밖에서 수행한다.

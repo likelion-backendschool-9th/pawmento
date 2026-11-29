@@ -13,16 +13,13 @@ class PlaceAddressTest {
 	private static final String ROAD = "서울특별시 성동구 서울숲2길 32-14";
 
 	@Test
-	@DisplayName("#239-S2 주소의 어느 위치든 별표가 있으면 가려진 주소다")
+	@DisplayName("#239-S2 주소의 어느 위치든 별표가 있으면 가려진 주소다. 별표가 없거나 주소가 비어 있으면 가려진 주소가 아니다")
 	void maskedWhenAnyAsteriskExists() {
 		assertThat(PlaceAddress.isMasked(MASKED)).isTrue();
 		assertThat(PlaceAddress.isMasked("서울 성동구 진흥로 ***")).isTrue();
 		assertThat(PlaceAddress.isMasked("*")).isTrue();
-	}
 
-	@Test
-	@DisplayName("#239-S2 별표가 없거나 주소가 비어 있으면 가려진 주소가 아니다")
-	void notMaskedWithoutAsterisk() {
+		// 별표가 없거나 주소가 비어 있으면 가려진 주소가 아니다
 		assertThat(PlaceAddress.isMasked("서울 종로구 대학로 1")).isFalse();
 		assertThat(PlaceAddress.isMasked("")).isFalse();
 		assertThat(PlaceAddress.isMasked(null)).isFalse();
@@ -35,31 +32,25 @@ class PlaceAddressTest {
 	}
 
 	@Test
-	@DisplayName("#239-S1 괄호 안의 말이 모두 별표를 가지면 도로명 주소만 돌려준다")
+	@DisplayName("#239-S1 괄호 안의 말이 모두 별표를 가지면 도로명 주소만 돌려준다. 괄호가 없거나 닫히지 않았거나 원본이 비어 있어도 같다")
 	void noBuildingNameWhenEveryPartIsMasked() {
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 ** (성수동*가, ***빌딩)")).isEqualTo(ROAD);
-	}
 
-	@Test
-	@DisplayName("#239-S1 괄호가 없거나 닫히지 않았거나 원본이 비어 있어도 도로명 주소만 돌려준다")
-	void noBuildingNameWithoutProperParentheses() {
+		// 괄호가 없거나 닫히지 않았거나 원본이 비어 있어도 도로명 주소만 돌려준다
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 진흥로 ***")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 진흥로 *** (갤러리아 포레")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, null)).isEqualTo(ROAD);
 	}
 
 	@Test
-	@DisplayName("#239-S1 마지막 괄호에 층·호만 있으면 건물 이름을 붙이지 않는다")
+	@DisplayName("#239-S1 마지막 괄호에 층·호만 있으면 건물 이름을 붙이지 않는다. 층·호와 건물 이름이 함께 있으면 건물 이름만 붙인다")
 	void doesNotAppendFloorOrUnit() {
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (1층)")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (지하1층)")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (성수동*가, 301호)")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (2층 201호)")).isEqualTo(ROAD);
-	}
 
-	@Test
-	@DisplayName("#239-S1 층·호와 건물 이름이 함께 있으면 건물 이름만 붙인다")
-	void appendsOnlyBuildingNameBesideFloor() {
+		// 층·호와 건물 이름이 함께 있으면 건물 이름만 붙인다
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (갤러리아 포레, 1층)"))
 			.isEqualTo(ROAD + " (갤러리아 포레)");
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (서울숲 2호점)"))
