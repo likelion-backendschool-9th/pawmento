@@ -15,6 +15,7 @@ import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
 import com.pawmento.member.application.port.out.SaveEmailVerificationPort;
+import com.pawmento.member.application.port.out.SpendEmailVerificationTokenPort;
 import com.pawmento.member.application.port.out.ConfirmEmailVerificationPort;
 import com.pawmento.member.application.port.out.RecordEmailVerificationFailurePort;
 import com.pawmento.member.application.port.out.UseEmailVerificationTokenPort;
@@ -28,7 +29,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, SaveEmailVerificationPort,
         ResendEmailVerificationPort, ReleaseEmailVerificationPort, RecordEmailVerificationFailurePort,
-        ConfirmEmailVerificationPort, UseEmailVerificationTokenPort {
+        ConfirmEmailVerificationPort, UseEmailVerificationTokenPort, SpendEmailVerificationTokenPort {
 
     private final EmailVerificationJpaRepository repository;
 
@@ -89,6 +90,13 @@ class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean use(String email, VerificationPurpose purpose, String tokenHash, Instant now) {
 		return repository.useToken(email, purpose, tokenHash, now) == 1;
+	}
+
+    // 비밀번호 바꾸기 트랜잭션 안에서만 부른다. 줄은 남기고 토큰만 비운다 (#280-S10)
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean spend(String email, VerificationPurpose purpose, String tokenHash, Instant now) {
+		return repository.spendToken(email, purpose, tokenHash, now, EmailVerification.MAX_FAILED_ATTEMPTS) == 1;
 	}
 
     // 저장된 값이 규칙에 맞지 않으면 요청 오류(400)가 아니라 서버 데이터 문제(500)로 바꾼다
