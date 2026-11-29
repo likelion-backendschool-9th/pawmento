@@ -99,7 +99,7 @@ class PlaceSearchTest {
 	}
 
 	@Test
-	@DisplayName("#195-S3 지도 중심을 받으면 가까운 순이고 거리는 정수 미터로 반올림해 담는다")
+	@DisplayName("#195-S3 지도 중심을 받으면 가까운 순이고 거리는 정수 미터로 반올림해 담는다. 같은 거리의 장소는 id 순서다")
 	void ordersByDistanceWithCenter() {
 		List<Place> candidates = List.of(
 				place(1, PlaceCategory.HOSPITAL, "강남 A", "주소", LAT + 300 * METER, LNG),
@@ -113,22 +113,19 @@ class PlaceSearchTest {
 		assertThat(result.hits().get(0).distanceMeters()).isBetween(99, 101);
 		assertThat(result.hits().get(1).distanceMeters()).isBetween(299, 301);
 		assertThat(result.hits().get(2).distanceMeters()).isBetween(1199, 1201);
-	}
 
-	@Test
-	@DisplayName("#195-S3 같은 거리의 장소는 id 순서라 결과가 늘 같다")
-	void sortsEqualDistancesById() {
-		List<Place> candidates = List.of(hospital(9, "강남 병원", "주소"), hospital(3, "강남 의원", "주소"));
+		// 같은 거리의 장소는 id 순서라 결과가 늘 같다
+		List<Place> sameDistance = List.of(hospital(9, "강남 병원", "주소"), hospital(3, "강남 의원", "주소"));
 
-		PlaceSearch.Result result = PlaceSearch.select(candidates, "강남", ALL,
+		PlaceSearch.Result sameDistanceResult = PlaceSearch.select(sameDistance, "강남", ALL,
 				Optional.of(new PlaceSearch.Center(LAT, LNG)), 20);
 
-		assertThat(ids(result)).containsExactly(3L, 9L);
-		assertThat(result.hits()).allSatisfy(hit -> assertThat(hit.distanceMeters()).isZero());
+		assertThat(ids(sameDistanceResult)).containsExactly(3L, 9L);
+		assertThat(sameDistanceResult.hits()).allSatisfy(hit -> assertThat(hit.distanceMeters()).isZero());
 	}
 
 	@Test
-	@DisplayName("#195-S4 병원과 미용을 모두 요청하면 같은 이름의 겹치는 미용을 지우고, 미용만 요청하면 그대로 둔다")
+	@DisplayName("#195-S4 병원과 미용을 모두 요청하면 같은 이름의 겹치는 미용을 지우고, 미용만 요청하면 그대로 둔다. 요청하지 않은 종류는 결과에 없다")
 	void removesOverlappingGroomingOnlyWhenBothRequested() {
 		Place hospital = place(1, PlaceCategory.HOSPITAL, "북악동물병원", "주소", LAT, LNG);
 		Place sameName = place(2, PlaceCategory.GROOMING, "북악 동물병원", "주소", LAT + 20 * METER, LNG);
@@ -142,22 +139,19 @@ class PlaceSearchTest {
 
 		assertThat(ids(both)).containsExactlyInAnyOrder(1L, 3L);
 		assertThat(ids(groomingOnly)).containsExactlyInAnyOrder(2L, 3L);
-	}
 
-	@Test
-	@DisplayName("#195-S4 요청하지 않은 종류는 결과에 없다")
-	void dropsCategoriesThatWereNotRequested() {
-		List<Place> candidates = List.of(hospital(1, "서울 병원", "주소"),
+		// 요청하지 않은 종류는 결과에 없다
+		List<Place> withShelter = List.of(hospital(1, "서울 병원", "주소"),
 				place(2, PlaceCategory.SHELTER, "서울 보호센터", "주소", LAT, LNG));
 
-		PlaceSearch.Result result = PlaceSearch.select(candidates, "서울", EnumSet.of(PlaceCategory.SHELTER),
+		PlaceSearch.Result shelterOnly = PlaceSearch.select(withShelter, "서울", EnumSet.of(PlaceCategory.SHELTER),
 				Optional.empty(), 20);
 
-		assertThat(ids(result)).containsExactly(2L);
+		assertThat(ids(shelterOnly)).containsExactly(2L);
 	}
 
 	@Test
-	@DisplayName("#195-S5 20곳을 넘으면 앞쪽 20곳과 truncated=true를 주고, 정확히 20곳이면 false다")
+	@DisplayName("#195-S5 20곳을 넘으면 앞쪽 20곳과 truncated=true를 주고, 정확히 20곳이면 false다. 잘림은 겹침을 지운 뒤의 개수로 판단한다")
 	void truncatesAfterTwentyPlaces() {
 		List<Place> twentyOne = new ArrayList<>();
 		for (long id = 1; id <= 21; id++) {
@@ -172,23 +166,20 @@ class PlaceSearchTest {
 		assertThat(ids(over)).containsExactlyElementsOf(twentyOne.subList(0, 20).stream().map(Place::id).toList());
 		assertThat(exact.hits()).hasSize(20);
 		assertThat(exact.truncated()).isFalse();
-	}
 
-	@Test
-	@DisplayName("#195-S5 잘림은 겹침을 지운 뒤의 개수로 판단한다")
-	void truncationCountsAfterRemovingOverlaps() {
-		List<Place> candidates = new ArrayList<>();
+		// 잘림은 겹침을 지운 뒤의 개수로 판단한다
+		List<Place> withOverlap = new ArrayList<>();
 		for (long id = 1; id <= 20; id++) {
-			candidates.add(place(id, PlaceCategory.HOSPITAL, "서울 병원 %02d".formatted(id), "주소", LAT, LNG));
+			withOverlap.add(place(id, PlaceCategory.HOSPITAL, "서울 병원 %02d".formatted(id), "주소", LAT, LNG));
 		}
 		// 21번째 후보는 첫 병원과 같은 이름의 겹치는 미용이라 지워진다
-		candidates.add(place(21, PlaceCategory.GROOMING, "서울병원01", "주소", LAT + 10 * METER, LNG));
+		withOverlap.add(place(21, PlaceCategory.GROOMING, "서울병원01", "주소", LAT + 10 * METER, LNG));
 
-		PlaceSearch.Result result = PlaceSearch.select(candidates, "서울", EnumSet.of(PlaceCategory.HOSPITAL,
+		PlaceSearch.Result afterOverlap = PlaceSearch.select(withOverlap, "서울", EnumSet.of(PlaceCategory.HOSPITAL,
 				PlaceCategory.GROOMING), Optional.empty(), 20);
 
-		assertThat(result.hits()).hasSize(20);
-		assertThat(result.truncated()).isFalse();
+		assertThat(afterOverlap.hits()).hasSize(20);
+		assertThat(afterOverlap.truncated()).isFalse();
 	}
 
 }

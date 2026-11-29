@@ -25,7 +25,7 @@ class PlaceSelectionTest {
 	}
 
 	@Test
-	@DisplayName("#172-S15 병원과 미용을 둘 다 요청하면 같은 이름이 29m 안인 미용만 지워지고, 30m 경계는 지워진다")
+	@DisplayName("#172-S15 병원과 미용을 둘 다 요청하면 같은 이름이 29m 안인 미용만 지워지고, 30m 경계는 지워진다. 겹침은 병원 쪽을 남기고, 병원 둘이 겹쳐도 지우지 않는다")
 	void removesGroomingNearSameNameHospital() {
 		Place hospital = place(1, PlaceCategory.HOSPITAL, "북악", 37.58, 127.0);
 		Place near = place(2, PlaceCategory.GROOMING, "북악", 37.58 + 29 * LAT_PER_METER, 127.0);
@@ -35,17 +35,14 @@ class PlaceSelectionTest {
 		var selected = PlaceSelection.select(List.of(hospital, near, far, otherName), AREA, BOTH, 500);
 
 		assertThat(selected.places()).extracting(Place::id).containsExactlyInAnyOrder(1L, 3L, 4L);
-	}
 
-	@Test
-	@DisplayName("#172-S15 겹침은 병원 쪽을 남긴다. 병원 둘이 겹쳐도 지우지 않는다")
-	void keepsHospitalsEvenWhenTheyOverlap() {
-		Place first = place(1, PlaceCategory.HOSPITAL, "북악", 37.58, 127.0);
-		Place second = place(2, PlaceCategory.HOSPITAL, "북악", 37.58, 127.0);
+		// 겹침은 병원 쪽을 남긴다. 병원 둘이 겹쳐도 지우지 않는다
+		Place firstHospital = place(1, PlaceCategory.HOSPITAL, "북악", 37.58, 127.0);
+		Place secondHospital = place(2, PlaceCategory.HOSPITAL, "북악", 37.58, 127.0);
 
-		var selected = PlaceSelection.select(List.of(first, second), AREA, BOTH, 500);
+		var bothHospitals = PlaceSelection.select(List.of(firstHospital, secondHospital), AREA, BOTH, 500);
 
-		assertThat(selected.places()).hasSize(2);
+		assertThat(bothHospitals.places()).hasSize(2);
 	}
 
 	@Test
@@ -147,7 +144,7 @@ class PlaceSelectionTest {
 	}
 
 	@Test
-	@DisplayName("#172-S15 이름이 다른 가게는 가까워도 숨기지 않고, 이름 비교를 느슨하게 해도 30m 기준은 그대로다")
+	@DisplayName("#172-S15 이름이 다른 가게는 가까워도 숨기지 않고, 이름 비교를 느슨하게 해도 30m 기준은 그대로다. 비교할 글자가 없는 이름끼리는 같은 이름으로 보지 않는다")
 	void differentNamesAndFarPlacesAreKept() {
 		Place hospital = place(1, PlaceCategory.HOSPITAL, "포레동물병원", 37.58, 127.0);
 		Place otherName = place(2, PlaceCategory.GROOMING, "포레동물미용", 37.58, 127.0);
@@ -156,17 +153,14 @@ class PlaceSelectionTest {
 		var selected = PlaceSelection.select(List.of(hospital, otherName, sameNameFar), AREA, BOTH, 500);
 
 		assertThat(selected.places()).extracting(Place::id).containsExactlyInAnyOrder(1L, 2L, 3L);
-	}
 
-	@Test
-	@DisplayName("#172-S15 이름이 구두점과 공백뿐이라 비교할 글자가 없으면 서로 같은 이름으로 보지 않는다")
-	void namesWithoutComparableCharactersAreNotMatched() {
-		Place hospital = place(1, PlaceCategory.HOSPITAL, "  ", 37.58, 127.0);
-		Place grooming = place(2, PlaceCategory.GROOMING, "()", 37.58, 127.0);
+		// 이름이 구두점과 공백뿐이라 비교할 글자가 없으면 서로 같은 이름으로 보지 않는다
+		Place blankHospital = place(1, PlaceCategory.HOSPITAL, "  ", 37.58, 127.0);
+		Place blankGrooming = place(2, PlaceCategory.GROOMING, "()", 37.58, 127.0);
 
-		var selected = PlaceSelection.select(List.of(hospital, grooming), AREA, BOTH, 500);
+		var blankSelected = PlaceSelection.select(List.of(blankHospital, blankGrooming), AREA, BOTH, 500);
 
-		assertThat(selected.places()).hasSize(2);
+		assertThat(blankSelected.places()).hasSize(2);
 	}
 
 }
