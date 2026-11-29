@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.member.application.exception.DuplicateEmailException;
 import com.pawmento.member.application.exception.DuplicateMemberTagException;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
+import com.pawmento.member.application.port.out.ChangePasswordPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
@@ -23,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 
 @Repository
 @RequiredArgsConstructor
-class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort {
+class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort {
 
 	private final MemberJpaRepository jpaRepository;
 
@@ -92,6 +93,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	@Override
 	public List<Member> loadAllByIds(Collection<Long> ids) {
 		return jpaRepository.findAllById(ids).stream().map(MemberJpaEntity::toDomain).toList();
+	}
+
+	@Override
+	public boolean changePassword(Long memberId, String passwordHash) {
+		return jpaRepository.updatePasswordHash(memberId, passwordHash) == 1;
 	}
 
 	// 중복 확인과 저장 사이에 같은 이메일이나 같은 소셜 계정의 가입이 끼어든 경우를 제약 이름으로 나눈다
