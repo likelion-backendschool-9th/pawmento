@@ -203,9 +203,23 @@ class MediaGpsCandidateScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S14 실제 DB 제약 위반은 READY·후보를 롤백하고 전체 앱 로그에서 좌표를 숨기며 자동 재시도하지 않는다")
+  @DisplayName("#33-S14 실제 DB 제약 위반은 롤백·영구 실패로 남고 앱·DB 서버 로그에 좌표가 없다")
   void realConstraintFailureDoesNotLeakOrRetry(
       org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+    assertThat(
+            jdbc.queryForMap(
+                "select current_setting('log_error_verbosity') as verbosity,"
+                    + " current_setting('log_parameter_max_length') as parameters,"
+                    + " current_setting('log_parameter_max_length_on_error') as error_parameters,"
+                    + " current_setting('log_statement') as statements,"
+                    + " current_setting('log_min_error_statement') as error_statements,"
+                    + " current_setting('log_line_prefix') as prefix"))
+        .containsEntry("verbosity", "terse")
+        .containsEntry("parameters", "0")
+        .containsEntry("error_parameters", "0")
+        .containsEntry("statements", "none")
+        .containsEntry("error_statements", "panic")
+        .containsEntry("prefix", "%m [%p] %e ");
     var a = processing("image/jpeg", photo("image/jpeg"), true);
     // 도메인에서 유효한 좌표를 DB에서만 거부해 실제 JDBC/Hibernate 오류 상세를 발생시킨다.
     jdbc.execute(
@@ -221,6 +235,13 @@ class MediaGpsCandidateScenarioTest {
       assertThat(output.getAll())
           .contains("ck_test_candidate_failure", "DataIntegrityViolationException")
           .doesNotContain("-37.5", "-127.5", "Failing row contains");
+      org.awaitility.Awaitility.await()
+          .atMost(java.time.Duration.ofSeconds(5))
+          .untilAsserted(
+              () ->
+                  assertThat(TestcontainersConfiguration.postgresLogs())
+                      .contains("ck_test_candidate_failure", "23514")
+                      .doesNotContain("-37.5", "-127.5", "Failing row contains", "parameters:"));
       try (var input = files.open(a.getTemporaryStorageKey(), "upload")) {
         assertThat(input.read()).isNotEqualTo(-1);
       }
