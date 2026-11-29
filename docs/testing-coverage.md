@@ -332,12 +332,12 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 핀 조회 API는 1개라 기본 예산은 6~7개다. 시나리오가 6개라 예산 안이다. 나머지 32개는 API가 아니라 일기가 위치를 쓰는 입력 포트, 저장소, 도메인 규칙의 테스트다.
 
-### map: 정보 지도 장소 조회·검색·주소 (98 → 72)
+### map: 정보 지도 장소 조회·검색·주소 (95 → 69)
 
 | 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
 | `PlaceListScenarioTest.headersDoNotFillTheArea`(#172-S13) | 헤더 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`. 장소 컨트롤러도 `MapQueryParameters.parse`로 쿼리 문자열만 읽는다. 받지 않는 파라미터는 `MapQueryParametersTest.encodingIsCheckedOnlyForAcceptedKeys` | 장소 API 요청으로 헤더·받지 않는 파라미터를 보내 보는 확인 |
-| `PlaceListScenarioTest.truncationIsDecidedAfterRemovingOverlaps`(#172-S15) | `PlaceSelectionTest.truncationCountsAfterRemovingOverlaps`(같은 병원 300곳·미용 300곳, 100곳 겹침). 장소 조회 쿼리에는 개수 제한이 없고 잘림은 `PlaceSelection`이 정한다 | 장소 조회 쿼리에 개수 제한이 생기면 겹침을 지우기 전에 잘리는지 실제 DB로 확인하지 않는다 |
+| `PlaceListScenarioTest.truncationIsDecidedAfterRemovingOverlaps`(#172-S15) | `PlaceSelectionTest.truncationCountsAfterRemovingOverlaps`(같은 병원 300곳·미용 300곳, 100곳 겹침으로 지운 뒤 500곳이면 `truncated=false`, 겹치지 않는 미용 한 곳을 더해 501곳이면 500곳과 `truncated=true`). 장소 조회 쿼리에는 개수 제한이 없고 잘림은 `PlaceSelection`이 정한다 | 장소 조회 쿼리에 개수 제한이 생기면 겹침을 지우기 전에 잘리는지 실제 DB로 확인하지 않는다 |
 | `ListPlacesServiceTest.rejectsEmptyOrUnknownCategories`(#172-S11) | 웹 요청의 종류 검사는 `PlaceListScenarioTest.invalidRequestsAreRejected`와 `MapQueryParametersTest.rejectsInvalidPlaceCategories` | 서비스에 빈 종류나 모르는 이름을 직접 넘길 때의 거절 |
 
 합친 테스트: 장소 목록의 빈 영역·경계선 위 장소·센터 운영 정보(#172-S10), 가져온 기록 없는 이전 데이터(#172-S21), 로그인한 회원 누구나 같은 장소(#172-S14), 미용만 요청할 때(#172-S15), 네이버 어댑터의 빈 값 경우(#19-S3)와 도로명 전용 조회의 불완전한 주소(#239-S9), 검색 키 백필의 전용 스레드·두 열만 바꾸기·바꾼 것이 없을 때, 검색·주소·겹침 도메인의 같은 번호 경우, 장소 저장소의 관리번호 유일 제약. 장소 목록은 회원과 상관없는 데이터라, 정렬이 섞이는 단계에서는 그 테스트가 넣은 장소만 지우고 원래 데이터를 다시 넣었다.
