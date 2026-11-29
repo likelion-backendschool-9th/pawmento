@@ -1,6 +1,7 @@
 package com.pawmento.member.adapter.out.persistence;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,14 +27,18 @@ interface EmailVerificationJpaRepository extends JpaRepository<EmailVerification
 			update EmailVerificationJpaEntity v
 			set v.codeHash = :codeHash, v.sendId = :sendId, v.failedAttempts = 0,
 				v.codeExpiresAt = :codeExpiresAt, v.sentAt = :sentAt,
-                v.verifiedAt = null, v.tokenHash = null, v.tokenExpiresAt = null
+                v.verifiedAt = null, v.tokenHash = null, v.tokenExpiresAt = null,
+				v.sendDate = :sendDate, v.sendCount = :sendCount
             where v.email = :email and v.purpose = :purpose and v.sentAt <= :lastSentAtOrBefore
 				and v.codeHash <> :codeHash
+				and (v.sendDate is null or v.sendDate <> :sendDate or v.sendCount < :maxPerDay)
 			""")
 	int resend(@Param("email") String email, @Param("purpose") VerificationPurpose purpose,
 			@Param("codeHash") String codeHash, @Param("sendId") String sendId,
 			@Param("codeExpiresAt") Instant codeExpiresAt, @Param("sentAt") Instant sentAt,
-			@Param("lastSentAtOrBefore") Instant lastSentAtOrBefore);
+			@Param("lastSentAtOrBefore") Instant lastSentAtOrBefore,
+            @Param("sendDate") LocalDate sendDate, @Param("sendCount") int sendCount,
+			@Param("maxPerDay") int maxPerDay);
 
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("delete from EmailVerificationJpaEntity v where v.id = :id and v.sendId = :sendId")

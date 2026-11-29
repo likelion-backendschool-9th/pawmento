@@ -4,11 +4,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 import org.springframework.stereotype.Service;
 
 import com.pawmento.member.application.exception.DuplicateEmailException;
 import com.pawmento.member.application.exception.EmailVerificationConflictException;
+import com.pawmento.member.application.exception.EmailVerificationDailyLimitException;
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
 import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationResult;
@@ -29,6 +32,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SendEmailVerificationService implements SendEmailVerificationUseCase {
 
+    // 하루 상한(#280-R5)은 한국 시간 날짜로 센다. "내일 다시"가 사용자의 하루와 맞아야 한다
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     private final ExistsMemberPort existsMemberPort;
     private final LoadEmailVerificationPort loadPort;
     private final SaveEmailVerificationPort savePort;
@@ -47,6 +53,7 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
         }
 
         Instant now = Instant.now(clock);
+        LocalDate today = LocalDate.ofInstant(now, SEOUL);
 		Optional<EmailVerification> previous = loadPort.load(email, purpose);
 
 		String code;
@@ -54,7 +61,7 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
 		if (previous.isEmpty()) {
 			// 처음 보낸다. 동시에 처음 보내기가 두 번 오면 유일 제약으로 한쪽이 409다
 			code = codes.newCode();
-			sent = savePort.save(EmailVerification.send(email, purpose, codes.hash(code), now));
+			sent = savePort.save(EmailVerification.send(email, purpose, codes.hash(code), now, today));
 		}
 		else {
 			// #279-S3 60초 안이면 거절하고, 지났으면 직전 번호와 다른 번호로 바꾼다
@@ -62,8 +69,11 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
 			if (!last.canResendAt(now)) {
 				throw new EmailVerificationConflictException();
 			}
+            if (!last.canSendOn(today)) {
+                throw new EmailVerificationDailyLimitException();
+            }
 			code = codes.newCodeOtherThan(last.getCodeHash());
-			sent = last.resend(codes.hash(code), now);
+			sent = last.resend(codes.hash(code), now, today);
 			if (!resendPort.resend(sent, now.minus(EmailVerification.RESEND_AFTER))) {
 				throw new EmailVerificationConflictException();
 			}

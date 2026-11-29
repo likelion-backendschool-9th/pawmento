@@ -55,7 +55,7 @@ class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, 
     @Transactional
     public boolean resend(EmailVerification fresh, Instant lastSentAtOrBefore) {
         return repository.resend(fresh.getEmail(), fresh.getPurpose(), fresh.getCodeHash(), fresh.getSendId(),
-                fresh.getCodeExpiresAt(), fresh.getSentAt(), lastSentAtOrBefore) == 1;
+                fresh.getCodeExpiresAt(), fresh.getSentAt(), lastSentAtOrBefore, fresh.getSendDate(), fresh.getSendCount(), EmailVerification.MAX_SENDS_PER_DAY) == 1;
     }
 
     @Override
