@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/Icon";
-import { Photo } from "@/components/Photo";
 import { formatDate } from "@/lib/date";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -11,9 +10,11 @@ import styles from "../../shell/components/Workspace.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf, speciesName } from "../../shell/utils/presentation";
 import type { createPetManagementApi } from "../api/petManagementApi";
+import { removePetProfilePhoto, savePetProfilePhoto, usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
 import type { ManagedPet } from "../types/ManagedPet";
 import { profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
 
 export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   pet: ManagedPet;
@@ -30,9 +31,14 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   const [loginRequired, setLoginRequired] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<ManagedPet | null>(null);
+  const photo = usePetProfilePhoto();
+  const [photoUrl, setPhotoUrl] = useState(pet.profilePhotoUrl);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const savedProfile = useRef(false);
   const active = useRef(false);
   const pending = useRef(false);
-  const dirty = JSON.stringify(input) !== JSON.stringify(original);
+  const dirty = Boolean(photo.selection) || removePhoto || JSON.stringify(input) !== JSON.stringify(original);
   useUnsavedChanges(dirty);
 
   useLayoutEffect(() => {
@@ -59,19 +65,36 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || blocked || conflict) return;
+    if (pending.current || blocked || conflict || photo.selectionError || !dirty) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
       const changes = profileChanges(original, input);
-      if (Object.keys(changes).length) await api.edit(pet.id, changes);
+      if (Object.keys(changes).length) {
+        await api.edit(pet.id, changes);
+        if (!active.current) return;
+        savedProfile.current = true;
+        setOriginal(input);
+      }
+      if (!active.current) return;
+      if (photo.selection || removePhoto) {
+        setPhotoBusy(true);
+        if (photo.selection) {
+          if (!await savePetProfilePhoto(pet.id, photo.selection.file, () => active.current)) return;
+        } else {
+          await removePetProfilePhoto(pet.id);
+        }
+      }
       if (active.current) onSaved();
     } catch (cause) {
       if (active.current) showError(cause);
     } finally {
       pending.current = false;
-      if (active.current) setBusy(false);
+      if (active.current) {
+        setBusy(false);
+        setPhotoBusy(false);
+      }
     }
   }
 
@@ -102,9 +125,21 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
       />
       <form onSubmit={save} className={styles.editor}>
         <section className={styles.editorPhoto}>
-          <div className="photo-picker">
-            <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} />
-          </div>
+          <PetProfilePhotoPicker
+            preview={photo.selection?.preview ?? (removePhoto ? undefined : photoUrl ?? undefined)}
+            alt={`${pet.name} 프로필`}
+            useDefaultPhoto
+            disabled={busy || blocked}
+            onSelect={(file) => {
+              setRemovePhoto(false);
+              photo.select(file);
+            }}
+            onClear={photo.selection || photo.selectionError || photoUrl ? () => {
+              if (photo.selection || photo.selectionError) photo.select(null);
+              else setRemovePhoto(!removePhoto);
+            } : undefined}
+            clearLabel={photo.selection || photo.selectionError ? "사진 선택 취소" : removePhoto ? "사진 제거 취소" : "사진 제거"}
+          />
         </section>
         <section className={`${styles.editorFields} form-stack`}>
           <PetProfileFields
@@ -113,6 +148,8 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             breedMaxLength={100}
             disabled={busy || blocked}
           />
+          {photo.selectionError && <p className="error" role="alert">{photo.selectionError}</p>}
+          {photoBusy && <p role="status">사진을 처리하고 있어요…</p>}
           {error && (
             <p className="error" role="alert">
               {error}{" "}
@@ -142,6 +179,8 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
                   const current = profileInput(latest);
                   setInput(rebaseProfileInput(original, input, current));
                   setOriginal(current);
+                  setPhotoUrl(latest.profilePhotoUrl);
+                  if (!latest.profilePhotoUrl) setRemovePhoto(false);
                   setLatest(null);
                   setConflict(false);
                 }}
@@ -150,7 +189,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
               </button>
             </div>
           )}
-          <button className="button primary full" disabled={busy || blocked || conflict || !dirty}>
+          <button className="button primary full" disabled={busy || blocked || conflict || !dirty || Boolean(photo.selectionError)}>
             {busy ? "저장하는 중…" : "프로필 저장하기"}
             <Icon name="arrow" size={17} />
           </button>
@@ -159,7 +198,9 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             className="text-link"
             disabled={busy}
             onClick={() => {
-              if (!dirty || window.confirm("저장하지 않은 변경 사항을 버릴까요?")) onCancel();
+              if (dirty && !window.confirm("저장하지 않은 변경 사항을 버릴까요?")) return;
+              if (savedProfile.current) onSaved();
+              else onCancel();
             }}
           >
             취소

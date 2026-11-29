@@ -8,13 +8,15 @@ import { Icon } from "@/components/Icon";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import styles from "../../shell/components/Workspace.module.css";
-import type { RegisterPetInput } from "../types/ManagedPet";
+import { savePetProfilePhoto, usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
+import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet";
 import {
   createPetRegistrationSubmission,
   type RegistrationState,
 } from "../utils/petRegistrationSubmission";
 import { PetForm } from "./PetScreens";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
 
 const initial: RegisterPetInput = { name: "", species: "DOG", breed: "", birthday: "" };
 
@@ -37,31 +39,74 @@ export function PetRegistration() {
 function ServerRegistration({ accountId }: { accountId: string }) {
   const { dependencies, notify } = useApp();
   const router = useRouter();
+  const photo = usePetProfilePhoto();
+  const active = useRef(false);
+  const photoPending = useRef(false);
+  const [registered, setRegistered] = useState<ManagedPet | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
   const submission = useRef<ReturnType<typeof createPetRegistrationSubmission> | null>(null);
   const [input, setInput] = useState(initial);
   const [state, setState] = useState<RegistrationState>({ status: "idle" });
   const error = "message" in state ? state.message : undefined;
 
   useLayoutEffect(() => {
-    let mounted = true;
+    active.current = true;
     submission.current = createPetRegistrationSubmission(
-      () => mounted ? { source: "http", accountId } : null,
+      () => active.current ? { source: "http", accountId } : null,
     );
     return () => {
-      mounted = false;
+      active.current = false;
       submission.current = null;
     };
   }, [accountId]);
 
   useUnsavedChanges(
-    state.status !== "saved" && JSON.stringify(input) !== JSON.stringify(initial),
+    state.status !== "saved" && (Boolean(photo.selection) || JSON.stringify(input) !== JSON.stringify(initial)),
   );
+
+  function finish(pet: ManagedPet) {
+    notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
+    router.replace("/pets");
+  }
+
+  async function submitPhoto(pet: ManagedPet, file: File) {
+    if (photoPending.current || !active.current) return;
+    photoPending.current = true;
+    setPhotoBusy(true);
+    setPhotoError("");
+    try {
+      if (await savePetProfilePhoto(pet.id, file, () => active.current)) finish(pet);
+    } catch (cause) {
+      if (active.current) {
+        setPhotoError(cause instanceof Error ? cause.message : "사진을 저장하지 못했어요.");
+      }
+    } finally {
+      photoPending.current = false;
+      if (active.current) setPhotoBusy(false);
+    }
+  }
+
+  function selectPhoto(file: File | null) {
+    photo.select(file);
+    setPhotoError("");
+  }
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (registered) {
+      if (photo.selection) void submitPhoto(registered, photo.selection.file);
+      return;
+    }
+    if (photo.selectionError) return;
+
     void submission.current?.(input, dependencies.petManagement.register, setState, (pet) => {
-      notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
-      router.replace("/pets");
+      if (!photo.selection) {
+        finish(pet);
+        return;
+      }
+      setRegistered(pet);
+      void submitPhoto(pet, photo.selection.file);
     });
   }
 
@@ -75,17 +120,13 @@ function ServerRegistration({ accountId }: { accountId: string }) {
       />
       <form onSubmit={save} className={styles.editor}>
         <section className={styles.editorPhoto}>
-          <div className="photo-picker">
-            <div className="upload-placeholder">
-              <Icon name="camera" size={34} />
-              <strong>이 순간을 함께 담아볼까요?</strong>
-              <span>사진 등록은 아직 연결되지 않았어요.</span>
-            </div>
-            <button type="button" className="button secondary" disabled>
-              <Icon name="plus" size={16} />
-              사진 선택하기
-            </button>
-          </div>
+          <PetProfilePhotoPicker
+            preview={photo.selection?.preview}
+            alt="선택한 프로필 사진"
+            disabled={state.status === "saving" || photoBusy || state.status === "unconfirmed" || state.status === "login-required"}
+            onSelect={selectPhoto}
+            onClear={photo.selection || photo.selectionError ? () => selectPhoto(null) : undefined}
+          />
         </section>
         <section className={`${styles.editorFields} form-stack`}>
           <PetProfileFields
@@ -94,6 +135,14 @@ function ServerRegistration({ accountId }: { accountId: string }) {
             breedMaxLength={100}
             disabled={state.status !== "idle"}
           />
+          {registered && (
+            <p role="status">
+              {photoBusy ? "반려동물을 등록했어요. 사진을 확인하고 있어요…" : "반려동물을 등록했어요."}
+            </p>
+          )}
+          {(photo.selectionError || photoError) && (
+            <p className="error" role="alert">{photo.selectionError || photoError}</p>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}
@@ -101,10 +150,17 @@ function ServerRegistration({ accountId }: { accountId: string }) {
               {state.status === "login-required" && <Link className="text-link" href="/sign-in?returnTo=/pets/new">로그인</Link>}
             </p>
           )}
-          <button className="button primary full" disabled={state.status !== "idle"}>
-            {state.status === "saving" ? "저장하는 중…" : "반려동물 등록"}
+          <button className="button primary full" disabled={registered ? photoBusy || !photo.selection : state.status !== "idle" || Boolean(photo.selectionError)}>
+            {registered
+              ? photoBusy ? "사진 처리 중…" : "사진 다시 저장하기"
+              : state.status === "saving" ? "저장하는 중…" : "반려동물 등록"}
             <Icon name="arrow" size={17} />
           </button>
+          {registered && (
+            <button type="button" className="text-link" disabled={photoBusy} onClick={() => finish(registered)}>
+              사진 없이 목록으로
+            </button>
+          )}
         </section>
       </form>
     </>
