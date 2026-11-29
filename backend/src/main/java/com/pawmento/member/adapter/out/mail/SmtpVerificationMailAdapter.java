@@ -12,6 +12,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
+import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.domain.VerificationPurpose;
 
@@ -20,6 +21,8 @@ import com.pawmento.member.domain.VerificationPurpose;
 class SmtpVerificationMailAdapter implements SendVerificationMailPort {
 
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm")
+			.withZone(ZoneId.of("Asia/Seoul"));
+	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 			.withZone(ZoneId.of("Asia/Seoul"));
 
 	private final JavaMailSender mailSender;
@@ -32,7 +35,7 @@ class SmtpVerificationMailAdapter implements SendVerificationMailPort {
 	}
 
 	@Override
-	public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt) {
+	public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt, MailRequestOrigin origin) {
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(from);
 		message.setTo(email);
@@ -42,8 +45,14 @@ class SmtpVerificationMailAdapter implements SendVerificationMailPort {
 
 				인증번호: %s
 
-				%s까지 입력해 주세요. 본인이 요청하지 않았다면 이 메일은 무시해도 됩니다.
-				""".formatted(title(purpose), code, TIME.format(expiresAt)));
+				%s까지 입력해 주세요.
+
+				요청한 기기: %s
+				요청한 시각: %s
+
+				본인이 요청하지 않았다면 이 메일은 무시해도 됩니다.
+				""".formatted(title(purpose), code, TIME.format(expiresAt),
+                DeviceNames.describe(origin.userAgent()), DATE_TIME.format(origin.requestedAt())));
 		try {
 			mailSender.send(message);
 		}

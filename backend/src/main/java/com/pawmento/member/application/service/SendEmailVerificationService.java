@@ -19,17 +19,22 @@ import com.pawmento.member.application.port.in.SendEmailVerificationUseCase;
 import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
+import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
 import com.pawmento.member.application.port.out.SaveEmailVerificationPort;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
+import com.pawmento.member.application.port.out.BackgroundTaskPort;
+import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.domain.EmailVerification;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.VerificationPurpose;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SendEmailVerificationService implements SendEmailVerificationUseCase {
 
     // 하루 상한(#280-R5)은 한국 시간 날짜로 센다. "내일 다시"가 사용자의 하루와 맞아야 한다
@@ -41,6 +46,8 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
     private final ResendEmailVerificationPort resendPort;
     private final ReleaseEmailVerificationPort releasePort;
     private final SendVerificationMailPort mailPort;
+    private final LoadMemberPort loadMemberPort;
+    private final BackgroundTaskPort backgroundTasks;
     private final VerificationCodes codes;
     private final Clock clock;
     
@@ -48,13 +55,24 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
     public SendEmailVerificationResult send(SendEmailVerificationCommand command) {
         VerificationPurpose purpose = VerificationPurposes.open(command.purpose());
         String email = Member.normalizeEmail(command.email());
+        Instant now = Instant.now(clock);
+        MailRequestOrigin origin = new MailRequestOrigin(now, command.userAgent());
+
+        if (purpose == VerificationPurpose.PASSWORD_RESET) {
+        // #280 Q3 가입 여부·다시 받기 간격·하루 상한을 응답 내용과 걸리는 시간 어디에도 드러내지 않으려고,
+        // 회원 찾기부터 메일까지 전부 뒤에서 하고 늘 같은 응답을 준다
+        backgroundTasks.run(() -> sendPasswordReset(email, now, origin));
+        return new SendEmailVerificationResult(email, now.plus(EmailVerification.CODE_VALID_FOR),
+                now.plus(EmailVerification.RESEND_AFTER), EmailVerification.CODE_VALID_FOR.toSeconds(),
+                EmailVerification.RESEND_AFTER.toSeconds());
+        }
+
         if (existsMemberPort.existsByEmail(email)) {
             throw new DuplicateEmailException();
         }
 
-        Instant now = Instant.now(clock);
         LocalDate today = LocalDate.ofInstant(now, SEOUL);
-		Optional<EmailVerification> previous = loadPort.load(email, purpose);
+        Optional<EmailVerification> previous = loadPort.load(email, purpose);
 
 		String code;
 		EmailVerification sent;
@@ -80,7 +98,8 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
 		}
 
 		try {
-			mailPort.send(email, purpose, code, sent.getCodeExpiresAt());
+			mailPort.send(email, purpose, code, sent.getCodeExpiresAt(),
+                    new MailRequestOrigin(now, command.userAgent()));
 		}
 		catch (VerificationMailUnavailableException e) {
                 // #279-S4 보내지 못한 번호는 쓸 수 없게 하고 바로 다시 요청할 수 있게 한다. 줄은 남겨 그날 보낸 횟수를 유지한다 (고침 #280)
@@ -92,6 +111,52 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
         return new SendEmailVerificationResult(email, sent.getCodeExpiresAt(), sent.resendableAt(),
                 secondsLeft(answered, sent.getCodeExpiresAt()),
                 secondsToWait(answered, sent.resendableAt()));
+    }
+
+    // #280-R6 뒤에서 실행된다. 어느 경우에도 예외를 밖으로 던지지 않는다. 응답은 이미 나갔다
+    private void sendPasswordReset(String email, Instant now, MailRequestOrigin origin) {
+        Optional<Member> member = loadMemberPort.loadByEmail(email);
+        if (member.isEmpty()) {
+            return;   // #280-S5 가입되지 않은 이메일: 아무것도 하지 않는다
+        }
+        // #280 Q4 비밀번호가 있으면 재설정, 소셜로만 가입해 없으면 처음 설정이다
+        VerificationPurpose purpose = member.get().hasPassword()
+                ? VerificationPurpose.PASSWORD_RESET : VerificationPurpose.SET_PASSWORD;
+        LocalDate today = LocalDate.ofInstant(now, SEOUL);
+        Optional<EmailVerification> previous = loadPort.load(email, purpose);
+
+        String code;
+        EmailVerification sent;
+        if (previous.isEmpty()) {
+            code = codes.newCode();
+            try {
+                sent = savePort.save(EmailVerification.send(email, purpose, codes.hash(code), now, today));
+            }
+            catch (EmailVerificationConflictException e) {
+                return;   // 동시에 온 처음 보내기 중 다른 쪽이 보냈다
+            }
+        }
+        else {
+            EmailVerification last = previous.get();
+            // #280-S6 60초 안이거나 오늘 5번 보냈으면 조용히 보내지 않는다
+            if (!last.canResendAt(now) || !last.canSendOn(today)) {
+                return;
+            }
+            code = codes.newCodeOtherThan(last.getCodeHash());
+            sent = last.resend(codes.hash(code), now, today);
+            if (!resendPort.resend(sent, now.minus(EmailVerification.RESEND_AFTER))) {
+                return;   // 저장하는 순간 다른 다시 받기가 먼저 했거나 상한에 걸렸다
+            }
+        }
+
+        try {
+            mailPort.send(email, purpose, code, sent.getCodeExpiresAt(), origin);
+        }
+        catch (VerificationMailUnavailableException e) {
+            // #280-S8 보내지 못한 번호는 쓸 수 없게 하고 바로 다시 받을 수 있게 한다. 그날 보낸 횟수는 남긴다
+            releasePort.release(sent.getId(), sent.getSendId(), Instant.now(clock));
+            log.warn("Password reset mail could not be sent", e);
+        }
     }
 
     // 만료까지 남은 초는 버린다. 화면이 조금 일찍 만료를 보여 주는 쪽이 안전하다
