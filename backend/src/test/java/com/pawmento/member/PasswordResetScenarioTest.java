@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -19,9 +20,12 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -33,6 +37,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.member.application.exception.VerificationMailUnavailableException;
 import com.pawmento.member.application.port.out.BackgroundTaskPort;
 import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SaveMemberPort;
@@ -47,6 +52,7 @@ import com.pawmento.support.SignUpTokens;
 @Import({ TestcontainersConfiguration.class, PasswordResetScenarioTest.FakeMailConfig.class })
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class PasswordResetScenarioTest {
 
 	private static final String OLD = "password123";
@@ -69,6 +75,9 @@ class PasswordResetScenarioTest {
 	@Autowired
 	private FakeMailbox mailbox;
 
+	@Autowired
+	private SwitchableBackgroundTasks backgroundTasks;
+
 	@TestConfiguration
 	static class FakeMailConfig {
 
@@ -78,11 +87,25 @@ class PasswordResetScenarioTest {
 			return new FakeMailbox();
 		}
 
-		// 맡긴 일을 그 자리에서 실행해, 응답이 오면 메일까지 끝나 있게 한다
 		@Bean
 		@Primary
-		BackgroundTaskPort immediateBackgroundTasks() {
-			return Runnable::run;
+		SwitchableBackgroundTasks switchableBackgroundTasks() {
+			return new SwitchableBackgroundTasks();
+		}
+
+	}
+
+	// 맡긴 일을 그 자리에서 실행해, 응답이 오면 메일까지 끝나 있게 한다.
+	// full이면 실제 실행기의 대기열이 가득 찼을 때처럼 맡긴 일을 버린다 (#280-S17)
+	static class SwitchableBackgroundTasks implements BackgroundTaskPort {
+
+		volatile boolean full;
+
+		@Override
+		public void run(Runnable task) {
+			if (!full) {
+				task.run();
+			}
 		}
 
 	}
@@ -99,6 +122,9 @@ class PasswordResetScenarioTest {
 
 		final List<ChangedMail> changed = new CopyOnWriteArrayList<>();
 
+		// 켜 두면 변경 알림 메일이 메일 서버 오류로 실패한다 (#280-S15)
+		volatile boolean changedMailDown;
+
 		@Override
 		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
 				MailRequestOrigin origin) {
@@ -107,11 +133,18 @@ class PasswordResetScenarioTest {
 
 		@Override
 		public void send(String email, boolean firstTime, MailRequestOrigin origin) {
+			if (changedMailDown) {
+				throw new VerificationMailUnavailableException(new IllegalStateException("smtp down"));
+			}
 			changed.add(new ChangedMail(email, firstTime, origin));
 		}
 
 		String lastCodeTo(String email) {
-			return codes.stream().filter(mail -> mail.email().equals(email)).reduce((a, b) -> b).orElseThrow().code();
+			return codesTo(email).getLast().code();
+		}
+
+		List<CodeMail> codesTo(String email) {
+			return codes.stream().filter(mail -> mail.email().equals(email)).toList();
 		}
 
 		List<ChangedMail> changedTo(String email) {
@@ -122,6 +155,8 @@ class PasswordResetScenarioTest {
 
 	@AfterEach
 	void cleanUp() {
+		mailbox.changedMailDown = false;
+		backgroundTasks.full = false;
 		for (String email : emails) {
 			jdbcTemplate.update("delete from email_verification where email = ?", email);
 			jdbcTemplate.update("delete from social_account where member_id in (select id from member where email = ?)",
@@ -147,10 +182,14 @@ class PasswordResetScenarioTest {
 			.andExpect(status().isCreated());
 	}
 
+	private ResultActions sendCode(String email) throws Exception {
+		return postJson("/api/v1/auth/email-verifications",
+				"{\"email\":\"" + email + "\",\"purpose\":\"PASSWORD_RESET\"}");
+	}
+
 	// 실제 API로 비밀번호 찾기 보내기와 확인을 마치고 토큰을 받는다
 	private String resetToken(String email) throws Exception {
-		postJson("/api/v1/auth/email-verifications", "{\"email\":\"" + email + "\",\"purpose\":\"PASSWORD_RESET\"}")
-			.andExpect(status().isAccepted());
+		sendCode(email).andExpect(status().isAccepted());
 		String body = postJson("/api/v1/auth/email-verifications/confirm", "{\"email\":\"" + email
 				+ "\",\"purpose\":\"PASSWORD_RESET\",\"code\":\"" + mailbox.lastCodeTo(email) + "\"}")
 			.andExpect(status().isOk())
@@ -167,8 +206,14 @@ class PasswordResetScenarioTest {
 		return postJson("/api/v1/auth/login", "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}");
 	}
 
+	private Map<String, Object> verificationRow(String email) {
+		return jdbcTemplate.queryForMap(
+				"select token_hash, verified_at, failed_attempts, send_date, send_count from email_verification where email = ?",
+				email);
+	}
+
 	@Test
-	@DisplayName("#280-S10·S15 받은 토큰으로 바꾸면 204이고, 새 비밀번호로만 로그인되며, 인증 줄은 지워지고 \"변경\" 알림 메일이 간다")
+	@DisplayName("#280-S10·S15 받은 토큰으로 바꾸면 204이고, 새 비밀번호로만 로그인되며, \"변경\" 알림 메일이 한 통 간다")
 	void resetPassword() throws Exception {
 		String email = newEmail();
 		signUp(email);
@@ -178,13 +223,34 @@ class PasswordResetScenarioTest {
 
 		login(email, NEW).andExpect(status().isOk());
 		login(email, OLD).andExpect(status().isUnauthorized());
-		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?",
-				Integer.class, email)).isZero();
 		assertThat(mailbox.changedTo(email)).singleElement()
 			.satisfies(mail -> {
 				assertThat(mail.firstTime()).isFalse();
 				assertThat(mail.origin().userAgent()).isEqualTo("test-agent");
 			});
+	}
+
+	@Test
+	@DisplayName("#280-S10 바꾼 뒤에도 인증 줄의 보낸 시각·횟수는 남아, 바로 다시 요청하면 같은 202이지만 번호 메일은 가지 않는다 (다시 받기 간격·하루 상한 유지)")
+	void resetKeepsSendHistory() throws Exception {
+		String email = newEmail();
+		signUp(email);
+		String token = resetToken(email);
+
+		reset(email, token, NEW).andExpect(status().isNoContent());
+
+		// 토큰은 비워지고 옛 번호로 다시 확인할 수 없게 틀린 횟수가 최대다. 보낸 날짜·횟수는 그대로다
+		Map<String, Object> row = verificationRow(email);
+		assertThat(row.get("token_hash")).isNull();
+		assertThat(row.get("verified_at")).isNull();
+		assertThat(row.get("failed_attempts")).isEqualTo(5);
+		assertThat(row.get("send_date")).isNotNull();
+		assertThat(row.get("send_count")).isEqualTo(1);
+
+		// 60초가 지나지 않았으므로 처음 보내기로 처리되지 않는다
+		sendCode(email).andExpect(status().isAccepted());
+		assertThat(mailbox.codesTo(email)).hasSize(1);
+		assertThat(verificationRow(email).get("send_count")).isEqualTo(1);
 	}
 
 	@Test
@@ -197,8 +263,8 @@ class PasswordResetScenarioTest {
 		login(email, NEW).andExpect(status().isUnauthorized());
 
 		String token = resetToken(email);
-		assertThat(mailbox.codes.stream().filter(mail -> mail.email().equals(email)).toList())
-			.singleElement().extracting(CodeMail::purpose).isEqualTo(VerificationPurpose.SET_PASSWORD);
+		assertThat(mailbox.codesTo(email)).singleElement().extracting(CodeMail::purpose)
+			.isEqualTo(VerificationPurpose.SET_PASSWORD);
 
 		reset(email, token, NEW).andExpect(status().isNoContent());
 
@@ -211,17 +277,22 @@ class PasswordResetScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#280-S12 토큰이 틀렸거나, 이미 썼거나, 가입용(SIGNUP) 토큰이면 400 \"이메일 인증을 다시 해 주세요.\"이고 비밀번호가 바뀌지 않는다")
+	@DisplayName("#280-S12 토큰이 비었거나, 틀렸거나, 이미 썼거나, 가입용(SIGNUP) 토큰이면 400 \"이메일 인증을 다시 해 주세요.\"이고 비밀번호도 알림 메일도 그대로다")
 	void tokenMustMatch() throws Exception {
 		String email = newEmail();
 		signUp(email);
 
-		reset(email, "not-a-real-token", NEW)
+		reset(email, "", NEW)
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
+		reset(email, "not-a-real-token", NEW)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
 		// 같은 이메일의 가입용 토큰은 용도가 달라 쓸 수 없다
 		reset(email, signUpTokens.issue(email), NEW).andExpect(status().isBadRequest());
+		login(email, OLD).andExpect(status().isOk());
+		assertThat(mailbox.changedTo(email)).isEmpty();
 
 		String token = resetToken(email);
 		reset(email, token, NEW).andExpect(status().isNoContent());
@@ -229,16 +300,20 @@ class PasswordResetScenarioTest {
 
 		login(email, NEW).andExpect(status().isOk());
 		login(email, "another789").andExpect(status().isUnauthorized());
+		// 거절된 요청은 알림을 보내지 않는다. 성공한 한 번의 알림만 있다
+		assertThat(mailbox.changedTo(email)).hasSize(1);
 	}
 
 	@Test
-	@DisplayName("#280-S12 가입되지 않은 이메일은 가입된 이메일의 틀린 토큰과 같은 400이다")
+	@DisplayName("#280-S12 가입되지 않은 이메일은 가입된 이메일의 틀린 토큰과 같은 400이고 알림 메일도 없다")
 	void strangerIsSameError() throws Exception {
 		String stranger = newEmail();
 
 		reset(stranger, "not-a-real-token", NEW)
 			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
+		assertThat(mailbox.changedTo(stranger)).isEmpty();
 	}
 
 	@Test
@@ -287,6 +362,34 @@ class PasswordResetScenarioTest {
 			pool.shutdownNow();
 		}
 		assertThat(mailbox.changedTo(email)).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("#280-S15 알림 메일이 실패해도 204이고 비밀번호는 바뀌어 있으며 경고 로그가 남는다")
+	void mailFailureKeepsChange(CapturedOutput output) throws Exception {
+		String email = newEmail();
+		signUp(email);
+		String token = resetToken(email);
+		mailbox.changedMailDown = true;
+
+		reset(email, token, NEW).andExpect(status().isNoContent());
+
+		login(email, NEW).andExpect(status().isOk());
+		login(email, OLD).andExpect(status().isUnauthorized());
+		assertThat(output).contains("Password changed mail could not be sent");
+	}
+
+	@Test
+	@DisplayName("#280-S15 뒤에서 하는 일의 대기열이 가득 차도 변경 알림 메일은 한 통 간다 (S17로 버려지는 것은 인증번호 보내기뿐)")
+	void changedMailIsNotDroppedWhenBackgroundIsFull() throws Exception {
+		String email = newEmail();
+		signUp(email);
+		String token = resetToken(email);
+		backgroundTasks.full = true;
+
+		reset(email, token, NEW).andExpect(status().isNoContent());
+
+		assertThat(mailbox.changedTo(email)).singleElement().extracting(ChangedMail::firstTime).isEqualTo(false);
 	}
 
 }
