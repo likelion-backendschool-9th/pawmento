@@ -516,4 +516,29 @@ class SendEmailVerificationServiceTest {
 
 		verifyNoInteractions(mailPort);
 	}
+
+	@Test
+	@DisplayName("#280 Q3 맡긴 일이 줄에서 6분 기다렸다 실행되면 번호 만료는 실행 시각 기준이고, 메일의 요청 시각은 요청을 받은 시각이다 (고침 #280: 리뷰)")
+	void passwordResetUsesRunTimeForCode() {
+		MovingClock clock = new MovingClock(NOW);
+		backgroundTasks = queued::add;
+		codes = new VerificationCodes("test-secret", scripted(123_456));
+		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
+				releasePort, mailPort, loadMemberPort, backgroundTasks, codes, clock);
+		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.of(member("bcrypt-hash")));
+		when(loadPort.load(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(Optional.empty());
+		savesWithId();
+
+		assertSameResetResult(service.send(passwordReset(EMAIL)));
+		Instant runAt = NOW.plus(Duration.ofMinutes(6));
+		clock.advance(Duration.ofMinutes(6));
+		queued.get(0).run();
+
+		ArgumentCaptor<EmailVerification> saved = ArgumentCaptor.forClass(EmailVerification.class);
+		verify(savePort).save(saved.capture());
+		assertThat(saved.getValue().getSentAt()).isEqualTo(runAt);
+		assertThat(saved.getValue().getCodeExpiresAt()).isEqualTo(runAt.plus(EmailVerification.CODE_VALID_FOR));
+		verify(mailPort).send(EMAIL, VerificationPurpose.PASSWORD_RESET, "123456",
+				runAt.plus(EmailVerification.CODE_VALID_FOR), new MailRequestOrigin(NOW, UA));
+	}
 }

@@ -101,7 +101,7 @@ class ConfirmEmailVerificationServiceTest {
 	}
 
 	@Test
-	@DisplayName("#279-S5 보낸 적 없는 이메일이면 같은 400이고 아무것도 저장하지 않는다 (없는 줄로 실패 기록은 한 번 한다)")
+	@DisplayName("#279-S5 보낸 적 없는 이메일이면 같은 400이고 아무것도 저장하지 않는다. 가입 인증은 없는 줄로 실패 기록을 하지 않는다 (#280 리뷰)")
 	void unknownEmailIsSameError() {
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 
@@ -109,9 +109,7 @@ class ConfirmEmailVerificationServiceTest {
 				.isInstanceOf(InvalidVerificationCodeException.class)
 				.hasMessage("인증번호가 맞지 않거나 만료됐어요.");
 
-		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
-		verify(failurePort).recordFailure(0L, "");
-		verifyNoInteractions(confirmPort);
+		verifyNoInteractions(failurePort, confirmPort);
 	}
 
 	@Test
@@ -124,9 +122,7 @@ class ConfirmEmailVerificationServiceTest {
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class);
 
-		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
-		verify(failurePort).recordFailure(0L, "");
-		verifyNoInteractions(confirmPort);
+		verifyNoInteractions(failurePort, confirmPort);
 	}
 
 	@Test
@@ -138,9 +134,7 @@ class ConfirmEmailVerificationServiceTest {
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class);
 
-		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
-		verify(failurePort).recordFailure(0L, "");
-		verifyNoInteractions(confirmPort);
+		verifyNoInteractions(failurePort, confirmPort);
 	}
 
 	@Test
@@ -152,9 +146,7 @@ class ConfirmEmailVerificationServiceTest {
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class);
 
-		// 비교할 줄이 없어도 없는 id로 같은 쓰기를 한 번 한다 (고침 #280: 리뷰)
-		verify(failurePort).recordFailure(0L, "");
-		verifyNoInteractions(confirmPort);
+		verifyNoInteractions(failurePort, confirmPort);
 	}
 
 	@Test
