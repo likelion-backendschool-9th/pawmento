@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 
 import com.pawmento.member.application.exception.EmailVerificationConflictException;
 import com.pawmento.member.application.exception.StoredEmailVerificationInvalidException;
-import com.pawmento.member.application.port.out.DeleteEmailVerificationPort;
+import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
 import com.pawmento.member.application.port.out.SaveEmailVerificationPort;
@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, SaveEmailVerificationPort,
-        ResendEmailVerificationPort, DeleteEmailVerificationPort, RecordEmailVerificationFailurePort,
+        ResendEmailVerificationPort, ReleaseEmailVerificationPort, RecordEmailVerificationFailurePort,
         ConfirmEmailVerificationPort, UseEmailVerificationTokenPort {
 
     private final EmailVerificationJpaRepository repository;
@@ -55,13 +55,14 @@ class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, 
     @Transactional
     public boolean resend(EmailVerification fresh, Instant lastSentAtOrBefore) {
         return repository.resend(fresh.getEmail(), fresh.getPurpose(), fresh.getCodeHash(), fresh.getSendId(),
-                fresh.getCodeExpiresAt(), fresh.getSentAt(), lastSentAtOrBefore) == 1;
+                fresh.getCodeExpiresAt(), fresh.getSentAt(), lastSentAtOrBefore, fresh.getSendDate(), EmailVerification.MAX_SENDS_PER_DAY) == 1;
     }
 
     @Override
     @Transactional
-    public boolean delete(Long id, String sendId) {
-        return repository.deleteSent(id, sendId) == 1;
+    public boolean release(Long id, String sendId, Instant now) {
+        return repository.releaseSent(id, sendId, now.minus(EmailVerification.RESEND_AFTER),
+                EmailVerification.MAX_FAILED_ATTEMPTS) == 1;
     }
 
     // 틀린 횟수는 400 응답과 함께 롤백되면 안 된다. 바깥에 트랜잭션이 있어도 따로 열어 바로 커밋한다 (#279-S6)

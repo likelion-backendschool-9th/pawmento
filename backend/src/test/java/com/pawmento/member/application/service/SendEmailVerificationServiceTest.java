@@ -16,6 +16,7 @@ import static org.mockito.Mockito.doAnswer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Iterator;
 import java.util.List;
@@ -28,11 +29,12 @@ import org.mockito.ArgumentCaptor;
 
 import com.pawmento.member.application.exception.DuplicateEmailException;
 import com.pawmento.member.application.exception.EmailVerificationConflictException;
+import com.pawmento.member.application.exception.EmailVerificationDailyLimitException;
 import com.pawmento.member.application.exception.UnsupportedVerificationPurposeException;
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
 import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationResult;
-import com.pawmento.member.application.port.out.DeleteEmailVerificationPort;
+import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
@@ -43,26 +45,28 @@ import com.pawmento.member.domain.VerificationPurpose;
 
 class SendEmailVerificationServiceTest {
 	private static final Instant NOW = Instant.parse("2026-11-26T09:00:00Z");
+	// 한국 시간 날짜 (#280-R5)
+	private static final LocalDate TODAY = LocalDate.of(2026, 11, 26);
 	private static final String EMAIL = "a@test.com";
 
 	private final ExistsMemberPort members = mock(ExistsMemberPort.class);
 	private final LoadEmailVerificationPort loadPort = mock(LoadEmailVerificationPort.class);
 	private final SaveEmailVerificationPort savePort = mock(SaveEmailVerificationPort.class);
 	private final ResendEmailVerificationPort resendPort = mock(ResendEmailVerificationPort.class);
-	private final DeleteEmailVerificationPort deletePort = mock(DeleteEmailVerificationPort.class);
+	private final ReleaseEmailVerificationPort releasePort = mock(ReleaseEmailVerificationPort.class);
 	private final SendVerificationMailPort mailPort = mock(SendVerificationMailPort.class);
 
 	private VerificationCodes codes;
 
 	private SendEmailVerificationService service(Integer... drawn) {
 		codes = new VerificationCodes("test-secret", scripted(drawn));
-		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, deletePort, mailPort, codes,
+		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, releasePort, mailPort, codes,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	private EmailVerification stored(String code, Instant sentAt) {
 		return EmailVerification.restore(7L, EMAIL, VerificationPurpose.SIGNUP, codes.hash(code), "send-old", 2,
-				sentAt.plus(EmailVerification.CODE_VALID_FOR), sentAt, null, null, null);
+				sentAt.plus(EmailVerification.CODE_VALID_FOR), sentAt, null, null, null, null, 0);
 	}
 
 	private static SendEmailVerificationCommand signup(String email) {
@@ -77,7 +81,7 @@ class SendEmailVerificationServiceTest {
 		when(savePort.save(any())).thenAnswer(call -> {
 			EmailVerification v = call.getArgument(0);
 			return EmailVerification.restore(1L, v.getEmail(), v.getPurpose(), v.getCodeHash(), v.getSendId(),
-					v.getFailedAttempts(), v.getCodeExpiresAt(), v.getSentAt(), null, null, null);
+					v.getFailedAttempts(), v.getCodeExpiresAt(), v.getSentAt(), null, null, null, v.getSendDate(), v.getSendCount());
 		});
 
 		SendEmailVerificationResult result = service.send(signup(" A@Test.com "));
@@ -105,7 +109,7 @@ class SendEmailVerificationServiceTest {
 
 		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(DuplicateEmailException.class);
 
-		verifyNoInteractions(loadPort, savePort, resendPort, deletePort, mailPort);
+		verifyNoInteractions(loadPort, savePort, resendPort, releasePort, mailPort);
 	}
 
 	@Test
@@ -117,7 +121,7 @@ class SendEmailVerificationServiceTest {
 			assertThatThrownBy(() -> service.send(new SendEmailVerificationCommand(EMAIL, purpose)))
 					.isInstanceOf(UnsupportedVerificationPurposeException.class);
 		}
-		verifyNoInteractions(members, loadPort, savePort, resendPort, deletePort, mailPort);
+		verifyNoInteractions(members, loadPort, savePort, resendPort, releasePort, mailPort);
 	}
 
 	@Test
@@ -165,7 +169,7 @@ class SendEmailVerificationServiceTest {
 
 		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(EmailVerificationConflictException.class);
 
-		verifyNoInteractions(mailPort, deletePort);
+		verifyNoInteractions(mailPort, releasePort);
 	}
 
 	@Test
@@ -177,18 +181,18 @@ class SendEmailVerificationServiceTest {
 
 		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(EmailVerificationConflictException.class);
 
-		verifyNoInteractions(mailPort, deletePort);
+		verifyNoInteractions(mailPort, releasePort);
 	}
 
 	@Test
-	@DisplayName("#279-S4 메일을 보내지 못하면 방금 저장한 발송만 지우고 503 예외를 그대로 던진다")
+	@DisplayName("#279-S4 메일을 보내지 못하면 방금 저장한 발송만 풀어 주고 503 예외를 그대로 던진다")
 	void mailFailureDeletesThisSend() {
 		SendEmailVerificationService service = service(123_456);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> {
 			EmailVerification v = call.getArgument(0);
 			return EmailVerification.restore(1L, v.getEmail(), v.getPurpose(), v.getCodeHash(), v.getSendId(),
-					v.getFailedAttempts(), v.getCodeExpiresAt(), v.getSentAt(), null, null, null);
+					v.getFailedAttempts(), v.getCodeExpiresAt(), v.getSentAt(), null, null, null, v.getSendDate(), v.getSendCount());
 		});
 		VerificationMailUnavailableException failure = new VerificationMailUnavailableException(new RuntimeException("smtp"));
 		doThrow(failure).when(mailPort).send(anyString(), any(), anyString(), any());
@@ -197,12 +201,12 @@ class SendEmailVerificationServiceTest {
 
 		ArgumentCaptor<EmailVerification> saved = ArgumentCaptor.forClass(EmailVerification.class);
 		verify(savePort).save(saved.capture());
-		verify(deletePort).delete(1L, saved.getValue().getSendId());
+		verify(releasePort).release(eq(1L), eq(saved.getValue().getSendId()), eq(NOW));
 	}
 
 	@Test
-	@DisplayName("#279-S4 다시 받기에서 메일을 보내지 못하면 새 발송의 식별자로 지운다")
-	void mailFailureOnResendDeletesNewSend() {
+	@DisplayName("#279-S4 다시 받기에서 메일을 보내지 못하면 새 발송의 식별자로 풀어 준다 (고침 #280: 지우지 않음)")
+	void mailFailureOnResendReleasesNewSend() {
 		SendEmailVerificationService service = service(654_321);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(stored("123456", NOW.minusSeconds(60))));
 		when(resendPort.resend(any(), any())).thenReturn(true);
@@ -213,8 +217,8 @@ class SendEmailVerificationServiceTest {
 
 		ArgumentCaptor<EmailVerification> fresh = ArgumentCaptor.forClass(EmailVerification.class);
 		verify(resendPort).resend(fresh.capture(), any());
-		verify(deletePort).delete(7L, fresh.getValue().getSendId());
-		verify(deletePort, never()).delete(7L, "send-old");
+		verify(releasePort).release(eq(7L), eq(fresh.getValue().getSendId()), eq(NOW));
+		verify(releasePort, never()).release(eq(7L), eq("send-old"), any());
 	}
 
 	@Test
@@ -223,7 +227,7 @@ class SendEmailVerificationServiceTest {
 		MovingClock clock = new MovingClock(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
-				deletePort, mailPort, codes, clock);
+				releasePort, mailPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -246,7 +250,7 @@ class SendEmailVerificationServiceTest {
 		MovingClock clock = new MovingClock(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
-				deletePort, mailPort, codes, clock);
+				releasePort, mailPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -269,7 +273,7 @@ class SendEmailVerificationServiceTest {
 		MovingClock clock = new MovingClock(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
-				deletePort, mailPort, codes, clock);
+				releasePort, mailPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -297,5 +301,68 @@ class SendEmailVerificationServiceTest {
 				return next.next();
 			}
 		};
+	}
+
+
+	private EmailVerification storedToday(String code, Instant sentAt, LocalDate sendDate, int sendCount) {
+		return EmailVerification.restore(7L, EMAIL, VerificationPurpose.SIGNUP, codes.hash(code), "send-old", 0,
+				sentAt.plus(EmailVerification.CODE_VALID_FOR), sentAt, null, null, null, sendDate, sendCount);
+	}
+
+	private SendEmailVerificationService serviceAt(Instant now, Integer... drawn) {
+		codes = new VerificationCodes("test-secret", scripted(drawn));
+		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, releasePort, mailPort, codes,
+				Clock.fixed(now, ZoneOffset.UTC));
+	}
+
+	@Test
+	@DisplayName("#280-S1 오늘 이미 5번 보냈으면 60초가 지나도 409 \"하루 5번\"이고, 번호를 바꾸지도 메일을 보내지도 않는다")
+	void dailyLimitRejectsSixthSend() {
+		SendEmailVerificationService service = service(654_321);
+		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP))
+				.thenReturn(Optional.of(storedToday("123456", NOW.minusSeconds(60), TODAY, EmailVerification.MAX_SENDS_PER_DAY)));
+
+		assertThatThrownBy(() -> service.send(signup(EMAIL)))
+				.isInstanceOf(EmailVerificationDailyLimitException.class)
+				.hasMessage("인증번호는 하루 5번까지 받을 수 있어요. 내일 다시 요청해 주세요.");
+
+		verify(resendPort, never()).resend(any(), any());
+		verifyNoInteractions(mailPort);
+	}
+
+	@Test
+	@DisplayName("#280-S1 60초 안이면 하루 상한보다 먼저 \"잠시 후 다시\" 409다")
+	void intervalIsCheckedBeforeDailyLimit() {
+		SendEmailVerificationService service = service(654_321);
+		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP))
+				.thenReturn(Optional.of(storedToday("123456", NOW.minusSeconds(10), TODAY, EmailVerification.MAX_SENDS_PER_DAY)));
+
+		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(EmailVerificationConflictException.class);
+	}
+
+	@Test
+	@DisplayName("#280-S1 날짜는 한국 시간으로 센다. 23:59:59에는 막히고, 자정이 지나면 그날 1번으로 보낸다")
+	void dayChangesAtSeoulMidnight() {
+		LocalDate nov26 = LocalDate.of(2026, 11, 26);
+		// 한국 시간 2026-11-26 23:59:59 = UTC 14:59:59
+		Instant beforeMidnight = Instant.parse("2026-11-26T14:59:59Z");
+		SendEmailVerificationService late = serviceAt(beforeMidnight, 654_321);
+		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(
+				storedToday("123456", beforeMidnight.minusSeconds(120), nov26, EmailVerification.MAX_SENDS_PER_DAY)));
+		assertThatThrownBy(() -> late.send(signup(EMAIL))).isInstanceOf(EmailVerificationDailyLimitException.class);
+
+		// 한국 시간 2026-11-27 00:00:00 = UTC 15:00:00. 서버 시계(UTC)로는 아직 26일이지만 한국 날짜로 바뀌었다
+		Instant midnight = Instant.parse("2026-11-26T15:00:00Z");
+		SendEmailVerificationService service = serviceAt(midnight, 654_321);
+		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(
+				storedToday("123456", midnight.minusSeconds(120), nov26, EmailVerification.MAX_SENDS_PER_DAY)));
+		when(resendPort.resend(any(), any())).thenReturn(true);
+
+		service.send(signup(EMAIL));
+
+		ArgumentCaptor<EmailVerification> fresh = ArgumentCaptor.forClass(EmailVerification.class);
+		verify(resendPort).resend(fresh.capture(), any());
+		assertThat(fresh.getValue().getSendDate()).isEqualTo(LocalDate.of(2026, 11, 27));
+		assertThat(fresh.getValue().getSendCount()).isEqualTo(1);
 	}
 }

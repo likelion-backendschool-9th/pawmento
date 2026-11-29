@@ -1,6 +1,7 @@
 package com.pawmento.member.adapter.out.persistence;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -26,21 +27,33 @@ interface EmailVerificationJpaRepository extends JpaRepository<EmailVerification
 			update EmailVerificationJpaEntity v
 			set v.codeHash = :codeHash, v.sendId = :sendId, v.failedAttempts = 0,
 				v.codeExpiresAt = :codeExpiresAt, v.sentAt = :sentAt,
-                v.verifiedAt = null, v.tokenHash = null, v.tokenExpiresAt = null
+                v.verifiedAt = null, v.tokenHash = null, v.tokenExpiresAt = null,
+				v.sendDate = :sendDate,
+                v.sendCount = case when v.sendDate = :sendDate then v.sendCount + 1 else 1 end
             where v.email = :email and v.purpose = :purpose and v.sentAt <= :lastSentAtOrBefore
 				and v.codeHash <> :codeHash
+				and (v.sendDate is null or v.sendDate <> :sendDate or v.sendCount < :maxPerDay)
 			""")
 	int resend(@Param("email") String email, @Param("purpose") VerificationPurpose purpose,
 			@Param("codeHash") String codeHash, @Param("sendId") String sendId,
 			@Param("codeExpiresAt") Instant codeExpiresAt, @Param("sentAt") Instant sentAt,
-			@Param("lastSentAtOrBefore") Instant lastSentAtOrBefore);
+			@Param("lastSentAtOrBefore") Instant lastSentAtOrBefore,
+            @Param("sendDate") LocalDate sendDate,
+			@Param("maxPerDay") int maxPerDay);
 
+    // 보내지 못한 발송은 번호를 쓸 수 없게 하고(틀린 횟수를 최대로) 바로 다시 받을 수 있게(보낸 시각을 간격만큼 앞으로) 한다.
+	// 줄을 지우면 그날 보낸 횟수도 사라져 하루 상한이 다시 시작되므로 남긴다 (#279-S4, 고침 #280)
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
-	@Query("delete from EmailVerificationJpaEntity v where v.id = :id and v.sendId = :sendId")
-	int deleteSent(@Param("id") Long id, @Param("sendId") String sendId);
+	@Query("""
+			update EmailVerificationJpaEntity v
+			set v.failedAttempts = :max, v.sentAt = :releasedSentAt
+			where v.id = :id and v.sendId = :sendId
+			""")
+	int releaseSent(@Param("id") Long id, @Param("sendId") String sendId,
+			@Param("releasedSentAt") Instant releasedSentAt, @Param("max") int max);
 
     // 틀린 횟수를 한 문장으로 올린다. 동시에 여러 번 틀려도 max에서 멈춘다 (#279-S6)
-	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Modifying (clearAutomatically = true, flushAutomatically = true)
 	@Query("""
 			update EmailVerificationJpaEntity v
 			set v.failedAttempts = v.failedAttempts + 1

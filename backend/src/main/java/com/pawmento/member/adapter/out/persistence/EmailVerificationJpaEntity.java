@@ -1,6 +1,7 @@
 package com.pawmento.member.adapter.out.persistence;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 import com.pawmento.member.domain.EmailVerification;
 import com.pawmento.member.domain.VerificationPurpose;
@@ -61,6 +62,12 @@ class EmailVerificationJpaEntity {
 	@Column
 	private Instant tokenExpiresAt;
 
+    @Column
+    private LocalDate sendDate;
+
+    @Column
+    private Integer sendCount;
+
     static EmailVerificationJpaEntity from(EmailVerification verification) {
         EmailVerificationJpaEntity entity = new EmailVerificationJpaEntity();
         entity.id = verification.getId();
@@ -74,10 +81,12 @@ class EmailVerificationJpaEntity {
         entity.verifiedAt = verification.getVerifiedAt();
         entity.tokenHash = verification.getTokenHash();
         entity.tokenExpiresAt = verification.getTokenExpiresAt();
+        entity.sendDate = verification.getSendDate();
+        entity.sendCount = verification.getSendCount();
         return entity;
     }
 
     EmailVerification toDomain() {
-        return EmailVerification.restore(id, email, purpose, codeHash, sendId, failedAttempts, codeExpiresAt, sentAt, verifiedAt, tokenHash, tokenExpiresAt);
+        return EmailVerification.restore(id, email, purpose, codeHash, sendId, failedAttempts, codeExpiresAt, sentAt, verifiedAt, tokenHash, tokenExpiresAt, sendDate, sendCount == null ? 0 : sendCount);
     }
 }
