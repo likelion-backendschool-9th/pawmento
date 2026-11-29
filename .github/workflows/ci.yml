@@ -68,6 +68,20 @@ jobs:
           path: backend/build/reports/tests/test
           retention-days: 7
 
+  # PR이 더한 API·테스트 수와 테스트가 5개를 넘는 시나리오를 알린다 (docs/testing.md의 테스트를 쓰는 기준).
+  # 경고만 하고 실패시키지 않는다. 필수 검사로 지정하지 않는다
+  test-budget:
+    name: Test budget
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 기준 브랜치의 커밋과 비교하려면 이력이 필요하다
+          fetch-depth: 0
+      - run: python3 .github/scripts/test-budget.py "${{ github.event.pull_request.base.sha }}"
+
   # PR에서 Dockerfile로 이미지를 만들어 보기만 하고 올리지는 않는다.
   # 없으면 Dockerfile이나 next.config.ts의 standalone 설정이 깨져도 머지한 뒤 배포에서야 알게 된다
   image-build:
