@@ -3,6 +3,7 @@ package com.pawmento.report.adapter.out.post;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -18,7 +19,7 @@ import com.pawmento.report.domain.exception.InvalidReportException;
 class PostReportTargetAdapterTest {
 
 	private static PostReportTargetAdapter returning(PostForReportResult post) {
-		return new PostReportTargetAdapter(query -> Optional.of(post));
+		return new PostReportTargetAdapter(query -> Optional.of(post), postIds -> List.of());
 	}
 
 	private static PostForReportResult postWithout(String field) {

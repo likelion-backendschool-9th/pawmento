@@ -1,13 +1,19 @@
 package com.pawmento.report.adapter.out.post;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
 import com.pawmento.community.application.port.in.GetPostForReportQuery;
 import com.pawmento.community.application.port.in.GetPostForReportUseCase;
+import com.pawmento.community.application.port.in.ListPostStatesUseCase;
 import com.pawmento.community.application.port.in.PostForReportResult;
+import com.pawmento.community.application.port.in.PostStateResult;
 import com.pawmento.report.application.exception.StoredReportTargetInvalidException;
+import com.pawmento.report.application.port.out.FindTargetStatesPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.domain.ReportTarget;
 import com.pawmento.report.domain.TargetType;
@@ -18,15 +24,32 @@ import lombok.RequiredArgsConstructor;
 // 글 신고 대상을 community의 입력 포트로 읽는다. 댓글 신고가 생기면 대상 종류별 어댑터로 나눈다
 @Component
 @RequiredArgsConstructor
-class PostReportTargetAdapter implements LoadReportTargetPort {
+class PostReportTargetAdapter implements LoadReportTargetPort, FindTargetStatesPort {
 
 	private final GetPostForReportUseCase getPostForReportUseCase;
+	private final ListPostStatesUseCase listPostStatesUseCase;
 
 	@Override
 	public Optional<ReportTarget> load(TargetType type, Long targetId) {
 		return switch (type) {
 			case POST -> getPostForReportUseCase.get(new GetPostForReportQuery(targetId))
 				.map(PostReportTargetAdapter::toTarget);
+		};
+	}
+
+	@Override
+	public Map<Long, TargetState> find(TargetType type, Set<Long> targetIds) {
+		return switch (type) {
+			case POST -> listPostStatesUseCase.list(targetIds)
+				.stream()
+				.collect(Collectors.toMap(PostStateResult::postId, post -> toTargetState(post.state())));
+		};
+	}
+
+	private static TargetState toTargetState(PostStateResult.State state) {
+		return switch (state) {
+			case VISIBLE -> TargetState.VISIBLE;
+			case DELETED -> TargetState.DELETED;
 		};
 	}
 

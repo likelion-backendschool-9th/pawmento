@@ -1,11 +1,11 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 
-import com.pawmento.community.adapter.in.web.report.exception.InvalidReportListRequestException;
-import com.pawmento.community.adapter.in.web.report.exception.InvalidReportListRequestException.Field;
+import com.pawmento.report.adapter.in.web.exception.InvalidReportListRequestException;
+import com.pawmento.report.adapter.in.web.exception.InvalidReportListRequestException.Field;
 
 final class ReportListQueryParameters {
 	private ReportListQueryParameters() {

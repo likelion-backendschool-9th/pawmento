@@ -1,4 +1,4 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,9 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.pawmento.community.adapter.in.web.report.exception.InvalidReportListRequestException;
-import com.pawmento.community.application.port.in.report.ListReportsQuery;
-import com.pawmento.community.application.port.in.report.ReportStatus;
+import com.pawmento.report.adapter.in.web.exception.InvalidReportListRequestException;
+import com.pawmento.report.application.port.in.ListReportsQuery;
+import com.pawmento.report.application.port.in.ReportStatus;
 
 class ListReportsRequestTest {
 	@Test

@@ -1,4 +1,4 @@
-package com.pawmento.community.adapter.in.web.report;
+package com.pawmento.report.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,12 +32,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.pawmento.community.application.port.in.report.ListReportItemResult;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.PostState;
-import com.pawmento.community.application.port.in.report.ListReportItemResult.ReasonType;
-import com.pawmento.community.application.port.in.report.ListReportsQuery;
-import com.pawmento.community.application.port.in.report.ListReportsUseCase;
-import com.pawmento.community.application.port.in.report.ReportStatus;
+import com.pawmento.report.application.port.in.ListReportItemResult;
+import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
+import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
+import com.pawmento.report.application.port.in.ListReportItemResult.TargetType;
+import com.pawmento.report.application.port.in.ListReportsQuery;
+import com.pawmento.report.application.port.in.ListReportsUseCase;
+import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.JwtClaims;
 
@@ -56,10 +57,10 @@ class AdminReportControllerTest {
 	@MockitoBean JwtDecoder jwtDecoder;
 
 	@Test
-	@DisplayName("#92-S1 실제 MVC 응답은 목록 항목 7개와 UTC 날짜 형식을 반환한다")
+	@DisplayName("#92-S1 실제 MVC 응답은 목록 항목 9개와 UTC 날짜 형식을 반환한다")
 	void returnsListWithWireFormat() throws Exception {
-		var item = new ListReportItemResult(101L, 201L, ReportStatus.PENDING, ReasonType.PRIVACY, Instant.EPOCH,
-				"신고 당시 제목", PostState.DELETED);
+		var item = new ListReportItemResult(101L, TargetType.POST, 201L, ReportStatus.PENDING, ReasonType.PRIVACY,
+				Instant.EPOCH, "신고 당시 제목", TargetState.DELETED, false);
 		when(listReports.list(new ListReportsQuery(ReportStatus.PENDING, 20, null)))
 				.thenReturn(new ListReportsUseCase.Page(List.of(item), 101L));
 
@@ -68,11 +69,15 @@ class AdminReportControllerTest {
 				.andExpect(jsonPath("$.nextCursor").value("101"))
 				.andExpect(jsonPath("$.items[0].createdAt").value("1970-01-01T00:00:00Z"))
 				.andExpect(jsonPath("$.items[0].snapshotTitle").value("신고 당시 제목"))
-				.andExpect(jsonPath("$.items[0].postState").value("DELETED"))
+				.andExpect(jsonPath("$.items[0].targetType").value("POST"))
+				.andExpect(jsonPath("$.items[0].targetId").value(201))
+				.andExpect(jsonPath("$.items[0].targetState").value("DELETED"))
+				.andExpect(jsonPath("$.items[0].snapshotExpired").value(false))
 				.andExpect(response -> {
 					var itemJson = jsonMapper.readTree(response.getResponse().getContentAsByteArray()).get("items").get(0);
 					assertThat(itemJson.properties().stream().map(Map.Entry::getKey).toList()).containsExactlyInAnyOrder(
-							"reportId", "postId", "status", "reasonType", "createdAt", "snapshotTitle", "postState");
+							"reportId", "targetType", "targetId", "status", "reasonType", "createdAt", "snapshotTitle",
+							"targetState", "snapshotExpired");
 				});
 	}
 

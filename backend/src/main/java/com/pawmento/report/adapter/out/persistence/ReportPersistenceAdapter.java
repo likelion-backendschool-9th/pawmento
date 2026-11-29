@@ -2,13 +2,16 @@ package com.pawmento.report.adapter.out.persistence;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 import com.pawmento.report.application.exception.DuplicateReportException;
+import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
 import com.pawmento.report.domain.PreviousReport;
@@ -20,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 // reports 테이블을 맡는다
 @Component
 @RequiredArgsConstructor
-class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort {
+class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort {
 
 	private final ReportJpaRepository reportJpaRepository;
 
@@ -47,6 +50,19 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort {
 		return reportJpaRepository
 			.findFirstByTargetTypeAndTargetIdAndReporterIdOrderByIdDesc(targetType.name(), targetId, reporterId)
 			.map(ReportJpaEntity::toPrevious);
+	}
+
+	// size + 1건을 읽어 다음 페이지가 있는지 정하고 size건만 돌려준다
+	@Override
+	public Match find(Criteria criteria) {
+		Limit limit = Limit.of(criteria.size() + 1);
+		List<ReportJpaEntity> found = criteria.beforeReportId() == null
+				? reportJpaRepository.findByStatusOrderByIdDesc(criteria.status(), limit)
+				: reportJpaRepository.findByStatusAndIdLessThanOrderByIdDesc(criteria.status(),
+						criteria.beforeReportId(), limit);
+		boolean hasMore = found.size() > criteria.size();
+		List<Item> items = found.stream().limit(criteria.size()).map(ReportJpaEntity::toPageItem).toList();
+		return new Match(items, hasMore);
 	}
 
 	private static boolean isViolation(DataIntegrityViolationException e, String constraintName) {
