@@ -34,13 +34,16 @@ import {
 } from "../utils/nearby";
 import { areaSheetView, nearbySheetView, sheetCount } from "../utils/nearbyView";
 import {
+  firstSheetSize,
   preferenceAfterChange,
+  preferenceInEffect,
   readSheetPreference,
   reopenButtonLabel,
   sheetSizeAfterFix,
   toggledSheetSize,
   writeSheetPreference,
   type PreferenceStorage,
+  type SheetPreference,
   type SheetSize,
 } from "../utils/sheetState";
 import { LocationNotice } from "./LocationNotice";
@@ -106,8 +109,11 @@ export function PlacesScreen() {
   const [reference, setReference] = useState<NearbyReference | null>(null);
   const [radius, setRadius] = useState<NearbyRadius>(DEFAULT_NEARBY_RADIUS);
   // 시트의 크기(숨김·작게·절반). 처음에는 숨김이다. sizeRef는 위치를 읽은 순간의 값을 읽는 데 쓴다
-  const [sheetSize, setSheetSizeState] = useState<SheetSize>("hidden");
-  const sheetSizeRef = useRef<SheetSize>("hidden");
+  // 처음 크기는 테스트하는 규칙(firstSheetSize)과 같은 값이다(#317-S3)
+  const [sheetSize, setSheetSizeState] = useState<SheetSize>(() => firstSheetSize(false, null));
+  const sheetSizeRef = useRef<SheetSize>(firstSheetSize(false, null));
+  // 이 화면에서 사용자가 직접 숨기거나 연 선택. 저장소에 쓰지 못해도 첫 위치를 읽은 뒤까지 지킨다
+  const sessionChoice = useRef<SheetPreference>(null);
   const hadReference = useRef(false);
   const sheetFocus = useRef<"reopen" | "sheet" | null>(null);
   const reopenButton = useRef<HTMLButtonElement>(null);
@@ -127,7 +133,10 @@ export function PlacesScreen() {
     sheetFocus.current = next === "hidden" ? "reopen" : previous === "hidden" ? "sheet" : null;
     sheetSizeRef.current = next;
     setSheetSizeState(next);
-    if (remembered) writeSheetPreference(browserStorage(), remembered);
+    if (remembered) {
+      sessionChoice.current = remembered;
+      writeSheetPreference(browserStorage(), remembered);
+    }
   }
   // 내 위치를 읽으면 지도를 그 위치로 옮기고(500m 반경이 보이게) 이전 선택과 검색어를 풀고, 그 위치를 기준으로 삼는다(#226-S2, S9).
   // 시트는 이미 열려 있으면 그 크기를 그대로 두고, 숨겨 있으면 이 화면의 첫 기준일 때만 기억을 따른다(#317-S4). "내 위치"는 목록을 여닫는 버튼이 아니다
@@ -140,7 +149,7 @@ export function PlacesScreen() {
     const next = sheetSizeAfterFix({
       size: sheetSizeRef.current,
       hadReference: hadReference.current,
-      preference: readSheetPreference(browserStorage()),
+      preference: preferenceInEffect(sessionChoice.current, readSheetPreference(browserStorage())),
     });
     hadReference.current = true;
     // 위치를 읽어서 시트가 처음 열리는 것은 사용자가 고른 보임이 아니라 규칙이므로 기억을 바꾸지 않는다
@@ -475,8 +484,9 @@ export function PlacesScreen() {
         )}
 
         {/* 지도 영역 조회 오류(#172-S18). 기준이 없으면 시트 안에 보이고, 카드가 열려 있으면 가운데 안내로 보인다.
-            내 위치 기준의 시트는 주변 목록만 읽으므로, 지도의 핀이 오래된 채로 남지 않게 위쪽에 따로 알리고 다시 불러오게 한다 */}
-        {error && !selected && reference && (
+            내 위치 기준의 시트는 주변 목록만 읽으므로, 지도의 핀이 오래된 채로 남지 않게 위쪽에 따로 알리고 다시 불러오게 한다.
+            기준이 없어도 시트가 숨어 있으면(처음 상태) 오류를 시트로 알릴 수 없으므로 같은 알림을 보인다(#317-S8) */}
+        {error && !selected && (reference !== null || sheetSize === "hidden") && (
           <div className={styles.areaError} role="alert">
             <span>지도의 장소를 불러오지 못했어요</span>
             <button type="button" onClick={() => setAttempt((count) => count + 1)}>

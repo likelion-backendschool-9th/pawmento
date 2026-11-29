@@ -26,6 +26,11 @@ export function sheetSizeAfterFix(input: {
   return firstSheetSize(true, input.preference);
 }
 
+// 지금 적용할 "보임·숨김". 이 화면에서 사용자가 직접 고른 것이 있으면 그것을 먼저 쓴다. 저장소에 쓰지 못해도 이 화면의 선택은 지켜진다(#317-S4).
+export function preferenceInEffect(sessionChoice: SheetPreference, stored: SheetPreference): SheetPreference {
+  return sessionChoice ?? stored;
+}
+
 // 머리를 눌렀을 때 작게 ↔ 절반(숨김은 이 동작과 상관없다)
 export function toggledSheetSize(size: SheetSize): SheetSize {
   if (size === "small") return "half";

@@ -4,6 +4,7 @@ import {
   SHEET_PREFERENCE_KEY,
   firstSheetSize,
   preferenceAfterChange,
+  preferenceInEffect,
   readSheetPreference,
   reopenButtonLabel,
   sheetSizeAfterFix,
@@ -101,4 +102,27 @@ test("#317-S6 숨은 시트의 버튼에 붙는 개수는 목록 줄 수이고, 
   assert.equal(sheetCount(view({ kind: "loading" })), null);
   assert.equal(sheetCount(view({ kind: "error", message: "" })), null);
   assert.equal(sheetCount(view({ kind: "nothingChosen", text: "" })), null);
+});
+
+test("#317-S4 저장소에 쓰지 못해도 이 화면에서 직접 숨긴 시트는 첫 위치를 읽은 뒤에도 숨은 채다", () => {
+  // "이 지역 장소 보기" → ✕ → "내 위치". 쓰기가 실패해 저장된 값은 없고, 이 화면의 선택(숨김)만 남아 있다
+  const broken: PreferenceStorage = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("blocked");
+    },
+  };
+  assert.doesNotThrow(() => writeSheetPreference(broken, "hidden"));
+  const preference = preferenceInEffect("hidden", readSheetPreference(broken));
+  assert.equal(preference, "hidden");
+  assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference }), "hidden");
+  // 이 화면에서 정한 것이 없으면 저장된 값을 따른다. 이 화면에서 다시 열었으면 그 선택이 이긴다
+  assert.equal(preferenceInEffect(null, "hidden"), "hidden");
+  assert.equal(preferenceInEffect(null, null), null);
+  assert.equal(preferenceInEffect("shown", "hidden"), "shown");
+});
+
+test("#317-S3 화면이 처음 쓰는 크기는 firstSheetSize(기준 없음)와 같은 규칙이다", () => {
+  // PlacesScreen의 처음 크기와 크기 기록은 이 함수의 값으로 시작한다
+  assert.equal(firstSheetSize(false, null), "hidden");
 });
