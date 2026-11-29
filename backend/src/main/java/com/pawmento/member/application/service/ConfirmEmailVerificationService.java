@@ -28,6 +28,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ConfirmEmailVerificationService implements ConfirmEmailVerificationUseCase {
 
+    // 비교할 줄이 없을 때 실패 기록에 넘기는 값. 이런 줄은 없어서 아무것도 바뀌지 않는다
+    private static final Long NO_ROW_ID = 0L;
+    private static final String NO_ROW_SEND_ID = "";
+
     private final LoadEmailVerificationPort loadPort;
     private final RecordEmailVerificationFailurePort failurePort;
     private final ConfirmEmailVerificationPort confirmPort;
@@ -40,15 +44,21 @@ public class ConfirmEmailVerificationService implements ConfirmEmailVerification
         VerificationPurpose requested = VerificationPurposes.open(command.purpose());
         String email = Member.normalizeEmail(command.email());
         Instant now = Instant.now(clock);
-        // #280-R7 화면이 보낸 용도를 실제 줄의 용도로 바꾼다. 가입되지 않은 이메일이면 없는 줄처럼 400이다
-        EmailVerification verification = storedPurpose(requested, email)
-                .flatMap(purpose -> loadPort.load(email, purpose))
+        // #280-R7 회원이 없어도 PASSWORD_RESET으로 같은 줄 찾기를 한다. 그 이메일에는 줄이 없어 아래에서 같은 400이 된다
+        VerificationPurpose purpose = storedPurpose(requested, email).orElse(VerificationPurpose.PASSWORD_RESET);
+        EmailVerification verification = loadPort.load(email, purpose)
                 .filter(current -> current.isConfirmableAt(now))
-                .orElseThrow(InvalidVerificationCodeException::new);
+                .orElse(null);
 
-        if (command.code() == null || !matches(codes.hash(command.code()), verification.getCodeHash())) {
-            // #279-S6 틀린 번호는 한 번 센다. 다섯 번에서 멈추는 것은 저장 쿼리가 지킨다
-            failurePort.recordFailure(verification.getId(), verification.getSendId());
+        if (verification == null || command.code() == null
+                || !matches(codes.hash(command.code()), verification.getCodeHash())) {
+            // #279-S6 틀린 번호는 한 번 센다. 비교할 줄이 없어도 같은 쓰기를 한 번 해서 실패까지 하는 일을 같게 한다 (고침 #280: 리뷰)
+            if (verification == null) {
+                failurePort.recordFailure(NO_ROW_ID, NO_ROW_SEND_ID);
+            }
+            else {
+                failurePort.recordFailure(verification.getId(), verification.getSendId());
+            }
             throw new InvalidVerificationCodeException();
         }
 
