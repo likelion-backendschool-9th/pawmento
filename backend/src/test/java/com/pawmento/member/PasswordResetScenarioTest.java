@@ -230,12 +230,20 @@ class PasswordResetScenarioTest {
 			});
 	}
 
-	@Test
-	@DisplayName("#280-S10 바꾼 뒤에도 인증 줄의 보낸 시각·횟수는 남아, 바로 다시 요청하면 같은 202이지만 번호 메일은 가지 않는다 (다시 받기 간격·하루 상한 유지)")
+		@Test
+	@DisplayName("#280-S10 바꾼 뒤에도 인증 줄의 보낸 시각·횟수는 남아, 다시 요청하면 같은 202이지만 번호 메일은 가지 않는다 (60초 안은 다시 받기 간격, 60초 뒤는 하루 5번 상한)")
 	void resetKeepsSendHistory() throws Exception {
 		String email = newEmail();
 		signUp(email);
+		// 같은 날 4번 보낸다. 다시 받기 간격은 보낸 시각을 61초 앞으로 당겨 넘긴다(날짜는 그대로)
+		for (int i = 1; i <= 4; i++) {
+			sendCode(email).andExpect(status().isAccepted());
+			jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
+					email);
+		}
+		// 5번째로 보낸 번호를 확인해 토큰을 받는다
 		String token = resetToken(email);
+		assertThat(mailbox.codesTo(email)).hasSize(5);
 
 		reset(email, token, NEW).andExpect(status().isNoContent());
 
@@ -245,12 +253,18 @@ class PasswordResetScenarioTest {
 		assertThat(row.get("verified_at")).isNull();
 		assertThat(row.get("failed_attempts")).isEqualTo(5);
 		assertThat(row.get("send_date")).isNotNull();
-		assertThat(row.get("send_count")).isEqualTo(1);
+		assertThat(row.get("send_count")).isEqualTo(5);
 
-		// 60초가 지나지 않았으므로 처음 보내기로 처리되지 않는다
+		// 60초 안: 다시 받기 간격에 걸려 처음 보내기로 처리되지 않는다
 		sendCode(email).andExpect(status().isAccepted());
-		assertThat(mailbox.codesTo(email)).hasSize(1);
-		assertThat(verificationRow(email).get("send_count")).isEqualTo(1);
+		assertThat(mailbox.codesTo(email)).hasSize(5);
+
+		// 60초 뒤 같은 날: 하루 5번을 이미 채워 여전히 메일이 가지 않는다
+		jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
+				email);
+		sendCode(email).andExpect(status().isAccepted());
+		assertThat(mailbox.codesTo(email)).hasSize(5);
+		assertThat(verificationRow(email).get("send_count")).isEqualTo(5);
 	}
 
 	@Test
