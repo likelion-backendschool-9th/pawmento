@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,9 +58,10 @@ class AuthController {
 
 	@PostMapping("/email-verifications")
 	ResponseEntity<EmailVerificationResponse> sendEmailVerification(
-		@Valid @RequestBody SendEmailVerificationRequest request) {
+		@Valid @RequestBody SendEmailVerificationRequest request,
+		@RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
 			EmailVerificationResponse response = EmailVerificationResponse.from(sendEmailVerificationUseCase
-					.send(new SendEmailVerificationCommand(request.email(), request.purpose())));
+					.send(new SendEmailVerificationCommand(request.email(), request.purpose(), userAgent)));
 			return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
 		}
 

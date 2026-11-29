@@ -32,6 +32,8 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
+import com.pawmento.member.application.port.out.BackgroundTaskPort;
+import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.domain.VerificationPurpose;
 import com.pawmento.support.SignUpTokens;
@@ -66,9 +68,17 @@ class EmailVerificationSendScenarioTest {
 			return new FakeMailbox();
 		}
 
+		// 맡긴 일을 그 자리에서 실행한다. 응답이 오면 뒤에서 할 일까지 끝나 있어 DB와 메일함을 바로 볼 수 있다.
+		// 실제로 기다리지 않는지는 VirtualBackgroundTaskAdapterTest가 확인한다 (#280 리뷰)
+		@Bean
+		@Primary
+		BackgroundTaskPort immediateBackgroundTasks() {
+			return Runnable::run;
+		}
+
 	}
 
-	record SentMail(String email, VerificationPurpose purpose, String code, Instant expiresAt) {
+	record SentMail(String email, VerificationPurpose purpose, String code, Instant expiresAt, MailRequestOrigin origin) {
 	}
 
 	// 보낸 메일을 기억한다. failing이 켜져 있으면 메일 서버가 응답하지 않는 것처럼 실패한다
@@ -79,11 +89,12 @@ class EmailVerificationSendScenarioTest {
 		private final AtomicBoolean failing = new AtomicBoolean();
 
 		@Override
-		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt) {
+		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
+				MailRequestOrigin origin) {
 			if (failing.get()) {
 				throw new VerificationMailUnavailableException(new IllegalStateException("메일 서버 응답 없음"));
 			}
-			sent.add(new SentMail(email, purpose, code, expiresAt));
+			sent.add(new SentMail(email, purpose, code, expiresAt, origin));
 		}
 
 		List<SentMail> to(String email) {
@@ -209,12 +220,13 @@ class EmailVerificationSendScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#279-S1 이메일 형식이 틀리거나 이번에 열지 않은 용도면 400이고 메일이 가지 않는다")
+	@DisplayName("#279-S1 이메일 형식이 틀리거나 화면이 보낼 수 없는 용도면 400이고 메일이 가지 않는다")
 	void invalidRequestIsRejected() throws Exception {
 		send("not-an-email", "SIGNUP")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		send(email, "PASSWORD_RESET")
+		// SET_PASSWORD는 화면이 보내지 않고 서버가 정한다 (#280 Q4)
+		send(email, "SET_PASSWORD")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("지원하지 않는 인증 용도입니다."));
@@ -250,5 +262,77 @@ class EmailVerificationSendScenarioTest {
 		assertThat(mailbox.to(email)).hasSize(6);
 		assertThat(jdbcTemplate.queryForObject("select send_count from email_verification where email = ?",
 				Integer.class, email)).isEqualTo(1);
+	}
+
+	private static final String MAC_CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+			+ "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+	private ResultActions sendPasswordReset(String email) throws Exception {
+		return mockMvc.perform(post("/api/v1/auth/email-verifications").contentType(MediaType.APPLICATION_JSON)
+				.header("User-Agent", MAC_CHROME)
+				.content("{\"email\":\"" + email + "\",\"purpose\":\"PASSWORD_RESET\"}"));
+	}
+
+	private void expectSameResetResponse(ResultActions result) throws Exception {
+		result.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.expiresInSeconds").value(300))
+			.andExpect(jsonPath("$.retryAfterSeconds").value(60))
+			.andExpect(jsonPath("$.code").doesNotExist());
+	}
+
+	private int rows(String email) {
+		return jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?", Integer.class,
+				email);
+	}
+
+	@Test
+	@DisplayName("#280-S3 가입한 회원이 비밀번호 찾기를 보내면 202이고, 뒤에서 PASSWORD_RESET 줄과 기기가 담긴 메일이 생기며 그 번호로 확인할 수 있다")
+	void passwordResetForMember() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"nickname\":\"보호자\",\"verificationToken\":\""
+					+ signUpTokens.issue(email) + "\"}"))
+			.andExpect(status().isCreated());
+
+		expectSameResetResponse(sendPasswordReset(email.toUpperCase()));
+
+		assertThat(mailbox.to(email)).hasSize(1);
+		SentMail mail = mailbox.to(email).get(0);
+		assertThat(mail.purpose()).isEqualTo(VerificationPurpose.PASSWORD_RESET);
+		assertThat(mail.origin().userAgent()).isEqualTo(MAC_CHROME);
+		assertThat(jdbcTemplate.queryForObject("select purpose from email_verification where email = ?",
+				String.class, email)).isEqualTo("PASSWORD_RESET");
+
+		// #280-R7 화면은 PASSWORD_RESET으로 확인한다
+		mockMvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"" + email + "\",\"purpose\":\"PASSWORD_RESET\",\"code\":\"" + mail.code() + "\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.verificationToken").isString());
+	}
+
+	@Test
+	@DisplayName("#280-S5·S6 가입되지 않은 이메일과 60초 안 다시 요청은 가입된 첫 요청과 같은 202이고, 줄과 메일이 새로 생기지 않는다")
+	void passwordResetLooksTheSame() throws Exception {
+		String stranger = "stranger-" + UUID.randomUUID() + "@test.com";
+		try {
+			expectSameResetResponse(sendPasswordReset(stranger));
+
+			mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+					.content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"nickname\":\"보호자\",\"verificationToken\":\""
+						+ signUpTokens.issue(email) + "\"}"))
+				.andExpect(status().isCreated());
+			expectSameResetResponse(sendPasswordReset(email));
+			assertThat(mailbox.to(email)).hasSize(1);
+
+			// 60초 안 다시 요청도 409가 아니라 같은 202다
+			expectSameResetResponse(sendPasswordReset(email));
+
+			// 맡긴 일은 응답 전에 끝났다(그 자리에서 실행). 새로 생긴 것이 없는지 본다
+			assertThat(rows(stranger)).isZero();
+			assertThat(mailbox.to(stranger)).isEmpty();
+			assertThat(mailbox.to(email)).hasSize(1);
+		}
+		finally {
+			jdbcTemplate.update("delete from email_verification where email = ?", stranger);
+		}
 	}
 }

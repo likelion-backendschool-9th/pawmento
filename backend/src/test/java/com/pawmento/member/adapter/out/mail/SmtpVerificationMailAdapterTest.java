@@ -21,12 +21,17 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
+import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.domain.VerificationPurpose;
 
 class SmtpVerificationMailAdapterTest {
 
 	// 한국 시각 18:10
 	private static final Instant EXPIRES_AT = Instant.parse("2026-11-26T09:10:00Z");
+
+	// 한국 시각 2026-11-26 18:05, iPhone의 Safari
+	private static final MailRequestOrigin ORIGIN = new MailRequestOrigin(Instant.parse("2026-11-26T09:05:00Z"),
+			"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
 
 	private final JavaMailSender mailSender = mock(JavaMailSender.class);
 
@@ -35,7 +40,7 @@ class SmtpVerificationMailAdapterTest {
 	@Test
 	@DisplayName("#279-S1 받는 사람에게 용도가 적힌 제목과, 번호·한국 시각 마감이 담긴 본문으로 보낸다")
 	void sendsCodeMail() {
-		adapter.send("a@test.com", VerificationPurpose.SIGNUP, "048213", EXPIRES_AT);
+		adapter.send("a@test.com", VerificationPurpose.SIGNUP, "048213", EXPIRES_AT, ORIGIN);
 
 		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		verify(mailSender).send(sent.capture());
@@ -49,8 +54,8 @@ class SmtpVerificationMailAdapterTest {
 	@Test
 	@DisplayName("#279-S1 용도마다 제목이 다르다 (#280 비밀번호 재설정·설정에서 쓴다)")
 	void subjectFollowsPurpose() {
-		adapter.send("a@test.com", VerificationPurpose.PASSWORD_RESET, "111111", EXPIRES_AT);
-		adapter.send("a@test.com", VerificationPurpose.SET_PASSWORD, "222222", EXPIRES_AT);
+		adapter.send("a@test.com", VerificationPurpose.PASSWORD_RESET, "111111", EXPIRES_AT, ORIGIN);
+		adapter.send("a@test.com", VerificationPurpose.SET_PASSWORD, "222222", EXPIRES_AT, ORIGIN);
 
 		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
 		verify(mailSender, times(2)).send(sent.capture());
@@ -67,12 +72,12 @@ class SmtpVerificationMailAdapterTest {
 				Map.of(new Object(), refused));
 		doThrow(connection).when(mailSender).send(any(SimpleMailMessage.class));
 
-		assertThatThrownBy(() -> adapter.send("a@test.com", VerificationPurpose.SIGNUP, "123456", EXPIRES_AT))
+		assertThatThrownBy(() -> adapter.send("a@test.com", VerificationPurpose.SIGNUP, "123456", EXPIRES_AT, ORIGIN))
 				.isInstanceOf(VerificationMailUnavailableException.class)
 				.hasCause(connection);
 
 		doThrow(new MailAuthenticationException("bad password")).when(mailSender).send(any(SimpleMailMessage.class));
-		assertThatThrownBy(() -> adapter.send("a@test.com", VerificationPurpose.SIGNUP, "123456", EXPIRES_AT))
+		assertThatThrownBy(() -> adapter.send("a@test.com", VerificationPurpose.SIGNUP, "123456", EXPIRES_AT, ORIGIN))
 				.isInstanceOf(VerificationMailUnavailableException.class);
 	}
 
@@ -84,7 +89,31 @@ class SmtpVerificationMailAdapterTest {
 				new IllegalStateException("socket closed"));
 		doThrow(closeFailed).when(mailSender).send(any(SimpleMailMessage.class));
 
-		assertThatCode(() -> adapter.send("a@test.com", VerificationPurpose.SIGNUP, "123456", EXPIRES_AT))
+		assertThatCode(() -> adapter.send("a@test.com", VerificationPurpose.SIGNUP, "123456", EXPIRES_AT, ORIGIN))
 				.doesNotThrowAnyException();
+	}
+
+
+	@Test
+	@DisplayName("#280 Q7 본문에 요청한 기기와 한국 시각이 있고, 텍스트 블록 들여쓰기가 메일에 남지 않는다")
+	void bodyShowsOriginWithoutIndent() {
+		adapter.send("a@test.com", VerificationPurpose.PASSWORD_RESET, "482913", EXPIRES_AT, ORIGIN);
+
+		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		verify(mailSender).send(sent.capture());
+		String text = sent.getValue().getText();
+		assertThat(text).isEqualTo("""
+				PawMento 비밀번호 재설정 인증번호입니다.
+
+				인증번호: 482913
+
+				18:10까지 입력해 주세요.
+
+				요청한 기기: iPhone의 Safari
+				요청한 시각: 2026-11-26 18:05
+
+				본인이 요청하지 않았다면 이 메일은 무시해도 됩니다.
+				""");
+		assertThat(text).doesNotContain("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
 	}
 }
