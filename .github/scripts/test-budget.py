@@ -18,8 +18,10 @@ BACKEND_TEST = re.compile(r"^\s*@(Test|ParameterizedTest)\b", re.M)
 FRONTEND_TEST = re.compile(r"^\s*test\(", re.M)
 API = re.compile(r"@(Get|Post|Put|Patch|Delete)Mapping\b")
 # 테스트 이름이 시나리오 번호로 시작한다: @DisplayName("#42-S1 …"), test("#42-S1 …").
-# 여러 시나리오는 #31-S22/S25(같은 이슈)나 #31-S22/#14-S8(다른 이슈)처럼 /로 잇는다
-SCENARIO = re.compile(r"""(?:@DisplayName\(|^\s*test\()\s*["'`](#\d+-S\d+(?:/(?:#\d+-)?S\d+)*)""", re.M)
+# 여러 시나리오는 #31-S22/S25(같은 이슈)나 #31-S22/#14-S8(다른 이슈)처럼 /로 잇고,
+# 묶음끼리는 #32-S2/S31 #31-S12/S31 #33-S20처럼 공백으로 잇는다
+GROUP = r"#\d+-S\d+(?:/(?:#\d+-)?S\d+)*"
+SCENARIO = re.compile(r"""(?:@DisplayName\(|^\s*test\()\s*["'`](""" + GROUP + r"(?: +" + GROUP + ")*)", re.M)
 PART = re.compile(r"(?:#(\d+)-)?S(\d+)")
 
 API_BUDGET = 7
@@ -37,7 +39,7 @@ def scenario_ids(text):
     ids = []
     for label in SCENARIO.findall(text):
         issue = None
-        for part in label.split("/"):
+        for part in re.split(r"[/ ]+", label):
             match = PART.fullmatch(part)
             issue = match.group(1) or issue
             ids.append(f"#{issue}-S{match.group(2)}")
