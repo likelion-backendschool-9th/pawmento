@@ -7,15 +7,17 @@ import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
 
-// 지도 아래쪽의 가까운 순 목록 시트(#226-S5~S9). 접고 펼 수 있고, 반경(500m·1km·3km)을 고르며, 장소를 누르면 지도가 그 장소로 옮겨 가고 카드가 열린다.
+// 지도 아래쪽의 가까운 순 목록 시트(#226-S5~S9, #317-S3~S6). 작게(가장 가까운 한 곳)와 절반(반경을 고르고 여러 곳)을 오가고 ✕로 숨긴다.
+// 장소를 누르면 지도가 그 장소로 옮겨 가고 카드가 열린다. 숨은 상태의 버튼은 PlacesScreen이 그린다.
 // 기준(내 위치 등)이 없을 때는 지도 화면 영역의 장소를 거리 없이 보이고 반경 선택은 없다.
 export function NearbySheet({
   view,
   radius,
   showRadius,
-  open,
+  size,
   note,
   onToggle,
+  onClose,
   onRadius,
   onPick,
   onRetry,
@@ -24,10 +26,13 @@ export function NearbySheet({
   radius: NearbyRadius;
   // 기준이 있을 때만 반경을 고른다
   showRadius: boolean;
-  open: boolean;
+  size: "small" | "half";
   // 목록 아래에 붙는 한 줄(데이터 기준일, 예시 장소 안내)
   note: string | null;
+  // 머리를 눌러 작게 ↔ 절반
   onToggle: () => void;
+  // ✕: 시트를 숨긴다
+  onClose: () => void;
   onRadius: (radius: NearbyRadius) => void;
   onPick: (place: Place) => void;
   onRetry: () => void;
@@ -39,13 +44,13 @@ export function NearbySheet({
     <section
       className={styles.sheet}
       aria-label="가까운 장소 목록"
-      data-open={open}
+      data-size={size}
       data-nearby-sheet=""
     >
       <button
         type="button"
         className={styles.head}
-        aria-expanded={open}
+        aria-expanded={size === "half"}
         onClick={onToggle}
       >
         <span className={styles.grab} aria-hidden="true" />
@@ -55,84 +60,87 @@ export function NearbySheet({
             {view.summary}
           </span>
         </span>
-        <span className={styles.chevron} aria-hidden="true">
-          <Icon name="chevron" size={18} />
-        </span>
       </button>
 
-      {/* 접혀 있어도 예시 장소 표시와 데이터 기준일은 첫 화면에서 보인다(#172-S19, S21) */}
-      {!open && note && <p className={styles.note}>{note}</p>}
+      <button
+        type="button"
+        className={styles.close}
+        aria-label="목록 숨기기"
+        onClick={onClose}
+      >
+        <Icon name="close" size={16} />
+      </button>
 
-      {open && (
-        <div className={styles.body} aria-busy={body.kind === "loading"}>
-          {showRadius && (
-            <div className={styles.radiiBar}>
-              <div className={styles.radii} role="group" aria-label="찾을 반경">
-                {NEARBY_RADII.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={styles.radius}
-                    aria-pressed={item === radius}
-                    onClick={() => onRadius(item)}
-                  >
-                    {radiusLabel(item)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {body.kind === "loading" && (
-            <ul className={styles.skeleton} aria-hidden="true">
-              {[0, 1, 2].map((item) => (
-                <li key={item}>
-                  <span />
-                  <span />
-                </li>
+      <div className={styles.body} aria-busy={body.kind === "loading"}>
+        {showRadius && size === "half" && (
+          <div className={styles.radiiBar}>
+            <div className={styles.radii} role="group" aria-label="찾을 반경">
+              {NEARBY_RADII.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={styles.radius}
+                  aria-pressed={item === radius}
+                  onClick={() => onRadius(item)}
+                >
+                  {radiusLabel(item)}
+                </button>
               ))}
-            </ul>
-          )}
-
-          {body.kind === "error" && (
-            <div className={styles.message} role="alert">
-              <strong>장소를 불러오지 못했어요</strong>
-              <p>{body.message}</p>
-              <button type="button" className={styles.action} onClick={onRetry}>
-                다시 불러오기
-              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {body.kind === "nothingChosen" && (
-            <div className={styles.message}>
-              <strong>{body.text}</strong>
-              <p>위쪽 칩을 눌러 병원·미용·보호센터를 켤 수 있어요.</p>
-            </div>
-          )}
+        {body.kind === "loading" && (
+          <ul className={styles.skeleton} aria-hidden="true">
+            {[0, 1, 2].map((item) => (
+              <li key={item}>
+                <span />
+                <span />
+              </li>
+            ))}
+          </ul>
+        )}
 
-          {body.kind === "widen" && (
-            <div className={styles.message}>
-              <strong>{body.text}</strong>
-              <button
-                type="button"
-                className={styles.action}
-                onClick={() => onRadius(body.next)}
-              >
-                {body.button}
-              </button>
-            </div>
-          )}
+        {body.kind === "error" && (
+          <div className={styles.message} role="alert">
+            <strong>장소를 불러오지 못했어요</strong>
+            <p>{body.message}</p>
+            <button type="button" className={styles.action} onClick={onRetry}>
+              다시 불러오기
+            </button>
+          </div>
+        )}
 
-          {body.kind === "none" && (
-            <div className={styles.message}>
-              <strong>{body.text}</strong>
-            </div>
-          )}
+        {body.kind === "nothingChosen" && (
+          <div className={styles.message}>
+            <strong>{body.text}</strong>
+            <p>위쪽 칩을 눌러 병원·미용·보호센터를 켤 수 있어요.</p>
+          </div>
+        )}
 
-          {body.kind === "rows" && (
-            <ul className={styles.rows} aria-label="가까운 장소">
-              {body.rows.map(({ place, distance }) => {
+        {body.kind === "widen" && (
+          <div className={styles.message}>
+            <strong>{body.text}</strong>
+            <button
+              type="button"
+              className={styles.action}
+              onClick={() => onRadius(body.next)}
+            >
+              {body.button}
+            </button>
+          </div>
+        )}
+
+        {body.kind === "none" && (
+          <div className={styles.message}>
+            <strong>{body.text}</strong>
+          </div>
+        )}
+
+        {body.kind === "rows" && (
+          <ul className={styles.rows} aria-label="가까운 장소">
+            {(size === "small" ? body.rows.slice(0, 1) : body.rows).map(
+              ({ place, distance }) => {
                 const open24h = open24hLabel(place);
                 return (
                   <li key={place.id}>
@@ -167,19 +175,19 @@ export function NearbySheet({
                     </button>
                   </li>
                 );
-              })}
-            </ul>
-          )}
+              },
+            )}
+          </ul>
+        )}
 
-          {(note || bodyNote) && (
-            <p className={styles.note}>
-              {bodyNote}
-              {bodyNote && note && <br />}
-              {note}
-            </p>
-          )}
-        </div>
-      )}
+        {(note || bodyNote) && (
+          <p className={styles.note}>
+            {bodyNote}
+            {bodyNote && note && <br />}
+            {note}
+          </p>
+        )}
+      </div>
     </section>
   );
 }
