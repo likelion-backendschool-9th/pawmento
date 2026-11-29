@@ -158,26 +158,47 @@ class EmailVerificationPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#279-S4 메일 실패 뒤 지우기는 같은 id와 발송 식별자일 때만 지운다")
-	void deleteOnlyMatchingSend() {
+	@DisplayName("#279-S4 메일 실패 뒤 풀어 주기는 같은 id와 발송 식별자일 때만, 줄을 남긴 채 번호를 쓸 수 없게 하고 바로 다시 받게 한다 (고침 #280)")
+	void releaseOnlyMatchingSend() {
 		EmailVerification saved = adapter.save(sent("hash-1", SENT_AT));
+		Instant now = SENT_AT.plusSeconds(5);
 
-		assertThat(adapter.delete(saved.getId(), "other-send")).isFalse();
-		assertThat(adapter.load(email, VerificationPurpose.SIGNUP)).isPresent();
+		assertThat(adapter.release(saved.getId(), "other-send", now)).isFalse();
+		EmailVerification untouched = adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow();
+		assertThat(untouched.getFailedAttempts()).isZero();
+		assertThat(untouched.getSentAt()).isEqualTo(SENT_AT);
 
-		assertThat(adapter.delete(saved.getId(), saved.getSendId())).isTrue();
-		assertThat(adapter.load(email, VerificationPurpose.SIGNUP)).isEmpty();
+		assertThat(adapter.release(saved.getId(), saved.getSendId(), now)).isTrue();
+		EmailVerification released = adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow();
+		assertThat(released.getFailedAttempts()).isEqualTo(EmailVerification.MAX_FAILED_ATTEMPTS);
+		assertThat(released.isConfirmableAt(now)).isFalse();
+		assertThat(released.canResendAt(now)).isTrue();
+		// #280-R5 그날 보낸 날짜와 횟수는 그대로 남는다
+		assertThat(released.getSendDate()).isEqualTo(saved.getSendDate());
+		assertThat(released.getSendCount()).isEqualTo(saved.getSendCount());
 	}
 
 	@Test
-	@DisplayName("#279-S4 다른 요청이 다시 받기로 바꾼 뒤라면, 앞 발송의 지우기는 새 발송을 지우지 않는다")
-	void deleteDoesNotRemoveNewerSend() {
+	@DisplayName("#279-S4 풀어 준 번호는 저장 쿼리에서도 확인되지 않는다")
+	void releasedCodeCannotBeConfirmed() {
+		EmailVerification saved = adapter.save(sent("hash-1", now()));
+		assertThat(adapter.release(saved.getId(), saved.getSendId(), now())).isTrue();
+
+		EmailVerification confirmed = EmailVerification.restore(saved.getId(), email, VerificationPurpose.SIGNUP,
+				"hash-1", saved.getSendId(), 0, saved.getCodeExpiresAt(), saved.getSentAt(), now(), "token-hash",
+				now().plus(EmailVerification.TOKEN_VALID_FOR), saved.getSendDate(), saved.getSendCount());
+		assertThat(adapter.confirm(confirmed)).isFalse();
+	}
+
+	@Test
+	@DisplayName("#279-S4 다른 요청이 다시 받기로 바꾼 뒤라면, 앞 발송의 풀어 주기는 새 발송을 건드리지 않는다")
+	void releaseDoesNotTouchNewerSend() {
 		EmailVerification first = adapter.save(sent("hash-1", SENT_AT));
 		Instant now = SENT_AT.plus(EmailVerification.RESEND_AFTER);
 		EmailVerification second = sent("hash-2", now);
 		assertThat(adapter.resend(second, SENT_AT)).isTrue();
 
-		assertThat(adapter.delete(first.getId(), first.getSendId())).isFalse();
+		assertThat(adapter.release(first.getId(), first.getSendId(), now)).isFalse();
 		EmailVerification remaining = adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow();
 		assertThat(remaining.getSendId()).isEqualTo(second.getSendId());
 		assertThat(remaining.getCodeHash()).isEqualTo("hash-2");

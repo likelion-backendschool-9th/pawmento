@@ -172,18 +172,40 @@ class EmailVerificationSendScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#279-S4 메일 서버가 응답하지 않으면 503이고, 저장한 줄을 지워 바로 다시 요청할 수 있다")
+	@DisplayName("#279-S4 메일 서버가 응답하지 않으면 503이고, 번호를 쓸 수 없게 하고 바로 다시 요청할 수 있다 (고침 #280)")
 	void mailFailureAllowsImmediateRetry() throws Exception {
 		mailbox.failing.set(true);
 		send(email, "SIGNUP")
 			.andExpect(status().isServiceUnavailable())
 			.andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"));
-		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?",
-				Integer.class, email)).isZero();
+		// 줄은 남기고 번호만 쓸 수 없게 한다 (고침 #280: 지우면 하루 횟수도 사라짐)
+		assertThat(jdbcTemplate.queryForObject("select failed_attempts from email_verification where email = ?",
+				Integer.class, email)).isEqualTo(5);
 
 		mailbox.failing.set(false);
 		send(email, "SIGNUP").andExpect(status().isAccepted());
 		assertThat(mailbox.to(email)).hasSize(1);
+		assertThat(jdbcTemplate.queryForObject("select send_count from email_verification where email = ?",
+				Integer.class, email)).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("#280-R5 4번 보낸 뒤 5번째 메일이 실패해도 그날 횟수는 남아, 다음 요청은 하루 상한 409다")
+	void mailFailureKeepsDailyCount() throws Exception {
+		for (int i = 1; i <= 4; i++) {
+			send(email, "SIGNUP").andExpect(status().isAccepted());
+			jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
+					email);
+		}
+
+		mailbox.failing.set(true);
+		send(email, "SIGNUP").andExpect(status().isServiceUnavailable());
+		mailbox.failing.set(false);
+
+		send(email, "SIGNUP")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.message").value("인증번호는 하루 5번까지 받을 수 있어요. 내일 다시 요청해 주세요."));
+		assertThat(mailbox.to(email)).hasSize(4);
 	}
 
 	@Test

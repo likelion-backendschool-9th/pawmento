@@ -16,7 +16,7 @@ import com.pawmento.member.application.exception.VerificationMailUnavailableExce
 import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationResult;
 import com.pawmento.member.application.port.in.SendEmailVerificationUseCase;
-import com.pawmento.member.application.port.out.DeleteEmailVerificationPort;
+import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
@@ -39,7 +39,7 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
     private final LoadEmailVerificationPort loadPort;
     private final SaveEmailVerificationPort savePort;
     private final ResendEmailVerificationPort resendPort;
-    private final DeleteEmailVerificationPort deletePort;
+    private final ReleaseEmailVerificationPort releasePort;
     private final SendVerificationMailPort mailPort;
     private final VerificationCodes codes;
     private final Clock clock;
@@ -84,7 +84,7 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
 		}
 		catch (VerificationMailUnavailableException e) {
                 // #279-S4 보내지 못한 번호는 지워서 바로 다시 요청할 수 있게 한다
-                deletePort.delete(sent.getId(), sent.getSendId());
+                releasePort.release(sent.getId(), sent.getSendId(), Instant.now(clock));
                 throw e;
             }
         // 메일 서버를 기다린 시간을 빼려고 응답 직전에 시계를 다시 읽는다

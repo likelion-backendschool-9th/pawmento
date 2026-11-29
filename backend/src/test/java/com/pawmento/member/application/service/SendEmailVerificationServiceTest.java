@@ -34,7 +34,7 @@ import com.pawmento.member.application.exception.UnsupportedVerificationPurposeE
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
 import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationResult;
-import com.pawmento.member.application.port.out.DeleteEmailVerificationPort;
+import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
@@ -53,14 +53,14 @@ class SendEmailVerificationServiceTest {
 	private final LoadEmailVerificationPort loadPort = mock(LoadEmailVerificationPort.class);
 	private final SaveEmailVerificationPort savePort = mock(SaveEmailVerificationPort.class);
 	private final ResendEmailVerificationPort resendPort = mock(ResendEmailVerificationPort.class);
-	private final DeleteEmailVerificationPort deletePort = mock(DeleteEmailVerificationPort.class);
+	private final ReleaseEmailVerificationPort releasePort = mock(ReleaseEmailVerificationPort.class);
 	private final SendVerificationMailPort mailPort = mock(SendVerificationMailPort.class);
 
 	private VerificationCodes codes;
 
 	private SendEmailVerificationService service(Integer... drawn) {
 		codes = new VerificationCodes("test-secret", scripted(drawn));
-		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, deletePort, mailPort, codes,
+		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, releasePort, mailPort, codes,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
@@ -109,7 +109,7 @@ class SendEmailVerificationServiceTest {
 
 		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(DuplicateEmailException.class);
 
-		verifyNoInteractions(loadPort, savePort, resendPort, deletePort, mailPort);
+		verifyNoInteractions(loadPort, savePort, resendPort, releasePort, mailPort);
 	}
 
 	@Test
@@ -121,7 +121,7 @@ class SendEmailVerificationServiceTest {
 			assertThatThrownBy(() -> service.send(new SendEmailVerificationCommand(EMAIL, purpose)))
 					.isInstanceOf(UnsupportedVerificationPurposeException.class);
 		}
-		verifyNoInteractions(members, loadPort, savePort, resendPort, deletePort, mailPort);
+		verifyNoInteractions(members, loadPort, savePort, resendPort, releasePort, mailPort);
 	}
 
 	@Test
@@ -169,7 +169,7 @@ class SendEmailVerificationServiceTest {
 
 		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(EmailVerificationConflictException.class);
 
-		verifyNoInteractions(mailPort, deletePort);
+		verifyNoInteractions(mailPort, releasePort);
 	}
 
 	@Test
@@ -181,11 +181,11 @@ class SendEmailVerificationServiceTest {
 
 		assertThatThrownBy(() -> service.send(signup(EMAIL))).isInstanceOf(EmailVerificationConflictException.class);
 
-		verifyNoInteractions(mailPort, deletePort);
+		verifyNoInteractions(mailPort, releasePort);
 	}
 
 	@Test
-	@DisplayName("#279-S4 메일을 보내지 못하면 방금 저장한 발송만 지우고 503 예외를 그대로 던진다")
+	@DisplayName("#279-S4 메일을 보내지 못하면 방금 저장한 발송만 풀어 주고 503 예외를 그대로 던진다")
 	void mailFailureDeletesThisSend() {
 		SendEmailVerificationService service = service(123_456);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
@@ -201,12 +201,12 @@ class SendEmailVerificationServiceTest {
 
 		ArgumentCaptor<EmailVerification> saved = ArgumentCaptor.forClass(EmailVerification.class);
 		verify(savePort).save(saved.capture());
-		verify(deletePort).delete(1L, saved.getValue().getSendId());
+		verify(releasePort).release(eq(1L), eq(saved.getValue().getSendId()), eq(NOW));
 	}
 
 	@Test
-	@DisplayName("#279-S4 다시 받기에서 메일을 보내지 못하면 새 발송의 식별자로 지운다")
-	void mailFailureOnResendDeletesNewSend() {
+	@DisplayName("#279-S4 다시 받기에서 메일을 보내지 못하면 새 발송의 식별자로 풀어 준다 (고침 #280: 지우지 않음)")
+	void mailFailureOnResendReleasesNewSend() {
 		SendEmailVerificationService service = service(654_321);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(stored("123456", NOW.minusSeconds(60))));
 		when(resendPort.resend(any(), any())).thenReturn(true);
@@ -217,8 +217,8 @@ class SendEmailVerificationServiceTest {
 
 		ArgumentCaptor<EmailVerification> fresh = ArgumentCaptor.forClass(EmailVerification.class);
 		verify(resendPort).resend(fresh.capture(), any());
-		verify(deletePort).delete(7L, fresh.getValue().getSendId());
-		verify(deletePort, never()).delete(7L, "send-old");
+		verify(releasePort).release(eq(7L), eq(fresh.getValue().getSendId()), eq(NOW));
+		verify(releasePort, never()).release(eq(7L), eq("send-old"), any());
 	}
 
 	@Test
@@ -227,7 +227,7 @@ class SendEmailVerificationServiceTest {
 		MovingClock clock = new MovingClock(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
-				deletePort, mailPort, codes, clock);
+				releasePort, mailPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -250,7 +250,7 @@ class SendEmailVerificationServiceTest {
 		MovingClock clock = new MovingClock(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
-				deletePort, mailPort, codes, clock);
+				releasePort, mailPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -273,7 +273,7 @@ class SendEmailVerificationServiceTest {
 		MovingClock clock = new MovingClock(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
-				deletePort, mailPort, codes, clock);
+				releasePort, mailPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
@@ -311,7 +311,7 @@ class SendEmailVerificationServiceTest {
 
 	private SendEmailVerificationService serviceAt(Instant now, Integer... drawn) {
 		codes = new VerificationCodes("test-secret", scripted(drawn));
-		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, deletePort, mailPort, codes,
+		return new SendEmailVerificationService(members, loadPort, savePort, resendPort, releasePort, mailPort, codes,
 				Clock.fixed(now, ZoneOffset.UTC));
 	}
 
