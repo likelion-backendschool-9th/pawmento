@@ -322,7 +322,7 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 | 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
 | `MapPinScenarioTest`의 쿼리 형식 4개(#19-S5): 헤더로 채우기·중복 키, 인코딩한 키·받지 않는 파라미터·`1e-7`, 십진수 정밀도(`90.000000000000001`), 엄격한 숫자(`0x1p3`·`1d`·`1e999`·`+1`·`%201`·petId 0·음수·소수) | 같은 입력을 `MapQueryParametersTest`의 `duplicates`·`readsValues`·`readsCoordinates`·`invalidCoordinateFormats`·`rangeIsCheckedOnTheDecimalValue`·`invalidPetId`·`encodingIsCheckedOnlyForAcceptedKeys`가 확인한다. 헤더 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`. 핀 API의 대표 400과 `1e-400` 대 `0`의 역전은 `MapPinScenarioTest.invalidAreaValues`에 남겼다 | 핀 API 요청으로 이 형식들을 보내 보는 확인. 핀 컨트롤러가 `MapQueryParameters`를 쓰지 않게 바뀌면 잡지 못한다 |
-| `MapPinScenarioTest.emptyArea`(#19-S5) | `onlyPinsInsideArea`가 영역 밖 핀만 있는 경우를 거르고 `truncated=false`를 본다 | 핀이 하나도 없을 때 `pins`가 빈 배열인지 |
+| `MapPinScenarioTest.emptyArea`(#19-S5) | 영역 밖 핀을 거르는 것과 `truncated=false`는 `onlyPinsInsideArea`가 본다 | 핀이 하나도 없을 때 `pins`가 빈 배열인지 |
 | `CoordinateRangeTest.rangeAndMessages`(#19-S5) | 문구는 `MapPinScenarioTest.invalidAreaValues`, 경계는 `CoordinateRangeTest.bothValidationsAgree` | 범위 상수 문자열(`"-90.0"` 등) 자체의 값 |
 | `DiaryLocationPersistenceAdapterTest.rejectsInvalidLimit`(#19-S6) | 없음 | `loadInArea`에 1보다 작은 limit을 넘길 때의 거절. 서비스는 늘 501을 넘긴다 |
 
