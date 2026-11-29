@@ -8,8 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import com.pawmento.map.domain.exception.InvalidCoordinatesException;
 import com.pawmento.map.domain.exception.InvalidDiaryLocationException;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 // 시나리오는 docs/map/record-location.md에 있다. 값의 범위와 규칙은 도메인이 마지막으로 지킨다
 class DiaryLocationTest {
@@ -32,34 +30,27 @@ class DiaryLocationTest {
 		assertThat(location.getPlaceName()).isEqualTo("강남역");
 	}
 
-	@ParameterizedTest
-	@ValueSource(doubles = { -90.0, 0.0, 90.0 })
-	@DisplayName("#19-S2 위도는 -90과 90 경계값까지 받는다")
-	void acceptsLatitudeBoundary(double latitude) {
-		assertThat(location(latitude, 0.0, null).getLatitude()).isEqualTo(latitude);
-	}
-
-	@ParameterizedTest
-	@ValueSource(doubles = { -180.0, 0.0, 180.0 })
-	@DisplayName("#19-S2 경도는 -180과 180 경계값까지 받는다")
-	void acceptsLongitudeBoundary(double longitude) {
-		assertThat(location(0.0, longitude, null).getLongitude()).isEqualTo(longitude);
-	}
-
-	@ParameterizedTest
-	@ValueSource(doubles = { -90.0001, 90.0001, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
-	@DisplayName("#19-S2 위도가 범위를 벗어나거나 숫자가 아니면 만들 수 없다")
-	void rejectsInvalidLatitude(double latitude) {
-		assertThatThrownBy(() -> location(latitude, 0.0, null)).isInstanceOf(InvalidCoordinatesException.class)
-			.hasMessageContaining("위도");
-	}
-
-	@ParameterizedTest
-	@ValueSource(doubles = { -180.0001, 180.0001, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
-	@DisplayName("#19-S2 경도가 범위를 벗어나거나 숫자가 아니면 만들 수 없다")
-	void rejectsInvalidLongitude(double longitude) {
-		assertThatThrownBy(() -> location(0.0, longitude, null)).isInstanceOf(InvalidCoordinatesException.class)
-			.hasMessageContaining("경도");
+	@Test
+	@DisplayName("#19-S2 위도는 -90~90, 경도는 -180~180 경계값까지 받고, 범위를 벗어나거나 숫자가 아니면 만들 수 없다")
+	void coordinateRange() {
+		for (double latitude : new double[] { -90.0, 0.0, 90.0 }) {
+			assertThat(location(latitude, 0.0, null).getLatitude()).isEqualTo(latitude);
+		}
+		for (double longitude : new double[] { -180.0, 0.0, 180.0 }) {
+			assertThat(location(0.0, longitude, null).getLongitude()).isEqualTo(longitude);
+		}
+		for (double latitude : new double[] { -90.0001, 90.0001, Double.NaN, Double.POSITIVE_INFINITY,
+				Double.NEGATIVE_INFINITY }) {
+			assertThatThrownBy(() -> location(latitude, 0.0, null)).as("위도 %s", latitude)
+				.isInstanceOf(InvalidCoordinatesException.class)
+				.hasMessageContaining("위도");
+		}
+		for (double longitude : new double[] { -180.0001, 180.0001, Double.NaN, Double.POSITIVE_INFINITY,
+				Double.NEGATIVE_INFINITY }) {
+			assertThatThrownBy(() -> location(0.0, longitude, null)).as("경도 %s", longitude)
+				.isInstanceOf(InvalidCoordinatesException.class)
+				.hasMessageContaining("경도");
+		}
 	}
 
 	@Test
@@ -128,26 +119,26 @@ class DiaryLocationTest {
 			.isInstanceOf(InvalidCoordinatesException.class);
 	}
 
-
 	@Test
-	@DisplayName("#44-S6 새 위치는 직접 고른 위치(MANUAL)이고 출처 자산이 없으며 revision 0에서 시작한다")
+	@DisplayName("#44-S6 새 위치는 직접 고른 위치(MANUAL)이고 출처 자산이 없으며 revision 0에서 시작한다. 저장된 값으로 다시 만들면 출처와 revision을 그대로 가지고, 위치를 옮겨도 바뀌지 않는다")
 	void createStartsAsManualWithRevisionZero() {
 		DiaryLocation location = DiaryLocation.create(1L, 2L, 3L, 37.0, 127.0, null);
 
 		assertThat(location.getSource()).isEqualTo(LocationSource.MANUAL);
 		assertThat(location.getSourceAssetId()).isNull();
 		assertThat(location.getSourceRevision()).isZero();
-	}
 
-	@Test
-	@DisplayName("#44-S6 저장된 값으로 다시 만들면 출처와 revision을 그대로 가진다")
-	void restoreKeepsSourceAndRevision() {
-		DiaryLocation location = DiaryLocation.restore(10L, 1L, 2L, 3L, 37.0, 127.0, null, LocationSource.MANUAL, null,
+		DiaryLocation restored = DiaryLocation.restore(10L, 1L, 2L, 3L, 37.0, 127.0, null, LocationSource.MANUAL, null,
 				7);
+		assertThat(restored.getSource()).isEqualTo(LocationSource.MANUAL);
+		assertThat(restored.getSourceAssetId()).isNull();
+		assertThat(restored.getSourceRevision()).isEqualTo(7L);
 
-		assertThat(location.getSource()).isEqualTo(LocationSource.MANUAL);
-		assertThat(location.getSourceAssetId()).isNull();
-		assertThat(location.getSourceRevision()).isEqualTo(7L);
+		DiaryLocation moved = DiaryLocation.restore(10L, 1L, 2L, 3L, 37.0, 127.0, "이전", LocationSource.MANUAL, null,
+				4);
+		moved.move(36.0, 128.0, "새 이름");
+		assertThat(moved.getSource()).isEqualTo(LocationSource.MANUAL);
+		assertThat(moved.getSourceRevision()).isEqualTo(4L);
 	}
 
 	@Test
@@ -161,18 +152,6 @@ class DiaryLocationTest {
 		assertThatThrownBy(
 				() -> DiaryLocation.restore(10L, 1L, 2L, 3L, 37.0, 127.0, null, LocationSource.MANUAL, null, -1))
 			.isInstanceOf(IllegalArgumentException.class);
-	}
-
-	@Test
-	@DisplayName("#44-S6 위치를 옮겨도 출처와 revision은 바뀌지 않는다")
-	void moveKeepsSourceAndRevision() {
-		DiaryLocation location = DiaryLocation.restore(10L, 1L, 2L, 3L, 37.0, 127.0, "이전", LocationSource.MANUAL, null,
-				4);
-
-		location.move(36.0, 128.0, "새 이름");
-
-		assertThat(location.getSource()).isEqualTo(LocationSource.MANUAL);
-		assertThat(location.getSourceRevision()).isEqualTo(4L);
 	}
 
 	@Test
