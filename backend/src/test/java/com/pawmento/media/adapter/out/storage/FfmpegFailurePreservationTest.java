@@ -35,7 +35,8 @@ class FfmpegFailurePreservationTest {
             new MediaParserProperties("ffmpeg", "ffprobe", 30, 45, 60),
             process,
             json,
-            cleanup);
+            cleanup,
+            new ExifMediaLocationAdapter());
   }
 
   MediaAsset asset(byte[] data) throws Exception {

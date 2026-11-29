@@ -1,9 +1,15 @@
 package com.pawmento;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
@@ -12,6 +18,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.PropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
  * 테스트 JVM 하나에 Postgres 컨테이너를 하나만 띄우고, Spring 컨텍스트마다 새 데이터베이스를 만들어 준다.
@@ -69,7 +78,7 @@ public class TestcontainersConfiguration {
 		if (postgres == null) {
 			// compose.yaml과 같은 이미지를 쓴다
 			PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
-				.withCommand("postgres", "-c", "max_connections=400");
+				.withCommand(postgresCommand());
 			try {
 				container.start();
 			}
@@ -81,6 +90,39 @@ public class TestcontainersConfiguration {
 			postgres = container;
 		}
 		return postgres;
+	}
+
+	// 실제 Compose의 DB 명령을 그대로 사용해 로그 보호 설정의 이탈을 검출한다.
+	private static String[] postgresCommand() {
+		Path root = Path.of("").toAbsolutePath();
+		while (root != null && !(Files.exists(root.resolve("compose.yaml"))
+				&& Files.exists(root.resolve("backend/compose.yaml")))) root = root.getParent();
+		if (root == null) throw new IllegalStateException("저장소 Compose 파일을 찾지 못했습니다.");
+		List<String> command = composeCommand(root.resolve("compose.yaml"), "db");
+		if (!command.equals(composeCommand(root.resolve("backend/compose.yaml"), "postgres")))
+			throw new IllegalStateException("로컬·배포 PostgreSQL 명령이 다릅니다.");
+		var args = new ArrayList<>(command);
+		args.addAll(List.of("-c", "max_connections=400"));
+		return args.toArray(String[]::new);
+	}
+
+	private static List<String> composeCommand(Path path, String service) {
+		try (var input = Files.newInputStream(path)) {
+			Map<?, ?> document = new Yaml(new SafeConstructor(new LoaderOptions())).load(input);
+			var services = (Map<?, ?>) document.get("services");
+			var definition = (Map<?, ?>) services.get(service);
+			var args = (List<?>) definition.get("command");
+			if (args == null || args.isEmpty() || !"postgres".equals(args.getFirst()))
+				throw new IllegalStateException("PostgreSQL Compose 명령이 없습니다.");
+			return args.stream().map(String.class::cast).toList();
+		} catch (IOException e) {
+			throw new IllegalStateException("PostgreSQL Compose 명령을 읽지 못했습니다.", e);
+		}
+	}
+
+	/** 테스트와 연결된 동일 DB 컨테이너의 서버 로그. 자격 증명/접속 URL은 반환하지 않는다. */
+	public static String postgresLogs() {
+		return postgres().getLogs();
 	}
 
 	private static String createDatabase(PostgreSQLContainer container, String name) {

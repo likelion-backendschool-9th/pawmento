@@ -633,7 +633,7 @@ class MediaUploadScenarioTest {
     var fake =
         new com.pawmento.media.domain.VerifiedMedia(
             UUID.randomUUID().toString(), "image/png", 10, "a".repeat(64), null, 1, 1, null);
-    workTransactions.success(work, fake);
+    workTransactions.success(work, fake, Optional.empty());
     drain();
     assertThat(state(id)).isEqualTo("DELETED");
   }
