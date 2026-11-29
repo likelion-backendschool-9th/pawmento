@@ -19,18 +19,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.web.bind.annotation.RestController;
 
 import com.pawmento.report.application.port.in.ListReportItemResult;
 import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
@@ -45,10 +42,9 @@ import com.pawmento.global.security.JwtClaims;
 import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.json.JsonMapper;
 
-@WebMvcTest(controllers = AdminReportControllerTest.TestController.class,
+@WebMvcTest(controllers = AdminReportController.class,
 		includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
 				pattern = "com\\.pawmento\\.global\\.security\\.(SecurityConfig|SecurityErrorResponder)"))
-@Import(AdminReportControllerTest.TestController.class)
 class AdminReportControllerTest {
 	private static final String REPORTS = "/api/v1/admin/reports";
 	@Autowired MockMvc mvc;
@@ -166,14 +162,6 @@ class AdminReportControllerTest {
 			request.setCookies(new Cookie(AccessTokenCookie.NAME, token));
 			return request;
 		};
-	}
-
-	@TestComponent
-	@RestController
-	static class TestController extends AdminReportController {
-		TestController(ListReportsUseCase listReports) {
-			super(listReports);
-		}
 	}
 
 }

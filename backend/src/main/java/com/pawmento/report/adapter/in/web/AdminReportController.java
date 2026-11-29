@@ -2,18 +2,18 @@ package com.pawmento.report.adapter.in.web;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.pawmento.report.application.port.in.ListReportsUseCase;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 
-// 실제 조회 어댑터가 준비되면 컨트롤러를 등록한다.
+@RestController
 @RequestMapping("/admin/reports")
-abstract class AdminReportController {
+@RequiredArgsConstructor
+class AdminReportController {
 	private final ListReportsUseCase listReports;
-	AdminReportController(ListReportsUseCase listReports) {
-		this.listReports = listReports;
-	}
 
 	@GetMapping
 	ReportListResponse list(HttpServletRequest request) {
