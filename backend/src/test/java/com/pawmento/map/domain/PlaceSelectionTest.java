@@ -102,7 +102,7 @@ class PlaceSelectionTest {
 	}
 
 	@Test
-	@DisplayName("#172-S15 겹친 미용을 지운 뒤의 개수로 잘렸는지 판단한다")
+	@DisplayName("#172-S15 겹친 미용을 지운 뒤의 개수로 잘렸는지 판단한다. 지운 뒤 500곳이면 false, 501곳이면 500곳과 true다")
 	void truncationCountsAfterRemovingOverlaps() {
 		List<Place> places = new ArrayList<>();
 		for (int i = 0; i < 300; i++) {
@@ -116,6 +116,13 @@ class PlaceSelectionTest {
 
 		assertThat(selected.places()).hasSize(500);
 		assertThat(selected.truncated()).isFalse();
+
+		// 겹치지 않는 미용 한 곳을 더하면 겹침을 지운 뒤 501곳이라 500곳과 truncated=true다
+		places.add(place(5000, PlaceCategory.GROOMING, "겹치지 않는 미용실", 37.589, 127.009));
+		var over = PlaceSelection.select(places, AREA, BOTH, 500);
+
+		assertThat(over.places()).hasSize(500);
+		assertThat(over.truncated()).isTrue();
 	}
 
 	@Test
