@@ -25,6 +25,9 @@ public class CreateMediaUploadService implements CreateMediaUploadUseCase {
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     if (MediaPurpose.PET_PROFILE.name().equals(c.purpose()))
       access.requireProfileOwner(c.memberId(), c.petId());
+    if (c.locationConsent() && MediaPurpose.DIARY_ATTACHMENT.name().equals(c.purpose()))
+      MediaLocationConsent.requireSupportedPolicy(c.locationPolicyVersion());
+    // GPS 후보·철회 조정이 완성되기 전에는 유효한 버전도 수집을 허용하지 않는다.
     if (c.locationConsent() && !MediaPurpose.PET_PROFILE.name().equals(c.purpose()))
       throw new MediaLocationConsentUnavailableException();
     MediaAsset asset =

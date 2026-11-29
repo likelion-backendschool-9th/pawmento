@@ -35,6 +35,7 @@ public class MediaAsset {
   private Instant unattachedExpiresAt;
   private Instant deletedAt;
   private int referenceCount;
+  private MediaLocationConsent locationConsent = MediaLocationConsent.none();
 
   private MediaAsset() {}
 
@@ -125,7 +126,8 @@ public class MediaAsset {
       Instant readyAt,
       Instant unattachedExpiresAt,
       Instant deletedAt,
-      int referenceCount) {
+      int referenceCount,
+      MediaLocationConsent locationConsent) {
     MediaAsset a = new MediaAsset();
     a.id = id;
     a.uploaderMemberId = memberId;
@@ -150,6 +152,7 @@ public class MediaAsset {
     a.unattachedExpiresAt = unattachedExpiresAt;
     a.deletedAt = deletedAt;
     a.referenceCount = referenceCount;
+    a.locationConsent = locationConsent;
     a.requireValidSnapshot();
     return a;
   }
@@ -177,6 +180,12 @@ public class MediaAsset {
         || updatedAt == null
         || !expiresAt.isAfter(createdAt)
         || updatedAt.isBefore(createdAt)
+        || locationConsent == null
+        || (locationConsent.revision() > 0
+            && (purpose != MediaPurpose.DIARY_ATTACHMENT || mediaType != MediaType.IMAGE))
+        || (locationConsent.grantedAt() != null && locationConsent.grantedAt().isBefore(createdAt))
+        || (locationConsent.grantedAt() != null && locationConsent.grantedAt().isAfter(updatedAt))
+        || (locationConsent.revokedAt() != null && locationConsent.revokedAt().isAfter(updatedAt))
         || referenceCount < 0
         || (referenceCount > 0 && status != MediaUploadStatus.READY)
         || version == null
@@ -369,6 +378,7 @@ public class MediaAsset {
     status = MediaUploadStatus.DELETED;
     temporaryFileDeleted = true;
     deletedAt = now;
+    locationConsent = MediaLocationConsent.none();
     updatedAt = now;
   }
 }
