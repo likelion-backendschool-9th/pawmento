@@ -203,4 +203,30 @@ class EmailVerificationSendScenarioTest {
 		assertThat(mailbox.to(email)).isEmpty();
 		assertThat(mailbox.to("not-an-email")).isEmpty();
 	}
+
+
+	@Test
+	@DisplayName("#280-S1 같은 이메일로 하루 5번 보낸 뒤 6번째는 409 \"하루 5번\"이고 메일이 가지 않으며, 날짜가 바뀌면 다시 보낸다")
+	void dailyLimit() throws Exception {
+		for (int i = 1; i <= 5; i++) {
+			send(email, "SIGNUP").andExpect(status().isAccepted());
+			// 60초 간격 대신 저장된 보낸 시각을 61초 앞으로 옮긴다
+			jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
+					email);
+		}
+		assertThat(mailbox.to(email)).hasSize(5);
+
+		send(email, "SIGNUP")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(jsonPath("$.message").value("인증번호는 하루 5번까지 받을 수 있어요. 내일 다시 요청해 주세요."));
+		assertThat(mailbox.to(email)).hasSize(5);
+
+		// 날짜를 하루 앞으로 옮기면 그날 1번으로 다시 보낸다
+		jdbcTemplate.update("update email_verification set send_date = send_date - 1 where email = ?", email);
+		send(email, "SIGNUP").andExpect(status().isAccepted());
+		assertThat(mailbox.to(email)).hasSize(6);
+		assertThat(jdbcTemplate.queryForObject("select send_count from email_verification where email = ?",
+				Integer.class, email)).isEqualTo(1);
+	}
 }

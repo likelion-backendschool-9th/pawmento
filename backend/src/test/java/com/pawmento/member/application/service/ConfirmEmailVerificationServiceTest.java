@@ -44,7 +44,7 @@ class ConfirmEmailVerificationServiceTest {
 
 	private EmailVerification stored(String code, int failedAttempts) {
 		return EmailVerification.restore(7L, EMAIL, VerificationPurpose.SIGNUP, codes.hash(code), "send-1",
-				failedAttempts, SENT_AT.plus(EmailVerification.CODE_VALID_FOR), SENT_AT, null, null, null);
+				failedAttempts, SENT_AT.plus(EmailVerification.CODE_VALID_FOR), SENT_AT, null, null, null, null, 0);
 	}
 
 	private static ConfirmEmailVerificationCommand confirm(String email, String code) {
@@ -112,7 +112,7 @@ class ConfirmEmailVerificationServiceTest {
 	@DisplayName("#279-S5 만료된 번호는 맞아도 같은 400이고, 틀린 횟수를 세지 않는다")
 	void expiredCodeIsSameError() {
 		EmailVerification expired = EmailVerification.restore(7L, EMAIL, VerificationPurpose.SIGNUP,
-				codes.hash("123456"), "send-1", 0, NOW, SENT_AT, null, null, null);
+				codes.hash("123456"), "send-1", 0, NOW, SENT_AT, null, null, null, null, 0);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(expired));
 
 		assertThatThrownBy(() -> service.confirm(confirm(EMAIL, "123456")))

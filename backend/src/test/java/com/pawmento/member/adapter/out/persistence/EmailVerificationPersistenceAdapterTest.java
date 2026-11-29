@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +40,7 @@ import com.pawmento.member.domain.VerificationPurpose;
 class EmailVerificationPersistenceAdapterTest {
 
 	// DB는 마이크로초까지 저장하므로 비교하기 쉽게 초 단위로 둔다
+	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 	private static final Instant SENT_AT = Instant.parse("2026-11-26T09:00:00Z");
 
 	private final String email = "verify-" + UUID.randomUUID() + "@test.com";
@@ -57,7 +60,7 @@ class EmailVerificationPersistenceAdapterTest {
 	}
 
 	private EmailVerification sent(String codeHash, Instant sentAt) {
-		return EmailVerification.send(email, VerificationPurpose.SIGNUP, codeHash, sentAt);
+		return EmailVerification.send(email, VerificationPurpose.SIGNUP, codeHash, sentAt, LocalDate.ofInstant(sentAt, SEOUL));
 	}
 
 	@Test
@@ -83,7 +86,7 @@ class EmailVerificationPersistenceAdapterTest {
 
 		assertThatThrownBy(() -> adapter.save(sent("hash-2", SENT_AT)))
 				.isInstanceOf(EmailVerificationConflictException.class);
-		adapter.save(EmailVerification.send(email, VerificationPurpose.PASSWORD_RESET, "hash-3", SENT_AT));
+		adapter.save(EmailVerification.send(email, VerificationPurpose.PASSWORD_RESET, "hash-3", SENT_AT, LocalDate.ofInstant(SENT_AT, SEOUL)));
 
 		assertThat(adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow().getCodeHash()).isEqualTo("hash-1");
 		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?",
@@ -366,7 +369,7 @@ class EmailVerificationPersistenceAdapterTest {
 		// 넘긴 확인 시각은 아주 옛날이어도 지금 DB 시각으로 만료 전이면 저장된다
 		EmailVerification stale = EmailVerification.restore(saved.getId(), email, VerificationPurpose.SIGNUP, "hash-1",
 				saved.getSendId(), 0, saved.getCodeExpiresAt(), sentAt, Instant.parse("2000-01-01T00:00:00Z"),
-				"token-hash", Instant.parse("2000-01-01T00:30:00Z"));
+				"token-hash", Instant.parse("2000-01-01T00:30:00Z"), saved.getSendDate(), saved.getSendCount());
 
 		assertThat(adapter.confirm(stale)).isTrue();
 	}
@@ -499,5 +502,78 @@ class EmailVerificationPersistenceAdapterTest {
 			release.countDown();
 			pool.shutdownNow();
 		}
+	}
+
+
+	@Test
+	@DisplayName("#280-S2 저장하는 순간 그날 이미 5번 보낸 줄이면 다시 받기는 바뀌지 않고, 날짜가 바뀌면 1번으로 바뀐다")
+	void resendStopsAtDailyLimit() {
+		adapter.save(sent("hash-1", SENT_AT));
+		LocalDate day = LocalDate.ofInstant(SENT_AT, SEOUL);
+		jdbcTemplate.update("update email_verification set send_date = ?, send_count = 5 where email = ?", day, email);
+		Instant now = SENT_AT.plus(EmailVerification.RESEND_AFTER);
+
+		assertThat(adapter.resend(sent("hash-2", now), now.minus(EmailVerification.RESEND_AFTER))).isFalse();
+		assertThat(adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow().getCodeHash()).isEqualTo("hash-1");
+
+		Instant nextDay = SENT_AT.plusSeconds(86_400);
+		assertThat(adapter.resend(sent("hash-3", nextDay), nextDay.minus(EmailVerification.RESEND_AFTER))).isTrue();
+		EmailVerification resent = adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow();
+		assertThat(resent.getCodeHash()).isEqualTo("hash-3");
+		assertThat(resent.getSendDate()).isEqualTo(day.plusDays(1));
+		assertThat(resent.getSendCount()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#280-R5 #280 전에 만든 줄(send_date·send_count가 null)도 읽을 수 있고, 다시 받으면 그날 1번이 된다")
+	void legacyRowIsReadable() {
+		adapter.save(sent("hash-1", SENT_AT));
+		jdbcTemplate.update("update email_verification set send_date = null, send_count = null where email = ?", email);
+
+		EmailVerification legacy = adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow();
+		assertThat(legacy.getSendDate()).isNull();
+		assertThat(legacy.getSendCount()).isZero();
+
+		Instant now = SENT_AT.plus(EmailVerification.RESEND_AFTER);
+		EmailVerification fresh = legacy.resend("hash-2", now, LocalDate.ofInstant(now, SEOUL));
+		assertThat(adapter.resend(fresh, SENT_AT)).isTrue();
+		assertThat(adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow().getSendCount()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#280-S2 그날 4번 보낸 줄에 다시 받기가 동시에 3번 와도 한 번만 바뀌어 5번이 된다")
+	void concurrentResendAtFourCountsOnce() throws Exception {
+		adapter.save(sent("hash-0", SENT_AT));
+		LocalDate day = LocalDate.ofInstant(SENT_AT, SEOUL);
+		jdbcTemplate.update("update email_verification set send_date = ?, send_count = 4 where email = ?", day, email);
+		EmailVerification stored = adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow();
+		Instant now = SENT_AT.plus(EmailVerification.RESEND_AFTER);
+		int requests = 3;
+		ExecutorService pool = Executors.newFixedThreadPool(requests);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			List<Future<Boolean>> results = new ArrayList<>();
+			for (int i = 0; i < requests; i++) {
+				EmailVerification fresh = stored.resend("hash-" + (i + 1), now, day);
+				results.add(pool.submit(() -> {
+					start.await();
+					return adapter.resend(fresh, now.minus(EmailVerification.RESEND_AFTER));
+				}));
+			}
+			start.countDown();
+
+			int changed = 0;
+			for (Future<Boolean> result : results) {
+				if (result.get(30, TimeUnit.SECONDS)) {
+					changed++;
+				}
+			}
+			assertThat(changed).isEqualTo(1);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+		assertThat(adapter.load(email, VerificationPurpose.SIGNUP).orElseThrow().getSendCount())
+				.isEqualTo(EmailVerification.MAX_SENDS_PER_DAY);
 	}
 }
