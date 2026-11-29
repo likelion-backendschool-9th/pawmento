@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
@@ -293,7 +294,8 @@ export function PlacesScreen() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.heading}>
+      {/* 화면 제목은 눈에는 보이지 않게 두고 스크린리더에는 읽힌다. 지도가 화면을 채운다(#317-S1) */}
+      <div className="visually-hidden">
         <PageHeading
           eyebrow="PLACES"
           title="지도"
@@ -339,6 +341,10 @@ export function PlacesScreen() {
               <Icon name="close" size={16} />
             </button>
           )}
+          {/* 휴대폰에서는 머리글이 없어서 전체 메뉴를 여기서 연다(#317-S1) */}
+          <Link href="/more" className={styles.menuLink} aria-label="더보기">
+            <Icon name="menu" size={20} />
+          </Link>
         </div>
 
         <div className={styles.filters} role="group" aria-label="장소 종류">

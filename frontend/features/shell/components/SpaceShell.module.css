@@ -107,3 +107,15 @@
   background: var(--surface-subtle);
   color: var(--brand-primary);
 }
+
+/* 정보 지도(#317-S1): 지도가 본문을 가득 채운다. 본문의 여백과 최소 높이를 없앤다.
+   본문 폭이 767px 이하이면(휴대폰, 그리고 본문이 좁은 PC) 머리글도 숨기고, 전체 메뉴는 지도 위 검색창 오른쪽의 ☰가 연다(PlacesScreen) */
+.space[data-fill-map="true"] .main {
+  padding: 0;
+  min-height: 0;
+}
+@container app (max-width: 767px) {
+  .space[data-fill-map="true"] .header {
+    display: none;
+  }
+}

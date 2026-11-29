@@ -12,6 +12,7 @@ import { placeMarkup } from "../utils/placeMarkup";
 import {
   fitMargin,
   markerShiftToVisible,
+  placeMapOptions,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
 import styles from "./MapScreen.module.css";
@@ -167,10 +168,7 @@ export function NaverPlaceCanvas({
         api.current = maps;
         const created = new maps.Map(element.current, {
           center: new maps.LatLng(center.latitude, center.longitude),
-          zoom: 15,
-          zoomControl: false,
-          scaleControl: false,
-          mapDataControl: false,
+          ...placeMapOptions(),
         });
         map.current = created;
         // 지도가 뜨기 전에 들어온 이동 요청이 있으면 지금 적용한다(이 효과는 한 번만 돈다)

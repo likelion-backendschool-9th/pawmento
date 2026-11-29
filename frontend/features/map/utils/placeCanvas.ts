@@ -24,6 +24,31 @@ export type PlaceCanvasProps = {
   me?: MyLocationMark | null;
 };
 
+// 지도를 줄일 수 있는 한도(네이버 지도 확대 단계, #317-S2). 이보다 더 줄이면 광역·전국이 보여 핀이 겹쳐 쓸모가 없다.
+// 12단계는 한 도시 정도(구리·남양주 같은 두세 개 시·군이 한눈에 보이는 폭, 휴대폰 가로 약 12km)다.
+export const MAP_MIN_ZOOM = 12;
+export const MAP_START_ZOOM = 15;
+
+// 정보 지도를 만들 때 넘기는 옵션(중심은 화면이 따로 넘긴다). 한도를 한곳에서 정해 두고 테스트로 지킨다.
+export function placeMapOptions() {
+  return {
+    zoom: MAP_START_ZOOM,
+    minZoom: MAP_MIN_ZOOM,
+    zoomControl: false,
+    scaleControl: false,
+    mapDataControl: false,
+  };
+}
+
+// 폭 widthPx인 지도에서 지름 2×radiusMeters가 보이는 가장 큰 확대 단계(정수). 웹 지도 표준 타일(256px) 기준의 어림값이다.
+export function zoomToFitRadius(radiusMeters: number, widthPx: number, latitude: number): number {
+  const metersPerPixelAtZoom0 = 156543.03392 * Math.cos(toRadiansLocal(latitude));
+  return Math.floor(Math.log2((metersPerPixelAtZoom0 * widthPx) / (2 * radiusMeters)));
+}
+function toRadiansLocal(degrees: number): number {
+  return (degrees * Math.PI) / 180;
+}
+
 // 예시 지도(정적)가 보여 주는 기본 영역의 크기(도). 사용자가 움직일 수 없고 정해진 영역만 보여 준다.
 export const STATIC_SPAN = { latitude: 0.0075, longitude: 0.014 };
 
