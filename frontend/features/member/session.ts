@@ -72,14 +72,21 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
         return account;
       });
     },
-    resetPassword(input: Credentials) {
+    // 체험 화면 전용. 이 탭에서 가입한 데모 계정만 바꾼다
+    resetDemoPassword(input: Credentials) {
       validateCredentials(input);
-      const normalized = {
-        ...input,
+      return demo.resetPassword({ ...input, email: normalizeEmail(input.email) });
+    },
+    // 메일 인증을 마친 뒤 부른다. 토큰은 화면의 인증 세션이 들고 있다가 넘긴다 (#280-S16)
+    async resetPassword(input: Credentials & { confirmation: string; verificationToken: string | null }) {
+      validateCredentials(input);
+      if (input.password !== input.confirmation) throw Error("비밀번호 확인이 일치하지 않아요.");
+      if (!input.verificationToken) throw Error("이메일 인증을 먼저 완료해 주세요.");
+      await api.resetPassword({
         email: normalizeEmail(input.email),
-      };
-      if (source === "demo") return demo.resetPassword(normalized);
-      return api.resetPassword();
+        verificationToken: input.verificationToken,
+        newPassword: input.password,
+      });
     },
     withdraw() {
       if (source === "demo") {

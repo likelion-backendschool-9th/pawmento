@@ -44,8 +44,9 @@ export function createMemberApi(http: ApiClient) {
     async update(nickname: string) {
       return toAccount(await http.patch<MemberDto>("/members/me", { nickname }));
     },
-    async resetPassword(): Promise<void> {
-      throw Error("비밀번호 변경은 아직 서버에 연결되지 않았어요.");
+    // 이메일 인증 토큰으로 비밀번호를 바꾼다. 204라 돌려받을 값이 없고, 로그인 상태로 만들지 않는다 (#280)
+    async resetPassword(input: { email: string; verificationToken: string; newPassword: string }) {
+      await http.post<void>("/auth/password-reset", input);
     },
     async withdraw(): Promise<void> {
       throw Error("회원 탈퇴는 아직 서버에 연결되지 않았어요.");

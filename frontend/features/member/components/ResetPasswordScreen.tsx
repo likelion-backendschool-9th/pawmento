@@ -34,7 +34,7 @@ export function ResetPasswordScreen() {
             try {
               if (data.get("password") !== data.get("confirmation"))
                 throw Error("비밀번호 확인이 일치하지 않아요.");
-              await app.dependencies.auth.resetPassword({
+              await app.dependencies.auth.resetDemoPassword({
                 email: String(data.get("email")),
                 password: String(data.get("password")),
               });
