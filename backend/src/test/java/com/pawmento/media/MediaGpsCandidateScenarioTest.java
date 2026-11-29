@@ -1,0 +1,236 @@
+package com.pawmento.media;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
+import com.pawmento.media.application.exception.MediaLocationPersistenceUnavailableException;
+import com.pawmento.media.application.port.in.*;
+import com.pawmento.media.application.port.out.*;
+import com.pawmento.media.application.service.MediaWorkTransactions;
+import com.pawmento.media.domain.*;
+import com.pawmento.media.support.ExifFixtures;
+import java.io.*;
+import java.nio.ByteOrder;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(
+    properties = {
+      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+      "pawmento.media.worker.enabled=false"
+    })
+@Import(TestcontainersConfiguration.class)
+@org.junit.jupiter.api.extension.ExtendWith(
+    org.springframework.boot.test.system.OutputCaptureExtension.class)
+class MediaGpsCandidateScenarioTest {
+  @Autowired SaveMediaAssetPort save;
+  @Autowired LoadMediaAssetPort load;
+  @Autowired StoreMediaUploadPort upload;
+  @Autowired ReadMediaFilePort files;
+  @Autowired EnqueueMediaValidationPort enqueue;
+  @Autowired ProcessMediaWorkUseCase worker;
+  @Autowired MediaWorkTransactions transactions;
+  @Autowired MediaValidationJobJpaRepository jobs;
+  @Autowired MediaWorkQueuePort queue;
+  @Autowired ValidateMediaFilePort validator;
+  @Autowired ExtractMediaLocationPort extractor;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired JsonMapper json;
+  @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+  @MockitoSpyBean StoreMediaLocationPort locations;
+
+  @BeforeEach
+  void isolateJobs() {
+    jobs.deleteAll();
+  }
+
+  /** 공개 동의 API는 계속 409다. 기존 세션과 같은 상태를 구성하고 동의만 테스트 DB에 주입한다. */
+  private MediaAsset processing(String mime, byte[] data, boolean consent) {
+    Instant now = Instant.now();
+    var a =
+        MediaAsset.create(
+            9001L,
+            9002L,
+            "DIARY_ATTACHMENT",
+            "photo",
+            mime,
+            data.length,
+            UUID.randomUUID().toString(),
+            now);
+    a = save.save(a);
+    a.begin(now);
+    a.received(
+        upload.store(
+            a.getTemporaryStorageKey(), new ByteArrayInputStream(data), MediaAsset.MAX_FILE_BYTES),
+        now);
+    a = save.save(a);
+    if (consent)
+      jdbc.update(
+          "update media_assets set location_consent_granted=true,"
+              + " location_consent_policy_version=?,location_consent_granted_at=created_at,"
+              + " location_consent_revision=1 where id=?",
+          MediaLocationConsent.POLICY_VERSION,
+          a.getId());
+    enqueue.enqueue(a.getId(), now);
+    return load.findById(a.getId()).orElseThrow();
+  }
+
+  private byte[] photo(String mime) throws Exception {
+    return ExifFixtures.image(mime, ExifFixtures.tiff(-37.5, -127.5, ByteOrder.LITTLE_ENDIAN));
+  }
+
+  private long candidateCount(long id) {
+    return jdbc.queryForObject(
+        "select count(*) from media_asset_location where asset_id=?", Long.class, id);
+  }
+
+  @Test
+  @DisplayName("#33-S13 실제 세 형식의 READY·비공개 후보가 함께 저장되고 서비스본·썸네일·일반 응답은 GPS를 노출하지 않는다")
+  void privateCandidatesAndSanitizedFiles() throws Exception {
+    for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
+      var a = processing(mime, photo(mime), true);
+      assertThat(worker.processNext()).isTrue();
+      var ready = load.findById(a.getId()).orElseThrow();
+      assertThat(ready.getStatus()).isEqualTo(MediaUploadStatus.READY);
+      var point =
+          jdbc.queryForMap(
+              "select latitude,longitude,source,consent_revision from media_asset_location where"
+                  + " asset_id=?",
+              a.getId());
+      assertThat(point)
+          .containsEntry("latitude", -37.5)
+          .containsEntry("longitude", -127.5)
+          .containsEntry("source", "EXIF")
+          .containsEntry("consent_revision", 1L);
+      try (var input = files.open(ready.getVerified().storageKey(), "content")) {
+        assertThat(
+                extractor.extract(
+                    input, ready.getVerified().mimeType(), MediaLocationConsent.none()))
+            .isEmpty();
+      }
+      try (var input = files.open(ready.getVerified().storageKey(), "thumbnail")) {
+        assertThat(extractor.extract(input, "image/jpeg", MediaLocationConsent.none())).isEmpty();
+      }
+      assertThat(json.writeValueAsString(GetMediaUploadResult.from(ready)))
+          .doesNotContain("latitude", "longitude", "consentRevision", "-37.5", "-127.5");
+      new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+          .executeWithoutResult(
+              status -> {
+                ready.requestDeletion(Instant.now());
+                save.save(ready);
+                queue.enqueueDeletion(ready.getId(), Instant.now());
+              });
+      assertThat(worker.processNext()).isTrue();
+      assertThat(load.findById(ready.getId()).orElseThrow().getStatus())
+          .isEqualTo(MediaUploadStatus.DELETED);
+      assertThat(candidateCount(ready.getId())).isZero();
+    }
+  }
+
+  @Test
+  @DisplayName("#33-S13 미동의 원본 GPS는 거부되고 후보·서비스본을 게시하지 않는다")
+  void unconsentedGpsIsRejected() throws Exception {
+    for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
+      var a = processing(mime, photo(mime), false);
+      assertThat(worker.processNext()).isTrue();
+      var rejected = load.findById(a.getId()).orElseThrow();
+      assertThat(rejected.getStatus()).isEqualTo(MediaUploadStatus.REJECTED);
+      assertThat(rejected.getFailureReason()).isEqualTo("LOCATION_METADATA_NOT_ALLOWED");
+      assertThat(rejected.getVerified()).isNull();
+      assertThat(candidateCount(a.getId())).isZero();
+    }
+  }
+
+  @Test
+  @DisplayName("#33-S13 동의한 사진의 불완전 GPS·0 분모는 후보 없이 정상 사진으로 남는다")
+  void malformedGpsDoesNotRejectValidPixels() throws Exception {
+    for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
+      byte[] payload = ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN);
+      java.nio.ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).putInt(84, 0);
+      var a = processing(mime, ExifFixtures.image(mime, payload), true);
+      assertThat(worker.processNext()).isTrue();
+      assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+          .isEqualTo(MediaUploadStatus.READY);
+      assertThat(candidateCount(a.getId())).isZero();
+    }
+  }
+
+  @Test
+  @DisplayName("#33-S14 후보 DB 저장 실패는 READY도 롤백하고 원본을 보존해 재시도한다")
+  void candidateFailureRollsBackReady(org.springframework.boot.test.system.CapturedOutput output)
+      throws Exception {
+    var a = processing("image/jpeg", photo("image/jpeg"), true);
+    doThrow(
+            new MediaLocationPersistenceUnavailableException(
+                new IOException("database row -37.5 -127.5")))
+        .when(locations)
+        .replace(eq(a.getId()), any());
+    try {
+      assertThat(worker.processNext()).isTrue();
+      assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+          .isEqualTo(MediaUploadStatus.PROCESSING);
+      assertThat(candidateCount(a.getId())).isZero();
+      assertThat(output.getAll())
+          .contains("failureType=MediaLocationPersistenceUnavailableException")
+          .doesNotContain("database row", "-37.5", "-127.5");
+      assertThat(jobs.findById(a.getId()).orElseThrow().getStatus()).isEqualTo("RETRY");
+      try (var input = files.open(a.getTemporaryStorageKey(), "upload")) {
+        assertThat(input.read()).isNotEqualTo(-1);
+      }
+    } finally {
+      reset(locations);
+    }
+    jdbc.update(
+        "update media_validation_jobs set next_attempt_at=? where asset_id=?",
+        Timestamp.from(Instant.now().minusSeconds(1)),
+        a.getId());
+    assertThat(worker.processNext()).isTrue();
+    assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+        .isEqualTo(MediaUploadStatus.READY);
+    assertThat(candidateCount(a.getId())).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("#33-S14 추출 후 동의 철회·이전 임대 완료가 겹쳐도 후보는 부활하지 않는다")
+  void rechecksConsentAndJobOwnershipBeforePublishing() throws Exception {
+    var a = processing("image/jpeg", photo("image/jpeg"), true);
+    var work = transactions.claim().orElseThrow();
+    var result = validator.validate(a, work.token());
+    assertThat(result.location()).isPresent();
+    jdbc.update(
+        "update media_assets set location_consent_granted=false,location_consent_revoked_at=?,"
+            + " location_consent_revision=2,updated_at=? where id=?",
+        Timestamp.from(Instant.now()),
+        Timestamp.from(Instant.now()),
+        a.getId());
+    assertThat(transactions.success(work, result.media(), result.location())).isTrue();
+    assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+        .isEqualTo(MediaUploadStatus.READY);
+    assertThat(candidateCount(a.getId())).isZero();
+    transactions.finished(work);
+
+    var b = processing("image/jpeg", photo("image/jpeg"), true);
+    var stale = transactions.claim().orElseThrow();
+    jdbc.update(
+        "update media_validation_jobs set lease_until=? where asset_id=?",
+        Timestamp.from(Instant.now().minusSeconds(1)),
+        b.getId());
+    var current = transactions.claim().orElseThrow();
+    assertThat(current.token()).isNotEqualTo(stale.token());
+    var oldResult = validator.validate(b, stale.token());
+    assertThat(transactions.success(stale, oldResult.media(), oldResult.location())).isFalse();
+    assertThat(candidateCount(b.getId())).isZero();
+    assertThat(load.findById(b.getId()).orElseThrow().getStatus())
+        .isEqualTo(MediaUploadStatus.PROCESSING);
+  }
+}

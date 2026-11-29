@@ -63,12 +63,13 @@ class ProcessMediaWorkServiceTest {
   @DisplayName("#33-S5 최종 파일 생성 뒤 DB 실패 시 파일을 삭제하지 않고 재시도한다")
   void uncertainCommit() {
     var result = new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, 2L);
-    when(validator.validate(any(), eq(work.token()))).thenReturn(result);
+    when(validator.validate(any(), eq(work.token())))
+        .thenReturn(new MediaValidationResult(result, Optional.empty()));
     doThrow(
             new com.pawmento.media.application.exception.MediaPersistenceUnavailableException(
                 new java.io.IOException("database")))
         .when(tx)
-        .success(work, result);
+        .success(work, result, Optional.empty());
     assertThat(service.processNext()).isTrue();
     verify(tx).retry(work, "MediaPersistenceUnavailableException", true);
     verifyNoInteractions(deletion, temporary);
@@ -111,8 +112,9 @@ class ProcessMediaWorkServiceTest {
   @DisplayName("#33-S7 이전 임대 완료가 거부되면 새 작업이 사용할 원본을 삭제하지 않는다")
   void staleWorkerKeepsInput() {
     var result = new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
-    when(validator.validate(any(), eq(work.token()))).thenReturn(result);
-    when(tx.success(work, result)).thenReturn(false);
+    when(validator.validate(any(), eq(work.token())))
+        .thenReturn(new MediaValidationResult(result, Optional.empty()));
+    when(tx.success(work, result, Optional.empty())).thenReturn(false);
     service.processNext();
     verifyNoInteractions(temporary, deletion);
     verify(tx, never()).finished(work);
@@ -211,8 +213,9 @@ class ProcessMediaWorkServiceTest {
     when(tx.claim()).thenReturn(Optional.of(current));
     var verified =
         new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
-    when(validator.validate(any(), anyString())).thenReturn(verified);
-    when(tx.success(current, verified)).thenReturn(true);
+    when(validator.validate(any(), anyString()))
+        .thenReturn(new MediaValidationResult(verified, Optional.empty()));
+    when(tx.success(current, verified, Optional.empty())).thenReturn(true);
     service.processNext();
     assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
     verify(tx).finished(current);

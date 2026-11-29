@@ -3,6 +3,7 @@ package com.pawmento.media.application.service;
 import com.pawmento.global.exception.StorageUnavailableException;
 import com.pawmento.media.application.exception.MediaAssetNotFoundException;
 import com.pawmento.media.application.exception.MediaConcurrentModificationException;
+import com.pawmento.media.application.exception.MediaLocationPersistenceUnavailableException;
 import com.pawmento.media.application.exception.MediaProcessUnavailableException;
 import com.pawmento.media.application.exception.MediaValidationFailedException;
 import com.pawmento.media.application.port.in.*;
@@ -42,7 +43,7 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
         if (a.getStatus() == MediaUploadStatus.PROCESSING) {
           try {
             var v = validator.validate(a, w.token());
-            if (!transactions.success(w, v)) return true;
+            if (!transactions.success(w, v.media(), v.location())) return true;
           } catch (MediaValidationFailedException e) {
             if (!transactions.rejected(w, e.reason())) return true;
           }
@@ -71,12 +72,21 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
             d.elapsedMillis(),
             d.cpuMillis());
       }
-      log.error(
-          "Media work failed: assetId={}, kind={}, attempt={}",
-          w.assetId(),
-          w.kind(),
-          w.attempt(),
-          e);
+      if (e instanceof MediaLocationPersistenceUnavailableException) {
+        log.error(
+            "Media work failed: assetId={}, kind={}, attempt={}, failureType={}",
+            w.assetId(),
+            w.kind(),
+            w.attempt(),
+            e.getClass().getSimpleName());
+      } else {
+        log.error(
+            "Media work failed: assetId={}, kind={}, attempt={}",
+            w.assetId(),
+            w.kind(),
+            w.attempt(),
+            e);
+      }
       transactions.retry(
           w,
           e.getClass().getSimpleName(),

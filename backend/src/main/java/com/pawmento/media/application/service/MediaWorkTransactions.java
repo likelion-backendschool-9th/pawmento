@@ -15,6 +15,7 @@ public class MediaWorkTransactions {
   private final MediaWorkQueuePort jobs;
   private final LockMediaAssetPort load;
   private final SaveMediaAssetPort save;
+  private final StoreMediaLocationPort locations;
   private final Clock clock;
   private final com.pawmento.media.domain.MediaPolicy policy;
 
@@ -24,12 +25,21 @@ public class MediaWorkTransactions {
   }
 
   @Transactional
-  public boolean success(MediaWork work, VerifiedMedia result) {
+  public boolean success(
+      MediaWork work, VerifiedMedia result, Optional<MediaLocationCandidate> candidate) {
     var a = load.findForUpdate(work.assetId()).orElseThrow(MediaAssetNotFoundException::new);
     if (!jobs.owns(work)) return false;
     if (a.getStatus() == MediaUploadStatus.PROCESSING) {
       a.validated(result, clock.instant(), policy);
       save.save(a);
+      locations.replace(
+          a.getId(),
+          candidate.filter(
+              value ->
+                  a.getPurpose() == MediaPurpose.DIARY_ATTACHMENT
+                      && a.getMediaType() == MediaType.IMAGE
+                      && a.getLocationConsent().granted()
+                      && value.consentRevision() == a.getLocationConsent().revision()));
       return true;
     }
     return false;
@@ -39,8 +49,10 @@ public class MediaWorkTransactions {
   public boolean rejected(MediaWork work, String reason) {
     var a = load.findForUpdate(work.assetId()).orElseThrow(MediaAssetNotFoundException::new);
     if (!jobs.owns(work)) return false;
+    if (a.getStatus() != MediaUploadStatus.PROCESSING) return false;
     a.invalidMedia(reason, clock.instant());
     save.save(a);
+    locations.replace(a.getId(), Optional.empty());
     return true;
   }
 
@@ -50,6 +62,7 @@ public class MediaWorkTransactions {
     if (!jobs.owns(work)) return;
     a.deleted(clock.instant());
     save.save(a);
+    locations.replace(a.getId(), Optional.empty());
     jobs.complete(work);
   }
 
