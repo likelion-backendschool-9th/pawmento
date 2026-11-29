@@ -27,7 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
+      "pawmento.media.worker.enabled=false",
+      "spring.datasource.hikari.connection-init-sql=SET lock_timeout='250ms'"
     })
 @Import(TestcontainersConfiguration.class)
 @org.junit.jupiter.api.extension.ExtendWith(
@@ -46,6 +47,7 @@ class MediaGpsCandidateScenarioTest {
   @Autowired ExtractMediaLocationPort extractor;
   @Autowired JdbcTemplate jdbc;
   @Autowired JsonMapper json;
+  @Autowired javax.sql.DataSource dataSource;
   @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
   @MockitoSpyBean StoreMediaLocationPort locations;
 
@@ -225,6 +227,77 @@ class MediaGpsCandidateScenarioTest {
     } finally {
       jdbc.execute("alter table media_asset_location drop constraint ck_test_candidate_failure");
     }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  @DisplayName("#33-S14 후보 DELETE flush와 커밋의 실제 잠금 타임아웃은 RETRY 후 자산·후보 정리를 완료한다")
+  void deletionTimeoutRetriesAndFinishes(
+      boolean atCommit, org.springframework.boot.test.system.CapturedOutput output)
+      throws Exception {
+    var a = processing("image/jpeg", photo("image/jpeg"), true);
+    assertThat(worker.processNext()).isTrue();
+    var ready = load.findById(a.getId()).orElseThrow();
+    new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+        .executeWithoutResult(
+            status -> {
+              ready.requestDeletion(Instant.now());
+              save.save(ready);
+              queue.enqueueDeletion(ready.getId(), Instant.now());
+            });
+    long lockKey = 7300325000L + a.getId();
+    if (atCommit) {
+      // DELETE 문 자체가 아니라 트랜잭션 커밋에서만 실행되는 지연 트리거다.
+      jdbc.execute(
+          "create function test_media_delete_commit_lock() returns trigger language plpgsql as $$"
+              + " begin perform pg_advisory_xact_lock("
+              + lockKey
+              + "); return old; end $$");
+      jdbc.execute(
+          "create constraint trigger test_media_delete_commit_lock after delete on"
+              + " media_asset_location deferrable initially deferred for each row execute function"
+              + " test_media_delete_commit_lock()");
+    }
+    try {
+      try (var holder = dataSource.getConnection();
+          var statement = holder.createStatement()) {
+        holder.setAutoCommit(false);
+        try {
+          if (atCommit) statement.execute("select pg_advisory_xact_lock(" + lockKey + ")");
+          else
+            statement.execute(
+                "select asset_id from media_asset_location where asset_id="
+                    + a.getId()
+                    + " for update");
+          assertThat(worker.processNext()).isTrue();
+          assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+              .isEqualTo(MediaUploadStatus.DELETING);
+          assertThat(candidateCount(a.getId())).isEqualTo(1);
+          var failed = jobs.findById(a.getId()).orElseThrow();
+          assertThat(failed.getStatus()).isEqualTo("RETRY");
+          if (atCommit)
+            assertThat(failed.getLastError()).isNotEqualTo("MediaPersistenceUnavailableException");
+          else assertThat(failed.getLastError()).isEqualTo("MediaPersistenceUnavailableException");
+          assertThat(output.getAll()).contains("canceling statement due to lock timeout");
+        } finally {
+          holder.rollback();
+        }
+      }
+    } finally {
+      if (atCommit) {
+        jdbc.execute("drop trigger test_media_delete_commit_lock on media_asset_location");
+        jdbc.execute("drop function test_media_delete_commit_lock()");
+      }
+    }
+    jdbc.update(
+        "update media_validation_jobs set next_attempt_at=? where asset_id=?",
+        Timestamp.from(Instant.now().minusSeconds(1)),
+        a.getId());
+    assertThat(worker.processNext()).isTrue();
+    assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+        .isEqualTo(MediaUploadStatus.DELETED);
+    assertThat(candidateCount(a.getId())).isZero();
+    assertThat(jobs.findById(a.getId()).orElseThrow().getStatus()).isEqualTo("DONE");
   }
 
   @Test

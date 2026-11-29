@@ -81,6 +81,20 @@ class MediaPersistenceExceptionTest {
   }
 
   @Test
+  @DisplayName("#33-S16 커밋 예외 안의 연결·잠금·직렬화 실패만 재시도 대상으로 분류한다")
+  void commitFailureClassification() {
+    for (String state :
+        new String[] {"08006", "40001", "40P01", "55P03", "57014", "23514", "42601"}) {
+      var sql = new java.sql.SQLException("database failure", state);
+      var failure =
+          new org.springframework.transaction.TransactionSystemException(
+              "commit failed", new jakarta.persistence.RollbackException(sql));
+      assertThat(adapter.isTransientFailure(failure))
+          .isEqualTo(!state.equals("23514") && !state.equals("42601"));
+    }
+  }
+
+  @Test
   @DisplayName("#33-S16 프로그래밍 오류를 DB 장애나 사용자 오류로 바꾸지 않는다")
   void programmingFailure() {
     var original = new IllegalArgumentException("unexpected bug");

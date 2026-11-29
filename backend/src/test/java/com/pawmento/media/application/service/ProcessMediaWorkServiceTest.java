@@ -20,7 +20,14 @@ class ProcessMediaWorkServiceTest {
   final DeleteMediaUploadPort temporary = mock(DeleteMediaUploadPort.class);
   final InspectMediaReferencesPort references = mock(InspectMediaReferencesPort.class);
   final ProcessMediaWorkService service =
-      new ProcessMediaWorkService(tx, load, validator, deletion, temporary, references);
+      new ProcessMediaWorkService(
+          tx,
+          load,
+          validator,
+          deletion,
+          temporary,
+          references,
+          mock(ClassifyMediaPersistenceFailurePort.class));
   final MediaWork work = new MediaWork(1L, UUID.randomUUID().toString(), 1, "VALIDATE");
 
   MediaAsset asset() {

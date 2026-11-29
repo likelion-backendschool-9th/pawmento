@@ -22,7 +22,8 @@ public class MediaPersistenceAdapter
         CheckMediaStorageReferencePort,
         EnqueueMediaValidationPort,
         MediaWorkQueuePort,
-        StoreMediaLocationPort {
+        StoreMediaLocationPort,
+        ClassifyMediaPersistenceFailurePort {
   private final MediaAssetJpaRepository repository;
   private final EntityManager entityManager;
   private final MediaValidationJobJpaRepository jobs;
@@ -36,8 +37,16 @@ public class MediaPersistenceAdapter
           if (candidate.isPresent())
             locations.saveAndFlush(
                 MediaAssetLocationJpaEntity.from(assetId, candidate.orElseThrow()));
-          else locations.deleteById(assetId);
+          else {
+            locations.deleteById(assetId);
+            locations.flush();
+          }
         });
+  }
+
+  @Override
+  public boolean isTransientFailure(Throwable failure) {
+    return MediaPersistenceOperations.isTransientFailure(failure);
   }
 
   @Override

@@ -22,6 +22,7 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
   private final DeleteMediaFilesPort deletion;
   private final DeleteMediaUploadPort temporary;
   private final InspectMediaReferencesPort references;
+  private final ClassifyMediaPersistenceFailurePort persistenceFailures;
 
   public boolean processNext() {
     var next = transactions.claim();
@@ -81,7 +82,8 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
           w,
           e.getClass().getSimpleName(),
           e instanceof StorageUnavailableException
-              || e instanceof MediaConcurrentModificationException);
+              || e instanceof MediaConcurrentModificationException
+              || persistenceFailures.isTransientFailure(e));
     }
     return true;
   }
