@@ -40,15 +40,6 @@ export function placeMapOptions() {
   };
 }
 
-// 폭 widthPx인 지도에서 지름 2×radiusMeters가 보이는 가장 큰 확대 단계(정수). 웹 지도 표준 타일(256px) 기준의 어림값이다.
-export function zoomToFitRadius(radiusMeters: number, widthPx: number, latitude: number): number {
-  const metersPerPixelAtZoom0 = 156543.03392 * Math.cos(toRadiansLocal(latitude));
-  return Math.floor(Math.log2((metersPerPixelAtZoom0 * widthPx) / (2 * radiusMeters)));
-}
-function toRadiansLocal(degrees: number): number {
-  return (degrees * Math.PI) / 180;
-}
-
 // 예시 지도(정적)가 보여 주는 기본 영역의 크기(도). 사용자가 움직일 수 없고 정해진 영역만 보여 준다.
 export const STATIC_SPAN = { latitude: 0.0075, longitude: 0.014 };
 

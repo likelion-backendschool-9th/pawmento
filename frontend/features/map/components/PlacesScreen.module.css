@@ -324,6 +324,7 @@
 @container app (max-width: 767px) {
   .page [data-places-stage] {
     /* 지도가 위쪽 끝에서 하단 메뉴(--app-nav-height) 바로 위까지 채운다. 머리글은 이 화면에서 숨기고 본문 여백도 없다(SpaceShell, #317-S1).
+       앱 본문은 PC에서도 폭 480px의 한 열이라 `app` 컨테이너가 767px보다 넓어지지 않으므로, 휴대폰과 PC에 같은 규칙이 적용된다.
        dvh는 주소창이 접히고 펴지는 것을 따라가서 iPhone Safari에서도 하단 메뉴 뒤로 밀리지 않는다 */
     height: calc(100dvh - var(--app-nav-height, 82px));
     /* 아주 낮은 화면에서 지도가 하단 메뉴 뒤로 밀려 페이지가 스크롤되지 않도록 하한을 작게 둔다 */
@@ -365,17 +366,6 @@
 }
 
 
-/* PC에서도 지도가 본문을 가득 채운다. 머리글은 그대로 두고 그 아래부터 하단 메뉴 위까지다(#317-S1) */
-@container app (min-width: 768px) {
-  .page [data-places-stage] {
-    height: calc(100dvh - var(--app-header-height, 76px) - var(--app-nav-height, 82px));
-    min-height: 480px;
-    border: 0;
-    border-radius: 0;
-    outline: 0;
-    box-shadow: none;
-  }
-}
 
 /* 예시 지도의 내 위치(#226-S2): 진한 초록 점(흰 테두리)과 퍼지는 빛, 정확도 원. 장소 핀(파랑·주황·보라)과 구분되고 초록 지도 바탕 위에서도 보인다.
    마커 아래에 깔리고 눌리지 않는다. 색은 --focus-ring(진한 숲색)과 같다. */
