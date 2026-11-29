@@ -43,7 +43,8 @@ class MediaRecoveryPolicyTest {
         ready,
         expiry,
         null,
-        refs);
+        refs,
+        MediaLocationConsent.none());
   }
 
   @Test

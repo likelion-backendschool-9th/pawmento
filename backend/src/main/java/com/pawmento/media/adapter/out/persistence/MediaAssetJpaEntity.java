@@ -67,6 +67,7 @@ public class MediaAssetJpaEntity {
   private boolean temporaryFileDeleted;
 
   @Embedded private VerifiedMediaColumns verified;
+  @Embedded private MediaLocationConsentColumns locationConsent;
   private Instant readyAt;
   private Instant unattachedExpiresAt;
   private Instant deletedAt;
@@ -101,6 +102,7 @@ public class MediaAssetJpaEntity {
     e.unattachedExpiresAt = a.getUnattachedExpiresAt();
     e.deletedAt = a.getDeletedAt();
     e.referenceCount = a.getReferenceCount();
+    e.locationConsent = MediaLocationConsentColumns.from(a.getLocationConsent());
     return e;
   }
 
@@ -128,6 +130,7 @@ public class MediaAssetJpaEntity {
         readyAt,
         unattachedExpiresAt,
         deletedAt,
-        referenceCount);
+        referenceCount,
+        locationConsent == null ? MediaLocationConsent.none() : locationConsent.toDomain());
   }
 }
