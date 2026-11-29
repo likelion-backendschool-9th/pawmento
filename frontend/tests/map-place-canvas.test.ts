@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { markerShiftToVisible } from "../features/map/utils/placeCanvas.ts";
+import {
+  MAP_MIN_ZOOM,
+  MAP_START_ZOOM,
+  markerShiftToVisible,
+  placeMapOptions,
+} from "../features/map/utils/placeCanvas.ts";
 
 // 휴대폰에서 장소 카드가 지도 아래를 덮는다. 선택한 마커가 그 뒤나 칩 뒤에 가려지지 않게 옮길 거리를 구한다(#172-S17).
 const base = { height: 700, covered: 340 };
@@ -28,4 +33,12 @@ test("#172-S17 마커가 위쪽 칩에 가려지면 아래로 내린다(음수)"
 
 test("#172-S17 카드가 너무 커서 보이는 영역이 없으면 옮기지 않는다(어디로 옮겨도 가려진다)", () => {
   assert.equal(markerShiftToVisible({ y: 300, height: 400, covered: 340 }), 0);
+});
+
+test("#317-S2 정보 지도는 한 도시 정도까지만 줄어든다: 만들 때 최소 확대 단계를 한곳의 상수로 넘긴다", () => {
+  const options = placeMapOptions();
+  assert.equal(options.minZoom, MAP_MIN_ZOOM);
+  // 처음 열 때의 확대 단계는 한도보다 가깝다(동네가 보인다)
+  assert.equal(options.zoom, MAP_START_ZOOM);
+  assert.ok(options.zoom > options.minZoom);
 });
