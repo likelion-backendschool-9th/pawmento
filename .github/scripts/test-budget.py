@@ -17,17 +17,31 @@ FRONTEND_TESTS = "frontend/tests"
 BACKEND_TEST = re.compile(r"^\s*@(Test|ParameterizedTest)\b", re.M)
 FRONTEND_TEST = re.compile(r"^\s*test\(", re.M)
 API = re.compile(r"@(Get|Post|Put|Patch|Delete)Mapping\b")
-# 테스트 이름이 시나리오 번호로 시작한다: @DisplayName("#42-S1 …"), test("#42-S1 …")
-SCENARIO = re.compile(r"""(?:@DisplayName\(|^\s*test\()\s*["'`](#\d+-S\d+)\b""", re.M)
+# 테스트 이름이 시나리오 번호로 시작한다: @DisplayName("#42-S1 …"), test("#42-S1 …").
+# 여러 시나리오는 #31-S22/S25(같은 이슈)나 #31-S22/#14-S8(다른 이슈)처럼 /로 잇는다
+SCENARIO = re.compile(r"""(?:@DisplayName\(|^\s*test\()\s*["'`](#\d+-S\d+(?:/(?:#\d+-)?S\d+)*)""", re.M)
+PART = re.compile(r"(?:#(\d+)-)?S(\d+)")
 
 API_BUDGET = 7
 SCENARIO_LIMIT = 5
 
 
 def files(rev, path, suffixes):
-    out = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev, "--", path], capture_output=True, text=True,
-                         check=True).stdout
-    return [name for name in out.splitlines() if name.endswith(suffixes)]
+    # -z가 없으면 한글 경로를 따옴표와 8진수로 감싸 확장자 비교를 통과하지 못한다
+    out = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", rev, "--", path], capture_output=True,
+                         text=True, check=True).stdout
+    return [name for name in out.split("\0") if name.endswith(suffixes)]
+
+
+def scenario_ids(text):
+    ids = []
+    for label in SCENARIO.findall(text):
+        issue = None
+        for part in label.split("/"):
+            match = PART.fullmatch(part)
+            issue = match.group(1) or issue
+            ids.append(f"#{issue}-S{match.group(2)}")
+    return ids
 
 
 def read(rev, name):
@@ -40,11 +54,11 @@ def measure(rev):
     for name in files(rev, BACKEND_TESTS, (".java",)):
         text = read(rev, name)
         counts["backend"] += len(BACKEND_TEST.findall(text))
-        scenarios.update(SCENARIO.findall(text))
+        scenarios.update(scenario_ids(text))
     for name in files(rev, FRONTEND_TESTS, (".ts", ".tsx")):
         text = read(rev, name)
         counts["frontend"] += len(FRONTEND_TEST.findall(text))
-        scenarios.update(SCENARIO.findall(text))
+        scenarios.update(scenario_ids(text))
     for name in files(rev, BACKEND_MAIN, (".java",)):
         counts["api"] += len(API.findall(read(rev, name)))
     return counts, scenarios
