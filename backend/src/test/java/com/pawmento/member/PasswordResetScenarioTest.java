@@ -208,7 +208,7 @@ class PasswordResetScenarioTest {
 
 	private Map<String, Object> verificationRow(String email) {
 		return jdbcTemplate.queryForMap(
-				"select token_hash, verified_at, failed_attempts, send_date, send_count from email_verification where email = ?",
+				"select token_hash, verified_at, failed_attempts, sent_at, send_date, send_count from email_verification where email = ?",
 				email);
 	}
 
@@ -244,14 +244,17 @@ class PasswordResetScenarioTest {
 		// 5번째로 보낸 번호를 확인해 토큰을 받는다
 		String token = resetToken(email);
 		assertThat(mailbox.codesTo(email)).hasSize(5);
+		// 다시 받기 간격의 기준이 되는 마지막 발송 시각
+		Object lastSentAt = verificationRow(email).get("sent_at");
 
 		reset(email, token, NEW).andExpect(status().isNoContent());
 
-		// 토큰은 비워지고 옛 번호로 다시 확인할 수 없게 틀린 횟수가 최대다. 보낸 날짜·횟수는 그대로다
+		// 토큰은 비워지고 옛 번호로 다시 확인할 수 없게 틀린 횟수가 최대다. 마지막 발송 시각·보낸 날짜·횟수는 그대로다
 		Map<String, Object> row = verificationRow(email);
 		assertThat(row.get("token_hash")).isNull();
 		assertThat(row.get("verified_at")).isNull();
 		assertThat(row.get("failed_attempts")).isEqualTo(5);
+		assertThat(row.get("sent_at")).isEqualTo(lastSentAt);
 		assertThat(row.get("send_date")).isNotNull();
 		assertThat(row.get("send_count")).isEqualTo(5);
 
