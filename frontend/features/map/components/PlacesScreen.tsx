@@ -110,7 +110,7 @@ export function PlacesScreen() {
   // 이 화면에서 사용자가 직접 숨기거나 연 선택. 저장소에 쓰지 못해도 첫 위치를 읽은 뒤까지 지킨다
   const sessionChoice = useRef<SheetPreference>(null);
   const hadReference = useRef(false);
-  // 시트를 한 번이라도 열었는가. 열기 전에는 "이 지역 장소 보기", 연 뒤 숨기면 "이 지역 장소 N곳"이다(#317-S3, S6)
+  // 시트를 한 번이라도 열었는가. 열기 전이고 내 위치도 없으면 "이 지역 장소 보기", 연 뒤 숨기거나 내 위치가 있으면 "이 지역 장소 N곳"이다(#317-S3, S4, S6)
   const [opened, setOpened] = useState(false);
   const sheetFocus = useRef<"reopen" | "sheet" | null>(null);
   const reopenButton = useRef<HTMLButtonElement>(null);
@@ -467,7 +467,7 @@ export function PlacesScreen() {
                 onClick={() => changeSheetSize("small")}
               >
                 <Icon name="menu" size={18} />
-                {reopenButtonLabel(opened, sheetCount(sheetView), sheetView.countMore === true)}
+                {reopenButtonLabel(opened, reference !== null, sheetCount(sheetView), sheetView.countMore === true)}
               </button>
             ) : (
               <NearbySheet

@@ -60,9 +60,7 @@ test("#317-S4 시트가 아래를 덮으면 내 위치 점이 위 여백 아래�
       }
     }
   }
-});
-
-test("#317-S4 시트가 커질 때는 내 위치 점이 지도 영역 안에 있을 때만 다시 맞추고, 지도를 다른 동네로 옮겨 두었으면 그대로 둔다", () => {
+  // 시트가 커질 때는 내 위치 점이 지도 영역 안에 있을 때만 다시 맞추고, 지도를 다른 동네로 옮겨 두었으면 그대로 둔다
   const area = { minLatitude: 37.49, minLongitude: 127.02, maxLatitude: 37.51, maxLongitude: 127.04 };
   const inside = { latitude: 37.5, longitude: 127.03 };
   assert.equal(shouldRecenterOnGrow(true, inside, area), true);

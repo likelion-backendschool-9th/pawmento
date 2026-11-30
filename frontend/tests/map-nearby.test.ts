@@ -61,7 +61,7 @@ test("#226-S5 거리는 Haversine 직선거리다(같은 지점은 0, 북쪽으�
   assert.equal(haversineMeters(cityHall, GANGNAM), haversineMeters(GANGNAM, cityHall));
 });
 
-test("#317-S4 지도 영역의 장소를 가까운 순으로 만들고 거리가 같으면 이름순이다. 반경으로 거르지 않고, 좌표가 잘못된 장소는 뺀다", () => {
+test("#226-S5 지도 영역의 장소를 가까운 순으로 만들고 거리가 같으면 이름순이다. 반경으로 거르지 않고, 좌표가 잘못된 장소는 뺀다", () => {
   const near = northOf(GANGNAM, 140);
   const far = northOf(GANGNAM, 900);
   const out = northOf(GANGNAM, 2000);

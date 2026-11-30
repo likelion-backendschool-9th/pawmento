@@ -46,9 +46,10 @@ export function preferenceAfterChange(next: SheetSize, previous: SheetSize): She
   return undefined;
 }
 
-// 숨은 시트를 다시 여는 버튼의 글자(#317-S3, S6). 시트를 한 번도 열지 않았거나 개수를 모르면 "이 지역 장소 보기", 연 뒤 숨겼고 개수를 알면 "이 지역 장소 N곳"이다.
-export function reopenButtonLabel(opened: boolean, count: number | null, more = false): string {
-  if (!opened || count === null) return "이 지역 장소 보기";
+// 숨은 시트를 다시 여는 버튼의 글자(#317-S3, S4, S6). 시트를 연 적이 있거나 거리의 기준(내 위치)이 있으면 "이 지역 장소 N곳"이다.
+// 시트를 한 번도 열지 않았고 기준도 없으면(처음 상태) 개수를 알아도, 개수를 모르면(불러오는 중·오류) "이 지역 장소 보기"다.
+export function reopenButtonLabel(opened: boolean, hasReference: boolean, count: number | null, more = false): string {
+  if ((!opened && !hasReference) || count === null) return "이 지역 장소 보기";
   return `이 지역 장소 ${count}곳${more ? " 이상" : ""}`;
 }
 

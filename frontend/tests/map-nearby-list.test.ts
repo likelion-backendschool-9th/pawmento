@@ -27,7 +27,7 @@ const northOf = (meters: number) => ME.latitude + toDegrees(meters / EARTH_RADIU
 const view = (places: Place[], extra: Partial<Parameters<typeof areaSheetView>[0]> = {}) =>
   areaSheetView({ places, loading: false, error: "", truncated: false, nothingChosen: false, ...extra });
 
-test("#317-S4 거리의 기준을 알면 지도 영역의 장소에 거리가 붙고 가까운 순이다. 기준이 없으면 서버가 준 순서 그대로 거리가 없다", () => {
+test("#226-S5 거리의 기준을 알면 지도 영역의 장소에 거리가 붙고 가까운 순이다. 기준이 없으면 서버가 준 순서 그대로 거리가 없다", () => {
   const places = [
     place("far", "먼 병원", northOf(2400), ME.longitude),
     place("near", "가까운 병원", northOf(140), ME.longitude),
