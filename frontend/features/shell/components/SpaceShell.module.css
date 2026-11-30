@@ -1,6 +1,8 @@
 .space {
   min-height: 100svh;
   background: var(--surface-page);
+  --nav-active-ink: var(--brand-primary);
+  --nav-mark-fill: #dce9c6;
   --app-header-height: 56px;
   --app-nav-height: calc(60px + env(safe-area-inset-bottom));
   padding-bottom: var(--app-nav-height);
@@ -40,8 +42,8 @@
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border-default);
-  border-radius: 50%;
+  border: 0;
+  border-radius: 10px;
 }
 .main {
   padding: 24px 18px;
@@ -63,6 +65,8 @@
   backdrop-filter: blur(16px);
 }
 .bottomNav a {
+  position: relative;
+  isolation: isolate;
   min-height: 48px;
   display: flex;
   flex-direction: column;
@@ -75,8 +79,7 @@
   border-radius: 12px;
 }
 .bottomNav a[aria-current="page"] {
-  color: var(--brand-primary);
-  background: var(--surface-subtle);
+  color: var(--nav-active-ink);
   font-weight: 700;
 }
 .space[data-immersive="true"] {
@@ -94,8 +97,7 @@
   color: #c9c9e5;
 }
 .space[data-immersive="true"] .bottomNav a[aria-current="page"] {
-  background: #ffffff13;
-  color: #ffe9b3;
+  color: var(--nav-active-ink);
 }
 
 .moreButton {
@@ -104,7 +106,6 @@
   cursor: pointer;
 }
 .moreButton[aria-current="page"] {
-  background: var(--surface-subtle);
   color: var(--brand-primary);
 }
 
@@ -114,3 +115,13 @@
   padding: 0;
   min-height: 0;
 }
+
+/* 선택 모양은 아이콘이 아닌 메뉴 링크 전체의 중앙에 둔다. */
+.navIcon { position:relative; display:grid; place-items:center; flex:none; width:44px; height:32px; }
+.selectionMark { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); fill:var(--nav-mark-fill); z-index:0; pointer-events:none; }
+.menuGlyph { position:relative; display:grid; place-items:center; width:20px; height:20px; }
+.bottomNav a > span { position:relative; z-index:1; }
+.space[data-immersive="true"] .selectionMark { opacity:.35; }
+.bottomNav a:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
+.space[data-experience="garden"] { --nav-active-ink:#7e53a3; --nav-mark-fill:#e0cfee; }
+.space[data-immersive="true"] { --nav-active-ink:#e7d7ff; --nav-mark-fill:#bb9be4; }

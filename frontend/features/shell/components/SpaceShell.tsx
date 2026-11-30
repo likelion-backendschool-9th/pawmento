@@ -16,6 +16,7 @@ export function SpaceShell({
   route: string;
 }) {
   const garden = pet?.mode === "GARDEN";
+  const petalAngles = garden ? [0, 72, 144, 216, 288] : [45, 135, 225, 315];
   const active = activeNavigation(route, pet?.id);
   const immersive = garden && active === "home";
   // 정보 지도(#317-S1)는 지도가 머리글 아래부터 하단 메뉴 위까지 본문을 가득 채운다. 본문 여백만 없앤다
@@ -53,7 +54,20 @@ export function SpaceShell({
             href={link.href}
             aria-current={active === link.key ? "page" : undefined}
           >
-            <Icon name={link.icon} size={22} />
+            {active === link.key && (
+              <svg className={s.selectionMark} viewBox="0 0 40 40" width={garden ? 44 : 50} height={garden ? 44 : 50} aria-hidden="true" focusable="false" data-mark={garden ? "flower" : "clover"}>
+                {garden ? <>
+                  {petalAngles.map((angle) => <ellipse key={angle} cx="20" cy="10" rx="7" ry="9" transform={`rotate(${angle} 20 20)`} />)}
+                  <circle cx="20" cy="20" r="9" />
+                </> : <g transform="rotate(-18 20 20)">
+                  <path d="M20 20c-1 7 0 12 5 17" fill="none" stroke="var(--nav-mark-fill)" strokeWidth="1.8" strokeLinecap="round" />
+                  {petalAngles.map((angle) => <path key={angle} data-leaf d="M20 19.3C18.7 17.4 12.6 13.4 12.6 8.1 12.6 3.3 17.8 2.1 20 8.1 22.2 2.1 27.4 3.3 27.4 8.1 27.4 13.4 21.3 17.4 20 19.3Z" transform={`rotate(${angle} 20 20)`} />)}
+                </g>}
+              </svg>
+            )}
+            <span className={s.navIcon} aria-hidden="true">
+              <span className={s.menuGlyph}><Icon name={link.icon} size={20} /></span>
+            </span>
             <span>{link.label}</span>
           </Link>
         ))}
