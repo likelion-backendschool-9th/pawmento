@@ -22,7 +22,7 @@ import org.springframework.web.client.RestClient;
 
 import com.sun.net.httpserver.HttpServer;
 
-// 시나리오는 docs/map/record-location.md에 있다. 이 파일은 #19-S3 중 외부 서비스 호출 부분을 확인한다.
+// 시나리오는 docs/map/memory-location.md에 있다. 이 파일은 #19-S3 중 외부 서비스 호출 부분을 확인한다.
 // 외부 서비스(네이버)는 가짜 서버로 대신한다. 진짜 키로 하는 호출은 자동 테스트에 넣지 않는다
 class NaverAddressAdapterTest {
 

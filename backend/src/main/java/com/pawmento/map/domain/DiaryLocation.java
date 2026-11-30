@@ -16,9 +16,9 @@ public class DiaryLocation {
 	private final Long diaryId;
 	private final Long petId;
 	private final Long createdBy;
-	private double latitude;
-	private double longitude;
-	private String placeName;
+	private final double latitude;
+	private final double longitude;
+	private final String placeName;
 
 	// 위치의 출처와, 이 위치를 마지막으로 반영한 revision(다이어리가 확정한 버전). 사용자가 직접 고른 위치는 자산이 없다
 	private final LocationSource source;
@@ -56,14 +56,7 @@ public class DiaryLocation {
 		this.sourceRevision = sourceRevision;
 	}
 
-	// 새로 붙이는 위치. id는 DB에 저장한 뒤 생긴다. 사용자가 직접 고른 위치이고 revision은 0에서 시작한다
-	public static DiaryLocation create(Long diaryId, Long petId, Long createdBy, double latitude, double longitude,
-			String placeName) {
-		return new DiaryLocation(null, diaryId, petId, createdBy, latitude, longitude, placeName,
-				LocationSource.MANUAL, null, 0);
-	}
-
-	// 저장된 값으로 다시 만든다. 새로 만들 때와 같은 규칙을 검사해, 잘못된 값이 들어 있으면 바로 드러나게 한다
+	// 저장된 값으로 다시 만든다. 생성자에서 같은 규칙을 검사해, 잘못된 값이 들어 있으면 바로 드러나게 한다
 	public static DiaryLocation restore(Long id, Long diaryId, Long petId, Long createdBy, double latitude,
 			double longitude, String placeName, LocationSource source, Long sourceAssetId, long sourceRevision) {
 		if (id == null) {
@@ -71,16 +64,6 @@ public class DiaryLocation {
 		}
 		return new DiaryLocation(id, diaryId, petId, createdBy, latitude, longitude, placeName, source,
 				sourceAssetId, sourceRevision);
-	}
-
-	// 같은 기록의 위치를 바꾼다. 새 값도 같은 규칙을 지켜야 하고, 하나라도 어긋나면 아무것도 바꾸지 않는다
-	public void move(double latitude, double longitude, String placeName) {
-		Coordinates.requireLatitude(latitude);
-		Coordinates.requireLongitude(longitude);
-		String normalized = normalizePlaceName(placeName);
-		this.latitude = latitude;
-		this.longitude = longitude;
-		this.placeName = normalized;
 	}
 
 	// 비었거나 공백뿐이면 장소 이름이 없는 것으로 본다

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import com.pawmento.map.domain.exception.InvalidCoordinatesException;
 import com.pawmento.map.domain.exception.InvalidDiaryLocationException;
 
-// 시나리오는 docs/map/record-location.md에 있다. 값의 범위와 규칙은 도메인이 마지막으로 지킨다
+// 시나리오는 docs/map/memory-location.md(#19)와 docs/map/photo-location.md(#44)에 있다. 값의 범위와 규칙은 도메인이 마지막으로 지킨다
 class DiaryLocationTest {
 
 	// 기능 코드는 위치를 DiaryLocationValue로 쓴다. 좌표 범위와 장소 이름 규칙을 이 값으로 확인한다

@@ -31,7 +31,7 @@ services:
       # 호스트 nginx가 HTTPS를 처리하므로 X-Forwarded-Proto를 믿어야 요청을 HTTPS로 인식한다 (쿠키 Secure, 리다이렉트 주소)
       # Tomcat은 내부망 주소(Docker 네트워크 포함)에서 온 헤더만 믿는다
       SERVER_FORWARD_HEADERS_STRATEGY: native
-      # 네이버 지도 키 (docs/map/record-location.md). 비어 있으면 주소 조회만 건너뛴다
+      # 네이버 지도 키 (docs/map/memory-location.md). 비어 있으면 주소 조회만 건너뛴다
       NAVER_MAP_CLIENT_ID: ${NAVER_MAP_CLIENT_ID:-}
       NAVER_MAP_CLIENT_SECRET: ${NAVER_MAP_CLIENT_SECRET:-}
       # 공공데이터포털 인증키 (docs/map/animal-places.md). 병원·미용·보호센터 장소를 매일·매주 자동으로 가져온다.
