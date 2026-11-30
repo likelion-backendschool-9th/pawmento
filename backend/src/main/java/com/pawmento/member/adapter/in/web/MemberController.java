@@ -1,7 +1,8 @@
 package com.pawmento.member.adapter.in.web;
 
-import java.net.http.HttpHeaders;
 
+
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -48,9 +49,9 @@ class MemberController {
 	// 탈퇴 대기로 바꾸고 쿠키를 지운다. 행은 30일 보관한다 (#155-S1).
 	// 로그아웃처럼 Content-Type: application/json을 요구해, 다른 사이트의 폼으로 강제 탈퇴시키는 요청을 415로 막는다 (#155-S3)
 	@DeleteMapping(path = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
-	ResponseEntity<Void> withdraw(@LoginMember Long memberId, HttpServletRequest httpRequst) {
+	ResponseEntity<Void> withdraw(@LoginMember Long memberId, HttpServletRequest httpRequest) {
 		withdrawMemberUseCase.withdraw(new WithdrawMemberCommand(memberId));
 		return ResponseEntity.noContent()
-				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequst).toString()).build();
+				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
 	}
 }
