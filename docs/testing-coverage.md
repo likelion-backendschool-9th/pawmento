@@ -371,13 +371,13 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 #172-S21은 기본 4개다. 나머지 3개가 장소 조회(3단계) 테스트라, map 1~3단계를 다시 볼 때 같이 줄인다.
 
-### map: 산책 다시 보기 (85 → 54)
+### map: 산책 다시 보기 (79 → 48)
 
-산책(#73, #167)과 저장소 장애 변환(#72-S10)을 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. 13개 시나리오 모두 기본 테스트가 2개 이하다. 2개를 넘는 테스트에는 예외 이름을 붙였다. 위 "map: 산책 (95 → 69)"에서 합친 테스트도 다시 나눴다.
+산책(#73, #167)과 저장소 장애 변환(#72-S10)을 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. 센 클래스 안의 시나리오 20개(#73 13개, #167 6개, #72-S10) 모두 기본 테스트가 2개 이하다. 테스트 수는 산책 테스트만 셌고, `MapQueryParametersTest`에 함께 있는 장소·핀 조회 테스트(#172 2개, #19 4개)는 넣지 않았다. 2개를 넘는 테스트에는 예외 이름을 붙였다. 위 "map: 산책 (95 → 69)"에서 합친 테스트도 다시 나눴다.
 
 | 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
-| `WalkTest`의 시작·끝내기·좌표 거절 11개(#73-S1·S2·S3·S6·S9·S14) | HTTP 테스트가 같은 경우를 확인한다. 시작은 `startWalk`(마지막 활동 시각 = 시작 시각을 더함), 끝내기는 `endWalk`·`endInterruptedWalk`, 끝났거나 중단된 산책은 `notAcceptingWalks`, 소유자는 `onlyOwnerAddsPoints`(활동 시각 그대로를 더함)·`endOthersOrMissingWalk`(끝났거나 중단된 산책의 403과 끝낸 시각 그대로를 더함), 개수는 `batchLimitPerRequest`(활동 시각 그대로, 끝난 산책에 101개면 400을 더함)·`walkLimit`, 빈 묶음 뒤 활동 시각은 `malformedBodiesAreRejected`에 더함 | `Walk` 생성의 필수 값(반려동물·작성자·시작 시각)과 `restore`의 id null 거절. `requireCapacity`의 4,900+100 허용과 음수 개수 거절 |
+| `WalkTest`의 시작·끝내기·좌표 거절 11개(#73-S1·S2·S3·S6·S9·S14) | HTTP 테스트가 같은 경우를 확인한다. 시작은 `startWalk`(마지막 활동 시각 = 시작 시각을 더함), 끝내기는 `endWalk`·`endInterruptedWalk`, 끝났거나 중단된 산책은 `notAcceptingWalks`, 소유자는 `onlyOwnerAddsPoints`(활동 시각 그대로를 더함)·`endOthersOrMissingWalk`(끝났거나 중단된 산책의 403과 끝낸 시각 그대로를 더함), 개수는 `batchLimitPerRequest`(활동 시각 그대로, 끝난 산책에 101개면 400을 더함)·`walkLimit`, 빈 묶음 뒤 활동 시각은 `malformedBodiesAreRejected`에 더함 | `Walk` 생성의 필수 값(반려동물·작성자·시작 시각)과 `restore`의 id null 거절. `requireOwner(null)`의 거절(HTTP에서는 401로 먼저 막힌다). `requireCapacity`의 4,900+100 허용과 음수 개수 거절 |
 | `WalkPointTest.of`(#73-S4) | 없음 | 좌표 생성의 산책 id·기록 시각 null 거절 |
 | `WalkPersistenceAdapterTest`의 `saveRejectsDifferentIdentity`(#73-S2), `loadOwnershipReadsOnlyIdentity`(#73-S9) | 없음 | 다른 산책 id나 없는 id로 저장할 때의 거절. 소유자 조회가 엔티티를 영속성 컨텍스트에 남기지 않는지 |
 | `WalkDayTest` 2개(#73-S7) | 서울 0시 경계는 `daysSplitAtSeoulMidnight`(23:59:59.999999와 0시 정각) | 윤일(2028-02-28·29)과 연말(2026-12-31)의 날짜가 빈틈 없이 이어지는지 |
