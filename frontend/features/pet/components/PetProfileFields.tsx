@@ -11,13 +11,14 @@ type Kind = (typeof COMPANION_KINDS)[number];
 const serverKinds = COMPANION_KINDS.filter((kind) => kind.id === kind.species);
 
 export function PetProfileFields({ input, change, disabled = false, birthdayCanBeEmpty = true,
-  photo, demo = false, onKindChange, onBirthdaySelection, onPreviewChange, birthPreview, onBirthPreviewChange,
+  photo, photoDisabled, demo = false, onKindChange, onBirthdaySelection, onPreviewChange, birthPreview, onBirthPreviewChange,
 }: {
   input: RegisterPetInput & { speciesDetail?: string; birthDatePreview?: string };
   change: <K extends keyof RegisterPetInput>(key: K, value: RegisterPetInput[K]) => void;
   disabled?: boolean;
   birthdayCanBeEmpty?: boolean;
   photo: ReactNode;
+  photoDisabled?: boolean;
   demo?: boolean;
   onKindChange?: (kind: Kind) => void;
   onBirthdaySelection?: (value: string) => void;
@@ -45,7 +46,7 @@ export function PetProfileFields({ input, change, disabled = false, birthdayCanB
     birthdayUnknown={birthdayUnknown} onBirthdayUnknownChange={(value) => {
       if (value && !birthdayCanBeEmpty) return;
       setBirthdayUnknown(value); if (value) selectBirthday("");
-    }} birthdayCanBeEmpty={birthdayCanBeEmpty} disabled={disabled} photo={photo} />
+    }} birthdayCanBeEmpty={birthdayCanBeEmpty} disabled={disabled} photo={photo} photoDisabled={photoDisabled} />
     {!demo && preview && <p className={s.previewNote} role="status">화면 미리보기예요. 선택한 연·월을 저장하는 기능은 준비 중이에요.</p>}
   </>;
 }
