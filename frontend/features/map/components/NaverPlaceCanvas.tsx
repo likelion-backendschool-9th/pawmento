@@ -8,7 +8,7 @@ import {
   type NaverMarker,
 } from "../utils/naverMaps";
 import { boundsAround } from "../utils/nearby";
-import { placeMarkup } from "../utils/placeMarkup";
+import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
   fitMargin,
   searchFitMargin,
@@ -179,9 +179,10 @@ export function NaverPlaceCanvas({
     );
   };
 
-  const redraw = useRef<() => void>(() => {});
+  const focusAfterZoom = useRef<string[] | null>(null);
+  const redraw = useRef<(afterCameraChange?: boolean) => void>(() => {});
   useEffect(() => {
-    redraw.current = () => {
+    redraw.current = (afterCameraChange) => {
       const maps = api.current;
       const current = map.current;
       const box = element.current;
@@ -201,6 +202,11 @@ export function NaverPlaceCanvas({
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
+      const activePin = active instanceof HTMLElement && box.contains(active)
+        ? active.dataset.placePin : undefined;
+      const zoomIds = afterCameraChange ? focusAfterZoom.current : null;
+      if (zoomIds) focusAfterZoom.current = null;
+      const buttons = new Map<string, HTMLButtonElement>();
       markers.current.forEach((marker) => marker.setMap(null));
       markers.current = groups.map((group) => {
         const key = clusterKey(group.ids);
@@ -209,14 +215,24 @@ export function NaverPlaceCanvas({
         const isSelected = id === selected;
         if (group.ids.length === 1 || isSelected) {
           const half = isSelected ? 26 : 17;
-          const marker = new maps.Marker({
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.placePin = id;
+          button.setAttribute("aria-label", place.name + ", " + PLACE_STYLE[place.category].label);
+          button.setAttribute("aria-pressed", String(isSelected));
+          button.style.cssText = "display:block;padding:0;border:0;background:none;cursor:pointer";
+          button.innerHTML = placeMarkup(place.category, isSelected);
+          button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            latest.current.onSelect(id);
+          });
+          buttons.set(key, button);
+          return new maps.Marker({
             position: positions.get(id),
             map: current,
             zIndex: isSelected ? 2 : 1,
-            icon: { content: placeMarkup(place.category, isSelected), anchor: new maps.Point(half, half) },
+            icon: { content: button, anchor: new maps.Point(half, half) },
           });
-          maps.Event.addListener(marker, "click", () => latest.current.onSelect(id));
-          return marker;
         }
         const pixel = new maps.Point(group.x, group.y);
         const position = projection.fromOffsetToCoord(pixel);
@@ -235,14 +251,18 @@ export function NaverPlaceCanvas({
             latest.current.onClusterOpen(group.ids);
             return;
           }
+          if (event.detail === 0) focusAfterZoom.current = group.ids;
           current.setZoom(zoom + 1);
           if (current.getZoom() <= zoom) {
+            focusAfterZoom.current = null;
             latest.current.onClusterOpen(group.ids);
             return;
           }
           latest.current.onSelect(null);
           current.setCenter(new maps.LatLng(point.latitude, point.longitude));
+          redraw.current(true);
         });
+        buttons.set(key, button);
         return new maps.Marker({
           position,
           map: current,
@@ -250,8 +270,14 @@ export function NaverPlaceCanvas({
           icon: { content: button, anchor: new maps.Point(22, 22) },
         });
       });
-      if (activeKey) {
-        box.querySelector<HTMLElement>('[data-place-cluster="' + CSS.escape(activeKey) + '"]')?.focus();
+      if (zoomIds && (box.contains(active) || active === document.body || (active instanceof HTMLElement && active.dataset.placeCluster === clusterKey(zoomIds)))) {
+        const nextGroup = groups.find((group) => group.ids.some((id) => zoomIds.includes(id)));
+        (nextGroup ? buttons.get(clusterKey(nextGroup.ids)) ?? box : box).focus();
+      } else if (activeKey) {
+        buttons.get(activeKey)?.focus();
+      } else if (activePin) {
+        const nextGroup = groups.find((group) => group.ids.includes(activePin));
+        if (nextGroup) buttons.get(clusterKey(nextGroup.ids))?.focus();
       }
     };
   });
@@ -274,7 +300,7 @@ export function NaverPlaceCanvas({
         settleView();
         drawMe();
         const emitBounds = () => {
-          redraw.current();
+          redraw.current(true);
           const bounds = created.getBounds();
           const southWest = bounds.getSW();
           const northEast = bounds.getNE();
@@ -332,6 +358,7 @@ export function NaverPlaceCanvas({
       className={styles.canvas}
       role="application"
       aria-label="지도"
+      tabIndex={-1}
     />
   );
 }
