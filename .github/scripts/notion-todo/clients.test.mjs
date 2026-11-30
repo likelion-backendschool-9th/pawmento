@@ -84,3 +84,22 @@ test("#340-S1 [동시성] 행을 만든 뒤 같은 번호의 행이 먼저 있�
     { result: 0, trashed: [] },
   );
 });
+
+test("#363-S4 담당자는 이모지 표에 있으면 이모지를 붙인 태그로, 없으면 아이디만 다중 선택에 넣고, 쉼표가 든 라벨은 공백으로 바꾼다", async () => {
+  const sent = [];
+  const notion = createNotion({
+    token: "t",
+    dataSourceId: "ds",
+    assigneeEmoji: { "isle-blu": "🦔" },
+    fetchFn: async (url, init) => {
+      sent.push(JSON.parse(init.body));
+      return response(200, {});
+    },
+  });
+
+  await notion.update("row", { assignees: ["isle-blu", "lakesole"], labels: ["bug, urgent", "chore"] });
+  assert.deepEqual(sent[0].properties, {
+    "GitHub 담당": { multi_select: [{ name: "🦔 isle-blu" }, { name: "lakesole" }] },
+    라벨: { multi_select: [{ name: "bug urgent" }, { name: "chore" }] },
+  });
+});

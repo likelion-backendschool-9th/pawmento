@@ -9,7 +9,8 @@ const COLUMNS = {
   "할 일": "title",
   상태: "status",
   이슈: "number",
-  "GitHub 담당": "rich_text",
+  "GitHub 담당": "multi_select",
+  라벨: "multi_select",
   파트: "multi_select",
   PR: "url",
   브랜치: "rich_text",
@@ -36,13 +37,24 @@ export async function requestJson(fetchFn, url, init, { retries = 3, retryServer
 
 const text = (value) => (value ? [{ type: "text", text: { content: value } }] : []);
 
-function toProperties(fields) {
+// Notion 다중 선택 옵션 이름에는 쉼표를 쓸 수 없다. 처음 쓰는 이름은 Notion이 옵션을 새로 만든다
+const options = (names) => [...new Set(names.map((name) => name.replace(/\s*,\s*/g, " ").trim()))].map((name) => ({ name }));
+
+// 담당자 태그 이름(#363-S4). 이모지 표(저장소 Variable NOTION_ASSIGNEE_EMOJI)에 있으면 `🦔 isle-blu`처럼 붙인다
+export function assigneeTag(login, emoji = {}) {
+  return Object.hasOwn(emoji, login) ? `${emoji[login]} ${login}` : login;
+}
+
+function toProperties(fields, emoji) {
   const props = {};
   if (fields.title !== undefined) props["할 일"] = { title: text(fields.title) };
   if (fields.status) props["상태"] = { status: { name: fields.status } };
   if (fields.number !== undefined) props["이슈"] = { number: fields.number };
-  if (fields.assignees) props["GitHub 담당"] = { rich_text: text(fields.assignees.join(", ")) };
-  if (fields.parts) props["파트"] = { multi_select: fields.parts.map((name) => ({ name })) };
+  if (fields.assignees) {
+    props["GitHub 담당"] = { multi_select: options(fields.assignees.map((login) => assigneeTag(login, emoji))) };
+  }
+  if (fields.labels) props["라벨"] = { multi_select: options(fields.labels) };
+  if (fields.parts) props["파트"] = { multi_select: options(fields.parts) };
   if (fields.prUrl !== undefined) props["PR"] = { url: fields.prUrl };
   if (fields.branch !== undefined) props["브랜치"] = { rich_text: text(fields.branch) };
   if (fields.date !== undefined) props["마감일"] = { date: fields.date ? { start: fields.date } : null };
@@ -60,7 +72,8 @@ function toRow(page) {
   };
 }
 
-export function createNotion({ token, dataSourceId, fetchFn = fetch }) {
+// assigneeEmoji: GitHub 아이디 → 이모지 표. 없으면 아이디만 쓴다
+export function createNotion({ token, dataSourceId, assigneeEmoji = {}, fetchFn = fetch }) {
   const call = (method, path, body, options) =>
     requestJson(
       fetchFn,
@@ -118,7 +131,7 @@ export function createNotion({ token, dataSourceId, fetchFn = fetch }) {
         "/pages",
         {
           parent: { type: "data_source_id", data_source_id: dataSourceId },
-          properties: toProperties(fields),
+          properties: toProperties(fields, assigneeEmoji),
           children: [
             {
               object: "block",
@@ -142,7 +155,7 @@ export function createNotion({ token, dataSourceId, fetchFn = fetch }) {
       return 1;
     },
     update(id, fields) {
-      return call("PATCH", `/pages/${id}`, { properties: toProperties(fields) });
+      return call("PATCH", `/pages/${id}`, { properties: toProperties(fields, assigneeEmoji) });
     },
     trash(id) {
       return call("PATCH", `/pages/${id}`, { in_trash: true });
