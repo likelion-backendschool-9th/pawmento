@@ -452,3 +452,40 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* 시트가 없거나 숨었을 때 지도 왼쪽 아래에 보이는 작은 알림(데이터 기준일, 예시 장소 안내). 네이버 로고(왼쪽 아래)를 가리지 않게 dock의 아래 40px 위에 놓인다 */
+.dataPill {
+  max-width: calc(100% - 64px);
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--mode-card);
+  box-shadow: var(--shadow-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 숨은 시트를 다시 여는 버튼(#317-S6). 아래 가운데에 하나만 있다 */
+.reopen {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text-primary);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25), 0 6px 18px rgb(0 0 0 / 0.3);
+  color: var(--surface-card);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reopen:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
