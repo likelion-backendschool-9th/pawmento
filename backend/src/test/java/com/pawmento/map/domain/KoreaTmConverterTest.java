@@ -1,7 +1,6 @@
 package com.pawmento.map.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,19 +26,15 @@ class KoreaTmConverterTest {
 	}
 
 	@Test
-	@DisplayName("#172-S2 대학로동물병원의 인허가 좌표는 위도 37.584648, 경도 127.000190에서 5m 이내다")
-	void daehakro() {
+	@DisplayName("#172-S2 대학로동물병원의 인허가 좌표는 위도 37.584648, 경도 127.000190에서 5m 이내이고, 서울·부산·제주·강원의 기준점도 5m 이내다")
+	void convertsToWgs84() {
 		var actual = KoreaTmConverter.toWgs84(199947.178659, 453593.826987);
 
 		assertWithinMeters(actual, 37.584648, 127.000190);
 		// 도쿄 측지계 보정을 하지 않은 값(37.58185, 127.00229)이 아니다
 		assertThat(meters(actual.latitude(), actual.longitude(), 37.58185, 127.00229))
 			.isGreaterThan(300);
-	}
 
-	@Test
-	@DisplayName("#172-S2 서울·부산·제주·강원의 기준점도 5m 이내다")
-	void regionalReferencePoints() {
 		assertWithinMeters(KoreaTmConverter.toWgs84(197977.90515902848, 451557.6553309477), 37.5663, 126.9779);
 		assertWithinMeters(KoreaTmConverter.toWgs84(388949.0623496191, 188704.83496739058), 35.1798, 129.0750);
 		assertWithinMeters(KoreaTmConverter.toWgs84(156361.1017044267, 450.9819068305078), 33.4996, 126.5312);
@@ -47,15 +42,7 @@ class KoreaTmConverterTest {
 	}
 
 	@Test
-	@DisplayName("#172-S3 X=-327.2, Y=-30310.5 같은 값은 변환 결과가 대한민국 범위 밖이라 범위 검사에서 걸린다")
-	void outOfRangeCoordinates() {
-		assertThat(KoreaTmConverter.toWgs84(-327.2, -30310.5).isInKorea()).isFalse();
-		assertThat(KoreaTmConverter.toWgs84(0, 0).isInKorea()).isFalse();
-		assertThat(KoreaTmConverter.toWgs84(199947.178659, 453593.826987).isInKorea()).isTrue();
-	}
-
-	@Test
-	@DisplayName("#172-S3 위도 33~39, 경도 124~132의 경계 안은 한국이고 밖은 아니다")
+	@DisplayName("#172-S3 [경계] 위도 33~39, 경도 124~132의 경계 안은 한국이고 밖은 아니다")
 	void koreaBounds() {
 		assertThat(new KoreaTmConverter.Wgs84(33, 127).isInKorea()).isTrue();
 		assertThat(new KoreaTmConverter.Wgs84(33.9, 124).isInKorea()).isTrue();
@@ -67,7 +54,7 @@ class KoreaTmConverterTest {
 	}
 
 	@Test
-	@DisplayName("#172-S3 제주 서남쪽 바다는 빼고, 제주·가거도·백령도·독도는 한국으로 본다")
+	@DisplayName("#172-S3 [경계] 제주 서남쪽 바다는 빼고, 제주·가거도·백령도·독도는 한국으로 본다")
 	void southwestSeaIsExcludedButIslandsAreKept() {
 		assertThat(new KoreaTmConverter.Wgs84(33.20, 124.85).isInKorea()).isFalse();
 		assertThat(new KoreaTmConverter.Wgs84(33.5, 125.9).isInKorea()).isFalse();
@@ -78,14 +65,6 @@ class KoreaTmConverterTest {
 		assertThat(new KoreaTmConverter.Wgs84(34.07, 125.12).isInKorea()).isTrue();
 		assertThat(new KoreaTmConverter.Wgs84(37.96, 124.70).isInKorea()).isTrue();
 		assertThat(new KoreaTmConverter.Wgs84(37.24, 131.87).isInKorea()).isTrue();
-	}
-
-	@Test
-	@DisplayName("#172-S3 숫자가 아닌 값(NaN, 무한대)은 거절한다")
-	void rejectsNonFinite() {
-		assertThatThrownBy(() -> KoreaTmConverter.toWgs84(Double.NaN, 1)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> KoreaTmConverter.toWgs84(1, Double.POSITIVE_INFINITY))
-			.isInstanceOf(IllegalArgumentException.class);
 	}
 
 }

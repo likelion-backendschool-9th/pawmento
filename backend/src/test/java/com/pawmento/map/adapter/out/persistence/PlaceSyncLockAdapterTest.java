@@ -42,52 +42,28 @@ class PlaceSyncLockAdapterTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#172-S22 잠금을 놓으면 DB 연결도 풀에 돌려준다. 안 돌려주면 몇 번 하다 연결이 바닥난다")
-	void releasingGivesTheConnectionBack() {
+	@DisplayName("#172-S22 [장애] 잠금을 놓으면 DB 연결도 풀에 돌려주고(두 번 닫아도 한 번만 놓인다), 연결은 살아 있는데 잠금 해제가 실패하면 연결을 끊어 잠금을 풀고 풀 자리도 돌려준다(반복해도 풀이 바닥나지 않는다)")
+	void releasesTheLockAndThePoolSlot() throws Exception {
 		// 기본 연결 풀(10개)보다 많이 반복해도 막히지 않아야 한다
-		for (int i = 0; i < 30; i++) {
-			var lock = locks.tryAcquire(PlaceCategory.GROOMING);
-			assertThat(lock).isPresent();
-			lock.get().close();
+		{
+			// 기본 연결 풀(10개)보다 많이 반복해도 막히지 않아야 한다
+			for (int i = 0; i < 30; i++) {
+				var lock = locks.tryAcquire(PlaceCategory.GROOMING);
+				assertThat(lock).isPresent();
+				lock.get().close();
+			}
+			assertThat(jdbcTemplate.queryForObject("select 1", Integer.class)).isEqualTo(1);
 		}
-		assertThat(jdbcTemplate.queryForObject("select 1", Integer.class)).isEqualTo(1);
-	}
+		// 잠금을 놓지 않고 닫기만 해도(두 번 닫기 포함) 오류 없이 한 번만 놓인다
+		{
+			var lock = locks.tryAcquire(PlaceCategory.HOSPITAL).orElseThrow();
+			lock.close();
+			lock.close();
 
-	@Test
-	@DisplayName("#172-S22 잠금을 놓지 않고 닫기만 해도(두 번 닫기 포함) 오류 없이 한 번만 놓인다")
-	void closingTwiceIsHarmless() {
-		var lock = locks.tryAcquire(PlaceCategory.HOSPITAL).orElseThrow();
-		lock.close();
-		lock.close();
-
-		var again = locks.tryAcquire(PlaceCategory.HOSPITAL);
-		assertThat(again).isPresent();
-		again.get().close();
-	}
-
-	@Test
-	@DisplayName("#172-S22 잠금을 쥐고 있는 동안 requireHeld는 통과하고, 연결이 끊겨 잠금을 잃었으면 저장 전에 예외로 막는다. 닫아도 오류 없이 다시 잡을 수 있다")
-	void lostLockIsDetectedBeforeStoring() {
-		var lock = locks.tryAcquire(PlaceCategory.HOSPITAL).orElseThrow();
-		lock.requireHeld();
-
-		// 잠금을 쥔 서버 연결을 DB에서 끊는다(네트워크 단절·DB 재시작과 같은 상황)
-		Integer pid = jdbcTemplate.queryForObject("""
-				select pid from pg_locks
-				where locktype = 'advisory' and granted and classid = ?::oid and objsubid = 2 and objid = ?::oid
-				""", Integer.class, 0x504C4353, PlaceCategory.HOSPITAL.ordinal());
-		jdbcTemplate.queryForObject("select pg_terminate_backend(?)", Boolean.class, pid);
-
-		assertThatThrownBy(lock::requireHeld).isInstanceOf(PlaceSyncLockLostException.class);
-		lock.close();
-
-		// 끊긴 연결의 잠금은 DB가 연결 종료를 알아챈 뒤에 풀어서, 느린 환경에서는 잠깐 기다려야 한다
-		awaitAcquirable(PlaceCategory.HOSPITAL);
-	}
-
-	@Test
-	@DisplayName("#172-S22 연결은 살아 있는데 잠금 해제가 실패하면 연결을 끊어 잠금을 풀고, 풀 자리도 돌려준다(반복해도 풀이 바닥나지 않는다)")
-	void failedUnlockReleasesTheLockAndThePoolSlot() throws Exception {
+			var again = locks.tryAcquire(PlaceCategory.HOSPITAL);
+			assertThat(again).isPresent();
+			again.get().close();
+		}
 		HikariDataSource base = dataSource.unwrap(HikariDataSource.class);
 		HikariConfig config = new HikariConfig();
 		config.setJdbcUrl(base.getJdbcUrl());
@@ -106,6 +82,26 @@ class PlaceSyncLockAdapterTest {
 			// 끊긴 연결의 잠금은 DB가 풀어서 다른 곳이 잡을 수 있다(풀리는 데 잠깐 걸릴 수 있다)
 			awaitAcquirable(PlaceCategory.GROOMING);
 		}
+	}
+
+	@Test
+	@DisplayName("#172-S22 [장애] 잠금을 쥐고 있는 동안 requireHeld는 통과하고, 연결이 끊겨 잠금을 잃었으면 저장 전에 예외로 막는다. 닫아도 오류 없이 다시 잡을 수 있다")
+	void lostLockIsDetectedBeforeStoring() {
+		var lock = locks.tryAcquire(PlaceCategory.HOSPITAL).orElseThrow();
+		lock.requireHeld();
+
+		// 잠금을 쥔 서버 연결을 DB에서 끊는다(네트워크 단절·DB 재시작과 같은 상황)
+		Integer pid = jdbcTemplate.queryForObject("""
+				select pid from pg_locks
+				where locktype = 'advisory' and granted and classid = ?::oid and objsubid = 2 and objid = ?::oid
+				""", Integer.class, 0x504C4353, PlaceCategory.HOSPITAL.ordinal());
+		jdbcTemplate.queryForObject("select pg_terminate_backend(?)", Boolean.class, pid);
+
+		assertThatThrownBy(lock::requireHeld).isInstanceOf(PlaceSyncLockLostException.class);
+		lock.close();
+
+		// 끊긴 연결의 잠금은 DB가 연결 종료를 알아챈 뒤에 풀어서, 느린 환경에서는 잠깐 기다려야 한다
+		awaitAcquirable(PlaceCategory.HOSPITAL);
 	}
 
 	// 잠금이 풀릴 때까지 최대 10초 기다렸다가 잡아 본다. 연결을 강제로 끊으면 DB가 끊김을 알아채고 잠금을 푸는 일이 비동기라서
