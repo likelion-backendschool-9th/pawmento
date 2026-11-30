@@ -155,32 +155,26 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 [권한] 로그인하지 않았으면 401이고 가져오기는 시작되지 않는다")
-	void requiresLogin() throws Exception {
-		int status = mvc.perform(post("/api/v1/admin/places/sync?category=HOSPITAL")).andReturn().getResponse().getStatus();
+	@DisplayName("#172-S22 [권한] 로그인하지 않았으면 401이고, 일반 회원이나 토큰에만 ADMIN이 적힌(DB 역할은 관리자가 아닌) 회원은 시작도 조회도 403이며, 어느 경우에도 가져오기는 시작되지 않는다")
+	void onlyCurrentAdminsCanSync() throws Exception {
+		int anonymous = mvc.perform(post("/api/v1/admin/places/sync?category=HOSPITAL")).andReturn().getResponse().getStatus();
 
-		assertThat(status).isEqualTo(401);
+		assertThat(anonymous).isEqualTo(401);
 		verify(loader, never()).load(any());
-	}
 
-	@Test
-	@DisplayName("#172-S22 [권한] 일반 회원은 시작도 조회도 403이고 가져오기는 시작되지 않는다")
-	void regularMemberIsForbidden() throws Exception {
+		// 일반 회원은 시작도 조회도 403이고 가져오기는 시작되지 않는다
 		int status = asRole(user, "USER", "/api/v1/admin/places/sync?category=HOSPITAL").andReturn().getResponse().getStatus();
 
 		assertThat(status).isEqualTo(403);
 		verify(loader, never()).load(any());
 		assertThat(places()).isZero();
 		assertThat(asRoleGet(user, "USER").andReturn().getResponse().getStatus()).isEqualTo(403);
-	}
 
-	@Test
-	@DisplayName("#172-S22 [권한] 토큰에는 ADMIN이라 적혀 있어도 지금 DB의 역할이 관리자가 아니면 시작도 조회도 403이다(역할이 바뀐 뒤에도 쓰던 토큰으로 못 쓴다)")
-	void currentRoleIsCheckedAgainstTheDatabase() throws Exception {
-		int status = asRole(user, "ADMIN", "/api/v1/admin/places/sync?category=HOSPITAL").andReturn().getResponse().getStatus();
+		// 토큰에는 ADMIN이라 적혀 있어도 지금 DB의 역할이 관리자가 아니면 시작도 조회도 403이다(역할이 바뀐 뒤에도 쓰던 토큰으로 못 쓴다)
+		int staleAdmin = asRole(user, "ADMIN", "/api/v1/admin/places/sync?category=HOSPITAL").andReturn().getResponse().getStatus();
 		int statusQuery = asRoleGet(user, "ADMIN").andReturn().getResponse().getStatus();
 
-		assertThat(status).isEqualTo(403);
+		assertThat(staleAdmin).isEqualTo(403);
 		assertThat(statusQuery).isEqualTo(403);
 		verify(loader, never()).load(any());
 	}

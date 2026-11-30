@@ -26,25 +26,19 @@ class PlaceAddressTest {
 	}
 
 	@Test
-	@DisplayName("#239-S1 원본 괄호 안에서 별표가 없는 건물 이름만 도로명 주소 뒤에 붙인다")
-	void appendsBuildingNameWithoutAsterisk() {
+	@DisplayName("#239-S1 원본의 마지막 괄호에서 별표도 층·호도 아닌 건물 이름만 공백을 다듬어 도로명 주소 뒤에 붙이고, 그런 이름이 없거나 괄호가 없거나 닫히지 않았거나 원본이 비어 있으면 도로명 주소만 돌려준다")
+	void appendsBuildingName() {
 		assertThat(PlaceAddress.withBuildingName(ROAD, MASKED)).isEqualTo(ROAD + " (갤러리아 포레)");
-	}
 
-	@Test
-	@DisplayName("#239-S1 괄호 안의 말이 모두 별표를 가지면 도로명 주소만 돌려준다. 괄호가 없거나 닫히지 않았거나 원본이 비어 있어도 같다")
-	void noBuildingNameWhenEveryPartIsMasked() {
+		// 괄호 안의 말이 모두 별표를 가지면 도로명 주소만 돌려준다
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 ** (성수동*가, ***빌딩)")).isEqualTo(ROAD);
 
 		// 괄호가 없거나 닫히지 않았거나 원본이 비어 있어도 도로명 주소만 돌려준다
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 진흥로 ***")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 진흥로 *** (갤러리아 포레")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, null)).isEqualTo(ROAD);
-	}
 
-	@Test
-	@DisplayName("#239-S1 마지막 괄호에 층·호만 있으면 건물 이름을 붙이지 않는다. 층·호와 건물 이름이 함께 있으면 건물 이름만 붙인다")
-	void doesNotAppendFloorOrUnit() {
+		// 마지막 괄호에 층·호만 있으면 건물 이름을 붙이지 않는다
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (1층)")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (지하1층)")).isEqualTo(ROAD);
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (성수동*가, 301호)")).isEqualTo(ROAD);
@@ -55,11 +49,8 @@ class PlaceAddressTest {
 			.isEqualTo(ROAD + " (갤러리아 포레)");
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (서울숲 2호점)"))
 			.isEqualTo(ROAD + " (서울숲 2호점)");
-	}
 
-	@Test
-	@DisplayName("#239-S1 괄호가 여러 개이면 마지막 괄호의 건물 이름을 쓰고 공백은 다듬는다")
-	void usesLastParenthesesAndStripsSpaces() {
+		// 괄호가 여러 개이면 마지막 괄호의 건물 이름을 쓰고 공백은 다듬는다
 		assertThat(PlaceAddress.withBuildingName(ROAD, "서울 성동구 서울숲*길 **-** (1층) (성수동*가 ,  갤러리아 포레 )"))
 			.isEqualTo(ROAD + " (갤러리아 포레)");
 	}

@@ -70,7 +70,7 @@ class PlaceAddressScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#239-S6 로그인하지 않았으면 401이고 네이버는 불리지 않는다")
+	@DisplayName("#239-S6 [권한] 로그인하지 않았으면 401이고 네이버는 불리지 않는다")
 	void unauthorizedWithoutLogin() throws Exception {
 		long placeId = insertPlace("a1", MASKED);
 

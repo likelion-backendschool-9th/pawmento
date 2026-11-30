@@ -415,6 +415,24 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다. #19-S5는 `GlobalExceptionHandlerTest`의 공통 예외 처리 테스트 3개(경로 변수·쿼리 형식 오류, 검증 문구)가 더 있다. 핀 API는 이 경로를 쓰지 않으며, 공통 에러 형식 시나리오가 생기면 번호를 옮긴다. #44-S6은 diary `DiaryLocationScenarioTest` 3개·`DiaryLocationContractErrorTest` 1개·`HexagonalArchitectureTest` 1개, #44-S7은 diary 6개 이상, #44-S13은 diary·media 10개다. diary `addresses`(#44-S7)의 서버 주소 256자 확인은 `ResolveLocationAddressServiceTest`의 [경계]와 같은 한도라 줄일 후보다.
 
+### map: 장소 조회·검색·주소 다시 보기 (112 → 92)
+
+정보 지도의 장소 가져오기·조회·검색·주소(#172, #195, #239)를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. 백엔드의 #172·#195·#239 테스트만 셌다(같은 클래스의 #19 테스트 제외, 프론트엔드는 #264). 모든 시나리오가 기본 테스트 2개 이하다. 2개를 넘는 테스트에는 예외 이름을 붙였다. 위 공공데이터 가져오기 절에서 남긴 #172-S21 기본 4개도 여기서 2개로 줄였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `PlaceSelectionTest.dropsUnrequestedCategories`(#172-S11) | 저장소 조회가 `category in :categories`로 거르고, 결과는 `PlaceListScenarioTest.filtersByCategories`가 본다 | 저장소가 요청하지 않은 종류를 넘겼을 때 선택 단계가 다시 거르는지 |
+| `PlaceSelectionTest.truncatesAfterLimit`(#172-S12) | `PlaceListScenarioTest.truncatesAtFiveHundred`가 500·501개와 가장 먼 장소가 빠지는지 본다. 같은 거리의 id 순서는 `sortsByDistanceThenId` | 없음 |
+| `ListPlacesServiceTest`(#172-S21) | 응답에 든 종류만 따지는 경우와, 장소가 없을 때 요청한 종류를 기준으로 하는 경우(병원만이면 병원 시각, 기록 없는 미용을 섞으면 null)를 `PlaceListScenarioTest.reportsWhenTheDataWasLastImported`가 본다 | 서비스가 시각 조회에 넘기는 종류 집합 자체 |
+| `PlaceSearchTest.normalizesTheQuery`(#195-S2) | 검색어 정규화는 같은 규칙을 `PlaceSelectionComparableNameTest`가 고정하고(`%`가 남는 것 포함), API는 `PlaceSearchScenarioTest.ignoresSpacingAndPunctuation`이 본다 | 없음 |
+| `PlaceSearchKeyBackfillFailureTest.doesNotBlockStartupWhenEverythingFails`(#195-S19) | `retriesOnItsOwnThreadAfterStartupFailureOnceTheDatabaseRecovers`가 시작 조회 실패에서 `run`이 예외 없이 돌아오는지 본다 | 없음 |
+
+번호를 옮기지 않고 같은 번호끼리 합친 테스트: 겹치는 미용 숨기기의 거리·병원끼리·미용만 요청·이름 정규화 8쌍·다른 이름·비교할 글자 없음(#172-S15), 검색 순서의 관련도·거리·같은 거리 id(#195-S3), 검색어 길이·제어 문자(#195-S6), 검색 키 채운 뒤 검색·가져오기에서 열 유지(#195-S19), 건물 이름 붙이기 4개(#239-S1), 불완전한 도로명·세종시(#239-S9). 예외끼리 합친 것: 한국 범위의 위경도 경계·제주 서남쪽 바다(#172-S3 [경계]), 관리자 가져오기의 401·일반 회원 403·DB 역할 403(#172-S22 [권한]), 검색 키 채우기 실패의 한 행 실패·끝까지 나아감, 재시도 한도·시작 성공 뒤 재시도 없음(#195-S19 [장애], 시작 성공 경우는 따로 만든 가짜 저장소로 확인).
+
+새로 예외 이름을 붙인 테스트: `[경계]` 겹침을 지운 뒤의 500개 판단·영역 밖 병원과의 겹침(#172-S15), 소문자로 길어지는 255자 이름(#195-S19), `[동시성]` 장소 목록과 가져온 시각의 같은 스냅샷(#172-S21), 가져오기와 채우기의 경쟁(#195-S19), `[외부]` 도로명 전용 조회의 주소 없음·서버 오류·키 없음(#239-S3), `[권한]` 주소 조회 401(#239-S6).
+
+#172-S5(예외 6개)·S9(4개)·S22(10개)의 나머지 예외 테스트는 서로 다른 장애·외부 응답·잠금 경로라 그대로 두었다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.

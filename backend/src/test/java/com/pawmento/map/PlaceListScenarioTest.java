@@ -142,7 +142,7 @@ class PlaceListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S21 응답의 dataAsOf는 응답에 든 종류 중 가장 오래된 가져온 시각이고, 가져온 기록이 없는 종류가 섞이면 null이다. 배포 직후처럼 기록 없는 이전 미용 장소가 영역 안이면 null, 영역 밖이면 병원의 시각이다")
+	@DisplayName("#172-S21 응답의 dataAsOf는 응답에 든 종류 중 가장 오래된 가져온 시각이고, 가져온 기록이 없는 종류가 섞이면 null이다. 배포 직후처럼 기록 없는 이전 미용 장소가 영역 안이면 null, 영역 밖이면 병원의 시각이다. 장소가 하나도 없으면 요청한 종류를 기준으로 한다")
 	void reportsWhenTheDataWasLastImported() throws Exception {
 		Guardian me = signUpAndLogin();
 		jdbcTemplate.update("delete from place_sync_runs");
@@ -174,6 +174,13 @@ class PlaceListScenarioTest {
 		jdbcTemplate.update("delete from place_sync_runs");
 		jdbcTemplate.update("insert into place_sync_runs (category, last_synced_at) values ('HOSPITAL', ?)",
 				Timestamp.from(Instant.parse("2026-11-24T13:00:00Z")));
+		// 영역 안에 장소가 하나도 없으면 요청한 종류가 기준이다. 병원만 요청하면 병원의 시각이고, 기록 없는 미용을 함께 요청하면 null이다
+		JsonNode noPlaces = readBody(list(me, "&categories=HOSPITAL").andExpect(status().isOk()).andReturn());
+		assertThat(noPlaces.get("places")).isEmpty();
+		assertThat(Instant.parse(noPlaces.get("dataAsOf").asText())).isEqualTo(Instant.parse("2026-11-24T13:00:00Z"));
+		assertThat(readBody(list(me, "&categories=HOSPITAL,GROOMING").andExpect(status().isOk()).andReturn())
+			.get("dataAsOf")
+			.isNull()).isTrue();
 		insertPlace("HOSPITAL", "h1", "새로 가져온 병원", 37.5801, 127.0001, null, false, null, null, null);
 		// 기록이 없는 이전 미용 데이터: 영역 안
 		insertPlace("GROOMING", "g1", "이전 미용", 37.5802, 127.0002, null, false, null, null, null);
@@ -310,7 +317,7 @@ class PlaceListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S15 겹치는 병원이 영역 밖에 있으면 영역 안의 미용 장소는 그대로 나온다")
+	@DisplayName("#172-S15 [경계] 겹치는 병원이 영역 밖에 있으면 영역 안의 미용 장소는 그대로 나온다")
 	void overlapIsDecidedOnlyAmongPlacesInTheArea() throws Exception {
 		Guardian me = signUpAndLogin();
 		// 병원은 영역 위쪽 경계 바로 밖, 미용은 경계 바로 안이다(둘은 10m 안이다)
