@@ -1,6 +1,7 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,9 +32,16 @@ import org.springframework.test.web.servlet.RequestBuilder;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.family.application.exception.InviteCodeNotFoundException;
+import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
+import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
+import com.pawmento.family.application.port.in.JoinFamilyCommand;
+import com.pawmento.family.application.port.in.JoinFamilyUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
+import com.pawmento.pet.application.port.in.CreatePetCommand;
+import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -58,6 +67,15 @@ class WithdrawalScenarioTest {
 
 	@Autowired
 	private IssueTokenPort issueTokenPort;
+
+	@Autowired
+	private CreatePetUseCase createPet;
+
+	@Autowired
+	private IssueInviteCodeUseCase issueInviteCode;
+
+	@Autowired
+	private JoinFamilyUseCase joinFamily;
 
 	@Test
 	@DisplayName("#155-S1 비밀번호를 다시 넣고 탈퇴하면 204와 쿠키 삭제를 받고, 회원은 WITHDRAWN·탈퇴 시각·세대 2로 바뀌며 행은 남는다")
@@ -142,6 +160,39 @@ class WithdrawalScenarioTest {
 		mockMvc.perform(withdraw(socialCookie, "{\"email\":\" " + socialEmail.toUpperCase() + " \"}"))
 			.andExpect(status().isNoContent());
 		assertThat(memberRow(social).get("status")).isEqualTo("WITHDRAWN");
+	}
+
+	@Test
+	@DisplayName("#155-S21 다른 회원의 반려동물에 가족으로 있던 회원이 탈퇴하면 그 가족에서 빠지고, 그 회원이 만든 초대 코드는 404이며 소유주가 만든 코드는 그대로 쓸 수 있다")
+	void withdrawalLeavesOtherFamilies() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		Cookie cookie = login(email);
+		// 소유주 E는 회원 행 없이 id만 쓴다. 가족 테이블은 회원을 FK로 참조하지 않는다 (FamilyLeaveScenarioTest와 같다)
+		long owner = uniqueMemberId();
+		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null, null)).petId();
+		joinFamily.join(new JoinFamilyCommand(memberId, issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code()));
+		String memberCode = issueInviteCode.issue(new IssueInviteCodeCommand(memberId, pet)).code();
+		String ownerCode = issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code();
+		assertThat(memberships(pet, memberId)).isEqualTo(1);
+
+		mockMvc.perform(withdraw(cookie, RIGHT_PASSWORD)).andExpect(status().isNoContent());
+
+		assertThat(memberships(pet, memberId)).isZero();
+		assertThatThrownBy(() -> joinFamily.join(new JoinFamilyCommand(uniqueMemberId(), memberCode)))
+			.isInstanceOf(InviteCodeNotFoundException.class);
+		long newcomer = uniqueMemberId();
+		joinFamily.join(new JoinFamilyCommand(newcomer, ownerCode));
+		assertThat(memberships(pet, newcomer)).isEqualTo(1);
+	}
+
+	private long memberships(long pet, long member) {
+		return jdbcTemplate.queryForObject(
+				"select count(*) from pet_family_members where pet_id = ? and member_id = ?", Long.class, pet, member);
+	}
+
+	private long uniqueMemberId() {
+		return ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
 	}
 
 	private RequestBuilder withdraw(Cookie cookie, String body) {
