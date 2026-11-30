@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createPlaceApi } from "../features/map/api/placeApi.ts";
 import type { Place } from "../features/map/types/Place.ts";
 import {
+  displayAddress,
   isMaskedAddress,
   PlaceAddressResolver,
 } from "../features/map/utils/placeAddress.ts";
@@ -39,6 +40,14 @@ test("#239-S2 주소의 어느 위치든 별표가 있으면 가려진 주소이
   assert.equal(isMaskedAddress("서울 종로구 대학로 1"), false);
   assert.equal(isMaskedAddress(""), false);
   assert.equal(isMaskedAddress(null), false);
+  // 목록·검색 결과에서는 가려진 부분(*)을 그대로 보이지 않고 알려진 앞부분과 괄호 안의 동만 보인다
+  assert.equal(displayAddress(MASKED), "서울특별시 성동구 서울숲");
+  assert.equal(displayAddress("서울특별시 강남구 학동로**길 **, *층 (논현동)"), "서울특별시 강남구 학동로 (논현동)");
+  assert.equal(displayAddress("서울 성동구 진흥로 ***"), "서울 성동구 진흥로");
+  assert.equal(displayAddress("서울 성동구 마조로 55, 상가동 *층"), "서울 성동구 마조로 55, 상가동");
+  assert.equal(displayAddress("서울 종로구 대학로 1"), "서울 종로구 대학로 1");
+  assert.equal(displayAddress("***"), null);
+  assert.equal(displayAddress(null), null);
 });
 
 test("#239-S1 가려진 주소를 찾으면 카드에는 찾은 주소가 보인다", async () => {

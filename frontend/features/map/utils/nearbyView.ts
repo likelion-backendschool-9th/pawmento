@@ -24,7 +24,8 @@ export type SheetBody =
   // 가장 넓은 반경에도 없다, 또는 기준이 없는 지도 영역에 없다
   | { kind: "none"; text: string; note: string | null };
 
-export type SheetView = { title: string; summary: string; body: SheetBody };
+// countMore: 서버가 조회를 잘라서 개수가 "이상"인 경우
+export type SheetView = { title: string; summary: string; body: SheetBody; countMore?: boolean };
 
 const NOTHING_CHOSEN = "보고 싶은 종류를 골라 주세요";
 
@@ -43,7 +44,7 @@ export function nearbySheetView(
   radius: NearbyRadius,
   nothingChosen: boolean,
 ): SheetView {
-  const heading = (count: number) => nearbyHeading(reference, radius, count);
+  const heading = (count: number, more = false) => nearbyHeading(reference, radius, count, more);
   if (nothingChosen) return { ...heading(0), body: { kind: "nothingChosen", text: NOTHING_CHOSEN } };
   if (list.status === "idle" || list.status === "loading") {
     return { title: heading(0).title, summary: "찾는 중이에요", body: { kind: "loading" } };
@@ -73,7 +74,7 @@ export function nearbySheetView(
       ? "더 있어요. 반경을 줄여 보세요"
       : "더 있어요. 가까운 곳부터 보여 드려요"
     : null;
-  return { ...heading(rows.length), body: { kind: "rows", rows, note } };
+  return { ...heading(rows.length, list.truncated), countMore: list.truncated, body: { kind: "rows", rows, note } };
 }
 
 // 기준이 아직 없을 때: 지도 화면 영역의 조회 결과를 거리 없이 보인다(#226-S9)
@@ -84,7 +85,7 @@ export function areaSheetView(input: {
   truncated: boolean;
   nothingChosen: boolean;
 }): SheetView {
-  const heading = (count: number) => nearbyHeading(null, 500, count);
+  const heading = (count: number, more = false) => nearbyHeading(null, 500, count, more);
   if (input.nothingChosen) return { ...heading(0), body: { kind: "nothingChosen", text: NOTHING_CHOSEN } };
   if (input.error) return { title: heading(0).title, summary: "불러오지 못했어요", body: { kind: "error", message: input.error } };
   if (input.places.length === 0) {
@@ -92,7 +93,8 @@ export function areaSheetView(input: {
     return { ...heading(0), body: { kind: "none", text: "이 지역에는 장소가 없어요. 지도를 옮기거나 다른 종류를 켜 보세요", note: input.truncated ? "조회된 장소가 많아 일부만 확인했어요" : null } };
   }
   return {
-    ...heading(input.places.length),
+    ...heading(input.places.length, input.truncated),
+    countMore: input.truncated,
     body: {
       kind: "rows",
       rows: input.places.map((place) => ({ place, distance: "" })),

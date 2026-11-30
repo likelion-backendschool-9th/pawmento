@@ -8,6 +8,7 @@ import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { LocateGlyph } from "./MyLocationArt";
 import { useRecentSearches } from "../hooks/useRecentSearches";
 import { distanceLabel } from "../utils/placeDistance";
+import { displayAddress } from "../utils/placeAddress";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { highlightParts, SEARCH_SUGGESTIONS, searchView } from "../utils/placeSearchView";
@@ -272,7 +273,7 @@ export function PlaceSearchPanel({
                         </span>
                         <span className={styles.meta}>
                           {PLACE_STYLE[place.category].label} ·{" "}
-                          <Highlight text={place.address ?? "주소 정보 없음"} query={state.text} />
+                          <Highlight text={displayAddress(place.address) ?? "주소 정보 없음"} query={state.text} />
                         </span>
                       </span>
                       {place.distanceMeters !== null && (

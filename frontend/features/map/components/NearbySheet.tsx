@@ -3,6 +3,7 @@ import { Icon } from "@/components/Icon";
 import type { Place } from "../types/Place";
 import { NEARBY_RADII, radiusLabel, type NearbyRadius } from "../utils/nearby";
 import type { SheetView } from "../utils/nearbyView";
+import { displayAddress } from "../utils/placeAddress";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
@@ -166,7 +167,7 @@ export function NearbySheet({
                         </span>
                         <span className={styles.meta}>
                           {PLACE_STYLE[place.category].label} ·{" "}
-                          {place.address ?? "주소 정보 없음"}
+                          {displayAddress(place.address) ?? "주소 정보 없음"}
                         </span>
                       </span>
                       {distance && (
