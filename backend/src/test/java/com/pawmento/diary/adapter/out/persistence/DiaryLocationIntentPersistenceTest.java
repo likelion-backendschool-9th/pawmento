@@ -105,6 +105,25 @@ class DiaryLocationIntentPersistenceTest {
         new ClassPathResource("db/diary-schema.sql").getContentAsString(StandardCharsets.UTF_8);
     jdbc.execute(sql);
     jdbc.execute(sql);
+    jdbc.execute(
+        (org.springframework.jdbc.core.ConnectionCallback<Void>)
+            connection -> {
+              var point = connection.setSavepoint();
+              try (var statement =
+                  connection.prepareStatement(
+                      "update diary_entries set location_mode=null,location_latitude=37.5 where"
+                          + " id=?")) {
+                statement.setLong(1, entry.getId());
+                assertThatThrownBy(statement::executeUpdate)
+                    .isInstanceOf(java.sql.SQLException.class)
+                    .extracting("SQLState")
+                    .isEqualTo("23514");
+              } finally {
+                connection.rollback(point);
+                connection.releaseSavepoint(point);
+              }
+              return null;
+            });
     var loaded = reload(entry.getId());
     assertThat(loaded.getLocationIntent()).isNull();
     loaded.edit(9001L, "본문 수정", null, now.plusSeconds(1));

@@ -22,6 +22,12 @@ class MediaAssetLocationJpaEntity {
   @Column(nullable = false)
   private long consentRevision;
 
+  MediaLocationCandidate toDomain() {
+    if (!"EXIF".equals(source))
+      throw new com.pawmento.media.domain.exception.InvalidMediaStateException();
+    return new MediaLocationCandidate(latitude, longitude, consentRevision);
+  }
+
   static MediaAssetLocationJpaEntity from(Long id, MediaLocationCandidate candidate) {
     var row = new MediaAssetLocationJpaEntity();
     row.assetId = id;

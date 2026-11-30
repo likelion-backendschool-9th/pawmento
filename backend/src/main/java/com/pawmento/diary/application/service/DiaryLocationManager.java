@@ -98,15 +98,20 @@ public class DiaryLocationManager {
 
   private static boolean matches(DiaryEntry e, DiaryMapSnapshot s) {
     var original = e.getLocationIntent();
-    if (original.mode() == DiaryLocationIntent.Mode.NONE) return s == null;
+    if (!original.hasCoordinates()) return s == null;
     if (s == null
         || !Objects.equals(s.petId(), e.getPetId())
         || !Objects.equals(s.createdBy(), e.getCreatedBy())
-        || s.source() != DiaryMapSnapshot.Source.MANUAL
-        || s.sourceAssetId() != null
+        || s.source()
+            != (original.mode() == DiaryLocationIntent.Mode.AUTO
+                ? DiaryMapSnapshot.Source.PHOTO_EXIF
+                : DiaryMapSnapshot.Source.MANUAL)
+        || !Objects.equals(s.sourceAssetId(), original.sourceAssetId())
         || s.revision() != e.getVersion()) return false;
     try {
-      return original.equals(intent(s));
+      return Double.compare(original.latitude(), s.latitude()) == 0
+          && Double.compare(original.longitude(), s.longitude()) == 0
+          && Objects.equals(original.placeName(), s.placeName());
     } catch (DiaryLocationDataInvalidException ignored) {
       return false;
     }

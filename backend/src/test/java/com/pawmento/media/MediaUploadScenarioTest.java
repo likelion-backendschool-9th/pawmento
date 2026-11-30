@@ -151,8 +151,8 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S13 유효한 정책 버전도 GPS·철회 연결 전에는 수집하지 않으며 기본 미동의를 보관한다")
-  void consentRemainsClosedUntilGpsAndRevocationReady() throws Exception {
+  @DisplayName("#33-S13 허용된 정책 버전의 사진별 동의를 기록하고 기본 미동의를 보관한다")
+  void versionedConsentAndDefaultNoConsent() throws Exception {
     Owner a = owner();
     for (String consent :
         List.of(
@@ -165,13 +165,18 @@ class MediaUploadScenarioTest {
                   .contentType(MediaType.APPLICATION_JSON)
                   .content(
                       body("image/png", 3).replace("}", ",\"locationConsent\":" + consent + "}")));
-      result.andExpect(
-          consent.contains("policyVersion") ? status().isConflict() : status().isBadRequest());
+      if (consent.contains("policyVersion")) {
+        var response = result.andExpect(status().isCreated()).andReturn();
+        var stored = assets.findById(number(response, "$.assetId")).orElseThrow();
+        assertThat(stored.getLocationConsent().granted()).isTrue();
+        assertThat(stored.getLocationConsent().policyVersion())
+            .isEqualTo("diary-photo-location-v1");
+      } else result.andExpect(status().isBadRequest());
     }
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from media_assets where pet_id=?", Long.class, a.petId()))
-        .isZero();
+        .isEqualTo(1);
     for (String consent :
         List.of("", ",\"locationConsent\":{\"granted\":false,\"policyVersion\":\"ignored\"}")) {
       var result =

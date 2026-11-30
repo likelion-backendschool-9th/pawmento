@@ -27,6 +27,12 @@ public class CreateDiaryEntryTransaction {
         c.features().attachmentIds() == null
             ? java.util.List.<Long>of()
             : c.features().attachmentIds();
+    media.lock(c.memberId(), c.petId(), java.util.List.of(), ids);
+    if (c.features().expectedLocations() != null
+        && !c.features()
+            .expectedLocations()
+            .equals(media.locations(c.memberId(), c.petId(), java.util.List.of(), ids)))
+      throw new com.pawmento.diary.application.exception.DiaryVersionConflictException();
     var original =
         DiaryEntry.create(
             c.petId(),
@@ -40,7 +46,6 @@ public class CreateDiaryEntryTransaction {
     if (c.features().location().intent() != null)
       original.changeLocation(c.memberId(), c.features().location().intent(), clock.instant());
     var entry = save.save(original);
-    media.lock(c.memberId(), c.petId(), java.util.List.of(), ids);
     attachments.replace(entry.getId(), ids);
     media.change(c.memberId(), c.petId(), java.util.List.of(), ids);
     location.created(entry);

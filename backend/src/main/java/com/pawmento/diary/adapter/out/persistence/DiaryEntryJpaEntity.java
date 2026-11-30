@@ -58,6 +58,9 @@ public class DiaryEntryJpaEntity {
   @Column(length = 255)
   private String locationPlaceName;
 
+  private Long locationSourceAssetId;
+  private Long locationConsentRevision;
+
   static DiaryEntryJpaEntity from(DiaryEntry e) {
     var row = new DiaryEntryJpaEntity();
     row.id = e.getId();
@@ -75,20 +78,31 @@ public class DiaryEntryJpaEntity {
     row.locationLatitude = location == null ? null : location.latitude();
     row.locationLongitude = location == null ? null : location.longitude();
     row.locationPlaceName = location == null ? null : location.placeName();
+    row.locationSourceAssetId = location == null ? null : location.sourceAssetId();
+    row.locationConsentRevision = location == null ? null : location.consentRevision();
     return row;
   }
 
   DiaryEntry toDomain() {
     try {
       if (locationMode == null
-          && (locationLatitude != null || locationLongitude != null || locationPlaceName != null))
+          && (locationLatitude != null
+              || locationLongitude != null
+              || locationPlaceName != null
+              || locationSourceAssetId != null
+              || locationConsentRevision != null))
         throw new com.pawmento.diary.application.exception.DiaryLocationDataInvalidException(
             "위치 모드 없이 저장된 좌표가 있습니다.");
       var intent =
           locationMode == null
               ? null
               : new DiaryLocationIntent(
-                  locationMode, locationLatitude, locationLongitude, locationPlaceName);
+                  locationMode,
+                  locationLatitude,
+                  locationLongitude,
+                  locationPlaceName,
+                  locationSourceAssetId,
+                  locationConsentRevision);
       return DiaryEntry.restore(
           id,
           petId,

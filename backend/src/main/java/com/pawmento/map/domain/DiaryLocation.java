@@ -36,6 +36,9 @@ public class DiaryLocation {
 		if (source == LocationSource.MANUAL && sourceAssetId != null) {
 			throw new IllegalArgumentException("직접 고른 위치에는 출처 자산이 없어야 합니다.");
 		}
+		if (source == LocationSource.PHOTO_EXIF && (sourceAssetId == null || sourceAssetId <= 0)) {
+			throw new IllegalArgumentException("사진 출처가 필요합니다.");
+		}
 		if (sourceRevision < 0) {
 			throw new IllegalArgumentException("revision은 0 이상이어야 합니다.");
 		}
@@ -118,8 +121,8 @@ public class DiaryLocation {
 		}
 		if (revision == current.revision()) {
 			if (requested != null
-					&& current.source() == LocationSource.MANUAL
-					&& current.sourceAssetId() == null
+					&& current.source() == requested.source()
+					&& Objects.equals(current.sourceAssetId(), requested.sourceAssetId())
 					&& Double.compare(current.latitude(), requested.latitude()) == 0
 					&& Double.compare(current.longitude(), requested.longitude()) == 0
 					&& Objects.equals(

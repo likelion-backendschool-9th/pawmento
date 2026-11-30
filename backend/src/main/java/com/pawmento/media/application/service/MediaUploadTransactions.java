@@ -28,6 +28,15 @@ public class MediaUploadTransactions {
   }
 
   @Transactional
+  public void startReceiving(Long memberId, Long petId, Long id, Runnable create) {
+    access.requireLockedWriteAccess(memberId, petId);
+    var asset = locked(id);
+    asset.requireOwner(memberId, petId);
+    asset.requireReceiving();
+    create.run();
+  }
+
+  @Transactional
   public GetMediaUploadResult complete(Long memberId, Long petId, Long id, StoredUpload receipt) {
     access.requireLockedWriteAccess(memberId, petId);
     MediaAsset a = locked(id);
@@ -44,6 +53,13 @@ public class MediaUploadTransactions {
     if (!a.rejectUpload(clock.instant())) return false;
     save.save(a);
     return true;
+  }
+
+  @Transactional
+  public boolean cancelledCleanup(Long id) {
+    var a = locked(id);
+    return a.getStatus() == MediaUploadStatus.DELETING
+        || a.getStatus() == MediaUploadStatus.DELETED;
   }
 
   @Transactional

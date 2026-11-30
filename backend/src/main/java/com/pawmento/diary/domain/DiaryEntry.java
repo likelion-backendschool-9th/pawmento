@@ -129,6 +129,18 @@ public final class DiaryEntry {
     this.updatedAt = now;
   }
 
+  public boolean refreshAutomaticLocation(DiaryLocationIntent next, Instant now) {
+    if (locationIntent == null
+        || locationIntent.mode() != DiaryLocationIntent.Mode.AUTO
+        || next.mode() != DiaryLocationIntent.Mode.AUTO)
+      throw new com.pawmento.diary.domain.exception.InvalidDiaryLocationIntentException(
+          "자동 위치만 재계산할 수 있습니다.");
+    if (locationIntent.equals(next)) return false;
+    locationIntent = next;
+    updatedAt = Objects.requireNonNull(now);
+    return true;
+  }
+
   public void requireAuthor(Long memberId) {
     if (!Objects.equals(createdBy, memberId)) throw new DiaryAuthorDeniedException();
   }

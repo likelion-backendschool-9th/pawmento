@@ -54,6 +54,7 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
       "update DiaryEntryJpaEntity e set e.title = :title, e.content = :content, e.recordedDate ="
           + " :date, e.updatedAt = :now, e.locationMode=:locationMode,"
           + " e.locationLatitude=:latitude, e.locationLongitude=:longitude,"
+          + " e.locationSourceAssetId=:sourceAssetId, e.locationConsentRevision=:consentRevision,"
           + " e.locationPlaceName=:placeName, e.version = e.version + 1 where e.id = :id and"
           + " e.version = :version")
   int updateVersion(
@@ -66,7 +67,9 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
       @Param("locationMode") com.pawmento.diary.domain.DiaryLocationIntent.Mode locationMode,
       @Param("latitude") Double latitude,
       @Param("longitude") Double longitude,
-      @Param("placeName") String placeName);
+      @Param("placeName") String placeName,
+      @Param("sourceAssetId") Long sourceAssetId,
+      @Param("consentRevision") Long consentRevision);
 
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query("delete from DiaryEntryJpaEntity e where e.id = :id and e.version = :version")

@@ -13,5 +13,10 @@ interface DiaryAttachmentJpaRepository
 
   void deleteById_DiaryId(Long parentId);
 
+  @Query(
+      "select e.id from DiaryEntryJpaEntity e,DiaryAttachmentJpaEntity a where e.id=a.id.diaryId"
+          + " and e.petId=:petId and a.id.assetId=:assetId and e.locationMode='AUTO' order by e.id")
+  List<Long> autoLinkedDiaryIds(@Param("petId") Long petId, @Param("assetId") Long assetId);
+
   boolean existsById_AssetId(Long assetId);
 }

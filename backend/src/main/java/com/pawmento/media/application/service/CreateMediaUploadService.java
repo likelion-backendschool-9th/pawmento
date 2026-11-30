@@ -27,8 +27,9 @@ public class CreateMediaUploadService implements CreateMediaUploadUseCase {
       access.requireProfileOwner(c.memberId(), c.petId());
     if (c.locationConsent() && MediaPurpose.DIARY_ATTACHMENT.name().equals(c.purpose()))
       MediaLocationConsent.requireSupportedPolicy(c.locationPolicyVersion());
-    // GPS 후보·철회 조정이 완성되기 전에는 유효한 버전도 수집을 허용하지 않는다.
-    if (c.locationConsent() && !MediaPurpose.PET_PROFILE.name().equals(c.purpose()))
+    if (c.locationConsent()
+        && !MediaPurpose.PET_PROFILE.name().equals(c.purpose())
+        && !MediaPurpose.DIARY_ATTACHMENT.name().equals(c.purpose()))
       throw new MediaLocationConsentUnavailableException();
     MediaAsset asset =
         MediaAsset.create(
@@ -41,6 +42,8 @@ public class CreateMediaUploadService implements CreateMediaUploadUseCase {
             UUID.randomUUID().toString(),
             clock.instant(),
             policy);
+    if (c.locationConsent() && asset.getPurpose() == MediaPurpose.DIARY_ATTACHMENT)
+      asset.grantLocationConsent(c.locationPolicyVersion(), clock.instant());
     quota.lockMember(c.memberId());
     policy.requireUploadSlot(quota.countOpenUploads(c.memberId(), clock.instant()));
     return GetMediaUploadResult.from(save.save(asset));

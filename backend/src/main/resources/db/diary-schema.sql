@@ -7,19 +7,37 @@ BEGIN
     ALTER TABLE diary_entries ADD CONSTRAINT fk_diary_entries_pet
       FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE RESTRICT NOT DEFERRABLE;
   END IF;
+  -- 연결 종료로 해제되지 않는 외부 전송 예약. 실행 종료를 확인하기 전에는 자동 만료하지 않는다.
+  CREATE TABLE IF NOT EXISTS diary_location_disclosure_gate (
+    pet_id BIGINT PRIMARY KEY,
+    token UUID NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
   -- 기존 행은 미이관(NULL)으로 남겨 NONE으로 기존 지도 값을 덮어쓰지 않는다.
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_mode VARCHAR(16);
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_latitude DOUBLE PRECISION;
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_longitude DOUBLE PRECISION;
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_place_name VARCHAR(255);
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint
-      WHERE conname='ck_diary_entries_location_intent' AND conrelid='diary_entries'::regclass) THEN
-    ALTER TABLE diary_entries ADD CONSTRAINT ck_diary_entries_location_intent CHECK (
+  ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_source_asset_id BIGINT;
+  ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_consent_revision BIGINT;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_description d ON d.objoid=c.oid AND d.classoid='pg_constraint'::regclass
+      WHERE d.description='diary-location-auto-v1' AND c.conname='ck_diary_entries_location_intent' AND c.conrelid='diary_entries'::regclass) THEN
+    ALTER TABLE diary_entries DROP CONSTRAINT IF EXISTS diary_entries_location_mode_check;
+    ALTER TABLE diary_entries DROP CONSTRAINT IF EXISTS ck_diary_entries_location_intent;
+    ALTER TABLE diary_entries ADD CONSTRAINT ck_diary_entries_location_intent CHECK ((
       (location_mode IS NULL AND location_latitude IS NULL AND location_longitude IS NULL AND location_place_name IS NULL)
       OR (location_mode IS NOT NULL AND location_mode='NONE' AND location_latitude IS NULL AND location_longitude IS NULL AND location_place_name IS NULL)
+      OR (location_mode IS NOT NULL AND location_mode='AUTO' AND (
+          (location_latitude IS NULL AND location_longitude IS NULL AND location_place_name IS NULL
+              AND location_source_asset_id IS NULL AND location_consent_revision IS NULL)
+          OR (location_latitude IS NOT NULL AND location_longitude IS NOT NULL
+              AND location_latitude BETWEEN -90 AND 90 AND location_longitude BETWEEN -180 AND 180
+              AND location_source_asset_id IS NOT NULL AND location_source_asset_id>0
+              AND location_consent_revision IS NOT NULL AND location_consent_revision>0)))
       OR (location_mode IS NOT NULL AND location_mode='MANUAL' AND location_latitude IS NOT NULL AND location_longitude IS NOT NULL
           AND location_latitude BETWEEN -90 AND 90 AND location_longitude BETWEEN -180 AND 180)
-    );
+    ) AND (location_mode IS NOT DISTINCT FROM 'AUTO' OR (location_source_asset_id IS NULL AND location_consent_revision IS NULL)));
+    COMMENT ON CONSTRAINT ck_diary_entries_location_intent ON diary_entries IS 'diary-location-auto-v1';
   END IF;
   CREATE INDEX IF NOT EXISTS ix_diary_entries_pet_date_id
     ON diary_entries(pet_id, recorded_date DESC, id DESC);

@@ -23,12 +23,19 @@ public class MediaPersistenceAdapter
         EnqueueMediaValidationPort,
         MediaWorkQueuePort,
         StoreMediaLocationPort,
+        LoadMediaLocationPort,
         ClassifyMediaPersistenceFailurePort {
   private final MediaAssetJpaRepository repository;
   private final EntityManager entityManager;
   private final MediaValidationJobJpaRepository jobs;
   private final MediaPolicy policy;
   private final MediaAssetLocationJpaRepository locations;
+
+  @Override
+  public Optional<MediaLocationCandidate> findLocation(Long assetId) {
+    return MediaPersistenceOperations.execute(
+        () -> locations.findById(assetId).map(MediaAssetLocationJpaEntity::toDomain));
+  }
 
   @Override
   public void replace(Long assetId, Optional<MediaLocationCandidate> candidate) {

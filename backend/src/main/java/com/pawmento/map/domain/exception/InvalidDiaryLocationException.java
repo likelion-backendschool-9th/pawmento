@@ -9,6 +9,10 @@ public class InvalidDiaryLocationException extends RuleViolationException {
 		super(message);
 	}
 
+	public static InvalidDiaryLocationException invalidSource() {
+		return new InvalidDiaryLocationException("위치 출처가 올바르지 않습니다.");
+	}
+
 	public static InvalidDiaryLocationException placeNameTooLong(int maxLength) {
 		return new InvalidDiaryLocationException("장소 이름은 " + maxLength + "자 이하여야 합니다.");
 	}
