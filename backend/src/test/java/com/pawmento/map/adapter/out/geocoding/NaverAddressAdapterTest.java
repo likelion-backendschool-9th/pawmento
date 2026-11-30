@@ -81,7 +81,7 @@ class NaverAddressAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#19-S3 좌표를 보내면 도로명 주소를 받고, 키는 헤더로만 보낸다")
+	@DisplayName("#19-S3 좌표를 보내면 도로명 주소를 받고, 키는 헤더로만 보낸다. 실제 네이버 응답 모양에서도 받고, 도로명 주소가 없으면 지번 주소를, 산 지번이면 번호 앞에 산을 붙여 받는다")
 	void loadsRoadAddress() {
 		Fixture f = fixture("test-id", "test-secret");
 		f.server().expect(method(HttpMethod.GET))
@@ -96,40 +96,23 @@ class NaverAddressAdapterTest {
 
 		assertThat(address).contains("서울특별시 강남구 테헤란로 152");
 		f.server().verify();
-	}
 
-	@Test
-	@DisplayName("#19-S3 실제 네이버 응답 모양에서도 도로명 주소를 받는다")
-	void loadsAddressFromRealResponseShape() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET))
+		// 실제 네이버 응답 모양에서도 도로명 주소를 받는다
+		Fixture real = fixture("test-id", "test-secret");
+		real.server().expect(method(HttpMethod.GET))
 			.andRespond(withSuccess(REAL_RESPONSE_JSON, MediaType.APPLICATION_JSON));
+		assertThat(real.adapter().loadByCoordinates(37.4979, 127.0276)).contains("서울특별시 서초구 강남대로 405-2");
 
-		Optional<String> address = f.adapter().loadByCoordinates(37.4979, 127.0276);
+		// 도로명 주소가 없으면 지번 주소를 받는다
+		Fixture lot = fixture("test-id", "test-secret");
+		lot.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(LOT_ADDRESS_ONLY_JSON, MediaType.APPLICATION_JSON));
+		assertThat(lot.adapter().loadByCoordinates(37.4979, 127.0276)).contains("서울특별시 강남구 역삼동 737-3");
 
-		assertThat(address).contains("서울특별시 서초구 강남대로 405-2");
-	}
-
-	@Test
-	@DisplayName("#19-S3 도로명 주소가 없으면 지번 주소를 받는다")
-	void fallsBackToLotAddress() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(LOT_ADDRESS_ONLY_JSON, MediaType.APPLICATION_JSON));
-
-		Optional<String> address = f.adapter().loadByCoordinates(37.4979, 127.0276);
-
-		assertThat(address).contains("서울특별시 강남구 역삼동 737-3");
-	}
-
-	@Test
-	@DisplayName("#19-S3 산 지번이면 번호 앞에 산을 붙여 일반 지번과 구분한다")
-	void marksMountainLot() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(MOUNTAIN_LOT_JSON, MediaType.APPLICATION_JSON));
-
-		Optional<String> address = f.adapter().loadByCoordinates(37.7, 127.6);
-
-		assertThat(address).contains("강원특별자치도 홍천군 서면 팔봉리 산 12-3");
+		// 산 지번이면 번호 앞에 산을 붙여 일반 지번과 구분한다
+		Fixture mountain = fixture("test-id", "test-secret");
+		mountain.server().expect(method(HttpMethod.GET))
+			.andRespond(withSuccess(MOUNTAIN_LOT_JSON, MediaType.APPLICATION_JSON));
+		assertThat(mountain.adapter().loadByCoordinates(37.7, 127.6)).contains("강원특별자치도 홍천군 서면 팔봉리 산 12-3");
 	}
 
 	@Test
@@ -151,7 +134,7 @@ class NaverAddressAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#19-S3 키가 설정되지 않으면 외부 서비스를 부르지 않고 빈 값을 받는다")
+	@DisplayName("#19-S3 [외부] 키가 설정되지 않으면 외부 서비스를 부르지 않고 빈 값을 받는다")
 	void skipsCallWithoutCredentials() {
 		Fixture f = fixture("", "");
 
@@ -161,7 +144,7 @@ class NaverAddressAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#19-S3 외부 서비스가 제한 시간 안에 답하지 않으면 기다리지 않고 빈 값을 받는다")
+	@DisplayName("#19-S3 [외부] 외부 서비스가 제한 시간 안에 답하지 않으면 기다리지 않고 빈 값을 받는다")
 	void emptyWhenTimeout() throws Exception {
 		HttpServer slowServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		slowServer.createContext("/", exchange -> {
