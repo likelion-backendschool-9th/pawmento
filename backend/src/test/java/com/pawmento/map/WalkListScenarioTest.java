@@ -68,64 +68,128 @@ class WalkListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S7 11월 17일에 시작한 산책 2개가 시작 순서로 나오고 좌표는 산책별로 기록 시각 순서이며, 자정을 넘겨 중단된 산책도 17일에 나오며, 18일에 시작한 산책과 다른 반려동물의 산책은 나오지 않는다")
+	@DisplayName("#73-S7 11월 17일에 시작한 산책 2개가 시작 순서로 나오고 좌표는 산책별로 기록 시각 순서이며, 자정을 넘겨 중단된 산책도 17일에 나오고, 18일에 시작한 산책과 다른 반려동물의 산책은 나오지 않는다. 방금 시작한 산책은 IN_PROGRESS이고 끝내면 ENDED다. petId·date가 없거나 형식이 틀리면 JSON 에러가 달린 400이고, 같은 이름의 요청 헤더로 채울 수 없다")
 	void listsWalksStartedOnTheDay() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		// 서울 기준: 17일 10:00에 시작해 10:40에 끝낸 산책(좌표 40개)
-		long ended = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", "2026-11-17T01:40:00Z", "2026-11-17T01:40:00Z");
-		// 17일 23:50에 시작해 18일 00:20에 마지막 좌표를 받고 중단된 산책
-		long interrupted = insertWalk(pet, me.id(), "2026-11-17T14:50:00Z", null, "2026-11-17T15:20:00Z");
-		// 두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣는다. 응답은 산책별로 묶고 기록 시각 순서여야 한다
-		insertPoint(interrupted, 37.23, "2026-11-17T15:20:00Z");
-		insertPoint(ended, 37.13, "2026-11-17T01:30:00Z");
-		insertPoint(interrupted, 37.21, "2026-11-17T14:50:00Z");
-		insertPoint(ended, 37.11, "2026-11-17T01:00:00Z");
-		insertPoint(interrupted, 37.22, "2026-11-17T15:05:00Z");
-		insertPoint(ended, 37.12, "2026-11-17T01:10:00Z");
-		// 18일 09:00에 시작한 산책
-		long nextDay = insertWalk(pet, me.id(), "2026-11-18T00:00:00Z", null, "2026-11-18T00:10:00Z");
-		seedPoints(nextDay, "2026-11-18T00:00:00Z", 5);
+		// 날짜별 조회
+		{
+			Guardian me = signUpAndLogin();
+			long pet = createPet(me);
+			// 서울 기준: 17일 10:00에 시작해 10:40에 끝낸 산책(좌표 40개)
+			long ended = insertWalk(pet, me.id(), "2026-11-17T01:00:00Z", "2026-11-17T01:40:00Z", "2026-11-17T01:40:00Z");
+			// 17일 23:50에 시작해 18일 00:20에 마지막 좌표를 받고 중단된 산책
+			long interrupted = insertWalk(pet, me.id(), "2026-11-17T14:50:00Z", null, "2026-11-17T15:20:00Z");
+			// 두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣는다. 응답은 산책별로 묶고 기록 시각 순서여야 한다
+			insertPoint(interrupted, 37.23, "2026-11-17T15:20:00Z");
+			insertPoint(ended, 37.13, "2026-11-17T01:30:00Z");
+			insertPoint(interrupted, 37.21, "2026-11-17T14:50:00Z");
+			insertPoint(ended, 37.11, "2026-11-17T01:00:00Z");
+			insertPoint(interrupted, 37.22, "2026-11-17T15:05:00Z");
+			insertPoint(ended, 37.12, "2026-11-17T01:10:00Z");
+			// 18일 09:00에 시작한 산책
+			long nextDay = insertWalk(pet, me.id(), "2026-11-18T00:00:00Z", null, "2026-11-18T00:10:00Z");
+			seedPoints(nextDay, "2026-11-18T00:00:00Z", 5);
 
-		JsonNode walks = readBody(list(me, pet, "2026-11-17").andExpect(status().isOk()).andReturn()).get("walks");
+			JsonNode walks = readBody(list(me, pet, "2026-11-17").andExpect(status().isOk()).andReturn()).get("walks");
 
-		assertThat(walks).hasSize(2);
-		JsonNode first = walks.get(0);
-		assertThat(first.get("walkId").asLong()).isEqualTo(ended);
-		assertThat(first.get("startedAt").asText()).isEqualTo("2026-11-17T01:00:00Z");
-		assertThat(first.get("endedAt").asText()).isEqualTo("2026-11-17T01:40:00Z");
-		assertThat(first.get("status").asText()).isEqualTo("ENDED");
-		assertThat(latitudes(first)).containsExactly(37.11, 37.12, 37.13);
-		JsonNode second = walks.get(1);
-		assertThat(second.get("walkId").asLong()).isEqualTo(interrupted);
-		assertThat(second.get("status").asText()).isEqualTo("INTERRUPTED");
-		// 끝내지 않은 산책은 endedAt이 비어 있다(null)
-		assertThat(second.get("endedAt").isNull()).isTrue();
-		assertThat(latitudes(second)).containsExactly(37.21, 37.22, 37.23);
-		// 좌표는 기록 시각 순서이고 위도·경도·시각이 모두 있다
-		Instant previous = Instant.MIN;
-		for (JsonNode point : second.get("points")) {
-			Instant recordedAt = Instant.parse(point.get("recordedAt").asText());
-			assertThat(recordedAt).isAfter(previous);
-			previous = recordedAt;
-			assertThat(point.get("latitude").isNumber()).isTrue();
-			assertThat(point.get("longitude").isNumber()).isTrue();
+			assertThat(walks).hasSize(2);
+			JsonNode first = walks.get(0);
+			assertThat(first.get("walkId").asLong()).isEqualTo(ended);
+			assertThat(first.get("startedAt").asText()).isEqualTo("2026-11-17T01:00:00Z");
+			assertThat(first.get("endedAt").asText()).isEqualTo("2026-11-17T01:40:00Z");
+			assertThat(first.get("status").asText()).isEqualTo("ENDED");
+			assertThat(latitudes(first)).containsExactly(37.11, 37.12, 37.13);
+			JsonNode second = walks.get(1);
+			assertThat(second.get("walkId").asLong()).isEqualTo(interrupted);
+			assertThat(second.get("status").asText()).isEqualTo("INTERRUPTED");
+			// 끝내지 않은 산책은 endedAt이 비어 있다(null)
+			assertThat(second.get("endedAt").isNull()).isTrue();
+			assertThat(latitudes(second)).containsExactly(37.21, 37.22, 37.23);
+			// 좌표는 기록 시각 순서이고 위도·경도·시각이 모두 있다
+			Instant previous = Instant.MIN;
+			for (JsonNode point : second.get("points")) {
+				Instant recordedAt = Instant.parse(point.get("recordedAt").asText());
+				assertThat(recordedAt).isAfter(previous);
+				previous = recordedAt;
+				assertThat(point.get("latitude").isNumber()).isTrue();
+				assertThat(point.get("longitude").isNumber()).isTrue();
+			}
+			assertThat(second.get("points").get(0).get("recordedAt").asText()).isEqualTo("2026-11-17T14:50:00Z");
+			// 18일에 시작한 산책은 18일에 나온다
+			JsonNode next = readBody(list(me, pet, "2026-11-18").andExpect(status().isOk()).andReturn()).get("walks");
+			assertThat(next).hasSize(1);
+			assertThat(next.get(0).get("walkId").asLong()).isEqualTo(nextDay);
+			assertThat(next.get(0).get("points")).hasSize(5);
+
+			// 같은 날 다른 반려동물의 산책은 나오지 않는다
+			long otherPet = createPet(me);
+			insertWalk(otherPet, me.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
+			assertThat(walkIds(list(me, pet, "2026-11-17"))).containsExactly(ended, interrupted);
 		}
-		assertThat(second.get("points").get(0).get("recordedAt").asText()).isEqualTo("2026-11-17T14:50:00Z");
-		// 18일에 시작한 산책은 18일에 나온다
-		JsonNode next = readBody(list(me, pet, "2026-11-18").andExpect(status().isOk()).andReturn()).get("walks");
-		assertThat(next).hasSize(1);
-		assertThat(next.get(0).get("walkId").asLong()).isEqualTo(nextDay);
-		assertThat(next.get(0).get("points")).hasSize(5);
+		// 방금 시작해 좌표를 쌓은 산책은 IN_PROGRESS이고 endedAt이 비어 있으며, 끝내면 ENDED와 endedAt이 나온다
+		{
+			Guardian me = signUpAndLogin();
+			long pet = createPet(me);
+			MvcResult started = mockMvc
+				.perform(post("/api/v1/maps/walks").cookie(me.cookie())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"petId\":%d}".formatted(pet)))
+				.andExpect(status().isCreated())
+				.andReturn();
+			long walk = readBody(started).get("walkId").asLong();
+			// 시작한 시각이 속한 서울 날짜로 조회한다(자정 근처에 돌아도 같은 날짜가 된다)
+			String date = LocalDate.ofInstant(Instant.parse(readBody(started).get("startedAt").asText()), SEOUL)
+				.toString();
+			Instant recordedAt = Instant.now();
+			mockMvc
+				.perform(post("/api/v1/maps/walks/" + walk + "/points").cookie(me.cookie())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"points\":[{\"latitude\":37.5,\"longitude\":127.0,\"recordedAt\":\"%s\"}]}"
+						.formatted(recordedAt)))
+				.andExpect(status().isNoContent());
 
-		// 같은 날 다른 반려동물의 산책은 나오지 않는다
-		long otherPet = createPet(me);
-		insertWalk(otherPet, me.id(), "2026-11-17T02:00:00Z", null, "2026-11-17T02:00:00Z");
-		assertThat(walkIds(list(me, pet, "2026-11-17"))).containsExactly(ended, interrupted);
+			JsonNode running = readBody(list(me, pet, date).andExpect(status().isOk()).andReturn()).get("walks").get(0);
+			assertThat(running.get("status").asText()).isEqualTo("IN_PROGRESS");
+			assertThat(running.get("endedAt").isNull()).isTrue();
+			assertThat(running.get("points")).hasSize(1);
+			assertThat(running.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
+
+			mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(me.cookie())).andExpect(status().isOk());
+			JsonNode finished = readBody(list(me, pet, date).andExpect(status().isOk()).andReturn()).get("walks").get(0);
+			assertThat(finished.get("status").asText()).isEqualTo("ENDED");
+			assertThat(finished.get("endedAt").asText()).isNotBlank();
+		}
+		// 잘못된 쿼리의 대표 거절. 입력 조합은 MapQueryParametersTest가 확인한다
+		{
+			Guardian me = signUpAndLogin();
+			long pet = createPet(me);
+
+			MvcResult result = mockMvc.perform(withRawQuery("petId=" + pet + "&date=2026-02-30").cookie(me.cookie()))
+				.andReturn();
+			assertThat(result.getResponse().getStatus()).isEqualTo(400);
+			assertThat(readBody(result).get("code").asText()).isEqualTo("VALIDATION");
+			assertThat(readBody(result).get("message").asText()).isNotBlank();
+		}
+		// 필수 쿼리는 같은 이름의 요청 헤더로 채울 수 없다
+		{
+			Guardian me = signUpAndLogin();
+			long pet = createPet(me);
+
+			MvcResult petIdHeader = mockMvc
+				.perform(get("/api/v1/maps/walks?date=2026-11-17").cookie(me.cookie()).header("petId", String.valueOf(pet)))
+				.andReturn();
+			MvcResult dateHeader = mockMvc
+				.perform(get("/api/v1/maps/walks?petId=" + pet).cookie(me.cookie()).header("date", "2026-11-17"))
+				.andReturn();
+
+			assertThat(petIdHeader.getResponse().getStatus()).isEqualTo(400);
+			assertThat(readBody(petIdHeader).get("message").asText()).isEqualTo("petId를 입력해 주세요.");
+			assertThat(dateHeader.getResponse().getStatus()).isEqualTo(400);
+			assertThat(readBody(dateHeader).get("message").asText()).isEqualTo("date를 입력해 주세요.");
+		}
 	}
 
 	@Test
-	@DisplayName("#73-S7 날짜는 서울 0시를 기준으로 나뉜다. 23:59:59.999999에 시작한 산책은 그날이고 0시 정각에 시작한 산책은 다음 날이다")
+	@DisplayName("#73-S7 [경계] 날짜는 서울 0시를 기준으로 나뉜다. 23:59:59.999999에 시작한 산책은 그날이고 0시 정각에 시작한 산책은 다음 날이다")
 	void daysSplitAtSeoulMidnight() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
@@ -173,42 +237,7 @@ class WalkListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S7 방금 시작해 좌표를 쌓은 산책은 IN_PROGRESS이고 endedAt이 비어 있으며, 끝내면 ENDED와 endedAt이 나온다")
-	void inProgressThenEnded() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		MvcResult started = mockMvc
-			.perform(post("/api/v1/maps/walks").cookie(me.cookie())
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"petId\":%d}".formatted(pet)))
-			.andExpect(status().isCreated())
-			.andReturn();
-		long walk = readBody(started).get("walkId").asLong();
-		// 시작한 시각이 속한 서울 날짜로 조회한다(자정 근처에 돌아도 같은 날짜가 된다)
-		String date = LocalDate.ofInstant(Instant.parse(readBody(started).get("startedAt").asText()), SEOUL)
-			.toString();
-		Instant recordedAt = Instant.now();
-		mockMvc
-			.perform(post("/api/v1/maps/walks/" + walk + "/points").cookie(me.cookie())
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"points\":[{\"latitude\":37.5,\"longitude\":127.0,\"recordedAt\":\"%s\"}]}"
-					.formatted(recordedAt)))
-			.andExpect(status().isNoContent());
-
-		JsonNode running = readBody(list(me, pet, date).andExpect(status().isOk()).andReturn()).get("walks").get(0);
-		assertThat(running.get("status").asText()).isEqualTo("IN_PROGRESS");
-		assertThat(running.get("endedAt").isNull()).isTrue();
-		assertThat(running.get("points")).hasSize(1);
-		assertThat(running.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
-
-		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(me.cookie())).andExpect(status().isOk());
-		JsonNode finished = readBody(list(me, pet, date).andExpect(status().isOk()).andReturn()).get("walks").get(0);
-		assertThat(finished.get("status").asText()).isEqualTo("ENDED");
-		assertThat(finished.get("endedAt").asText()).isNotBlank();
-	}
-
-	@Test
-	@DisplayName("#73-S7 산책 행을 읽은 뒤 좌표를 읽기 전에 다른 요청의 좌표 추가가 커밋돼도, 같은 스냅샷이라 새 좌표를 담고도 INTERRUPTED가 되는 일이 없다")
+	@DisplayName("#73-S7 [동시성] 산책 행을 읽은 뒤 좌표를 읽기 전에 다른 요청의 좌표 추가가 커밋돼도, 같은 스냅샷이라 새 좌표를 담고도 INTERRUPTED가 되는 일이 없다")
 	void walkAndPointsAreReadFromTheSameSnapshot() throws Exception {
 		Guardian me = signUpAndLogin();
 		long pet = createPet(me);
@@ -255,52 +284,6 @@ class WalkListScenarioTest {
 		JsonNode after = readBody(list(me, pet, date).andExpect(status().isOk()).andReturn()).get("walks").get(0);
 		assertThat(after.get("status").asText()).isEqualTo("IN_PROGRESS");
 		assertThat(after.get("points")).hasSize(3);
-	}
-
-	@Test
-	@DisplayName("#73-S7 petId·date가 없거나 형식이 틀리면 JSON 에러가 달린 400이다. 달력에 없는 날, 다른 날짜 형식, offset 접미사, 중복도 거절한다")
-	void invalidQueryIsRejected() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-
-		for (String query : new String[] { "", "petId=" + pet, "date=2026-11-17", "petId=" + pet + "&date=",
-				"petId=&date=2026-11-17", "petId=abc&date=2026-11-17", "petId=10.5&date=2026-11-17",
-				"petId=0&date=2026-11-17", "petId=-1&date=2026-11-17", "petId=99999999999999999999&date=2026-11-17",
-				"petId=" + pet + "&date=2026-02-30", "petId=" + pet + "&date=2026-13-01",
-				"petId=" + pet + "&date=20261117", "petId=" + pet + "&date=2026-1-7", "petId=" + pet + "&date=abc",
-				"petId=" + pet + "&date=2026-11-17T10:00", "petId=" + pet + "&date=2026-11-17,2026-11-18",
-				// offset 접미사는 스프링의 ISO.DATE가 받아 주던 형식이다
-				"petId=" + pet + "&date=2026-11-17Z", "petId=" + pet + "&date=2026-11-17%2B09:00",
-				"petId=" + pet + "&date=2026-11-17-09:00", "petId=" + pet + "&date=%2B10000-01-01",
-				"petId=" + pet + "&date=+10000-01-01", "petId=" + pet + "&date=-0001-01-01",
-				// 같은 키가 둘 이상이면 첫 값을 쓰지 않고 거절한다
-				"petId=" + pet + "&petId=" + pet + "&date=2026-11-17",
-				"petId=" + pet + "&%70etId=" + pet + "&date=2026-11-17",
-				"petId=" + pet + "&date=2026-11-17&date=2026-11-18", "petId=%ZZ&date=2026-11-17" }) {
-			MvcResult result = mockMvc.perform(withRawQuery(query).cookie(me.cookie())).andReturn();
-			assertThat(result.getResponse().getStatus()).as("query=%s", query).isEqualTo(400);
-			assertThat(readBody(result).get("code").asText()).as("query=%s", query).isEqualTo("VALIDATION");
-			assertThat(readBody(result).get("message").asText()).as("query=%s", query).isNotBlank();
-		}
-	}
-
-	@Test
-	@DisplayName("#73-S7 필수 쿼리는 같은 이름의 요청 헤더로 채울 수 없다. petId·date 모두 쿼리에 있어야 한다")
-	void requiredQueryIsNotFilledByHeaders() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-
-		MvcResult petIdHeader = mockMvc
-			.perform(get("/api/v1/maps/walks?date=2026-11-17").cookie(me.cookie()).header("petId", String.valueOf(pet)))
-			.andReturn();
-		MvcResult dateHeader = mockMvc
-			.perform(get("/api/v1/maps/walks?petId=" + pet).cookie(me.cookie()).header("date", "2026-11-17"))
-			.andReturn();
-
-		assertThat(petIdHeader.getResponse().getStatus()).isEqualTo(400);
-		assertThat(readBody(petIdHeader).get("message").asText()).isEqualTo("petId를 입력해 주세요.");
-		assertThat(dateHeader.getResponse().getStatus()).isEqualTo(400);
-		assertThat(readBody(dateHeader).get("message").asText()).isEqualTo("date를 입력해 주세요.");
 	}
 
 	// ---- 도우미

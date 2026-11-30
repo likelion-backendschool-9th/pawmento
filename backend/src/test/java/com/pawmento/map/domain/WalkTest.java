@@ -1,7 +1,6 @@
 package com.pawmento.map.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
@@ -11,10 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import com.pawmento.map.domain.exception.InvalidWalkPointBatchException;
-import com.pawmento.map.domain.exception.NotWalkOwnerException;
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
-import com.pawmento.map.domain.exception.WalkPointLimitExceededException;
 
 // 시나리오는 docs/map/walk-route.md에 있다. 산책 객체가 스스로 지키는 규칙만 확인한다
 class WalkTest {
@@ -30,31 +26,7 @@ class WalkTest {
 	}
 
 	@Test
-	@DisplayName("#73-S1 새로 시작한 산책은 id가 없고 진행 중이며 끝난 시각이 비어 있다")
-	void start() {
-		Walk walk = startedAt(START);
-
-		assertThat(walk.getId()).isNull();
-		assertThat(walk.getPetId()).isEqualTo(10L);
-		assertThat(walk.getCreatedBy()).isEqualTo(1L);
-		assertThat(walk.getStartedAt()).isEqualTo(START);
-		assertThat(walk.getEndedAt()).isNull();
-		assertThat(walk.getLastActivityAt()).isEqualTo(START);
-		assertThat(walk.status(START)).isEqualTo(WalkStatus.IN_PROGRESS);
-	}
-
-	@Test
-	@DisplayName("#73-S1 반려동물, 작성자, 시작 시각이 없으면 만들 수 없다")
-	void startRequiresValues() {
-		assertThatThrownBy(() -> Walk.start(null, 1L, START)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> Walk.start(10L, null, START)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> Walk.start(10L, 1L, null)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> Walk.restore(null, 10L, 1L, START, null, START))
-			.isInstanceOf(IllegalArgumentException.class);
-	}
-
-	@Test
-	@DisplayName("#73-S12 마지막 활동 후 5분 이내(정확히 5분 포함)면 진행 중, 5분을 넘으면 중단이다")
+	@DisplayName("#73-S12 [경계] 마지막 활동 후 5분 이내(정확히 5분 포함)면 진행 중, 5분을 넘으면 중단이다")
 	void statusByLastActivity() {
 		Walk walk = startedAt(START);
 
@@ -64,49 +36,7 @@ class WalkTest {
 	}
 
 	@Test
-	@DisplayName("#73-S2 진행 중인 산책을 끝내면 끝난 시각이 정해지고, 다시 끝내도 바뀌지 않는다")
-	void endInProgress() {
-		Walk walk = startedAt(START);
-		Instant endedAt = START.plusSeconds(120);
-
-		walk.end(1L, endedAt);
-		walk.end(1L, endedAt.plusSeconds(30));
-
-		assertThat(walk.getEndedAt()).isEqualTo(endedAt);
-		assertThat(walk.status(endedAt.plusSeconds(3600))).isEqualTo(WalkStatus.ENDED);
-	}
-
-	@Test
-	@DisplayName("#73-S2 이미 중단된 산책을 끝내려 해도 끝난 시각은 비어 있고 중단 상태 그대로다")
-	void endInterruptedKeepsInterrupted() {
-		Walk walk = startedAt(START);
-		Instant later = START.plusSeconds(600);
-
-		walk.end(1L, later);
-
-		assertThat(walk.getEndedAt()).isNull();
-		assertThat(walk.status(later)).isEqualTo(WalkStatus.INTERRUPTED);
-	}
-
-	@Test
-	@DisplayName("#73-S9 다른 회원은 산책을 끝낼 수 없고 산책은 바뀌지 않는다. 소유자 확인이 상태 확인보다 먼저라서 이미 끝났거나 중단된 산책도 거절한다")
-	void otherMemberCannotEnd() {
-		Walk walk = startedAt(START);
-
-		assertThatThrownBy(() -> walk.end(2L, START.plusSeconds(60))).isInstanceOf(NotWalkOwnerException.class);
-		assertThat(walk.getEndedAt()).isNull();
-		assertThat(walk.status(START.plusSeconds(60))).isEqualTo(WalkStatus.IN_PROGRESS);
-
-		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
-		Walk interrupted = restored(null, START);
-		Instant now = START.plusSeconds(600);
-		assertThatThrownBy(() -> ended.end(2L, now)).isInstanceOf(NotWalkOwnerException.class);
-		assertThatThrownBy(() -> interrupted.end(2L, now)).isInstanceOf(NotWalkOwnerException.class);
-		assertThat(interrupted.getEndedAt()).isNull();
-	}
-
-	@Test
-	@DisplayName("#73-S4 좌표를 받았다고 기록하면 마지막 활동 시각이 갱신되어 중단 시각이 뒤로 밀린다. 정확히 5분 전에 마지막 활동한 산책도 갱신할 수 있다")
+	@DisplayName("#73-S4 좌표를 받았다고 기록하면 마지막 활동 시각이 갱신되어 중단 시각이 뒤로 밀리고(정확히 5분 전에 마지막 활동한 산책도 갱신할 수 있다), 받아도 되는지 검사만 하는 메서드는 마지막 활동 시각을 바꾸지 않는다")
 	void markPointsReceivedRefreshesActivity() {
 		Walk walk = startedAt(START);
 		Instant later = START.plusSeconds(240);
@@ -120,6 +50,16 @@ class WalkTest {
 		Walk atBoundary = startedAt(START);
 		atBoundary.markPointsReceived(START.plusSeconds(300));
 		assertThat(atBoundary.getLastActivityAt()).isEqualTo(START.plusSeconds(300));
+
+		// 받아도 되는지 검사만 하는 메서드는 상태를 바꾸지 않는다
+		Walk checked = startedAt(START);
+		Instant checkedAt = START.plusSeconds(120);
+
+		checked.requireAcceptingPoints(1L, checkedAt, 4);
+		checked.requireCapacity(0, 4);
+
+		assertThat(checked.getLastActivityAt()).isEqualTo(START);
+		assertThat(checked.getEndedAt()).isNull();
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -135,102 +75,6 @@ class WalkTest {
 
 		assertThat(walk.getLastActivityAt()).isEqualTo(lastActivity);
 		assertThat(walk.status(now)).isEqualTo(status);
-	}
-
-	@Test
-	@DisplayName("#73-S4 받아도 되는지 검사만 하는 메서드는 마지막 활동 시각을 바꾸지 않는다")
-	void requireMethodsDoNotChangeState() {
-		Walk walk = startedAt(START);
-		Instant later = START.plusSeconds(120);
-
-		walk.requireAcceptingPoints(1L, later, 4);
-		walk.requireCapacity(0, 4);
-
-		assertThat(walk.getLastActivityAt()).isEqualTo(START);
-		assertThat(walk.getEndedAt()).isNull();
-	}
-
-	@Test
-	@DisplayName("#73-S3 끝난 산책이나 중단된 산책에는 좌표를 쌓을 수 없고 마지막 활동 시각은 그대로다")
-	void rejectedWhenNotInProgress() {
-		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
-		Walk interrupted = restored(null, START);
-		Instant now = START.plusSeconds(600);
-
-		assertThatThrownBy(() -> ended.requireAcceptingPoints(1L, now, 1)).isInstanceOf(WalkNotInProgressException.class);
-		assertThatThrownBy(() -> interrupted.requireAcceptingPoints(1L, now, 1))
-			.isInstanceOf(WalkNotInProgressException.class);
-		assertThat(ended.getLastActivityAt()).isEqualTo(START.plusSeconds(60));
-		assertThat(interrupted.getLastActivityAt()).isEqualTo(START);
-	}
-
-	@Test
-	@DisplayName("#73-S14 빈 묶음이나 101개 묶음은 거절하고 마지막 활동 시각을 바꾸지 않으며, 산책이 이미 끝났어도 개수 규칙을 먼저 본다")
-	void batchLimitComesFirst() {
-		Walk walk = startedAt(START);
-		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
-
-		for (int size : new int[] { 0, 101 }) {
-			assertThatThrownBy(() -> walk.requireAcceptingPoints(1L, START.plusSeconds(60), size)).as("%d개", size)
-				.isInstanceOf(InvalidWalkPointBatchException.class);
-		}
-		assertThat(walk.getLastActivityAt()).isEqualTo(START);
-		assertThatThrownBy(() -> ended.requireAcceptingPoints(1L, START.plusSeconds(61), 101))
-			.isInstanceOf(InvalidWalkPointBatchException.class);
-		walk.requireAcceptingPoints(1L, START, 100);
-	}
-
-	@Test
-	@DisplayName("#73-S9 시작한 회원이 아니면 소유자 오류이고 좌표 묶음도 받지 않는다. 이 검사가 크기·상태 검사보다 먼저다")
-	void onlyOwnerMayAddPoints() {
-		Walk walk = startedAt(START);
-		Walk ended = restored(START.plusSeconds(60), START.plusSeconds(60));
-
-		walk.requireOwner(1L);
-		assertThatThrownBy(() -> walk.requireOwner(2L)).isInstanceOf(NotWalkOwnerException.class);
-		assertThatThrownBy(() -> walk.requireOwner(null)).isInstanceOf(NotWalkOwnerException.class);
-
-		assertThatThrownBy(() -> walk.requireAcceptingPoints(2L, START, 4)).isInstanceOf(NotWalkOwnerException.class);
-		// 크기를 넘거나 끝난 산책이어도 남의 산책이면 소유자 오류가 먼저다
-		assertThatThrownBy(() -> walk.requireAcceptingPoints(2L, START, 101)).isInstanceOf(NotWalkOwnerException.class);
-		assertThatThrownBy(() -> ended.requireAcceptingPoints(2L, START.plusSeconds(61), 4))
-			.isInstanceOf(NotWalkOwnerException.class);
-		assertThat(walk.getLastActivityAt()).isEqualTo(START);
-	}
-
-	@Test
-	@DisplayName("#73-S14 새로 쌓인 좌표를 더해 누적 5,000개까지는 받고, 넘기면 거절한다. 새로 쌓인 개수가 음수이면 잘못된 호출이다")
-	void totalUpToLimitIsAccepted() {
-		Walk walk = startedAt(START);
-
-		assertThatCode(() -> walk.requireCapacity(4950, 50)).doesNotThrowAnyException();
-		assertThatCode(() -> walk.requireCapacity(4900, 100)).doesNotThrowAnyException();
-		assertThatThrownBy(() -> walk.requireCapacity(4950, 51)).isInstanceOf(WalkPointLimitExceededException.class);
-		assertThatThrownBy(() -> walk.requireCapacity(0, -1)).isInstanceOf(IllegalArgumentException.class);
-	}
-
-	@Test
-	@DisplayName("#73-S14 누적 한도를 넘겨 거절돼도 마지막 활동 시각을 바꾸지 않는다(활동 시각은 두 검사를 통과한 뒤에만 기록한다)")
-	void capacityRejectionKeepsActivity() {
-		Walk walk = startedAt(START);
-		Instant later = START.plusSeconds(60);
-
-		// 서비스가 하는 순서: 크기·상태 검사 → 새로 쌓인 개수 검사 → 통과했을 때만 활동 시각 기록
-		walk.requireAcceptingPoints(1L, later, 100);
-		assertThatThrownBy(() -> walk.requireCapacity(4950, 100)).isInstanceOf(WalkPointLimitExceededException.class);
-
-		assertThat(walk.getLastActivityAt()).isEqualTo(START);
-	}
-
-	@Test
-	@DisplayName("#73-S6 5,000개를 채운 뒤 같은 묶음을 다시 보내도 새로 쌓인 개수가 0이라 거절하지 않는다")
-	void resendAtLimitIsNotRejected() {
-		Walk walk = startedAt(START);
-
-		// 4,999개에서 1개를 쌓아 5,000개가 된 뒤, 같은 요청을 다시 보내면 새로 쌓이는 좌표는 0개다
-		walk.requireCapacity(4999, 1);
-		walk.requireCapacity(5000, 0);
-		assertThatThrownBy(() -> walk.requireCapacity(5000, 1)).isInstanceOf(WalkPointLimitExceededException.class);
 	}
 
 }

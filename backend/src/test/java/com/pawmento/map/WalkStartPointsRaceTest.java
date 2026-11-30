@@ -119,7 +119,7 @@ class WalkStartPointsRaceTest {
 	private EndWalkUseCase endWalk;
 
 	@Test
-	@DisplayName("#73-S13 활동 시각을 갱신하는 좌표 요청이 커밋하기 전에 5분 경계를 넘어 새 산책을 시작해도, 같은 반려동물의 진행 중인 산책은 하나뿐이다")
+	@DisplayName("#73-S13 [동시성] 활동 시각을 갱신하는 좌표 요청이 커밋하기 전에 5분 경계를 넘어 새 산책을 시작해도, 같은 반려동물의 진행 중인 산책은 하나뿐이다")
 	void startAtBoundaryWhileActivityUpdateIsUncommitted() throws Exception {
 		long pet = pets.create(new CreatePetCommand(MEMBER, "콩이", "DOG", null, null)).petId();
 		clock.set(L);
@@ -165,7 +165,7 @@ class WalkStartPointsRaceTest {
 	}
 
 	@Test
-	@DisplayName("#73-S2 좌표 요청이 소유자를 확인한 뒤 잠그기 전에 다른 요청이 산책을 끝내면, 좌표 요청은 409이고 끝낸 시각과 좌표가 그대로다")
+	@DisplayName("#73-S2 [동시성] 좌표 요청이 소유자를 확인한 뒤 잠그기 전에 다른 요청이 산책을 끝내면, 좌표 요청은 409이고 끝낸 시각과 좌표가 그대로다")
 	void walkEndedBetweenOwnerCheckAndLock() throws Exception {
 		long pet = pets.create(new CreatePetCommand(MEMBER, "나비", "CAT", null, null)).petId();
 		clock.set(L);

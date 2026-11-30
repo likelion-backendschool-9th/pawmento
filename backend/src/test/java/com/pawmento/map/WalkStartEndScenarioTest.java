@@ -71,6 +71,9 @@ class WalkStartEndScenarioTest {
 				body.get("walkId").asLong())).containsEntry("pet_id", pet)
 			.containsEntry("created_by", me.id())
 			.containsEntry("ended_at", null);
+		// 마지막 활동 시각은 시작 시각에서 시작한다(5분 중단 판단의 기준)
+		assertThat(jdbcTemplate.queryForObject("select last_activity_at = started_at from walks where id = ?", Boolean.class,
+				body.get("walkId").asLong())).isTrue();
 	}
 
 	@Test
@@ -146,7 +149,7 @@ class WalkStartEndScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S12 같은 반려동물의 산책 시작이 동시에 여러 번 와도 하나만 만들어지고 나머지는 409다")
+	@DisplayName("#73-S12 [동시성] 같은 반려동물의 산책 시작이 동시에 여러 번 와도 하나만 만들어지고 나머지는 409다")
 	void concurrentStartsCreateOnlyOneWalk() throws Exception {
 		Guardian me = signUpAndLogin();
 		int threads = 8;
@@ -163,7 +166,7 @@ class WalkStartEndScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S9 다른 회원이 끝내려 하면 403이고 산책은 바뀌지 않으며, 없는 산책은 404다")
+	@DisplayName("#73-S9 [권한] 다른 회원이 끝내려 하면 403이고 산책은 바뀌지 않으며(이미 끝났거나 중단된 산책도 같다), 없는 산책은 404다")
 	void endOthersOrMissingWalk() throws Exception {
 		Guardian me = signUpAndLogin();
 		Guardian other = signUpAndLogin();
@@ -173,10 +176,22 @@ class WalkStartEndScenarioTest {
 		endWalk(me, 999_999_999L).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
 		assertThat(jdbcTemplate.queryForObject("select ended_at from walks where id = ?", Object.class, walk)).isNull();
+
+		// 소유자 확인이 상태 확인보다 먼저라서 이미 끝났거나 중단된 산책도 다른 회원은 403이다
+		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(me.cookie())).andExpect(status().isOk());
+		Object endedAt = jdbcTemplate.queryForObject("select ended_at from walks where id = ?", Object.class, walk);
+		endWalk(other, walk).andExpect(status().isForbidden());
+		assertThat(jdbcTemplate.queryForObject("select ended_at from walks where id = ?", Object.class, walk))
+			.isEqualTo(endedAt);
+		long interrupted = startedWalk(me, createPet(me));
+		makeInterrupted(interrupted);
+		endWalk(other, interrupted).andExpect(status().isForbidden());
+		assertThat(jdbcTemplate.queryForObject("select ended_at from walks where id = ?", Object.class, interrupted))
+			.isNull();
 	}
 
 	@Test
-	@DisplayName("#73-S9 로그인 없이 시작하거나 끝내려 하면 401과 JSON 에러를 받는다")
+	@DisplayName("#73-S9 [권한] 로그인 없이 시작하거나 끝내려 하면 401과 JSON 에러를 받는다")
 	void withoutLogin() throws Exception {
 		mockMvc.perform(post("/api/v1/maps/walks").contentType(MediaType.APPLICATION_JSON).content("{\"petId\":1}"))
 			.andExpect(status().isUnauthorized())

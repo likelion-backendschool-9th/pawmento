@@ -371,6 +371,27 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 #172-S21은 기본 4개다. 나머지 3개가 장소 조회(3단계) 테스트라, map 1~3단계를 다시 볼 때 같이 줄인다.
 
+### map: 산책 다시 보기 (79 → 48)
+
+산책(#73, #167)과 저장소 장애 변환(#72-S10)을 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. 센 클래스 안의 시나리오 20개(#73 13개, #167 6개, #72-S10) 모두 기본 테스트가 2개 이하다. 테스트 수는 산책 테스트만 셌고, `MapQueryParametersTest`에 함께 있는 장소·핀 조회 테스트(#172 2개, #19 4개)는 넣지 않았다. 2개를 넘는 테스트에는 예외 이름을 붙였다. 위 "map: 산책 (95 → 69)"에서 합친 테스트도 다시 나눴다.
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `WalkTest`의 시작·끝내기·좌표 거절 11개(#73-S1·S2·S3·S6·S9·S14) | HTTP 테스트가 같은 경우를 확인한다. 시작은 `startWalk`(마지막 활동 시각 = 시작 시각을 더함), 끝내기는 `endWalk`·`endInterruptedWalk`, 끝났거나 중단된 산책은 `notAcceptingWalks`, 소유자는 `onlyOwnerAddsPoints`(활동 시각 그대로를 더함)·`endOthersOrMissingWalk`(끝났거나 중단된 산책의 403과 끝낸 시각 그대로를 더함), 개수는 `batchLimitPerRequest`(활동 시각 그대로, 끝난 산책에 101개면 400을 더함)·`walkLimit`, 빈 묶음 뒤 활동 시각은 `malformedBodiesAreRejected`에 더함 | `Walk` 생성의 필수 값(반려동물·작성자·시작 시각)과 `restore`의 id null 거절. `requireOwner(null)`의 거절(HTTP에서는 401로 먼저 막힌다). `requireCapacity`의 4,900+100 허용과 음수 개수 거절 |
+| `WalkPointTest.of`(#73-S4) | 없음 | 좌표 생성의 산책 id·기록 시각 null 거절 |
+| `WalkPersistenceAdapterTest`의 `saveRejectsDifferentIdentity`(#73-S2), `loadOwnershipReadsOnlyIdentity`(#73-S9) | 없음 | 다른 산책 id나 없는 id로 저장할 때의 거절. 소유자 조회가 엔티티를 영속성 컨텍스트에 남기지 않는지 |
+| `WalkDayTest` 2개(#73-S7) | 서울 0시 경계는 `daysSplitAtSeoulMidnight`(23:59:59.999999와 0시 정각) | 윤일(2028-02-28·29)과 연말(2026-12-31)의 날짜가 빈틈 없이 이어지는지 |
+| `WalkRowLockTest`(#73-S14) | 같은 행 잠금 경로를 `concurrentBatchesNeverExceedLimit`가 결과(5,000개를 넘지 않음)로 확인한다 | 잠금을 쥔 동안 다른 잠금 조회가 기다리고 커밋된 값을 읽는지를 결정적으로 보는 확인 |
+| `WalkListScenarioTest.invalidQueryIsRejected`의 잘못된 쿼리 27가지(#73-S7) | 해석은 `MapQueryParametersTest.readsAndRejectsPetIdAndDate`가 같은 입력으로 확인한다(`date=` 빈 값, `petId=10.5`, 쉼표 날짜를 옮김). 요청 경로의 대표 400(`date=2026-02-30`)과 헤더로 채우기 금지는 `listsWalksStartedOnTheDay`에 남겼다 | 날짜별 조회 API로 각 잘못된 쿼리를 보내 보는 확인 |
+
+번호를 옮긴 것:
+- `WalkTest.resendAtLimitIsNotRejected`(#73-S6)는 한도에 닿은 산책의 재전송이다. S6 시나리오는 한도를 말하지 않아서, 같은 경우를 확인하는 #73-S14의 `resendDoesNotCountTowardsLimit`·`walkLimit`으로 옮기고 지웠다.
+- `WalkLockTranslationTest.connectionFailureIsTranslated`는 #73-S12에서 #72-S10으로 옮겨 `postgresLockTimeoutIsTranslated`와 합쳤다. 내용이 잠금 호출의 장애 변환이라 409(S12)가 아니라 장애 변환(#72-S10)에 속한다. #72-S10의 시나리오 본문은 `docs/`에 없고, 번호는 이 대응표와 `docs/pet/exception-migration.md`에만 나온다.
+
+합친 테스트: 클래스마다 같은 번호끼리 합쳤고, 단계마다 블록으로 나눠 다른 회원·반려동물을 쓴다. `MapPersistenceFailureTest`는 단계마다 mock을 `reset`하고, `WalkLockTranslationTest`는 같은 mock을 다시 설정할 때 `doThrow`·`doReturn`을 쓴다.
+
+예외 이름을 붙여 남긴 테스트: `[권한]` 401·끝내기 403·좌표 403(쓰기 경로가 달라 따로), `[동시성]` 동시 시작·동시 좌표·시작과 좌표의 경합 2개·같은 스냅샷 읽기·잠금 조회의 최신 상태·끝낸 시각을 덮지 않음, `[경계]` 5분·서울 0시·좌표 범위·묶음 100개·누적 5,000개.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
