@@ -51,9 +51,9 @@ export class PlaceAddressResolver {
     this.onChange = onChange;
   }
 
-  // 카드에 보일 주소. 찾았으면 찾은 주소, 아니면 원래 주소다.
+  // 카드에 보일 주소. 찾았으면 찾은 주소, 아니면 가려진 글자(*)를 뺀 원래 주소다. 찾는 동안과 못 찾았을 때도 *가 보이지 않는다(#317).
   addressOf(place: Place): string | null {
-    return this.found.get(place.id) ?? place.address;
+    return this.found.get(place.id) ?? displayAddress(place.address);
   }
 
   // 가려진 주소이고 아직 찾지 않았고 찾는 중도 아니면 서버에 묻는다. 실패는 조용히 넘어가 원래 주소가 그대로 보인다.
@@ -68,7 +68,7 @@ export class PlaceAddressResolver {
         this.onChange();
       })
       .catch(() => {
-        // 못 찾으면 원래 주소를 그대로 보인다(#239-S3). 오류 문구를 따로 보이지 않는다
+        // 못 찾으면 가려진 글자를 뺀 원래 주소를 보인다(#239-S3, 고침 #317). 오류 문구를 따로 보이지 않는다
       })
       .finally(() => {
         this.inFlight.delete(place.id);

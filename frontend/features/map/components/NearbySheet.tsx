@@ -161,14 +161,15 @@ export function NearbySheet({
                       <span className={styles.text}>
                         <span className={styles.name}>
                           <span>{place.name}</span>
-                          {open24h && (
-                            <span className={styles.badge24}>{open24h}</span>
-                          )}
                         </span>
                         <span className={styles.meta}>
                           {PLACE_STYLE[place.category].label} ·{" "}
                           {displayAddress(place.address) ?? "주소 정보 없음"}
                         </span>
+                        {/* 배지는 이름 아래 줄에 둔다. 이름 옆에 두면 이름이 잘린다 */}
+                        {open24h && (
+                          <span className={styles.badge24}>{open24h}</span>
+                        )}
                       </span>
                       {distance && (
                         <span className={styles.distance}>{distance}</span>

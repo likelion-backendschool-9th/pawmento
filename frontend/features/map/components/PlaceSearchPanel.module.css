@@ -332,6 +332,8 @@
   font-weight: 750;
 }
 .badge24 {
+  justify-self: start;
+  margin-top: 2px;
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--mode-subtle, #e8f0dc);

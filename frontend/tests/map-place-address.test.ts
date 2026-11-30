@@ -60,7 +60,7 @@ test("#239-S1 가려진 주소를 찾으면 카드에는 찾은 주소가 보인
   );
   const target = place("603", MASKED);
 
-  assert.equal(resolver.addressOf(target), MASKED); // 찾는 동안에는 원래 주소
+  assert.equal(resolver.addressOf(target), displayAddress(MASKED)); // 찾는 동안에는 가려진 글자를 뺀 원래 주소(고침 #317)
   resolver.request(target);
   await settle();
 
@@ -101,8 +101,8 @@ test("#239-S3 찾지 못하거나(null) 실패하면 원래 주소가 그대로 
   resolver.request(broken);
   await settle();
 
-  assert.equal(resolver.addressOf(none), MASKED);
-  assert.equal(resolver.addressOf(broken), MASKED);
+  assert.equal(resolver.addressOf(none), displayAddress(MASKED));
+  assert.equal(resolver.addressOf(broken), displayAddress(MASKED));
 });
 
 test("#239-S3 실패한 장소는 다시 열면 다시 시도하고, 그때 찾으면 보인다", async () => {
@@ -119,7 +119,7 @@ test("#239-S3 실패한 장소는 다시 열면 다시 시도하고, 그때 찾�
 
   resolver.request(target);
   await settle();
-  assert.equal(resolver.addressOf(target), MASKED);
+  assert.equal(resolver.addressOf(target), displayAddress(MASKED));
 
   resolver.request(target); // 같은 카드를 다시 연다
   await settle();

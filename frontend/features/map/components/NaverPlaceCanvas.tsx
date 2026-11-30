@@ -268,7 +268,7 @@ export function NaverPlaceCanvas({
       ref={element}
       className={styles.canvas}
       role="application"
-      aria-label="정보 지도"
+      aria-label="지도"
     />
   );
 }
