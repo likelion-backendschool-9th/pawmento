@@ -12,6 +12,7 @@ public record DiaryMapSnapshot(
     Long sourceAssetId,
     long revision) {
   public enum Source {
-    MANUAL
+    MANUAL,
+    PHOTO_EXIF
   }
 }

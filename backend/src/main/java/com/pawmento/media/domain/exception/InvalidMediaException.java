@@ -9,6 +9,7 @@ public class InvalidMediaException extends RuleViolationException {
     EMPTY_FILE("비어 있는 파일은 업로드할 수 없어요."),
     INVALID_PURPOSE("첨부 용도를 확인해 주세요."),
     INVALID_STORAGE_KEY("파일 저장 키가 올바르지 않아요."),
+    INVALID_LOCATION_TARGET("위치 동의는 새 다이어리 사진에만 사용할 수 있어요."),
     INVALID_LOCATION_POLICY("사진 위치 사용 동의의 정책 버전을 확인해 주세요."),
     SIZE_MISMATCH("요청한 크기와 실제 파일 크기가 달라요.");
     private final String message;

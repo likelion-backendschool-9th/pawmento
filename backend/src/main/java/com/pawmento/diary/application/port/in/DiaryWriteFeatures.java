@@ -4,13 +4,21 @@ import com.pawmento.diary.domain.exception.InvalidDiaryEntryException;
 import java.util.HashSet;
 import java.util.List;
 
-public record DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location) {
+public record DiaryWriteFeatures(
+    List<Long> attachmentIds,
+    DiaryLocationChange location,
+    List<DiaryPhotoLocation> expectedLocations) {
+  public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location) {
+    this(attachmentIds, location, null);
+  }
+
   public DiaryWriteFeatures(List<Long> attachmentIds, boolean locationRequested) {
     this(
         attachmentIds, locationRequested ? DiaryLocationChange.auto() : DiaryLocationChange.keep());
   }
 
   public DiaryWriteFeatures {
+    if (expectedLocations != null) expectedLocations = List.copyOf(expectedLocations);
     java.util.Objects.requireNonNull(location, "위치 변경 의도가 필요합니다.");
     if (attachmentIds != null) {
       if (attachmentIds.size() > 5

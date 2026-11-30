@@ -4,6 +4,7 @@ import com.pawmento.global.exception.StateConflictException;
 
 public class MediaStateConflictException extends StateConflictException {
   public enum Reason {
+    LOCATION_CONSENT_REVOKED("위치 동의가 철회된 업로드입니다. 새 세션으로 올려 주세요."),
     ATTACHMENT_UNAVAILABLE("연결할 수 없는 파일이에요."),
     ALREADY_RECEIVED("이미 파일을 받았거나 처리 중인 업로드예요."),
     SESSION_EXPIRED("업로드 시간이 지났어요. 새로 파일을 선택해 주세요."),

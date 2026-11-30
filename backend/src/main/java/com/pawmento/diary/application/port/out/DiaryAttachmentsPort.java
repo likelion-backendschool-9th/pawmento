@@ -7,6 +7,8 @@ public interface DiaryAttachmentsPort {
 
   void replace(Long diaryId, List<Long> assetIds);
 
+  List<Long> autoLinkedDiaryIds(Long petId, Long assetId);
+
   boolean existsByAssetId(Long assetId);
 
   default List<Long> find(Long diaryId) {

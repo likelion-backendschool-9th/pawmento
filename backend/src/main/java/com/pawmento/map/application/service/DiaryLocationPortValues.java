@@ -16,7 +16,8 @@ final class DiaryLocationPortValues {
 			return null;
 		}
 		try {
-			return new DiaryLocationValue(input.latitude(), input.longitude(), input.placeName());
+			return new DiaryLocationValue(input.latitude(), input.longitude(), input.placeName(),
+					input.source() == null ? null : LocationSource.valueOf(input.source().name()), input.sourceAssetId());
 		} catch (RuleViolationException cause) {
 			throw new DiaryLocationContractViolation(cause);
 		}

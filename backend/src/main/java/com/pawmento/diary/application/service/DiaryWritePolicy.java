@@ -8,7 +8,8 @@ final class DiaryWritePolicy {
 
   static void requireSupported(DiaryWriteFeatures features) {
     if (features.location().kind()
-        == com.pawmento.diary.application.port.in.DiaryLocationChange.Kind.AUTO)
+            == com.pawmento.diary.application.port.in.DiaryLocationChange.Kind.AUTO
+        && (features.location().intent() == null || features.expectedLocations() == null))
       throw new DiaryFeatureUnavailableException();
   }
 }

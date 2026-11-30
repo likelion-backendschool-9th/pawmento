@@ -277,7 +277,32 @@ public class MediaAsset {
     updatedAt = now;
   }
 
+  public void grantLocationConsent(String version, Instant now) {
+    if (purpose != MediaPurpose.DIARY_ATTACHMENT
+        || mediaType != MediaType.IMAGE
+        || status != MediaUploadStatus.PENDING
+        || locationConsent.revision() != 0)
+      throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_LOCATION_TARGET);
+    locationConsent = MediaLocationConsent.grant(version, now);
+    updatedAt = now;
+  }
+
+  public boolean revokeLocationConsent(Instant now) {
+    if (!locationConsent.granted()) return false;
+    locationConsent = locationConsent.revoke(now);
+    updatedAt = now;
+    if (status == MediaUploadStatus.PENDING) requestDeletion(now);
+    return true;
+  }
+
+  private void requireUploadConsentNotRevoked() {
+    if (locationConsent.revokedAt() != null)
+      throw new MediaStateConflictException(
+          MediaStateConflictException.Reason.LOCATION_CONSENT_REVOKED);
+  }
+
   public void requirePending(Instant now) {
+    requireUploadConsentNotRevoked();
     if (status != MediaUploadStatus.PENDING)
       throw new MediaStateConflictException(MediaStateConflictException.Reason.ALREADY_RECEIVED);
     if (!now.isBefore(expiresAt))
@@ -291,6 +316,7 @@ public class MediaAsset {
   }
 
   public void received(StoredUpload upload, Instant now) {
+    requireUploadConsentNotRevoked();
     if (status != MediaUploadStatus.UPLOADING)
       throw new MediaStateConflictException(MediaStateConflictException.Reason.NOT_UPLOADING);
     if (upload.sizeBytes() != declaredSizeBytes)

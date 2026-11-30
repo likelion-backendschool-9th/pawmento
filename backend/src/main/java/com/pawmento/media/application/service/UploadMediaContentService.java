@@ -24,7 +24,7 @@ public class UploadMediaContentService implements UploadMediaContentUseCase {
     } catch (RuntimeException failure) {
       try {
         // 커밋 결과가 불명확하거나 이미 PROCESSING이면 파일을 지우지 않는다.
-        if (transactions.reject(c.assetId())) {
+        if (transactions.reject(c.assetId()) || transactions.cancelledCleanup(c.assetId())) {
           deletion.delete(asset.getTemporaryStorageKey());
           transactions.cleaned(c.assetId());
         }

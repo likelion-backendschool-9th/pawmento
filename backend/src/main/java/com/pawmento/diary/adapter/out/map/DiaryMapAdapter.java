@@ -5,12 +5,12 @@ import com.pawmento.diary.application.port.out.DiaryMapSnapshot;
 import com.pawmento.diary.domain.DiaryLocationIntent;
 import com.pawmento.map.application.port.in.ApplyDiaryLocationCommand;
 import com.pawmento.map.application.port.in.ApplyDiaryLocationUseCase;
+import com.pawmento.map.application.port.in.DiaryLocationInput;
+import com.pawmento.map.application.port.in.DiaryLocationSnapshot;
 import com.pawmento.map.application.port.in.GetDiaryLocationUseCase;
 import com.pawmento.map.application.port.in.ReconcileDiaryLocationCommand;
 import com.pawmento.map.application.port.in.ReconcileDiaryLocationUseCase;
 import com.pawmento.map.application.port.in.ResolveLocationAddressUseCase;
-import com.pawmento.map.application.port.in.DiaryLocationSnapshot;
-import com.pawmento.map.application.port.in.DiaryLocationInput;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -69,7 +69,9 @@ public class DiaryMapAdapter implements DiaryMapPort {
                 expected.latitude(),
                 expected.longitude(),
                 expected.placeName(),
-                expected.source() == null ? null : DiaryLocationSnapshot.Source.valueOf(expected.source().name()),
+                expected.source() == null
+                    ? null
+                    : DiaryLocationSnapshot.Source.valueOf(expected.source().name()),
                 expected.sourceAssetId(),
                 expected.revision());
     return Result.valueOf(
@@ -80,8 +82,15 @@ public class DiaryMapAdapter implements DiaryMapPort {
   }
 
   private static DiaryLocationInput value(DiaryLocationIntent v) {
-    return v == null || v.mode() == DiaryLocationIntent.Mode.NONE
+    return v == null || !v.hasCoordinates()
         ? null
-        : new DiaryLocationInput(v.latitude(), v.longitude(), v.placeName());
+        : new DiaryLocationInput(
+            v.latitude(),
+            v.longitude(),
+            v.placeName(),
+            v.mode() == DiaryLocationIntent.Mode.AUTO
+                ? DiaryLocationSnapshot.Source.PHOTO_EXIF
+                : DiaryLocationSnapshot.Source.MANUAL,
+            v.sourceAssetId());
   }
 }

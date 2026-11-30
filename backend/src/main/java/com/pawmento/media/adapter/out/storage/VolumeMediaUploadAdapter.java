@@ -24,9 +24,18 @@ public class VolumeMediaUploadAdapter
         ReadMediaFilePort,
         WriteMediaFilePort,
         DeleteMediaFilesPort,
-        CollectMediaOrphansPort {
+        CollectMediaOrphansPort,
+        CancelMediaUploadPort {
   private final MediaStorageProperties properties;
   private final CheckMediaStorageReferencePort references;
+  private final java.util.concurrent.ConcurrentHashMap<
+          String, java.util.concurrent.atomic.AtomicBoolean>
+      receiving = new java.util.concurrent.ConcurrentHashMap<>();
+
+  public void cancel(String key) {
+    var active = receiving.get(key);
+    if (active != null) active.set(true);
+  }
 
   @PostConstruct
   void initialize() throws IOException {
@@ -94,6 +103,9 @@ public class VolumeMediaUploadAdapter
   public StoredUpload store(String key, InputStream input, long maxBytes) {
     Path file = filename(key);
     boolean created = false;
+    var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+    if (receiving.putIfAbsent(key, cancelled) != null)
+      throw new IllegalStateException("Concurrent media receiver");
     try (SecureDirectoryStream<Path> directory = uploads()) {
       try (SeekableByteChannel output =
           directory.newByteChannel(
@@ -104,18 +116,24 @@ public class VolumeMediaUploadAdapter
                   LinkOption.NOFOLLOW_LINKS),
               PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
         created = true;
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long total = 0;
-        byte[] buffer = new byte[8192];
-        int n;
-        while ((n = input.read(buffer)) != -1) {
-          total += n;
-          if (total > maxBytes) throw new MediaContentLimitExceededException();
-          digest.update(buffer, 0, n);
-          ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, n);
-          while (bytes.hasRemaining()) output.write(bytes);
+        try (var lease = ((java.nio.channels.FileChannel) output).lock()) {
+          MessageDigest digest = MessageDigest.getInstance("SHA-256");
+          long total = 0;
+          byte[] buffer = new byte[8192];
+          int n;
+          while ((n = input.read(buffer)) != -1) {
+            if (cancelled.get())
+              throw new com.pawmento.media.domain.exception.MediaStateConflictException(
+                  com.pawmento.media.domain.exception.MediaStateConflictException.Reason
+                      .LOCATION_CONSENT_REVOKED);
+            total += n;
+            if (total > maxBytes) throw new MediaContentLimitExceededException();
+            digest.update(buffer, 0, n);
+            ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, n);
+            while (bytes.hasRemaining()) output.write(bytes);
+          }
+          return new StoredUpload(total, HexFormat.of().formatHex(digest.digest()));
         }
-        return new StoredUpload(total, HexFormat.of().formatHex(digest.digest()));
       } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
         if (created)
           try {
@@ -128,6 +146,8 @@ public class VolumeMediaUploadAdapter
       }
     } catch (IOException e) {
       throw new MediaStorageUnavailableException(e);
+    } finally {
+      receiving.remove(key, cancelled);
     }
   }
 
@@ -136,7 +156,16 @@ public class VolumeMediaUploadAdapter
     Path file = filename(key);
     try (var directory = uploads()) {
       try {
-        directory.deleteFile(file);
+        try (var channel =
+            directory.newByteChannel(
+                file, Set.of(StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))) {
+          try (var lock = ((java.nio.channels.FileChannel) channel).tryLock()) {
+            if (lock == null) throw new MediaStorageUnavailableException();
+            directory.deleteFile(file);
+          } catch (java.nio.channels.OverlappingFileLockException e) {
+            throw new MediaStorageUnavailableException(e);
+          }
+        }
       } catch (NoSuchFileException ignored) {
       }
     } catch (IOException e) {

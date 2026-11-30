@@ -93,8 +93,8 @@ class DiaryLocationJpaEntity {
 		this.latitude = location.latitude();
 		this.longitude = location.longitude();
 		this.placeName = location.placeName();
-		this.source = LocationSource.MANUAL;
-		this.sourceAssetId = null;
+		this.source = location.source();
+		this.sourceAssetId = location.sourceAssetId();
 		this.sourceRevision = revision;
 	}
 

@@ -12,14 +12,30 @@ BEGIN
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_latitude DOUBLE PRECISION;
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_longitude DOUBLE PRECISION;
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_place_name VARCHAR(255);
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint
-      WHERE conname='ck_diary_entries_location_intent' AND conrelid='diary_entries'::regclass) THEN
-    ALTER TABLE diary_entries ADD CONSTRAINT ck_diary_entries_location_intent CHECK (
+  ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_source_asset_id BIGINT;
+  ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_consent_revision BIGINT;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint c JOIN pg_description d ON d.objoid=c.oid AND d.classoid='pg_constraint'::regclass
+      WHERE d.description='diary-location-auto-v1' AND c.conname='ck_diary_entries_location_intent' AND c.conrelid='diary_entries'::regclass) THEN
+    ALTER TABLE diary_entries DROP CONSTRAINT IF EXISTS diary_entries_location_mode_check;
+    ALTER TABLE diary_entries DROP CONSTRAINT IF EXISTS ck_diary_entries_location_intent;
+    ALTER TABLE diary_entries ADD CONSTRAINT ck_diary_entries_location_intent CHECK ((
       (location_mode IS NULL AND location_latitude IS NULL AND location_longitude IS NULL AND location_place_name IS NULL)
       OR (location_mode IS NOT NULL AND location_mode='NONE' AND location_latitude IS NULL AND location_longitude IS NULL AND location_place_name IS NULL)
+      OR (location_mode IS NOT NULL AND location_mode='AUTO' AND (
+          (location_latitude IS NULL AND location_longitude IS NULL AND location_place_name IS NULL
+              AND location_source_asset_id IS NULL AND location_consent_revision IS NULL)
+          OR (location_latitude IS NOT NULL AND location_longitude IS NOT NULL
+              AND location_latitude BETWEEN -90 AND 90 AND location_longitude BETWEEN -180 AND 180
+              AND location_source_asset_id IS NOT NULL AND location_source_asset_id>0
+              AND location_consent_revision IS NOT NULL AND location_consent_revision>0)))
       OR (location_mode IS NOT NULL AND location_mode='MANUAL' AND location_latitude IS NOT NULL AND location_longitude IS NOT NULL
           AND location_latitude BETWEEN -90 AND 90 AND location_longitude BETWEEN -180 AND 180)
-    );
+    ) AND (location_mode IS NOT DISTINCT FROM 'AUTO' OR (location_source_asset_id IS NULL AND location_consent_revision IS NULL)));
+    COMMENT ON CONSTRAINT ck_diary_entries_location_intent ON diary_entries IS 'diary-location-auto-v1';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_diary_location_auto_source' AND conrelid='diary_location'::regclass) THEN
+    ALTER TABLE diary_location DROP CONSTRAINT IF EXISTS diary_location_source_check;
+    ALTER TABLE diary_location ADD CONSTRAINT ck_diary_location_auto_source CHECK (source IN ('MANUAL','PHOTO_EXIF'));
   END IF;
   CREATE INDEX IF NOT EXISTS ix_diary_entries_pet_date_id
     ON diary_entries(pet_id, recorded_date DESC, id DESC);

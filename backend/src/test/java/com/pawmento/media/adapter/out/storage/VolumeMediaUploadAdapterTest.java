@@ -154,4 +154,44 @@ class VolumeMediaUploadAdapterTest {
     assertThat(multipart).doesNotExist();
     assertThat(Files.readString(outside)).isEqualTo("keep");
   }
+
+  @Test
+  @DisplayName("#33-S13 [동시성] 수신 중 파일 삭제는 재시도 대상으로 남기고 철회 후 원본을 정리한다")
+  void activeReceiverProtectsOriginalUntilCancelled() throws Exception {
+    String key = UUID.randomUUID().toString();
+    var entered = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+    var delayed =
+        new ByteArrayInputStream(new byte[] {1, 2, 3}) {
+          @Override
+          public synchronized int read(byte[] b, int off, int len) {
+            entered.countDown();
+            try {
+              release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+              throw new RuntimeException(e);
+            }
+            return super.read(b, off, len);
+          }
+        };
+    try {
+      var writing = pool.submit(() -> storage.store(key, delayed, 100));
+      assertThat(entered.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      assertThatThrownBy(() -> storage.delete(key))
+          .isInstanceOf(MediaStorageUnavailableException.class);
+      assertThat(uploads().resolve(key + ".upload")).exists();
+      storage.cancel(key);
+      release.countDown();
+      assertThatThrownBy(() -> writing.get(3, java.util.concurrent.TimeUnit.SECONDS))
+          .hasCauseInstanceOf(
+              com.pawmento.media.domain.exception.MediaStateConflictException.class);
+      storage.delete(key);
+      assertThat(uploads().resolve(key + ".upload")).doesNotExist();
+    } finally {
+      release.countDown();
+      pool.shutdownNow();
+    }
+  }
 }

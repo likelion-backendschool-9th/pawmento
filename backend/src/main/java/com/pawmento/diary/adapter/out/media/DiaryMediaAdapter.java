@@ -11,6 +11,31 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DiaryMediaAdapter implements DiaryMediaPort {
   private final ChangeMediaReferencesUseCase references;
+  private final GetMediaLocationCandidatesUseCase candidates;
+  private final ChangeMediaLocationConsentUseCase consents;
+
+  public void requireConsentOwner(Long member, Long pet, Long asset) {
+    consents.requireOwner(new ChangeMediaLocationConsentCommand(member, pet, asset));
+  }
+
+  public boolean revokeConsent(Long member, Long pet, Long asset) {
+    return consents.revoke(new ChangeMediaLocationConsentCommand(member, pet, asset));
+  }
+
+  public void cancelRevokedUpload(Long member, Long pet, Long asset) {
+    consents.cancelAfterCommit(new ChangeMediaLocationConsentCommand(member, pet, asset));
+  }
+
+  public List<DiaryPhotoLocation> locations(
+      Long member, Long pet, List<Long> old, List<Long> next) {
+    return candidates.get(new GetMediaLocationCandidatesQuery(member, pet, old, next)).stream()
+        .map(
+            p ->
+                new DiaryPhotoLocation(
+                    p.assetId(), p.consentedImage(), p.revision(), p.latitude(), p.longitude()))
+        .toList();
+  }
+
   private final LockMediaReferencesUseCase locks;
   private final ValidateMediaReferencesUseCase validation;
 

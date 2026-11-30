@@ -18,8 +18,46 @@ public class DiaryController {
   private final DeleteDiaryEntryUseCase deletion;
   private final ListDiaryEntriesUseCase list;
   private final GetDiaryCalendarUseCase calendar;
+  private final GetDiaryLocationCandidateUseCase candidates;
+  private final RevokeDiaryLocationConsentUseCase consents;
 
   private final GetDiaryFileUseCase files;
+
+  @PostMapping("/location-consents/{assetId}/revoke")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void revokeConsent(
+      @LoginMember Long memberId, HttpServletRequest http, @PathVariable Long assetId) {
+    DiaryRequestValues.id(assetId);
+    Long pet = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
+    consents.revoke(new RevokeDiaryLocationConsentCommand(memberId, pet, assetId));
+  }
+
+  public record CandidateRequest(
+      tools.jackson.databind.JsonNode attachmentIds,
+      tools.jackson.databind.JsonNode diaryId,
+      tools.jackson.databind.JsonNode version) {}
+
+  @PostMapping("/location-candidates")
+  DiaryLocationCandidateResult candidates(
+      @LoginMember Long memberId, HttpServletRequest http, @RequestBody CandidateRequest r) {
+    Long pet = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
+    Long diary = null;
+    if (r.diaryId() != null) {
+      if (!r.diaryId().isIntegralNumber()
+          || !r.diaryId().canConvertToLong()
+          || r.diaryId().asLong() <= 0)
+        throw new com.pawmento.diary.adapter.in.web.exception.InvalidDiaryRequestException();
+      diary = r.diaryId().asLong();
+    }
+    Long version = r.version() == null ? null : DiaryRequestValues.version(r.version());
+    return candidates.get(
+        new GetDiaryLocationCandidateQuery(
+            memberId,
+            pet,
+            DiaryRequestValues.features(r.attachmentIds(), null).attachmentIds(),
+            diary,
+            version));
+  }
 
   @GetMapping
   DiaryEntriesPageResponse list(@LoginMember Long memberId, HttpServletRequest http) {

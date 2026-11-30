@@ -47,6 +47,13 @@ public class MediaUploadTransactions {
   }
 
   @Transactional
+  public boolean cancelledCleanup(Long id) {
+    var a = locked(id);
+    return a.getStatus() == MediaUploadStatus.DELETING
+        || a.getStatus() == MediaUploadStatus.DELETED;
+  }
+
+  @Transactional
   public void cleaned(Long id) {
     MediaAsset a = locked(id);
     a.temporaryRemoved(clock.instant());
