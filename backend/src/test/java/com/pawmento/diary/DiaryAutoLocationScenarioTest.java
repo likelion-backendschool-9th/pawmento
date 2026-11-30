@@ -58,7 +58,9 @@ class DiaryAutoLocationScenarioTest {
   @Autowired MediaValidationJobJpaRepository jobs;
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired RevokeDiaryLocationConsentUseCase revoke;
-  @Autowired com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
+  @MockitoSpyBean com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
+  @MockitoSpyBean com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
+  @Autowired com.pawmento.media.adapter.out.storage.MediaStorageProperties storageProperties;
   @MockitoBean LoadAddressPort address;
   @MockitoSpyBean DiaryLocationStorePort pins;
   long owner, pet;
@@ -339,6 +341,71 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
+  @DisplayName("#44-S7 [동시성] 상태 확인 직후 DB 세션이 끊겨도 외부 조회 종료 전에 철회가 커밋되지 않는다")
+  void disconnectedSessionKeepsDurableReservation() throws Exception {
+    long a = photo(owner, true, true, 37.5);
+    var checked = new CountDownLatch(1);
+    var resume = new CountDownLatch(1);
+    var checks = new java.util.concurrent.atomic.AtomicInteger();
+    doAnswer(
+            inv -> {
+              inv.callRealMethod();
+              if (checks.incrementAndGet() == 2) {
+                checked.countDown();
+                assertThat(resume.await(15, TimeUnit.SECONDS)).isTrue();
+              }
+              return null;
+            })
+        .when(gate)
+        .requireHealthy();
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var writing = pool.submit(() -> diary(owner, List.of(a)));
+      assertThat(checked.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(
+              jdbc.queryForList(
+                  "select pg_terminate_backend(a.pid) as killed from pg_stat_activity a join"
+                      + " pg_locks l using(pid) where"
+                      + " a.application_name='pawmento-diary-disclosure' and l.locktype='advisory'"
+                      + " and l.granted",
+                  Boolean.class))
+          .contains(true);
+      var withdrawal =
+          pool.submit(() -> revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, a)));
+      assertThatThrownBy(() -> withdrawal.get(8, TimeUnit.SECONDS))
+          .hasCauseInstanceOf(
+              com.pawmento.diary.application.exception.DiaryLocationGateUnavailableException.class);
+      assertThat(assets.findById(a).orElseThrow().getLocationConsent().granted()).isTrue();
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from diary_location_disclosure_gate where pet_id=?",
+                  Long.class,
+                  pet))
+          .isEqualTo(1);
+      verifyNoInteractions(address);
+      resume.countDown();
+      assertThatThrownBy(() -> writing.get(5, TimeUnit.SECONDS))
+          .hasCauseInstanceOf(
+              com.pawmento.diary.application.exception.DiaryLocationGateUnavailableException.class);
+      // 실행이 끝난 뒤에만 예약을 제거하고 후속 철회를 허용한다.
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from diary_location_disclosure_gate where pet_id=?",
+                  Long.class,
+                  pet))
+          .isZero();
+      revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, a));
+      clearInvocations(address);
+      assertThatThrownBy(() -> diary(owner, List.of(a)))
+          .isInstanceOf(com.pawmento.global.exception.StateConflictException.class);
+      verifyNoInteractions(address);
+    } finally {
+      resume.countDown();
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
   @DisplayName("#44-S7 [장애] 공유 잠금 시간 초과는 외부 전송과 저장 없이 실패하며 해제 후 재시도할 수 있다")
   void gateTimeoutFailsClosedAndRecovers() throws Exception {
     long a = photo(owner, true, true, 37.5);
@@ -399,6 +466,7 @@ class DiaryAutoLocationScenarioTest {
   void pendingAndReceivingRevocation() throws Exception {
     byte[] bytes =
         ExifFixtures.image("image/jpeg", ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN));
+    assertRevocationBeforeReceiverRegistration(bytes);
     long pending =
         sessions
             .create(
@@ -470,6 +538,54 @@ class DiaryAutoLocationScenarioTest {
     } finally {
       resume.countDown();
       pool.shutdownNow();
+    }
+  }
+
+  private void assertRevocationBeforeReceiverRegistration(byte[] bytes) throws Exception {
+    long id =
+        sessions
+            .create(
+                new CreateMediaUploadCommand(
+                    owner,
+                    pet,
+                    "DIARY_ATTACHMENT",
+                    "gap.jpg",
+                    "image/jpeg",
+                    bytes.length,
+                    true,
+                    "diary-photo-location-v1"))
+            .assetId();
+    String key = assets.findById(id).orElseThrow().getTemporaryStorageKey();
+    var file = storageProperties.root().resolve("tmp/uploads").resolve(key + ".upload");
+    var claimed = new CountDownLatch(1);
+    var resume = new CountDownLatch(1);
+    doAnswer(
+            inv -> {
+              claimed.countDown();
+              assertThat(resume.await(5, TimeUnit.SECONDS)).isTrue();
+              return inv.callRealMethod();
+            })
+        .when(uploadStorage)
+        .store(eq(key), any(), anyLong(), any());
+    var pool = Executors.newSingleThreadExecutor();
+    var input = spy(new ByteArrayInputStream(bytes));
+    try {
+      var receiving =
+          pool.submit(() -> uploads.upload(new UploadMediaContentCommand(owner, pet, id, input)));
+      assertThat(claimed.await(3, TimeUnit.SECONDS)).isTrue();
+      assertThat(assets.findById(id).orElseThrow().getStatus().name()).isEqualTo("UPLOADING");
+      revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, id));
+      assertThat(file).doesNotExist();
+      resume.countDown();
+      assertThatThrownBy(() -> receiving.get(5, TimeUnit.SECONDS))
+          .hasCauseInstanceOf(com.pawmento.global.exception.StateConflictException.class);
+      assertThat(file).doesNotExist();
+      verifyNoInteractions(input);
+      assertThat(jobs.findById(id)).isEmpty();
+    } finally {
+      resume.countDown();
+      pool.shutdownNow();
+      reset(uploadStorage);
     }
   }
 }

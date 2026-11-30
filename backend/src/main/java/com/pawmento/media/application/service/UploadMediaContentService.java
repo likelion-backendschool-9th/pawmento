@@ -19,7 +19,11 @@ public class UploadMediaContentService implements UploadMediaContentUseCase {
     MediaAsset asset = transactions.claim(c.memberId(), c.petId(), c.assetId());
     try {
       StoredUpload receipt =
-          storage.store(asset.getTemporaryStorageKey(), c.content(), MediaAsset.MAX_FILE_BYTES);
+          storage.store(
+              asset.getTemporaryStorageKey(),
+              c.content(),
+              MediaAsset.MAX_FILE_BYTES,
+              create -> transactions.startReceiving(c.memberId(), c.petId(), c.assetId(), create));
       return transactions.complete(c.memberId(), c.petId(), c.assetId(), receipt);
     } catch (RuntimeException failure) {
       try {

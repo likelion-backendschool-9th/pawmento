@@ -315,10 +315,14 @@ public class MediaAsset {
     updatedAt = now;
   }
 
-  public void received(StoredUpload upload, Instant now) {
+  public void requireReceiving() {
     requireUploadConsentNotRevoked();
     if (status != MediaUploadStatus.UPLOADING)
       throw new MediaStateConflictException(MediaStateConflictException.Reason.NOT_UPLOADING);
+  }
+
+  public void received(StoredUpload upload, Instant now) {
+    requireReceiving();
     if (upload.sizeBytes() != declaredSizeBytes)
       throw new InvalidMediaException(InvalidMediaException.Reason.SIZE_MISMATCH);
     receivedSizeBytes = upload.sizeBytes();

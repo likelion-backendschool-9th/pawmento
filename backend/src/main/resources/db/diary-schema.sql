@@ -7,6 +7,12 @@ BEGIN
     ALTER TABLE diary_entries ADD CONSTRAINT fk_diary_entries_pet
       FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE RESTRICT NOT DEFERRABLE;
   END IF;
+  -- 연결 종료로 해제되지 않는 외부 전송 예약. 실행 종료를 확인하기 전에는 자동 만료하지 않는다.
+  CREATE TABLE IF NOT EXISTS diary_location_disclosure_gate (
+    pet_id BIGINT PRIMARY KEY,
+    token UUID NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
   -- 기존 행은 미이관(NULL)으로 남겨 NONE으로 기존 지도 값을 덮어쓰지 않는다.
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_mode VARCHAR(16);
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_latitude DOUBLE PRECISION;

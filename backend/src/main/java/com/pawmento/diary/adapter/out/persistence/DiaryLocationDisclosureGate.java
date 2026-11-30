@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
 
 @Component
+@org.springframework.context.annotation.DependsOn("diarySchema")
 public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
   private final HikariDataSource pool;
   private final ThreadLocal<Connection> current = new ThreadLocal<>();
@@ -23,6 +24,7 @@ public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
     config.setPassword(main.getPassword());
     var properties = new java.util.Properties();
     properties.putAll(main.getDataSourceProperties());
+    properties.setProperty("ApplicationName", "pawmento-diary-disclosure");
     properties.setProperty("connectTimeout", "1");
     properties.setProperty("socketTimeout", "1");
     properties.setProperty("cancelSignalTimeout", "1");
@@ -45,11 +47,12 @@ public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
     if (pet == null || pet <= 0)
       throw new com.pawmento.diary.domain.exception.InvalidDiaryQueryException();
     long deadline = System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
+    var token = java.util.UUID.randomUUID();
     try (var connection = pool.getConnection()) {
       boolean acquired = false;
       Throwable failure = null;
       try {
-        while (!(acquired = lock(connection, pet, true))) {
+        while (!(acquired = acquire(connection, pet, token))) {
           if (System.nanoTime() >= deadline) throw new SQLException("Location gate timeout");
           try {
             Thread.sleep(25);
@@ -68,16 +71,79 @@ public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
         throw e;
       } finally {
         current.remove();
-        if (acquired)
+        // 응답/예외 처리가 끝나기 전에는 예약을 지우지 않는다. 세션 단절은 예약을 해제하지 않는다.
+        // 프로세스 종료로 남은 예약은 실행 주체가 중단됐음을 확인한 뒤에만 운영자가 복구한다.
+        SQLException cleanupFailure = null;
+        try {
+          releaseReservationAfterAction(connection, pet, token);
+        } catch (SQLException e) {
+          cleanupFailure = e;
+        }
+        if (acquired) {
           try {
             if (!lock(connection, pet, false)) throw new SQLException("Location gate lost");
           } catch (SQLException e) {
-            if (failure != null) failure.addSuppressed(e);
-            else throw new DiaryLocationGateUnavailableException(e);
+            if (cleanupFailure == null) cleanupFailure = e;
+            else cleanupFailure.addSuppressed(e);
           }
+        }
+        if (cleanupFailure != null) {
+          if (failure != null) failure.addSuppressed(cleanupFailure);
+          else throw new DiaryLocationGateUnavailableException(cleanupFailure);
+        }
       }
     } catch (SQLException e) {
       throw new DiaryLocationGateUnavailableException(e);
+    }
+  }
+
+  private void releaseReservationAfterAction(Connection connection, Long pet, java.util.UUID token)
+      throws SQLException {
+    try {
+      releaseReservation(connection, pet, token);
+    } catch (SQLException original) {
+      // 연결이 끊긴 경우 isValid 자체도 예외를 던질 수 있다. 기존 연결을 반환한 뒤 재접속한다.
+      try {
+        connection.close();
+      } catch (SQLException close) {
+        original.addSuppressed(close);
+      }
+      try (var cleanup = pool.getConnection()) {
+        releaseReservation(cleanup, pet, token);
+      } catch (SQLException retry) {
+        retry.addSuppressed(original);
+        throw retry;
+      }
+    }
+  }
+
+  private void releaseReservation(Connection connection, Long pet, java.util.UUID token)
+      throws SQLException {
+    try (var statement =
+        connection.prepareStatement(
+            "delete from diary_location_disclosure_gate where pet_id=? and token=?")) {
+      statement.setLong(1, pet);
+      statement.setObject(2, token);
+      statement.setQueryTimeout(1);
+      statement.executeUpdate();
+    }
+  }
+
+  private boolean acquire(Connection connection, Long pet, java.util.UUID token)
+      throws SQLException {
+    if (!lock(connection, pet, true)) return false;
+    boolean reserved = false;
+    try (var statement =
+        connection.prepareStatement(
+            "insert into diary_location_disclosure_gate(pet_id,token) values(?,?) on conflict do"
+                + " nothing")) {
+      statement.setLong(1, pet);
+      statement.setObject(2, token);
+      statement.setQueryTimeout(1);
+      reserved = statement.executeUpdate() == 1;
+      return reserved;
+    } finally {
+      if (!reserved) lock(connection, pet, false);
     }
   }
 
