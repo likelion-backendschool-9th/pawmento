@@ -1,7 +1,7 @@
 // 주변 목록 시트가 열려 있는지, 얼마나 크게 열려 있는지를 정하는 규칙(#317-S3~S6). 화면 없이 테스트한다.
-// 끌어서 크기를 바꾸는 것과 전체 크기는 다음 단계에서 더한다. 지금은 숨김·작게·절반이다.
+// 숨김·작게·절반·전체다. 끌어서 크기를 바꾸는 것은 다음 단계에서 더하고, 지금은 머리를 눌러 작게 → 절반 → 전체 → 작게로 바꾼다.
 
-export type SheetSize = "hidden" | "small" | "half";
+export type SheetSize = "hidden" | "small" | "half" | "full";
 
 // 이 기기에 기억하는 "보임·숨김". 한 번도 정하지 않았으면 null이다. 위치나 목록은 기억하지 않는다.
 export type SheetPreference = "shown" | "hidden" | null;
@@ -31,10 +31,11 @@ export function preferenceInEffect(sessionChoice: SheetPreference, stored: Sheet
   return sessionChoice ?? stored;
 }
 
-// 머리를 눌렀을 때 작게 ↔ 절반(숨김은 이 동작과 상관없다)
+// 머리를 눌렀을 때 작게 → 절반 → 전체 → 작게(숨김은 이 동작과 상관없다)
 export function toggledSheetSize(size: SheetSize): SheetSize {
   if (size === "small") return "half";
-  if (size === "half") return "small";
+  if (size === "half") return "full";
+  if (size === "full") return "small";
   return size;
 }
 

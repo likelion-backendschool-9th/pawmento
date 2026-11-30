@@ -40,9 +40,10 @@ test("#317-S4 숨겨 둔 채로 위치를 읽으면, 기준점이 이미 있었�
   assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference: null }), "small");
 });
 
-test("#317-S5 머리를 누르면 작게와 절반을 오가고, 숨김은 그대로다", () => {
+test("#317-S5 머리를 누르면 작게 → 절반 → 전체 → 작게로 바뀌고, 숨김은 그대로다", () => {
   assert.equal(toggledSheetSize("small"), "half");
-  assert.equal(toggledSheetSize("half"), "small");
+  assert.equal(toggledSheetSize("half"), "full");
+  assert.equal(toggledSheetSize("full"), "small");
   assert.equal(toggledSheetSize("hidden"), "hidden");
 });
 

@@ -4,7 +4,9 @@ import {
   MAP_MIN_ZOOM,
   MAP_START_ZOOM,
   markerShiftToVisible,
+  fitMargin,
   placeMapOptions,
+  visibleCenterOffset,
 } from "../features/map/utils/placeCanvas.ts";
 
 // 휴대폰에서 장소 카드가 지도 아래를 덮는다. 선택한 마커가 그 뒤나 칩 뒤에 가려지지 않게 옮길 거리를 구한다(#172-S17).
@@ -41,4 +43,18 @@ test("#317-S2 정보 지도는 한 도시 정도까지만 줄어든다: 만들 �
   // 처음 열 때의 확대 단계는 한도보다 가깝다(동네가 보인다)
   assert.equal(options.zoom, MAP_START_ZOOM);
   assert.ok(options.zoom > options.minZoom);
+});
+
+test("#317-S5 시트가 아래를 덮으면 내 위치 점이 검색창·칩 아래부터 시트 위까지의 가운데에 놓이고, 덮지 않으면 지도의 한가운데다", () => {
+  for (const height of [354, 486, 638, 762]) {
+    // 덮지 않으면(또는 위 여백보다 작게 덮으면) 위·아래가 같아 점이 한가운데다
+    assert.equal(visibleCenterOffset(height, 0), 0);
+    for (const covered of [150, 205, 420, 600]) {
+      const margin = fitMargin(height, covered);
+      const dotY = (margin.top + (height - margin.bottom)) / 2;
+      assert.equal(dotY, height / 2 + visibleCenterOffset(height, covered));
+      // 점이 들어갈 영역이 남아 있으면(시트가 지도를 거의 다 덮지 않으면) 점은 시트 윗면보다 위에 있다
+      if (height - covered > margin.top + 40) assert.ok(dotY <= height - covered);
+    }
+  }
 });

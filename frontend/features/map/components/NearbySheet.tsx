@@ -26,7 +26,7 @@ export function NearbySheet({
   radius: NearbyRadius;
   // 기준이 있을 때만 반경을 고른다
   showRadius: boolean;
-  size: "small" | "half";
+  size: "small" | "half" | "full";
   // 목록 아래에 붙는 한 줄(데이터 기준일, 예시 장소 안내)
   note: string | null;
   // 머리를 눌러 작게 ↔ 절반
@@ -50,7 +50,7 @@ export function NearbySheet({
       <button
         type="button"
         className={styles.head}
-        aria-expanded={size === "half"}
+        aria-expanded={size !== "small"}
         onClick={onToggle}
       >
         <span className={styles.grab} aria-hidden="true" />
@@ -72,7 +72,7 @@ export function NearbySheet({
       </button>
 
       <div className={styles.body} aria-busy={body.kind === "loading"}>
-        {showRadius && size === "half" && (
+        {showRadius && size !== "small" && (
           <div className={styles.radiiBar}>
             <div className={styles.radii} role="group" aria-label="찾을 반경">
               {NEARBY_RADII.map((item) => (
