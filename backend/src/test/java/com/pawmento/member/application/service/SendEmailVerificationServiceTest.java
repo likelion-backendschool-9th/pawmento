@@ -47,6 +47,7 @@ import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.domain.EmailVerification;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
+import com.pawmento.member.domain.MemberStatus;
 import com.pawmento.member.domain.VerificationPurpose;
 
 class SendEmailVerificationServiceTest {
@@ -387,7 +388,8 @@ class SendEmailVerificationServiceTest {
 	}
 
 	private static Member member(String passwordHash) {
-		return Member.restore(3L, EMAIL, passwordHash, "보호자", "0001", MemberRole.USER, NOW.minusSeconds(86_400), null);
+		return Member.restore(3L, EMAIL, passwordHash, "보호자", "0001", MemberRole.USER, NOW.minusSeconds(86_400), null,
+				MemberStatus.ACTIVE, null, 1);
 	}
 
 	private void savesWithId() {

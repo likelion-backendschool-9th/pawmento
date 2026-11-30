@@ -3,6 +3,7 @@ package com.pawmento.member.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 import java.time.Clock;
@@ -30,6 +31,7 @@ import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
+import com.pawmento.member.domain.MemberStatus;
 
 class SocialLoginMemberServiceTest {
 
@@ -54,7 +56,7 @@ class SocialLoginMemberServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		when(tokenIssuer.issue(any(), any())).thenReturn("token");
+		when(tokenIssuer.issue(any(), any(), anyInt())).thenReturn("token");
         when(tags.next(any())).thenReturn("0427");
 	}
 
@@ -137,7 +139,7 @@ class SocialLoginMemberServiceTest {
 		when(saveMember.saveSocial(any(), any(), any())).thenThrow(new DuplicateEmailException());
 
 		assertThatThrownBy(() -> service.login(google())).isInstanceOf(DuplicateEmailException.class);
-		verify(tokenIssuer, never()).issue(any(), any());
+		verify(tokenIssuer, never()).issue(any(), any(), anyInt());
 	}
 
 	@Test
@@ -166,7 +168,7 @@ class SocialLoginMemberServiceTest {
 	}
 
 	private Member googleMember(Long id, String email) {
-		return Member.restore(id, email, null, "다윗", "0427", MemberRole.USER, NOW, null);
+		return Member.restore(id, email, null, "다윗", "0427", MemberRole.USER, NOW, null, MemberStatus.ACTIVE, null, 1);
 	}
 
 }
