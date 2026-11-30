@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { callbackUri, consumeSocialLogin, startSocialLogin } from "../features/member/oauth.ts";
+import { createMemberSession } from "../features/member/session.ts";
+import { createApiClient } from "../lib/http/apiClient.ts";
+import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -58,4 +61,45 @@ test("state가 없거나 다르거나 제공자가 다르면 막고, 저장한 �
 
 test("이 탭에서 시작한 적이 없으면(다른 사람이 보낸 링크) 막는다", () => {
   assert.equal(consumeSocialLogin({ provider: "kakao", state: "attacker-state", storage: memoryStorage() }), null);
+});
+
+type Call = { url: string; method?: string; body?: unknown };
+
+function server(respond: () => Response) {
+  const calls: Call[] = [];
+  const http = createApiClient({
+    async fetch(url, options) {
+      calls.push({
+        url: String(url),
+        method: options?.method,
+        body: options?.body ? JSON.parse(String(options.body)) : undefined,
+      });
+      return respond();
+    },
+  });
+  return { http, calls };
+}
+
+const CALLBACK = { code: "kakao-code", state: "s-1", redirectUri: "http://localhost:3000/auth/callback/kakao" };
+
+test("인가 코드·state·콜백 주소를 제공자 경로로 보내고, 로그인하면 출처는 http다", async () => {
+  const { http, calls } = server(() => Response.json({ id: 7, email: "choco@test.com", nickname: "초코", role: "USER" }));
+  const auth = createMemberSession(http, new DemoAuthRepository());
+
+  const account = await auth.signInSocial("kakao", CALLBACK);
+
+  assert.deepEqual(calls, [{ url: "/api/v1/auth/oauth/kakao", method: "POST", body: CALLBACK }]);
+  assert.deepEqual(account, { id: "7", email: "choco@test.com", nickname: "초코", role: "USER" });
+  assert.equal(auth.sessionSource(), "http");
+});
+
+test("다른 방법으로 가입된 이메일(409)은 서버 문구를 그대로 전달하고 로그인 상태가 되지 않는다", async () => {
+  const { http } = server(() => Response.json({ code: "CONFLICT", message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요." }, { status: 409 }));
+  const auth = createMemberSession(http, new DemoAuthRepository());
+
+  await assert.rejects(auth.signInSocial("google", { ...CALLBACK, redirectUri: "http://localhost:3000/auth/callback/google" }), {
+    status: 409,
+    message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
+  });
+  assert.equal(auth.sessionSource(), null);
 });
