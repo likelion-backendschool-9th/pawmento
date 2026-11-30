@@ -178,24 +178,30 @@ test("#340-S7 not planned나 duplicate로 닫으면 행을 휴지통으로 보�
   }
 });
 
-test("#340-S8 다시 열면 실제 상태로 되돌린다: 리뷰 PR이 있으면 리뷰 중과 그 PR 링크, 없으면 대기", () => {
-  const reopened = (openPr) => planIssueEvent({ action: "reopened", issue: issue(), row: row(STATUS.DONE), openPr });
+test("#340-S8 다시 열면 실제 상태로 되돌린다: 리뷰 PR이 있으면 리뷰 중과 그 PR 링크, 닫힌 PR만 있으면 산책 중, 없으면 대기", () => {
+  const reopened = (openPr, hasClosedPr = false) =>
+    planIssueEvent({ action: "reopened", issue: issue(), row: row(STATUS.DONE), openPr, hasClosedPr });
 
   const withPr = reopened(pr({ number: 343 }));
   assert.equal(withPr.fields.status, STATUS.REVIEW);
   assert.equal(withPr.fields.prUrl, "https://github.com/o/r/pull/343");
 
+  assert.equal(reopened(null, true).fields.status, STATUS.DOING);
   assert.equal(reopened(null).fields.status, STATUS.TODO);
   assert.equal(reopened(null).fields.date, null);
 });
 
-test("#340-S9 수동 채우기는 리뷰 PR이 있으면 리뷰 중, 완료한 이슈는 머지한 PR과 닫은 날로 채우고 계획하지 않은 이슈는 건너뛴다", () => {
+test("#340-S9 수동 채우기는 리뷰 PR이 있으면 리뷰 중, 열린 이슈에 닫힌 PR만 있으면 산책 중, 완료한 이슈는 머지한 PR과 닫은 날로 채우고 계획하지 않은 이슈는 건너뛴다", () => {
   const prs = [
     pr({ number: 341, state: "closed", merged_at: "2026-11-29T01:00:00Z" }),
     pr({ number: 342, state: "closed", merged_at: null }),
   ];
 
   assert.equal(planBackfill(issue(), [pr({ number: 343 })], REPO).status, STATUS.REVIEW);
+  // PR 이벤트(S5)가 마지막 PR이 닫혔을 때 산책 중으로 적는 것과 같은 결과를 낸다
+  const continued = planBackfill(issue({ labels: [] }), prs, REPO);
+  assert.equal(continued.status, STATUS.DOING);
+  assert.equal(continued.prUrl, "https://github.com/o/r/pull/341");
 
   const done = planBackfill(closedIssue("completed", "2026-11-29T02:00:00Z"), prs, REPO);
   assert.equal(done.status, STATUS.DONE);

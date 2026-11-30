@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 import { createGitHub, createNotion } from "./clients.mjs";
 import {
+  hasClosedTeamPr,
   isTeamPr,
   issueNumberOfPr,
   latestReviewPr,
@@ -22,8 +23,8 @@ const BACKFILL_DELAY_MS = 400;
 async function apply({ notion, github, plan, row, issue }) {
   if (plan.op === "create") {
     if (!plan.fields.status) return "건너뜀";
-    const duplicates = await notion.create(plan.fields, issue.html_url);
-    return duplicates ? `추가 (겹친 행 ${duplicates}개 정리)` : "추가";
+    const duplicate = await notion.create(plan.fields, issue.html_url);
+    return duplicate ? "이미 있는 행이 있어 방금 만든 행을 정리함" : "추가";
   }
   if (plan.op === "update") {
     await notion.update(row.id, plan.fields);
@@ -52,12 +53,22 @@ async function onIssue(event, ctx) {
   await ctx.ready();
   const row = await notion.findRow(issue.number);
   const openPr = latestReviewPr(await github.openPulls(), issue.number, repo);
+  // 닫힌 PR 기록은 행을 만들 때와 다시 열 때만 필요하다. 전체 PR 목록을 받아야 해서 그때만 조회한다
+  const hasClosedPr = (!row || action === "reopened") && (await closedPrExists(github, issue.number, repo));
   const rerun = Number(env.GITHUB_RUN_ATTEMPT ?? 1) > 1;
-  const plan = planIssueEvent({ action, issue, labelName: event.label?.name, row, openPr, rerun });
+  const plan = planIssueEvent({ action, issue, labelName: event.label?.name, row, openPr, hasClosedPr, rerun });
   const result = await apply({ ...ctx, plan, row, issue });
-  if (plan.removeWorkingLabel) await github.removeLabel(issue.number, WORKING_LABEL);
+  if (plan.removeWorkingLabel) {
+    // Notion에 쓰는 사이 이슈가 다시 열렸으면 그 이슈의 작업 중 라벨을 떼지 않는다
+    const latest = await github.issue(issue.number);
+    if (latest?.state === "closed" && latest.state_reason === "completed") {
+      await github.removeLabel(issue.number, WORKING_LABEL);
+    }
+  }
   return `#${issue.number} ${result}`;
 }
+
+const closedPrExists = async (github, number, repo) => hasClosedTeamPr(await github.allPulls(), number, repo);
 
 async function onPullRequest(event, ctx) {
   const { notion, github, repo } = ctx;
@@ -76,7 +87,8 @@ async function onPullRequest(event, ctx) {
   await ctx.ready();
   const row = await notion.findRow(number);
   const otherOpenPr = latestReviewPr(await github.openPulls(), number, repo, { except: pr.number });
-  const plan = planPrEvent({ action, pr, issue, row, otherOpenPr });
+  const hasClosedPr = !row && (await closedPrExists(github, number, repo));
+  const plan = planPrEvent({ action, pr, issue, row, otherOpenPr, hasClosedPr });
   return `PR #${pr.number} → #${number} ${await apply({ ...ctx, plan, row, issue })}`;
 }
 

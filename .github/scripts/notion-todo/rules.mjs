@@ -65,6 +65,17 @@ export function latestReviewPr(prs, number, repo, { except } = {}) {
   );
 }
 
+// 이 이슈에 연결된 팀 PR 중 닫힌(머지 포함) PR이 있는지. 이슈가 열려 있으면 PR을 올렸다 닫은 뒤
+// 작업이 이어지는 상태다. 행을 처음 만들 때 PR 이벤트(S5)와 같은 산책 중으로 맞추는 데 쓴다
+export function hasClosedTeamPr(prs, number, repo) {
+  return prs.some(
+    (pr) =>
+      pr.state === "closed" &&
+      isTeamPr(pr, repo) &&
+      issueNumberOfPr({ headRef: pr.head.ref, title: pr.title }) === number,
+  );
+}
+
 // 라벨에 맞는 파트를 더하기만 한다. 사람이 고른 파트는 지우지 않는다
 export function partsFor(labelNames, existing = []) {
   const parts = [...existing];
@@ -89,11 +100,12 @@ export function nextStatus(current, target, { allowBack = false } = {}) {
   return allowBack || RANK[target] > RANK[current] ? target : null;
 }
 
-// 행이 없을 때 GitHub 상태만 보고 정하는 첫 상태. null이면 행을 만들지 않는다
-export function initialStatus(issue, { hasOpenPr }) {
+// 행이 없을 때(또는 다시 열 때) GitHub 상태만 보고 정하는 상태. null이면 행을 만들지 않는다.
+// 수동 채우기·이슈 이벤트·PR 이벤트가 같은 이슈에 같은 상태를 내도록 이 함수 하나로 정한다
+export function initialStatus(issue, { hasOpenPr, hasClosedPr = false }) {
   if (issue.state === "closed") return issue.state_reason === "completed" ? STATUS.DONE : null;
   if (hasOpenPr) return STATUS.REVIEW;
-  if (labelNames(issue).includes(WORKING_LABEL)) return STATUS.DOING;
+  if (hasClosedPr || labelNames(issue).includes(WORKING_LABEL)) return STATUS.DOING;
   return STATUS.TODO;
 }
 
@@ -132,11 +144,12 @@ function prFields(pr) {
 }
 
 // openPr: 이 이슈에 연결된 리뷰 PR(latestReviewPr) 또는 null
+// hasClosedPr: 이 이슈에 연결된 닫힌 팀 PR이 있는지(hasClosedTeamPr). 행을 만들 때와 다시 열 때만 쓴다
 // rerun: Actions에서 지난 실행을 다시 돌린 경우. meta.yml은 이미 돌았고 그 뒤 사람이 담당자를 바꿨을 수 있어
 // meta.yml 규칙을 미리 적용하지 않는다
 // 반환값: { op: "create" | "update" | "trash" | "none", fields, removeWorkingLabel }
 // fields.status가 없으면 상태는 그대로 둔다
-export function planIssueEvent({ action, issue, labelName, row, openPr = null, rerun = false }) {
+export function planIssueEvent({ action, issue, labelName, row, openPr = null, hasClosedPr = false, rerun = false }) {
   if (action === "closed" && issue.state !== "closed") return { op: "none" };
   if (action === "reopened" && issue.state !== "open") return { op: "none" };
 
@@ -158,16 +171,17 @@ export function planIssueEvent({ action, issue, labelName, row, openPr = null, r
 
   // PR 링크는 행을 새로 만들 때와 다시 열 때만 넣는다. 그 밖의 이슈 이벤트는 PR 이벤트가 적은 링크를 두고,
   // 리뷰 PR이 둘일 때 다른 PR로 바꾸지 않는다
+  const current = initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr });
   if (action === "reopened") {
     if (openPr) Object.assign(fields, prFields(openPr));
-    fields.status = nextStatus(row?.status, initialStatus(issue, { hasOpenPr: !!openPr }), { allowBack: true });
+    fields.status = nextStatus(row?.status, current, { allowBack: true });
     fields.date = null;
     return { op: row ? "update" : "create", fields };
   }
 
   if (!row) {
     if (openPr) Object.assign(fields, prFields(openPr));
-    fields.status = initialStatus(issue, { hasOpenPr: !!openPr });
+    fields.status = current;
     return { op: "create", fields };
   }
 
@@ -178,7 +192,8 @@ export function planIssueEvent({ action, issue, labelName, row, openPr = null, r
 }
 
 // otherOpenPr: 같은 이슈의 다른 리뷰 PR(latestReviewPr에서 이 PR을 뺀 것) 또는 null
-export function planPrEvent({ action, pr, issue, row, otherOpenPr = null }) {
+// hasClosedPr: 이 이슈에 연결된 닫힌 팀 PR이 있는지. 행이 없을 때 draft PR 이벤트로 만드는 경우에만 쓴다
+export function planPrEvent({ action, pr, issue, row, otherOpenPr = null, hasClosedPr = false }) {
   if (issue.state === "closed") return { op: "none" };
   // 늦게 돈 열림 이벤트가 이미 닫힌 PR을, 늦게 돈 닫힘 이벤트가 다시 열린 PR을 반영하지 않는다
   if ((action === "closed") !== (pr.state === "closed")) return { op: "none" };
@@ -206,7 +221,7 @@ export function planPrEvent({ action, pr, issue, row, otherOpenPr = null }) {
 
   if (!row) {
     Object.assign(fields, issueFields(issue, null));
-    fields.status = target ?? initialStatus(issue, { hasOpenPr: false });
+    fields.status = target ?? initialStatus(issue, { hasOpenPr: false, hasClosedPr });
     return { op: "create", fields };
   }
   // 리뷰 중에서 산책 중으로 가는 것만 뒤로 간다. 대기에서는 앞으로 가는 것이다
@@ -222,7 +237,7 @@ export function planBackfill(issue, prs, repo) {
     .filter((pr) => isTeamPr(pr, repo) && issueNumberOfPr({ headRef: pr.head.ref, title: pr.title }) === issue.number)
     .sort((a, b) => a.number - b.number);
   const openPr = latestReviewPr(own, issue.number, repo);
-  const status = initialStatus(issue, { hasOpenPr: !!openPr });
+  const status = initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr: hasClosedTeamPr(own, issue.number, repo) });
   if (!status) return null;
 
   const fields = { ...issueFields(issue, null), status };

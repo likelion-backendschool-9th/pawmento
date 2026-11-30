@@ -109,9 +109,11 @@ export function createNotion({ token, dataSourceId, fetchFn = fetch }) {
       return new Map(rows.map((row) => [row.number, row]));
     },
     // 두 실행(이벤트와 수동 채우기 등)이 동시에 "행 없음"으로 보고 각각 만들 수 있다.
-    // 만든 뒤 같은 이슈 번호의 행이 둘 이상이면 가장 먼저 만든 행만 남기고 나머지를 휴지통으로 보낸다
+    // 만든 뒤 같은 이슈 번호의 행 중 가장 먼저 만든 행이 방금 만든 행이 아니면, 방금 만든 행만 휴지통으로 보낸다.
+    // 다른 행(팀원이 직접 만든 행 포함)은 건드리지 않는다. 겹친 실행들이 모두 같은 기준(만든 시각, 그다음 id)으로
+    // 가장 먼저 만든 행을 고르므로 그 행 하나는 남는다. 정리했으면 1, 아니면 0
     async create(fields, issueUrl) {
-      await call(
+      const created = await call(
         "POST",
         "/pages",
         {
@@ -133,9 +135,11 @@ export function createNotion({ token, dataSourceId, fetchFn = fetch }) {
         { retryServerErrors: false },
       );
       const rows = await query({ property: "이슈", number: { equals: fields.number } });
-      const extra = rows.sort((a, b) => a.createdTime.localeCompare(b.createdTime) || a.id.localeCompare(b.id)).slice(1);
-      for (const row of extra) await call("PATCH", `/pages/${row.id}`, { in_trash: true });
-      return extra.length;
+      const first = rows.sort((a, b) => a.createdTime.localeCompare(b.createdTime) || a.id.localeCompare(b.id))[0];
+      // 방금 만든 행이 아직 조회되지 않으면(검색 반영 지연) 정리하지 않는다
+      if (!first || first.id === created.id || !rows.some((row) => row.id === created.id)) return 0;
+      await call("PATCH", `/pages/${created.id}`, { in_trash: true });
+      return 1;
     },
     update(id, fields) {
       return call("PATCH", `/pages/${id}`, { properties: toProperties(fields) });

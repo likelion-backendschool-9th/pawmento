@@ -54,27 +54,33 @@ test("#340-S1 [외부] 429는 Retry-After만큼 기다렸다 다시 보내고, 4
   assert.equal(sent, 1);
 });
 
-test("#340-S1 [동시성] 행을 만든 뒤 같은 이슈 번호의 행이 둘이면 먼저 만든 행만 남기고 늦게 만든 행을 휴지통으로 보낸다", async () => {
+test("#340-S1 [동시성] 행을 만든 뒤 같은 번호의 행이 먼저 있으면 방금 만든 행만 휴지통으로 보내고, 다른 행은 늦게 만들어졌어도 건드리지 않는다", async () => {
   const page = (id, createdTime) => ({ id, created_time: createdTime, properties: { 이슈: { number: 340 } } });
-  const calls = [];
-  const notion = createNotion({
-    token: "t",
-    dataSourceId: "ds",
-    fetchFn: async (url, init) => {
-      calls.push({ method: init.method, url, body: init.body && JSON.parse(init.body) });
-      if (url.endsWith("/query")) {
-        return response(200, {
-          results: [page("later", "2026-11-30T02:00:01.000Z"), page("first", "2026-11-30T02:00:00.000Z")],
-          has_more: false,
-        });
-      }
-      return response(200, {});
-    },
-  });
+  // created: 이 실행이 만든 행의 id, existing: 같은 번호로 조회되는 행들
+  const run = async (created, existing) => {
+    const trashed = [];
+    const notion = createNotion({
+      token: "t",
+      dataSourceId: "ds",
+      fetchFn: async (url, init) => {
+        if (init.method === "POST" && url.endsWith("/pages")) return response(200, { id: created });
+        if (url.endsWith("/query")) return response(200, { results: existing, has_more: false });
+        if (init.method === "PATCH") trashed.push({ url, body: JSON.parse(init.body) });
+        return response(200, {});
+      },
+    });
+    const result = await notion.create({ number: 340, title: "할 일", status: "🥚 대기" }, "https://github.com/o/r/issues/340");
+    return { result, trashed };
+  };
 
-  assert.equal(await notion.create({ number: 340, title: "할 일", status: "🥚 대기" }, "https://github.com/o/r/issues/340"), 1);
-  const trashed = calls.filter((call) => call.method === "PATCH");
-  assert.deepEqual(trashed, [
-    { method: "PATCH", url: "https://api.notion.com/v1/pages/later", body: { in_trash: true } },
-  ]);
+  // 다른 실행(또는 팀원)이 먼저 만든 행이 있으면 방금 만든 행을 지운다
+  assert.deepEqual(
+    await run("mine", [page("mine", "2026-11-30T02:01:00.000Z"), page("earlier", "2026-11-30T02:00:00.000Z")]),
+    { result: 1, trashed: [{ url: "https://api.notion.com/v1/pages/mine", body: { in_trash: true } }] },
+  );
+  // 방금 만든 행이 가장 먼저면, 뒤에 팀원이 직접 만든 행이 있어도 지우지 않는다
+  assert.deepEqual(
+    await run("mine", [page("mine", "2026-11-30T02:00:00.000Z"), page("manual", "2026-11-30T02:01:00.000Z")]),
+    { result: 0, trashed: [] },
+  );
 });
