@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  concurrencyGroup,
   issueNumberOfPr,
   latestReviewPr,
   planBackfill,
   planIssueEvent,
   planPrEvent,
+  prGroup,
   STATUS,
   WORKING_LABEL,
 } from "./rules.mjs";
@@ -209,4 +211,23 @@ test("#340-S9 수동 채우기는 리뷰 PR이 있으면 리뷰 중, 열린 이�
   assert.equal(done.prUrl, "https://github.com/o/r/pull/341");
 
   assert.equal(planBackfill(closedIssue("not_planned"), prs, REPO), null);
+});
+
+test("#377-S1 같은 이슈의 이슈 이벤트와 연결된 PR 이벤트는 한 묶음으로 차례로 돌고, 연결 없는 PR은 PR마다 따로 돈다", () => {
+  const prEvent = (overrides) => ({ pull_request: pr({ number: 371, head: { ref: "feature/#370-rules" }, ...overrides }) });
+
+  assert.equal(concurrencyGroup("issues", { issue: { number: 370 } }), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent()), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent({ head: { ref: "hotfix" }, title: "Fix: 고침 (#370)" })), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent({ head: { ref: "develop" }, title: "배포 (#370)" })), "pr-371");
+});
+
+test("#377-S2 기다리는 사이 PR 제목이 바뀌어 다른 이슈에 연결되면, 다시 조회한 PR의 묶음이 지금 묶음과 달라 건너뛴다", () => {
+  const queued = concurrencyGroup("pull_request_target", { pull_request: pr({ head: { ref: "patch-1" }, title: "Fix: 고침 (#377)" }) });
+  const latest = pr({ head: { ref: "patch-1" }, title: "Fix: 고침 (#378)" });
+
+  assert.equal(queued, "issue-377");
+  assert.equal(prGroup(latest), "issue-378");
+  // 바뀐 제목의 edited 이벤트는 그 이슈의 묶음에서 돌아 그대로 반영된다
+  assert.equal(concurrencyGroup("pull_request_target", { pull_request: latest }), prGroup(latest));
 });

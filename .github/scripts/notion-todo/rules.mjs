@@ -43,6 +43,21 @@ export function issueNumberOfPr({ headRef, title }) {
   return match ? Number(match[1]) : null;
 }
 
+// 같은 이슈의 이벤트를 차례로 돌리는 concurrency 묶음 이름 (#377). 이슈 이벤트와 그 이슈에 연결된 PR 이벤트가 같은 이름을 갖는다.
+// 동시에 돌면 두 실행이 모두 행이 없다고 보고 각자 만들거나, 서로가 쓴 상태를 덮어쓴다
+export function concurrencyGroup(eventName, event) {
+  if (eventName === "issues") return `issue-${event.issue.number}`;
+  if (eventName === "pull_request_target") return prGroup(event.pull_request);
+  return eventName;
+}
+
+// PR이 속하는 묶음. 묶음은 이벤트 payload로 정하고 sync.mjs는 PR을 다시 조회하므로, 기다리는 사이 제목이 바뀌면
+// 다른 이슈의 묶음에서 그 이슈를 고치게 된다. 그래서 sync.mjs는 다시 조회한 PR의 묶음이 지금 묶음과 다르면 건너뛴다
+export function prGroup(pr) {
+  const number = issueNumberOfPr({ headRef: pr.head?.ref, title: pr.title });
+  return number ? `issue-${number}` : `pr-${pr.number}`;
+}
+
 // 공개 저장소라 포크에서 온 PR은 반영하지 않는다. 팀원은 저장소에 직접 브랜치를 올린다
 export function isTeamPr(pr, repo) {
   return pr.head?.repo?.full_name === repo;

@@ -11,6 +11,7 @@ import {
   planBackfill,
   planIssueEvent,
   planPrEvent,
+  prGroup,
   WORKING_LABEL,
 } from "./rules.mjs";
 
@@ -78,6 +79,10 @@ async function onPullRequest(event, ctx) {
 
   const pr = await github.pull(event.pull_request.number);
   if (!isTeamPr(pr, repo)) return `PR #${pr.number}: 포크에서 온 PR이라 건너뜀`;
+  // 기다리는 사이 제목이 바뀌어 다른 이슈에 연결됐으면, 그 이슈의 묶음에서 도는 제목 변경(edited) 이벤트가 반영한다 (#377)
+  if (env.NOTION_TODO_GROUP && prGroup(pr) !== env.NOTION_TODO_GROUP) {
+    return `PR #${pr.number}: 기다리는 사이 연결된 이슈가 바뀌어 건너뜀`;
+  }
   const number = issueNumberOfPr({ headRef: pr.head.ref, title: pr.title });
   if (!number) return `PR #${pr.number}: 연결된 이슈가 없어 건너뜀`;
 
