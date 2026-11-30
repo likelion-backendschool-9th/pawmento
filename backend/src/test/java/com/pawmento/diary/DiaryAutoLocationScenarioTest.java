@@ -172,7 +172,7 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S8 수정 미리보기는 작성자·기대 버전·현재 가족을 확인하고 외부 조회를 하지 않는다")
+  @DisplayName("#44-S8 [권한] 수정 미리보기는 작성자·기대 버전·현재 가족을 확인하고 외부 조회를 하지 않는다")
   void candidateAccessAndVersion() throws Exception {
     long a = photo(owner, true, true, 37.5);
     var d = diary(owner, List.of(a));
@@ -395,7 +395,7 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S13 철회된 PENDING 업로드와 지연 수신은 처리로 넘어가지 않고 원본을 정리한다")
+  @DisplayName("#33-S13 [동시성] 철회된 PENDING 업로드와 지연 수신은 처리로 넘어가지 않고 원본을 정리한다")
   void pendingAndReceivingRevocation() throws Exception {
     byte[] bytes =
         ExifFixtures.image("image/jpeg", ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN));
