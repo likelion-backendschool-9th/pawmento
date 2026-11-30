@@ -1,8 +1,8 @@
 .space {
   min-height: 100svh;
   background: var(--surface-page);
-  --app-header-height: 76px;
-  --app-nav-height: calc(82px + env(safe-area-inset-bottom));
+  --app-header-height: 64px;
+  --app-nav-height: calc(64px + env(safe-area-inset-bottom));
   padding-bottom: var(--app-nav-height);
 }
 /* 반응형 본문만 컨테이너로 삼고, fixed 메뉴는 밖에 두어 뷰포트를 기준으로 고정한다. */
@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border-default);
   background: var(--surface-card);
 }
@@ -30,8 +30,8 @@
   display: none;
 }
 .header :global(.brand-logo) {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
 }
 .header :global(.brand-words) { display: block; white-space: nowrap; }
 .moreButton {
@@ -57,22 +57,22 @@
   height: var(--app-nav-height);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: 10px 4px calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--surface-card) 95%, transparent);
   border-top: 1px solid var(--border-default);
   backdrop-filter: blur(16px);
 }
 .bottomNav a {
-  min-height: 50px;
+  min-height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   font-size: 11px;
   white-space: nowrap;
   color: var(--text-secondary);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .bottomNav a[aria-current="page"] {
   color: var(--brand-primary);
