@@ -17,7 +17,7 @@ function memoryStorage() {
 
 const origin = "http://localhost:3000";
 
-test("카카오 인가 주소에 client_id·콜백 주소·state를 싣는다", () => {
+test("#339-S1 카카오 인가 주소에 client_id·콜백 주소·state를 싣는다", () => {
   const storage = memoryStorage();
   const url = new URL(startSocialLogin({
     provider: "kakao", clientId: "kakao-key", origin, returnTo: "/pets", storage, createState: () => "s-1",
@@ -31,7 +31,7 @@ test("카카오 인가 주소에 client_id·콜백 주소·state를 싣는다", 
   assert.equal(url.searchParams.get("scope"), null);
 });
 
-test("구글 인가 주소에는 openid email profile 범위를 싣는다", () => {
+test("#339-S4 구글 인가 주소에는 openid email profile 범위를 싣는다", () => {
   const url = new URL(startSocialLogin({
     provider: "google", clientId: "google-key", origin, returnTo: "/home", storage: memoryStorage(), createState: () => "s-2",
   }));
@@ -41,7 +41,7 @@ test("구글 인가 주소에는 openid email profile 범위를 싣는다", () =
   assert.equal(url.searchParams.get("redirect_uri"), callbackUri(origin, "google"));
 });
 
-test("저장한 state와 같으면 returnTo를 돌려주고, 한 번 쓰면 다시 쓸 수 없다", () => {
+test("#339-S3/S5 저장한 state와 같으면 returnTo를 돌려주고, 한 번 쓰면 다시 쓸 수 없다", () => {
   const storage = memoryStorage();
   startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/pets", storage, createState: () => "s-1" });
 
@@ -49,7 +49,7 @@ test("저장한 state와 같으면 returnTo를 돌려주고, 한 번 쓰면 다�
   assert.equal(consumeSocialLogin({ provider: "kakao", state: "s-1", storage }), null);
 });
 
-test("state가 없거나 다르거나 제공자가 다르면 막고, 저장한 값도 지운다", () => {
+test("#339-S5 [보안] state가 없거나 다르거나 제공자가 다르면 막고, 저장한 값도 지운다", () => {
   for (const [provider, state] of [["kakao", null], ["kakao", "other"], ["google", "s-1"]] as const) {
     const storage = memoryStorage();
     startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/home", storage, createState: () => "s-1" });
@@ -59,7 +59,7 @@ test("state가 없거나 다르거나 제공자가 다르면 막고, 저장한 �
   }
 });
 
-test("이 탭에서 시작한 적이 없으면(다른 사람이 보낸 링크) 막는다", () => {
+test("#339-S5 [보안] 이 탭에서 시작한 적이 없으면(다른 사람이 보낸 링크) 막는다", () => {
   assert.equal(consumeSocialLogin({ provider: "kakao", state: "attacker-state", storage: memoryStorage() }), null);
 });
 
@@ -82,7 +82,7 @@ function server(respond: () => Response) {
 
 const CALLBACK = { code: "kakao-code", state: "s-1", redirectUri: "http://localhost:3000/auth/callback/kakao" };
 
-test("인가 코드·state·콜백 주소를 제공자 경로로 보내고, 로그인하면 출처는 http다", async () => {
+test("#339-S2 인가 코드·state·콜백 주소를 제공자 경로로 보내고, 로그인하면 출처는 http다", async () => {
   const { http, calls } = server(() => Response.json({ id: 7, email: "choco@test.com", nickname: "초코", role: "USER" }));
   const auth = createMemberSession(http, new DemoAuthRepository());
 
@@ -93,7 +93,7 @@ test("인가 코드·state·콜백 주소를 제공자 경로로 보내고, 로�
   assert.equal(auth.sessionSource(), "http");
 });
 
-test("다른 방법으로 가입된 이메일(409)은 서버 문구를 그대로 전달하고 로그인 상태가 되지 않는다", async () => {
+test("#339-S6 다른 방법으로 가입된 이메일(409)은 서버 문구를 그대로 전달하고 로그인 상태가 되지 않는다", async () => {
   const { http } = server(() => Response.json({ code: "CONFLICT", message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요." }, { status: 409 }));
   const auth = createMemberSession(http, new DemoAuthRepository());
 
