@@ -8,10 +8,12 @@ export type Pet = {
   speciesDetail?: string;
   breed: string;
   birthday: string;
+  // 데모 전용 부분 출생 정보(YYYY 또는 YYYY-MM). 서버 birthday에는 전송하지 않는다.
+  birthDatePreview?: string;
   photoUrl: string;
   mode: "ACTIVE" | "GARDEN";
 };
 export type PetInput = Pick<
   Pet,
-  "name" | "species" | "speciesDetail" | "breed" | "birthday" | "photoUrl"
+  "name" | "species" | "speciesDetail" | "breed" | "birthday" | "birthDatePreview" | "photoUrl"
 >;

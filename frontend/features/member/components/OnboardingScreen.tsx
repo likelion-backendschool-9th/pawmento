@@ -10,9 +10,9 @@ import { PhotoPicker } from "@/components/PhotoPicker";
 import { isDemoAccount } from "../types/account";
 import type { Pet, PetInput } from "@/features/pet/types/Pet";
 import { COMPANION_KINDS } from "@/features/pet/types/companionKinds";
-import { PetKindCombobox } from "@/features/pet/components/PetKindCombobox";
-import { BirthdayDateField } from "@/features/pet/components/BirthdayDateField";
+import { PetIntroductionFields, PetIntroductionHeading } from "@/features/pet/components/PetIntroductionFields";
 import { today } from "@/lib/date";
+import { isCalendarDate } from "@/lib/calendar";
 import { useUnsavedChanges } from "@/features/shell/hooks/useUnsavedChanges";
 import s from "./OnboardingScreen.module.css";
 
@@ -44,7 +44,7 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [memberPets] = useState(app.state.pets.length);
   const invitation = app.dependencies.onboardingPreview.invitation;
-  useUnsavedChanges(!saved && step === "register" && Boolean(input.name || input.birthday || input.photoUrl || kind !== null || kindPending || birthdayUnknown));
+  useUnsavedChanges(!saved && step === "register" && Boolean(input.name || input.birthday || input.birthDatePreview || input.photoUrl || kind !== null || kindPending || birthdayUnknown));
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -74,10 +74,10 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
   return <main id="main" className={s.screen} data-step={choosingMode ? "mode" : step}>
     <div className={s.brand}><Brand /></div>
     <section className={s.content}>
-      <header className={s.heading}>
-        <h1>{choosingMode ? "어떤 공간에서 시작할까요?" : step === "choose" ? "어떻게 시작할까요?" : step === "join" ? "함께할 초대가 도착했어요" : "우리 아이를 소개해 주세요"}</h1>
-        <p>{choosingMode ? "함께하는 오늘도, 오래 간직할 기억도 소중하니까요." : step === "choose" ? "처음 만드는 공간도, 함께 나누는 공간도 좋아요." : step === "join" ? "초대한 분에게 받은 코드를 입력해 주세요." : "이름과 사진으로 첫 기억을 시작해요."}</p>
-      </header>
+      {!choosingMode && step === "register" ? <PetIntroductionHeading /> : <header className={s.heading}>
+        <h1>{choosingMode ? "어떤 공간에서 시작할까요?" : step === "choose" ? "어떻게 시작할까요?" : "함께할 초대가 도착했어요"}</h1>
+        <p>{choosingMode ? "함께하는 오늘도, 오래 간직할 기억도 소중하니까요." : step === "choose" ? "처음 만드는 공간도, 함께 나누는 공간도 좋아요." : "초대한 분에게 받은 코드를 입력해 주세요."}</p>
+      </header>}
       {step === "choose" ? <div className={s.choices}>
         <Link className={s.choice} href="/welcome/register">
           <span className={s.profilePreview} aria-hidden="true"><Photo src="reference:portrait" alt="" /><span><Icon name="paw" size={14} /></span></span>
@@ -100,19 +100,13 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
               </label>)}
             </div>
             <p className={s.modeNote}>선택한 공간은 나중에 반려동물 관리에서 바꿀 수 있어요.</p>
-          </> : step === "register" ? <>
-            <div className={s.photo}><PhotoPicker value={input.photoUrl} onChange={(photoUrl) => setInput((old) => ({ ...old, photoUrl }))} /></div>
-            <label>이름<input value={input.name} onChange={(event) => setInput({ ...input, name: event.target.value })} placeholder="아이의 이름을 알려주세요" maxLength={20} required /></label>
-            <PetKindCombobox value={kind} onPendingChange={setKindPending} onChange={(option) => { setSaved(false); setError(""); setKind(option.id); setInput((old) => ({ ...old, species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })); }} />
-            <div className={s.field}>
-              <span className={s.fieldLabel} id="birthday-choice-label">생일</span>
-              <div className={s.birthdayChoices} role="group" aria-labelledby="birthday-choice-label">
-                <button type="button" aria-pressed={!birthdayUnknown} onClick={() => { setSaved(false); setBirthdayUnknown(false); }}>생일 선택</button>
-                <button type="button" aria-pressed={birthdayUnknown} onClick={() => { setSaved(false); setBirthdayUnknown(true); setInput((old) => ({ ...old, birthday: "" })); }}>나중에 알려줄게요</button>
-              </div>
-              {!birthdayUnknown && <BirthdayDateField value={input.birthday} onChange={(birthday) => { setSaved(false); setInput((old) => ({ ...old, birthday })); }} />}
-            </div>
-          </> : <>
+          </> : step === "register" ? <PetIntroductionFields
+            name={input.name} onNameChange={(name) => setInput((old) => ({ ...old, name }))}
+            kind={kind} onKindPendingChange={setKindPending} onKindChange={(option) => { setSaved(false); setError(""); setKind(option.id); setInput((old) => ({ ...old, species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })); }}
+            birthday={input.birthDatePreview ?? input.birthday} onBirthdayChange={(selection) => { setSaved(false); const full = isCalendarDate(selection); setInput((old) => ({ ...old, birthday: full ? selection : "", birthDatePreview: full ? undefined : selection })); }}
+            birthdayUnknown={birthdayUnknown} onBirthdayUnknownChange={(value) => { setSaved(false); setBirthdayUnknown(value); if (value) setInput((old) => ({ ...old, birthday: "", birthDatePreview: undefined })); }}
+            photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => setInput((old) => ({ ...old, photoUrl }))} />}
+          /> : <>
             <label>초대 코드<input className={s.code} value={code} onChange={(event) => { setCode(event.target.value.toUpperCase()); setError(""); }} placeholder="8자리 코드를 입력해 주세요" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} required /></label>
             <div className={s.demoCode}><span>체험용 코드</span><button type="button" onClick={() => { setCode(invitation.code); setError(""); }}>{invitation.code}<small>입력하기</small></button></div>
           </>}

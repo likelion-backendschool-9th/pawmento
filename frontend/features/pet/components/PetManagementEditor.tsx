@@ -6,14 +6,14 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { formatDate } from "@/lib/date";
 import { ApplicationError } from "@/lib/application/ApplicationError";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
-import styles from "../../shell/components/Workspace.module.css";
+import styles from "./PetProfileForm.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf, speciesName } from "../../shell/utils/presentation";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import type { ManagedPet } from "../types/ManagedPet";
 import { profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetIntroductionHeading } from "./PetIntroductionFields";
 
 export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   pet: ManagedPet;
@@ -25,6 +25,8 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   const [original, setOriginal] = useState(() => profileInput(pet));
   const [input, setInput] = useState(() => profileInput(pet));
   const [busy, setBusy] = useState(false);
+  const [birthPreview, setBirthPreview] = useState("");
+  const partialBirthDate = Boolean(birthPreview);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
   const [loginRequired, setLoginRequired] = useState(false);
@@ -32,7 +34,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   const [latest, setLatest] = useState<ManagedPet | null>(null);
   const active = useRef(false);
   const pending = useRef(false);
-  const dirty = JSON.stringify(input) !== JSON.stringify(original);
+  const dirty = partialBirthDate || JSON.stringify(input) !== JSON.stringify(original);
   useUnsavedChanges(dirty);
 
   useLayoutEffect(() => {
@@ -59,7 +61,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || blocked || conflict) return;
+    if (pending.current || blocked || conflict || partialBirthDate) return;
     pending.current = true;
     setBusy(true);
     setError("");
@@ -94,23 +96,18 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   }
 
   return (
-    <>
-      <PageHeading
-        eyebrow="MEET MY LITTLE FRIEND"
-        title={`${pet.name}의 프로필`}
-        body="서로를 알아가는 작은 첫걸음."
-      />
-      <form onSubmit={save} className={styles.editor}>
-        <section className={styles.editorPhoto}>
-          <div className="photo-picker">
-            <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} />
-          </div>
-        </section>
-        <section className={`${styles.editorFields} form-stack`}>
+    <div className={styles.page}>
+      <PetIntroductionHeading variant="edit" />
+      <form onSubmit={save} className={styles.form}>
+        <section className={styles.fields}>
           <PetProfileFields
+            key={JSON.stringify(original)}
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
-            breedMaxLength={100}
+            photo={<div className="photo-picker"><Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} /></div>}
+            birthdayCanBeEmpty={!original.birthday}
+            birthPreview={birthPreview}
+            onBirthPreviewChange={setBirthPreview}
             disabled={busy || blocked}
           />
           {error && (
@@ -142,6 +139,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
                   const current = profileInput(latest);
                   setInput(rebaseProfileInput(original, input, current));
                   setOriginal(current);
+                  setBirthPreview("");
                   setLatest(null);
                   setConflict(false);
                 }}
@@ -150,7 +148,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
               </button>
             </div>
           )}
-          <button className="button primary full" disabled={busy || blocked || conflict || !dirty}>
+          <button className="button primary full" disabled={busy || blocked || conflict || partialBirthDate || !dirty}>
             {busy ? "저장하는 중…" : "프로필 저장하기"}
             <Icon name="arrow" size={17} />
           </button>
@@ -166,6 +164,6 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
           </button>
         </section>
       </form>
-    </>
+    </div>
   );
 }

@@ -6,7 +6,7 @@ import { companionOptions } from "../utils/companionSearch";
 import s from "./PetKindCombobox.module.css";
 
 type Kind = (typeof COMPANION_KINDS)[number];
-export function PetKindCombobox({ value, onChange, onPendingChange }: { value: Kind["id"] | null; onChange: (value: Kind) => void; onPendingChange: (pending: boolean) => void }) {
+export function PetKindCombobox({ value, onChange, onPendingChange, options = COMPANION_KINDS }: { value: Kind["id"] | null; onChange: (value: Kind) => void; onPendingChange: (pending: boolean) => void; options?: readonly Kind[] }) {
   const current = COMPANION_KINDS.find((kind) => kind.id === value);
   const [query, setQuery] = useState<string>(current?.label ?? "");
   const [open, setOpen] = useState(false);
@@ -16,7 +16,7 @@ export function PetKindCombobox({ value, onChange, onPendingChange }: { value: K
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  const { options: results, noMatch } = companionOptions(edited ? query : "");
+  const { options: results, noMatch } = companionOptions(edited ? query : "", options);
   useEffect(() => {
     const list = popup.current;
     const option = list?.querySelectorAll<HTMLElement>('[role="option"]')[active];
@@ -25,12 +25,12 @@ export function PetKindCombobox({ value, onChange, onPendingChange }: { value: K
     else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
   }, [active, open, query]);
   function choose(kind: Kind) {
-    setQuery(kind.label); setEdited(false); setOpen(false); onChange(kind); onPendingChange(false); input.current?.focus();
+    input.current?.setCustomValidity(""); setQuery(kind.label); setEdited(false); setOpen(false); onChange(kind); onPendingChange(false); input.current?.focus();
   }
   return <div className={s.field} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
     <label htmlFor={id}>어떤 친구인가요?</label>
     <div className={s.control}>
-      <input ref={input} id={id} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={open && results[active] ? `${listId}-${results[active].id}` : undefined} value={query} placeholder="강아지, 고양이, 토끼…" autoComplete="off" required onClick={() => setOpen(true)} onFocus={() => { setOpen(true); setActive(0); }} onChange={(event) => { const next = event.target.value; setQuery(next); setEdited(true); setOpen(true); setActive(0); onPendingChange(!current || next !== current.label); }} onKeyDown={(event) => {
+      <input ref={input} id={id} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={open && results[active] ? `${listId}-${results[active].id}` : undefined} value={query} placeholder={`${options.slice(0, 3).map((kind) => kind.label).join(", ")}…`} autoComplete="off" required onClick={() => setOpen(true)} onFocus={() => { setOpen(true); setActive(0); }} onChange={(event) => { const next = event.target.value; setQuery(next); setEdited(true); setOpen(true); setActive(0); const pending = !current || next !== current.label; input.current?.setCustomValidity(pending ? "동물 종류를 목록에서 선택해 주세요." : ""); onPendingChange(pending); }} onKeyDown={(event) => {
         // 한글 조합 중의 Enter·방향키는 글자를 확정하는 키라 목록 선택으로 처리하지 않는다
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); const delta = event.key === "ArrowDown" ? 1 : -1; setActive((index) => open ? Math.max(0, Math.min(results.length - 1, index + delta)) : 0); }
