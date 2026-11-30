@@ -11,6 +11,7 @@
 | [#45](https://github.com/likelion-backendschool-9th/pawmento/issues/45) | 설계 골격 | (이 README 초안) |
 | [#51](https://github.com/likelion-backendschool-9th/pawmento/issues/51) | 마이페이지 본문 계획 문서 | 이 README, [home.md](home.md) |
 | [#52](https://github.com/likelion-backendschool-9th/pawmento/issues/52) | 마이페이지 홈(내 정보·닉네임·반려동물 진입·로그아웃) | [home.md](home.md) |
+| [#361](https://github.com/likelion-backendschool-9th/pawmento/issues/361) | 내 피드: 내 커뮤니티 글 모아 보기, 남의 피드 방문, 글에 사진 첨부 | [feed.md](feed.md) |
 
 ## 담당과 경계
 
@@ -22,7 +23,9 @@
 | --- | --- |
 | 가입·로그인·로그아웃·쿠키·`GET /members/me`·닉네임 변경 API | member |
 | 마이페이지 화면에서의 내 정보·닉네임 UI·반려동물 요약·진입·로그아웃 UI | mypage (#52) |
-| 내 글·댓글·북마크 등 커뮤니티 활동 | community 등과 계약 후 `/me/activity` 후속 |
+| 내 글 모아 보기(내 피드 `/me`, 남의 피드 `/feed/닉네임-태그`) | mypage 화면 + community 목록 API ([feed.md](feed.md), 고침 #361) |
+| 북마크·좋아요한 글 모아 보기(나의 활동 `/me/activity`) | community 좋아요·북마크(#364) |
+| 오른쪽 위 햄버거 메뉴(공지사항, 계정 설정, 로그아웃, 탈퇴, 개인정보 약관) | mypage (별도 이슈) |
 | 반려동물 CRUD·모드 | [pet](../pet/README.md) / #46 |
 
 mypage에서 인증을 다시 구현하지 않는다. 백엔드 `mypage` 패키지는 만들지 않는다. ([home.md](home.md))
