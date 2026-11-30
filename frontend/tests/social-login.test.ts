@@ -61,8 +61,9 @@ test("#339-S5 state가 없거나 다르거나, 제공자가 다르거나, 이 �
     const storage = memoryStorage();
     if (started) startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/home", storage, createState: () => "s-1" });
 
-    assert.equal(consumeSocialLogin({ provider, state, storage }), null);
-    assert.equal(storage.size(), 0);
+    const label = `provider=${provider} state=${state} started=${started}`;
+    assert.equal(consumeSocialLogin({ provider, state, storage }), null, label);
+    assert.equal(storage.size(), 0, label);
   }
 });
 
