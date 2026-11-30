@@ -18,11 +18,14 @@ export function SpaceShell({
   const garden = pet?.mode === "GARDEN";
   const active = activeNavigation(route, pet?.id);
   const immersive = garden && active === "home";
+  // 정보 지도(#317-S1)는 지도가 머리글 아래부터 하단 메뉴 위까지 본문을 가득 채운다. 본문 여백만 없앤다
+  const fillMap = active === "places";
   return (
     <div
       className={s.space}
       data-experience={garden ? "garden" : "daily"}
       data-immersive={immersive}
+      data-fill-map={fillMap}
     >
       <div className={s.contentFrame}>
         <a className="skip-link" href="#main">

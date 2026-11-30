@@ -25,7 +25,11 @@ public class CreateMediaUploadService implements CreateMediaUploadUseCase {
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     if (MediaPurpose.PET_PROFILE.name().equals(c.purpose()))
       access.requireProfileOwner(c.memberId(), c.petId());
-    if (c.locationConsent() && !MediaPurpose.PET_PROFILE.name().equals(c.purpose()))
+    if (c.locationConsent() && MediaPurpose.DIARY_ATTACHMENT.name().equals(c.purpose()))
+      MediaLocationConsent.requireSupportedPolicy(c.locationPolicyVersion());
+    if (c.locationConsent()
+        && !MediaPurpose.PET_PROFILE.name().equals(c.purpose())
+        && !MediaPurpose.DIARY_ATTACHMENT.name().equals(c.purpose()))
       throw new MediaLocationConsentUnavailableException();
     MediaAsset asset =
         MediaAsset.create(
@@ -38,6 +42,8 @@ public class CreateMediaUploadService implements CreateMediaUploadUseCase {
             UUID.randomUUID().toString(),
             clock.instant(),
             policy);
+    if (c.locationConsent() && asset.getPurpose() == MediaPurpose.DIARY_ATTACHMENT)
+      asset.grantLocationConsent(c.locationPolicyVersion(), clock.instant());
     quota.lockMember(c.memberId());
     policy.requireUploadSlot(quota.countOpenUploads(c.memberId(), clock.instant()));
     return GetMediaUploadResult.from(save.save(asset));

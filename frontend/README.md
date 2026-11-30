@@ -18,7 +18,7 @@ npm run dev
 
 | 영역 | 경로 | 동작 |
 | --- | --- | --- |
-| 진입·인증 | `/`, `/sign-up`, `/sign-in`, `/reset-password` | 가입·로그인·Google/카카오 데모·로컬 비밀번호 변경 |
+| 진입·인증 | `/`, `/sign-up`, `/sign-in`, `/reset-password` | 가입·로그인·Google/카카오 데모·비밀번호 찾기(메일 인증, 체험은 이 탭의 데모 계정만 변경) |
 | 대시보드 | `/home` | 질문·답변 작성 상태, 최근 기록·달력·주요 메뉴 |
 | 반려동물 | `/pets`, `/pets/new`, `/pets/:petId` | 등록·선택·수정·빈 프로필 삭제 |
 | 질문 답변 | `/pets/:petId/questions/answers/new`, `/pets/:petId/questions/answers/:answerId` | 질문 ID·질문 본문·답변 함께 저장, 수정·삭제 |

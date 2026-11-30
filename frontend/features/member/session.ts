@@ -4,6 +4,7 @@
 
 import type { ApiClient } from "../../lib/http/apiClient.ts";
 import { createMemberApi } from "./api/memberApi.ts";
+import type { SocialProvider } from "./oauth.ts";
 import type { Account, Credentials, SessionSource } from "./types/account.ts";
 import {
   normalizeEmail,
@@ -66,20 +67,34 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
           return account;
         });
     },
+    // 콜백 화면이 state를 확인한 뒤에만 부른다. 실패하면 출처를 바꾸지 않는다 (#339)
+    signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
+      return api.signInSocial(provider, input).then((account) => {
+        source = "http";
+        return account;
+      });
+    },
     startDemo(input?: { fresh?: boolean; nickname?: string }) {
       return demo.startDemo(input).then((account) => {
         source = "demo";
         return account;
       });
     },
-    resetPassword(input: Credentials) {
+    // 체험 화면 전용. 이 탭에서 가입한 데모 계정만 바꾼다
+    resetDemoPassword(input: Credentials) {
       validateCredentials(input);
-      const normalized = {
-        ...input,
+      return demo.resetPassword({ ...input, email: normalizeEmail(input.email) });
+    },
+    // 메일 인증을 마친 뒤 부른다. 토큰은 화면의 인증 세션이 들고 있다가 넘긴다 (#280-S16)
+    async resetPassword(input: Credentials & { confirmation: string; verificationToken: string | null }) {
+      validateCredentials(input);
+      if (input.password !== input.confirmation) throw Error("비밀번호 확인이 일치하지 않아요.");
+      if (!input.verificationToken) throw Error("이메일 인증을 먼저 완료해 주세요.");
+      await api.resetPassword({
         email: normalizeEmail(input.email),
-      };
-      if (source === "demo") return demo.resetPassword(normalized);
-      return api.resetPassword();
+        verificationToken: input.verificationToken,
+        newPassword: input.password,
+      });
     },
     withdraw() {
       if (source === "demo") {

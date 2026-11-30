@@ -101,8 +101,9 @@ class DiaryLocationSchemaUpgradeTest {
 	}
 
 	@Test
-	@DisplayName("#44-S13 행이 이미 있는 옛 테이블에 출처·revision 열이 추가되고, 기존 행은 MANUAL·출처 자산 없음·revision 0으로 채워진다")
-	void existingRowsAreBackfilled() {
+	@DisplayName("#44-S13 [이관] 행이 이미 있는 옛 테이블에 출처·revision 열이 추가되고 기존 행은 MANUAL·출처 자산 없음·revision 0으로 채워진다. 스키마 업데이트를 다시 실행해도 오류가 없고 그사이 바뀐 revision과 기존 데이터를 옛 값으로 덮지 않으며, 새 열의 기본값이 남아 출처와 revision을 모르는 옛 방식의 삽입도 실패하지 않는다")
+	void upgradesLegacyTable() {
+		// 행이 이미 있는 옛 테이블에 출처·revision 열이 추가되고, 기존 행이 채워진다
 		assertThat(sourceColumns()).isEmpty();
 
 		runSchemaUpdate();
@@ -125,12 +126,8 @@ class DiaryLocationSchemaUpgradeTest {
 		// 기존 값은 그대로다
 		assertThat(rows.get(0).get("place_name")).isEqualTo("강남역");
 		assertThat(rows.get(1).get("place_name")).isNull();
-	}
 
-	@Test
-	@DisplayName("#44-S13 스키마 업데이트를 다시 실행해도 오류가 없고, 그사이 바뀐 revision과 기존 데이터를 옛 값으로 덮지 않는다")
-	void reRunKeepsUserValues() {
-		runSchemaUpdate();
+		// 스키마 업데이트를 다시 실행해도 오류가 없고, 그사이 바뀐 revision과 새로 넣은 행을 옛 값으로 덮지 않는다
 		jdbcTemplate.update("update %s.diary_location set source_revision = 7 where diary_id = 1".formatted(schema));
 		jdbcTemplate.update("""
 				insert into %s.diary_location (diary_id, pet_id, created_by, latitude, longitude, created_at, updated_at, source_revision)
@@ -146,13 +143,8 @@ class DiaryLocationSchemaUpgradeTest {
 		assertThat(((Number) revisions.get(2L)).longValue()).isZero();
 		assertThat(((Number) revisions.get(3L)).longValue()).isEqualTo(3L);
 		assertThat(sourceColumns()).hasSize(3);
-	}
 
-	@Test
-	@DisplayName("#44-S13 새 열의 기본값이 남아 있어, 출처와 revision을 모르는 옛 방식의 삽입도 실패하지 않는다")
-	void defaultsKeepOldStyleInsertsWorking() {
-		runSchemaUpdate();
-
+		// 새 열의 기본값이 남아 있어, 출처와 revision을 모르는 옛 방식의 삽입도 실패하지 않는다
 		jdbcTemplate.update("""
 				insert into %s.diary_location (diary_id, pet_id, created_by, latitude, longitude, created_at, updated_at)
 				values (9, 10, 100, 36.0, 128.0, now(), now())

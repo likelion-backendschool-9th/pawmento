@@ -68,6 +68,32 @@ jobs:
           path: backend/build/reports/tests/test
           retention-days: 7
 
+  # .github/scripts의 워크플로 스크립트 테스트 (Notion 할 일 동기화 #340). 필수 검사로 지정하지 않는다
+  workflow-scripts:
+    name: Workflow scripts test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test '.github/scripts/notion-todo/*.test.mjs'
+
+  # PR이 더한 API·테스트 수와 테스트가 5개를 넘는 시나리오를 알린다 (docs/testing.md의 테스트를 쓰는 기준).
+  # 경고만 하고 실패시키지 않는다. 필수 검사로 지정하지 않는다
+  test-budget:
+    name: Test budget
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 기준 브랜치의 커밋과 비교하려면 이력이 필요하다
+          fetch-depth: 0
+      - run: python3 .github/scripts/test-budget.py "${{ github.event.pull_request.base.sha }}"
+
   # PR에서 Dockerfile로 이미지를 만들어 보기만 하고 올리지는 않는다.
   # 없으면 Dockerfile이나 next.config.ts의 standalone 설정이 깨져도 머지한 뒤 배포에서야 알게 된다
   image-build:
@@ -86,9 +112,11 @@ jobs:
         with:
           context: ${{ matrix.service }}
           push: false
-          # 프론트 번들에 들어가는 공개 값(네이버 지도 Client ID). 저장소 Variables에 NAVER_MAP_CLIENT_ID를 두며 없으면 빈 값이다
+          # 프론트 번들에 들어가는 공개 값(네이버 지도·카카오·구글 Client ID). 저장소 Variables에 두며 없으면 빈 값이다
           build-args: |
             ${{ matrix.service == 'frontend' && format('NEXT_PUBLIC_NAVER_MAP_CLIENT_ID={0}', vars.NAVER_MAP_CLIENT_ID) || '' }}
+            ${{ matrix.service == 'frontend' && format('NEXT_PUBLIC_KAKAO_CLIENT_ID={0}', vars.KAKAO_CLIENT_ID) || '' }}
+            ${{ matrix.service == 'frontend' && format('NEXT_PUBLIC_GOOGLE_CLIENT_ID={0}', vars.GOOGLE_CLIENT_ID) || '' }}
           cache-from: type=gha,scope=${{ matrix.service }}
 
   # ---- 개발 서버 배포 (develop push에서만) ----
@@ -130,9 +158,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # 프론트 번들에 들어가는 공개 값(네이버 지도 Client ID). 저장소 Variables의 NAVER_MAP_CLIENT_ID
+          # 프론트 번들에 들어가는 공개 값(네이버 지도·카카오·구글 Client ID). 저장소 Variables의 NAVER_MAP_CLIENT_ID·KAKAO_CLIENT_ID·GOOGLE_CLIENT_ID
           build-args: |
             ${{ matrix.service == 'frontend' && format('NEXT_PUBLIC_NAVER_MAP_CLIENT_ID={0}', vars.NAVER_MAP_CLIENT_ID) || '' }}
+            ${{ matrix.service == 'frontend' && format('NEXT_PUBLIC_KAKAO_CLIENT_ID={0}', vars.KAKAO_CLIENT_ID) || '' }}
+            ${{ matrix.service == 'frontend' && format('NEXT_PUBLIC_GOOGLE_CLIENT_ID={0}', vars.GOOGLE_CLIENT_ID) || '' }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 

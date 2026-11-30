@@ -16,7 +16,7 @@ public record DiaryLocationChange(Kind kind, DiaryLocationIntent intent) {
     Objects.requireNonNull(kind, "위치 변경 종류가 필요합니다.");
     boolean matches =
         switch (kind) {
-          case KEEP, AUTO -> intent == null;
+          case KEEP, AUTO -> intent == null || intent.mode() == DiaryLocationIntent.Mode.AUTO;
           case NONE -> intent != null && intent.mode() == DiaryLocationIntent.Mode.NONE;
           case MANUAL -> intent != null && intent.mode() == DiaryLocationIntent.Mode.MANUAL;
         };

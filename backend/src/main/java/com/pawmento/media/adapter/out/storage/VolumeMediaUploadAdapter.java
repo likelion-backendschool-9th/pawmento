@@ -24,9 +24,18 @@ public class VolumeMediaUploadAdapter
         ReadMediaFilePort,
         WriteMediaFilePort,
         DeleteMediaFilesPort,
-        CollectMediaOrphansPort {
+        CollectMediaOrphansPort,
+        CancelMediaUploadPort {
   private final MediaStorageProperties properties;
   private final CheckMediaStorageReferencePort references;
+  private final java.util.concurrent.ConcurrentHashMap<
+          String, java.util.concurrent.atomic.AtomicBoolean>
+      receiving = new java.util.concurrent.ConcurrentHashMap<>();
+
+  public void cancel(String key) {
+    var active = receiving.get(key);
+    if (active != null) active.set(true);
+  }
 
   @PostConstruct
   void initialize() throws IOException {
@@ -92,42 +101,80 @@ public class VolumeMediaUploadAdapter
 
   @Override
   public StoredUpload store(String key, InputStream input, long maxBytes) {
+    return store(key, input, maxBytes, Runnable::run);
+  }
+
+  @Override
+  public StoredUpload store(
+      String key,
+      InputStream input,
+      long maxBytes,
+      java.util.function.Consumer<Runnable> authorizeCreation) {
     Path file = filename(key);
-    boolean created = false;
+    var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+    if (receiving.putIfAbsent(key, cancelled) != null)
+      throw new IllegalStateException("Concurrent media receiver");
+    SeekableByteChannel[] opened = new SeekableByteChannel[1];
+    java.nio.channels.FileLock[] acquired = new java.nio.channels.FileLock[1];
     try (SecureDirectoryStream<Path> directory = uploads()) {
-      try (SeekableByteChannel output =
-          directory.newByteChannel(
-              file,
-              Set.of(
-                  StandardOpenOption.CREATE_NEW,
-                  StandardOpenOption.WRITE,
-                  LinkOption.NOFOLLOW_LINKS),
-              PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
-        created = true;
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        long total = 0;
-        byte[] buffer = new byte[8192];
-        int n;
-        while ((n = input.read(buffer)) != -1) {
-          total += n;
-          if (total > maxBytes) throw new MediaContentLimitExceededException();
-          digest.update(buffer, 0, n);
-          ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, n);
-          while (bytes.hasRemaining()) output.write(bytes);
+      try {
+        // 등록 전 철회는 DB로 확인하고, 등록 후 철회는 자산 잠금으로 파일 생성과 순서를 맞춘다.
+        authorizeCreation.accept(
+            () -> {
+              try {
+                opened[0] =
+                    directory.newByteChannel(
+                        file,
+                        Set.of(
+                            StandardOpenOption.CREATE_NEW,
+                            StandardOpenOption.WRITE,
+                            LinkOption.NOFOLLOW_LINKS),
+                        PosixFilePermissions.asFileAttribute(
+                            PosixFilePermissions.fromString("rw-------")));
+                acquired[0] = ((java.nio.channels.FileChannel) opened[0]).lock();
+              } catch (IOException e) {
+                throw new MediaStorageUnavailableException(e);
+              }
+            });
+        try (var output = java.util.Objects.requireNonNull(opened[0]);
+            var lease = java.util.Objects.requireNonNull(acquired[0])) {
+          MessageDigest digest = MessageDigest.getInstance("SHA-256");
+          long total = 0;
+          byte[] buffer = new byte[8192];
+          int n;
+          while ((n = input.read(buffer)) != -1) {
+            if (cancelled.get())
+              throw new com.pawmento.media.domain.exception.MediaStateConflictException(
+                  com.pawmento.media.domain.exception.MediaStateConflictException.Reason
+                      .LOCATION_CONSENT_REVOKED);
+            total += n;
+            if (total > maxBytes) throw new MediaContentLimitExceededException();
+            digest.update(buffer, 0, n);
+            ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, n);
+            while (bytes.hasRemaining()) output.write(bytes);
+          }
+          return new StoredUpload(total, HexFormat.of().formatHex(digest.digest()));
         }
-        return new StoredUpload(total, HexFormat.of().formatHex(digest.digest()));
       } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
-        if (created)
+        if (opened[0] != null) {
+          try {
+            opened[0].close();
+          } catch (IOException cleanup) {
+            e.addSuppressed(cleanup);
+          }
           try {
             directory.deleteFile(file);
           } catch (IOException cleanup) {
             e.addSuppressed(cleanup);
           }
+        }
         if (e instanceof RuntimeException failure) throw failure;
         throw new MediaStorageUnavailableException(e);
       }
     } catch (IOException e) {
       throw new MediaStorageUnavailableException(e);
+    } finally {
+      receiving.remove(key, cancelled);
     }
   }
 
@@ -136,7 +183,16 @@ public class VolumeMediaUploadAdapter
     Path file = filename(key);
     try (var directory = uploads()) {
       try {
-        directory.deleteFile(file);
+        try (var channel =
+            directory.newByteChannel(
+                file, Set.of(StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))) {
+          try (var lock = ((java.nio.channels.FileChannel) channel).tryLock()) {
+            if (lock == null) throw new MediaStorageUnavailableException();
+            directory.deleteFile(file);
+          } catch (java.nio.channels.OverlappingFileLockException e) {
+            throw new MediaStorageUnavailableException(e);
+          }
+        }
       } catch (NoSuchFileException ignored) {
       }
     } catch (IOException e) {

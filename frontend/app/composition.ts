@@ -68,6 +68,9 @@ export function createDependencies() {
     onboardingPreview: createDemoOnboarding(workspace, life),
     emailVerificationPreview: { createSession: () => new DemoEmailVerification() },
     emailVerification: { createSession: () => new ServerEmailVerification(createEmailVerificationApi(http)) },
+    passwordResetVerification: {
+      createSession: () => new ServerEmailVerification(createEmailVerificationApi(http, Date.now, "PASSWORD_RESET")),
+    },
     auth: createMemberSession(http, new DemoAuthRepository()),
     pets: createPetApi(http),
     petManagement: createPetManagementApi(http),

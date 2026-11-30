@@ -116,10 +116,6 @@
   padding-bottom: 2px;
   scrollbar-width: none;
 }
-/* "일부만 보여요" 안내는 검색창과 종류 칩 아래로 내린다 */
-.page .noticeLow {
-  top: 112px;
-}
 .filters::-webkit-scrollbar {
   display: none;
 }
@@ -312,27 +308,32 @@
 /* 버튼 행의 빈 곳은 터치를 지도와 위에 겹친 알림(.areaError)으로 지나가게 하고, 버튼만 입력을 받는다 */
 .dockRow {
   display: flex;
-  justify-content: flex-end;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
   pointer-events: none;
+}
+/* 내 위치 버튼은 늘 오른쪽 끝에 있다(왼쪽의 데이터 기준일 알약이 없을 때도) */
+.dockRow > :last-child {
+  margin-left: auto;
 }
 .dockRow > * {
   pointer-events: auto;
 }
 
 /* 휴대폰에서는 지도가 머리글과 하단 메뉴 사이를 가득 채운다. 위쪽 제목은 접고, 카드는 하단 메뉴 위에 붙는 시트가 된다.
-   머리글·하단 메뉴 높이는 SpaceShell이 --app-header-height, --app-nav-height로 알려 준다. */
+   머리글·하단 메뉴 높이는 SpaceShell이 --app-header-height, --app-nav-height로 알려 준다. 두 높이를 줄이면 지도가 그만큼 커진다. */
 @container app (max-width: 767px) {
-  .heading {
-    display: none;
-  }
   .page [data-places-stage] {
-    /* 머리글(--app-header-height)과 하단 메뉴(--app-nav-height), 본문 위아래 여백 24px씩을 뺀 높이. 예전 --shell-top·--shell-bottom은
-       이제 아무도 정하지 않아 기본값(76px·71px)이 쓰여 지도가 하단 메뉴 뒤로 밀려 내려가 페이지가 스크롤되고 카드의 아래쪽이 가려졌다 */
-    height: calc(100dvh - var(--app-header-height, 76px) - var(--app-nav-height, 82px) - 48px);
+    /* 지도가 머리글(--app-header-height) 바로 아래부터 하단 메뉴(--app-nav-height) 바로 위까지 채운다. 본문 여백은 없다(SpaceShell, #317-S1).
+       앱 본문은 PC에서도 폭 480px의 한 열이라 `app` 컨테이너가 767px보다 넓어지지 않으므로, 휴대폰과 PC에 같은 규칙이 적용된다.
+       dvh는 주소창이 접히고 펴지는 것을 따라가서 iPhone Safari에서도 하단 메뉴 뒤로 밀리지 않는다 */
+    height: calc(100dvh - var(--app-header-height, 56px) - var(--app-nav-height, 60px));
     /* 아주 낮은 화면에서 지도가 하단 메뉴 뒤로 밀려 페이지가 스크롤되지 않도록 하한을 작게 둔다 */
     min-height: 240px;
     border: 0;
     border-radius: 0;
+    outline: 0;
     box-shadow: none;
   }
   .card {
@@ -364,12 +365,6 @@
 }
 
 
-/* PC에서는 지도가 화면 아래까지 닿지 않고 카드가 잘리지 않게, 머리글과 제목을 뺀 높이에 맞춘다 */
-@container app (min-width: 768px) {
-  .page [data-places-stage] {
-    height: clamp(480px, calc(100dvh - 350px), 720px);
-  }
-}
 
 /* 예시 지도의 내 위치(#226-S2): 진한 초록 점(흰 테두리)과 퍼지는 빛, 정확도 원. 장소 핀(파랑·주황·보라)과 구분되고 초록 지도 바탕 위에서도 보인다.
    마커 아래에 깔리고 눌리지 않는다. 색은 --focus-ring(진한 숲색)과 같다. */
@@ -452,4 +447,41 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* 시트가 없거나 숨었을 때 지도 왼쪽 아래에 보이는 작은 알림(데이터 기준일, 예시 장소 안내). 네이버 로고(왼쪽 아래)를 가리지 않게 dock의 아래 40px 위에 놓인다 */
+.dataPill {
+  max-width: calc(100% - 64px);
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--mode-card);
+  box-shadow: var(--shadow-card);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 숨은 시트를 다시 여는 버튼(#317-S6). 아래 가운데에 하나만 있다 */
+.reopen {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text-primary);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25), 0 6px 18px rgb(0 0 0 / 0.3);
+  color: var(--surface-card);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reopen:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }

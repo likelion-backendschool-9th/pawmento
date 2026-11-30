@@ -18,7 +18,8 @@ public record GetDiaryEntryResult(
     Location location) {
   public record Author(Long memberId, String displayName) {}
 
-  public record Location(String mode, Double latitude, Double longitude, String placeName) {}
+  public record Location(
+      String mode, Double latitude, Double longitude, String placeName, Long sourceAssetId) {}
 
   public GetDiaryEntryResult {
     attachments = java.util.List.copyOf(attachments);
@@ -34,7 +35,8 @@ public record GetDiaryEntryResult(
                 original.mode().name(),
                 original.latitude(),
                 original.longitude(),
-                original.placeName());
+                original.placeName(),
+                original.sourceAssetId());
     return new GetDiaryEntryResult(
         e.getId(),
         e.getPetId(),

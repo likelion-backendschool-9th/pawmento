@@ -1,4 +1,9 @@
 spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        # Hibernate가 JDBC 오류를 기록하기 전 실패 행/파라미터 상세를 제거한다.
+        logServerErrorDetail: "false"
   servlet:
     multipart:
       max-file-size: 15728640B

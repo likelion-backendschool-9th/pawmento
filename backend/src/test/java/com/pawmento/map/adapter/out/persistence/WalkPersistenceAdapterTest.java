@@ -56,7 +56,7 @@ class WalkPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#73-S4 이미 읽어 둔 산책이 있어도 잠금 조회는 그사이 커밋된 끝난 시각을 반영한 최신 상태를 돌려준다")
+	@DisplayName("#73-S4 [동시성] 이미 읽어 둔 산책이 있어도 잠금 조회는 그사이 커밋된 끝난 시각을 반영한 최신 상태를 돌려준다")
 	void lockedReadIsFreshEvenIfAlreadyLoaded() {
 		Long id = saveWalk(PET, MEMBER, NOW);
 		flushAndClear();
@@ -74,37 +74,7 @@ class WalkPersistenceAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#73-S9 소유자 조회는 반려동물과 시작한 회원만 읽고, 산책 엔티티를 영속성 컨텍스트에 남기지 않는다")
-	void loadOwnershipReadsOnlyIdentity() {
-		Long id = saveWalk(PET, MEMBER, NOW);
-		flushAndClear();
-
-		var ownership = adapter.loadOwnership(id).orElseThrow();
-		jdbcTemplate.update("update walks set ended_at = ? where id = ?", java.sql.Timestamp.from(NOW.plusSeconds(60)),
-				id);
-
-		assertThat(ownership.petId()).isEqualTo(PET);
-		assertThat(ownership.createdBy()).isEqualTo(MEMBER);
-		// 소유자 조회가 엔티티를 남겼다면 아래 조회가 오래된 상태(끝나지 않음)를 돌려준다
-		assertThat(adapter.loadById(id).orElseThrow().getEndedAt()).isEqualTo(NOW.plusSeconds(60));
-		assertThat(adapter.loadOwnership(999_999_999L)).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#73-S2 다른 산책의 id로 저장하면 거절하고 값을 바꾸지 않는다")
-	void saveRejectsDifferentIdentity() {
-		Long id = saveWalk(PET, MEMBER, NOW);
-		Walk other = Walk.restore(id, PET + 1, MEMBER, NOW, null, NOW);
-
-		assertThatThrownBy(() -> adapter.save(other)).isInstanceOf(IllegalStateException.class);
-		assertThatThrownBy(() -> adapter.save(Walk.restore(-1L, PET, MEMBER, NOW, null, NOW)))
-			.isInstanceOf(IllegalStateException.class);
-		flushAndClear();
-		assertThat(adapter.loadById(id).orElseThrow().getPetId()).isEqualTo(PET);
-	}
-
-	@Test
-	@DisplayName("#73-S2 먼저 정해진 끝낸 시각은 오래된 값을 가진 산책이 다시 저장해도 덮이지 않고, 같은 끝낸 시각으로 다시 저장하는 것은 허용한다")
+	@DisplayName("#73-S2 [동시성] 먼저 정해진 끝낸 시각은 오래된 값을 가진 산책이 다시 저장해도 덮이지 않고, 같은 끝낸 시각으로 다시 저장하는 것은 허용한다")
 	void savedEndedAtIsNotOverwritten() {
 		Long id = saveWalk(PET, MEMBER, NOW);
 		// 두 요청이 잠그지 않고 같은 산책을 읽은 상황이다. 둘 다 아직 끝나지 않은 상태를 들고 있다

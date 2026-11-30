@@ -2,6 +2,7 @@ import { useRef } from "react";
 
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
+import styles from "@/components/PhotoPicker.module.css";
 
 export function PetProfilePhotoPicker({
   preview, alt, disabled, onSelect, onClear, clearLabel, useDefaultPhoto,
@@ -16,14 +17,22 @@ export function PetProfilePhotoPicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="photo-picker">
-      {preview || useDefaultPhoto ? <Photo src={preview} alt={alt} /> : (
-        <div className="upload-placeholder">
-          <Icon name="camera" size={34} />
-          <strong>이 순간을 함께 담아볼까요?</strong>
-          <span>JPG · PNG · WebP / 최대 15MiB</span>
-        </div>
-      )}
+    <div className={`photo-picker ${styles.picker}`}>
+      <button
+        type="button"
+        className={styles.surface}
+        disabled={disabled}
+        aria-label={preview ? "사진 바꾸기" : "사진 추가"}
+        onClick={() => input.current?.click()}
+      >
+        {preview || useDefaultPhoto ? <>
+          <Photo src={preview} alt={alt} />
+          <span className={styles.caption}><Icon name="camera" size={17} />{preview ? "사진 바꾸기" : "사진 추가"}</span>
+        </> : <span className={styles.placeholder}>
+          <Icon name="camera" size={28} />
+          <strong>사진 추가</strong>
+        </span>}
+      </button>
       <input
         ref={input}
         className="visually-hidden"
@@ -38,10 +47,6 @@ export function PetProfilePhotoPicker({
           if (file) onSelect(file);
         }}
       />
-      <button type="button" className="button secondary" disabled={disabled} onClick={() => input.current?.click()}>
-        <Icon name="plus" size={16} />
-        사진 선택하기
-      </button>
       {onClear && (
         <button type="button" className="text-link" disabled={disabled} onClick={onClear}>
           {clearLabel ?? "사진 선택 취소"}

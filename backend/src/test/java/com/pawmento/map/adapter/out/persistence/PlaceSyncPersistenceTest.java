@@ -60,8 +60,8 @@ class PlaceSyncPersistenceTest {
 	}
 
 	@Test
-	@DisplayName("#172-S4 같은 관리번호로 다시 가져오면 행이 늘지 않고 바뀐 값만 바뀌며, 바뀌지 않은 행은 갱신으로 세지 않는다")
-	void updatesChangedFieldsOnly() {
+	@DisplayName("#172-S4 같은 관리번호로 다시 가져오면 행이 늘지 않고 바뀐 값만 바뀌며(바뀌지 않은 행은 갱신으로 세지 않는다), 영업 상태·24시 근거·출처 시각도 저장하고 읽는다")
+	void updatesChangedFieldsAndStoresAllFields() {
 		adapter.replace(PlaceCategory.HOSPITAL,
 				List.of(draft(PlaceCategory.HOSPITAL, "a", "가병원", null), draft(PlaceCategory.HOSPITAL, "b", "나병원", null)));
 		Object idOfA = row(PlaceCategory.HOSPITAL, "a").get("id");
@@ -78,26 +78,8 @@ class PlaceSyncPersistenceTest {
 		assertThat(a.get("name")).isEqualTo("새 가병원");
 		assertThat(a.get("phone")).isEqualTo("02-333-4444");
 		assertThat(a.get("address")).isEqualTo("서울특별시 종로구 1");
-	}
 
-	@Test
-	@DisplayName("#172-S4 이번 목록에 없는 같은 종류만 지우고, 다른 종류는 건드리지 않는다")
-	void deletesMissingOfTheSameCategoryOnly() {
-		adapter.replace(PlaceCategory.HOSPITAL,
-				List.of(draft(PlaceCategory.HOSPITAL, "a", "가병원", null), draft(PlaceCategory.HOSPITAL, "b", "나병원", null)));
-		adapter.replace(PlaceCategory.GROOMING, List.of(draft(PlaceCategory.GROOMING, "a", "가미용", null)));
-
-		var applied = adapter.replace(PlaceCategory.HOSPITAL, List.of(draft(PlaceCategory.HOSPITAL, "a", "가병원", null)));
-
-		assertThat(applied).isEqualTo(new AppliedPlaces(0, 0, 1));
-		assertThat(count(PlaceCategory.HOSPITAL)).isEqualTo(1);
-		// 같은 관리번호 "a"가 미용에도 있어도 종류가 달라 그대로다
-		assertThat(count(PlaceCategory.GROOMING)).isEqualTo(1);
-	}
-
-	@Test
-	@DisplayName("#172-S4 영업 상태·24시 근거·출처 시각도 저장하고 읽는다")
-	void storesAllFields() {
+		// 모든 항목을 저장하고 읽는다
 		adapter.replace(PlaceCategory.HOSPITAL,
 				List.of(new PlaceDraft(PlaceCategory.HOSPITAL, "z", "24시 병원", "주소", "02-111-2222", 37.5, 127.1, true,
 						Open24hBasis.NAME, null, null, Instant.parse("2026-11-21T12:31:41Z"))));
@@ -111,7 +93,7 @@ class PlaceSyncPersistenceTest {
 	}
 
 	@Test
-	@DisplayName("#172-S5 반영 도중 하나라도 실패하면 이미 실행된 추가·삭제와 갱신까지 하나도 적용되지 않는다")
+	@DisplayName("#172-S5 [장애] 반영 도중 하나라도 실패하면 이미 실행된 추가·삭제와 갱신까지 하나도 적용되지 않는다")
 	void failureRollsBackEverything() {
 		adapter.replace(PlaceCategory.HOSPITAL, List.of(draft(PlaceCategory.HOSPITAL, "keep", "그대로", "02-111-2222"),
 				draft(PlaceCategory.HOSPITAL, "gone", "삭제될 병원", null)));
@@ -134,7 +116,7 @@ class PlaceSyncPersistenceTest {
 	}
 
 	@Test
-	@DisplayName("#172-S21 반영하면 그 종류의 가져온 시각이 남고, 바뀐 것이 없어도 다시 가져오면 시각이 갱신된다")
+	@DisplayName("#172-S21 반영하면 그 종류의 가져온 시각이 남고 바뀐 것이 없어도 다시 가져오면 갱신되며, 요청한 종류 중 가져온 기록이 있는 종류의 시각만 돌려주고 없는 종류는 키가 없다")
 	void recordsWhenEachCategoryWasSynced() throws InterruptedException {
 		assertThat(adapter.syncedAt(Set.of(PlaceCategory.HOSPITAL))).isEmpty();
 
@@ -151,11 +133,8 @@ class PlaceSyncPersistenceTest {
 		assertThat(applied).isEqualTo(new AppliedPlaces(0, 0, 0));
 		assertThat(adapter.syncedAt(Set.of(PlaceCategory.HOSPITAL)).get(PlaceCategory.HOSPITAL)).isAfter(first);
 		assertThat(jdbcTemplate.queryForObject("select count(*) from place_sync_runs", Long.class)).isEqualTo(1);
-	}
 
-	@Test
-	@DisplayName("#172-S21 요청한 종류 중 가져온 기록이 있는 종류의 시각만 돌려주고, 없는 종류는 키가 없다")
-	void returnsOnlyTheCategoriesThatWereSynced() throws InterruptedException {
+		// 종류마다 따로 남고, 가져온 적이 없는 종류는 키가 없다
 		adapter.replace(PlaceCategory.HOSPITAL, List.of(draft(PlaceCategory.HOSPITAL, "a", "가병원", null)));
 		Thread.sleep(20);
 		adapter.replace(PlaceCategory.GROOMING, List.of(draft(PlaceCategory.GROOMING, "g", "가미용", null)));

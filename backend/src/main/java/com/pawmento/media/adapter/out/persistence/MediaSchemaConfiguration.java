@@ -21,8 +21,20 @@ class MediaSchemaConfiguration {
     return () -> {
       var sql =
           new ClassPathResource("db/media-schema.sql").getContentAsString(StandardCharsets.UTF_8);
+      var locationSql =
+          new ClassPathResource("db/media-location-consent-schema.sql")
+              .getContentAsString(StandardCharsets.UTF_8);
+      var candidateSql =
+          new ClassPathResource("db/media-location-candidate-schema.sql")
+              .getContentAsString(StandardCharsets.UTF_8);
       new TransactionTemplate(transactionManager)
-          .executeWithoutResult(status -> new JdbcTemplate(dataSource).execute(sql));
+          .executeWithoutResult(
+              status -> {
+                var jdbc = new JdbcTemplate(dataSource);
+                jdbc.execute(sql);
+                jdbc.execute(locationSql);
+                jdbc.execute(candidateSql);
+              });
     };
   }
 }

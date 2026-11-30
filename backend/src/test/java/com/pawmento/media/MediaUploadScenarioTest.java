@@ -132,7 +132,7 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S3 영상 신고·빈 파일·한도 초과·미확정 위치 동의 업로드를 거부한다")
+  @DisplayName("#33-S3 영상 신고·빈 파일·한도 초과와 위치 동의 정책 오류를 거부한다")
   void invalidSession() throws Exception {
     Owner a = owner();
     create(a, "video/mp4", 3).andExpect(status().isUnsupportedMediaType());
@@ -147,7 +147,51 @@ class MediaUploadScenarioTest {
                         .replace(
                             "}",
                             ",\"locationConsent\":{\"granted\":true,\"policyVersion\":\"unconfirmed\"}}")))
-        .andExpect(status().isConflict());
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  @DisplayName("#33-S13 허용된 정책 버전의 사진별 동의를 기록하고 기본 미동의를 보관한다")
+  void versionedConsentAndDefaultNoConsent() throws Exception {
+    Owner a = owner();
+    for (String consent :
+        List.of(
+            "{\"granted\":true}",
+            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v1\"}")) {
+      var result =
+          mvc.perform(
+              post("/api/v1/media/uploads?petId=" + a.petId())
+                  .cookie(a.cookie())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      body("image/png", 3).replace("}", ",\"locationConsent\":" + consent + "}")));
+      if (consent.contains("policyVersion")) {
+        var response = result.andExpect(status().isCreated()).andReturn();
+        var stored = assets.findById(number(response, "$.assetId")).orElseThrow();
+        assertThat(stored.getLocationConsent().granted()).isTrue();
+        assertThat(stored.getLocationConsent().policyVersion())
+            .isEqualTo("diary-photo-location-v1");
+      } else result.andExpect(status().isBadRequest());
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from media_assets where pet_id=?", Long.class, a.petId()))
+        .isEqualTo(1);
+    for (String consent :
+        List.of("", ",\"locationConsent\":{\"granted\":false,\"policyVersion\":\"ignored\"}")) {
+      var result =
+          mvc.perform(
+                  post("/api/v1/media/uploads?petId=" + a.petId())
+                      .cookie(a.cookie())
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(body("image/png", 3).replace("}", consent + "}")))
+              .andExpect(status().isCreated())
+              .andExpect(jsonPath("$.locationConsent").doesNotExist())
+              .andExpect(jsonPath("$.locationConsentPolicyVersion").doesNotExist())
+              .andReturn();
+      assertThat(assets.findById(number(result, "$.assetId")).orElseThrow().getLocationConsent())
+          .isEqualTo(com.pawmento.media.domain.MediaLocationConsent.none());
+    }
   }
 
   @Test
@@ -594,7 +638,7 @@ class MediaUploadScenarioTest {
     var fake =
         new com.pawmento.media.domain.VerifiedMedia(
             UUID.randomUUID().toString(), "image/png", 10, "a".repeat(64), null, 1, 1, null);
-    workTransactions.success(work, fake);
+    workTransactions.success(work, fake, Optional.empty());
     drain();
     assertThat(state(id)).isEqualTo("DELETED");
   }

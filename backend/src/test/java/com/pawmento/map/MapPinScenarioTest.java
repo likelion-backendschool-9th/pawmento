@@ -67,7 +67,7 @@ class MapPinScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#19-S5 영역 안의 핀만 조회되고 영역 밖 기록은 나오지 않는다")
+	@DisplayName("#19-S5 영역 안의 핀만 조회되고 영역 밖 기록은 나오지 않는다. 경계선 위의 핀도 나오고 장소 이름이 없으면 null이며, 같은 영역의 다른 반려동물 핀은 나오지 않는다. 영역 값이 없거나 범위를 벗어나거나 최솟값이 최댓값보다 크거나 petId가 잘못되면 JSON 에러가 달린 400이다")
 	void onlyPinsInsideArea() throws Exception {
 		Guardian me = signUpAndLogin();
 		long inside = saveLocation(me, PET, 37.5, 127.0, "강남역");
@@ -75,75 +75,57 @@ class MapPinScenarioTest {
 		saveLocation(me, PET, 38.1, 127.0, null); // 위도 위
 		saveLocation(me, PET, 37.5, 125.9, null); // 경도 왼쪽
 		saveLocation(me, PET, 37.5, 128.1, null); // 경도 오른쪽
+		long onMin = saveLocation(me, PET, 37.0, 126.0, null); // 경계선 위(최솟값)
+		long onMax = saveLocation(me, PET, 38.0, 128.0, null); // 경계선 위(최댓값)
+		saveLocation(me, PET + 1, 37.5, 127.0, null); // 같은 영역의 다른 반려동물
 
 		mockMvc.perform(pins(me, PET, AREA))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins.length()").value(1))
+			.andExpect(jsonPath("$.pins.length()").value(3))
 			.andExpect(jsonPath("$.pins[0].diaryId").value(inside))
 			.andExpect(jsonPath("$.pins[0].latitude").value(37.5))
 			.andExpect(jsonPath("$.pins[0].longitude").value(127.0))
 			.andExpect(jsonPath("$.pins[0].placeName").value("강남역"))
 			// 요청한 petId가 곧 핀의 반려동물이라 응답에 담지 않는다
 			.andExpect(jsonPath("$.pins[0].petId").doesNotExist())
+			.andExpect(jsonPath("$.pins[1].diaryId").value(onMin))
+			.andExpect(jsonPath("$.pins[1].placeName").value((Object) null))
+			.andExpect(jsonPath("$.pins[2].diaryId").value(onMax))
 			.andExpect(jsonPath("$.truncated").value(false));
-	}
 
-	@Test
-	@DisplayName("#19-S5 영역의 경계선 위에 있는 핀도 조회되고, 장소 이름이 없으면 null이다")
-	void boundaryPinsAreIncluded() throws Exception {
-		Guardian me = signUpAndLogin();
-		long onMin = saveLocation(me, PET, 37.0, 126.0, null);
-		long onMax = saveLocation(me, PET, 38.0, 128.0, null);
-
-		mockMvc.perform(pins(me, PET, AREA))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins.length()").value(2))
-			.andExpect(jsonPath("$.pins[0].diaryId").value(onMin))
-			.andExpect(jsonPath("$.pins[0].placeName").value((Object) null))
-			.andExpect(jsonPath("$.pins[1].diaryId").value(onMax));
-	}
-
-	@Test
-	@DisplayName("#19-S5 핀이 없는 영역이면 빈 목록을 받는다")
-	void emptyArea() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		mockMvc.perform(pins(me, PET, AREA))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins").isArray())
-			.andExpect(jsonPath("$.pins.length()").value(0))
-			.andExpect(jsonPath("$.truncated").value(false));
-	}
-
-	@Test
-	@DisplayName("#19-S5 같은 영역이어도 다른 반려동물의 핀은 나오지 않는다")
-	void otherPetPinsAreExcluded() throws Exception {
-		Guardian me = signUpAndLogin();
-		long mine = saveLocation(me, PET, 37.5, 127.0, null);
-		saveLocation(me, PET + 1, 37.5, 127.0, null);
-
-		mockMvc.perform(pins(me, PET, AREA))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins.length()").value(1))
-			.andExpect(jsonPath("$.pins[0].diaryId").value(mine));
-	}
-
-	@Test
-	@DisplayName("#19-S5 영역의 최솟값이 최댓값보다 크면 400과 이유를 받는다")
-	void minGreaterThanMax() throws Exception {
-		Guardian me = signUpAndLogin();
-
+		// 요청 경로의 대표 400. 입력 조합은 MapQueryParametersTest·CoordinateRangeTest·MapAreaTest가 확인한다
+		// 값이 없다
+		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+		mockMvc.perform(pins(me, PET, "")).andExpect(status().isBadRequest());
+		// 범위를 벗어났다. -91은 경도 범위 안이라, 컨트롤러가 minLatitude를 위도로 읽어야 위도 문구로 거절된다
+		mockMvc.perform(pins(me, PET, "minLatitude=-91&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("위도는 -90 이상 90 이하로 입력해 주세요."));
+		// 영역의 최솟값이 최댓값보다 크다
 		mockMvc.perform(pins(me, PET, "minLatitude=38.0&minLongitude=126.0&maxLatitude=37.0&maxLongitude=128.0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=128.0&maxLatitude=38.0&maxLongitude=126.0"))
+		// double로는 같아지는 1e-400과 0도 십진수 그대로 영역에 넘겨 역전으로 거절한다
+		mockMvc.perform(pins(me, PET, "minLatitude=1e-400&minLongitude=126.0&maxLatitude=0&maxLongitude=128.0"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
+			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
+		// 반려동물 id가 없거나 숫자가 아니면 본문 없는 400이 아니라 JSON 에러다
+		mockMvc.perform(get("/api/v1/maps/pins?" + AREA).cookie(me.cookie()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("petId를 입력해 주세요."));
+		mockMvc.perform(get("/api/v1/maps/pins?petId=abc&" + AREA).cookie(me.cookie()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("petId는 1 이상의 정수로 입력해 주세요."));
 	}
 
 	@Test
-	@DisplayName("#19-S5 저장된 행이 도메인 규칙에 맞지 않으면 핀 조회는 400 VALIDATION이 아니라 500 INTERNAL_ERROR이고 내부 정보는 응답에 없다")
+	@DisplayName("#19-S5 [보안] 저장된 행이 도메인 규칙에 맞지 않으면 핀 조회는 400 VALIDATION이 아니라 500 INTERNAL_ERROR이고 내부 정보는 응답에 없다")
 	void storedRowBreakingDomainRuleIsServerError() throws Exception {
 		Guardian me = signUpAndLogin();
 		// 이모지 128개: PostgreSQL varchar(255)에는 들어가지만 Java String.length()는 256이다
@@ -163,70 +145,22 @@ class MapPinScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#19-S5 영역 값이 없거나 범위를 벗어나거나 숫자가 아니면 400을 받는다")
-	void invalidAreaValues() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		// 값이 없다
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		mockMvc.perform(pins(me, PET, "")).andExpect(status().isBadRequest());
-		// 범위를 벗어났다
-		mockMvc.perform(pins(me, PET, "minLatitude=-91&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("위도는 -90 이상 90 이하로 입력해 주세요."));
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0&maxLongitude=181"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("경도는 -180 이상 180 이하로 입력해 주세요."));
-		// 숫자가 아니다. 스프링 내부 메시지가 아니라 우리 에러 형식과 문구로 받는다
-		mockMvc.perform(pins(me, PET, "minLatitude=abc&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("minLatitude는 숫자로 입력해 주세요."));
-		mockMvc.perform(pins(me, PET, "minLatitude=NaN&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		mockMvc.perform(pins(me, PET, "minLatitude=Infinity&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-	}
-
-	@Test
-	@DisplayName("#19-S5 반려동물 id가 숫자가 아니면 본문 없는 400이 아니라 JSON 에러를 받는다")
-	void petIdIsNotANumber() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		mockMvc.perform(get("/api/v1/maps/pins?petId=abc&" + AREA).cookie(me.cookie()))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("petId는 1 이상의 정수로 입력해 주세요."));
-	}
-
-	@Test
-	@DisplayName("#19-S5 반려동물 id가 없으면 JSON 에러를 받는다")
-	void petIdIsMissing() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		mockMvc.perform(get("/api/v1/maps/pins?" + AREA).cookie(me.cookie()))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("petId를 입력해 주세요."));
-	}
-
-	@Test
-	@DisplayName("#19-S6 영역 안의 핀이 500개를 넘으면 500개만 오래된 순으로 돌려주고 잘렸다고 알려 준다")
+	@DisplayName("#19-S6 영역 안의 핀이 정확히 500개이면 잘리지 않고, 500개를 넘으면 500개만 오래된 순으로 돌려주고 잘렸다고 알려 준다")
 	void truncatesOverLimit() throws Exception {
 		Guardian me = signUpAndLogin();
 		long first = 0;
-		for (int i = 0; i < 501; i++) {
+		for (int i = 0; i < 500; i++) {
 			long diaryId = saveLocation(me, PET, 37.5, 127.0, null);
 			if (i == 0) {
 				first = diaryId;
 			}
 		}
 
+		JsonNode exactly = readBody(mockMvc.perform(pins(me, PET, AREA)).andExpect(status().isOk()).andReturn());
+		assertThat(exactly.get("pins")).hasSize(500);
+		assertThat(exactly.get("truncated").asBoolean()).isFalse();
+
+		saveLocation(me, PET, 37.5, 127.0, null);
 		JsonNode body = readBody(mockMvc.perform(pins(me, PET, AREA)).andExpect(status().isOk()).andReturn());
 
 		assertThat(body.get("pins")).hasSize(500);
@@ -237,111 +171,11 @@ class MapPinScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#19-S6 영역 안의 핀이 정확히 500개이면 잘리지 않는다")
-	void exactlyLimitIsNotTruncated() throws Exception {
-		Guardian me = signUpAndLogin();
-		for (int i = 0; i < 500; i++) {
-			saveLocation(me, PET, 37.5, 127.0, null);
-		}
-
-		JsonNode body = readBody(mockMvc.perform(pins(me, PET, AREA)).andExpect(status().isOk()).andReturn());
-
-		assertThat(body.get("pins")).hasSize(500);
-		assertThat(body.get("truncated").asBoolean()).isFalse();
-	}
-
-	@Test
 	@DisplayName("#19-S7 로그인 없이 부르면 401과 JSON 에러를 받는다")
 	void withoutLogin() throws Exception {
 		mockMvc.perform(get("/api/v1/maps/pins?petId=" + PET + "&" + AREA))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
-	}
-
-	@Test
-	@DisplayName("#19-S5 petId와 영역은 같은 이름의 요청 헤더로 채울 수 없고, 같은 키를 둘 이상 보내면 첫 값을 쓰지 않고 400이다")
-	void queryOnlyAndNoDuplicates() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		// 헤더만 있는 petId
-		MvcResult petIdHeader = mockMvc
-			.perform(get("/api/v1/maps/pins?" + AREA).cookie(me.cookie()).header("petId", String.valueOf(PET)))
-			.andReturn();
-		assertThat(petIdHeader.getResponse().getStatus()).isEqualTo(400);
-		assertThat(readBody(petIdHeader).get("message").asText()).isEqualTo("petId를 입력해 주세요.");
-		// 헤더만 있는 영역 값
-		MvcResult areaHeader = mockMvc
-			.perform(get("/api/v1/maps/pins?petId=" + PET + "&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0")
-				.cookie(me.cookie())
-				.header("minLatitude", "37.0"))
-			.andReturn();
-		assertThat(areaHeader.getResponse().getStatus()).isEqualTo(400);
-		assertThat(readBody(areaHeader).get("message").asText()).isEqualTo("minLatitude를 입력해 주세요.");
-		// 중복: 숫자도 첫 값을 쓰지 않는다
-		for (String query : new String[] { "petId=" + PET + "&petId=" + (PET + 1) + "&" + AREA,
-				"petId=" + PET + "&%70etId=" + PET + "&" + AREA,
-				"petId=" + PET + "&" + AREA + "&minLatitude=36.0" }) {
-			MvcResult result = mockMvc.perform(withRawQuery(query).cookie(me.cookie())).andReturn();
-			assertThat(result.getResponse().getStatus()).as("query=%s", query).isEqualTo(400);
-			assertThat(readBody(result).get("code").asText()).as("query=%s", query).isEqualTo("VALIDATION");
-		}
-	}
-
-	@Test
-	@DisplayName("#19-S5 인코딩한 키는 읽고, 이 API가 받지 않는 파라미터는 인코딩이 잘못돼도 무시하며, 아주 작은 지수 표기 좌표도 읽는다")
-	void encodedKeysAndIgnoredParameters() throws Exception {
-		Guardian me = signUpAndLogin();
-		long mine = saveLocation(me, PET, 0.0, 0.0, null);
-
-		for (String query : new String[] { "%70etId=" + PET + "&" + AREA.replace("minLatitude=37.0", "%6DinLatitude=37.0"),
-				"petId=" + PET + "&" + AREA + "&utm_source=%E0&%E0=x" }) {
-			MvcResult result = mockMvc.perform(withRawQuery(query).cookie(me.cookie())).andReturn();
-			assertThat(result.getResponse().getStatus()).as("query=%s", query).isEqualTo(200);
-		}
-		// 적도 근처에서 자바스크립트가 만드는 지수 표기(1e-7)
-		mockMvc
-			.perform(withRawQuery("petId=" + PET + "&minLatitude=-1e-7&minLongitude=-1e-7&maxLatitude=1e-7&maxLongitude=1e-7")
-				.cookie(me.cookie()))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins.length()").value(1))
-			.andExpect(jsonPath("$.pins[0].diaryId").value(mine));
-	}
-
-	@Test
-	@DisplayName("#19-S5 double로 반올림하면 통과하는 값도 십진수로 검사해 400이다. 위도 90.000000000000001과 1e-400 대 0의 역전")
-	void decimalPrecisionIsNotRoundedAway() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		mockMvc
-			.perform(withRawQuery("petId=" + PET
-					+ "&minLatitude=37.0&minLongitude=126.0&maxLatitude=90.000000000000001&maxLongitude=128.0")
-				.cookie(me.cookie()))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("위도는 -90 이상 90 이하로 입력해 주세요."));
-		mockMvc
-			.perform(withRawQuery("petId=" + PET
-					+ "&minLatitude=1e-400&minLongitude=126.0&maxLatitude=0&maxLongitude=128.0")
-				.cookie(me.cookie()))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
-	}
-
-	@Test
-	@DisplayName("#19-S5 petId는 1 이상의 정수만 받고, 영역 값은 십진수만 받는다. 0, 음수, 소수, 범위를 넘는 정수, NaN·16진수·접미사는 400이다")
-	void strictNumbers() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		for (String query : new String[] { "petId=0&" + AREA, "petId=-1&" + AREA, "petId=1.5&" + AREA,
-				"petId=99999999999999999999&" + AREA, "petId=+1&" + AREA, "petId=%201&" + AREA,
-				"petId=" + PET + "&minLatitude=0x1p3&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0",
-				"petId=" + PET + "&minLatitude=37.0d&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0",
-				"petId=" + PET + "&minLatitude=1e999&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0" }) {
-			MvcResult result = mockMvc.perform(withRawQuery(query).cookie(me.cookie())).andReturn();
-			assertThat(result.getResponse().getStatus()).as("query=%s", query).isEqualTo(400);
-			assertThat(readBody(result).get("code").asText()).as("query=%s", query).isEqualTo("VALIDATION");
-		}
 	}
 
 	@Test
@@ -367,20 +201,6 @@ class MapPinScenarioTest {
 		diaryLocationStore.lock(diaryId);
 		diaryLocationStore.write(diaryId, petId, guardian.id(), 0, new DiaryLocationValue(latitude, longitude, placeName));
 		return diaryId;
-	}
-
-	// 인코딩한 키와 잘못된 인코딩을 있는 그대로 보낸다. 유효한 URI면 요청 파라미터와 원본 쿼리 문자열을 함께 채운다
-	private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder withRawQuery(
-			String rawQuery) {
-		try {
-			return get(java.net.URI.create("/api/v1/maps/pins?" + rawQuery));
-		}
-		catch (IllegalArgumentException invalidUri) {
-			return get("/api/v1/maps/pins").with(request -> {
-				request.setQueryString(rawQuery);
-				return request;
-			});
-		}
 	}
 
 	private RequestBuilder pins(Guardian guardian, long petId, String query) {

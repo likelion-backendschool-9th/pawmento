@@ -105,6 +105,7 @@ class WalkPointsScenarioTest {
 	void malformedBodiesAreRejected() throws Exception {
 		Guardian me = signUpAndLogin();
 		long walk = startedWalk(me, createPet(me));
+		Instant activityBefore = lastActivityOf(walk);
 
 		for (String body : new String[] { "{}", "{\"points\":null}", "{\"points\":[]}", "{\"points\":[null]}",
 				"{\"points\":[{\"longitude\":127.0,\"recordedAt\":\"2026-11-17T01:00:01Z\"}]}",
@@ -129,25 +130,36 @@ class WalkPointsScenarioTest {
 		addRaw(me, walk, "{\"points\":[]}").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("좌표를 한 개 이상 보내 주세요."));
 		assertThat(pointCount(walk)).isZero();
+		// 거절된 요청은 마지막 활동 시각을 바꾸지 않는다
+		assertThat(lastActivityOf(walk)).isEqualTo(activityBefore);
 	}
 
 	@Test
-	@DisplayName("#73-S14 좌표 101개를 한 번에 보내면 400이고 쌓이지 않으며, 100개는 쌓인다")
+	@DisplayName("#73-S14 [경계] 좌표 101개를 한 번에 보내면 400이고 쌓이지 않으며 마지막 활동 시각도 그대로이고, 100개는 쌓인다. 끝난 산책에 101개를 보내도 개수 규칙을 먼저 봐서 400이다")
 	void batchLimitPerRequest() throws Exception {
 		Guardian me = signUpAndLogin();
 		long walk = startedWalk(me, createPet(me));
 
+		Instant activityBefore = lastActivityOf(walk);
 		addPoints(me, walk, points(101, 0)).andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("좌표는 한 번에 100개까지 보낼 수 있습니다."));
 		assertThat(pointCount(walk)).isZero();
+		// 거절된 묶음은 마지막 활동 시각을 바꾸지 않는다
+		assertThat(lastActivityOf(walk)).isEqualTo(activityBefore);
 
 		addPoints(me, walk, points(100, 0)).andExpect(status().isNoContent());
+		assertThat(pointCount(walk)).isEqualTo(100);
+
+		// 개수 규칙을 상태보다 먼저 본다. 끝난 산책에 101개를 보내면 409가 아니라 400이다
+		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(me.cookie())).andExpect(status().isOk());
+		addPoints(me, walk, points(101, 1_000)).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
 		assertThat(pointCount(walk)).isEqualTo(100);
 	}
 
 	@Test
-	@DisplayName("#73-S14 4,950개가 쌓인 산책에 새 좌표 100개를 보내면 409이고 하나도 쌓이지 않으며, 50개는 정확히 5,000개까지 쌓인다")
+	@DisplayName("#73-S14 [경계] 4,950개가 쌓인 산책에 새 좌표 100개를 보내면 409이고 하나도 쌓이지 않으며, 50개는 정확히 5,000개까지 쌓인다")
 	void walkLimit() throws Exception {
 		Guardian me = signUpAndLogin();
 		long walk = startedWalk(me, createPet(me));
@@ -235,11 +247,12 @@ class WalkPointsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S9 로그인 없이는 401이고, 다른 회원의 산책에는 좌표를 쌓을 수 없다(403). 묶음이 크거나 끝난 산책이어도 소유자 검사가 먼저다")
+	@DisplayName("#73-S9 [권한] 로그인 없이는 401이고, 다른 회원의 산책에는 좌표를 쌓을 수 없다(403). 묶음이 크거나 끝난 산책이어도 소유자 검사가 먼저다")
 	void onlyOwnerAddsPoints() throws Exception {
 		Guardian owner = signUpAndLogin();
 		Guardian other = signUpAndLogin();
 		long walk = startedWalk(owner, createPet(owner));
+		Instant activityBefore = lastActivityOf(walk);
 
 		mockMvc
 			.perform(post("/api/v1/maps/walks/" + walk + "/points").contentType(MediaType.APPLICATION_JSON)
@@ -248,6 +261,8 @@ class WalkPointsScenarioTest {
 		addPoints(other, walk, point(37.5, 127.0, 1)).andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 		addPoints(other, walk, points(101, 0)).andExpect(status().isForbidden());
+		// 다른 회원의 요청은 남의 산책의 마지막 활동 시각을 바꾸지 않는다
+		assertThat(lastActivityOf(walk)).isEqualTo(activityBefore);
 		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/end").cookie(owner.cookie())).andExpect(status().isOk());
 		addPoints(other, walk, point(37.5, 127.0, 1)).andExpect(status().isForbidden());
 
@@ -255,7 +270,7 @@ class WalkPointsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#73-S14 같은 산책에 새 좌표 100개씩을 동시에 보내도 5,000개를 넘지 않는다. 한도에 맞는 한 요청만 쌓인다")
+	@DisplayName("#73-S14 [동시성] 같은 산책에 새 좌표 100개씩을 동시에 보내도 5,000개를 넘지 않는다. 한도에 맞는 한 요청만 쌓인다")
 	void concurrentBatchesNeverExceedLimit() throws Exception {
 		Guardian me = signUpAndLogin();
 		long walk = startedWalk(me, createPet(me));

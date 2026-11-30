@@ -21,11 +21,40 @@ public class MediaPersistenceAdapter
         FindMediaCleanupPort,
         CheckMediaStorageReferencePort,
         EnqueueMediaValidationPort,
-        MediaWorkQueuePort {
+        MediaWorkQueuePort,
+        StoreMediaLocationPort,
+        LoadMediaLocationPort,
+        ClassifyMediaPersistenceFailurePort {
   private final MediaAssetJpaRepository repository;
   private final EntityManager entityManager;
   private final MediaValidationJobJpaRepository jobs;
   private final MediaPolicy policy;
+  private final MediaAssetLocationJpaRepository locations;
+
+  @Override
+  public Optional<MediaLocationCandidate> findLocation(Long assetId) {
+    return MediaPersistenceOperations.execute(
+        () -> locations.findById(assetId).map(MediaAssetLocationJpaEntity::toDomain));
+  }
+
+  @Override
+  public void replace(Long assetId, Optional<MediaLocationCandidate> candidate) {
+    MediaPersistenceOperations.execute(
+        () -> {
+          if (candidate.isPresent())
+            locations.saveAndFlush(
+                MediaAssetLocationJpaEntity.from(assetId, candidate.orElseThrow()));
+          else {
+            locations.deleteById(assetId);
+            locations.flush();
+          }
+        });
+  }
+
+  @Override
+  public boolean isTransientFailure(Throwable failure) {
+    return MediaPersistenceOperations.isTransientFailure(failure);
+  }
 
   @Override
   public List<MediaOwnership> loadOwnership(List<Long> ids) {

@@ -1,6 +1,7 @@
 import type { PetInput } from "../../features/pet/types/Pet.ts";
 import type { Workspace } from "../../features/shell/types/workspace.ts";
 import { validateDate } from "../../lib/date.ts";
+import { validBirthSelection } from "../../features/pet/utils/birthDateSelection.ts";
 import { createDiaryUseCases } from "./diaryUseCases.ts";
 import type { QuestionPoolPort } from "./questionAnswerUseCases.ts";
 import { createQuestionAnswerUseCases } from "./questionAnswerUseCases.ts";
@@ -18,6 +19,8 @@ export function validatePet(input: PetInput): void {
   if (!["DOG", "CAT", "OTHER"].includes(input.species))
     throw Error("반려동물의 종류를 선택해 주세요.");
   if (input.birthday) validateDate(input.birthday);
+  if (input.birthDatePreview && (input.birthday || !validBirthSelection(input.birthDatePreview) || input.birthDatePreview.length === 10))
+    throw Error("출생 정보를 다시 선택해 주세요.");
 }
 export function createWorkspaceUseCases(
   repository: WorkspaceRepository,
@@ -153,6 +156,7 @@ export function createWorkspaceUseCases(
           throw Error("반려동물을 찾을 수 없어요.");
         const pet = {
           ...input,
+          birthDatePreview: input.birthDatePreview || undefined,
           name: input.name.trim(),
           id: id ?? runtime.id(),
           mode:

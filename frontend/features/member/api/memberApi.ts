@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
+import type { SocialProvider } from "../oauth.ts";
 import type { Account, Credentials } from "../types/account.ts";
 
 type MemberDto = {
@@ -38,14 +39,19 @@ export function createMemberApi(http: ApiClient) {
       return signIn(input);
     },
     signIn,
+    // 제공자가 준 인가 코드로 로그인한다. 처음이면 가입도 함께 되고, 토큰은 응답 쿠키로만 온다 (#339)
+    async signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
+      return toAccount(await http.post<MemberDto>(`/auth/oauth/${provider}`, input));
+    },
     async signOut() {
       await http.postEmpty("/auth/logout");
     },
     async update(nickname: string) {
       return toAccount(await http.patch<MemberDto>("/members/me", { nickname }));
     },
-    async resetPassword(): Promise<void> {
-      throw Error("비밀번호 변경은 아직 서버에 연결되지 않았어요.");
+    // 이메일 인증 토큰으로 비밀번호를 바꾼다. 204라 돌려받을 값이 없고, 로그인 상태로 만들지 않는다 (#280)
+    async resetPassword(input: { email: string; verificationToken: string; newPassword: string }) {
+      await http.post<void>("/auth/password-reset", input);
     },
     async withdraw(): Promise<void> {
       throw Error("회원 탈퇴는 아직 서버에 연결되지 않았어요.");

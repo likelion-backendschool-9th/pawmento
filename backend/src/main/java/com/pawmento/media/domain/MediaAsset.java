@@ -3,6 +3,7 @@ package com.pawmento.media.domain;
 import com.pawmento.media.domain.exception.*;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Getter;
 
@@ -35,6 +36,7 @@ public class MediaAsset {
   private Instant unattachedExpiresAt;
   private Instant deletedAt;
   private int referenceCount;
+  private MediaLocationConsent locationConsent = MediaLocationConsent.none();
 
   private MediaAsset() {}
 
@@ -125,7 +127,8 @@ public class MediaAsset {
       Instant readyAt,
       Instant unattachedExpiresAt,
       Instant deletedAt,
-      int referenceCount) {
+      int referenceCount,
+      MediaLocationConsent locationConsent) {
     MediaAsset a = new MediaAsset();
     a.id = id;
     a.uploaderMemberId = memberId;
@@ -150,6 +153,7 @@ public class MediaAsset {
     a.unattachedExpiresAt = unattachedExpiresAt;
     a.deletedAt = deletedAt;
     a.referenceCount = referenceCount;
+    a.locationConsent = locationConsent;
     a.requireValidSnapshot();
     return a;
   }
@@ -177,6 +181,12 @@ public class MediaAsset {
         || updatedAt == null
         || !expiresAt.isAfter(createdAt)
         || updatedAt.isBefore(createdAt)
+        || locationConsent == null
+        || (locationConsent.revision() > 0
+            && (purpose != MediaPurpose.DIARY_ATTACHMENT || mediaType != MediaType.IMAGE))
+        || (locationConsent.grantedAt() != null && locationConsent.grantedAt().isBefore(createdAt))
+        || (locationConsent.grantedAt() != null && locationConsent.grantedAt().isAfter(updatedAt))
+        || (locationConsent.revokedAt() != null && locationConsent.revokedAt().isAfter(updatedAt))
         || referenceCount < 0
         || (referenceCount > 0 && status != MediaUploadStatus.READY)
         || version == null
@@ -267,7 +277,32 @@ public class MediaAsset {
     updatedAt = now;
   }
 
+  public void grantLocationConsent(String version, Instant now) {
+    if (purpose != MediaPurpose.DIARY_ATTACHMENT
+        || mediaType != MediaType.IMAGE
+        || status != MediaUploadStatus.PENDING
+        || locationConsent.revision() != 0)
+      throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_LOCATION_TARGET);
+    locationConsent = MediaLocationConsent.grant(version, now);
+    updatedAt = now;
+  }
+
+  public boolean revokeLocationConsent(Instant now) {
+    if (!locationConsent.granted()) return false;
+    locationConsent = locationConsent.revoke(now);
+    updatedAt = now;
+    if (status == MediaUploadStatus.PENDING) requestDeletion(now);
+    return true;
+  }
+
+  private void requireUploadConsentNotRevoked() {
+    if (locationConsent.revokedAt() != null)
+      throw new MediaStateConflictException(
+          MediaStateConflictException.Reason.LOCATION_CONSENT_REVOKED);
+  }
+
   public void requirePending(Instant now) {
+    requireUploadConsentNotRevoked();
     if (status != MediaUploadStatus.PENDING)
       throw new MediaStateConflictException(MediaStateConflictException.Reason.ALREADY_RECEIVED);
     if (!now.isBefore(expiresAt))
@@ -280,9 +315,14 @@ public class MediaAsset {
     updatedAt = now;
   }
 
-  public void received(StoredUpload upload, Instant now) {
+  public void requireReceiving() {
+    requireUploadConsentNotRevoked();
     if (status != MediaUploadStatus.UPLOADING)
       throw new MediaStateConflictException(MediaStateConflictException.Reason.NOT_UPLOADING);
+  }
+
+  public void received(StoredUpload upload, Instant now) {
+    requireReceiving();
     if (upload.sizeBytes() != declaredSizeBytes)
       throw new InvalidMediaException(InvalidMediaException.Reason.SIZE_MISMATCH);
     receivedSizeBytes = upload.sizeBytes();
@@ -308,6 +348,16 @@ public class MediaAsset {
           MediaStateConflictException.Reason.INVALID_CLEANUP_STATE);
     temporaryFileDeleted = true;
     updatedAt = now;
+  }
+
+  public Optional<MediaLocationCandidate> acceptLocationCandidate(
+      Optional<MediaLocationCandidate> candidate) {
+    return candidate.filter(
+        value ->
+            purpose == MediaPurpose.DIARY_ATTACHMENT
+                && mediaType == MediaType.IMAGE
+                && locationConsent.granted()
+                && value.consentRevision() == locationConsent.revision());
   }
 
   public void validated(VerifiedMedia result, Instant now) {
@@ -369,6 +419,7 @@ public class MediaAsset {
     status = MediaUploadStatus.DELETED;
     temporaryFileDeleted = true;
     deletedAt = now;
+    locationConsent = MediaLocationConsent.none();
     updatedAt = now;
   }
 }

@@ -8,6 +8,7 @@ import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { LocateGlyph } from "./MyLocationArt";
 import { useRecentSearches } from "../hooks/useRecentSearches";
 import { distanceLabel } from "../utils/placeDistance";
+import { displayAddress } from "../utils/placeAddress";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { highlightParts, SEARCH_SUGGESTIONS, searchView } from "../utils/placeSearchView";
@@ -268,12 +269,13 @@ export function PlaceSearchPanel({
                           <span>
                             <Highlight text={place.name} query={state.text} />
                           </span>
-                          {open24h && <span className={styles.badge24}>{open24h}</span>}
                         </span>
                         <span className={styles.meta}>
                           {PLACE_STYLE[place.category].label} ·{" "}
-                          <Highlight text={place.address ?? "주소 정보 없음"} query={state.text} />
+                          <Highlight text={displayAddress(place.address) ?? "주소 정보 없음"} query={state.text} />
                         </span>
+                        {/* 배지는 이름 아래 줄에 둔다(목록 시트와 같다) */}
+                        {open24h && <span className={styles.badge24}>{open24h}</span>}
                       </span>
                       {place.distanceMeters !== null && (
                         <span className={styles.distance}>{distanceLabel(place.distanceMeters)}</span>

@@ -1,6 +1,7 @@
 package com.pawmento.media.application.port.out;
 
+import com.pawmento.media.domain.*;
+
 public interface ValidateMediaFilePort {
-  com.pawmento.media.domain.VerifiedMedia validate(
-      com.pawmento.media.domain.MediaAsset asset, String outputKey);
+  MediaValidationResult validate(MediaAsset asset, String outputKey);
 }

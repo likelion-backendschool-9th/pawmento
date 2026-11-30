@@ -7,6 +7,7 @@ import {
   markerShiftToVisible,
   STATIC_SPAN,
   staticSpanScale,
+  visibleCenterOffset,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
 import { StaticMapBackdrop } from "./StaticMapBackdrop";
@@ -75,11 +76,14 @@ export function StaticPlaceCanvas({
       const { y } = toViewportRatio(bounds, place);
       shift = markerShiftToVisible({ y: y * height, height, covered });
       if (shift > 0) shift = Math.min(shift, Math.max(covered - 8, 0));
+    } else if (!place && me && height > 0) {
+      // 내 위치의 점이 시트 뒤로 들어가지 않게 점을 보이는 영역의 가운데로 올린다(#317-S4). 올린 만큼 생기는 빈자리는 시트 뒤에 숨는다
+      shift = Math.min(-visibleCenterOffset(height, covered), Math.max(covered - 8, 0));
     }
     element.style.transform = shift === 0 ? "" : `translateY(${-shift}px)`;
-    // 장소를 고르거나 풀 때, 지도를 옮길 때만 옮긴다
+    // 장소를 고르거나 풀 때, 지도를 옮길 때, 시트가 커져 다시 맞추라는 요청이 올 때만 옮긴다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, view.latitude, view.longitude, scale]);
+  }, [selectedId, view.latitude, view.longitude, scale, focus?.token]);
 
   return (
     <div

@@ -1,4 +1,5 @@
 "use client";
+import { birthSelectionLabel } from "../../pet/utils/birthDateSelection";
 import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
 import { QuestionAnswer } from "@/components/QuestionAnswer";
@@ -54,9 +55,9 @@ export function PetSummary({ pet, count }: { pet: Pet; count: number }) {
                   month: "numeric",
                   day: "numeric",
                 }).replace(/\.$/, "")
-              : "—"}
+              : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "—"}
           </strong>
-          <span>생일</span>
+          <span>{pet.birthDatePreview ? "출생 정보" : "생일"}</span>
         </div>
       </div>
     </section>

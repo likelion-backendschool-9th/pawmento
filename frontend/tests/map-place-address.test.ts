@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { createPlaceApi } from "../features/map/api/placeApi.ts";
 import type { Place } from "../features/map/types/Place.ts";
 import {
+  displayAddress,
   isMaskedAddress,
   PlaceAddressResolver,
 } from "../features/map/utils/placeAddress.ts";
 import { DemoPlaceRepository } from "../mocks/handlers/DemoPlaceRepository.ts";
 import { DEMO_PLACES } from "../mocks/fixtures/demoPlaces.ts";
 
-// 시나리오는 docs/map/place-address.md(#239)에 있다. 화면의 가려진 주소 보완 규칙을 확인한다.
+// 시나리오는 docs/map/place-address.md(#239)에 있다. 화면의 가려진 주소 보완 규칙을 확인한다 #317-S10(목록·검색 결과의 가려진 글자 숨김)은 docs/map/map-sheet.md에 있다.
 
 const MASKED = "서울특별시 성동구 서울숲*길 **-**, ***동 *층 ***호 (성수동*가, 갤러리아 포레)";
 const FOUND = "서울특별시 성동구 서울숲2길 32-14 (갤러리아 포레)";
@@ -41,6 +42,16 @@ test("#239-S2 주소의 어느 위치든 별표가 있으면 가려진 주소이
   assert.equal(isMaskedAddress(null), false);
 });
 
+test("#317-S10 목록과 검색 결과에는 가려진 글자(*)를 보이지 않고 알려진 앞부분과 괄호 안의 동만 보인다", () => {
+  assert.equal(displayAddress(MASKED), "서울특별시 성동구 서울숲");
+  assert.equal(displayAddress("서울특별시 강남구 학동로**길 **, *층 (논현동)"), "서울특별시 강남구 학동로 (논현동)");
+  assert.equal(displayAddress("서울 성동구 진흥로 ***"), "서울 성동구 진흥로");
+  assert.equal(displayAddress("서울 성동구 마조로 55, 상가동 *층"), "서울 성동구 마조로 55, 상가동");
+  assert.equal(displayAddress("서울 종로구 대학로 1"), "서울 종로구 대학로 1");
+  assert.equal(displayAddress("***"), null);
+  assert.equal(displayAddress(null), null);
+});
+
 test("#239-S1 가려진 주소를 찾으면 카드에는 찾은 주소가 보인다", async () => {
   let changes = 0;
   const resolver = new PlaceAddressResolver(
@@ -49,7 +60,7 @@ test("#239-S1 가려진 주소를 찾으면 카드에는 찾은 주소가 보인
   );
   const target = place("603", MASKED);
 
-  assert.equal(resolver.addressOf(target), MASKED); // 찾는 동안에는 원래 주소
+  assert.equal(resolver.addressOf(target), displayAddress(MASKED)); // 찾는 동안에는 가려진 글자를 뺀 원래 주소(고침 #317)
   resolver.request(target);
   await settle();
 
@@ -90,8 +101,8 @@ test("#239-S3 찾지 못하거나(null) 실패하면 원래 주소가 그대로 
   resolver.request(broken);
   await settle();
 
-  assert.equal(resolver.addressOf(none), MASKED);
-  assert.equal(resolver.addressOf(broken), MASKED);
+  assert.equal(resolver.addressOf(none), displayAddress(MASKED));
+  assert.equal(resolver.addressOf(broken), displayAddress(MASKED));
 });
 
 test("#239-S3 실패한 장소는 다시 열면 다시 시도하고, 그때 찾으면 보인다", async () => {
@@ -108,7 +119,7 @@ test("#239-S3 실패한 장소는 다시 열면 다시 시도하고, 그때 찾�
 
   resolver.request(target);
   await settle();
-  assert.equal(resolver.addressOf(target), MASKED);
+  assert.equal(resolver.addressOf(target), displayAddress(MASKED));
 
   resolver.request(target); // 같은 카드를 다시 연다
   await settle();

@@ -11,10 +11,11 @@ import org.springframework.transaction.annotation.Propagation;
 
 import com.pawmento.member.application.exception.EmailVerificationConflictException;
 import com.pawmento.member.application.exception.StoredEmailVerificationInvalidException;
-import com.pawmento.member.application.port.out.DeleteEmailVerificationPort;
+import com.pawmento.member.application.port.out.ReleaseEmailVerificationPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.ResendEmailVerificationPort;
 import com.pawmento.member.application.port.out.SaveEmailVerificationPort;
+import com.pawmento.member.application.port.out.SpendEmailVerificationTokenPort;
 import com.pawmento.member.application.port.out.ConfirmEmailVerificationPort;
 import com.pawmento.member.application.port.out.RecordEmailVerificationFailurePort;
 import com.pawmento.member.application.port.out.UseEmailVerificationTokenPort;
@@ -27,8 +28,8 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, SaveEmailVerificationPort,
-        ResendEmailVerificationPort, DeleteEmailVerificationPort, RecordEmailVerificationFailurePort,
-        ConfirmEmailVerificationPort, UseEmailVerificationTokenPort {
+        ResendEmailVerificationPort, ReleaseEmailVerificationPort, RecordEmailVerificationFailurePort,
+        ConfirmEmailVerificationPort, UseEmailVerificationTokenPort, SpendEmailVerificationTokenPort {
 
     private final EmailVerificationJpaRepository repository;
 
@@ -55,13 +56,14 @@ class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, 
     @Transactional
     public boolean resend(EmailVerification fresh, Instant lastSentAtOrBefore) {
         return repository.resend(fresh.getEmail(), fresh.getPurpose(), fresh.getCodeHash(), fresh.getSendId(),
-                fresh.getCodeExpiresAt(), fresh.getSentAt(), lastSentAtOrBefore) == 1;
+                fresh.getCodeExpiresAt(), fresh.getSentAt(), lastSentAtOrBefore, fresh.getSendDate(), EmailVerification.MAX_SENDS_PER_DAY) == 1;
     }
 
     @Override
     @Transactional
-    public boolean delete(Long id, String sendId) {
-        return repository.deleteSent(id, sendId) == 1;
+    public boolean release(Long id, String sendId, Instant now) {
+        return repository.releaseSent(id, sendId, now.minus(EmailVerification.RESEND_AFTER),
+                EmailVerification.MAX_FAILED_ATTEMPTS) == 1;
     }
 
     // 틀린 횟수는 400 응답과 함께 롤백되면 안 된다. 바깥에 트랜잭션이 있어도 따로 열어 바로 커밋한다 (#279-S6)
@@ -88,6 +90,13 @@ class EmailVerificationPersistenceAdapter implements LoadEmailVerificationPort, 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean use(String email, VerificationPurpose purpose, String tokenHash, Instant now) {
 		return repository.useToken(email, purpose, tokenHash, now) == 1;
+	}
+
+    // 비밀번호 바꾸기 트랜잭션 안에서만 부른다. 줄은 남기고 토큰만 비운다 (#280-S10)
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean spend(String email, VerificationPurpose purpose, String tokenHash, Instant now) {
+		return repository.spendToken(email, purpose, tokenHash, now, EmailVerification.MAX_FAILED_ATTEMPTS) == 1;
 	}
 
     // 저장된 값이 규칙에 맞지 않으면 요청 오류(400)가 아니라 서버 데이터 문제(500)로 바꾼다

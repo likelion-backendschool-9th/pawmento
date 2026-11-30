@@ -3,11 +3,19 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
+import { startSocialLogin } from "../oauth";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { Brand } from "@/components/Brand";
 
 import { Icon } from "@/components/Icon";
 import styles from "./AuthScreen.module.css";
+
+// 브라우저에 공개되는 값이라 빌드할 때 번들에 들어간다(frontend/Dockerfile). 비어 있으면 그 버튼은 데모로 들어간다 (#339)
+const SOCIAL_CLIENT_IDS = {
+  kakao: process.env.NEXT_PUBLIC_KAKAO_CLIENT_ID ?? "",
+  google: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
+};
+
 export function AuthScreen({
   signUp = false,
   returnTo = "/home",
@@ -50,6 +58,8 @@ export function AuthScreen({
   const preview = search.get("preview") === "1";
   const emailVerified = verified;
   const previewQuery = preview ? "&preview=1" : "";
+  // 화면 체험이거나 키가 없으면 지금처럼 탭 안의 데모 계정으로 들어간다
+  const socialDemo = { kakao: preview || !SOCIAL_CLIENT_IDS.kakao, google: preview || !SOCIAL_CLIENT_IDS.google };
   const target = search.get("returnTo") ?? returnTo;
   const destination =
     target.startsWith("/") && !target.startsWith("//") && !target.includes("\\")
@@ -131,6 +141,7 @@ export function AuthScreen({
           <p>{signUp ? "작은 일상부터 오래 간직할 추억까지." : "함께한 순간은 언제나 여기 있어요."}</p>
         </header>
         {preview && <p className={styles.previewNotice}>화면 체험 중이에요. 실제 계정을 만들거나 비밀번호를 저장하지 않아요.</p>}
+        {!signUp && search.get("reset") === "1" && <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</p>}
         <form onSubmit={submit} className={styles.form}>
           <fieldset disabled={busy}>
             {signUp && <label>닉네임<input name="nickname" autoComplete="nickname" placeholder="기록에 남길 이름을 알려주세요" required maxLength={20} /></label>}
@@ -155,8 +166,8 @@ export function AuthScreen({
             </div>
             <PasswordField name="password" label="비밀번호" signUp={signUp} />
             {signUp && <PasswordField name="confirmation" label="비밀번호 확인" signUp />}
-            {/* 비밀번호 변경은 이 탭의 데모 계정만 지원해 체험 화면에서만 보여 준다. 실제 계정 복구는 아직 없다. */}
-            {!signUp && preview && <Link className={styles.forgot} href="/reset-password">데모 비밀번호 변경</Link>}
+            {/* 실제 계정은 메일 인증으로 비밀번호를 찾고(#280), 체험은 이 탭의 데모 계정만 바꾼다 */}
+            {!signUp && <Link className={styles.forgot} href={preview ? "/reset-password?preview=1" : "/reset-password"}>{preview ? "데모 비밀번호 변경" : "비밀번호 찾기"}</Link>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             <button className={styles.primary} type="submit" disabled={busy || verificationBusy || (signUp && !emailVerified)}>{busy ? "잠시만 기다려 주세요…" : signUp ? "가입하고 계속하기" : "로그인"}<Icon name="arrow" size={18} /></button>
           </fieldset>
@@ -165,7 +176,13 @@ export function AuthScreen({
         <div className={styles.separator}><span>간편하게 시작하기</span></div>
         <div className={styles.socialButtons}>
           {([["kakao", "카카오"], ["google", "Google"]] as const).map(([key, label]) => <button key={key} className={key === "kakao" ? styles.kakao : styles.google} aria-label={`${label}로 계속하기`} type="button" disabled={busy} onClick={async () => {
-            setBusy(true); setError("");
+            setError("");
+            // state를 이 탭에 저장하고 제공자 동의 화면으로 간다. 돌아오면 콜백 화면(/auth/callback/{provider})이 이어서 한다
+            if (!socialDemo[key]) {
+              window.location.assign(startSocialLogin({ provider: key, clientId: SOCIAL_CLIENT_IDS[key], origin: window.location.origin, returnTo: destination, storage: window.sessionStorage }));
+              return;
+            }
+            setBusy(true);
             try { await app.authenticate(await app.dependencies.auth.signInDemoProvider(key)); router.push(destination); }
             catch (cause) { setError(cause instanceof Error ? cause.message : "로그인하지 못했어요."); }
             finally { setBusy(false); }
@@ -173,7 +190,7 @@ export function AuthScreen({
             {key === "kakao" ? <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.85 5.33 4.64 6.74l-.9 3.3a.35.35 0 0 0 .54.38l3.85-2.55c.61.09 1.24.13 1.87.13 5.52 0 10-3.58 10-8S17.52 3 12 3Z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.89-1.74 2.98-4.3 2.98-7.36Z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.96-3.38.96-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.41 13.92a6 6 0 0 1 0-3.84V7.49H3.07a10 10 0 0 0 0 9.02l3.34-2.59Z"/><path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.82 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.49l3.34 2.59A5.99 5.99 0 0 1 12 5.96Z"/></svg>}
           </button>)}
         </div>
-        <p className={styles.socialNote}>소셜 로그인은 현재 데모로 동작해요.</p>
+        {(socialDemo.kakao || socialDemo.google) && <p className={styles.socialNote}>소셜 로그인은 현재 데모로 동작해요.</p>}
         {/* 옛 소개 화면에 있던 고정 보리네 데모 진입점. 소개를 마친 기기도 다시 열 수 있게 로그인 화면에 둔다.
             옛 화면처럼 로그인한 계정이 없을 때만 보여 준다. 실제 계정 위에 데모 세션을 덮으면 로그아웃 뒤 서버 쿠키로 계정이 되살아난다. */}
         {!signUp && app.sessionReady && !app.account && <button className={styles.demoEntry} type="button" disabled={busy} onClick={async () => {
@@ -188,7 +205,7 @@ export function AuthScreen({
   );
 }
 
-function PasswordField({ name, label, signUp = false }: { name: string; label: string; signUp?: boolean }) {
+export function PasswordField({ name, label, signUp = false }: { name: string; label: string; signUp?: boolean }) {
   const [visible, setVisible] = useState(false);
   const id = useId();
   return <div className={styles.passwordField}><label htmlFor={id}>{label}</label><span className={styles.password}>

@@ -300,7 +300,7 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 [테스트를 쓰는 기준](testing.md#테스트를-쓰는-기준)에 맞춰 도메인별로 줄인다. 대부분은 같은 시나리오의 경우를 한 테스트에 모은 것이고 단언은 그대로 옮겼다. 지운 테스트만 아래에 묶어서 적는다. 내부 포트의 호출 생략은 적지 않는다.
 
-### map: 산책 (95 → 68)
+### map: 산책 (95 → 69)
 
 | 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
@@ -309,8 +309,140 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 | `WalkPersistenceAdapterTest`의 저장·재저장(#73-S1·S2), 여러 산책 좌표 묶기(#73-S7), 빈 조회 조건 거절(#73-S9) | `WalkStartEndScenarioTest`의 `startWalk`·`endWalk`, `WalkListScenarioTest.listsWalksStartedOnTheDay`(두 산책의 좌표를 기록 시각과 다른 순서로 섞어 넣고, 산책마다 좌표 값과 기록 시각 순서를 확인)·`daysSplitAtSeoulMidnight`(좌표 없는 산책) | `created_at`·`updated_at`이 채워지는지. `loadStartedBetween`에 null을 넘길 때의 거절(서비스가 늘 값을 넘긴다) |
 | `WalkDayTest.dateIsRequired`(#73-S7) | 없음 | `new WalkDay(null)`의 거절. 웹 요청이 날짜 없이는 400으로 먼저 막는다 |
 
-합친 테스트: 현재 산책 조회의 API 흐름·본문 없는 204·다른 반려동물, 날짜별 조회의 다른 반려동물, 좌표 재전송과 묶음 안 중복, 산책 시작의 다른 반려동물·petId 형식, 저장소의 끝낸 시각·진행 중 판정, 잠금 변환의 분류되지 않은 예외, `WalkTest`의 소유자·활동 시각·묶음 크기·누적 한도 경계, `WalkPointTest`의 필수 값.
+합친 테스트: 현재 산책 조회의 본문 없는 204·다른 반려동물·끝낸 뒤 204, 날짜별 조회의 다른 반려동물, 좌표 재전송과 묶음 안 중복, 산책 시작의 다른 반려동물·petId 형식, 저장소의 끝낸 시각·진행 중 판정, 잠금 변환의 분류되지 않은 예외, `WalkTest`의 소유자·활동 시각·묶음 크기·누적 한도 경계, `WalkPointTest`의 필수 값.
 
 남긴 테스트: 동시 시작·동시 좌표 쌓기, 시작과 좌표 요청의 경합(`WalkStartPointsRaceTest`), 같은 스냅샷 읽기, 행 잠금, 5,000개 한도와 재전송, 서울 0시 경계는 하나도 지우지 않았다.
 
-산책 API는 5개라 기본 예산은 30~35개다. HTTP+DB 테스트가 38개(시나리오 35, 경합 3)라 예산을 조금 넘는다. 동시성·경합 테스트 4개와 5,000개 한도 테스트가 따로 확인해야 하는 동작이라 남겼다.
+산책 API는 5개라 기본 예산은 30~35개다. HTTP+DB 테스트가 39개(시나리오 36, 경합 3)라 예산을 조금 넘는다. 동시성·경합 테스트 4개와 5,000개 한도 테스트가 따로 확인해야 하는 동작이라 남겼다.
+
+시나리오 번호로 걸러 실행할 수 있게 번호가 같은 테스트끼리만 합친다. 처음에 `#167-S11` 테스트에 넣었던 `#167-S1`(API로 시작한 산책의 이어서 쌓은 좌표)·`#167-S5`(끝낸 뒤 204) 확인은 각 번호의 테스트로 되돌렸다. (고침 #305: 번호가 다른 확인을 한 테스트에 섞지 않는다)
+
+### map: 추억 지도 핀·일기 위치 (62 → 38)
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `MapPinScenarioTest`의 쿼리 형식 4개(#19-S5): 헤더로 채우기·중복 키, 인코딩한 키·받지 않는 파라미터·`1e-7`, 십진수 정밀도(`90.000000000000001`), 엄격한 숫자(`0x1p3`·`1d`·`1e999`·`+1`·`%201`·petId 0·음수·소수) | 같은 입력을 `MapQueryParametersTest`의 `duplicates`·`readsValues`·`readsCoordinates`·`invalidCoordinateFormats`·`rangeIsCheckedOnTheDecimalValue`·`invalidPetId`·`encodingIsCheckedOnlyForAcceptedKeys`가 확인한다. 헤더 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`. 핀 API의 대표 400과 `1e-400` 대 `0`의 역전은 `MapPinScenarioTest.invalidAreaValues`에 남겼다 | 핀 API 요청으로 이 형식들을 보내 보는 확인. 핀 컨트롤러가 `MapQueryParameters`를 쓰지 않게 바뀌면 잡지 못한다 |
+| `MapPinScenarioTest.emptyArea`(#19-S5) | 영역 밖 핀을 거르는 것과 `truncated=false`는 `onlyPinsInsideArea`가 본다 | 핀이 하나도 없을 때 `pins`가 빈 배열인지 |
+| `CoordinateRangeTest.rangeAndMessages`(#19-S5) | 문구는 `MapPinScenarioTest.invalidAreaValues`, 경계는 `CoordinateRangeTest.bothValidationsAgree` | 범위 상수 문자열(`"-90.0"` 등) 자체의 값 |
+| `DiaryLocationPersistenceAdapterTest.rejectsInvalidLimit`(#19-S6) | 없음 | `loadInArea`에 1보다 작은 limit을 넘길 때의 거절. 서비스는 늘 501을 넘긴다 |
+
+합친 테스트: 핀 조회의 경계선 위 핀·다른 반려동물 제외, 핀 API의 영역 순서·petId 오류, 500개·501개 잘림, `MapAreaTest`의 생성·같은 점·순서, 일기 위치 저장소의 없는 기록, 장애 변환의 프로그래밍 오류, 포트 값의 enum 동기화와 왕복, 위치 조회의 계약 위반, `DiaryLocationTest`의 좌표 경계(#19-S2)와 출처·revision(#44-S6). 시나리오 번호가 같은 것끼리만 합쳤다.
+
+남긴 테스트: 저장 행이 도메인 규칙을 어기면 500과 내부 정보 비노출, 401, 다른 회원의 핀 숨김, 회원·반려동물·영역이 없으면 빈 목록이 아니라 거절(`rejectsMissingArguments`), 유일 제약·인덱스·스키마 이관, JPA 컨텍스트 공유와 잠금 뒤 갱신.
+
+핀 조회 API는 1개라 기본 예산은 6~7개다. 시나리오가 6개라 예산 안이다. 나머지 32개는 API가 아니라 일기가 위치를 쓰는 입력 포트, 저장소, 도메인 규칙의 테스트다.
+
+### map: 정보 지도 장소 조회·검색·주소 (95 → 69)
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `PlaceListScenarioTest.headersDoNotFillTheArea`(#172-S13) | 헤더 금지는 `WalkListScenarioTest.requiredQueryIsNotFilledByHeaders`. 장소 컨트롤러도 `MapQueryParameters.parse`로 쿼리 문자열만 읽는다. 받지 않는 파라미터는 `MapQueryParametersTest.encodingIsCheckedOnlyForAcceptedKeys` | 장소 API 요청으로 헤더·받지 않는 파라미터를 보내 보는 확인 |
+| `PlaceListScenarioTest.truncationIsDecidedAfterRemovingOverlaps`(#172-S15) | `PlaceSelectionTest.truncationCountsAfterRemovingOverlaps`(같은 병원 300곳·미용 300곳, 100곳 겹침으로 지운 뒤 500곳이면 `truncated=false`, 겹치지 않는 미용 한 곳을 더해 501곳이면 500곳과 `truncated=true`). 장소 조회 쿼리에는 개수 제한이 없고 잘림은 `PlaceSelection`이 정한다 | 장소 조회 쿼리에 개수 제한이 생기면 겹침을 지우기 전에 잘리는지 실제 DB로 확인하지 않는다 |
+| `ListPlacesServiceTest.rejectsEmptyOrUnknownCategories`(#172-S11) | 웹 요청의 종류 검사는 `PlaceListScenarioTest.invalidRequestsAreRejected`와 `MapQueryParametersTest.rejectsInvalidPlaceCategories` | 서비스에 빈 종류나 모르는 이름을 직접 넘길 때의 거절 |
+
+합친 테스트: 장소 목록의 빈 영역·경계선 위 장소·센터 운영 정보(#172-S10), 가져온 기록 없는 이전 데이터(#172-S21), 로그인한 회원 누구나 같은 장소(#172-S14), 미용만 요청할 때(#172-S15), 네이버 어댑터의 빈 값 경우(#19-S3)와 도로명 전용 조회의 불완전한 주소(#239-S9), 검색 키 백필의 전용 스레드·두 열만 바꾸기·바꾼 것이 없을 때, 검색·주소·겹침 도메인의 같은 번호 경우, 장소 저장소의 관리번호 유일 제약. 장소 목록은 회원과 상관없는 데이터라, 정렬이 섞이는 단계에서는 그 테스트가 넣은 장소만 지우고 원래 데이터를 다시 넣었다.
+
+남긴 테스트: 장소 검색 시나리오 8개와 주소 조회 시나리오 6개는 시나리오 번호가 모두 달라 합치지 않았다. 검색 API는 기본 예산(6~7개)을 넘는다. 주소 조회는 네이버를 부르지 않는다는 확인(#239-S2·S6)을 남겼다. `PlaceSearchKeyBackfillTest`의 LIKE 특수문자 검사는 특수문자가 든 이름을 찾는 입력(`b%c`, `a!b`)이 시나리오에 없어 남겼다. 시작할 때 다 채우면 다시 시도하지 않는 백필 검사도 다른 경로라 남겼다.
+
+### map: 공공데이터 가져오기 (132 → 49)
+
+[시나리오당 테스트 수](testing.md#시나리오당-테스트-수)를 처음 적용한 단계다. #172-S21을 뺀 시나리오는 모든 계층을 합쳐 기본 테스트가 2개 이하다. 2개를 넘는 테스트에는 예외 이름을 붙였다.
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| 서비스의 결과 건수 2개: `countsReadSavedAndExcluded`(#172-S1), `shelterCountsReadSavedAndExcluded`(#172-S8) | `PlaceSyncAdminScenarioTest`의 `importsHospitals`(#172-S1)가 같은 3행으로 읽은 3·저장 1·제외 2·폐업 1·좌표 없음 1·범위 밖 0을, `importsShelters`(#172-S8)가 읽은 2·저장 1·제외 1·좌표 없음 1·폐업 0을 확인한다 | 없음 |
+| 서비스 `reportsInsertedUpdatedDeleted`(#172-S4), 저장소 `deletesMissingOfTheSameCategoryOnly`(#172-S4) | `PlaceSyncAdminScenarioTest.secondRunUpdatesChangedAndDeletesMissing`. 추가 2·갱신 1·삭제 3을 서로 다른 값으로 받고, 바꿔 둔 이름이 원본 값으로 돌아오며, 다른 종류는 같은 관리번호여도 그대로인지 확인한다 | 없음 |
+| `PlacePersistenceAdapterTest.sourceIdIsUniquePerCategory`(#172-S1) | 다른 종류의 같은 관리번호는 위 S4 테스트가 확인한다 | 같은 종류에 같은 관리번호를 두 번 넣을 때 DB 유일 제약이 막는지. 서비스가 관리번호로 합친 뒤 넘긴다 |
+| 서비스 `fetchFailureStopsEverything`(#172-S5) | `PlaceSyncAdminScenarioTest.failedFetchLeavesPlacesUntouched`(#172-S5 [외부]: 받기 실패 뒤 FETCH_FAILED, 장소 그대로, 다음 실행을 위한 잠금 반납) | 없음 |
+| 서비스의 잠금 순서 3개(`holdsTheLockAroundTheWholeRun`, `shelterHoldsTheLock`, `releasesTheLockWhenTheRunFails`)와 `rejectsWhenAnotherRunHoldsTheLock`(#172-S22) | 내부 포트의 호출 순서만 보던 테스트다. 받기 전에 잡는 것은 `lockHeldElsewhereMakesTheRunFail`(loader를 부르지 않음), 성공 뒤와 실패 뒤에 놓는 것은 `rejectsSecondStartWhileRunning`의 재시작과 `failedFetchLeavesPlacesUntouched`의 `tryAcquire`가 확인한다 | 없음 |
+| 서비스 `supportsOnlyKnownCategories`, `checksAdminOnlyForManualRuns`(#172-S22) | 웹 요청의 종류 검사는 `invalidCategoryIsRejected`, 현재 관리자 검사는 `currentRoleIsCheckedAgainstTheDatabase`. 시스템(자동 실행)이 관리자 확인을 건너뛰는지는 `doesNotStoreWhenTheLockWasLost`에 단언을 더했다 | 서비스에 모르는 종류를 직접 넘길 때의 거절 |
+| `StartPlaceSyncServiceTest`의 `secondStartWhileRunningIsRejected`, `failuresAreRecordedWithAReason`(#172-S22) | 같은 종류 409와 다른 종류의 시작은 `rejectsSecondStartWhileRunning`, FETCH_FAILED·ALREADY_RUNNING 이유는 `failedFetchLeavesPlacesUntouched`·`lockHeldElsewhereMakesTheRunFail` | 실패 이유 LOCK_LOST·UNEXPECTED가 상태에 남는지 |
+| 스케줄러 `runsBothCategoriesInOrder`(#172-S22) | `retriesOnlyTransientFailures`가 병원→미용 순서를 단언한다 | 없음 |
+| `LocalDataApiClientTest.missingRequiredFieldIsNull`(#172-S5) | 같은 클래스의 `collectsSnapshotForTheCompletenessCheck`에 별도 단계로 옮겼다 | 없음 |
+| `ShelterApiClientTest.absentFieldsAreNull`(#172-S8) | 항목이 없을 때와 빈 값일 때 서비스·팩토리의 처리(좌표 없음 제외)는 같다. `syncsSheltersOnlyFromACompleteResponse`가 둘 다 확인한다 | 보호센터 응답에 항목이 아예 없을 때 null로 읽는지 |
+| 팩토리의 불완전한 행 3개(`LocalDataPlaceFactoryTest.incompleteRecords`, `ShelterPlaceFactoryTest.incompleteRecordIsABug`·`isCompleteRules`) | 같은 입력(누락·공백 9가지, 공백 등록번호, 빈 이름, 한쪽 좌표만 없음)을 서비스의 `rejectsUntrustedSnapshot`(#172-S5)·`syncsSheltersOnlyFromACompleteResponse`(#172-S9)로 옮겼다 | 팩토리에 불완전한 행을 직접 넘길 때의 거절. 서비스가 먼저 거른다 |
+| `ShelterPlaceFactoryTest`의 `open24hFromHours`(#172-S7), `missingCoordinateFieldsAreExcluded`(#172-S9) | HOURS 판단은 `LocalDataPlaceFactoryTest.open24h`(#172-S7), 운영 시간 문자열은 `createsShelterPlaceOrExcludes`(#172-S8), 좌표 항목 없음은 `syncsSheltersOnlyFromACompleteResponse` | 없음 |
+| `KoreaTmConverterTest`의 `outOfRangeCoordinates`, `rejectsNonFinite`(#172-S3) | `LocalDataPlaceFactoryTest.outOfRangeCoordinates`가 같은 입력(-327.2/-30310.5, 0/0, NaN/Infinity)을 OUT_OF_RANGE로 확인한다 | `KoreaTmConverter`에 NaN을 직접 넘길 때의 거절 |
+| `PublicDataPropertiesTest`의 `defaultsAreValid`, `rejectsOtherInvalidValues`, `invalidConfigurationFailsToBind`(#172-S5) | page-size 바인딩 실패는 `pageSizeMustBeBetweenOneAndOneHundred`(#172-S20 [경계]) | maxAttempts·연결·읽기·쉬는 시간·간격 설정 값 검사와 기본값 유효성 |
+
+합친 테스트: 클래스마다 같은 시나리오 번호끼리 합쳤다. 단계마다 요청·간격 기록을 비우고 그 단계의 단언을 바로 확인한다. 관리자 HTTP 테스트는 시작·상태 조회(#172-S22), 병원 건수(#172-S1), 보호센터(#172-S8)를 번호마다 따로 둔다. 클라이언트의 응답 읽기 확인은 #172-S1에서 #172-S20으로 옮기고, 그 근거로 S20 시나리오에 응답 항목을 읽는 Then을 더했다.
+
+예외 이름을 붙여 남긴 테스트: `[권한]` 401·403·토큰 역할 회수, `[동시성]` 같은 종류 409·다른 곳의 잠금·바깥 트랜잭션·잠금 잃음, `[외부]` 받기 실패·일시 오류 재시도·영구 오류·스케줄러 재시도·실서버, `[보안]` 인증키·주소 비노출, `[경계]` 한국 범위·절반·90%·page-size, `[장애]` 반영 롤백·저장소 장애 재시도·실행기 거절·잠금 연결 끊김과 해제 실패.
+
+#172-S21은 기본 4개다. 나머지 3개가 장소 조회(3단계) 테스트라, map 1~3단계를 다시 볼 때 같이 줄인다.
+
+### map: 산책 다시 보기 (79 → 48)
+
+산책(#73, #167)과 저장소 장애 변환(#72-S10)을 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. 센 클래스 안의 시나리오 20개(#73 13개, #167 6개, #72-S10) 모두 기본 테스트가 2개 이하다. 테스트 수는 산책 테스트만 셌고, `MapQueryParametersTest`에 함께 있는 장소·핀 조회 테스트(#172 2개, #19 4개)는 넣지 않았다. 2개를 넘는 테스트에는 예외 이름을 붙였다. 위 "map: 산책 (95 → 69)"에서 합친 테스트도 다시 나눴다.
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `WalkTest`의 시작·끝내기·좌표 거절 11개(#73-S1·S2·S3·S6·S9·S14) | HTTP 테스트가 같은 경우를 확인한다. 시작은 `startWalk`(마지막 활동 시각 = 시작 시각을 더함), 끝내기는 `endWalk`·`endInterruptedWalk`, 끝났거나 중단된 산책은 `notAcceptingWalks`, 소유자는 `onlyOwnerAddsPoints`(활동 시각 그대로를 더함)·`endOthersOrMissingWalk`(끝났거나 중단된 산책의 403과 끝낸 시각 그대로를 더함), 개수는 `batchLimitPerRequest`(활동 시각 그대로, 끝난 산책에 101개면 400을 더함)·`walkLimit`, 빈 묶음 뒤 활동 시각은 `malformedBodiesAreRejected`에 더함 | `Walk` 생성의 필수 값(반려동물·작성자·시작 시각)과 `restore`의 id null 거절. `requireOwner(null)`의 거절(HTTP에서는 401로 먼저 막힌다). `requireCapacity`의 4,900+100 허용과 음수 개수 거절 |
+| `WalkPointTest.of`(#73-S4) | 없음 | 좌표 생성의 산책 id·기록 시각 null 거절 |
+| `WalkPersistenceAdapterTest`의 `saveRejectsDifferentIdentity`(#73-S2), `loadOwnershipReadsOnlyIdentity`(#73-S9) | 없음 | 다른 산책 id나 없는 id로 저장할 때의 거절. 소유자 조회가 엔티티를 영속성 컨텍스트에 남기지 않는지 |
+| `WalkDayTest` 2개(#73-S7) | 서울 0시 경계는 `daysSplitAtSeoulMidnight`(23:59:59.999999와 0시 정각) | 윤일(2028-02-28·29)과 연말(2026-12-31)의 날짜가 빈틈 없이 이어지는지 |
+| `WalkRowLockTest`(#73-S14) | 같은 행 잠금 경로를 `concurrentBatchesNeverExceedLimit`가 결과(5,000개를 넘지 않음)로 확인한다 | 잠금을 쥔 동안 다른 잠금 조회가 기다리고 커밋된 값을 읽는지를 결정적으로 보는 확인 |
+| `WalkListScenarioTest.invalidQueryIsRejected`의 잘못된 쿼리 27가지(#73-S7) | 해석은 `MapQueryParametersTest.readsAndRejectsPetIdAndDate`가 같은 입력으로 확인한다(`date=` 빈 값, `petId=10.5`, 쉼표 날짜를 옮김). 요청 경로의 대표 400(`date=2026-02-30`)과 헤더로 채우기 금지는 `listsWalksStartedOnTheDay`에 남겼다 | 날짜별 조회 API로 각 잘못된 쿼리를 보내 보는 확인 |
+
+번호를 옮긴 것:
+- `WalkTest.resendAtLimitIsNotRejected`(#73-S6)는 한도에 닿은 산책의 재전송이다. S6 시나리오는 한도를 말하지 않아서, 같은 경우를 확인하는 #73-S14의 `resendDoesNotCountTowardsLimit`·`walkLimit`으로 옮기고 지웠다.
+- `WalkLockTranslationTest.connectionFailureIsTranslated`는 #73-S12에서 #72-S10으로 옮겨 `postgresLockTimeoutIsTranslated`와 합쳤다. 내용이 잠금 호출의 장애 변환이라 409(S12)가 아니라 장애 변환(#72-S10)에 속한다. #72-S10의 시나리오 본문은 `docs/`에 없고, 번호는 이 대응표와 `docs/pet/exception-migration.md`에만 나온다.
+
+합친 테스트: 클래스마다 같은 번호끼리 합쳤고, 단계마다 블록으로 나눠 다른 회원·반려동물을 쓴다. `MapPersistenceFailureTest`는 단계마다 mock을 `reset`하고, `WalkLockTranslationTest`는 같은 mock을 다시 설정할 때 `doThrow`·`doReturn`을 쓴다.
+
+예외 이름을 붙여 남긴 테스트: `[권한]` 401·끝내기 403·좌표 403(쓰기 경로가 달라 따로), `[동시성]` 동시 시작·동시 좌표·시작과 좌표의 경합 2개·같은 스냅샷 읽기·잠금 조회의 최신 상태·끝낸 시각을 덮지 않음, `[경계]` 5분·서울 0시·좌표 범위·묶음 100개·누적 5,000개.
+
+### map: 핀·일기 위치 다시 보기 (49 → 22)
+
+핀 조회와 일기 위치 저장(#19, #44)을 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. map 패키지 안의 #19·#44 테스트만 셌다. 같은 클래스의 장소 테스트(`NaverAddressAdapterTest`의 #239 5개, `MapQueryParametersTest`의 #73·#172 3개)는 넣지 않았다. map 안에서는 #19의 모든 시나리오와 #44-S6·S7·S13이 기본 테스트 2개 이하다. 2개를 넘는 테스트에는 예외 이름을 붙였다.
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `DiaryLocationTest`의 `create`·`normalizesPlaceName`·`move`·`moveKeepsValuesOnFailure`(#19-S1·S2) | 기능 코드는 `DiaryLocation.create`·`move`를 쓰지 않고 `DiaryLocationValue`로 쓴다. 남긴 `coordinateRange`(#19-S2)와 `limitsPlaceNameLength`(#19-S1 [경계], 앞뒤 공백을 뗀 255자를 더함)를 `DiaryLocationValue`로 바꿨다. 저장소 테스트 도우미도 `create`를 거치지 않는다 | map 쪽에서 공백뿐인 장소 이름이 null이 되는지. `create`·`move` 자체(기능 코드에서 쓰지 않음) |
+| `DiaryLocationTest`의 `restoreValidates`(#19-S1), `requiresOwnerIds`(#19-S7), `sourceInvariants`·`createStartsAsManualWithRevisionZero`(#44-S6) | 저장 행이 도메인 규칙을 어기면 500인지는 `MapPinScenarioTest.storedRowBreakingDomainRuleIsServerError`가 장소 이름으로 본다 | `restore`의 id null·범위 밖 좌표·출처 null·MANUAL에 자산·음수 revision 거절과 출처·revision 보존. 기능 코드는 핀의 출처·revision을 읽지 않는다 |
+| `DiaryLocationTest.inputValueUsesDomainPolicy`(#44-S6) | 범위·NaN·무한대·255자는 `DiaryLocationValue`로 바꾼 `coordinateRange`·`limitsPlaceNameLength`가 본다. -0.0을 0으로 바꾸는지는 `ResolveLocationAddressServiceTest.boundaries`의 255자 정상 경우를 `resolve(-0.0, -73.5)`로 바꿔 확인한다(stub은 `0, -73.5`) | 없음 |
+| `DiaryLocationPersistenceAdapterTest`의 `rejectsMissingArguments`(#19-S7), `schemaHasIndexAndConstraint`(#19-S5) | 유일 제약은 `uniquePerRecord`가 동작으로 본다. 다른 회원의 핀 숨김과 401은 `MapPinScenarioTest`가 본다 | `loadInArea`에 회원·반려동물·영역 null을 넘길 때의 거절. 핀 조회 인덱스 이름이 DB에 있는지 |
+| `DiaryLocationPersistenceAdapterTest`의 `mutationAndPinQueriesShareJpaContext`(#44-S6) | API로 생성한 뒤의 핀 조회는 diary `DiaryLocationScenarioTest.flow`(#44-S4)가 본다. 수정·NONE 뒤에는 DB 행만 본다 | 한 트랜잭션 안에서 쓴 뒤 바로 핀 조회가 새 값을 읽는지. #44-S6으로 걸러 돌리면 지도 쓰기 뒤 핀 조회가 빠진다 |
+| `DiaryLocationPersistenceAdapterTest.sourceColumnsAreStoredWithDefaults`(#44-S13) | 열의 NOT NULL·기본값은 `DiaryLocationSchemaUpgradeTest.upgradesLegacyTable` | 새 스키마에서 `write`로 저장한 행이 MANUAL·자산 없음·revision 0인지 |
+| `DiaryLocationPortValuesTest.sourceEnumsStayInSync`(#44-S6) | MANUAL·PHOTO_EXIF 위치의 저장과 조회는 diary `DiaryLocationScenarioTest`·`DiaryAutoLocationScenarioTest`가 본다 | 지도·입력 계약·diary의 출처 enum 이름이 같은지, 출처 null 관측값의 왕복 |
+| `GetDiaryLocationServiceTest.rejectsInvalidIdentityBeforeStorage`(#44-S6) | 메타데이터가 손상된 행(MANUAL에 자산, revision 999, 반려동물·작성자 불일치)의 정정·NONE·삭제는 diary `repairsAndDeletes`(#44-S13)가 본다 | 일기 ID 0·음수·null과 음수 revision 명령의 거절, 다른 일기의 관측값 거절, 좌표·장소 이름이 손상된 행(NaN·999·256자)의 관측 |
+| `MapPinScenarioTest.invalidAreaValues`(#19-S5) | 요청 경로의 대표 400(값 일부·전부 없음, `minLatitude=-91`의 위도 문구, 최솟값>최댓값 문구, `1e-400` 대 `0`, petId 없음·`abc`)을 `onlyPinsInsideArea`로 옮겼다. 숫자가 아닌 값은 `MapQueryParametersTest.readsAndRejectsCoordinates`, 범위 문구는 `CoordinateRangeTest.bothValidationsAgree`, 경도 역전은 `MapAreaTest.orderBoundary` | 핀 API 요청으로 `maxLongitude=181`·`abc`·`NaN`·`Infinity`·경도 역전을 보내 보는 확인 |
+| `MapAreaTest.rejectsOutOfRange`(#19-S5) | 웹 요청은 쿼리 해석이 먼저 범위를 막는다(`CoordinateRangeTest`) | `MapArea.of(double…)`에 범위 밖 값을 직접 넘길 때의 거절 |
+
+번호를 옮기지 않고 같은 번호끼리 합친 테스트: 저장소의 저장·재저장(#19-S1), 네이버 주소의 도로명·실제 응답 모양·지번·산 지번(#19-S3, 단계마다 가짜 서버를 새로 만듦), 쿼리 해석의 좌표 읽기·숫자 아닌 값(#19-S5), 쿼리 해석의 범위·십진수 범위를 두 검사의 일치 확인으로 옮김(#19-S5 [경계]), 영역의 생성·순서·십진수 역전(#19-S5 [경계]), 스키마 이관의 백필·재적용·옛 방식 삽입(#44-S13 [이관], 첫 실행 전 열 없음, 두 실행 사이 새 행 삽입을 그대로 옮김).
+
+예외 이름을 붙여 남긴 테스트: `[경계]` 장소 이름 255자·좌표 범위·영역 순서·서버 주소 255자, `[외부]` 키 없음(외부 요청 없음)·시간 초과, `[보안]` 저장 행 오류의 500과 내부 정보 비노출, `[동시성]` 잠금 뒤 다시 읽기, `[이관]` 옛 테이블 업데이트.
+
+map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다. #19-S5는 `GlobalExceptionHandlerTest`의 공통 예외 처리 테스트 3개(경로 변수·쿼리 형식 오류, 검증 문구)가 더 있다. 핀 API는 이 경로를 쓰지 않으며, 공통 에러 형식 시나리오가 생기면 번호를 옮긴다. #44-S6은 diary `DiaryLocationScenarioTest` 3개·`DiaryLocationContractErrorTest` 1개·`HexagonalArchitectureTest` 1개, #44-S7은 diary 6개 이상, #44-S13은 diary·media 10개다. diary `addresses`(#44-S7)의 서버 주소 256자 확인은 `ResolveLocationAddressServiceTest`의 [경계]와 같은 한도라 줄일 후보다.
+
+## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
+
+#280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
+
+| 기존 기준 | 새 확인 위치 | 남는 확인 범위 |
+| --- | --- | --- |
+| #280-S10·S11: 용도별 토큰 사용, 새 해시 저장, "변경"·"설정" 알림 | `resetPassword`, `setPasswordForSocialOnlyMember`. 바꾼 뒤 보낸 기록이 남는지는 `resetKeepsSendHistory` | 없음 |
+| #280-S12: 빈 토큰은 해시·DB 전에 400 | 빈 토큰 검사를 `ResetPasswordRequest`의 `@NotBlank`로 옮기고 `tokenMustMatch`가 빈 토큰 400을 확인 | 없음 |
+| #280-S12: 틀린 토큰은 비밀번호·알림을 바꾸지 않음 | `tokenMustMatch`, `strangerIsSameError` (알림 메일 없음 단언 유지) | 없음 |
+| #280-S15: 알림 실패에도 변경 유지 | `mailFailureKeepsChange` (204, 새 비밀번호 로그인, 경고 로그). 메일 제목·본문·링크 없음은 `SmtpVerificationMailAdapterTest.sendsPasswordChangedMail` | 없음 |
+| #280-R8: 알림을 뒤에서 하는 일에 맡김 | 알림을 응답 전에 바로 보내도록 바꿔 테스트를 지우고, 대기열이 가득 차도 알림이 가는지를 `changedMailIsNotDroppedWhenBackgroundIsFull`로 확인 | 없음 |
+
+## 내 주변 목록을 이 지역 장소 하나로 합침 (#317, #226)
+
+목록을 지도 영역 하나("이 지역 장소")로 합치면서 반경 선택과 기준점 따로의 조회를 없앴다. 따로 조회하던 규칙을 확인하던 테스트도 함께 지웠다. 시나리오 번호는 그대로 두고, 새 동작은 #317 번호로 확인한다. ([map-sheet.md](map/map-sheet.md))
+
+| 기존 기준 | 새 확인 위치 | 남는 확인 범위 |
+| --- | --- | --- |
+| #226-S5: 기준점을 가운데로 한 영역을 따로 조회하고 응답을 담음, 같은 조건이면 다시 조회하지 않음 (`map-nearby-list`의 컨트롤러 테스트 6개) | 없음. 따로 조회가 없어서 확인 대상이 사라졌다. 지도 영역 조회와 그 오류·재시도는 #172-S16·S18과 #317-S8의 직접 확인 | 지도를 옮길 때 조회 응답이 뒤섞이지 않는 규칙은 지도 영역 조회(#172-S16)의 기존 확인에 맡긴다 |
+| #226-S5: 반경 안의 장소만 가까운 순으로, 거리 글자와 함께, 위에 문구 (`nearbySheetView`) | `map-nearby-list`의 #317-S4 테스트(거리 붙이기·가까운 순·"이 지역 장소" 제목), `map-nearby`의 #317-S4 `placesByDistance` 테스트(거리가 같으면 이름순, 잘못된 좌표 제외) | 거리 글자의 올림·검색과 같은 값 확인(`map-nearby`의 #226-S5 테스트들)은 그대로 둔다 |
+| #226-S6: 반경 500m·1km·3km, 한 단계 넓히기, "넓혀 보기" 안내, 반경 경계 판정(부동소수점 오차 포함) | 없음. 반경 선택과 반경으로 거르기를 없앴다 | 지도를 내 위치로 옮길 때 반지름 500m가 보이게 맞추는 것은 `boundsAround`의 #226-S7 테스트와 직접 확인 |
+| #226-S7: 사각형 모서리의 반경 밖 장소를 화면에서 한 번 더 거름 | 없음. 반경으로 거르지 않고 지도 영역의 장소를 그대로 보인다 | 없음 |
+| #226-S7: 잘렸을 때 목록 아래 안내, 원이 비어도 안내를 잃지 않음 | `map-nearby-list`의 #317-S8 잘림 테스트("N곳 이상", 안내 문구, 비었을 때 안내) | 없음 |
+| #226-S5: 조회 중·실패·종류를 모두 끔 | `map-nearby-list`의 #317-S8 상태 테스트 | 없음 |
+| #226-S9: 기준이 없으면 지도 영역을 거리 없이 "이 지역 장소 N곳" | `map-nearby-list`의 #317-S4 테스트(기준이 없을 때 서버 순서, 거리 없음) | 없음 |
+| #226-S5: 목록 위 문구("내 주변 가까운 순", "내 위치에서 반경 500m · 6곳") | `map-nearby`의 #317-S3 `countHeading` 테스트(제목은 늘 "이 지역 장소", "N곳"·"N곳 이상") | 거리의 기준 이름을 문구에 쓰지 않는다 |
+| #317-S6: 숨은 시트 버튼 글자("내 주변 목록 N곳") | `map-sheet-state`의 #317-S6 테스트를 새 글자("이 지역 장소 N곳", 한 번도 열지 않았거나 개수를 모르면 "이 지역 장소 보기")로 고침 | 없음 |
+
+시트가 커질 때 내 위치 점이 영역 안일 때만 다시 맞추는 조건은 `map-place-canvas`의 #317-S4 `shouldRecenterOnGrow` 테스트로 확인한다.
+
+자동 확인에서 빠지는 범위: 실제 지도에서 옮겨 둔 지도가 시트를 키워도 그대로 있는지, 지도 영역 조회가 오래 걸릴 때의 화면은 직접 확인한다.

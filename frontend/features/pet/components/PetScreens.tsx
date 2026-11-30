@@ -9,11 +9,14 @@ import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { Icon } from "@/components/Icon";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { today } from "@/lib/date";
+import { isCalendarDate } from "@/lib/calendar";
 import type { Pet } from "../types/Pet";
 import type { PetInput } from "../types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { PetSummary, EmptyState, PageHeading } from "../../shell/components/WorkspaceUi";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetIntroductionHeading } from "./PetIntroductionFields";
+import profileStyles from "./PetProfileForm.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf } from "../../shell/utils/presentation";
 
@@ -161,8 +164,10 @@ export function PetForm({ pet }: { pet?: Pet }) {
   const initial: PetInput = {
     name: pet?.name ?? "",
     species: pet?.species ?? "DOG",
+    speciesDetail: pet?.speciesDetail,
     breed: pet?.breed ?? "",
     birthday: pet?.birthday ?? "",
+    birthDatePreview: pet?.birthDatePreview,
     photoUrl: pet?.photoUrl ?? "",
   };
   const [input, setInput] = useState<PetInput>(initial);
@@ -197,27 +202,21 @@ export function PetForm({ pet }: { pet?: Pet }) {
     }
   }
   return (
-    <>
-      <Link href="/pets" className="text-link">
-        ← 함께하는 친구들
-      </Link>
-      <PageHeading
-        eyebrow="MEET MY LITTLE FRIEND"
-        title={pet ? `${pet.name}의 프로필` : "함께하는 친구를 소개해 주세요"}
-        body="서로를 알아가는 작은 첫걸음."
-      />
-      <form onSubmit={save} className={styles.editor}>
-        <section className={styles.editorPhoto}>
-          <PhotoPicker
-            value={input.photoUrl}
-            onChange={(photoUrl) => update({ photoUrl })}
-          />
-        </section>
-        <section className={`${styles.editorFields} form-stack`}>
+    <div className={profileStyles.page}>
+      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
+      <PetIntroductionHeading variant={pet ? "edit" : "create"} />
+      <form onSubmit={save} className={profileStyles.form}>
+        <section className={profileStyles.fields}>
           <PetProfileFields
             input={input}
             change={(key, value) => update({ [key]: value })}
-            breedMaxLength={50}
+            demo
+            onBirthdaySelection={(selection) => {
+              const full = isCalendarDate(selection);
+              update({ birthday: full ? selection : "", birthDatePreview: selection && !full ? selection : undefined });
+            }}
+            onKindChange={(option) => update({ species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })}
+            photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => update({ photoUrl })} />}
           />
           {error && (
             <p className="error" role="alert">
@@ -273,6 +272,6 @@ export function PetForm({ pet }: { pet?: Pet }) {
           )}
         </section>
       </form>
-    </>
+    </div>
   );
 }

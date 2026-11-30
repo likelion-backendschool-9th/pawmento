@@ -1,0 +1,141 @@
+// notion-todo 워크플로의 진입점. 이벤트 하나를 받아 할 일 DB 행 하나를 맞춘다 (#340).
+// 수동 실행(workflow_dispatch)이면 기존 이슈 중 행이 없는 것을 채운다.
+import { readFile } from "node:fs/promises";
+
+import { createGitHub, createNotion } from "./clients.mjs";
+import {
+  hasClosedTeamPr,
+  isTeamPr,
+  issueNumberOfPr,
+  latestReviewPr,
+  planBackfill,
+  planIssueEvent,
+  planPrEvent,
+  WORKING_LABEL,
+} from "./rules.mjs";
+
+const env = process.env;
+const notice = (message) => console.log(`::notice::${message}`);
+
+// Notion 요청 한도(초당 3회 안팎)를 넘지 않게 수동 실행에서는 행마다 쉰다
+const BACKFILL_DELAY_MS = 400;
+
+async function apply({ notion, github, plan, row, issue }) {
+  if (plan.op === "create") {
+    if (!plan.fields.status) return "건너뜀";
+    const duplicate = await notion.create(plan.fields, issue.html_url);
+    return duplicate ? "이미 있는 행이 있어 방금 만든 행을 정리함" : "추가";
+  }
+  if (plan.op === "update") {
+    await notion.update(row.id, plan.fields);
+    return "갱신";
+  }
+  if (plan.op === "trash") {
+    // 되돌릴 수 없는 작업이라, 판단한 뒤 그사이 다시 열렸는지 한 번 더 본다
+    const latest = await github.issue(issue.number);
+    if (!latest || latest.state !== "closed" || latest.state_reason === "completed") return "상태가 바뀌어 휴지통 취소";
+    await notion.trash(row.id);
+    return "휴지통";
+  }
+  return "변경 없음";
+}
+
+// 이벤트 payload는 이벤트가 생긴 순간의 값이다. 실행이 늦거나 다시 실행되면 지금과 다를 수 있어
+// 이슈와 PR은 항상 다시 조회해서 판단한다
+async function onIssue(event, ctx) {
+  const { notion, github, repo } = ctx;
+  const { action } = event;
+  // 본문만 고친 edited는 행 값이 바뀌지 않는다
+  if (action === "edited" && !event.changes?.title) return "변경 없음";
+
+  const issue = await github.issue(event.issue.number);
+  if (!issue) return `#${event.issue.number}: 다른 저장소로 옮겨졌거나 없어 건너뜀`;
+  await ctx.ready();
+  const row = await notion.findRow(issue.number);
+  const openPr = latestReviewPr(await github.openPulls(), issue.number, repo);
+  // 닫힌 PR 기록은 행을 만들 때와 다시 열 때만 필요하다. 전체 PR 목록을 받아야 해서 그때만 조회한다
+  const hasClosedPr = (!row || action === "reopened") && (await closedPrExists(github, issue.number, repo));
+  const rerun = Number(env.GITHUB_RUN_ATTEMPT ?? 1) > 1;
+  const plan = planIssueEvent({ action, issue, labelName: event.label?.name, row, openPr, hasClosedPr, rerun });
+  const result = await apply({ ...ctx, plan, row, issue });
+  if (plan.removeWorkingLabel) {
+    // Notion에 쓰는 사이 이슈가 다시 열렸으면 그 이슈의 작업 중 라벨을 떼지 않는다
+    const latest = await github.issue(issue.number);
+    if (latest?.state === "closed" && latest.state_reason === "completed") {
+      await github.removeLabel(issue.number, WORKING_LABEL);
+    }
+  }
+  return `#${issue.number} ${result}`;
+}
+
+const closedPrExists = async (github, number, repo) => hasClosedTeamPr(await github.allPulls(), number, repo);
+
+async function onPullRequest(event, ctx) {
+  const { notion, github, repo } = ctx;
+  const { action } = event;
+  // 본문만 고친 edited는 이슈 연결이 바뀌지 않는다
+  if (action === "edited" && !event.changes?.title) return "변경 없음";
+
+  const pr = await github.pull(event.pull_request.number);
+  if (!isTeamPr(pr, repo)) return `PR #${pr.number}: 포크에서 온 PR이라 건너뜀`;
+  const number = issueNumberOfPr({ headRef: pr.head.ref, title: pr.title });
+  if (!number) return `PR #${pr.number}: 연결된 이슈가 없어 건너뜀`;
+
+  const issue = await github.issue(number);
+  if (!issue || issue.pull_request) return `PR #${pr.number}: #${number} 이슈가 없어 건너뜀`;
+
+  await ctx.ready();
+  const row = await notion.findRow(number);
+  const otherOpenPr = latestReviewPr(await github.openPulls(), number, repo, { except: pr.number });
+  const hasClosedPr = !row && (await closedPrExists(github, number, repo));
+  const plan = planPrEvent({ action, pr, issue, row, otherOpenPr, hasClosedPr });
+  return `PR #${pr.number} → #${number} ${await apply({ ...ctx, plan, row, issue })}`;
+}
+
+async function backfill({ notion, github, repo, ready }) {
+  await ready();
+  const [rows, issues, prs] = await Promise.all([notion.rowsByNumber(), github.allIssues(), github.allPulls()]);
+  let added = 0;
+  for (const issue of issues.sort((a, b) => a.number - b.number)) {
+    if (rows.has(issue.number)) continue;
+    const fields = planBackfill(issue, prs, repo);
+    if (!fields) continue;
+    await notion.create(fields, issue.html_url);
+    added++;
+    await new Promise((resolve) => setTimeout(resolve, BACKFILL_DELAY_MS));
+  }
+  return `이슈 ${issues.length}개 중 ${added}개 추가, ${rows.size}개는 이미 있음`;
+}
+
+async function main() {
+  // 토큰이나 DB가 정해지지 않은 저장소(포크 등)에서는 실패로 표시하지 않고 건너뛴다
+  if (!env.NOTION_TOKEN || !env.NOTION_TODO_DATA_SOURCE_ID) {
+    notice("NOTION_TOKEN 또는 NOTION_TODO_DATA_SOURCE_ID가 없어 Notion 반영을 건너뜁니다");
+    return;
+  }
+
+  const repo = env.GITHUB_REPOSITORY;
+  const notion = createNotion({ token: env.NOTION_TOKEN, dataSourceId: env.NOTION_TODO_DATA_SOURCE_ID });
+  const ctx = {
+    repo,
+    notion,
+    github: createGitHub({ token: env.GITHUB_TOKEN, repo }),
+    // 건너뛸 이벤트(포크 PR, 연결 없는 PR 등)에서는 Notion을 부르지 않도록, Notion을 처음 쓰기 직전에 열을 확인한다
+    ready: () => notion.checkSchema(),
+  };
+
+  const event = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
+  const handlers = {
+    issues: () => onIssue(event, ctx),
+    pull_request_target: () => onPullRequest(event, ctx),
+    workflow_dispatch: () => backfill(ctx),
+  };
+  const handler = handlers[env.GITHUB_EVENT_NAME];
+  if (!handler) throw new Error(`처리하지 않는 이벤트: ${env.GITHUB_EVENT_NAME}`);
+  notice(await handler());
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

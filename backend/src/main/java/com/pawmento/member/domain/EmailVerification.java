@@ -2,6 +2,7 @@ package com.pawmento.member.domain;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.pawmento.member.domain.exception.InvalidEmailVerificationException;
@@ -16,6 +17,8 @@ public class EmailVerification {
 	public static final Duration RESEND_AFTER = Duration.ofSeconds(60);
 	public static final Duration TOKEN_VALID_FOR = Duration.ofMinutes(30);
 	public static final int MAX_FAILED_ATTEMPTS = 5;
+	// 이메일·용도마다 하루(한국 시간)에 보낼 수 있는 횟수 (#280-R5)
+    public static final int MAX_SENDS_PER_DAY = 5;
 
 	private Long id;
 
@@ -42,10 +45,16 @@ public class EmailVerification {
 
 	private Instant tokenExpiresAt;
 
+	// 하루 발송 상한(#280-R5). 마지막으로 보낸 날(한국 시간)과 그날 보낸 횟수.
+	// #280 전에 만든 줄은 둘 다 비어 있다(날짜 null, 횟수 0)
+    private LocalDate sendDate;
+
+    private int sendCount;
+
 	// 만들 때와 DB에서 되살릴 때 모두 이 검사를 거친다
 	private EmailVerification(String email, VerificationPurpose purpose, String codeHash, String sendId,
 			int failedAttempts, Instant codeExpiresAt, Instant sentAt, Instant verifiedAt, String tokenHash,
-			Instant tokenExpiresAt) {
+			Instant tokenExpiresAt, LocalDate sendDate, int sendCount) {
 		if (email == null || email.isBlank()) {
 			throw new InvalidEmailVerificationException("이메일이 필요합니다.");
 		}
@@ -75,6 +84,9 @@ public class EmailVerification {
                 throw new InvalidEmailVerificationException("확인했는데 토큰이 없습니다.");
             }
         }
+        if (sendDate == null ? sendCount != 0 : sendCount < 1) {
+            throw new InvalidEmailVerificationException("보낸 날짜와 횟수가 맞지 않습니다.");
+        }
 		this.email = email;
 		this.purpose = purpose;
 		this.codeHash = codeHash;
@@ -85,32 +97,40 @@ public class EmailVerification {
 		this.verifiedAt = verifiedAt;
 		this.tokenHash = tokenHash;
 		this.tokenExpiresAt = tokenExpiresAt;
+        this.sendDate = sendDate;
+        this.sendCount = sendCount;
 	}
 
-	public static EmailVerification send(String email, VerificationPurpose purpose, String codeHash, Instant now) {
-		if (now == null) {
+	public static EmailVerification send(String email, VerificationPurpose purpose, String codeHash, Instant now, LocalDate today) {
+		if (now == null || today == null) {
 			throw new InvalidEmailVerificationException("보낸 시각이 필요합니다.");
 		}
 		String normalized = email == null ? null : Member.normalizeEmail(email);
 		return new EmailVerification(normalized, purpose, codeHash, UUID.randomUUID().toString(), 0,
-				now.plus(CODE_VALID_FOR), now, null, null, null);
+				now.plus(CODE_VALID_FOR), now, null, null, null, today, 1);
 	}
 
 	public static EmailVerification restore(Long id, String email, VerificationPurpose purpose, String codeHash,
 			String sendId, int failedAttempts, Instant codeExpiresAt, Instant sentAt, Instant verifiedAt,
-			String tokenHash, Instant tokenExpiresAt) {
+			String tokenHash, Instant tokenExpiresAt, LocalDate sendDate, int sendCount) {
 		EmailVerification verification = new EmailVerification(email, purpose, codeHash, sendId, failedAttempts,
-				codeExpiresAt, sentAt, verifiedAt, tokenHash, tokenExpiresAt);
+				codeExpiresAt, sentAt, verifiedAt, tokenHash, tokenExpiresAt, sendDate, sendCount);
 		verification.id = id;
 		return verification;
 	}
 
 	// 같은 줄에 새 번호를 보낸다. 직전 번호와 같은 번호는 보내지 않고, 앞서 받은 확인·토큰도 무효가 된다 (#279-S3)
-	public EmailVerification resend(String newCodeHash, Instant now) {
+	public EmailVerification resend(String newCodeHash, Instant now, LocalDate today) {
 		if (codeHash.equals(newCodeHash)) {
 			throw new InvalidEmailVerificationException("직전 번호와 다른 번호를 보내야 합니다.");
 		}
-		EmailVerification next = send(email, purpose, newCodeHash, now);
+        if (!canSendOn(today)) {
+            throw new InvalidEmailVerificationException("오늘은 더 보낼 수 없습니다.");
+        }
+        int count = today.equals(sendDate) ? sendCount + 1 : 1;
+        String normalized = Member.normalizeEmail(email);
+		EmailVerification next = new EmailVerification(normalized, purpose, newCodeHash, UUID.randomUUID().toString(),
+				0, now.plus(CODE_VALID_FOR), now, null, null, null, today, count);
 		next.id = id;
 		return next;
 	}
@@ -124,6 +144,11 @@ public class EmailVerification {
 		return !now.isBefore(resendableAt());
 	}
 
+    // #280-R5 오늘 처음이거나(날짜가 다르거나 #280 전의 줄), 오늘 5번보다 적게 보냈으면 더 보낼 수 있다
+    public boolean canSendOn(LocalDate today) {
+        return !today.equals(sendDate) || sendCount < MAX_SENDS_PER_DAY;
+    }
+
 	// #279-S5~S7 아직 확인하지 않았고, 5번 넘게 틀리지 않았고, 번호가 만료되지 않았을 때만 확인할 수 있다
 	public boolean isConfirmableAt(Instant now) {
 		return verifiedAt == null && failedAttempts < MAX_FAILED_ATTEMPTS && now.isBefore(codeExpiresAt);
@@ -135,7 +160,7 @@ public class EmailVerification {
 			throw new InvalidEmailVerificationException("확인할 수 없는 인증입니다.");
 		}
 		EmailVerification confirmed = new EmailVerification(email, purpose, codeHash, sendId, failedAttempts,
-				codeExpiresAt, sentAt, now, newTokenHash, now.plus(TOKEN_VALID_FOR));
+				codeExpiresAt, sentAt, now, newTokenHash, now.plus(TOKEN_VALID_FOR), sendDate, sendCount);
 		confirmed.id = id;
 		return confirmed;
 	}

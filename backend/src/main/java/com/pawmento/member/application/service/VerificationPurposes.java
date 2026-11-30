@@ -9,9 +9,12 @@ final class VerificationPurposes {
     }
 
     static VerificationPurpose open(String value) {
-        if (!VerificationPurpose.SIGNUP.name().equals(value)) {
-            throw new UnsupportedVerificationPurposeException();
+        if (VerificationPurpose.SIGNUP.name().equals(value)) {
+            return VerificationPurpose.SIGNUP;
         }
-        return VerificationPurpose.SIGNUP;
+        if (VerificationPurpose.PASSWORD_RESET.name().equals(value)) {
+            return VerificationPurpose.PASSWORD_RESET;
+        }
+        throw new UnsupportedVerificationPurposeException();
     }
 }

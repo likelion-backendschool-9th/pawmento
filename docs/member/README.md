@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [#14](https://github.com/likelion-backendschool-9th/pawmento/issues/14) | 인증 기반: 가입, 로그인, 로그아웃, 내 정보 조회, 현재 회원 id 꺼내기 | [auth-base.md](auth-base.md) |
 | [#40](https://github.com/likelion-backendschool-9th/pawmento/issues/40) | 소셜 로그인: 구글·카카오·네이버 | [social-login.md](social-login.md) |
+| [#339](https://github.com/likelion-backendschool-9th/pawmento/issues/339) | 소셜 로그인 화면: 인가 요청 시작, 콜백에서 state 확인 뒤 로그인 | [social-login-screen.md](social-login-screen.md) |
 | [#109](https://github.com/likelion-backendschool-9th/pawmento/issues/109) | 소셜 계정 연결·해제와 저장 구조 분리 | [social-account-link.md](social-account-link.md) |
 | [#137](https://github.com/likelion-backendschool-9th/pawmento/issues/137) | 회원 계정 태그: 숫자 4자리, 닉네임 변경 시 새로 발급 | [account-tag.md](account-tag.md) |
 | [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) | 회원 탈퇴: 30일 보관·복구·하드 삭제 | [withdrawal.md](withdrawal.md) |
@@ -48,6 +49,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | --- | --- |
 | `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/oauth/{provider}`, `POST /api/v1/auth/logout` | 가입, 로그인, 소셜 로그인, 로그아웃 |
 | `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm` | 가입 인증번호 보내기·확인. 가입 전에 부르므로 쿠키의 토큰을 읽지 않는다 (#279) |
+| `POST /api/v1/auth/password-reset` | 비밀번호 재설정·설정. 비밀번호를 잊은 회원이 부르므로 쿠키의 토큰을 읽지 않는다 (#280) |
 | `GET /api/v1/posts`, `GET /api/v1/posts/categories`, `GET /api/v1/posts/{숫자 id}` | 커뮤니티 글 목록, 카테고리 목록, 글 상세. 쿠키의 토큰을 읽지 않는다. 와일드카드로 열지 않아 `/posts/me` 같은 다른 경로는 로그인이 필요하다 (#21) |
 | `GET /v3/api-docs/**`, `GET /swagger-ui/**`, `GET /swagger-ui.html` | API 문서 (Springdoc 기본 경로. 도구는 백엔드 구조 작업에서 더한다) |
 
@@ -59,8 +61,9 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/login` | `email`, `password` | 200, 회원 정보. 토큰은 `ACCESS_TOKEN` 쿠키로 내린다 |
 | `POST /api/v1/auth/oauth/{provider}` | `code`, `redirectUri`, `state`(선택). `provider`는 `google`·`kakao` | 200, 회원 정보. 처음이면 가입도 함께 된다. 토큰은 `ACCESS_TOKEN` 쿠키로 내린다 |
 | `POST /api/v1/auth/logout` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제 |
-| `POST /api/v1/auth/email-verifications` | `email`, `purpose`(`SIGNUP`) | 202, `email`·`expiresAt`·`retryAfter`·`expiresInSeconds`·`retryAfterSeconds`. 번호는 메일로만 간다 (#279) |
-| `POST /api/v1/auth/email-verifications/confirm` | `email`, `purpose`(`SIGNUP`), `code` | 200, `verificationToken`·`expiresAt`·`expiresInSeconds`. 실패는 이유를 구별하지 않고 400 (#279) |
+| `POST /api/v1/auth/email-verifications` | `email`,`purpose`(`SIGNUP`, `PASSWORD_RESET`) | 202, `email`·`expiresAt`·`retryAfter`·`expiresInSeconds`·`retryAfterSeconds`. 번호는 메일로만 간다. `PASSWORD_RESET`은 가입 여부와 상관없이 같은 202이고 가입된 이메일에만 메일이 간다 (#279, #280) |
+| `POST /api/v1/auth/email-verifications/confirm` | `email`, `purpose`(`SIGNUP`, `PASSWORD_RESET`), `code` | 200, `verificationToken`·`expiresAt`·`expiresInSeconds`. 실패는 이유를 구별하지 않고 400 (#279, #280) |
+| `POST /api/v1/auth/password-reset` | `email`, `verificationToken`, `newPassword`(8~72자) | 204. 토큰이 맞지 않으면 400 "이메일 인증을 다시 해 주세요." 로그인 상태로 만들지 않는다 (#280) |
 | `GET /api/v1/members/me` | 없음 | 200, 회원 정보 |
 
 회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "role": "USER" }`이다. 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.

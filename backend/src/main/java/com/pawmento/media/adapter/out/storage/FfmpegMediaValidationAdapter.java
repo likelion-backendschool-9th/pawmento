@@ -24,9 +24,10 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
   private final BoundedMediaProcess process;
   private final JsonMapper json;
   private final MediaWorkspaceCleanup cleanup;
+  private final ExtractMediaLocationPort locations;
 
   @Override
-  public VerifiedMedia validate(MediaAsset asset, String outputKey) {
+  public MediaValidationResult validate(MediaAsset asset, String outputKey) {
     Path work = null;
     Throwable failure = null;
     try {
@@ -58,6 +59,13 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
       String demux = signature(original, asset.getDeclaredMimeType());
       if (asset.getMediaType() == MediaType.IMAGE)
         StaticImageEnvelope.check(original, asset.getDeclaredMimeType());
+      Optional<MediaLocationCandidate> location = Optional.empty();
+      if (asset.getMediaType() == MediaType.IMAGE
+          && asset.getPurpose() == MediaPurpose.DIARY_ATTACHMENT) {
+        try (var in = Files.newInputStream(original)) {
+          location = locations.extract(in, asset.getDeclaredMimeType(), asset.getLocationConsent());
+        }
+      }
       var info = probe(original, demux);
       var streams = info.path("streams");
       if (streams.size() != 1) reject("UNSUPPORTED_TRACKS");
@@ -190,8 +198,17 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
       try (var in = Files.newInputStream(service)) {
         output.write(outputKey, "content", in, MediaAsset.MAX_FILE_BYTES);
       }
-      return new VerifiedMedia(
-          outputKey, mime, Files.size(service), checksum, durationMs, width, height, thumbnailSize);
+      return new MediaValidationResult(
+          new VerifiedMedia(
+              outputKey,
+              mime,
+              Files.size(service),
+              checksum,
+              durationMs,
+              width,
+              height,
+              thumbnailSize),
+          location);
     } catch (IOException | NoSuchAlgorithmException e) {
       var mapped = new MediaStorageUnavailableException(e);
       failure = mapped;

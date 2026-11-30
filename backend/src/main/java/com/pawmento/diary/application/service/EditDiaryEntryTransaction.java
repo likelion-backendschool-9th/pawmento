@@ -41,13 +41,18 @@ public class EditDiaryEntryTransaction {
     // 조건부 부모 갱신이 경합에서 지면 첨부 변경도 진행하지 않는다.
     var previous = attachments.find(entry.getId());
     var next = c.features().attachmentIds() == null ? previous : c.features().attachmentIds();
+    media.lock(c.memberId(), c.petId(), previous, next);
+    if (c.features().expectedLocations() != null
+        && !c.features()
+            .expectedLocations()
+            .equals(media.locations(c.memberId(), c.petId(), previous, next)))
+      throw new com.pawmento.diary.application.exception.DiaryVersionConflictException();
     if (c.titleChange().provided())
       entry.changeTitle(c.memberId(), c.titleChange().title(), clock.instant());
     entry.edit(c.memberId(), c.content(), c.recordedDate(), clock.instant(), !next.isEmpty());
-    if (explicit)
+    if (explicit || c.features().expectedLocations() != null)
       entry.changeLocation(c.memberId(), c.features().location().intent(), clock.instant());
     var saved = save.save(entry);
-    media.lock(c.memberId(), c.petId(), previous, next);
     attachments.replace(entry.getId(), next);
     media.change(c.memberId(), c.petId(), previous, next);
     location.synchronize(saved, observed, explicit);

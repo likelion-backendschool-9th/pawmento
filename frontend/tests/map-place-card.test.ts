@@ -39,7 +39,7 @@ test("#172-S17 24시는 근거에 따라 다르게 보인다: 이름 기준은 �
   assert.equal(open24hLabel(hours24Shelter), "24시간 운영");
   assert.equal(open24hLabel(withPhone), null);
   // 근거를 모르는 24시는 단정하지 않는다
-  assert.equal(open24hLabel({ ...nameBased24, open24hBasis: null }), "24시(확인 필요)");
+  assert.equal(open24hLabel({ ...nameBased24, open24hBasis: null }), "24시 추정(전화 확인)");
 });
 
 test("#172-S17 운영 시간: 값이 있으면 보이고, 24시간 운영이면 되풀이하지 않는다", () => {

@@ -39,7 +39,8 @@ public class MediaUploadController {
                 r.filename(),
                 r.mimeType(),
                 r.sizeBytes(),
-                consent)));
+                consent,
+                r.locationConsent() == null ? null : r.locationConsent().policyVersion())));
   }
 
   @GetMapping("/{assetId}")

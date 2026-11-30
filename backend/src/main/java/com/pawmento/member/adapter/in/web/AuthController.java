@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +18,8 @@ import com.pawmento.member.application.port.in.LoginMemberResult;
 import com.pawmento.member.application.port.in.LoginMemberUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberCommand;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.member.application.port.in.ResetPasswordCommand;
+import com.pawmento.member.application.port.in.ResetPasswordUseCase;
 import com.pawmento.member.application.port.in.SocialLoginMemberUseCase;
 import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationUseCase;
@@ -44,6 +47,8 @@ class AuthController {
 
 	private final ConfirmEmailVerificationUseCase confirmEmailVerificationUseCase;
 
+	private final ResetPasswordUseCase resetPasswordUseCase;
+
 	private final AccessTokenCookie accessTokenCookie;
 
 	// 가입만 하고 로그인 상태로 만들지는 않는다. 이어서 로그인을 부른다
@@ -57,9 +62,10 @@ class AuthController {
 
 	@PostMapping("/email-verifications")
 	ResponseEntity<EmailVerificationResponse> sendEmailVerification(
-		@Valid @RequestBody SendEmailVerificationRequest request) {
+		@Valid @RequestBody SendEmailVerificationRequest request,
+		@RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
 			EmailVerificationResponse response = EmailVerificationResponse.from(sendEmailVerificationUseCase
-					.send(new SendEmailVerificationCommand(request.email(), request.purpose())));
+					.send(new SendEmailVerificationCommand(request.email(), request.purpose(), userAgent)));
 			return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
 		}
 
@@ -70,6 +76,15 @@ class AuthController {
 		VerificationTokenResponse response = VerificationTokenResponse.from(confirmEmailVerificationUseCase
 				.confirm(new ConfirmEmailVerificationCommand(request.email(), request.purpose(), request.code())));
 		return ResponseEntity.ok(response);
+	}
+
+	// #280-R8 인증 토큰으로 비밀번호를 바꾸거나 처음 정한다. 로그인 상태로 만들지는 않는다. 화면이 이어서 로그인을 부른다
+	@PostMapping("/password-reset")
+	ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+			@RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+		resetPasswordUseCase.reset(new ResetPasswordCommand(request.email(), request.verificationToken(),
+				request.newPassword(), userAgent));
+		return ResponseEntity.noContent().build();
 	}
 
 	// 토큰은 응답 본문에 싣지 않고 HttpOnly 쿠키로만 내린다

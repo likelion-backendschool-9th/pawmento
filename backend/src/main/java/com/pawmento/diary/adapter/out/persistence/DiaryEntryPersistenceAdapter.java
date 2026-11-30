@@ -56,6 +56,10 @@ public class DiaryEntryPersistenceAdapter
     return rows.findById(id).map(DiaryEntryJpaEntity::toDomain);
   }
 
+  public List<Long> autoLinkedDiaryIds(Long petId, Long assetId) {
+    return read(() -> attachmentRows.autoLinkedDiaryIds(petId, assetId));
+  }
+
   public boolean existsByPetId(Long petId) {
     return rows.existsByPetId(petId);
   }
@@ -84,7 +88,9 @@ public class DiaryEntryPersistenceAdapter
             location == null ? null : location.mode(),
             location == null ? null : location.latitude(),
             location == null ? null : location.longitude(),
-            location == null ? null : location.placeName())
+            location == null ? null : location.placeName(),
+            location == null ? null : location.sourceAssetId(),
+            location == null ? null : location.consentRevision())
         != 1) throw new DiaryVersionConflictException();
     return DiaryEntry.restore(
         e.getId(),

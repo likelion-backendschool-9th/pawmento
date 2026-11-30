@@ -69,54 +69,95 @@ class PlaceSyncSchedulerTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 매일 실행은 병원과 미용을 차례로 가져오고, 시스템 요청이라 요청한 회원이 없다")
-	void runsBothCategoriesInOrder() {
-		var useCase = new FakeUseCase();
-		var runner = new ManualRunner();
+	@DisplayName("#172-S22 [외부] 매일 실행은 병원과 미용을 차례로 가져오고 보호센터는 주 1회 따로 가져온다. 한 종류가 실패해도 다른 종류는 가져오고, 실패한 종류만 정한 시간 뒤에 정한 횟수(처음 1번 + 다시 3번)까지 다시 시도한다. 다시 시도해도 같은 실패(필수 항목 누락, 인증 거절), 이미 실행 중, 예상 밖의 예외는 다시 시도하지 않는다")
+	void retriesOnlyTransientFailures() {
+		// 한 종류가 실패해도 다른 종류는 가져오고, 실패한 종류만 다시 시도한다
+		{
+			var useCase = new FakeUseCase();
+			useCase.failure = category -> "HOSPITAL".equals(category) ? fetchFailure() : null;
+			var runner = new ManualRunner();
 
-		new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
+			new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
 
-		assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
-		assertThat(runner.later).isEmpty();
-	}
+			assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
+			assertThat(runner.delays).containsExactly(RETRY_DELAY);
 
-	@Test
-	@DisplayName("#172-S22 한 종류가 실패해도 다른 종류는 가져오고, 실패한 종류만 정한 시간 뒤에 다시 시도한다")
-	void failedCategoryIsRetriedWithoutBlockingTheOther() {
-		var useCase = new FakeUseCase();
-		useCase.failure = category -> "HOSPITAL".equals(category) ? fetchFailure() : null;
-		var runner = new ManualRunner();
-
-		new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
-
-		assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
-		assertThat(runner.delays).containsExactly(RETRY_DELAY);
-
-		// 다시 시도할 때는 성공한다
-		useCase.failure = category -> null;
-		runner.runNextLater();
-		assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING", "HOSPITAL");
-		assertThat(runner.later).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#172-S22 계속 실패하면 정한 횟수만 다시 시도하고 포기한다(처음 1번 + 다시 3번)")
-	void givesUpAfterMaxRetries() {
-		var useCase = new FakeUseCase();
-		useCase.failure = category -> "HOSPITAL".equals(category) ? fetchFailure() : null;
-		var runner = new ManualRunner();
-
-		new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
-		while (!runner.later.isEmpty()) {
+			// 다시 시도할 때는 성공한다
+			useCase.failure = category -> null;
 			runner.runNextLater();
+			assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING", "HOSPITAL");
+			assertThat(runner.later).isEmpty();
 		}
+		// 계속 실패하면 정한 횟수만 다시 시도하고 포기한다
+		{
+			var useCase = new FakeUseCase();
+			useCase.failure = category -> "HOSPITAL".equals(category) ? fetchFailure() : null;
+			var runner = new ManualRunner();
 
-		assertThat(useCase.calls.stream().filter("HOSPITAL"::equals).count()).isEqualTo(4);
-		assertThat(runner.delays).hasSize(3).containsOnly(RETRY_DELAY);
+			new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
+			while (!runner.later.isEmpty()) {
+				runner.runNextLater();
+			}
+
+			assertThat(useCase.calls.stream().filter("HOSPITAL"::equals).count()).isEqualTo(4);
+			assertThat(runner.delays).hasSize(3).containsOnly(RETRY_DELAY);
+		}
+		// 보호센터는 주 1회 따로 실행하고 병원·미용은 부르지 않으며, 실패하면 같은 규칙으로 다시 시도한다
+		{
+			var useCase = new FakeUseCase();
+			useCase.failure = category -> fetchFailure();
+			var runner = new ManualRunner();
+			var scheduler = new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 1);
+
+			scheduler.triggerShelters();
+
+			assertThat(useCase.calls).containsExactly("SHELTER");
+			assertThat(runner.delays).containsExactly(RETRY_DELAY);
+
+			useCase.failure = category -> null;
+			runner.runNextLater();
+			assertThat(useCase.calls).containsExactly("SHELTER", "SHELTER");
+			assertThat(runner.later).isEmpty();
+		}
+		// 다시 시도해도 같은 실패는 다시 시도하지 않고 다른 종류는 이어서 가져온다
+		{
+			var useCase = new FakeUseCase();
+			useCase.failure = category -> "HOSPITAL".equals(category)
+					? PublicDataSyncFailedException.fetchRejected(new RuntimeException("인증키 거절"))
+					: PublicDataSyncFailedException.rejected(PublicDataSyncFailedException.Reason.MISSING_FIELDS);
+			var runner = new ManualRunner();
+
+			new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
+
+			assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
+			assertThat(runner.later).isEmpty();
+		}
+		// 이미 다른 실행이 돌고 있으면(관리자가 수동으로 돌리는 중) 건너뛴다
+		{
+			var useCase = new FakeUseCase();
+			useCase.failure = category -> new PlaceSyncAlreadyRunningException();
+			var runner = new ManualRunner();
+
+			new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
+
+			assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
+			assertThat(runner.later).isEmpty();
+		}
+		// 프로그램 오류 같은 예상 밖의 예외는 다시 시도하지 않는다
+		{
+			var useCase = new FakeUseCase();
+			useCase.failure = category -> "HOSPITAL".equals(category) ? new IllegalStateException("버그") : null;
+			var runner = new ManualRunner();
+
+			new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
+
+			assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
+			assertThat(runner.later).isEmpty();
+		}
 	}
 
 	@Test
-	@DisplayName("#172-S22 저장소 장애도 다시 시도한다")
+	@DisplayName("#172-S22 [장애] 저장소 장애도 다시 시도한다")
 	void storageOutageIsRetried() {
 		var useCase = new FakeUseCase();
 		useCase.failure = category -> new PlacePersistenceUnavailableException(new RuntimeException("연결 끊김"));
@@ -128,22 +169,7 @@ class PlaceSyncSchedulerTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 다시 시도해도 같은 실패(필수 항목 누락, 인증 거절)는 다시 시도하지 않고 다른 종류는 이어서 가져온다")
-	void permanentFailuresAreNotRetried() {
-		var useCase = new FakeUseCase();
-		useCase.failure = category -> "HOSPITAL".equals(category)
-				? PublicDataSyncFailedException.fetchRejected(new RuntimeException("인증키 거절"))
-				: PublicDataSyncFailedException.rejected(PublicDataSyncFailedException.Reason.MISSING_FIELDS);
-		var runner = new ManualRunner();
-
-		new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
-
-		assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
-		assertThat(runner.later).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#172-S9 보호센터 응답이 잘렸을 수 있거나(받은 수 = 요청한 수) 등록번호가 겹치면 다시 시도해도 같아서 다시 시도하지 않는다")
+	@DisplayName("#172-S9 [외부] 보호센터 응답이 잘렸을 수 있거나(받은 수 = 요청한 수) 등록번호가 겹치면 다시 시도해도 같아서 다시 시도하지 않는다")
 	void shelterShapeProblemsAreNotRetried() {
 		for (var reason : List.of(PublicDataSyncFailedException.Reason.POSSIBLY_TRUNCATED,
 				PublicDataSyncFailedException.Reason.DUPLICATE_IDS)) {
@@ -151,51 +177,6 @@ class PlaceSyncSchedulerTest {
 		}
 		assertThat(PublicDataSyncFailedException.rejected(PublicDataSyncFailedException.Reason.EMPTY_SNAPSHOT).retryable())
 			.isTrue();
-	}
-
-	@Test
-	@DisplayName("#172-S22 이미 다른 실행이 돌고 있으면(관리자가 수동으로 돌리는 중) 건너뛰고 다시 시도하지 않는다")
-	void alreadyRunningIsSkippedWithoutRetry() {
-		var useCase = new FakeUseCase();
-		useCase.failure = category -> new PlaceSyncAlreadyRunningException();
-		var runner = new ManualRunner();
-
-		new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
-
-		assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
-		assertThat(runner.later).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#172-S22 프로그램 오류 같은 예상 밖의 예외는 다시 시도해도 같아서 다시 시도하지 않고, 다른 종류는 이어서 가져온다")
-	void unexpectedErrorIsNotRetried() {
-		var useCase = new FakeUseCase();
-		useCase.failure = category -> "HOSPITAL".equals(category) ? new IllegalStateException("버그") : null;
-		var runner = new ManualRunner();
-
-		new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 3).trigger();
-
-		assertThat(useCase.calls).containsExactly("HOSPITAL", "GROOMING");
-		assertThat(runner.later).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#172-S8 보호센터는 주 1회 따로 실행하고 병원·미용은 부르지 않으며, 실패하면 같은 규칙으로 다시 시도한다")
-	void sheltersRunWeeklyOnTheirOwn() {
-		var useCase = new FakeUseCase();
-		useCase.failure = category -> fetchFailure();
-		var runner = new ManualRunner();
-		var scheduler = new PlaceSyncScheduler(useCase, runner, RETRY_DELAY, 1);
-
-		scheduler.triggerShelters();
-
-		assertThat(useCase.calls).containsExactly("SHELTER");
-		assertThat(runner.delays).containsExactly(RETRY_DELAY);
-
-		useCase.failure = category -> null;
-		runner.runNextLater();
-		assertThat(useCase.calls).containsExactly("SHELTER", "SHELTER");
-		assertThat(runner.later).isEmpty();
 	}
 
 }

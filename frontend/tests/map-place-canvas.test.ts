@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { markerShiftToVisible } from "../features/map/utils/placeCanvas.ts";
+import {
+  MAP_MIN_ZOOM,
+  MAP_START_ZOOM,
+  markerShiftToVisible,
+  fitMargin,
+  placeMapOptions,
+  shouldRecenterOnGrow,
+  visibleCenterOffset,
+} from "../features/map/utils/placeCanvas.ts";
 
 // 휴대폰에서 장소 카드가 지도 아래를 덮는다. 선택한 마커가 그 뒤나 칩 뒤에 가려지지 않게 옮길 거리를 구한다(#172-S17).
 const base = { height: 700, covered: 340 };
@@ -28,4 +36,43 @@ test("#172-S17 마커가 위쪽 칩에 가려지면 아래로 내린다(음수)"
 
 test("#172-S17 카드가 너무 커서 보이는 영역이 없으면 옮기지 않는다(어디로 옮겨도 가려진다)", () => {
   assert.equal(markerShiftToVisible({ y: 300, height: 400, covered: 340 }), 0);
+});
+
+test("#317-S2 정보 지도는 한 도시 정도까지만 줄어든다: 만들 때 최소 확대 단계를 한곳의 상수로 넘긴다", () => {
+  const options = placeMapOptions();
+  assert.equal(options.minZoom, MAP_MIN_ZOOM);
+  // 한도는 13단계(휴대폰 가로 약 6km)다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
+  assert.equal(MAP_MIN_ZOOM, 13);
+  // 처음 열 때의 확대 단계는 한도보다 가깝다(동네가 보인다)
+  assert.equal(options.zoom, MAP_START_ZOOM);
+  assert.ok(options.zoom > options.minZoom);
+});
+
+test("#317-S4 시트가 아래를 덮으면 내 위치 점이 위 여백 아래부터 시트 위까지의 영역에 놓이고, 덮지 않으면 지도의 한가운데다", () => {
+  for (const height of [354, 486, 638, 762]) {
+    // 덮지 않으면 위·아래 여백이 같아 점이 한가운데다
+    assert.equal(visibleCenterOffset(height, 0), 0);
+    for (const covered of [150, 205, 420, 600]) {
+      const margin = fitMargin(height, covered);
+      const dotY = (margin.top + (height - margin.bottom)) / 2;
+      // 점이 들어갈 영역이 남아 있으면(시트가 지도를 거의 다 덮지 않으면) 점은 위 여백 아래, 시트 윗면 위에 있다
+      if (height - covered > margin.top + 40) {
+        assert.ok(dotY >= margin.top, `높이 ${height}, 덮음 ${covered}: 점이 위 여백 안에 있다`);
+        assert.ok(dotY <= height - covered, `높이 ${height}, 덮음 ${covered}: 점이 시트에 가려진다`);
+      }
+    }
+  }
+  // 시트가 커질 때는 내 위치 점이 지도 영역 안에 있을 때만 다시 맞추고, 지도를 다른 동네로 옮겨 두었으면 그대로 둔다
+  const area = { minLatitude: 37.49, minLongitude: 127.02, maxLatitude: 37.51, maxLongitude: 127.04 };
+  const inside = { latitude: 37.5, longitude: 127.03 };
+  assert.equal(shouldRecenterOnGrow(true, inside, area), true);
+  // 영역 밖(지도를 옮겨 둠), 가장자리 바로 밖
+  assert.equal(shouldRecenterOnGrow(true, { latitude: 37.6, longitude: 127.03 }, area), false);
+  assert.equal(shouldRecenterOnGrow(true, { latitude: 37.5, longitude: 127.0401 }, area), false);
+  // 가장자리 위는 영역 안이다
+  assert.equal(shouldRecenterOnGrow(true, { latitude: 37.49, longitude: 127.02 }, area), true);
+  // 작아졌거나 점·영역을 모르면 맞추지 않는다
+  assert.equal(shouldRecenterOnGrow(false, inside, area), false);
+  assert.equal(shouldRecenterOnGrow(true, null, area), false);
+  assert.equal(shouldRecenterOnGrow(true, inside, null), false);
 });

@@ -1,0 +1,11 @@
+.page { position:relative; isolation:isolate; display:flex; flex-direction:column; min-width:0; padding-inline:6px; min-height:calc(100dvh - var(--app-header-height,76px) - var(--app-nav-height,82px) - 48px); }
+.page::before { content:""; position:absolute; z-index:-1; inset:0 -18px 0; pointer-events:none; background:linear-gradient(110deg,var(--surface-page) 22%,#f6f7f2b3 85%),url('/images/watercolor-garden.png') right top / auto 260px no-repeat,var(--surface-page); }
+.form { display:flex; flex-direction:column; flex:1; min-width:0; margin:0; }
+.fields { display:flex; flex-direction:column; flex:1; gap:22px; min-width:0; }
+.fields > fieldset { flex:none; }
+.photoPlaceholder { display:grid; align-content:center; justify-items:center; gap:8px; width:112px; height:112px; border:1px dashed var(--mode-border); border-radius:34px; background:var(--mode-subtle); color:var(--text-secondary); font-size:12px; }
+.form :global(.button.primary) { width:100%; min-height:52px; margin-top:auto; border-radius:999px; font-size:16px; }
+.form :global(.text-link) { overflow-wrap:anywhere; }
+.form :global(.error),.form [role="status"] { font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
+.form button:focus-visible,.form input:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
+@container app (max-width:359px) { .page { margin-inline:-2px; padding-inline:0; } .page::before { inset-inline:-16px; } }
