@@ -13,6 +13,7 @@ import {
   fitMargin,
   markerShiftToVisible,
   placeMapOptions,
+  visibleCenterOffset,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
 import styles from "./MapScreen.module.css";
@@ -127,12 +128,27 @@ export function NaverPlaceCanvas({
             new maps.LatLng(area.minLatitude, area.minLongitude),
             new maps.LatLng(area.maxLatitude, area.maxLongitude),
           ),
-          fitMargin(box.clientHeight),
+          fitMargin(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
         );
       } else {
         current.setCenter(
           new maps.LatLng(wanted.point.latitude, wanted.point.longitude),
         );
+        if (wanted.recenter) {
+          // 시트가 커졌으면 점이 시트 뒤로 들어가지 않게, 점을 보이는 영역의 가운데로 올린다(중심을 그만큼 남쪽에 둔다)
+          const stageHeight = box.clientHeight;
+          const bounds = current.getBounds();
+          const span = bounds.getNE().lat() - bounds.getSW().lat();
+          const offset = visibleCenterOffset(stageHeight, latest.current.coveredBottom?.() ?? 0);
+          if (stageHeight > 0 && span > 0 && offset !== 0) {
+            current.setCenter(
+              new maps.LatLng(
+                wanted.point.latitude + (offset / stageHeight) * span,
+                wanted.point.longitude,
+              ),
+            );
+          }
+        }
       }
     }
     if (!chosen) return;

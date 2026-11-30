@@ -59,6 +59,9 @@ const REQUEST_DELAY_MS = 250;
 
 // 정보 지도: 지도에서 병원·미용·보호센터를 보고 종류 칩으로 켜고 끈다(#172-S16, S18).
 // 지도를 옮기거나 확대·축소해서 멈춘 뒤에만 새 영역을 조회한다. 움직이는 동안에는 부르지 않는다.
+// 지도 아래에서 시트·버튼 묶음(.dock)이 비워 두는 높이(px). 네이버 로고와 저작권 표기를 가리지 않으려는 여백이다(PlacesScreen.module.css의 .dock bottom과 같다)
+const DOCK_BOTTOM = 40;
+
 // 보임·숨김을 기억하는 이 기기의 브라우저 저장소. 쓸 수 없으면 null이고 화면은 기억 없이 동작한다(#317-S6)
 function browserStorage(): PreferenceStorage | null {
   try {
@@ -320,7 +323,34 @@ export function PlacesScreen() {
   }, [selectedKey]);
   // 모든 화면 크기에서 모바일 카드가 지도 아래를 덮는다.
   // 브라우저 너비 대신 실제 카드 높이를 전달해 PC에서도 마커가 가려지지 않게 한다.
-  const coveredBottom = useCallback(() => cardRef.current?.offsetHeight ?? 0, []);
+  // 아래에서 지도를 덮는 높이: 카드가 열려 있으면 카드, 아니면 시트(또는 숨은 시트를 여는 버튼)와 그 아래 여백. 선택한 마커와 내 위치 점을 보이는 영역 안에 두는 데 쓴다(#317-S4)
+  const dock = useRef<HTMLDivElement>(null);
+  const coveredBottom = useCallback(() => {
+    const card = cardRef.current?.offsetHeight;
+    if (card) return card;
+    const surface = dock.current?.lastElementChild as HTMLElement | null;
+    return surface ? surface.offsetHeight + DOCK_BOTTOM : 0;
+  }, []);
+  // 시트가 커지면(크기를 바꾸거나 불러온 목록이 길어져서) 내 위치 점이 시트 뒤로 들어가지 않게 점을 보이는 영역의 가운데로 올린다(#317-S4, S5).
+  // 작아질 때는 다시 맞추지 않는다. 사용자가 지도를 옮겨 놓았을 수 있어서다
+  const lastCovered = useRef(0);
+  const referencePoint = reference?.point ?? null;
+  const cardOpen = selected !== null;
+  useEffect(() => {
+    const surface = dock.current?.lastElementChild as HTMLElement | null;
+    if (!surface) return;
+    const recenterIfGrown = () => {
+      const height = surface.offsetHeight;
+      const grew = height - lastCovered.current > 8;
+      lastCovered.current = height;
+      if (grew && referencePoint) setFocus({ point: referencePoint, token: Date.now(), recenter: true });
+    };
+    recenterIfGrown();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(recenterIfGrown);
+    observer.observe(surface);
+    return () => observer.disconnect();
+  }, [sheetSize, cardOpen, referencePoint]);
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
@@ -433,7 +463,8 @@ export function PlacesScreen() {
 
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
-          <div className={styles.dock}>
+          <div ref={dock} className={styles.dock}>
+            {sheetSize !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
               {sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
@@ -444,6 +475,7 @@ export function PlacesScreen() {
                 onPress={() => void my.press()}
               />
             </div>
+            )}
             {sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}

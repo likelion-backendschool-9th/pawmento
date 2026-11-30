@@ -4,7 +4,8 @@ import { EARTH_RADIUS_METERS, toDegrees } from "./geo.ts";
 
 // 지도를 이 지점으로 옮겨 달라는 요청(검색 결과를 눌렀을 때, #195-S11). token이 바뀔 때마다 한 번씩 옮긴다(같은 지점을 다시 눌러도 옮긴다).
 // fitRadiusMeters가 있으면 그 반경이 보이게 확대 수준도 맞춘다(내 위치로 옮길 때, #226-S2). 없으면 확대 수준은 그대로다.
-export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: number };
+// recenter가 true이면 확대 수준은 그대로 두고, 점이 검색창·칩 아래부터 시트·카드 위까지의 보이는 영역 가운데에 오도록 지도를 옮긴다(시트가 커졌을 때, #317-S4·S5).
+export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: number; recenter?: boolean };
 
 // 지도에 점과 정확도 원으로 보이는 내 위치(#226-S2). accuracy는 미터다.
 export type MyLocationMark = { point: MapPoint; accuracy: number };
@@ -52,9 +53,20 @@ export function staticSpanScale(radiusMeters: number): number {
 // 내 위치로 옮길 때 네이버 지도의 fitBounds에 넘기는 여백(px). 위·아래를 같게 해서 내 위치 점이 지도의 한가운데에 놓이게 한다.
 // 목록 시트(NearbySheet)가 점이 한가운데에 있다는 것을 전제로 높이를 정하기 때문이다(예시 지도도 점이 한가운데다).
 // 위쪽의 검색창·종류 칩이 덮는 만큼은 위·아래 모두 비워 두고(최대 120px), 지도가 낮으면 그만큼 줄인다.
-export function fitMargin(stageHeight: number): { top: number; right: number; bottom: number; left: number } {
-  const vertical = Math.max(20, Math.min(120, (stageHeight - 200) / 2));
-  return { top: vertical, right: 20, bottom: vertical, left: 20 };
+// 아래를 시트나 카드가 덮고 있으면(covered px) 그 높이만큼 아래를 더 비워, 점이 위쪽(검색창·칩) 아래부터 시트 위까지의 가운데에 놓이게 한다(#317-S4).
+// 덮은 높이가 위 여백보다 작으면 위·아래를 같게 두어 점이 지도의 한가운데에 놓인다.
+export function fitMargin(
+  stageHeight: number,
+  covered = 0,
+): { top: number; right: number; bottom: number; left: number } {
+  const top = Math.max(20, Math.min(120, (stageHeight - 200) / 2));
+  return { top, right: 20, bottom: Math.max(top, covered), left: 20 };
+}
+
+// 점을 보이는 영역의 가운데에 두려고 지도의 가운데에서 위로(음수) 옮길 픽셀. 지도의 중심을 점의 위치에서 그만큼 남쪽으로 두면 된다.
+export function visibleCenterOffset(stageHeight: number, covered: number): number {
+  const margin = fitMargin(stageHeight, covered);
+  return (margin.top - margin.bottom) / 2;
 }
 
 // 카드가 지도 아래쪽을 덮을 때 선택한 마커(위에서 y픽셀)가 보이는 영역 안에 오도록 마커를 위로 옮길 픽셀을 구한다.
