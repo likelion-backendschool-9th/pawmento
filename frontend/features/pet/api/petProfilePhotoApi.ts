@@ -15,22 +15,24 @@ export function createPetProfilePhotoApi(
   const mediaQuery = (petId: string) => `?petId=${encodeURIComponent(petId)}`;
 
   async function request<T>(operation: (fetchWithSignal: typeof fetch) => Promise<T>): Promise<T> {
-    const timeout = new AbortController();
-    const requestSignal = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
-    requestSignal.throwIfAborted();
-    const timer = setTimeout(() => timeout.abort(), timeoutMs);
+    signal?.throwIfAborted();
+    const controller = new AbortController();
+    const abortRequest = () => controller.abort(signal?.reason);
+    signal?.addEventListener("abort", abortRequest, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const result = await operation((url, init) => send(url, { ...init, signal: requestSignal }));
-      requestSignal.throwIfAborted();
+      const result = await operation((url, init) => send(url, { ...init, signal: controller.signal }));
+      controller.signal.throwIfAborted();
       return result;
     } catch (cause) {
       signal?.throwIfAborted();
-      if (timeout.signal.aborted) {
+      if (controller.signal.aborted) {
         throw new ApplicationError("PHOTO_REQUEST_TIMEOUT", "사진 요청 시간이 초과됐어요. 다시 시도해 주세요.");
       }
       throw cause;
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abortRequest);
     }
   }
 

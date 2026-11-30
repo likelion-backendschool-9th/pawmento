@@ -9,13 +9,18 @@ const cleaned = new File(["only encoded pixels"], "profile-photo.jpg", { type: "
 const uploadSession = () => ({ petId: "42", original });
 const noWait = async () => {};
 
-test("#130-S11 위치 제거본만 보내고 READY를 확인한 뒤 등록된 반려동물에 연결한다", async () => {
+test("#130-S11 AbortSignal.any 없이 위치 제거본을 올리고 READY 사진을 연결·제거한다", async (context) => {
+  const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any")!;
+  Object.defineProperty(AbortSignal, "any", { ...descriptor, value: undefined });
+  context.after(() => Object.defineProperty(AbortSignal, "any", descriptor));
+  const signal = new AbortController().signal;
   const paths: string[] = [];
   let inspections = 0;
   const api = createPetProfilePhotoApi(async (url, request) => {
     const path = String(url);
     paths.push(path);
-    assert.equal(request?.credentials, "include");
+    assert.ok(request?.signal);
+    assert.equal(request.credentials, "include");
     switch (path) {
       case "/api/v1/media/uploads?petId=42":
         assert.deepEqual(JSON.parse(String(request?.body)), {
@@ -37,21 +42,24 @@ test("#130-S11 위치 제거본만 보내고 READY를 확인한 뒤 등록된 �
         inspections++;
         return Response.json({ status: inspections === 1 ? "PROCESSING" : "READY" });
       case "/api/v1/pets/42/profile-photo":
-        assert.equal(request?.method, "PUT");
+        if (request.method === "DELETE") return new Response(null, { status: 204 });
+        assert.equal(request.method, "PUT");
         assert.equal(inspections, 2);
         assert.deepEqual(JSON.parse(String(request.body)), { assetId: 14 });
         return Response.json({});
       default:
         assert.fail(path);
     }
-  });
+  }, signal);
 
-  await uploadPetProfilePhoto(api, uploadSession(), async () => cleaned, new AbortController().signal, noWait);
+  await uploadPetProfilePhoto(api, uploadSession(), async () => cleaned, signal, noWait);
+  await api.remove("42");
   assert.deepEqual(paths, [
     "/api/v1/media/uploads?petId=42",
     "/api/v1/media/14/content?petId=42",
     "/api/v1/media/14?petId=42",
     "/api/v1/media/14?petId=42",
+    "/api/v1/pets/42/profile-photo",
     "/api/v1/pets/42/profile-photo",
   ]);
 });
@@ -89,6 +97,7 @@ function waitForAbort(signal?: AbortSignal | null): Promise<never> {
 test("#130-S11 [외부] 상태 조회가 시간 초과되면 같은 업로드의 READY 결과를 이어서 연결한다", async () => {
   const session = uploadSession();
   const paths: string[] = [];
+  const signal = new AbortController().signal;
   let statusRequests = 0;
   const api = createPetProfilePhotoApi(async (url, request) => {
     const path = String(url);
@@ -107,8 +116,7 @@ test("#130-S11 [외부] 상태 조회가 시간 초과되면 같은 업로드의
       default:
         assert.fail(path);
     }
-  }, undefined, 100);
-  const signal = new AbortController().signal;
+  }, signal, 100);
   await assert.rejects(uploadPetProfilePhoto(api, session, async () => cleaned, signal, noWait), /시간이 초과/);
   await uploadPetProfilePhoto(api, session, async () => assert.fail("같은 사진을 다시 변환했어요."), signal, noWait);
   assert.deepEqual(paths, [

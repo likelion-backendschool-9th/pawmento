@@ -42,8 +42,11 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   const photo = usePetProfilePhoto();
   const active = useRef(false);
   const photoPending = useRef(false);
+  const connectionStarted = useRef(false);
+  const leaving = useRef(false);
   const [registered, setRegistered] = useState<ManagedPet | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [connectionAttempted, setConnectionAttempted] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const submission = useRef<ReturnType<typeof createPetRegistrationSubmission> | null>(null);
   const [input, setInput] = useState(initial);
@@ -68,24 +71,29 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   );
 
   function finish(pet: ManagedPet) {
+    leaving.current = true;
     notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
     router.replace("/pets");
   }
 
   async function submitPhoto(pet: ManagedPet, file: File) {
-    if (photoPending.current || !active.current) return;
+    if (photoPending.current || leaving.current || !active.current) return;
     photoPending.current = true;
     setPhotoBusy(true);
     setPhotoError("");
     try {
-      if (await photo.save(pet.id, file) && active.current) finish(pet);
+      const saved = await photo.save(pet.id, file, () => {
+        connectionStarted.current = true;
+        setConnectionAttempted(true);
+      });
+      if (saved && active.current) finish(pet);
     } catch (cause) {
       if (active.current) {
         setPhotoError(cause instanceof Error ? cause.message : "사진을 저장하지 못했어요.");
       }
     } finally {
       photoPending.current = false;
-      if (active.current) setPhotoBusy(false);
+      if (active.current && !leaving.current) setPhotoBusy(false);
     }
   }
 
@@ -154,11 +162,18 @@ function ServerRegistration({ accountId }: { accountId: string }) {
             <Icon name="arrow" size={17} />
           </button>
           {registered && (
-            <button type="button" className="text-link" onClick={() => {
-              photo.cancel();
-              finish(registered);
-            }}>
-              사진 없이 목록으로
+            <button
+              type="button"
+              className="text-link"
+              disabled={photoBusy && connectionAttempted}
+              onClick={() => {
+                // PUT 이후에는 응답을 취소해도 서버에 저장된 사진이 남을 수 있다.
+                if (leaving.current || (photoPending.current && connectionStarted.current)) return;
+                photo.cancel();
+                finish(registered);
+              }}
+            >
+              {connectionAttempted ? "목록에서 등록 상태 확인" : "사진 없이 목록으로"}
             </button>
           )}
         </section>

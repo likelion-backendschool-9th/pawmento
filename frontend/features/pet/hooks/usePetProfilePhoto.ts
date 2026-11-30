@@ -83,12 +83,18 @@ export function usePetProfilePhoto() {
     }
   }
 
-  function save(petId: string, file: File) {
+  function save(petId: string, file: File, onConnecting?: () => void) {
     if (uploadSession.current?.petId !== petId || uploadSession.current.original !== file) {
       uploadSession.current = { petId, original: file };
     }
     const session = uploadSession.current;
-    return run((api, signal) => uploadPetProfilePhoto(api, session, photoWithoutLocation, signal));
+    return run((api, signal) => uploadPetProfilePhoto({
+      ...api,
+      connect(id, assetId) {
+        onConnecting?.();
+        return api.connect(id, assetId);
+      },
+    }, session, photoWithoutLocation, signal));
   }
 
   function remove(petId: string) {
