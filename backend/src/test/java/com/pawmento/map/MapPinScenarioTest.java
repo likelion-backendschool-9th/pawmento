@@ -67,7 +67,7 @@ class MapPinScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#19-S5 영역 안의 핀만 조회되고 영역 밖 기록은 나오지 않는다. 경계선 위의 핀도 나오고 장소 이름이 없으면 null이며, 같은 영역의 다른 반려동물 핀은 나오지 않는다")
+	@DisplayName("#19-S5 영역 안의 핀만 조회되고 영역 밖 기록은 나오지 않는다. 경계선 위의 핀도 나오고 장소 이름이 없으면 null이며, 같은 영역의 다른 반려동물 핀은 나오지 않는다. 영역 값이 없거나 범위를 벗어나거나 최솟값이 최댓값보다 크거나 petId가 잘못되면 JSON 에러가 달린 400이다")
 	void onlyPinsInsideArea() throws Exception {
 		Guardian me = signUpAndLogin();
 		long inside = saveLocation(me, PET, 37.5, 127.0, "강남역");
@@ -92,10 +92,40 @@ class MapPinScenarioTest {
 			.andExpect(jsonPath("$.pins[1].placeName").value((Object) null))
 			.andExpect(jsonPath("$.pins[2].diaryId").value(onMax))
 			.andExpect(jsonPath("$.truncated").value(false));
+
+		// 요청 경로의 대표 400. 입력 조합은 MapQueryParametersTest·CoordinateRangeTest·MapAreaTest가 확인한다
+		// 값이 없다
+		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+		mockMvc.perform(pins(me, PET, "")).andExpect(status().isBadRequest());
+		// 범위를 벗어났다. -91은 경도 범위 안이라, 컨트롤러가 minLatitude를 위도로 읽어야 위도 문구로 거절된다
+		mockMvc.perform(pins(me, PET, "minLatitude=-91&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("위도는 -90 이상 90 이하로 입력해 주세요."));
+		// 영역의 최솟값이 최댓값보다 크다
+		mockMvc.perform(pins(me, PET, "minLatitude=38.0&minLongitude=126.0&maxLatitude=37.0&maxLongitude=128.0"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
+		// double로는 같아지는 1e-400과 0도 십진수 그대로 영역에 넘겨 역전으로 거절한다
+		mockMvc.perform(pins(me, PET, "minLatitude=1e-400&minLongitude=126.0&maxLatitude=0&maxLongitude=128.0"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
+		// 반려동물 id가 없거나 숫자가 아니면 본문 없는 400이 아니라 JSON 에러다
+		mockMvc.perform(get("/api/v1/maps/pins?" + AREA).cookie(me.cookie()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("petId를 입력해 주세요."));
+		mockMvc.perform(get("/api/v1/maps/pins?petId=abc&" + AREA).cookie(me.cookie()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("petId는 1 이상의 정수로 입력해 주세요."));
 	}
 
 	@Test
-	@DisplayName("#19-S5 저장된 행이 도메인 규칙에 맞지 않으면 핀 조회는 400 VALIDATION이 아니라 500 INTERNAL_ERROR이고 내부 정보는 응답에 없다")
+	@DisplayName("#19-S5 [보안] 저장된 행이 도메인 규칙에 맞지 않으면 핀 조회는 400 VALIDATION이 아니라 500 INTERNAL_ERROR이고 내부 정보는 응답에 없다")
 	void storedRowBreakingDomainRuleIsServerError() throws Exception {
 		Guardian me = signUpAndLogin();
 		// 이모지 128개: PostgreSQL varchar(255)에는 들어가지만 Java String.length()는 256이다
@@ -112,58 +142,6 @@ class MapPinScenarioTest {
 		// 장소 이름 규칙 문구, 예외 이름, 행 id 같은 내부 정보를 응답에 싣지 않는다
 		String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
 		assertThat(body).doesNotContain("장소 이름").doesNotContain("Exception").doesNotContain("id=");
-	}
-
-	@Test
-	@DisplayName("#19-S5 영역 값이 없거나 범위를 벗어나거나 숫자가 아니거나 최솟값이 최댓값보다 크면 400이고, petId가 없거나 숫자가 아니어도 JSON 에러가 달린 400이다")
-	void invalidAreaValues() throws Exception {
-		Guardian me = signUpAndLogin();
-
-		// 값이 없다
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		mockMvc.perform(pins(me, PET, "")).andExpect(status().isBadRequest());
-		// 범위를 벗어났다
-		mockMvc.perform(pins(me, PET, "minLatitude=-91&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("위도는 -90 이상 90 이하로 입력해 주세요."));
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0&maxLongitude=181"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("경도는 -180 이상 180 이하로 입력해 주세요."));
-		// 숫자가 아니다. 스프링 내부 메시지가 아니라 우리 에러 형식과 문구로 받는다
-		mockMvc.perform(pins(me, PET, "minLatitude=abc&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("minLatitude는 숫자로 입력해 주세요."));
-		mockMvc.perform(pins(me, PET, "minLatitude=NaN&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		mockMvc.perform(pins(me, PET, "minLatitude=Infinity&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		// 영역의 최솟값이 최댓값보다 크다. 위도·경도 모두 본다
-		mockMvc.perform(pins(me, PET, "minLatitude=38.0&minLongitude=126.0&maxLatitude=37.0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=128.0&maxLatitude=38.0&maxLongitude=126.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		// double로는 같아지는 1e-400과 0도 십진수 그대로 영역에 넘겨 역전으로 거절한다
-		mockMvc.perform(pins(me, PET, "minLatitude=1e-400&minLongitude=126.0&maxLatitude=0&maxLongitude=128.0"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
-		// 반려동물 id가 없거나 숫자가 아니면 본문 없는 400이 아니라 JSON 에러다
-		mockMvc.perform(get("/api/v1/maps/pins?" + AREA).cookie(me.cookie()))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("petId를 입력해 주세요."));
-		mockMvc.perform(get("/api/v1/maps/pins?petId=abc&" + AREA).cookie(me.cookie()))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("petId는 1 이상의 정수로 입력해 주세요."));
 	}
 
 	@Test
