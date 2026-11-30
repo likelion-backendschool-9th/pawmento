@@ -252,7 +252,7 @@ class NaverAddressAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#239-S9 도로명 전용 조회는 건물번호가 없거나, 도로명이 비어 있거나, 지역 정보가 없는 불완전한 주소면 빈 값이다")
+	@DisplayName("#239-S9 도로명 전용 조회는 건물번호가 없거나, 도로명이 비어 있거나, 지역 정보가 없는 불완전한 주소면 빈 값이고, 시·군·구가 없는 세종특별자치시의 도로명 주소는 그대로 받는다")
 	void roadOnlyLookupNeedsBuildingNumber() {
 		for (String json : new String[] { ROAD_WITHOUT_NUMBER_JSON, NUMBER_WITHOUT_ROAD_NAME_JSON,
 				ROAD_WITHOUT_REGION_JSON }) {
@@ -262,20 +262,17 @@ class NaverAddressAdapterTest {
 				.as(json)
 				.isEmpty();
 		}
-	}
 
-	@Test
-	@DisplayName("#239-S9 시·군·구가 없는 세종특별자치시의 도로명 주소는 그대로 받는다")
-	void roadOnlyLookupAcceptsSejongWithoutDistrict() {
-		Fixture f = fixture("test-id", "test-secret");
-		f.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(SEJONG_ROAD_JSON, MediaType.APPLICATION_JSON));
+		// 시·군·구가 없는 세종특별자치시의 도로명 주소는 그대로 받는다
+		Fixture sejong = fixture("test-id", "test-secret");
+		sejong.server().expect(method(HttpMethod.GET)).andRespond(withSuccess(SEJONG_ROAD_JSON, MediaType.APPLICATION_JSON));
 
-		assertThat(new NaverRoadAddressAdapter(f.adapter()).loadRoadAddressByCoordinates(36.48, 127.28))
+		assertThat(new NaverRoadAddressAdapter(sejong.adapter()).loadRoadAddressByCoordinates(36.48, 127.28))
 			.contains("세종특별자치시 한누리대로 2130");
 	}
 
 	@Test
-	@DisplayName("#239-S3 도로명 전용 조회도 주소가 없는 좌표, 서버 오류, 키 없음이면 빈 값이다")
+	@DisplayName("#239-S3 [외부] 도로명 전용 조회도 주소가 없는 좌표, 서버 오류, 키 없음이면 빈 값이다")
 	void roadOnlyLookupIsEmptyOnFailures() {
 		Fixture noAddress = fixture("test-id", "test-secret");
 		noAddress.server().expect(method(HttpMethod.GET))

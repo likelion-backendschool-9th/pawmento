@@ -62,7 +62,7 @@ class PlaceSearchKeyBackfillTest {
 	}
 
 	@Test
-	@DisplayName("#195-S19 채워진 뒤에는 새로 가져온 장소와 같이 이름·주소로 찾는다")
+	@DisplayName("#195-S19 채워진 뒤에는 새로 가져온 장소와 같이 이름·주소로 찾고, 가져오기에서 이름·주소가 그대로이면 열도 그대로이며 이름이 바뀌면 열도 바뀐다")
 	void findsBackfilledPlacesLikeNewOnes() {
 		insertWithoutKeys("old", token + " 서울숲 동물병원", "서울 성동구 서울숲4길 18");
 		adapter.replace(PlaceCategory.GROOMING, List.of(new PlaceDraft(PlaceCategory.GROOMING, prefix + "new",
@@ -78,11 +78,8 @@ class PlaceSearchKeyBackfillTest {
 		// 주소로도 찾는다
 		assertThat(names(adapter.loadByKeyword(token + "서울숲", EnumSet.of(PlaceCategory.HOSPITAL))))
 			.containsExactly(token + " 서울숲 동물병원");
-	}
 
-	@Test
-	@DisplayName("#195-S19 가져오기에서 같은 장소를 다시 가져와 이름·주소가 그대로이면 열도 그대로이고, 이름이 바뀌면 열도 바뀐다")
-	void keepsKeysWhenSyncDoesNotChangeThePlace() {
+		// 가져오기에서 같은 장소를 다시 가져와 이름·주소가 그대로이면 열도 그대로이고, 이름이 바뀌면 열도 바뀐다
 		PlaceDraft draft = draft("sync", token + " 스테이 동물병원", "서울 성동구 1");
 		adapter.replace(PlaceCategory.HOSPITAL, List.of(draft));
 		assertThat(column("name_key", "sync")).isEqualTo(token + "스테이동물병원");

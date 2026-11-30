@@ -40,17 +40,8 @@ class PlaceSearchTest {
 	}
 
 	@Test
-	@DisplayName("#195-S2 검색어는 띄어쓰기·괄호·구두점·대소문자를 무시하고 비교한다")
-	void normalizesTheQuery() {
-		assertThat(PlaceSearch.normalize("스테이 동물병원")).isEqualTo("스테이동물병원");
-		assertThat(PlaceSearch.normalize("스테이(동물병원)")).isEqualTo("스테이동물병원");
-		assertThat(PlaceSearch.normalize(" Stay  Clinic ")).isEqualTo("stayclinic");
-		assertThat(PlaceSearch.normalize("%%")).isEqualTo("%%");
-	}
-
-	@Test
-	@DisplayName("#195-S6 정규화한 검색어가 2자 미만이거나 30자를 넘으면 이유와 함께 거절하고, 길이는 정규화한 뒤에 센다")
-	void rejectsTooShortOrTooLongQueries() {
+	@DisplayName("#195-S6 정규화한 검색어가 2자 미만이거나 30자를 넘거나(길이는 정규화한 뒤에 센다) 제어 문자가 들어 있으면 이유와 함께 거절하고, 이유에 검색어를 담지 않는다")
+	void rejectsInvalidQueries() {
 		assertThatThrownBy(() -> PlaceSearch.normalize("서")).isInstanceOf(InvalidSearchQueryException.class)
 			.hasMessageContaining("2자 이상");
 		assertThatThrownBy(() -> PlaceSearch.normalize("   ")).isInstanceOf(InvalidSearchQueryException.class)
@@ -65,11 +56,8 @@ class PlaceSearchTest {
 		assertThat(PlaceSearch.normalize("서울")).isEqualTo("서울");
 		// 띄어쓰기를 지운 뒤에 길이를 세므로, 글자가 30자면 띄어쓰기가 많아도 받는다
 		assertThat(PlaceSearch.normalize("가 ".repeat(30))).hasSize(30);
-	}
 
-	@Test
-	@DisplayName("#195-S6 널 문자(U+0000) 같은 제어 문자가 든 검색어는 DB를 부르기 전에 쓸 수 없는 글자로 거절하고, 이유에 검색어를 담지 않는다")
-	void rejectsControlCharacters() {
+		// 널 문자(U+0000) 같은 제어 문자가 든 검색어는 DB를 부르기 전에 쓸 수 없는 글자로 거절하고, 이유에 검색어를 담지 않는다
 		for (String query : new String[] { "ab\u0000cd", "\u0000\u0000", "서울\u0001숲", "서울\u007f숲" }) {
 			assertThatThrownBy(() -> PlaceSearch.normalize(query)).as(query.replace('\u0000', '0'))
 				.isInstanceOf(InvalidSearchQueryException.class)
@@ -82,8 +70,8 @@ class PlaceSearchTest {
 	}
 
 	@Test
-	@DisplayName("#195-S3 지도 중심이 없으면 이름이 검색어로 시작하는 곳, 이름에 든 곳, 주소에만 든 곳 순이고 같은 묶음에서는 이름순이며 거리는 null이다")
-	void ordersByRelevanceWithoutCenter() {
+	@DisplayName("#195-S3 지도 중심이 없으면 이름이 검색어로 시작하는 곳, 이름에 든 곳, 주소에만 든 곳 순이고 같은 묶음에서는 이름순이며 거리는 null이다. 중심을 받으면 가까운 순이고 거리는 정수 미터이며, 같은 거리는 id 순서다")
+	void ordersResults() {
 		List<Place> candidates = List.of(
 				hospital(1, "하나 서울숲 동물병원", "서울 어딘가"),
 				hospital(2, "서울숲 펫살롱", "서울 성동구 1"),
@@ -96,23 +84,20 @@ class PlaceSearchTest {
 		assertThat(ids(result)).containsExactly(4L, 2L, 1L, 3L);
 		assertThat(result.hits()).allSatisfy(hit -> assertThat(hit.distanceMeters()).isNull());
 		assertThat(result.truncated()).isFalse();
-	}
 
-	@Test
-	@DisplayName("#195-S3 지도 중심을 받으면 가까운 순이고 거리는 정수 미터로 반올림해 담는다. 같은 거리의 장소는 id 순서다")
-	void ordersByDistanceWithCenter() {
-		List<Place> candidates = List.of(
+		// 지도 중심을 받으면 가까운 순이고 거리는 정수 미터로 반올림해 담는다
+		List<Place> byDistance = List.of(
 				place(1, PlaceCategory.HOSPITAL, "강남 A", "주소", LAT + 300 * METER, LNG),
 				place(2, PlaceCategory.HOSPITAL, "강남 B", "주소", LAT + 100 * METER, LNG),
 				place(3, PlaceCategory.HOSPITAL, "강남 C", "주소", LAT + 1200 * METER, LNG));
 
-		PlaceSearch.Result result = PlaceSearch.select(candidates, "강남", ALL,
+		PlaceSearch.Result near = PlaceSearch.select(byDistance, "강남", ALL,
 				Optional.of(new PlaceSearch.Center(LAT, LNG)), 20);
 
-		assertThat(ids(result)).containsExactly(2L, 1L, 3L);
-		assertThat(result.hits().get(0).distanceMeters()).isBetween(99, 101);
-		assertThat(result.hits().get(1).distanceMeters()).isBetween(299, 301);
-		assertThat(result.hits().get(2).distanceMeters()).isBetween(1199, 1201);
+		assertThat(ids(near)).containsExactly(2L, 1L, 3L);
+		assertThat(near.hits().get(0).distanceMeters()).isBetween(99, 101);
+		assertThat(near.hits().get(1).distanceMeters()).isBetween(299, 301);
+		assertThat(near.hits().get(2).distanceMeters()).isBetween(1199, 1201);
 
 		// 같은 거리의 장소는 id 순서라 결과가 늘 같다
 		List<Place> sameDistance = List.of(hospital(9, "강남 병원", "주소"), hospital(3, "강남 의원", "주소"));

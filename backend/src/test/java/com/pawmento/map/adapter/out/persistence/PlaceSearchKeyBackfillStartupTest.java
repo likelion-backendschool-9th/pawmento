@@ -103,7 +103,7 @@ class PlaceSearchKeyBackfillStartupTest {
 	}
 
 	@Test
-	@DisplayName("#195-S19 읽은 뒤에 가져오기가 같은 행의 이름·주소를 먼저 갱신했으면, 채우기는 최신 정보와 검색용 열을 덮어쓰지 않고, 바꾼 것이 없으면 읽은 값으로 두 열을 채운다")
+	@DisplayName("#195-S19 [동시성] 읽은 뒤에 가져오기가 같은 행의 이름·주소를 먼저 갱신했으면, 채우기는 최신 정보와 검색용 열을 덮어쓰지 않고, 바꾼 것이 없으면 읽은 값으로 두 열을 채운다")
 	void doesNotOverwriteWhatSyncUpdatedMeanwhile() {
 		long id = insertWithoutKeys("race", token + " 옛 이름 병원", "서울 옛 주소 1");
 		// 채우기가 행을 읽은 상태(검색용 열이 비어 있고 이름이 "옛 이름"). 트랜잭션 밖에서 읽었으므로 이미 분리된 값이다
@@ -136,7 +136,7 @@ class PlaceSearchKeyBackfillStartupTest {
 	}
 
 	@Test
-	@DisplayName("#195-S19 소문자로 바꾸면 두 배로 길어지는 255자 이름·주소(İ)도 검색용 열에 저장되어, 채우기와 가져오기가 실패하지 않는다")
+	@DisplayName("#195-S19 [경계] 소문자로 바꾸면 두 배로 길어지는 255자 이름·주소(İ)도 검색용 열에 저장되어, 채우기와 가져오기가 실패하지 않는다")
 	void keysFitWhenLowercasingMakesTheTextLonger() {
 		// İ(U+0130)는 소문자로 바꾸면 i와 결합 점(U+0307) 두 글자가 된다. 255자는 키가 510자가 된다
 		String longest = "İ".repeat(255);

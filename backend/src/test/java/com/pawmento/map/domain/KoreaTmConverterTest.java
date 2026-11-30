@@ -42,7 +42,7 @@ class KoreaTmConverterTest {
 	}
 
 	@Test
-	@DisplayName("#172-S3 [경계] 위도 33~39, 경도 124~132의 경계 안은 한국이고 밖은 아니다")
+	@DisplayName("#172-S3 [경계] 위도 33~39, 경도 124~132의 경계 안은 한국이고 밖은 아니며, 제주 서남쪽 바다는 빼고 제주·가거도·백령도·독도는 한국으로 본다")
 	void koreaBounds() {
 		assertThat(new KoreaTmConverter.Wgs84(33, 127).isInKorea()).isTrue();
 		assertThat(new KoreaTmConverter.Wgs84(33.9, 124).isInKorea()).isTrue();
@@ -51,11 +51,8 @@ class KoreaTmConverterTest {
 		assertThat(new KoreaTmConverter.Wgs84(36, 123.999).isInKorea()).isFalse();
 		assertThat(new KoreaTmConverter.Wgs84(39.001, 127).isInKorea()).isFalse();
 		assertThat(new KoreaTmConverter.Wgs84(36, 132.001).isInKorea()).isFalse();
-	}
 
-	@Test
-	@DisplayName("#172-S3 [경계] 제주 서남쪽 바다는 빼고, 제주·가거도·백령도·독도는 한국으로 본다")
-	void southwestSeaIsExcludedButIslandsAreKept() {
+		// 제주 서남쪽 바다는 빼고, 제주·가거도·백령도·독도는 한국으로 본다
 		assertThat(new KoreaTmConverter.Wgs84(33.20, 124.85).isInKorea()).isFalse();
 		assertThat(new KoreaTmConverter.Wgs84(33.5, 125.9).isInKorea()).isFalse();
 		// 제주 서쪽 끝(한림), 서귀포, 마라도, 가거도, 백령도, 독도
