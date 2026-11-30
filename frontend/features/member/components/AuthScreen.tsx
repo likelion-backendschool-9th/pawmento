@@ -131,6 +131,7 @@ export function AuthScreen({
           <p>{signUp ? "작은 일상부터 오래 간직할 추억까지." : "함께한 순간은 언제나 여기 있어요."}</p>
         </header>
         {preview && <p className={styles.previewNotice}>화면 체험 중이에요. 실제 계정을 만들거나 비밀번호를 저장하지 않아요.</p>}
+        {!signUp && search.get("reset") === "1" && <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.</p>}
         <form onSubmit={submit} className={styles.form}>
           <fieldset disabled={busy}>
             {signUp && <label>닉네임<input name="nickname" autoComplete="nickname" placeholder="기록에 남길 이름을 알려주세요" required maxLength={20} /></label>}
@@ -155,8 +156,8 @@ export function AuthScreen({
             </div>
             <PasswordField name="password" label="비밀번호" signUp={signUp} />
             {signUp && <PasswordField name="confirmation" label="비밀번호 확인" signUp />}
-            {/* 비밀번호 변경은 이 탭의 데모 계정만 지원해 체험 화면에서만 보여 준다. 실제 계정 복구는 아직 없다. */}
-            {!signUp && preview && <Link className={styles.forgot} href="/reset-password">데모 비밀번호 변경</Link>}
+            {/* 실제 계정은 메일 인증으로 비밀번호를 찾고(#280), 체험은 이 탭의 데모 계정만 바꾼다 */}
+            {!signUp && <Link className={styles.forgot} href={preview ? "/reset-password?preview=1" : "/reset-password"}>{preview ? "데모 비밀번호 변경" : "비밀번호 찾기"}</Link>}
             {error && <p className={styles.error} role="alert">{error}</p>}
             <button className={styles.primary} type="submit" disabled={busy || verificationBusy || (signUp && !emailVerified)}>{busy ? "잠시만 기다려 주세요…" : signUp ? "가입하고 계속하기" : "로그인"}<Icon name="arrow" size={18} /></button>
           </fieldset>
@@ -188,7 +189,7 @@ export function AuthScreen({
   );
 }
 
-function PasswordField({ name, label, signUp = false }: { name: string; label: string; signUp?: boolean }) {
+export function PasswordField({ name, label, signUp = false }: { name: string; label: string; signUp?: boolean }) {
   const [visible, setVisible] = useState(false);
   const id = useId();
   return <div className={styles.passwordField}><label htmlFor={id}>{label}</label><span className={styles.password}>
