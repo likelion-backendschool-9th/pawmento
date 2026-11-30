@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MapBounds } from "@/features/map/types/MapBounds";
 import { toViewportRatio } from "@/features/map/utils/mapBounds";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
@@ -7,6 +7,7 @@ import {
   markerShiftToVisible,
   STATIC_SPAN,
   staticSpanScale,
+  staticSearchView,
   visibleCenterOffset,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
@@ -15,7 +16,7 @@ import mapStyles from "./MapScreen.module.css";
 import styles from "./PlacesScreen.module.css";
 
 // 지도 키가 없거나 네이버 지도를 불러오지 못할 때 쓰는 예시 지도다. 사용자가 움직일 수는 없고, 검색 결과를 누르면 그 지점으로 옮겨 정해진 영역만 보여 준다.
-// 내 위치로 옮길 때는 반경이 보이게 영역을 넓힌다(scale, #226-S2).
+// 내 위치나 검색 결과로 옮길 때는 요청한 반경이 보이게 영역을 맞춘다(scale, #226-S2, #195-S11).
 function boundsAround(
   center: PlaceCanvasProps["center"],
   scale = 1,
@@ -45,7 +46,7 @@ export function StaticPlaceCanvas({
   const [seenToken, setSeenToken] = useState<number | null>(
     focus?.token ?? null,
   );
-  // 영역의 배율. 반경을 맞추라는 요청(내 위치)이 오면 그 반경이 보이게 넓히고, 그 밖의 이동 요청은 지금 배율을 그대로 둔다
+  // 영역의 배율. 내 위치·검색 결과의 반경 요청은 그 크기로 맞추고, 그 밖의 이동 요청은 지금 배율을 그대로 둔다
   const [scale, setScale] = useState(
     focus?.fitRadiusMeters ? staticSpanScale(focus.fitRadiusMeters) : 1,
   );
@@ -57,6 +58,25 @@ export function StaticPlaceCanvas({
   const bounds = boundsAround(view, scale);
   const box = useRef<HTMLDivElement>(null);
   const shifter = useRef<HTMLDivElement>(null);
+  const searchFocus = selectedId && focus?.fitRadiusMeters ? focus : null;
+
+  useLayoutEffect(() => {
+    const stage = box.current;
+    const radius = searchFocus?.fitRadiusMeters;
+    if (!stage || !searchFocus || !radius) return;
+    const fit = () => {
+      if (!stage.clientWidth || !stage.clientHeight) return;
+      const next = staticSearchView(searchFocus.point, radius, stage.clientWidth, stage.clientHeight, coveredBottom?.() ?? 0);
+      setView(next.center);
+      setScale(next.scale);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    const card = stage.parentElement?.querySelector('[aria-label="선택한 장소"]');
+    if (card) observer.observe(card);
+    return () => observer.disconnect();
+  }, [searchFocus, coveredBottom]);
   useEffect(() => {
     onBoundsChange(boundsAround(view, scale));
     // 영역은 중심과 배율에서만 정해진다.
@@ -72,7 +92,7 @@ export function StaticPlaceCanvas({
     const place = places.find((item) => item.id === selectedId);
     const covered = coveredBottom?.() ?? 0;
     let shift = 0;
-    if (place && height > 0) {
+    if (place && !searchFocus && height > 0) {
       const { y } = toViewportRatio(bounds, place);
       shift = markerShiftToVisible({ y: y * height, height, covered });
       if (shift > 0) shift = Math.min(shift, Math.max(covered - 8, 0));
@@ -83,7 +103,7 @@ export function StaticPlaceCanvas({
     element.style.transform = shift === 0 ? "" : `translateY(${-shift}px)`;
     // 장소를 고르거나 풀 때, 지도를 옮길 때, 시트가 커져 다시 맞추라는 요청이 올 때만 옮긴다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, view.latitude, view.longitude, scale, focus?.token]);
+  }, [selectedId, view.latitude, view.longitude, scale, focus?.token, searchFocus]);
 
   return (
     <div

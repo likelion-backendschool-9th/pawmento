@@ -8,6 +8,9 @@ import { clampBounds } from "./mapBounds.ts";
 // "내 위치"를 누르면 지도를 그 위치로 옮기면서 반지름 이만큼의 원이 보이게 맞춘다(#317-S4). 목록을 거르는 반경이 아니다
 export const NEARBY_FIT_METERS = 500;
 
+// 검색 결과를 누르면 선택한 장소가 또렷이 보이도록 이 반경에 맞춘다(#195-S11).
+export const SEARCH_RESULT_FIT_METERS = 200;
+
 // 요청 좌표(소수점 여섯 자리, placeApi의 toFixed(6))로 바뀌어도 영역이 반경을 덮도록, 바깥쪽으로 여유를 두고 여섯 자리로 올림/내림한다.
 // 여섯 자리 반올림은 한 변을 최대 0.0000005도(약 5cm) 안쪽으로 좁힐 수 있어서다(#226 리뷰).
 const PAD_DEGREES = 2e-6;

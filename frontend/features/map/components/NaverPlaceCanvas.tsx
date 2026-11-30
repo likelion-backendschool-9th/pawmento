@@ -11,6 +11,7 @@ import { boundsAround } from "../utils/nearby";
 import { placeMarkup } from "../utils/placeMarkup";
 import {
   fitMargin,
+  searchFitMargin,
   markerShiftToVisible,
   placeMapOptions,
   visibleCenterOffset,
@@ -110,7 +111,7 @@ export function NaverPlaceCanvas({
     meLayers.current = { marker, circle };
   };
 
-  // 검색 결과를 눌러 이동을 요청하면 그 지점으로 지도를 옮긴다(#195-S11). 줌은 바꾸지 않는다.
+  // 검색 결과를 누르면 요청한 반경이 보이게 확대해 그 지점으로 옮긴다(#195-S11). 반경이 없는 이동은 확대 수준을 유지한다.
   // 이동 요청과 선택한 마커 위치를 지도에 맞춘다. 지도 SDK가 늦게 떠서 요청이 먼저 들어왔어도, 지도를 만든 직후 같은 함수로 적용한다
   const settleView = () => {
     const current = map.current;
@@ -121,14 +122,14 @@ export function NaverPlaceCanvas({
     if (wanted && handledFocus.current !== wanted.token) {
       handledFocus.current = wanted.token;
       if (wanted.fitRadiusMeters) {
-        // 내 위치로 옮길 때는 그 반경이 보이게 확대 수준도 맞춘다. 검색창과 종류 칩이 덮는 만큼 위·아래를 같게 비워 점이 지도 한가운데에 놓이게 한다(#226-S2)
+        // 내 위치나 검색 결과로 옮길 때 요청한 반경이 보이게 맞춘다. 검색창·칩과 아래 시트·카드가 덮는 만큼 여백을 둔다(#226-S2, #195-S11).
         const area = boundsAround(wanted.point, wanted.fitRadiusMeters);
         current.fitBounds(
           new maps.LatLngBounds(
             new maps.LatLng(area.minLatitude, area.minLongitude),
             new maps.LatLng(area.maxLatitude, area.maxLongitude),
           ),
-          fitMargin(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
+          (chosen ? searchFitMargin : fitMargin)(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
         );
       } else {
         current.setCenter(
@@ -151,7 +152,7 @@ export function NaverPlaceCanvas({
         }
       }
     }
-    if (!chosen) return;
+    if (!chosen || wanted?.fitRadiusMeters) return;
     const place = latest.current.places.find((item) => item.id === chosen);
     if (!place) return;
     const height = box.clientHeight;

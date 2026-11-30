@@ -24,7 +24,7 @@ import { shouldRecenterOnGrow, type PlaceFocus } from "../utils/placeCanvas";
 import { keepSelectedId, searchSelectionAfterTap, withPinned } from "../utils/placeSearchSelection";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { useMyLocation } from "../hooks/useMyLocation";
-import { myLocationReference, NEARBY_FIT_METERS, type NearbyReference } from "../utils/nearby";
+import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
 import { areaSheetView, sheetCount } from "../utils/nearbyView";
 import {
   firstSheetSize,
@@ -191,7 +191,7 @@ export function PlacesScreen() {
     setPinned(place);
     setSearchText(text);
     setSelectedId(place.id);
-    setFocus({ point: { latitude: place.latitude, longitude: place.longitude }, token: Date.now() });
+    setFocus({ point: { latitude: place.latitude, longitude: place.longitude }, token: Date.now(), fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
   }
   // 지도의 마커·빈 곳을 눌러 선택이 바뀌면, 검색으로 고른 장소가 아닌 한 검색어를 지운다.
   // 아직 실행되지 않은 이동 요청(지도 SDK가 늦게 뜬 경우)도 함께 지워, 풀어 버린 장소로 지도가 가지 않게 한다
@@ -318,8 +318,10 @@ export function PlacesScreen() {
   // 아래에서 지도를 덮는 높이: 카드가 열려 있으면 카드, 아니면 시트(또는 숨은 시트를 여는 버튼)와 그 아래 여백. 선택한 마커와 내 위치 점을 보이는 영역 안에 두는 데 쓴다(#317-S4)
   const dock = useRef<HTMLDivElement>(null);
   const coveredBottom = useCallback(() => {
-    const card = cardRef.current?.offsetHeight;
-    if (card) return card;
+    const card = cardRef.current;
+    if (card?.offsetParent instanceof HTMLElement) {
+      return card.offsetParent.clientHeight - card.offsetTop;
+    }
     const surface = dock.current?.lastElementChild as HTMLElement | null;
     return surface ? surface.offsetHeight + DOCK_BOTTOM : 0;
   }, []);

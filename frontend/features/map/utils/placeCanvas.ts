@@ -45,10 +45,11 @@ export function placeMapOptions() {
 // 예시 지도(정적)가 보여 주는 기본 영역의 크기(도). 사용자가 움직일 수 없고 정해진 영역만 보여 준다.
 export const STATIC_SPAN = { latitude: 0.0075, longitude: 0.014 };
 
-// 예시 지도에서 반경(미터)의 원이 보이도록 영역을 넓히는 배율(1 이상). 위쪽 검색창·종류 칩이 덮는 자리와 여백을 감안해 원의 지름보다 35% 넓게 보인다(#226-S2)
+// 예시 지도에서 요청한 반경(미터)의 원이 보이도록 맞추는 배율. 작은 반경은 1보다 작아져 검색 결과도 확대된다(#195-S11).
+// 위쪽 검색창·종류 칩이 덮는 자리와 여백을 감안해 원의 지름보다 35% 넓게 보인다(#226-S2)
 export function staticSpanScale(radiusMeters: number): number {
   const diameterDegrees = 2 * toDegrees(radiusMeters / EARTH_RADIUS_METERS);
-  return Math.max(1, (diameterDegrees * 1.35) / STATIC_SPAN.latitude);
+  return (diameterDegrees * 1.35) / STATIC_SPAN.latitude;
 }
 
 // 내 위치로 옮길 때 네이버 지도의 fitBounds에 넘기는 여백(px). 위·아래를 같게 해서 내 위치 점이 지도의 한가운데에 놓이게 한다.
@@ -60,8 +61,32 @@ export function fitMargin(
   stageHeight: number,
   covered = 0,
 ): { top: number; right: number; bottom: number; left: number } {
-  const top = Math.max(20, Math.min(120, (stageHeight - 200) / 2));
-  return { top, right: 20, bottom: Math.max(top, covered), left: 20 };
+  const symmetricLimit = Math.max(0, (stageHeight - 1) / 2);
+  const top = Math.min(symmetricLimit, Math.max(20, Math.min(120, (stageHeight - 200) / 2)));
+  return { top, right: 20, bottom: Math.min(Math.max(top, covered), Math.max(0, stageHeight - top - 1)), left: 20 };
+}
+
+// 검색창과 종류 칩 아래에 지도 공간을 남기고, 카드 윗면까지를 확대에 쓴다.
+export function searchFitMargin(height: number, covered: number) {
+  const top = Math.min(120, Math.max(0, height - 64));
+  const bottom = Math.min(Math.max(covered, 0), Math.max(0, height - top - 64));
+  return { top, bottom, left: 20, right: 20 };
+}
+
+export function staticSearchView(point: MapPoint, radius: number, width: number, height: number, covered: number) {
+  const { top, bottom, left, right } = searchFitMargin(height, covered);
+  const diameter = 2 * toDegrees(radius / EARTH_RADIUS_METERS);
+  const latitudeScale = diameter / STATIC_SPAN.latitude * height / Math.max(1, height - top - bottom);
+  const longitudeScale = diameter / Math.cos(point.latitude * Math.PI / 180) / STATIC_SPAN.longitude
+    * width / Math.max(1, width - left - right);
+  const scale = Math.max(latitudeScale, longitudeScale);
+  return {
+    scale,
+    center: {
+      latitude: point.latitude + (top - bottom) / (2 * height) * STATIC_SPAN.latitude * scale,
+      longitude: point.longitude,
+    },
+  };
 }
 
 // 점을 보이는 영역의 가운데에 두려고 지도의 가운데에서 위로(음수) 옮길 픽셀. 지도의 중심을 점의 위치에서 그만큼 남쪽으로 두면 된다.
