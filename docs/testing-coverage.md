@@ -392,6 +392,29 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 예외 이름을 붙여 남긴 테스트: `[권한]` 401·끝내기 403·좌표 403(쓰기 경로가 달라 따로), `[동시성]` 동시 시작·동시 좌표·시작과 좌표의 경합 2개·같은 스냅샷 읽기·잠금 조회의 최신 상태·끝낸 시각을 덮지 않음, `[경계]` 5분·서울 0시·좌표 범위·묶음 100개·누적 5,000개.
 
+### map: 핀·일기 위치 다시 보기 (49 → 22)
+
+핀 조회와 일기 위치 저장(#19, #44)을 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다. map 패키지 안의 #19·#44 테스트만 셌다. 같은 클래스의 장소 테스트(`NaverAddressAdapterTest`의 #239 5개, `MapQueryParametersTest`의 #73·#172 3개)는 넣지 않았다. map 안에서는 #19의 모든 시나리오와 #44-S6·S7·S13이 기본 테스트 2개 이하다. 2개를 넘는 테스트에는 예외 이름을 붙였다.
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `DiaryLocationTest`의 `create`·`normalizesPlaceName`·`move`·`moveKeepsValuesOnFailure`(#19-S1·S2) | 기능 코드는 `DiaryLocation.create`·`move`를 쓰지 않고 `DiaryLocationValue`로 쓴다. 남긴 `coordinateRange`(#19-S2)와 `limitsPlaceNameLength`(#19-S1 [경계], 앞뒤 공백을 뗀 255자를 더함)를 `DiaryLocationValue`로 바꿨다. 저장소 테스트 도우미도 `create`를 거치지 않는다 | map 쪽에서 공백뿐인 장소 이름이 null이 되는지. `create`·`move` 자체(기능 코드에서 쓰지 않음) |
+| `DiaryLocationTest`의 `restoreValidates`(#19-S1), `requiresOwnerIds`(#19-S7), `sourceInvariants`·`createStartsAsManualWithRevisionZero`(#44-S6) | 저장 행이 도메인 규칙을 어기면 500인지는 `MapPinScenarioTest.storedRowBreakingDomainRuleIsServerError`가 장소 이름으로 본다 | `restore`의 id null·범위 밖 좌표·출처 null·MANUAL에 자산·음수 revision 거절과 출처·revision 보존. 기능 코드는 핀의 출처·revision을 읽지 않는다 |
+| `DiaryLocationTest.inputValueUsesDomainPolicy`(#44-S6) | 범위·NaN·무한대·255자는 `DiaryLocationValue`로 바꾼 `coordinateRange`·`limitsPlaceNameLength`가 본다. -0.0을 0으로 바꾸는지는 `ResolveLocationAddressServiceTest.boundaries`의 255자 정상 경우를 `resolve(-0.0, -73.5)`로 바꿔 확인한다(stub은 `0, -73.5`) | 없음 |
+| `DiaryLocationPersistenceAdapterTest`의 `rejectsMissingArguments`(#19-S7), `schemaHasIndexAndConstraint`(#19-S5) | 유일 제약은 `uniquePerRecord`가 동작으로 본다. 다른 회원의 핀 숨김과 401은 `MapPinScenarioTest`가 본다 | `loadInArea`에 회원·반려동물·영역 null을 넘길 때의 거절. 핀 조회 인덱스 이름이 DB에 있는지 |
+| `DiaryLocationPersistenceAdapterTest`의 `mutationAndPinQueriesShareJpaContext`(#44-S6) | API로 생성한 뒤의 핀 조회는 diary `DiaryLocationScenarioTest.flow`(#44-S4)가 본다. 수정·NONE 뒤에는 DB 행만 본다 | 한 트랜잭션 안에서 쓴 뒤 바로 핀 조회가 새 값을 읽는지. #44-S6으로 걸러 돌리면 지도 쓰기 뒤 핀 조회가 빠진다 |
+| `DiaryLocationPersistenceAdapterTest.sourceColumnsAreStoredWithDefaults`(#44-S13) | 열의 NOT NULL·기본값은 `DiaryLocationSchemaUpgradeTest.upgradesLegacyTable` | 새 스키마에서 `write`로 저장한 행이 MANUAL·자산 없음·revision 0인지 |
+| `DiaryLocationPortValuesTest.sourceEnumsStayInSync`(#44-S6) | MANUAL·PHOTO_EXIF 위치의 저장과 조회는 diary `DiaryLocationScenarioTest`·`DiaryAutoLocationScenarioTest`가 본다 | 지도·입력 계약·diary의 출처 enum 이름이 같은지, 출처 null 관측값의 왕복 |
+| `GetDiaryLocationServiceTest.rejectsInvalidIdentityBeforeStorage`(#44-S6) | 메타데이터가 손상된 행(MANUAL에 자산, revision 999, 반려동물·작성자 불일치)의 정정·NONE·삭제는 diary `repairsAndDeletes`(#44-S13)가 본다 | 일기 ID 0·음수·null과 음수 revision 명령의 거절, 다른 일기의 관측값 거절, 좌표·장소 이름이 손상된 행(NaN·999·256자)의 관측 |
+| `MapPinScenarioTest.invalidAreaValues`(#19-S5) | 요청 경로의 대표 400(값 일부·전부 없음, `minLatitude=-91`의 위도 문구, 최솟값>최댓값 문구, `1e-400` 대 `0`, petId 없음·`abc`)을 `onlyPinsInsideArea`로 옮겼다. 숫자가 아닌 값은 `MapQueryParametersTest.readsAndRejectsCoordinates`, 범위 문구는 `CoordinateRangeTest.bothValidationsAgree`, 경도 역전은 `MapAreaTest.orderBoundary` | 핀 API 요청으로 `maxLongitude=181`·`abc`·`NaN`·`Infinity`·경도 역전을 보내 보는 확인 |
+| `MapAreaTest.rejectsOutOfRange`(#19-S5) | 웹 요청은 쿼리 해석이 먼저 범위를 막는다(`CoordinateRangeTest`) | `MapArea.of(double…)`에 범위 밖 값을 직접 넘길 때의 거절 |
+
+번호를 옮기지 않고 같은 번호끼리 합친 테스트: 저장소의 저장·재저장(#19-S1), 네이버 주소의 도로명·실제 응답 모양·지번·산 지번(#19-S3, 단계마다 가짜 서버를 새로 만듦), 쿼리 해석의 좌표 읽기·숫자 아닌 값(#19-S5), 쿼리 해석의 범위·십진수 범위를 두 검사의 일치 확인으로 옮김(#19-S5 [경계]), 영역의 생성·순서·십진수 역전(#19-S5 [경계]), 스키마 이관의 백필·재적용·옛 방식 삽입(#44-S13 [이관], 첫 실행 전 열 없음, 두 실행 사이 새 행 삽입을 그대로 옮김).
+
+예외 이름을 붙여 남긴 테스트: `[경계]` 장소 이름 255자·좌표 범위·영역 순서·서버 주소 255자, `[외부]` 키 없음(외부 요청 없음)·시간 초과, `[보안]` 저장 행 오류의 500과 내부 정보 비노출, `[동시성]` 잠금 뒤 다시 읽기, `[이관]` 옛 테이블 업데이트.
+
+map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다. #19-S5는 `GlobalExceptionHandlerTest`의 공통 예외 처리 테스트 3개(경로 변수·쿼리 형식 오류, 검증 문구)가 더 있다. 핀 API는 이 경로를 쓰지 않으며, 공통 에러 형식 시나리오가 생기면 번호를 옮긴다. #44-S6은 diary `DiaryLocationScenarioTest` 3개·`DiaryLocationContractErrorTest` 1개·`HexagonalArchitectureTest` 1개, #44-S7은 diary 6개 이상, #44-S13은 diary·media 10개다. diary `addresses`(#44-S7)의 서버 주소 256자 확인은 `ResolveLocationAddressServiceTest`의 [경계]와 같은 한도라 줄일 후보다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
