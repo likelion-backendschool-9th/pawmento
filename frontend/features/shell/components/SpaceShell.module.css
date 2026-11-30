@@ -3,7 +3,6 @@
   background: var(--surface-page);
   --nav-active-ink: var(--brand-primary);
   --nav-mark-fill: #dce9c6;
-  --nav-mark-ink: #435d2d;
   --app-header-height: 56px;
   --app-nav-height: calc(60px + env(safe-area-inset-bottom));
   padding-bottom: var(--app-nav-height);
@@ -66,6 +65,8 @@
   backdrop-filter: blur(16px);
 }
 .bottomNav a {
+  position: relative;
+  isolation: isolate;
   min-height: 48px;
   display: flex;
   flex-direction: column;
@@ -115,12 +116,12 @@
   min-height: 0;
 }
 
-/* 선택 모양만 아이콘 주변에 작게 표시하고 실제 링크의 터치 영역은 유지한다. */
+/* 선택 모양은 아이콘이 아닌 메뉴 링크 전체의 중앙에 둔다. */
 .navIcon { position:relative; display:grid; place-items:center; flex:none; width:44px; height:32px; }
-.selectionMark { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); fill:var(--nav-mark-fill); pointer-events:none; }
+.selectionMark { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); fill:var(--nav-mark-fill); z-index:0; pointer-events:none; }
 .menuGlyph { position:relative; display:grid; place-items:center; width:20px; height:20px; }
-.navIcon[data-selected="true"] .menuGlyph { color:var(--nav-mark-ink); }
-.space[data-experience="daily"] .navIcon[data-selected="true"] .menuGlyph { transform:translateY(5px); }
+.bottomNav a > span { position:relative; z-index:1; }
+.space[data-immersive="true"] .selectionMark { opacity:.35; }
 .bottomNav a:focus-visible,.moreButton:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
-.space[data-experience="garden"] { --nav-active-ink:#7e53a3; --nav-mark-fill:#e0cfee; --nav-mark-ink:#5f3c87; }
-.space[data-immersive="true"] { --nav-active-ink:#e7d7ff; --nav-mark-fill:#bb9be4; --nav-mark-ink:#302046; }
+.space[data-experience="garden"] { --nav-active-ink:#7e53a3; --nav-mark-fill:#e0cfee; }
+.space[data-immersive="true"] { --nav-active-ink:#e7d7ff; --nav-mark-fill:#bb9be4; }
