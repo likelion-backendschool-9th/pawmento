@@ -52,7 +52,7 @@ import com.pawmento.support.SignUpTokens;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// 시나리오는 docs/map/animal-places.md(#172-S22)에 있다. 관리자 수동 가져오기 API(POST·GET /api/v1/admin/places/sync)를 요청으로 확인한다.
+// 시나리오는 docs/map/animal-places.md(#172-S1, S4, S5, S8, S22)에 있다. 관리자 수동 가져오기 API(POST·GET /api/v1/admin/places/sync)를 요청으로 확인한다.
 // 정부 서버는 가짜 포트로 대신한다. 이 테스트가 만든 places 행은 끝나면 지운다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
@@ -155,7 +155,7 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 로그인하지 않았으면 401이고 가져오기는 시작되지 않는다")
+	@DisplayName("#172-S22 [권한] 로그인하지 않았으면 401이고 가져오기는 시작되지 않는다")
 	void requiresLogin() throws Exception {
 		int status = mvc.perform(post("/api/v1/admin/places/sync?category=HOSPITAL")).andReturn().getResponse().getStatus();
 
@@ -164,17 +164,18 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 일반 회원은 403이고 가져오기는 시작되지 않는다")
+	@DisplayName("#172-S22 [권한] 일반 회원은 시작도 조회도 403이고 가져오기는 시작되지 않는다")
 	void regularMemberIsForbidden() throws Exception {
 		int status = asRole(user, "USER", "/api/v1/admin/places/sync?category=HOSPITAL").andReturn().getResponse().getStatus();
 
 		assertThat(status).isEqualTo(403);
 		verify(loader, never()).load(any());
 		assertThat(places()).isZero();
+		assertThat(asRoleGet(user, "USER").andReturn().getResponse().getStatus()).isEqualTo(403);
 	}
 
 	@Test
-	@DisplayName("#172-S22 토큰에는 ADMIN이라 적혀 있어도 지금 DB의 역할이 관리자가 아니면 시작도 조회도 403이다(역할이 바뀐 뒤에도 쓰던 토큰으로 못 쓴다)")
+	@DisplayName("#172-S22 [권한] 토큰에는 ADMIN이라 적혀 있어도 지금 DB의 역할이 관리자가 아니면 시작도 조회도 403이다(역할이 바뀐 뒤에도 쓰던 토큰으로 못 쓴다)")
 	void currentRoleIsCheckedAgainstTheDatabase() throws Exception {
 		int status = asRole(user, "ADMIN", "/api/v1/admin/places/sync?category=HOSPITAL").andReturn().getResponse().getStatus();
 		int statusQuery = asRoleGet(user, "ADMIN").andReturn().getResponse().getStatus();
@@ -185,18 +186,31 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 관리자가 category=HOSPITAL로 부르면 바로 202와 RUNNING을 받고, 끝난 뒤 조회하면 읽은·저장·제외·추가·갱신·삭제 건수가 있다")
+	@DisplayName("#172-S22 이 서버에서 돌린 적이 없는 종류는 NONE이고, 관리자가 부르면 바로 202와 RUNNING을 받으며, 끝난 뒤 조회하면 SUCCEEDED와 읽은·저장·제외·추가·갱신·삭제 건수가 있다")
 	void adminStartsTheSync() throws Exception {
-		ResultActions action = asAdmin("?category=HOSPITAL");
+		assertThat(body(statusOf("GROOMING")).get("state").asText()).isEqualTo("NONE");
+
+		ResultActions action = asAdmin("?category=GROOMING");
 
 		assertThat(action.andReturn().getResponse().getStatus()).isEqualTo(202);
 		JsonNode started = body(action);
-		assertThat(started.get("category").asText()).isEqualTo("HOSPITAL");
+		assertThat(started.get("category").asText()).isEqualTo("GROOMING");
 		assertThat(started.get("state").asText()).isIn("RUNNING", "SUCCEEDED");
 
-		JsonNode status = awaitFinished("HOSPITAL");
+		JsonNode status = awaitFinished("GROOMING");
 		assertThat(status.get("state").asText()).isEqualTo("SUCCEEDED");
 		JsonNode result = status.get("result");
+		for (String field : new String[] { "read", "saved", "excluded", "inserted", "updated", "deleted" }) {
+			assertThat(result.has(field)).as(field).isTrue();
+		}
+	}
+
+	@Test
+	@DisplayName("#172-S1 병원 API의 행 3개(영업/정상, 폐업, 좌표 없음)를 가져오면 장소 1개가 HOSPITAL로 저장되고, 결과로 읽은 3·저장 1·제외 2(폐업 1, 좌표 없음 1)를 받는다")
+	void importsHospitals() throws Exception {
+		assertThat(asAdmin("?category=HOSPITAL").andReturn().getResponse().getStatus()).isEqualTo(202);
+
+		JsonNode result = awaitFinished("HOSPITAL").get("result");
 		assertThat(result.get("read").asInt()).isEqualTo(3);
 		assertThat(result.get("saved").asInt()).isEqualTo(1);
 		assertThat(result.get("excluded").asInt()).isEqualTo(2);
@@ -208,63 +222,13 @@ class PlaceSyncAdminScenarioTest {
 		assertThat(result.get("deleted").asInt()).isZero();
 		assertThat(jdbc.queryForObject("select name from places where category='HOSPITAL' and source_id='m1'", String.class))
 			.isEqualTo("대학로동물병원");
+		assertThat(places()).isEqualTo(1);
+		verify(shelterLoader, never()).load();
 	}
 
 	@Test
-	@DisplayName("#172-S22 이 서버에서 돌린 적이 없는 종류를 조회하면 NONE이고, 일반 회원은 조회도 403이다")
-	void statusBeforeAnyRunAndAccessControl() throws Exception {
-		assertThat(body(statusOf("GROOMING")).get("state").asText()).isEqualTo("NONE");
-
-		int status = asRoleGet(user, "USER").andReturn().getResponse().getStatus();
-		assertThat(status).isEqualTo(403);
-	}
-
-	private ResultActions asRoleGet(long actor, String role) throws Exception {
-		return mvc.perform(get("/api/v1/admin/places/sync?category=HOSPITAL")
-			.with(jwt().jwt(j -> j.subject("" + actor).claim("role", role))
-				.authorities(new SimpleGrantedAuthority("ROLE_" + role))));
-	}
-
-	@Test
-	@DisplayName("#172-S22 다시 돌리면 바뀐 것이 없어 추가·갱신·삭제가 0이고, 이번 목록에 없는 저장된 곳은 삭제로 센다")
-	void secondRunIsIdempotentAndDeletesMissing() throws Exception {
-		asAdmin("?category=HOSPITAL");
-		awaitFinished("HOSPITAL");
-		jdbc.update("""
-				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
-				values ('HOSPITAL', 'stale', '사라진 병원', 37.5, 127.0, false, now(), now())
-				""");
-		jdbc.update("""
-				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
-				values ('GROOMING', 'other-kind', '다른 종류', 37.5, 127.0, false, now(), now())
-				""");
-
-		asAdmin("?category=HOSPITAL");
-		JsonNode second = awaitFinished("HOSPITAL").get("result");
-
-		assertThat(second.get("inserted").asInt()).isZero();
-		assertThat(second.get("updated").asInt()).isZero();
-		assertThat(second.get("deleted").asInt()).isEqualTo(1);
-		assertThat(jdbc.queryForObject("select count(*) from places where source_id='stale'", Long.class)).isZero();
-		assertThat(jdbc.queryForObject("select count(*) from places where source_id='other-kind'", Long.class)).isEqualTo(1);
-	}
-
-	@Test
-	@DisplayName("#172-S22 category가 없거나 중복이거나 소문자이거나 모르는 종류이면 400이고, 가져오기는 시작되지 않는다")
-	void invalidCategoryIsRejected() throws Exception {
-		for (String query : new String[] { "", "?category=", "?category=hospital", "?category=CAFE",
-				"?category=HOSPITAL&category=GROOMING", "?category=HOSPITAL,GROOMING", "?other=HOSPITAL" }) {
-			ResultActions action = asAdmin(query);
-
-			assertThat(action.andReturn().getResponse().getStatus()).as("query=%s", query).isEqualTo(400);
-			assertThat(body(action).get("code").asText()).as("query=%s", query).isEqualTo("VALIDATION");
-		}
-		verify(loader, never()).load(any());
-	}
-
-	@Test
-	@DisplayName("#172-S22 category=SHELTER로 부르면 보호센터를 가져와 SHELTER로 저장하고, 병원·미용 장소는 건드리지 않는다")
-	void adminRunsTheShelterSync() throws Exception {
+	@DisplayName("#172-S8 category=SHELTER로 부르면 보호센터를 가져와 위도·경도가 있는 곳을 SHELTER로 저장하고 좌표가 빈 곳은 제외하며, 병원 장소는 건드리지 않는다")
+	void importsShelters() throws Exception {
 		jdbc.update("""
 				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
 				values ('HOSPITAL', 'h1', '그대로 있어야 하는 병원', 37.5, 127.0, false, now(), now())
@@ -282,6 +246,8 @@ class PlaceSyncAdminScenarioTest {
 		assertThat(body.get("read").asInt()).isEqualTo(2);
 		assertThat(body.get("saved").asInt()).isEqualTo(1);
 		assertThat(body.get("noCoordinates").asInt()).isEqualTo(1);
+		assertThat(body.get("excluded").asInt()).isEqualTo(1);
+		assertThat(body.get("closed").asInt()).isZero();
 		assertThat(jdbc.queryForObject("select open24h from places where category='SHELTER' and source_id='c1'",
 				Boolean.class))
 			.isTrue();
@@ -293,8 +259,67 @@ class PlaceSyncAdminScenarioTest {
 		verify(loader, never()).load(any());
 	}
 
+	private ResultActions asRoleGet(long actor, String role) throws Exception {
+		return mvc.perform(get("/api/v1/admin/places/sync?category=HOSPITAL")
+			.with(jwt().jwt(j -> j.subject("" + actor).claim("role", role))
+				.authorities(new SimpleGrantedAuthority("ROLE_" + role))));
+	}
+
 	@Test
-	@DisplayName("#172-S5 받기가 실패하면 상태가 FAILED(FETCH_FAILED)이고 저장된 장소는 하나도 바뀌지 않는다")
+	@DisplayName("#172-S4 다시 돌리면 새 장소는 추가하고 바뀐 값만 갱신하며 이번 목록에 없는 같은 종류의 장소는 지우고, 다른 종류는 같은 관리번호여도 건드리지 않는다")
+	void secondRunUpdatesChangedAndDeletesMissing() throws Exception {
+		asAdmin("?category=HOSPITAL");
+		awaitFinished("HOSPITAL");
+		// 저장된 m1의 이름이 원본과 달라져 있으면 다시 가져올 때 원본 값으로 갱신된다
+		jdbc.update("update places set name='바뀐 이름' where category='HOSPITAL' and source_id='m1'");
+		jdbc.update("""
+				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
+				values ('HOSPITAL', 'stale-1', '사라진 병원 1', 37.5, 127.0, false, now(), now()),
+				       ('HOSPITAL', 'stale-2', '사라진 병원 2', 37.5, 127.0, false, now(), now()),
+				       ('HOSPITAL', 'stale-3', '사라진 병원 3', 37.5, 127.0, false, now(), now())
+				""");
+		// 다른 종류는 같은 관리번호(m1)여도 건드리지 않는다
+		jdbc.update("""
+				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
+				values ('GROOMING', 'other-kind', '다른 종류', 37.5, 127.0, false, now(), now()),
+				       ('GROOMING', 'm1', '같은 관리번호의 미용', 37.5, 127.0, false, now(), now())
+				""");
+		// 이번 응답에는 새 병원 두 곳(m4, m5)이 더 있다. 추가·갱신·삭제가 서로 다른 값(2, 1, 3)이 되게 한다.
+		// 저장할 3곳이 기존 4곳의 절반 이상이라 절반 규칙(#172-S5)에는 걸리지 않는다
+		when(loader.load(any())).thenReturn(new LocalDataSnapshot(5, 5,
+				List.of(new LocalDataRecord("m1", "영업/정상", "대학로동물병원", "서울특별시 종로구 대학로 1", null, "0222733233", X, Y, null),
+						new LocalDataRecord("m2", "폐업", "폐업병원", "주소", null, null, X, Y, null),
+						new LocalDataRecord("m3", "영업/정상", "좌표없는병원", "주소", null, null, "", "", null),
+						new LocalDataRecord("m4", "영업/정상", "새 병원 4", "주소", null, null, X, Y, null),
+						new LocalDataRecord("m5", "영업/정상", "새 병원 5", "주소", null, null, X, Y, null))));
+
+		asAdmin("?category=HOSPITAL");
+		JsonNode second = awaitFinished("HOSPITAL").get("result");
+
+		assertThat(second.get("inserted").asInt()).isEqualTo(2);
+		assertThat(second.get("updated").asInt()).isEqualTo(1);
+		assertThat(second.get("deleted").asInt()).isEqualTo(3);
+		assertThat(jdbc.queryForObject("select name from places where category='HOSPITAL' and source_id='m1'", String.class))
+			.isEqualTo("대학로동물병원");
+		assertThat(jdbc.queryForObject("select count(*) from places where source_id like 'stale-%'", Long.class)).isZero();
+		assertThat(jdbc.queryForObject("select count(*) from places where category='GROOMING'", Long.class)).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("#172-S22 category가 없거나 중복이거나 소문자이거나 모르는 종류이면 400이고, 가져오기는 시작되지 않는다")
+	void invalidCategoryIsRejected() throws Exception {
+		for (String query : new String[] { "", "?category=", "?category=hospital", "?category=CAFE",
+				"?category=HOSPITAL&category=GROOMING", "?category=HOSPITAL,GROOMING", "?other=HOSPITAL" }) {
+			ResultActions action = asAdmin(query);
+
+			assertThat(action.andReturn().getResponse().getStatus()).as("query=%s", query).isEqualTo(400);
+			assertThat(body(action).get("code").asText()).as("query=%s", query).isEqualTo("VALIDATION");
+		}
+		verify(loader, never()).load(any());
+	}
+
+	@Test
+	@DisplayName("#172-S5 [외부] 받기가 실패하면 상태가 FAILED(FETCH_FAILED)이고 저장된 장소는 하나도 바뀌지 않으며, 다음 실행이 처음부터 다시 받을 수 있게 잠금을 놓는다")
 	void failedFetchLeavesPlacesUntouched() throws Exception {
 		jdbc.update("""
 				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
@@ -310,10 +335,14 @@ class PlaceSyncAdminScenarioTest {
 		assertThat(jdbc.queryForObject("select name from places where source_id='keep'", String.class))
 			.isEqualTo("그대로 있어야 하는 병원");
 		assertThat(places()).isEqualTo(1);
+		// 다음 실행(수동 포함)이 처음부터 다시 받으려면 잠금이 풀려 있어야 한다. 안 놓으면 다음 실행이 영영 막힌다
+		var lock = locks.tryAcquire(PlaceCategory.HOSPITAL);
+		assertThat(lock).isPresent();
+		lock.get().close();
 	}
 
 	@Test
-	@DisplayName("#172-S22 가져오는 중에 같은 종류를 다시 시작하면 409이고, 끝나면 다시 시작할 수 있다")
+	@DisplayName("#172-S22 [동시성] 가져오는 중에 같은 종류를 다시 시작하면 409이고, 다른 종류는 시작할 수 있으며, 끝나면 다시 시작할 수 있다")
 	void rejectsSecondStartWhileRunning() throws Exception {
 		CountDownLatch inLoader = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -330,15 +359,20 @@ class PlaceSyncAdminScenarioTest {
 		assertThat(blocked.andReturn().getResponse().getStatus()).isEqualTo(409);
 		assertThat(body(blocked).get("code").asText()).isEqualTo("CONFLICT");
 		assertThat(body(statusOf("HOSPITAL")).get("state").asText()).isEqualTo("RUNNING");
+		// 다른 종류는 막지 않는다
+		ResultActions other = asAdmin("?category=GROOMING");
+		assertThat(other.andReturn().getResponse().getStatus()).isEqualTo(202);
+		assertThat(body(other).get("category").asText()).isEqualTo("GROOMING");
 
 		release.countDown();
 		assertThat(awaitFinished("HOSPITAL").get("state").asText()).isEqualTo("SUCCEEDED");
+		assertThat(awaitFinished("GROOMING").get("state").asText()).isEqualTo("SUCCEEDED");
 		assertThat(asAdmin("?category=HOSPITAL").andReturn().getResponse().getStatus()).isEqualTo(202);
 		awaitFinished("HOSPITAL");
 	}
 
 	@Test
-	@DisplayName("#172-S22 다른 곳(자동 실행 등)이 같은 종류의 잠금을 쥐고 있으면 받지 않고 FAILED(ALREADY_RUNNING)이며, 다른 종류는 막히지 않는다")
+	@DisplayName("#172-S22 [동시성] 다른 곳(자동 실행 등)이 같은 종류의 잠금을 쥐고 있으면 받지 않고 FAILED(ALREADY_RUNNING)이며, 다른 종류는 막히지 않는다")
 	void lockHeldElsewhereMakesTheRunFail() throws Exception {
 		try (var lock = locks.tryAcquire(PlaceCategory.HOSPITAL).orElseThrow()) {
 			assertThat(asAdmin("?category=HOSPITAL").andReturn().getResponse().getStatus()).isEqualTo(202);
@@ -354,7 +388,7 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 바깥 트랜잭션 안에서는 가져오기를 부를 수 없고, 받기도 잠금도 시작하지 않는다")
+	@DisplayName("#172-S22 [동시성] 바깥 트랜잭션 안에서는 가져오기를 부를 수 없고, 받기도 잠금도 시작하지 않는다")
 	void cannotRunInsideAnOuterTransaction() {
 		assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
 			.executeWithoutResult(status -> syncUseCase.sync(new SyncPublicDataPlacesCommand("HOSPITAL"))))

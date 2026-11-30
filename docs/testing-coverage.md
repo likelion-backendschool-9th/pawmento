@@ -344,6 +344,33 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 
 남긴 테스트: 장소 검색 시나리오 8개와 주소 조회 시나리오 6개는 시나리오 번호가 모두 달라 합치지 않았다. 검색 API는 기본 예산(6~7개)을 넘는다. 주소 조회는 네이버를 부르지 않는다는 확인(#239-S2·S6)을 남겼다. `PlaceSearchKeyBackfillTest`의 LIKE 특수문자 검사는 특수문자가 든 이름을 찾는 입력(`b%c`, `a!b`)이 시나리오에 없어 남겼다. 시작할 때 다 채우면 다시 시도하지 않는 백필 검사도 다른 경로라 남겼다.
 
+### map: 공공데이터 가져오기 (132 → 49)
+
+[시나리오당 테스트 수](testing.md#시나리오당-테스트-수)를 처음 적용한 단계다. #172-S21을 뺀 시나리오는 모든 계층을 합쳐 기본 테스트가 2개 이하다. 2개를 넘는 테스트에는 예외 이름을 붙였다.
+
+| 지운 묶음 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| 서비스의 결과 건수 2개: `countsReadSavedAndExcluded`(#172-S1), `shelterCountsReadSavedAndExcluded`(#172-S8) | `PlaceSyncAdminScenarioTest`의 `importsHospitals`(#172-S1)가 같은 3행으로 읽은 3·저장 1·제외 2·폐업 1·좌표 없음 1·범위 밖 0을, `importsShelters`(#172-S8)가 읽은 2·저장 1·제외 1·좌표 없음 1·폐업 0을 확인한다 | 없음 |
+| 서비스 `reportsInsertedUpdatedDeleted`(#172-S4), 저장소 `deletesMissingOfTheSameCategoryOnly`(#172-S4) | `PlaceSyncAdminScenarioTest.secondRunUpdatesChangedAndDeletesMissing`. 추가 2·갱신 1·삭제 3을 서로 다른 값으로 받고, 바꿔 둔 이름이 원본 값으로 돌아오며, 다른 종류는 같은 관리번호여도 그대로인지 확인한다 | 없음 |
+| `PlacePersistenceAdapterTest.sourceIdIsUniquePerCategory`(#172-S1) | 다른 종류의 같은 관리번호는 위 S4 테스트가 확인한다 | 같은 종류에 같은 관리번호를 두 번 넣을 때 DB 유일 제약이 막는지. 서비스가 관리번호로 합친 뒤 넘긴다 |
+| 서비스 `fetchFailureStopsEverything`(#172-S5) | `PlaceSyncAdminScenarioTest.failedFetchLeavesPlacesUntouched`(#172-S5 [외부]: 받기 실패 뒤 FETCH_FAILED, 장소 그대로, 다음 실행을 위한 잠금 반납) | 없음 |
+| 서비스의 잠금 순서 3개(`holdsTheLockAroundTheWholeRun`, `shelterHoldsTheLock`, `releasesTheLockWhenTheRunFails`)와 `rejectsWhenAnotherRunHoldsTheLock`(#172-S22) | 내부 포트의 호출 순서만 보던 테스트다. 받기 전에 잡는 것은 `lockHeldElsewhereMakesTheRunFail`(loader를 부르지 않음), 성공 뒤와 실패 뒤에 놓는 것은 `rejectsSecondStartWhileRunning`의 재시작과 `failedFetchLeavesPlacesUntouched`의 `tryAcquire`가 확인한다 | 없음 |
+| 서비스 `supportsOnlyKnownCategories`, `checksAdminOnlyForManualRuns`(#172-S22) | 웹 요청의 종류 검사는 `invalidCategoryIsRejected`, 현재 관리자 검사는 `currentRoleIsCheckedAgainstTheDatabase`. 시스템(자동 실행)이 관리자 확인을 건너뛰는지는 `doesNotStoreWhenTheLockWasLost`에 단언을 더했다 | 서비스에 모르는 종류를 직접 넘길 때의 거절 |
+| `StartPlaceSyncServiceTest`의 `secondStartWhileRunningIsRejected`, `failuresAreRecordedWithAReason`(#172-S22) | 같은 종류 409와 다른 종류의 시작은 `rejectsSecondStartWhileRunning`, FETCH_FAILED·ALREADY_RUNNING 이유는 `failedFetchLeavesPlacesUntouched`·`lockHeldElsewhereMakesTheRunFail` | 실패 이유 LOCK_LOST·UNEXPECTED가 상태에 남는지 |
+| 스케줄러 `runsBothCategoriesInOrder`(#172-S22) | `retriesOnlyTransientFailures`가 병원→미용 순서를 단언한다 | 없음 |
+| `LocalDataApiClientTest.missingRequiredFieldIsNull`(#172-S5) | 같은 클래스의 `collectsSnapshotForTheCompletenessCheck`에 별도 단계로 옮겼다 | 없음 |
+| `ShelterApiClientTest.absentFieldsAreNull`(#172-S8) | 항목이 없을 때와 빈 값일 때 서비스·팩토리의 처리(좌표 없음 제외)는 같다. `syncsSheltersOnlyFromACompleteResponse`가 둘 다 확인한다 | 보호센터 응답에 항목이 아예 없을 때 null로 읽는지 |
+| 팩토리의 불완전한 행 3개(`LocalDataPlaceFactoryTest.incompleteRecords`, `ShelterPlaceFactoryTest.incompleteRecordIsABug`·`isCompleteRules`) | 같은 입력(누락·공백 9가지, 공백 등록번호, 빈 이름, 한쪽 좌표만 없음)을 서비스의 `rejectsUntrustedSnapshot`(#172-S5)·`syncsSheltersOnlyFromACompleteResponse`(#172-S9)로 옮겼다 | 팩토리에 불완전한 행을 직접 넘길 때의 거절. 서비스가 먼저 거른다 |
+| `ShelterPlaceFactoryTest`의 `open24hFromHours`(#172-S7), `missingCoordinateFieldsAreExcluded`(#172-S9) | HOURS 판단은 `LocalDataPlaceFactoryTest.open24h`(#172-S7), 운영 시간 문자열은 `createsShelterPlaceOrExcludes`(#172-S8), 좌표 항목 없음은 `syncsSheltersOnlyFromACompleteResponse` | 없음 |
+| `KoreaTmConverterTest`의 `outOfRangeCoordinates`, `rejectsNonFinite`(#172-S3) | `LocalDataPlaceFactoryTest.outOfRangeCoordinates`가 같은 입력(-327.2/-30310.5, 0/0, NaN/Infinity)을 OUT_OF_RANGE로 확인한다 | `KoreaTmConverter`에 NaN을 직접 넘길 때의 거절 |
+| `PublicDataPropertiesTest`의 `defaultsAreValid`, `rejectsOtherInvalidValues`, `invalidConfigurationFailsToBind`(#172-S5) | page-size 바인딩 실패는 `pageSizeMustBeBetweenOneAndOneHundred`(#172-S20 [경계]) | maxAttempts·연결·읽기·쉬는 시간·간격 설정 값 검사와 기본값 유효성 |
+
+합친 테스트: 클래스마다 같은 시나리오 번호끼리 합쳤다. 단계마다 요청·간격 기록을 비우고 그 단계의 단언을 바로 확인한다. 관리자 HTTP 테스트는 시작·상태 조회(#172-S22), 병원 건수(#172-S1), 보호센터(#172-S8)를 번호마다 따로 둔다. 클라이언트의 응답 읽기 확인은 #172-S1에서 #172-S20으로 옮기고, 그 근거로 S20 시나리오에 응답 항목을 읽는 Then을 더했다.
+
+예외 이름을 붙여 남긴 테스트: `[권한]` 401·403·토큰 역할 회수, `[동시성]` 같은 종류 409·다른 곳의 잠금·바깥 트랜잭션·잠금 잃음, `[외부]` 받기 실패·일시 오류 재시도·영구 오류·스케줄러 재시도·실서버, `[보안]` 인증키·주소 비노출, `[경계]` 한국 범위·절반·90%·page-size, `[장애]` 반영 롤백·저장소 장애 재시도·실행기 거절·잠금 연결 끊김과 해제 실패.
+
+#172-S21은 기본 4개다. 나머지 3개가 장소 조회(3단계) 테스트라, map 1~3단계를 다시 볼 때 같이 줄인다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.

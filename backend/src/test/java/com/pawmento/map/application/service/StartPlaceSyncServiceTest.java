@@ -15,10 +15,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.pawmento.map.application.exception.PublicDataSyncFailedException;
-import com.pawmento.map.application.exception.PlaceSyncAlreadyRunningException;
-import com.pawmento.map.application.exception.PlaceSyncLockLostException;
-import com.pawmento.map.application.port.in.GetPlaceSyncStatusQuery;
 import com.pawmento.map.application.port.in.StartPlaceSyncCommand;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesResult;
 import com.pawmento.map.application.port.out.PlaceSyncStatus;
@@ -72,39 +68,7 @@ class StartPlaceSyncServiceTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 진행 중인 종류를 다시 시작하면 거절하고, 다른 종류나 끝난 뒤에는 시작할 수 있다")
-	void secondStartWhileRunningIsRejected() {
-		service.start(new StartPlaceSyncCommand(1L, "HOSPITAL"));
-
-		assertThatThrownBy(() -> service.start(new StartPlaceSyncCommand(1L, "HOSPITAL")))
-			.isInstanceOf(PlaceSyncAlreadyRunningException.class);
-		assertThat(service.start(new StartPlaceSyncCommand(1L, "GROOMING")).state()).isEqualTo("RUNNING");
-
-		queued.get(0).run();
-		assertThat(service.start(new StartPlaceSyncCommand(1L, "HOSPITAL")).state()).isEqualTo("RUNNING");
-	}
-
-	@Test
-	@DisplayName("#172-S22 실행이 실패하면 이유가 있는 FAILED로 남고 진행 중으로 굳지 않는다")
-	void failuresAreRecordedWithAReason() {
-		for (var entry : Map.of(
-				"FETCH_FAILED", PublicDataSyncFailedException.fetchFailed(new RuntimeException("시간 초과")),
-				"LOCK_LOST", new PlaceSyncLockLostException(new RuntimeException("끊김")),
-				"ALREADY_RUNNING", new PlaceSyncAlreadyRunningException(),
-				"UNEXPECTED", new IllegalStateException("버그")).entrySet()) {
-			failure = entry.getValue();
-			queued.clear();
-			service.start(new StartPlaceSyncCommand(1L, "HOSPITAL"));
-			queued.get(0).run();
-
-			var status = service.get(new GetPlaceSyncStatusQuery(1L, "HOSPITAL"));
-			assertThat(status.state()).as(entry.getKey()).isEqualTo("FAILED");
-			assertThat(status.failure()).isEqualTo(entry.getKey());
-		}
-	}
-
-	@Test
-	@DisplayName("#172-S22 실행을 맡기지 못하면 진행 중으로 남기지 않고 오류를 그대로 알린다")
+	@DisplayName("#172-S22 [장애] 실행을 맡기지 못하면 진행 중으로 남기지 않고 오류를 그대로 알린다")
 	void notAcceptedDoesNotStayRunning() {
 		var rejecting = new StartPlaceSyncService(memberId -> {
 		}, statuses, task -> {
