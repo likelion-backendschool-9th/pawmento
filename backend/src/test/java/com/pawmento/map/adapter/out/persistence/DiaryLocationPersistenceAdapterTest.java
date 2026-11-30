@@ -20,7 +20,7 @@ import com.pawmento.map.domain.DiaryLocationValue;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
-// 시나리오는 docs/map/record-location.md에 있다. 영역·경계·다른 반려동물과 회원·500개 제한·잘못 저장된 행은 MapPinScenarioTest가,
+// 시나리오는 docs/map/memory-location.md(#19)와 docs/map/photo-location.md(#44)에 있다. 영역·경계·다른 반려동물과 회원·500개 제한·잘못 저장된 행은 MapPinScenarioTest가,
 // 핀 삭제는 DiaryLocationScenarioTest가, 출처·revision 열의 기본값은 DiaryLocationSchemaUpgradeTest가 확인한다.
 // 여기에는 저장소가 지키는 규칙(저장·재저장, 유일 제약, 삭제, 잠금 뒤 다시 읽기)만 남긴다.
 // 진짜 PostgreSQL에서 확인하고, 각 테스트가 끝나면 되돌린다

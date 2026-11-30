@@ -32,7 +32,7 @@ import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// 시나리오는 docs/map/record-location.md에 있다.
+// 시나리오는 docs/map/memory-location.md에 있다.
 // 위치를 저장하는 API는 아직 없어서, 저장 포트로 직접 넣고 핀 조회 API만 요청으로 확인한다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
 @Import(TestcontainersConfiguration.class)
