@@ -122,6 +122,6 @@
 .menuGlyph { position:relative; display:grid; place-items:center; width:20px; height:20px; }
 .bottomNav a > span { position:relative; z-index:1; }
 .space[data-immersive="true"] .selectionMark { opacity:.35; }
-.bottomNav a:focus-visible,.moreButton:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
+.bottomNav a:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
 .space[data-experience="garden"] { --nav-active-ink:#7e53a3; --nav-mark-fill:#e0cfee; }
 .space[data-immersive="true"] { --nav-active-ink:#e7d7ff; --nav-mark-fill:#bb9be4; }
