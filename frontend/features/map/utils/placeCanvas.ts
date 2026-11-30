@@ -45,10 +45,11 @@ export function placeMapOptions() {
 // 예시 지도(정적)가 보여 주는 기본 영역의 크기(도). 사용자가 움직일 수 없고 정해진 영역만 보여 준다.
 export const STATIC_SPAN = { latitude: 0.0075, longitude: 0.014 };
 
-// 예시 지도에서 반경(미터)의 원이 보이도록 영역을 넓히는 배율(1 이상). 위쪽 검색창·종류 칩이 덮는 자리와 여백을 감안해 원의 지름보다 35% 넓게 보인다(#226-S2)
+// 예시 지도에서 요청한 반경(미터)의 원이 보이도록 맞추는 배율. 작은 반경은 1보다 작아져 검색 결과도 확대된다(#195-S11).
+// 위쪽 검색창·종류 칩이 덮는 자리와 여백을 감안해 원의 지름보다 35% 넓게 보인다(#226-S2)
 export function staticSpanScale(radiusMeters: number): number {
   const diameterDegrees = 2 * toDegrees(radiusMeters / EARTH_RADIUS_METERS);
-  return Math.max(1, (diameterDegrees * 1.35) / STATIC_SPAN.latitude);
+  return (diameterDegrees * 1.35) / STATIC_SPAN.latitude;
 }
 
 // 내 위치로 옮길 때 네이버 지도의 fitBounds에 넘기는 여백(px). 위·아래를 같게 해서 내 위치 점이 지도의 한가운데에 놓이게 한다.

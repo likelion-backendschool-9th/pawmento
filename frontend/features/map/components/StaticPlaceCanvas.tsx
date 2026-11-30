@@ -15,7 +15,7 @@ import mapStyles from "./MapScreen.module.css";
 import styles from "./PlacesScreen.module.css";
 
 // 지도 키가 없거나 네이버 지도를 불러오지 못할 때 쓰는 예시 지도다. 사용자가 움직일 수는 없고, 검색 결과를 누르면 그 지점으로 옮겨 정해진 영역만 보여 준다.
-// 내 위치로 옮길 때는 반경이 보이게 영역을 넓힌다(scale, #226-S2).
+// 내 위치나 검색 결과로 옮길 때는 요청한 반경이 보이게 영역을 맞춘다(scale, #226-S2, #195-S11).
 function boundsAround(
   center: PlaceCanvasProps["center"],
   scale = 1,
@@ -45,7 +45,7 @@ export function StaticPlaceCanvas({
   const [seenToken, setSeenToken] = useState<number | null>(
     focus?.token ?? null,
   );
-  // 영역의 배율. 반경을 맞추라는 요청(내 위치)이 오면 그 반경이 보이게 넓히고, 그 밖의 이동 요청은 지금 배율을 그대로 둔다
+  // 영역의 배율. 내 위치·검색 결과의 반경 요청은 그 크기로 맞추고, 그 밖의 이동 요청은 지금 배율을 그대로 둔다
   const [scale, setScale] = useState(
     focus?.fitRadiusMeters ? staticSpanScale(focus.fitRadiusMeters) : 1,
   );

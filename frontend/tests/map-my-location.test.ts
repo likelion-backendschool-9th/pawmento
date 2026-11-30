@@ -201,15 +201,15 @@ test("#226-S2 예시 지도는 내 위치로 옮길 때 반경(500m·1km·3km)�
   // 기본 영역의 남북 반폭(약 417m)은 500m 반경보다 작아서 그대로는 잘린다
   const half = STATIC_SPAN.latitude / 2;
   assert.ok(half < toDegrees(500 / EARTH_RADIUS_METERS));
-  for (const radius of [500, 1000, 3000]) {
+  for (const radius of [200, 500, 1000, 3000]) {
     const scale = staticSpanScale(radius);
     const radiusLat = toDegrees(radius / EARTH_RADIUS_METERS);
     const radiusLng = radiusLat / Math.cos(toRadians(latitude));
     assert.ok((STATIC_SPAN.latitude * scale) / 2 > radiusLat, `${radius}: 남북`);
     assert.ok((STATIC_SPAN.longitude * scale) / 2 > radiusLng, `${radius}: 동서`);
   }
-  // 작은 반경이라도 기본보다 좁히지는 않는다
-  assert.equal(staticSpanScale(50), 1);
+  // 작은 반경은 기본보다 좁혀야 검색 결과 선택 때 실제로 확대된다
+  assert.ok(staticSpanScale(200) < 1);
 });
 
 test("#226-S4 iPhone 안내에는 Safari에서 이 사이트만 거부한 경우의 경로(웹사이트 설정 → 위치)가 있다", () => {

@@ -24,7 +24,7 @@ import { shouldRecenterOnGrow, type PlaceFocus } from "../utils/placeCanvas";
 import { keepSelectedId, searchSelectionAfterTap, withPinned } from "../utils/placeSearchSelection";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { useMyLocation } from "../hooks/useMyLocation";
-import { myLocationReference, NEARBY_FIT_METERS, type NearbyReference } from "../utils/nearby";
+import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
 import { areaSheetView, sheetCount } from "../utils/nearbyView";
 import {
   firstSheetSize,
@@ -191,7 +191,7 @@ export function PlacesScreen() {
     setPinned(place);
     setSearchText(text);
     setSelectedId(place.id);
-    setFocus({ point: { latitude: place.latitude, longitude: place.longitude }, token: Date.now() });
+    setFocus({ point: { latitude: place.latitude, longitude: place.longitude }, token: Date.now(), fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
   }
   // 지도의 마커·빈 곳을 눌러 선택이 바뀌면, 검색으로 고른 장소가 아닌 한 검색어를 지운다.
   // 아직 실행되지 않은 이동 요청(지도 SDK가 늦게 뜬 경우)도 함께 지워, 풀어 버린 장소로 지도가 가지 않게 한다
