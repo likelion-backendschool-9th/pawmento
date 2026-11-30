@@ -116,10 +116,6 @@
   padding-bottom: 2px;
   scrollbar-width: none;
 }
-/* "일부만 보여요" 안내는 검색창과 종류 칩 아래로 내린다 */
-.page .noticeLow {
-  top: 112px;
-}
 .filters::-webkit-scrollbar {
   display: none;
 }

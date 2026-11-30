@@ -46,11 +46,10 @@ export function preferenceAfterChange(next: SheetSize, previous: SheetSize): She
   return undefined;
 }
 
-// 숨은 시트를 다시 여는 버튼의 글자. 기준점이 있으면 "내 주변 목록", 없으면 "이 지역 장소 보기"다. 개수를 알면 붙인다.
-export function reopenButtonLabel(hasReference: boolean, count: number | null, more = false): string {
-  if (!hasReference) return "이 지역 장소 보기";
-  if (count === null) return "내 주변 목록";
-  return `내 주변 목록 ${count}곳${more ? " 이상" : ""}`;
+// 숨은 시트를 다시 여는 버튼의 글자(#317-S3, S6). 시트를 한 번도 열지 않았거나 개수를 모르면 "이 지역 장소 보기", 연 뒤 숨겼고 개수를 알면 "이 지역 장소 N곳"이다.
+export function reopenButtonLabel(opened: boolean, count: number | null, more = false): string {
+  if (!opened || count === null) return "이 지역 장소 보기";
+  return `이 지역 장소 ${count}곳${more ? " 이상" : ""}`;
 }
 
 // 저장소(localStorage)에 기억할 때 쓰는 이름과 값. 저장소를 쓸 수 없어도 화면은 정상으로 동작한다.
