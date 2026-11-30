@@ -11,7 +11,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.pawmento.map.application.exception.PublicDataSyncFailedException;
-import com.pawmento.map.application.exception.PlaceSyncAdminDeniedException;
 import com.pawmento.map.application.exception.PlaceSyncLockLostException;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesCommand;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesResult;
@@ -366,18 +365,21 @@ class SyncPublicDataPlacesServiceTest {
 	}
 
 	@Test
-	@DisplayName("#172-S22 [동시성] 받는 동안 잠금을 잃었으면 저장하지 않고, 잠금은 그래도 정리한다")
+	@DisplayName("#172-S22 [동시성] 받는 동안 잠금을 잃었으면 저장하지 않고, 잠금은 그래도 정리한다. 시스템(자동 실행) 요청은 관리자 확인을 하지 않는다")
 	void doesNotStoreWhenTheLockWasLost() {
 		var locks = new FakeLocks();
 		locks.lost = true;
 		var store = new FakeStore();
+		var admin = new FakeAdmin();
 		var service = new SyncPublicDataPlacesService(category -> new LocalDataSnapshot(1, 1, actives(1)),
-				() -> null, new StorePlacesPortStub(store), locks, new FakeAdmin());
+				() -> null, new StorePlacesPortStub(store), locks, admin);
 
 		assertThatThrownBy(() -> sync(service)).isInstanceOf(PlaceSyncLockLostException.class);
 
 		assertThat(store.calls).isEmpty();
 		assertThat(locks.events).containsExactly("acquire HOSPITAL", "release HOSPITAL");
+		// 요청한 회원이 없는 실행이라 관리자 확인을 부르지 않는다. 부르면 실제 어댑터에서 자동 실행이 모두 실패한다
+		assertThat(admin.checked).isEmpty();
 	}
 
 	// 가짜 잠금: 잡고 놓은 순서를 기록한다. available=false면 이미 다른 곳이 돌리는 중이다
@@ -416,14 +418,9 @@ class SyncPublicDataPlacesServiceTest {
 
 		final List<Long> checked = new ArrayList<>();
 
-		boolean allow = true;
-
 		@Override
 		public void requireAdmin(Long memberId) {
 			checked.add(memberId);
-			if (!allow) {
-				throw new PlaceSyncAdminDeniedException();
-			}
 		}
 
 	}

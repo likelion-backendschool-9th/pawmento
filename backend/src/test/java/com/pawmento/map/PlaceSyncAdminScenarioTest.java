@@ -3,7 +3,6 @@ package com.pawmento.map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -187,20 +186,31 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S1 #172-S8 #172-S22 이 서버에서 돌린 적이 없는 종류는 NONE이고, 관리자가 category=HOSPITAL로 부르면 바로 202와 RUNNING을 받고 끝난 뒤 조회하면 읽은 3·저장 1·제외 2(폐업 1, 좌표 없음 1)와 추가·갱신·삭제 건수가 있다. category=SHELTER로 부르면 보호센터를 가져와 SHELTER로 저장하고 병원 장소는 건드리지 않는다")
-	void adminSyncsHospitalsThenShelters() throws Exception {
+	@DisplayName("#172-S22 이 서버에서 돌린 적이 없는 종류는 NONE이고, 관리자가 부르면 바로 202와 RUNNING을 받으며, 끝난 뒤 조회하면 SUCCEEDED와 읽은·저장·제외·추가·갱신·삭제 건수가 있다")
+	void adminStartsTheSync() throws Exception {
 		assertThat(body(statusOf("GROOMING")).get("state").asText()).isEqualTo("NONE");
 
-		ResultActions action = asAdmin("?category=HOSPITAL");
+		ResultActions action = asAdmin("?category=GROOMING");
 
 		assertThat(action.andReturn().getResponse().getStatus()).isEqualTo(202);
 		JsonNode started = body(action);
-		assertThat(started.get("category").asText()).isEqualTo("HOSPITAL");
+		assertThat(started.get("category").asText()).isEqualTo("GROOMING");
 		assertThat(started.get("state").asText()).isIn("RUNNING", "SUCCEEDED");
 
-		JsonNode status = awaitFinished("HOSPITAL");
+		JsonNode status = awaitFinished("GROOMING");
 		assertThat(status.get("state").asText()).isEqualTo("SUCCEEDED");
 		JsonNode result = status.get("result");
+		for (String field : new String[] { "read", "saved", "excluded", "inserted", "updated", "deleted" }) {
+			assertThat(result.has(field)).as(field).isTrue();
+		}
+	}
+
+	@Test
+	@DisplayName("#172-S1 병원 API의 행 3개(영업/정상, 폐업, 좌표 없음)를 가져오면 장소 1개가 HOSPITAL로 저장되고, 결과로 읽은 3·저장 1·제외 2(폐업 1, 좌표 없음 1)를 받는다")
+	void importsHospitals() throws Exception {
+		assertThat(asAdmin("?category=HOSPITAL").andReturn().getResponse().getStatus()).isEqualTo(202);
+
+		JsonNode result = awaitFinished("HOSPITAL").get("result");
 		assertThat(result.get("read").asInt()).isEqualTo(3);
 		assertThat(result.get("saved").asInt()).isEqualTo(1);
 		assertThat(result.get("excluded").asInt()).isEqualTo(2);
@@ -212,39 +222,38 @@ class PlaceSyncAdminScenarioTest {
 		assertThat(result.get("deleted").asInt()).isZero();
 		assertThat(jdbc.queryForObject("select name from places where category='HOSPITAL' and source_id='m1'", String.class))
 			.isEqualTo("대학로동물병원");
+		assertThat(places()).isEqualTo(1);
 		verify(shelterLoader, never()).load();
+	}
 
-		// 보호센터
-		// 병원 단계가 끝난 뒤에 넣어야 병원 가져오기가 지우지 않는다
+	@Test
+	@DisplayName("#172-S8 category=SHELTER로 부르면 보호센터를 가져와 위도·경도가 있는 곳을 SHELTER로 저장하고 좌표가 빈 곳은 제외하며, 병원 장소는 건드리지 않는다")
+	void importsShelters() throws Exception {
 		jdbc.update("""
 				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
 				values ('HOSPITAL', 'h1', '그대로 있어야 하는 병원', 37.5, 127.0, false, now(), now())
 				""");
-		clearInvocations(loader);
 		when(shelterLoader.load()).thenReturn(new ShelterSnapshot(500,
 				List.of(new ShelterRecord("c1", "서울 센터", "서울특별시 종로구 1", "02-733-9006", "37.57", "126.98", "00:00",
 						"24:00", "토요일+일요일", "2026-01-02"),
 						new ShelterRecord("c2", "좌표 없는 센터", "주소", null, "", "", null, null, null, null))));
 
 		assertThat(asAdmin("?category=SHELTER").andReturn().getResponse().getStatus()).isEqualTo(202);
-		JsonNode shelterStatus = awaitFinished("SHELTER");
-		assertThat(shelterStatus.get("state").asText()).isEqualTo("SUCCEEDED");
-		JsonNode shelterResult = shelterStatus.get("result");
-		assertThat(shelterResult.get("category").asText()).isEqualTo("SHELTER");
-		assertThat(shelterResult.get("read").asInt()).isEqualTo(2);
-		assertThat(shelterResult.get("saved").asInt()).isEqualTo(1);
-		assertThat(shelterResult.get("noCoordinates").asInt()).isEqualTo(1);
-		assertThat(shelterResult.get("excluded").asInt()).isEqualTo(1);
-		assertThat(shelterResult.get("closed").asInt()).isZero();
+		JsonNode status = awaitFinished("SHELTER");
+		assertThat(status.get("state").asText()).isEqualTo("SUCCEEDED");
+		JsonNode body = status.get("result");
+		assertThat(body.get("category").asText()).isEqualTo("SHELTER");
+		assertThat(body.get("read").asInt()).isEqualTo(2);
+		assertThat(body.get("saved").asInt()).isEqualTo(1);
+		assertThat(body.get("noCoordinates").asInt()).isEqualTo(1);
+		assertThat(body.get("excluded").asInt()).isEqualTo(1);
+		assertThat(body.get("closed").asInt()).isZero();
 		assertThat(jdbc.queryForObject("select open24h from places where category='SHELTER' and source_id='c1'",
 				Boolean.class))
 			.isTrue();
 		assertThat(jdbc.queryForObject("select closed_days from places where source_id='c1'", String.class))
 			.isEqualTo("토요일+일요일");
 		assertThat(jdbc.queryForObject("select count(*) from places where category='HOSPITAL' and source_id='h1'",
-				Long.class))
-			.isEqualTo(1);
-		assertThat(jdbc.queryForObject("select count(*) from places where category='HOSPITAL' and source_id='m1'",
 				Long.class))
 			.isEqualTo(1);
 		verify(loader, never()).load(any());
@@ -310,7 +319,7 @@ class PlaceSyncAdminScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#172-S5 #172-S22 [외부] 받기가 실패하면 상태가 FAILED(FETCH_FAILED)이고 저장된 장소는 하나도 바뀌지 않으며, 잠금은 놓는다")
+	@DisplayName("#172-S5 [외부] 받기가 실패하면 상태가 FAILED(FETCH_FAILED)이고 저장된 장소는 하나도 바뀌지 않으며, 다음 실행이 처음부터 다시 받을 수 있게 잠금을 놓는다")
 	void failedFetchLeavesPlacesUntouched() throws Exception {
 		jdbc.update("""
 				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
@@ -326,7 +335,7 @@ class PlaceSyncAdminScenarioTest {
 		assertThat(jdbc.queryForObject("select name from places where source_id='keep'", String.class))
 			.isEqualTo("그대로 있어야 하는 병원");
 		assertThat(places()).isEqualTo(1);
-		// 받기가 실패해도 잠금을 놓는다. 안 놓으면 다음 실행이 영영 막힌다
+		// 다음 실행(수동 포함)이 처음부터 다시 받으려면 잠금이 풀려 있어야 한다. 안 놓으면 다음 실행이 영영 막힌다
 		var lock = locks.tryAcquire(PlaceCategory.HOSPITAL);
 		assertThat(lock).isPresent();
 		lock.get().close();
