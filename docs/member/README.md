@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [#14](https://github.com/likelion-backendschool-9th/pawmento/issues/14) | 인증 기반: 가입, 로그인, 로그아웃, 내 정보 조회, 현재 회원 id 꺼내기 | [auth-base.md](auth-base.md) |
 | [#40](https://github.com/likelion-backendschool-9th/pawmento/issues/40) | 소셜 로그인: 구글·카카오·네이버 | [social-login.md](social-login.md) |
+| [#339](https://github.com/likelion-backendschool-9th/pawmento/issues/339) | 소셜 로그인 화면: 인가 요청 시작, 콜백에서 state 확인 뒤 로그인 | [social-login-screen.md](social-login-screen.md) |
 | [#109](https://github.com/likelion-backendschool-9th/pawmento/issues/109) | 소셜 계정 연결·해제와 저장 구조 분리 | [social-account-link.md](social-account-link.md) |
 | [#137](https://github.com/likelion-backendschool-9th/pawmento/issues/137) | 회원 계정 태그: 숫자 4자리, 닉네임 변경 시 새로 발급 | [account-tag.md](account-tag.md) |
 | [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) | 회원 탈퇴: 30일 보관·복구·하드 삭제 | [withdrawal.md](withdrawal.md) |
