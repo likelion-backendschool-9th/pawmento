@@ -59,31 +59,52 @@ class WalkCurrentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#167-S1 진행 중인 산책이 있으면 200과 그 산책(IN_PROGRESS, endedAt 없음)과 서버에 쌓인 좌표 12개를 기록 시각 순서로 받는다")
+	@DisplayName("#167-S1 진행 중인 산책이 있으면 200과 그 산책(IN_PROGRESS, endedAt 없음)과 서버에 쌓인 좌표를 기록 시각 순서로 받고, API로 시작하고 좌표를 쌓은 산책도 새로고침 뒤에 그대로 받으며 이어서 쌓은 좌표도 같은 산책에 기존 좌표와 함께 나온다")
 	void returnsTheWalkInProgressWithItsPoints() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		// DB는 마이크로초까지 저장하고 나노초는 반올림한다. 비교가 어긋나지 않게 처음부터 마이크로초로 맞춘다
-		Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-		Instant startedAt = now.minusSeconds(600);
-		long walk = insertWalk(pet, me.id(), startedAt, null, now.minusSeconds(30));
-		seedPoints(walk, startedAt, 12);
+		// DB에 넣은 진행 중인 산책(좌표 12개)
+		{
+			Guardian me = signUpAndLogin();
+			long pet = createPet(me);
+			// DB는 마이크로초까지 저장하고 나노초는 반올림한다. 비교가 어긋나지 않게 처음부터 마이크로초로 맞춘다
+			Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+			Instant startedAt = now.minusSeconds(600);
+			long walk = insertWalk(pet, me.id(), startedAt, null, now.minusSeconds(30));
+			seedPoints(walk, startedAt, 12);
 
-		JsonNode body = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
+			JsonNode body = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
 
-		assertThat(body.get("walkId").asLong()).isEqualTo(walk);
-		assertThat(Instant.parse(body.get("startedAt").asText())).isEqualTo(startedAt);
-		assertThat(body.get("status").asText()).isEqualTo("IN_PROGRESS");
-		assertThat(body.has("endedAt")).isTrue();
-		assertThat(body.get("endedAt").isNull()).isTrue();
-		assertThat(body.get("points")).hasSize(12);
-		Instant previous = Instant.MIN;
-		for (JsonNode point : body.get("points")) {
-			Instant recordedAt = Instant.parse(point.get("recordedAt").asText());
-			assertThat(recordedAt).isAfter(previous);
-			previous = recordedAt;
-			assertThat(point.get("latitude").isNumber()).isTrue();
-			assertThat(point.get("longitude").isNumber()).isTrue();
+			assertThat(body.get("walkId").asLong()).isEqualTo(walk);
+			assertThat(Instant.parse(body.get("startedAt").asText())).isEqualTo(startedAt);
+			assertThat(body.get("status").asText()).isEqualTo("IN_PROGRESS");
+			assertThat(body.has("endedAt")).isTrue();
+			assertThat(body.get("endedAt").isNull()).isTrue();
+			assertThat(body.get("points")).hasSize(12);
+			Instant previous = Instant.MIN;
+			for (JsonNode point : body.get("points")) {
+				Instant recordedAt = Instant.parse(point.get("recordedAt").asText());
+				assertThat(recordedAt).isAfter(previous);
+				previous = recordedAt;
+				assertThat(point.get("latitude").isNumber()).isTrue();
+				assertThat(point.get("longitude").isNumber()).isTrue();
+			}
+		}
+		// API로 시작한 산책. 다른 회원·반려동물이라 앞 단계의 진행 중인 산책과 겹치지 않는다
+		{
+			Guardian me = signUpAndLogin();
+			long pet = createPet(me);
+			long walk = startedWalk(me, pet);
+			addPoints(me, walk, Instant.now(), 37.5);
+
+			JsonNode resumed = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
+			assertThat(resumed.get("walkId").asLong()).isEqualTo(walk);
+			assertThat(resumed.get("points")).hasSize(1);
+			assertThat(resumed.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
+
+			addPoints(me, walk, Instant.now().plusSeconds(15), 37.6);
+			JsonNode continued = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
+			assertThat(continued.get("walkId").asLong()).isEqualTo(walk);
+			assertThat(continued.get("points")).extracting(point -> point.get("latitude").asDouble())
+				.containsExactly(37.5, 37.6);
 		}
 	}
 
@@ -109,26 +130,6 @@ class WalkCurrentScenarioTest {
 			.andExpect(status().isOk())
 			.andReturn());
 		assertThat(todays.get("walks")).isEmpty();
-	}
-
-	@Test
-	@DisplayName("#167-S1 API로 시작하고 좌표를 쌓은 산책을 새로고침 뒤에 그대로 받고, 이어서 쌓은 좌표도 같은 산책에 기존 좌표와 함께 나온다")
-	void continuesAWalkStartedThroughTheApi() throws Exception {
-		Guardian me = signUpAndLogin();
-		long pet = createPet(me);
-		long walk = startedWalk(me, pet);
-		addPoints(me, walk, Instant.now(), 37.5);
-
-		JsonNode resumed = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
-		assertThat(resumed.get("walkId").asLong()).isEqualTo(walk);
-		assertThat(resumed.get("points")).hasSize(1);
-		assertThat(resumed.get("points").get(0).get("latitude").asDouble()).isEqualTo(37.5);
-
-		addPoints(me, walk, Instant.now().plusSeconds(15), 37.6);
-		JsonNode continued = readBody(current(me, pet).andExpect(status().isOk()).andReturn());
-		assertThat(continued.get("walkId").asLong()).isEqualTo(walk);
-		assertThat(continued.get("points")).extracting(point -> point.get("latitude").asDouble())
-			.containsExactly(37.5, 37.6);
 	}
 
 	@Test
