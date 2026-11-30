@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.stream.IntStream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,11 @@ class AdminReportListScenarioTest {
 	@Autowired JdbcTemplate jdbc;
 	@Autowired IssueTokenPort tokens;
 
+	@BeforeEach
+	void clearReports() {
+		jdbc.execute("TRUNCATE reports RESTART IDENTITY");
+	}
+
 	@Test
 	@DisplayName("#92-S1 실제 관리자 목록은 기본 상태로 페이지를 조회하고 빈 페이지와 만료 신고를 반환한다")
 	void readsReportPagesThroughAdminRoute() throws Exception {
@@ -47,6 +53,8 @@ class AdminReportListScenarioTest {
 				  0, CASE WHEN id = 22 THEN now() END, now(), 0
 				FROM generate_series(1, 23) AS series(id)
 				""");
+		// IDENTITY가 직접 넣은 신고 ID 뒤에서 시작하도록 맞춘다.
+		jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('reports', 'id'), 1000)", Long.class);
 
 		var admin = new Cookie(AccessTokenCookie.NAME, tokens.issue(1L, MemberRole.ADMIN));
 		Integer[] firstPageIds = IntStream.iterate(21, id -> id - 1).limit(20).boxed().toArray(Integer[]::new);
