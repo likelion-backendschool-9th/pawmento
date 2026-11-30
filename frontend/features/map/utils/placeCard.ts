@@ -16,12 +16,12 @@ export function phoneHref(phone: string | null): string | null {
   return /^0\d{8,10}$/.test(digits) ? `tel:${digits}` : null;
 }
 
-// 24시 표시. 이름 기준은 검증된 영업시간이 아니라서 "추정"이라고 구분하고, 확인할 방법(전화)을 함께 알린다. 24시가 아니면 null이다.
+// 24시 표시. 이름 기준은 검증된 영업시간이 아니라서 "추정"이라고 구분한다. 근거를 모르는 24시도 단정하지 않고, 확인할 방법(전화)을 함께 알린다. 24시가 아니면 null이다.
 export function open24hLabel(place: Place): string | null {
   if (!place.open24h) return null;
   if (place.open24hBasis === "HOURS") return "24시간 운영";
-  if (place.open24hBasis === "NAME") return "24시 추정(전화 확인)";
-  return "24시 운영(전화 확인)";
+  if (place.open24hBasis === "NAME") return "24시(이름 기준 추정)";
+  return "24시 추정(전화 확인)";
 }
 
 // 운영 시간 줄. 24시간 운영이라고 이미 보이면 같은 말을 되풀이하지 않는다.

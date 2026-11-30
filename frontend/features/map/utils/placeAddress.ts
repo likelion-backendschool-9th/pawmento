@@ -10,7 +10,7 @@ export function isMaskedAddress(address: string | null): boolean {
 
 // 목록·검색 결과에서 보이는 주소. 가려진 주소(`*`)는 그대로 보이지 않고, 알려진 앞부분과 괄호 안의 동만 보인다.
 // 예: "서울특별시 강남구 학동로**길 **, *층 (논현동)" → "서울특별시 강남구 학동로 (논현동)". 가려지지 않은 주소는 그대로다.
-// 카드는 좌표로 찾은 도로명 주소로 바꿔 보이므로(#239) 이 함수를 쓰지 않는다.
+// 장소 카드도 좌표로 찾은 도로명 주소(#239)를 찾으면 그 주소를 보이고, 찾는 동안과 못 찾았을 때는 이 함수를 쓴다(#317).
 export function displayAddress(address: string | null): string | null {
   if (address === null || !isMaskedAddress(address)) return address;
   const suffix = /\s*(\([^()*]*\))\s*$/.exec(address);
@@ -56,7 +56,7 @@ export class PlaceAddressResolver {
     return this.found.get(place.id) ?? displayAddress(place.address);
   }
 
-  // 가려진 주소이고 아직 찾지 않았고 찾는 중도 아니면 서버에 묻는다. 실패는 조용히 넘어가 원래 주소가 그대로 보인다.
+  // 가려진 주소이고 아직 찾지 않았고 찾는 중도 아니면 서버에 묻는다. 실패는 조용히 넘어가 가려진 글자를 뺀 원래 주소가 보인다.
   request(place: Place): void {
     if (!isMaskedAddress(place.address)) return; // #239-S2: 호출을 아낀다
     if (this.found.has(place.id) || this.inFlight.has(place.id)) return; // #239-S4
