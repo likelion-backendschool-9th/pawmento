@@ -57,13 +57,17 @@ test("#317-S6 숨기면 숨김, 다시 열면 보임으로 기억하고, 크기�
 });
 
 test("#317-S6 숨은 시트를 다시 여는 버튼의 글자", () => {
-  assert.equal(reopenButtonLabel(false, null), "이 지역 장소 보기");
-  assert.equal(reopenButtonLabel(false, 4), "이 지역 장소 보기");
-  assert.equal(reopenButtonLabel(true, 5), "내 주변 목록 5곳");
-  assert.equal(reopenButtonLabel(true, 0), "내 주변 목록 0곳");
-  assert.equal(reopenButtonLabel(true, null), "내 주변 목록");
+  // 시트를 연 적이 없고 내 위치도 없으면(처음) 개수를 알아도 "보기"다
+  assert.equal(reopenButtonLabel(false, false, null), "이 지역 장소 보기");
+  assert.equal(reopenButtonLabel(false, false, 4), "이 지역 장소 보기");
+  // 숨김 기억 때문에 시트를 열지 않았어도 내 위치가 있으면 개수를 붙인다(#317-S4)
+  assert.equal(reopenButtonLabel(false, true, 7), "이 지역 장소 7곳");
+  // 연 뒤 숨기면 개수를 붙인다. 개수를 모르면(불러오는 중·오류) 붙이지 않는다
+  assert.equal(reopenButtonLabel(true, false, 5), "이 지역 장소 5곳");
+  assert.equal(reopenButtonLabel(true, false, 0), "이 지역 장소 0곳");
+  assert.equal(reopenButtonLabel(true, true, null), "이 지역 장소 보기");
   // 서버가 조회를 잘랐으면 "이상"을 붙인다
-  assert.equal(reopenButtonLabel(true, 500, true), "내 주변 목록 500곳 이상");
+  assert.equal(reopenButtonLabel(true, true, 500, true), "이 지역 장소 500곳 이상");
 });
 
 test("#317-S6 기억은 보임·숨김 한 값뿐이고, 저장소를 쓸 수 없어도 정상으로 동작한다", () => {
@@ -100,7 +104,6 @@ test("#317-S6 숨은 시트의 버튼에 붙는 개수는 목록 줄 수이고, 
   const view = (body: SheetView["body"]): SheetView => ({ title: "", summary: "", body });
   const row = { place: {} as never, distance: "" };
   assert.equal(sheetCount(view({ kind: "rows", rows: [row, row, row], note: null })), 3);
-  assert.equal(sheetCount(view({ kind: "widen", text: "", next: 1000, button: "", note: null })), 0);
   assert.equal(sheetCount(view({ kind: "none", text: "", note: null })), 0);
   assert.equal(sheetCount(view({ kind: "loading" })), null);
   assert.equal(sheetCount(view({ kind: "error", message: "" })), null);

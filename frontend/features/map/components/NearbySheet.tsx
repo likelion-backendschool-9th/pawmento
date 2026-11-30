@@ -1,32 +1,25 @@
 "use client";
 import { Icon } from "@/components/Icon";
 import type { Place } from "../types/Place";
-import { NEARBY_RADII, radiusLabel, type NearbyRadius } from "../utils/nearby";
 import type { SheetView } from "../utils/nearbyView";
 import { displayAddress } from "../utils/placeAddress";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
 
-// 지도 아래쪽의 가까운 순 목록 시트(#226-S5~S9, #317-S3~S6). 작게(가장 가까운 한 곳)와 절반(반경을 고르고 여러 곳)을 오가고 ✕로 숨긴다.
+// 지도 아래쪽의 "이 지역 장소" 시트(#317-S3~S6). 작게(첫 한 곳)와 절반·전체(여러 곳)를 오가고 ✕로 숨긴다.
 // 장소를 누르면 지도가 그 장소로 옮겨 가고 카드가 열린다. 숨은 상태의 버튼은 PlacesScreen이 그린다.
-// 기준(내 위치 등)이 없을 때는 지도 화면 영역의 장소를 거리 없이 보이고 반경 선택은 없다.
+// 거리의 기준(내 위치 등)을 알면 줄마다 거리가 붙는다.
 export function NearbySheet({
   view,
-  radius,
-  showRadius,
   size,
   note,
   onToggle,
   onClose,
-  onRadius,
   onPick,
   onRetry,
 }: {
   view: SheetView;
-  radius: NearbyRadius;
-  // 기준이 있을 때만 반경을 고른다
-  showRadius: boolean;
   size: "small" | "half" | "full";
   // 목록 아래에 붙는 한 줄(데이터 기준일, 예시 장소 안내)
   note: string | null;
@@ -34,17 +27,16 @@ export function NearbySheet({
   onToggle: () => void;
   // ✕: 시트를 숨긴다
   onClose: () => void;
-  onRadius: (radius: NearbyRadius) => void;
   onPick: (place: Place) => void;
   onRetry: () => void;
 }) {
   const body = view.body;
-  // 목록·넓혀 보기·없음 어느 쪽이든 서버의 잘림 안내를 잃지 않는다
+  // 목록·없음 어느 쪽이든 서버의 잘림 안내를 잃지 않는다
   const bodyNote = "note" in body ? body.note : null;
   return (
     <section
       className={styles.sheet}
-      aria-label="가까운 장소 목록"
+      aria-label="이 지역 장소 목록"
       data-size={size}
       data-nearby-sheet=""
     >
@@ -73,24 +65,6 @@ export function NearbySheet({
       </button>
 
       <div className={styles.body} aria-busy={body.kind === "loading"}>
-        {showRadius && size !== "small" && (
-          <div className={styles.radiiBar}>
-            <div className={styles.radii} role="group" aria-label="찾을 반경">
-              {NEARBY_RADII.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={styles.radius}
-                  aria-pressed={item === radius}
-                  onClick={() => onRadius(item)}
-                >
-                  {radiusLabel(item)}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {body.kind === "loading" && (
           <ul className={styles.skeleton} aria-hidden="true">
             {[0, 1, 2].map((item) => (
@@ -119,19 +93,6 @@ export function NearbySheet({
           </div>
         )}
 
-        {body.kind === "widen" && (
-          <div className={styles.message}>
-            <strong>{body.text}</strong>
-            <button
-              type="button"
-              className={styles.action}
-              onClick={() => onRadius(body.next)}
-            >
-              {body.button}
-            </button>
-          </div>
-        )}
-
         {body.kind === "none" && (
           <div className={styles.message}>
             <strong>{body.text}</strong>
@@ -139,7 +100,7 @@ export function NearbySheet({
         )}
 
         {body.kind === "rows" && (
-          <ul className={styles.rows} aria-label="가까운 장소">
+          <ul className={styles.rows} aria-label="이 지역 장소">
             {(size === "small" ? body.rows.slice(0, 1) : body.rows).map(
               ({ place, distance }) => {
                 const open24h = open24hLabel(place);

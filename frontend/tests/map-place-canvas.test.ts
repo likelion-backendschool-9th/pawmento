@@ -6,6 +6,7 @@ import {
   markerShiftToVisible,
   fitMargin,
   placeMapOptions,
+  shouldRecenterOnGrow,
   visibleCenterOffset,
 } from "../features/map/utils/placeCanvas.ts";
 
@@ -61,4 +62,17 @@ test("#317-S4 시트가 아래를 덮으면 내 위치 점이 위 여백 아래�
       }
     }
   }
+  // 시트가 커질 때는 내 위치 점이 지도 영역 안에 있을 때만 다시 맞추고, 지도를 다른 동네로 옮겨 두었으면 그대로 둔다
+  const area = { minLatitude: 37.49, minLongitude: 127.02, maxLatitude: 37.51, maxLongitude: 127.04 };
+  const inside = { latitude: 37.5, longitude: 127.03 };
+  assert.equal(shouldRecenterOnGrow(true, inside, area), true);
+  // 영역 밖(지도를 옮겨 둠), 가장자리 바로 밖
+  assert.equal(shouldRecenterOnGrow(true, { latitude: 37.6, longitude: 127.03 }, area), false);
+  assert.equal(shouldRecenterOnGrow(true, { latitude: 37.5, longitude: 127.0401 }, area), false);
+  // 가장자리 위는 영역 안이다
+  assert.equal(shouldRecenterOnGrow(true, { latitude: 37.49, longitude: 127.02 }, area), true);
+  // 작아졌거나 점·영역을 모르면 맞추지 않는다
+  assert.equal(shouldRecenterOnGrow(false, inside, area), false);
+  assert.equal(shouldRecenterOnGrow(true, null, area), false);
+  assert.equal(shouldRecenterOnGrow(true, inside, null), false);
 });

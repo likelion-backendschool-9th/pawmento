@@ -91,43 +91,10 @@
   outline-offset: -3px;
 }
 .head:focus-visible,
-.radius:focus-visible,
 .row:focus-visible,
 .action:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
-}
-
-/* 반경 선택: 세 칸짜리 조각 */
-/* 반경 선택은 목록과 함께 스크롤한다. 위에 붙여 두면 낮은 화면에서 목록을 덮어 장소를 누를 수 없다 */
-.radiiBar {
-  padding: 8px 16px 12px;
-  background: var(--surface-card);
-}
-.radii {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin: 0;
-  padding: 4px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
-}
-.radius {
-  height: 36px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.radius[aria-pressed="true"] {
-  background: var(--surface-card);
-  color: var(--brand-primary);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--text-primary) 20%, transparent);
 }
 
 /* 목록 */

@@ -1,6 +1,7 @@
 import type { MapBounds, MapPoint } from "@/features/map/types/MapBounds";
 import type { Place } from "@/features/map/types/Place";
 import { EARTH_RADIUS_METERS, toDegrees } from "./geo.ts";
+import { containsPoint } from "./mapBounds.ts";
 
 // 지도를 이 지점으로 옮겨 달라는 요청(검색 결과를 눌렀을 때, #195-S11). token이 바뀔 때마다 한 번씩 옮긴다(같은 지점을 다시 눌러도 옮긴다).
 // fitRadiusMeters가 있으면 그 반경이 보이게 확대 수준도 맞춘다(내 위치로 옮길 때, #226-S2). 없으면 확대 수준은 그대로다.
@@ -91,4 +92,10 @@ export function markerShiftToVisible({
   // 보이는 영역의 가운데쯤에 둔다
   const target = topInset + (visibleBottom - topInset) / 2;
   return y - target;
+}
+
+// 시트가 커졌을 때 내 위치 점이 가려지지 않게 지도를 다시 맞출지(#317-S4). 점이 지금 지도 영역 안에 있을 때만 맞춘다.
+// 사용자가 지도를 다른 동네로 옮겨 두었으면(점이 영역 밖) 그대로 둔다. 목록이 지도 영역을 따라 바뀌므로, 되돌리면 보려던 목록이 사라진다.
+export function shouldRecenterOnGrow(grew: boolean, point: MapPoint | null, bounds: MapBounds | null): boolean {
+  return grew && point !== null && bounds !== null && containsPoint(bounds, point);
 }
