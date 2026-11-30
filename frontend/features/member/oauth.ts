@@ -1,0 +1,68 @@
+// 소셜 로그인 시작과 콜백 확인
+// 백엔드는 세션 없이 쿠키만 쓰므로, state를 만들고 비교하는 일은 화면이 한다
+
+export type SocialProvider = "kakao" | "google";
+
+type StoredRequest = { provider: SocialProvider; state: string; returnTo: string };
+
+type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const STORAGE_KEY = "pawmento.socialLogin";
+
+const AUTHORIZE_URL: Record<SocialProvider, string> = {
+  kakao: "https://kauth.kakao.com/oauth/authorize",
+  google: "https://accounts.google.com/o/oauth2/v2/auth",
+};
+
+export function isSocialProvider(value: string): value is SocialProvider {
+  return value === "kakao" || value === "google";
+}
+
+// 인가 요청과 토큰 교환에 같은 값을 써야 한다. 다르면 제공자가 code를 거절한다
+export function callbackUri(origin: string, provider: SocialProvider) {
+  return `${origin}/auth/callback/${provider}`;
+}
+
+// state를 이 탭에 저장하고, 이동할 인가 주소를 돌려준다
+export function startSocialLogin(input: {
+  provider: SocialProvider;
+  clientId: string;
+  origin: string;
+  returnTo: string;
+  storage: KeyValueStorage;
+  createState?: () => string;
+}): string {
+  const state = (input.createState ?? (() => crypto.randomUUID()))();
+  const stored: StoredRequest = { provider: input.provider, state, returnTo: input.returnTo };
+  input.storage.setItem(STORAGE_KEY, JSON.stringify(stored));
+
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: input.clientId,
+    redirect_uri: callbackUri(input.origin, input.provider),
+    state,
+  });
+  // 카카오는 동의 항목을 콘솔에서 정하고, 구글은 요청에 범위를 적는다
+  if (input.provider === "google") params.set("scope", "openid email profile");
+  return `${AUTHORIZE_URL[input.provider]}?${params}`;
+}
+
+// 콜백에서 한 번만 부른다. 맞든 틀리든 저장한 값은 지워서 같은 state를 다시 쓸 수 없게 한다
+export function consumeSocialLogin(input: {
+  provider: SocialProvider;
+  state: string | null;
+  storage: KeyValueStorage;
+}): { returnTo: string } | null {
+  const raw = input.storage.getItem(STORAGE_KEY);
+  input.storage.removeItem(STORAGE_KEY);
+  if (!raw || !input.state) return null;
+
+  let stored: StoredRequest;
+  try {
+    stored = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (stored.provider !== input.provider || stored.state !== input.state) return null;
+  return { returnTo: stored.returnTo };
+}
