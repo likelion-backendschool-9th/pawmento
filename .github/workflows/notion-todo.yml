@@ -39,12 +39,12 @@ jobs:
 
   sync:
     needs: group
-    # 차례를 기다리던 실행은 같은 묶음의 다음 실행이 오면 취소된다(Actions에 취소로 보인다).
-    # 작업 중 라벨·리뷰 PR·완료 닫힘은 다음 실행이 지금 GitHub 상태를 읽어 대신 반영한다.
-    # 다시 열기와 PR 닫힘(리뷰 중 → 산책 중)처럼 뒤로 가는 전환은 놓칠 수 있다
+    # 기본값(queue: single)은 기다리는 실행을 하나만 두고, 다음 실행이 오면 기다리던 실행을 취소한다.
+    # 완료 닫힘 같은 이벤트가 취소되지 않도록 queue: max로 기다리는 실행을 모두(100개까지) 남긴다
     concurrency:
       group: notion-todo-${{ needs.group.outputs.name }}
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -58,4 +58,6 @@ jobs:
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_TODO_DATA_SOURCE_ID: ${{ vars.NOTION_TODO_DATA_SOURCE_ID }}
+          # 기다리는 사이 PR 제목이 바뀌어 다른 이슈에 연결됐는지 대조한다
+          NOTION_TODO_GROUP: ${{ needs.group.outputs.name }}
           GITHUB_TOKEN: ${{ github.token }}

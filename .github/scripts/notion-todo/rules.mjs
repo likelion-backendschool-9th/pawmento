@@ -44,16 +44,18 @@ export function issueNumberOfPr({ headRef, title }) {
 }
 
 // 같은 이슈의 이벤트를 차례로 돌리는 concurrency 묶음 이름 (#377). 이슈 이벤트와 그 이슈에 연결된 PR 이벤트가 같은 이름을 갖는다.
-// 동시에 돌면 두 실행이 모두 행이 없다고 보고 각자 만들거나, 서로가 쓴 상태를 덮어쓴다.
-// PR은 payload의 브랜치·제목으로 묶기만 하고, 반영할 값은 sync.mjs가 다시 조회해서 정한다
+// 동시에 돌면 두 실행이 모두 행이 없다고 보고 각자 만들거나, 서로가 쓴 상태를 덮어쓴다
 export function concurrencyGroup(eventName, event) {
   if (eventName === "issues") return `issue-${event.issue.number}`;
-  if (eventName === "pull_request_target") {
-    const pr = event.pull_request;
-    const number = issueNumberOfPr({ headRef: pr.head?.ref, title: pr.title });
-    return number ? `issue-${number}` : `pr-${pr.number}`;
-  }
+  if (eventName === "pull_request_target") return prGroup(event.pull_request);
   return eventName;
+}
+
+// PR이 속하는 묶음. 묶음은 이벤트 payload로 정하고 sync.mjs는 PR을 다시 조회하므로, 기다리는 사이 제목이 바뀌면
+// 다른 이슈의 묶음에서 그 이슈를 고치게 된다. 그래서 sync.mjs는 다시 조회한 PR의 묶음이 지금 묶음과 다르면 건너뛴다
+export function prGroup(pr) {
+  const number = issueNumberOfPr({ headRef: pr.head?.ref, title: pr.title });
+  return number ? `issue-${number}` : `pr-${pr.number}`;
 }
 
 // 공개 저장소라 포크에서 온 PR은 반영하지 않는다. 팀원은 저장소에 직접 브랜치를 올린다
@@ -162,16 +164,13 @@ function prFields(pr) {
 // meta.yml 규칙을 미리 적용하지 않는다
 // 반환값: { op: "create" | "update" | "trash" | "none", fields, removeWorkingLabel }
 // fields.status가 없으면 상태는 그대로 둔다
-export function planIssueEvent({ action, issue, row, openPr = null, hasClosedPr = false, rerun = false }) {
+export function planIssueEvent({ action, issue, labelName, row, openPr = null, hasClosedPr = false, rerun = false }) {
   if (action === "closed" && issue.state !== "closed") return { op: "none" };
   if (action === "reopened" && issue.state !== "open") return { op: "none" };
 
   const fields = issueFields(issue, row, { withMetaDefaults: !rerun && META_ACTIONS.has(action) });
 
-  // 같은 이슈의 실행은 차례로 돌고, 차례를 기다리던 실행은 다음 실행이 오면 취소된다(#377).
-  // 완료로 닫힌 이슈인데 행이 아직 완료가 아니면 닫힘 이벤트가 취소된 것이라, 이 이벤트가 대신 완료로 옮긴다
-  const missedClose = issue.state === "closed" && issue.state_reason === "completed" && row && row.status !== STATUS.DONE;
-  if (action === "closed" || missedClose) {
+  if (action === "closed") {
     // 완료가 아닌 사유(not planned, duplicate)는 한 일이 아니므로 행을 지운다.
     // 작업 중 라벨은 남겨 두어, 다시 열면 산책 중으로 돌아오게 한다
     if (issue.state_reason !== "completed") return { op: row ? "trash" : "none" };
@@ -185,8 +184,8 @@ export function planIssueEvent({ action, issue, row, openPr = null, hasClosedPr 
     return row ? { op: "update", fields } : { op: "none" };
   }
 
-  // PR 링크는 행을 새로 만들 때, 다시 열 때, 리뷰 중으로 옮길 때만 넣는다. 그 밖의 이슈 이벤트는 PR 이벤트가 적은
-  // 링크를 두고, 리뷰 PR이 둘일 때 다른 PR로 바꾸지 않는다
+  // PR 링크는 행을 새로 만들 때와 다시 열 때만 넣는다. 그 밖의 이슈 이벤트는 PR 이벤트가 적은 링크를 두고,
+  // 리뷰 PR이 둘일 때 다른 PR로 바꾸지 않는다
   const current = initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr });
   if (action === "reopened") {
     if (openPr) Object.assign(fields, prFields(openPr));
@@ -201,11 +200,9 @@ export function planIssueEvent({ action, issue, row, openPr = null, hasClosedPr 
     return { op: "create", fields };
   }
 
-  // 취소된 이벤트(작업 중 라벨 붙이기, PR 열기)의 전환을 놓치지 않도록, 이벤트 종류가 아니라
-  // 지금 GitHub 상태(작업 중 라벨, 리뷰 PR)로 정한 상태까지 앞으로만 옮긴다 (#377)
-  const status = nextStatus(row.status, current);
-  if (status) fields.status = status;
-  if (status === STATUS.REVIEW) Object.assign(fields, prFields(openPr));
+  if (action === "labeled" && labelName === WORKING_LABEL && labelNames(issue).includes(WORKING_LABEL)) {
+    fields.status = nextStatus(row.status, STATUS.DOING);
+  }
   return { op: "update", fields };
 }
 
