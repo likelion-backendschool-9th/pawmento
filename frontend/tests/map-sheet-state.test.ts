@@ -62,6 +62,8 @@ test("#317-S6 숨은 시트를 다시 여는 버튼의 글자", () => {
   assert.equal(reopenButtonLabel(true, 5), "내 주변 목록 5곳");
   assert.equal(reopenButtonLabel(true, 0), "내 주변 목록 0곳");
   assert.equal(reopenButtonLabel(true, null), "내 주변 목록");
+  // 서버가 조회를 잘랐으면 "이상"을 붙인다
+  assert.equal(reopenButtonLabel(true, 500, true), "내 주변 목록 500곳 이상");
 });
 
 test("#317-S6 기억은 보임·숨김 한 값뿐이고, 저장소를 쓸 수 없어도 정상으로 동작한다", () => {

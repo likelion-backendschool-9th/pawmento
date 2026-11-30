@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
@@ -431,10 +430,6 @@ export function PlacesScreen() {
               <Icon name="close" size={16} />
             </button>
           )}
-          {/* 휴대폰에서는 머리글이 없어서 전체 메뉴를 여기서 연다(#317-S1) */}
-          <Link href="/more" className={styles.menuLink} aria-label="더보기">
-            <Icon name="menu" size={20} />
-          </Link>
         </div>
 
         <div className={styles.filters} role="group" aria-label="장소 종류">
@@ -484,7 +479,7 @@ export function PlacesScreen() {
                 onClick={() => changeSheetSize("small")}
               >
                 <Icon name="menu" size={18} />
-                {reopenButtonLabel(reference !== null, sheetCount(sheetView))}
+                {reopenButtonLabel(reference !== null, sheetCount(sheetView), sheetView.countMore === true)}
               </button>
             ) : (
               <NearbySheet

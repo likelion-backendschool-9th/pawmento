@@ -97,10 +97,13 @@ export function nearbyHeading(
   reference: NearbyReference | null,
   radius: NearbyRadius,
   count: number,
+  // 서버가 조회를 잘랐으면(500개 한도) 실제는 더 많으므로 "N곳 이상"으로 보인다
+  more = false,
 ): { title: string; summary: string } {
-  if (!reference) return { title: "이 지역 장소", summary: `${count}곳` };
+  const countText = more ? `${count}곳 이상` : `${count}곳`;
+  if (!reference) return { title: "이 지역 장소", summary: countText };
   return {
     title: reference.kind === "me" ? "내 주변 가까운 순" : `${reference.name} 주변 가까운 순`,
-    summary: `${reference.name}에서 반경 ${radiusLabel(radius)} · ${count}곳`,
+    summary: `${reference.name}에서 반경 ${radiusLabel(radius)} · ${countText}`,
   };
 }

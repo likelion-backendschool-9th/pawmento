@@ -340,9 +340,6 @@
     outline: 0;
     box-shadow: none;
   }
-  .page .menuLink {
-    display: grid;
-  }
   .card {
     left: 0;
     right: 0;
@@ -454,22 +451,6 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-}
-
-/* 휴대폰에서만 보이는 전체 메뉴 버튼(검색창 오른쪽). 터치 영역 44px */
-.menuLink {
-  display: none;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  margin-right: 2px;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--text-primary);
-}
-.menuLink:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: -3px;
 }
 
 /* 시트가 없거나 숨었을 때 지도 왼쪽 아래에 보이는 작은 알림(데이터 기준일, 예시 장소 안내). 네이버 로고(왼쪽 아래)를 가리지 않게 dock의 아래 40px 위에 놓인다 */

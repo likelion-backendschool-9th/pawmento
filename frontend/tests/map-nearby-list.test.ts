@@ -174,6 +174,12 @@ test("#226-S7 서버가 잘렸다고 하면 목록 아래에 안내를 붙인다
   assert.equal(wide.body.kind === "rows" && wide.body.note, "더 있어요. 반경을 줄여 보세요");
   const narrow = nearbySheetView(done(places, { truncated: true }), REFERENCE, 500, false);
   assert.equal(narrow.body.kind === "rows" && narrow.body.note, "더 있어요. 가까운 곳부터 보여 드려요");
+  // 잘렸으면 개수는 "이상"이다. 잘리지 않았으면 그대로다
+  assert.equal(narrow.summary, "내 위치에서 반경 500m · 1곳 이상");
+  assert.equal(narrow.countMore, true);
+  assert.equal(nearbySheetView(done(places), REFERENCE, 500, false).summary, "내 위치에서 반경 500m · 1곳");
+  const area = areaSheetView({ places, loading: false, error: "", truncated: true, nothingChosen: false });
+  assert.equal(area.summary, "1곳 이상");
 });
 
 test("#226-S5 조회 중·실패·종류를 모두 끔도 각각 보인다. 이때 개수 문구를 0곳으로 잘못 보이지 않는다", () => {
