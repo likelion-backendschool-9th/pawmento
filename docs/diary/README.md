@@ -16,6 +16,7 @@
 | 폐기된 샘플 정리 | [#80](https://github.com/likelion-backendschool-9th/pawmento/issues/80), PR #64 |
 | 텍스트 CRUD 첫 구현 계획 | [basic-crud.md](basic-crud.md), #32 |
 | 목록·달력 두 번째 구현 계획 | [list-calendar.md](list-calendar.md), #32 |
+| 프론트 조회 연결 계획 | [frontend-read.md](frontend-read.md), [#366](https://github.com/likelion-backendschool-9th/pawmento/issues/366) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
