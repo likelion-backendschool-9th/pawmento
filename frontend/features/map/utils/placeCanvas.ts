@@ -61,7 +61,8 @@ export function fitMargin(
   stageHeight: number,
   covered = 0,
 ): { top: number; right: number; bottom: number; left: number } {
-  const top = Math.max(20, Math.min(120, (stageHeight - 200) / 2));
+  const symmetricLimit = Math.max(0, (stageHeight - 1) / 2);
+  const top = Math.min(symmetricLimit, Math.max(20, Math.min(120, (stageHeight - 200) / 2)));
   return { top, right: 20, bottom: Math.min(Math.max(top, covered), Math.max(0, stageHeight - top - 1)), left: 20 };
 }
 
