@@ -15,6 +15,12 @@ COPY . .
 # (Client Secret은 넣지 않는다). 비어 있으면 지도 화면이 예시 지도로 동작한다
 ARG NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=""
 ENV NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=$NEXT_PUBLIC_NAVER_MAP_CLIENT_ID
+# 카카오·구글 로그인 Client ID도 인가 주소에 실려 브라우저에 공개되는 값이다(#339). Secret은 백엔드에만 둔다.
+# 비어 있으면 로그인 화면의 그 버튼이 데모 계정으로 들어간다
+ARG NEXT_PUBLIC_KAKAO_CLIENT_ID=""
+ENV NEXT_PUBLIC_KAKAO_CLIENT_ID=$NEXT_PUBLIC_KAKAO_CLIENT_ID
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID=""
+ENV NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID
 RUN npm run build
 
 FROM node:24-alpine AS runner

@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
+import type { SocialProvider } from "../oauth.ts";
 import type { Account, Credentials } from "../types/account.ts";
 
 type MemberDto = {
@@ -38,6 +39,10 @@ export function createMemberApi(http: ApiClient) {
       return signIn(input);
     },
     signIn,
+    // 제공자가 준 인가 코드로 로그인한다. 처음이면 가입도 함께 되고, 토큰은 응답 쿠키로만 온다 (#339)
+    async signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
+      return toAccount(await http.post<MemberDto>(`/auth/oauth/${provider}`, input));
+    },
     async signOut() {
       await http.postEmpty("/auth/logout");
     },

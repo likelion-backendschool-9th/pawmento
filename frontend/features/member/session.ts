@@ -4,6 +4,7 @@
 
 import type { ApiClient } from "../../lib/http/apiClient.ts";
 import { createMemberApi } from "./api/memberApi.ts";
+import type { SocialProvider } from "./oauth.ts";
 import type { Account, Credentials, SessionSource } from "./types/account.ts";
 import {
   normalizeEmail,
@@ -65,6 +66,13 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
           source = "http";
           return account;
         });
+    },
+    // 콜백 화면이 state를 확인한 뒤에만 부른다. 실패하면 출처를 바꾸지 않는다 (#339)
+    signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
+      return api.signInSocial(provider, input).then((account) => {
+        source = "http";
+        return account;
+      });
     },
     startDemo(input?: { fresh?: boolean; nickname?: string }) {
       return demo.startDemo(input).then((account) => {
