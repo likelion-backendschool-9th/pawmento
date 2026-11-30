@@ -16,6 +16,40 @@
     0 2px 8px color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
+/* 묶음 목록은 지도 아래에서 하단 메뉴와 이어지는 한 장의 리스트다. */
+.attached {
+  border-radius: 20px 20px 0 0;
+  border-top: 1px solid var(--mode-border);
+  box-shadow: 0 -5px 16px color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+.attached .grab {
+  background: var(--brand-primary);
+}
+.attached .heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.attached .head,
+.attached .row {
+  padding-inline-start: 20px;
+}
+.attached .head {
+  min-height: 56px;
+  padding-inline-end: 60px;
+}
+.attached .row {
+  gap: 8px;
+}
+.attached .name {
+  font-size: 16px;
+}
+.attached .name > span:first-child {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* 머리: 제목·개수 문구를 누르면 접고 편다 */
 .head {
   position: relative;

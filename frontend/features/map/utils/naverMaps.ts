@@ -3,7 +3,14 @@
 export type NaverLatLng = { lat(): number; lng(): number };
 export type NaverBounds = { getSW(): NaverLatLng; getNE(): NaverLatLng };
 export type NaverLatLngBounds = { extend(point: NaverLatLng): NaverLatLngBounds };
+export type NaverPoint = { x: number; y: number };
 export type NaverMap = {
+  getProjection(): {
+    fromCoordToOffset(point: NaverLatLng): NaverPoint;
+    fromOffsetToCoord(point: unknown): NaverLatLng;
+  };
+  getZoom(): number;
+  setZoom(zoom: number): void;
   fitBounds(
     bounds: NaverLatLngBounds,
     margin?: { top: number; right: number; bottom: number; left: number },
