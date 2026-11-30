@@ -8,7 +8,7 @@ import { Icon } from "@/components/Icon";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import styles from "../../shell/components/Workspace.module.css";
-import { savePetProfilePhoto, usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
+import { usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet";
 import {
   createPetRegistrationSubmission,
@@ -76,7 +76,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
     setPhotoBusy(true);
     setPhotoError("");
     try {
-      if (await savePetProfilePhoto(pet.id, file, () => active.current)) finish(pet);
+      if (await photo.save(pet.id, file) && active.current) finish(pet);
     } catch (cause) {
       if (active.current) {
         setPhotoError(cause instanceof Error ? cause.message : "사진을 저장하지 못했어요.");
@@ -157,7 +157,10 @@ function ServerRegistration({ accountId }: { accountId: string }) {
             <Icon name="arrow" size={17} />
           </button>
           {registered && (
-            <button type="button" className="text-link" disabled={photoBusy} onClick={() => finish(registered)}>
+            <button type="button" className="text-link" onClick={() => {
+              photo.cancel();
+              finish(registered);
+            }}>
               사진 없이 목록으로
             </button>
           )}

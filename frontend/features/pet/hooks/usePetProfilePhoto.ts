@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { createPetProfilePhotoApi } from "../api/petProfilePhotoApi";
 import {
@@ -6,9 +6,8 @@ import {
   profilePhotoExtensions,
   uploadPetProfilePhoto,
   validateProfilePhoto,
+  type PhotoUploadSession,
 } from "../utils/petProfilePhoto";
-
-const api = createPetProfilePhotoApi();
 
 async function photoWithoutLocation(file: File): Promise<File> {
   validateProfilePhoto(file);
@@ -45,12 +44,17 @@ export function usePetProfilePhoto() {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [selectionError, setSelectionError] = useState("");
   const preview = selection?.preview;
+  const uploadSession = useRef<PhotoUploadSession | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
+
+  useLayoutEffect(() => () => { activeRequest.current?.abort(); }, []);
 
   useEffect(() => {
     return () => { if (preview) URL.revokeObjectURL(preview); };
   }, [preview]);
 
   function select(file: File | null) {
+    uploadSession.current = null;
     setSelectionError("");
     if (!file) {
       setSelection(null);
@@ -65,13 +69,35 @@ export function usePetProfilePhoto() {
     }
   }
 
-  return { selection, selectionError, select };
-}
+  async function run(operation: (api: ReturnType<typeof createPetProfilePhotoApi>, signal: AbortSignal) => Promise<void>) {
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    try {
+      await operation(createPetProfilePhotoApi(fetch, controller.signal), controller.signal);
+      return !controller.signal.aborted;
+    } catch (cause) {
+      if (controller.signal.aborted) return false;
+      throw cause;
+    } finally {
+      activeRequest.current = null;
+    }
+  }
 
-export function savePetProfilePhoto(petId: string, file: File, isCurrent: () => boolean) {
-  return uploadPetProfilePhoto(api, petId, file, photoWithoutLocation, isCurrent);
-}
+  function save(petId: string, file: File) {
+    if (uploadSession.current?.petId !== petId || uploadSession.current.original !== file) {
+      uploadSession.current = { petId, original: file };
+    }
+    const session = uploadSession.current;
+    return run((api, signal) => uploadPetProfilePhoto(api, session, photoWithoutLocation, signal));
+  }
 
-export function removePetProfilePhoto(petId: string) {
-  return api.remove(petId);
+  function remove(petId: string) {
+    return run((api) => api.remove(petId));
+  }
+
+  function cancel() {
+    activeRequest.current?.abort();
+  }
+
+  return { selection, selectionError, select, save, remove, cancel };
 }

@@ -6,7 +6,8 @@ import { uploadPetProfilePhoto } from "../features/pet/utils/petProfilePhoto.ts"
 
 const original = new File(["original location metadata"], "original.jpg", { type: "image/jpeg" });
 const cleaned = new File(["only encoded pixels"], "profile-photo.jpg", { type: "image/jpeg" });
-const session = () => true;
+const uploadSession = () => ({ petId: "42", original });
+const noWait = async () => {};
 
 test("#130-S11 위치 제거본만 보내고 READY를 확인한 뒤 등록된 반려동물에 연결한다", async () => {
   const paths: string[] = [];
@@ -45,7 +46,7 @@ test("#130-S11 위치 제거본만 보내고 READY를 확인한 뒤 등록된 �
     }
   });
 
-  assert.equal(await uploadPetProfilePhoto(api, "42", original, async () => cleaned, session, async () => {}), true);
+  await uploadPetProfilePhoto(api, uploadSession(), async () => cleaned, new AbortController().signal, noWait);
   assert.deepEqual(paths, [
     "/api/v1/media/uploads?petId=42",
     "/api/v1/media/14/content?petId=42",
@@ -57,25 +58,79 @@ test("#130-S11 위치 제거본만 보내고 READY를 확인한 뒤 등록된 �
 
 test("#130-S11 위치 정보 제거 실패 시 파일과 업로드 세션을 전송하지 않는다", async () => {
   const api = createPetProfilePhotoApi(async () => assert.fail("파일 전송이 발생했어요."));
-  await assert.rejects(uploadPetProfilePhoto(api, "42", original, async () => {
+  await assert.rejects(uploadPetProfilePhoto(api, uploadSession(), async () => {
     throw Error("사진에서 위치 정보를 제거하지 못했어요.");
-  }, session), /위치 정보/);
+  }, new AbortController().signal), /위치 정보/);
 });
 
-test("#130-S11 검증 거절 또는 화면 이탈 뒤에는 기존 사진 연결을 바꾸지 않는다", async () => {
-  for (const abandoned of [false, true]) {
-    let current = true;
-    const api = {
-      create: async () => ({ assetId: 14 }),
-      upload: async () => {},
-      status: async () => {
-        if (abandoned) current = false;
-        return { status: abandoned ? "READY" : "REJECTED" };
-      },
-      connect: async () => assert.fail("검증에 실패했거나 화면을 떠난 뒤 연결을 변경했어요."),
-    };
-    const result = uploadPetProfilePhoto(api, "42", original, async () => cleaned, () => current);
-    if (abandoned) assert.equal(await result, false);
-    else await assert.rejects(result, /검증에 실패/);
+test("#130-S11 [외부] 검증이 거절된 사진은 연결하지 않고 다음에 새 세션을 사용한다", async () => {
+  const session = uploadSession();
+  let created = 0;
+  const api = {
+    create: async () => ({ assetId: ++created }),
+    upload: async () => {},
+    status: async () => ({ status: "REJECTED" }),
+    connect: async () => assert.fail("검증이 거절된 사진을 연결했어요."),
+  };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await assert.rejects(uploadPetProfilePhoto(api, session, async () => cleaned, new AbortController().signal), /검증에 실패/);
+    assert.equal(created, attempt);
   }
+});
+
+function waitForAbort(signal?: AbortSignal | null): Promise<never> {
+  assert.ok(signal);
+  return new Promise((_, reject) => {
+    signal.throwIfAborted();
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+}
+
+test("#130-S11 [외부] 상태 조회가 시간 초과되면 같은 업로드의 READY 결과를 이어서 연결한다", async () => {
+  const session = uploadSession();
+  const paths: string[] = [];
+  let statusRequests = 0;
+  const api = createPetProfilePhotoApi(async (url, request) => {
+    const path = String(url);
+    paths.push(path);
+    switch (path) {
+      case "/api/v1/media/uploads?petId=42":
+        return Response.json({ assetId: 14 }, { status: 201 });
+      case "/api/v1/media/14/content?petId=42":
+        return new Response(null, { status: 202 });
+      case "/api/v1/media/14?petId=42":
+        if (++statusRequests === 1) return waitForAbort(request?.signal);
+        return Response.json({ status: "READY" });
+      case "/api/v1/pets/42/profile-photo":
+        assert.deepEqual(JSON.parse(String(request?.body)), { assetId: 14 });
+        return Response.json({});
+      default:
+        assert.fail(path);
+    }
+  }, undefined, 100);
+  const signal = new AbortController().signal;
+  await assert.rejects(uploadPetProfilePhoto(api, session, async () => cleaned, signal, noWait), /시간이 초과/);
+  await uploadPetProfilePhoto(api, session, async () => assert.fail("같은 사진을 다시 변환했어요."), signal, noWait);
+  assert.deepEqual(paths, [
+    "/api/v1/media/uploads?petId=42",
+    "/api/v1/media/14/content?petId=42",
+    "/api/v1/media/14?petId=42",
+    "/api/v1/media/14?petId=42",
+    "/api/v1/pets/42/profile-photo",
+  ]);
+});
+
+test("#130-S11 [외부] 화면을 떠나면 진행 중인 조회를 취소하고 사진을 연결하지 않는다", async () => {
+  const controller = new AbortController();
+  const session = { ...uploadSession(), pending: { assetId: 14, file: cleaned } };
+  const paths: string[] = [];
+  const api = createPetProfilePhotoApi((url, request) => {
+    paths.push(String(url));
+    const response = waitForAbort(request?.signal);
+    controller.abort();
+    return response;
+  }, controller.signal);
+
+  await assert.rejects(uploadPetProfilePhoto(api, session, async () => cleaned, controller.signal), { name: "AbortError" });
+  assert.deepEqual(paths, ["/api/v1/media/14?petId=42"]);
 });

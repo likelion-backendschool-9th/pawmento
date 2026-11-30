@@ -10,7 +10,7 @@ import styles from "../../shell/components/Workspace.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf, speciesName } from "../../shell/utils/presentation";
 import type { createPetManagementApi } from "../api/petManagementApi";
-import { removePetProfilePhoto, savePetProfilePhoto, usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
+import { usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
 import type { ManagedPet } from "../types/ManagedPet";
 import { profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
 import { PetProfileFields } from "./PetProfileFields";
@@ -75,16 +75,17 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
         await api.edit(pet.id, changes);
         if (!active.current) return;
         savedProfile.current = true;
-        setOriginal(input);
+        const saved = { ...original, ...changes };
+        setOriginal(saved);
+        setInput(saved);
       }
       if (!active.current) return;
       if (photo.selection || removePhoto) {
         setPhotoBusy(true);
-        if (photo.selection) {
-          if (!await savePetProfilePhoto(pet.id, photo.selection.file, () => active.current)) return;
-        } else {
-          await removePetProfilePhoto(pet.id);
-        }
+        const saved = photo.selection
+          ? await photo.save(pet.id, photo.selection.file)
+          : await photo.remove(pet.id);
+        if (!saved) return;
       }
       if (active.current) onSaved();
     } catch (cause) {
@@ -196,9 +197,10 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
           <button
             type="button"
             className="text-link"
-            disabled={busy}
+            disabled={busy && !photoBusy}
             onClick={() => {
               if (dirty && !window.confirm("저장하지 않은 변경 사항을 버릴까요?")) return;
+              photo.cancel();
               if (savedProfile.current) onSaved();
               else onCancel();
             }}
