@@ -70,7 +70,7 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		}
 
 		// 복구 안내(#155-R3)가 들어오기 전까지 탈퇴한 회원은 로그인하지 못한다
-		if (member.isWithrawn()) {
+		if (member.isWithdrawn()) {
 			throw new SocialLoginFailedException("탈퇴한 계정입니다.");
 		}
 
