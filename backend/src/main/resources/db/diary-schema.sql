@@ -33,10 +33,6 @@ BEGIN
     ) AND (location_mode IS NOT DISTINCT FROM 'AUTO' OR (location_source_asset_id IS NULL AND location_consent_revision IS NULL)));
     COMMENT ON CONSTRAINT ck_diary_entries_location_intent ON diary_entries IS 'diary-location-auto-v1';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_diary_location_auto_source' AND conrelid='diary_location'::regclass) THEN
-    ALTER TABLE diary_location DROP CONSTRAINT IF EXISTS diary_location_source_check;
-    ALTER TABLE diary_location ADD CONSTRAINT ck_diary_location_auto_source CHECK (source IN ('MANUAL','PHOTO_EXIF'));
-  END IF;
   CREATE INDEX IF NOT EXISTS ix_diary_entries_pet_date_id
     ON diary_entries(pet_id, recorded_date DESC, id DESC);
   -- 복합 인덱스의 첫 컬럼으로 FK 검사와 petId 존재 조회도 처리한다.
