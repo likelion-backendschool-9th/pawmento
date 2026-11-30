@@ -25,7 +25,8 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   const [original, setOriginal] = useState(() => profileInput(pet));
   const [input, setInput] = useState(() => profileInput(pet));
   const [busy, setBusy] = useState(false);
-  const [partialBirthDate, setPartialBirthDate] = useState(false);
+  const [birthPreview, setBirthPreview] = useState("");
+  const partialBirthDate = Boolean(birthPreview);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
   const [loginRequired, setLoginRequired] = useState(false);
@@ -105,7 +106,8 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
             photo={<div className="photo-picker"><Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} /></div>}
             birthdayCanBeEmpty={!original.birthday}
-            onPreviewChange={setPartialBirthDate}
+            birthPreview={birthPreview}
+            onBirthPreviewChange={setBirthPreview}
             disabled={busy || blocked}
           />
           {error && (
@@ -137,7 +139,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
                   const current = profileInput(latest);
                   setInput(rebaseProfileInput(original, input, current));
                   setOriginal(current);
-                  setPartialBirthDate(false);
+                  setBirthPreview("");
                   setLatest(null);
                   setConflict(false);
                 }}

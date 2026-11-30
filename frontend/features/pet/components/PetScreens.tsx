@@ -9,7 +9,7 @@ import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { Icon } from "@/components/Icon";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { today } from "@/lib/date";
-import { isCalendarDate } from "@/features/diary/utils/calendarMonth";
+import { isCalendarDate } from "@/lib/calendar";
 import type { Pet } from "../types/Pet";
 import type { PetInput } from "../types/Pet";
 import styles from "../../shell/components/Workspace.module.css";

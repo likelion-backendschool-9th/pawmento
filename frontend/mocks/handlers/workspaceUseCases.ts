@@ -156,6 +156,7 @@ export function createWorkspaceUseCases(
           throw Error("반려동물을 찾을 수 없어요.");
         const pet = {
           ...input,
+          birthDatePreview: input.birthDatePreview || undefined,
           name: input.name.trim(),
           id: id ?? runtime.id(),
           mode:

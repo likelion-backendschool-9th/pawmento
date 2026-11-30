@@ -12,7 +12,7 @@ import type { Pet, PetInput } from "@/features/pet/types/Pet";
 import { COMPANION_KINDS } from "@/features/pet/types/companionKinds";
 import { PetIntroductionFields, PetIntroductionHeading } from "@/features/pet/components/PetIntroductionFields";
 import { today } from "@/lib/date";
-import { isCalendarDate } from "@/features/diary/utils/calendarMonth";
+import { isCalendarDate } from "@/lib/calendar";
 import { useUnsavedChanges } from "@/features/shell/hooks/useUnsavedChanges";
 import s from "./OnboardingScreen.module.css";
 

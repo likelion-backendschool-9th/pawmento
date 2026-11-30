@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { RegisterPetInput } from "../types/ManagedPet";
 import { COMPANION_KINDS } from "../types/companionKinds";
-import { isCalendarDate } from "@/features/diary/utils/calendarMonth";
+import { isCalendarDate } from "@/lib/calendar";
 import s from "./PetIntroduction.module.css";
 import { PetIntroductionFields } from "./PetIntroductionFields";
 
@@ -11,7 +11,7 @@ type Kind = (typeof COMPANION_KINDS)[number];
 const serverKinds = COMPANION_KINDS.filter((kind) => kind.id === kind.species);
 
 export function PetProfileFields({ input, change, disabled = false, birthdayCanBeEmpty = true,
-  photo, demo = false, onKindChange, onBirthdaySelection, onPreviewChange,
+  photo, demo = false, onKindChange, onBirthdaySelection, onPreviewChange, birthPreview, onBirthPreviewChange,
 }: {
   input: RegisterPetInput & { speciesDetail?: string; birthDatePreview?: string };
   change: <K extends keyof RegisterPetInput>(key: K, value: RegisterPetInput[K]) => void;
@@ -21,16 +21,20 @@ export function PetProfileFields({ input, change, disabled = false, birthdayCanB
   demo?: boolean;
   onKindChange?: (kind: Kind) => void;
   onBirthdaySelection?: (value: string) => void;
+  birthPreview?: string;
+  onBirthPreviewChange?: (value: string) => void;
   onPreviewChange?: (pending: boolean) => void;
 }) {
   const [kind, setKind] = useState<Kind["id"]>(() =>
     COMPANION_KINDS.find((option) => option.species === input.species && option.label === input.speciesDetail)?.id ?? input.species);
   const [birthdayUnknown, setBirthdayUnknown] = useState(false);
-  const [preview, setPreview] = useState("");
+  const [localPreview, setLocalPreview] = useState("");
+  const preview = birthPreview ?? localPreview;
   function selectBirthday(value: string) {
     if (demo && onBirthdaySelection) { onBirthdaySelection(value); return; }
     const partial = Boolean(value) && !isCalendarDate(value);
-    setPreview(partial ? value : "");
+    setLocalPreview(partial ? value : "");
+    onBirthPreviewChange?.(partial ? value : "");
     onPreviewChange?.(partial);
     if (!partial) change("birthday", value);
   }
