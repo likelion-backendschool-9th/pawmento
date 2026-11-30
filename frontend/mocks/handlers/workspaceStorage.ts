@@ -1,3 +1,4 @@
+import { validBirthSelection } from "../../features/pet/utils/birthDateSelection.ts";
 import { emptyWorkspace } from "../../features/shell/types/workspace.ts";
 import type { Workspace } from "../../features/shell/types/workspace.ts";
 import { validateDate } from "../../lib/date.ts";
@@ -55,7 +56,8 @@ function pets(value: unknown): boolean {
         object(p) &&
         ["DOG", "CAT", "OTHER"].includes(p.species as string) &&
         ["ACTIVE", "GARDEN"].includes(p.mode as string) &&
-        (p.speciesDetail === undefined || typeof p.speciesDetail === "string"),
+        (p.speciesDetail === undefined || typeof p.speciesDetail === "string") &&
+        (p.birthDatePreview === undefined || (typeof p.birthDatePreview === "string" && p.birthDatePreview.length < 10 && !p.birthday && validBirthSelection(p.birthDatePreview))),
     )
   );
 }

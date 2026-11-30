@@ -47,12 +47,12 @@ export function PetIntroductionFields({
     <label>이름<input value={name} onChange={(event) => onNameChange(event.target.value)} placeholder="아이의 이름을 알려주세요" maxLength={20} required /></label>
     <PetKindCombobox value={kind} options={kindOptions} onChange={onKindChange} onPendingChange={onKindPendingChange} />
     <div className={s.field}>
-      <span className={s.fieldLabel} id={birthdayLabel}>생일</span>
+      <span className={s.fieldLabel} id={birthdayLabel}>출생 정보</span>
       <div className={s.birthdayChoices} role="group" aria-labelledby={birthdayLabel}>
-        <button type="button" aria-pressed={!birthdayUnknown} onClick={() => onBirthdayUnknownChange(false)}>생일 선택</button>
+        <button type="button" aria-pressed={!birthdayUnknown} onClick={() => onBirthdayUnknownChange(false)}>알고 있는 만큼 선택</button>
         <button type="button" aria-pressed={birthdayUnknown} disabled={!birthdayCanBeEmpty} onClick={() => onBirthdayUnknownChange(true)}>나중에 알려줄게요</button>
       </div>
-      {!birthdayUnknown && <BirthdayDateField value={birthday} onChange={onBirthdayChange} />}
+      {!birthdayUnknown && <BirthdayDateField allowPartial value={birthday} onChange={onBirthdayChange} />}
     </div>
   </fieldset>;
 }

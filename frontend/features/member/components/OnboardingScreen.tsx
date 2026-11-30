@@ -12,6 +12,7 @@ import type { Pet, PetInput } from "@/features/pet/types/Pet";
 import { COMPANION_KINDS } from "@/features/pet/types/companionKinds";
 import { PetIntroductionFields, PetIntroductionHeading } from "@/features/pet/components/PetIntroductionFields";
 import { today } from "@/lib/date";
+import { isCalendarDate } from "@/features/diary/utils/calendarMonth";
 import { useUnsavedChanges } from "@/features/shell/hooks/useUnsavedChanges";
 import s from "./OnboardingScreen.module.css";
 
@@ -43,7 +44,7 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [memberPets] = useState(app.state.pets.length);
   const invitation = app.dependencies.onboardingPreview.invitation;
-  useUnsavedChanges(!saved && step === "register" && Boolean(input.name || input.birthday || input.photoUrl || kind !== null || kindPending || birthdayUnknown));
+  useUnsavedChanges(!saved && step === "register" && Boolean(input.name || input.birthday || input.birthDatePreview || input.photoUrl || kind !== null || kindPending || birthdayUnknown));
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -102,8 +103,8 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
           </> : step === "register" ? <PetIntroductionFields
             name={input.name} onNameChange={(name) => setInput((old) => ({ ...old, name }))}
             kind={kind} onKindPendingChange={setKindPending} onKindChange={(option) => { setSaved(false); setError(""); setKind(option.id); setInput((old) => ({ ...old, species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })); }}
-            birthday={input.birthday} onBirthdayChange={(birthday) => { setSaved(false); setInput((old) => ({ ...old, birthday })); }}
-            birthdayUnknown={birthdayUnknown} onBirthdayUnknownChange={(value) => { setSaved(false); setBirthdayUnknown(value); if (value) setInput((old) => ({ ...old, birthday: "" })); }}
+            birthday={input.birthDatePreview ?? input.birthday} onBirthdayChange={(selection) => { setSaved(false); const full = isCalendarDate(selection); setInput((old) => ({ ...old, birthday: full ? selection : "", birthDatePreview: full ? undefined : selection })); }}
+            birthdayUnknown={birthdayUnknown} onBirthdayUnknownChange={(value) => { setSaved(false); setBirthdayUnknown(value); if (value) setInput((old) => ({ ...old, birthday: "", birthDatePreview: undefined })); }}
             photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => setInput((old) => ({ ...old, photoUrl }))} />}
           /> : <>
             <label>초대 코드<input className={s.code} value={code} onChange={(event) => { setCode(event.target.value.toUpperCase()); setError(""); }} placeholder="8자리 코드를 입력해 주세요" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={8} required /></label>

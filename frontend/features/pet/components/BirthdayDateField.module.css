@@ -33,3 +33,10 @@
 .months button { min-height:52px; padding:10px 5px; border:1px solid var(--mode-border); border-radius:13px; background:var(--surface-card); color:var(--text-primary); font:500 14px/1.5 var(--font-sans); cursor:pointer; }
 .months button[aria-selected="true"] { background:var(--brand-primary); border-color:var(--brand-primary); color:var(--color-white); }
 .months button:disabled { opacity:.28; cursor:default; }
+
+.monthLabel[data-partial="true"] { display:grid; width:100%; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:5px; border-radius:16px; background:var(--mode-subtle); }
+.monthLabel[data-partial="true"] .periodToggle { gap:3px; padding-inline:4px; font-size:14px; background:var(--surface-card); }
+.periodToggle:disabled { opacity:.45; cursor:default; }
+.partialHint { margin:-4px 0 16px; color:var(--text-secondary); font-size:13px; line-height:1.7; text-align:center; }
+.calendarCaption { margin:0 0 12px; font-size:15px; text-align:center; font-weight:500; }
+.years button:disabled { opacity:.3; cursor:default; }

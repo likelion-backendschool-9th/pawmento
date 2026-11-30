@@ -1,4 +1,5 @@
 "use client";
+import { birthSelectionLabel } from "../utils/birthDateSelection";
 import { journalItems } from "@/features/diary/utils/journalItems";
 
 import Link from "next/link";
@@ -67,7 +68,7 @@ function DailyHome({ pet }: { pet: Pet }) {
                   <span aria-label={`나이 ${age}`}>{age}</span>
                   <span aria-hidden="true">/</span>
                   <time dateTime={pet.birthday} aria-label={`생일 ${pet.birthday}`}>{pet.birthday.replaceAll("-", ".")}</time>
-                </> : <span>나이·생일 미등록</span>}
+                </> : pet.birthDatePreview ? <span>{birthSelectionLabel(pet.birthDatePreview)}</span> : <span>나이·생일 미등록</span>}
               </div>
             </div>
           </div>

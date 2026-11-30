@@ -22,3 +22,4 @@
 .fields :focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 .fields:disabled { opacity:.65; }
 @media(max-width:359px) { .heading h1 { font-size:25px; } }
+.previewNote { margin:0; padding:12px 14px; border-radius:14px; background:var(--mode-subtle); color:var(--text-secondary); font-size:13px; line-height:1.7; }

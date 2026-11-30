@@ -9,6 +9,7 @@ import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { Icon } from "@/components/Icon";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { today } from "@/lib/date";
+import { isCalendarDate } from "@/features/diary/utils/calendarMonth";
 import type { Pet } from "../types/Pet";
 import type { PetInput } from "../types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
@@ -166,6 +167,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
     speciesDetail: pet?.speciesDetail,
     breed: pet?.breed ?? "",
     birthday: pet?.birthday ?? "",
+    birthDatePreview: pet?.birthDatePreview,
     photoUrl: pet?.photoUrl ?? "",
   };
   const [input, setInput] = useState<PetInput>(initial);
@@ -209,6 +211,10 @@ export function PetForm({ pet }: { pet?: Pet }) {
             input={input}
             change={(key, value) => update({ [key]: value })}
             demo
+            onBirthdaySelection={(selection) => {
+              const full = isCalendarDate(selection);
+              update({ birthday: full ? selection : "", birthDatePreview: selection && !full ? selection : undefined });
+            }}
             onKindChange={(option) => update({ species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })}
             photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => update({ photoUrl })} />}
           />
