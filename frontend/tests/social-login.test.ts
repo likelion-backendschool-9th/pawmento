@@ -41,7 +41,7 @@ test("#339-S4 구글 인가 주소에는 openid email profile 범위를 싣는�
   assert.equal(url.searchParams.get("redirect_uri"), callbackUri(origin, "google"));
 });
 
-test("#339-S3/S5 저장한 state와 같으면 returnTo를 돌려주고, 한 번 쓰면 다시 쓸 수 없다", () => {
+test("#339-S5 저장한 state와 같으면 returnTo를 돌려주고, 한 번 쓰면 다시 쓸 수 없다", () => {
   const storage = memoryStorage();
   startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/pets", storage, createState: () => "s-1" });
 
@@ -49,18 +49,21 @@ test("#339-S3/S5 저장한 state와 같으면 returnTo를 돌려주고, 한 번 
   assert.equal(consumeSocialLogin({ provider: "kakao", state: "s-1", storage }), null);
 });
 
-test("#339-S5 [보안] state가 없거나 다르거나 제공자가 다르면 막고, 저장한 값도 지운다", () => {
-  for (const [provider, state] of [["kakao", null], ["kakao", "other"], ["google", "s-1"]] as const) {
+test("#339-S5 state가 없거나 다르거나, 제공자가 다르거나, 이 탭에서 시작하지 않았으면 막고 저장한 값도 지운다", () => {
+  const cases = [
+    { provider: "kakao", state: null, started: true },
+    { provider: "kakao", state: "other", started: true },
+    { provider: "google", state: "s-1", started: true },
+    // 다른 사람이 보낸 링크: 이 탭에는 저장한 state가 없다
+    { provider: "kakao", state: "attacker-state", started: false },
+  ] as const;
+  for (const { provider, state, started } of cases) {
     const storage = memoryStorage();
-    startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/home", storage, createState: () => "s-1" });
+    if (started) startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/home", storage, createState: () => "s-1" });
 
     assert.equal(consumeSocialLogin({ provider, state, storage }), null);
     assert.equal(storage.size(), 0);
   }
-});
-
-test("#339-S5 [보안] 이 탭에서 시작한 적이 없으면(다른 사람이 보낸 링크) 막는다", () => {
-  assert.equal(consumeSocialLogin({ provider: "kakao", state: "attacker-state", storage: memoryStorage() }), null);
 });
 
 type Call = { url: string; method?: string; body?: unknown };
