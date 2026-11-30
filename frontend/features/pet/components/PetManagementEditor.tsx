@@ -6,8 +6,7 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { formatDate } from "@/lib/date";
 import { ApplicationError } from "@/lib/application/ApplicationError";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
-import styles from "../../shell/components/Workspace.module.css";
+import styles from "./PetProfileForm.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf, speciesName } from "../../shell/utils/presentation";
 import type { createPetManagementApi } from "../api/petManagementApi";
@@ -94,23 +93,23 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   }
 
   return (
-    <>
-      <PageHeading
-        eyebrow="MEET MY LITTLE FRIEND"
-        title={`${pet.name}의 프로필`}
-        body="서로를 알아가는 작은 첫걸음."
-      />
-      <form onSubmit={save} className={styles.editor}>
-        <section className={styles.editorPhoto}>
+    <div className={styles.page}>
+      <header className={styles.heading}>
+        <h1>우리 아이의 프로필</h1>
+        <p>함께하는 아이의 정보를 차근차근 살펴봐요.</p>
+      </header>
+      <form onSubmit={save} className={styles.form}>
+        <section className={styles.photo}>
           <div className="photo-picker">
             <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} />
           </div>
         </section>
-        <section className={`${styles.editorFields} form-stack`}>
+        <section className={styles.fields}>
           <PetProfileFields
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
             breedMaxLength={100}
+            birthdayCanBeEmpty={!original.birthday}
             disabled={busy || blocked}
           />
           {error && (
@@ -166,6 +165,6 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
           </button>
         </section>
       </form>
-    </>
+    </div>
   );
 }

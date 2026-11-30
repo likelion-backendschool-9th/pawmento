@@ -6,8 +6,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
-import styles from "../../shell/components/Workspace.module.css";
+import styles from "./PetProfileForm.module.css";
 import type { RegisterPetInput } from "../types/ManagedPet";
 import {
   createPetRegistrationSubmission,
@@ -66,28 +65,20 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   }
 
   return (
-    <>
+    <div className={styles.page}>
       <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
-      <PageHeading
-        eyebrow="MEET MY LITTLE FRIEND"
-        title="함께하는 친구를 소개해 주세요"
-        body="서로를 알아가는 작은 첫걸음."
-      />
-      <form onSubmit={save} className={styles.editor}>
-        <section className={styles.editorPhoto}>
-          <div className="photo-picker">
-            <div className="upload-placeholder">
-              <Icon name="camera" size={34} />
-              <strong>이 순간을 함께 담아볼까요?</strong>
-              <span>사진 등록은 아직 연결되지 않았어요.</span>
-            </div>
-            <button type="button" className="button secondary" disabled>
-              <Icon name="plus" size={16} />
-              사진 선택하기
-            </button>
+      <header className={styles.heading}>
+        <h1>함께하는 친구를 소개해 주세요</h1>
+        <p>함께할 이야기를 위한 작은 첫걸음이에요.</p>
+      </header>
+      <form onSubmit={save} className={styles.form}>
+        <section className={styles.photo}>
+          <div className={styles.photoPlaceholder} role="img" aria-label="프로필 사진 자리">
+            <Icon name="camera" size={30} />
+            <span>프로필 사진</span>
           </div>
         </section>
-        <section className={`${styles.editorFields} form-stack`}>
+        <section className={styles.fields}>
           <PetProfileFields
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
@@ -107,6 +98,6 @@ function ServerRegistration({ accountId }: { accountId: string }) {
           </button>
         </section>
       </form>
-    </>
+    </div>
   );
 }
