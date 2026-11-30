@@ -5,7 +5,6 @@ import java.time.Instant;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.pawmento.report.application.port.in.ListReportItemResult;
 
-// HTTP 경로를 추가하지 않는다. 실제 조회 연결 시 사용할 목록 항목 매핑이다.
 public record ReportListItemResponse(
 		Long reportId,
 		String targetType,
