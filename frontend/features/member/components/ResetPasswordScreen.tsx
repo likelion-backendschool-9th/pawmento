@@ -43,9 +43,18 @@ function PasswordReset() {
 
   useEffect(() => {
     if (!challenge) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      // 인증 토큰(30분)이 만료되면 인증 전으로 되돌린다. 완료 안내를 띄운 채 저장에서 거절되지 않게 한다 (#280-S16, 리뷰)
+      // resetVerification()은 렌더마다 새로 만들어져 의존성에 넣을 수 없어, 같은 초기화를 여기에 직접 쓴다
+      if (verified && !verification.isVerified(email)) {
+        revision.current += 1; verification.reset();
+        setChallenge(null); setCode(""); setVerified(false); setError("");
+        setVerificationError("인증 시간이 지났어요. 인증번호를 다시 받아 주세요.");
+      }
+    }, 1000);
     return () => clearInterval(timer);
-  }, [challenge]);
+  }, [challenge, verified, email, verification]);
   useEffect(() => () => { revision.current += 1; }, []);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
   const resendRemaining = challenge ? Math.max(0, Math.ceil((challenge.resendAt - now) / 1000)) : 0;
