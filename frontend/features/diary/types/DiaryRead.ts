@@ -43,3 +43,6 @@ export type DiaryReadCalendar = {
   month: string;
   days: { date: string; count: number }[];
 };
+
+/** API 경계에서 분류한 화면 요청 실패. 요청 상태는 HTTP 상태/구현을 알지 않는다. */
+export type DiaryReadFailure = "session-lost" | "pet-access-lost" | "request-failed";

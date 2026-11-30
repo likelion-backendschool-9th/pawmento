@@ -1,7 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { isCalendarDate, isCalendarMonth } from "../../../lib/calendar.ts";
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
-import type { DiaryReadCalendar, DiaryReadEntry, DiaryReadPage } from "../types/DiaryRead.ts";
+import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
+import type { DiaryReadCalendar, DiaryReadEntry, DiaryReadFailure, DiaryReadPage } from "../types/DiaryRead.ts";
 
 type Id = number | string;
 type EntryDto = Omit<DiaryReadEntry, "diaryId" | "petId" | "createdBy" | "author" | "attachments" | "location"> & {
@@ -72,4 +72,13 @@ export function createDiaryReadApi(http: ApiClient) {
       return { ...dto, petId };
     },
   };
+}
+
+/** 아이 단위 403 여부는 목록/월 집계·공통 접근 확인 호출부가 명시한다. */
+export function classifyDiaryReadFailure(cause: unknown, petAccessResponse = false): DiaryReadFailure {
+  if (cause instanceof ApiError) {
+    if (cause.status === 401) return "session-lost";
+    if (cause.status === 403 && petAccessResponse) return "pet-access-lost";
+  }
+  return "request-failed";
 }

@@ -1,4 +1,4 @@
-import { ApiError } from "../../../lib/http/apiClient.ts";
+import type { DiaryReadFailure } from "../types/DiaryRead.ts";
 import type { SessionSource } from "../../member/types/account.ts";
 
 /** 값은 공통 영역이 서버 세션·아이 접근을 확인한 뒤 제공한다. 로컬 아이 선택값이 아니다. */
@@ -63,15 +63,14 @@ export function createDiaryReadScope(initial: DiaryReadContext) {
     isCurrent: current,
     cancel(channel: string) { requests.set(channel, (requests.get(channel) ?? 0) + 1); },
     /** 목록/월 집계의 아이 접근 거절만 전체 차단한다. 개별 첨부 실패에서 추측하지 않는다. */
-    reject(ticket: Ticket, cause: unknown, petAccessResponse = false): boolean {
+    reject(ticket: Ticket, failure: DiaryReadFailure): boolean {
       if (ticket.owner !== owner) return false;
-      if (!(cause instanceof ApiError)) return current(ticket);
-      if (cause.status === 401 && ticket.sessionGeneration === sessionGeneration) {
+      if (failure === "session-lost" && ticket.sessionGeneration === sessionGeneration) {
         blocked = true;
         reset("session-lost");
         return false;
       }
-      if (cause.status === 403 && petAccessResponse && ticket.generation === generation && ticket.sessionGeneration === sessionGeneration) {
+      if (failure === "pet-access-lost" && ticket.generation === generation && ticket.sessionGeneration === sessionGeneration) {
         blocked = true;
         reset("pet-access-lost");
         return false;
