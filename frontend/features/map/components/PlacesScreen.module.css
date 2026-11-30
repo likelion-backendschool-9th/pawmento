@@ -332,7 +332,7 @@
     /* 지도가 머리글(--app-header-height) 바로 아래부터 하단 메뉴(--app-nav-height) 바로 위까지 채운다. 본문 여백은 없다(SpaceShell, #317-S1).
        앱 본문은 PC에서도 폭 480px의 한 열이라 `app` 컨테이너가 767px보다 넓어지지 않으므로, 휴대폰과 PC에 같은 규칙이 적용된다.
        dvh는 주소창이 접히고 펴지는 것을 따라가서 iPhone Safari에서도 하단 메뉴 뒤로 밀리지 않는다 */
-    height: calc(100dvh - var(--app-header-height, 76px) - var(--app-nav-height, 82px));
+    height: calc(100dvh - var(--app-header-height, 56px) - var(--app-nav-height, 60px));
     /* 아주 낮은 화면에서 지도가 하단 메뉴 뒤로 밀려 페이지가 스크롤되지 않도록 하한을 작게 둔다 */
     min-height: 240px;
     border: 0;
