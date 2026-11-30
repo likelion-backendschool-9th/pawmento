@@ -33,6 +33,9 @@ public class LoginMemberService implements LoginMemberUseCase {
 		if (!passwordHasher.matches(command.rawPassword(), member.getPasswordHash())) {
 			throw new InvalidCredentialsException();
 		}
-		return new LoginMemberResult(tokenIssuer.issue(member.getId(), member.getRole()), MemberResult.from(member));
+		if (member.isWithdrawn()) {
+			throw new InvalidCredentialsException();
+		}
+		return new LoginMemberResult(tokenIssuer.issue(member.getId(), member.getRole(), member.getAuthVersion()), MemberResult.from(member));
 	}
 }
