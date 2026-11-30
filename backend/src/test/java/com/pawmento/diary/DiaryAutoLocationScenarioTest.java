@@ -58,6 +58,12 @@ class DiaryAutoLocationScenarioTest {
   @Autowired MediaValidationJobJpaRepository jobs;
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired RevokeDiaryLocationConsentUseCase revoke;
+  @Autowired javax.sql.DataSource dataSource;
+
+  @Autowired
+  com.pawmento.diary.application.service.RevokeDiaryLocationConsentTransaction revokeWriter;
+
+  @Autowired com.pawmento.diary.application.port.out.DiaryMediaPort diaryMedia;
   @MockitoSpyBean com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
   @MockitoSpyBean com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
   @Autowired com.pawmento.media.adapter.out.storage.MediaStorageProperties storageProperties;
@@ -402,6 +408,86 @@ class DiaryAutoLocationScenarioTest {
     } finally {
       resume.countDown();
       pool.shutdownNow();
+    }
+  }
+
+  @Test
+  @DisplayName("#44-S7 [장애] 예약 DELETE만 취소돼도 잠금 세션을 폐기해 다른 인스턴스가 철회를 재시도한다")
+  void cancelledDeleteDoesNotReturnLockedSessionToPool() throws Exception {
+    long a = photo(owner, true, true, 37.5);
+    var d = diary(owner, List.of(a));
+    String fault = "gate_delete_fault_" + pet;
+    jdbc.execute("create sequence " + fault);
+    jdbc.execute(
+        "create function "
+            + fault
+            + "() returns trigger language plpgsql as $$ begin "
+            + "if nextval('"
+            + fault
+            + "')=1 then raise exception 'forced statement cancellation' using errcode='57014'; end"
+            + " if; return old; end $$");
+    jdbc.execute(
+        "create trigger "
+            + fault
+            + " before delete on diary_location_disclosure_gate for each row when (old.pet_id="
+            + pet
+            + ") execute function "
+            + fault
+            + "()");
+    var originalPid = new java.util.concurrent.atomic.AtomicLong();
+    var peer =
+        new com.pawmento.diary.adapter.out.persistence.DiaryLocationDisclosureGate(dataSource);
+    try {
+      assertThatThrownBy(
+              () ->
+                  gate.execute(
+                      pet,
+                      () -> {
+                        originalPid.set(
+                            jdbc.queryForObject(
+                                "select pid from pg_locks where locktype='advisory' and granted and"
+                                    + " database=(select oid from pg_database where"
+                                    + " datname=current_database()) and"
+                                    + " classid::bigint=((hashtextextended('diary-disclosure:' ||"
+                                    + " cast(? as text),0)>>32)&4294967295) and"
+                                    + " objid::bigint=(hashtextextended('diary-disclosure:' ||"
+                                    + " cast(? as text),0)&4294967295)",
+                                Long.class,
+                                pet,
+                                pet));
+                        return null;
+                      }))
+          .isInstanceOf(
+              com.pawmento.diary.application.exception.DiaryLocationGateUnavailableException.class);
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from diary_location_disclosure_gate where pet_id=?",
+                  Long.class,
+                  pet))
+          .isZero();
+      var peerRevocation =
+          new com.pawmento.diary.application.service.RevokeDiaryLocationConsentService(
+              peer, revokeWriter, diaryMedia);
+      peerRevocation.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, a));
+      assertThat(assets.findById(a).orElseThrow().getLocationConsent().granted()).isFalse();
+      assertThat(countPin(d.diaryId())).isZero();
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from pg_locks where pid=? and locktype='advisory'",
+                  Long.class,
+                  originalPid.get()))
+          .isZero();
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from pg_stat_activity where pid=?",
+                  Long.class,
+                  originalPid.get()))
+          .isZero();
+    } finally {
+      peer.close();
+      jdbc.execute("drop trigger " + fault + " on diary_location_disclosure_gate");
+      jdbc.execute("drop function " + fault + "()");
+      jdbc.execute("drop sequence " + fault);
     }
   }
 

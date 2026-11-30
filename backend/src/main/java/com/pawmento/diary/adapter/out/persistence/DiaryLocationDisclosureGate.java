@@ -83,6 +83,7 @@ public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
           try {
             if (!lock(connection, pet, false)) throw new SQLException("Location gate lost");
           } catch (SQLException e) {
+            discardConnection(connection, e);
             if (cleanupFailure == null) cleanupFailure = e;
             else cleanupFailure.addSuppressed(e);
           }
@@ -102,18 +103,23 @@ public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
     try {
       releaseReservation(connection, pet, token);
     } catch (SQLException original) {
-      // 연결이 끊긴 경우 isValid 자체도 예외를 던질 수 있다. 기존 연결을 반환한 뒤 재접속한다.
-      try {
-        connection.close();
-      } catch (SQLException close) {
-        original.addSuppressed(close);
-      }
+      // SQL 취소는 세션을 살려 둔다. close로 반환하기 전에 물리 연결을 폐기해 잠금 유출을 막는다.
+      discardConnection(connection, original);
       try (var cleanup = pool.getConnection()) {
         releaseReservation(cleanup, pet, token);
       } catch (SQLException retry) {
         retry.addSuppressed(original);
         throw retry;
       }
+    }
+  }
+
+  private void discardConnection(Connection connection, SQLException failure) {
+    pool.evictConnection(connection);
+    try {
+      connection.close();
+    } catch (SQLException close) {
+      failure.addSuppressed(close);
     }
   }
 
@@ -158,6 +164,10 @@ public class DiaryLocationDisclosureGate implements LocationDisclosureGatePort {
         r.next();
         return r.getBoolean(1);
       }
+    } catch (SQLException failure) {
+      // 획득/해제 SQL의 결과가 불명확하면 잠금이 없는 연결이라고 가정하지 않는다.
+      discardConnection(c, failure);
+      throw failure;
     }
   }
 
