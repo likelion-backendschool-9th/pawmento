@@ -5,6 +5,9 @@ import {
   MAP_START_ZOOM,
   markerShiftToVisible,
   fitMargin,
+  searchFitMargin,
+  staticSearchView,
+  STATIC_SPAN,
   placeMapOptions,
   shouldRecenterOnGrow,
   visibleCenterOffset,
@@ -75,4 +78,22 @@ test("#317-S4 시트가 아래를 덮으면 내 위치 점이 위 여백 아래�
   assert.equal(shouldRecenterOnGrow(false, inside, area), false);
   assert.equal(shouldRecenterOnGrow(true, null, area), false);
   assert.equal(shouldRecenterOnGrow(true, inside, null), false);
+});
+
+test("#195-S11 검색 결과를 확대할 때 카드 위에 반경이 들어오고 낮은 화면에도 지도 공간이 남는다", () => {
+  const point = { latitude: 37.5, longitude: 127 };
+  for (const [width, height, covered] of [[390, 700, 250], [844, 274, 90]]) {
+    const { top, bottom } = searchFitMargin(height, covered);
+    const { scale, center } = staticSearchView(point, 200, width, height, covered);
+    const span = STATIC_SPAN.latitude * scale;
+    const pinY = height * (0.5 + (center.latitude - point.latitude) / span);
+    assert.equal(bottom, covered);
+    assert.ok(height - top - bottom >= 64);
+    assert.ok((pinY - top) / height * span >= 0.0017986);
+    assert.ok((height - bottom - pinY) / height * span >= 0.0017986);
+  }
+  const short = searchFitMargin(274, 250);
+  assert.ok(short.top + short.bottom <= 210);
+  const generic = fitMargin(274, 250);
+  assert.ok(generic.top + generic.bottom < 274);
 });

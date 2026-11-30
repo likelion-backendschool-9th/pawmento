@@ -11,6 +11,7 @@ import { boundsAround } from "../utils/nearby";
 import { placeMarkup } from "../utils/placeMarkup";
 import {
   fitMargin,
+  searchFitMargin,
   markerShiftToVisible,
   placeMapOptions,
   visibleCenterOffset,
@@ -128,7 +129,7 @@ export function NaverPlaceCanvas({
             new maps.LatLng(area.minLatitude, area.minLongitude),
             new maps.LatLng(area.maxLatitude, area.maxLongitude),
           ),
-          fitMargin(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
+          (chosen ? searchFitMargin : fitMargin)(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
         );
       } else {
         current.setCenter(
@@ -151,7 +152,7 @@ export function NaverPlaceCanvas({
         }
       }
     }
-    if (!chosen) return;
+    if (!chosen || wanted?.fitRadiusMeters) return;
     const place = latest.current.places.find((item) => item.id === chosen);
     if (!place) return;
     const height = box.clientHeight;

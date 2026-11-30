@@ -62,7 +62,30 @@ export function fitMargin(
   covered = 0,
 ): { top: number; right: number; bottom: number; left: number } {
   const top = Math.max(20, Math.min(120, (stageHeight - 200) / 2));
-  return { top, right: 20, bottom: Math.max(top, covered), left: 20 };
+  return { top, right: 20, bottom: Math.min(Math.max(top, covered), Math.max(0, stageHeight - top - 1)), left: 20 };
+}
+
+// 검색창과 종류 칩 아래에 지도 공간을 남기고, 카드 윗면까지를 확대에 쓴다.
+export function searchFitMargin(height: number, covered: number) {
+  const top = Math.min(120, Math.max(0, height - 64));
+  const bottom = Math.min(Math.max(covered, 0), Math.max(0, height - top - 64));
+  return { top, bottom, left: 20, right: 20 };
+}
+
+export function staticSearchView(point: MapPoint, radius: number, width: number, height: number, covered: number) {
+  const { top, bottom, left, right } = searchFitMargin(height, covered);
+  const diameter = 2 * toDegrees(radius / EARTH_RADIUS_METERS);
+  const latitudeScale = diameter / STATIC_SPAN.latitude * height / Math.max(1, height - top - bottom);
+  const longitudeScale = diameter / Math.cos(point.latitude * Math.PI / 180) / STATIC_SPAN.longitude
+    * width / Math.max(1, width - left - right);
+  const scale = Math.max(latitudeScale, longitudeScale);
+  return {
+    scale,
+    center: {
+      latitude: point.latitude + (top - bottom) / (2 * height) * STATIC_SPAN.latitude * scale,
+      longitude: point.longitude,
+    },
+  };
 }
 
 // 점을 보이는 영역의 가운데에 두려고 지도의 가운데에서 위로(음수) 옮길 픽셀. 지도의 중심을 점의 위치에서 그만큼 남쪽으로 두면 된다.

@@ -318,8 +318,10 @@ export function PlacesScreen() {
   // 아래에서 지도를 덮는 높이: 카드가 열려 있으면 카드, 아니면 시트(또는 숨은 시트를 여는 버튼)와 그 아래 여백. 선택한 마커와 내 위치 점을 보이는 영역 안에 두는 데 쓴다(#317-S4)
   const dock = useRef<HTMLDivElement>(null);
   const coveredBottom = useCallback(() => {
-    const card = cardRef.current?.offsetHeight;
-    if (card) return card;
+    const card = cardRef.current;
+    if (card?.offsetParent instanceof HTMLElement) {
+      return card.offsetParent.clientHeight - card.offsetTop;
+    }
     const surface = dock.current?.lastElementChild as HTMLElement | null;
     return surface ? surface.offsetHeight + DOCK_BOTTOM : 0;
   }, []);
