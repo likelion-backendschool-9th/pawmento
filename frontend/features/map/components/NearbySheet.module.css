@@ -163,8 +163,9 @@
   white-space: nowrap;
 }
 .badge24 {
-  flex: none;
-  padding: 0 8px;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--surface-subtle);
   color: var(--brand-primary);

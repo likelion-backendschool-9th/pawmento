@@ -25,7 +25,7 @@ export function MoreScreen() {
       ? [
           {
             href: "/places",
-            label: "정보 지도",
+            label: "지도",
             icon: "map",
           },
         ]
