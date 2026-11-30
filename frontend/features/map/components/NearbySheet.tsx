@@ -1,4 +1,7 @@
 "use client";
+import { useRef, type PointerEvent } from "react";
+import { SHEET_DRAG_THRESHOLD, sheetDragHeights, snapSheetSize } from "../utils/sheetDrag";
+import type { SheetSize } from "../utils/sheetState";
 import { Icon } from "@/components/Icon";
 import type { Place } from "../types/Place";
 import type { SheetView } from "../utils/nearbyView";
@@ -16,6 +19,7 @@ export function NearbySheet({
   note,
   attached = false,
   onToggle,
+  onResize,
   onClose,
   onPick,
   onRetry,
@@ -27,18 +31,79 @@ export function NearbySheet({
   attached?: boolean;
   // 머리를 눌러 작게 ↔ 절반
   onToggle: () => void;
+  onResize: (next: SheetSize) => void;
   // ✕: 시트를 숨긴다
   onClose: () => void;
   onPick: (place: Place) => void;
   onRetry: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const suppressClick = useRef(false);
+  const drag = useRef<{
+    pointer: number;
+    startY: number;
+    startHeight: number;
+    lastY: number;
+    lastTime: number;
+    velocity: number;
+    moved: boolean;
+    heights: ReturnType<typeof sheetDragHeights>;
+  } | null>(null);
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0 || !panel.current?.parentElement) return;
+    suppressClick.current = false;
+    drag.current = {
+      pointer: event.pointerId,
+      startY: event.clientY,
+      startHeight: panel.current.getBoundingClientRect().height,
+      lastY: event.clientY,
+      lastTime: event.timeStamp,
+      velocity: 0,
+      moved: false,
+      heights: sheetDragHeights(panel.current.parentElement.clientHeight),
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveDrag(event: PointerEvent<HTMLButtonElement>) {
+    const current = drag.current;
+    if (!current || event.pointerId !== current.pointer || !panel.current) return;
+    const distance = current.startY - event.clientY;
+    if (!current.moved && Math.abs(distance) < SHEET_DRAG_THRESHOLD) return;
+    current.moved = true;
+    const elapsed = event.timeStamp - current.lastTime;
+    if (elapsed > 0) current.velocity = (current.lastY - event.clientY) / elapsed;
+    current.lastY = event.clientY;
+    current.lastTime = event.timeStamp;
+    panel.current.dataset.dragging = "";
+    panel.current.style.height = Math.max(0, Math.min(current.heights.full, current.startHeight + distance)) + "px";
+  }
+
+  function endDrag(event: PointerEvent<HTMLButtonElement>, commit: boolean) {
+    const current = drag.current;
+    if (!current || event.pointerId !== current.pointer) return;
+    drag.current = null;
+    suppressClick.current = current.moved;
+    if (panel.current) {
+      delete panel.current.dataset.dragging;
+      panel.current.style.removeProperty("height");
+    }
+    if (!current.moved || !commit) return;
+    const distance = current.startY - event.clientY;
+    const velocity = event.timeStamp - current.lastTime < 100 ? current.velocity : 0;
+    const next = snapSheetSize(current.heights, current.startHeight + distance, velocity, size, distance);
+    if (next !== size) onResize(next);
+  }
+
   const body = view.body;
   // 목록·없음 어느 쪽이든 서버의 잘림 안내를 잃지 않는다
   const bodyNote = "note" in body ? body.note : null;
   return (
     <section
-      className={attached ? styles.sheet + " " + styles.attached : styles.sheet}
-      aria-label={attached ? "묶인 장소 목록" : "이 지역 장소 목록"}
+      ref={panel}
+      className={styles.sheet + " " + styles.attached}
+      aria-label={view.title + " 목록"}
       data-size={size}
       data-nearby-sheet=""
     >
@@ -46,16 +111,23 @@ export function NearbySheet({
         type="button"
         className={styles.head}
         aria-expanded={size !== "small"}
-        onClick={onToggle}
+        aria-label={view.title + " 목록 크기 바꾸기"}
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={(event) => endDrag(event, true)}
+        onPointerCancel={(event) => endDrag(event, false)}
+        onLostPointerCapture={(event) => endDrag(event, false)}
+        onClick={(event) => {
+          if (event.detail === 0 || !suppressClick.current) onToggle();
+          suppressClick.current = false;
+        }}
       >
         <span className={styles.grab} aria-hidden="true" />
-        <span className={styles.heading}>
-          <span className={styles.title}>{view.title}</span>
-          <span className={styles.summary} role="status">
-            {view.summary}
-          </span>
-        </span>
       </button>
+      <div className={styles.heading}>
+        <span className={styles.title}>{view.title}</span>
+        <span className={styles.summary} role="status">{view.summary}</span>
+      </div>
 
       <button
         type="button"

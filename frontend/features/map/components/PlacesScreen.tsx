@@ -339,6 +339,7 @@ export function PlacesScreen() {
     const surface = dock.current?.lastElementChild as HTMLElement | null;
     if (!surface) return;
     const recenterIfGrown = () => {
+      if (surface.hasAttribute("data-dragging")) return;
       const height = surface.offsetHeight;
       const grew = height - lastCovered.current > 8;
       lastCovered.current = height;
@@ -491,7 +492,7 @@ export function PlacesScreen() {
 
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
-          <div ref={dock} className={clusterView ? styles.dock + " " + styles.dockAttached : styles.dock}>
+          <div ref={dock} className={clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
             {(clusterIds ? clusterSize : sheetSize) !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
@@ -511,6 +512,7 @@ export function PlacesScreen() {
                 size={clusterSize}
                 note={sheetNote}
                 onToggle={() => setClusterSize(clusterSize === "small" ? "half" : clusterSize === "half" ? "full" : "small")}
+                onResize={(next) => next === "hidden" ? closeCluster() : setClusterSize(next)}
                 onClose={closeCluster}
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
@@ -531,6 +533,7 @@ export function PlacesScreen() {
                 size={sheetSize}
                 note={sheetNote}
                 onToggle={() => changeSheetSize(toggledSheetSize(sheetSize))}
+                onResize={changeSheetSize}
                 onClose={() => changeSheetSize("hidden")}
                 onPick={chooseNearby}
                 onRetry={() => setAttempt((count) => count + 1)}

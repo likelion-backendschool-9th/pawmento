@@ -16,30 +16,14 @@
     0 2px 8px color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
-/* 묶음 목록은 지도 아래에서 하단 메뉴와 이어지는 한 장의 리스트다. */
+/* 장소 목록은 지도 아래에서 하단 메뉴와 이어지는 한 장의 리스트다. */
 .attached {
   border-radius: 20px 20px 0 0;
   border-top: 1px solid var(--mode-border);
   box-shadow: 0 -5px 16px color-mix(in srgb, var(--text-primary) 9%, transparent);
 }
-.attached .grab {
-  background: var(--brand-primary);
-}
-.attached .heading {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-.attached .head,
 .attached .row {
   padding-inline-start: 20px;
-}
-.attached .head {
-  min-height: 56px;
-  padding-inline-end: 60px;
-}
-.attached .row {
   gap: 8px;
 }
 .attached .name {
@@ -50,38 +34,39 @@
   white-space: normal;
 }
 
-/* 머리: 제목·개수 문구를 누르면 접고 편다 */
+/* 손잡이에서만 지도의 스크롤과 분리해 세로로 끈다. */
 .head {
-  position: relative;
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  width: 100%;
-  padding: 20px 60px 12px 16px;
+  width: 64px;
+  height: 44px;
+  place-items: start center;
+  padding: 8px 0 0;
   border: 0;
+  border-radius: 12px;
   background: none;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  cursor: ns-resize;
+  touch-action: none;
+  transform: translateX(-50%);
   -webkit-tap-highlight-color: transparent;
 }
 .grab {
-  position: absolute;
-  top: 7px;
-  left: 50%;
   width: 34px;
   height: 4px;
   border-radius: 999px;
-  background: var(--mode-border);
-  transform: translateX(-50%);
+  background: var(--brand-primary);
 }
 .heading {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  flex: none;
+  min-height: 54px;
+  padding: 24px 60px 9px 16px;
 }
 .title {
   font-size: 16px;
@@ -135,7 +120,7 @@
 .body {
   min-height: 0;
   flex: 1 1 auto;
-  overflow-y: auto;
+  overflow-y: hidden;
   overscroll-behavior: contain;
   border-top: 1px solid var(--mode-border);
 }
@@ -322,31 +307,28 @@
 /* 지도가 낮아 시트가 작아지면(묶음 높이 340px 이하) 머리를 한 줄로 줄여 목록이 보일 자리를 만든다.
    그대로 두면 머리가 시트를 거의 다 차지해 장소를 누를 수 없다 */
 @container (max-height: 340px) {
-  .head {
-    padding: 14px 16px 8px;
-  }
-  .grab {
-    display: none;
-  }
-  .heading {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
   .row {
     min-height: 56px;
     padding-block: 8px;
   }
 }
 
-/* 크기별 높이. 묶음(.dock)이 높이의 기준(container)이고, 지도에서 아래 여백(40px)을 뺀 높이다.
-   작게는 내용에 맞추고, 절반은 지도의 약 55%, 전체는 위쪽 검색창·종류 칩(약 108px) 아래까지다 */
+/* 아래 높이 기준과 sheetDragHeights를 맞춘다. */
 .sheet[data-size="small"] {
-  max-height: calc(100cqh - 108px);
+  height: min(144px, 55cqh, max(0px, 100cqh - 108px));
 }
 .sheet[data-size="half"] {
-  height: 55cqh;
+  height: min(55cqh, max(0px, 100cqh - 108px));
 }
 .sheet[data-size="full"] {
-  height: calc(100cqh - 108px);
+  height: max(0px, 100cqh - 108px);
+}
+
+
+.sheet[data-size="full"] .body {
+  overflow-y: auto;
+}
+
+.sheet[data-size="small"]:not([data-dragging]) .rows li + li {
+  display: none;
 }
