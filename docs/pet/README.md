@@ -10,6 +10,8 @@
 | [#46](https://github.com/likelion-backendschool-9th/pawmento/issues/46) | 반려동물 등록·관리(MVP, **백엔드 API**) | [manage.md](manage.md) |
 | [#178](https://github.com/likelion-backendschool-9th/pawmento/issues/178) | 반려동물 출생 연도 입력·연도 기준 나이 조회 | [birth-year-and-age.md](birth-year-and-age.md) |
 | [#253](https://github.com/likelion-backendschool-9th/pawmento/issues/253) | 반려동물 관리 목록·상세의 출생 연도와 나이 표시 | [birth-year-display.md](birth-year-display.md) |
+| [#315](https://github.com/likelion-backendschool-9th/pawmento/issues/315) | 반려동물 등록·수정 화면의 출생 정보 입력 | [birth-month.md](birth-month.md#7-등록수정-폼의-요청과-상태-315) |
+| [#346](https://github.com/likelion-backendschool-9th/pawmento/issues/346) | 반려동물 출생 정보의 연·월 정밀도 | [birth-month.md](birth-month.md) |
 | [#72](https://github.com/likelion-backendschool-9th/pawmento/issues/72) | pet 예외의 공통 기본 예외 전환 계획 | [exception-migration.md](exception-migration.md) |
 | [#130](https://github.com/likelion-backendschool-9th/pawmento/issues/130) | 반려동물 프로필 사진 연결·조회·교체·제거 | [profile-photo.md](profile-photo.md) |
 
