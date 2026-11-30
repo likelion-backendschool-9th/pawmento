@@ -197,7 +197,7 @@ export function NaverPlaceCanvas({
         if (place.id !== selected && (x < 0 || x > box.clientWidth || y < 0 || y > box.clientHeight)) return [];
         return [{ id: place.id, x, y, size: place.id === selected ? 52 : 34 }];
       });
-      const groups = clusterPins(pins, selected);
+      const groups = clusterPins(pins, selected, { width: box.clientWidth, height: box.clientHeight });
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;

@@ -4,9 +4,19 @@ export type PinGroup = { ids: string[]; x: number; y: number; size: number };
 const CELL_SIZE = 56;
 const GROUP_SIZE = 44;
 
+function fitClusterAxis(value: number, extent?: number): number {
+  if (extent === undefined) return value;
+  const inset = Math.min(GROUP_SIZE / 2, extent / 2);
+  return Math.min(extent - inset, Math.max(inset, value));
+}
+
 // 각 단계에서 실제로 그릴 누름 영역을 비교한다. 합친 뒤 버튼이 커지거나
 // 중심이 옮겨 생긴 겹침도 다음 단계에서 다시 검사한다.
-export function clusterPins(pins: readonly ScreenPin[], selectedId?: string | null): PinGroup[] {
+export function clusterPins(
+  pins: readonly ScreenPin[],
+  selectedId?: string | null,
+  viewport?: { width: number; height: number },
+): PinGroup[] {
   let groups = pins.map(({ id, x, y, size }) => ({ ids: [id], x, y, size }));
   while (groups.length > 1) {
     const roots = groups.map((_, index) => index);
@@ -62,8 +72,8 @@ export function clusterPins(pins: readonly ScreenPin[], selectedId?: string | nu
       if (selected) return { ...selected, ids };
       return {
         ids,
-        x: component.reduce((sum, group) => sum + group.x * group.ids.length, 0) / ids.length,
-        y: component.reduce((sum, group) => sum + group.y * group.ids.length, 0) / ids.length,
+        x: fitClusterAxis(component.reduce((sum, group) => sum + group.x * group.ids.length, 0) / ids.length, viewport?.width),
+        y: fitClusterAxis(component.reduce((sum, group) => sum + group.y * group.ids.length, 0) / ids.length, viewport?.height),
         size: GROUP_SIZE,
       };
     });

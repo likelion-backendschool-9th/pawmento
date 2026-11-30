@@ -77,9 +77,25 @@ export function StaticPlaceCanvas({
     if (place.id !== selectedId && (x < 0 || x > 1 || y < 0 || y > 1)) return [];
     return [{ id: place.id, x: x * width, y: y * height, size: place.id === selectedId ? 52 : 34 }];
   });
-  const groups = width && height ? clusterPins(pins, selectedId) : [];
+  const groups = width && height ? clusterPins(pins, selectedId, viewport) : [];
 
-  function activateCluster(ids: string[]) {
+  const focusAfterZoom = useRef<string[] | null>(null);
+  useLayoutEffect(() => {
+    const ids = focusAfterZoom.current;
+    if (!ids || !box.current) return;
+    focusAfterZoom.current = null;
+    const target = groups.find((group) => group.ids.some((id) => ids.includes(id)));
+    if (!target) {
+      box.current.focus();
+      return;
+    }
+    const selector = target.ids.length === 1
+      ? '[data-place-pin="' + CSS.escape(target.ids[0]) + '"]'
+      : '[data-place-cluster="' + CSS.escape(clusterKey(target.ids)) + '"]';
+    (box.current.querySelector<HTMLElement>(selector) ?? box.current).focus();
+  }, [groups]);
+
+  function activateCluster(ids: string[], keyboard: boolean) {
     const members = ids.flatMap((id) => placesById.get(id) ?? []);
     if (members.length < 2) return;
     const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
@@ -89,6 +105,7 @@ export function StaticPlaceCanvas({
       onClusterOpen(ids);
       return;
     }
+    if (keyboard) focusAfterZoom.current = ids;
     onSelect(null);
     setView(point);
     setScale(nextScale);
@@ -147,6 +164,7 @@ export function StaticPlaceCanvas({
       onClick={() => onSelect(null)}
       role="group"
       aria-label="예시 지도"
+      tabIndex={-1}
     >
       <div ref={shifter} className={styles.shifter}>
         <StaticMapBackdrop />
@@ -164,7 +182,7 @@ export function StaticPlaceCanvas({
                 aria-label={clusterLabel(group.ids.length)}
                 onClick={(event) => {
                   event.stopPropagation();
-                  activateCluster(group.ids);
+                  activateCluster(group.ids, event.detail === 0);
                 }}>
                 {group.ids.length}
               </button>
@@ -177,6 +195,7 @@ export function StaticPlaceCanvas({
               key={place.id}
               type="button"
               className={styles.marker}
+              data-place-pin={place.id}
               style={{
                 left: `${x * 100}%`,
                 top: `${y * 100}%`,
