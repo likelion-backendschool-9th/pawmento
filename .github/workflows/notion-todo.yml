@@ -21,7 +21,30 @@ permissions:
   pull-requests: read
 
 jobs:
+  # 같은 이슈의 이벤트는 동시에 오기 쉽다. 담당자와 함께 이슈를 열면 opened·assigned가, 머지하면 PR closed·이슈 closed가 함께 온다.
+  # 동시에 돌면 두 실행이 모두 행이 없다고 보고 각자 만들거나 서로가 쓴 상태를 덮어써서(#377), 이슈 번호로 묶어 차례로 돌린다.
+  # PR 이벤트의 이슈 번호는 브랜치·제목에서 구해야 해서 묶음 이름을 정하는 작업을 따로 둔다
+  group:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.group.outputs.group }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts/notion-todo
+      # 러너에 깔린 Node로 충분해 setup-node를 생략한다
+      - id: group
+        run: node .github/scripts/notion-todo/group.mjs
+
   sync:
+    needs: group
+    # 차례를 기다리던 실행은 같은 묶음의 다음 실행이 오면 취소된다(Actions에 취소로 보인다).
+    # 작업 중 라벨·리뷰 PR·완료 닫힘은 다음 실행이 지금 GitHub 상태를 읽어 대신 반영한다.
+    # 다시 열기와 PR 닫힘(리뷰 중 → 산책 중)처럼 뒤로 가는 전환은 놓칠 수 있다
+    concurrency:
+      group: notion-todo-${{ needs.group.outputs.name }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

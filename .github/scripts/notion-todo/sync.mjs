@@ -56,7 +56,7 @@ async function onIssue(event, ctx) {
   // 닫힌 PR 기록은 행을 만들 때와 다시 열 때만 필요하다. 전체 PR 목록을 받아야 해서 그때만 조회한다
   const hasClosedPr = (!row || action === "reopened") && (await closedPrExists(github, issue.number, repo));
   const rerun = Number(env.GITHUB_RUN_ATTEMPT ?? 1) > 1;
-  const plan = planIssueEvent({ action, issue, labelName: event.label?.name, row, openPr, hasClosedPr, rerun });
+  const plan = planIssueEvent({ action, issue, row, openPr, hasClosedPr, rerun });
   const result = await apply({ ...ctx, plan, row, issue });
   if (plan.removeWorkingLabel) {
     // Notion에 쓰는 사이 이슈가 다시 열렸으면 그 이슈의 작업 중 라벨을 떼지 않는다

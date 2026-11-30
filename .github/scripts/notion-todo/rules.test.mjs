@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  concurrencyGroup,
   issueNumberOfPr,
   latestReviewPr,
   planBackfill,
@@ -87,10 +88,10 @@ test("#340-S2 제목·담당자·라벨이 바뀌면 GitHub 값대로 맞추되,
 
 test("#340-S3 작업 중 라벨을 붙이면 산책 중으로 옮기고, 리뷰 중은 되돌리지 않으며, 이미 뗀 라벨의 늦은 이벤트는 무시한다", () => {
   const labeled = (current, labels = [{ name: WORKING_LABEL }]) =>
-    planIssueEvent({ action: "labeled", labelName: WORKING_LABEL, issue: issue({ labels }), row: row(current) });
+    planIssueEvent({ action: "labeled", issue: issue({ labels }), row: row(current) });
 
   assert.equal(labeled(STATUS.TODO).fields.status, STATUS.DOING);
-  assert.equal(labeled(STATUS.REVIEW).fields.status, null);
+  assert.equal(labeled(STATUS.REVIEW).fields.status, undefined);
   assert.equal(labeled(STATUS.TODO, []).fields.status, undefined);
 });
 
@@ -209,4 +210,36 @@ test("#340-S9 수동 채우기는 리뷰 PR이 있으면 리뷰 중, 열린 이�
   assert.equal(done.prUrl, "https://github.com/o/r/pull/341");
 
   assert.equal(planBackfill(closedIssue("not_planned"), prs, REPO), null);
+});
+
+test("#377-S1 같은 이슈의 이슈 이벤트와 연결된 PR 이벤트는 한 묶음으로 차례로 돌고, 연결 없는 PR은 PR마다 따로 돈다", () => {
+  const prEvent = (overrides) => ({ pull_request: { number: 371, title: "Docs: 규칙", head: { ref: "feature/#370-rules" }, ...overrides } });
+
+  assert.equal(concurrencyGroup("issues", { issue: { number: 370 } }), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent()), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent({ head: { ref: "hotfix" }, title: "Fix: 고침 (#370)" })), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent({ head: { ref: "develop" }, title: "배포 (#370)" })), "pr-371");
+});
+
+test("#377-S2 작업 중 라벨·PR 이벤트가 취소돼도 다음 이슈 이벤트가 지금 라벨과 리뷰 PR로 상태를 앞으로만 옮긴다", () => {
+  const assigned = (current, { labels = [{ name: WORKING_LABEL }], openPr = null } = {}) =>
+    planIssueEvent({ action: "assigned", issue: issue({ labels }), row: row(current), openPr }).fields;
+
+  assert.equal(assigned(STATUS.TODO).status, STATUS.DOING);
+  const review = assigned(STATUS.DOING, { openPr: pr() });
+  assert.equal(review.status, STATUS.REVIEW);
+  assert.equal(review.prUrl, "https://github.com/o/r/pull/341");
+  assert.equal(assigned(STATUS.REVIEW).status, undefined);
+  assert.equal(assigned(STATUS.TODO, { labels: [] }).status, undefined);
+});
+
+test("#377-S3 완료로 닫힌 이슈의 행이 완료가 아니면 닫힘 이벤트가 취소된 것이라 다음 이벤트가 완료로 옮기고, 다른 사유로 닫힌 이슈는 휴지통으로 보내지 않는다", () => {
+  const plan = planIssueEvent({ action: "unassigned", issue: closedIssue("completed"), row: row(STATUS.REVIEW) });
+  assert.equal(plan.fields.status, STATUS.DONE);
+  assert.equal(plan.fields.date, "2026-12-01");
+  assert.equal(plan.removeWorkingLabel, true);
+
+  const notPlanned = planIssueEvent({ action: "unassigned", issue: closedIssue("not_planned"), row: row(STATUS.REVIEW) });
+  assert.equal(notPlanned.op, "update");
+  assert.equal(notPlanned.fields.status, undefined);
 });
