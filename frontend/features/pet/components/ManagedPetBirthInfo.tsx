@@ -6,7 +6,7 @@ export function ManagedPetBirthInfo({ pet, compactDate }: { pet: ManagedPet; com
   const { value, label, age } = managedPetBirthInfo(pet, compactDate);
 
   return (
-    <div>
+    <div className={styles.birthInfo}>
       <strong>{value}</strong>
       <span>
         {label}
