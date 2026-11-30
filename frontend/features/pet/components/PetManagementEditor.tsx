@@ -13,6 +13,7 @@ import type { createPetManagementApi } from "../api/petManagementApi";
 import type { ManagedPet } from "../types/ManagedPet";
 import { profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetIntroductionHeading } from "./PetIntroductionFields";
 
 export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   pet: ManagedPet;
@@ -94,21 +95,14 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
 
   return (
     <div className={styles.page}>
-      <header className={styles.heading}>
-        <h1>우리 아이의 프로필</h1>
-        <p>함께하는 아이의 정보를 차근차근 살펴봐요.</p>
-      </header>
+      <PetIntroductionHeading variant="edit" />
       <form onSubmit={save} className={styles.form}>
-        <section className={styles.photo}>
-          <div className="photo-picker">
-            <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} />
-          </div>
-        </section>
         <section className={styles.fields}>
           <PetProfileFields
+            key={JSON.stringify(original)}
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
-            breedMaxLength={100}
+            photo={<div className="photo-picker"><Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} /></div>}
             birthdayCanBeEmpty={!original.birthday}
             disabled={busy || blocked}
           />

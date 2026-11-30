@@ -14,6 +14,7 @@ import {
 } from "../utils/petRegistrationSubmission";
 import { PetForm } from "./PetScreens";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetIntroductionHeading } from "./PetIntroductionFields";
 
 const initial: RegisterPetInput = { name: "", species: "DOG", breed: "", birthday: "" };
 
@@ -67,22 +68,13 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   return (
     <div className={styles.page}>
       <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
-      <header className={styles.heading}>
-        <h1>함께하는 친구를 소개해 주세요</h1>
-        <p>함께할 이야기를 위한 작은 첫걸음이에요.</p>
-      </header>
+      <PetIntroductionHeading variant="create" />
       <form onSubmit={save} className={styles.form}>
-        <section className={styles.photo}>
-          <div className={styles.photoPlaceholder} role="img" aria-label="프로필 사진 자리">
-            <Icon name="camera" size={30} />
-            <span>프로필 사진</span>
-          </div>
-        </section>
         <section className={styles.fields}>
           <PetProfileFields
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
-            breedMaxLength={100}
+            photo={<div className={styles.photoPlaceholder} role="img" aria-label="프로필 사진 자리"><Icon name="camera" size={30} /><span>프로필 사진</span></div>}
             disabled={state.status !== "idle"}
           />
           {error && (

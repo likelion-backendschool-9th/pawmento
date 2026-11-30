@@ -14,6 +14,7 @@ import type { PetInput } from "../types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { PetSummary, EmptyState, PageHeading } from "../../shell/components/WorkspaceUi";
 import { PetProfileFields } from "./PetProfileFields";
+import { PetIntroductionHeading } from "./PetIntroductionFields";
 import profileStyles from "./PetProfileForm.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf } from "../../shell/utils/presentation";
@@ -162,6 +163,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
   const initial: PetInput = {
     name: pet?.name ?? "",
     species: pet?.species ?? "DOG",
+    speciesDetail: pet?.speciesDetail,
     breed: pet?.breed ?? "",
     birthday: pet?.birthday ?? "",
     photoUrl: pet?.photoUrl ?? "",
@@ -199,25 +201,16 @@ export function PetForm({ pet }: { pet?: Pet }) {
   }
   return (
     <div className={profileStyles.page}>
-      <Link href="/pets" className="text-link">
-        ← 함께하는 친구들
-      </Link>
-      <header className={profileStyles.heading}>
-        <h1>{pet ? "우리 아이의 프로필" : "함께하는 친구를 소개해 주세요"}</h1>
-        <p>{pet ? "함께하는 아이의 정보를 차근차근 살펴봐요." : "함께할 이야기를 위한 작은 첫걸음이에요."}</p>
-      </header>
+      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
+      <PetIntroductionHeading variant={pet ? "edit" : "create"} />
       <form onSubmit={save} className={profileStyles.form}>
-        <section className={profileStyles.photo}>
-          <PhotoPicker
-            value={input.photoUrl}
-            onChange={(photoUrl) => update({ photoUrl })}
-          />
-        </section>
         <section className={profileStyles.fields}>
           <PetProfileFields
             input={input}
             change={(key, value) => update({ [key]: value })}
-            breedMaxLength={50}
+            demo
+            onKindChange={(option) => update({ species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })}
+            photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => update({ photoUrl })} />}
           />
           {error && (
             <p className="error" role="alert">
