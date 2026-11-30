@@ -17,6 +17,8 @@ import {
   visibleCenterOffset,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
+import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/placeCluster";
+import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
 export function NaverPlaceCanvas({
@@ -26,6 +28,7 @@ export function NaverPlaceCanvas({
   places,
   selectedId,
   onSelect,
+  onClusterOpen,
   onBoundsChange,
   coveredBottom,
   focus,
@@ -44,6 +47,7 @@ export function NaverPlaceCanvas({
   // 콜백은 최신 값을 쓰되 지도는 다시 만들지 않는다.
   const latest = useRef({
     onSelect,
+    onClusterOpen,
     onBoundsChange,
     onUnavailable,
     places,
@@ -55,6 +59,7 @@ export function NaverPlaceCanvas({
   useEffect(() => {
     latest.current = {
       onSelect,
+      onClusterOpen,
       onBoundsChange,
       onUnavailable,
       places,
@@ -174,6 +179,83 @@ export function NaverPlaceCanvas({
     );
   };
 
+  const redraw = useRef<() => void>(() => {});
+  useEffect(() => {
+    redraw.current = () => {
+      const maps = api.current;
+      const current = map.current;
+      const box = element.current;
+      if (!maps || !current || !box) return;
+      const { places: items, selectedId: selected } = latest.current;
+      const byId = new Map(items.map((place) => [place.id, place]));
+      const projection = current.getProjection();
+      const positions = new Map(items.map((place) => [
+        place.id, new maps.LatLng(place.latitude, place.longitude),
+      ]));
+      const pins = items.flatMap((place) => {
+        const { x, y } = projection.fromCoordToOffset(positions.get(place.id)!);
+        if (place.id !== selected && (x < 0 || x > box.clientWidth || y < 0 || y > box.clientHeight)) return [];
+        return [{ id: place.id, x, y, size: place.id === selected ? 52 : 34 }];
+      });
+      const groups = clusterPins(pins, selected);
+      const active = document.activeElement;
+      const activeKey = active instanceof HTMLElement && box.contains(active)
+        ? active.dataset.placeCluster : undefined;
+      markers.current.forEach((marker) => marker.setMap(null));
+      markers.current = groups.map((group) => {
+        const key = clusterKey(group.ids);
+        const id = selected !== null && group.ids.includes(selected) ? selected : group.ids[0];
+        const place = byId.get(id)!;
+        const isSelected = id === selected;
+        if (group.ids.length === 1 || isSelected) {
+          const half = isSelected ? 26 : 17;
+          const marker = new maps.Marker({
+            position: positions.get(id),
+            map: current,
+            zIndex: isSelected ? 2 : 1,
+            icon: { content: placeMarkup(place.category, isSelected), anchor: new maps.Point(half, half) },
+          });
+          maps.Event.addListener(marker, "click", () => latest.current.onSelect(id));
+          return marker;
+        }
+        const pixel = new maps.Point(group.x, group.y);
+        const position = projection.fromOffsetToCoord(pixel);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = placeStyles.cluster;
+        button.dataset.placeCluster = key;
+        button.setAttribute("aria-label", clusterLabel(group.ids.length));
+        button.textContent = String(group.ids.length);
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const members = group.ids.map((member) => byId.get(member)!);
+          const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
+          const zoom = current.getZoom();
+          if (!latitudeSpan && !longitudeSpan) {
+            latest.current.onClusterOpen(group.ids);
+            return;
+          }
+          current.setZoom(zoom + 1);
+          if (current.getZoom() <= zoom) {
+            latest.current.onClusterOpen(group.ids);
+            return;
+          }
+          latest.current.onSelect(null);
+          current.setCenter(new maps.LatLng(point.latitude, point.longitude));
+        });
+        return new maps.Marker({
+          position,
+          map: current,
+          zIndex: 1,
+          icon: { content: button, anchor: new maps.Point(22, 22) },
+        });
+      });
+      if (activeKey) {
+        box.querySelector<HTMLElement>('[data-place-cluster="' + CSS.escape(activeKey) + '"]')?.focus();
+      }
+    };
+  });
+
   useEffect(() => {
     let cancelled = false;
     const listeners: unknown[] = [];
@@ -192,6 +274,7 @@ export function NaverPlaceCanvas({
         settleView();
         drawMe();
         const emitBounds = () => {
+          redraw.current();
           const bounds = created.getBounds();
           const southWest = bounds.getSW();
           const northEast = bounds.getNE();
@@ -230,28 +313,7 @@ export function NaverPlaceCanvas({
   }, [clientId]);
 
   useEffect(() => {
-    const maps = api.current;
-    const current = map.current;
-    if (!maps || !current) return;
-    markers.current.forEach((marker) => marker.setMap(null));
-    markers.current = places.map((place) => {
-      const selected = place.id === selectedId;
-      const half = selected ? 26 : 17;
-      const marker = new maps.Marker({
-        position: new maps.LatLng(place.latitude, place.longitude),
-        map: current,
-        zIndex: selected ? 2 : 1,
-        icon: {
-          content: placeMarkup(place.category, selected),
-          // 둥근 마커의 가운데가 좌표 위치다
-          anchor: new maps.Point(half, half),
-        },
-      });
-      maps.Event.addListener(marker, "click", () =>
-        latest.current.onSelect(place.id),
-      );
-      return marker;
-    });
+    redraw.current();
   }, [places, selectedId]);
 
   // 장소를 고르면 카드가 지도 아래를 덮는다. 선택한 마커가 카드 뒤에 가려지거나 칩에 가려지면 보이는 영역 가운데로 옮긴다.

@@ -14,6 +14,7 @@ export function NearbySheet({
   view,
   size,
   note,
+  attached = false,
   onToggle,
   onClose,
   onPick,
@@ -23,6 +24,7 @@ export function NearbySheet({
   size: "small" | "half" | "full";
   // 목록 아래에 붙는 한 줄(데이터 기준일, 예시 장소 안내)
   note: string | null;
+  attached?: boolean;
   // 머리를 눌러 작게 ↔ 절반
   onToggle: () => void;
   // ✕: 시트를 숨긴다
@@ -35,8 +37,8 @@ export function NearbySheet({
   const bodyNote = "note" in body ? body.note : null;
   return (
     <section
-      className={styles.sheet}
-      aria-label="이 지역 장소 목록"
+      className={attached ? styles.sheet + " " + styles.attached : styles.sheet}
+      aria-label={attached ? "묶인 장소 목록" : "이 지역 장소 목록"}
       data-size={size}
       data-nearby-sheet=""
     >

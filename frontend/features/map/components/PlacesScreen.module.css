@@ -15,6 +15,42 @@
   inset: 0;
   transition: transform 0.25s ease;
 }
+.cluster {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  isolation: isolate;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--surface-card);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.cluster::before {
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border: 2px solid var(--surface-card);
+  border-radius: inherit;
+  background: var(--focus-ring);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 24%, transparent);
+  content: "";
+}
+.shifter .cluster {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.cluster:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
 .marker {
   position: absolute;
   width: 34px;
@@ -302,6 +338,14 @@
   justify-content: flex-end;
   gap: 8px;
   pointer-events: none;
+}
+.dockAttached {
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+.dockAttached .dockRow {
+  padding-inline: 12px;
 }
 .dock > * {
   pointer-events: auto;
