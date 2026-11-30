@@ -1,0 +1,197 @@
+// Notion·GitHub REST 호출. 의존성 없이 Node 내장 fetch만 쓴다
+
+const NOTION_API = "https://api.notion.com/v1";
+// 데이터 소스(data_sources) API가 들어간 버전
+const NOTION_VERSION = "2025-09-03";
+
+// 워크플로가 읽고 쓰는 열. 이름이나 종류가 다르면 쓰기 전에 멈춘다
+const COLUMNS = {
+  "할 일": "title",
+  상태: "status",
+  이슈: "number",
+  "GitHub 담당": "rich_text",
+  파트: "multi_select",
+  PR: "url",
+  브랜치: "rich_text",
+  마감일: "date",
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 429(요청 한도)와 5xx는 Retry-After만큼 기다렸다가 3번까지 다시 보낸다.
+// 만들기 요청은 5xx여도 서버에서는 만들어졌을 수 있어 retryServerErrors: false로 다시 보내지 않는다.
+// 429는 처리 전에 거절된 것이라 다시 보내도 된다
+export async function requestJson(fetchFn, url, init, { retries = 3, retryServerErrors = true, wait = sleep } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetchFn(url, init);
+    if (res.ok) return res.status === 204 ? null : res.json();
+    const retryable = res.status === 429 || (retryServerErrors && res.status >= 500);
+    if (!retryable || attempt >= retries) {
+      // 응답 본문에는 토큰이 없다. 실패 원인을 Actions 로그에서 보도록 남긴다
+      throw new Error(`${init.method ?? "GET"} ${url} → ${res.status} ${await res.text()}`);
+    }
+    await wait(Number(res.headers.get("retry-after") ?? 1) * 1000);
+  }
+}
+
+const text = (value) => (value ? [{ type: "text", text: { content: value } }] : []);
+
+function toProperties(fields) {
+  const props = {};
+  if (fields.title !== undefined) props["할 일"] = { title: text(fields.title) };
+  if (fields.status) props["상태"] = { status: { name: fields.status } };
+  if (fields.number !== undefined) props["이슈"] = { number: fields.number };
+  if (fields.assignees) props["GitHub 담당"] = { rich_text: text(fields.assignees.join(", ")) };
+  if (fields.parts) props["파트"] = { multi_select: fields.parts.map((name) => ({ name })) };
+  if (fields.prUrl !== undefined) props["PR"] = { url: fields.prUrl };
+  if (fields.branch !== undefined) props["브랜치"] = { rich_text: text(fields.branch) };
+  if (fields.date !== undefined) props["마감일"] = { date: fields.date ? { start: fields.date } : null };
+  return props;
+}
+
+function toRow(page) {
+  const props = page.properties;
+  return {
+    id: page.id,
+    createdTime: page.created_time,
+    number: props["이슈"]?.number ?? null,
+    status: props["상태"]?.status?.name ?? null,
+    parts: (props["파트"]?.multi_select ?? []).map((option) => option.name),
+  };
+}
+
+export function createNotion({ token, dataSourceId, fetchFn = fetch }) {
+  const call = (method, path, body, options) =>
+    requestJson(
+      fetchFn,
+      `${NOTION_API}${path}`,
+      {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Notion-Version": NOTION_VERSION,
+          "Content-Type": "application/json",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      },
+      options,
+    );
+
+  async function query(filter) {
+    const rows = [];
+    let cursor;
+    do {
+      const page = await call("POST", `/data_sources/${dataSourceId}/query`, {
+        filter,
+        page_size: 100,
+        start_cursor: cursor,
+      });
+      rows.push(...page.results.map(toRow));
+      cursor = page.has_more ? page.next_cursor : undefined;
+    } while (cursor);
+    return rows;
+  }
+
+  return {
+    async checkSchema() {
+      const source = await call("GET", `/data_sources/${dataSourceId}`);
+      const problems = Object.entries(COLUMNS)
+        .filter(([name, type]) => source.properties[name]?.type !== type)
+        .map(([name, type]) => `${name}(${type}): ${source.properties[name]?.type ?? "없음"}`);
+      if (problems.length) throw new Error(`할 일 DB 열이 맞지 않습니다 — ${problems.join(", ")}`);
+    },
+    async findRow(number) {
+      const rows = await query({ property: "이슈", number: { equals: number } });
+      return rows[0] ?? null;
+    },
+    async rowsByNumber() {
+      const rows = await query({ property: "이슈", number: { is_not_empty: true } });
+      return new Map(rows.map((row) => [row.number, row]));
+    },
+    // 두 실행(이벤트와 수동 채우기 등)이 동시에 "행 없음"으로 보고 각각 만들 수 있다.
+    // 만든 뒤 같은 이슈 번호의 행이 둘 이상이면 가장 먼저 만든 행만 남기고 나머지를 휴지통으로 보낸다
+    async create(fields, issueUrl) {
+      await call(
+        "POST",
+        "/pages",
+        {
+          parent: { type: "data_source_id", data_source_id: dataSourceId },
+          properties: toProperties(fields),
+          children: [
+            {
+              object: "block",
+              type: "paragraph",
+              paragraph: {
+                rich_text: [
+                  ...text("이슈: "),
+                  { type: "text", text: { content: `#${fields.number}`, link: { url: issueUrl } } },
+                ],
+              },
+            },
+          ],
+        },
+        { retryServerErrors: false },
+      );
+      const rows = await query({ property: "이슈", number: { equals: fields.number } });
+      const extra = rows.sort((a, b) => a.createdTime.localeCompare(b.createdTime) || a.id.localeCompare(b.id)).slice(1);
+      for (const row of extra) await call("PATCH", `/pages/${row.id}`, { in_trash: true });
+      return extra.length;
+    },
+    update(id, fields) {
+      return call("PATCH", `/pages/${id}`, { properties: toProperties(fields) });
+    },
+    trash(id) {
+      return call("PATCH", `/pages/${id}`, { in_trash: true });
+    },
+  };
+}
+
+export function createGitHub({ token, repo, fetchFn = fetch }) {
+  const call = (method, path) =>
+    requestJson(fetchFn, `https://api.github.com${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+
+  async function all(path) {
+    const items = [];
+    for (let page = 1; ; page++) {
+      const batch = await call("GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
+      items.push(...batch);
+      if (batch.length < 100) return items;
+    }
+  }
+
+  return {
+    // 이슈가 없거나(404) 다른 저장소로 옮겨져 리디렉션된 경우 null. fetch는 301을 따라가므로 응답을 대조한다
+    async issue(number) {
+      try {
+        const issue = await call("GET", `/repos/${repo}/issues/${number}`);
+        const sameRepo =
+          issue.repository_url?.toLowerCase() === `https://api.github.com/repos/${repo}`.toLowerCase() &&
+          issue.number === number;
+        return sameRepo ? issue : null;
+      } catch (error) {
+        if (String(error.message).includes("→ 404")) return null;
+        throw error;
+      }
+    },
+    pull: (number) => call("GET", `/repos/${repo}/pulls/${number}`),
+    openPulls: () => all(`/repos/${repo}/pulls?state=open`),
+    allPulls: () => all(`/repos/${repo}/pulls?state=all`),
+    // 이슈 목록 API는 PR도 함께 돌려준다
+    allIssues: async () => (await all(`/repos/${repo}/issues?state=all`)).filter((item) => !item.pull_request),
+    async removeLabel(number, name) {
+      try {
+        await call("DELETE", `/repos/${repo}/issues/${number}/labels/${encodeURIComponent(name)}`);
+      } catch (error) {
+        // 라벨이 붙어 있지 않으면 404다
+        if (!String(error.message).includes("→ 404")) throw error;
+      }
+    },
+  };
+}

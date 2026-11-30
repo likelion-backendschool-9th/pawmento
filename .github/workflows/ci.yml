@@ -68,6 +68,18 @@ jobs:
           path: backend/build/reports/tests/test
           retention-days: 7
 
+  # .github/scripts의 워크플로 스크립트 테스트 (Notion 할 일 동기화 #340). 필수 검사로 지정하지 않는다
+  workflow-scripts:
+    name: Workflow scripts test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test '.github/scripts/notion-todo/*.test.mjs'
+
   # PR이 더한 API·테스트 수와 테스트가 5개를 넘는 시나리오를 알린다 (docs/testing.md의 테스트를 쓰는 기준).
   # 경고만 하고 실패시키지 않는다. 필수 검사로 지정하지 않는다
   test-budget:
