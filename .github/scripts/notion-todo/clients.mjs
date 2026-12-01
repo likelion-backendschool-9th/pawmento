@@ -16,6 +16,9 @@ const COLUMNS = {
   PR: "url",
   브랜치: "rich_text",
   마감일: "date",
+  // 같은 DB의 상위 이슈 행으로 가는 관계. 상위 행에는 짝 열(서브 이슈)이 자동으로 생긴다 (#393)
+  "상위 이슈": "relation",
+  진행: "rich_text",
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -62,6 +65,11 @@ function toProperties(fields, emoji, assigneeType) {
   if (fields.prUrl !== undefined) props["PR"] = { url: fields.prUrl };
   if (fields.branch !== undefined) props["브랜치"] = { rich_text: text(fields.branch) };
   if (fields.date !== undefined) props["마감일"] = { date: fields.date ? { start: fields.date } : null };
+  // parentRowId: 상위 이슈 행 id. null이면 관계를 비운다. sync.mjs가 상위 이슈 번호(fields.parent)로 찾아 넣는다
+  if (fields.parentRowId !== undefined) {
+    props["상위 이슈"] = { relation: fields.parentRowId ? [{ id: fields.parentRowId }] : [] };
+  }
+  if (fields.progress !== undefined) props["진행"] = { rich_text: text(fields.progress) };
   return props;
 }
 

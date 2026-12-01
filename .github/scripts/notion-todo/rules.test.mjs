@@ -7,9 +7,11 @@ import {
   latestReviewPr,
   planBackfill,
   planIssueEvent,
+  planParent,
   planPrEvent,
   planRefresh,
   prGroup,
+  startedParents,
   STATUS,
   WORKING_LABEL,
 } from "./rules.mjs";
@@ -284,4 +286,79 @@ test("#363-S3 수동 실행은 이미 있는 행의 라벨·담당을 GitHub 값
   assert.deepEqual(fields, { assignees: ["LuvZian", "D-Gyun103"], labels: ["refactor"], parts: ["기획", "백엔드", "프론트"] });
   // 행이 없는 이슈를 새로 만들 때도 PR 라벨로 파트를 채운다
   assert.deepEqual(planBackfill(issue({ labels: [] }), prs, REPO).parts, ["백엔드", "프론트"]);
+});
+
+const API = `https://api.github.com/repos/${REPO}`;
+const summary = (completed, total) => ({ completed, total, percent_completed: total ? Math.round((completed / total) * 100) : 0 });
+// REST로 다시 조회한 이슈에는 상위 이슈 URL과 서브 이슈 진행이 늘 들어 있다
+const restIssue = (overrides = {}) =>
+  issue({ repository_url: API, parent_issue_url: null, sub_issues_summary: summary(0, 0), ...overrides });
+const parentIssue = (completed, total, overrides = {}) =>
+  restIssue({ number: 200, sub_issues_summary: summary(completed, total), ...overrides });
+const subIssue = (overrides = {}) => restIssue({ number: 394, parent_issue_url: `${API}/issues/200`, ...overrides });
+
+test("#393-S1 서브 이슈 행에는 상위 이슈 번호를 넣고, 상위 이슈가 없거나 다른 저장소에 있으면 비우며, 응답에 필드가 없으면 보내지 않는다", () => {
+  const plan = (target) => planIssueEvent({ action: "edited", issue: target, row: row(STATUS.TODO) }).fields.parent;
+
+  assert.equal(plan(subIssue()), 200);
+  assert.equal(plan(restIssue()), null);
+  assert.equal(plan(subIssue({ parent_issue_url: "https://api.github.com/repos/other/repo/issues/200" })), null);
+  assert.equal(plan(issue()), undefined);
+});
+
+test("#393-S2 상위 이슈 행의 진행에 닫힌 서브 이슈 수/전체를 적고, 서브 이슈가 없으면 비운다", () => {
+  const ownEvent = planIssueEvent({ action: "labeled", issue: parentIssue(1, 2), row: row(STATUS.DOING) });
+  assert.equal(ownEvent.fields.progress, "1/2");
+
+  const fromSubIssue = planParent({ parentIssue: parentIssue(2, 2), parentRow: row(STATUS.DOING), childStatus: STATUS.DONE });
+  assert.equal(fromSubIssue.progress, "2/2");
+
+  const detached = planIssueEvent({ action: "edited", issue: parentIssue(0, 0), row: row(STATUS.TODO) });
+  assert.equal(detached.fields.progress, "");
+});
+
+test("#393-S3 서브 이슈가 산책 중 이상이거나 닫힌 서브 이슈가 있으면 상위 행을 산책 중으로 앞으로만 옮기고, 상위 이슈가 닫혔거나 행이 없으면 상태를 건드리지 않는다", () => {
+  const status = (parent, parentStatus, childStatus) =>
+    planParent({ parentIssue: parent, parentRow: row(parentStatus), childStatus }).status;
+
+  assert.equal(status(parentIssue(0, 2), STATUS.TODO, STATUS.DOING), STATUS.DOING);
+  assert.equal(status(parentIssue(0, 2), STATUS.TODO, STATUS.REVIEW), STATUS.DOING);
+  assert.equal(status(parentIssue(1, 2), STATUS.TODO, null), STATUS.DOING);
+  // 서브 이슈가 대기면 옮기지 않고, 이미 앞선 상태는 되돌리지 않는다
+  assert.equal(status(parentIssue(0, 2), STATUS.TODO, STATUS.TODO), undefined);
+  assert.equal(status(parentIssue(1, 2), STATUS.REVIEW, STATUS.DONE), null);
+  assert.equal(status(parentIssue(2, 2, { state: "closed", state_reason: "completed" }), STATUS.DONE, STATUS.DONE), undefined);
+  assert.equal(planParent({ parentIssue: parentIssue(1, 2), parentRow: null, childStatus: STATUS.DONE }), null);
+
+  // 상위 이슈 행을 새로 만들 때도 닫힌 서브 이슈가 있으면 산책 중이다
+  const created = planIssueEvent({ action: "edited", issue: parentIssue(1, 2), row: null });
+  assert.equal(created.fields.status, STATUS.DOING);
+});
+
+test("#393-S4 행이 없는 이슈를 완료로 닫으면 머지한 팀 PR 링크와 브랜치를 넣고, 이미 있는 행의 PR 링크는 그대로 둔다", () => {
+  const merged = pr({ state: "closed", merged_at: "2026-11-30T16:00:00Z" });
+  const closed = (target) =>
+    planIssueEvent({ action: "closed", issue: closedIssue("completed"), row: target, mergedPr: merged });
+
+  assert.equal(closed(null).op, "create");
+  assert.equal(closed(null).fields.prUrl, merged.html_url);
+  assert.equal(closed(null).fields.branch, "feature/#340-notion-todo-sync");
+  assert.equal(closed(row(STATUS.REVIEW)).fields.prUrl, undefined);
+});
+
+test("#393-S5 수동 실행은 상위 이슈·진행을 GitHub 값에 맞추고, 서브 이슈가 시작된 열린 상위 이슈만 산책 중으로 앞으로 옮긴다", () => {
+  const working = subIssue({ labels: [{ name: WORKING_LABEL }] });
+  const waiting = subIssue({ number: 395, parent_issue_url: `${API}/issues/201` });
+  const started = startedParents([working, waiting, parentIssue(0, 1)], [], REPO);
+  assert.deepEqual([...started], [200]);
+
+  const refreshed = planRefresh(parentIssue(0, 1), [], REPO, row(STATUS.TODO), { subIssueStarted: true });
+  assert.equal(refreshed.parent, null);
+  assert.equal(refreshed.progress, "0/1");
+  assert.equal(refreshed.status, STATUS.DOING);
+  assert.equal(planRefresh(working, [], REPO, row(STATUS.DOING)).parent, 200);
+  assert.equal(planRefresh(parentIssue(0, 1), [], REPO, row(STATUS.TODO)).status, undefined);
+
+  const created = planBackfill(parentIssue(0, 1), [], REPO, { subIssueStarted: true });
+  assert.equal(created.status, STATUS.DOING);
 });
