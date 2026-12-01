@@ -20,7 +20,8 @@ import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)에 있다.
-// 이 단계는 회원·복구 토큰·소셜 계정만 지운다. 제공자 연결 끊기(S14·S16·S17)와 반려동물 기록 정리(S20)는 다음 단계다
+// 이 단계는 회원·복구 토큰·소셜 계정만 지운다. 제공자 연결 끊기(S14·S16·S17)와 반려동물 기록 정리·질문 답변 이름 바꾸기(S20, S14의 Q1)는 다음 단계다.
+// 스케줄러는 기본으로 꺼져 있어 서비스를 직접 부른다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 class HardDeleteWithdrawnMembersTest {
@@ -35,7 +36,7 @@ class HardDeleteWithdrawnMembersTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#155-S14 탈퇴한 지 31일 지난 회원은 지워지고, 그 회원의 복구 토큰과 소셜 계정도 남지 않는다")
+	@DisplayName("#155-S14 (회원 삭제 부분) 탈퇴한 지 31일 지난 회원은 지워지고, 그 회원의 복구 토큰과 소셜 계정도 남지 않는다")
 	void expiredMemberIsDeleted() {
 		Long a = member();
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
