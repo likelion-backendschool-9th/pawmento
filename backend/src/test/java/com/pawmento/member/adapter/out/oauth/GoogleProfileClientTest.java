@@ -107,22 +107,20 @@ class GoogleProfileClientTest {
 	}
 
 	@Test
-	@DisplayName("#40-S7 사용자 정보 요청에서 구글 장애가 나도 로그인 실패로 바꾼다")
-	void userInfoErrorFails() {
+	@DisplayName("#40-S7 [외부] 사용자 정보 요청 실패 또는 토큰·사용자 정보의 필수 필드 누락은 로그인 실패로 바꾼다")
+	void invalidResponsesFail() {
 		Fixture f = fixture("client-id", "client-secret");
 		f.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
 		f.server().expect(requestTo(USER_INFO_URI)).andRespond(withServerError());
 
 		assertThatThrownBy(() -> f.client().load("abc", null, REDIRECT_URI))
+			.as("사용자 정보 응답=%s", 500)
 			.isInstanceOf(SocialLoginFailedException.class);
-	}
 
-	@Test
-	@DisplayName("#40-S7 토큰 응답에 access_token이 없거나 사용자 정보에 sub가 없으면 로그인 실패다")
-	void missingFieldsFail() {
 		Fixture noToken = fixture("client-id", "client-secret");
 		noToken.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		assertThatThrownBy(() -> noToken.client().load("abc", null, REDIRECT_URI))
+			.as("응답에서 빠진 필드=%s", "access_token")
 			.isInstanceOf(SocialLoginFailedException.class);
 
 		Fixture noSub = fixture("client-id", "client-secret");
@@ -130,6 +128,7 @@ class GoogleProfileClientTest {
 		noSub.server().expect(requestTo(USER_INFO_URI))
 			.andRespond(withSuccess("{\"email\": \"dawit@gmail.com\"}", MediaType.APPLICATION_JSON));
 		assertThatThrownBy(() -> noSub.client().load("abc", null, REDIRECT_URI))
+			.as("응답에서 빠진 필드=%s", "sub")
 			.isInstanceOf(SocialLoginFailedException.class);
 	}
 

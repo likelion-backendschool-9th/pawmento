@@ -1,6 +1,7 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -176,19 +177,16 @@ class SocialLoginScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#40-S9 지원하지 않는 제공자와 local은 400이다")
-	void unsupportedProviderIsBadRequest() throws Exception {
+	@DisplayName("#40-S9 지원하지 않는 제공자와 local, code가 없는 요청은 400이다")
+	void invalidLoginRequestIsBadRequest() throws Exception {
 		String code = google(uniqueSub(), uniqueEmail(), "다윗");
 
 		for (String provider : new String[] { "facebook", "local" }) {
-			socialLogin(provider, code).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("VALIDATION"));
+			assertThatCode(() -> socialLogin(provider, code).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION")))
+				.as("로그인 제공자=%s", provider).doesNotThrowAnyException();
 		}
-	}
 
-	@Test
-	@DisplayName("#40-S9 code나 redirectUri가 없으면 400이다")
-	void missingFieldsIsBadRequest() throws Exception {
 		mockMvc.perform(post("/api/v1/auth/oauth/google").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"redirectUri\":\"" + REDIRECT_URI + "\"}"))
 			.andExpect(status().isBadRequest())

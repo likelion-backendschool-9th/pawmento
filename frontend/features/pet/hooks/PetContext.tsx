@@ -8,6 +8,7 @@ const Context = createContext<Pet | null>(null);
 export function useCurrentPet() {
   const app = useApp();
   const { petId } = useParams<{ petId?: string }>();
+  if (app.sessionSource !== "demo") return undefined;
   return app.state.pets.find(
     (pet) => pet.id === (petId ?? app.state.selectedPetId),
   );

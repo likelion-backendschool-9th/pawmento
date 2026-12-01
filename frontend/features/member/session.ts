@@ -25,16 +25,24 @@ type DemoMember = {
 export function createMemberSession(http: ApiClient, demo: DemoMember) {
   const api = createMemberApi(http);
   let source: SessionSource = null;
+  let sourceRevision = 0;
+  function setSource(next: SessionSource) {
+    sourceRevision += 1;
+    source = next;
+  }
 
   return {
-    current() {
+    current(isCurrent: () => boolean = () => true) {
       if (source === "demo") return demo.current();
+      const requestedAt = sourceRevision;
       return api.current().then((account) => {
+        // 최초 쿠키 확인이 늦게 도착해 새 데모/로그인 출처를 덮어쓰지 않는다.
+        if (!isCurrent() || requestedAt !== sourceRevision) return null;
         if (account) {
-          source = "http";
+          setSource("http");
           return account;
         }
-        source = null;
+        setSource(null);
         return null;
       });
     },
@@ -51,7 +59,7 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
           verificationToken: input.verificationToken,
         })
         .then((account) => {
-          source = "http";
+          setSource("http");
           return account;
         });
     },
@@ -63,20 +71,20 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
           email: normalizeEmail(input.email),
         })
         .then((account) => {
-          source = "http";
+          setSource("http");
           return account;
         });
     },
     // 콜백 화면이 state를 확인한 뒤에만 부른다. 실패하면 출처를 바꾸지 않는다 (#339)
     signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
       return api.signInSocial(provider, input).then((account) => {
-        source = "http";
+        setSource("http");
         return account;
       });
     },
     startDemo(input?: { fresh?: boolean; nickname?: string }) {
       return demo.startDemo(input).then((account) => {
-        source = "demo";
+        setSource("demo");
         return account;
       });
     },
@@ -99,21 +107,23 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
     withdraw() {
       if (source === "demo") {
         return demo.withdraw().then(() => {
-          source = null;
+          setSource(null);
         });
       }
       return api.withdraw();
     },
     signInDemoProvider(provider: "google" | "kakao") {
       return demo.signInDemoProvider(provider).then((account) => {
-        source = "demo";
+        setSource("demo");
         return account;
       });
     },
     signOut() {
+      const requestedAt = sourceRevision;
       const pending = source === "demo" ? demo.signOut() : api.signOut();
       return pending.then(() => {
-        source = null;
+        if (requestedAt !== sourceRevision) return;
+        setSource(null);
       });
     },
     update(nickname: string) {

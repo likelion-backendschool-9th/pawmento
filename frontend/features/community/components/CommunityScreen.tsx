@@ -22,7 +22,6 @@ export function CommunityScreen({
   segments?: string[];
   activity?: boolean;
 }) {
-  const life = useLife();
   const source = useCommunitySource();
   // 가입·로그인한 회원은 서버 글을 쓴다. 서버에 없는 기능은 그리지 않는다(#104-S10).
   if (source.kind === "server") {
@@ -40,6 +39,11 @@ export function CommunityScreen({
       return <ServerPostDetail key={segments[0]} posts={source.posts} postId={segments[0]} />;
     return <ServerPostList posts={source.posts} />;
   }
+  return <DemoCommunityScreen segments={segments} activity={activity} />;
+}
+
+function DemoCommunityScreen({ segments, activity }: { segments: string[]; activity: boolean }) {
+  const life = useLife();
   if (!life.state) return <LifeStatus error={life.error} loading />;
   if (segments[0] === "new") return <PostEditor />;
   if (segments[0]) {

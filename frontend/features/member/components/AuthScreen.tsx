@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { startSocialLogin } from "../oauth";
 import { validateCredentials, validateNickname } from "../utils/input";
+import { resolveProtectedAccess } from "../utils/access";
+import { SessionRecovery } from "./SessionRecovery";
 import { Brand } from "@/components/Brand";
 
 import { Icon } from "@/components/Icon";
@@ -132,6 +134,9 @@ export function AuthScreen({
       setBusy(false);
     }
   }
+  const access = resolveProtectedAccess(app.sessionReady, app.account, app.sessionError);
+  if (access === "loading") return <main id="main" className="route-loading" role="status">로그인 상태를 확인하고 있어요…</main>;
+  if (access === "recovery-required") return <SessionRecovery />;
   return (
     <main id="main" className={styles.auth}>
       <div className={styles.brand}><Brand /></div>
