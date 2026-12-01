@@ -51,6 +51,7 @@ export function PlaceSearchPanel({
   const body = useRef<HTMLDivElement>(null);
   // 한글 같은 조합 입력 중인지. 조합 중의 글자(강나)로는 검색하지 않고, 조합이 끝난 글자(강남)로 검색한다
   const composing = useRef(false);
+  const [isComposing, setIsComposing] = useState(false);
   // 검색은 종류 칩과 상관없이 세 종류 모두에서 찾는다(칩을 모두 꺼도 검색은 되어야 한다)
   const context = useMemo(
     () => (center ? { center: { latitude: center.latitude, longitude: center.longitude } } : {}),
@@ -99,7 +100,7 @@ export function PlaceSearchPanel({
 
   // 최근 검색어나 제안을 눌러 그 검색어로 바로 검색한다(#195-S14)
   function submit(next: string, place?: PlaceHit) {
-    if (!confirm(next, context)) return;
+    if (composing.current || !confirm(next, context)) return;
     recent.add(next);
     input.current?.blur();
     onConfirm(next.trim(), place);
@@ -108,6 +109,7 @@ export function PlaceSearchPanel({
   const view = searchView(state, recent.items.length > 0);
   const places = state.result?.places ?? [];
   const canSubmit = checkSearchText(text).ok;
+  const candidatesDisabled = isComposing || state.status === "loading";
   // 새 결과가 도착하거나 보이는 내용이 바뀌면 목록을 맨 위부터 보인다(이전 스크롤 위치가 남아 첫 결과가 가려지지 않게)
   useEffect(() => {
     body.current?.scrollTo({ top: 0 });
@@ -165,11 +167,13 @@ export function PlaceSearchPanel({
             onChange={(event) => type(event.target.value)}
             onCompositionStart={() => {
               composing.current = true;
+              setIsComposing(true);
               beginComposition();
             }}
             onCompositionEnd={(event) => {
               // 조합이 끝난 글자로 검색한다. 브라우저에 따라 마지막 input 이벤트가 조합 끝보다 먼저일 수 있어 여기서 한 번 더 읽는다
               composing.current = false;
+              setIsComposing(false);
               setText(event.currentTarget.value);
               endComposition(event.currentTarget.value, context);
             }}
@@ -191,7 +195,7 @@ export function PlaceSearchPanel({
       </form>
 
       {canSubmit && (
-        <button type="submit" form="map-place-search-form" className={styles.submit}>
+        <button type="submit" form="map-place-search-form" className={styles.submit} disabled={isComposing}>
           <Icon name="search" size={20} />
           <span><strong>{text.trim()}</strong> 검색</span>
         </button>
@@ -259,7 +263,7 @@ export function PlaceSearchPanel({
         {view === "results" && (
           <>
             <ul
-              className={`${styles.results} ${state.status === "loading" ? styles.stale : ""}`}
+              className={`${styles.results} ${candidatesDisabled ? styles.stale : ""}`}
               aria-label="장소 후보"
             >
               {places.map((place) => {
@@ -270,9 +274,9 @@ export function PlaceSearchPanel({
                       type="button"
                       className={styles.result}
                       // 새 결과가 오기 전의 이전 결과는 누를 수 없다(#195-S11)
-                      disabled={state.status === "loading"}
+                      disabled={candidatesDisabled}
                       onClick={() => {
-                        if (state.status === "loading") return;
+                        if (candidatesDisabled) return;
                         // 결과를 누른 검색어를 최근 검색어에 남기고 고른 장소를 알린다(#195-S11, S14)
                         submit(state.text, place);
                       }}

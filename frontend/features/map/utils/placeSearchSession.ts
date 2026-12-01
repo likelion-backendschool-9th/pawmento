@@ -1,13 +1,19 @@
-import type { PlaceHit } from "../types/Place.ts";
+import type { Place, PlaceCategory, PlaceHit } from "../types/Place.ts";
 import type { SheetView } from "./nearbyView.ts";
 import type { PlaceSearchState } from "./placeSearchController.ts";
 import { distanceLabel } from "./placeDistance.ts";
+import { withPinned } from "./placeSearchSelection.ts";
 
 const NO_PLACES: PlaceHit[] = [];
 
 export function confirmedSearchPlaces(state: PlaceSearchState, query: string | null): PlaceHit[] {
   if (!query || state.status !== "done" || state.text.trim() !== query) return NO_PLACES;
   return state.result?.places ?? NO_PLACES;
+}
+
+export function searchCanvasPlaces(confirmed: boolean, results: PlaceHit[], area: Place[], pinned: Place | null, categories: PlaceCategory[]): Place[] {
+  if (confirmed) return withPinned(results, pinned);
+  return withPinned(area, pinned).filter((place) => place.id === pinned?.id || categories.includes(place.category));
 }
 
 export function confirmedSearchSheet(state: PlaceSearchState, query: string): SheetView {

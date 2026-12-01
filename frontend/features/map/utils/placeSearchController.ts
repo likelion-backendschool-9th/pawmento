@@ -79,9 +79,8 @@ export class PlaceSearchController {
   };
 
   beginComposition = (): void => {
+    // 이미 조합이 끝난 글자로 예약한 요청은 다음 음절을 입력해도 유지한다.
     this.composing = true;
-    this.cancel();
-    this.set({ status: "idle", text: this.state.text, result: null, message: "" });
   };
 
   reset = (): void => {

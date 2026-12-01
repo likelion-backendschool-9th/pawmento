@@ -1,4 +1,4 @@
-import { confirmedSearchPlaces, searchFocusTarget } from "../features/map/utils/placeSearchSession.ts";
+import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../features/map/utils/placeSearchSession.ts";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -586,20 +586,23 @@ test("#195-S6 앞뒤 공백은 서버의 String.strip()과 같은 글자만 지�
   assert.deepEqual(checkSearchText("　서　"), { ok: false, problem: "TOO_SHORT" });
 });
 
-test("#388-S1 조합 중에는 대기 중이던 후보 요청도 취소하고 조합이 끝나야 검색한다", async () => {
+test("#388-S1 다음 음절을 조합하는 동안에도 완성된 글자로 후보를 찾는다", async () => {
   const queries: string[] = [];
   const controller = new PlaceSearchController(async ({ q }) => {
     queries.push(q);
     return found(q);
-  });
+  }, 5);
   controller.setInput("서울");
   controller.beginComposition();
   controller.setInput("서울수");
   assert.equal(controller.confirm("서울수"), false);
-  assert.deepEqual(queries, []);
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(queries, ["서울"]);
+  assert.equal(controller.getState().status, "done");
+  assert.deepEqual(controller.getState().result, found("서울"));
   controller.endComposition("서울숲");
   assert.equal(controller.confirm("서울숲"), true);
-  assert.deepEqual(queries, ["서울숲"]);
+  assert.deepEqual(queries, ["서울", "서울숲"]);
   await Promise.resolve();
   assert.equal(controller.getState().status, "done");
 });
@@ -622,6 +625,17 @@ test("#388-S2 같은 성공 응답을 재사용하고 검색어가 달라지면 
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(controller.getState().status, "error");
   assert.equal(controller.getState().result, null);
+});
+
+test("#388-S2 확정 결과는 꺼진 종류도 핀과 목록에 남기고 일반 영역 핀은 숨긴다", () => {
+  const result = found("서울숲 동물병원");
+  const hit = result.places[0];
+  const area = { ...hit, id: "area", category: "GROOMING" as const };
+  assert.deepEqual(searchCanvasPlaces(true, result.places, [area], null, ["GROOMING"]), [hit]);
+  assert.deepEqual(searchCanvasPlaces(false, result.places, [area], null, ["GROOMING"]), [area]);
+  const sheet = confirmedSearchSheet({ status: "done", text: "서울숲", result, message: "" }, "서울숲");
+  assert.equal(sheet.body.kind, "rows");
+  assert.deepEqual(sheet.body.rows.map(({ place }) => place), [hit]);
 });
 
 test("#388-S4 상세에서 돌아갈 때 누른 대상이 사라졌으면 손잡이로 보낸다", () => {

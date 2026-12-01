@@ -22,10 +22,10 @@ import {
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
 import { shouldRecenterOnGrow, type PlaceFocus } from "../utils/placeCanvas";
-import { keepSelectedId, searchSelectionAfterTap, withPinned } from "../utils/placeSearchSelection";
+import { keepSelectedId, searchSelectionAfterTap } from "../utils/placeSearchSelection";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
-import { confirmedSearchPlaces, confirmedSearchSheet, searchFocusTarget } from "../utils/placeSearchSession";
+import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
 import { clusterCenter } from "../utils/placeCluster";
 import { useMyLocation } from "../hooks/useMyLocation";
 import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
@@ -200,8 +200,8 @@ export function PlacesScreen() {
   function closeSearch() {
     const previous = searchBeforeEdit.current;
     searchBeforeEdit.current = null;
+    search.reset();
     if (previous) search.confirm(previous, searchCenter ? { center: searchCenter } : {});
-    else search.reset();
     setSearchOpen(false);
     setConfirmed(previous);
     setSearchText(previous ?? "");
@@ -311,7 +311,7 @@ export function PlacesScreen() {
   const places = result?.places ?? [];
   // 지도에는 조회 결과에 검색으로 고른 장소를 더해 그린다
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
-  const canvasPlaces = confirmed ? withPinned(confirmedPlaces, pinned) : withPinned(places, pinned);
+  const canvasPlaces = searchCanvasPlaces(Boolean(confirmed), confirmedPlaces, places, pinned, categories);
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -465,7 +465,7 @@ export function PlacesScreen() {
 
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
-    places: confirmed ? canvasPlaces : canvasPlaces.filter((place) => place.id === pinned?.id || categories.includes(place.category)),
+    places: canvasPlaces,
     selectedId,
     onSelect: selectOnMap,
     onClusterOpen: confirmed ? () => document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]")?.focus() : openCluster,
