@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
+import { DiarySubmissionNotice } from "./DiarySubmissionNotice";
 import { ServerDiaryActions } from "./ServerDiaryActions";
 import { useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,6 +25,7 @@ export { DiaryReadBoundary } from "../hooks/DiaryReadContext";
 export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNullable<ReturnType<typeof diaryReadRoute>> }) {
   if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} />;
   return <>
+    <DiarySubmissionNotice petId={pet.id} />
     <CollectionHeading title={route.kind === "calendar" ? "캘린더" : "다이어리"}
       body={route.kind === "calendar" ? "함께한 순간을 날짜마다 간직해요." : "우리의 일상을 기록해요."}><RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink></CollectionHeading>
     <ArchiveNavigation petId={pet.id} active={route.kind === "calendar" ? "calendar" : "diary"} />
@@ -96,6 +98,7 @@ function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
           </div>
         </div>
       </article>
+      <DiarySubmissionNotice petId={petId} record={record} />
       <ServerDiaryActions record={record} latest={result.retry} />
     </>}
   </div>;

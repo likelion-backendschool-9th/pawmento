@@ -14,6 +14,10 @@ import { useDiaryReadScope } from "../hooks/DiaryReadContext";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
 import { diaryActions, diaryDraftError, diaryTitleLength, type DiaryDraft } from "../utils/diaryWriteView";
 import type { DiaryReadEntry } from "../types/DiaryRead";
+import { useDiaryAttachments } from "../hooks/useDiaryAttachments";
+import { useDiaryRecording } from "../hooks/useDiaryRecording";
+import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
+import { ServerDiaryAttachments } from "./ServerDiaryAttachments";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import styles from "../../shell/components/Workspace.module.css";
@@ -24,6 +28,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const app = useApp();
   const selection = useSelectedPetContext();
   const { state } = selection;
+  const [confirmedPet, setConfirmedPet] = useState(() => state.status === "ready" && state.pet?.id === petId ? state.pet : null);
   const router = useRouter(), search = useSearchParams();
   const confirmNavigation = useConfirmNavigation();
   const scope = useDiaryReadScope();
@@ -35,19 +40,25 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [retry, setRetry] = useState(0);
   const [validation, setValidation] = useState("");
   const [saved, setSaved] = useState(false);
-  const mutation = useDiaryMutation(petId, !diaryId);
+  const mutation = useDiaryMutation(petId, diaryId ? "edit" : "create");
+  const uploads = useDiaryAttachments(petId);
+  const voice = useDiaryRecording(petId);
+  const { submission, remember } = useDiarySubmission();
+  const confirming = submission?.petId === petId;
   const ready = state.status === "ready" && state.pet?.id === petId;
-  const dirty = !saved && JSON.stringify(draft) !== JSON.stringify(baseline);
+  const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
   useUnsavedChanges(dirty);
   // 접근 상실에는 숨김만 하지 않고 메모리의 초안/상세를 즉시 폐기한다.
   const { subscribe, getSnapshot } = selection;
   useLayoutEffect(() => subscribe(() => {
     const next = getSnapshot();
+    if (next.status === "ready" && next.pet?.id === petId) { setConfirmedPet(next.pet); return; }
     if (!["forbidden", "missing", "session-lost"].includes(next.status) && (next.requestedId === null || next.requestedId === petId)) return;
     const empty = { title: "", content: "", recordedDate: today() };
-    setDraft(empty); setBaseline(empty); setRecord(null);
+    setConfirmedPet(null); setDraft(empty); setBaseline(empty); setRecord(null);
     setLoadError(""); setValidation(""); setSaved(false);
   }), [subscribe, getSnapshot, petId]);
+  const initializeAttachments = uploads.initialize;
   useEffect(() => {
     if (!ready || !diaryId || record) return;
     let active = true;
@@ -57,48 +68,62 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       if (!active || !scope.isCurrent(ticket)) return;
       const input = { title: entry.title ?? "", content: entry.content, recordedDate: entry.recordedDate };
       setRecord(entry); setDraft(input); setBaseline(input); setLoadError("");
+      initializeAttachments(entry.attachments);
     }).catch((cause) => {
       const accepted = scope.reject(ticket, classifyDiaryReadFailure(cause));
       if (active && accepted) setLoadError(cause instanceof Error ? cause.message : "기록을 불러오지 못했어요.");
     });
     return () => { active = false; scope.cancel("diary-edit-load"); };
-  }, [app.dependencies.diaryRead, diaryId, petId, ready, record, retry, scope]);
+  }, [app.dependencies.diaryRead, diaryId, petId, ready, record, retry, scope, initializeAttachments]);
   // 한 번 폐기한 초안은 재접근 성공 시 새 작성/최신 편집 데이터로 시작한다.
-  if (!ready) return <><ServerPetStatus />{state.status === "forbidden" && <button type="button" className="button secondary" onClick={() => void selection.confirm(petId)}>접근 다시 확인</button>}</>;
+  const pet = ready ? state.pet : confirmedPet;
+  if (!pet) return <><ServerPetStatus />{state.status === "forbidden" && <button type="button" className="button secondary" onClick={() => void selection.confirm(petId)}>접근 다시 확인</button>}</>;
   if (diaryId && !record) return <div role={loadError ? "alert" : "status"}>{loadError || "기록을 불러오고 있어요…"}{loadError && <button className="button secondary" onClick={() => setRetry(v => v + 1)}>다시 시도</button>}<Link href={`/pets/${petId}/diary`}>다이어리</Link></div>;
-  if (record && !diaryActions(app.account!.id, state.pet!.accessRole === "OWNER", record).edit) return <div role="alert">직접 남긴 기록만 다듬을 수 있어요.<Link href={`/pets/${petId}/diary/${diaryId}`}>기록 보기</Link></div>;
+  if (record && !diaryActions(app.account!.id, pet.accessRole === "OWNER", record).edit) return <div role="alert">직접 남긴 기록만 다듬을 수 있어요.<Link href={`/pets/${petId}/diary/${diaryId}`}>기록 보기</Link></div>;
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const error = diaryDraftError(draft, today(), !!record?.attachments.length);
+    if (confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
+    const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
-    await mutation.run(() => diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft) : app.dependencies.diaryWrite.create(petId, draft), (entry) => {
-      setSaved(true); setBaseline(draft);
+    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids] };
+    await mutation.run(() => {
+      uploads.markSubmitted();
+      return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids);
+    }, (entry) => {
+      remember(null); setSaved(true); setBaseline(draft);
       router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
-    });
+    }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids));
+  }
+  function inspect() {
+    if (confirmNavigation()) { setSaved(true); router.push(`/pets/${petId}/diary${diaryId ? `/${diaryId}` : ""}`); }
   }
   function latest() {
     if (confirmNavigation()) { setSaved(true); router.replace(`/pets/${petId}/diary/${diaryId}`); }
   }
   return <>
+    {!ready && <ServerPetStatus />}
+    <div hidden={!ready}>
     <Link className="text-link" href={`/pets/${petId}/diary${diaryId ? `/${diaryId}` : ""}`}>← {diaryId ? "기록으로 돌아가기" : "다이어리"}</Link>
     <PageHeading title={diaryId ? "우리의 이야기 다듬기" : "다이어리 쓰기"} body="완벽한 문장보다 지금의 마음이면 충분해요." />
     <form onSubmit={submit} className={`${styles.editor} ${styles.diaryEditor} ${editorStyles.form}`}>
       <section className={styles.editorFields}>
-        <fieldset disabled={mutation.busy} className={editorStyles.serverFields}>
+        <fieldset disabled={!ready || mutation.busy || confirming} className={editorStyles.serverFields}>
           <div className={editorStyles.titleField}><label htmlFor="server-diary-title"><span>제목 <span className={editorStyles.required}>(필수)</span></span>
             <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
-          <MemoryDateField value={draft.recordedDate} mode={state.pet!.mode} onChange={date => change("recordedDate", date)} />
+          <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
           <label htmlFor="server-diary-content">우리의 이야기</label>
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="기억하고 싶은 순간을 남겨 주세요" />
           <small>{draft.content.length} / 3,000자</small>
         </fieldset>
-        {record && record.attachments.length > 0 && <p>기존 사진·목소리 {record.attachments.length}개는 그대로 간직해요.</p>}
+        <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || mutation.busy || confirming} acceptSelection={!mutation.busy && !confirming} />
         {validation && <p className="error" role="alert">{validation}</p>}
-        <DiaryWriteError failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
-        <button className="button" disabled={mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
+        <DiaryWriteError reviewFiles={!diaryId ? mutation.reviewCreateConflict : undefined} inspect={inspect} failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
+        {confirming && !mutation.failure && <div className="error" role="status">저장 결과 확인이 필요해요.<button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button></div>}
+        <button className="button" disabled={!ready || confirming || uploads.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
       </section>
     </form>
+    </div>
   </>;
 }
