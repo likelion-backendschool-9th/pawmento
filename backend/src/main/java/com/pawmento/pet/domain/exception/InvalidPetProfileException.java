@@ -35,6 +35,14 @@ public class InvalidPetProfileException extends RuleViolationException {
 		return new InvalidPetProfileException("생일과 출생 연도가 일치해야 합니다.");
 	}
 
+	public static InvalidPetProfileException invalidBirthMonth() {
+		return new InvalidPetProfileException("출생 월은 1~12월이며 미래의 월일 수 없습니다.");
+	}
+
+	public static InvalidPetProfileException inconsistentBirthPrecision() {
+		return new InvalidPetProfileException("출생 정보의 입력 범위와 날짜가 일치해야 합니다.");
+	}
+
 	public static InvalidPetProfileException futureBirthday() {
 		return new InvalidPetProfileException("생일은 오늘 이전으로 입력해 주세요.");
 	}

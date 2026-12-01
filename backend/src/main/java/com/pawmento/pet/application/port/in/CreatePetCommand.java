@@ -8,7 +8,14 @@ public record CreatePetCommand(
 		String species,
 		String breed,
 		LocalDate birthday,
-		Integer birthYear) {
+		Integer birthYear,
+		Integer birthMonth,
+		String birthPrecision) {
+
+	public CreatePetCommand(Long memberId, String name, String species, String breed, LocalDate birthday,
+			Integer birthYear) {
+		this(memberId, name, species, breed, birthday, birthYear, null, null);
+	}
 
 	public CreatePetCommand(Long memberId, String name, String species, String breed, LocalDate birthday) {
 		this(memberId, name, species, breed, birthday, null);

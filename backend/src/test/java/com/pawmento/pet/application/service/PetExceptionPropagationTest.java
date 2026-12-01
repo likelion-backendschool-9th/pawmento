@@ -51,7 +51,8 @@ class PetExceptionPropagationTest {
 		Pet pet = mock(Pet.class);
 		when(load.findById(2L)).thenReturn(Optional.of(pet));
 		var failure = InvalidPetProfileException.invalidName();
-		doThrow(failure).when(pet).edit(eq(" "), isNull(), isNull(), isNull(), isNull(), any(LocalDate.class));
+		doThrow(failure).when(pet).edit(eq(" "), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+				any(LocalDate.class));
 		assertThatThrownBy(() -> new EditPetService(load, save, clock)
 			.edit(new EditPetCommand(1L, 2L, " ", null, null, null))).isSameAs(failure);
 		verifyNoInteractions(save);

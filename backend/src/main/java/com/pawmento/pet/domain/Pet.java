@@ -21,6 +21,7 @@ public class Pet {
 	private LocalDate birthday;
 	// 정확한 날짜가 없을 때만 저장한다.
 	private Integer birthYear;
+	private Integer birthMonth;
 	private Long profilePhotoAssetId;
 	private PetMode mode;
 	// 낙관적 잠금용. DB에서 읽은 버전을 저장까지 그대로 나른다
@@ -44,17 +45,23 @@ public class Pet {
 
 	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, Integer birthYear, LocalDate today) {
+		return create(ownerMemberId, name, tag, species, breed, birthday, birthYear, null, null, today);
+	}
+
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today) {
 		String trimmedName = requireName(name);
 		requireOwner(ownerMemberId);
 		requireTag(tag);
 		requireSpecies(species);
-		requireBirthInformation(birthday, birthYear, today);
+		requireBirthInformation(birthday, birthYear, birthMonth, birthPrecision, today);
 		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, normalizeBreed(breed), birthday, PetMode.ACTIVE);
 		pet.birthYear = birthday == null ? birthYear : null;
+		pet.birthMonth = birthMonth;
 		return pet;
 	}
 
-	// 기존 날짜는 보존하고, 날짜와 연도를 동시에 저장할 수 없다는 불변 조건만 검사한다.
+	// 기존 날짜는 보존하고, 복원 시 저장 형태의 불변 조건만 검사한다.
 	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, PetMode mode, Long version) {
 		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version, null);
@@ -67,11 +74,20 @@ public class Pet {
 
 	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear) {
-		if (birthday != null && birthYear != null) {
+		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+				profilePhotoAssetId, birthYear, null);
+	}
+
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
+			Integer birthMonth) {
+		if ((birthday != null && birthYear != null)
+				|| (birthMonth != null && (birthday != null || birthYear == null || birthMonth < 1 || birthMonth > 12))) {
 			throw new InvalidStoredBirthInformationException();
 		}
 		Pet pet = new Pet(ownerMemberId, name, tag, species, breed, birthday, mode);
 		pet.birthYear = birthYear;
+		pet.birthMonth = birthMonth;
 		pet.id = id;
 		pet.version = version;
 		pet.profilePhotoAssetId = profilePhotoAssetId;
@@ -84,11 +100,18 @@ public class Pet {
 	}
 
 	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear, LocalDate today) {
-		// 응답에 포함된 1900년 이전 연도를 다시 보내도 저장된 정확한 날짜는 보존한다.
-		boolean keepsLegacyBirthday = this.birthday != null && birthYear != null
-				&& birthYear < 1900 && this.birthday.getYear() == birthYear
-				&& (birthday == null || this.birthday.equals(birthday));
-		requireBirthInformation(birthday, keepsLegacyBirthday ? null : birthYear, today);
+		edit(name, species, breed, birthday, birthYear, null, null, today);
+	}
+
+	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear,
+			Integer birthMonth, String birthPrecision, LocalDate today) {
+		// 기존 요청이 응답의 1900년 이전 연도를 재전송하면 저장된 생일을 보존한다.
+		boolean keepsLegacyBirthday = birthMonth == null
+				&& (birthPrecision == null || (birthday != null && "DAY".equals(birthPrecision)))
+				&& isSameLegacyBirthday(birthday, birthYear);
+		requireBirthInformation(birthday, keepsLegacyBirthday ? null : birthYear, birthMonth, birthPrecision, today);
+		boolean changesBirthInformation = birthday != null || birthMonth != null || birthPrecision != null
+				|| (birthYear != null && !birthYear.equals(effectiveBirthYear()));
 		if (name != null) {
 			this.name = requireName(name);
 		}
@@ -98,13 +121,37 @@ public class Pet {
 		if (breed != null) {
 			this.breed = normalizeBreed(breed);
 		}
-		if (birthday != null) {
+		if (changesBirthInformation) {
 			this.birthday = birthday;
-			this.birthYear = null;
-		} else if (birthYear != null && !birthYear.equals(effectiveBirthYear())) {
-			this.birthday = null;
-			this.birthYear = birthYear;
+			this.birthYear = birthday == null ? birthYear : null;
+			this.birthMonth = birthMonth;
 		}
+	}
+
+	private boolean isSameLegacyBirthday(LocalDate birthday, Integer birthYear) {
+		return this.birthday != null && birthYear != null && birthYear < 1900
+				&& this.birthday.getYear() == birthYear && (birthday == null || this.birthday.equals(birthday));
+	}
+
+	public Integer effectiveBirthMonth() {
+		if (birthday == null) {
+			return birthMonth;
+		}
+		return birthday.getMonthValue();
+	}
+
+	public String birthPrecision() {
+		return resolveBirthPrecision(birthday, birthYear, birthMonth);
+	}
+
+	private static String resolveBirthPrecision(LocalDate birthday, Integer birthYear, Integer birthMonth) {
+		if (birthday != null) {
+			return "DAY";
+		}
+		if (birthMonth != null) {
+			return "MONTH";
+		}
+		return birthYear == null ? null : "YEAR";
 	}
 
 	public Integer effectiveBirthYear() {
@@ -119,7 +166,12 @@ public class Pet {
 		return year == null ? null : today.getYear() - year;
 	}
 
-	private static void requireBirthInformation(LocalDate birthday, Integer birthYear, LocalDate today) {
+	private static void requireBirthInformation(LocalDate birthday, Integer birthYear, Integer birthMonth,
+			String birthPrecision, LocalDate today) {
+		if ((birthMonth != null && (birthday != null || birthYear == null))
+				|| (birthPrecision != null && !birthPrecision.equals(resolveBirthPrecision(birthday, birthYear, birthMonth)))) {
+			throw InvalidPetProfileException.inconsistentBirthPrecision();
+		}
 		requireBirthdayNotFuture(birthday, today);
 		if (birthYear != null) {
 			if (birthYear < 1900 || birthYear > today.getYear()) {
@@ -128,6 +180,10 @@ public class Pet {
 			if (birthday != null && birthday.getYear() != birthYear) {
 				throw InvalidPetProfileException.inconsistentBirthYear();
 			}
+		}
+		if (birthMonth != null && (birthMonth < 1 || birthMonth > 12
+				|| (birthYear == today.getYear() && birthMonth > today.getMonthValue()))) {
+			throw InvalidPetProfileException.invalidBirthMonth();
 		}
 	}
 

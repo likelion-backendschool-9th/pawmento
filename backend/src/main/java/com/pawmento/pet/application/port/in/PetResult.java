@@ -14,12 +14,14 @@ public record PetResult(
 		String mode,
 		Long profilePhotoAssetId,
 		Integer birthYear,
+		Integer birthMonth,
+		String birthPrecision,
 		Integer ageByYear) {
 
 	public static PetResult from(Long petId, Pet pet, LocalDate today) {
 		return new PetResult(petId, pet.getName(), pet.getTag(), pet.getSpecies().name(), pet.getBreed(),
 				pet.getBirthday(), pet.getMode().name(), pet.getProfilePhotoAssetId(),
-				pet.effectiveBirthYear(), pet.ageByYear(today));
+				pet.effectiveBirthYear(), pet.effectiveBirthMonth(), pet.birthPrecision(), pet.ageByYear(today));
 	}
 
 	public static PetResult from(Pet pet, LocalDate today) {
