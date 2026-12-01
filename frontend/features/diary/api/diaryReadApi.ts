@@ -4,7 +4,7 @@ import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { DiaryReadCalendar, DiaryReadEntry, DiaryReadFailure, DiaryReadPage } from "../types/DiaryRead.ts";
 
 type Id = number | string;
-type EntryDto = Omit<DiaryReadEntry, "diaryId" | "petId" | "createdBy" | "author" | "attachments" | "location"> & {
+export type EntryDto = Omit<DiaryReadEntry, "diaryId" | "petId" | "createdBy" | "author" | "attachments" | "location"> & {
   diaryId: Id;
   petId: Id;
   createdBy: Id;
@@ -16,7 +16,7 @@ type EntryDto = Omit<DiaryReadEntry, "diaryId" | "petId" | "createdBy" | "author
 function invalidResponse(): never {
   throw new ApplicationError("INVALID_RESPONSE", "일기 응답을 확인하지 못했어요. 다시 불러와 주세요.");
 }
-function inputId(value: Id): string {
+export function inputId(value: Id): string {
   // 숫자 JSON은 이미 정밀도가 손실됐을 수 있다. 문자열 ID에는 숫자 변환을 하지 않는다.
   if ((typeof value === "number" && !Number.isSafeInteger(value)) || !/^[1-9]\d*$/.test(String(value)))
     throw new ApplicationError("VALIDATION", "올바른 반려동물·일기 ID가 필요해요.");
@@ -25,7 +25,7 @@ function inputId(value: Id): string {
 function responseId(value: Id): string {
   try { return inputId(value); } catch { return invalidResponse(); }
 }
-function mapEntry(dto: EntryDto, petId: string, diaryId?: string): DiaryReadEntry {
+export function mapEntry(dto: EntryDto, petId: string, diaryId?: string): DiaryReadEntry {
   if (!dto || !dto.author || !Array.isArray(dto.attachments)) return invalidResponse();
   const result: DiaryReadEntry = {
     ...dto,

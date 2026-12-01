@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { SiteEntrySplash } from "@/features/onboarding/components/SiteEntrySplash";
 import { AppProvider } from "./AppProvider";
 import { UnsavedChangesProvider } from "@/components/UnsavedChangesProvider";
@@ -20,8 +21,15 @@ export default function RootLayout({
   return (
     <html lang="ko" data-scroll-behavior="smooth">
       <body>
+        {/* Window를 대상으로 하는 popstate는 Next보다 먼저 받아야 폼 해제 전에 막을 수 있다. */}
+        <Script id="pawmento-history-guard" strategy="beforeInteractive">{`
+          window.__pawmentoHistoryBridgeReady = true;
+          window.addEventListener('popstate', function(event) {
+            window.__pawmentoGuardPopState?.(event);
+          }, true);
+        `}</Script>
         <AppProvider>
-          <SiteEntrySplash><UnsavedChangesProvider>{children}</UnsavedChangesProvider></SiteEntrySplash>
+          <UnsavedChangesProvider><SiteEntrySplash>{children}</SiteEntrySplash></UnsavedChangesProvider>
         </AppProvider>
       </body>
     </html>
