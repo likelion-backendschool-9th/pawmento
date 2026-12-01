@@ -87,6 +87,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 		return jpaRepository.findForWithdrawal(memberId).map(MemberJpaEntity::toDomain);
 	}
 
+	@Override
+	public Optional<Member> loadForShare(Long memberId) {
+		return jpaRepository.findForShare(memberId).map(MemberJpaEntity::toDomain);
+	}
+
 	// 소셜 계정을 먼저 찾고, 그 계정이 가리키는 회원을 읽는다
 	@Override
 	public Optional<Member> loadByProvider(AuthProvider provider, String providerUserId) {
