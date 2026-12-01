@@ -22,6 +22,7 @@ type Context = {
   sessionSource: SessionSource;
   sessionReady: boolean;
   sessionError: string;
+  recoveryAction: "session" | "sign-out";
   retrySession: () => Promise<void>;
   state: Workspace;
   loading: boolean;
@@ -37,7 +38,7 @@ const AppContext = createContext<Context | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [dependencies] = useState(createDependencies);
   const [entry] = useState(() => createSessionEntry(dependencies));
-  const { account, sessionSource, sessionReady, sessionError, state, loading, error } =
+  const { account, sessionSource, sessionReady, sessionError, recoveryAction, state, loading, error } =
     useSyncExternalStore(entry.subscribe, entry.getSnapshot, entry.getSnapshot);
   const [message, notify] = useState("");
   const { refresh, authenticate } = entry;
@@ -136,6 +137,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         sessionSource,
         sessionReady,
         sessionError,
+        recoveryAction,
         retrySession: entry.restore,
         state,
         loading,

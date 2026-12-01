@@ -3,7 +3,7 @@ import { emptyWorkspace, type Workspace } from "../../shell/types/workspace.ts";
 
 type EntryDependencies = {
   auth: {
-    current(): Promise<Account | null>;
+    current(isCurrent?: () => boolean): Promise<Account | null>;
     sessionSource(): SessionSource;
     signOut(): Promise<void>;
   };
@@ -17,11 +17,13 @@ type EntryDependencies = {
 export function createSessionEntry(dependencies: EntryDependencies) {
   let revision = 0;
   let workspaceRevision = 0;
+  let signOutPending = false;
   let snapshot = {
     account: null as Account | null,
     sessionSource: null as SessionSource,
     sessionReady: false,
     sessionError: "",
+    recoveryAction: "session" as "session" | "sign-out",
     state: emptyWorkspace(),
     loading: false,
     error: "",
@@ -57,9 +59,10 @@ export function createSessionEntry(dependencies: EntryDependencies) {
     if (current(token)) publish({ account, sessionSource: source, state, sessionReady: true });
   }
   async function restore() {
+    if (signOutPending) { await signOut().catch(() => undefined); return; }
     const token = begin();
     try {
-      const account = await dependencies.auth.current();
+      const account = await dependencies.auth.current(() => current(token));
       if (!current(token)) return;
       if (account) await enter(account, token);
       else publish({ sessionReady: true });
@@ -69,6 +72,7 @@ export function createSessionEntry(dependencies: EntryDependencies) {
     }
   }
   async function authenticate(account: Account) {
+    if (signOutPending) throw Error("로그아웃을 먼저 완료해 주세요.");
     const token = begin();
     try { await enter(account, token); }
     catch (cause) {
@@ -76,6 +80,21 @@ export function createSessionEntry(dependencies: EntryDependencies) {
         sessionError: cause instanceof Error ? cause.message : "로그인 상태를 확인하지 못했어요." });
       throw cause;
     }
+  }
+  async function signOut() {
+    signOutPending = true;
+    const token = begin();
+    publish({ recoveryAction: "sign-out" });
+    try {
+      await dependencies.auth.signOut();
+      if (current(token)) {
+        signOutPending = false;
+        publish({ recoveryAction: "session" });
+      }
+    } catch (cause) {
+      if (current(token)) publish({ sessionError: "로그아웃을 완료하지 못했어요. 다시 시도해 주세요." });
+      throw cause;
+    } finally { if (current(token)) publish({ sessionReady: true }); }
   }
   return {
     getSnapshot: () => snapshot,
@@ -101,6 +120,7 @@ export function createSessionEntry(dependencies: EntryDependencies) {
       } finally { if (valid()) publish({ loading: false }); }
     },
     async startDemo(prepare: (isCurrent: () => boolean) => Promise<Account | null>) {
+      if (signOutPending) throw Error("로그아웃을 먼저 완료해 주세요.");
       const token = begin();
       try {
         const account = await prepare(() => current(token));
@@ -111,14 +131,6 @@ export function createSessionEntry(dependencies: EntryDependencies) {
         throw cause;
       }
     },
-    async signOut() {
-      const token = begin();
-      try { await dependencies.auth.signOut(); }
-      catch (cause) {
-        if (current(token)) publish({ sessionError: "로그아웃을 확인하지 못했어요. 다시 연결해 주세요." });
-        throw cause;
-      }
-      finally { if (current(token)) publish({ sessionReady: true }); }
-    },
+    signOut,
   };
 }

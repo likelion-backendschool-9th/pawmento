@@ -1,3 +1,4 @@
+import { resolveProtectedAccess } from "../features/member/utils/access.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
@@ -52,6 +53,8 @@ test("#391-S2 세션 확인 실패는 미인증과 구분하고 재시도로 복
   const entry = createSessionEntry(f.dependencies);
   await entry.restore();
   assert.equal(entry.getSnapshot().sessionError, "offline");
+  const failed = entry.getSnapshot();
+  assert.equal(resolveProtectedAccess(failed.sessionReady, failed.account, failed.sessionError), "recovery-required", "직접 로그인 페이지도 오류 복구");
   assert.equal(entry.getSnapshot().account, null);
   assert.equal(entry.getSnapshot().sessionReady, true);
   f.dependencies.auth.current = async () => account;
@@ -89,6 +92,24 @@ test("#391-S3 이전 복구 응답과 취소된 effect는 새 계정을 덮어�
   response.resolve(new Response(JSON.stringify({ ...account, id: 7 }), { status: 200, headers: { "Content-Type": "application/json" } }));
   assert.equal(await oldCookieCheck, null);
   assert.equal(auth.sessionSource(), "demo", "늦은 쿠키 응답은 실제 인증 출처도 복원하지 않음");
+
+  for (const order of [[0, 1], [1, 0]]) {
+    const responses = [deferred<Response>(), deferred<Response>()];
+    let request = 0;
+    const actualAuth = createMemberSession(createApiClient({ fetch: () => responses[request++].promise }), new DemoAuthRepository());
+    const actualEntry = createSessionEntry({ ...setup().dependencies, auth: actualAuth });
+    const first = actualEntry.restore();
+    actualEntry.cancel();
+    const second = actualEntry.restore();
+    const pendingRequests = [first, second];
+    for (const index of order) {
+      responses[index].resolve(new Response(JSON.stringify({ ...account, id: 7 }), { status: 200, headers: { "Content-Type": "application/json" } }));
+      await pendingRequests[index];
+    }
+    assert.equal(actualEntry.getSnapshot().account?.id, "7", `200 응답 순서=${order}`);
+    assert.equal(actualEntry.getSnapshot().sessionSource, "http");
+    assert.equal(actualEntry.getSnapshot().sessionReady, true);
+  }
 });
 
 test("#391-S4 명시적 데모만 기존 회원 등록·workspace와 refresh 오류/재시도를 유지한다", async () => {
@@ -133,6 +154,37 @@ test("#391-S5 로그아웃 뒤 지연된 데모 refresh와 준비 결과는 이�
   await demo;
   assert.equal(entry.getSnapshot().account?.id, "8");
   assert.deepEqual(entry.getSnapshot().state, emptyWorkspace());
+
+  const paths: string[] = [];
+  let logoutRequests = 0;
+  const logoutSuccess = deferred<Response>();
+  const actualAuth = createMemberSession(createApiClient({ fetch: async (input) => {
+    const path = String(input);
+    paths.push(path);
+    if (path.endsWith("/members/me")) return new Response(JSON.stringify({ ...account, id: 7 }), { status: 200, headers: { "Content-Type": "application/json" } });
+    logoutRequests += 1;
+    return logoutRequests <= 2 ? new Response(JSON.stringify({ message: "unavailable" }), { status: 503 }) : logoutSuccess.promise;
+  } }), new DemoAuthRepository());
+  const actualEntry = createSessionEntry({ ...setup().dependencies, auth: actualAuth });
+  await actualEntry.restore();
+  await assert.rejects(actualEntry.signOut());
+  assert.equal(actualEntry.getSnapshot().recoveryAction, "sign-out");
+  assert.equal(actualEntry.getSnapshot().account, null);
+  await actualEntry.restore(); // 화면 재시도도 다시 503인 경우
+  assert.equal(actualEntry.getSnapshot().account, null);
+  assert.notEqual(actualEntry.getSnapshot().sessionError, "");
+  await assert.rejects(actualEntry.startDemo(async () => { assert.fail("실패한 로그아웃을 데모로 우회 금지"); }), /로그아웃/);
+  const retry = actualEntry.restore();
+  assert.equal(actualEntry.getSnapshot().sessionReady, false);
+  assert.equal(actualEntry.getSnapshot().account, null);
+  logoutSuccess.resolve(new Response(null, { status: 204 }));
+  await retry;
+  assert.equal(actualEntry.getSnapshot().sessionError, "");
+  assert.equal(actualEntry.getSnapshot().recoveryAction, "session");
+  assert.equal(actualEntry.getSnapshot().account, null);
+  assert.equal(actualAuth.sessionSource(), null);
+  assert.equal(paths.filter((path) => path.endsWith("/members/me")).length, 1, "로그아웃 재시도에서 회원 조회하지 않음");
+  assert.equal(logoutRequests, 3);
 });
 
 test("#391-S6 HTTP 업무 직접 URL은 차단하고 이미 연결된 관리·커뮤니티·정보 지도는 보존한다", () => {

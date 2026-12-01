@@ -32,12 +32,12 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
   }
 
   return {
-    current() {
+    current(isCurrent: () => boolean = () => true) {
       if (source === "demo") return demo.current();
       const requestedAt = sourceRevision;
       return api.current().then((account) => {
         // 최초 쿠키 확인이 늦게 도착해 새 데모/로그인 출처를 덮어쓰지 않는다.
-        if (requestedAt !== sourceRevision) return null;
+        if (!isCurrent() || requestedAt !== sourceRevision) return null;
         if (account) {
           setSource("http");
           return account;

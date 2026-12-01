@@ -19,7 +19,7 @@ export function AuthenticatedLayout({
   const search = useSearchParams();
   const pet = useCurrentPet();
   const query = search.toString();
-  const access = resolveProtectedAccess(app.sessionReady, app.account);
+  const access = resolveProtectedAccess(app.sessionReady, app.account, app.sessionError);
   if (access === "loading") {
     return (
       <main className="route-loading" role="status">
@@ -27,7 +27,7 @@ export function AuthenticatedLayout({
       </main>
     );
   }
-  if (app.sessionError) return <SessionRecovery />;
+  if (access === "recovery-required") return <SessionRecovery />;
   if (access === "login-required" || !app.account)
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
   return (
