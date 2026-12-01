@@ -12,7 +12,7 @@ import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { useDiaryReadScope } from "../hooks/DiaryReadContext";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
-import { diaryActions, diaryDraftError, type DiaryDraft } from "../utils/diaryWriteView";
+import { diaryActions, diaryDraftError, diaryTitleLength, type DiaryDraft } from "../utils/diaryWriteView";
 import type { DiaryReadEntry } from "../types/DiaryRead";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
@@ -67,7 +67,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   if (!ready) return <><ServerPetStatus />{state.status === "forbidden" && <button type="button" className="button secondary" onClick={() => void selection.confirm(petId)}>접근 다시 확인</button>}</>;
   if (diaryId && !record) return <div role={loadError ? "alert" : "status"}>{loadError || "기록을 불러오고 있어요…"}{loadError && <button className="button secondary" onClick={() => setRetry(v => v + 1)}>다시 시도</button>}<Link href={`/pets/${petId}/diary`}>다이어리</Link></div>;
   if (record && !diaryActions(app.account!.id, state.pet!.accessRole === "OWNER", record).edit) return <div role="alert">직접 남긴 기록만 다듬을 수 있어요.<Link href={`/pets/${petId}/diary/${diaryId}`}>기록 보기</Link></div>;
-  function change(field: keyof DiaryDraft, value: string) { setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
+  function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const error = diaryDraftError(draft, today(), !!record?.attachments.length);
@@ -87,8 +87,8 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       <section className={styles.editorFields}>
         <fieldset disabled={mutation.busy} className={editorStyles.serverFields}>
           <div className={editorStyles.titleField}><label htmlFor="server-diary-title"><span>제목 <span className={editorStyles.required}>(필수)</span></span>
-            <input id="server-diary-title" required maxLength={200} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
-          </label><small id="server-title-count">{[...draft.title].length} / 100자</small></div>
+            <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
+          </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={state.pet!.mode} onChange={date => change("recordedDate", date)} />
           <label htmlFor="server-diary-content">우리의 이야기</label>
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="기억하고 싶은 순간을 남겨 주세요" />

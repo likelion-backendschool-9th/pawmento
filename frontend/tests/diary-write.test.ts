@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createApiClient, ApiError } from "../lib/http/apiClient.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createDiaryWriteApi, diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
-import { diaryActions, diaryDraftError, diaryWriteRoute } from "../features/diary/utils/diaryWriteView.ts";
+import { diaryActions, diaryDraftError, diaryTitleLength, diaryWriteRoute } from "../features/diary/utils/diaryWriteView.ts";
 import type { DiaryReadEntry } from "../features/diary/types/DiaryRead.ts";
 
 const draft = { title: "함께 걷던 날", content: "따뜻한 하루", recordedDate: "2026-12-01" };
@@ -44,6 +44,11 @@ test("#413-S3 제목·본문·날짜 입력과 첨부가 있는 빈 본문 수�
   assert.equal(diaryDraftError(draft, "2026-12-01", false), "");
   for (const title of [" ", "a\nb", "a\u2028b", "🐾".repeat(101)]) assert(diaryDraftError({ ...draft, title }, "2026-12-01", false));
   assert.equal(diaryDraftError({ ...draft, title: "🐾".repeat(100) }, "2026-12-01", false), "");
+  const spaced = " " + "🐾".repeat(100) + "　";
+  assert.equal(diaryTitleLength(spaced), 100);
+  assert.equal(diaryDraftError({ ...draft, title: spaced }, "2026-12-01", false), "");
+  assert.equal(diaryTitleLength("\u00a0"), 1, "서버 strip은 NBSP를 제거하지 않음");
+  assert(diaryDraftError({ ...draft, title: " " + "🐾".repeat(101) + " " }, "2026-12-01", false));
   assert(diaryDraftError({ ...draft, content: " " }, "2026-12-01", false));
   assert.equal(diaryDraftError({ ...draft, content: "" }, "2026-12-01", true), "");
   assert.equal(diaryDraftError({ ...draft, content: "가".repeat(3000) }, "2026-12-01", false), "");

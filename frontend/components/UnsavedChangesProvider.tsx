@@ -1,9 +1,10 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 import {
   createUnsavedChangesGuard,
   unsavedChangesMessage,
 } from "../lib/unsavedChanges";
+import { guardHistoryNavigation } from "../lib/historyNavigation";
 const Context = createContext<ReturnType<
   typeof createUnsavedChangesGuard
 > | null>(null);
@@ -15,7 +16,7 @@ export function UnsavedChangesProvider({
   const [guard] = useState(() =>
     createUnsavedChangesGuard(() => window.confirm(unsavedChangesMessage)),
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     const unload = (event: BeforeUnloadEvent) => {
       if (guard.isDirty()) event.preventDefault();
     };
@@ -35,9 +36,11 @@ export function UnsavedChangesProvider({
         event.stopPropagation();
       }
     };
+    const stopHistoryGuard = guardHistoryNavigation(window, guard.confirmNavigation);
     window.addEventListener("beforeunload", unload);
     document.addEventListener("click", click, true);
     return () => {
+      stopHistoryGuard();
       window.removeEventListener("beforeunload", unload);
       document.removeEventListener("click", click, true);
     };
@@ -54,7 +57,7 @@ export function useConfirmNavigation() {
 }
 export function useUnsavedChanges(dirty: boolean) {
   const guard = useGuard();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (dirty) return guard.register();
   }, [dirty, guard]);
 }
