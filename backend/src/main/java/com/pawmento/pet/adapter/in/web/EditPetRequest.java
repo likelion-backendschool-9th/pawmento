@@ -19,5 +19,8 @@ public record EditPetRequest(
 
 		LocalDate birthday,
 
-		JsonNode birthYear) {
+		JsonNode birthYear,
+		JsonNode birthMonth,
+		JsonNode birthPrecision,
+		JsonNode birthDay) {
 }

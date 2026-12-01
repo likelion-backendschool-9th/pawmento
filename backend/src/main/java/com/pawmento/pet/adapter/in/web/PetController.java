@@ -56,8 +56,10 @@ public class PetController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	PetResponse create(@LoginMember Long memberId, @Valid @RequestBody CreatePetRequest request) {
+		PetBirthRequest birth = PetBirthRequest.parse(request.birthYear(), request.birthMonth(),
+				request.birthPrecision(), request.birthDay());
 		return PetResponse.from(createPetUseCase.create(new CreatePetCommand(memberId, request.name(), request.species(),
-				request.breed(), request.birthday(), PetBirthYearRequest.parse(request.birthYear()))));
+				request.breed(), request.birthday(), birth.year(), birth.month(), birth.precision())));
 	}
 
 	@GetMapping
@@ -72,8 +74,10 @@ public class PetController {
 
 	@PatchMapping("/{petId}")
 	PetResponse edit(@LoginMember Long memberId, @PathVariable Long petId, @Valid @RequestBody EditPetRequest request) {
+		PetBirthRequest birth = PetBirthRequest.parse(request.birthYear(), request.birthMonth(),
+				request.birthPrecision(), request.birthDay());
 		return PetResponse.from(editPetUseCase.edit(new EditPetCommand(memberId, petId, request.name(), request.species(),
-				request.breed(), request.birthday(), PetBirthYearRequest.parse(request.birthYear()))));
+				request.breed(), request.birthday(), birth.year(), birth.month(), birth.precision())));
 	}
 
 	@PatchMapping("/{petId}/mode")

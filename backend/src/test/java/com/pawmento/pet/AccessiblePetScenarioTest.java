@@ -53,25 +53,34 @@ class AccessiblePetScenarioTest {
     void mergedList() throws Exception {
         long member = MEMBERS.incrementAndGet();
         long other = MEMBERS.incrementAndGet();
-        long shared = pet(other, "CAT", PetMode.GARDEN, 2020, null);
+        long shared = pet(other, "CAT", PetMode.GARDEN, 2020, 4, null);
         long own = pet(member, "DOG", PetMode.ACTIVE, null, null);
+        long yearOnly = pet(member, "DOG", PetMode.ACTIVE, 2020, null);
         pet(other, "OTHER", PetMode.ACTIVE, null, null);
         join(own, member);
         join(shared, member); // 가입 순서는 ID 순서와 다르다. 소유+가족 중복도 포함한다.
         String json = mvc.perform(get(ROOT).with(as(member)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].petId").value(shared))
                 .andExpect(jsonPath("$[0].species").value("CAT"))
                 .andExpect(jsonPath("$[0].mode").value("GARDEN"))
                 .andExpect(jsonPath("$[0].accessRole").value("FAMILY"))
                 .andExpect(jsonPath("$[0].birthYear").value(2020))
+                .andExpect(jsonPath("$[0].birthMonth").value(4))
+                .andExpect(jsonPath("$[0].birthPrecision").value("MONTH"))
                 .andExpect(jsonPath("$[0].birthday").value(nullValue()))
                 .andExpect(jsonPath("$[1].petId").value(own))
                 .andExpect(jsonPath("$[1].accessRole").value("OWNER"))
                 .andExpect(jsonPath("$[1].birthYear").value(nullValue()))
+                .andExpect(jsonPath("$[1].birthMonth").value(nullValue()))
+                .andExpect(jsonPath("$[1].birthPrecision").value(nullValue()))
+                .andExpect(jsonPath("$[2].petId").value(yearOnly))
+                .andExpect(jsonPath("$[2].birthYear").value(2020))
+                .andExpect(jsonPath("$[2].birthMonth").value(nullValue()))
+                .andExpect(jsonPath("$[2].birthPrecision").value("YEAR"))
                 .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<Object>read(json, "$[0].petId")).isInstanceOf(Number.class);
-        for (long id : List.of(shared, own)) {
+        for (long id : List.of(shared, own, yearOnly)) {
             String detail = mvc.perform(get(ROOT + "/" + id).with(as(member)))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             List<Object> rows = JsonPath.read(json, "$[?(@.petId == " + id + ")]");
@@ -175,8 +184,12 @@ class AccessiblePetScenarioTest {
     }
 
     private long pet(long owner, String species, PetMode mode, Integer birthYear, Long photo) {
+        return pet(owner, species, mode, birthYear, null, photo);
+    }
+
+    private long pet(long owner, String species, PetMode mode, Integer birthYear, Integer birthMonth, Long photo) {
         Pet pet = Pet.restore(null, owner, "친구", "t" + MEMBERS.incrementAndGet(), PetSpecies.valueOf(species), null,
-                null, mode, null, photo, birthYear);
+                null, mode, null, photo, birthYear, birthMonth);
         return savePet.save(pet);
     }
     private void join(long pet, long member) {

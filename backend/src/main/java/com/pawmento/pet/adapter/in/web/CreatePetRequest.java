@@ -22,5 +22,8 @@ public record CreatePetRequest(
 
 		LocalDate birthday,
 
-		JsonNode birthYear) {
+		JsonNode birthYear,
+		JsonNode birthMonth,
+		JsonNode birthPrecision,
+		JsonNode birthDay) {
 }

@@ -57,6 +57,8 @@ public class PetJpaEntity {
 
 	private Integer birthYear;
 
+	private Integer birthMonth;
+
 	private Long profilePhotoAssetId;
 
 	@Enumerated(EnumType.STRING)
@@ -76,6 +78,7 @@ public class PetJpaEntity {
 		entity.breed = pet.getBreed();
 		entity.birthday = pet.getBirthday();
 		entity.birthYear = pet.getBirthYear();
+		entity.birthMonth = pet.getBirthMonth();
 		entity.profilePhotoAssetId = pet.getProfilePhotoAssetId();
 		entity.mode = pet.getMode();
 		entity.version = pet.getVersion();
@@ -85,7 +88,7 @@ public class PetJpaEntity {
 	public Pet toDomain() {
 		try {
 			return Pet.restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
-					profilePhotoAssetId, birthYear);
+					profilePhotoAssetId, birthYear, birthMonth);
 		} catch (InvalidStoredBirthInformationException e) {
 			throw new StoredPetDataInvalidException(id, e);
 		}

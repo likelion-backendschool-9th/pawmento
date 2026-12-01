@@ -5,7 +5,7 @@ import com.pawmento.global.web.ApiPaths;
 import com.pawmento.pet.application.port.in.AccessiblePetResult;
 
 public record AccessiblePetResponse(Long petId, String name, String tag, String species, String mode,
-        String accessRole, LocalDate birthday, Integer birthYear, Integer ageByYear,
+        String accessRole, LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, Integer ageByYear,
         PetResponse.ProfilePhoto profilePhoto) {
     static AccessiblePetResponse from(AccessiblePetResult result) {
         PetResponse.ProfilePhoto photo = null;
@@ -15,6 +15,7 @@ public record AccessiblePetResponse(Long petId, String name, String tag, String 
             photo = new PetResponse.ProfilePhoto(assetId, path + "/content", path + "/thumbnail");
         }
         return new AccessiblePetResponse(result.petId(), result.name(), result.tag(), result.species(), result.mode(),
-                result.accessRole(), result.birthday(), result.birthYear(), result.ageByYear(), photo);
+                result.accessRole(), result.birthday(), result.birthYear(), result.birthMonth(), result.birthPrecision(),
+                result.ageByYear(), photo);
     }
 }

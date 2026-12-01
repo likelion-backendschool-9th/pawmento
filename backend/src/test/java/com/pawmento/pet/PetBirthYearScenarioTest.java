@@ -151,12 +151,146 @@ class PetBirthYearScenarioTest {
 		view(create("\"birthYear\":2026")).andExpect(jsonPath("$.ageByYear").value(0));
 	}
 
+	@Test @DisplayName("#346-S1 정밀도별 등록 응답과 목록·상세 재조회가 일치한다")
+	void birthPrecisionsRoundTrip() throws Exception {
+		clock.at("2026-11-30T00:00:00Z");
+		long year = create("\"birthYear\":2021", result -> assertBirth(result, null, 2021, null, "YEAR", 5));
+		long month = create("\"birthYear\":2021,\"birthMonth\":4",
+				result -> assertBirth(result, null, 2021, 4, "MONTH", 5));
+		long day = create("\"birthday\":\"2021-04-12\"",
+				result -> assertBirth(result, "2021-04-12", 2021, 4, "DAY", 5));
+
+		assertBirth(view(year), null, 2021, null, "YEAR", 5);
+		assertBirth(view(month), null, 2021, 4, "MONTH", 5);
+		assertBirth(view(day), "2021-04-12", 2021, 4, "DAY", 5);
+		var list = mvc.perform(get("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER))))
+				.andExpect(status().isOk());
+		assertBirth(list, "$[?(@.petId == " + year + ")]", null, 2021, null, "YEAR", 5);
+		assertBirth(list, "$[?(@.petId == " + month + ")]", null, 2021, 4, "MONTH", 5);
+		assertBirth(list, "$[?(@.petId == " + day + ")]", "2021-04-12", 2021, 4, "DAY", 5);
+	}
+
+	@Test @DisplayName("#346-S2 모드 변경 응답에서 기존 정확한 날짜와 미입력의 결과를 보존한다")
+	void modeResponsePreservesLegacyContract() throws Exception {
+		long day = create("\"birthday\":\"2021-04-12\"");
+		long omitted = create("\"birthYear\":null");
+		assertBirth(changeMode(day), "2021-04-12", 2021, 4, "DAY", 5);
+		assertBirth(changeMode(omitted), null, null, null, null, null);
+	}
+
+	@Test @DisplayName("#346-S3 기존 요청은 같은 해의 정밀도를 보존하고 명시적 변경은 저장한다")
+	void explicitPrecisionDiffersFromLegacyEdit() throws Exception {
+		long id = create("\"birthday\":\"2021-04-12\"");
+		assertBirth(change(id, "{\"name\":\"새이름\",\"birthYear\":2021}").andExpect(status().isOk()),
+				"2021-04-12", 2021, 4, "DAY", 5);
+		assertBirth(change(id, "{\"name\":\"다른이름\",\"birthYear\":null,\"birthMonth\":null,"
+				+ "\"birthday\":null,\"birthPrecision\":null}").andExpect(status().isOk()),
+				"2021-04-12", 2021, 4, "DAY", 5);
+		assertBirth(change(id, "{\"birthYear\":2022}").andExpect(status().isOk()), null, 2022, null, "YEAR", 4);
+		assertBirth(change(id, "{\"birthday\":\"2021-04-12\"}").andExpect(status().isOk()),
+				"2021-04-12", 2021, 4, "DAY", 5);
+		assertBirth(change(id, "{\"birthPrecision\":\"MONTH\",\"birthYear\":2021,\"birthMonth\":4}")
+				.andExpect(status().isOk()), null, 2021, 4, "MONTH", 5);
+		assertBirth(change(id, "{\"birthYear\":2021}").andExpect(status().isOk()), null, 2021, 4, "MONTH", 5);
+		assertBirth(view(id), null, 2021, 4, "MONTH", 5);
+		assertBirth(change(id, "{\"birthPrecision\":\"YEAR\",\"birthYear\":2021}").andExpect(status().isOk()),
+				null, 2021, null, "YEAR", 5);
+		assertBirth(view(id), null, 2021, null, "YEAR", 5);
+		assertBirth(change(id, "{\"birthday\":\"2021-04-12\"}").andExpect(status().isOk()),
+				"2021-04-12", 2021, 4, "DAY", 5);
+		assertBirth(view(id), "2021-04-12", 2021, 4, "DAY", 5);
+	}
+
+	@Test @DisplayName("#346-S4 잘못된 형식·조합·미래 월과 날짜가 등록 및 기존 프로필을 변경하지 못한다")
+	void invalidPrecisionDoesNotWrite() throws Exception {
+		clock.at("2026-11-30T14:59:59Z");
+		long id = create("\"birthday\":\"2021-04-12\"");
+		var original = jdbc.queryForMap("select * from pets where id = ?", id);
+		long count = jdbc.queryForObject("select count(*) from pets", Long.class);
+		String textMonth = "\"birthYear\":2021,\"birthMonth\":\"4\"";
+		for (String fields : List.of("\"birthMonth\":4", "\"birthDay\":2",
+				"\"birthday\":\"2026-11\"", "\"birthday\":\"2023-02-29\"", "\"birthday\":\"2026-12-01\"",
+				"\"birthYear\":2026,\"birthMonth\":12", "\"birthYear\":2021,\"birthMonth\":0",
+				"\"birthYear\":2021,\"birthMonth\":13", "\"birthYear\":2021,\"birthMonth\":4.0",
+				textMonth, "\"birthYear\":2021,\"birthMonth\":false",
+				"\"birthYear\":2021,\"birthMonth\":2147483648", "\"birthPrecision\":1",
+				"\"birthPrecision\":\"UNSPECIFIED\"", "\"birthPrecision\":\"DAY\",\"birthYear\":2021",
+				"\"birthPrecision\":\"MONTH\",\"birthYear\":2021",
+				"\"birthPrecision\":\"YEAR\",\"birthYear\":2021,\"birthMonth\":4",
+				"\"birthday\":\"2021-04-12\",\"birthYear\":2021,\"birthMonth\":4")) {
+			var rejectedCreate = mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("{\"name\":\"거절\",\"species\":\"DOG\"," + fields + "}"))
+					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+			var rejectedEdit = change(id, "{\"name\":\"덮어쓰기\"," + fields + "}")
+					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+			if (fields.equals(textMonth)) {
+				String message = "출생 월은 JSON 정수로 입력해 주세요.";
+				rejectedCreate.andExpect(jsonPath("$.message").value(message));
+				rejectedEdit.andExpect(jsonPath("$.message").value(message));
+			}
+			assertThat(jdbc.queryForMap("select * from pets where id = ?", id)).as(fields).isEqualTo(original);
+			assertThat(jdbc.queryForObject("select count(*) from pets", Long.class)).as(fields).isEqualTo(count);
+		}
+	}
+
+	@Test @DisplayName("#346-S4 [경계] 윤일과 한국 시각의 이번 달을 허용한다")
+	void leapDayAndSeoulMonthBoundary() throws Exception {
+		clock.at("2026-11-30T14:59:59Z");
+		create("\"birthday\":\"2024-02-29\",\"birthPrecision\":\"DAY\"",
+				result -> assertBirth(result, "2024-02-29", 2024, 2, "DAY", 2));
+		long id = create("\"birthYear\":2026,\"birthMonth\":11,\"birthDay\":null",
+				result -> assertBirth(result, null, 2026, 11, "MONTH", 0));
+		clock.at("2026-11-30T15:00:00Z");
+		assertBirth(change(id, "{\"birthYear\":2026,\"birthMonth\":12}").andExpect(status().isOk()),
+				null, 2026, 12, "MONTH", 0);
+	}
+
+	private static void assertBirth(ResultActions result, String birthday, Integer year, Integer month,
+			String precision, Integer age) throws Exception {
+		assertBirth(result, "$", birthday, year, month, precision, age);
+	}
+
+	private static void assertBirth(ResultActions result, String path, String birthday, Integer year,
+			Integer month, String precision, Integer age) throws Exception {
+		assertField(result, path, "birthday", birthday);
+		assertField(result, path, "birthYear", year);
+		assertField(result, path, "birthMonth", month);
+		assertField(result, path, "birthPrecision", precision);
+		assertField(result, path, "ageByYear", age);
+	}
+
+	private static void assertField(ResultActions result, String path, String field, Object value) throws Exception {
+		var expression = jsonPath(path + "." + field);
+		if (path.equals("$")) {
+			result.andExpect(expression.hasJsonPath()).andExpect(expression.value(value));
+		} else {
+			result.andExpect(expression.value(org.hamcrest.Matchers.contains(value)));
+		}
+	}
+
+	private ResultActions changeMode(long id) throws Exception {
+		return mvc.perform(patch("/api/v1/pets/" + id + "/mode").with(jwt().jwt(t -> t.subject("" + OWNER)))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"GARDEN\"}"))
+				.andExpect(status().isOk());
+	}
+
 	long create(String fields) throws Exception {
+		return create(fields, result -> {});
+	}
+
+	private long create(String fields, BirthAssertion verify) throws Exception {
 		var result = mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
 			.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"보리\",\"species\":\"DOG\"," + fields + "}"))
-			.andExpect(status().isCreated()).andReturn();
-		return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.petId")).longValue();
+			.andExpect(status().isCreated());
+		verify.check(result);
+		return ((Number) JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.petId")).longValue();
 	}
+	@FunctionalInterface
+	private interface BirthAssertion {
+		void check(ResultActions result) throws Exception;
+	}
+
 	ResultActions view(long id) throws Exception {
 		return mvc.perform(get("/api/v1/pets/" + id).with(jwt().jwt(t -> t.subject("" + OWNER)))).andExpect(status().isOk());
 	}
