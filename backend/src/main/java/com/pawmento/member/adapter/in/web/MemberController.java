@@ -51,7 +51,10 @@ class MemberController {
 	@DeleteMapping(path = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<Void> withdraw(@LoginMember Long memberId, @RequestBody WithdrawMemberRequest request,
 			HttpServletRequest httpRequest) {
-		withdrawMemberUseCase.withdraw(new WithdrawMemberCommand(memberId, request.password(), request.email()));
+		withdrawMemberUseCase.withdraw(new WithdrawMemberCommand(memberId, request.password(), request.email(),
+				request.transfers() == null ? null : request.transfers().stream()
+						.map(t -> t == null ? null : new WithdrawMemberCommand.PetTransfer(t.petId(), t.toMemberId()))
+						.toList()));
 		return ResponseEntity.noContent()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
 	}
