@@ -184,7 +184,7 @@ PR은 [PR path labels 워크플로](.github/workflows/labeler.yml)가 바뀐 경
 - not planned나 duplicate로 닫은 이슈의 행은 휴지통으로 갑니다.
 - 할 일 제목은 이슈 제목에서 유형 접두어(`Feat:` 등)만 뗀 것입니다. 유형은 `라벨` 열에 보입니다.
 - `라벨` 열은 이슈 라벨과 같게 맞춥니다(`작업 중`은 상태로 보이므로 뺍니다). GitHub에서 라벨을 떼면 Notion에서도 빠집니다.
-- 파트는 이슈 라벨과 연결된 PR의 라벨(`backend` → 백엔드, `frontend` → 프론트, `documentation` → 문서)로 더하기만 합니다. `backend`·`frontend`는 [PR path labels 워크플로](.github/workflows/labeler.yml)가 PR에 붙이므로, PR을 열면 그 이슈의 파트가 채워집니다.
+- 파트는 이슈 라벨과 연결된 PR의 라벨(`backend` → 백엔드, `frontend` → 프론트, `documentation` → 문서)로 더하기만 합니다. `backend`·`frontend`는 [PR path labels 워크플로](.github/workflows/labeler.yml)가 PR에 붙입니다. 라벨을 붙인 것만으로는 이 동기화가 돌지 않아서, PR을 열 때 라벨이 아직 없었으면 다음 PR 이벤트(리뷰 요청, 제목 수정, 늦어도 머지)에서 파트가 채워집니다.
 - 담당자는 `GitHub 담당` 열에 담당자마다 태그 하나로 들어갑니다. 저장소 Variable `NOTION_ASSIGNEE_EMOJI`(`{"GitHub 아이디": "이모지"}` JSON)에 있으면 `🦔 isle-blu`처럼 이모지가 붙습니다. 새 팀원은 이 Variable에 더하고, 태그 색은 Notion 열 설정에서 정합니다.
 - `담당`(Notion 사용자)과 `우선순위` 열, 라벨로 정하지 않는 파트(기획·디자인·인프라·배포)는 직접 고릅니다.
 - 토큰과 대상 DB는 저장소 Secret `NOTION_TOKEN`(할 일 DB에만 연결한 Notion 내부 연동 토큰)과 Variable `NOTION_TODO_DATA_SOURCE_ID`로 정합니다. 둘 중 하나가 없으면 워크플로는 건너뜁니다.

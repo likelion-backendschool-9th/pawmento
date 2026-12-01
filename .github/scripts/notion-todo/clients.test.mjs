@@ -103,3 +103,34 @@ test("#363-S4 담당자는 이모지 표에 있으면 이모지를 붙인 태그
     라벨: { multi_select: [{ name: "bug urgent" }, { name: "chore" }] },
   });
 });
+
+test("#363-S4 GitHub 담당 열이 아직 텍스트면 태그를 쉼표로 이어 써서, 열을 바꾸기 전에 온 이벤트도 실패하지 않는다", async () => {
+  const properties = {
+    "할 일": { type: "title" },
+    상태: { type: "status" },
+    이슈: { type: "number" },
+    "GitHub 담당": { type: "rich_text" },
+    라벨: { type: "multi_select" },
+    파트: { type: "multi_select" },
+    PR: { type: "url" },
+    브랜치: { type: "rich_text" },
+    마감일: { type: "date" },
+  };
+  const sent = [];
+  const notion = createNotion({
+    token: "t",
+    dataSourceId: "ds",
+    assigneeEmoji: { "isle-blu": "🦔" },
+    fetchFn: async (url, init) => {
+      if (init.method === "GET") return response(200, { properties });
+      sent.push(JSON.parse(init.body));
+      return response(200, {});
+    },
+  });
+
+  await notion.checkSchema();
+  await notion.update("row", { assignees: ["isle-blu", "lakesole"] });
+  assert.deepEqual(sent[0].properties, {
+    "GitHub 담당": { rich_text: [{ type: "text", text: { content: "🦔 isle-blu, lakesole" } }] },
+  });
+});

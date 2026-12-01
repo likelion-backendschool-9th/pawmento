@@ -4,12 +4,13 @@ const NOTION_API = "https://api.notion.com/v1";
 // 데이터 소스(data_sources) API가 들어간 버전
 const NOTION_VERSION = "2025-09-03";
 
-// 워크플로가 읽고 쓰는 열. 이름이나 종류가 다르면 쓰기 전에 멈춘다
+// 워크플로가 읽고 쓰는 열. 이름이나 종류가 다르면 쓰기 전에 멈춘다.
+// GitHub 담당은 텍스트에서 다중 선택으로 옮기는 열이라 둘 다 받는다(#363). 머지와 열 변환 사이에 온 이벤트도 실패하지 않게 하려는 것이다
 const COLUMNS = {
   "할 일": "title",
   상태: "status",
   이슈: "number",
-  "GitHub 담당": "multi_select",
+  "GitHub 담당": ["multi_select", "rich_text"],
   라벨: "multi_select",
   파트: "multi_select",
   PR: "url",
@@ -45,13 +46,16 @@ export function assigneeTag(login, emoji = {}) {
   return Object.hasOwn(emoji, login) ? `${emoji[login]} ${login}` : login;
 }
 
-function toProperties(fields, emoji) {
+// assigneeType: GitHub 담당 열의 실제 종류. 아직 텍스트면 태그를 쉼표로 이어 쓴다
+function toProperties(fields, emoji, assigneeType) {
   const props = {};
   if (fields.title !== undefined) props["할 일"] = { title: text(fields.title) };
   if (fields.status) props["상태"] = { status: { name: fields.status } };
   if (fields.number !== undefined) props["이슈"] = { number: fields.number };
   if (fields.assignees) {
-    props["GitHub 담당"] = { multi_select: options(fields.assignees.map((login) => assigneeTag(login, emoji))) };
+    const tags = fields.assignees.map((login) => assigneeTag(login, emoji));
+    props["GitHub 담당"] =
+      assigneeType === "rich_text" ? { rich_text: text(tags.join(", ")) } : { multi_select: options(tags) };
   }
   if (fields.labels) props["라벨"] = { multi_select: options(fields.labels) };
   if (fields.parts) props["파트"] = { multi_select: options(fields.parts) };
@@ -105,13 +109,19 @@ export function createNotion({ token, dataSourceId, assigneeEmoji = {}, fetchFn 
     return rows;
   }
 
+  // 열을 확인하기 전에는 다중 선택으로 쓴다
+  let assigneeType = "multi_select";
+
   return {
     async checkSchema() {
       const source = await call("GET", `/data_sources/${dataSourceId}`);
+      const actual = (name) => source.properties[name]?.type;
       const problems = Object.entries(COLUMNS)
-        .filter(([name, type]) => source.properties[name]?.type !== type)
-        .map(([name, type]) => `${name}(${type}): ${source.properties[name]?.type ?? "없음"}`);
+        .map(([name, types]) => [name, [types].flat()])
+        .filter(([name, types]) => !types.includes(actual(name)))
+        .map(([name, types]) => `${name}(${types.join("|")}): ${actual(name) ?? "없음"}`);
       if (problems.length) throw new Error(`할 일 DB 열이 맞지 않습니다 — ${problems.join(", ")}`);
+      assigneeType = actual("GitHub 담당");
     },
     async findRow(number) {
       const rows = await query({ property: "이슈", number: { equals: number } });
@@ -131,7 +141,7 @@ export function createNotion({ token, dataSourceId, assigneeEmoji = {}, fetchFn 
         "/pages",
         {
           parent: { type: "data_source_id", data_source_id: dataSourceId },
-          properties: toProperties(fields, assigneeEmoji),
+          properties: toProperties(fields, assigneeEmoji, assigneeType),
           children: [
             {
               object: "block",
@@ -155,7 +165,7 @@ export function createNotion({ token, dataSourceId, assigneeEmoji = {}, fetchFn 
       return 1;
     },
     update(id, fields) {
-      return call("PATCH", `/pages/${id}`, { properties: toProperties(fields, assigneeEmoji) });
+      return call("PATCH", `/pages/${id}`, { properties: toProperties(fields, assigneeEmoji, assigneeType) });
     },
     trash(id) {
       return call("PATCH", `/pages/${id}`, { in_trash: true });
