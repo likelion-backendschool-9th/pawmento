@@ -4,8 +4,10 @@ import type { Account } from "../types/account.ts";
 export function resolveProtectedAccess(
   sessionReady: boolean,
   account: Account | null,
-): "loading" | "login-required" | "allowed" {
+  sessionError = "",
+): "loading" | "recovery-required" | "login-required" | "allowed" {
   if (!sessionReady) return "loading";
+  if (sessionError) return "recovery-required";
   if (!account) return "login-required";
   return "allowed";
 }

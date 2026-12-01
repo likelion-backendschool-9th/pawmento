@@ -19,7 +19,6 @@ const subscribe = (callback: () => void) => {
 };
 export function SettingsScreen() {
   const app = useApp();
-  const life = useLife();
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const offline = useSyncExternalStore(
     subscribe,
@@ -84,20 +83,7 @@ export function SettingsScreen() {
             <Icon name="arrow" size={15} />
           </Link>
         </section>
-        <section className={s.panel}>
-          <h2>서비스 공지</h2>
-          {life.state?.notices
-            .filter((notice) => notice.published)
-            .map((notice) => (
-              <details key={notice.id} className={s.notice}>
-                <summary>{notice.title}</summary>
-                <p>{notice.body}</p>
-              </details>
-            ))}
-          {!life.state?.notices.some((notice) => notice.published) && (
-            <p className="muted">등록된 공지가 없어요.</p>
-          )}
-        </section>
+        {app.sessionSource === "demo" && <DemoNotices />}
         <section className={s.panel}>
           <h2>내 계정과 활동</h2>
           <Link className={s.sourceLink} href="/account">
@@ -109,16 +95,36 @@ export function SettingsScreen() {
             <Icon name="chevron" size={16} />
           </Link>
           <Link className={s.sourceLink} href="/reset-password">
-            <strong>데모 비밀번호 변경</strong>
+            <strong>{app.sessionSource === "demo" ? "데모 비밀번호 변경" : "비밀번호 변경"}</strong>
             <Icon name="chevron" size={16} />
           </Link>
         </section>
       </div>
-      <DemoNote>
+      {app.sessionSource === "demo" && <DemoNote>
         외부 푸시 알림과 자동 음성 재생은 사용하지 않아요. 계정은 현재 탭의
         메모리, 기록과 공유 상태는 이 브라우저에 저장되는 데모입니다. 브라우저
         데이터를 삭제하면 복구할 수 없습니다.
-      </DemoNote>
+      </DemoNote>}
     </>
+  );
+}
+
+function DemoNotices() {
+  const life = useLife();
+  return (
+    <section className={s.panel}>
+      <h2>서비스 공지</h2>
+      {life.state?.notices
+        .filter((notice) => notice.published)
+        .map((notice) => (
+          <details key={notice.id} className={s.notice}>
+            <summary>{notice.title}</summary>
+            <p>{notice.body}</p>
+          </details>
+        ))}
+      {!life.state?.notices.some((notice) => notice.published) && (
+        <p className="muted">등록된 공지가 없어요.</p>
+      )}
+    </section>
   );
 }
