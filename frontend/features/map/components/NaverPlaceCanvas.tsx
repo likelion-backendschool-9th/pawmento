@@ -259,7 +259,7 @@ export function NaverPlaceCanvas({
           const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
           const zoom = current.getZoom();
           if (!latitudeSpan && !longitudeSpan) {
-            latest.current.onClusterOpen(group.ids);
+            latest.current.onClusterOpen(members);
             return;
           }
           if (event.detail === 0) {
@@ -269,7 +269,7 @@ export function NaverPlaceCanvas({
           current.setZoom(zoom + 1);
           if (current.getZoom() <= zoom) {
             focusAfterZoom.current = null;
-            latest.current.onClusterOpen(group.ids);
+            latest.current.onClusterOpen(members);
             return;
           }
           latest.current.onSelect(null);

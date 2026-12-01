@@ -111,7 +111,7 @@ export function StaticPlaceCanvas({
     const needed = Math.max(latitudeSpan / STATIC_SPAN.latitude, longitudeSpan / STATIC_SPAN.longitude) * 1.5;
     const nextScale = Math.max(0.04, scale / 2, needed);
     if ((!latitudeSpan && !longitudeSpan) || nextScale >= scale) {
-      onClusterOpen(ids);
+      onClusterOpen(members);
       return;
     }
     if (keyboard) {

@@ -87,7 +87,7 @@ export function PlacesScreen() {
   ]);
   const [areaResponse, setAreaResponse] = useState<AreaResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [clusterIds, setClusterIds] = useState<string[] | null>(null);
+  const [clusterPlaces, setClusterPlaces] = useState<readonly Place[] | null>(null);
   const [clusterSize, setClusterSize] = useState<"small" | "half" | "full">("half");
   // 주소 복사 결과. 어느 장소에서 한 것인지 함께 두어, 다른 장소를 고르거나 닫으면 처음 모습으로 돌아간다
   const [copyResult, setCopyResult] = useState<{
@@ -223,7 +223,7 @@ export function PlacesScreen() {
   function confirmSearch(text: string, place?: Place) {
     searchBeforeEdit.current = null;
     framed.current = place ? text : null;
-    setClusterIds(null);
+    setClusterPlaces(null);
     setSearchSize("half");
     setConfirmed(text);
     setSearchText(text);
@@ -259,7 +259,7 @@ export function PlacesScreen() {
     search.reset();
     setConfirmed(null);
     setSearchOpen(false);
-    setClusterIds(null);
+    setClusterPlaces(null);
     searchReturn.current = null;
     setPinned(null);
     setSearchText("");
@@ -438,7 +438,7 @@ export function PlacesScreen() {
       const height = surface.offsetHeight;
       const grew = height - lastCovered.current > 8;
       lastCovered.current = height;
-      if (!confirmed && !clusterIds && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
+      if (!confirmed && !clusterPlaces && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
         setFocus({ point: referencePoint, token: ++focusSequence.current, recenter: true });
       }
     };
@@ -447,7 +447,7 @@ export function PlacesScreen() {
     const observer = new ResizeObserver(recenterIfGrown);
     observer.observe(surface);
     return () => observer.disconnect();
-  }, [sheetSize, cardOpen, referencePoint, clusterIds, confirmed]);
+  }, [sheetSize, cardOpen, referencePoint, clusterPlaces, confirmed]);
   const clusterFocus = useRef<"open" | string[] | null>(null);
   useEffect(() => {
     const target = clusterFocus.current;
@@ -461,18 +461,18 @@ export function PlacesScreen() {
       const marker = document.querySelector<HTMLElement>('[data-place-cluster="' + CSS.escape(clusterKey(target)) + '"]');
       (marker ?? grip ?? reopenButton.current)?.focus();
     }
-  }, [clusterIds]);
+  }, [clusterPlaces]);
 
-  function openCluster(ids: string[]) {
+  function openCluster(members: readonly Place[]) {
     selectOnMap(null);
     clusterFocus.current = "open";
     setClusterSize("half");
-    setClusterIds(ids);
+    setClusterPlaces(members);
   }
 
   function closeCluster() {
-    clusterFocus.current = clusterIds;
-    setClusterIds(null);
+    clusterFocus.current = clusterPlaces?.map((place) => place.id) ?? null;
+    setClusterPlaces(null);
   }
 
   const canvasProps = {
@@ -497,11 +497,12 @@ export function PlacesScreen() {
     nothingChosen,
     reference: reference?.kind === "me" ? reference : null,
   });
-  const clusterView = clusterIds && {
+  // 열린 목록은 누른 마커의 장소를 보존한다. 새 지도 영역 응답은 일반 목록만 갱신한다.
+  const clusterView = clusterPlaces && {
     ...areaSheetView({
-      places: places.filter((place) => clusterIds.includes(place.id) && categories.includes(place.category)),
-      loading,
-      error,
+      places: clusterPlaces,
+      loading: false,
+      error: "",
       truncated: false,
       nothingChosen,
       reference,
@@ -582,9 +583,10 @@ export function PlacesScreen() {
                 style={
                   { "--dot": PLACE_STYLE[category].color } as React.CSSProperties
                 }
-                onClick={() =>
-                  setCategories((current) => toggleCategory(current, category))
-                }
+                onClick={() => {
+                  setClusterPlaces(null);
+                  setCategories((current) => toggleCategory(current, category));
+                }}
               >
                 <span className={styles.dot} aria-hidden="true" />
                 {PLACE_STYLE[category].label}
@@ -597,10 +599,10 @@ export function PlacesScreen() {
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
           <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
-            {!searchView && (clusterIds ? clusterSize : sheetSize) !== "full" && (
+            {!searchView && (clusterPlaces ? clusterSize : sheetSize) !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
-              {!clusterIds && sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
+              {!clusterPlaces && sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
               <MyLocationButton
                 reading={my.state.status === "reading"}
                 located={my.state.fix !== null}
