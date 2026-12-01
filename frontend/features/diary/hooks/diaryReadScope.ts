@@ -104,6 +104,8 @@ export function createDiaryReadScope(initial: DiaryReadContext) {
       const session = sessions.get(ticket.accountId);
       if (!session || ticket.sessionGeneration !== session.generation) return false;
       if (failure === "session-lost") {
+        // 첫 401에서 이전 세션 요청을 모두 무효화해 중복 로그인 재진입을 막는다.
+        session.generation = ++nextSession;
         session.blocked = true;
         if (context.source === "http" && context.accountId === ticket.accountId) reset("session-lost");
         return false;
