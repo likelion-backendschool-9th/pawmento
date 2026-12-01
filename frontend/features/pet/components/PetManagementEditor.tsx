@@ -168,7 +168,9 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             <div>
               <p role="status">
                 서버 프로필 · {latest.name} · {speciesName[latest.species]} · {latest.breed || "품종 미입력"} ·{" "}
-                {managedPetBirthInfo(latest).value}
+                {latest.birthday || latest.birthYear !== null
+                  ? managedPetBirthInfo(latest).value
+                  : "출생 정보 미입력"}
               </p>
               <button
                 type="button"
