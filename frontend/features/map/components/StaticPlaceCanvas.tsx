@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MapBounds } from "@/features/map/types/MapBounds";
 import { toViewportRatio } from "@/features/map/utils/mapBounds";
+import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/placeCluster";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
   markerShiftToVisible,
@@ -36,6 +37,7 @@ export function StaticPlaceCanvas({
   places,
   selectedId,
   onSelect,
+  onClusterOpen,
   onBoundsChange,
   coveredBottom,
   focus,
@@ -58,6 +60,56 @@ export function StaticPlaceCanvas({
   const bounds = boundsAround(view, scale);
   const box = useRef<HTMLDivElement>(null);
   const shifter = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const stage = box.current;
+    if (!stage) return;
+    const measure = () => setViewport({ width: stage.clientWidth, height: stage.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+  const { width, height } = viewport;
+  const placesById = new Map(places.map((place) => [place.id, place]));
+  const pins = places.flatMap((place) => {
+    const { x, y } = toViewportRatio(bounds, place);
+    if (place.id !== selectedId && (x < 0 || x > 1 || y < 0 || y > 1)) return [];
+    return [{ id: place.id, x: x * width, y: y * height, size: place.id === selectedId ? 52 : 34 }];
+  });
+  const groups = width && height ? clusterPins(pins, selectedId, viewport) : [];
+
+  const focusAfterZoom = useRef<string[] | null>(null);
+  useLayoutEffect(() => {
+    const ids = focusAfterZoom.current;
+    if (!ids || !box.current) return;
+    focusAfterZoom.current = null;
+    const target = groups.find((group) => group.ids.some((id) => ids.includes(id)));
+    if (!target) {
+      box.current.focus();
+      return;
+    }
+    const selector = target.ids.length === 1
+      ? '[data-place-pin="' + CSS.escape(target.ids[0]) + '"]'
+      : '[data-place-cluster="' + CSS.escape(clusterKey(target.ids)) + '"]';
+    (box.current.querySelector<HTMLElement>(selector) ?? box.current).focus();
+  }, [groups]);
+
+  function activateCluster(ids: string[], keyboard: boolean) {
+    const members = ids.flatMap((id) => placesById.get(id) ?? []);
+    if (members.length < 2) return;
+    const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
+    const needed = Math.max(latitudeSpan / STATIC_SPAN.latitude, longitudeSpan / STATIC_SPAN.longitude) * 1.5;
+    const nextScale = Math.max(0.04, scale / 2, needed);
+    if ((!latitudeSpan && !longitudeSpan) || nextScale >= scale) {
+      onClusterOpen(ids);
+      return;
+    }
+    if (keyboard) focusAfterZoom.current = ids;
+    onSelect(null);
+    setView(point);
+    setScale(nextScale);
+  }
   const searchFocus = selectedId && focus?.fitRadiusMeters ? focus : null;
 
   useLayoutEffect(() => {
@@ -112,11 +164,30 @@ export function StaticPlaceCanvas({
       onClick={() => onSelect(null)}
       role="group"
       aria-label="예시 지도"
+      tabIndex={-1}
     >
       <div ref={shifter} className={styles.shifter}>
         <StaticMapBackdrop />
         {me && <StaticMe mark={me} bounds={bounds} />}
-        {places.map((place) => {
+        {groups.map((group) => {
+          const key = clusterKey(group.ids);
+          const id = selectedId !== null && group.ids.includes(selectedId) ? selectedId : group.ids[0];
+          const place = placesById.get(id);
+          if (!place) return null;
+          if (group.ids.length > 1 && place.id !== selectedId) {
+            return (
+              <button key={key} type="button" className={styles.cluster}
+                data-place-cluster={key}
+                style={{ left: group.x, top: group.y }}
+                aria-label={clusterLabel(group.ids.length)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  activateCluster(group.ids, event.detail === 0);
+                }}>
+                {group.ids.length}
+              </button>
+            );
+          }
           const { x, y } = toViewportRatio(bounds, place);
           const selected = place.id === selectedId;
           return (
@@ -124,6 +195,7 @@ export function StaticPlaceCanvas({
               key={place.id}
               type="button"
               className={styles.marker}
+              data-place-pin={place.id}
               style={{
                 left: `${x * 100}%`,
                 top: `${y * 100}%`,

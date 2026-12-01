@@ -17,6 +17,7 @@ export type PlaceCanvasProps = {
   places: Place[];
   selectedId: string | null;
   onSelect: (placeId: string | null) => void;
+  onClusterOpen: (ids: string[]) => void;
   onBoundsChange: (bounds: MapBounds) => void;
   // 카드가 지도 아래를 덮은 높이(px). 덮고 있지 않으면 0이다. 선택한 마커가 카드 뒤에 가려지지 않게 지도를 옮길 때 쓴다.
   coveredBottom?: () => number;

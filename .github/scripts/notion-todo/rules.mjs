@@ -26,8 +26,19 @@ const LABEL_PARTS = { backend: "백엔드", frontend: "프론트", documentation
 const TYPE_PREFIX = /^(Feat|Fix|Docs|Style|Refactor|Test|Chore|Design|!BREAKING CHANGE|!HOTFIX):\s*/;
 
 // meta.yml이 담당자·라벨을 붙이는 이벤트. meta.yml은 GITHUB_TOKEN으로 붙여 이 워크플로를 다시 깨우지 않으므로,
-// 이때만 meta.yml과 같은 규칙(연 사람을 담당자로, Docs: 제목에 documentation)을 미리 적용한다
+// 이때만 meta.yml과 같은 규칙(연 사람을 담당자로, 제목 유형에 맞는 라벨)을 미리 적용한다
 const META_ACTIONS = new Set(["opened", "reopened", "edited"]);
+
+// meta.yml의 제목 유형 → 라벨 표와 같다
+const TYPE_LABELS = [
+  [/^(Feat|Design):/, "enhancement"],
+  [/^(Fix|!HOTFIX):/, "bug"],
+  [/^Docs:/, "documentation"],
+  [/^Test:/, "test"],
+  [/^Refactor:/, "refactor"],
+  [/^(Chore|Style):/, "chore"],
+  [/^!BREAKING CHANGE:/, "breaking change"],
+];
 
 export function taskTitle(issueTitle) {
   return issueTitle.replace(TYPE_PREFIX, "").trim() || issueTitle;
@@ -41,6 +52,21 @@ export function issueNumberOfPr({ headRef, title }) {
   if (RELEASE_BRANCHES.has(headRef)) return null;
   const match = /^[\w.-]+\/#(\d+)-/.exec(headRef ?? "") ?? /\(#(\d+)[),]/.exec(title ?? "");
   return match ? Number(match[1]) : null;
+}
+
+// 같은 이슈의 이벤트를 차례로 돌리는 concurrency 묶음 이름 (#377). 이슈 이벤트와 그 이슈에 연결된 PR 이벤트가 같은 이름을 갖는다.
+// 동시에 돌면 두 실행이 모두 행이 없다고 보고 각자 만들거나, 서로가 쓴 상태를 덮어쓴다
+export function concurrencyGroup(eventName, event) {
+  if (eventName === "issues") return `issue-${event.issue.number}`;
+  if (eventName === "pull_request_target") return prGroup(event.pull_request);
+  return eventName;
+}
+
+// PR이 속하는 묶음. 묶음은 이벤트 payload로 정하고 sync.mjs는 PR을 다시 조회하므로, 기다리는 사이 제목이 바뀌면
+// 다른 이슈의 묶음에서 그 이슈를 고치게 된다. 그래서 sync.mjs는 다시 조회한 PR의 묶음이 지금 묶음과 다르면 건너뛴다
+export function prGroup(pr) {
+  const number = issueNumberOfPr({ headRef: pr.head?.ref, title: pr.title });
+  return number ? `issue-${number}` : `pr-${pr.number}`;
 }
 
 // 공개 저장소라 포크에서 온 PR은 반영하지 않는다. 팀원은 저장소에 직접 브랜치를 올린다
@@ -121,22 +147,42 @@ function assigneesOf(issue, withMetaDefaults) {
   return [...logins, author];
 }
 
-function partLabelsOf(issue, withMetaDefaults) {
+function issueLabelsOf(issue, withMetaDefaults) {
   const names = labelNames(issue);
-  return withMetaDefaults && /^Docs:/.test(issue.title) ? [...names, "documentation"] : names;
+  const typeLabel = withMetaDefaults ? TYPE_LABELS.find(([pattern]) => pattern.test(issue.title))?.[1] : null;
+  return typeLabel && !names.includes(typeLabel) ? [...names, typeLabel] : names;
 }
 
-// 이슈에서 다시 맞추는 값. 파트는 라벨로 더할 것이 있을 때만 보낸다.
-// 보낼 때는 배열 전체를 쓰므로, 더할 것이 없는데도 보내면 방금 사람이 고른 파트를 지울 수 있다
+// `라벨` 열에 넣을 이슈 라벨(#363-S1). 작업 중은 상태로 보이므로 뺀다
+function labelColumnOf(labels) {
+  return labels.filter((name) => name !== WORKING_LABEL);
+}
+
+// 라벨로 더할 파트가 있을 때만 parts를 넣는다. 보낼 때는 배열 전체를 쓰므로, 더할 것이 없는데도 보내면
+// 방금 사람이 고른 파트를 지울 수 있다
+function withParts(fields, labelNames, existing) {
+  const parts = partsFor(labelNames, existing ?? []);
+  if (!existing || parts.length > existing.length) fields.parts = parts;
+  return fields;
+}
+
+// 이슈에서 다시 맞추는 값
 function issueFields(issue, row, { withMetaDefaults = false } = {}) {
+  const labels = issueLabelsOf(issue, withMetaDefaults);
   const fields = {
     title: taskTitle(issue.title),
     number: issue.number,
     assignees: assigneesOf(issue, withMetaDefaults),
+    labels: labelColumnOf(labels),
   };
-  const parts = partsFor(partLabelsOf(issue, withMetaDefaults), row?.parts ?? []);
-  if (!row || parts.length > row.parts.length) fields.parts = parts;
-  return fields;
+  return withParts(fields, labels, row?.parts);
+}
+
+// 이 이슈에 연결된 팀 PR(번호 순)
+function teamPrsOf(prs, number, repo) {
+  return prs
+    .filter((pr) => isTeamPr(pr, repo) && issueNumberOfPr({ headRef: pr.head.ref, title: pr.title }) === number)
+    .sort((a, b) => a.number - b.number);
 }
 
 function prFields(pr) {
@@ -219,31 +265,48 @@ export function planPrEvent({ action, pr, issue, row, otherOpenPr = null, hasClo
     target = STATUS.REVIEW;
   }
 
+  // backend·frontend 라벨은 labeler.yml이 이슈가 아니라 PR에 붙인다. PR 라벨로 파트를 더한다(#363-S2).
+  // labeler.yml보다 먼저 돈 열림 이벤트에는 라벨이 아직 없을 수 있고, 같은 PR의 다음 이벤트에서 채워진다
   if (!row) {
-    Object.assign(fields, issueFields(issue, null));
+    const issuePart = issueFields(issue, null);
+    Object.assign(fields, issuePart);
+    fields.parts = partsFor(labelNames(pr), issuePart.parts);
     fields.status = target ?? initialStatus(issue, { hasOpenPr: false, hasClosedPr });
     return { op: "create", fields };
   }
+  withParts(fields, labelNames(pr), row.parts);
   // 리뷰 중에서 산책 중으로 가는 것만 뒤로 간다. 대기에서는 앞으로 가는 것이다
   const back = action === "closed" && !otherOpenPr && row.status === STATUS.REVIEW;
   fields.status = nextStatus(row.status, target, { allowBack: back });
   return { op: "update", fields };
 }
 
+// 연결된 팀 PR들의 라벨. 수동 실행이 PR 라벨로 파트를 채울 때 쓴다
+function prLabelsOf(own) {
+  return own.flatMap((pr) => labelNames(pr));
+}
+
 // 수동 실행으로 기존 이슈를 채울 때 이슈 하나의 행 값. null이면 만들지 않는다.
 // 지금 GitHub 값을 그대로 쓴다 (meta.yml은 이미 돌았다)
 export function planBackfill(issue, prs, repo) {
-  const own = prs
-    .filter((pr) => isTeamPr(pr, repo) && issueNumberOfPr({ headRef: pr.head.ref, title: pr.title }) === issue.number)
-    .sort((a, b) => a.number - b.number);
+  const own = teamPrsOf(prs, issue.number, repo);
   const openPr = latestReviewPr(own, issue.number, repo);
   const status = initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr: hasClosedTeamPr(own, issue.number, repo) });
   if (!status) return null;
 
   const fields = { ...issueFields(issue, null), status };
+  fields.parts = partsFor(prLabelsOf(own), fields.parts);
   if (issue.state === "closed") fields.date = seoulDate(issue.closed_at);
   // 리뷰 PR을 먼저, 없으면 머지한 PR 중 가장 최근 것. 머지 없이 닫힌 PR은 쓰지 않는다
   const latest = openPr ?? own.filter((pr) => pr.merged_at).at(-1);
   if (latest) Object.assign(fields, prFields(latest));
   return fields;
+}
+
+// 수동 실행에서 이미 있는 행을 GitHub 값에 맞출 때의 값(#363-S3). 라벨·담당은 GitHub 값 그대로,
+// 파트는 이슈와 연결된 PR의 라벨로 더하기만 한다. 상태·마감일·PR 링크는 이벤트가 맞추므로 건드리지 않는다
+export function planRefresh(issue, prs, repo, row) {
+  const labels = labelNames(issue);
+  const fields = { assignees: assigneesOf(issue, false), labels: labelColumnOf(labels) };
+  return withParts(fields, [...labels, ...prLabelsOf(teamPrsOf(prs, issue.number, repo))], row.parts);
 }
