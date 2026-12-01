@@ -638,4 +638,4 @@ test("#388-S5 확정한 검색어의 정상 결과만 지도와 목록에 쓴다
   assert.deepEqual(confirmedSearchPlaces({ status: "loading", text: "강남역", result, message: "" }, "강남역"), []);
   assert.deepEqual(confirmedSearchPlaces({ status: "error", text: "강남역", result: null, message: "" }, "강남역"), []);
   assert.deepEqual(confirmedSearchPlaces({ status: "done", text: "강남역", result: empty, message: "" }, "강남역"), []);
-});diff --git a/frontend/features/map/components/PlaceSearchPanel.module.css b/frontend/features/map/components/PlaceSearchPanel.module.css
+});
