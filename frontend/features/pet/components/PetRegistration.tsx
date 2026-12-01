@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import styles from "./PetProfileForm.module.css";
 import { usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
+import { birthSelectionError } from "../utils/birthDateSelection";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet";
 import {
   createPetRegistrationSubmission,
@@ -50,7 +51,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   const [photoError, setPhotoError] = useState("");
   const submission = useRef<ReturnType<typeof createPetRegistrationSubmission> | null>(null);
   const [input, setInput] = useState(initial);
-  const [partialBirthDate, setPartialBirthDate] = useState(false);
+  const birthdayError = birthSelectionError(input.birthday);
   const [state, setState] = useState<RegistrationState>({ status: "idle" });
   const error = "message" in state ? state.message : undefined;
   const photoDisabled = photoBusy || state.status === "saving" || state.status === "unconfirmed" || state.status === "login-required";
@@ -67,7 +68,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   }, [accountId]);
 
   useUnsavedChanges(
-    state.status !== "saved" && (Boolean(photo.selection) || partialBirthDate || JSON.stringify(input) !== JSON.stringify(initial)),
+    state.status !== "saved" && (Boolean(photo.selection) || JSON.stringify(input) !== JSON.stringify(initial)),
   );
 
   function finish(pet: ManagedPet) {
@@ -104,7 +105,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (partialBirthDate || photo.selectionError) return;
+    if (birthdayError || photo.selectionError) return;
     if (registered) {
       if (photo.selection) void submitPhoto(registered, photo.selection.file);
       return;
@@ -130,7 +131,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
             disabled={state.status !== "idle"}
-            onPreviewChange={setPartialBirthDate}
+            birthdayError={birthdayError}
             photoDisabled={photoDisabled}
             photo={<PetProfilePhotoPicker
               preview={photo.selection?.preview}
@@ -155,7 +156,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
               {state.status === "login-required" && <Link className="text-link" href="/sign-in?returnTo=/pets/new">로그인</Link>}
             </p>
           )}
-          <button className="button primary full" disabled={registered ? photoBusy || !photo.selection : state.status !== "idle" || partialBirthDate || Boolean(photo.selectionError)}>
+          <button className="button primary full" disabled={registered ? photoBusy || !photo.selection : state.status !== "idle" || Boolean(birthdayError || photo.selectionError)}>
             {registered
               ? photoBusy ? "사진 처리 중…" : "사진 다시 저장하기"
               : state.status === "saving" ? "저장하는 중…" : "반려동물 등록"}

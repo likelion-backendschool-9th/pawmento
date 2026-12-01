@@ -16,6 +16,12 @@ export function validBirthSelection(value: string, max = today()): boolean {
   return isBirthSelection(value) && value <= max.slice(0, value.length);
 }
 
+export function birthSelectionError(value: string, max = today()): string | undefined {
+  if (!value) return;
+  if (!isBirthSelection(value)) return "올바른 출생 연도, 연·월 또는 날짜를 선택해 주세요.";
+  if (!validBirthSelection(value, max)) return "오늘보다 미래의 출생 정보는 선택할 수 없어요.";
+}
+
 export function birthSelectionLabel(value: string): string {
   if (!isBirthSelection(value)) return "아는 부분까지만 선택해 주세요";
   const year = Number(value.slice(0, 4));

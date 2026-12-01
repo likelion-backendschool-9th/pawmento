@@ -1,7 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import { today, validateDate } from "../../../lib/date.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
+import { birthSelectionError } from "../utils/birthDateSelection.ts";
 
 type BirthResponseFields = Pick<ManagedPet, "birthYear" | "birthMonth" | "birthPrecision" | "ageByYear">;
 
@@ -25,6 +25,19 @@ function toManagedPet(pet: ManagedPetDto): ManagedPet {
     mode: pet.mode,
     profilePhotoUrl: pet.profilePhoto?.thumbnailUrl ?? null,
   };
+}
+
+function birthRequest(selection: string | undefined, editing: boolean) {
+  if (!selection) return {};
+  const error = birthSelectionError(selection);
+  if (error) throw new ApplicationError("VALIDATION", error);
+  if (selection.length === 10) return { birthday: selection };
+  const birthYear = Number(selection.slice(0, 4));
+  if (selection.length === 4) {
+    return editing ? { birthYear, birthPrecision: "YEAR" } : { birthYear };
+  }
+  const month = { birthYear, birthMonth: Number(selection.slice(5, 7)) };
+  return editing ? { ...month, birthPrecision: "MONTH" } : month;
 }
 
 function rethrowPetError(cause: unknown): never {
@@ -56,8 +69,10 @@ export function createPetManagementApi(http: ApiClient) {
       if (!/^[1-9]\d*$/.test(petId)) {
         throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
       }
+      const { birthday, ...profile } = changes;
+      const body = { ...profile, ...birthRequest(birthday, true) };
       try {
-        await http.patch<ManagedPetDto>(`/pets/${petId}`, changes);
+        await http.patch<ManagedPetDto>(`/pets/${petId}`, body);
       } catch (cause) {
         rethrowPetError(cause);
       }
@@ -95,12 +110,7 @@ export function createPetManagementApi(http: ApiClient) {
       if (breed.length > 100) {
         throw new ApplicationError("VALIDATION", "품종은 100자까지 입력해 주세요.");
       }
-      if (birthday) {
-        validateDate(birthday);
-        if (birthday > today()) {
-          throw new ApplicationError("VALIDATION", "생일은 오늘 또는 이전 날짜로 선택해 주세요.");
-        }
-      }
+      const birth = birthRequest(birthday, false);
 
       const trimmedBreed = breed.trim();
       try {
@@ -108,7 +118,7 @@ export function createPetManagementApi(http: ApiClient) {
           name: name.trim(),
           species,
           ...(trimmedBreed && { breed: trimmedBreed }),
-          ...(birthday && { birthday }),
+          ...birth,
         });
         if (!pet?.petId || !pet.tag) throw new Error("반려동물 등록 응답이 비어 있습니다.");
         return toManagedPet(pet);

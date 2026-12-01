@@ -25,7 +25,7 @@ export function PetIntroductionHeading({ variant = "onboarding" }: { variant?: k
 export function PetIntroductionFields({
   name, onNameChange, kind, onKindChange, onKindPendingChange, birthday,
   onBirthdayChange, birthdayUnknown, onBirthdayUnknownChange, photo,
-  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, kindOptions,
+  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, kindOptions, birthdayError, birthdayHint,
 }: {
   name: string;
   onNameChange: (value: string) => void;
@@ -39,10 +39,13 @@ export function PetIntroductionFields({
   photo: ReactNode;
   photoDisabled?: boolean;
   birthdayCanBeEmpty?: boolean;
+  birthdayError?: string;
+  birthdayHint?: string;
   disabled?: boolean;
   kindOptions?: readonly Kind[];
 }) {
   const birthdayLabel = useId();
+  const birthdayMessage = useId();
   return <div className={s.fields}>
     <fieldset className={s.photo} disabled={photoDisabled}>{photo}</fieldset>
     <fieldset className={s.fields} disabled={disabled}>
@@ -54,7 +57,11 @@ export function PetIntroductionFields({
           <button type="button" aria-pressed={!birthdayUnknown} onClick={() => onBirthdayUnknownChange(false)}>알고 있는 만큼 선택</button>
           <button type="button" aria-pressed={birthdayUnknown} disabled={!birthdayCanBeEmpty} onClick={() => onBirthdayUnknownChange(true)}>나중에 알려줄게요</button>
         </div>
-        {!birthdayUnknown && <BirthdayDateField allowPartial value={birthday} onChange={onBirthdayChange} />}
+        {!birthdayUnknown && <BirthdayDateField allowPartial value={birthday} onChange={onBirthdayChange}
+          describedBy={birthdayError || birthdayHint ? birthdayMessage : undefined} />}
+        {birthdayError
+          ? <p id={birthdayMessage} className="error" role="alert">{birthdayError}</p>
+          : birthdayHint && <p id={birthdayMessage} className={s.previewNote}>{birthdayHint}</p>}
       </div>
     </fieldset>
   </div>;
