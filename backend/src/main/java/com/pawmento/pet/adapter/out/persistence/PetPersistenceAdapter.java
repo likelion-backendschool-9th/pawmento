@@ -12,6 +12,7 @@ import com.pawmento.pet.application.exception.PetConcurrentModificationException
 import com.pawmento.pet.application.exception.PetHasRecordsException;
 import com.pawmento.pet.application.port.out.DeletePetPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
+import com.pawmento.pet.application.port.out.LoadPetsByIdsPort;
 import com.pawmento.pet.application.port.out.LoadPetProfilePhotoReferencePort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
@@ -21,9 +22,14 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePetPort,
-		LoadPetProfilePhotoReferencePort {
+		LoadPetProfilePhotoReferencePort, LoadPetsByIdsPort {
 
 	private final PetJpaRepository petJpaRepository;
+
+	@Override
+	public List<Pet> findByIds(List<Long> petIds) {
+		return petJpaRepository.findAllById(petIds).stream().map(PetJpaEntity::toDomain).toList();
+	}
 
 	@Override
 	public Long save(Pet pet) {
