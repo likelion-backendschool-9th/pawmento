@@ -43,15 +43,39 @@ class MemberHardDeleteAdapter implements LoadExpiredWithdrawalsPort, LockMemberF
 
 	// 회원을 가리키는 외래 키가 있는 행부터 지운다
 	@Override
-	public void hardDelete(Long memberId) {
+	public void hardDelete(Long memberId, Instant now) {
 		entityManager.createQuery("delete from MemberRestoreTokenJpaEntity t where t.memberId = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();
+		queueUnlinks(memberId, now);
 		entityManager.createQuery("delete from SocialAccountJpaEntity s where s.memberId = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();
 		entityManager.createQuery("delete from MemberJpaEntity m where m.id = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();
+	}
+
+	// 소셜 계정을 지우기 전에 연결 끊기 대상으로 옮겨 적는다. 끊기는 커밋 뒤에 한다 (#155-S14)
+	// 같은 제공자 계정의 예전 행이 남아 있으면 이번 행으로 바꾼다
+	private void queueUnlinks(Long memberId, Instant now) {
+		List<SocialAccountJpaEntity> accounts = entityManager.createQuery("""
+				select s from SocialAccountJpaEntity s
+				where s.memberId = :memberId
+				order by s.id
+				""", SocialAccountJpaEntity.class)
+			.setParameter("memberId", memberId)
+			.getResultList();
+		for (SocialAccountJpaEntity account : accounts) {
+			entityManager.createQuery("""
+					delete from SocialUnlinkRetryJpaEntity r
+					where r.provider = :provider and r.providerUserId = :providerUserId
+					""")
+				.setParameter("provider", account.getProvider())
+				.setParameter("providerUserId", account.getProviderUserId())
+				.executeUpdate();
+			entityManager.persist(SocialUnlinkRetryJpaEntity.of(account.getProvider(), account.getProviderUserId(),
+					account.getEncryptedRefreshToken(), now));
+		}
 	}
 }
