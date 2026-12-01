@@ -39,6 +39,8 @@ test("#339-S4 구글 인가 주소에는 openid email profile 범위를 싣는�
   assert.equal(url.origin + url.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
   assert.equal(url.searchParams.get("scope"), "openid email profile");
   assert.equal(url.searchParams.get("redirect_uri"), callbackUri(origin, "google"));
+  // 하드 삭제 때 구글 연결을 끊을 refresh 토큰을 받으려면 offline이 필요하다 (#155-S28)
+  assert.equal(url.searchParams.get("access_type"), "offline");
 });
 
 test("#339-S5 저장한 state와 같으면 returnTo를 돌려주고, 한 번 쓰면 다시 쓸 수 없다", () => {
