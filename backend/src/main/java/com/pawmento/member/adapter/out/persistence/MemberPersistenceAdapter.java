@@ -18,6 +18,7 @@ import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
+import com.pawmento.member.domain.MemberStatus;
 import com.pawmento.member.domain.SocialAccount;
 
 import lombok.RequiredArgsConstructor;
@@ -108,6 +109,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	@Override
 	public boolean changePassword(Long memberId, String passwordHash) {
 		return jpaRepository.updatePasswordHash(memberId, passwordHash) == 1;
+	}
+
+	@Override
+	public boolean existsWithdrawnByEmail(String email) {
+		return jpaRepository.existsByEmailAndStatus(email, MemberStatus.WITHDRAWN);
 	}
 
 	// 중복 확인과 저장 사이에 같은 이메일이나 같은 소셜 계정의 가입이 끼어든 경우를 제약 이름으로 나눈다
