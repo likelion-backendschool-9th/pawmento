@@ -56,6 +56,15 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   return {
     getSnapshot: () => state,
     expire,
+    denyAccess(petId: string) {
+      if (!active || !isSessionCurrent() || state.status === "session-lost") return;
+      access.set(petId, (access.get(petId) ?? 0) + 1);
+      if (state.requestedId === petId) {
+        view++; selected = null; homeHandoff = null; hint.clear(accountId);
+        publish({ status: "forbidden", pet: null, requestedId: petId });
+      }
+      event("pet-access-lost", petId);
+    },
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     subscribeAccess(fn: (event: Event, petId: string | null) => void) { events.add(fn); return () => { events.delete(fn); }; },
     confirm: (id: string) => confirm(id, true),

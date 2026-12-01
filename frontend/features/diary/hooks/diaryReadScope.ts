@@ -31,7 +31,7 @@ export function createDiaryReadScope(initial: DiaryReadContext) {
   let nextSession = 0;
   const sessions = new Map<string, Session>();
   const requests = new Map<string, number>();
-  const listeners = new Set<(reason: DiaryReadReset) => void>();
+  const listeners = new Set<(reason: DiaryReadReset, petId?: string) => void>();
   function sessionFor(accountId: string): Session {
     let session = sessions.get(accountId);
     if (!session) {
@@ -50,10 +50,10 @@ export function createDiaryReadScope(initial: DiaryReadContext) {
     const session = sessionFor(context.accountId);
     return !session.blocked && !petFor(session, context.petId).blocked;
   }
-  function reset(reason: DiaryReadReset) {
+  function reset(reason: DiaryReadReset, petId?: string) {
     viewGeneration++;
     requests.clear();
-    for (const listener of listeners) listener(reason);
+    for (const listener of listeners) listener(reason, petId);
   }
   function update(next: DiaryReadContext, force = false) {
     const changed = Object.keys(context).some((key) => context[key as keyof DiaryReadContext] !== next[key as keyof DiaryReadContext]);
@@ -84,7 +84,7 @@ export function createDiaryReadScope(initial: DiaryReadContext) {
       session.blocked = false;
       update(next, true);
     },
-    subscribe(listener: (reason: DiaryReadReset) => void) {
+    subscribe(listener: (reason: DiaryReadReset, petId?: string) => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
@@ -114,7 +114,7 @@ export function createDiaryReadScope(initial: DiaryReadContext) {
       if (failure === "pet-access-lost" && !session.blocked && ticket.accessGeneration === pet.generation) {
         pet.blocked = true;
         pet.generation++;
-        if (context.source === "http" && context.accountId === ticket.accountId && context.petId === ticket.petId) reset("pet-access-lost");
+        if (context.source === "http" && context.accountId === ticket.accountId && context.petId === ticket.petId) reset("pet-access-lost", ticket.petId);
         return false;
       }
       return current(ticket);
