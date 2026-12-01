@@ -16,6 +16,8 @@ import com.pawmento.member.application.port.out.ChangePasswordPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.application.port.out.SaveSocialRefreshTokenPort;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberStatus;
@@ -25,7 +27,8 @@ import lombok.RequiredArgsConstructor;
 
 @Repository
 @RequiredArgsConstructor
-class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort {
+class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort,
+		SaveSocialRefreshTokenPort {
 
 	private final MemberJpaRepository jpaRepository;
 
