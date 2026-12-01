@@ -16,5 +16,13 @@ export function usePlaceSearch() {
     return () => controller.dispose();
   }, [controller]);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
-  return { state, setInput: controller.setInput, retry: controller.retry };
+  return {
+    state,
+    setInput: controller.setInput,
+    beginComposition: controller.beginComposition,
+    endComposition: controller.endComposition,
+    confirm: controller.confirm,
+    reset: controller.reset,
+    retry: controller.retry,
+  };
 }

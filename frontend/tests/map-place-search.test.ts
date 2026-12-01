@@ -1,3 +1,4 @@
+import { confirmedSearchPlaces, searchFocusTarget } from "../features/map/utils/placeSearchSession.ts";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -584,3 +585,57 @@ test("#195-S6 앞뒤 공백은 서버의 String.strip()과 같은 글자만 지�
   assert.equal(checkSearchText("서　숲").ok, true);
   assert.deepEqual(checkSearchText("　서　"), { ok: false, problem: "TOO_SHORT" });
 });
+
+test("#388-S1 조합 중에는 대기 중이던 후보 요청도 취소하고 조합이 끝나야 검색한다", async () => {
+  const queries: string[] = [];
+  const controller = new PlaceSearchController(async ({ q }) => {
+    queries.push(q);
+    return found(q);
+  });
+  controller.setInput("서울");
+  controller.beginComposition();
+  controller.setInput("서울수");
+  assert.equal(controller.confirm("서울수"), false);
+  assert.deepEqual(queries, []);
+  controller.endComposition("서울숲");
+  assert.equal(controller.confirm("서울숲"), true);
+  assert.deepEqual(queries, ["서울숲"]);
+  await Promise.resolve();
+  assert.equal(controller.getState().status, "done");
+});
+
+test("#388-S2 같은 성공 응답을 재사용하고 검색어가 달라지면 이전 결과를 비운다", async () => {
+  const waiting = deferred();
+  const queries: string[] = [];
+  const controller = new PlaceSearchController(async ({ q }) => {
+    queries.push(q);
+    return q === "서울숲" ? found(q) : waiting.promise;
+  });
+  assert.equal(controller.confirm("서울숲"), true);
+  await Promise.resolve();
+  assert.equal(controller.confirm("서울숲"), true);
+  assert.deepEqual(queries, ["서울숲"]);
+  assert.equal(controller.confirm("강남역"), true);
+  assert.equal(controller.getState().result, null);
+  assert.deepEqual(queries, ["서울숲", "강남역"]);
+  waiting.reject(new Error("네트워크 오류"));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(controller.getState().status, "error");
+  assert.equal(controller.getState().result, null);
+});
+
+test("#388-S4 상세에서 돌아갈 때 누른 대상이 사라졌으면 손잡이로 보낸다", () => {
+  assert.equal(searchFocusTarget("row", true), "row");
+  assert.equal(searchFocusTarget("pin", true), "pin");
+  assert.equal(searchFocusTarget("pin", false), "handle");
+  assert.equal(searchFocusTarget("input", true), "handle");
+});
+
+test("#388-S5 확정한 검색어의 정상 결과만 지도와 목록에 쓴다", () => {
+  const result = found("서울숲 동물병원");
+  assert.deepEqual(confirmedSearchPlaces({ status: "done", text: "서울숲", result, message: "" }, "서울숲"), result.places);
+  assert.deepEqual(confirmedSearchPlaces({ status: "done", text: "서울숲", result, message: "" }, "강남역"), []);
+  assert.deepEqual(confirmedSearchPlaces({ status: "loading", text: "강남역", result, message: "" }, "강남역"), []);
+  assert.deepEqual(confirmedSearchPlaces({ status: "error", text: "강남역", result: null, message: "" }, "강남역"), []);
+  assert.deepEqual(confirmedSearchPlaces({ status: "done", text: "강남역", result: empty, message: "" }, "강남역"), []);
+});diff --git a/frontend/features/map/components/PlaceSearchPanel.module.css b/frontend/features/map/components/PlaceSearchPanel.module.css
