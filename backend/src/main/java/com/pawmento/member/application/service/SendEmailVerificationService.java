@@ -67,8 +67,9 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
                 EmailVerification.RESEND_AFTER.toSeconds());
         }
 
+        // 가입용 인증번호를 받기 전에, 탈퇴 대기 이메일이면 복구로 안내한다 (#155-S13)
         if (existsMemberPort.existsByEmail(email)) {
-            throw new DuplicateEmailException();
+            throw EmailConflicts.of(existsMemberPort, email);
         }
 
         LocalDate today = LocalDate.ofInstant(now, SEOUL);
