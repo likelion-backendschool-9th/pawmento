@@ -538,6 +538,7 @@ export function PlacesScreen() {
             ref={searchBar}
             type="button"
             className={styles.searchOpen}
+            aria-haspopup="dialog"
             onClick={openSearch}
           >
             <Icon name="search" size={18} />
