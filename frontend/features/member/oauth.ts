@@ -70,3 +70,18 @@ export function consumeSocialLogin(input: {
   if (stored.provider !== input.provider || stored.state !== input.state) return null;
   return { returnTo: stored.returnTo };
 }
+
+// 소셜 로그인 뒤 갈 곳. 볼 수 있는 반려동물(소유 + 가족으로 참여)이 하나도 없으면 등록 화면으로 보낸다.
+// 소셜은 같은 버튼으로 가입과 로그인을 함께 해서 새 회원인지 알 수 없으므로 반려동물 유무로 정한다.
+// 목록을 확인하지 못해도 로그인은 이미 끝났으므로 오류로 막지 않고 원래 가려던 곳으로 보낸다 (#442)
+export async function destinationAfterSocialLogin(
+  listAccessiblePets: () => Promise<unknown[]>,
+  returnTo: string,
+): Promise<string> {
+  try {
+    const pets = await listAccessiblePets();
+    return pets.length === 0 ? "/pets/new" : returnTo;
+  } catch {
+    return returnTo;
+  }
+}
