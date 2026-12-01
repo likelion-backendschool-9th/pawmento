@@ -103,8 +103,8 @@ class GoogleProfileClient implements SocialProfileClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record GoogleTokenResponse(
-		@JsonProperty("access_token") String accessToken
-		@JsonProperty("refresh_token") String refresh_token) {
+		@JsonProperty("access_token") String accessToken,
+		@JsonProperty("refresh_token") String refreshToken) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
