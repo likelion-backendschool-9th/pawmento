@@ -15,9 +15,11 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 // 탈퇴 대기 회원이 복구할 때 한 번 쓰는 토큰 (#155-R3, #155-R4)
+@Getter
 @Entity
 @Table(name = "member_restore_token",
 		uniqueConstraints = @UniqueConstraint(name = "uk_member_restore_token_hash", columnNames = "token_hash"),
