@@ -26,12 +26,9 @@ test("#85-S7 수정한 필드만 PATCH하고 품종 삭제는 빈 문자열을 �
   assert.deepEqual(requests, [{ path: "/pets/15", body: { name: "콩콩", breed: "" } }]);
 });
 
-test("#85-S7 편집하지 않은 생일은 생략하고 기존 생일 지우기는 거절한다", () => {
+test("#85-S7 출생 정보를 바꾸지 않거나 비워도 저장값을 지우지 않는다 (고침 #315: 빈 선택은 생략)", () => {
   assert.deepEqual(profileChanges(original, original), {});
-  assert.throws(
-    () => profileChanges(original, { ...original, birthday: "" }),
-    /기존 생일을 유지하거나/,
-  );
+  assert.deepEqual(profileChanges(original, { ...original, birthday: "" }), {});
 });
 
 test("#85-S8 수정 API는 HTTP 실패를 화면이 해석할 수 있는 앱 오류로 변환한다", async () => {

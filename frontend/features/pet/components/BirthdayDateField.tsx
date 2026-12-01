@@ -7,12 +7,16 @@ import { calendarMonth, isCalendarDate, shiftCalendarMonth, swipeMonthDirection 
 import s from "./BirthdayDateField.module.css";
 import { validBirthSelection, birthSelectionLabel } from "../utils/birthDateSelection";
 
-export function BirthdayDateField({ value, onChange, allowPartial = false }: { value: string; onChange: (value: string) => void; allowPartial?: boolean }) {
+export function BirthdayDateField({ value, onChange, allowPartial = false, describedBy }: {
+  value: string; onChange: (value: string) => void; allowPartial?: boolean; describedBy?: string;
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const selectionId = useId();
+  const descriptionIds = describedBy ? selectionId + " " + describedBy : selectionId;
   function close() { setOpen(false); requestAnimationFrame(() => trigger.current?.focus()); }
   return <>
-    <button ref={trigger} className={s.trigger} type="button" aria-label={allowPartial ? "출생 정보 선택" : "생일 날짜 선택"} aria-haspopup="dialog" onClick={() => setOpen(true)}><Icon name="calendar" size={19} /><span>{allowPartial ? birthSelectionLabel(value) : isCalendarDate(value) ? formatDate(value, { year: "numeric", month: "long", day: "numeric" }) : "생일을 선택해 주세요"}</span><Icon name="chevron" size={16} /></button>
+    <button ref={trigger} className={s.trigger} type="button" aria-label={allowPartial ? "출생 정보 선택" : "생일 날짜 선택"} aria-haspopup="dialog" aria-describedby={descriptionIds} onClick={() => setOpen(true)}><Icon name="calendar" size={19} /><span id={selectionId}>{allowPartial ? birthSelectionLabel(value) : isCalendarDate(value) ? formatDate(value, { year: "numeric", month: "long", day: "numeric" }) : "생일을 선택해 주세요"}</span><Icon name="chevron" size={16} /></button>
     {open && <BirthdayDialog value={value} allowPartial={allowPartial} onClose={close} onConfirm={(next) => { onChange(next); close(); }} />}
   </>;
 }
