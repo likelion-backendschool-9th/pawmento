@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { RecordActionLink } from "@/components/RecordAction";
+import { ServerDiaryActions } from "./ServerDiaryActions";
 import { useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
@@ -23,7 +25,7 @@ export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNu
   if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} />;
   return <>
     <CollectionHeading title={route.kind === "calendar" ? "캘린더" : "다이어리"}
-      body={route.kind === "calendar" ? "함께한 순간을 날짜마다 간직해요." : "우리의 일상을 기록해요."} />
+      body={route.kind === "calendar" ? "함께한 순간을 날짜마다 간직해요." : "우리의 일상을 기록해요."}><RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink></CollectionHeading>
     <ArchiveNavigation petId={pet.id} active={route.kind === "calendar" ? "calendar" : "diary"} />
     {route.kind === "calendar" ? <ServerCalendar petId={pet.id} /> : <ServerDiaryList petId={pet.id} />}
   </>;
@@ -94,6 +96,7 @@ function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
           </div>
         </div>
       </article>
+      <ServerDiaryActions record={record} latest={result.retry} />
     </>}
   </div>;
 }
