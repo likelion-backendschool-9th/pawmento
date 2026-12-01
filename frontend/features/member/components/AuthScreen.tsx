@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { startSocialLogin } from "../oauth";
+import { startSocialLogin, takeSocialLoginError } from "../oauth";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
@@ -29,6 +29,10 @@ export function AuthScreen({
   const router = useRouter();
   const search = useSearchParams();
   const [error, setError] = useState("");
+  // 소셜 콜백에서 실패하고 돌아왔을 때 띄우는 팝업과 그 문구 칸 (#440)
+  const socialErrorDialog = useRef<HTMLDialogElement>(null);
+  const socialErrorMessage = useRef<HTMLParagraphElement>(null);
+  const socialErrorTitleId = useId();
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [verification] = useState(() => (search.get("preview") === "1" ? app.dependencies.emailVerificationPreview : app.dependencies.emailVerification).createSession())
@@ -54,6 +58,17 @@ export function AuthScreen({
     return () => clearInterval(timer);
   }, [challenge, email, verification]);
   useEffect(() => () => { revision.current += 1; }, []);
+  // 로그인 상태 확인이 끝나 폼과 팝업이 그려지면, 콜백 화면이 적어 둔 실패 문구를 꺼내 팝업으로 띄운다.
+  // 꺼내면 지워져서 새로고침해도 다시 뜨지 않는다. 문구는 팝업에서만 쓰므로 상태에 두지 않는다 (#440)
+  useEffect(() => {
+    const dialog = socialErrorDialog.current;
+    const paragraph = socialErrorMessage.current;
+    if (!dialog || !paragraph || dialog.open) return;
+    const message = takeSocialLoginError(window.sessionStorage);
+    if (!message) return;
+    paragraph.textContent = message;
+    dialog.showModal();
+  }, [app.sessionReady, app.account]);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
   const resendRemaining = challenge ? Math.max(0, Math.ceil((challenge.resendAt - now) / 1000)) : 0;
 
@@ -206,6 +221,13 @@ export function AuthScreen({
           finally { setBusy(false); }
         }}>보리네 기록 둘러보기<Icon name="chevron" size={15} /></button>}
       </section>
+      <dialog ref={socialErrorDialog} className="dialog" aria-labelledby={socialErrorTitleId}>
+        <h2 id={socialErrorTitleId}>소셜 로그인을 하지 못했어요</h2>
+        <p ref={socialErrorMessage} />
+        <div className="dialog-actions">
+          <button type="button" className="button" autoFocus onClick={() => socialErrorDialog.current?.close()}>확인</button>
+        </div>
+      </dialog>
     </main>
   );
 }

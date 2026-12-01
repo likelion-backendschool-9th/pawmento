@@ -70,3 +70,17 @@ export function consumeSocialLogin(input: {
   if (stored.provider !== input.provider || stored.state !== input.state) return null;
   return { returnTo: stored.returnTo };
 }
+
+// 콜백에서 로그인에 실패하면 문구를 이 탭에 잠깐 적어 두고 로그인 화면으로 돌아간다.
+// 로그인 화면은 한 번 꺼내 팝업으로 보여 주고 지워서, 새로고침해도 다시 뜨지 않는다 (#440)
+const ERROR_STORAGE_KEY = "pawmento.socialLoginError";
+
+export function rememberSocialLoginError(storage: KeyValueStorage, message: string) {
+  storage.setItem(ERROR_STORAGE_KEY, message);
+}
+
+export function takeSocialLoginError(storage: KeyValueStorage): string | null {
+  const message = storage.getItem(ERROR_STORAGE_KEY);
+  storage.removeItem(ERROR_STORAGE_KEY);
+  return message;
+}
