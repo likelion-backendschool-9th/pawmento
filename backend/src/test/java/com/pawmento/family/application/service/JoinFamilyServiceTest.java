@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
+import com.pawmento.family.application.port.out.CheckMemberWithdrawnPort;
 import com.pawmento.family.application.port.out.ConsumePetInviteCodePort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.family.application.port.out.LoadPetInviteCodePort;
@@ -50,10 +51,12 @@ class JoinFamilyServiceTest {
 	private final ConsumePetInviteCodePort consume = mock(ConsumePetInviteCodePort.class);
 	private final SavePetFamilyMemberPort save = mock(SavePetFamilyMemberPort.class);
 	private final LoadPetSummaryPort pets = mock(LoadPetSummaryPort.class);
+	// 기본값 false: 탈퇴하지 않은 회원
+	private final CheckMemberWithdrawnPort withdrawn = mock(CheckMemberWithdrawnPort.class);
 	private final Clock clock = mock(Clock.class);
 
 	private final JoinFamilyService service = new JoinFamilyService(
-			inviteCodes, load, lock, families, consume, save, pets, clock);
+			inviteCodes, load, lock, families, consume, save, pets, withdrawn, clock);
 
 	@BeforeEach
 	void setUp() {

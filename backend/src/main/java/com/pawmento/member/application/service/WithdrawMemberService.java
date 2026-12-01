@@ -11,6 +11,7 @@ import com.pawmento.member.application.exception.WithdrawalConfirmationFailedExc
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 import com.pawmento.member.application.port.out.HashPasswordPort;
+import com.pawmento.member.application.port.out.LeaveAllFamiliesPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.Member;
@@ -18,12 +19,14 @@ import com.pawmento.member.domain.Member;
 import lombok.RequiredArgsConstructor;
 
 // 본인을 한 번 더 확인한 뒤 탈퇴 대기로 바꾼다. 행은 지우지 않고 30일 보관한다 (#155-S1, #155-S27)
+// 다른 회원의 반려동물 가족에서는 바로 빠진다. 같은 트랜잭션이라 하나라도 실패하면 탈퇴도 되돌아간다 (#155-S21)
 @Service
 @RequiredArgsConstructor
 public class WithdrawMemberService implements WithdrawMemberUseCase {
 	private final LoadMemberPort loadMemberPort;
 	private final SaveMemberPort saveMemberPort;
 	private final HashPasswordPort passwordHasher;
+	private final LeaveAllFamiliesPort leaveAllFamiliesPort;
 	private final Clock clock;
 
 	@Override
@@ -32,6 +35,7 @@ public class WithdrawMemberService implements WithdrawMemberUseCase {
         // 회원 행을 잠그고 읽어, 그 사이 커밋된 비밀번호·닉네임 변경을 탈퇴 저장이 옛 값으로 덮지 않게 한다
 		Member member = loadMemberPort.loadForWithdrawal(command.memberId()).orElseThrow(MemberNotFoundException::new);
 		confirmIdentity(member, command);
+		leaveAllFamiliesPort.leaveAll(member.getId());
 		member.withdraw(Instant.now(clock));
 		saveMemberPort.save(member);
 	}

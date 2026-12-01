@@ -6,10 +6,12 @@ import java.time.Instant;
 import org.springframework.stereotype.Service;
 
 import com.pawmento.family.application.exception.AlreadyFamilyException;
+import com.pawmento.family.application.exception.FamilyAccessDeniedException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.JoinFamilyResult;
 import com.pawmento.family.application.port.in.JoinFamilyUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
+import com.pawmento.family.application.port.out.CheckMemberWithdrawnPort;
 import com.pawmento.family.application.port.out.ConsumePetInviteCodePort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.family.application.port.out.LoadPetInviteCodePort;
@@ -41,11 +43,19 @@ public class JoinFamilyService implements JoinFamilyUseCase {
 
     private final LoadPetSummaryPort loadPetSummaryPort;
 
+    private final CheckMemberWithdrawnPort checkMemberWithdrawnPort;
+
     private final Clock clock;
 
     @Override
     @Transactional
     public JoinFamilyResult join(JoinFamilyCommand command) {
+        // 탈퇴와 같은 순서(회원 → 반려동물)로 잠근다. 탈퇴가 먼저 잠갔으면 끝날 때까지 기다렸다가 막고,
+        // 가입이 먼저 잠갔으면 탈퇴가 이 가입의 커밋을 기다렸다가 새 가족 줄까지 지운다 (#155-S21)
+        if (checkMemberWithdrawnPort.lockAndCheckWithdrawn(command.memberId())) {
+            throw new FamilyAccessDeniedException();
+        }
+
         String codeHash = inviteCodes.hash(command.code());
 
         PetInviteCode code = loadPetInviteCodePort.loadByCodeHash(codeHash)
