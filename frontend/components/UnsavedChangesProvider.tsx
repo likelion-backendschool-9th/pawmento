@@ -4,7 +4,7 @@ import {
   createUnsavedChangesGuard,
   unsavedChangesMessage,
 } from "../lib/unsavedChanges";
-import { guardHistoryNavigation } from "../lib/historyNavigation";
+import { guardHistoryNavigation, isSamePage } from "../lib/historyNavigation";
 const Context = createContext<ReturnType<
   typeof createUnsavedChangesGuard
 > | null>(null);
@@ -26,7 +26,7 @@ export function UnsavedChangesProvider({
       if (
         event.defaultPrevented ||
         !link ||
-        link.href === window.location.href ||
+        isSamePage(window.location.href, link.href) ||
         link.hasAttribute("download") ||
         (link.target && link.target !== "_self")
       )
