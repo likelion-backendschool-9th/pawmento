@@ -1,0 +1,96 @@
+package com.pawmento.member;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
+import com.pawmento.pet.application.port.in.CreatePetCommand;
+import com.pawmento.pet.application.port.in.CreatePetUseCase;
+
+// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)에 있다.
+// 이 단계는 회원·복구 토큰·소셜 계정만 지운다. 제공자 연결 끊기(S14·S16·S17)와 반려동물 기록 정리·질문 답변 이름 바꾸기(S20, S14의 Q1)는 다음 단계다.
+// 스케줄러는 기본으로 꺼져 있어 서비스를 직접 부른다
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+class HardDeleteWithdrawnMembersTest {
+
+	@Autowired
+	private HardDeleteWithdrawnMembersUseCase hardDelete;
+
+	@Autowired
+	private CreatePetUseCase createPet;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Test
+	@DisplayName("#155-S14 (회원 삭제 부분) 탈퇴한 지 31일 지난 회원은 지워지고, 그 회원의 복구 토큰과 소셜 계정도 남지 않는다")
+	void expiredMemberIsDeleted() {
+		Long a = member();
+		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
+		jdbcTemplate.update("""
+				insert into social_account (member_id, provider, provider_user_id, linked_at)
+				values (?, 'KAKAO', ?, now())
+				""", a, "kakao-" + UUID.randomUUID());
+		jdbcTemplate.update("""
+				insert into member_restore_token (member_id, token_hash, auth_version, expires_at, created_at)
+				values (?, ?, 2, now(), now())
+				""", a, UUID.randomUUID().toString().replace("-", ""));
+
+		hardDelete.deleteExpired();
+
+		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
+		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
+		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
+	}
+
+	@Test
+	@DisplayName("#155-S15 탈퇴한 지 29일인 회원은 그대로 남고, 마감이 지났어도 아직 반려동물을 소유한 회원은 반려동물 정리(S20) 전까지 지우지 않는다")
+	void notExpiredOrStillOwningPetsIsKept() {
+		Long b = member();
+		withdrawAt(b, Instant.now().minus(Duration.ofDays(29)));
+		Long c = member();
+		withdrawAt(c, Instant.now().minus(Duration.ofDays(31)));
+		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null, null)).petId();
+
+		hardDelete.deleteExpired();
+
+		assertThat(statusOf(b)).as("마감 전").isEqualTo("WITHDRAWN");
+		assertThat(statusOf(c)).as("반려동물 소유").isEqualTo("WITHDRAWN");
+		assertThat(count("select count(*) from pets where id = ?", pet)).as("반려동물").isEqualTo(1L);
+	}
+
+	// 소셜로만 가입한 회원처럼 비밀번호 없이 행만 만든다
+	private Long member() {
+		return jdbcTemplate.queryForObject(
+				"insert into member (email, nickname, tag, role, created_at) values (?, ?, '0001', 'USER', now()) returning id",
+				Long.class, "hard-delete-" + UUID.randomUUID() + "@example.com",
+				"삭제" + UUID.randomUUID().toString().substring(0, 6));
+	}
+
+	// 탈퇴 API와 같은 상태로 만든다: WITHDRAWN, 탈퇴 시각, 세대 1 → 2
+	private void withdrawAt(Long memberId, Instant withdrawnAt) {
+		jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = ?, auth_version = auth_version + 1 "
+				+ "where id = ?", Timestamp.from(withdrawnAt), memberId);
+	}
+
+	private String statusOf(Long memberId) {
+		return jdbcTemplate.queryForObject("select status from member where id = ?", String.class, memberId);
+	}
+
+	private long count(String sql, Object id) {
+		return jdbcTemplate.queryForObject(sql, Long.class, id);
+	}
+}
