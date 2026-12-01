@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -381,6 +382,75 @@ class WithdrawalScenarioTest {
 		assertThat(memberships(other, a)).as("다른 반려동물의 가족 멤버십").isEqualTo(1);
 	}
 
+	@Test
+	@DisplayName("#155-S7 [동시성] B가 콩이를 자동으로 넘기는 탈퇴와 가장 먼저 가족이 된 A의 탈퇴가 겹쳐도 둘 다 204이고, 콩이는 탈퇴하지 않은 가족 C의 소유가 된다")
+	void concurrentWithdrawalsDoNotLeavePetWithWithdrawnHeir() throws Exception {
+		String aEmail = uniqueEmail();
+		Long a = signUp(aEmail);
+		Cookie aCookie = login(aEmail);
+		String bEmail = uniqueEmail();
+		Long b = signUp(bEmail);
+		Cookie bCookie = login(bEmail);
+		long kong = ownedPet(b);
+		long c = uniqueMemberId();
+		joinAs(a, b, kong);
+		joinAs(c, b, kong);
+
+		List<Integer> statuses = withdrawTogether(withdraw(aCookie, RIGHT_PASSWORD), withdraw(bCookie, RIGHT_PASSWORD));
+
+		assertThat(statuses).containsExactly(204, 204);
+		assertThat(ownerOf(kong)).as("탈퇴하지 않은 가족").isEqualTo(c);
+		assertThat(memberships(kong, c)).isZero();
+		assertThat(memberships(kong, a)).isZero();
+	}
+
+	@Test
+	@DisplayName("#155-S19 [동시성] 서로의 반려동물 가족인 A와 B가 동시에 탈퇴해도 교착 없이 둘 다 204이고, 두 사람 모두 어떤 가족에도 남지 않는다")
+	void mutualFamilyWithdrawalsDoNotDeadlock() throws Exception {
+		String aEmail = uniqueEmail();
+		Long a = signUp(aEmail);
+		Cookie aCookie = login(aEmail);
+		String bEmail = uniqueEmail();
+		Long b = signUp(bEmail);
+		Cookie bCookie = login(bEmail);
+		long bori = ownedPet(a);
+		long haneul = ownedPet(b);
+		joinAs(b, a, bori);
+		joinAs(a, b, haneul);
+
+		List<Integer> statuses = withdrawTogether(withdraw(aCookie, RIGHT_PASSWORD), withdraw(bCookie, RIGHT_PASSWORD));
+
+		assertThat(statuses).containsExactly(204, 204);
+		assertThat(memberRow(a).get("status")).isEqualTo("WITHDRAWN");
+		assertThat(memberRow(b).get("status")).isEqualTo("WITHDRAWN");
+		for (long pet : List.of(bori, haneul)) {
+			assertThat(memberships(pet, a)).as("A의 가족 줄: %d", pet).isZero();
+			assertThat(memberships(pet, b)).as("B의 가족 줄: %d", pet).isZero();
+			assertThat(ownerOf(pet)).as("소유주: %d", pet).isIn(a, b);
+		}
+	}
+
+	// 테스트가 탈퇴 차례 잠금(advisory lock)을 먼저 잡고, 두 탈퇴가 모두 그 앞에서 기다리게 한 뒤 함께 풀어 준다
+	private List<Integer> withdrawTogether(RequestBuilder first, RequestBuilder second) throws Exception {
+		TransactionStatus holder = transactionManager.getTransaction(TransactionDefinition.withDefaults());
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			// WithdrawalSerialAdapter.WITHDRAWAL_LOCK_KEY와 같은 번호
+			jdbcTemplate.execute("select pg_advisory_xact_lock(155001)");
+			Future<Integer> one = executor.submit(() -> mockMvc.perform(first).andReturn().getResponse().getStatus());
+			Future<Integer> two = executor.submit(() -> mockMvc.perform(second).andReturn().getResponse().getStatus());
+			awaitLockWaiters(2);
+			transactionManager.commit(holder);
+			return List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS));
+		}
+		finally {
+			if (!holder.isCompleted()) {
+				transactionManager.rollback(holder);
+			}
+			executor.shutdownNow();
+		}
+	}
+
 	private long ownedPet(Long ownerId) {
 		return createPet.create(new CreatePetCommand(ownerId, "보리" + UUID.randomUUID().toString().substring(0, 4),
 				"DOG", null, null)).petId();
@@ -418,20 +488,24 @@ class WithdrawalScenarioTest {
 		return jdbcTemplate.queryForMap("select email, status, withdrawn_at, auth_version from member where id = ?", memberId);
 	}
 
-	// 다른 스레드의 요청이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
+	// 다른 스레드의 요청이 잠금을 기다리기 시작할 때까지 기다린다
 	private void awaitLockWait() throws InterruptedException {
+		awaitLockWaiters(1);
+	}
+
+	private void awaitLockWaiters(int count) throws InterruptedException {
 		for (int i = 0; i < 100; i++) {
 			// 같은 트랜잭션 안에서는 pg_stat_activity가 처음 읽은 값으로 고정된다. 조회할 때마다 새로 읽게 한다
 			jdbcTemplate.queryForObject("select pg_stat_clear_snapshot()", Object.class);
 			Integer waiting = jdbcTemplate.queryForObject(
 					"select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
 					Integer.class);
-			if (waiting != null && waiting > 0) {
+			if (waiting != null && waiting >= count) {
 				return;
 			}
 			Thread.sleep(50);
 		}
-		throw new AssertionError("다른 요청이 회원 행 잠금을 기다리지 않았다");
+		throw new AssertionError("다른 요청 " + count + "개가 잠금을 기다리지 않았다");
 	}
 
 	private Long signUp(String email) throws Exception {
