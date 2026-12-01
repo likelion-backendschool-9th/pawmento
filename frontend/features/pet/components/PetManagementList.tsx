@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/date";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import styles from "../../shell/components/Workspace.module.css";
 import { speciesName } from "../../shell/utils/presentation";
+import { ServerPetSelectButton } from "./ServerPetSelectButton";
 import { MyFamilyPets } from "../../family/components/MyFamilyPets";
 import type { ManagedPet } from "../types/ManagedPet";
 import {
@@ -185,10 +186,7 @@ function ManagedPetCard({ pet }: { pet: ManagedPet }) {
           <Icon name="user" size={16} />
           가족
         </Link>
-        <button type="button" className="button secondary full" disabled>
-          이 친구와 기록하기
-          <Icon name="arrow" size={17} />
-        </button>
+        <ServerPetSelectButton petId={pet.id} />
         <button type="button" className="button secondary full" disabled>
           <Icon name="settings" size={16} />
           모드 변경

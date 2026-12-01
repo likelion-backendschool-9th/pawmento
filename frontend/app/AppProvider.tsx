@@ -15,15 +15,19 @@ import {
   type Dependencies,
 } from "./composition";
 import { createSessionEntry } from "../features/member/utils/sessionEntry";
+import { createPetSelectionHint } from "../features/pet/utils/petSelectionHint";
 import { today } from "../lib/date";
 type Context = {
   dependencies: Dependencies;
   account: Account | null;
   sessionSource: SessionSource;
   sessionReady: boolean;
+  sessionGeneration: number;
+  isHttpSessionCurrent: (accountId: string, generation: number) => boolean;
   sessionError: string;
   recoveryAction: "session" | "sign-out";
   retrySession: () => Promise<void>;
+  invalidateSession: () => void;
   state: Workspace;
   loading: boolean;
   error: string;
@@ -38,7 +42,7 @@ const AppContext = createContext<Context | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [dependencies] = useState(createDependencies);
   const [entry] = useState(() => createSessionEntry(dependencies));
-  const { account, sessionSource, sessionReady, sessionError, recoveryAction, state, loading, error } =
+  const { account, sessionSource, sessionReady, sessionGeneration, sessionError, recoveryAction, state, loading, error } =
     useSyncExternalStore(entry.subscribe, entry.getSnapshot, entry.getSnapshot);
   const [message, notify] = useState("");
   const { refresh, authenticate } = entry;
@@ -121,8 +125,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     notify("로그아웃했어요.");
   };
   useEffect(() => {
+    const hint = createPetSelectionHint(() => window.localStorage);
+    let previousHttpAccount: string | null = null;
+    const unsubscribe = entry.subscribe(() => {
+      const next = entry.getSnapshot();
+      if (!next.sessionReady || (next.sessionError && next.recoveryAction !== "sign-out")) return;
+      const nextHttpAccount = next.sessionSource === "http" ? next.account?.id ?? null : null;
+      if (previousHttpAccount && previousHttpAccount !== nextHttpAccount) hint.clear(previousHttpAccount);
+      previousHttpAccount = nextHttpAccount;
+    });
     void entry.restore();
-    return () => entry.cancel();
+    return () => { unsubscribe(); entry.cancel(); };
   }, [entry]);
   useEffect(() => {
     if (!message) return;
@@ -136,9 +149,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         account,
         sessionSource,
         sessionReady,
+        sessionGeneration,
+        isHttpSessionCurrent: entry.isHttpSessionCurrent,
         sessionError,
         recoveryAction,
         retrySession: entry.restore,
+        invalidateSession: entry.invalidateSession,
         state,
         loading,
         error,

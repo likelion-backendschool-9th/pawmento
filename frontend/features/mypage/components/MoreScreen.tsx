@@ -3,19 +3,21 @@ import Link from "next/link";
 import Image from "next/image";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
+import { useOptionalSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { PageHeading } from "@/features/shell/components/WorkspaceUi";
 import s from "./MoreScreen.module.css";
 
 export function MoreScreen() {
   const app = useApp();
   const account = app.account!;
-  const pet = app.state.pets.find((p) => p.id === app.state.selectedPetId);
+  const server = useOptionalSelectedPetContext();
+  const pet = app.sessionSource === "http" ? server?.state.pet : app.state.pets.find((p) => p.id === app.state.selectedPetId);
   const menus = [
     { href: "/pets", label: "반려동물 관리", icon: "paw" },
     ...(pet
       ? [
           {
-            href: `/pets/${pet.id}/family`,
+            href: app.sessionSource === "http" ? `/pets/manage/${pet.id}/family` : `/pets/${pet.id}/family`,
             label: "함께 기록하는 가족",
             icon: "users",
           },

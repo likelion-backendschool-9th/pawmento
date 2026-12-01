@@ -1,0 +1,47 @@
+"use client";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
+import { useApp } from "@/app/AppProvider";
+import { createPetSelectionHint } from "../utils/petSelectionHint";
+import { createServerPetSelection } from "../utils/serverPetSelection";
+import type { ServerPetState } from "../types/ServerPet";
+
+const Context = createContext<({ state: ServerPetState } & ReturnType<typeof createServerPetSelection>) | null>(null);
+export function SelectedServerPetProvider({ children }: { children: React.ReactNode }) {
+  const { account, dependencies, invalidateSession, sessionGeneration, isHttpSessionCurrent } = useApp();
+  const [selection] = useState(() => createServerPetSelection(account!.id, dependencies.accessiblePets.get,
+    createPetSelectionHint(() => window.localStorage), invalidateSession, () => isHttpSessionCurrent(account!.id, sessionGeneration)));
+  const snapshot = useSyncExternalStore(selection.subscribe, selection.getSnapshot, selection.getSnapshot);
+  const params = useParams<{ petId?: string }>();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const explicit = params.petId ?? (pathname === "/home" ? search.get("petId") ?? undefined : undefined);
+  useLayoutEffect(() => {
+    selection.activate();
+    void selection.resolve(explicit, pathname === "/home");
+    return () => selection.cancel();
+  }, [selection, pathname, explicit]);
+  useEffect(() => {
+    selection.activate();
+    return () => selection.dispose(false);
+  }, [selection]);
+  useEffect(() => {
+    const confirm = () => { if (document.visibilityState === "visible") void selection.resolve(explicit); };
+    window.addEventListener("focus", confirm);
+    document.addEventListener("visibilitychange", confirm);
+    return () => {
+      window.removeEventListener("focus", confirm);
+      document.removeEventListener("visibilitychange", confirm);
+    };
+  }, [selection, explicit]);
+  // URL 변경 직후 effect가 시작되기 전에도 이전 아이와 모드를 표시하지 않는다.
+  const state: ServerPetState = explicit !== undefined && snapshot.requestedId !== explicit
+    ? { status: "loading", pet: null, requestedId: explicit } : snapshot;
+  return <Context.Provider value={{ ...selection, state }}>{children}</Context.Provider>;
+}
+export function useOptionalSelectedPetContext() { return useContext(Context); }
+export function useSelectedPetContext() {
+  const context = useContext(Context);
+  if (!context) throw Error("SelectedServerPetProvider is required");
+  return context;
+}

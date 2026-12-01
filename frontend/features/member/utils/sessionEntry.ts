@@ -23,6 +23,7 @@ export function createSessionEntry(dependencies: EntryDependencies) {
     sessionSource: null as SessionSource,
     sessionReady: false,
     sessionError: "",
+    sessionGeneration: 0,
     recoveryAction: "session" as "session" | "sign-out",
     state: emptyWorkspace(),
     loading: false,
@@ -36,7 +37,7 @@ export function createSessionEntry(dependencies: EntryDependencies) {
   function begin() {
     workspaceRevision += 1;
     const token = ++revision;
-    publish({ account: null, sessionSource: null, sessionReady: false,
+    publish({ sessionGeneration: token, account: null, sessionSource: null, sessionReady: false,
       sessionError: "", state: emptyWorkspace(), loading: false, error: "" });
     return token;
   }
@@ -98,9 +99,16 @@ export function createSessionEntry(dependencies: EntryDependencies) {
   }
   return {
     getSnapshot: () => snapshot,
+    isHttpSessionCurrent(accountId: string, generation: number) {
+      return revision === generation && snapshot.sessionGeneration === generation && snapshot.sessionReady && snapshot.sessionSource === "http" && snapshot.account?.id === accountId && !snapshot.sessionError;
+    },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     restore,
     authenticate,
+    invalidateSession() {
+      begin();
+      publish({ sessionReady: true });
+    },
     // 이전 effect·계정의 응답이 다음 진입 상태를 게시하지 못하게 한다.
     cancel() { revision += 1; workspaceRevision += 1; },
     async refresh(account = snapshot.account ?? undefined) {
