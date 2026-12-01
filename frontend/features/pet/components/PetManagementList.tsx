@@ -19,6 +19,7 @@ import {
 } from "../utils/petManagementList";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetList } from "./PetScreens";
+import listStyles from "./PetManagementList.module.css";
 
 export function PetManagementList() {
   const { account, sessionReady, sessionSource, dependencies } = useApp();
@@ -67,13 +68,15 @@ function ServerList({ session, listMine }: {
         title="함께하는 친구들"
         body="등록된 친구들의 프로필과 일상·정원 모드를 확인해요."
       >
-        <Link className="button primary" href="/pets/new">
-          <Icon name="plus" size={17} />
-          반려동물 등록
-        </Link>
-        <Link className="button secondary" href="/family/join">
-          초대 코드로 참여
-        </Link>
+        <div className={listStyles.headingActions}>
+          <Link className="button primary" href="/pets/new">
+            <Icon name="plus" size={17} />
+            반려동물 등록
+          </Link>
+          <Link className="button secondary" href="/family/join">
+            초대 코드로 참여
+          </Link>
+        </div>
       </PageHeading>
       {state.status === "loading" && <ListLoading />}
       {state.status === "error" && (
