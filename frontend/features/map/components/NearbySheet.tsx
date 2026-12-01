@@ -3,7 +3,7 @@ import { useRef, type PointerEvent } from "react";
 import { SHEET_DRAG_THRESHOLD, sheetDragHeights, snapSheetSize } from "../utils/sheetDrag";
 import type { SheetSize } from "../utils/sheetState";
 import { Icon } from "@/components/Icon";
-import type { Place } from "../types/Place";
+import { PLACE_CATEGORIES, type Place, type PlaceCategory } from "../types/Place";
 import type { SheetView } from "../utils/nearbyView";
 import { displayAddress } from "../utils/placeAddress";
 import { highlightParts } from "../utils/placeSearchView";
@@ -24,6 +24,7 @@ export function NearbySheet({
   onPick,
   onRetry,
   searchQuery,
+  filters,
 }: {
   view: SheetView;
   size: "small" | "half" | "full";
@@ -37,6 +38,11 @@ export function NearbySheet({
   onPick: (place: Place) => void;
   onRetry: () => void;
   searchQuery?: string;
+  filters?: {
+    categories: readonly PlaceCategory[];
+    onPick: (category: PlaceCategory | "all") => void;
+    nearby: boolean;
+  };
 }) {
   const panel = useRef<HTMLElement>(null);
   const suppressClick = useRef(false);
@@ -116,6 +122,7 @@ export function NearbySheet({
       tabIndex={searchQuery ? -1 : undefined}
       data-size={size}
       data-nearby-sheet=""
+      data-area-list={filters ? "" : undefined}
     >
       <button
         type="button"
@@ -148,6 +155,25 @@ export function NearbySheet({
         <Icon name="close" size={16} />
       </button>
 
+      {filters && (
+        <div className={styles.filters} role="group" aria-label="목록의 장소 종류">
+          {(["all", ...PLACE_CATEGORIES] as const).map((category) => (
+            <button
+              key={category}
+              type="button"
+              aria-pressed={category === "all"
+                ? filters.categories.length === PLACE_CATEGORIES.length
+                : filters.categories.length < PLACE_CATEGORIES.length && filters.categories.includes(category)}
+              onClick={() => filters.onPick(category)}
+            >
+              {category === "all" ? "전체" : PLACE_STYLE[category].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {filters?.nearby && body.kind === "rows" && (
+        <p className={styles.sort}>내 위치 기준 · 가까운 순</p>
+      )}
       <div className={styles.body} aria-busy={body.kind === "loading"}>
         {body.kind === "loading" && (
           <ul className={styles.skeleton} aria-hidden="true">
@@ -173,13 +199,18 @@ export function NearbySheet({
         {body.kind === "nothingChosen" && (
           <div className={styles.message}>
             <strong>{body.text}</strong>
-            <p>위쪽 칩을 눌러 병원·미용·보호센터를 켤 수 있어요.</p>
+            <p>{filters ? "전체를 누르면 모든 종류를 볼 수 있어요." : "위쪽 칩을 눌러 병원·미용·보호센터를 켤 수 있어요."}</p>
           </div>
         )}
 
         {body.kind === "none" && (
           <div className={styles.message}>
             <strong>{body.text}</strong>
+            {filters && filters.categories.length < PLACE_CATEGORIES.length && (
+              <button type="button" className={styles.action} onClick={() => filters.onPick("all")}>
+                전체 장소 보기
+              </button>
+            )}
           </div>
         )}
 
@@ -208,7 +239,7 @@ export function NearbySheet({
                           <span>{renderSearchText(place.name, searchQuery)}</span>
                         </span>
                         <span className={styles.meta}>
-                          {searchQuery ? (
+                          {searchQuery || filters ? (
                             <>
                               {distance && <>{distance} · </>}
                               <span className="visually-hidden">{PLACE_STYLE[place.category].label} · </span>
@@ -221,7 +252,7 @@ export function NearbySheet({
                           <span className={styles.badge24}>{open24h}</span>
                         )}
                       </span>
-                      {distance && !searchQuery && (
+                      {distance && !searchQuery && !filters && (
                         <span className={styles.distance}>{distance}</span>
                       )}
                     </button>
