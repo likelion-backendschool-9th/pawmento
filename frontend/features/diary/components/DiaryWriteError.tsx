@@ -7,12 +7,13 @@ const messages: Record<DiaryWriteFailure, string> = {
   invalid: "제목·내용·날짜와 첨부 파일을 확인해 주세요.", unknown: "저장 결과를 확인하지 못했어요. 목록을 확인한 뒤 다시 시도해 주세요.",
   failed: "처리 결과를 확인하지 못했어요. 기록을 다시 확인해 주세요.",
 };
-export function DiaryWriteError({ failure, petId, latest, confirmAccess, inspect, reviewFiles }: { failure: DiaryWriteFailure | null; petId: string; latest?: () => void; confirmAccess: () => void; inspect?: () => void; reviewFiles?: () => void }) {
+export function DiaryWriteError({ failure, petId, latest, confirmAccess, inspect, reviewFiles, reviewEdit, reviewing }: { failure: DiaryWriteFailure | null; petId: string; latest?: () => void; confirmAccess: () => void; inspect?: () => void; reviewFiles?: () => void; reviewEdit?: () => void; reviewing?: boolean }) {
   if (!failure) return null;
   return <div className="error" role="alert">
     <p>{messages[failure]}</p>
     {failure === "forbidden" && <button type="button" className="button secondary" onClick={confirmAccess}>접근 다시 확인</button>}
     {failure === "conflict" && !latest && reviewFiles && <button type="button" className="button secondary" onClick={reviewFiles}>첨부 다시 확인</button>}
+    {failure === "conflict" && reviewEdit && <button type="button" className="button secondary" disabled={reviewing} onClick={reviewEdit}>{reviewing ? "기록 버전 확인 중…" : "버전 확인 후 첨부 다듬기"}</button>}
     {failure === "conflict" && latest && <button type="button" className="button secondary" onClick={latest}>최신 기록 확인</button>}
     {failure === "unknown" && inspect ? <button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button> : <Link className="text-link" href={`/pets/${petId}/diary`}>목록 확인</Link>}
   </div>;

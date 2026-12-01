@@ -36,9 +36,10 @@ export function createMediaUploadApi(http: MultipartApiClient) {
   };
 }
 export function mediaFailure(cause: unknown) {
-  if (cause instanceof ApiError && cause.status === 401) return { expired: true, uncertain: false, message: "로그인이 필요해요." };
-  if (cause instanceof ApiError && cause.status === 413) return { expired: false, uncertain: false, message: "파일당 최대 15MB까지 추가할 수 있어요." };
-  if (cause instanceof ApiError && cause.status === 415) return { expired: false, uncertain: false, message: "지원하지 않는 사진·음성 형식이에요." };
-  if (cause instanceof ApiError && cause.status === 403) return { expired: false, uncertain: false, message: "파일에 접근할 수 없어요. 아이의 접근 권한을 다시 확인해 주세요." };
-  return { expired: false, uncertain: !(cause instanceof ApiError) || cause.status >= 500, message: "파일 처리 결과를 확인하지 못했어요. 상태를 다시 확인해 주세요." };
+  const conflict = cause instanceof ApiError && cause.status === 409;
+  if (cause instanceof ApiError && cause.status === 401) return { conflict, expired: true, uncertain: false, message: "로그인이 필요해요." };
+  if (cause instanceof ApiError && cause.status === 413) return { conflict, expired: false, uncertain: false, message: "파일당 최대 15MB까지 추가할 수 있어요." };
+  if (cause instanceof ApiError && cause.status === 415) return { conflict, expired: false, uncertain: false, message: "지원하지 않는 사진·음성 형식이에요." };
+  if (cause instanceof ApiError && cause.status === 403) return { conflict, expired: false, uncertain: false, message: "파일에 접근할 수 없어요. 아이의 접근 권한을 다시 확인해 주세요." };
+  return { conflict, expired: false, uncertain: !(cause instanceof ApiError) || cause.status >= 500, message: "파일 처리 결과를 확인하지 못했어요. 상태를 다시 확인해 주세요." };
 }

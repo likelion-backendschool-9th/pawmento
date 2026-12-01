@@ -5,8 +5,9 @@ import { createApiClient, ApiError } from "../lib/http/apiClient.ts";
 import { createMediaUploadApi, mediaFailure } from "../features/media/api/mediaUploadApi.ts";
 import { createDiaryWriteApi, diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { inspectPhoto, FILE_BYTES } from "../features/media/utils/photoInput.ts";
+import { canRetryAttachmentConflict } from "../features/diary/utils/diaryWriteView.ts";
 import { prepareVoice } from "../features/media/utils/voiceInput.ts";
-import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
+import { hasSubmissionContent, matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 import type { DiaryReadEntry } from "../features/diary/types/DiaryRead.ts";
 
 const media = (status = "PENDING") => ({ assetId: 81, petId: 7, purpose: "DIARY_ATTACHMENT", type: "IMAGE", status, expiresAt: "2000-01-01T00:00:00Z", failureReason: null, mimeType: status === "READY" ? "image/png" : null, sizeBytes: status === "READY" ? 12 : null, durationMs: null, contentPath: "/api/v1/media/81/content?petId=7", statusPath: "/api/v1/media/81?petId=7", previewPath: status === "READY" ? "/api/v1/media/81/preview?petId=7" : null, thumbnailPath: null });
@@ -62,12 +63,21 @@ test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 �
   await assert.rejects(api.edit("7", "51", 3, draft, ["9007199254740993"]));
   await assert.rejects(api.edit("7", "51", 3, draft, ["81", "81"]));
   assert.equal(bodies.length, 3, "불명확/중복 ID로 외부 저장하지 않음");
+  assert.equal(canRetryAttachmentConflict(entry, entry, "7"), true);
+  assert.equal(canRetryAttachmentConflict(entry, { ...entry, version: 5 }, "7"), false);
+  assert.equal(canRetryAttachmentConflict(entry, { ...entry, diaryId: "52" }, "7"), false);
+  assert.equal(canRetryAttachmentConflict(entry, entry, "8"), false);
 });
 
 test("#423-S5 POST/PATCH 응답 유실은 불명확이며 상세 ID 없는 생성도 목록 후보를 검증한다", () => {
   for (const operation of ["create", "edit"] as const) for (const cause of [new ApiError(502, "ERROR", "error"), new ApiError(504, "ERROR", "error"), new TypeError("network")]) assert.equal(diaryWriteFailure(cause, operation), "unknown");
   const snapshot = { petId: "7", accountId: "7", draft, ids: ["81"] };
   assert.equal(matchesSubmission(entry, snapshot), true);
+  assert.equal(matchesSubmission(entry, { ...snapshot, knownDiaryIds: [entry.diaryId] }), false, "제출 전 확인한 기존 후보 제외");
+  const textOnly = { ...entry, attachments: [] };
+  assert.equal(hasSubmissionContent(textOnly, { ...snapshot, ids: [] }), true);
+  assert.equal(matchesSubmission(textOnly, { ...snapshot, ids: [] }), false, "같은 본문만으로 POST 결과를 확정하지 않음");
+  assert.equal(matchesSubmission(textOnly, { ...snapshot, ids: [], diaryId: entry.diaryId, version: 3 }), true, "PATCH는 알려진 ID와 version 증가로 구분");
   assert.equal(matchesSubmission({ ...entry, createdBy: "8" }, snapshot), false);
   assert.equal(matchesSubmission({ ...entry, attachments: [] }, snapshot), false, "같은 제목만으로 성공 확정하지 않음");
   assert.equal(matchesSubmission(entry, { ...snapshot, diaryId: "51", version: 4 }), false, "이전 version은 반영 증거가 아님");

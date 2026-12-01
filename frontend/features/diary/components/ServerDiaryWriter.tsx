@@ -9,6 +9,7 @@ import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
+import { useDiaryConflictReview } from "../hooks/useDiaryConflictReview";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { useDiaryReadScope } from "../hooks/DiaryReadContext";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
@@ -41,9 +42,10 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [validation, setValidation] = useState("");
   const [saved, setSaved] = useState(false);
   const mutation = useDiaryMutation(petId, diaryId ? "edit" : "create");
+  const conflictReview = useDiaryConflictReview(record, mutation.reviewEditConflict);
   const uploads = useDiaryAttachments(petId);
   const voice = useDiaryRecording(petId);
-  const { submission, remember } = useDiarySubmission();
+  const { submission, remember, knownIds } = useDiarySubmission();
   const confirming = submission?.petId === petId;
   const ready = state.status === "ready" && state.pet?.id === petId;
   const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
@@ -83,10 +85,10 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
-    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids] };
+    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds() };
     await mutation.run(() => {
       uploads.markSubmitted();
       return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids);
@@ -108,7 +110,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     <PageHeading title={diaryId ? "우리의 이야기 다듬기" : "다이어리 쓰기"} body="완벽한 문장보다 지금의 마음이면 충분해요." />
     <form onSubmit={submit} className={`${styles.editor} ${styles.diaryEditor} ${editorStyles.form}`}>
       <section className={styles.editorFields}>
-        <fieldset disabled={!ready || mutation.busy || confirming} className={editorStyles.serverFields}>
+        <fieldset disabled={!ready || conflictReview.busy || mutation.busy || confirming} className={editorStyles.serverFields}>
           <div className={editorStyles.titleField}><label htmlFor="server-diary-title"><span>제목 <span className={editorStyles.required}>(필수)</span></span>
             <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
@@ -117,11 +119,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="기억하고 싶은 순간을 남겨 주세요" />
           <small>{draft.content.length} / 3,000자</small>
         </fieldset>
-        <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || mutation.busy || confirming} acceptSelection={!mutation.busy && !confirming} />
+        <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || conflictReview.busy || mutation.busy || confirming} acceptSelection={!conflictReview.busy && !mutation.busy && !confirming} />
         {validation && <p className="error" role="alert">{validation}</p>}
-        <DiaryWriteError reviewFiles={!diaryId ? mutation.reviewCreateConflict : undefined} inspect={inspect} failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
+        {conflictReview.message && <p role="status">{conflictReview.message}</p>}
+        <DiaryWriteError reviewEdit={diaryId ? conflictReview.review : undefined} reviewing={conflictReview.busy} reviewFiles={!diaryId ? mutation.reviewCreateConflict : undefined} inspect={inspect} failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
         {confirming && !mutation.failure && <div className="error" role="status">저장 결과 확인이 필요해요.<button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button></div>}
-        <button className="button" disabled={!ready || confirming || uploads.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
+        <button className="button" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
       </section>
     </form>
     </div>

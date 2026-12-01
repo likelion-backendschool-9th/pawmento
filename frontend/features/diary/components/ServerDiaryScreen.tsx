@@ -3,7 +3,8 @@ import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
 import { DiarySubmissionNotice } from "./DiarySubmissionNotice";
 import { ServerDiaryActions } from "./ServerDiaryActions";
-import { useCallback } from "react";
+import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
+import { useCallback, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
@@ -34,6 +35,8 @@ export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNu
 }
 function ServerDiaryList({ petId, date }: { petId: string; date?: string }) {
   const result = useDiaryPages(petId, date);
+  const { observe } = useDiarySubmission();
+  useEffect(() => { observe(result.items.map(item => item.diaryId)); }, [observe, result.items]);
   return <section aria-busy={result.loading}>
     {date && <h2 className={styles.dayHeading}>{formatDate(date)}의 이야기</h2>}
     {result.items.length > 0 && <PolaroidDiaryCards cards={result.items.map(diaryCard)} />}

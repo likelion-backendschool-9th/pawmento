@@ -22,3 +22,7 @@ export function diaryDraftError(draft: DiaryDraft, currentDate: string, hasAttac
   if (!isCalendarDate(draft.recordedDate) || draft.recordedDate > currentDate) return "기억하고 싶은 날짜를 오늘 또는 이전 날짜로 선택해 주세요.";
   return "";
 }
+
+export function canRetryAttachmentConflict(original: DiaryReadEntry, latest: DiaryReadEntry, accountId: string) {
+  return latest.diaryId === original.diaryId && latest.petId === original.petId && latest.createdBy === accountId && original.createdBy === accountId && latest.version === original.version;
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { prepareVoice } from "../../media/utils/voiceInput";
@@ -23,6 +23,7 @@ export function useDiaryAttachments(petId: string) {
   const { expire } = selection;
   const [items, setItems] = useState<AttachmentInput[]>([]), [notice, setNotice] = useState("");
   const [foreground, setForeground] = useState(true);
+  const [queueVersion, wakeQueue] = useReducer((n: number) => n + 1, 0);
   const latest = useRef<AttachmentInput[]>([]), submitted = useRef(new Set<string>());
   const active = useRef(false), epoch = useRef(0), serial = useRef(0), sending = useRef(false);
   const controllers = useRef(new Set<AbortController>()), checks = useRef(new Set<string>());
@@ -97,6 +98,17 @@ export function useDiaryAttachments(petId: string) {
     else if (asset.status === "PENDING") update(key, { asset, stage: "waiting", message: "전송 상태를 확인했어요. 다시 전송할 수 있어요." });
     else update(key, { asset, stage: "failed", message: asset.status === "REJECTED" ? "파일 검증을 통과하지 못했어요. 다른 파일을 선택해 주세요." : "이 파일을 이용할 수 없어요. 다시 추가해 주세요." });
   }, [update]);
+  const check = useCallback(async (item: AttachmentInput, manual = false) => {
+    const current = latest.current.find(i => i.key === item.key);
+    if (!active.current || document.hidden || !navigator.onLine || !ready() || !current?.asset || !["checking", "unknown"].includes(current.stage) || checks.current.has(item.key)) return;
+    item = current;
+    const token = epoch.current, controller = new AbortController(); checks.current.add(item.key); controllers.current.add(controller);
+    try {
+      const asset = await api.get(petId, item.asset!.assetId, controller.signal, item.type);
+      if (valid(token) && latest.current.some(i => i.key === item.key)) { update(item.key, { polls: (item.polls ?? 0) + 1 }); applyStatus(item.key, asset, manual); }
+    } catch (cause) { const message = report(cause); if (valid(token)) update(item.key, { stage: "unknown", message }); }
+    finally { checks.current.delete(item.key); controllers.current.delete(controller); }
+  }, [ready, api, petId, valid, update, applyStatus, report]);
   const start = useCallback(async (item: AttachmentInput) => {
     const current = latest.current.find(i => i.key === item.key);
     if (!active.current || document.hidden || !navigator.onLine || !ready() || sending.current || !current?.file || !["queued", "waiting"].includes(current.stage)) return;
@@ -109,7 +121,10 @@ export function useDiaryAttachments(petId: string) {
       if (!valid(token)) return;
       if (!latest.current.some(i => i.key === item.key)) { cancelUnused(asset.assetId); return; }
       update(item.key, { asset });
-      if (!ready()) { update(item.key, { stage: "queued" }); return; }
+      if (document.hidden || !navigator.onLine || !ready()) {
+        update(item.key, { stage: "checking", started: Date.now(), polls: 0, message: "화면에 돌아오면 파일 상태부터 확인해요." });
+        return;
+      }
       if (asset.status === "PENDING" && Date.parse(asset.expiresAt) <= Date.now()) { update(item.key, { stage: "failed", message: "업로드 세션이 만료됐어요. 파일을 다시 추가해 주세요." }); return; }
       asset = await api.upload(petId, asset.assetId, item.file!, controller.signal);
       if (valid(token) && latest.current.some(i => i.key === item.key)) {
@@ -117,27 +132,21 @@ export function useDiaryAttachments(petId: string) {
       }
     } catch (cause) {
       const message = report(cause), failure = mediaFailure(cause);
-      if (valid(token)) update(item.key, { asset, stage: failure.uncertain ? "unknown" : "failed", message: asset || !failure.uncertain ? message : "업로드 발급 결과를 확인하지 못했어요. 자동으로 다시 발급하지 않아요." });
-    } finally { sending.current = false; controllers.current.delete(controller); }
-  }, [ready, update, api, petId, valid, cancelUnused, applyStatus, report]);
-  const check = useCallback(async (item: AttachmentInput, manual = false) => {
-    const current = latest.current.find(i => i.key === item.key);
-    if (!active.current || document.hidden || !navigator.onLine || !ready() || !current?.asset || !["checking", "unknown"].includes(current.stage) || checks.current.has(item.key)) return;
-    item = current;
-    const token = epoch.current, controller = new AbortController(); checks.current.add(item.key); controllers.current.add(controller);
-    try {
-      const asset = await api.get(petId, item.asset!.assetId, controller.signal, item.type);
-      if (valid(token) && latest.current.some(i => i.key === item.key)) { update(item.key, { polls: (item.polls ?? 0) + 1 }); applyStatus(item.key, asset, manual); }
-    } catch (cause) { const message = report(cause); if (valid(token)) update(item.key, { stage: "unknown", message }); }
-    finally { checks.current.delete(item.key); controllers.current.delete(controller); }
-  }, [ready, api, petId, valid, update, applyStatus, report]);
+      if (valid(token) && latest.current.some(i => i.key === item.key)) {
+        if (asset && failure.conflict) {
+          update(item.key, { asset, stage: "checking", started: Date.now(), polls: 0, message: "서버가 받은 파일 상태를 확인하고 있어요…" });
+          await check({ ...item, asset }, true);
+        } else update(item.key, { asset, stage: failure.uncertain ? "unknown" : "failed", message: asset || !failure.uncertain ? message : "업로드 발급 결과를 확인하지 못했어요. 자동으로 다시 발급하지 않아요." });
+      }
+    } finally { sending.current = false; controllers.current.delete(controller); if (valid(token)) wakeQueue(); }
+  }, [ready, update, api, petId, valid, cancelUnused, applyStatus, report, check]);
   useEffect(() => {
     if (!foreground || selection.state.status !== "ready") return;
     const timers = items.filter(i => !i.removed && i.stage === "checking" && Date.now() - (i.started ?? 0) < 120000).map(i => setTimeout(() => void check(i), (i.polls ?? 0) < 10 ? 2000 : 5000));
     const next = items.find(i => !i.removed && i.stage === "queued");
     if (next) timers.push(setTimeout(() => void start(next), 0));
     return () => timers.forEach(clearTimeout);
-  }, [items, foreground, selection.state.status, check, start]);
+  }, [items, foreground, selection.state.status, check, start, queueVersion]);
   function remove(key: string) {
     const item = latest.current.find(i => i.key === key); if (!item) return;
     setNotice("");

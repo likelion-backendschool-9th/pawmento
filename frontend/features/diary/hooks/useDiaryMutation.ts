@@ -48,5 +48,5 @@ export function useDiaryMutation(petId: string, operation: "create" | "edit" | "
       if (mounted.current) setBusy(false);
     }
   }
-  return { busy, failure, run, reviewCreateConflict: () => { if (operation === "create" && failure === "conflict") setFailure(null); } };
+  return { busy, failure, run, reviewEditConflict: () => { if (operation === "edit" && failure === "conflict") setFailure(null); }, reviewCreateConflict: () => { if (operation === "create" && failure === "conflict") setFailure(null); } };
 }
