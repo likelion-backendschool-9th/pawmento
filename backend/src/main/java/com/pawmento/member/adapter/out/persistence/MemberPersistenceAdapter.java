@@ -16,6 +16,7 @@ import com.pawmento.member.application.port.out.ChangePasswordPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.application.port.out.SaveSocialRefreshTokenPort;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberStatus;
@@ -25,7 +26,8 @@ import lombok.RequiredArgsConstructor;
 
 @Repository
 @RequiredArgsConstructor
-class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort {
+class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort,
+		SaveSocialRefreshTokenPort {
 
 	private final MemberJpaRepository jpaRepository;
 
@@ -116,6 +118,12 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 		return jpaRepository.updatePasswordHash(memberId, passwordHash) == 1;
 	}
 
+	// 소셜 로그인 서비스에는 트랜잭션이 없어 여기서 연다
+	@Override
+	@Transactional
+	public void saveRefreshToken(AuthProvider provider, String providerUserId, String encryptedToken) {
+		socialAccountRepository.updateRefreshToken(provider, providerUserId, encryptedToken);
+	}
 	@Override
 	public boolean existsWithdrawnByEmail(String email) {
 		return jpaRepository.existsByEmailAndStatus(email, MemberStatus.WITHDRAWN);

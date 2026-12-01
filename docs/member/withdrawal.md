@@ -157,6 +157,13 @@
 - Then  409 `CONFLICT`이고 메시지에 "기존 가입 방법으로 로그인해 복구할 수 있어요" 안내가 있다. 마감이 지난 회원에게 복구를 약속하지 않도록 "복구 가능 기간 안에는"을 붙인다 (고침 #155: 리뷰)
 - 같은 이메일의 다른 제공자 계정으로 처음 소셜 로그인해도 같은 409다
 
+#155-S28 구글 refresh 토큰 저장 [테스트]
+- Given `SOCIAL_TOKEN_KEY`가 설정돼 있다
+- When  구글이 refresh 토큰을 함께 준 로그인을 한다
+- Then  `social_account.encrypted_refresh_token`에 원문이 아닌 암호문이 저장되고, 같은 키로 풀면 원문과 같다
+- Then  refresh 토큰이 없는 로그인(이미 동의한 구글·카카오)은 저장된 값을 지우지 않는다
+- (고침 #155: 작업 순서 5단계에 시나리오가 없어 추가)
+
 ## 6. 하드 삭제 (#155-R6)
 마감이 지난 회원을 스케줄러가 지운다. 가족 없는 반려동물과 그 기록, 질문 답변의 이름 스냅샷도 함께 정리하고, 제공자 연결을 끊는다.
 
@@ -266,9 +273,9 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
 4. 보관 중 가입 막기 — S13
    - 파일: `SignUpMemberService.java`, `SocialLoginMemberService.java`
    - 확인: `./gradlew test --tests '*WithdrawalRestoreScenarioTest'`
-5. 구글 토큰 저장
+5. 구글 토큰 저장 — S28
    - 파일: `social_account`에 `encrypted_refresh_token`, 구글 프로필 어댑터, 암호화 어댑터(키는 환경 변수 `SOCIAL_TOKEN_KEY`)
-   - 확인: `./gradlew test --tests '*SocialLoginScenarioTest' --tests '*MemberPersistenceTest'`
+   - 확인: `./gradlew test --tests '*SocialTokenCipherTest' --tests '*WithdrawalRestoreScenarioTest'` (고침 #155: 리뷰 — S28 테스트 위치에 맞춤)
 6. 하드 삭제 스케줄러 — S14~S17, S18(삭제 쪽), S20, S23
    - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), diary·question·map·pet의 반려동물 정리 입력 포트(첨부 연결 해제는 media의 기존 참조 감소·삭제 예약 입력 포트 재사용), question의 답변 이름 스냅샷 갱신 입력 포트(Q1), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`

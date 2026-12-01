@@ -38,6 +38,7 @@ import org.springframework.transaction.TransactionStatus;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.adapter.in.web.RestoreCookie;
+import com.pawmento.member.application.port.out.EncryptSocialTokenPort;
 import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.application.service.RestoreTokens;
 import com.pawmento.member.domain.AuthProvider;
@@ -45,10 +46,11 @@ import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
-// 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3), 4. 복구(#155-R4), 5. 보관 중 가입 막기(#155-R5)에 있다.
+// 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3), 4. 복구(#155-R4), 5. 보관 중 가입 막기(#155-R5, S28 포함)에 있다.
 // 탈퇴 시각을 DB에서 직접 정해 보관 기간의 어디쯤인지 만든다. 탈퇴 요청 자체는 WithdrawalScenarioTest가 본다
 @Import({ TestcontainersConfiguration.class, SocialLoginScenarioTest.FakeSocialConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+		"pawmento.oauth.token-key=test-only-social-token-key" })
 @AutoConfigureMockMvc
 class WithdrawalRestoreScenarioTest {
 
@@ -73,6 +75,9 @@ class WithdrawalRestoreScenarioTest {
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+
+	@Autowired
+	private EncryptSocialTokenPort socialTokenCipher;
 
 	@Test
 	@DisplayName("#155-S8 탈퇴한 지 10일 된 회원이 맞는 비밀번호로 로그인하면 409 WITHDRAWAL_PENDING과 복구 쿠키를 받고 ACCESS_TOKEN은 없다. 마감 5분 전이면 쿠키도 5분 안에 끝난다")
@@ -336,6 +341,30 @@ class WithdrawalRestoreScenarioTest {
 		assertThat(jdbcTemplate.queryForObject(
 				"select count(*) from social_account where member_id = ? and provider = 'KAKAO'", Long.class, memberId))
 			.isZero();
+	}
+
+	@Test
+	@DisplayName("#155-S28 구글이 refresh 토큰을 주면 소셜 계정에 암호문으로 저장되고 같은 키로 풀면 원문과 같으며, 토큰 없이 다시 로그인해도 저장된 값은 남는다")
+	void googleRefreshTokenIsStoredEncrypted() throws Exception {
+		String email = uniqueEmail();
+		String sub = uniqueSub();
+		String first = "code-" + UUID.randomUUID();
+		socialProfiles.willReturn(first, new SocialProfile(AuthProvider.GOOGLE, sub, email, "보호자", "refresh-token-1"));
+		socialLogin(first).andExpect(status().isOk());
+
+		String stored = storedRefreshToken(sub);
+		assertThat(stored).isNotNull().doesNotContain("refresh-token-1");
+		assertThat(socialTokenCipher.decrypt(stored)).contains("refresh-token-1");
+
+		// 이미 동의한 구글 회원은 refresh 토큰 없이 돌아온다
+		socialLogin(google(sub, email)).andExpect(status().isOk());
+		assertThat(storedRefreshToken(sub)).isEqualTo(stored);
+	}
+
+	private String storedRefreshToken(String sub) {
+		return jdbcTemplate.queryForObject(
+				"select encrypted_refresh_token from social_account where provider = 'GOOGLE' and provider_user_id = ?",
+				String.class, sub);
 	}
 
 	// 탈퇴 API와 같은 상태로 만든다: WITHDRAWN, 탈퇴 시각, 세대 1 → 2
