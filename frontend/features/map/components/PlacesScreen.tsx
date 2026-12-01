@@ -313,7 +313,8 @@ export function PlacesScreen() {
     listReturn.current = null;
     if (id === null) return;
     const row = document.querySelector<HTMLElement>(`[data-nearby-place="${CSS.escape(id)}"]`);
-    (row ?? document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]"))?.focus();
+    const target = row?.getClientRects().length ? row : document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]");
+    target?.focus();
   }, [selectedKey]);
   // 모든 화면 크기에서 모바일 카드가 지도 아래를 덮는다.
   // 브라우저 너비 대신 실제 카드 높이를 전달해 PC에서도 마커가 가려지지 않게 한다.
