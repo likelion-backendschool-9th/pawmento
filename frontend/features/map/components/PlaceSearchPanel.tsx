@@ -1,10 +1,9 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import type { MapPoint } from "@/features/map/types/MapBounds";
-import type { Place } from "@/features/map/types/Place";
-import { usePlaceSearch } from "../hooks/usePlaceSearch";
+import type { PlaceHit } from "@/features/map/types/Place";
+import type { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { LocateGlyph } from "./MyLocationArt";
 import { useRecentSearches } from "../hooks/useRecentSearches";
 import { distanceLabel } from "../utils/placeDistance";
@@ -26,30 +25,33 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 // 정보 지도의 장소 검색 화면(#195-S9, S10, S11, S12, S13, S14). 이름이나 주소를 입력하면 멈춘 뒤 검색하고, 입력이 없으면 최근 검색어를 보인다.
-// 결과를 누르면 그 검색어를 최근 검색어에 남기고 onSelect로 알린다(지도로 이동하는 일은 부모가 한다). 지도 중심은 열 때 정해 거리 계산에만 쓴다.
+// 확정한 검색어를 최근 검색어에 남긴다. 확정된 지도와 목록은 부모가 그린다.
 // initialText가 있으면 그 검색어로 바로 검색해 열린다(고른 장소의 검색창을 다시 눌렀을 때).
 export function PlaceSearchPanel({
   center,
   initialText = "",
-  onSelect,
+  search,
+  onConfirm,
   onNearby,
   onClose,
 }: {
   center: MapPoint | null;
   initialText?: string;
-  onSelect: (place: Place, text: string) => void;
+  search: ReturnType<typeof usePlaceSearch>;
+  onConfirm: (text: string, place?: PlaceHit) => void;
   // 검색어 없이 "내 위치 주변 보기"를 고른다(#226-S9). 검색 화면을 닫고 내 위치 동작을 시작하는 일은 부모가 한다
   onNearby: () => void;
   onClose: () => void;
 }) {
-  const { state, setInput, retry } = usePlaceSearch();
+  const { state, setInput, beginComposition, endComposition, confirm, retry } = search;
   const recent = useRecentSearches();
   const [text, setText] = useState(initialText);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   // 한글 같은 조합 입력 중인지. 조합 중의 글자(강나)로는 검색하지 않고, 조합이 끝난 글자(강남)로 검색한다
   const composing = useRef(false);
+  const [isComposing, setIsComposing] = useState(false);
   // 검색은 종류 칩과 상관없이 세 종류 모두에서 찾는다(칩을 모두 꺼도 검색은 되어야 한다)
   const context = useMemo(
     () => (center ? { center: { latitude: center.latitude, longitude: center.longitude } } : {}),
@@ -63,17 +65,25 @@ export function PlaceSearchPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 브라우저의 모달 dialog(showModal)를 쓴다. 열려 있는 동안 Tab 이동이 안에서만 돌고 뒤 화면은 조작할 수 없다. Esc는 cancel 이벤트로 받는다.
-  useEffect(() => {
-    const element = dialog.current;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    if (element && !element.open) element.showModal();
-    // showModal은 첫 번째 버튼(닫기)에 초점을 주므로, 입력 칸에 커서가 있도록 옮긴다(#195-S9)
-    input.current?.focus();
+  useLayoutEffect(() => {
+    const dialog = panel.current;
+    if (!dialog) return;
+    const viewport = window.visualViewport;
+    function fitViewport() {
+      if (!dialog || !viewport) return;
+      dialog.style.setProperty("--search-height", viewport.height + "px");
+      dialog.style.setProperty("--search-top", viewport.offsetTop + "px");
+    }
+
+    fitViewport();
+    dialog.showModal();
+    input.current?.focus({ preventScroll: true });
+    viewport?.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("scroll", fitViewport);
     return () => {
-      document.body.style.overflow = previous;
-      if (element?.open) element.close();
+      viewport?.removeEventListener("resize", fitViewport);
+      viewport?.removeEventListener("scroll", fitViewport);
+      dialog.close();
     };
   }, []);
 
@@ -89,14 +99,17 @@ export function PlaceSearchPanel({
   }
 
   // 최근 검색어나 제안을 눌러 그 검색어로 바로 검색한다(#195-S14)
-  function pick(next: string) {
-    change(next);
+  function submit(next: string, place?: PlaceHit) {
+    if (composing.current || !confirm(next, context)) return;
     recent.add(next);
-    input.current?.focus();
+    input.current?.blur();
+    onConfirm(next.trim(), place);
   }
 
   const view = searchView(state, recent.items.length > 0);
   const places = state.result?.places ?? [];
+  const canSubmit = checkSearchText(text).ok;
+  const candidatesDisabled = isComposing || state.status === "loading";
   // 새 결과가 도착하거나 보이는 내용이 바뀌면 목록을 맨 위부터 보인다(이전 스크롤 위치가 남아 첫 결과가 가려지지 않게)
   useEffect(() => {
     body.current?.scrollTo({ top: 0 });
@@ -114,36 +127,36 @@ export function PlaceSearchPanel({
             ? "찾는 중이에요"
             : "";
 
-  return createPortal(
+  return (
     <dialog
-      ref={dialog}
-      className={styles.dialog}
+      ref={panel}
+      className={styles.panel}
       aria-label="장소 검색"
       onCancel={(event) => {
-        // Esc: 닫는 일은 부모의 상태가 한다
         event.preventDefault();
-        onClose();
+        if (!composing.current) onClose();
       }}
     >
       <form
         className={styles.bar}
         role="search"
+        id="map-place-search-form"
         onSubmit={(event) => {
           // 키보드의 검색을 누르면 최근 검색어에 남기고 키보드를 내려 결과가 보이게 한다(#195-S14)
           event.preventDefault();
           event.stopPropagation();
-          recent.add(text);
-          input.current?.blur();
+          if (!composing.current) submit(text);
         }}
       >
         <button type="button" className={styles.back} onClick={onClose} aria-label="검색 닫기">
           <Icon name="chevron" size={20} />
         </button>
-        <label className={styles.field}>
-          <span className="visually-hidden">병원·미용·보호센터 이름이나 주소</span>
+        <div className={styles.field}>
+          <label htmlFor="map-place-search-input" className="visually-hidden">병원·미용·보호센터 이름이나 주소</label>
           <Icon name="search" size={18} />
           <input
             ref={input}
+            id="map-place-search-input"
             type="search"
             enterKeyHint="search"
             autoComplete="off"
@@ -154,11 +167,15 @@ export function PlaceSearchPanel({
             onChange={(event) => type(event.target.value)}
             onCompositionStart={() => {
               composing.current = true;
+              setIsComposing(true);
+              beginComposition();
             }}
             onCompositionEnd={(event) => {
               // 조합이 끝난 글자로 검색한다. 브라우저에 따라 마지막 input 이벤트가 조합 끝보다 먼저일 수 있어 여기서 한 번 더 읽는다
               composing.current = false;
-              change(event.currentTarget.value);
+              setIsComposing(false);
+              setText(event.currentTarget.value);
+              endComposition(event.currentTarget.value, context);
             }}
           />
           {text !== "" && (
@@ -174,8 +191,15 @@ export function PlaceSearchPanel({
               <Icon name="close" size={16} />
             </button>
           )}
-        </label>
+        </div>
       </form>
+
+      {canSubmit && (
+        <button type="submit" form="map-place-search-form" className={styles.submit} disabled={isComposing}>
+          <Icon name="search" size={20} />
+          <span><strong>{text.trim()}</strong> 검색</span>
+        </button>
+      )}
 
       <div ref={body} className={styles.body} aria-busy={state.status === "loading"}>
         <p className="visually-hidden" role="status">
@@ -202,7 +226,7 @@ export function PlaceSearchPanel({
             <ul>
               {recent.items.map((item) => (
                 <li key={item}>
-                  <button type="button" className={styles.recentItem} onClick={() => pick(item)}>
+                  <button type="button" className={styles.recentItem} onClick={() => submit(item)}>
                     <Icon name="clock" size={17} />
                     <span>{item}</span>
                   </button>
@@ -239,8 +263,8 @@ export function PlaceSearchPanel({
         {view === "results" && (
           <>
             <ul
-              className={`${styles.results} ${state.status === "loading" ? styles.stale : ""}`}
-              aria-label="검색 결과"
+              className={`${styles.results} ${candidatesDisabled ? styles.stale : ""}`}
+              aria-label="장소 후보"
             >
               {places.map((place) => {
                 const open24h = open24hLabel(place);
@@ -250,12 +274,11 @@ export function PlaceSearchPanel({
                       type="button"
                       className={styles.result}
                       // 새 결과가 오기 전의 이전 결과는 누를 수 없다(#195-S11)
-                      disabled={state.status === "loading"}
+                      disabled={candidatesDisabled}
                       onClick={() => {
-                        if (state.status === "loading") return;
+                        if (candidatesDisabled) return;
                         // 결과를 누른 검색어를 최근 검색어에 남기고 고른 장소를 알린다(#195-S11, S14)
-                        recent.add(state.text);
-                        onSelect(place, state.text.trim());
+                        submit(state.text, place);
                       }}
                     >
                       <span
@@ -271,15 +294,13 @@ export function PlaceSearchPanel({
                           </span>
                         </span>
                         <span className={styles.meta}>
-                          {PLACE_STYLE[place.category].label} ·{" "}
+                          {place.distanceMeters !== null && <>{distanceLabel(place.distanceMeters)} · </>}
+                          <span className="visually-hidden">{PLACE_STYLE[place.category].label} · </span>
                           <Highlight text={displayAddress(place.address) ?? "주소 정보 없음"} query={state.text} />
                         </span>
                         {/* 배지는 이름 아래 줄에 둔다(목록 시트와 같다) */}
                         {open24h && <span className={styles.badge24}>{open24h}</span>}
                       </span>
-                      {place.distanceMeters !== null && (
-                        <span className={styles.distance}>{distanceLabel(place.distanceMeters)}</span>
-                      )}
                     </button>
                   </li>
                 );
@@ -297,7 +318,7 @@ export function PlaceSearchPanel({
             <p>지금은 동물병원·동물미용·동물보호센터만 찾을 수 있어요. 이름이나 주소의 일부를 입력해 보세요.</p>
             <div className={styles.suggest}>
               {SEARCH_SUGGESTIONS.map((suggestion) => (
-                <button key={suggestion} type="button" onClick={() => pick(suggestion)}>
+                <button key={suggestion} type="button" onClick={() => submit(suggestion)}>
                   {suggestion}
                 </button>
               ))}
@@ -315,7 +336,6 @@ export function PlaceSearchPanel({
           </div>
         )}
       </div>
-    </dialog>,
-    document.body,
+    </dialog>
   );
 }

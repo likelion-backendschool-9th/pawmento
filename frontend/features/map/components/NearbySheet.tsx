@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import type { Place } from "../types/Place";
 import type { SheetView } from "../utils/nearbyView";
 import { displayAddress } from "../utils/placeAddress";
+import { highlightParts } from "../utils/placeSearchView";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
@@ -22,6 +23,7 @@ export function NearbySheet({
   onClose,
   onPick,
   onRetry,
+  searchQuery,
 }: {
   view: SheetView;
   size: "small" | "half" | "full";
@@ -34,6 +36,7 @@ export function NearbySheet({
   onClose: () => void;
   onPick: (place: Place) => void;
   onRetry: () => void;
+  searchQuery?: string;
 }) {
   const panel = useRef<HTMLElement>(null);
   const suppressClick = useRef(false);
@@ -110,6 +113,7 @@ export function NearbySheet({
       ref={panel}
       className={styles.sheet + " " + styles.attached}
       aria-label={view.title + " 목록"}
+      tabIndex={searchQuery ? -1 : undefined}
       data-size={size}
       data-nearby-sheet=""
     >
@@ -180,7 +184,7 @@ export function NearbySheet({
         )}
 
         {body.kind === "rows" && (
-          <ul className={styles.rows} aria-label="이 지역 장소">
+          <ul className={styles.rows} aria-label={view.title}>
             {body.rows.map(
               ({ place, distance }) => {
                 const open24h = open24hLabel(place);
@@ -201,18 +205,23 @@ export function NearbySheet({
                       />
                       <span className={styles.text}>
                         <span className={styles.name}>
-                          <span>{place.name}</span>
+                          <span>{renderSearchText(place.name, searchQuery)}</span>
                         </span>
                         <span className={styles.meta}>
-                          {PLACE_STYLE[place.category].label} ·{" "}
-                          {displayAddress(place.address) ?? "주소 정보 없음"}
+                          {searchQuery ? (
+                            <>
+                              {distance && <>{distance} · </>}
+                              <span className="visually-hidden">{PLACE_STYLE[place.category].label} · </span>
+                            </>
+                          ) : <>{PLACE_STYLE[place.category].label} · </>}
+                          {renderSearchText(displayAddress(place.address) ?? "주소 정보 없음", searchQuery)}
                         </span>
                         {/* 배지는 이름 아래 줄에 둔다. 이름 옆에 두면 이름이 잘린다 */}
                         {open24h && (
                           <span className={styles.badge24}>{open24h}</span>
                         )}
                       </span>
-                      {distance && (
+                      {distance && !searchQuery && (
                         <span className={styles.distance}>{distance}</span>
                       )}
                     </button>
@@ -232,5 +241,12 @@ export function NearbySheet({
         )}
       </div>
     </section>
+  );
+}
+
+function renderSearchText(text: string, query?: string) {
+  if (!query) return text;
+  return highlightParts(text, query).map((part, index) =>
+    part.match ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>,
   );
 }
