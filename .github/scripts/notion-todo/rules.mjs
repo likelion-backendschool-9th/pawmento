@@ -127,13 +127,37 @@ export function nextStatus(current, target, { allowBack = false } = {}) {
 }
 
 // 행이 없을 때(또는 다시 열 때) GitHub 상태만 보고 정하는 상태. null이면 행을 만들지 않는다.
-// 수동 채우기·이슈 이벤트·PR 이벤트가 같은 이슈에 같은 상태를 내도록 이 함수 하나로 정한다
-export function initialStatus(issue, { hasOpenPr, hasClosedPr = false }) {
+// 수동 채우기·이슈 이벤트·PR 이벤트가 같은 이슈에 같은 상태를 내도록 이 함수 하나로 정한다.
+// 상위 이슈는 닫힌 서브 이슈가 있으면 산책 중이다(#393-S3). subIssueStarted는 수동 실행이 서브 이슈 행 상태로 정한다
+export function initialStatus(issue, { hasOpenPr, hasClosedPr = false, subIssueStarted = false }) {
   if (issue.state === "closed") return issue.state_reason === "completed" ? STATUS.DONE : null;
   if (hasOpenPr) return STATUS.REVIEW;
   if (hasClosedPr || labelNames(issue).includes(WORKING_LABEL)) return STATUS.DOING;
+  if (subIssueStarted || closedSubIssues(issue) > 0) return STATUS.DOING;
   return STATUS.TODO;
 }
+
+// 같은 저장소의 상위 이슈 번호(#393-S1). 다른 저장소의 상위 이슈는 행이 없으므로 없는 것(null)으로 본다.
+// 응답에 필드가 없으면 undefined(모름)로 두어 관계 열을 보내지 않는다
+export function parentNumberOf(issue) {
+  if (issue.parent_issue_url === undefined || !issue.repository_url) return undefined;
+  const prefix = `${issue.repository_url}/issues/`.toLowerCase();
+  const url = issue.parent_issue_url?.toLowerCase();
+  return url?.startsWith(prefix) ? Number(url.slice(prefix.length)) || null : null;
+}
+
+// 상위 이슈 행의 진행 열(#393-S2). GitHub가 상위 이슈에 보여 주는 닫힌 서브 이슈 수/전체이고, 서브 이슈가 없으면 비운다
+export function progressOf(issue) {
+  const summary = issue.sub_issues_summary;
+  if (!summary) return undefined;
+  return summary.total > 0 ? `${summary.completed}/${summary.total}` : "";
+}
+
+function closedSubIssues(issue) {
+  return issue.sub_issues_summary?.completed ?? 0;
+}
+
+const isStarted = (status) => RANK[status] >= RANK[STATUS.DOING];
 
 export function labelNames(issue) {
   return (issue.labels ?? []).map((label) => (typeof label === "string" ? label : label.name));
@@ -166,6 +190,16 @@ function withParts(fields, labelNames, existing) {
   return fields;
 }
 
+// 상위 이슈(fields.parent)와 진행 열(#393-S1·S2). 응답에 필드가 없으면 보내지 않는다.
+// 상위 이슈 번호는 sync.mjs가 Notion 관계에 쓸 상위 행 id로 바꾼다
+function withSubIssues(fields, issue) {
+  const parent = parentNumberOf(issue);
+  if (parent !== undefined) fields.parent = parent;
+  const progress = progressOf(issue);
+  if (progress !== undefined) fields.progress = progress;
+  return fields;
+}
+
 // 이슈에서 다시 맞추는 값
 function issueFields(issue, row, { withMetaDefaults = false } = {}) {
   const labels = issueLabelsOf(issue, withMetaDefaults);
@@ -175,7 +209,7 @@ function issueFields(issue, row, { withMetaDefaults = false } = {}) {
     assignees: assigneesOf(issue, withMetaDefaults),
     labels: labelColumnOf(labels),
   };
-  return withParts(fields, labels, row?.parts);
+  return withParts(withSubIssues(fields, issue), labels, row?.parts);
 }
 
 // 이 이슈에 연결된 팀 PR(번호 순)
@@ -189,22 +223,40 @@ function prFields(pr) {
   return { prUrl: pr.html_url, branch: pr.head.ref };
 }
 
+// 이 이슈에 연결된 팀 PR 중 가장 최근에 머지한 PR. 머지 없이 닫힌 PR은 쓰지 않는다
+export function latestMergedPr(prs, number, repo) {
+  return teamPrsOf(prs, number, repo).filter((pr) => pr.merged_at).at(-1) ?? null;
+}
+
 // openPr: 이 이슈에 연결된 리뷰 PR(latestReviewPr) 또는 null
 // hasClosedPr: 이 이슈에 연결된 닫힌 팀 PR이 있는지(hasClosedTeamPr). 행을 만들 때와 다시 열 때만 쓴다
+// mergedPr: 이 이슈에 연결된 가장 최근 머지 PR(latestMergedPr) 또는 null. 행을 만들 때 리뷰 PR이 없으면 이 링크를 넣는다
 // rerun: Actions에서 지난 실행을 다시 돌린 경우. meta.yml은 이미 돌았고 그 뒤 사람이 담당자를 바꿨을 수 있어
 // meta.yml 규칙을 미리 적용하지 않는다
 // 반환값: { op: "create" | "update" | "trash" | "none", fields, removeWorkingLabel }
 // fields.status가 없으면 상태는 그대로 둔다
-export function planIssueEvent({ action, issue, labelName, row, openPr = null, hasClosedPr = false, rerun = false }) {
+export function planIssueEvent({
+  action,
+  issue,
+  labelName,
+  row,
+  openPr = null,
+  hasClosedPr = false,
+  mergedPr = null,
+  rerun = false,
+}) {
   if (action === "closed" && issue.state !== "closed") return { op: "none" };
   if (action === "reopened" && issue.state !== "open") return { op: "none" };
 
   const fields = issueFields(issue, row, { withMetaDefaults: !rerun && META_ACTIONS.has(action) });
+  // 행을 새로 만들 때 넣는 PR 링크. 수동 실행(planBackfill)과 같이 리뷰 PR을 먼저, 없으면 머지한 PR을 쓴다(#393-S4)
+  const createPr = row ? null : (openPr ?? mergedPr);
 
   if (action === "closed") {
     // 완료가 아닌 사유(not planned, duplicate)는 한 일이 아니므로 행을 지운다.
     // 작업 중 라벨은 남겨 두어, 다시 열면 산책 중으로 돌아오게 한다
     if (issue.state_reason !== "completed") return { op: row ? "trash" : "none" };
+    if (createPr) Object.assign(fields, prFields(createPr));
     fields.status = nextStatus(row?.status, STATUS.DONE);
     fields.date = seoulDate(issue.closed_at);
     return { op: row ? "update" : "create", fields, removeWorkingLabel: true };
@@ -219,14 +271,14 @@ export function planIssueEvent({ action, issue, labelName, row, openPr = null, h
   // 리뷰 PR이 둘일 때 다른 PR로 바꾸지 않는다
   const current = initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr });
   if (action === "reopened") {
-    if (openPr) Object.assign(fields, prFields(openPr));
+    if (openPr ?? createPr) Object.assign(fields, prFields(openPr ?? createPr));
     fields.status = nextStatus(row?.status, current, { allowBack: true });
     fields.date = null;
     return { op: row ? "update" : "create", fields };
   }
 
   if (!row) {
-    if (openPr) Object.assign(fields, prFields(openPr));
+    if (createPr) Object.assign(fields, prFields(createPr));
     fields.status = current;
     return { op: "create", fields };
   }
@@ -235,6 +287,22 @@ export function planIssueEvent({ action, issue, labelName, row, openPr = null, h
     fields.status = nextStatus(row.status, STATUS.DOING);
   }
   return { op: "update", fields };
+}
+
+// 서브 이슈의 이벤트에서 상위 이슈 행에 보낼 값(#393-S2·S3). null이면 상위 행이 없어 보내지 않는다.
+// 서브 이슈를 붙이거나 떼는 것은 워크플로를 깨우지 않아서, 서브 이슈 자신의 이벤트가 상위 행의 진행을 다시 적는다.
+// 상태는 앞으로만, 산책 중까지만 옮긴다. 완료는 상위 이슈를 닫을 때 상위 이슈의 이벤트가 정하고,
+// 상위 이슈가 닫혀 있으면 상태는 건드리지 않는다
+// childStatus: 이번 이벤트를 반영한 뒤의 서브 이슈 행 상태. 행이 없으면 null
+export function planParent({ parentIssue, parentRow, childStatus }) {
+  if (!parentRow) return null;
+  const fields = {};
+  const progress = progressOf(parentIssue);
+  if (progress !== undefined) fields.progress = progress;
+  if (parentIssue.state === "open" && (isStarted(childStatus) || closedSubIssues(parentIssue) > 0)) {
+    fields.status = nextStatus(parentRow.status, STATUS.DOING);
+  }
+  return fields;
 }
 
 // otherOpenPr: 같은 이슈의 다른 리뷰 PR(latestReviewPr에서 이 PR을 뺀 것) 또는 null
@@ -286,27 +354,49 @@ function prLabelsOf(own) {
   return own.flatMap((pr) => labelNames(pr));
 }
 
+// 수동 실행에서 GitHub 값만 보고 정하는 이슈의 상태
+function backfillStatus(issue, own, repo, subIssueStarted = false) {
+  const openPr = latestReviewPr(own, issue.number, repo);
+  const hasClosedPr = hasClosedTeamPr(own, issue.number, repo);
+  return initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr, subIssueStarted });
+}
+
+// 수동 실행에서 서브 이슈 중 하나라도 산책 중 이상인 상위 이슈 번호들(#393-S5)
+export function startedParents(issues, prs, repo) {
+  const started = new Set();
+  for (const issue of issues) {
+    const parent = parentNumberOf(issue);
+    if (parent && isStarted(backfillStatus(issue, teamPrsOf(prs, issue.number, repo), repo))) started.add(parent);
+  }
+  return started;
+}
+
 // 수동 실행으로 기존 이슈를 채울 때 이슈 하나의 행 값. null이면 만들지 않는다.
 // 지금 GitHub 값을 그대로 쓴다 (meta.yml은 이미 돌았다)
-export function planBackfill(issue, prs, repo) {
+// subIssueStarted: 이 이슈의 서브 이슈 중 하나라도 산책 중 이상인지(startedParents)
+export function planBackfill(issue, prs, repo, { subIssueStarted = false } = {}) {
   const own = teamPrsOf(prs, issue.number, repo);
-  const openPr = latestReviewPr(own, issue.number, repo);
-  const status = initialStatus(issue, { hasOpenPr: !!openPr, hasClosedPr: hasClosedTeamPr(own, issue.number, repo) });
+  const status = backfillStatus(issue, own, repo, subIssueStarted);
   if (!status) return null;
 
   const fields = { ...issueFields(issue, null), status };
   fields.parts = partsFor(prLabelsOf(own), fields.parts);
   if (issue.state === "closed") fields.date = seoulDate(issue.closed_at);
-  // 리뷰 PR을 먼저, 없으면 머지한 PR 중 가장 최근 것. 머지 없이 닫힌 PR은 쓰지 않는다
-  const latest = openPr ?? own.filter((pr) => pr.merged_at).at(-1);
+  const latest = latestReviewPr(own, issue.number, repo) ?? latestMergedPr(own, issue.number, repo);
   if (latest) Object.assign(fields, prFields(latest));
   return fields;
 }
 
-// 수동 실행에서 이미 있는 행을 GitHub 값에 맞출 때의 값(#363-S3). 라벨·담당은 GitHub 값 그대로,
-// 파트는 이슈와 연결된 PR의 라벨로 더하기만 한다. 상태·마감일·PR 링크는 이벤트가 맞추므로 건드리지 않는다
-export function planRefresh(issue, prs, repo, row) {
+// 수동 실행에서 이미 있는 행을 GitHub 값에 맞출 때의 값(#363-S3). 라벨·담당·상위 이슈·진행은 GitHub 값 그대로,
+// 파트는 이슈와 연결된 PR의 라벨로 더하기만 한다. 마감일·PR 링크와 상태는 이벤트가 맞추므로 건드리지 않는다.
+// 상태는 서브 이슈가 시작된 열린 상위 이슈만 산책 중으로 앞으로 옮긴다(#393-S5). 이 기능을 넣기 전에 진행된 서브 이슈를
+// 이벤트가 다시 오기 전에 반영하기 위해서다
+export function planRefresh(issue, prs, repo, row, { subIssueStarted = false } = {}) {
   const labels = labelNames(issue);
-  const fields = { assignees: assigneesOf(issue, false), labels: labelColumnOf(labels) };
+  const fields = withSubIssues({ assignees: assigneesOf(issue, false), labels: labelColumnOf(labels) }, issue);
+  if (issue.state === "open" && (subIssueStarted || closedSubIssues(issue) > 0)) {
+    const status = nextStatus(row.status, STATUS.DOING);
+    if (status) fields.status = status;
+  }
   return withParts(fields, [...labels, ...prLabelsOf(teamPrsOf(prs, issue.number, repo))], row.parts);
 }
