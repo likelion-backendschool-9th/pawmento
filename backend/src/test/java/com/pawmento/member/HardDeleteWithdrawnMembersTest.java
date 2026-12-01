@@ -1,10 +1,13 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +23,8 @@ import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)에 있다.
-// 이 단계는 회원·복구 토큰·소셜 계정만 지운다. 제공자 연결 끊기(S14·S16·S17)와 반려동물 기록 정리·질문 답변 이름 바꾸기(S20, S14의 Q1)는 다음 단계다.
+// 이 단계는 회원·복구 토큰·소셜 계정을 지우고, 소셜 계정은 지우기 전에 연결 끊기 대상(social_unlink_retry)으로 옮겨 적는다.
+// 제공자 연결 끊기 호출(S14·S16·S17)과 반려동물 기록 정리·질문 답변 이름 바꾸기(S20, S14의 Q1)는 다음 단계다.
 // 스케줄러는 기본으로 꺼져 있어 서비스를 직접 부른다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
@@ -54,6 +58,41 @@ class HardDeleteWithdrawnMembersTest {
 		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
 		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
+	}
+
+	@Test
+	@DisplayName("#155-S14 (끊기 대상 부분) 지운 회원의 카카오·구글 계정은 시도 0회로 끊기 대상에 남고, 같은 계정의 예전 행은 이번 행으로 바뀐다")
+	void deletedSocialAccountsAreQueuedForUnlink() {
+		Long a = member();
+		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
+		String kakaoId = "kakao-" + UUID.randomUUID();
+		String googleId = "google-" + UUID.randomUUID();
+		jdbcTemplate.update("""
+				insert into social_account (member_id, provider, provider_user_id, linked_at)
+				values (?, 'KAKAO', ?, now())
+				""", a, kakaoId);
+		jdbcTemplate.update("""
+				insert into social_account (member_id, provider, provider_user_id, linked_at, encrypted_refresh_token)
+				values (?, 'GOOGLE', ?, now(), 'encrypted-google-token')
+				""", a, googleId);
+		// 같은 카카오 계정으로 예전에 가입했다 지워진 회원의 끊기가 실패해 남아 있다
+		jdbcTemplate.update("""
+				insert into social_unlink_retry (provider, provider_user_id, encrypted_token, attempts, created_at)
+				values ('KAKAO', ?, null, 2, now() - interval '1 day')
+				""", kakaoId);
+
+		hardDelete.deleteExpired();
+
+		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
+		List<Map<String, Object>> queued = jdbcTemplate.queryForList("""
+				select provider, encrypted_token, attempts from social_unlink_retry
+				where provider_user_id in (?, ?) order by provider
+				""", kakaoId, googleId);
+		assertThat(queued).as("끊기 대상")
+			.extracting(row -> row.get("provider"), row -> row.get("encrypted_token"), row -> row.get("attempts"))
+			.containsExactly(
+					tuple("GOOGLE", "encrypted-google-token", 0),
+					tuple("KAKAO", null, 0));
 	}
 
 	@Test
