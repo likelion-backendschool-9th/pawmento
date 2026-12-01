@@ -308,14 +308,14 @@ class WithdrawalRestoreScenarioTest {
 				.content("{\"email\":\"%s\",\"purpose\":\"SIGNUP\"}".formatted(email)))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
-			.andExpect(jsonPath("$.message").value(containsString("로그인하면 복구할 수 있어요")));
+			.andExpect(jsonPath("$.message").value(containsString("기존 가입 방법으로 로그인해 복구할 수 있어요")));
 		mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"email":"%s","password":"%s","nickname":"다시가입","verificationToken":"%s"}
 						""".formatted(email, PASSWORD, signUpTokens.issue(email))))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
-			.andExpect(jsonPath("$.message").value(containsString("로그인하면 복구할 수 있어요")));
+			.andExpect(jsonPath("$.message").value(containsString("기존 가입 방법으로 로그인해 복구할 수 있어요")));
 
 		assertThat(memberCount(email)).isEqualTo(1L);
 		assertThat(memberRow(memberId).get("status")).isEqualTo("WITHDRAWN");
@@ -335,7 +335,7 @@ class WithdrawalRestoreScenarioTest {
 				.content("{\"code\":\"%s\",\"redirectUri\":\"%s\"}".formatted(kakao, REDIRECT_URI)))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
-			.andExpect(jsonPath("$.message").value(containsString("로그인하면 복구할 수 있어요")));
+			.andExpect(jsonPath("$.message").value(containsString("기존 가입 방법으로 로그인해 복구할 수 있어요")));
 
 		assertThat(memberCount(email)).isEqualTo(1L);
 		assertThat(jdbcTemplate.queryForObject(
