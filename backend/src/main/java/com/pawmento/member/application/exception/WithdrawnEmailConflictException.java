@@ -6,6 +6,6 @@ import com.pawmento.global.exception.StateConflictException;
 public class WithdrawnEmailConflictException extends StateConflictException {
 
 	public WithdrawnEmailConflictException() {
-		super("탈퇴를 신청한 계정의 이메일이에요. 로그인하면 복구할 수 있어요.");
+		super("탈퇴를 신청한 계정의 이메일이에요. 복구 가능 기간 안에는 기존 가입 방법으로 로그인해 복구할 수 있어요.");
 	}
 }
