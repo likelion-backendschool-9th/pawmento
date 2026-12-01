@@ -8,11 +8,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +56,7 @@ import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
-// 시나리오는 docs/member/withdrawal.md의 1. 탈퇴 요청(#155-R1)에 있다
+// 시나리오는 docs/member/withdrawal.md의 1. 탈퇴 요청(#155-R1)과 2. 반려동물 소유권 넘기기(#155-R2)에 있다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 @AutoConfigureMockMvc
@@ -255,6 +257,220 @@ class WithdrawalScenarioTest {
 		assertThat(memberships(pet, memberId)).isZero();
 	}
 
+	@Test
+	@DisplayName("#155-S4 고른 가족 C에게 넘기면 204이고 C가 소유주, A는 구성원이 아니고 B는 그대로 가족이며, A가 발급한 코드는 404이고 B가 발급한 코드는 쓸 수 있다")
+	void handOverToChosenFamily() throws Exception {
+		String email = uniqueEmail();
+		Long a = signUp(email);
+		Cookie cookie = login(email);
+		long pet = ownedPet(a);
+		long b = uniqueMemberId();
+		long c = uniqueMemberId();
+		joinAs(b, a, pet);
+		joinAs(c, a, pet);
+		String aCode = issueInviteCode.issue(new IssueInviteCodeCommand(a, pet)).code();
+		String bCode = issueInviteCode.issue(new IssueInviteCodeCommand(b, pet)).code();
+
+		mockMvc.perform(withdraw(cookie, transfersBody(pet, c))).andExpect(status().isNoContent());
+
+		assertThat(ownerOf(pet)).isEqualTo(c);
+		assertThat(memberships(pet, c)).as("받은 사람은 가족 줄이 없다").isZero();
+		assertThat(memberships(pet, a)).as("탈퇴자").isZero();
+		assertThat(memberships(pet, b)).as("다른 가족").isEqualTo(1);
+		assertThatThrownBy(() -> joinFamily.join(new JoinFamilyCommand(uniqueMemberId(), aCode)))
+			.isInstanceOf(InviteCodeNotFoundException.class);
+		long newcomer = uniqueMemberId();
+		joinFamily.join(new JoinFamilyCommand(newcomer, bCode));
+		assertThat(memberships(pet, newcomer)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#155-S5 가족이 없는 반려동물은 탈퇴해도 소유주가 그대로이고 A가 발급한 코드는 404이며, 복구하면 그대로 A의 반려동물이다")
+	void petWithoutFamilyStaysWithWithdrawnOwner() throws Exception {
+		String email = uniqueEmail();
+		Long a = signUp(email);
+		Cookie cookie = login(email);
+		long pet = ownedPet(a);
+		String aCode = issueInviteCode.issue(new IssueInviteCodeCommand(a, pet)).code();
+
+		mockMvc.perform(withdraw(cookie, RIGHT_PASSWORD)).andExpect(status().isNoContent());
+
+		assertThat(ownerOf(pet)).isEqualTo(a);
+		assertThatThrownBy(() -> joinFamily.join(new JoinFamilyCommand(uniqueMemberId(), aCode)))
+			.isInstanceOf(InviteCodeNotFoundException.class);
+
+		MvcResult guide = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email":"%s","password":"%s"}
+						""".formatted(email, PASSWORD)))
+			.andExpect(status().isConflict())
+			.andReturn();
+		Cookie restore = guide.getResponse().getCookie("MEMBER_RESTORE");
+		assertThat(restore).isNotNull();
+		mockMvc.perform(post("/api/v1/auth/restore").cookie(new Cookie("MEMBER_RESTORE", restore.getValue()))
+				.contentType(MediaType.APPLICATION_JSON))
+			.andExpect(status().isOk());
+		assertThat(ownerOf(pet)).as("복구 뒤").isEqualTo(a);
+	}
+
+	@Test
+	@DisplayName("#155-S6 가족이 아닌 회원 D를 넘길 대상으로 고르면 400 VALIDATION이고 A의 상태와 반려동물의 소유주·가족이 그대로다")
+	void handOverToNonFamilyIsRejected() throws Exception {
+		String email = uniqueEmail();
+		Long a = signUp(email);
+		Cookie cookie = login(email);
+		long pet = ownedPet(a);
+		long b = uniqueMemberId();
+		joinAs(b, a, pet);
+
+		mockMvc.perform(withdraw(cookie, transfersBody(pet, uniqueMemberId())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+
+		assertThat(memberRow(a).get("status")).isEqualTo("ACTIVE");
+		assertThat(ownerOf(pet)).isEqualTo(a);
+		assertThat(memberships(pet, b)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#155-S7 넘길 가족을 고르지 않으면 가장 먼저 가족이 된 B가 소유주가 되고 C는 그대로 가족이다")
+	void earliestFamilyInheritsWhenNotChosen() throws Exception {
+		String email = uniqueEmail();
+		Long a = signUp(email);
+		Cookie cookie = login(email);
+		long pet = ownedPet(a);
+		long b = uniqueMemberId();
+		long c = uniqueMemberId();
+		joinAs(b, a, pet);
+		joinAs(c, a, pet);
+
+		mockMvc.perform(withdraw(cookie, RIGHT_PASSWORD)).andExpect(status().isNoContent());
+
+		assertThat(ownerOf(pet)).isEqualTo(b);
+		assertThat(memberships(pet, b)).isZero();
+		assertThat(memberships(pet, c)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#155-S19 여러 반려동물 중 하나라도 잘못 고르면 400이고, 먼저 넘긴 반려동물·탈퇴 상태·다른 반려동물의 가족 멤버십까지 모두 그대로다")
+	void oneWrongTransferRollsBackEverything() throws Exception {
+		String email = uniqueEmail();
+		Long a = signUp(email);
+		Cookie cookie = login(email);
+		long bori = ownedPet(a);
+		long haneul = ownedPet(a);
+		long c = uniqueMemberId();
+		long f = uniqueMemberId();
+		joinAs(c, a, bori);
+		joinAs(f, a, haneul);
+		// A가 다른 회원의 반려동물에 가족으로 있다 (#155-S21이 지울 줄)
+		long otherOwner = uniqueMemberId();
+		long other = createPet.create(new CreatePetCommand(otherOwner, "구름", "CAT", null, null)).petId();
+		joinAs(a, otherOwner, other);
+
+		mockMvc.perform(withdraw(cookie, """
+				{"password":"%s","transfers":[{"petId":%d,"toMemberId":%d},{"petId":%d,"toMemberId":%d}]}
+				""".formatted(PASSWORD, bori, c, haneul, uniqueMemberId())))
+			.andExpect(status().isBadRequest());
+
+		assertThat(ownerOf(bori)).as("먼저 넘긴 반려동물").isEqualTo(a);
+		assertThat(memberships(bori, c)).as("먼저 넘긴 반려동물의 받을 가족").isEqualTo(1);
+		assertThat(ownerOf(haneul)).isEqualTo(a);
+		Map<String, Object> row = memberRow(a);
+		assertThat(row.get("status")).isEqualTo("ACTIVE");
+		assertThat(row.get("auth_version")).isEqualTo(1);
+		assertThat(memberships(other, a)).as("다른 반려동물의 가족 멤버십").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#155-S7 [동시성] B가 콩이를 자동으로 넘기는 탈퇴와 가장 먼저 가족이 된 A의 탈퇴가 겹쳐도 둘 다 204이고, 콩이는 탈퇴하지 않은 가족 C의 소유가 된다")
+	void concurrentWithdrawalsDoNotLeavePetWithWithdrawnHeir() throws Exception {
+		String aEmail = uniqueEmail();
+		Long a = signUp(aEmail);
+		Cookie aCookie = login(aEmail);
+		String bEmail = uniqueEmail();
+		Long b = signUp(bEmail);
+		Cookie bCookie = login(bEmail);
+		long kong = ownedPet(b);
+		long c = uniqueMemberId();
+		joinAs(a, b, kong);
+		joinAs(c, b, kong);
+
+		List<Integer> statuses = withdrawTogether(withdraw(aCookie, RIGHT_PASSWORD), withdraw(bCookie, RIGHT_PASSWORD));
+
+		assertThat(statuses).containsExactly(204, 204);
+		assertThat(ownerOf(kong)).as("탈퇴하지 않은 가족").isEqualTo(c);
+		assertThat(memberships(kong, c)).isZero();
+		assertThat(memberships(kong, a)).isZero();
+	}
+
+	@Test
+	@DisplayName("#155-S19 [동시성] 서로의 반려동물 가족인 A와 B가 동시에 탈퇴해도 교착 없이 둘 다 204이고, 두 사람 모두 어떤 가족에도 남지 않는다")
+	void mutualFamilyWithdrawalsDoNotDeadlock() throws Exception {
+		String aEmail = uniqueEmail();
+		Long a = signUp(aEmail);
+		Cookie aCookie = login(aEmail);
+		String bEmail = uniqueEmail();
+		Long b = signUp(bEmail);
+		Cookie bCookie = login(bEmail);
+		long bori = ownedPet(a);
+		long haneul = ownedPet(b);
+		joinAs(b, a, bori);
+		joinAs(a, b, haneul);
+
+		List<Integer> statuses = withdrawTogether(withdraw(aCookie, RIGHT_PASSWORD), withdraw(bCookie, RIGHT_PASSWORD));
+
+		assertThat(statuses).containsExactly(204, 204);
+		assertThat(memberRow(a).get("status")).isEqualTo("WITHDRAWN");
+		assertThat(memberRow(b).get("status")).isEqualTo("WITHDRAWN");
+		for (long pet : List.of(bori, haneul)) {
+			assertThat(memberships(pet, a)).as("A의 가족 줄: %d", pet).isZero();
+			assertThat(memberships(pet, b)).as("B의 가족 줄: %d", pet).isZero();
+			assertThat(ownerOf(pet)).as("소유주: %d", pet).isIn(a, b);
+		}
+	}
+
+	// 테스트가 탈퇴 차례 잠금(advisory lock)을 먼저 잡고, 두 탈퇴가 모두 그 앞에서 기다리게 한 뒤 함께 풀어 준다
+	private List<Integer> withdrawTogether(RequestBuilder first, RequestBuilder second) throws Exception {
+		TransactionStatus holder = transactionManager.getTransaction(TransactionDefinition.withDefaults());
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			// WithdrawalSerialAdapter.WITHDRAWAL_LOCK_KEY와 같은 번호
+			jdbcTemplate.execute("select pg_advisory_xact_lock(155001)");
+			Future<Integer> one = executor.submit(() -> mockMvc.perform(first).andReturn().getResponse().getStatus());
+			Future<Integer> two = executor.submit(() -> mockMvc.perform(second).andReturn().getResponse().getStatus());
+			awaitLockWaiters(2);
+			transactionManager.commit(holder);
+			return List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS));
+		}
+		finally {
+			if (!holder.isCompleted()) {
+				transactionManager.rollback(holder);
+			}
+			executor.shutdownNow();
+		}
+	}
+
+	private long ownedPet(Long ownerId) {
+		return createPet.create(new CreatePetCommand(ownerId, "보리" + UUID.randomUUID().toString().substring(0, 4),
+				"DOG", null, null)).petId();
+	}
+
+	// 소유주가 발급한 코드로 가족이 된다. 먼저 부른 회원이 먼저 가족이 된다
+	private void joinAs(long memberId, long ownerId, long petId) {
+		joinFamily.join(new JoinFamilyCommand(memberId, issueInviteCode.issue(new IssueInviteCodeCommand(ownerId, petId)).code()));
+	}
+
+	private long ownerOf(long petId) {
+		return jdbcTemplate.queryForObject("select owner_member_id from pets where id = ?", Long.class, petId);
+	}
+
+	private String transfersBody(long petId, long toMemberId) {
+		return """
+				{"password":"%s","transfers":[{"petId":%d,"toMemberId":%d}]}
+				""".formatted(PASSWORD, petId, toMemberId);
+	}
+
 	private long memberships(long pet, long member) {
 		return jdbcTemplate.queryForObject(
 				"select count(*) from pet_family_members where pet_id = ? and member_id = ?", Long.class, pet, member);
@@ -272,20 +488,24 @@ class WithdrawalScenarioTest {
 		return jdbcTemplate.queryForMap("select email, status, withdrawn_at, auth_version from member where id = ?", memberId);
 	}
 
-	// 다른 스레드의 요청이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
+	// 다른 스레드의 요청이 잠금을 기다리기 시작할 때까지 기다린다
 	private void awaitLockWait() throws InterruptedException {
+		awaitLockWaiters(1);
+	}
+
+	private void awaitLockWaiters(int count) throws InterruptedException {
 		for (int i = 0; i < 100; i++) {
 			// 같은 트랜잭션 안에서는 pg_stat_activity가 처음 읽은 값으로 고정된다. 조회할 때마다 새로 읽게 한다
 			jdbcTemplate.queryForObject("select pg_stat_clear_snapshot()", Object.class);
 			Integer waiting = jdbcTemplate.queryForObject(
 					"select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
 					Integer.class);
-			if (waiting != null && waiting > 0) {
+			if (waiting != null && waiting >= count) {
 				return;
 			}
 			Thread.sleep(50);
 		}
-		throw new AssertionError("다른 요청이 회원 행 잠금을 기다리지 않았다");
+		throw new AssertionError("다른 요청 " + count + "개가 잠금을 기다리지 않았다");
 	}
 
 	private Long signUp(String email) throws Exception {
