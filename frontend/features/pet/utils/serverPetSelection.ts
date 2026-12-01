@@ -1,4 +1,4 @@
-import { ApiError } from "../../../lib/http/apiClient.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type { ServerPet, ServerPetState } from "../types/ServerPet.ts";
 import type { createPetSelectionHint } from "./petSelectionHint.ts";
 
@@ -36,16 +36,16 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     } catch (cause) {
       if (!active || !isSessionCurrent() || epoch !== session) return false;
       // 401은 아이/화면 변경보다 긴 세션 수명으로 처리한다.
-      if (cause instanceof ApiError && cause.status === 401) {
+      if (cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") {
         expire();
         return false;
       }
-      if (cause instanceof ApiError && cause.status === 403 && (request === view || generation === (access.get(petId) ?? 0))) {
+      if (cause instanceof ApplicationError && cause.code === "FORBIDDEN" && (request === view || generation === (access.get(petId) ?? 0))) {
         access.set(petId, (access.get(petId) ?? 0) + 1);
         event("pet-access-lost", petId);
       }
       if (request !== view) return false;
-      const status = cause instanceof ApiError && cause.status === 403 ? "forbidden" : cause instanceof ApiError && cause.status === 404 ? "missing" : "error";
+      const status = cause instanceof ApplicationError && cause.code === "FORBIDDEN" ? "forbidden" : cause instanceof ApplicationError && cause.code === "NOT_FOUND" ? "missing" : "error";
       if (status === "forbidden" || status === "missing") { selected = null; hint.clear(accountId); }
       publish({ status: !explicit && (status === "forbidden" || status === "missing") ? "unselected" : status, pet: null, requestedId: petId });
       return false;

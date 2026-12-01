@@ -8,7 +8,7 @@ import { useApp } from "@/app/AppProvider";
 import { lifeStyles as s } from "../../shell/components/LifeUi";
 import { messageOf } from "../../shell/utils/presentation";
 import type { ServerPet } from "../../pet/types/ServerPet";
-import { ApiError } from "@/lib/http/apiClient";
+import { ApplicationError } from "@/lib/application/ApplicationError";
 
 export function MyFamilyPets() {
   const { dependencies } = useApp();
@@ -23,7 +23,7 @@ export function MyFamilyPets() {
       (result) => { if (active) setPets(result.filter((pet) => pet.accessRole === "FAMILY")); },
       (cause) => {
         if (!active) return;
-        if (cause instanceof ApiError && cause.status === 401) expire();
+        if (cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") expire();
         else setError(messageOf(cause));
       },
     );

@@ -1,9 +1,10 @@
 import { createSessionEntry } from "../features/member/utils/sessionEntry.ts";
 import { emptyWorkspace } from "../features/shell/types/workspace.ts";
+import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
-import { createApiClient, ApiError } from "../lib/http/apiClient.ts";
+import { createApiClient } from "../lib/http/apiClient.ts";
 import { createPetSelectionHint } from "../features/pet/utils/petSelectionHint.ts";
 import { createServerPetSelection } from "../features/pet/utils/serverPetSelection.ts";
 import type { ServerPet } from "../features/pet/types/ServerPet.ts";
@@ -22,8 +23,8 @@ function hints() {
 
 test("#400-S1 공통 API의 숫자 ID와 사진 URL을 검증하고 잘못된 응답·요청은 거부한다", async () => {
   let dto: unknown = { petId: 1, ...pet("1") };
-  let calls = 0;
-  const api = createAccessiblePetApi(createApiClient({ fetch: async () => { calls++; return Response.json(dto); } }));
+  let calls = 0, httpStatus = 200;
+  const api = createAccessiblePetApi(createApiClient({ fetch: async () => { calls++; return Response.json(dto, { status: httpStatus }); } }));
   const first = await api.get("1");
   assert.equal(first.id, "1"); assert.equal(first.accessRole, "FAMILY");
   const owner = { ...(dto as object), accessRole: "OWNER", profilePhoto: { assetId: 2, contentUrl: "/api/v1/pets/1/profile-photo/2/content", thumbnailUrl: "/api/v1/pets/1/profile-photo/2/thumbnail" } };
@@ -34,6 +35,12 @@ test("#400-S1 공통 API의 숫자 ID와 사진 URL을 검증하고 잘못된 �
   }
   const before = calls;
   await assert.rejects(api.get("../1")); assert.equal(calls, before, "잘못된 입력은 외부 요청 금지");
+  for (const [status, code] of [[401, "UNAUTHORIZED"], [403, "FORBIDDEN"], [404, "NOT_FOUND"], [503, "REQUEST_FAILED"]] as const) {
+    httpStatus = status; dto = { code: "SERVER_SPECIFIC_CODE", message: "거절" };
+    for (const request of [() => api.get("1"), () => api.list()]) {
+      await assert.rejects(request(), (cause: unknown) => cause instanceof ApplicationError && cause.code === code && !("status" in cause));
+    }
+  }
 });
 
 test("#400-S2 저장 힌트보다 URL이 우선하고 확인 후에만 복구하며 첫 아이를 자동 선택하지 않는다", async () => {
@@ -58,7 +65,7 @@ test("#400-S2 저장 힌트보다 URL이 우선하고 확인 후에만 복구하
 test("#400-S3 URL의 접근 거절은 대체하지 않고 힌트 거절·404·통신 실패를 구분한다", async () => {
   const { hint } = hints(); hint.write("a", "1");
   let status = 403;
-  const selection = createServerPetSelection("a", async () => { throw new ApiError(status, "ERROR", "error"); }, hint, () => assert.fail());
+  const selection = createServerPetSelection("a", async () => { throw new ApplicationError(status === 403 ? "FORBIDDEN" : status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", "error"); }, hint, () => assert.fail());
   await selection.resolve("2"); assert.equal(selection.getSnapshot().status, "forbidden"); assert.equal(selection.getSnapshot().pet, null);
   hint.write("a", "1"); await selection.resolve(); assert.equal(selection.getSnapshot().status, "unselected");
   status = 404; await selection.resolve("2"); assert.equal(selection.getSnapshot().status, "missing");
@@ -73,14 +80,14 @@ test("#400-S4 지연 성공·403은 최신 접근 결과나 다른 아이를 덮
   requests[0].resolve(pet("1")); await first; assert.equal(selection.getSnapshot().pet?.id, "2");
   const old = selection.confirm("1"), newer = selection.confirm("1");
   requests[3].resolve(pet("1", "GARDEN")); await newer;
-  requests[2].reject(new ApiError(403, "FORBIDDEN", "denied")); await old;
+  requests[2].reject(new ApplicationError("FORBIDDEN", "denied")); await old;
   assert.equal(selection.getSnapshot().pet?.mode, "GARDEN");
-  const revoked = selection.confirm("1"); requests[4].reject(new ApiError(403, "FORBIDDEN", "denied")); await revoked;
+  const revoked = selection.confirm("1"); requests[4].reject(new ApplicationError("FORBIDDEN", "denied")); await revoked;
   assert.equal(selection.getSnapshot().status, "forbidden");
   const verified = selection.confirm("1"); requests[5].resolve(pet("1")); await verified;
   assert.equal(selection.getSnapshot().status, "ready", "새로운 서버 재확인으로만 복구");
   const staleDenial = selection.confirm("1"), reconfirming = selection.confirm("1");
-  requests[6].reject(new ApiError(403, "FORBIDDEN", "old denial")); await staleDenial;
+  requests[6].reject(new ApplicationError("FORBIDDEN", "old denial")); await staleDenial;
   requests[7].resolve(pet("1")); await reconfirming;
   assert.equal(selection.getSnapshot().status, "ready", "이전 403이 먼저 도착해도 최신 재확인이 영구 로딩에 빠지지 않음");
 });
@@ -91,8 +98,8 @@ test("#400-S5 다른 아이 확인 후의 401도 세션을 차단하며 중복 �
   const selection = createServerPetSelection("a", () => { const r = deferred<ServerPet>(); responses.push(r); return r.promise; }, hint, () => { lost++; });
   const a = selection.confirm("1"), b = selection.confirm("2"), c = selection.confirm("3");
   responses[2].resolve(pet("3")); await c;
-  responses[0].reject(new ApiError(401, "UNAUTHORIZED", "expired")); await a;
-  responses[1].reject(new ApiError(401, "UNAUTHORIZED", "expired")); await b;
+  responses[0].reject(new ApplicationError("UNAUTHORIZED", "expired")); await a;
+  responses[1].reject(new ApplicationError("UNAUTHORIZED", "expired")); await b;
   assert.equal(lost, 1); assert.equal(selection.getSnapshot().status, "session-lost"); assert.equal(hint.read("a"), null);
   const late = deferred<ServerPet>();
   const oldAccount = createServerPetSelection("a", () => late.promise, hint, () => assert.fail());
@@ -109,7 +116,7 @@ test("#400-S5 다른 아이 확인 후의 401도 세션을 차단하며 중복 �
     const request = previousSession.confirm("1");
     await entry.authenticate(account); // 같은 계정도 새 인증 세대다. React unmount 전 상태를 재현한다.
     if (outcome === "success") delayed.resolve(pet("1"));
-    else delayed.reject(new ApiError(401, "UNAUTHORIZED", "old"));
+    else delayed.reject(new ApplicationError("UNAUTHORIZED", "old"));
     await request;
     assert.notEqual(previousSession.getSnapshot().status, "ready", outcome);
     assert.equal(hint.read("a"), null, outcome);
