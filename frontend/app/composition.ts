@@ -14,6 +14,7 @@ import { createWorkspaceUseCases } from "../mocks/handlers/workspaceUseCases.ts"
 import { BrowserWorkspaceRepository } from "../mocks/handlers/BrowserWorkspaceRepository.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
+import { createDiaryReadApi } from "../features/diary/api/diaryReadApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
 import { createFamilyApi } from "../features/family/api/familyApi.ts";
@@ -72,6 +73,7 @@ export function createDependencies() {
       createSession: () => new ServerEmailVerification(createEmailVerificationApi(http, Date.now, "PASSWORD_RESET")),
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
+    diaryRead: createDiaryReadApi(http),
     pets: createPetApi(http),
     petManagement: createPetManagementApi(http),
     family: createFamilyApi(http),
