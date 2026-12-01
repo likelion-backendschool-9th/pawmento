@@ -54,3 +54,31 @@ test("#407-S3 일기 목록·달력 403은 공통 아이를 차단하고 재확�
   scope.reject(next, "session-lost"); assert.equal(pet.getSnapshot().status, "session-lost"); assert.equal(lost, 1);
   currentSession = false; disconnect();
 });
+
+
+test("#407-S4 A의 지연 403이 B 선택 확인과 겹쳐도 B는 차단되지 않는다", async () => {
+  const hint = createPetSelectionHint(() => { throw Error("blocked"); });
+  const animal = (id: string) => ({ id, name: "친구", tag: "tag", species: "CAT" as const, mode: "GARDEN" as const, accessRole: "FAMILY" as const, birthday: null, birthYear: null, ageByYear: null, profilePhoto: null });
+  let finishB!: (value: ReturnType<typeof animal>) => void;
+  const pet = createServerPetSelection("1", (id) => id === "8" ? new Promise(resolve => { finishB = resolve; }) : Promise.resolve(animal(id)), hint, () => {});
+  await pet.confirm("7");
+  const context = () => ({ source: "http" as const, sessionReady: true, accountId: "1", petId: pet.getSnapshot().requestedId, petReady: pet.getSnapshot().status === "ready" });
+  const scope = createDiaryReadScope(context());
+  const disconnect = connectDiaryReadAccess(scope, pet, context, () => true);
+  const oldList = scope.begin("list")!;
+  const selectingB = pet.confirm("8");
+  assert.equal(pet.getSnapshot().status, "loading");
+  // React의 다음 context 동기화 전에 A의 목록이 403을 반환한다.
+  scope.reject(oldList, "pet-access-lost");
+  assert.equal(pet.getSnapshot().status, "loading");
+  assert.equal(pet.getSnapshot().requestedId, "8");
+  finishB(animal("8"));
+  assert.equal(await selectingB, true);
+  assert.equal(pet.getSnapshot().status, "ready");
+  assert.equal(pet.getSnapshot().pet?.id, "8");
+  assert.equal(scope.isCurrent(oldList), false);
+  const nextList = scope.begin("list")!;
+  assert(nextList);
+  assert.equal(scope.isCurrent(nextList), true);
+  disconnect();
+});

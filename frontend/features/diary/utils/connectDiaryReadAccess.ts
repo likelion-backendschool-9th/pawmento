@@ -10,11 +10,10 @@ export function connectDiaryReadAccess(scope: ReturnType<typeof createDiaryReadS
     if (event === "pet-confirmed") scope.confirmPetAccess(context());
     else scope.setContext(context());
   });
-  const unwatchScope = scope.subscribe((reason) => {
+  const unwatchScope = scope.subscribe((reason, petId) => {
     if (!isSessionCurrent()) return;
     if (reason === "session-lost") pet.expire();
     if (reason === "pet-access-lost") {
-      const petId = context().petId;
       if (petId) pet.denyAccess(petId);
     }
   });
