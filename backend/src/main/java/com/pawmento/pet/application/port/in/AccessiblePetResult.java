@@ -1,0 +1,14 @@
+package com.pawmento.pet.application.port.in;
+
+import java.time.LocalDate;
+import com.pawmento.pet.domain.Pet;
+
+public record AccessiblePetResult(Long petId, String name, String tag, String species, String mode,
+        String accessRole, LocalDate birthday, Integer birthYear, Integer ageByYear, Long profilePhotoAssetId) {
+    public static AccessiblePetResult from(Pet pet, Long memberId, LocalDate today) {
+        boolean owner = pet.getOwnerMemberId().equals(memberId);
+        return new AccessiblePetResult(pet.getId(), pet.getName(), pet.getTag(), pet.getSpecies().name(),
+                pet.getMode().name(), owner ? "OWNER" : "FAMILY", pet.getBirthday(), pet.effectiveBirthYear(),
+                pet.ageByYear(today), owner ? pet.getProfilePhotoAssetId() : null);
+    }
+}
