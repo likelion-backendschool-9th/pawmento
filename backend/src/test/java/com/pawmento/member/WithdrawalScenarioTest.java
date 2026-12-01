@@ -39,6 +39,7 @@ import org.springframework.transaction.TransactionStatus;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.family.application.exception.FamilyAccessDeniedException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
@@ -228,6 +229,37 @@ class WithdrawalScenarioTest {
 		assertThat(memberships(pet, newcomer)).isEqualTo(1);
 	}
 
+	@Test
+	@DisplayName("#155-S21 [동시성] 탈퇴가 회원 행을 잠근 사이 온 같은 회원의 가족 가입은 탈퇴 커밋을 기다렸다가 403이고 가족 줄이 남지 않는다")
+	void joinDuringWithdrawalIsRejected() throws Exception {
+		Long memberId = signUp(uniqueEmail());
+		long owner = uniqueMemberId();
+		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null, null)).petId();
+		String code = issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code();
+
+		// 탈퇴가 회원 행을 잠그고 탈퇴 대기로 바꾼 뒤 아직 커밋하지 않은 상태를 만든다
+		TransactionStatus withdrawal = transactionManager.getTransaction(TransactionDefinition.withDefaults());
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = now(), auth_version = auth_version + 1 "
+					+ "where id = ?", memberId);
+			Future<?> joining = executor.submit(() -> joinFamily.join(new JoinFamilyCommand(memberId, code)));
+			awaitLockWait();
+			transactionManager.commit(withdrawal);
+
+			assertThatThrownBy(() -> joining.get(10, TimeUnit.SECONDS))
+				.hasCauseInstanceOf(FamilyAccessDeniedException.class);
+		}
+		finally {
+			if (!withdrawal.isCompleted()) {
+				transactionManager.rollback(withdrawal);
+			}
+			executor.shutdownNow();
+		}
+
+		assertThat(memberships(pet, memberId)).isZero();
+	}
+
 	private long memberships(long pet, long member) {
 		return jdbcTemplate.queryForObject(
 				"select count(*) from pet_family_members where pet_id = ? and member_id = ?", Long.class, pet, member);
@@ -245,7 +277,7 @@ class WithdrawalScenarioTest {
 		return jdbcTemplate.queryForMap("select email, status, withdrawn_at, auth_version from member where id = ?", memberId);
 	}
 
-	// 탈퇴 요청이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
+	// 다른 스레드의 요청이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
 	private void awaitLockWait() throws InterruptedException {
 		for (int i = 0; i < 100; i++) {
 			Integer waiting = jdbcTemplate.queryForObject(
@@ -256,7 +288,7 @@ class WithdrawalScenarioTest {
 			}
 			Thread.sleep(50);
 		}
-		throw new AssertionError("탈퇴 요청이 회원 행 잠금을 기다리지 않았다");
+		throw new AssertionError("다른 요청이 회원 행 잠금을 기다리지 않았다");
 	}
 
 	private Long signUp(String email) throws Exception {

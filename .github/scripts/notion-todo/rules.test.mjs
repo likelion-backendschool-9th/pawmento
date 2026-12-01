@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  concurrencyGroup,
   issueNumberOfPr,
   latestReviewPr,
   planBackfill,
   planIssueEvent,
   planPrEvent,
+  planRefresh,
+  prGroup,
   STATUS,
   WORKING_LABEL,
 } from "./rules.mjs";
@@ -55,6 +58,7 @@ test("#340-S1 이슈를 열면 제목 유형을 떼고, 담당자에 연 사람�
     title: "배포 문서 정리",
     number: 340,
     assignees: ["jangabc3", "lakesole"],
+    labels: ["documentation"],
     parts: ["문서"],
     status: STATUS.TODO,
   });
@@ -78,7 +82,12 @@ test("#340-S2 제목·담당자·라벨이 바뀌면 GitHub 값대로 맞추되,
     row: row(STATUS.REVIEW, ["기획"]),
     openPr: pr({ number: 343 }),
   });
-  assert.deepEqual(unassigned.fields, { title: "이슈·PR 상태를 Notion 할 일 DB에 자동 반영", number: 340, assignees: [] });
+  assert.deepEqual(unassigned.fields, {
+    title: "이슈·PR 상태를 Notion 할 일 DB에 자동 반영",
+    number: 340,
+    assignees: [],
+    labels: ["chore"],
+  });
 
   // 지난 opened 실행을 다시 돌리면 meta.yml 규칙을 미리 적용하지 않는다
   const rerun = planIssueEvent({ action: "opened", issue: issue({ assignees: [] }), row: row(STATUS.TODO), rerun: true });
@@ -209,4 +218,70 @@ test("#340-S9 수동 채우기는 리뷰 PR이 있으면 리뷰 중, 열린 이�
   assert.equal(done.prUrl, "https://github.com/o/r/pull/341");
 
   assert.equal(planBackfill(closedIssue("not_planned"), prs, REPO), null);
+});
+
+test("#377-S1 같은 이슈의 이슈 이벤트와 연결된 PR 이벤트는 한 묶음으로 차례로 돌고, 연결 없는 PR은 PR마다 따로 돈다", () => {
+  const prEvent = (overrides) => ({ pull_request: pr({ number: 371, head: { ref: "feature/#370-rules" }, ...overrides }) });
+
+  assert.equal(concurrencyGroup("issues", { issue: { number: 370 } }), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent()), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent({ head: { ref: "hotfix" }, title: "Fix: 고침 (#370)" })), "issue-370");
+  assert.equal(concurrencyGroup("pull_request_target", prEvent({ head: { ref: "develop" }, title: "배포 (#370)" })), "pr-371");
+});
+
+test("#377-S2 기다리는 사이 PR 제목이 바뀌어 다른 이슈에 연결되면, 다시 조회한 PR의 묶음이 지금 묶음과 달라 건너뛴다", () => {
+  const queued = concurrencyGroup("pull_request_target", { pull_request: pr({ head: { ref: "patch-1" }, title: "Fix: 고침 (#377)" }) });
+  const latest = pr({ head: { ref: "patch-1" }, title: "Fix: 고침 (#378)" });
+
+  assert.equal(queued, "issue-377");
+  assert.equal(prGroup(latest), "issue-378");
+  // 바뀐 제목의 edited 이벤트는 그 이슈의 묶음에서 돌아 그대로 반영된다
+  assert.equal(concurrencyGroup("pull_request_target", { pull_request: latest }), prGroup(latest));
+});
+
+test("#363-S1 이슈 라벨을 라벨 열에 그대로 맞추고 작업 중은 빼며, 이슈를 열 때는 meta.yml이 붙일 유형 라벨을 미리 넣는다", () => {
+  const opened = planIssueEvent({
+    action: "opened",
+    issue: issue({ title: "Feat: 엽서 다시 시도", labels: [{ name: "backend" }, { name: WORKING_LABEL }] }),
+    row: null,
+  });
+  assert.deepEqual(opened.fields.labels, ["backend", "enhancement"]);
+
+  // 라벨을 뗀 뒤의 이벤트는 GitHub 라벨 그대로 맞춘다 (meta.yml 규칙은 열기·다시 열기·제목 변경 때만)
+  const unlabeled = planIssueEvent({ action: "unlabeled", issue: issue({ labels: [{ name: "bug" }] }), row: row(STATUS.DOING) });
+  assert.deepEqual(unlabeled.fields.labels, ["bug"]);
+});
+
+test("#363-S2 PR 라벨로 파트를 더하고 사람이 고른 파트는 남기며, 더할 파트가 없으면 파트를 보내지 않는다", () => {
+  const labeledPr = (labels, overrides = {}) => pr({ labels: labels.map((name) => ({ name })), ...overrides });
+
+  const opened = planPrEvent({ action: "opened", pr: labeledPr(["backend", "enhancement"]), issue: issue(), row: row(STATUS.DOING, ["기획"]) });
+  assert.deepEqual(opened.fields.parts, ["기획", "백엔드"]);
+
+  const closed = planPrEvent({
+    action: "closed",
+    pr: labeledPr(["frontend"], { state: "closed", merged_at: "2026-11-30T01:00:00Z" }),
+    issue: issue(),
+    row: row(STATUS.REVIEW, ["프론트"]),
+  });
+  assert.equal("parts" in closed.fields, false);
+});
+
+test("#363-S3 수동 실행은 이미 있는 행의 라벨·담당을 GitHub 값으로, 파트는 연결된 팀 PR 라벨로 더하고 상태·마감일·PR 링크는 건드리지 않는다", () => {
+  const prs = [
+    pr({ number: 341, state: "closed", merged_at: "2026-11-29T01:00:00Z", labels: [{ name: "backend" }] }),
+    pr({ number: 342, labels: [{ name: "frontend" }] }),
+    // 포크 PR의 라벨은 쓰지 않는다
+    pr({ number: 343, labels: [{ name: "documentation" }], head: { ref: "feature/#340-x", repo: { full_name: "someone/r" } } }),
+  ];
+  const fields = planRefresh(
+    issue({ labels: [{ name: "refactor" }, { name: WORKING_LABEL }], assignees: [{ login: "LuvZian" }, { login: "D-Gyun103" }] }),
+    prs,
+    REPO,
+    row(STATUS.DOING, ["기획"]),
+  );
+
+  assert.deepEqual(fields, { assignees: ["LuvZian", "D-Gyun103"], labels: ["refactor"], parts: ["기획", "백엔드", "프론트"] });
+  // 행이 없는 이슈를 새로 만들 때도 PR 라벨로 파트를 채운다
+  assert.deepEqual(planBackfill(issue({ labels: [] }), prs, REPO).parts, ["백엔드", "프론트"]);
 });

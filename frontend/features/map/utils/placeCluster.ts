@@ -1,0 +1,107 @@
+export type ScreenPin = { id: string; x: number; y: number; size: number };
+export type PinGroup = { ids: string[]; x: number; y: number; size: number };
+
+const CELL_SIZE = 56;
+const GROUP_SIZE = 44;
+
+function fitClusterAxis(value: number, extent?: number): number {
+  if (extent === undefined) return value;
+  const inset = Math.min(GROUP_SIZE / 2, extent / 2);
+  return Math.min(extent - inset, Math.max(inset, value));
+}
+
+// 각 단계에서 실제로 그릴 누름 영역을 비교한다. 합친 뒤 버튼이 커지거나
+// 중심이 옮겨 생긴 겹침도 다음 단계에서 다시 검사한다.
+export function clusterPins(
+  pins: readonly ScreenPin[],
+  selectedId?: string | null,
+  viewport?: { width: number; height: number },
+): PinGroup[] {
+  let groups = pins.map(({ id, x, y, size }) => ({ ids: [id], x, y, size }));
+  while (groups.length > 1) {
+    const roots = groups.map((_, index) => index);
+    const find = (index: number): number => {
+      while (roots[index] !== index) {
+        roots[index] = roots[roots[index]];
+        index = roots[index];
+      }
+      return index;
+    };
+    const cells = new Map<string, number[]>();
+    const maxSize = Math.max(...groups.map(({ size }) => size));
+    let merged = false;
+    groups.forEach((group, index) => {
+      const reach = (group.size + maxSize) / 2;
+      const minX = Math.floor((group.x - reach) / CELL_SIZE);
+      const maxX = Math.floor((group.x + reach) / CELL_SIZE);
+      const minY = Math.floor((group.y - reach) / CELL_SIZE);
+      const maxY = Math.floor((group.y + reach) / CELL_SIZE);
+      for (let x = minX; x <= maxX; x++) {
+        for (let y = minY; y <= maxY; y++) {
+          for (const otherIndex of cells.get(`${x},${y}`) ?? []) {
+            const other = groups[otherIndex];
+            const half = (group.size + other.size) / 2;
+            if (Math.abs(group.x - other.x) < half && Math.abs(group.y - other.y) < half) {
+              const a = find(index);
+              const b = find(otherIndex);
+              if (a !== b) {
+                roots[Math.max(a, b)] = Math.min(a, b);
+                merged = true;
+              }
+            }
+          }
+        }
+      }
+      const key = `${Math.floor(group.x / CELL_SIZE)},${Math.floor(group.y / CELL_SIZE)}`;
+      const cell = cells.get(key) ?? [];
+      cell.push(index);
+      cells.set(key, cell);
+    });
+    if (!merged) break;
+    const components = new Map<number, PinGroup[]>();
+    groups.forEach((group, index) => {
+      const root = find(index);
+      const component = components.get(root) ?? [];
+      component.push(group);
+      components.set(root, component);
+    });
+    groups = Array.from(components.values(), (component) => {
+      if (component.length === 1) return component[0];
+      const ids = component.flatMap((group) => group.ids).sort();
+      const selected = component.find((group) => group.ids.includes(selectedId ?? ""));
+      if (selected) return { ...selected, ids };
+      return {
+        ids,
+        x: fitClusterAxis(component.reduce((sum, group) => sum + group.x * group.ids.length, 0) / ids.length, viewport?.width),
+        y: fitClusterAxis(component.reduce((sum, group) => sum + group.y * group.ids.length, 0) / ids.length, viewport?.height),
+        size: GROUP_SIZE,
+      };
+    });
+  }
+  return groups;
+}
+
+export function clusterKey(ids: readonly string[]): string {
+  return JSON.stringify(ids);
+}
+
+export function clusterCenter<T extends { latitude: number; longitude: number }>(places: readonly T[]) {
+  const latitude = places.map((place) => place.latitude);
+  const longitude = places.map((place) => place.longitude);
+  const minLatitude = Math.min(...latitude);
+  const maxLatitude = Math.max(...latitude);
+  const minLongitude = Math.min(...longitude);
+  const maxLongitude = Math.max(...longitude);
+  return {
+    point: {
+      latitude: (minLatitude + maxLatitude) / 2,
+      longitude: (minLongitude + maxLongitude) / 2,
+    },
+    latitudeSpan: maxLatitude - minLatitude,
+    longitudeSpan: maxLongitude - minLongitude,
+  };
+}
+
+export function clusterLabel(count: number): string {
+  return '장소 ' + count + '곳, 확대하거나 묶음 목록 보기';
+}

@@ -26,6 +26,11 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 	@Query("select m from MemberJpaEntity m where m.id = :id")
 	Optional<MemberJpaEntity> findForWithdrawal(@Param("id") Long id);
 
+	// #155-S21 PostgreSQL에서는 FOR SHARE. 탈퇴의 FOR UPDATE와는 서로 기다린다
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select m from MemberJpaEntity m where m.id = :id")
+	Optional<MemberJpaEntity> findForShare(@Param("id") Long id);
+
 	// #280-R8 비밀번호 해시만 바꾼다. 소셜 전용 회원은 null에서 처음 채워진다
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update MemberJpaEntity m set m.passwordHash = :passwordHash where m.id = :id")
