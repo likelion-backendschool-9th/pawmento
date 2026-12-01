@@ -1,6 +1,8 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,6 +13,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +30,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
@@ -33,7 +42,9 @@ import com.pawmento.member.application.service.RestoreTokens;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.support.SignUpTokens;
 
-// 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3)에 있다.
+import jakarta.servlet.http.Cookie;
+
+// 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3)와 4. 복구(#155-R4)에 있다.
 // 탈퇴 시각을 DB에서 직접 정해 보관 기간의 어디쯤인지 만든다. 탈퇴 요청 자체는 WithdrawalScenarioTest가 본다
 @Import({ TestcontainersConfiguration.class, SocialLoginScenarioTest.FakeSocialConfig.class })
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
@@ -58,6 +69,9 @@ class WithdrawalRestoreScenarioTest {
 
 	@Autowired
 	private RestoreTokens restoreTokens;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Test
 	@DisplayName("#155-S8 탈퇴한 지 10일 된 회원이 맞는 비밀번호로 로그인하면 409 WITHDRAWAL_PENDING과 복구 쿠키를 받고 ACCESS_TOKEN은 없다. 마감 5분 전이면 쿠키도 5분 안에 끝난다")
@@ -153,10 +167,168 @@ class WithdrawalRestoreScenarioTest {
 		assertThat(restoreTokenCount(local) + restoreTokenCount(social)).as("저장된 복구 토큰").isZero();
 	}
 
+	@Test
+	@DisplayName("#155-S11 복구 쿠키로 복구하면 200과 새 ACCESS_TOKEN을 받고 복구 쿠키는 지워지며, 회원은 ACTIVE·세대 2 그대로이고 탈퇴 전 토큰은 계속 401이다")
+	void restoreBringsMemberBack() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		Cookie beforeWithdrawal = accessCookie(login(email, PASSWORD).andExpect(status().isOk()).andReturn().getResponse());
+		mockMvc.perform(delete("/api/v1/members/me").cookie(beforeWithdrawal).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"password\":\"" + PASSWORD + "\"}"))
+			.andExpect(status().isNoContent());
+		Cookie restore = restoreCookieOf(login(email, PASSWORD).andExpect(status().isConflict()).andReturn().getResponse());
+
+		MockHttpServletResponse response = restore(restore)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(memberId.intValue()))
+			.andExpect(jsonPath("$.email").value(email))
+			.andReturn().getResponse();
+
+		assertThat(restoreSetCookie(response)).contains("Max-Age=0", "Path=/api/v1/auth/restore");
+		Cookie afterRestore = accessCookie(response);
+		Map<String, Object> row = memberRow(memberId);
+		assertThat(row.get("status")).isEqualTo("ACTIVE");
+		assertThat(row.get("withdrawn_at")).isNull();
+		assertThat(row.get("auth_version")).isEqualTo(2);
+		assertThat(restoreTokenCount(memberId)).isZero();
+		mockMvc.perform(get("/api/v1/members/me").cookie(afterRestore)).andExpect(status().isOk());
+		mockMvc.perform(get("/api/v1/members/me").cookie(beforeWithdrawal)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("#155-S12 쿠키 없이, 만료된 쿠키로, 이미 한 번 쓴 쿠키로 복구하면 모두 403 FORBIDDEN이고 상태가 바뀌지 않는다")
+	void restoreRejectsMissingExpiredOrUsedCookie() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
+
+		mockMvc.perform(post("/api/v1/auth/restore").contentType(MediaType.APPLICATION_JSON))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		assertThat(memberRow(memberId).get("status")).as("쿠키 없음").isEqualTo("WITHDRAWN");
+
+		Cookie expired = restoreCookieOf(login(email, PASSWORD).andReturn().getResponse());
+		jdbcTemplate.update("update member_restore_token set expires_at = ? where token_hash = ?",
+				Timestamp.from(Instant.now().minusSeconds(1)), restoreTokens.hash(expired.getValue()));
+		restore(expired).andExpect(status().isForbidden());
+		assertThat(memberRow(memberId).get("status")).as("만료된 쿠키").isEqualTo("WITHDRAWN");
+
+		Cookie once = restoreCookieOf(login(email, PASSWORD).andReturn().getResponse());
+		restore(once).andExpect(status().isOk());
+		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(1)));
+		restore(once).andExpect(status().isForbidden());
+		assertThat(memberRow(memberId).get("status")).as("이미 쓴 쿠키").isEqualTo("WITHDRAWN");
+	}
+
+	@Test
+	@DisplayName("#155-S12 같은 탈퇴에서 받은 T1으로 복구하고 다시 탈퇴하면, 그 전에 받은 T2로는 403이고 WITHDRAWN 그대로다")
+	void restoreRejectsTokenFromEarlierWithdrawal() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
+		Cookie t1 = restoreCookieOf(login(email, PASSWORD).andReturn().getResponse());
+		Cookie t2 = restoreCookieOf(login(email, PASSWORD).andReturn().getResponse());
+
+		restore(t1).andExpect(status().isOk());
+		withdrawAt(memberId, Instant.now());
+		restore(t2).andExpect(status().isForbidden());
+
+		Map<String, Object> row = memberRow(memberId);
+		assertThat(row.get("status")).isEqualTo("WITHDRAWN");
+		assertThat(row.get("auth_version")).isEqualTo(3);
+	}
+
+	@Test
+	@DisplayName("#155-S12 [동시성] 같은 탈퇴에서 받은 T1·T2로 복구가 동시에 오면 하나만 200이고 다른 하나는 403이며, ACCESS_TOKEN도 한 번만 나간다")
+	void concurrentRestoreHappensOnce() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
+		Cookie t1 = restoreCookieOf(login(email, PASSWORD).andReturn().getResponse());
+		Cookie t2 = restoreCookieOf(login(email, PASSWORD).andReturn().getResponse());
+
+		// 두 복구가 회원 행 잠금 앞에서 함께 기다리게 한 뒤 동시에 풀어 준다
+		TransactionStatus holder = transactionManager.getTransaction(TransactionDefinition.withDefaults());
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		List<MockHttpServletResponse> responses;
+		try {
+			jdbcTemplate.update("update member set nickname = nickname where id = ?", memberId);
+			Future<MockHttpServletResponse> first = executor.submit(() -> restore(t1).andReturn().getResponse());
+			Future<MockHttpServletResponse> second = executor.submit(() -> restore(t2).andReturn().getResponse());
+			awaitLockWaiters(2);
+			transactionManager.commit(holder);
+			responses = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+		}
+		finally {
+			if (!holder.isCompleted()) {
+				transactionManager.rollback(holder);
+			}
+			executor.shutdownNow();
+		}
+
+		assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 403);
+		assertThat(responses).filteredOn(response -> response.getCookie(AccessTokenCookie.NAME) != null)
+			.as("ACCESS_TOKEN을 받은 응답").hasSize(1);
+		assertThat(memberRow(memberId).get("status")).isEqualTo("ACTIVE");
+		assertThat(restoreTokenCount(memberId)).isZero();
+	}
+
+	@Test
+	@DisplayName("#155-S18 마감 5분 전에 받은 복구 쿠키로 마감이 지난 뒤 복구하면, 하드 삭제 전이라도 403이고 상태가 바뀌지 않는다")
+	void restoreAfterDeadlineIsRejected() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		withdrawAt(memberId, Instant.now().minus(RETENTION).plus(Duration.ofMinutes(5)));
+		Cookie restore = restoreCookieOf(login(email, PASSWORD).andExpect(status().isConflict()).andReturn().getResponse());
+
+		// 시간이 흘러 마감이 지난 것과 같게, 토큰 만료는 그대로 두고 탈퇴 시각만 앞당긴다
+		jdbcTemplate.update("update member set withdrawn_at = ? where id = ?",
+				Timestamp.from(Instant.now().minus(RETENTION).minus(Duration.ofMinutes(1))), memberId);
+		restore(restore).andExpect(status().isForbidden());
+
+		Map<String, Object> row = memberRow(memberId);
+		assertThat(row.get("status")).isEqualTo("WITHDRAWN");
+		assertThat(row.get("auth_version")).isEqualTo(2);
+	}
+
 	// 탈퇴 API와 같은 상태로 만든다: WITHDRAWN, 탈퇴 시각, 세대 1 → 2
 	private void withdrawAt(Long memberId, Instant withdrawnAt) {
 		jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = ?, auth_version = auth_version + 1 "
 				+ "where id = ?", Timestamp.from(withdrawnAt), memberId);
+	}
+
+	private ResultActions restore(Cookie restoreCookie) throws Exception {
+		return mockMvc.perform(post("/api/v1/auth/restore").cookie(restoreCookie).contentType(MediaType.APPLICATION_JSON));
+	}
+
+	private Cookie restoreCookieOf(MockHttpServletResponse response) {
+		Cookie cookie = response.getCookie(RestoreCookie.NAME);
+		assertThat(cookie).as("복구 쿠키").isNotNull();
+		return new Cookie(RestoreCookie.NAME, cookie.getValue());
+	}
+
+	private Cookie accessCookie(MockHttpServletResponse response) {
+		Cookie cookie = response.getCookie(AccessTokenCookie.NAME);
+		assertThat(cookie).as("ACCESS_TOKEN 쿠키").isNotNull();
+		return new Cookie(AccessTokenCookie.NAME, cookie.getValue());
+	}
+
+	private Map<String, Object> memberRow(Long memberId) {
+		return jdbcTemplate.queryForMap("select status, withdrawn_at, auth_version from member where id = ?", memberId);
+	}
+
+	// 다른 스레드의 요청들이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
+	private void awaitLockWaiters(int count) throws InterruptedException {
+		for (int i = 0; i < 100; i++) {
+			Integer waiting = jdbcTemplate.queryForObject(
+					"select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+					Integer.class);
+			if (waiting != null && waiting >= count) {
+				return;
+			}
+			Thread.sleep(50);
+		}
+		throw new AssertionError("복구 요청 " + count + "개가 회원 행 잠금을 기다리지 않았다");
 	}
 
 	private String restoreSetCookie(MockHttpServletResponse response) {
