@@ -11,6 +11,8 @@ public enum ErrorCode {
 	NOT_FOUND,
 	// 이미 있는 값과 충돌 (409)
 	CONFLICT,
+	// 탈퇴 대기 중인 계정이라 로그인 대신 복구를 안내함 (409, #155-R3)
+	WITHDRAWAL_PENDING,
 	// 입력값이 규칙에 맞지 않음 (400)
 	VALIDATION,
 	// 파일 저장소를 사용할 수 없음 (503)
