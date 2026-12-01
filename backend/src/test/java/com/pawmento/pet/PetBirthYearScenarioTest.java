@@ -207,22 +207,28 @@ class PetBirthYearScenarioTest {
 		long id = create("\"birthday\":\"2021-04-12\"");
 		var original = jdbc.queryForMap("select * from pets where id = ?", id);
 		long count = jdbc.queryForObject("select count(*) from pets", Long.class);
+		String textMonth = "\"birthYear\":2021,\"birthMonth\":\"4\"";
 		for (String fields : List.of("\"birthMonth\":4", "\"birthDay\":2",
 				"\"birthday\":\"2026-11\"", "\"birthday\":\"2023-02-29\"", "\"birthday\":\"2026-12-01\"",
 				"\"birthYear\":2026,\"birthMonth\":12", "\"birthYear\":2021,\"birthMonth\":0",
 				"\"birthYear\":2021,\"birthMonth\":13", "\"birthYear\":2021,\"birthMonth\":4.0",
-				"\"birthYear\":2021,\"birthMonth\":\"4\"", "\"birthYear\":2021,\"birthMonth\":false",
+				textMonth, "\"birthYear\":2021,\"birthMonth\":false",
 				"\"birthYear\":2021,\"birthMonth\":2147483648", "\"birthPrecision\":1",
 				"\"birthPrecision\":\"UNSPECIFIED\"", "\"birthPrecision\":\"DAY\",\"birthYear\":2021",
 				"\"birthPrecision\":\"MONTH\",\"birthYear\":2021",
 				"\"birthPrecision\":\"YEAR\",\"birthYear\":2021,\"birthMonth\":4",
 				"\"birthday\":\"2021-04-12\",\"birthYear\":2021,\"birthMonth\":4")) {
-			mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
+			var rejectedCreate = mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
 					.contentType(MediaType.APPLICATION_JSON)
 					.content("{\"name\":\"거절\",\"species\":\"DOG\"," + fields + "}"))
 					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
-			change(id, "{\"name\":\"덮어쓰기\"," + fields + "}")
+			var rejectedEdit = change(id, "{\"name\":\"덮어쓰기\"," + fields + "}")
 					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+			if (fields.equals(textMonth)) {
+				String message = "출생 월은 JSON 정수로 입력해 주세요.";
+				rejectedCreate.andExpect(jsonPath("$.message").value(message));
+				rejectedEdit.andExpect(jsonPath("$.message").value(message));
+			}
 			assertThat(jdbc.queryForMap("select * from pets where id = ?", id)).as(fields).isEqualTo(original);
 			assertThat(jdbc.queryForObject("select count(*) from pets", Long.class)).as(fields).isEqualTo(count);
 		}
