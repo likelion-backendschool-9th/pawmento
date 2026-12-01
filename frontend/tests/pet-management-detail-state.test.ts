@@ -13,7 +13,7 @@ import { ApplicationError } from "../lib/application/ApplicationError.ts";
 const http: PetDetailSession = { ready: true, source: "http", accountId: "A", petId: "42" };
 const pet: ManagedPet = {
   id: "42", name: "보리", species: "DOG", mode: "ACTIVE", tag: "b0ri",
-  breed: null, birthday: null, profilePhotoUrl: null,
+  breed: null, birthday: null, birthYear: null, birthMonth: null, birthPrecision: null, ageByYear: null, profilePhotoUrl: null,
 };
 
 test("#85-S3 데모·미확정 출처·로그아웃 상태에서는 상세 요청을 보내지 않는다", async () => {

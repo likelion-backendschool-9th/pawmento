@@ -5,12 +5,12 @@ import { useParams } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Photo } from "@/components/Photo";
-import { formatDate } from "@/lib/date";
 import styles from "../../shell/components/Workspace.module.css";
 import { lifeStyles } from "../../shell/components/LifeUi";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { speciesName } from "../../shell/utils/presentation";
 import type { createPetManagementApi } from "../api/petManagementApi";
+import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetManagementMode } from "./PetManagementMode";
 import { PetManagementEditor } from "./PetManagementEditor";
 import {
@@ -140,7 +140,7 @@ function ServerDetail({ session, api, href }: {
         <p>{speciesName[pet.species]}{pet.breed ? ` · ${pet.breed}` : ""}</p>
         <div className={styles.petStats}>
           <div><strong>{pet.tag}</strong><span>태그</span></div>
-          <div><strong>{pet.birthday ? formatDate(pet.birthday) : "—"}</strong><span>생일</span></div>
+          <ManagedPetBirthInfo pet={pet} />
         </div>
         <div className={lifeStyles.inlineActions}>
           <button type="button" className="button secondary" onClick={() => setView("edit")}>

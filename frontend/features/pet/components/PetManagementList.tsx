@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
-import { formatDate } from "@/lib/date";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import styles from "../../shell/components/Workspace.module.css";
 import { speciesName } from "../../shell/utils/presentation";
@@ -18,6 +17,7 @@ import {
   type PetListSession,
   type PetListState,
 } from "../utils/petManagementList";
+import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetList } from "./PetScreens";
 
 export function PetManagementList() {
@@ -140,10 +140,6 @@ function EmptyServerList() {
 }
 
 function ManagedPetCard({ pet }: { pet: ManagedPet }) {
-  const birthday = pet.birthday
-    ? formatDate(pet.birthday, { month: "numeric", day: "numeric" }).replace(/\.$/, "")
-    : "—";
-
   return (
     <article>
       <section className={styles.petSummary}>
@@ -172,10 +168,7 @@ function ManagedPetCard({ pet }: { pet: ManagedPet }) {
             <strong>—</strong>
             <span>쌓인 이야기</span>
           </div>
-          <div>
-            <strong>{birthday}</strong>
-            <span>생일</span>
-          </div>
+          <ManagedPetBirthInfo pet={pet} compactDate />
         </div>
       </section>
       <div className={styles.petActions}>
