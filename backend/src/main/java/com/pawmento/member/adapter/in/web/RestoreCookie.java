@@ -27,7 +27,7 @@ public class RestoreCookie {
 			.build();
 	}
 
-    // 같은 이름·경로로 유효 시간 0을 내려 브라우저에서 지운다
+	// 같은 이름·경로로 유효 시간 0을 내려 브라우저에서 지운다
 	ResponseCookie expire(HttpServletRequest request) {
 		return issue("", Duration.ZERO, request);
 	}

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.CookieValue;
 
 import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
@@ -20,9 +21,6 @@ import com.pawmento.member.application.port.in.LoginMemberResult;
 import com.pawmento.member.application.port.in.LoginMemberUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberCommand;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import org.springframework.web.bind.annotation.CookieValue;
-import com.pawmento.member.application.port.in.RestoreMemberCommand;
-import com.pawmento.member.application.port.in.RestoreMemberUseCase;
 import com.pawmento.member.application.port.in.ResetPasswordCommand;
 import com.pawmento.member.application.port.in.ResetPasswordUseCase;
 import com.pawmento.member.application.port.in.SocialLoginMemberUseCase;
@@ -30,6 +28,8 @@ import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationUseCase;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationCommand;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationUseCase;
+import com.pawmento.member.application.port.in.RestoreMemberCommand;
+import com.pawmento.member.application.port.in.RestoreMemberUseCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
