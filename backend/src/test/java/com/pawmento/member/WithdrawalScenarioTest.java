@@ -275,6 +275,8 @@ class WithdrawalScenarioTest {
 	// 다른 스레드의 요청이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
 	private void awaitLockWait() throws InterruptedException {
 		for (int i = 0; i < 100; i++) {
+			// 같은 트랜잭션 안에서는 pg_stat_activity가 처음 읽은 값으로 고정된다. 조회할 때마다 새로 읽게 한다
+			jdbcTemplate.queryForObject("select pg_stat_clear_snapshot()", Object.class);
 			Integer waiting = jdbcTemplate.queryForObject(
 					"select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
 					Integer.class);
