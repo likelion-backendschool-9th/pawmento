@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.port.in.*;
 import java.net.URI;
@@ -32,7 +33,7 @@ class DiaryArchiveScenarioTest {
   @Autowired JdbcTemplate jdbc;
 
   @Test
-  @DisplayName("#32-S7 스키마 재초기화는 기존 일기를 보존하며 중복 인덱스만 제거한다")
+  @DisplayName("#32-S7 [이관] 스키마 재초기화는 기존 일기를 보존하며 중복 인덱스만 제거한다")
   void replacesRedundantIndex() throws Exception {
     long pet = pet();
     long id = seed(pet, 9001L, "2026-11-19");
@@ -201,7 +202,7 @@ class DiaryArchiveScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S25 쿼리의 중복·빈 값·인코딩·날짜·페이지 오류는 공통 400이다")
+  @DisplayName("#32-S25 쿼리 중복·빈 값·인코딩·형식 오류는 공통 400이며 필수 값은 쿼리로 받고 기본값은 생략에만 적용한다")
   void malformedQueries() throws Exception {
     long pet = pet();
     String prefix = "petId=" + pet;
@@ -221,6 +222,9 @@ class DiaryArchiveScenarioTest {
             prefix + "&from=2024-03-01&to=2024-02-28",
             prefix + "&from=",
             prefix + "&%70etId=" + pet,
+            "%70etId=",
+            "%70etId=%E0",
+            "petId=%",
             "petId=%XX",
             "petId=%FF"))
       mvc.perform(
@@ -231,8 +235,11 @@ class DiaryArchiveScenarioTest {
                         r.setQueryString(query);
                         return r;
                       }))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.code").value("VALIDATION"));
+          .andExpect(result -> assertThat(result.getResponse().getStatus())
+              .as("쿼리=%s", query).isEqualTo(400))
+          .andExpect(result -> assertThat(JsonPath.<String>read(
+                  result.getResponse().getContentAsString(), "$.code"))
+              .as("쿼리=%s", query).isEqualTo("VALIDATION"));
     for (String query :
         List.of(
             prefix,
@@ -249,33 +256,11 @@ class DiaryArchiveScenarioTest {
                         r.setQueryString(query);
                         return r;
                       }))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.code").value("VALIDATION"));
-  }
-
-  @Test
-  @DisplayName("#32-S25 사용하지 않는 파라미터의 인코딩 오류·빈 값·중복은 목록·달력에서 무시한다")
-  void ignoresUnknownQueryEncoding() throws Exception {
-    long pet = pet();
-    for (String extra : List.of("utm=%E0", "%E0=x", "utm=%", "%XX=x", "utm=", "utm=1&utm=2")) {
-      for (String path : List.of("/api/v1/diaries", "/api/v1/diaries/calendar")) {
-        mvc.perform(
-                get(path)
-                    .with(jwt().jwt(j -> j.subject("9001")))
-                    .with(
-                        r -> {
-                          r.setQueryString("petId=" + pet + "&month=2026-11&" + extra);
-                          return r;
-                        }))
-            .andExpect(status().isOk());
-      }
-    }
-  }
-
-  @Test
-  @DisplayName("#32-S25 필수 쿼리는 헤더·본문·파라미터 바인딩으로 채우지 않고 기본값은 생략에만 적용한다")
-  void queryOnly() throws Exception {
-    long pet = pet();
+          .andExpect(result -> assertThat(result.getResponse().getStatus())
+              .as("쿼리=%s", query).isEqualTo(400))
+          .andExpect(result -> assertThat(JsonPath.<String>read(
+                  result.getResponse().getContentAsString(), "$.code"))
+              .as("쿼리=%s", query).isEqualTo("VALIDATION"));
     mvc.perform(
             get("/api/v1/diaries")
                 .with(jwt().jwt(j -> j.subject("9001")))
@@ -296,8 +281,38 @@ class DiaryArchiveScenarioTest {
                 .with(jwt().jwt(j -> j.subject("9001")))
                 .header("petId", pet))
         .andExpect(status().isBadRequest());
+    read(list(pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.page").value(0))
+        .andExpect(jsonPath("$.size").value(20));
+    mvc.perform(
+            get("/api/v1/diaries").with(jwt().jwt(j -> j.subject("9001")))
+                .with(request -> {
+                  request.setQueryString("%70etId=" + pet);
+                  return request;
+                }))
+        .andExpect(status().isOk());
     read(list(pet) + "&size=100")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.size").value(100));
+  }
+
+  @Test
+  @DisplayName("#32-S25 사용하지 않는 파라미터의 인코딩 오류·빈 값·중복은 목록·달력에서 무시한다")
+  void ignoresUnknownQueryEncoding() throws Exception {
+    long pet = pet();
+    for (String extra : List.of("utm=%E0", "%E0=x", "utm=%", "%XX=x", "utm=", "utm=1&utm=2")) {
+      for (String path : List.of("/api/v1/diaries", "/api/v1/diaries/calendar")) {
+        mvc.perform(
+                get(path)
+                    .with(jwt().jwt(j -> j.subject("9001")))
+                    .with(
+                        r -> {
+                          r.setQueryString("petId=" + pet + "&month=2026-11&" + extra);
+                          return r;
+                        }))
+            .andExpect(status().isOk());
+      }
+    }
   }
 }

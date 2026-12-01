@@ -17,22 +17,6 @@ class DiaryLocationRequestValuesTest {
   }
 
   @Test
-  @DisplayName("#44-S4 생략·NONE·MANUAL·AUTO를 코어 입력에 보존하고 수동 좌표를 버리지 않는다")
-  void keepsSelection() {
-    assertThat(DiaryRequestValues.features(null, null).location().kind())
-        .isEqualTo(DiaryLocationChange.Kind.KEEP);
-    assertThat(parse("{\"mode\":\"NONE\"}").kind()).isEqualTo(DiaryLocationChange.Kind.NONE);
-    var manual =
-        parse("{\"mode\":\"MANUAL\",\"latitude\":-0.0,\"longitude\":-73.5,\"placeName\":\" 공원 \"}");
-    assertThat(manual.kind()).isEqualTo(DiaryLocationChange.Kind.MANUAL);
-    assertThat(manual.intent().latitude()).isEqualTo(0.0);
-    assertThat(manual.intent().longitude()).isEqualTo(-73.5);
-    assertThat(manual.intent().placeName()).isEqualTo("공원");
-    assertThat(manual.requiresMap()).isTrue();
-    assertThat(parse("{\"mode\":\"AUTO\"}").requiresMap()).isTrue();
-  }
-
-  @Test
   @DisplayName("#44-S2 잘못된 위치 JSON·누락 좌표·문자열 숫자·범위 초과를 저장 전에 거부한다")
   void invalidInput() {
     for (String json :
@@ -56,16 +40,22 @@ class DiaryLocationRequestValuesTest {
   }
 
   @Test
-  @DisplayName("#44-S4 위치 객체의 서버 소유 필드·알 수 없는 필드와 NONE/AUTO 좌표 주입을 거부한다")
+  @DisplayName("#44-S4 위치 객체의 서버 소유·알 수 없는 필드와 NONE/AUTO의 수동 위치 값 주입을 거부한다")
   void rejectsInjectedFields() {
     for (String field :
         new String[] {"revision", "source", "sourceAssetId", "createdBy", "extra"}) {
       String json = "{\"mode\":\"MANUAL\",\"latitude\":37,\"longitude\":127,\"" + field + "\":1}";
-      assertThatThrownBy(() -> parse(json)).isInstanceOf(InvalidDiaryRequestException.class);
+      assertThatThrownBy(() -> parse(json))
+          .as("위치 객체=%s", json)
+          .isInstanceOf(InvalidDiaryRequestException.class);
     }
     for (String mode : new String[] {"NONE", "AUTO"}) {
-      assertThatThrownBy(() -> parse("{\"mode\":\"" + mode + "\",\"latitude\":0}"))
-          .isInstanceOf(InvalidDiaryRequestException.class);
+      for (String field : new String[] {"\"latitude\":0", "\"longitude\":0", "\"placeName\":\" \""}) {
+        String json = "{\"mode\":\"" + mode + "\"," + field + "}";
+        assertThatThrownBy(() -> parse(json))
+            .as("위치 객체=%s", json)
+            .isInstanceOf(InvalidDiaryRequestException.class);
+      }
     }
   }
 

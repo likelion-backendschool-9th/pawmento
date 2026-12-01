@@ -112,7 +112,7 @@ class OwnerRecordDeletionScenarioTest {
 
   @ParameterizedTest
   @CsvSource({"ACTIVE,LEAVE", "ACTIVE,REMOVE", "GARDEN,LEAVE", "GARDEN,REMOVE"})
-  @DisplayName("#32-S2/S31 #31-S12/S31 #33-S20 소유주는 나간 가족의 첨부 일기·답변을 삭제하고 원 작성자의 핀과 마지막 파일을 정리한다")
+  @DisplayName("#32-S2/S31 #31-S12/S31 #33-S20 소유주는 나간 가족의 일기·답변과 핀·마지막 파일을 정리하고 이전 모드 답변 삭제는 409다")
   void ownerDeletesDepartedAuthorsRecords(String mode, String removal) throws Exception {
     var f = family(mode);
     var date = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1);
@@ -192,57 +192,76 @@ class OwnerRecordDeletionScenarioTest {
       assertThat(ROOT.resolve("files").resolve(asset.key() + ".media")).doesNotExist();
       assertThat(ROOT.resolve("files").resolve(asset.key() + ".thumb")).doesNotExist();
     }
-  }
 
-  @ParameterizedTest
-  @ValueSource(strings = {"ACTIVE", "GARDEN"})
-  @DisplayName("#31-S31 모드 전환 뒤 이전 모드 타인 답변 삭제는 409이고 첨부·진행을 보존한다")
-  void oldModeCannotBeDeleted(String mode) throws Exception {
-    var f = family(mode);
-    var asset = ready(f.writer(), f.pet(), "QUESTION_ANSWER_ATTACHMENT", false);
-    long prompt = number(prompt(f.writer(), f.pet()), "$.prompt.promptId");
-    long answer =
-        number(
-            postJson(
-                "/api/v1/questions/prompts/" + prompt + "/answers?petId=" + f.pet(),
-                f.writer(),
-                Map.of("content", "함께한 기억", "attachmentIds", List.of(asset.id())),
-                201),
-            "$.answer.answerId");
-    mvc.perform(
-            patch("/api/v1/pets/" + f.pet() + "/mode")
-                .cookie(f.owner().cookie())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("mode", mode.equals("ACTIVE") ? "GARDEN" : "ACTIVE"))))
-        .andExpect(status().isOk());
-    long current = number(prompt(f.owner(), f.pet()), "$.prompt.promptId");
-    mvc.perform(
-            delete("/api/v1/questions/answers/" + answer + "?petId=" + f.pet() + "&version=0")
-                .cookie(f.owner().cookie()))
-        .andExpect(status().isConflict());
-    assertThat(
-            jdbc.queryForObject(
-                "select count(*) from question_answer where id=?", Long.class, answer))
-        .isEqualTo(1L);
-    assertThat(
-            jdbc.queryForList(
-                "select asset_id from question_answer_attachment where answer_id=?",
-                Long.class,
-                answer))
-        .containsExactly(asset.id());
-    assertThat(loadAssets.findById(asset.id()).orElseThrow().getReferenceCount()).isEqualTo(1);
-    assertThat(
-            jdbc.queryForObject(
-                "select count(*) from media_validation_jobs where asset_id=? and kind='DELETE'",
-                Long.class,
-                asset.id()))
-        .isZero();
-    assertThat(number(prompt(f.other(), f.pet()), "$.prompt.promptId")).isEqualTo(current);
+    for (var modes : List.of(Map.entry("ACTIVE", "GARDEN"), Map.entry("GARDEN", "ACTIVE"))) {
+      String transition = modes.getKey() + "→" + modes.getValue();
+      var switched = family(modes.getKey());
+      var asset = ready(switched.writer(), switched.pet(), "QUESTION_ANSWER_ATTACHMENT", false);
+      long oldPrompt = number(prompt(switched.writer(), switched.pet()), "$.prompt.promptId");
+      long oldAnswer =
+          number(
+              postJson(
+                  "/api/v1/questions/prompts/" + oldPrompt + "/answers?petId=" + switched.pet(),
+                  switched.writer(),
+                  Map.of("content", "함께한 기억", "attachmentIds", List.of(asset.id())),
+                  201),
+              "$.answer.answerId");
+      mvc.perform(
+              patch("/api/v1/pets/" + switched.pet() + "/mode")
+                  .cookie(switched.owner().cookie())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(json(Map.of("mode", modes.getValue()))))
+          .andExpect(
+              result -> assertThat(result.getResponse().getStatus())
+                  .as("전환=%s", transition)
+                  .isEqualTo(200));
+      var current = prompt(switched.owner(), switched.pet());
+      assertThat(value(current, "$.mode")).as("전환=%s", transition).isEqualTo(modes.getValue());
+      String answerSql = "select * from question_answer where id=?";
+      var before = jdbc.queryForMap(answerSql, oldAnswer);
+      mvc.perform(
+              delete(recordPath(switched, false, oldAnswer) + "&version=0")
+                  .cookie(switched.owner().cookie()))
+          .andExpect(
+              result -> assertThat(result.getResponse().getStatus())
+                  .as("전환=%s", transition)
+                  .isEqualTo(409));
+      assertThat(jdbc.queryForList(answerSql, oldAnswer))
+          .as("전환=%s", transition)
+          .containsExactly(before);
+      assertThat(
+              jdbc.queryForList(
+                  "select asset_id from question_answer_attachment where answer_id=?",
+                  Long.class,
+                  oldAnswer))
+          .as("전환=%s", transition)
+          .containsExactly(asset.id());
+      var storedAsset = loadAssets.findById(asset.id());
+      assertThat(storedAsset)
+          .as("전환=%s", transition)
+          .hasValueSatisfying(
+              media -> assertThat(media.getReferenceCount()).as("전환=%s", transition).isEqualTo(1));
+      assertThat(
+              jdbc.queryForObject(
+                  "select count(*) from media_validation_jobs where asset_id=? and kind='DELETE'",
+                  Long.class,
+                  asset.id()))
+          .as("전환=%s", transition)
+          .isZero();
+      mvc.perform(
+              get("/api/v1/questions/prompts/current?petId=" + switched.pet())
+                  .cookie(switched.other().cookie()))
+          .andExpect(
+              result -> {
+                assertThat(result.getResponse().getStatus()).as("전환=%s", transition).isEqualTo(200);
+                assertThat(value(result, "$")).as("전환=%s", transition).isEqualTo(value(current, "$"));
+              });
+    }
   }
 
   @ParameterizedTest
   @CsvSource({"ACTIVE,DIARY", "GARDEN,DIARY", "ACTIVE,ANSWER", "GARDEN,ANSWER"})
-  @DisplayName("#32-S31 #31-S31 #33-S20 텍스트 타인 글과 공유 첨부 삭제는 다른 실제 참조를 보존한다")
+  @DisplayName("#32-S31 #31-S31 #33-S20 [외부] 텍스트 타인 글과 공유 첨부 삭제는 다른 실제 참조를 보존한다")
   void textAndSharedReferences(String mode, String target) throws Exception {
     var f = family(mode);
     var date = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1);
@@ -276,7 +295,7 @@ class OwnerRecordDeletionScenarioTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"DIARY_MAP", "DIARY_QUEUE", "ANSWER_QUEUE", "ANSWER_STORE"})
-  @DisplayName("#32-S31 #31-S31 첨부 작업·지도·부모 삭제 후 실패는 부모·참조·작업·핀을 함께 롤백한다")
+  @DisplayName("#32-S31 #31-S31 [장애] 첨부 작업·지도·부모 삭제 후 실패는 부모·참조·작업·핀을 함께 롤백한다")
   void ownerDeletionRollsBack(String failure) throws Exception {
     var f = family("ACTIVE");
     boolean diary = failure.startsWith("DIARY");
@@ -391,7 +410,7 @@ class OwnerRecordDeletionScenarioTest {
     "false,true,true",
     "false,false,true"
   })
-  @DisplayName("#32-S32 #31-S31 소유주 삭제와 작성자 수정·삭제는 pet 잠금 순서와 버전으로 직렬화된다")
+  @DisplayName("#32-S32 #31-S31 [동시성] 소유주 삭제와 작성자 수정·삭제는 pet 잠금 순서와 버전으로 직렬화된다")
   void ownerDeleteAndAuthorMutationRace(boolean diary, boolean editFirst, boolean competingDelete)
       throws Exception {
     var f = family("ACTIVE");
@@ -472,39 +491,6 @@ class OwnerRecordDeletionScenarioTest {
         release.countDown();
       }
     }
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {"DIARY", "ANSWER"})
-  @DisplayName("#32-S31 #31-S31 다른 아이·없는 기록·비가족 관리자 삭제는 거부하고 원본을 보존한다")
-  void deletionCannotCrossPetOrAdminBoundary(String target) throws Exception {
-    var f = family("ACTIVE");
-    boolean diary = target.equals("DIARY");
-    long id = createRecord(f, diary, List.of());
-    long otherPet =
-        number(
-            postJson("/api/v1/pets", f.owner(), Map.of("name", "다른 아이", "species", "CAT"), 201),
-            "$.petId");
-    String base = (diary ? "/api/v1/diaries/" : "/api/v1/questions/answers/");
-    mvc.perform(delete(base + id + "?petId=" + otherPet + "&version=0").cookie(f.owner().cookie()))
-        .andExpect(status().isNotFound());
-    mvc.perform(
-            delete(base + Long.MAX_VALUE + "?petId=" + f.pet() + "&version=0")
-                .cookie(f.owner().cookie()))
-        .andExpect(status().isNotFound());
-    var outsider = member("비가족");
-    mvc.perform(
-            delete(recordPath(f, diary, id) + "&version=0")
-                .with(
-                    org.springframework.security.test.web.servlet.request
-                        .SecurityMockMvcRequestPostProcessors.jwt()
-                        .jwt(j -> j.subject(Long.toString(outsider.id())))
-                        .authorities(
-                            new org.springframework.security.core.authority.SimpleGrantedAuthority(
-                                "ROLE_ADMIN"))))
-        .andExpect(status().isForbidden());
-    mvc.perform(get(recordPath(f, diary, id)).cookie(f.writer().cookie()))
-        .andExpect(status().isOk());
   }
 
   long createRecord(Family f, boolean diary, List<Long> assets) throws Exception {

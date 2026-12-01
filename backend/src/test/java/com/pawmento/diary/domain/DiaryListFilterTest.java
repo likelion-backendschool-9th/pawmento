@@ -26,7 +26,7 @@ class DiaryListFilterTest {
   }
 
   @Test
-  @DisplayName("#32-S7 단일 날짜·한쪽 기간을 보존하고 큰 페이지의 오프셋은 Long으로 계산한다")
+  @DisplayName("#32-S7 [경계] 단일 날짜·한쪽 기간을 보존하고 큰 페이지의 오프셋은 Long으로 계산한다")
   void validFilters() {
     var exact = new DiaryListFilter(first, null, null, 0, 20);
     assertThat(exact.fromDate()).isEqualTo(first);

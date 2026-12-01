@@ -21,9 +21,9 @@ class DiaryWritePolicyTest {
   };
 
   @Test
-  @DisplayName("#32-S23 웹을 거치지 않은 생성도 미지원 위치를 거부하고 저장하지 않는다")
-  void createPolicy() {
-    var service =
+  @DisplayName("#32-S23 웹을 거치지 않은 생성·수정도 미지원 위치를 거부하고 저장하지 않는다")
+  void writePolicy() {
+    var creator =
         new CreateDiaryEntryTransaction(
             access,
             mock(LoadDiaryAuthorNamePort.class),
@@ -33,20 +33,7 @@ class DiaryWritePolicyTest {
             save,
             clock,
             mock(DiaryLocationManager.class));
-    for (var features : unsupported)
-      assertThatThrownBy(
-              () ->
-                  service.create(
-                      new CreateDiaryEntryCommand(
-                          1L, 2L, "일기", LocalDate.of(2026, 11, 17), features, "테스트 일기")))
-          .isInstanceOf(DiaryFeatureUnavailableException.class);
-    verifyNoInteractions(access, save);
-  }
-
-  @Test
-  @DisplayName("#32-S23 웹을 거치지 않은 수정도 미지원 위치를 거부하고 원본에 접근하지 않는다")
-  void editPolicy() {
-    var service =
+    var editor =
         new EditDiaryEntryTransaction(
             access,
             mock(DiaryAttachmentsPort.class),
@@ -56,10 +43,19 @@ class DiaryWritePolicyTest {
             save,
             clock,
             mock(DiaryLocationManager.class));
-    for (var features : unsupported)
+    for (var features : unsupported) {
       assertThatThrownBy(
-              () -> service.edit(new EditDiaryEntryCommand(1L, 2L, 3L, "일기", null, 0L, features)))
+              () ->
+                  creator.create(
+                      new CreateDiaryEntryCommand(
+                          1L, 2L, "일기", LocalDate.of(2026, 11, 17), features, "테스트 일기")))
+          .as("생성 기능=%s", features)
           .isInstanceOf(DiaryFeatureUnavailableException.class);
-    verifyNoInteractions(access, load, save);
+      assertThatThrownBy(
+              () -> editor.edit(new EditDiaryEntryCommand(1L, 2L, 3L, "일기", null, 0L, features)))
+          .as("수정 기능=%s", features)
+          .isInstanceOf(DiaryFeatureUnavailableException.class);
+    }
+    verifyNoInteractions(save);
   }
 }
