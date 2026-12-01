@@ -508,7 +508,6 @@ export function PlacesScreen() {
             {clusterView ? (
               <NearbySheet
                 view={clusterView}
-                attached
                 size={clusterSize}
                 note={sheetNote}
                 onToggle={() => setClusterSize(clusterSize === "small" ? "half" : clusterSize === "half" ? "full" : "small")}

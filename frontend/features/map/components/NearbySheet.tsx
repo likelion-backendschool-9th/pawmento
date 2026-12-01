@@ -17,7 +17,6 @@ export function NearbySheet({
   view,
   size,
   note,
-  attached = false,
   onToggle,
   onResize,
   onClose,
@@ -28,8 +27,7 @@ export function NearbySheet({
   size: "small" | "half" | "full";
   // 목록 아래에 붙는 한 줄(데이터 기준일, 예시 장소 안내)
   note: string | null;
-  attached?: boolean;
-  // 머리를 눌러 작게 ↔ 절반
+  // 손잡이를 눌러 작게 → 절반 → 전체로 순환
   onToggle: () => void;
   onResize: (next: SheetSize) => void;
   // ✕: 시트를 숨긴다
@@ -51,17 +49,25 @@ export function NearbySheet({
   } | null>(null);
 
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
-    if (!event.isPrimary || event.button !== 0 || !panel.current?.parentElement) return;
+    const sheet = panel.current;
+    const dock = sheet?.parentElement;
+    if (!event.isPrimary || event.button !== 0 || !sheet || !dock) return;
+    const dockHeight = dock.clientHeight;
+    const startHeight = sheet.getBoundingClientRect().height;
+    // 한 행과 안내가 실제로 차지하는 높이를 재서 작은 크기의 기준으로 쓴다.
+    sheet.dataset.size = "small";
+    const smallHeight = sheet.getBoundingClientRect().height;
+    sheet.dataset.size = size;
     suppressClick.current = false;
     drag.current = {
       pointer: event.pointerId,
       startY: event.clientY,
-      startHeight: panel.current.getBoundingClientRect().height,
+      startHeight,
       lastY: event.clientY,
       lastTime: event.timeStamp,
       velocity: 0,
       moved: false,
-      heights: sheetDragHeights(panel.current.parentElement.clientHeight),
+      heights: sheetDragHeights(dockHeight, smallHeight),
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -175,7 +181,7 @@ export function NearbySheet({
 
         {body.kind === "rows" && (
           <ul className={styles.rows} aria-label="이 지역 장소">
-            {(size === "small" ? body.rows.slice(0, 1) : body.rows).map(
+            {body.rows.map(
               ({ place, distance }) => {
                 const open24h = open24hLabel(place);
                 return (

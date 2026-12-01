@@ -120,7 +120,7 @@
 .body {
   min-height: 0;
   flex: 1 1 auto;
-  overflow-y: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   border-top: 1px solid var(--mode-border);
 }
@@ -315,7 +315,7 @@
 
 /* 아래 높이 기준과 sheetDragHeights를 맞춘다. */
 .sheet[data-size="small"] {
-  height: min(144px, 55cqh, max(0px, 100cqh - 108px));
+  max-height: min(55cqh, max(0px, 100cqh - 108px));
 }
 .sheet[data-size="half"] {
   height: min(55cqh, max(0px, 100cqh - 108px));
@@ -325,8 +325,11 @@
 }
 
 
-.sheet[data-size="full"] .body {
-  overflow-y: auto;
+.sheet[data-dragging] {
+  max-height: none;
+}
+.sheet[data-dragging] .body {
+  overflow-y: hidden;
 }
 
 .sheet[data-size="small"]:not([data-dragging]) .rows li + li {

@@ -2,10 +2,10 @@ import type { SheetSize } from "./sheetState.ts";
 
 export const SHEET_DRAG_THRESHOLD = 6;
 
-export function sheetDragHeights(dockHeight: number): Record<SheetSize, number> {
+export function sheetDragHeights(dockHeight: number, smallHeight: number): Record<SheetSize, number> {
   const full = Math.max(0, dockHeight - 108);
   const half = Math.min(dockHeight * 0.55, full);
-  return { hidden: 0, small: Math.min(144, half), half, full };
+  return { hidden: 0, small: Math.min(smallHeight, half), half, full };
 }
 
 // 위쪽으로 움직일수록 높이가 늘어난다. 최근 속도를 최대 96px만 반영해
