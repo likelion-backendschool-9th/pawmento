@@ -6,6 +6,11 @@ import { resolveProtectedAccess } from "@/features/member/utils/access";
 import { SessionRecovery } from "@/features/member/components/SessionRecovery";
 import { isHttpEntryRoute } from "../utils/httpEntryRoute";
 import { EmptyState } from "./WorkspaceUi";
+import { SelectedServerPetProvider, useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
+import { ServerHomeScreen } from "../../pet/components/ServerHomeScreen";
+import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
+import { DiaryReadBoundary, ServerDiaryScreen } from "../../diary/components/ServerDiaryScreen";
+import { diaryReadRoute } from "../../diary/utils/diaryReadView";
 import { Shell } from "./AppShell";
 import { useCurrentPet } from "../../pet/hooks/PetContext";
 
@@ -30,6 +35,11 @@ export function AuthenticatedLayout({
   if (access === "recovery-required") return <SessionRecovery />;
   if (access === "login-required" || !app.account)
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
+  if (app.sessionSource === "http") return (
+    <SelectedServerPetProvider key={`${app.account.id}:${app.sessionGeneration}`}>
+      <DiaryReadBoundary><HttpExperience pathname={pathname}>{children}</HttpExperience></DiaryReadBoundary>
+    </SelectedServerPetProvider>
+  );
   return (
     <Shell key={`${app.sessionSource}:${app.account.id}`} pet={pet} route={pathname}>
       {app.sessionSource === "demo" && app.loading && (
@@ -48,20 +58,22 @@ export function AuthenticatedLayout({
           </button>
         </div>
       )}
-      {app.sessionSource === "http" ? (
-        isHttpEntryRoute(pathname) ? children : (
-          <EmptyState
-            title="기록 공간을 연결하고 있어요"
-            body="아이 선택과 기록 화면 연결을 준비하고 있어요. 등록한 친구와 가족 정보는 반려동물 관리에서 확인할 수 있어요."
-            href="/pets"
-            action="반려동물 관리"
-          />
-        )
-      ) : app.loading && !app.state.selectedPetId
+      {app.loading && !app.state.selectedPetId
         ? null
         : app.error && !app.state.selectedPetId
           ? null
           : children}
     </Shell>
   );
+}
+
+function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
+  const { state } = useSelectedPetContext();
+  const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
+  const diary = pet ? diaryReadRoute(pathname, pet.id) : null;
+  const home = pathname === "/home" || /^\/pets\/[1-9]\d*(?:\/garden)?$/.test(pathname);
+  return <Shell pet={pet} route={pathname}>
+    {isHttpEntryRoute(pathname) ? children : diary && pet ? <ServerDiaryScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={diary} /> : home ? <ServerHomeScreen /> :
+      state.status !== "ready" ? <ServerPetStatus /> : <EmptyState title="기록 화면을 연결하고 있어요" body="다이어리와 질문 화면 연결을 준비하고 있어요." href="/home" action="홈으로" />}
+  </Shell>;
 }

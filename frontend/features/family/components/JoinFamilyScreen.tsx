@@ -54,8 +54,8 @@ function JoinBody() {
           body="이제 함께 기록을 보고 쓸 수 있어요."
         />
         {state.pet.id ? (
-          <Link className="button primary" href={`/pets/manage/${encodeURIComponent(state.pet.id)}/family`}>
-            가족 보기
+          <Link className="button primary" href={`/home?petId=${encodeURIComponent(state.pet.id)}`}>
+            이 친구와 기록하기
           </Link>
         ) : (
           <Link className="button primary" href="/pets">

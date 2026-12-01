@@ -22,8 +22,11 @@ import {
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
 import { shouldRecenterOnGrow, type PlaceFocus } from "../utils/placeCanvas";
-import { keepSelectedId, searchSelectionAfterTap, withPinned } from "../utils/placeSearchSelection";
+import { keepSelectedId, searchSelectionAfterTap } from "../utils/placeSearchSelection";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
+import { usePlaceSearch } from "../hooks/usePlaceSearch";
+import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
+import { clusterCenter } from "../utils/placeCluster";
 import { useMyLocation } from "../hooks/useMyLocation";
 import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
 import { areaSheetView, sheetCount } from "../utils/nearbyView";
@@ -88,9 +91,16 @@ export function PlacesScreen() {
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
+  const focusSequence = useRef(0);
   // 장소 검색 화면(#195). 열 때의 지도 중심을 거리 계산에 쓴다. 닫으면 처음 누른 검색창으로 초점이 돌아간다.
   const [searchOpen, setSearchOpen] = useState(false);
+  const search = usePlaceSearch();
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [searchSize, setSearchSize] = useState<"small" | "half" | "full">("half");
+  const searchReturn = useRef<{ id: string; source: "row" | "pin" | "input" } | null>(null);
+  const framed = useRef<string | null>(null);
   const [searchCenter, setSearchCenter] = useState<MapPoint | null>(null);
+  const searchBeforeEdit = useRef<string | null>(null);
   const searchBar = useRef<HTMLButtonElement>(null);
   // 검색 결과로 고른 장소와 그때의 검색어(#195-S11). 고른 장소는 영역 조회 결과에 없어도(영역 밖, 종류 칩이 꺼짐) 지도에 그리고 카드를 연다.
   // 선택을 풀거나(카드 닫기, 지도의 빈 곳, 다른 장소, ✕) 하면 함께 지운다.
@@ -155,7 +165,7 @@ export function PlacesScreen() {
     sheetSizeRef.current = next;
     setSheetSizeState(next);
     if (next !== "hidden") setOpened(true);
-    setFocus({ point: fix.point, token: Date.now(), fitRadiusMeters: NEARBY_FIT_METERS });
+    setFocus({ point: fix.point, token: ++focusSequence.current, fitRadiusMeters: NEARBY_FIT_METERS });
   });
   // 목록의 장소를 누르면 지도가 그 장소로 옮겨 가고 마커가 선택되며 카드가 열린다. 거리의 기준은 그대로고, 목록은 옮겨 간 지도 영역의 장소로 다시 보인다(#226-S8)
   function chooseNearby(place: Place, keepMapCenter = false) {
@@ -163,15 +173,19 @@ export function PlacesScreen() {
     setPinned(place);
     setSearchText("");
     setSelectedId(place.id);
-    setFocus(keepMapCenter ? null : { point: { latitude: place.latitude, longitude: place.longitude }, token: Date.now() });
+    setFocus(keepMapCenter ? null : { point: { latitude: place.latitude, longitude: place.longitude }, token: ++focusSequence.current });
   }
   // 검색 화면의 "내 위치 주변 보기": 검색 화면을 닫고 "내 위치" 동작(#226-S1)을 시작한다
   function startNearby() {
-    setSearchOpen(false);
+    clearSearch();
     void my.press();
   }
   function openSearch() {
-    setSearchCenter(
+    searchReturn.current = null;
+    setPinned(null);
+    setSelectedId(null);
+    setFocus(null);
+    if (!confirmed) setSearchCenter(
       bounds
         ? {
             latitude: (bounds.minLatitude + bounds.maxLatitude) / 2,
@@ -179,25 +193,58 @@ export function PlacesScreen() {
           }
         : null,
     );
+    searchBeforeEdit.current = confirmed;
+    setConfirmed(null);
     setSearchOpen(true);
   }
   function closeSearch() {
+    const previous = searchBeforeEdit.current;
+    searchBeforeEdit.current = null;
+    search.reset();
+    if (previous) search.confirm(previous, searchCenter ? { center: searchCenter } : {});
     setSearchOpen(false);
+    setConfirmed(previous);
+    setSearchText(previous ?? "");
     setTimeout(() => searchBar.current?.focus(), 0);
   }
   // 결과를 누르면 검색 화면을 닫고, 그 장소로 지도를 옮기고, 마커를 고르고 카드를 연다. 검색창에는 검색어가 남는다(#195-S11)
-  function chooseResult(place: Place, text: string) {
+  function chooseResult(place: Place, text: string, source: "row" | "pin" | "input") {
+    searchReturn.current = { id: place.id, source };
     // 검색으로 장소를 바꾸면 이전에 목록에서 열었다는 기억은 버린다(이 카드를 닫을 때 이전 목록 행으로 초점이 가지 않게)
     listReturn.current = null;
     setSearchOpen(false);
     setPinned(place);
     setSearchText(text);
     setSelectedId(place.id);
-    setFocus({ point: { latitude: place.latitude, longitude: place.longitude }, token: Date.now(), fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
+    setFocus({ point: { latitude: place.latitude, longitude: place.longitude }, token: ++focusSequence.current, fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
   }
   // 지도의 마커·빈 곳을 눌러 선택이 바뀌면, 검색으로 고른 장소가 아닌 한 검색어를 지운다.
   // 아직 실행되지 않은 이동 요청(지도 SDK가 늦게 뜬 경우)도 함께 지워, 풀어 버린 장소로 지도가 가지 않게 한다
+  function confirmSearch(text: string, place?: Place) {
+    searchBeforeEdit.current = null;
+    framed.current = place ? text : null;
+    setClusterIds(null);
+    setSearchSize("half");
+    setConfirmed(text);
+    setSearchText(text);
+    setSearchOpen(false);
+    if (place) chooseResult(place, text, "input");
+    else requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[data-nearby-sheet][tabindex="-1"]')?.focus({ preventScroll: true }),
+    );
+  }
+
   function selectOnMap(id: string | null) {
+    if (confirmed) {
+      const place = confirmedPlaces.find((item) => item.id === id);
+      if (place) chooseResult(place, confirmed, "pin");
+      else if (id === null) {
+        setSelectedId(null);
+        setPinned(null);
+        setFocus(null);
+      }
+      return;
+    }
     if (searchSelectionAfterTap(id, pinned?.id ?? null) === "clear") {
       setPinned(null);
       setSearchText("");
@@ -209,6 +256,11 @@ export function PlacesScreen() {
   }
   // 검색창의 ✕: 선택과 검색어를 함께 푼다. 종류 칩과 지도는 그대로다
   function clearSearch() {
+    search.reset();
+    setConfirmed(null);
+    setSearchOpen(false);
+    setClusterIds(null);
+    searchReturn.current = null;
     setPinned(null);
     setSearchText("");
     setFocus(null);
@@ -258,7 +310,27 @@ export function PlacesScreen() {
   }, []);
   const places = result?.places ?? [];
   // 지도에는 조회 결과에 검색으로 고른 장소를 더해 그린다
-  const canvasPlaces = withPinned(places, pinned);
+  const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
+  const canvasPlaces = searchCanvasPlaces(Boolean(confirmed), confirmedPlaces, places, pinned, categories);
+  const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
+  useEffect(() => {
+    if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
+    const frame = requestAnimationFrame(() => {
+      framed.current = confirmed;
+      const { point, latitudeSpan, longitudeSpan } = clusterCenter(confirmedPlaces);
+      setFocus({
+      point,
+      token: ++focusSequence.current,
+      resultBounds: {
+        minLatitude: point.latitude - Math.max(latitudeSpan / 2, 0.0005),
+        maxLatitude: point.latitude + Math.max(latitudeSpan / 2, 0.0005),
+        minLongitude: point.longitude - Math.max(longitudeSpan / 2, 0.0005),
+        maxLongitude: point.longitude + Math.max(longitudeSpan / 2, 0.0005),
+        },
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [confirmed, confirmedPlaces]);
   const selected = canvasPlaces.find((place) => place.id === selectedId) ?? null;
   const copy = copyResult?.id === selectedId ? copyResult.status : "idle";
   useEffect(() => {
@@ -304,11 +376,21 @@ export function PlacesScreen() {
   useEffect(() => {
     if (selectedKey !== null) {
       hadCard.current = true;
-      if (listReturn.current !== null) closeButton.current?.focus();
+      if (listReturn.current !== null || searchReturn.current !== null) closeButton.current?.focus();
       return;
     }
     if (!hadCard.current) return;
     hadCard.current = false;
+    const returned = searchReturn.current;
+    searchReturn.current = null;
+    if (returned) {
+      const field = returned.source === "pin" ? "data-place-pin" : "data-nearby-place";
+      const from = document.querySelector<HTMLElement>("[" + field + '="' + CSS.escape(returned.id) + '"]');
+      const handle = document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]");
+      const target = searchFocusTarget(returned.source, Boolean(from?.getClientRects().length));
+      (target === "handle" ? handle : from)?.focus();
+      return;
+    }
     const id = listReturn.current;
     listReturn.current = null;
     if (id === null) return;
@@ -344,8 +426,8 @@ export function PlacesScreen() {
       const height = surface.offsetHeight;
       const grew = height - lastCovered.current > 8;
       lastCovered.current = height;
-      if (!clusterIds && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
-        setFocus({ point: referencePoint, token: Date.now(), recenter: true });
+      if (!confirmed && !clusterIds && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
+        setFocus({ point: referencePoint, token: ++focusSequence.current, recenter: true });
       }
     };
     recenterIfGrown();
@@ -353,7 +435,7 @@ export function PlacesScreen() {
     const observer = new ResizeObserver(recenterIfGrown);
     observer.observe(surface);
     return () => observer.disconnect();
-  }, [sheetSize, cardOpen, referencePoint, clusterIds]);
+  }, [sheetSize, cardOpen, referencePoint, clusterIds, confirmed]);
   const clusterFocus = useRef<"open" | string[] | null>(null);
   useEffect(() => {
     const target = clusterFocus.current;
@@ -383,10 +465,10 @@ export function PlacesScreen() {
 
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
-    places: canvasPlaces.filter((place) => place.id === pinned?.id || categories.includes(place.category)),
+    places: canvasPlaces,
     selectedId,
     onSelect: selectOnMap,
-    onClusterOpen: openCluster,
+    onClusterOpen: confirmed ? () => document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]")?.focus() : openCluster,
     onBoundsChange,
     coveredBottom,
     focus,
@@ -442,7 +524,16 @@ export function PlacesScreen() {
           <StaticPlaceCanvas {...canvasProps} />
         )}
 
-        <div className={styles.searchBar}>
+        {searchOpen ? (
+          <PlaceSearchPanel
+            center={searchCenter}
+            initialText={searchText}
+            search={search}
+            onConfirm={confirmSearch}
+            onNearby={startNearby}
+            onClose={closeSearch}
+          />
+        ) : <div className={styles.searchBar}>
           <button
             ref={searchBar}
             type="button"
@@ -465,9 +556,9 @@ export function PlacesScreen() {
               <Icon name="close" size={16} />
             </button>
           )}
-        </div>
+        </div>}
 
-        <div className={styles.filters} role="group" aria-label="장소 종류">
+        {!confirmed && <div className={styles.filters} role="group" aria-label="장소 종류">
           {PLACE_CATEGORIES.map((category) => {
             const on = categories.includes(category);
             return (
@@ -489,12 +580,12 @@ export function PlacesScreen() {
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
-          <div ref={dock} className={clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
-            {(clusterIds ? clusterSize : sheetSize) !== "full" && (
+          <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
+            {!searchView && (clusterIds ? clusterSize : sheetSize) !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
               {!clusterIds && sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
@@ -506,7 +597,19 @@ export function PlacesScreen() {
               />
             </div>
             )}
-            {clusterView ? (
+            {searchView && confirmed ? (
+              <NearbySheet
+                view={searchView}
+                searchQuery={confirmed}
+                size={searchSize}
+                note={search.state.result?.sample ? "개발용 예시 장소예요. 실제 장소가 아니에요." : null}
+                onToggle={() => setSearchSize(searchSize === "small" ? "half" : searchSize === "half" ? "full" : "small")}
+                onResize={(next) => next === "hidden" ? clearSearch() : setSearchSize(next)}
+                onClose={clearSearch}
+                onPick={(place) => chooseResult(place, confirmed, "row")}
+                onRetry={search.retry}
+              />
+            ) : clusterView ? (
               <NearbySheet
                 view={clusterView}
                 size={clusterSize}
@@ -550,7 +653,7 @@ export function PlacesScreen() {
 
         {/* 지도 영역 조회 오류(#172-S18). 시트가 열려 있으면 시트 안에 보이고, 카드가 열려 있으면 가운데 안내로 보인다.
             시트가 숨어 있으면(처음 상태 등) 오류를 시트로 알릴 수 없으므로 위쪽에 같은 알림을 보인다(#317-S8) */}
-        {error && !selected && sheetSize === "hidden" && (
+        {error && !confirmed && !selected && sheetSize === "hidden" && (
           <div className={styles.areaError} role="alert">
             <span>지도의 장소를 불러오지 못했어요</span>
             <button type="button" onClick={() => setAttempt((count) => count + 1)}>
@@ -558,7 +661,7 @@ export function PlacesScreen() {
             </button>
           </div>
         )}
-        {error && selected && (
+        {error && !confirmed && selected && (
           <div className={mapStyles.message} role="alert">
             <strong>장소를 불러오지 못했어요</strong>
             <p>{error}</p>
@@ -659,15 +762,6 @@ export function PlacesScreen() {
           </aside>
         )}
       </div>
-      {searchOpen && (
-        <PlaceSearchPanel
-          center={searchCenter}
-          initialText={searchText}
-          onSelect={chooseResult}
-          onNearby={startNearby}
-          onClose={closeSearch}
-        />
-      )}
     </div>
   );
 }

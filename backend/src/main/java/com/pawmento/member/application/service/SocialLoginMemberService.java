@@ -136,5 +136,4 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		encryptSocialTokenPort.encrypt(token).ifPresent(encrypted ->
 				saveSocialRefreshTokenPort.saveRefreshToken(profile.provider(), profile.providerUserId(), encrypted));
 	}
-
 }

@@ -125,7 +125,6 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	public void saveRefreshToken(AuthProvider provider, String providerUserId, String encryptedToken) {
 		socialAccountRepository.updateRefreshToken(provider, providerUserId, encryptedToken);
 	}
-
 	@Override
 	public boolean existsWithdrawnByEmail(String email) {
 		return jpaRepository.existsByEmailAndStatus(email, MemberStatus.WITHDRAWN);

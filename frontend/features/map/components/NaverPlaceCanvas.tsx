@@ -126,15 +126,15 @@ export function NaverPlaceCanvas({
     const { focus: wanted, selectedId: chosen } = latest.current;
     if (wanted && handledFocus.current !== wanted.token) {
       handledFocus.current = wanted.token;
-      if (wanted.fitRadiusMeters) {
+      if (wanted.fitRadiusMeters || wanted.resultBounds) {
         // 내 위치나 검색 결과로 옮길 때 요청한 반경이 보이게 맞춘다. 검색창·칩과 아래 시트·카드가 덮는 만큼 여백을 둔다(#226-S2, #195-S11).
-        const area = boundsAround(wanted.point, wanted.fitRadiusMeters);
+        const area = wanted.resultBounds ?? boundsAround(wanted.point, wanted.fitRadiusMeters ?? 200);
         current.fitBounds(
           new maps.LatLngBounds(
             new maps.LatLng(area.minLatitude, area.minLongitude),
             new maps.LatLng(area.maxLatitude, area.maxLongitude),
           ),
-          (chosen ? searchFitMargin : fitMargin)(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
+          (chosen || wanted.resultBounds ? searchFitMargin : fitMargin)(box.clientHeight, latest.current.coveredBottom?.() ?? 0),
         );
       } else {
         current.setCenter(

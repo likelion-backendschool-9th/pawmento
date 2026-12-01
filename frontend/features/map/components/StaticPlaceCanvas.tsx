@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MapBounds } from "@/features/map/types/MapBounds";
 import { toViewportRatio } from "@/features/map/utils/mapBounds";
 import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/placeCluster";
+import { haversineMeters } from "../utils/geo";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
   markerShiftToVisible,
@@ -110,12 +111,16 @@ export function StaticPlaceCanvas({
     setView(point);
     setScale(nextScale);
   }
-  const searchFocus = selectedId && focus?.fitRadiusMeters ? focus : null;
+  const searchFocus = focus?.resultBounds || (selectedId && focus?.fitRadiusMeters) ? focus : null;
 
   useLayoutEffect(() => {
     const stage = box.current;
-    const radius = searchFocus?.fitRadiusMeters;
-    if (!stage || !searchFocus || !radius) return;
+    if (!stage || !searchFocus) return;
+    const area = searchFocus.resultBounds;
+    const radius = area ? Math.max(60, haversineMeters(searchFocus.point, {
+      latitude: area.maxLatitude, longitude: area.maxLongitude,
+    })) : searchFocus.fitRadiusMeters;
+    if (!radius) return;
     const fit = () => {
       if (!stage.clientWidth || !stage.clientHeight) return;
       const next = staticSearchView(searchFocus.point, radius, stage.clientWidth, stage.clientHeight, coveredBottom?.() ?? 0);

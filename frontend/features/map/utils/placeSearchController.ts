@@ -34,6 +34,7 @@ export class PlaceSearchController {
   private context: SearchContext = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inFlight = false;
+  private composing = false;
   private current = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -61,6 +62,7 @@ export class PlaceSearchController {
   // 입력이 바뀔 때마다 부른다. 지도 중심·종류가 바뀌어도 같은 검색어로 다시 부르면 그 값으로 다시 찾는다.
   // 같은 입력이어도 기다리거나 요청 중인 검색이 실제로 없으면(dispose로 취소된 뒤 등) 다시 검색한다.
   setInput = (text: string, context: SearchContext = {}): void => {
+    if (this.composing) return;
     const sameInput =
       text === this.state.text &&
       JSON.stringify(context) === JSON.stringify(this.context) &&
@@ -74,6 +76,36 @@ export class PlaceSearchController {
     }
     this.set({ status: "loading", text, result: this.state.result, message: "" });
     this.schedule();
+  };
+
+  beginComposition = (): void => {
+    // 이미 조합이 끝난 글자로 예약한 요청은 다음 음절을 입력해도 유지한다.
+    this.composing = true;
+  };
+
+  reset = (): void => {
+    this.composing = false;
+    this.cancel();
+    this.set(INITIAL);
+  };
+
+  endComposition = (text: string, context: SearchContext = {}): void => {
+    this.composing = false;
+    this.setInput(text, context);
+  };
+
+  // 확정은 같은 성공 응답을 쓰고, 새 검색은 이전 응답을 비운 뒤 바로 조회한다.
+  confirm = (text: string, context: SearchContext = {}): boolean => {
+    const valid = checkSearchText(text);
+    if (this.composing || !valid.ok) return false;
+    const same = this.state.text.trim() === text.trim()
+      && JSON.stringify(context) === JSON.stringify(this.context);
+    if (same && this.state.status === "done") return true;
+    this.context = context;
+    this.cancel();
+    this.set({ status: "loading", text, result: null, message: "" });
+    void this.run();
+    return true;
   };
 
   // 화면이 다시 보일 때 부른다. dispose로 검색이 취소돼 loading에 멈춰 있으면 같은 입력으로 다시 검색한다.
