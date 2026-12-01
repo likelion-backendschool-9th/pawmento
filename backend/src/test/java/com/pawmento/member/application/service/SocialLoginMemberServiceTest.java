@@ -101,7 +101,7 @@ class SocialLoginMemberServiceTest {
 	}
 
 	@Test
-	@DisplayName("#40-S9 지원하지 않는 제공자와 local은 제공자를 부르기 전에 거부한다")
+	@DisplayName("#40-S9 [외부] 지원하지 않는 제공자와 local은 제공자를 부르기 전에 거부한다")
 	void unsupportedProviderIsRejected() {
 		for (String provider : new String[] { "facebook", "local", "" }) {
 			assertThatThrownBy(() -> service.login(new SocialLoginMemberCommand(provider, "abc", null, REDIRECT_URI)))
@@ -111,7 +111,7 @@ class SocialLoginMemberServiceTest {
 	}
 
 	@Test
-	@DisplayName("#40-S15 같은 구글 계정의 첫 로그인이 동시에 와서 저장에 지면 먼저 저장된 회원으로 로그인한다")
+	@DisplayName("#40-S15 [동시성] 같은 구글 계정의 첫 로그인이 동시에 와서 저장에 지면 먼저 저장된 회원으로 로그인한다")
 	void concurrentSameAccountLogsInAsWinner() {
 		googleReturns("dawit@gmail.com", "다윗");
 		when(loadMember.loadByProvider(AuthProvider.GOOGLE, "g-123"))
@@ -122,7 +122,7 @@ class SocialLoginMemberServiceTest {
 	}
 
 	@Test
-	@DisplayName("#40-S15 이메일 확인 때 같은 구글 계정이 먼저 가입했으면 409가 아니라 그 회원으로 로그인한다")
+	@DisplayName("#40-S15 [동시성] 이메일 확인 때 같은 구글 계정이 먼저 가입했으면 409가 아니라 그 회원으로 로그인한다")
 	void concurrentSameAccountFoundAtEmailCheck() {
 		googleReturns("dawit@gmail.com", "다윗");
 		when(loadMember.loadByProvider(AuthProvider.GOOGLE, "g-123"))

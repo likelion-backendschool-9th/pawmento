@@ -10,10 +10,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -26,9 +30,11 @@ import com.pawmento.member.domain.AuthProvider;
 // 시나리오는 docs/member/social-login.md에 있다. 카카오는 가짜 서버로 대신한다
 class KakaoProfileClientTest {
 
-	private static final String TOKEN_URI = "http://kakao.test/token";
+	private static final String PREFIX = "pawmento.oauth.kakao";
 
-	private static final String USER_INFO_URI = "http://kakao.test/me";
+	private static final String TOKEN_URI = "https://kauth.kakao.com/oauth/token";
+
+	private static final String USER_INFO_URI = "https://kapi.kakao.com/v2/user/me";
 
 	private static final String REDIRECT_URI = "http://localhost:3000/oauth/callback/kakao";
 
@@ -36,15 +42,20 @@ class KakaoProfileClientTest {
 		{"access_token": "kakao-access-token", "token_type": "bearer", "expires_in": 21599}
 		""";
 
-	private record Fixture(KakaoProfileClient client, MockRestServiceServer server) {
+	private record Fixture(KakaoProfileClient client, MockRestServiceServer server, KakaoOAuthProperties properties) {
 	}
 
 	private static Fixture fixture(String clientId, String clientSecret) {
-		KakaoOAuthProperties properties = new KakaoOAuthProperties(clientId, clientSecret, TOKEN_URI, USER_INFO_URI,
-				Duration.ofSeconds(2), Duration.ofSeconds(3));
+		Map<String, String> settings = new HashMap<>();
+		settings.put(PREFIX + ".client-id", clientId);
+		if (!clientSecret.isEmpty()) {
+			settings.put(PREFIX + ".client-secret", clientSecret);
+		}
+		KakaoOAuthProperties properties = new Binder(new MapConfigurationPropertySource(settings))
+				.bindOrCreate(PREFIX, KakaoOAuthProperties.class);
 		RestClient.Builder builder = RestClient.builder();
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-		return new Fixture(new KakaoProfileClient(properties, builder), server);
+		return new Fixture(new KakaoProfileClient(properties, builder), server, properties);
 	}
 
 	private static String userJson(boolean valid, boolean verified) {
@@ -57,9 +68,13 @@ class KakaoProfileClientTest {
 	}
 
 	@Test
-	@DisplayName("#40-S11 code를 토큰으로 바꾸고 카카오 사용자 정보로 프로필을 만든다. 숫자 id는 문자열로 바꾼다")
+	@DisplayName("#40-S11 code를 토큰으로 바꾸고 카카오 프로필의 숫자 id를 문자열로 읽으며 설정한 경우에만 client_secret을 보낸다")
 	void loadsProfile() {
 		Fixture f = fixture("rest-api-key", "kakao-secret");
+		assertThat(KakaoOAuthProperties.class.getAnnotation(ConfigurationProperties.class).value()).isEqualTo(PREFIX);
+		assertThat(f.properties().connectTimeout()).isEqualTo(Duration.ofSeconds(2));
+		assertThat(f.properties().readTimeout()).isEqualTo(Duration.ofSeconds(3));
+
 		f.server().expect(requestTo(TOKEN_URI))
 			.andExpect(method(HttpMethod.POST))
 			.andExpect(content().formDataContains(Map.of(
@@ -76,42 +91,25 @@ class KakaoProfileClientTest {
 
 		SocialProfile profile = f.client().load("abc", null, REDIRECT_URI);
 
-		assertThat(profile).isEqualTo(new SocialProfile(AuthProvider.KAKAO, "4242424242", "dawit@kakao.com", "다윗"));
+		assertThat(profile).as("client_secret 설정=%s", true)
+			.isEqualTo(new SocialProfile(AuthProvider.KAKAO, "4242424242", "dawit@kakao.com", "다윗"));
 		f.server().verify();
-	}
 
-    @Test
-	@DisplayName("#40-S11 Client Secret을 설정하지 않으면 토큰 교환에 client_secret을 보내지 않는다")
-	void noClientSecretIsNotSent() {
-		Fixture f = fixture("rest-api-key", "");
-		f.server().expect(requestTo(TOKEN_URI))
+		Fixture noSecret = fixture("rest-api-key", "");
+		noSecret.server().expect(requestTo(TOKEN_URI))
 			.andExpect(request -> assertThat(((org.springframework.mock.http.client.MockClientHttpRequest) request)
-				.getBodyAsString()).doesNotContain("client_secret"))
+				.getBodyAsString()).as("client_secret 설정=%s", false).doesNotContain("client_secret"))
 			.andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
-		f.server().expect(requestTo(USER_INFO_URI))
+		noSecret.server().expect(requestTo(USER_INFO_URI))
 			.andRespond(withSuccess(userJson(true, true), MediaType.APPLICATION_JSON));
 
-		f.client().load("abc", null, REDIRECT_URI);
-		f.server().verify();
+		noSecret.client().load("abc", null, REDIRECT_URI);
+		noSecret.server().verify();
 	}
 
 	@Test
-	@DisplayName("#40-S11 이메일이 유효하지 않거나 인증되지 않았으면 이메일을 쓰지 않는다")
-	void unverifiedEmailIsDropped() {
-		boolean[][] cases = { { false, true }, { true, false } };
-		for (boolean[] c : cases) {
-			Fixture f = fixture("rest-api-key", "");
-			f.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
-			f.server().expect(requestTo(USER_INFO_URI))
-				.andRespond(withSuccess(userJson(c[0], c[1]), MediaType.APPLICATION_JSON));
-
-			assertThat(f.client().load("abc", null, REDIRECT_URI).email()).isNull();
-		}
-	}
-
-	@Test
-	@DisplayName("#40-S11 이메일 동의를 하지 않아 kakao_account에 이메일이 없으면 이메일 없이 프로필을 만든다")
-	void noEmailAgreement() {
+	@DisplayName("#40-S11 이메일 제공에 동의하지 않았거나 유효하지 않거나 인증되지 않았으면 이메일 없이 프로필을 만든다")
+	void unusableEmailIsDropped() {
 		Fixture f = fixture("rest-api-key", "");
 		f.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
 		f.server().expect(requestTo(USER_INFO_URI))
@@ -120,12 +118,23 @@ class KakaoProfileClientTest {
 		SocialProfile profile = f.client().load("abc", null, REDIRECT_URI);
 
 		assertThat(profile.providerUserId()).isEqualTo("1");
-		assertThat(profile.email()).isNull();
+		assertThat(profile.email()).as("이메일 제공=%s", false).isNull();
 		assertThat(profile.nickname()).isNull();
+
+		boolean[][] cases = { { false, true }, { true, false } };
+		for (boolean[] c : cases) {
+			Fixture unverified = fixture("rest-api-key", "");
+			unverified.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
+			unverified.server().expect(requestTo(USER_INFO_URI))
+				.andRespond(withSuccess(userJson(c[0], c[1]), MediaType.APPLICATION_JSON));
+
+			assertThat(unverified.client().load("abc", null, REDIRECT_URI).email())
+				.as("이메일 유효=%s, 인증=%s", c[0], c[1]).isNull();
+		}
 	}
 
 	@Test
-	@DisplayName("#40-S7 카카오가 code를 거절하면 로그인 실패다")
+	@DisplayName("#40-S7 [외부] 카카오가 code를 거절하면 로그인 실패다")
 	void rejectedCodeFails() {
 		Fixture f = fixture("rest-api-key", "");
 		f.server().expect(requestTo(TOKEN_URI)).andRespond(withBadRequest()

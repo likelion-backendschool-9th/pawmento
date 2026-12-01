@@ -17,7 +17,7 @@ class MemberTest {
 	private static final Instant NOW = Instant.parse("2026-11-17T03:00:00Z");
 
 	@Test
-	@DisplayName("#52-S3 같은 닉네임 저장은 한도를 소비하지 않고 실제 변경은 한 번만 허용한다")
+	@DisplayName("#52-S3 [경계] 같은 닉네임 저장은 한도를 소비하지 않고 실제 변경은 한 번만 허용한다")
 	void unchangedNicknameDoesNotConsumeLimit() {
 		Member member = Member.register(" A@EXAMPLE.COM ", "hash", "보호자","0427", NOW);
 		member.changeNickname(" 보호자 ", "0581", NOW, SEOUL);
