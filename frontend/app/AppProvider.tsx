@@ -1,13 +1,12 @@
 "use client";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { Account, SessionSource } from "../features/member/types/account";
-import { emptyWorkspace } from "../features/shell/types/workspace";
 import type { Workspace } from "../features/shell/types/workspace";
 import {
   createDependencies,
@@ -15,12 +14,15 @@ import {
   demoDiarySamples,
   type Dependencies,
 } from "./composition";
+import { createSessionEntry } from "../features/member/utils/sessionEntry";
 import { today } from "../lib/date";
 type Context = {
   dependencies: Dependencies;
   account: Account | null;
   sessionSource: SessionSource;
   sessionReady: boolean;
+  sessionError: string;
+  retrySession: () => Promise<void>;
   state: Workspace;
   loading: boolean;
   error: string;
@@ -34,52 +36,16 @@ type Context = {
 const AppContext = createContext<Context | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [dependencies] = useState(createDependencies);
-  const [account, setAccount] = useState<Account | null>(null);
-  const [sessionSource, setSessionSource] = useState<SessionSource>(null);
-  const [sessionReady, setSessionReady] = useState(false);
-  const [state, setState] = useState<Workspace>(emptyWorkspace);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [entry] = useState(() => createSessionEntry(dependencies));
+  const { account, sessionSource, sessionReady, sessionError, state, loading, error } =
+    useSyncExternalStore(entry.subscribe, entry.getSnapshot, entry.getSnapshot);
   const [message, notify] = useState("");
-  const refresh = useCallback(
-    async (current = account ?? undefined) => {
-      if (!current) return;
-      setLoading(true);
-      setError("");
-      try {
-        setState(await dependencies.workspace.load(current.id));
-      } catch (cause) {
-        setError(
-          cause instanceof Error ? cause.message : "기록을 불러오지 못했어요.",
-        );
-        throw cause;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [account, dependencies],
-  );
-  const authenticate = async (current: Account) => {
-    const member = await dependencies.life.registerMember({
-      id: current.id,
-      name: current.nickname,
-      isAdmin: current.role === "ADMIN",
-    });
-    if (member.status === "SUSPENDED") {
-      await dependencies.auth.signOut();
-      setSessionSource(null);
-      throw Error("데모 활동이 제한된 계정이에요.");
-    }
-    setAccount(current);
-    setSessionSource(dependencies.auth.sessionSource());
-    await refresh(current);
-  };
-  const startDemo = async () => {
+  const { refresh, authenticate } = entry;
+  const startDemo = () => entry.startDemo(async (isCurrent) => {
     const current = await dependencies.auth.startDemo();
-    setAccount(current);
-    setSessionSource(dependencies.auth.sessionSource());
-    setState(emptyWorkspace());
+    if (!isCurrent()) return null;
     const existing = await dependencies.workspace.load(current.id);
+    if (!isCurrent()) return null;
     if (!existing.pets.length) {
       const pet = await dependencies.workspace.savePet(current.id, {
         name: "보리",
@@ -89,6 +55,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         photoUrl: "reference:portrait",
       });
       for (const sample of demoDiarySamples) {
+        if (!isCurrent()) return null;
         const date = new Date(`${today()}T12:00:00+09:00`);
         date.setUTCDate(date.getUTCDate() - sample.days);
         await dependencies.workspace.diary.save(current.id, {
@@ -101,7 +68,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
     }
+    if (!isCurrent()) return null;
     const seeded = await dependencies.workspace.load(current.id);
+    if (!isCurrent()) return null;
     const demoPet =
       seeded.pets.find((pet) => pet.id === seeded.selectedPetId) ??
       seeded.pets[0];
@@ -123,10 +92,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
       }
     }
-    await authenticate(current);
-  };
+    return current;
+  });
   const addDemoQuestions = async (petId: string) => {
-    if (account?.id !== "demo")
+    if (sessionSource !== "demo" || account?.id !== "demo")
       throw Error("데모 계정에서만 샘플을 추가할 수 있어요.");
     const current = await dependencies.workspace.load(account.id);
     const pet = current.pets.find((item) => item.id === petId);
@@ -147,30 +116,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   };
   const signOut = async () => {
-    await dependencies.auth.signOut();
-    setAccount(null);
-    setSessionSource(null);
-    setState(emptyWorkspace());
+    await entry.signOut();
     notify("로그아웃했어요.");
   };
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const current = await dependencies.auth.current();
-        if (!cancelled && current) await authenticate(current);
-      } catch {
-        /* 부트스트랩 실패 시 비로그인으로 둔다 */
-      } finally {
-        if (!cancelled) setSessionReady(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // 최초 쿠키 세션만 복구한다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dependencies]);
+    void entry.restore();
+    return () => entry.cancel();
+  }, [entry]);
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => notify(""), 6000);
@@ -183,6 +135,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         account,
         sessionSource,
         sessionReady,
+        sessionError,
+        retrySession: entry.restore,
         state,
         loading,
         error,
