@@ -12,7 +12,7 @@ on:
   # edited는 제목에 (#이슈)를 나중에 붙인 경우, review_requested는 리뷰어를 나중에 지정한 경우를 잡는다
   pull_request_target:
     types: [opened, reopened, ready_for_review, review_requested, edited, closed]
-  # 기존 이슈 중 행이 없는 것을 채운다. 이미 있는 행은 건드리지 않는다
+  # 행이 없는 이슈는 만들고, 이미 있는 행은 라벨·담당·파트만 GitHub 값에 맞춘다 (#363). 상태·마감일·PR 링크는 건드리지 않는다
   workflow_dispatch:
 
 permissions:
@@ -60,4 +60,6 @@ jobs:
           NOTION_TODO_DATA_SOURCE_ID: ${{ vars.NOTION_TODO_DATA_SOURCE_ID }}
           # 기다리는 사이 PR 제목이 바뀌어 다른 이슈에 연결됐는지 대조한다
           NOTION_TODO_GROUP: ${{ needs.group.outputs.name }}
+          # GitHub 아이디 → 담당자 태그 이모지 JSON (#363). 없으면 아이디만 쓴다
+          NOTION_ASSIGNEE_EMOJI: ${{ vars.NOTION_ASSIGNEE_EMOJI }}
           GITHUB_TOKEN: ${{ github.token }}

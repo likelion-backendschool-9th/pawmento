@@ -1,5 +1,5 @@
 // notion-todo 워크플로의 진입점. 이벤트 하나를 받아 할 일 DB 행 하나를 맞춘다 (#340).
-// 수동 실행(workflow_dispatch)이면 기존 이슈 중 행이 없는 것을 채운다.
+// 수동 실행(workflow_dispatch)이면 행이 없는 이슈는 만들고, 이미 있는 행은 라벨·담당·파트를 맞춘다 (#363).
 import { readFile } from "node:fs/promises";
 
 import { createGitHub, createNotion } from "./clients.mjs";
@@ -11,6 +11,7 @@ import {
   planBackfill,
   planIssueEvent,
   planPrEvent,
+  planRefresh,
   prGroup,
   WORKING_LABEL,
 } from "./rules.mjs";
@@ -97,19 +98,39 @@ async function onPullRequest(event, ctx) {
   return `PR #${pr.number} → #${number} ${await apply({ ...ctx, plan, row, issue })}`;
 }
 
+// 행이 없는 이슈는 새로 만들고(#340-S9), 이미 있는 행은 라벨·담당·파트만 GitHub 값에 맞춘다(#363-S3)
 async function backfill({ notion, github, repo, ready }) {
   await ready();
   const [rows, issues, prs] = await Promise.all([notion.rowsByNumber(), github.allIssues(), github.allPulls()]);
   let added = 0;
+  let refreshed = 0;
   for (const issue of issues.sort((a, b) => a.number - b.number)) {
-    if (rows.has(issue.number)) continue;
-    const fields = planBackfill(issue, prs, repo);
-    if (!fields) continue;
-    await notion.create(fields, issue.html_url);
-    added++;
+    const row = rows.get(issue.number);
+    if (row) {
+      await notion.update(row.id, planRefresh(issue, prs, repo, row));
+      refreshed++;
+    } else {
+      const fields = planBackfill(issue, prs, repo);
+      if (!fields) continue;
+      await notion.create(fields, issue.html_url);
+      added++;
+    }
     await new Promise((resolve) => setTimeout(resolve, BACKFILL_DELAY_MS));
   }
-  return `이슈 ${issues.length}개 중 ${added}개 추가, ${rows.size}개는 이미 있음`;
+  return `이슈 ${issues.length}개 중 ${added}개 추가, ${refreshed}개 라벨·담당·파트 맞춤`;
+}
+
+// 저장소 Variable NOTION_ASSIGNEE_EMOJI: {"GitHub 아이디": "이모지"}. 없거나 형식이 틀리면 아이디만 쓴다
+function assigneeEmojiOf(raw) {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+  } catch {
+    // 아래에서 알린다
+  }
+  console.log("::warning::NOTION_ASSIGNEE_EMOJI가 JSON 객체가 아니라 이모지 없이 아이디만 씁니다");
+  return {};
 }
 
 async function main() {
@@ -120,7 +141,11 @@ async function main() {
   }
 
   const repo = env.GITHUB_REPOSITORY;
-  const notion = createNotion({ token: env.NOTION_TOKEN, dataSourceId: env.NOTION_TODO_DATA_SOURCE_ID });
+  const notion = createNotion({
+    token: env.NOTION_TOKEN,
+    dataSourceId: env.NOTION_TODO_DATA_SOURCE_ID,
+    assigneeEmoji: assigneeEmojiOf(env.NOTION_ASSIGNEE_EMOJI),
+  });
   const ctx = {
     repo,
     notion,
