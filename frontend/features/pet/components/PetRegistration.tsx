@@ -73,7 +73,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   function finish(pet: ManagedPet) {
     leaving.current = true;
     notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
-    router.replace("/pets");
+    router.replace(`/home?petId=${encodeURIComponent(pet.id)}`);
   }
 
   async function submitPhoto(pet: ManagedPet, file: File) {

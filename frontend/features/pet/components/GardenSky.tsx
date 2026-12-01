@@ -32,7 +32,7 @@ const stars = [
   [17, 36], [48, 31], [74, 41], [36, 46], [57, 53], [84, 58],
   [9, 56], [26, 60], [62, 16], [52, 39], [22, 13], [92, 49],
 ];
-export function GardenSky({ pet }: { pet: Pet }) {
+export function GardenSky({ pet }: { pet: Pick<Pet, "id" | "name" | "photoUrl"> }) {
   const app = useApp();
   const memories = gardenMemories(
     app.sessionSource,
@@ -272,7 +272,7 @@ export function GardenSky({ pet }: { pet: Pet }) {
         ) : (
           <div className={s.empty}>
             <Icon name="book" size={32} />
-            <h2 id="garden-memory-title">아직 나비가 품은 기억이 없어요</h2>
+            <h2 id="garden-memory-title">{app.sessionSource === "demo" ? "아직 나비가 품은 기억이 없어요" : "기억을 연결하고 있어요"}</h2>
             <p>
               {app.sessionSource === "demo"
                 ? "남겨 둔 일기와 질문의 답변이 이곳에서 반짝일 거예요."

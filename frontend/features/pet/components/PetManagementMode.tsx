@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ManagedPet } from "../types/ManagedPet";
 import { createModeSubmission } from "../utils/petManagementMode";
+import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 import { PetModeForm } from "./ModeScreen";
 
 export function PetManagementMode({
@@ -19,6 +20,7 @@ export function PetManagementMode({
   onBack: () => void;
   onReload: () => void;
 }) {
+  const selection = useSelectedPetContext();
   const [mode, setMode] = useState(pet.mode);
   const [status, setStatus] = useState<"idle" | "saving" | "error" | "login-required">("idle");
   const [error, setError] = useState("");
@@ -41,6 +43,7 @@ export function PetManagementMode({
     const result = await submission.current(pet, mode);
     if (!result) return;
     if (result.status === "saved") {
+      if (selection.state.pet?.id === pet.id) await selection.confirm(pet.id);
       onReload();
       return;
     }

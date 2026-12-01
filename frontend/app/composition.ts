@@ -15,6 +15,7 @@ import { BrowserWorkspaceRepository } from "../mocks/handlers/BrowserWorkspaceRe
 import { createMemberSession } from "../features/member/session.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 import { createDiaryReadApi } from "../features/diary/api/diaryReadApi.ts";
+import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
 import { createFamilyApi } from "../features/family/api/familyApi.ts";
@@ -75,6 +76,7 @@ export function createDependencies() {
     auth: createMemberSession(http, new DemoAuthRepository()),
     diaryRead: createDiaryReadApi(http),
     pets: createPetApi(http),
+    accessiblePets: createAccessiblePetApi(http),
     petManagement: createPetManagementApi(http),
     family: createFamilyApi(http),
     // 커뮤니티 글 API. 데모 계정이면 화면이 selectCommunitySource로 life의 데모 글을 고른다(#104-S9)

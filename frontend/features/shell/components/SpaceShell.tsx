@@ -12,7 +12,7 @@ export function SpaceShell({
   route,
 }: {
   children: React.ReactNode;
-  pet?: Pet;
+  pet?: Pick<Pet, "id" | "mode">;
   route: string;
 }) {
   const garden = pet?.mode === "GARDEN";
