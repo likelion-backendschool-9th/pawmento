@@ -27,7 +27,7 @@ class JwtTokenIssuer implements IssueTokenPort {
 	}
 
 	@Override
-	public String issue(Long memberId, MemberRole role) {
+	public String issue(Long memberId, MemberRole role, int authVersion) {
 		Instant now = Instant.now();
 		// 토큰은 누구나 내용을 읽을 수 있다. 이메일 같은 개인정보는 넣지 않는다
 		JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -35,6 +35,7 @@ class JwtTokenIssuer implements IssueTokenPort {
 			.issuedAt(now)
 			.expiresAt(now.plus(properties.accessTokenTtl()))
 			.claim(JwtClaims.ROLE, role.name())
+			.claim(JwtClaims.VER, authVersion)
 			.build();
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 		return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

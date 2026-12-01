@@ -2,8 +2,11 @@ package com.pawmento.member.adapter.out.persistence;
 
 import java.time.Instant;
 
+import org.hibernate.annotations.ColumnDefault;
+
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
+import com.pawmento.member.domain.MemberStatus;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -57,6 +60,18 @@ class MemberJpaEntity {
 	@Column
 	private Instant nicknameChangedAt;
 
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	@ColumnDefault("'ACTIVE'")
+	private MemberStatus status;
+
+	@Column
+	private Instant withdrawnAt;
+
+	@Column(nullable = false)
+	@ColumnDefault("1")
+	private int authVersion;
+
 	static MemberJpaEntity from(Member member) {
 		MemberJpaEntity entity = new MemberJpaEntity();
 		entity.id = member.getId();
@@ -67,10 +82,13 @@ class MemberJpaEntity {
 		entity.role = member.getRole();
 		entity.createdAt = member.getCreatedAt();
 		entity.nicknameChangedAt = member.getNicknameChangedAt();
+		entity.status = member.getStatus();
+		entity.withdrawnAt = member.getWithdrawnAt();
+		entity.authVersion = member.getAuthVersion();
 		return entity;
 	}
 
 	Member toDomain() {
-		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt);
+		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion);
 	}
 }

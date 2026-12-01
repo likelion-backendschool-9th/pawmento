@@ -1,17 +1,27 @@
 package com.pawmento.member.adapter.in.web;
 
+
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
+import com.pawmento.member.application.port.in.WithdrawMemberCommand;
+import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
@@ -22,6 +32,8 @@ import lombok.RequiredArgsConstructor;
 class MemberController {
 	private final GetMemberUseCase getMemberUseCase;
 	private final ChangeMemberNicknameUseCase changeMemberNicknameUseCase;
+	private final WithdrawMemberUseCase withdrawMemberUseCase;
+	private final AccessTokenCookie accessTokenCookie;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
@@ -32,5 +44,15 @@ class MemberController {
 	MemberResponse changeNickname(@LoginMember Long memberId, @Valid @RequestBody UpdateMemberNicknameRequest request) {
 		return MemberResponse.from(changeMemberNicknameUseCase
 				.changeNickname(new ChangeMemberNicknameCommand(memberId, request.nickname())));
+	}
+
+	// 본인을 한 번 더 확인하고 탈퇴 대기로 바꾼 뒤 쿠키를 지운다. 행은 30일 보관한다 (#155-S1, #155-S27).
+	// 로그아웃처럼 Content-Type: application/json을 요구해, 다른 사이트의 폼으로 강제 탈퇴시키는 요청을 415로 막는다 (#155-S3)
+	@DeleteMapping(path = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> withdraw(@LoginMember Long memberId, @RequestBody WithdrawMemberRequest request,
+			HttpServletRequest httpRequest) {
+		withdrawMemberUseCase.withdraw(new WithdrawMemberCommand(memberId, request.password(), request.email()));
+		return ResponseEntity.noContent()
+				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
 	}
 }

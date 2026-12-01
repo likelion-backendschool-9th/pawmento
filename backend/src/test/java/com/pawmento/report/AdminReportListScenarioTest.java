@@ -56,7 +56,13 @@ class AdminReportListScenarioTest {
 		// IDENTITY가 직접 넣은 신고 ID 뒤에서 시작하도록 맞춘다.
 		jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('reports', 'id'), 1000)", Long.class);
 
-		var admin = new Cookie(AccessTokenCookie.NAME, tokens.issue(1L, MemberRole.ADMIN));
+		// 토큰 세대를 회원 행과 비교하므로(#155-S2) 실제 관리자 행을 만들고 그 회원의 토큰을 쓴다
+		Long adminId = jdbc.queryForObject("""
+				INSERT INTO member (email, nickname, tag, role, created_at)
+				VALUES ('admin-' || gen_random_uuid() || '@example.com', '관리자' || substr(md5(random()::text), 1, 6), '0001', 'ADMIN', now())
+				RETURNING id
+				""", Long.class);
+		var admin = new Cookie(AccessTokenCookie.NAME, tokens.issue(adminId, MemberRole.ADMIN, 1));
 		Integer[] firstPageIds = IntStream.iterate(21, id -> id - 1).limit(20).boxed().toArray(Integer[]::new);
 		mvc.perform(get(REPORTS).cookie(admin))
 				.andExpect(status().isOk())

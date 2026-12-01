@@ -11,9 +11,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
@@ -37,9 +41,21 @@ class JwtConfig {
 		return NimbusJwtEncoder.withSecretKey(signingKey.value()).algorithm(MacAlgorithm.HS256).build();
 	}
 
+	// 서명·만료(기본 검증)에 더해, 토큰의 세대(ver)가 회원의 현재 세대와 같은지 본다 (#155-S2)
 	@Bean
-	JwtDecoder jwtDecoder(JwtSigningKey signingKey) {
-		return NimbusJwtDecoder.withSecretKey(signingKey.value()).macAlgorithm(MacAlgorithm.HS256).build();
+	JwtDecoder jwtDecoder(JwtSigningKey signingKey, AuthVersionReader authVersionReader) {
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(signingKey.value()).macAlgorithm(MacAlgorithm.HS256).build();
+		decoder.setJwtValidator(failFast(JwtValidators.createDefault(), new AuthVersionValidator(authVersionReader)));
+		return decoder;
+	}
+
+	// 앞 검증이 실패하면 뒤 검증을 부르지 않는다. 만료된 토큰으로는 회원을 조회하지 않는다.
+	// DelegatingOAuth2TokenValidator는 모든 검증을 돌려 오류를 모으므로 쓰지 않는다
+	private static OAuth2TokenValidator<Jwt> failFast(OAuth2TokenValidator<Jwt> first, OAuth2TokenValidator<Jwt> second) {
+		return jwt -> {
+			OAuth2TokenValidatorResult result = first.validate(jwt);
+			return result.hasErrors() ? result : second.validate(jwt);
+		};
 	}
 
 	private static byte[] secretBytes(String secret) {

@@ -35,6 +35,15 @@ public class Member {
 	// Asia/Seoul 달력월 한도 판정용. 한 번도 안 바꿨으면 null
 	private Instant nicknameChangedAt;
 
+	// 탈퇴하면 WITHDRAWN. 30일 보관 마감은 withdrawnAt으로 계산한다 (#155-R1)
+	private MemberStatus status;
+
+	// 탈퇴하지 않았으면 null
+	private Instant withdrawnAt;
+
+	// 토큰 세대. 토큰의 ver가 이 값과 다르면 거부한다. 탈퇴하면 1 올라가서 탈퇴 전 토큰을 다시 쓸 수 없다 (#155-S2)
+	private int authVersion;
+
 	private Member(String email, String passwordHash, String nickname, String tag, MemberRole role, Instant createdAt) {
 		this.email = email;
 		this.passwordHash = passwordHash;
@@ -42,6 +51,8 @@ public class Member {
 		this.tag = tag;
 		this.role = role;
 		this.createdAt = createdAt;
+		this.status = MemberStatus.ACTIVE;
+		this.authVersion = 1;
 	}
 
 	public static Member register(String email, String passwordHash, String nickname, String tag, Instant now) {
@@ -60,16 +71,33 @@ public class Member {
 	}
 
 	public static Member restore(Long id, String email, String passwordHash, String nickname, String tag, MemberRole role,
-			Instant createdAt, Instant nicknameChangedAt) {
+			Instant createdAt, Instant nicknameChangedAt, MemberStatus status, Instant withdrawnAt, int authVersion) {
 		Member member = new Member(email, passwordHash, nickname, tag, role, createdAt);
 		member.id = id;
 		member.nicknameChangedAt = nicknameChangedAt;
+		member.status = status;
+		member.withdrawnAt = withdrawnAt;
+		member.authVersion = authVersion;
 		return member;
 	}
 
 	// 비밀번호로 로그인할 수 있는 회원인가. 가입 방식이 아니라 비밀번호가 있는지로 정한다 (#109-R2)
 	public boolean hasPassword() {
 		return passwordHash != null;
+	}
+
+	public boolean isWithdrawn() {
+		return status == MemberStatus.WITHDRAWN;
+	}
+
+	// 탈퇴 대기로 바꾸고 토큰 세대를 올린다. 행은 지우지 않는다(30일 보관, #155-S1). 이미 탈퇴했으면 아무것도 바꾸지 않는다
+	public void withdraw(Instant now) {
+		if (isWithdrawn()) {
+			return;
+		}
+		this.status = MemberStatus.WITHDRAWN;
+		this.withdrawnAt = now;
+		this.authVersion++;
 	}
 
 	public void requireNicknameChangeAllowed(Instant now, java.time.ZoneId zone) {

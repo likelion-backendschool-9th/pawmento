@@ -21,6 +21,11 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 	@Query("select m from MemberJpaEntity m where m.id = :id")
 	Optional<MemberJpaEntity> findForNicknameChange(@Param("id") Long id);
 
+	// #155-S1 탈퇴가 저장할 때 그 사이 커밋된 다른 변경을 옛 값으로 덮지 않도록 잠그고 읽는다
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from MemberJpaEntity m where m.id = :id")
+	Optional<MemberJpaEntity> findForWithdrawal(@Param("id") Long id);
+
 	// #280-R8 비밀번호 해시만 바꾼다. 소셜 전용 회원은 null에서 처음 채워진다
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update MemberJpaEntity m set m.passwordHash = :passwordHash where m.id = :id")

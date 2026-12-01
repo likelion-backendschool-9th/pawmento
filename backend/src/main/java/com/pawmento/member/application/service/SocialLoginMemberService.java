@@ -69,7 +69,12 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 			member = register(profile);
 		}
 
-		String accessToken = issueTokenPort.issue(member.getId(), member.getRole());
+		// 복구 안내(#155-R3)가 들어오기 전까지 탈퇴한 회원은 로그인하지 못한다
+		if (member.isWithdrawn()) {
+			throw new SocialLoginFailedException("탈퇴한 계정입니다.");
+		}
+
+		String accessToken = issueTokenPort.issue(member.getId(), member.getRole(), member.getAuthVersion());
 		return new LoginMemberResult(accessToken, MemberResult.from(member));
 	}
 

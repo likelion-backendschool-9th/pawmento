@@ -1,0 +1,54 @@
+package com.pawmento.member.application.service;
+
+import java.time.Clock;
+import java.time.Instant;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.pawmento.member.application.exception.MemberNotFoundException;
+import com.pawmento.member.application.exception.WithdrawalConfirmationFailedException;
+import com.pawmento.member.application.port.in.WithdrawMemberCommand;
+import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
+import com.pawmento.member.application.port.out.HashPasswordPort;
+import com.pawmento.member.application.port.out.LoadMemberPort;
+import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.domain.Member;
+
+import lombok.RequiredArgsConstructor;
+
+// 본인을 한 번 더 확인한 뒤 탈퇴 대기로 바꾼다. 행은 지우지 않고 30일 보관한다 (#155-S1, #155-S27)
+@Service
+@RequiredArgsConstructor
+public class WithdrawMemberService implements WithdrawMemberUseCase {
+	private final LoadMemberPort loadMemberPort;
+	private final SaveMemberPort saveMemberPort;
+	private final HashPasswordPort passwordHasher;
+	private final Clock clock;
+
+	@Override
+	@Transactional
+	public void withdraw(WithdrawMemberCommand command) {
+        // 회원 행을 잠그고 읽어, 그 사이 커밋된 비밀번호·닉네임 변경을 탈퇴 저장이 옛 값으로 덮지 않게 한다
+		Member member = loadMemberPort.loadForWithdrawal(command.memberId()).orElseThrow(MemberNotFoundException::new);
+		confirmIdentity(member, command);
+		member.withdraw(Instant.now(clock));
+		saveMemberPort.save(member);
+	}
+
+	// 비밀번호가 있으면(소셜을 연결했어도) 비밀번호로, 소셜로만 가입했으면 가입 이메일로 확인한다.
+	// 이메일 입력은 실수로 탈퇴하는 것을 막는 확인이고, 제공자 재인증은 아니다
+	private void confirmIdentity(Member member, WithdrawMemberCommand command) {
+		if (member.hasPassword()) {
+			String password = command.password();
+			if (password == null || password.isBlank() || !passwordHasher.matches(password, member.getPasswordHash())) {
+				throw new WithdrawalConfirmationFailedException("비밀번호가 맞지 않아요.");
+			}
+			return;
+		}
+		String email = command.email();
+		if (email == null || email.isBlank() || !Member.normalizeEmail(email).equals(member.getEmail())) {
+			throw new WithdrawalConfirmationFailedException("가입한 이메일과 맞지 않아요.");
+		}
+	}
+}
