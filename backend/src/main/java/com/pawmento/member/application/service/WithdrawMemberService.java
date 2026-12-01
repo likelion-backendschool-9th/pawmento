@@ -15,6 +15,7 @@ import com.pawmento.member.application.port.out.HashPasswordPort;
 import com.pawmento.member.application.port.out.LeaveAllFamiliesPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.application.port.out.SerializeWithdrawalsPort;
 import com.pawmento.member.domain.Member;
 
 import lombok.RequiredArgsConstructor;
@@ -30,12 +31,15 @@ public class WithdrawMemberService implements WithdrawMemberUseCase {
 	private final HashPasswordPort passwordHasher;
 	private final HandOverOwnedPetsPort handOverOwnedPetsPort;
 	private final LeaveAllFamiliesPort leaveAllFamiliesPort;
+	private final SerializeWithdrawalsPort serializeWithdrawalsPort;
 	private final Clock clock;
 
 	@Override
 	@Transactional
 	public void withdraw(WithdrawMemberCommand command) {
-		// 회원 행을 잠그고 읽어, 그 사이 커밋된 비밀번호·닉네임 변경을 탈퇴 저장이 옛 값으로 덮지 않게 한다
+		// 탈퇴끼리 겹치지 않게 차례를 기다린다. 회원·반려동물 행을 잠그기 전에 잡아야 순서가 엇갈리지 않는다 (#155-S7, #155-S19)
+		serializeWithdrawalsPort.waitForTurn();
+        // 회원 행을 잠그고 읽어, 그 사이 커밋된 비밀번호·닉네임 변경을 탈퇴 저장이 옛 값으로 덮지 않게 한다
 		Member member = loadMemberPort.loadForWithdrawal(command.memberId()).orElseThrow(MemberNotFoundException::new);
 		confirmIdentity(member, command);
 		handOverOwnedPetsPort.handOver(member.getId(), command.transfers());
