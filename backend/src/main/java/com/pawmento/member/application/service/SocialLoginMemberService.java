@@ -12,6 +12,7 @@ import com.pawmento.member.application.exception.DuplicateSocialAccountException
 import com.pawmento.member.application.exception.SocialEmailConflictException;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
 import com.pawmento.member.application.exception.UnsupportedSocialProviderException;
+import com.pawmento.member.application.exception.WithdrawnEmailConflictException;
 import com.pawmento.member.application.port.in.LoginMemberResult;
 import com.pawmento.member.application.port.in.MemberResult;
 import com.pawmento.member.application.port.in.SocialLoginMemberCommand;
@@ -88,9 +89,12 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		}
 		// 같은 이메일의 회원이 있어도, 같은 소셜 계정의 다른 요청이 방금 가입한 것일 수 있다 (#40-S15).
 		// 그 계정이면 그 회원으로 로그인하고, 아니면 다른 방법으로 가입된 이메일이므로 409 (계정 선점 방지)
-		if (existsMemberPort.existsByEmail(Member.normalizeEmail(profile.email()))) {
+		String email = Member.normalizeEmail(profile.email());
+		if (existsMemberPort.existsByEmail(email)) {
 			return loadMemberPort.loadByProvider(profile.provider(), profile.providerUserId())
-					.orElseThrow(SocialEmailConflictException::new);
+					.orElseThrow(() -> existsMemberPort.existsWithdrawnByEmail(email)
+							? new WithdrawnEmailConflictException()
+							: new SocialEmailConflictException());
 		}
 		String nickname = Member.socialNickname(profile.nickname());
 		for (int attempt = 1; ; attempt++) {

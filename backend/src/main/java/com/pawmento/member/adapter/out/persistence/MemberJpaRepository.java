@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.pawmento.member.domain.MemberStatus;
+
 import jakarta.persistence.LockModeType;
 
 interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
@@ -15,6 +17,7 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 
 	boolean existsByEmail(String email);
 	boolean existsByNicknameAndTag(String nickname, String tag);
+	boolean existsByEmailAndStatus(String email, MemberStatus status);
 
 	// 같은 회원의 월 1회 변경 요청을 직렬화한다. 잠금은 영속성 어댑터 안에서만 안다.
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

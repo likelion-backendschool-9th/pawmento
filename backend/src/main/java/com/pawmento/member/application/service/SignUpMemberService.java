@@ -43,8 +43,9 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 	@Transactional(propagation = Propagation.NEVER)
 	public MemberResult signUp(SignUpMemberCommand command) {
 		String nickname = Member.requireNickname(command.nickname());
-		if (existsMemberPort.existsByEmail(Member.normalizeEmail(command.email()))) {
-			throw new DuplicateEmailException();
+		String email = Member.normalizeEmail(command.email());
+		if (existsMemberPort.existsByEmail(email)) {
+			throw EmailConflicts.of(existsMemberPort, email);
 		}
 		// #279-S9 토큰이 없으면 비밀번호 해시나 DB 연결 전에 거절한다
 		String token = command.verificationToken();
@@ -69,7 +70,7 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 	private MemberResult signUpOnce(String email, String passwordHash, String nickname, String tokenHash) {
 		String normalized = Member.normalizeEmail(email);
 		if (existsMemberPort.existsByEmail(normalized)) {
-			throw new DuplicateEmailException();
+			throw EmailConflicts.of(existsMemberPort, normalized);
 		}
 		Instant now = Instant.now(clock);
 		// #279-S8~S10 가입과 같은 트랜잭션에서 토큰을 쓴다. 이 시도가 롤백되면(태그 충돌 등) 토큰도 되살아난다
