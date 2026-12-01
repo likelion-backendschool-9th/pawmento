@@ -110,7 +110,7 @@ class WithdrawalScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#155-S2 탈퇴 전에 받은 토큰은 만료 전이라도 401이고, 복구 안내가 생기기 전까지 다시 로그인해도 401이다")
+	@DisplayName("#155-S2 탈퇴 전에 받은 토큰은 만료 전이라도 401이다")
 	void tokenBeforeWithdrawalIsRejected() throws Exception {
 		String email = uniqueEmail();
 		signUp(email);
@@ -120,11 +120,6 @@ class WithdrawalScenarioTest {
 		mockMvc.perform(withdraw(cookie, RIGHT_PASSWORD)).andExpect(status().isNoContent());
 
 		mockMvc.perform(get(ME).cookie(cookie)).andExpect(status().isUnauthorized());
-		mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-				.content("""
-						{"email":"%s","password":"%s"}
-						""".formatted(email, PASSWORD)))
-			.andExpect(status().isUnauthorized());
 	}
 
 	@Test

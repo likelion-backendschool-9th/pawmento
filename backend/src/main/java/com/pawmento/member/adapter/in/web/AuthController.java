@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
 
+import com.pawmento.global.error.ErrorCode;
+import com.pawmento.global.error.ErrorResponse;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.in.LoginMemberCommand;
 import com.pawmento.member.application.port.in.SocialLoginMemberCommand;
@@ -37,6 +39,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class AuthController {
 
+	private static final String WITHDRAWAL_PENDING_MESSAGE = "탈퇴를 신청한 계정이에요. 복구하면 다시 쓸 수 있어요.";
+
 	private final SignUpMemberUseCase signUpMemberUseCase;
 
 	private final LoginMemberUseCase loginMemberUseCase;
@@ -50,6 +54,8 @@ class AuthController {
 	private final ResetPasswordUseCase resetPasswordUseCase;
 
 	private final AccessTokenCookie accessTokenCookie;
+
+	private final RestoreCookie restoreCookie;
 
 	// 가입만 하고 로그인 상태로 만들지는 않는다. 이어서 로그인을 부른다
 	@PostMapping("/signup")
@@ -89,24 +95,20 @@ class AuthController {
 
 	// 토큰은 응답 본문에 싣지 않고 HttpOnly 쿠키로만 내린다
 	@PostMapping("/login")
-	ResponseEntity<MemberResponse> login(@Valid @RequestBody LoginMemberRequest request, HttpServletRequest httpRequest) {
+	ResponseEntity<?> login(@Valid @RequestBody LoginMemberRequest request, HttpServletRequest httpRequest) {
 		LoginMemberResult result = loginMemberUseCase
 				.login(new LoginMemberCommand(request.email(), request.password()));
-		return ResponseEntity.ok()
-				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
-				.body(MemberResponse.from(result.member()));
+		return loginResponse(result, httpRequest);
 	}
 
 	// 처음 로그인하면 가입도 함께 된다. 토큰은 로그인과 같이 HttpOnly 쿠키로만 내린다.
 	// 지원하지 않는 provider는 400, 다른 방법으로 가입된 이메일은 409, 제공자 인증 실패는 401
 	@PostMapping("/oauth/{provider}")
-	ResponseEntity<MemberResponse> socialLogin(@PathVariable String provider,
+	ResponseEntity<?> socialLogin(@PathVariable String provider,
 			@Valid @RequestBody SocialLoginMemberRequest request, HttpServletRequest httpRequest) {
 		LoginMemberResult result = socialLoginMemberUseCase.login(
 			new SocialLoginMemberCommand(provider, request.code(), request.state(), request.redirectUri()));
-		return ResponseEntity.ok()
-				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
-				.body(MemberResponse.from(result.member()));
+		return loginResponse(result, httpRequest);
 	}
 
 	// 쿠키를 지운다. 서버는 토큰을 저장하지 않으므로 이미 발급된 토큰 자체는 만료 시간까지 유효하다.
@@ -116,6 +118,21 @@ class AuthController {
 	ResponseEntity<Void> logout(HttpServletRequest httpRequest) {
 		return ResponseEntity.noContent()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
+	}
+
+	// 로그인됨이면 200과 ACCESS_TOKEN, 복구 필요면 409와 MEMBER_RESTORE를 내린다.
+	// 공통 예외 처리로는 409에 쿠키를 붙일 수 없어 여기서 만든다 (#155-S8, #155-S9)
+	private ResponseEntity<?> loginResponse(LoginMemberResult result, HttpServletRequest httpRequest) {
+		if (result.needsRestore()) {
+			LoginMemberResult.RestoreRequired restore = result.restore();
+			return ResponseEntity.status(HttpStatus.CONFLICT)
+					.header(HttpHeaders.SET_COOKIE,
+							restoreCookie.issue(restore.restoreToken(), restore.validFor(), httpRequest).toString())
+					.body(new ErrorResponse(ErrorCode.WITHDRAWAL_PENDING, WITHDRAWAL_PENDING_MESSAGE));
+		}
+		return ResponseEntity.ok()
+				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
+				.body(MemberResponse.from(result.member()));
 	}
 
 }

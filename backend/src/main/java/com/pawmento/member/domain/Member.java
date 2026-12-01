@@ -1,5 +1,6 @@
 package com.pawmento.member.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 
@@ -11,6 +12,9 @@ import lombok.Getter;
 // 로그인에 필요한 최소 회원 정보. 소셜 로그인 방법은 SocialAccount에 따로 둔다 (#109)
 @Getter
 public class Member {
+
+	// 탈퇴 뒤 보관 기간. 지나면 하드 삭제 전이라도 로그인·복구를 받지 않는다 (#155-S22, #155-S18)
+	public static final Duration RETENTION = Duration.ofDays(30);
 
 	private static final int NICKNAME_MAX_LENGTH = 20;
 	private static final String DEFAULT_NICKNAME = "보호자";
@@ -88,6 +92,16 @@ public class Member {
 
 	public boolean isWithdrawn() {
 		return status == MemberStatus.WITHDRAWN;
+	}
+
+	// 보관 마감(탈퇴 시각 + 30일). 탈퇴하지 않았으면 null
+	public Instant restoreDeadline() {
+		return withdrawnAt == null ? null : withdrawnAt.plus(RETENTION);
+	}
+
+	// 탈퇴 대기이고 아직 마감 전이면 복구할 수 있다. 마감은 스케줄러가 아니라 이 시점에 직접 본다 (#155-S22)
+	public boolean isRestorableAt(Instant now) {
+		return isWithdrawn() && withdrawnAt != null && now.isBefore(restoreDeadline());
 	}
 
 	// 탈퇴 대기로 바꾸고 토큰 세대를 올린다. 행은 지우지 않는다(30일 보관, #155-S1). 이미 탈퇴했으면 아무것도 바꾸지 않는다

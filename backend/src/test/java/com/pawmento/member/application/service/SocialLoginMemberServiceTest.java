@@ -51,8 +51,10 @@ class SocialLoginMemberServiceTest {
 
     private final MemberTagGenerator tags = mock(MemberTagGenerator.class);
 
+	private final RestoreGuidance restoreGuidance = mock(RestoreGuidance.class);
+
 	private final SocialLoginMemberService service = new SocialLoginMemberService(socialProfiles, loadMember,
-			existsMember, saveMember, tokenIssuer, Clock.fixed(NOW, ZoneOffset.UTC), tags);
+			existsMember, saveMember, tokenIssuer, Clock.fixed(NOW, ZoneOffset.UTC), tags, restoreGuidance);
 
 	@BeforeEach
 	void setUp() {
