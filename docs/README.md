@@ -38,6 +38,8 @@
 
 - [프론트엔드 책임과 폴더 구조 개편](frontend-structure/README.md) — 화면·상호작용·API 연결 중심 구조, 백엔드 업무/저장 책임, 목업 분리 검토안. 문서 승인 전 제품 코드를 바꾸지 않는다.
 
+- [공통 HTTP 진입과 서버 반려동물 선택](frontend-structure/server-entry.md) — #385, 운영 API 전환 #200과 다이어리 조회 #366의 선행 계약안.
+
 ## 질문·다이어리·파일 개발 설계
 
 - [질문 관리와 가족 질문·답변](question/README.md) — #31
