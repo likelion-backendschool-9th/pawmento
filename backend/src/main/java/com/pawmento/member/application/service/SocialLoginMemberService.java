@@ -50,6 +50,8 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 
 	private final RestoreGuidance restoreGuidance;
 
+	private final SaveSocialRefreshTokenPort SaveSocialRefreshTokenPort;
+
 	// 제공자 HTTP 호출이 끼어 있어 메서드 전체에 @Transactional을 걸지 않는다.
 	// 외부 응답을 기다리는 동안 DB 연결을 붙잡지 않기 위해서다
 	@Override
@@ -71,6 +73,8 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		else {
 			member = register(profile);
 		}
+
+		storeRefreshToken(profile);
 
 		// 제공자 인증을 마친 탈퇴 대기 회원에게는 로그인 대신 복구를 안내한다. 새 가입이 아니다 (#155-S9).
 		// 마감이 지났으면 없는 계정처럼 401이다 (#155-S22)
@@ -116,6 +120,17 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 						.orElseThrow(() -> e);
 			}
 		}
+	}
+
+	// 구글이 새 refresh 토큰을 줬으면 암호화해 저장한다. 키가 없으면 저장하지 않는다 (#155-S28).
+	// 보관 중 회원도 저장한다. 하드 삭제 때 가장 최근 토큰으로 끊어야 해서다
+	private void storeRefreshToken(SocialProfile profile) {
+		String token = profile.refreshToken();
+		if (token == null || token.isBlank()) {
+			return;
+		}
+		encryptSocialTokenPort.encrypt(token).ifPresent(encrypted ->
+				saveSocialRefreshTokenPort.saveRefreshToken(profile.provider(), profile.providerUserId(), encrypted));
 	}
 
 }

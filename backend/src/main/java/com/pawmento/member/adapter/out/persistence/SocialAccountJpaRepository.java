@@ -3,9 +3,19 @@ package com.pawmento.member.adapter.out.persistence;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.pawmento.member.domain.AuthProvider;
 
 interface SocialAccountJpaRepository extends JpaRepository<SocialAccountJpaEntity,Long> {
     Optional<SocialAccountJpaEntity> findByProviderAndProviderUserId(AuthProvider provider, String providerUserId);
+
+	// #155-S28 그 소셜 계정의 refresh 토큰만 바꾼다
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SocialAccountJpaEntity s set s.encryptedRefreshToken = :token "
+            + "where s.provider = :provider and s.providerUserId = :providerUserId")
+    int updateRefreshToken(@Param("provider") AuthProvider provider, @Param("providerUserId") String providerUserId,
+            @Param("token") String token);
 }

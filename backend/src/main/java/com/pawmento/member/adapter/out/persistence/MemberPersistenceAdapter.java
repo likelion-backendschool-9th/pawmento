@@ -116,6 +116,13 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 		return jpaRepository.updatePasswordHash(memberId, passwordHash) == 1;
 	}
 
+	// 소셜 로그인 서비스에는 트랜잭션이 없어 여기서 연다
+	@Override
+	@Transactional
+	public void saveRefreshToken(AuthProvider provider, String providerUserId, String encryptedToken) {
+		socialAccountRepository.updateRefreshToken(provider, providerUserId, encryptedToken);
+	}
+
 	@Override
 	public boolean existsWithdrawnByEmail(String email) {
 		return jpaRepository.existsByEmailAndStatus(email, MemberStatus.WITHDRAWN);
