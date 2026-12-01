@@ -5,16 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,25 +35,50 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMailMessage;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
-import com.pawmento.member.application.exception.VerificationMailUnavailableException;
 import com.pawmento.member.application.port.out.BackgroundTaskPort;
 import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
+import com.pawmento.member.application.service.VerificationCodeRandomTestConfiguration;
+import com.pawmento.member.application.service.VerificationCodeRandomTestConfiguration.VerificationCodeRandom;
+import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.member.domain.VerificationPurpose;
 import com.pawmento.support.SignUpTokens;
 
-// 시나리오는 docs/member/email-verification.md #279-S1~S4. 실제 메일 대신 보낸 메일을 기억하는 가짜 포트를 쓴다.
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
+
+// 시나리오는 docs/member/email-verification.md #279-S1~S4. SMTP 어댑터가 만든 메일을 모의 발송기에서 읽는다.
 // 서비스는 트랜잭션 없이 문장마다 저장하므로 테스트에도 트랜잭션을 두지 않고, 끝나면 테스트 이메일을 지운다
-@Import({ TestcontainersConfiguration.class, EmailVerificationSendScenarioTest.FakeMailConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@Import({ TestcontainersConfiguration.class, EmailVerificationSendScenarioTest.MailTestConfig.class,
+		VerificationCodeRandomTestConfiguration.class })
+@SpringBootTest(properties = {
+		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+		"pawmento.mail.from=team@pawmento.dev"
+})
 @AutoConfigureMockMvc
 class EmailVerificationSendScenarioTest {
 
+	private static final Pattern MAIL_CODE = Pattern.compile("(?m)^인증번호: ([0-9]{6})$");
+	private static final DateTimeFormatter SEOUL_TIME = DateTimeFormatter.ofPattern("HH:mm")
+			.withZone(ZoneId.of("Asia/Seoul"));
+
 	private final String email = "send-" + UUID.randomUUID() + "@test.com";
+
+	private final Map<String, List<MimeMessage>> sentMail = new HashMap<>();
+	private boolean mailFails;
+	private MimeMessage failedMail;
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -56,19 +87,22 @@ class EmailVerificationSendScenarioTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
-	private FakeMailbox mailbox;
+	private SendVerificationMailPort verificationMail;
+
+	@Autowired
+	private VerificationCodes verificationCodes;
+
+	@Autowired
+	private VerificationCodeRandom verificationCodeRandom;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@TestConfiguration
-	static class FakeMailConfig {
+	@MockitoBean(enforceOverride = true)
+	private JavaMailSender mailSender;
 
-		@Bean
-		@Primary
-		FakeMailbox fakeMailbox() {
-			return new FakeMailbox();
-		}
+	@TestConfiguration
+	static class MailTestConfig {
 
 		// 맡긴 일을 그 자리에서 실행한다. 응답이 오면 뒤에서 할 일까지 끝나 있어 DB와 메일함을 바로 볼 수 있다.
 		// 실제로 기다리지 않는지는 VirtualBackgroundTaskAdapterTest가 확인한다 (#280 리뷰)
@@ -80,38 +114,33 @@ class EmailVerificationSendScenarioTest {
 
 	}
 
-	record SentMail(String email, VerificationPurpose purpose, String code, Instant expiresAt, MailRequestOrigin origin) {
-	}
-
-	// 보낸 메일을 기억한다. failing이 켜져 있으면 메일 서버가 응답하지 않는 것처럼 실패한다
-	static class FakeMailbox implements SendVerificationMailPort {
-
-		private final List<SentMail> sent = new CopyOnWriteArrayList<>();
-
-		private final AtomicBoolean failing = new AtomicBoolean();
-
-		private final AtomicReference<String> failedCode = new AtomicReference<>();
-
-		@Override
-		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
-				MailRequestOrigin origin) {
-			if (failing.get()) {
-				failedCode.set(code);
-				throw new VerificationMailUnavailableException(new IllegalStateException("메일 서버 응답 없음"));
-			}
-			sent.add(new SentMail(email, purpose, code, expiresAt, origin));
-		}
-
-		List<SentMail> to(String email) {
-			return sent.stream().filter(mail -> mail.email().equals(email)).toList();
-		}
-
-	}
-
 	@BeforeEach
-	void resetMailbox() {
-		mailbox.failing.set(false);
-		mailbox.failedCode.set(null);
+	void captureMail() {
+		Session session = Session.getInstance(new Properties());
+		doAnswer(call -> {
+			SimpleMailMessage mail = call.getArgument(0);
+			MimeMessage mime = new MimeMessage(session);
+			mail.copyTo(new MimeMailMessage(mime));
+			if (mailFails) {
+				failedMail = mime;
+				IllegalStateException failure = new IllegalStateException("메일 서버 응답 없음");
+				throw new MailSendException("메일 발송 실패", failure, Map.of(mail, failure));
+			}
+			for (String recipient : mail.getTo()) {
+				sentMail.computeIfAbsent(recipient, ignored -> new ArrayList<>()).add(mime);
+			}
+			return null;
+		}).when(mailSender).send(any(SimpleMailMessage.class));
+	}
+
+	private List<MimeMessage> mailTo(String recipient) {
+		return sentMail.getOrDefault(recipient, List.of());
+	}
+
+	private static String codeFrom(String text) {
+		var code = MAIL_CODE.matcher(text);
+		assertThat(code.find()).as("메일 본문의 6자리 인증번호").isTrue();
+		return code.group(1);
 	}
 
 	@AfterEach
@@ -135,20 +164,38 @@ class EmailVerificationSendScenarioTest {
 	@Test
 	@DisplayName("#279-S1 로그인 없이 보내면 202와 만료·다시 받기 시각을 받고, 6자리 번호는 메일로만 가며 DB에는 해시만 남는다")
 	void sendsCode() throws Exception {
-		send(email.toUpperCase(), "SIGNUP")
+		String response = send(email.toUpperCase(), "SIGNUP")
 			.andExpect(status().isAccepted())
 			.andExpect(jsonPath("$.email").value(email))
 			.andExpect(jsonPath("$.expiresAt").exists())
 			.andExpect(jsonPath("$.retryAfter").exists())
 			.andExpect(jsonPath("$.expiresInSeconds").value(allOf(greaterThanOrEqualTo(290), lessThanOrEqualTo(300))))
 			.andExpect(jsonPath("$.retryAfterSeconds").value(allOf(greaterThanOrEqualTo(50), lessThanOrEqualTo(60))))
-			.andExpect(jsonPath("$.code").doesNotExist());
+			.andExpect(jsonPath("$.code").doesNotExist())
+			.andReturn().getResponse().getContentAsString();
 
-		List<SentMail> mails = mailbox.to(email);
+		String expiresAtValue = JsonPath.read(response, "$.expiresAt");
+		Instant expiresAt = Instant.parse(expiresAtValue);
+		List<MimeMessage> mails = mailTo(email);
 		assertThat(mails).hasSize(1);
-		assertThat(mails.get(0).purpose()).isEqualTo(VerificationPurpose.SIGNUP);
-		assertThat(mails.get(0).code()).matches("[0-9]{6}");
-		assertThat(storedHash()).hasSize(64).isNotEqualTo(mails.get(0).code());
+		MimeMessage signup = mails.getFirst();
+		assertThat(signup.getFrom()).containsExactly(new InternetAddress("team@pawmento.dev"));
+		assertThat(signup.getRecipients(Message.RecipientType.TO)).containsExactly(new InternetAddress(email));
+		assertThat(signup.getSubject()).as("용도=%s", VerificationPurpose.SIGNUP).isEqualTo("[PawMento] 회원가입 인증번호");
+		String text = (String) signup.getContent();
+		String code = codeFrom(text);
+		assertThat(code).matches("[0-9]{6}");
+		assertThat(text).contains("인증번호: " + code).contains(SEOUL_TIME.format(expiresAt) + "까지");
+		assertThat(storedHash()).hasSize(64).isNotEqualTo(code).isEqualTo(verificationCodes.hash(code));
+
+		// 화면에서 직접 요청할 수 없는 SET_PASSWORD도 같은 어댑터에서 제목을 만든다.
+		MailRequestOrigin origin = new MailRequestOrigin(expiresAt.minusSeconds(300), "");
+		verificationMail.send(email, VerificationPurpose.PASSWORD_RESET, "111111", expiresAt, origin);
+		verificationMail.send(email, VerificationPurpose.SET_PASSWORD, "222222", expiresAt, origin);
+		assertThat(mails).hasSize(3);
+		assertThat(List.of(mails.get(1).getSubject(), mails.get(2).getSubject()))
+				.as("용도 순서=%s, %s", VerificationPurpose.PASSWORD_RESET, VerificationPurpose.SET_PASSWORD)
+				.containsExactly("[PawMento] 비밀번호 재설정 인증번호", "[PawMento] 비밀번호 설정 인증번호");
 	}
 
 	@Test
@@ -163,37 +210,47 @@ class EmailVerificationSendScenarioTest {
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
 			.andExpect(jsonPath("$.message").value("이미 가입된 이메일입니다."));
-		assertThat(mailbox.to(email)).isEmpty();
+		assertThat(mailTo(email)).isEmpty();
 	}
 
 	@Test
 	@DisplayName("#279-S3 60초 안에 다시 요청하면 409이고, 60초가 지나면 새 번호가 가며 저장된 해시가 바뀐다")
 	void resendAfterInterval() throws Exception {
-		send(email, "SIGNUP").andExpect(status().isAccepted());
-		String firstHash = storedHash();
+		verificationCodeRandom.useSequence(123_456, 123_456, 654_321);
+		try {
+			send(email, "SIGNUP").andExpect(status().isAccepted());
+			String firstHash = storedHash();
 
-		send(email, "SIGNUP")
-			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("CONFLICT"))
-			.andExpect(jsonPath("$.message").value("잠시 후 다시 요청해 주세요."));
-		assertThat(mailbox.to(email)).hasSize(1);
-		assertThat(storedHash()).as("다시 받기 입력=%s", "60초 안").isEqualTo(firstHash);
+			send(email, "SIGNUP")
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"))
+				.andExpect(jsonPath("$.message").value("잠시 후 다시 요청해 주세요."));
+			assertThat(mailTo(email)).hasSize(1);
+			assertThat(storedHash()).as("다시 받기 입력=%s", "60초 안").isEqualTo(firstHash);
 
-		// 시계를 돌리는 대신 저장된 보낸 시각을 61초 앞으로 옮긴다
-		jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
-				email);
-		send(email, "SIGNUP").andExpect(status().isAccepted());
+			// 시계를 돌리는 대신 저장된 보낸 시각을 61초 앞으로 옮긴다
+			jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
+					email);
+			send(email, "SIGNUP").andExpect(status().isAccepted());
 
-		List<SentMail> mails = mailbox.to(email);
-		assertThat(mails).hasSize(2);
-		assertThat(mails.get(1).code()).isNotEqualTo(mails.get(0).code());
-		assertThat(storedHash()).as("다시 받기 입력=%s", "60초 경과").isNotEqualTo(firstHash);
+			List<MimeMessage> mails = mailTo(email);
+			assertThat(mails).hasSize(2);
+			assertThat(codeFrom((String) mails.get(0).getContent())).isEqualTo("123456");
+			String newCode = codeFrom((String) mails.get(1).getContent());
+			assertThat(newCode).isEqualTo("654321");
+			assertThat(storedHash()).as("다시 받기 입력=%s", "60초 경과")
+					.isNotEqualTo(firstHash).isEqualTo(verificationCodes.hash(newCode));
+			assertThat(verificationCodeRandom.remaining()).isZero();
+		}
+		finally {
+			verificationCodeRandom.clearSequence();
+		}
 	}
 
 	@Test
 	@DisplayName("#279-S4 메일 서버가 응답하지 않으면 503이고, 번호를 쓸 수 없게 하고 바로 다시 요청할 수 있다 (고침 #280)")
 	void mailFailureAllowsImmediateRetry() throws Exception {
-		mailbox.failing.set(true);
+		mailFails = true;
 		send(email, "SIGNUP")
 			.andExpect(status().isServiceUnavailable())
 			.andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"));
@@ -202,7 +259,8 @@ class EmailVerificationSendScenarioTest {
 				Integer.class, email)).isEqualTo(5);
 		assertThat(sendCount()).isEqualTo(1);
 
-		String failedCode = mailbox.failedCode.get();
+		assertThat(failedMail).isNotNull();
+		String failedCode = codeFrom((String) failedMail.getContent());
 		assertThat(failedCode).matches("[0-9]{6}");
 		mockMvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType(MediaType.APPLICATION_JSON)
 				.content("""
@@ -212,9 +270,9 @@ class EmailVerificationSendScenarioTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("인증번호가 맞지 않거나 만료됐어요."));
 
-		mailbox.failing.set(false);
+		mailFails = false;
 		send(email, "SIGNUP").andExpect(status().isAccepted());
-		assertThat(mailbox.to(email)).hasSize(1);
+		assertThat(mailTo(email)).hasSize(1);
 		assertThat(sendCount()).isEqualTo(2);
 	}
 
@@ -227,14 +285,14 @@ class EmailVerificationSendScenarioTest {
 					email);
 		}
 
-		mailbox.failing.set(true);
+		mailFails = true;
 		send(email, "SIGNUP").andExpect(status().isServiceUnavailable());
-		mailbox.failing.set(false);
+		mailFails = false;
 
 		send(email, "SIGNUP")
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.message").value("인증번호는 하루 5번까지 받을 수 있어요. 내일 다시 요청해 주세요."));
-		assertThat(mailbox.to(email)).hasSize(4);
+		assertThat(mailTo(email)).hasSize(4);
 	}
 
 	@Test
@@ -257,8 +315,8 @@ class EmailVerificationSendScenarioTest {
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();
-		assertThat(mailbox.to(email)).isEmpty();
-		assertThat(mailbox.to("not-an-email")).isEmpty();
+		assertThat(mailTo(email)).isEmpty();
+		assertThat(mailTo("not-an-email")).isEmpty();
 	}
 
 
@@ -271,21 +329,21 @@ class EmailVerificationSendScenarioTest {
 			jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
 					email);
 		}
-		assertThat(mailbox.to(email)).hasSize(5);
+		assertThat(mailTo(email)).hasSize(5);
 		String fifthHash = storedHash();
 
 		send(email, "SIGNUP")
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
 			.andExpect(jsonPath("$.message").value("인증번호는 하루 5번까지 받을 수 있어요. 내일 다시 요청해 주세요."));
-		assertThat(mailbox.to(email)).hasSize(5);
+		assertThat(mailTo(email)).hasSize(5);
 		assertThat(storedHash()).isEqualTo(fifthHash);
 		assertThat(sendCount()).isEqualTo(5);
 
 		// 날짜를 하루 앞으로 옮기면 그날 1번으로 다시 보낸다
 		jdbcTemplate.update("update email_verification set send_date = send_date - 1 where email = ?", email);
 		send(email, "SIGNUP").andExpect(status().isAccepted());
-		assertThat(mailbox.to(email)).hasSize(6);
+		assertThat(mailTo(email)).hasSize(6);
 		assertThat(sendCount()).isEqualTo(1);
 	}
 
@@ -325,16 +383,17 @@ class EmailVerificationSendScenarioTest {
 
 		expectSameResetResponse(sendPasswordReset(email.toUpperCase()));
 
-		assertThat(mailbox.to(email)).hasSize(1);
-		SentMail mail = mailbox.to(email).get(0);
-		assertThat(mail.purpose()).isEqualTo(VerificationPurpose.PASSWORD_RESET);
-		assertThat(mail.origin().userAgent()).isEqualTo(MAC_CHROME);
+		assertThat(mailTo(email)).hasSize(1);
+		MimeMessage mail = mailTo(email).getFirst();
+		assertThat(mail.getSubject()).isEqualTo("[PawMento] 비밀번호 재설정 인증번호");
+		String text = (String) mail.getContent();
+		assertThat(text).contains("요청한 기기: Mac의 Chrome");
 		assertThat(jdbcTemplate.queryForObject("select purpose from email_verification where email = ?",
 				String.class, email)).isEqualTo("PASSWORD_RESET");
 
 		// #280-R7 화면은 PASSWORD_RESET으로 확인한다
 		mockMvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"" + email + "\",\"purpose\":\"PASSWORD_RESET\",\"code\":\"" + mail.code() + "\"}"))
+				.content("{\"email\":\"" + email + "\",\"purpose\":\"PASSWORD_RESET\",\"code\":\"" + codeFrom(text) + "\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.verificationToken").isString());
 	}
@@ -351,15 +410,15 @@ class EmailVerificationSendScenarioTest {
 						+ signUpTokens.issue(email) + "\"}"))
 				.andExpect(status().isCreated());
 			expectSameResetResponse(sendPasswordReset(email));
-			assertThat(mailbox.to(email)).hasSize(1);
+			assertThat(mailTo(email)).hasSize(1);
 
 			// 60초 안 다시 요청도 409가 아니라 같은 202다
 			expectSameResetResponse(sendPasswordReset(email));
 
 			// 맡긴 일은 응답 전에 끝났다(그 자리에서 실행). 새로 생긴 것이 없는지 본다
 			assertThat(rows(stranger)).isZero();
-			assertThat(mailbox.to(stranger)).isEmpty();
-			assertThat(mailbox.to(email)).hasSize(1);
+			assertThat(mailTo(stranger)).isEmpty();
+			assertThat(mailTo(email)).hasSize(1);
 		}
 		finally {
 			jdbcTemplate.update("delete from email_verification where email = ?", stranger);

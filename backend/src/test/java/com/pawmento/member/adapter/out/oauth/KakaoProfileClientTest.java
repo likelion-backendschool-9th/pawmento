@@ -10,10 +10,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -26,9 +30,11 @@ import com.pawmento.member.domain.AuthProvider;
 // 시나리오는 docs/member/social-login.md에 있다. 카카오는 가짜 서버로 대신한다
 class KakaoProfileClientTest {
 
-	private static final String TOKEN_URI = "http://kakao.test/token";
+	private static final String PREFIX = "pawmento.oauth.kakao";
 
-	private static final String USER_INFO_URI = "http://kakao.test/me";
+	private static final String TOKEN_URI = "https://kauth.kakao.com/oauth/token";
+
+	private static final String USER_INFO_URI = "https://kapi.kakao.com/v2/user/me";
 
 	private static final String REDIRECT_URI = "http://localhost:3000/oauth/callback/kakao";
 
@@ -36,15 +42,20 @@ class KakaoProfileClientTest {
 		{"access_token": "kakao-access-token", "token_type": "bearer", "expires_in": 21599}
 		""";
 
-	private record Fixture(KakaoProfileClient client, MockRestServiceServer server) {
+	private record Fixture(KakaoProfileClient client, MockRestServiceServer server, KakaoOAuthProperties properties) {
 	}
 
 	private static Fixture fixture(String clientId, String clientSecret) {
-		KakaoOAuthProperties properties = new KakaoOAuthProperties(clientId, clientSecret, TOKEN_URI, USER_INFO_URI,
-				Duration.ofSeconds(2), Duration.ofSeconds(3));
+		Map<String, String> settings = new HashMap<>();
+		settings.put(PREFIX + ".client-id", clientId);
+		if (!clientSecret.isEmpty()) {
+			settings.put(PREFIX + ".client-secret", clientSecret);
+		}
+		KakaoOAuthProperties properties = new Binder(new MapConfigurationPropertySource(settings))
+				.bindOrCreate(PREFIX, KakaoOAuthProperties.class);
 		RestClient.Builder builder = RestClient.builder();
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-		return new Fixture(new KakaoProfileClient(properties, builder), server);
+		return new Fixture(new KakaoProfileClient(properties, builder), server, properties);
 	}
 
 	private static String userJson(boolean valid, boolean verified) {
@@ -60,6 +71,10 @@ class KakaoProfileClientTest {
 	@DisplayName("#40-S11 code를 토큰으로 바꾸고 카카오 프로필의 숫자 id를 문자열로 읽으며 설정한 경우에만 client_secret을 보낸다")
 	void loadsProfile() {
 		Fixture f = fixture("rest-api-key", "kakao-secret");
+		assertThat(KakaoOAuthProperties.class.getAnnotation(ConfigurationProperties.class).value()).isEqualTo(PREFIX);
+		assertThat(f.properties().connectTimeout()).isEqualTo(Duration.ofSeconds(2));
+		assertThat(f.properties().readTimeout()).isEqualTo(Duration.ofSeconds(3));
+
 		f.server().expect(requestTo(TOKEN_URI))
 			.andExpect(method(HttpMethod.POST))
 			.andExpect(content().formDataContains(Map.of(

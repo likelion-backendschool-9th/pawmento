@@ -33,6 +33,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
+import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.member.domain.VerificationPurpose;
 
 // 시나리오는 docs/member/email-verification.md #279-S5~S7. 보낸 번호는 가짜 메일 포트에서 읽는다.
@@ -54,6 +55,9 @@ class EmailVerificationConfirmScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private VerificationCodes verificationCodes;
 
 	@TestConfiguration
 	static class FakeMailConfig {
@@ -132,7 +136,7 @@ class EmailVerificationConfirmScenarioTest {
 		assertThat(token).hasSize(43);
 		String tokenHash = jdbcTemplate.queryForObject("select token_hash from email_verification where email = ?",
 				String.class, email);
-		assertThat(tokenHash).hasSize(64).isNotEqualTo(token);
+		assertThat(tokenHash).hasSize(64).isNotEqualTo(token).isEqualTo(verificationCodes.hash(token));
 		assertThat(jdbcTemplate.queryForObject("select verified_at is not null from email_verification where email = ?",
 				Boolean.class, email)).isTrue();
 	}
@@ -185,7 +189,13 @@ class EmailVerificationConfirmScenarioTest {
 
 		assertThat(failedAttempts()).as("입력=%s", "빈 번호와 잘못된 이메일").isZero();
 
-		for (String purpose : new String[] { "SET_PASSWORD", "signup", "", null }) {
+		confirm(email, "SET_PASSWORD", validCode)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("지원하지 않는 인증 용도입니다."));
+		assertThat(failedAttempts()).as("확인 용도=%s", "SET_PASSWORD").isZero();
+
+		for (String purpose : new String[] { "signup", "", null }) {
 			assertThatCode(() -> confirm(email, purpose, validCode)
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION")))

@@ -3,7 +3,6 @@ package com.pawmento.member.adapter.out.mail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -37,30 +36,6 @@ class SmtpVerificationMailAdapterTest {
 	private final JavaMailSender mailSender = mock(JavaMailSender.class);
 
 	private final SmtpVerificationMailAdapter adapter = new SmtpVerificationMailAdapter(mailSender, "team@pawmento.dev");
-
-	@Test
-	@DisplayName("#279-S1 [외부] 용도마다 제목을 다르게 보내고, 가입 메일 본문에 번호와 한국 시각 마감을 담는다")
-	void sendsCodeMail() {
-		adapter.send("a@test.com", VerificationPurpose.SIGNUP, "048213", EXPIRES_AT, ORIGIN);
-
-		ArgumentCaptor<SimpleMailMessage> sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
-		verify(mailSender).send(sent.capture());
-		SimpleMailMessage message = sent.getValue();
-		assertThat(message.getFrom()).isEqualTo("team@pawmento.dev");
-		assertThat(message.getTo()).containsExactly("a@test.com");
-		assertThat(message.getSubject()).as("용도=%s", VerificationPurpose.SIGNUP).isEqualTo("[PawMento] 회원가입 인증번호");
-		assertThat(message.getText()).contains("인증번호: 048213").contains("18:10까지");
-
-		clearInvocations(mailSender);
-		adapter.send("a@test.com", VerificationPurpose.PASSWORD_RESET, "111111", EXPIRES_AT, ORIGIN);
-		adapter.send("a@test.com", VerificationPurpose.SET_PASSWORD, "222222", EXPIRES_AT, ORIGIN);
-
-		ArgumentCaptor<SimpleMailMessage> resetAndSetup = ArgumentCaptor.forClass(SimpleMailMessage.class);
-		verify(mailSender, times(2)).send(resetAndSetup.capture());
-		assertThat(resetAndSetup.getAllValues()).extracting(SimpleMailMessage::getSubject)
-				.as("용도 순서=%s, %s", VerificationPurpose.PASSWORD_RESET, VerificationPurpose.SET_PASSWORD)
-				.containsExactly("[PawMento] 비밀번호 재설정 인증번호", "[PawMento] 비밀번호 설정 인증번호");
-	}
 
 	@Test
 	@DisplayName("#279-S4 메일 서버 연결·발송·인증에 실패하면 503용 예외로 바꾸고 원인을 남긴다")
