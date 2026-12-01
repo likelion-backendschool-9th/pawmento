@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.pet.application.port.in.ChangePetOwnerCommand;
 import com.pawmento.pet.application.port.in.ChangePetOwnerUseCase;
@@ -43,6 +44,7 @@ class AccessiblePetScenarioTest {
     @Autowired SavePetPort savePet;
     @Autowired LoadPetPort loadPet;
     @Autowired SavePetFamilyMemberPort families;
+    @Autowired DeletePetFamilyMemberPort deleteFamily;
     @Autowired ChangePetOwnerUseCase transfer;
     @Autowired TransactionTemplate transactions;
 
@@ -149,13 +151,23 @@ class AccessiblePetScenarioTest {
         long next = MEMBERS.incrementAndGet();
         long id = pet(owner, "DOG", PetMode.GARDEN, 2020, 1234567L);
         join(id, next);
-        transactions.executeWithoutResult(status -> transfer.changeOwner(new ChangePetOwnerCommand(id, owner, next)));
-        join(id, owner); // 이전 소유자가 가족으로 남는 상태. 실제 이전 업무 자체는 가족 도메인 담당.
+        transactions.executeWithoutResult(status -> {
+            transfer.changeOwner(new ChangePetOwnerCommand(id, owner, next));
+            // 실제 이전 계약처럼 새 소유자의 가족 행을 지워 소유 목록 경로만으로 조회하게 한다.
+            assertThat(deleteFamily.delete(id, next)).isTrue();
+            join(id, owner);
+        });
         mvc.perform(get(ROOT + "/" + id).with(as(owner)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.accessRole").value("FAMILY"))
                 .andExpect(jsonPath("$.profilePhoto").value(nullValue()));
+        mvc.perform(get(ROOT).with(as(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].petId").value(id))
+                .andExpect(jsonPath("$[0].accessRole").value("FAMILY"))
+                .andExpect(jsonPath("$[0].profilePhoto").value(nullValue()));
         mvc.perform(get(ROOT).with(as(next)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].petId").value(id))
                 .andExpect(jsonPath("$[0].accessRole").value("OWNER"));
         mvc.perform(get(ROOT + "/" + id).with(as(next)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.accessRole").value("OWNER"));
