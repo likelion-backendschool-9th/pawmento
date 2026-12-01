@@ -15,6 +15,8 @@ export type MyLocationMark = { point: MapPoint; accuracy: number };
 export type PlaceCanvasProps = {
   center: MapPoint;
   places: Place[];
+  // 일반 지도는 영역 응답을 기다린 뒤 확대 초점을 복원한다. 검색 지도는 영역 조회와 무관하다.
+  areaLoading?: boolean;
   selectedId: string | null;
   onSelect: (placeId: string | null) => void;
   onClusterOpen: (ids: string[]) => void;
@@ -26,6 +28,15 @@ export type PlaceCanvasProps = {
   // 내 위치. 있으면 점과 정확도 원을 그린다
   me?: MyLocationMark | null;
 };
+
+export type ClusterZoomFocus = { ids: string[]; sawLoading: boolean };
+
+// 확대 직후에는 아직 이전 영역을 그리는 중일 수 있다. 새 영역의 조회가 시작하고 끝난 뒤에만 초점을 옮긴다.
+export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean | undefined): boolean {
+  if (areaLoading === undefined) return true;
+  if (areaLoading) target.sawLoading = true;
+  return !areaLoading && target.sawLoading;
+}
 
 // 지도를 줄일 수 있는 한도(네이버 지도 확대 단계, #317-S2). 이보다 더 줄이면 장소가 너무 많아 목록이 500개 한도에 계속 걸리고 핀이 겹쳐 쓸모가 없다.
 // 13단계는 구 하나 정도(휴대폰 가로 약 6km)다. 처음에는 12단계(가로 약 12km)였으나 "500곳 이상"으로만 보여 올렸다.

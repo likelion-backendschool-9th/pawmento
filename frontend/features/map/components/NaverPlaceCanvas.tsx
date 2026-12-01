@@ -10,11 +10,13 @@ import {
 import { boundsAround } from "../utils/nearby";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
+  clusterZoomReady,
   fitMargin,
   searchFitMargin,
   markerShiftToVisible,
   placeMapOptions,
   visibleCenterOffset,
+  type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
 import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/placeCluster";
@@ -26,6 +28,7 @@ export function NaverPlaceCanvas({
   onUnavailable,
   center,
   places,
+  areaLoading,
   selectedId,
   onSelect,
   onClusterOpen,
@@ -51,6 +54,7 @@ export function NaverPlaceCanvas({
     onBoundsChange,
     onUnavailable,
     places,
+    areaLoading,
     coveredBottom,
     selectedId,
     focus,
@@ -63,6 +67,7 @@ export function NaverPlaceCanvas({
       onBoundsChange,
       onUnavailable,
       places,
+      areaLoading,
       coveredBottom,
       selectedId,
       focus,
@@ -179,7 +184,7 @@ export function NaverPlaceCanvas({
     );
   };
 
-  const focusAfterZoom = useRef<string[] | null>(null);
+  const focusAfterZoom = useRef<ClusterZoomFocus | null>(null);
   const redraw = useRef<(afterCameraChange?: boolean) => void>(() => {});
   useEffect(() => {
     redraw.current = (afterCameraChange) => {
@@ -204,8 +209,14 @@ export function NaverPlaceCanvas({
         ? active.dataset.placeCluster : undefined;
       const activePin = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placePin : undefined;
-      const zoomIds = afterCameraChange ? focusAfterZoom.current : null;
-      if (zoomIds) focusAfterZoom.current = null;
+      const pending = focusAfterZoom.current;
+      let zoomIds: string[] | null = null;
+      if (pending && active !== box) focusAfterZoom.current = null;
+      else if (pending && (afterCameraChange || latest.current.areaLoading !== undefined) &&
+        clusterZoomReady(pending, latest.current.areaLoading)) {
+        zoomIds = pending.ids;
+        focusAfterZoom.current = null;
+      }
       const buttons = new Map<string, HTMLButtonElement>();
       markers.current.forEach((marker) => marker.setMap(null));
       markers.current = groups.map((group) => {
@@ -251,7 +262,10 @@ export function NaverPlaceCanvas({
             latest.current.onClusterOpen(group.ids);
             return;
           }
-          if (event.detail === 0) focusAfterZoom.current = group.ids;
+          if (event.detail === 0) {
+            box.focus({ preventScroll: true });
+            focusAfterZoom.current = { ids: group.ids, sawLoading: false };
+          }
           current.setZoom(zoom + 1);
           if (current.getZoom() <= zoom) {
             focusAfterZoom.current = null;
@@ -270,7 +284,7 @@ export function NaverPlaceCanvas({
           icon: { content: button, anchor: new maps.Point(22, 22) },
         });
       });
-      if (zoomIds && (box.contains(active) || active === document.body || (active instanceof HTMLElement && active.dataset.placeCluster === clusterKey(zoomIds)))) {
+      if (zoomIds) {
         const nextGroup = groups.find((group) => group.ids.some((id) => zoomIds.includes(id)));
         (nextGroup ? buttons.get(clusterKey(nextGroup.ids)) ?? box : box).focus();
       } else if (activeKey) {
@@ -340,7 +354,7 @@ export function NaverPlaceCanvas({
 
   useEffect(() => {
     redraw.current();
-  }, [places, selectedId]);
+  }, [places, selectedId, areaLoading]);
 
   // 장소를 고르면 카드가 지도 아래를 덮는다. 선택한 마커가 카드 뒤에 가려지거나 칩에 가려지면 보이는 영역 가운데로 옮긴다.
   // 두 일을 한 곳에서 해야, 옮긴 뒤의 영역으로 마커 위치를 잰다.

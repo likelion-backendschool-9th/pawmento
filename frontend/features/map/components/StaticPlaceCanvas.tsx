@@ -6,11 +6,13 @@ import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/p
 import { haversineMeters } from "../utils/geo";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
+  clusterZoomReady,
   markerShiftToVisible,
   STATIC_SPAN,
   staticSpanScale,
   staticSearchView,
   visibleCenterOffset,
+  type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
 import { StaticMapBackdrop } from "./StaticMapBackdrop";
@@ -36,6 +38,7 @@ function boundsAround(
 export function StaticPlaceCanvas({
   center,
   places,
+  areaLoading,
   selectedId,
   onSelect,
   onClusterOpen,
@@ -80,12 +83,17 @@ export function StaticPlaceCanvas({
   });
   const groups = width && height ? clusterPins(pins, selectedId, viewport) : [];
 
-  const focusAfterZoom = useRef<string[] | null>(null);
+  const focusAfterZoom = useRef<ClusterZoomFocus | null>(null);
   useLayoutEffect(() => {
-    const ids = focusAfterZoom.current;
-    if (!ids || !box.current) return;
+    const pending = focusAfterZoom.current;
+    if (!pending || !box.current) return;
+    if (document.activeElement !== box.current) {
+      focusAfterZoom.current = null;
+      return;
+    }
+    if (!clusterZoomReady(pending, areaLoading)) return;
     focusAfterZoom.current = null;
-    const target = groups.find((group) => group.ids.some((id) => ids.includes(id)));
+    const target = groups.find((group) => group.ids.some((id) => pending.ids.includes(id)));
     if (!target) {
       box.current.focus();
       return;
@@ -94,7 +102,7 @@ export function StaticPlaceCanvas({
       ? '[data-place-pin="' + CSS.escape(target.ids[0]) + '"]'
       : '[data-place-cluster="' + CSS.escape(clusterKey(target.ids)) + '"]';
     (box.current.querySelector<HTMLElement>(selector) ?? box.current).focus();
-  }, [groups]);
+  });
 
   function activateCluster(ids: string[], keyboard: boolean) {
     const members = ids.flatMap((id) => placesById.get(id) ?? []);
@@ -106,7 +114,10 @@ export function StaticPlaceCanvas({
       onClusterOpen(ids);
       return;
     }
-    if (keyboard) focusAfterZoom.current = ids;
+    if (keyboard) {
+      box.current?.focus({ preventScroll: true });
+      focusAfterZoom.current = { ids, sawLoading: false };
+    }
     onSelect(null);
     setView(point);
     setScale(nextScale);

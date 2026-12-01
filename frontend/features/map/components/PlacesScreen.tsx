@@ -8,8 +8,9 @@ import {
   PLACE_CATEGORIES,
   type Place,
   type PlaceCategory,
-  type PlaceList,
 } from "@/features/map/types/Place";
+import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
+import { withPinned } from "../utils/placeSearchSelection";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { clusterKey } from "../utils/placeCluster";
 import { countByCategory, toggleCategory } from "../utils/placeCounts";
@@ -52,12 +53,13 @@ import mapStyles from "./MapScreen.module.css";
 import styles from "./PlacesScreen.module.css";
 
 const REQUEST_DELAY_MS = 250;
+const NO_AREA_PLACES: Place[] = [];
 
 type AreaResponse = {
   bounds: MapBounds;
   categories: PlaceCategory[];
   attempt: number;
-} & ({ result: PlaceList; error?: never } | { result?: never; error: string });
+} & AreaPlaceOutcome;
 
 // 정보 지도: 지도에서 병원·미용·보호센터를 보고 종류 칩으로 켜고 끈다(#172-S16, S18).
 // 지도를 옮기거나 확대·축소해서 멈춘 뒤에만 새 영역을 조회한다. 움직이는 동안에는 부르지 않는다.
@@ -278,23 +280,15 @@ export function PlacesScreen() {
 
   useEffect(() => {
     if (!bounds || nothingChosen) return;
-    let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await dependencies.places.list(bounds, { categories });
-        if (active) setAreaResponse({ bounds, categories, attempt, result });
-      } catch (cause) {
-        if (active) setAreaResponse({
-          bounds,
-          categories,
-          attempt,
-          error: cause instanceof Error ? cause.message : "장소를 불러오지 못했어요.",
-        });
-      }
+    let cancel: (() => void) | undefined;
+    const timer = setTimeout(() => {
+      cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
+        setAreaResponse({ bounds, categories, attempt, ...outcome }),
+      );
     }, REQUEST_DELAY_MS);
     return () => {
-      active = false;
       clearTimeout(timer);
+      cancel?.();
     };
   }, [bounds, categories, dependencies.places, attempt, nothingChosen]);
 
@@ -321,11 +315,14 @@ export function PlacesScreen() {
         : next,
     );
   }, []);
-  const places = result?.places ?? [];
+  const places = result?.places ?? NO_AREA_PLACES;
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
+  // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
+  const areaPin = pinned && categories.includes(pinned.category) &&
+    (!loading || areaResponse?.categories === categories) ? pinned : null;
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : places;
+    : withPinned(places, areaPin);
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -481,6 +478,7 @@ export function PlacesScreen() {
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
+    areaLoading: confirmed ? undefined : loading,
     selectedId: selected ? selectedId : null,
     onSelect: selectOnMap,
     onClusterOpen: confirmed ? () => document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]")?.focus() : openCluster,
