@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.CookieValue;
 
 import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
@@ -27,6 +28,8 @@ import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationUseCase;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationCommand;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationUseCase;
+import com.pawmento.member.application.port.in.RestoreMemberCommand;
+import com.pawmento.member.application.port.in.RestoreMemberUseCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -52,6 +55,8 @@ class AuthController {
 	private final ConfirmEmailVerificationUseCase confirmEmailVerificationUseCase;
 
 	private final ResetPasswordUseCase resetPasswordUseCase;
+
+	private final RestoreMemberUseCase restoreMemberUseCase;
 
 	private final AccessTokenCookie accessTokenCookie;
 
@@ -109,6 +114,18 @@ class AuthController {
 		LoginMemberResult result = socialLoginMemberUseCase.login(
 			new SocialLoginMemberCommand(provider, request.code(), request.state(), request.redirectUri()));
 		return loginResponse(result, httpRequest);
+	}
+
+	// 복구 안내 때 받은 MEMBER_RESTORE 쿠키로 복구하고 로그인한다. 복구 쿠키는 지운다 (#155-S11).
+	// 본문은 없지만 로그아웃처럼 Content-Type: application/json을 요구해, 다른 사이트의 폼이 복구를 시키지 못하게 한다
+	@PostMapping(path = "/restore", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<MemberResponse> restore(@CookieValue(name = RestoreCookie.NAME, required = false) String restoreToken,
+			HttpServletRequest httpRequest) {
+		LoginMemberResult result = restoreMemberUseCase.restore(new RestoreMemberCommand(restoreToken));
+		return ResponseEntity.ok()
+				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
+				.header(HttpHeaders.SET_COOKIE, restoreCookie.expire(httpRequest).toString())
+				.body(MemberResponse.from(result.member()));
 	}
 
 	// 쿠키를 지운다. 서버는 토큰을 저장하지 않으므로 이미 발급된 토큰 자체는 만료 시간까지 유효하다.
