@@ -32,7 +32,8 @@ public class WithdrawMemberService implements WithdrawMemberUseCase {
 	@Override
 	@Transactional
 	public void withdraw(WithdrawMemberCommand command) {
-		Member member = loadMemberPort.loadById(command.memberId()).orElseThrow(MemberNotFoundException::new);
+        // 회원 행을 잠그고 읽어, 그 사이 커밋된 비밀번호·닉네임 변경을 탈퇴 저장이 옛 값으로 덮지 않게 한다
+		Member member = loadMemberPort.loadForWithdrawal(command.memberId()).orElseThrow(MemberNotFoundException::new);
 		confirmIdentity(member, command);
 		leaveAllFamiliesPort.leaveAll(member.getId());
 		member.withdraw(Instant.now(clock));

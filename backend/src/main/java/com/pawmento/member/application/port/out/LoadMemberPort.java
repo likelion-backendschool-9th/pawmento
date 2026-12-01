@@ -15,6 +15,9 @@ public interface LoadMemberPort {
 	// 변경 확정까지 같은 회원의 닉네임 변경이 경합하지 않도록 조회한다.
 	Optional<Member> loadForNicknameChange(Long memberId);
 
+	// 본인 확인부터 탈퇴 저장까지 같은 회원의 다른 변경(비밀번호·닉네임)이 끼어들지 않도록 조회한다 (#155-S1)
+	Optional<Member> loadForWithdrawal(Long memberId);
+
 		// 소셜 회원을 제공자와 제공자 사용자 id로 찾는다
 	Optional<Member> loadByProvider(AuthProvider provider, String providerUserId);
 
