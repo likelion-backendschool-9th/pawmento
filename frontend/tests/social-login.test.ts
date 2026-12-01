@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { callbackUri, consumeSocialLogin, startSocialLogin } from "../features/member/oauth.ts";
+import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, startSocialLogin } from "../features/member/oauth.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
@@ -108,4 +108,20 @@ test("#339-S6 다른 방법으로 가입된 이메일(409)은 서버 문구를 �
     message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
   });
   assert.equal(auth.sessionSource(), null);
+});
+
+test("#442-S1 소셜 로그인 뒤 볼 수 있는 반려동물이 없으면 반려동물 등록 화면으로 보낸다", async () => {
+  assert.equal(await destinationAfterSocialLogin(async () => [], "/home"), "/pets/new");
+});
+
+test("#442-S2 #442-S3 소유했거나 가족으로 참여한 반려동물이 있으면 원래 가려던 곳으로 보낸다", async () => {
+  // 목록은 GET /pets/accessible라 가족으로만 참여한 반려동물(FAMILY)도 들어 있다
+  assert.equal(await destinationAfterSocialLogin(async () => [{ id: "1", accessRole: "OWNER" }], "/home"), "/home");
+  assert.equal(await destinationAfterSocialLogin(async () => [{ id: "2", accessRole: "FAMILY" }], "/pets"), "/pets");
+});
+
+test("#442-S4 [외부] 반려동물 목록을 확인하지 못해도 로그인은 끝났으므로 오류 없이 원래 가려던 곳으로 보낸다", async () => {
+  const failing = async (): Promise<unknown[]> => { throw new Error("network down"); };
+
+  assert.equal(await destinationAfterSocialLogin(failing, "/home"), "/home");
 });
