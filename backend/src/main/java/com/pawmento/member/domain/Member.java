@@ -114,6 +114,16 @@ public class Member {
 		this.authVersion++;
 	}
 
+	// 탈퇴 대기를 풀고 탈퇴 전 상태로 돌린다 (#155-S11).
+	// 세대는 올리지 않는다. 탈퇴할 때 이미 올라서 탈퇴 전 토큰은 복구 뒤에도 계속 거부된다
+	public void cancelWithdrawal() {
+		if (!isWithdrawn()) {
+			return;
+		}
+		this.status = MemberStatus.ACTIVE;
+		this.withdrawnAt = null;
+	}
+
 	public void requireNicknameChangeAllowed(Instant now, java.time.ZoneId zone) {
 		if (nicknameChangedAt != null) {
 			java.time.YearMonth last = java.time.YearMonth.from(nicknameChangedAt.atZone(zone));

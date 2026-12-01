@@ -21,6 +21,9 @@ public interface LoadMemberPort {
 	// 공유 잠금으로 읽는다. 여러 요청이 함께 읽을 수 있지만, 끝날 때까지 탈퇴(배타 잠금)는 기다린다 (#155-S21)
 	Optional<Member> loadForShare(Long memberId);
 
+	// 같은 회원의 복구 요청이 동시에 와도 한 번만 복구되도록 잠그고 읽는다 (#155-S12)
+	Optional<Member> loadForRestore(Long memberId);
+
 		// 소셜 회원을 제공자와 제공자 사용자 id로 찾는다
 	Optional<Member> loadByProvider(AuthProvider provider, String providerUserId);
 
