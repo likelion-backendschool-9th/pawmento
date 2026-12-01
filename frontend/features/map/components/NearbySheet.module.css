@@ -83,6 +83,68 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sheet[data-area-list] .title {
+  font-size: 18px;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex: none;
+  padding: 0 16px 4px;
+}
+.filters button {
+  position: relative;
+  min-height: 44px;
+  isolation: isolate;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.filters button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 5px 0;
+  border: 1px solid var(--mode-border);
+  border-radius: 999px;
+  content: "";
+}
+.filters button[aria-pressed="true"]::before {
+  background: color-mix(in srgb, var(--brand-primary) 20%, var(--surface-card));
+  border-color: transparent;
+}
+.filters button[aria-pressed="true"] {
+  font-weight: 750;
+}
+.filters button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: 999px;
+}
+.sort {
+  flex: none;
+  margin: 0;
+  padding: 1px 16px 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.sheet[data-area-list] .row {
+  gap: 10px;
+  padding-inline: 16px;
+}
+.sheet[data-area-list] .meta {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ✕: 시트를 숨긴다(#317-S5, S6). 머리 오른쪽 위에 겹쳐 두고 터치 영역은 44px이다 */
 .close {
   position: absolute;
@@ -112,7 +174,13 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: -3px;
 }
-.head:focus-visible,
+.head:focus-visible {
+  outline: none;
+}
+.head:focus-visible .grab {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .row:focus-visible,
 .action:focus-visible {
   outline: 3px solid var(--focus-ring);

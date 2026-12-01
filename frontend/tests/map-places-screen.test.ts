@@ -4,11 +4,14 @@ import {
   PLACE_CATEGORIES,
   type Place,
   type PlaceCategory,
+  type PlaceList,
 } from "../features/map/types/Place.ts";
 import {
   countByCategory,
   toggleCategory,
 } from "../features/map/utils/placeCounts.ts";
+import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../features/map/utils/areaPlaceRequest.ts";
+import { areaSheetView } from "../features/map/utils/nearbyView.ts";
 import { PLACE_STYLE, placeMarkup } from "../features/map/utils/placeMarkup.ts";
 import {
   MOBILE_NAV_LIMIT,
@@ -119,4 +122,42 @@ test("#172-S16 마커 크기는 선택 여부와 별개로 인자로 정할 수 
   assert.match(placeMarkup("HOSPITAL", true), /width="52" height="52"/);
   // 카드 안의 작은 아이콘처럼 지도 밖에서는 크기를 직접 정한다
   assert.match(placeMarkup("SHELTER", false, 20), /width="20" height="20"/);
+});
+
+test("#412-S1 선택한 종류로 다시 조회하고 늦은 전체 응답은 버린다", async () => {
+  const bounds = { minLatitude: 37.54, maxLatitude: 37.55, minLongitude: 127.03, maxLongitude: 127.04 };
+  const pending = () => {
+    let resolve!: (result: PlaceList) => void;
+    const promise = new Promise<PlaceList>((complete) => { resolve = complete; });
+    return { promise, resolve };
+  };
+  const full = pending();
+  const filtered = pending();
+  const requests = [full, filtered];
+  const queries: unknown[] = [];
+  const repository = {
+    list(area: typeof bounds, query?: { categories?: readonly PlaceCategory[] }) {
+      queries.push({ area, categories: query?.categories });
+      return requests[queries.length - 1].promise;
+    },
+  };
+  const accepted: AreaPlaceOutcome[] = [];
+  const record = (outcome: AreaPlaceOutcome) => { accepted.push(outcome); };
+  const cancel = startAreaPlaceRequest(repository, bounds, PLACE_CATEGORIES, record);
+  cancel();
+  startAreaPlaceRequest(repository, bounds, ["SHELTER"], record);
+  assert.deepEqual(queries, [
+    { area: bounds, categories: PLACE_CATEGORIES },
+    { area: bounds, categories: ["SHELTER"] },
+  ]);
+  assert.deepEqual(accepted, []);
+
+  const shelter = { places: [place("1", "SHELTER")], truncated: false, dataAsOf: null, sample: false };
+  filtered.resolve(shelter);
+  await filtered.promise;
+  full.resolve({ places: [place("2", "HOSPITAL")], truncated: true, dataAsOf: null, sample: false });
+  await full.promise;
+
+  assert.deepEqual(accepted, [{ result: shelter }]);
+  assert.equal(areaSheetView({ ...shelter, loading: false, error: "", nothingChosen: false }).summary, "1곳");
 });

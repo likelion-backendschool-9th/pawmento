@@ -8,8 +8,9 @@ import {
   PLACE_CATEGORIES,
   type Place,
   type PlaceCategory,
-  type PlaceList,
 } from "@/features/map/types/Place";
+import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
+import { withPinned } from "../utils/placeSearchSelection";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { clusterKey } from "../utils/placeCluster";
 import { countByCategory, toggleCategory } from "../utils/placeCounts";
@@ -22,7 +23,6 @@ import {
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
 import { shouldRecenterOnGrow, type PlaceFocus } from "../utils/placeCanvas";
-import { keepSelectedId, searchSelectionAfterTap } from "../utils/placeSearchSelection";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
@@ -53,6 +53,13 @@ import mapStyles from "./MapScreen.module.css";
 import styles from "./PlacesScreen.module.css";
 
 const REQUEST_DELAY_MS = 250;
+const NO_AREA_PLACES: Place[] = [];
+
+type AreaResponse = {
+  bounds: MapBounds;
+  categories: PlaceCategory[];
+  attempt: number;
+} & AreaPlaceOutcome;
 
 // 정보 지도: 지도에서 병원·미용·보호센터를 보고 종류 칩으로 켜고 끈다(#172-S16, S18).
 // 지도를 옮기거나 확대·축소해서 멈춘 뒤에만 새 영역을 조회한다. 움직이는 동안에는 부르지 않는다.
@@ -78,9 +85,7 @@ export function PlacesScreen() {
   const [categories, setCategories] = useState<PlaceCategory[]>([
     ...PLACE_CATEGORIES,
   ]);
-  const [result, setResult] = useState<PlaceList | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [areaResponse, setAreaResponse] = useState<AreaResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [clusterIds, setClusterIds] = useState<string[] | null>(null);
   const [clusterSize, setClusterSize] = useState<"small" | "half" | "full">("half");
@@ -90,7 +95,6 @@ export function PlacesScreen() {
     status: "done" | "failed";
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const request = useRef(0);
   const focusSequence = useRef(0);
   // 장소 검색 화면(#195). 열 때의 지도 중심을 거리 계산에 쓴다. 닫으면 처음 누른 검색창으로 초점이 돌아간다.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -107,11 +111,7 @@ export function PlacesScreen() {
   const [pinned, setPinned] = useState<Place | null>(null);
   const [searchText, setSearchText] = useState("");
   const [focus, setFocus] = useState<PlaceFocus | null>(null);
-  // 새 영역을 조회한 응답이 늦게 와도 검색으로 고른 장소의 선택은 풀지 않는다
-  const pinnedId = useRef<string | null>(null);
-  useEffect(() => {
-    pinnedId.current = pinned?.id ?? null;
-  });
+  // 상세의 장소는 영역 응답과 별도로 보관해 종류 선택 중에도 카드를 유지한다.
   // 거리의 기준(#226-S9, #317-S4). 가장 최근에 정한 지점이다(지금은 내 위치). 목록은 늘 지도 영역의 "이 지역 장소" 하나이고,
   // 기준을 알면 줄마다 거리가 붙고 가까운 순이다. 기준이 없으면 시트 없이 지도만 보이고, "이 지역 장소 보기"를 누르면 열린다(#317-S3).
   const [reference, setReference] = useState<NearbyReference | null>(null);
@@ -245,14 +245,14 @@ export function PlacesScreen() {
       }
       return;
     }
-    if (searchSelectionAfterTap(id, pinned?.id ?? null) === "clear") {
-      setPinned(null);
-      setSearchText("");
-      setFocus(null);
-    }
-    // 지도에서 다른 장소를 고르면 목록에서 열었다는 기억은 버린다(닫을 때 목록으로 초점을 돌리지 않는다)
+    if (id !== null && id === pinned?.id) return;
+    const place = places.find((item) => item.id === id) ?? null;
+    setPinned(place);
+    setSearchText("");
+    setFocus(null);
+    // 지도에서 다른 장소를 고르면 이전 목록 행으로 초점을 돌리지 않는다.
     if (id !== null) listReturn.current = null;
-    setSelectedId(id);
+    setSelectedId(place?.id ?? null);
   }
   // 검색창의 ✕: 선택과 검색어를 함께 푼다. 종류 칩과 지도는 그대로다
   function clearSearch() {
@@ -268,50 +268,61 @@ export function PlacesScreen() {
     setTimeout(() => searchBar.current?.focus(), 0);
   }
 
+  const nothingChosen = categories.length === 0;
+  // 새 종류나 영역을 그리는 첫 렌더부터 이전 응답을 사용하지 않는다.
+  const currentArea = areaResponse?.bounds === bounds &&
+    areaResponse?.categories === categories && areaResponse.attempt === attempt
+    ? areaResponse
+    : null;
+  const result = currentArea?.result ?? null;
+  const error = currentArea?.error ?? "";
+  const loading = !nothingChosen && currentArea === null;
+
   useEffect(() => {
-    if (!bounds) return;
-    const current = ++request.current;
+    if (!bounds || nothingChosen) return;
+    let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
-      setLoading(true);
-      setError("");
-      dependencies.places
-        .list(bounds, { categories })
-        .then((list) => {
-          if (current !== request.current) return; // 더 최근 요청이 있으면 버린다
-          setResult(list);
-          setSelectedId((id) =>
-            keepSelectedId(
-              list.places.map((place) => place.id),
-              id,
-              pinnedId.current,
-            ),
-          );
-        })
-        .catch((cause) => {
-          if (current !== request.current) return;
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "장소를 불러오지 못했어요.",
-          );
-        })
-        .finally(() => {
-          if (current === request.current) setLoading(false);
-        });
+      cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
+        setAreaResponse({ bounds, categories, attempt, ...outcome }),
+      );
     }, REQUEST_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [bounds, categories, dependencies, attempt]);
+    return () => {
+      clearTimeout(timer);
+      cancel?.();
+    };
+  }, [bounds, categories, dependencies.places, attempt, nothingChosen]);
+
+  function pickSheetCategory(category: PlaceCategory | "all") {
+    setCategories((current) => {
+      if (category === "all") {
+        return current.length === PLACE_CATEGORIES.length ? current : [...PLACE_CATEGORIES];
+      }
+      return current.length === 1 && current[0] === category ? current : [category];
+    });
+  }
 
   // 지금 지도 영역. 시트가 커질 때 내 위치 점이 영역 안에 있는지 보는 데 쓴다(#317-S4)
   const boundsRef = useRef<MapBounds | null>(null);
   const onBoundsChange = useCallback((next: MapBounds) => {
     boundsRef.current = next;
-    setBounds(next);
+    setBounds((previous) =>
+      previous &&
+      previous.minLatitude === next.minLatitude &&
+      previous.minLongitude === next.minLongitude &&
+      previous.maxLatitude === next.maxLatitude &&
+      previous.maxLongitude === next.maxLongitude
+        ? previous
+        : next,
+    );
   }, []);
-  const places = result?.places ?? [];
-  // 지도에는 조회 결과에 검색으로 고른 장소를 더해 그린다
+  const places = result?.places ?? NO_AREA_PLACES;
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
-  const canvasPlaces = searchCanvasPlaces(Boolean(confirmed), confirmedPlaces, places, pinned, categories);
+  // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
+  const areaPin = pinned && categories.includes(pinned.category) &&
+    (!loading || areaResponse?.categories === categories) ? pinned : null;
+  const canvasPlaces = confirmed
+    ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
+    : withPinned(places, areaPin);
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -331,7 +342,8 @@ export function PlacesScreen() {
     });
     return () => cancelAnimationFrame(frame);
   }, [confirmed, confirmedPlaces]);
-  const selected = canvasPlaces.find((place) => place.id === selectedId) ?? null;
+  const selected = canvasPlaces.find((place) => place.id === selectedId) ??
+    (pinned?.id === selectedId ? pinned : null);
   const copy = copyResult?.id === selectedId ? copyResult.status : "idle";
   useEffect(() => {
     if (copyResult === null) return;
@@ -466,7 +478,8 @@ export function PlacesScreen() {
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
-    selectedId,
+    areaLoading: confirmed ? undefined : loading,
+    selectedId: selected ? selectedId : null,
     onSelect: selectOnMap,
     onClusterOpen: confirmed ? () => document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]")?.focus() : openCluster,
     onBoundsChange,
@@ -474,21 +487,20 @@ export function PlacesScreen() {
     focus,
     me: my.state.fix,
   };
-  const nothingChosen = categories.length === 0;
   // 시트에 보일 내용. 지도 영역의 조회 결과 하나이고, 거리의 기준이 있으면 거리를 붙여 가까운 순으로 보인다(#317-S4).
   // 지도 가운데에 따로 띄우던 안내(장소 없음, 종류를 모두 끔)는 시트 안으로 옮겼다
   const sheetView = areaSheetView({
     places,
-    loading: loading || (result === null && !error),
+    loading,
     error,
     truncated: Boolean(result?.truncated),
     nothingChosen,
-    reference,
+    reference: reference?.kind === "me" ? reference : null,
   });
   const clusterView = clusterIds && {
     ...areaSheetView({
       places: places.filter((place) => clusterIds.includes(place.id) && categories.includes(place.category)),
-      loading: false,
+      loading,
       error,
       truncated: false,
       nothingChosen,
@@ -633,6 +645,11 @@ export function PlacesScreen() {
             ) : (
               <NearbySheet
                 view={sheetView}
+                filters={{
+                  categories,
+                  onPick: pickSheetCategory,
+                  nearby: reference?.kind === "me",
+                }}
                 size={sheetSize}
                 note={sheetNote}
                 onToggle={() => changeSheetSize(toggledSheetSize(sheetSize))}
