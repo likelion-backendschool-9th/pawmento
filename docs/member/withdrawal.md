@@ -273,9 +273,9 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
 4. 보관 중 가입 막기 — S13
    - 파일: `SignUpMemberService.java`, `SocialLoginMemberService.java`
    - 확인: `./gradlew test --tests '*WithdrawalRestoreScenarioTest'`
-5. 구글 토큰 저장
-   - 확인: `./gradlew test --tests '*SocialTokenCipherTest' --tests '*WithdrawalRestoreScenarioTest'` (S28) (고침 #155: 리뷰)
-   - 확인: `./gradlew test --tests '*SocialLoginScenarioTest' --tests '*MemberPersistenceTest'`
+5. 구글 토큰 저장 — S28
+   - 파일: `social_account`에 `encrypted_refresh_token`, 구글 프로필 어댑터, 암호화 어댑터(키는 환경 변수 `SOCIAL_TOKEN_KEY`)
+   - 확인: `./gradlew test --tests '*SocialTokenCipherTest' --tests '*WithdrawalRestoreScenarioTest'` (고침 #155: 리뷰 — S28 테스트 위치에 맞춤)
 6. 하드 삭제 스케줄러 — S14~S17, S18(삭제 쪽), S20, S23
    - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), diary·question·map·pet의 반려동물 정리 입력 포트(첨부 연결 해제는 media의 기존 참조 감소·삭제 예약 입력 포트 재사용), question의 답변 이름 스냅샷 갱신 입력 포트(Q1), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`
