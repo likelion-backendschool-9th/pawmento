@@ -5,10 +5,11 @@ import type { createPetSelectionHint } from "./petSelectionHint.ts";
 type Event = "pet-confirmed" | "pet-access-lost" | "session-lost";
 /** 서버 확인 결과와 요청 수명만 보관한다. 선택은 업무 권한 검사를 대신하지 않는다. */
 export function createServerPetSelection(accountId: string, get: (id: string) => Promise<ServerPet>,
-  hint: ReturnType<typeof createPetSelectionHint>, onSessionLost: () => void, isSessionCurrent: () => boolean = () => true) {
+  hint: ReturnType<typeof createPetSelectionHint>, onSessionLost: () => void, isSessionCurrent: () => boolean = () => true, now: () => number = Date.now) {
   let state: ServerPetState = { status: "unselected", pet: null, requestedId: null };
   let active = true, view = 0, session = 0;
   let selected: string | null = null;
+  let homeHandoff: { petId: string; session: number; generation: number; expiresAt: number } | null = null;
   const access = new Map<string, number>();
   const listeners = new Set<() => void>();
   const events = new Set<(event: Event, petId: string | null) => void>();
@@ -16,12 +17,13 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   function event(type: Event, petId: string | null) { events.forEach((fn) => fn(type, petId)); }
   function expire() {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
-    session++; view++; selected = null; hint.clear(accountId);
+    session++; view++; selected = null; homeHandoff = null; hint.clear(accountId);
     publish({ status: "session-lost", pet: null, requestedId: null });
     event("session-lost", null); onSessionLost();
   }
   async function confirm(petId: string, explicit: boolean) {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return false;
+    homeHandoff = null;
     const request = ++view, epoch = session, generation = access.get(petId) ?? 0;
     publish({ status: "loading", pet: null, requestedId: petId });
     try {
@@ -57,7 +59,19 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     subscribeAccess(fn: (event: Event, petId: string | null) => void) { events.add(fn); return () => { events.delete(fn); }; },
     confirm: (id: string) => confirm(id, true),
-    resolve(explicitId?: string) {
+    async confirmForHome(id: string) {
+      const confirmed = await confirm(id, true);
+      if (!confirmed || !active || !isSessionCurrent() || state.status !== "ready" || state.pet?.id !== id) return false;
+      homeHandoff = { petId: id, session, generation: access.get(id)!, expiresAt: now() + 5000 };
+      return true;
+    },
+    resolve(explicitId?: string, enteringHomeFromSelection = false) {
+      const handoff = homeHandoff;
+      homeHandoff = null;
+      // 선택 버튼 직후의 홈 전환 한 번만 이어 쓴다. 포커스·직접 링크·재진입은 재조회한다.
+      if (enteringHomeFromSelection && explicitId !== undefined && handoff?.petId === explicitId &&
+          active && isSessionCurrent() && handoff.session === session && handoff.generation === access.get(explicitId) &&
+          now() < handoff.expiresAt && state.status === "ready" && state.pet?.id === explicitId) return Promise.resolve(true);
       const id = explicitId ?? selected ?? hint.read(accountId);
       if (id !== null) return confirm(id, explicitId !== undefined);
       view++; publish({ status: "unselected", pet: null, requestedId: null });
@@ -66,7 +80,7 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     activate() { active = true; },
     cancel() { view++; },
     dispose(clearHint = true) {
-      active = false; session++; view++; selected = null;
+      active = false; session++; view++; selected = null; homeHandoff = null;
       if (clearHint) hint.clear(accountId);
     },
   };

@@ -62,6 +62,28 @@ test("#400-S2 저장 힌트보다 URL이 우선하고 확인 후에만 복구하
   await withoutStorage.resolve("3"); assert.equal(withoutStorage.getSnapshot().pet?.id, "3");
 });
 
+test("#400-S2 선택 버튼의 확인 결과는 같은 세대·아이의 홈 전환 한 번만 이어 쓴다", async () => {
+  const { hint } = hints(); let calls = 0, timestamp = 100, validSession = true;
+  const selection = createServerPetSelection("a", async (id) => { calls++; return pet(id); }, hint, () => assert.fail(), () => validSession, () => timestamp);
+  await selection.confirmForHome("1");
+  selection.cancel(); // 경로 변경의 effect cleanup은 방금 확인한 결과를 폐기하지 않는다.
+  await selection.resolve("1", true);
+  assert.equal(calls, 1, "버튼→홈 경로의 접근 조회는 한 번");
+  assert.equal(selection.getSnapshot().status, "ready");
+  await selection.resolve("1", true); assert.equal(calls, 2, "한 번 사용한 결과는 다시 이어 쓰지 않음");
+  await selection.confirmForHome("1");
+  await selection.resolve("2", true); assert.equal(calls, 4, "다른 URL 아이는 재조회");
+  await selection.confirmForHome("1");
+  await selection.resolve("1"); assert.equal(calls, 6, "포커스 재확인은 항상 재조회");
+  await selection.confirmForHome("1"); timestamp += 5000;
+  await selection.resolve("1", true); assert.equal(calls, 8, "5초가 지난 결과는 재확인");
+  const reopened = createServerPetSelection("a", async (id) => { calls++; return pet(id); }, hint, () => assert.fail());
+  await reopened.resolve("1", true); assert.equal(calls, 9, "새로고침·직접 URL에는 일회성 결과가 없음");
+  await selection.confirmForHome("1"); validSession = false;
+  assert.equal(await selection.resolve("1", true), false);
+  assert.equal(calls, 10, "다른 인증 세대로 결과를 전달하지 않음");
+});
+
 test("#400-S3 URL의 접근 거절은 대체하지 않고 힌트 거절·404·통신 실패를 구분한다", async () => {
   const { hint } = hints(); hint.write("a", "1");
   let status = 403;

@@ -18,7 +18,7 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   const explicit = params.petId ?? (pathname === "/home" ? search.get("petId") ?? undefined : undefined);
   useLayoutEffect(() => {
     selection.activate();
-    void selection.resolve(explicit);
+    void selection.resolve(explicit, pathname === "/home");
     return () => selection.cancel();
   }, [selection, pathname, explicit]);
   useEffect(() => {
