@@ -14,6 +14,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
@@ -58,6 +65,9 @@ class WithdrawalScenarioTest {
 
 	@Autowired
 	private IssueTokenPort issueTokenPort;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Test
 	@DisplayName("#155-S1 비밀번호를 다시 넣고 탈퇴하면 204와 쿠키 삭제를 받고, 회원은 WITHDRAWN·탈퇴 시각·세대 2로 바뀌며 행은 남는다")
@@ -144,12 +154,58 @@ class WithdrawalScenarioTest {
 		assertThat(memberRow(social).get("status")).isEqualTo("WITHDRAWN");
 	}
 
+	@Test
+	@DisplayName("#155-S1 [동시성] 탈퇴가 회원 행 잠금을 기다리는 사이 커밋된 닉네임 변경을 탈퇴 저장이 되돌리지 않는다")
+	void withdrawalKeepsConcurrentChange() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		Cookie cookie = login(email);
+		String changedNickname = "바뀜" + UUID.randomUUID().toString().substring(0, 6);
+
+		// 다른 요청이 회원 행을 바꾸고 아직 커밋하지 않은 상태를 만든다
+		TransactionStatus other = transactionManager.getTransaction(TransactionDefinition.withDefaults());
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			jdbcTemplate.update("update member set nickname = ? where id = ?", changedNickname, memberId);
+			Future<Integer> withdrawal = executor.submit(
+					() -> mockMvc.perform(withdraw(cookie, RIGHT_PASSWORD)).andReturn().getResponse().getStatus());
+			awaitLockWait();
+			transactionManager.commit(other);
+
+			assertThat(withdrawal.get(10, TimeUnit.SECONDS)).isEqualTo(204);
+		}
+		finally {
+			if (!other.isCompleted()) {
+				transactionManager.rollback(other);
+			}
+			executor.shutdownNow();
+		}
+
+		Map<String, Object> row = jdbcTemplate.queryForMap("select nickname, status from member where id = ?", memberId);
+		assertThat(row.get("status")).isEqualTo("WITHDRAWN");
+		assertThat(row.get("nickname")).isEqualTo(changedNickname);
+	}
+
 	private RequestBuilder withdraw(Cookie cookie, String body) {
 		return delete(ME).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body);
 	}
 
 	private Map<String, Object> memberRow(Long memberId) {
 		return jdbcTemplate.queryForMap("select email, status, withdrawn_at, auth_version from member where id = ?", memberId);
+	}
+
+	// 탈퇴 요청이 회원 행 잠금을 기다리기 시작할 때까지 기다린다
+	private void awaitLockWait() throws InterruptedException {
+		for (int i = 0; i < 100; i++) {
+			Integer waiting = jdbcTemplate.queryForObject(
+					"select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+					Integer.class);
+			if (waiting != null && waiting > 0) {
+				return;
+			}
+			Thread.sleep(50);
+		}
+		throw new AssertionError("탈퇴 요청이 회원 행 잠금을 기다리지 않았다");
 	}
 
 	private Long signUp(String email) throws Exception {
