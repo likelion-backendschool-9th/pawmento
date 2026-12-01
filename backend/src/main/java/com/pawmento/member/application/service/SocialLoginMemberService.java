@@ -17,11 +17,13 @@ import com.pawmento.member.application.port.in.LoginMemberResult;
 import com.pawmento.member.application.port.in.MemberResult;
 import com.pawmento.member.application.port.in.SocialLoginMemberCommand;
 import com.pawmento.member.application.port.in.SocialLoginMemberUseCase;
+import com.pawmento.member.application.port.out.EncryptSocialTokenPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.LoadSocialProfilePort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.application.port.out.SaveSocialRefreshTokenPort;
 import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
@@ -50,7 +52,9 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 
 	private final RestoreGuidance restoreGuidance;
 
-	private final SaveSocialRefreshTokenPort SaveSocialRefreshTokenPort;
+	private final EncryptSocialTokenPort encryptSocialTokenPort;
+
+	private final SaveSocialRefreshTokenPort saveSocialRefreshTokenPort;
 
 	// 제공자 HTTP 호출이 끼어 있어 메서드 전체에 @Transactional을 걸지 않는다.
 	// 외부 응답을 기다리는 동안 DB 연결을 붙잡지 않기 위해서다
