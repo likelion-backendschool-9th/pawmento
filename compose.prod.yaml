@@ -43,6 +43,8 @@ services:
       # 카카오 로그인 키. 비어 있으면 카카오 로그인만 401로 막힌다
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      # 소셜 refresh 토큰 암호화 키. 비어 있으면 저장하지 않는다 (#155)
+      SOCIAL_TOKEN_KEY: ${SOCIAL_TOKEN_KEY:-}
       # AI 엽서 생성기 (docs/postcard/generate.md). fake는 외부 호출 없이 바탕 그림을 만든다.
       # cloudflare로 바꾸면 CLOUDFLARE_ACCOUNT_ID와 CLOUDFLARE_AI_TOKEN이 필요하다. 없으면 백엔드가 시작하지 않는다
       PAWMENTO_POSTCARD_GENERATOR: ${PAWMENTO_POSTCARD_GENERATOR:-fake}
