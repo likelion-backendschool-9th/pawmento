@@ -1,6 +1,7 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,7 +45,7 @@ import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
-// 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3)와 4. 복구(#155-R4)에 있다.
+// 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3), 4. 복구(#155-R4), 5. 보관 중 가입 막기(#155-R5)에 있다.
 // 탈퇴 시각을 DB에서 직접 정해 보관 기간의 어디쯤인지 만든다. 탈퇴 요청 자체는 WithdrawalScenarioTest가 본다
 @Import({ TestcontainersConfiguration.class, SocialLoginScenarioTest.FakeSocialConfig.class })
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
@@ -291,6 +292,52 @@ class WithdrawalRestoreScenarioTest {
 		assertThat(row.get("auth_version")).isEqualTo(2);
 	}
 
+	@Test
+	@DisplayName("#155-S13 탈퇴 대기 회원의 이메일로 가입용 인증번호를 받거나 가입하면 409 CONFLICT와 복구 안내를 받고 새 회원이 생기지 않는다")
+	void signUpWithWithdrawnEmailGuidesToRestore() throws Exception {
+		String email = uniqueEmail();
+		Long memberId = signUp(email);
+		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
+
+		mockMvc.perform(post("/api/v1/auth/email-verifications").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"%s\",\"purpose\":\"SIGNUP\"}".formatted(email)))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(jsonPath("$.message").value(containsString("로그인하면 복구할 수 있어요")));
+		mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email":"%s","password":"%s","nickname":"다시가입","verificationToken":"%s"}
+						""".formatted(email, PASSWORD, signUpTokens.issue(email))))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(jsonPath("$.message").value(containsString("로그인하면 복구할 수 있어요")));
+
+		assertThat(memberCount(email)).isEqualTo(1L);
+		assertThat(memberRow(memberId).get("status")).isEqualTo("WITHDRAWN");
+	}
+
+	@Test
+	@DisplayName("#155-S13 구글로 가입해 탈퇴 대기 중인 이메일로 카카오 첫 로그인을 해도 같은 409와 복구 안내이고, 새 회원·카카오 연결이 생기지 않는다")
+	void socialSignUpWithWithdrawnEmailGuidesToRestore() throws Exception {
+		String email = uniqueEmail();
+		socialLogin(google(uniqueSub(), email)).andExpect(status().isOk());
+		Long memberId = memberIdOf(email);
+		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
+
+		String kakao = "code-" + UUID.randomUUID();
+		socialProfiles.willReturn(kakao, new SocialProfile(AuthProvider.KAKAO, "kakao-" + UUID.randomUUID(), email, "보호자"));
+		mockMvc.perform(post("/api/v1/auth/oauth/kakao").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"%s\",\"redirectUri\":\"%s\"}".formatted(kakao, REDIRECT_URI)))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(jsonPath("$.message").value(containsString("로그인하면 복구할 수 있어요")));
+
+		assertThat(memberCount(email)).isEqualTo(1L);
+		assertThat(jdbcTemplate.queryForObject(
+				"select count(*) from social_account where member_id = ? and provider = 'KAKAO'", Long.class, memberId))
+			.isZero();
+	}
+
 	// 탈퇴 API와 같은 상태로 만든다: WITHDRAWN, 탈퇴 시각, 세대 1 → 2
 	private void withdrawAt(Long memberId, Instant withdrawnAt) {
 		jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = ?, auth_version = auth_version + 1 "
@@ -352,6 +399,10 @@ class WithdrawalRestoreScenarioTest {
 	private long restoreTokenCount(Long memberId) {
 		return jdbcTemplate.queryForObject("select count(*) from member_restore_token where member_id = ?", Long.class,
 				memberId);
+	}
+
+	private long memberCount(String email) {
+		return jdbcTemplate.queryForObject("select count(*) from member where email = ?", Long.class, email);
 	}
 
 	private Long memberIdOf(String email) {
