@@ -115,6 +115,8 @@ test("#363-S4 GitHub 담당 열이 아직 텍스트면 태그를 쉼표로 이�
     PR: { type: "url" },
     브랜치: { type: "rich_text" },
     마감일: { type: "date" },
+    "상위 이슈": { type: "relation" },
+    진행: { type: "rich_text" },
   };
   const sent = [];
   const notion = createNotion({
@@ -133,4 +135,24 @@ test("#363-S4 GitHub 담당 열이 아직 텍스트면 태그를 쉼표로 이�
   assert.deepEqual(sent[0].properties, {
     "GitHub 담당": { rich_text: [{ type: "text", text: { content: "🦔 isle-blu, lakesole" } }] },
   });
+});
+
+test("#393-S1 상위 이슈는 상위 행으로 가는 관계로 쓰고 상위 이슈가 없으면 비우며, 진행은 텍스트로 쓴다", async () => {
+  const sent = [];
+  const notion = createNotion({
+    token: "t",
+    dataSourceId: "ds",
+    fetchFn: async (url, init) => {
+      sent.push(JSON.parse(init.body));
+      return response(200, {});
+    },
+  });
+
+  await notion.update("row", { parentRowId: "parent-row", progress: "1/2" });
+  await notion.update("row", { parentRowId: null, progress: "" });
+  assert.deepEqual(sent[0].properties, {
+    "상위 이슈": { relation: [{ id: "parent-row" }] },
+    진행: { rich_text: [{ type: "text", text: { content: "1/2" } }] },
+  });
+  assert.deepEqual(sent[1].properties, { "상위 이슈": { relation: [] }, 진행: { rich_text: [] } });
 });
