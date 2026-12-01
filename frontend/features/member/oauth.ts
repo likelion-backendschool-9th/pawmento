@@ -43,7 +43,11 @@ export function startSocialLogin(input: {
     state,
   });
   // 카카오는 동의 항목을 콘솔에서 정하고, 구글은 요청에 범위를 적는다
-  if (input.provider === "google") params.set("scope", "openid email profile");
+  if (input.provider === "google") {
+    params.set("scope", "openid email profile");
+    // 탈퇴 회원을 하드 삭제할 때 연결을 끊으려면 refresh 토큰이 필요하다. 구글은 처음 동의할 때만 준다 (#155-S28)
+    params.set("access_type", "offline");
+  }
   return `${AUTHORIZE_URL[input.provider]}?${params}`;
 }
 
