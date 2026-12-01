@@ -382,7 +382,7 @@ class PasswordResetScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#280-S15 알림 메일이 실패해도 204이고 비밀번호는 바뀌어 있으며 경고 로그가 남는다")
+	@DisplayName("#280-S15 [외부] 알림 메일이 실패해도 204이고 비밀번호는 바뀌어 있으며 경고 로그가 남는다")
 	void mailFailureKeepsChange(CapturedOutput output) throws Exception {
 		String email = newEmail();
 		signUp(email);

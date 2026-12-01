@@ -57,7 +57,7 @@ class KakaoProfileClientTest {
 	}
 
 	@Test
-	@DisplayName("#40-S11 code를 토큰으로 바꾸고 카카오 사용자 정보로 프로필을 만든다. 숫자 id는 문자열로 바꾼다")
+	@DisplayName("#40-S11 code를 토큰으로 바꾸고 카카오 프로필의 숫자 id를 문자열로 읽으며 설정한 경우에만 client_secret을 보낸다")
 	void loadsProfile() {
 		Fixture f = fixture("rest-api-key", "kakao-secret");
 		f.server().expect(requestTo(TOKEN_URI))
@@ -76,42 +76,25 @@ class KakaoProfileClientTest {
 
 		SocialProfile profile = f.client().load("abc", null, REDIRECT_URI);
 
-		assertThat(profile).isEqualTo(new SocialProfile(AuthProvider.KAKAO, "4242424242", "dawit@kakao.com", "다윗"));
+		assertThat(profile).as("client_secret 설정=%s", true)
+			.isEqualTo(new SocialProfile(AuthProvider.KAKAO, "4242424242", "dawit@kakao.com", "다윗"));
 		f.server().verify();
-	}
 
-    @Test
-	@DisplayName("#40-S11 Client Secret을 설정하지 않으면 토큰 교환에 client_secret을 보내지 않는다")
-	void noClientSecretIsNotSent() {
-		Fixture f = fixture("rest-api-key", "");
-		f.server().expect(requestTo(TOKEN_URI))
+		Fixture noSecret = fixture("rest-api-key", "");
+		noSecret.server().expect(requestTo(TOKEN_URI))
 			.andExpect(request -> assertThat(((org.springframework.mock.http.client.MockClientHttpRequest) request)
-				.getBodyAsString()).doesNotContain("client_secret"))
+				.getBodyAsString()).as("client_secret 설정=%s", false).doesNotContain("client_secret"))
 			.andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
-		f.server().expect(requestTo(USER_INFO_URI))
+		noSecret.server().expect(requestTo(USER_INFO_URI))
 			.andRespond(withSuccess(userJson(true, true), MediaType.APPLICATION_JSON));
 
-		f.client().load("abc", null, REDIRECT_URI);
-		f.server().verify();
+		noSecret.client().load("abc", null, REDIRECT_URI);
+		noSecret.server().verify();
 	}
 
 	@Test
-	@DisplayName("#40-S11 이메일이 유효하지 않거나 인증되지 않았으면 이메일을 쓰지 않는다")
-	void unverifiedEmailIsDropped() {
-		boolean[][] cases = { { false, true }, { true, false } };
-		for (boolean[] c : cases) {
-			Fixture f = fixture("rest-api-key", "");
-			f.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
-			f.server().expect(requestTo(USER_INFO_URI))
-				.andRespond(withSuccess(userJson(c[0], c[1]), MediaType.APPLICATION_JSON));
-
-			assertThat(f.client().load("abc", null, REDIRECT_URI).email()).isNull();
-		}
-	}
-
-	@Test
-	@DisplayName("#40-S11 이메일 동의를 하지 않아 kakao_account에 이메일이 없으면 이메일 없이 프로필을 만든다")
-	void noEmailAgreement() {
+	@DisplayName("#40-S11 이메일 제공에 동의하지 않았거나 유효하지 않거나 인증되지 않았으면 이메일 없이 프로필을 만든다")
+	void unusableEmailIsDropped() {
 		Fixture f = fixture("rest-api-key", "");
 		f.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
 		f.server().expect(requestTo(USER_INFO_URI))
@@ -120,12 +103,23 @@ class KakaoProfileClientTest {
 		SocialProfile profile = f.client().load("abc", null, REDIRECT_URI);
 
 		assertThat(profile.providerUserId()).isEqualTo("1");
-		assertThat(profile.email()).isNull();
+		assertThat(profile.email()).as("이메일 제공=%s", false).isNull();
 		assertThat(profile.nickname()).isNull();
+
+		boolean[][] cases = { { false, true }, { true, false } };
+		for (boolean[] c : cases) {
+			Fixture unverified = fixture("rest-api-key", "");
+			unverified.server().expect(requestTo(TOKEN_URI)).andRespond(withSuccess(TOKEN_JSON, MediaType.APPLICATION_JSON));
+			unverified.server().expect(requestTo(USER_INFO_URI))
+				.andRespond(withSuccess(userJson(c[0], c[1]), MediaType.APPLICATION_JSON));
+
+			assertThat(unverified.client().load("abc", null, REDIRECT_URI).email())
+				.as("이메일 유효=%s, 인증=%s", c[0], c[1]).isNull();
+		}
 	}
 
 	@Test
-	@DisplayName("#40-S7 카카오가 code를 거절하면 로그인 실패다")
+	@DisplayName("#40-S7 [외부] 카카오가 code를 거절하면 로그인 실패다")
 	void rejectedCodeFails() {
 		Fixture f = fixture("rest-api-key", "");
 		f.server().expect(requestTo(TOKEN_URI)).andRespond(withBadRequest()

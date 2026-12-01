@@ -1,6 +1,7 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,10 +90,13 @@ class EmailVerificationSendScenarioTest {
 
 		private final AtomicBoolean failing = new AtomicBoolean();
 
+		private final AtomicReference<String> failedCode = new AtomicReference<>();
+
 		@Override
 		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
 				MailRequestOrigin origin) {
 			if (failing.get()) {
+				failedCode.set(code);
 				throw new VerificationMailUnavailableException(new IllegalStateException("메일 서버 응답 없음"));
 			}
 			sent.add(new SentMail(email, purpose, code, expiresAt, origin));
@@ -106,6 +111,7 @@ class EmailVerificationSendScenarioTest {
 	@BeforeEach
 	void resetMailbox() {
 		mailbox.failing.set(false);
+		mailbox.failedCode.set(null);
 	}
 
 	@AfterEach
@@ -115,7 +121,8 @@ class EmailVerificationSendScenarioTest {
 	}
 
 	private ResultActions send(String email, String purpose) throws Exception {
-		String body = "{\"email\":\"" + email + "\",\"purpose\":\"" + purpose + "\"}";
+		String jsonPurpose = purpose == null ? "null" : "\"" + purpose + "\"";
+		String body = "{\"email\":\"" + email + "\",\"purpose\":" + jsonPurpose + "}";
 		return mockMvc.perform(post("/api/v1/auth/email-verifications").contentType(MediaType.APPLICATION_JSON)
 				.content(body));
 	}
@@ -170,6 +177,7 @@ class EmailVerificationSendScenarioTest {
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
 			.andExpect(jsonPath("$.message").value("잠시 후 다시 요청해 주세요."));
 		assertThat(mailbox.to(email)).hasSize(1);
+		assertThat(storedHash()).as("다시 받기 입력=%s", "60초 안").isEqualTo(firstHash);
 
 		// 시계를 돌리는 대신 저장된 보낸 시각을 61초 앞으로 옮긴다
 		jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
@@ -179,7 +187,7 @@ class EmailVerificationSendScenarioTest {
 		List<SentMail> mails = mailbox.to(email);
 		assertThat(mails).hasSize(2);
 		assertThat(mails.get(1).code()).isNotEqualTo(mails.get(0).code());
-		assertThat(storedHash()).isNotEqualTo(firstHash);
+		assertThat(storedHash()).as("다시 받기 입력=%s", "60초 경과").isNotEqualTo(firstHash);
 	}
 
 	@Test
@@ -192,12 +200,22 @@ class EmailVerificationSendScenarioTest {
 		// 줄은 남기고 번호만 쓸 수 없게 한다 (고침 #280: 지우면 하루 횟수도 사라짐)
 		assertThat(jdbcTemplate.queryForObject("select failed_attempts from email_verification where email = ?",
 				Integer.class, email)).isEqualTo(5);
+		assertThat(sendCount()).isEqualTo(1);
+
+		String failedCode = mailbox.failedCode.get();
+		assertThat(failedCode).matches("[0-9]{6}");
+		mockMvc.perform(post("/api/v1/auth/email-verifications/confirm").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email":"%s","purpose":"SIGNUP","code":"%s"}
+						""".formatted(email, failedCode)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("인증번호가 맞지 않거나 만료됐어요."));
 
 		mailbox.failing.set(false);
 		send(email, "SIGNUP").andExpect(status().isAccepted());
 		assertThat(mailbox.to(email)).hasSize(1);
-		assertThat(jdbcTemplate.queryForObject("select send_count from email_verification where email = ?",
-				Integer.class, email)).isEqualTo(2);
+		assertThat(sendCount()).isEqualTo(2);
 	}
 
 	@Test
@@ -230,10 +248,15 @@ class EmailVerificationSendScenarioTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("지원하지 않는 인증 용도입니다."));
-		send(email, "")
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
+		for (String purpose : new String[] { "signup", "", null }) {
+			assertThatCode(() -> send(email, purpose)
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION")))
+				.as("발송 용도=%s", purpose).doesNotThrowAnyException();
+		}
 
+		assertThat(rows(email)).isZero();
+		assertThat(rows("not-an-email")).isZero();
 		assertThat(mailbox.to(email)).isEmpty();
 		assertThat(mailbox.to("not-an-email")).isEmpty();
 	}
@@ -249,19 +272,26 @@ class EmailVerificationSendScenarioTest {
 					email);
 		}
 		assertThat(mailbox.to(email)).hasSize(5);
+		String fifthHash = storedHash();
 
 		send(email, "SIGNUP")
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
 			.andExpect(jsonPath("$.message").value("인증번호는 하루 5번까지 받을 수 있어요. 내일 다시 요청해 주세요."));
 		assertThat(mailbox.to(email)).hasSize(5);
+		assertThat(storedHash()).isEqualTo(fifthHash);
+		assertThat(sendCount()).isEqualTo(5);
 
 		// 날짜를 하루 앞으로 옮기면 그날 1번으로 다시 보낸다
 		jdbcTemplate.update("update email_verification set send_date = send_date - 1 where email = ?", email);
 		send(email, "SIGNUP").andExpect(status().isAccepted());
 		assertThat(mailbox.to(email)).hasSize(6);
-		assertThat(jdbcTemplate.queryForObject("select send_count from email_verification where email = ?",
-				Integer.class, email)).isEqualTo(1);
+		assertThat(sendCount()).isEqualTo(1);
+	}
+
+	private Integer sendCount() {
+		return jdbcTemplate.queryForObject("select send_count from email_verification where email = ?",
+				Integer.class, email);
 	}
 
 	private static final String MAC_CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "

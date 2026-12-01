@@ -171,7 +171,7 @@ class EmailVerificationSignUpScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#279-S9 토큰이 없거나, 틀렸거나, 다른 이메일의 것이거나, 만료됐으면 400이고 회원이 생기지 않는다")
+	@DisplayName("#279-S9 토큰이 없거나 틀렸거나 다른 이메일의 것이거나 만료됐거나 인증을 완료하지 않았으면 400이고 회원이 생기지 않는다")
 	void signUpRequiresValidToken() throws Exception {
 		String email = newEmail();
 		String other = newEmail();
@@ -198,6 +198,15 @@ class EmailVerificationSignUpScenarioTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value(REQUIRED));
 		assertThat(members(email)).isZero();
+
+		String unconfirmedEmail = newEmail();
+		mockMvc.perform(post("/api/v1/auth/email-verifications").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"" + unconfirmedEmail + "\",\"purpose\":\"SIGNUP\"}"))
+			.andExpect(status().isAccepted());
+
+		signUp(unconfirmedEmail, "보호자", "guessed-token").andExpect(status().isBadRequest());
+		assertThat(members(unconfirmedEmail)).as("확인 전 이메일=%s", unconfirmedEmail).isZero();
+		assertThat(verifications(unconfirmedEmail)).as("확인 전 이메일=%s", unconfirmedEmail).isEqualTo(1);
 	}
 
 	@Test
@@ -222,19 +231,6 @@ class EmailVerificationSignUpScenarioTest {
 		assertThat(jdbcTemplate.queryForObject(
 				"select count(*) from email_verification where email = ? and purpose = 'PASSWORD_RESET'", Integer.class,
 				email)).isEqualTo(1);
-	}
-
-	@Test
-	@DisplayName("#279-S9 번호만 받고 확인하지 않은 이메일은 토큰이 없어 가입할 수 없다")
-	void unconfirmedEmailCannotSignUp() throws Exception {
-		String email = newEmail();
-		mockMvc.perform(post("/api/v1/auth/email-verifications").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"" + email + "\",\"purpose\":\"SIGNUP\"}"))
-			.andExpect(status().isAccepted());
-
-		signUp(email, "보호자", "guessed-token").andExpect(status().isBadRequest());
-		assertThat(members(email)).isZero();
-		assertThat(verifications(email)).isEqualTo(1);
 	}
 
 	@Test
