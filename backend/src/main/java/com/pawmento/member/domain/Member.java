@@ -1,7 +1,9 @@
 package com.pawmento.member.domain;
 
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 
 import com.pawmento.member.domain.exception.InvalidMemberNicknameException;
@@ -19,6 +21,8 @@ public class Member {
 	private static final int NICKNAME_MAX_LENGTH = 20;
 	private static final String DEFAULT_NICKNAME = "보호자";
 	private static final String TAG_PATTERN = "\\d{4}";
+	// 운영자로 오해할 수 있는 단어. 들어 있기만 해도 막는다. 비교는 nicknameProblem에서 모양을 맞춘 뒤 소문자로 한다 (#450)
+	private static final List<String> RESERVED_NICKNAME_WORDS = List.of("관리자", "운영자", "운영팀", "포멘토", "pawmento", "admin");
 
 	private Long id;
 
@@ -153,7 +157,36 @@ public class Member {
 		if (trimmed.isEmpty() || trimmed.length() > NICKNAME_MAX_LENGTH) {
 			throw new InvalidMemberNicknameException();
 		}
+		String problem = nicknameProblem(trimmed);
+		if (problem != null) {
+			throw new InvalidMemberNicknameException(problem);
+		}
 		return trimmed;
+	}
+
+	// 닉네임#태그로 다른 회원이나 운영자를 사칭하지 못하게 막는다. 걸리면 이유 문구, 문제가 없으면 null (#450)
+	private static String nicknameProblem(String nickname) {
+		if (nickname.indexOf('#') >= 0) {
+			return "닉네임에는 #을 쓸 수 없습니다.";
+		}
+		// 제어 문자(Cc: 줄바꿈·탭)와 서식 문자(Cf: 폭 없는 공백, 글자 방향을 바꾸는 문자)는 보이지 않거나 보이는 모양을 속인다
+		boolean invisible = nickname.codePoints().anyMatch(codePoint -> {
+			int type = Character.getType(codePoint);
+			return type == Character.CONTROL || type == Character.FORMAT;
+		});
+		if (invisible) {
+			return "닉네임에 보이지 않는 문자는 쓸 수 없습니다.";
+		}
+		// 전각 글자(ＡＤＭＩＮ)도 같은 단어로 보도록 모양을 맞추고, 모든 띄어쓰기를 지우고, 소문자로 바꿔 비교한다
+		String compact = Normalizer.normalize(nickname, Normalizer.Form.NFKC)
+			.replaceAll("[\\s\\p{Z}]", "")
+			.toLowerCase(Locale.ROOT);
+		for (String word : RESERVED_NICKNAME_WORDS) {
+			if (compact.contains(word)) {
+				return "운영자로 오해할 수 있는 닉네임은 쓸 수 없습니다.";
+			}
+		}
+		return null;
 	}
 
 	// 같은 이메일이 대소문자·공백 차이로 두 번 가입되지 않게, 저장과 조회에 같은 형태를 쓴다
@@ -167,9 +200,10 @@ public class Member {
 		}
 		String stripped = nickname.strip();
 		if (stripped.length() > NICKNAME_MAX_LENGTH) {
-			return stripped.substring(0, NICKNAME_MAX_LENGTH);
+			stripped = stripped.substring(0, NICKNAME_MAX_LENGTH);
 		}
-		return stripped;
+		// 제공자 이름은 사용자가 이 화면에서 고른 것이 아니라, 규칙에 걸리면 오류 대신 기본 닉네임으로 가입한다 (#450-S4)
+		return nicknameProblem(stripped) == null ? stripped : DEFAULT_NICKNAME;
 	}
 
 	private static String requireTag(String tag) {
