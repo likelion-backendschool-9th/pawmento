@@ -21,8 +21,6 @@ export function LocationField({
 
   function close() {
     setOpen(false);
-    // 닫은 뒤 처음 누른 버튼으로 돌아간다
-    setTimeout(() => opener.current?.focus(), 0);
   }
 
   return (
@@ -69,6 +67,7 @@ export function LocationField({
       </small>
       {open && (
         <LocationPicker
+          returnFocusRef={opener}
           mode={mode}
           initial={value}
           onConfirm={(location) => {

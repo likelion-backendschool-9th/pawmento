@@ -19,6 +19,8 @@ import { useDiaryAttachments } from "../hooks/useDiaryAttachments";
 import { useDiaryRecording } from "../hooks/useDiaryRecording";
 import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
 import { ServerDiaryAttachments } from "./ServerDiaryAttachments";
+import type { DiaryLocationInput } from "../types/DiaryLocation";
+import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import styles from "../../shell/components/Workspace.module.css";
@@ -37,6 +39,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [draft, setDraft] = useState<DiaryDraft>(() => ({ title: "", content: "", recordedDate: initialDate }));
   const [baseline, setBaseline] = useState(draft);
   const [record, setRecord] = useState<DiaryReadEntry | null>(null);
+  const [location, setLocation] = useState<DiaryLocationInput | undefined>();
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const [validation, setValidation] = useState("");
@@ -48,7 +51,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const { submission, remember, knownIds } = useDiarySubmission();
   const confirming = submission?.petId === petId;
   const ready = state.status === "ready" && state.pet?.id === petId;
-  const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
+  const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
   useUnsavedChanges(dirty);
   // 접근 상실에는 숨김만 하지 않고 메모리의 초안/상세를 즉시 폐기한다.
   const { subscribe, getSnapshot } = selection;
@@ -57,7 +60,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     if (next.status === "ready" && next.pet?.id === petId) { setConfirmedPet(next.pet); return; }
     if (!["forbidden", "missing", "session-lost"].includes(next.status) && (next.requestedId === null || next.requestedId === petId)) return;
     const empty = { title: "", content: "", recordedDate: today() };
-    setConfirmedPet(null); setDraft(empty); setBaseline(empty); setRecord(null);
+    setConfirmedPet(null); setDraft(empty); setBaseline(empty); setRecord(null); setLocation(undefined);
     setLoadError(""); setValidation(""); setSaved(false);
   }), [subscribe, getSnapshot, petId]);
   const initializeAttachments = uploads.initialize;
@@ -85,13 +88,13 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (!ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
-    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed };
+    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: location ? { ...location } : undefined };
     await mutation.run(() => {
       uploads.markSubmitted();
-      return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids);
+      return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, location) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, location);
     }, (entry) => {
       remember(null); setSaved(true); setBaseline(draft);
       router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
@@ -120,6 +123,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           <small>{draft.content.length} / 3,000자</small>
         </fieldset>
         <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || conflictReview.busy || mutation.busy || confirming} acceptSelection={!conflictReview.busy && !mutation.busy && !confirming} />
+        <ServerDiaryLocation petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocation(value); }} />
         {validation && <p className="error" role="alert">{validation}</p>}
         {conflictReview.message && <p role="status">{conflictReview.message}</p>}
         <DiaryWriteError reviewEdit={diaryId ? conflictReview.review : undefined} reviewing={conflictReview.busy} reviewFiles={!diaryId ? mutation.reviewCreateConflict : undefined} inspect={inspect} failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
