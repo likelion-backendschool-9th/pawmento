@@ -25,7 +25,7 @@ public class LoadMediaAttachmentsService implements LoadMediaAttachmentsUseCase 
             id -> {
               var a = assets.get(id);
               if (a == null
-                  || !a.getPetId().equals(q.petId())
+                  || !Objects.equals(a.getPetId(), q.petId())
                   || a.getPurpose() != MediaPurpose.valueOf(q.purpose()))
                 return new MediaAttachmentMetadata(
                     id, null, null, 0, null, null, null, false, false);
