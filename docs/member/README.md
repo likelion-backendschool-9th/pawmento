@@ -51,6 +51,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm` | 가입 인증번호 보내기·확인. 가입 전에 부르므로 쿠키의 토큰을 읽지 않는다 (#279) |
 | `POST /api/v1/auth/password-reset` | 비밀번호 재설정·설정. 비밀번호를 잊은 회원이 부르므로 쿠키의 토큰을 읽지 않는다 (#280) |
 | `GET /api/v1/posts`, `GET /api/v1/posts/categories`, `GET /api/v1/posts/{숫자 id}` | 커뮤니티 글 목록, 카테고리 목록, 글 상세. 쿠키의 토큰을 읽지 않는다. 와일드카드로 열지 않아 `/posts/me` 같은 다른 경로는 로그인이 필요하다 (#21) |
+| `GET /api/v1/consents/policy` | 가입·동의 화면이 보여 줄 동의 항목과 버전. 쿠키의 토큰을 읽지 않는다 (#506-S1) |
 | `GET /v3/api-docs/**`, `GET /swagger-ui/**`, `GET /swagger-ui.html` | API 문서 (Springdoc 기본 경로. 도구는 백엔드 구조 작업에서 더한다) |
 
 ### API

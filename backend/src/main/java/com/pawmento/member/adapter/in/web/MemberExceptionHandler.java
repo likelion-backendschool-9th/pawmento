@@ -9,6 +9,7 @@ import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
 import com.pawmento.member.application.exception.InvalidCredentialsException;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
+import com.pawmento.member.domain.exception.ConsentOutdatedException;
 
 // 로그인 실패(401)는 공통 기본 예외로 다룰지 아직 정하지 않아 여기서 응답으로 바꾼다 (docs/backend-exceptions.md)
 @RestControllerAdvice
@@ -22,6 +23,12 @@ class MemberExceptionHandler {
 	@ExceptionHandler(InvalidCredentialsException.class)
 	ResponseEntity<ErrorResponse> handle(InvalidCredentialsException e) {
 		return response(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, e);
+	}
+
+	// #506-S4 화면은 이 코드를 보고 정책을 다시 불러 보여 준다
+	@ExceptionHandler(ConsentOutdatedException.class)
+	ResponseEntity<ErrorResponse> handle(ConsentOutdatedException e) {
+		return response(HttpStatus.CONFLICT, ErrorCode.CONSENT_OUTDATED, e);
 	}
 
 	private ResponseEntity<ErrorResponse> response(HttpStatus status, ErrorCode code, RuntimeException e) {

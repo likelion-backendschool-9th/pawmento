@@ -20,6 +20,9 @@ import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.HashPasswordPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.Member;
+import com.pawmento.member.application.port.in.SignUpConsent;
+import com.pawmento.member.application.port.out.RecordConsentPort;
+import com.pawmento.member.domain.ConsentPolicy;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,6 +39,7 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 	private final TransactionTemplate transaction;
 	private final UseEmailVerificationTokenPort useVerificationTokenPort;
 	private final VerificationCodes codes;
+	private final RecordConsentPort recordConsentPort;
 
 	// 태그 충돌은 실패한 트랜잭션 안에서 다시 시도할 수 없어, 메서드에는 트랜잭션을 걸지 않는다.
 	// 한 번의 시도를 새 트랜잭션으로 실행하고, 지면 그 시도만 롤백한 뒤 처음부터 다시 한다 (#137-S10)
@@ -53,11 +57,17 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 			throw new EmailVerificationRequiredException();
 		}
 		String tokenHash = codes.hash(token);
+		// #506-S3·S4 동의를 보냈으면 해시·DB 전에 확인한다. 보내지 않았으면 동의 대기로 가입한다
+		SignUpConsent consent = command.consent();
+		if (consent != null) {
+			ConsentPolicy.requireAgreement(consent.version(), consent.agreed());
+		}
 		// BCrypt는 느려서 한 번만 하고, DB 연결을 잡기 전에 끝낸다
 		String passwordHash = passwordHasher.hash(command.rawPassword());
 		for (int attempt = 1; ; attempt++) {
 			try {
-				return transaction.execute(status -> signUpOnce(command.email(), passwordHash, nickname, tokenHash));
+				return transaction.execute(
+						status -> signUpOnce(command.email(), passwordHash, nickname, tokenHash, consent));
 			}
 			catch (DuplicateMemberTagException e) {
 				if (attempt == MAX_SAVE_ATTEMPTS) {
@@ -67,7 +77,8 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 		}
 	}
 
-	private MemberResult signUpOnce(String email, String passwordHash, String nickname, String tokenHash) {
+	private MemberResult signUpOnce(String email, String passwordHash, String nickname, String tokenHash,
+			SignUpConsent consent) {
 		String normalized = Member.normalizeEmail(email);
 		if (existsMemberPort.existsByEmail(normalized)) {
 			throw EmailConflicts.of(existsMemberPort, normalized);
@@ -78,6 +89,17 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 			throw new EmailVerificationRequiredException();
 		}
 		Member member = Member.register(email, passwordHash, nickname, tagGenerator.next(nickname), now);
-		return MemberResult.from(saveMemberPort.save(member));
+		if (consent == null) {
+			member.awaitConsent();
+		}
+		else {
+			member.agreeConsent(ConsentPolicy.VERSION);
+		}
+		Member saved = saveMemberPort.save(member);
+		// #506-S2 동의 이력은 회원과 같은 트랜잭션에 쌓는다. 회원 id가 필요해 저장 뒤에 적는다
+		if (consent != null) {
+			recordConsentPort.record(saved.getId(), consent.agreed(), now);
+		}
+		return MemberResult.from(saved);
 	}
 }
