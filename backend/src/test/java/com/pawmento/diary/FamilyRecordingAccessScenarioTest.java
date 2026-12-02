@@ -154,13 +154,18 @@ class FamilyRecordingAccessScenarioTest {
     assertThat(edited.author().displayName()).isEqualTo("작성 가족");
     var next = diary(writer, new DiaryWriteFeatures(List.of(), false));
     assertThat(next.author().displayName()).isEqualTo("새 이름");
-    mvc.perform(get("/api/v1/diaries?petId=" + pet).with(jwt().jwt(j -> j.subject("" + other))))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items.length()").value(2))
-        .andExpect(jsonPath("$.items[0].diaryId").value(next.diaryId()))
-        .andExpect(jsonPath("$.items[0].author.displayName").value("새 이름"))
-        .andExpect(jsonPath("$.items[1].diaryId").value(written.diaryId()))
-        .andExpect(jsonPath("$.items[1].author.displayName").value("작성 가족"));
+    var listed =
+        mvc.perform(get("/api/v1/diaries?petId=" + pet).with(jwt().jwt(j -> j.subject("" + other))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(2))
+            .andExpect(jsonPath("$.items[0].diaryId").value(next.diaryId()))
+            .andExpect(jsonPath("$.items[0].author.displayName").value("새 이름"))
+            .andExpect(jsonPath("$.items[1].diaryId").value(written.diaryId()))
+            .andExpect(jsonPath("$.items[1].author.displayName").value("작성 가족"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(listed).doesNotContain("\"email\"", "\"tag\"", "\"role\"");
     mvc.perform(
             get("/api/v1/diaries/calendar?petId=" + pet + "&month=2026-11")
                 .with(jwt().jwt(j -> j.subject("" + other))))
@@ -171,6 +176,8 @@ class FamilyRecordingAccessScenarioTest {
     assertThatThrownBy(() -> getDiary.get(new GetDiaryEntryQuery(owner, pet, written.diaryId())))
         .isInstanceOf(ResourceNotFoundException.class);
     removed();
+    mvc.perform(get(diaryPath(next.diaryId())).with(jwt().jwt(j -> j.subject("" + writer))))
+        .andExpect(status().isForbidden());
     mvc.perform(get(diaryPath(next.diaryId())).with(jwt().jwt(j -> j.subject("" + owner))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.author.memberId").value(writer))

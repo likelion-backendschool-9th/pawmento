@@ -475,7 +475,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S7 [외부] 외부 조정 진입점은 이미 열린 트랜잭션을 거부한다")
+  @DisplayName("#44-S7 [외부] 열린 트랜잭션의 수동 위치 요청은 주소 조회 없이 거부한다")
   void refusesOuterTransaction() {
     long p = pet();
     assertThatThrownBy(
@@ -484,8 +484,15 @@ class DiaryLocationScenarioTest {
                     s ->
                         create.create(
                             new CreateDiaryEntryCommand(
-                                9001L, p, "기록", LocalDate.of(2026, 11, 17), "테스트 일기"))))
+                                9001L,
+                                p,
+                                "기록",
+                                LocalDate.of(2026, 11, 17),
+                                new DiaryWriteFeatures(
+                                    List.of(), DiaryLocationChange.manual(37.5, 127.5, null)),
+                                "테스트 일기"))))
         .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+    verifyNoInteractions(address);
   }
 
   @Test

@@ -193,9 +193,10 @@ class OwnerRecordDeletionScenarioTest {
       assertThat(ROOT.resolve("files").resolve(asset.key() + ".thumb")).doesNotExist();
     }
 
-    for (var modes : List.of(Map.entry("ACTIVE", "GARDEN"), Map.entry("GARDEN", "ACTIVE"))) {
-      String transition = modes.getKey() + "→" + modes.getValue();
-      var switched = family(modes.getKey());
+    if (removal.equals("LEAVE")) {
+      String nextMode = mode.equals("ACTIVE") ? "GARDEN" : "ACTIVE";
+      String transition = mode + "→" + nextMode;
+      var switched = family(mode);
       var asset = ready(switched.writer(), switched.pet(), "QUESTION_ANSWER_ATTACHMENT", false);
       long oldPrompt = number(prompt(switched.writer(), switched.pet()), "$.prompt.promptId");
       long oldAnswer =
@@ -210,13 +211,13 @@ class OwnerRecordDeletionScenarioTest {
               patch("/api/v1/pets/" + switched.pet() + "/mode")
                   .cookie(switched.owner().cookie())
                   .contentType(MediaType.APPLICATION_JSON)
-                  .content(json(Map.of("mode", modes.getValue()))))
+                  .content(json(Map.of("mode", nextMode))))
           .andExpect(
               result -> assertThat(result.getResponse().getStatus())
                   .as("전환=%s", transition)
                   .isEqualTo(200));
       var current = prompt(switched.owner(), switched.pet());
-      assertThat(value(current, "$.mode")).as("전환=%s", transition).isEqualTo(modes.getValue());
+      assertThat(value(current, "$.mode")).as("전환=%s", transition).isEqualTo(nextMode);
       String answerSql = "select * from question_answer where id=?";
       var before = jdbc.queryForMap(answerSql, oldAnswer);
       mvc.perform(
