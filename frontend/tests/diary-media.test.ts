@@ -22,6 +22,7 @@ test("#423-S1 JSON·단일 multipart·쿠키 계약을 유지하고 READY에 발
     const headers = new Headers(init?.headers);
     if (init?.body instanceof FormData) {
       assert.equal(headers.has("Content-Type"), false);
+      assert.equal(headers.get("X-Pawmento-Upload"), "1", "multipart 업로드 보안 필터의 필수 헤더");
       assert.deepEqual([...init.body.keys()], ["file"]);
       assert.equal((init.body.get("file") as File).name, "photo.png");
       return Response.json(media("PROCESSING"), { status: 202 });
