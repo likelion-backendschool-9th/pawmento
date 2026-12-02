@@ -6,15 +6,24 @@ import { createNotion, requestJson } from "./clients.mjs";
 const response = (status, body, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
-test("#340-S1 할 일 DB의 열 이름이나 종류가 다르면 쓰기 전에 무엇이 다른지 알리고 멈춘다", async () => {
+const schemaUrl = "https://api.notion.com/v1/data_sources/ds";
+const nonCreatableColumns = {
+  "할 일": { id: "title", type: "title" },
+  상태: { id: "status", type: "status" },
+  "상위 이슈": { id: "parent", type: "relation" },
+};
+
+test("#340-S1 할 일 DB에 종류가 다른 열이 있으면 쓰기 전에 알리고 멈춘다 (고침 #405: 누락 열은 자동 생성)", async () => {
   const properties = {
-    "할 일": { type: "title" },
+    ...nonCreatableColumns,
     상태: { type: "select" },
     "GitHub 담당": { type: "rich_text" },
+    라벨: { type: "multi_select" },
     파트: { type: "multi_select" },
     PR: { type: "url" },
     브랜치: { type: "rich_text" },
     마감일: { type: "date" },
+    진행: { type: "rich_text" },
   };
   const calls = [];
   const notion = createNotion({
@@ -27,7 +36,85 @@ test("#340-S1 할 일 DB의 열 이름이나 종류가 다르면 쓰기 전에 �
   });
 
   await assert.rejects(notion.checkSchema(), /상태\(status\): select, 이슈\(number\): 없음/);
-  assert.deepEqual(calls, ["GET https://api.notion.com/v1/data_sources/ds"]);
+  assert.deepEqual(calls, [`GET ${schemaUrl}`]);
+});
+
+test("#405-S1 빠진 일반 열만 한 요청으로 만들고 확인하며 다시 실행해도 추가하지 않는다", async () => {
+  const initial = { ...nonCreatableColumns, 우선순위: { id: "priority", type: "select" } };
+  const additions = {
+    이슈: { number: { format: "number" } },
+    "GitHub 담당": { multi_select: { options: [] } },
+    라벨: { multi_select: { options: [] } },
+    파트: { multi_select: { options: [] } },
+    PR: { url: {} },
+    브랜치: { rich_text: {} },
+    마감일: { date: {} },
+    진행: { rich_text: {} },
+  };
+  const created = Object.fromEntries(
+    Object.entries(additions).map(([name, definition]) => [name, { id: name, type: Object.keys(definition)[0] }]),
+  );
+  const calls = [];
+  let properties = initial;
+  const notion = createNotion({
+    token: "fake-notion",
+    dataSourceId: "ds",
+    fetchFn: async (url, init) => {
+      assert.equal(url, schemaUrl);
+      calls.push(init.method);
+      if (init.method === "GET") return response(200, { properties });
+      assert.equal(init.method, "PATCH");
+      assert.deepEqual(JSON.parse(init.body), { properties: additions });
+      properties = { ...initial, ...created };
+      return response(200, {});
+    },
+  });
+
+  await notion.checkSchema();
+  assert.deepEqual(calls, ["GET", "PATCH", "GET"]);
+  await notion.checkSchema();
+  assert.deepEqual(calls.slice(3), ["GET"]);
+});
+
+test("#405-S1 생성 실패나 재조회에서 어긋난 열을 발견하면 이유를 알리고 멈춘다", async () => {
+  const initial = {
+    ...nonCreatableColumns,
+    이슈: { type: "number" },
+    "GitHub 담당": { type: "rich_text" },
+    라벨: { type: "multi_select" },
+    파트: { type: "multi_select" },
+    PR: { type: "url" },
+    브랜치: { type: "rich_text" },
+    마감일: { type: "date" },
+  };
+  const cases = [
+    { patchStatus: 502, after: initial, error: /만들지 못했습니다 \(진행\).*502/, calls: ["GET", "PATCH"] },
+    { patchStatus: 200, after: initial, error: /진행\(rich_text\): 없음/, calls: ["GET", "PATCH", "GET"] },
+    {
+      patchStatus: 200,
+      after: { ...initial, 상태: { id: "replaced", type: "status" }, 진행: { type: "rich_text" } },
+      error: /기존 열 ID가 바뀌었습니다 — 상태/,
+      calls: ["GET", "PATCH", "GET"],
+    },
+  ];
+  for (const { patchStatus, after, error, calls: expectedCalls } of cases) {
+    const calls = [];
+    const notion = createNotion({
+      token: "fake-notion",
+      dataSourceId: "ds",
+      fetchFn: async (url, init) => {
+        assert.equal(url, schemaUrl);
+        calls.push(init.method);
+        if (init.method === "GET") return response(200, { properties: calls.length === 1 ? initial : after });
+        assert.equal(init.method, "PATCH");
+        return response(patchStatus, {}, { "Retry-After": "0" });
+      },
+    });
+
+    const description = String(error);
+    await assert.rejects(notion.checkSchema(), error, description);
+    assert.deepEqual(calls, expectedCalls, description);
+  }
 });
 
 test("#340-S1 [외부] 429는 Retry-After만큼 기다렸다 다시 보내고, 4xx는 바로 실패하며, 5xx는 다시 보내지 않게 할 수 있다", async () => {

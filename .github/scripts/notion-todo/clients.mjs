@@ -4,7 +4,7 @@ const NOTION_API = "https://api.notion.com/v1";
 // 데이터 소스(data_sources) API가 들어간 버전
 const NOTION_VERSION = "2025-09-03";
 
-// 워크플로가 읽고 쓰는 열. 이름이나 종류가 다르면 쓰기 전에 멈춘다.
+// 워크플로가 읽고 쓰는 열. 기존 열의 종류가 다르면 쓰기 전에 멈춘다.
 // GitHub 담당은 텍스트에서 다중 선택으로 옮기는 열이라 둘 다 받는다(#363). 머지와 열 변환 사이에 온 이벤트도 실패하지 않게 하려는 것이다
 const COLUMNS = {
   "할 일": "title",
@@ -20,6 +20,37 @@ const COLUMNS = {
   "상위 이슈": "relation",
   진행: "rich_text",
 };
+
+// 누락 시 만들 수 있는 일반 열의 종류별 설정 (#405)
+const COLUMN_DEFAULTS = {
+  number: { format: "number" },
+  multi_select: { options: [] },
+  url: {},
+  date: {},
+  rich_text: {},
+};
+
+function columnsToCreate(properties, { allowCreation = false } = {}) {
+  const additions = {};
+  const problems = [];
+  let blocked = false;
+  for (const [name, types] of Object.entries(COLUMNS)) {
+    const allowed = [types].flat();
+    const exists = Object.hasOwn(properties, name);
+    const actual = properties[name]?.type;
+    if (allowed.includes(actual)) continue;
+
+    problems.push(`${name}(${allowed.join("|")}): ${exists ? (actual ?? "종류 없음") : "없음"}`);
+    const [newType] = allowed;
+    if (allowCreation && !exists && Object.hasOwn(COLUMN_DEFAULTS, newType)) {
+      additions[name] = { [newType]: COLUMN_DEFAULTS[newType] };
+    } else {
+      blocked = true;
+    }
+  }
+  if (blocked) throw new Error(`할 일 DB 열이 맞지 않습니다 — ${problems.join(", ")}`);
+  return additions;
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -122,14 +153,25 @@ export function createNotion({ token, dataSourceId, assigneeEmoji = {}, fetchFn 
 
   return {
     async checkSchema() {
-      const source = await call("GET", `/data_sources/${dataSourceId}`);
-      const actual = (name) => source.properties[name]?.type;
-      const problems = Object.entries(COLUMNS)
-        .map(([name, types]) => [name, [types].flat()])
-        .filter(([name, types]) => !types.includes(actual(name)))
-        .map(([name, types]) => `${name}(${types.join("|")}): ${actual(name) ?? "없음"}`);
-      if (problems.length) throw new Error(`할 일 DB 열이 맞지 않습니다 — ${problems.join(", ")}`);
-      assigneeType = actual("GitHub 담당");
+      const path = `/data_sources/${dataSourceId}`;
+      let { properties } = await call("GET", path);
+      const additions = columnsToCreate(properties, { allowCreation: true });
+      const missingNames = Object.keys(additions);
+      if (missingNames.length > 0) {
+        try {
+          await call("PATCH", path, { properties: additions }, { retryServerErrors: false });
+        } catch (error) {
+          throw new Error(`할 일 DB 열을 만들지 못했습니다 (${missingNames.join(", ")}) — ${error.message}`, { cause: error });
+        }
+        const confirmed = await call("GET", path);
+        columnsToCreate(confirmed.properties);
+        const replaced = Object.keys(COLUMNS).filter(
+          (name) => properties[name]?.id !== undefined && properties[name].id !== confirmed.properties[name].id,
+        );
+        if (replaced.length > 0) throw new Error(`할 일 DB의 기존 열 ID가 바뀌었습니다 — ${replaced.join(", ")}`);
+        properties = confirmed.properties;
+      }
+      assigneeType = properties["GitHub 담당"].type;
     },
     async findRow(number) {
       const rows = await query({ property: "이슈", number: { equals: number } });
