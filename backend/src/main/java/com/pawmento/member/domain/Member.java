@@ -23,6 +23,9 @@ public class Member {
 	private static final String TAG_PATTERN = "\\d{4}";
 	// 운영자로 오해할 수 있는 단어. 들어 있기만 해도 막는다. 비교는 nicknameProblem에서 모양을 맞춘 뒤 소문자로 한다 (#450)
 	private static final List<String> RESERVED_NICKNAME_WORDS = List.of("관리자", "운영자", "운영팀", "포멘토", "pawmento", "admin");
+	// 한글 채움 문자. 분류가 글자(Lo)라 Cc·Cf 검사에 걸리지 않지만 화면에는 아무것도 보이지 않는다 (#450 리뷰)
+	private static final String HANGUL_FILLERS = "\u115F\u1160\u3164\uFFA0";
+
 
 	private Long id;
 
@@ -164,22 +167,25 @@ public class Member {
 		return trimmed;
 	}
 
-	// 닉네임#태그로 다른 회원이나 운영자를 사칭하지 못하게 막는다. 걸리면 이유 문구, 문제가 없으면 null (#450)
+		// 닉네임#태그로 다른 회원이나 운영자를 사칭하지 못하게 막는다. 걸리면 이유 문구, 문제가 없으면 null (#450)
 	private static String nicknameProblem(String nickname) {
-		if (nickname.indexOf('#') >= 0) {
+		// 전각 글자(ＡＤＭＩＮ, ＃)를 보통 글자로 맞춘다. 전각 ＃(U+FF03)와 작은 ﹟(U+FE5F)도 #가 된다
+		String normalized = Normalizer.normalize(nickname, Normalizer.Form.NFKC);
+		if (normalized.indexOf('#') >= 0) {
 			return "닉네임에는 #을 쓸 수 없습니다.";
 		}
-		// 제어 문자(Cc: 줄바꿈·탭)와 서식 문자(Cf: 폭 없는 공백, 글자 방향을 바꾸는 문자)는 보이지 않거나 보이는 모양을 속인다
+		// 제어 문자(Cc: 줄바꿈·탭)와 서식 문자(Cf: 폭 없는 공백, 글자 방향을 바꾸는 문자), 한글 채움 문자는 보이지 않거나 보이는 모양을 속인다
 		boolean invisible = nickname.codePoints().anyMatch(codePoint -> {
 			int type = Character.getType(codePoint);
-			return type == Character.CONTROL || type == Character.FORMAT;
+			return type == Character.CONTROL || type == Character.FORMAT || HANGUL_FILLERS.indexOf(codePoint) >= 0;
 		});
 		if (invisible) {
 			return "닉네임에 보이지 않는 문자는 쓸 수 없습니다.";
 		}
-		// 전각 글자(ＡＤＭＩＮ)도 같은 단어로 보도록 모양을 맞추고, 모든 띄어쓰기를 지우고, 소문자로 바꿔 비교한다
-		String compact = Normalizer.normalize(nickname, Normalizer.Form.NFKC)
-			.replaceAll("[\\s\\p{Z}]", "")
+		// 모든 띄어쓰기와 결합 문자(\p{M}: U+FE0F 같은 표시 선택자)를 지우고 소문자로 바꿔 비교한다.
+		// 결합 문자는 비교할 때만 지우므로 ❤️ 같은 이모지는 닉네임에 그대로 쓸 수 있다
+		String compact = normalized
+			.replaceAll("[\\s\\p{Z}\\p{M}]", "")
 			.toLowerCase(Locale.ROOT);
 		for (String word : RESERVED_NICKNAME_WORDS) {
 			if (compact.contains(word)) {

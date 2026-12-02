@@ -116,6 +116,43 @@ class MemberTest {
 	}
 
 	@Test
+	@DisplayName("#450-S1 [보안] 전각 ＃와 작은 ﹟도 #으로 보고 막는다")
+	void fullWidthHashIsRejected() {
+		for (String nickname : new String[] { "다윗\uFF030427", "다윗\uFE5F0427" }) {
+			assertThatThrownBy(() -> Member.register("a@example.com", "hash", nickname, "0427", NOW))
+					.as("nickname=%s", nickname)
+					.isInstanceOf(InvalidMemberNicknameException.class)
+					.hasMessage("닉네임에는 #을 쓸 수 없습니다.");
+		}
+	}
+
+	@Test
+	@DisplayName("#450-S2 [보안] 한글 채움 문자는 보이지 않는 문자로 막는다")
+	void hangulFillersAreRejected() {
+		// U+3164 한 글자만 있는 닉네임과, 금지 단어 사이에 끼운 경우
+		for (String nickname : new String[] { "\u3164", "관\u3164리자", "다\u115F윗", "다\u1160윗", "다\uFFA0윗" }) {
+			assertThatThrownBy(() -> Member.register("a@example.com", "hash", nickname, "0427", NOW))
+					.as("nickname=%s", nickname.codePoints().mapToObj(Integer::toHexString).toList())
+					.isInstanceOf(InvalidMemberNicknameException.class)
+					.hasMessage("닉네임에 보이지 않는 문자는 쓸 수 없습니다.");
+		}
+	}
+
+	@Test
+	@DisplayName("#450-S3 [보안] 금지 단어 사이에 결합 문자를 끼워도 막고, 이모지의 결합 문자는 그대로 쓴다")
+	void combiningMarksDoNotBypassReservedWords() {
+		// U+FE0F 표시 선택자, U+0301 위에 붙는 점
+		for (String nickname : new String[] { "관\uFE0F리자", "ad\u0301min" }) {
+			assertThatThrownBy(() -> Member.register("a@example.com", "hash", nickname, "0427", NOW))
+					.as("nickname=%s", nickname)
+					.isInstanceOf(InvalidMemberNicknameException.class)
+					.hasMessage("운영자로 오해할 수 있는 닉네임은 쓸 수 없습니다.");
+		}
+		assertThat(Member.register("a@example.com", "hash", "보리\u2764\uFE0F", "0427", NOW).getNickname())
+				.isEqualTo("보리\u2764\uFE0F");
+	}
+
+	@Test
 	@DisplayName("#450-S6 DB에서 읽은 운영자 계정과 이미 저장된 닉네임은 다시 검사하지 않는다")
 	void storedNicknameIsNotRechecked() {
 		Member admin = Member.restore(1L, "admin@pawmento.test", null, "관리자", "1111", MemberRole.ADMIN, NOW, null,
