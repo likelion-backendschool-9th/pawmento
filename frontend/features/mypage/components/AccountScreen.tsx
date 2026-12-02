@@ -4,7 +4,7 @@ import { journalItems } from "@/features/diary/utils/journalItems";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { isDemoAccount } from "@/features/member/types/account";
+import { displayName, isDemoAccount } from "@/features/member/types/account";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Icon } from "@/components/Icon";
 import styles from "../../shell/components/Workspace.module.css";
@@ -71,7 +71,7 @@ export function AccountScreen() {
           <span className={styles.largeAvatar}>
             {account.nickname.slice(0, 1)}
           </span>
-          <h2>{account.nickname}</h2>
+          <h2>{displayName(account)}</h2>
           <p className="muted">{account.email}</p>
           <form onSubmit={save} className="form-stack">
             <label>

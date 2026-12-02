@@ -6,6 +6,8 @@ type MemberDto = {
   id: number | string;
   email: string;
   nickname: string;
+  // 같은 닉네임을 구분하는 숫자 4자리 태그 (#137). 0으로 시작할 수 있어 문자열로 온다
+  tag?: string;
   role?: "USER" | "ADMIN";
 };
 
@@ -64,6 +66,8 @@ function toAccount(dto: MemberDto): Account {
     id: String(dto.id),
     email: dto.email,
     nickname: dto.nickname,
+    // 태그가 있을 때만 칸을 만든다. 없는데 tag: undefined로 두면 계정을 통째로 비교하는 곳과 어긋난다 (#446)
+    ...(dto.tag ? { tag: dto.tag } : {}),
     role: dto.role,
   };
 }
