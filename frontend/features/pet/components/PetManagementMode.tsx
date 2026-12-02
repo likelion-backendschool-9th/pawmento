@@ -11,13 +11,17 @@ export function PetManagementMode({
   pet,
   changeMode,
   href,
+  backLabel,
   onBack,
+  onSaved,
   onReload,
 }: {
   pet: ManagedPet;
   changeMode: (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
   href: string;
+  backLabel: string;
   onBack: () => void;
+  onSaved: () => void;
   onReload: () => void;
 }) {
   const selection = useSelectedPetContext();
@@ -44,7 +48,7 @@ export function PetManagementMode({
     if (!result) return;
     if (result.status === "saved") {
       if (selection.state.pet?.id === pet.id) await selection.confirm(pet.id);
-      onReload();
+      onSaved();
       return;
     }
     if (result.status === "error") setError(result.message);
@@ -54,7 +58,7 @@ export function PetManagementMode({
   return (
     <>
       <button type="button" className="text-link" disabled={busy} onClick={onBack}>
-        ← 프로필로 돌아가기
+        ← {backLabel}
       </button>
       <PetModeForm
         pet={pet}

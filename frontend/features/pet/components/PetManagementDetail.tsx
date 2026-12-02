@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Photo } from "@/components/Photo";
@@ -13,6 +13,7 @@ import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetManagementMode } from "./PetManagementMode";
 import { PetManagementEditor } from "./PetManagementEditor";
+import { modeEntry, petManagementModeHref } from "../utils/petManagementMode";
 import {
   loadPetManagementDetail,
   petDetailScreen,
@@ -22,10 +23,13 @@ import {
 
 export function PetManagementDetail() {
   const { managedPetId: petId } = useParams<{ managedPetId: string }>();
+  const entry = modeEntry(useSearchParams());
   const { account, sessionReady, sessionSource, dependencies } = useApp();
   const session = { ready: sessionReady, source: sessionSource, accountId: account?.id ?? null, petId };
   const screen = petDetailScreen(session);
-  const href = `/pets/manage/${encodeURIComponent(petId)}`;
+  const href = entry.returnHref
+    ? petManagementModeHref(petId)
+    : `/pets/manage/${encodeURIComponent(petId)}`;
 
   return (
     <>
@@ -34,10 +38,11 @@ export function PetManagementDetail() {
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (
         <ServerDetail
-          key={JSON.stringify([session.accountId, petId])}
+          key={JSON.stringify([session.accountId, petId, entry.viewOnLoad])}
           session={session}
           api={dependencies.petManagement}
           href={href}
+          entry={entry}
         />
       ) : (
         <DetailLoginRequired href={href} message="서버에 등록된 프로필을 보려면 로그인해 주세요." />
@@ -57,13 +62,15 @@ function DetailLoginRequired({ href, message }: { href: string; message: string 
   );
 }
 
-function ServerDetail({ session, api, href }: {
+function ServerDetail({ session, api, href, entry }: {
   session: PetDetailSession;
   api: ReturnType<typeof createPetManagementApi>;
   href: string;
+  entry: ReturnType<typeof modeEntry>;
 }) {
+  const router = useRouter();
   const [state, setState] = useState<PetDetailState>({ status: "loading" });
-  const [view, setView] = useState<"profile" | "edit" | "mode">("profile");
+  const [view, setView] = useState<"profile" | "edit" | "mode">(entry.viewOnLoad);
   const [attempt, setAttempt] = useState(0);
   const { get } = api;
   const { accountId, petId, ready, source } = session;
@@ -97,18 +104,26 @@ function ServerDetail({ session, api, href }: {
 
   const { pet } = state;
   function reloadProfile() {
-    setView("profile");
+    setView(entry.viewOnLoad);
     setState({ status: "loading" });
     setAttempt((previous) => previous + 1);
   }
 
   if (view === "mode") {
+    const { backLabel, returnHref } = entry;
+    function closeMode() {
+      if (returnHref) router.replace(returnHref);
+      else setView("profile");
+    }
+
     return (
       <PetManagementMode
         pet={pet}
         changeMode={api.changeMode}
         href={href}
-        onBack={() => setView("profile")}
+        backLabel={backLabel}
+        onBack={closeMode}
+        onSaved={returnHref ? closeMode : reloadProfile}
         onReload={reloadProfile}
       />
     );
