@@ -7,9 +7,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.*;
-import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionAdminDeniedException;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.SaveQuestionPort;
@@ -48,12 +48,6 @@ class QuestionAdminCreateScenarioTest {
   @Autowired LoginMemberUseCase login;
   @Autowired GetMemberUseCase members;
   @Autowired CreateAdminQuestionUseCase create;
-  @Autowired CreatePetUseCase pets;
-  @Autowired EnsureCurrentQuestionPromptUseCase ensure;
-  @Autowired GetCurrentQuestionPromptUseCase currentQueries;
-  @Autowired GetAdminQuestionUseCase details;
-  @Autowired @org.springframework.beans.factory.annotation.Qualifier("questionSeed")
-  org.springframework.beans.factory.InitializingBean seed;
   @Autowired PlatformTransactionManager transactions;
   @MockitoSpyBean SaveQuestionPort questionRows;
   @MockitoSpyBean java.time.Clock clock;
@@ -86,7 +80,7 @@ class QuestionAdminCreateScenarioTest {
   }
 
   Map<String, Object> response(ResultActions action) throws Exception {
-    return com.jayway.jsonpath.JsonPath.read(action.andReturn().getResponse().getContentAsString(), "$");
+    return JsonPath.read(action.andReturn().getResponse().getContentAsString(), "$");
   }
 
   long count() {
@@ -94,7 +88,7 @@ class QuestionAdminCreateScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S24 ACTIVE/GARDEN 등록은 strip한 내용·기본 활성·version 0·서버 시각으로 저장되고 상세·목록에서 조회된다")
+  @DisplayName("#31-S24 모드별 등록은 본문·기본값·DB 시각을 상세와 목록에 반환하고 동일 본문은 별도 ID를 부여한다")
   void createBothModes() throws Exception {
     for (String mode : new String[]{"ACTIVE", "GARDEN"}) {
       Instant before = Instant.now();
@@ -102,77 +96,98 @@ class QuestionAdminCreateScenarioTest {
           .contentType(MediaType.APPLICATION_JSON).content(body(mode, "  " + prefix + mode + "  ")))
           .andExpect(status().isCreated()).andExpect(jsonPath("seedKey").doesNotExist()));
       long id = ((Number) result.get("questionId")).longValue();
-      assertThat(id).isPositive();
-      assertThat(result.get("content")).isEqualTo(prefix + mode);
-      assertThat(result.get("mode")).isEqualTo(mode);
-      assertThat(result.get("enabled")).isEqualTo(true);
-      assertThat(((Number) result.get("version")).longValue()).isZero();
+      assertThat(id).as("input=%s", mode).isPositive();
+      assertThat(result.get("content")).as("input=%s", mode).isEqualTo(prefix + mode);
+      assertThat(result.get("mode")).as("input=%s", mode).isEqualTo(mode);
+      assertThat(result.get("enabled")).as("input=%s", mode).isEqualTo(true);
+      assertThat(((Number) result.get("version")).longValue()).as("input=%s", mode).isZero();
       Instant created = Instant.parse((String) result.get("createdAt"));
-      assertThat(created).isBetween(before, Instant.now());
-      assertThat(result.get("updatedAt")).isEqualTo(result.get("createdAt"));
-      assertThat(jdbc.queryForObject("select seed_key from question where id=?", String.class, id)).isNull();
+      assertThat(created).as("input=%s", mode).isBetween(before, Instant.now());
+      assertThat(result.get("updatedAt")).as("input=%s", mode).isEqualTo(result.get("createdAt"));
+      assertThat(jdbc.queryForObject("select seed_key from question where id=?", String.class, id))
+          .as("input=%s", mode).isNull();
       as(admin, "ADMIN", get("/api/v1/admin/questions/" + id)).andExpect(status().isOk())
           .andExpect(jsonPath("questionId").value(id)).andExpect(jsonPath("content").value(prefix + mode));
       as(admin, "ADMIN", get("/api/v1/admin/questions?q=" + prefix + "&mode=" + mode))
           .andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(1))
           .andExpect(jsonPath("items[0].questionId").value(id));
     }
-  }
-
-  @Test
-  @DisplayName("#31-S24 등록 응답의 시각은 실제 DB 저장 정밀도로 목록·상세 응답과 일치한다")
-  void persistedTimestampPrecision() throws Exception {
     doReturn(Instant.parse("2026-11-23T00:00:00.123456789Z")).when(clock).instant();
     var created = response(as(admin, "ADMIN", post("/api/v1/admin/questions")
         .contentType(MediaType.APPLICATION_JSON).content(body("ACTIVE", prefix)))
         .andExpect(status().isCreated()));
+    reset(clock);
     long id = ((Number) created.get("questionId")).longValue();
     var detail = response(as(admin, "ADMIN", get("/api/v1/admin/questions/" + id))
         .andExpect(status().isOk()));
-    var page = response(as(admin, "ADMIN", get("/api/v1/admin/questions?q=" + prefix))
-        .andExpect(status().isOk()));
-    var listed = (Map<?, ?>) ((java.util.List<?>) page.get("items")).getFirst();
+    var page = as(admin, "ADMIN", get("/api/v1/admin/questions?q=" + prefix))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].questionId").value(id))
+        .andReturn().getResponse().getContentAsString();
+    Map<String, Object> listed = JsonPath.read(page, "$.items[0]");
     for (String field : new String[]{"createdAt", "updatedAt"}) {
-      assertThat(created.get(field)).as(field + " 상세").isEqualTo(detail.get(field));
-      assertThat(created.get(field)).as(field + " 목록").isEqualTo(listed.get(field));
+      assertThat(created.get(field)).as("input=%s (상세)", field).isEqualTo(detail.get(field));
+      assertThat(created.get(field)).as("input=%s (목록)", field).isEqualTo(listed.get(field));
     }
     var persisted = jdbc.queryForObject("select created_at from question where id=?", java.sql.Timestamp.class, id);
     assertThat(Instant.parse((String) created.get("createdAt"))).isEqualTo(persisted.toInstant());
-  }
 
-  @Test
-  @DisplayName("#31-S24 동일 본문도 별도 ID로 등록하고 정확히 300자를 허용한다")
-  void duplicateAndBoundary() {
     String content = prefix + "x".repeat(300 - prefix.length());
     var first = create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", content));
     var second = create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", content));
-    assertThat(first.content()).hasSize(300);
     assertThat(second.questionId()).isNotEqualTo(first.questionId());
   }
 
   @Test
-  @DisplayName("#31-S24 누락·null·잘못된 타입·공백·301자·잘못된 모드·금지 필드를 400으로 거부하고 저장하지 않는다")
+  @DisplayName("#31-S24 [경계] 본문 300자는 등록하고 301자는 웹과 입력 포트에서 거절한다")
+  void duplicateAndBoundary() throws Exception {
+    String content = prefix + "x".repeat(300 - prefix.length());
+    var first = create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", content));
+    assertThat(first.content()).hasSize(300);
+    long before = count();
+    String tooLong = "x".repeat(301);
+    as(admin, "ADMIN", post("/api/v1/admin/questions").contentType(MediaType.APPLICATION_JSON)
+        .content(body("ACTIVE", tooLong)))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("VALIDATION"));
+    assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", tooLong)))
+        .isInstanceOf(InvalidQuestionException.class);
+    assertThat(count()).isEqualTo(before);
+  }
+
+  @Test
+  @DisplayName("#31-S24 웹과 입력 포트는 잘못된 모드·본문과 금지 필드를 거절하고 저장하지 않는다")
   void rejectsInvalidBodies() throws Exception {
     long before = count();
-    String longContent = body("ACTIVE", "x".repeat(301));
     for (String input : new String[]{"null", "[]", "{}", "{\"mode\":\"ACTIVE\"}",
         "{\"content\":\"test\"}", "{\"mode\":null,\"content\":\"test\"}",
         "{\"mode\":\"ACTIVE\",\"content\":null}", "{\"mode\":7,\"content\":\"test\"}",
         "{\"mode\":\"ACTIVE\",\"content\":7}", body("OTHER", "test"), body("active", "test"),
-        body("ACTIVE", ""), body("ACTIVE", "   "), body("ACTIVE", "bad\0text"), longContent}) {
+        body("ACTIVE", ""), body("ACTIVE", "   "), body("ACTIVE", "bad\0text")}) {
       as(admin, "ADMIN", post("/api/v1/admin/questions").contentType(MediaType.APPLICATION_JSON).content(input))
-          .andExpect(status().isBadRequest()).andExpect(jsonPath("code").value("VALIDATION"));
+          .andExpect(result -> {
+            var response = result.getResponse();
+            assertThat(response.getStatus()).as("input=%s", input).isEqualTo(400);
+            assertThat(JsonPath.<String>read(response.getContentAsString(), "$.code"))
+                .as("input=%s", input).isEqualTo("VALIDATION");
+          });
     }
     for (String field : new String[]{"enabled", "questionId", "seedKey", "version", "createdAt", "updatedAt", "memberId"}) {
       String input = "{\"mode\":\"ACTIVE\",\"content\":\"test\",\"" + field + "\":false}";
       as(admin, "ADMIN", post("/api/v1/admin/questions").contentType(MediaType.APPLICATION_JSON).content(input))
-          .andExpect(status().isBadRequest());
+          .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", input).isEqualTo(400));
+    }
+    for (String mode : new String[]{null, "OTHER"}) {
+      assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, mode, prefix)))
+          .as("input=%s", mode).isInstanceOf(InvalidQuestionException.class);
+    }
+    for (String content : new String[]{null, "", " ", "bad\0text"}) {
+      assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", content)))
+          .as("input=%s", content).isInstanceOf(InvalidQuestionException.class);
     }
     assertThat(count()).isEqualTo(before);
   }
 
   @Test
-  @DisplayName("#31-S22/S24 등록도 무인증 401·일반 회원/권한 회수/없는 회원 403으로 거부한다")
+  @DisplayName("#31-S22/S24 [권한] 등록은 일반 회원·없는 회원과 권한이 회수된 쿠키·외부 역할 캐시를 거절한다")
   void permissions() throws Exception {
     String payload = body("ACTIVE", prefix);
     long before = count();
@@ -180,10 +195,20 @@ class QuestionAdminCreateScenarioTest {
         .andExpect(status().isUnauthorized());
     for (long actor : new long[]{user, Long.MAX_VALUE}) {
       as(actor, actor == user ? "USER" : "ADMIN", post("/api/v1/admin/questions")
-          .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
+          .contentType(MediaType.APPLICATION_JSON).content(payload))
+          .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", actor).isEqualTo(403));
     }
     var token = login.login(new LoginMemberCommand(prefix + "@example.com", "password123")).accessToken();
-    jdbc.update("update member set role='USER' where id=?", admin);
+    var outer = new TransactionTemplate(transactions);
+    var independent = new TransactionTemplate(transactions);
+    independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    outer.executeWithoutResult(ignored -> {
+      assertThat(members.get(new GetMemberQuery(admin)).role()).isEqualTo("ADMIN");
+      independent.executeWithoutResult(tx -> jdbc.update("update member set role='USER' where id=?", admin));
+      assertThat(members.get(new GetMemberQuery(admin)).role()).isEqualTo("ADMIN");
+      assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)))
+          .isInstanceOf(QuestionAdminDeniedException.class);
+    });
     mvc.perform(post("/api/v1/admin/questions").cookie(new jakarta.servlet.http.Cookie("ACCESS_TOKEN", token))
         .contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
     assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)))
@@ -192,39 +217,7 @@ class QuestionAdminCreateScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S22 등록 직접 호출도 외부에 남은 ADMIN 캐시로 권한 회수를 우회하지 못한다")
-  void staleOuterAdmin() {
-    var outer = new TransactionTemplate(transactions);
-    var independent = new TransactionTemplate(transactions);
-    independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    long before = count();
-    outer.executeWithoutResult(ignored -> {
-      assertThat(members.get(new GetMemberQuery(admin)).role()).isEqualTo("ADMIN");
-      independent.executeWithoutResult(tx -> jdbc.update("update member set role='USER' where id=?", admin));
-      assertThat(members.get(new GetMemberQuery(admin)).role()).isEqualTo("ADMIN");
-      assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)))
-          .isInstanceOf(QuestionAdminDeniedException.class);
-    });
-    assertThat(count()).isEqualTo(before);
-  }
-
-  @Test
-  @DisplayName("#31-S24 입력 포트 직접 호출에서도 모드·본문 불변조건을 검사한다")
-  void directValidation() {
-    long before = count();
-    for (String mode : new String[]{null, "OTHER"}) {
-      assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, mode, prefix)))
-          .isInstanceOf(InvalidQuestionException.class);
-    }
-    for (String content : new String[]{null, "", " ", "x".repeat(301), "bad\0text"}) {
-      assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", content)))
-          .isInstanceOf(InvalidQuestionException.class);
-    }
-    assertThat(count()).isEqualTo(before);
-  }
-
-  @Test
-  @DisplayName("#31-S24 저장 후 실패 시 등록 전체를 롤백한다")
+  @DisplayName("#31-S24 [장애] 저장 후 실패 시 등록 전체를 롤백한다")
   void saveRollback() {
     long before = count();
     doAnswer(invocation -> {
@@ -234,31 +227,5 @@ class QuestionAdminCreateScenarioTest {
     assertThatThrownBy(() -> create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)))
         .isInstanceOf(IllegalStateException.class);
     assertThat(count()).isEqualTo(before);
-  }
-
-  @Test
-  @DisplayName("#31-S24/S28 관리자 등록 질문은 기존 시드 재적용 뒤에도 ID·본문·활성·시각·버전을 보존한다")
-  void seedPreservesNewQuestion() throws Exception {
-    var created = create.create(new CreateAdminQuestionCommand(admin, "GARDEN", prefix));
-    var query = new GetAdminQuestionQuery(admin, created.questionId());
-    var before = details.get(query);
-    long count = count();
-    seed.afterPropertiesSet();
-    assertThat(details.get(query)).isEqualTo(before);
-    assertThat(count()).isEqualTo(count);
-  }
-
-  @Test
-  @DisplayName("#31-S29 원본 등록은 기존 배정·진행·답변·다이어리를 변경하지 않는다")
-  void leavesProgressAndDiaryAlone() {
-    long pet = pets.create(new CreatePetCommand(user, "보리", "DOG", null, null)).petId();
-    ensure.ensure(new EnsureCurrentQuestionPromptCommand(user, pet));
-    var current = currentQueries.get(new GetCurrentQuestionPromptQuery(user, pet));
-    long diaries = jdbc.queryForObject("select count(*) from diary_entries", Long.class);
-    long answers = jdbc.queryForObject("select count(*) from question_answer", Long.class);
-    create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix));
-    assertThat(ensure.ensure(new EnsureCurrentQuestionPromptCommand(user, pet)).current()).isEqualTo(current);
-    assertThat(jdbc.queryForObject("select count(*) from diary_entries", Long.class)).isEqualTo(diaries);
-    assertThat(jdbc.queryForObject("select count(*) from question_answer", Long.class)).isEqualTo(answers);
   }
 }

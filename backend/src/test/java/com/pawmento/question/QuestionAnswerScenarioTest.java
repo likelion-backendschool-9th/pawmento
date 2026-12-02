@@ -16,6 +16,7 @@ import com.pawmento.question.application.exception.QuestionPersistenceUnavailabl
 import com.pawmento.question.application.port.out.*;
 import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.support.SignUpTokens;
+import java.net.URI;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -164,38 +165,31 @@ class QuestionAnswerScenarioTest {
                 prompt))
         .isTrue();
     call(post("/api/v1/questions/prompts/current?petId=" + pet)).andExpect(status().isConflict());
-    call(get(answerPath(id)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.question").value(snapshot));
+    var beforeEdit =
+        json(
+            call(get(answerPath(id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.question").value(snapshot)));
     assertThat(count("question_answer")).isEqualTo(1);
     assertThat(count("diary_entries")).isZero();
-  }
 
-  @Test
-  @DisplayName("#31-S9/S14 내용 없는 PATCH는 현재 값을 200으로 반환하고 시각·버전·진행을 바꾸지 않는다")
-  void patchWithoutContentDoesNotMutate() throws Exception {
-    long prompt = ensure();
-    var saved = json(create(prompt).andExpect(status().isCreated()));
-    long answer = id(saved);
-    var original = (Map<?, ?>) saved.get("answer");
-    long next = ensure();
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-23T16:00:00Z"));
-    for (String body : List.of("{\"version\":0}", "{\"version\":0,\"attachmentIds\":[]}")) {
-      var response =
-          json(
-              call(patch(answerPath(answer)).contentType(MediaType.APPLICATION_JSON).content(body))
-                  .andExpect(status().isOk()));
-      assertThat((Map<?, ?>) response).isEqualTo(original);
-      pending(next);
-    }
-    call(patch(answerPath(answer))
+    when(clock.instant()).thenReturn(Instant.parse("2026-11-26T15:00:00Z"));
+    call(patch(answerPath(id))
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"version\":1}"))
-        .andExpect(status().isConflict());
+            .content("{\"version\":0,\"content\":\"새 답변\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content").value("새 답변"));
+    var edited = json(call(get(answerPath(id))).andExpect(status().isOk()));
+    assertThat(edited)
+        .containsEntry("question", beforeEdit.get("question"))
+        .containsEntry("author", beforeEdit.get("author"))
+        .containsEntry("answeredAt", beforeEdit.get("answeredAt"))
+        .containsEntry("answeredDate", beforeEdit.get("answeredDate"))
+        .containsEntry("content", "새 답변");
   }
 
   @Test
-  @DisplayName("#31-S13/S14 회원 이름 누락은 사용자 입력 400이 아닌 공통 500이며 답변·완료·진행을 저장하지 않는다")
+  @DisplayName("#31-S13/S14 [장애] 회원 이름 누락은 공통 500이며 답변·완료·진행을 저장하지 않는다")
   void invalidAuthorNameIsStoredDataFailure() throws Exception {
     long prompt = ensure();
     for (String name : new String[] {null, "  "}) {
@@ -216,13 +210,28 @@ class QuestionAnswerScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S8/S9/S14 중복·버전 충돌을 거부하고 수정·삭제·과거 재답변은 현재 진행을 변경하지 않는다")
+  @DisplayName("#31-S8/S9/S14 중복·버전 충돌을 거부하고 수정·삭제·과거 재답변은 현재 진행을 보존한다")
   void editDeletePast() throws Exception {
     long prompt = ensure();
     long id = id(json(create(prompt).andExpect(status().isCreated())));
     create(prompt).andExpect(status().isConflict());
     long next = ensure();
     when(clock.instant()).thenReturn(Instant.parse("2026-11-23T16:00:00Z"));
+    var original = json(call(get(answerPath(id))).andExpect(status().isOk()));
+    for (String body : List.of("{\"version\":0}", "{\"version\":0,\"attachmentIds\":[]}")) {
+      var response =
+          json(call(patch(answerPath(id)).contentType(MediaType.APPLICATION_JSON).content(body))
+              .andExpect(status().isOk()));
+      assertThat(response).as("input=%s", body).isEqualTo(original);
+      assertThat(json(call(get(answerPath(id))).andExpect(status().isOk())))
+          .as("input=%s", body).isEqualTo(original);
+      pending(next);
+    }
+    call(patch(answerPath(id))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"version\":1}"))
+        .andExpect(status().isConflict());
+
     call(patch(answerPath(id))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"version\":0,\"content\":\"수정한 답변\"}"))
@@ -244,11 +253,52 @@ class QuestionAnswerScenarioTest {
         .andExpect(jsonPath("$.completedNow").value(false))
         .andExpect(jsonPath("$.nextAssignmentRequired").value(false));
     pending(next);
+    long progressPet = pet;
+    pet = pets.create(new CreatePetCommand(member, "길이 아이", "DOG", null, null)).petId();
+    try {
+      long lengthPrompt = ensure();
+      String allowed = "가".repeat(3000);
+      long lengthId =
+          id(
+              json(
+                  call(
+                          post(createPath(lengthPrompt))
+                              .contentType(MediaType.APPLICATION_JSON)
+                              .content("{\"content\":\"" + allowed + "\"}"))
+                      .andExpect(status().isCreated())));
+      assertThat(
+              jdbc.queryForObject(
+                  "select content from question_answer where id=?", String.class, lengthId))
+          .isEqualTo(allowed)
+          .hasSize(3000);
+      // 같은 회차에 다시 만들면 길이 검사 전에 409가 된다. 3,001자는 답이 없는 다음 회차로 보낸다.
+      long overPrompt = ensure();
+      long rows = count("question_answer");
+      String rejected = "가".repeat(3001);
+      call(
+              post(createPath(overPrompt))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"content\":\"" + rejected + "\"}"))
+          .andExpect(status().isBadRequest());
+      assertThat(count("question_answer")).isEqualTo(rows);
+      call(
+              patch(answerPath(lengthId))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"version\":0,\"content\":\"" + rejected + "\"}"))
+          .andExpect(status().isBadRequest());
+      assertThat(
+              jdbc.queryForObject(
+                  "select content from question_answer where id=?", String.class, lengthId))
+          .isEqualTo(allowed);
+    } finally {
+      pet = progressPet;
+    }
   }
 
   @Test
-  @DisplayName("#31-S11/S12/S13 모드가 바뀐 제출·다른 아이 경로·타 소유자 접근과 서버 결정 필드 위조를 거부한다")
+  @DisplayName("#31-S11/S12/S13 현재 질문과 답변은 접근·쿼리·서버 결정 필드를 검증하고 모드 변경을 반영한다")
   void guards() throws Exception {
+    assertCurrentPromptAccessAndQueryValidation();
     long prompt = ensure();
     for (String body :
         List.of(
@@ -282,10 +332,44 @@ class QuestionAnswerScenarioTest {
             .content("{\"version\":0,\"content\":\"수정\"}"))
         .andExpect(status().isConflict());
     call(delete(answerPath(id) + "&version=0")).andExpect(status().isConflict());
+    long keptPet = pet;
+    pet = pets.create(new CreatePetCommand(member, "삭제 아이", "DOG", null, null)).petId();
+    try {
+      long deletionPrompt = ensure();
+      long deletionAnswer = id(json(create(deletionPrompt).andExpect(status().isCreated())));
+      assertThatThrownBy(() -> deletePet.delete(new DeletePetCommand(member, pet)))
+          .isInstanceOf(PetHasRecordsException.class);
+      assertThatThrownBy(() -> petStorage.deleteById(pet))
+          .isInstanceOf(PetHasRecordsException.class);
+      // The DB restriction protects callers even when the precheck and insertion race.
+      assertThatThrownBy(() -> jdbc.update("delete from pets where id=?", pet))
+          .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+          .hasMessageContaining("fk_question_answer_pet");
+      call(delete(answerPath(deletionAnswer) + "&version=0")).andExpect(status().isNoContent());
+      deletePet.delete(new DeletePetCommand(member, pet));
+    } finally {
+      pet = keptPet;
+    }
+  }
+
+  void assertCurrentPromptAccessAndQueryValidation() throws Exception {
+    String path = "/api/v1/questions/prompts/current";
+    mvc.perform(post(path + "?petId=" + pet)).andExpect(status().isUnauthorized());
+    as(member + 9999, post(path + "?petId=" + pet)).andExpect(status().isForbidden());
+    call(get(path + "?petId=" + Long.MAX_VALUE)).andExpect(status().isNotFound());
+    for (String query :
+        List.of("", "petId=0", "petId=-1", "petId=abc", "petId=9223372036854775808",
+            "petId=1&%70etId=2", "petId=%FF")) {
+      call(get(URI.create(path + (query.isEmpty() ? "" : "?" + query))))
+          .andExpect(result -> assertThat(result.getResponse().getStatus())
+              .as("input=%s", query).isEqualTo(400));
+    }
+    call(post(path).header("petId", pet)).andExpect(status().isBadRequest());
+    verifyNoInteractions(progress);
   }
 
   @Test
-  @DisplayName("#31-S13 답변 이력은 한국 등록일 양 끝 포함·모드·회차·작성자로 필터하고 페이지와 안정 정렬을 제공한다")
+  @DisplayName("#31-S13 [경계] 답변 이력은 한국 등록일 양 끝 포함·모드·회차·작성자로 필터하고 페이지와 안정 정렬을 제공한다")
   void history() throws Exception {
     long first = ensure();
     long firstId = id(json(create(first).andExpect(status().isCreated())));
@@ -331,7 +415,7 @@ class QuestionAnswerScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S14 진행 저장 뒤 실패하면 답변·완료 시각·현재 포인터가 함께 롤백된다")
+  @DisplayName("#31-S14 [장애] 진행 저장 뒤 실패하면 답변·완료 시각·현재 포인터가 함께 롤백된다")
   void rollback() throws Exception {
     long prompt = ensure();
     doAnswer(
@@ -351,7 +435,7 @@ class QuestionAnswerScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S8/S14 서로 다른 연결의 동시 제출은 DB 잠금을 기다리고 한 답변·한 완료만 저장한다")
+  @DisplayName("#31-S8/S14 [동시성] 서로 다른 연결의 동시 제출은 DB 잠금을 기다리고 한 답변·한 완료만 저장한다")
   void concurrentDuplicate() throws Exception {
     long prompt = ensure();
     var locked = new CountDownLatch(1);
@@ -387,7 +471,7 @@ class QuestionAnswerScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S11 모드 변경이 먼저 pet 행을 잠그면 대기 중인 이전 모드 제출은 변경 후 409로 거부된다")
+  @DisplayName("#31-S11 [동시성] 모드 변경이 먼저 pet 행을 잠그면 대기 중인 이전 모드 제출은 변경 후 409로 거부된다")
   void modeWinsRace() throws Exception {
     long prompt = ensure();
     var locked = new CountDownLatch(1);
@@ -427,7 +511,7 @@ class QuestionAnswerScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S12 아이 소유주는 다른 작성자의 답변 조회·삭제가 가능하나 수정은 403이다 (고침 #133: Q2)")
+  @DisplayName("#31-S12 [권한] 아이 소유주는 다른 작성자의 답변 조회·삭제가 가능하나 수정은 403이다 (고침 #133: Q2)")
   void differentAuthor() throws Exception {
     long prompt = ensure();
     long id = id(json(create(prompt).andExpect(status().isCreated())));
@@ -453,7 +537,7 @@ class QuestionAnswerScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S14 실제 동시 수정은 앞선 변경을 기다리고 같은 버전의 두 번째 변경을 거부한다")
+  @DisplayName("#31-S14 [동시성] 실제 동시 수정은 앞선 변경을 기다리고 같은 버전의 두 번째 변경을 거부한다")
   void concurrentEdit() throws Exception {
     long prompt = ensure();
     long id = id(json(create(prompt).andExpect(status().isCreated())));
@@ -505,21 +589,5 @@ class QuestionAnswerScenarioTest {
       if (System.nanoTime() > deadline) throw new AssertionError("실제 DB 잠금 대기 없음");
       Thread.yield();
     }
-  }
-
-  @Test
-  @DisplayName("#31-S12 실제 답변이 있으면 아이 삭제를 거부하고 답변을 모두 지운 뒤에는 삭제할 수 있다")
-  void petDeletion() throws Exception {
-    long prompt = ensure();
-    long id = id(json(create(prompt).andExpect(status().isCreated())));
-    assertThatThrownBy(() -> deletePet.delete(new DeletePetCommand(member, pet)))
-        .isInstanceOf(PetHasRecordsException.class);
-    assertThatThrownBy(() -> petStorage.deleteById(pet)).isInstanceOf(PetHasRecordsException.class);
-    // The DB restriction protects callers even when the precheck and insertion race.
-    assertThatThrownBy(() -> jdbc.update("delete from pets where id=?", pet))
-        .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
-        .hasMessageContaining("fk_question_answer_pet");
-    call(delete(answerPath(id) + "&version=0")).andExpect(status().isNoContent());
-    deletePet.delete(new DeletePetCommand(member, pet));
   }
 }

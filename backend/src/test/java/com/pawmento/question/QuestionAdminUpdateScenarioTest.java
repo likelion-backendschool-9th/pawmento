@@ -12,9 +12,12 @@ import com.pawmento.member.application.port.in.*;
 import com.pawmento.question.application.exception.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.UpdateQuestionPort;
+import com.pawmento.question.domain.Question;
+import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.question.domain.exception.InvalidQuestionException;
 import com.pawmento.support.SignUpTokens;
 import java.time.Instant;
+import java.time.temporal.ChronoField;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
@@ -51,6 +54,7 @@ class QuestionAdminUpdateScenarioTest {
   @MockitoSpyBean UpdateQuestionPort updates;
   @MockitoSpyBean java.time.Clock clock;
   final JsonMapper json = JsonMapper.builder().build();
+  final List<Long> questionIds = new ArrayList<>();
   long admin, user, id;
   String prefix;
 
@@ -60,16 +64,26 @@ class QuestionAdminUpdateScenarioTest {
     admin = signup.signUp(signUpTokens.command(prefix + "@example.com", "password123", "관리 담당")).id();
     user = signup.signUp(signUpTokens.command(prefix + "-user@example.com", "password123", "회원")).id();
     jdbc.update("update member set role='ADMIN' where id=?", admin);
-    id = create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)).questionId();
+    id = createQuestion();
   }
 
   @AfterEach
   void cleanup() {
     reset(updates, clock);
-    jdbc.update("delete from question where id=?", id);
+    for (long questionId : questionIds) jdbc.update("delete from question where id=?", questionId);
   }
 
-  AdminQuestionResult detail() { return details.get(new GetAdminQuestionQuery(admin, id)); }
+  long createQuestion() {
+    long questionId = create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)).questionId();
+    questionIds.add(questionId);
+    return questionId;
+  }
+
+  AdminQuestionResult detail(long questionId) {
+    return details.get(new GetAdminQuestionQuery(admin, questionId));
+  }
+
+  AdminQuestionResult detail() { return detail(id); }
 
   UpdateAdminQuestionCommand command(String content, Boolean enabled, long version) {
     return new UpdateAdminQuestionCommand(admin, id, content, enabled, version);
@@ -82,10 +96,14 @@ class QuestionAdminUpdateScenarioTest {
         .contentType(MediaType.APPLICATION_JSON).content(body));
   }
 
-  ResultActions patch(String body) throws Exception { return patchAs(admin, "ADMIN", "" + id, body); }
+  ResultActions patch(long questionId, String body) throws Exception {
+    return patchAs(admin, "ADMIN", Long.toString(questionId), body);
+  }
+
+  ResultActions patch(String body) throws Exception { return patch(id, body); }
 
   @Test
-  @DisplayName("#31-S25 내용 수정·비활성·재활성은 생략 필드와 불변 필드를 보존하고 실제 변경만 버전을 증가한다")
+  @DisplayName("#31-S25 실제 변경은 불변 필드를 보존하고 버전을 올리며, 동일 값도 현재 버전을 확인한다")
   void editAndReactivate() throws Exception {
     var original = detail();
     String changed = "수정한 질문";
@@ -102,22 +120,28 @@ class QuestionAdminUpdateScenarioTest {
     assertThat(result.createdAt()).isEqualTo(original.createdAt());
     assertThat(result.updatedAt()).isAfterOrEqualTo(original.updatedAt());
     assertThat(jdbc.queryForObject("select seed_key from question where id=?", String.class, id)).isNull();
+
+    assertCombinedUpdatePreservesSeedKey(createQuestion());
+    assertNoOpChecksVersion(createQuestion());
+    assertUpdateReturnsStoredPrecision(createQuestion());
   }
 
-  @Test
-  @DisplayName("#31-S25 동일 값은 시각·버전을 유지하고 오래된 버전은 동일 값이어도 409다")
-  void noOpStillChecksVersion() throws Exception {
-    var before = detail();
-    assertThat(update.update(command("  " + prefix + "  ", true, 0))).isEqualTo(before);
+  void assertNoOpChecksVersion(long questionId) throws Exception {
+    var before = detail(questionId);
+    clearInvocations(updates);
+    var same = update.update(new UpdateAdminQuestionCommand(admin, questionId, "  " + prefix + "  ", true, 0));
+    assertThat(same).isEqualTo(before);
     verify(updates, never()).update(any());
-    update.update(command(null, false, 0));
-    patch("{\"enabled\":false,\"version\":0}").andExpect(status().isConflict());
-    var latest = detail();
-    assertThat(update.update(command(null, false, 1))).isEqualTo(latest);
+    assertThat(detail(questionId)).isEqualTo(before);
+    update.update(new UpdateAdminQuestionCommand(admin, questionId, null, false, 0));
+    patch(questionId, "{\"enabled\":false,\"version\":0}").andExpect(status().isConflict());
+    var latest = detail(questionId);
+    var repeated = update.update(new UpdateAdminQuestionCommand(admin, questionId, null, false, 1));
+    assertThat(repeated).isEqualTo(latest);
   }
 
   @Test
-  @DisplayName("#31-S25 DB 시각 반올림·Clock 역행에도 동일 값 PATCH는 200이며 시각·버전을 유지한다")
+  @DisplayName("#31-S25 [경계] Clock이 저장된 생성 시각보다 앞서도 동일 값은 시각과 버전을 유지한다")
   void noOpBeforeStoredCreationTime() throws Exception {
     var before = detail();
     doReturn(before.createdAt().minusNanos(1)).when(clock).instant();
@@ -125,34 +149,35 @@ class QuestionAdminUpdateScenarioTest {
         .andExpect(status().isOk()).andExpect(jsonPath("version").value(0));
     assertThat(detail()).isEqualTo(before);
     verify(updates, never()).update(any());
+    var now = Instant.parse("2026-11-20T00:00:00Z");
+    var question = Question.restore(1L, QuestionMode.ACTIVE, "기존 질문", true, now, now, 0);
+    assertThat(question.edit(" 기존 질문 ", true, now.minusNanos(1))).isSameAs(question);
+    assertThatThrownBy(() -> question.edit(" ", true, now.minusNanos(1)))
+        .isInstanceOf(InvalidQuestionException.class);
   }
 
-  @Test
-  @DisplayName("#31-S25 내용과 활성을 한 번에 바꿔도 기존 seed_key와 생성 정보는 유지한다")
-  void updatesTogetherPreserveSeedKey() throws Exception {
-    jdbc.update("update question set seed_key=? where id=?", prefix, id);
-    var before = detail();
-    patch(json.writeValueAsString(Map.of("content", prefix + " changed", "enabled", false, "version", 0)))
+  void assertCombinedUpdatePreservesSeedKey(long questionId) throws Exception {
+    jdbc.update("update question set seed_key=? where id=?", prefix, questionId);
+    var before = detail(questionId);
+    patch(questionId, json.writeValueAsString(Map.of("content", prefix + " changed", "enabled", false, "version", 0)))
         .andExpect(status().isOk()).andExpect(jsonPath("content").value(prefix + " changed"))
         .andExpect(jsonPath("enabled").value(false)).andExpect(jsonPath("version").value(1))
         .andExpect(jsonPath("seedKey").doesNotExist());
-    assertThat(jdbc.queryForObject("select seed_key from question where id=?", String.class, id)).isEqualTo(prefix);
-    assertThat(detail().createdAt()).isEqualTo(before.createdAt());
-    assertThat(detail().mode()).isEqualTo(before.mode());
+    assertThat(jdbc.queryForObject("select seed_key from question where id=?", String.class, questionId)).isEqualTo(prefix);
+    var after = detail(questionId);
+    assertThat(after.createdAt()).isEqualTo(before.createdAt());
+    assertThat(after.mode()).isEqualTo(before.mode());
   }
 
-  @Test
-  @DisplayName("#31-S25 변경 응답의 시각·version은 PostgreSQL 저장값 및 상세와 일치한다")
-  void returnsStoredPrecision() throws Exception {
-    doReturn(Instant.now().plusSeconds(1).with(java.time.temporal.ChronoField.NANO_OF_SECOND, 123456789))
-        .when(clock).instant();
-    var response = patch("{\"enabled\":false,\"version\":0}").andExpect(status().isOk())
+  void assertUpdateReturnsStoredPrecision(long questionId) throws Exception {
+    doReturn(Instant.now().plusSeconds(1).with(ChronoField.NANO_OF_SECOND, 123456789)).when(clock).instant();
+    var response = patch(questionId, "{\"enabled\":false,\"version\":0}").andExpect(status().isOk())
         .andReturn().getResponse().getContentAsString();
-    var actual = detail();
+    var actual = detail(questionId);
     assertThat(com.jayway.jsonpath.JsonPath.<String>read(response, "$.updatedAt"))
         .isEqualTo(actual.updatedAt().toString());
     assertThat(actual.updatedAt()).isEqualTo(jdbc.queryForObject(
-        "select updated_at from question where id=?", java.sql.Timestamp.class, id).toInstant());
+        "select updated_at from question where id=?", java.sql.Timestamp.class, questionId).toInstant());
   }
 
   @Test
@@ -166,25 +191,33 @@ class QuestionAdminUpdateScenarioTest {
         "{\"enabled\":false,\"version\":null}", "{\"enabled\":false,\"version\":\"0\"}",
         "{\"enabled\":false,\"version\":0.0}", "{\"enabled\":false,\"version\":-1}",
         "{\"enabled\":false,\"version\":9223372036854775808}"}) {
-      patch(body).andExpect(status().isBadRequest());
+      patch(body).andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", body).isEqualTo(400));
     }
     for (String content : new String[]{"", " ", "x".repeat(301), "bad\0text"})
       patch(json.writeValueAsString(Map.of("content", content, "version", 0)))
-          .andExpect(status().isBadRequest());
+          .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", content).isEqualTo(400));
     for (String field : new String[]{"mode", "seedKey", "questionId", "createdAt", "updatedAt", "memberId"})
       patch("{\"enabled\":false,\"version\":0,\"" + field + "\":false}")
-          .andExpect(status().isBadRequest());
+          .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", field).isEqualTo(400));
     for (String badId : new String[]{"0", "-1", "x", "9223372036854775808"})
       patchAs(admin, "ADMIN", badId, "{\"enabled\":false,\"version\":0}")
-          .andExpect(status().isBadRequest());
+          .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", badId).isEqualTo(400));
     patchAs(admin, "ADMIN", "" + Long.MAX_VALUE, "{\"enabled\":false,\"version\":0}")
         .andExpect(status().isNotFound());
+    assertThat(detail()).isEqualTo(before);
+    for (String value : new String[]{"", " ", "x".repeat(301), "bad\0text"})
+      assertThatThrownBy(() -> update.update(command(value, null, 0)))
+          .as("input=%s", value).isInstanceOf(InvalidQuestionException.class);
+    for (UpdateAdminQuestionCommand value : new UpdateAdminQuestionCommand[]{command(null, null, 0),
+        command(null, true, -1), new UpdateAdminQuestionCommand(admin, 0L, null, true, 0)})
+      assertThatThrownBy(() -> update.update(value)).as("input=%s", value)
+          .isInstanceOf(InvalidQuestionException.class);
     assertThat(detail()).isEqualTo(before);
     assertThat(update.update(command("x".repeat(300), null, 0)).content()).hasSize(300);
   }
 
   @Test
-  @DisplayName("#31-S22/S25 웹·직접 호출 모두 일반회원·없는 회원·회수된 ADMIN을 거절하고 동일 값도 권한 검사한다")
+  @DisplayName("#31-S22/S25 [권한] 수정은 일반 회원·없는 회원·회수된 ADMIN과 외부 역할 캐시를 거절한다")
   void permissions() throws Exception {
     var before = detail();
     mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
@@ -192,22 +225,11 @@ class QuestionAdminUpdateScenarioTest {
         .content("{\"enabled\":false,\"version\":0}")).andExpect(status().isUnauthorized());
     for (long actor : new long[]{user, Long.MAX_VALUE}) {
       patchAs(actor, actor == user ? "USER" : "ADMIN", "" + id,
-          "{\"enabled\":false,\"version\":0}").andExpect(status().isForbidden());
+          "{\"enabled\":false,\"version\":0}")
+          .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", actor).isEqualTo(403));
       assertThatThrownBy(() -> update.update(new UpdateAdminQuestionCommand(actor, id, null, true, 0)))
-          .isInstanceOf(QuestionAdminDeniedException.class);
+          .as("input=%s", actor).isInstanceOf(QuestionAdminDeniedException.class);
     }
-    jdbc.update("update member set role='USER' where id=?", admin);
-    patchAs(admin, "ADMIN", "" + id, "{\"enabled\":false,\"version\":0}")
-        .andExpect(status().isForbidden());
-    assertThatThrownBy(() -> update.update(command(null, true, 0)))
-        .isInstanceOf(QuestionAdminDeniedException.class);
-    jdbc.update("update member set role='ADMIN' where id=?", admin);
-    assertThat(detail()).isEqualTo(before);
-  }
-
-  @Test
-  @DisplayName("#31-S22/S25 외부 ADMIN 캐시를 재사용하지 않고 현재 역할로 변경을 거부한다")
-  void staleOuterAdmin() {
     var outer = new TransactionTemplate(transactions);
     var independent = new TransactionTemplate(transactions);
     independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -218,17 +240,11 @@ class QuestionAdminUpdateScenarioTest {
       assertThatThrownBy(() -> update.update(command(null, true, 0)))
           .isInstanceOf(QuestionAdminDeniedException.class);
     });
-  }
-
-  @Test
-  @DisplayName("#31-S25 입력 포트도 잘못된 본문·ID·version·변경 필드 생략을 거부한다")
-  void directValidation() {
-    var before = detail();
-    for (String value : new String[]{"", " ", "x".repeat(301), "bad\0text"})
-      assertThatThrownBy(() -> update.update(command(value, null, 0))).isInstanceOf(InvalidQuestionException.class);
-    for (UpdateAdminQuestionCommand value : new UpdateAdminQuestionCommand[]{command(null, null, 0),
-        command(null, true, -1), new UpdateAdminQuestionCommand(admin, 0L, null, true, 0)})
-      assertThatThrownBy(() -> update.update(value)).isInstanceOf(InvalidQuestionException.class);
+    patchAs(admin, "ADMIN", "" + id, "{\"enabled\":false,\"version\":0}")
+        .andExpect(status().isForbidden());
+    assertThatThrownBy(() -> update.update(command(null, true, 0)))
+        .isInstanceOf(QuestionAdminDeniedException.class);
+    jdbc.update("update member set role='ADMIN' where id=?", admin);
     assertThat(detail()).isEqualTo(before);
   }
 
@@ -260,7 +276,7 @@ class QuestionAdminUpdateScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S25 DB flush 후 실패하면 본문·활성 상태·시각·version을 모두 롤백한다")
+  @DisplayName("#31-S25 [장애] DB flush 후 실패하면 본문·활성 상태·시각·version을 모두 롤백한다")
   void rollbackAfterFlush() {
     var before = detail();
     doAnswer(call -> { call.callRealMethod(); throw new IllegalStateException("after flush"); })

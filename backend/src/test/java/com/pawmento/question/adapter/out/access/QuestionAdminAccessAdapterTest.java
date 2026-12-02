@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 class QuestionAdminAccessAdapterTest {
   @Test
-  @DisplayName("#31-S22 회원 조회 장애를 권한 거부로 숨기지 않고 원인을 보존한다")
+  @DisplayName("#31-S22 [장애] 회원 조회 장애를 권한 거부로 숨기지 않고 원인을 보존한다")
   void preserveFailure() {
     var members = mock(GetMemberUseCase.class);
     var failure = new IllegalStateException("member storage unavailable");

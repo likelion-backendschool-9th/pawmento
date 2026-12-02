@@ -51,6 +51,9 @@ class QuestionAdminRegressionScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase signup;
+  @Autowired CreateAdminQuestionUseCase create;
+  @Autowired EnsureCurrentQuestionPromptUseCase ensure;
+  @Autowired GetCurrentQuestionPromptUseCase currentQueries;
   @Autowired SaveMediaAssetPort mediaRows;
   @Autowired GetQuestionAnswerUseCase answerDetails;
   @Autowired ListQuestionAnswersUseCase answerList;
@@ -136,7 +139,7 @@ class QuestionAdminRegressionScenarioTest {
 
   @ParameterizedTest
   @EnumSource(QuestionMode.class)
-  @DisplayName("#31-S27 답변 생성·수정 응답은 DB 시각과 같고 한국 자정 반올림으로 최초 답변 날짜가 바뀌지 않는다")
+  @DisplayName("#31-S27 [경계] 답변 생성·수정 응답은 DB 시각과 같고 한국 자정 경계에서도 최초 답변 날짜를 보존한다")
   void answerTimestampsMatchStoredValuesAtMidnight(QuestionMode mode) throws Exception {
     doReturn(Instant.parse("2026-11-23T14:59:59.999999999Z")).when(clock).instant();
     long question = question(mode, prefix + " 시각 경계 질문");
@@ -281,7 +284,7 @@ class QuestionAdminRegressionScenarioTest {
 
   @ParameterizedTest
   @EnumSource(QuestionMode.class)
-  @DisplayName("#31-S29 원본 관리자는 타 소유자의 현재 질문·답변·첨부에 웹과 직접 유스케이스로 접근하지 못한다")
+  @DisplayName("#31-S29 [권한] 원본 관리자는 타 소유자의 현재 질문·답변·첨부에 웹과 직접 유스케이스로 접근하지 못한다")
   void adminCannotReadOrModifyPrivateAnswers(QuestionMode mode) throws Exception {
     long question = question(mode, prefix + " 질문");
     long pet = pet(owner, mode);
@@ -335,7 +338,7 @@ class QuestionAdminRegressionScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S29 질문 원본 변경과 답변 생성·수정·삭제는 기존 다이어리 목록·달력·행을 변경하지 않는다")
+  @DisplayName("#31-S29 원본 등록은 기존 배정을 보존하고 원본·답변 변경은 다이어리 목록·달력·행을 보존한다")
   void answersStaySeparateFromDiaryAndCalendar() throws Exception {
     long question = question(QuestionMode.ACTIVE, prefix + " 질문");
     long pet = pet(owner, QuestionMode.ACTIVE);
@@ -350,6 +353,18 @@ class QuestionAdminRegressionScenarioTest {
     assertThat(number(list, "totalElements")).isEqualTo(1);
     assertThat((List<?>) calendar.get("days")).hasSize(1);
     long prompt = number(prompt(assign(pet, 201)), "promptId");
+    var ensureCurrent = new EnsureCurrentQuestionPromptCommand(owner, pet);
+    var current = currentQueries.get(new GetCurrentQuestionPromptQuery(owner, pet));
+    var progress = jdbc.queryForMap("select * from question_progress where pet_id=?", pet);
+    long diaries = jdbc.queryForObject("select count(*) from diary_entries", Long.class);
+    long answers = jdbc.queryForObject("select count(*) from question_answer", Long.class);
+    createdQuestions.add(create.create(new CreateAdminQuestionCommand(admin, "ACTIVE", prefix)).questionId());
+    assertThat(ensure.ensure(ensureCurrent).current()).isEqualTo(current);
+    assertThat(jdbc.queryForMap("select * from question_progress where pet_id=?", pet)).isEqualTo(progress);
+    assertThat(jdbc.queryForObject("select count(*) from diary_entries", Long.class)).isEqualTo(diaries);
+    assertThat(jdbc.queryForObject("select count(*) from question_answer", Long.class)).isEqualTo(answers);
+    assertDiaryUnchanged(pet, month, list, calendar, rows);
+
     long answer = answer(pet, prompt, List.of());
     assertDiaryUnchanged(pet, month, list, calendar, rows);
     change(question, 0, Map.of("content", prefix + " 변경", "enabled", false));
