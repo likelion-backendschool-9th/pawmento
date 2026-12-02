@@ -222,7 +222,7 @@ test("#340-S9 수동 채우기는 리뷰 PR이 있으면 리뷰 중, 열린 이�
   assert.equal(planBackfill(closedIssue("not_planned"), prs, REPO), null);
 });
 
-test("#377-S1 같은 이슈의 이슈 이벤트와 연결된 PR 이벤트는 한 묶음으로 차례로 돌고, 연결 없는 PR은 PR마다 따로 돈다", () => {
+test("#377-S1 같은 이슈의 이슈·PR 이벤트는 같은 이름으로 분류하고, 연결 없는 PR은 PR 번호로 분류한다 (고침 #405: 쓰기 순서는 저장소 공통 묶음이 정함)", () => {
   const prEvent = (overrides) => ({ pull_request: pr({ number: 371, head: { ref: "feature/#370-rules" }, ...overrides }) });
 
   assert.equal(concurrencyGroup("issues", { issue: { number: 370 } }), "issue-370");
@@ -237,8 +237,13 @@ test("#377-S2 기다리는 사이 PR 제목이 바뀌어 다른 이슈에 연결
 
   assert.equal(queued, "issue-377");
   assert.equal(prGroup(latest), "issue-378");
-  // 바뀐 제목의 edited 이벤트는 그 이슈의 묶음에서 돌아 그대로 반영된다
+  // 바뀐 제목의 edited 이벤트는 새 연결과 같은 이름으로 분류된다
   assert.equal(concurrencyGroup("pull_request_target", { pull_request: latest }), prGroup(latest));
+});
+
+test("#405-S8 push와 workflow_dispatch는 둘 다 backfill로 분류한다", () => {
+  assert.equal(concurrencyGroup("push", { ref: "refs/heads/develop" }), "backfill");
+  assert.equal(concurrencyGroup("workflow_dispatch", {}), "backfill");
 });
 
 test("#363-S1 이슈 라벨을 라벨 열에 그대로 맞추고 작업 중은 빼며, 이슈를 열 때는 meta.yml이 붙일 유형 라벨을 미리 넣는다", () => {

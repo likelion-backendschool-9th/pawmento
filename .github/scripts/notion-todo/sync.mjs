@@ -1,5 +1,5 @@
 // notion-todo 워크플로의 진입점. 이벤트 하나를 받아 할 일 DB 행 하나를 맞춘다 (#340).
-// 수동 실행(workflow_dispatch)이면 행이 없는 이슈는 만들고, 이미 있는 행은 라벨·담당·파트를 맞춘다 (#363).
+// 동기화 파일의 develop 반영(push)과 수동 실행(workflow_dispatch)은 같은 전체 맞춤을 한다 (#405).
 // 서브 이슈의 이벤트는 상위 이슈 행의 진행과 상태도 맞춘다 (#393).
 import { readFile } from "node:fs/promises";
 
@@ -66,8 +66,7 @@ function statusAfter(plan, row) {
 }
 
 // 서브 이슈의 이벤트에서 상위 이슈 행의 진행과 상태를 맞춘다(#393-S2·S3).
-// 이 실행은 상위 이슈의 묶음(#377) 밖에서 돌아 상위 이슈의 이벤트와 겹칠 수 있다. 그래서 쓰기 직전에 상위 이슈를 다시 조회해
-// 닫혔으면 상태를 건드리지 않는다. 조회한 뒤에 닫히면 그 닫힘 이벤트는 작업을 새로 띄워 돌므로, 이 실행이 쓴 뒤에 완료를 쓴다
+// 상위 이슈를 조회해 열린 경우에만 상태를 옮긴다. 상위 이슈의 닫힘 이벤트도 같은 쓰기 대기열에서 차례로 반영된다 (#405).
 async function syncParent({ notion, github }, child, childStatus) {
   const number = parentNumberOf(child);
   if (!number) return "";
@@ -120,7 +119,7 @@ async function onPullRequest(event, ctx) {
 
   const pr = await github.pull(event.pull_request.number);
   if (!isTeamPr(pr, repo)) return `PR #${pr.number}: 포크에서 온 PR이라 건너뜀`;
-  // 기다리는 사이 제목이 바뀌어 다른 이슈에 연결됐으면, 그 이슈의 묶음에서 도는 제목 변경(edited) 이벤트가 반영한다 (#377)
+  // 기다리는 사이 제목이 바뀌어 다른 이슈에 연결됐으면, 제목 변경(edited) 이벤트가 새 연결을 반영한다 (#377)
   if (env.NOTION_TODO_GROUP && prGroup(pr) !== env.NOTION_TODO_GROUP) {
     return `PR #${pr.number}: 기다리는 사이 연결된 이슈가 바뀌어 건너뜀`;
   }
@@ -203,6 +202,7 @@ async function main() {
   const handlers = {
     issues: () => onIssue(event, ctx),
     pull_request_target: () => onPullRequest(event, ctx),
+    push: () => backfill(ctx),
     workflow_dispatch: () => backfill(ctx),
   };
   const handler = handlers[env.GITHUB_EVENT_NAME];
