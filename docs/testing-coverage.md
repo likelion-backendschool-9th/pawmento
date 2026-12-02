@@ -520,7 +520,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[보안]` 없는 자산과 접근할 수 없는 자산의 동일 404(`DiaryAttachmentScenarioTest`, #32-S10).
 - `[권한]` 소유주의 타인 일기 수정 거절(`DiaryScenarioTest`, #32-S2), 비가족·관리자 접근과 삭제 거절 및 가족 업로드 제한(`FamilyRecordingAccessScenarioTest`, #32-S31·#31-S31·#33-S20).
 
-### question: 배정·답변·첨부·관리자 (111 → 75)
+### question: 배정·답변·첨부·관리자 (111 → 74)
 
 질문 배정·답변·첨부·관리자 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#447). 백엔드 question 패키지의 테스트 메서드를 셌다. #31 번호는 question 폴더 밖까지 백엔드 전체로 셌다. 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. 폴더 밖 테스트 4개에는 모두 예외 이름을 붙였다. `AttachmentJpaSchemaScenarioTest` 2개(#31-S16·S17, #32-S9)와 `DiaryAttachmentLegacySchemaTest`(#32-S28·#31-S16)에는 `[이관]`을, `QuestionProgressErrorTest.commonInternalErrorBody`(#31-S3)에는 `[보안]`을 붙였고, 이 테스트에는 내부 원인 비노출 단언도 더했다.
 
@@ -531,11 +531,11 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | `CurrentQuestionPromptScenarioTest.concurrentFirstAssignment`(#31-S3) | `FamilyFirstQuestionScenarioTest.concurrentFamilyAssignment`(#31-S3)는 DB 잠금 대기, 201/200, 같은 회차, 행 1개를 본다 | 같은 회원의 두 요청이 `pets … for update`를 기다리는지 SQL로 직접 보는 조합 |
 | `QuestionProgressPersistenceAdapterTest.missingCurrentPrompt`(#31-S3) | `QuestionProgressErrorTest.commonInternalErrorBody`(#31-S3)는 500·코드를 본다 | 리포지터리가 빈 결과를 줄 때 어댑터가 원인을 담은 저장 데이터 예외로 바꾸는 구간 |
 | `QuestionAnswerTest.immutableIdentity`(#31-S5/S13) | `QuestionAnswerScenarioTest.registrationAndSnapshot`(#31-S5/S10/S13/S15)는 수정 전후 같은 상세 조회로 질문·작성자·등록일·등록 시각을 비교한다. `FamilyQuestionAnswerMutationScenarioTest.mutationsPreserveAuthorAndProgress`(#31-S8/S12/S15/S31)는 가족 수정 뒤 작성자·등록일·등록 시각을 본다 | 고정값을 쓴 도메인 직접 편집 |
-| `QuestionAnswerTest.constraints`(#31-S8/S12/S14) | `QuestionAnswerScenarioTest.differentAuthor`(#31-S12)·`guards`(#31-S11/S12/S13)·`editDeletePast`(#31-S8/S9/S14)가 본다 | 본문 3,000·3,001자와 null의 도메인 직접 검증, 잘못된 한국 날짜로 복원할 때의 예외 |
+| `QuestionAnswerTest.constraints`(#31-S8/S12/S14) | `QuestionAnswerScenarioTest.differentAuthor`(#31-S12)·`guards`(#31-S11/S12/S13)·`editDeletePast`(#31-S8/S9/S14)가 본다. `editDeletePast`는 HTTP로 3,000자 허용과 3,001자 생성·수정 거절을 본다 | null의 도메인 직접 검증, 잘못된 한국 날짜로 복원할 때의 예외 |
 | `QuestionAnswerTest.completion`(#31-S9) | `QuestionAnswerScenarioTest.registrationAndSnapshot`(#31-S5/S10/S13/S15)·`editDeletePast`(#31-S8/S9/S14), `CreateQuestionAnswerServiceTest.pastAnswerDoesNotAdvance`(#31-S6/S9)가 본다 | 도메인 complete 재호출의 최초 시각 유지, 포인터 해제 직후 다음 순번 유지와 해제된 회차의 재완료 예외 |
 | `QuestionAnswerScenarioTest.patchWithoutContentDoesNotMutate`(#31-S9/S14) | `QuestionAnswerScenarioTest.editDeletePast`(#31-S8/S9/S14)가 본다 | 없음 |
 | `CurrentQuestionPromptScenarioTest.accessAndQueryValidation`(#31-S12) | `QuestionAnswerScenarioTest.guards`(#31-S11/S12/S13)가 본다 | 없음 |
-| `QuestionAnswerScenarioTest.petDeletion`(#31-S12) | `PetProfilePhotoScenarioTest.recordsBlockPetDeletion`(#130-S9)는 실제 답변이 있을 때 삭제 409를 본다 | 답변을 모두 지운 뒤 삭제 성공, 직접 삭제 시 DB FK 거절 |
+| `QuestionAnswerScenarioTest.petDeletion`(#31-S12) | `QuestionAnswerScenarioTest.guards`(#31-S11/S12/S13)가 본다 | 없음 |
 | `QuestionAnswerAttachmentScenarioTest.detailSuspendsOuterTransaction`(#31-S13) | `QuestionAnswerAttachmentScenarioTest.detailSnapshot`(#31-S13/S16)가 본다 | 없음 |
 | `QuestionAnswerAttachmentScenarioTest.privateFiles`(#31-S18) | `QuestionAnswerAttachmentScenarioTest.privateFileAccessAndQueryScope`(#31-S13/S18)가 본다. 기존 `fileQueryScope`와 합쳤고 다른 아이로 데이터를 분리했다 | 없음 |
 | `QuestionSeedScenarioTest.seedKeyConstraint`(#31-S21) | `QuestionSeedScenarioTest.initializedBeforeServerStarts`(#31-S21)가 본다 | 없음 |
@@ -560,11 +560,12 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | `QuestionAdminCreateScenarioTest.leavesProgressAndDiaryAlone`(#31-S29) | `QuestionAdminRegressionScenarioTest.answersStaySeparateFromDiaryAndCalendar`(#31-S29)가 본다 | 없음 |
 | `QuestionAdminReadScenarioTest.noPersonalAccess`(#31-S29) | `QuestionAdminRegressionScenarioTest.adminCannotReadOrModifyPrivateAnswers`(#31-S29)가 본다 | 답변·첨부 없이 고정 ID 1로 요청하는 조합 |
 | `FamilyQuestionPetAccessAdapterTest.stillChecksRealRequester`(#31-S31) | `FamilyRecordingAccessScenarioTest.missingAndStrangers`(#32-S31/#31-S31/#33-S20)는 비가족 403을 보고, `QuestionAnswerScenarioTest.guards`(#31-S11/S12/S13)는 없는 아이 404를 본다 | #31-S31 번호로 걸러 돌릴 때 없는 아이 404 확인이 빠짐 |
+| `FamilyQuestionPetAccessAdapterTest.writeUsesLockedSnapshot`(#31-S31) | `diary`의 `FamilyRecordingConcurrencyTest.revocationRace`(#32-S32/#31-S31/#33-S20)는 쓰기와 가족 회수를 pet 행 잠금 순서대로 처리하고 회수 뒤 저장을 거부한다 | 쓰기 모드를 잠금 조회 결과에서 읽는 어댑터 내부 호출 순서 |
 
 같은 번호끼리 합친 테스트는 다음과 같다.
 
 - #31-S2/S10의 배정 문구 복사는 `QuestionProgressTest.eligibleCandidates`에 모았다. #31-S5/S13의 수정 전후 비교는 `QuestionAnswerScenarioTest.registrationAndSnapshot`의 수정 단계에 더했다.
-- #31-S9/S14의 내용 없는 PATCH는 `QuestionAnswerScenarioTest.editDeletePast`에, #31-S12의 접근·쿼리 검증은 `guards`에 모았다.
+- #31-S9/S14의 내용 없는 PATCH는 `QuestionAnswerScenarioTest.editDeletePast`에, #31-S12의 접근·쿼리 검증은 `guards`에 모았다. 반려동물 삭제 거절과 답변 삭제 뒤 삭제 성공은 `guards`에 옮겼다.
 - #31-S13의 바깥 트랜잭션 상세는 `QuestionAnswerAttachmentScenarioTest.detailSnapshot`에 모았다. #31-S18의 `privateFiles`와 `fileQueryScope`는 `privateFileAccessAndQueryScope`에 모았고, 다른 아이로 데이터를 분리했다.
 - #31-S21의 seed_key 유일은 `QuestionSeedScenarioTest.initializedBeforeServerStarts`에, 손상 본문의 변환·예외 분류는 `QuestionPersistenceFailureTest.classifiesStorageFailures`에 모았다.
 - #31-S22의 관리자 쿠키는 `QuestionAdminReadScenarioTest.routeAccess`에, 상세의 외부 캐시는 `currentRoleAndDirectCalls`에 모았다. 등록·수정의 외부 캐시는 각각 `QuestionAdminCreateScenarioTest.permissions`와 `QuestionAdminUpdateScenarioTest.permissions`에 모았다.
@@ -577,7 +578,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 
 - `[이관]` `QuestionSeedScenarioTest`의 `reapplicationPreservesChanges`·`modeConflictStopsStartup`(#31-S21)을 남겼다. 폴더 밖 `AttachmentJpaSchemaScenarioTest` 2개(#31-S16·S17, #32-S9)와 `DiaryAttachmentLegacySchemaTest`(#32-S28·#31-S16)도 남겼다.
 - `[장애]` `QuestionSeedScenarioTest.sqlFailureRollsBackStartup`과 `QuestionPersistenceFailureTest.classifiesStorageFailures`(#31-S21), `QuestionAdminAccessAdapterTest.preserveFailure`(#31-S22), `QuestionAdminCreateScenarioTest.saveRollback`과 `QuestionPersistenceFailureTest.createFailureAndExistingRowGuard`(#31-S24), `QuestionAdminUpdateScenarioTest.rollbackAfterFlush`(#31-S25), `CurrentQuestionPromptScenarioTest.rollsBackAssignment`과 `QuestionPersistenceFailureTest.nativeLockFailurePolicy`(#31-S3), `QuestionAnswerScenarioTest`의 `invalidAuthorNameIsStoredDataFailure`(#31-S13/S14)·`rollback`(#31-S14), `QuestionAnswerAttachmentScenarioTest`의 `createRollback`(#31-S17)·`changeRollback`(#31-S17/S18)을 남겼다.
-- `[동시성]` `QuestionSeedScenarioTest.concurrentInitialization`(#31-S21), `QuestionAdminReadScenarioTest.consistentSnapshot`(#31-S23), `FamilyFirstQuestionScenarioTest.concurrentFamilyAssignment`(#31-S3), `QuestionAnswerScenarioTest`의 `concurrentDuplicate`(#31-S8/S14)·`modeWinsRace`(#31-S11)·`concurrentEdit`(#31-S14), `QuestionAnswerAttachmentScenarioTest`의 `cleanupWinsRace`(#31-S17/S18)·`detailSnapshot`(#31-S13/S16), `FamilyQuestionPetAccessAdapterTest` 2개(#31-S31)를 남겼다.
+- `[동시성]` `QuestionSeedScenarioTest.concurrentInitialization`(#31-S21), `QuestionAdminReadScenarioTest.consistentSnapshot`(#31-S23), `FamilyFirstQuestionScenarioTest.concurrentFamilyAssignment`(#31-S3), `QuestionAnswerScenarioTest`의 `concurrentDuplicate`(#31-S8/S14)·`modeWinsRace`(#31-S11)·`concurrentEdit`(#31-S14), `QuestionAnswerAttachmentScenarioTest`의 `cleanupWinsRace`(#31-S17/S18)·`detailSnapshot`(#31-S13/S16), `FamilyQuestionPetAccessAdapterTest.transferBetweenOwnerReadAndFamilyCheck`(#31-S31)를 남겼다.
 - `[권한]` `QuestionAdminReadScenarioTest.currentRoleAndDirectCalls`(#31-S22), `QuestionAdminCreateScenarioTest.permissions`(#31-S22/S24), `QuestionAdminUpdateScenarioTest.permissions`(#31-S22/S25), `QuestionAdminRegressionScenarioTest.adminCannotReadOrModifyPrivateAnswers`(#31-S29), `FamilyQuestionAnswerMutationScenarioTest.mutationsPreserveAuthorAndProgress`(#31-S8/S12/S15/S31), `QuestionAnswerScenarioTest.differentAuthor`(#31-S12), `QuestionAnswerAttachmentScenarioTest.privateFileAccessAndQueryScope`(#31-S13/S18)를 남겼다.
 - `[보안]` `QuestionAdminReadScenarioTest.explicitResponseFields`(#31-S23)를 남겼다. 폴더 밖 `QuestionProgressErrorTest.commonInternalErrorBody`(#31-S3)에는 내부 원인 비노출 단언을 더했다.
 - `[경계]` `QuestionAdminCreateScenarioTest.duplicateAndBoundary`(#31-S24), `QuestionAdminUpdateScenarioTest.noOpBeforeStoredCreationTime`(#31-S25), `QuestionAdminRegressionScenarioTest.answerTimestampsMatchStoredValuesAtMidnight`(#31-S27), `QuestionProgressTest.eligibleCandidates`(#31-S2/S10), `CurrentQuestionPromptScenarioTest.keepsUnansweredPrompt`(#31-S4/S10), `QuestionAnswerScenarioTest.history`(#31-S13), `QuestionAnswerAttachmentScenarioTest.validation`(#31-S16)을 남겼다.
