@@ -62,4 +62,66 @@ class MemberTest {
 		assertThatThrownBy(() -> Member.register("c@example.com", null, "보호자","0427", NOW))
 				.isInstanceOf(IllegalArgumentException.class);
 	}
+
+	@Test
+	@DisplayName("#450-S1 닉네임에 #이 있으면 가입과 닉네임 변경을 막는다")
+	void hashInNicknameIsRejected() {
+		assertThatThrownBy(() -> Member.register("a@example.com", "hash", "다윗#0427", "0581", NOW))
+				.isInstanceOf(InvalidMemberNicknameException.class)
+				.hasMessage("닉네임에는 #을 쓸 수 없습니다.");
+		Member member = Member.register("b@example.com", "hash", "보호자", "0427", NOW);
+		assertThatThrownBy(() -> member.changeNickname("다윗#0427", "0581", NOW, SEOUL))
+				.isInstanceOf(InvalidMemberNicknameException.class)
+				.hasMessage("닉네임에는 #을 쓸 수 없습니다.");
+		assertThat(member.getNickname()).isEqualTo("보호자");
+	}
+
+	@Test
+	@DisplayName("#450-S2 폭 없는 공백, 글자 방향을 바꾸는 문자, 제어 문자가 있으면 막는다")
+	void invisibleCharactersAreRejected() {
+		// U+200B 폭 없는 공백, U+202E 오른쪽에서 왼쪽으로 쓰기, U+FEFF 폭 없는 줄바꿈 금지, 줄바꿈
+		for (String nickname : new String[] { "다\u200B윗", "다윗\u202E7240", "\uFEFF다윗", "다\n윗" }) {
+			assertThatThrownBy(() -> Member.register("a@example.com", "hash", nickname, "0427", NOW))
+					.as("nickname=%s", nickname.codePoints().mapToObj(Integer::toHexString).toList())
+					.isInstanceOf(InvalidMemberNicknameException.class)
+					.hasMessage("닉네임에 보이지 않는 문자는 쓸 수 없습니다.");
+		}
+	}
+
+	@Test
+	@DisplayName("#450-S3 운영자로 오해할 단어는 띄어쓰기·대소문자·전각과 상관없이 들어 있기만 해도 막는다")
+	void reservedWordsAreRejected() {
+		// U+3000은 한글 전각 공백, ＡＤＭＩＮ은 전각 영문이다
+		for (String nickname : new String[] { "관리자", "포멘토 운영팀", "관리자님", "운 영 자", "관\u3000리자", "PawMento", "ADMIN",
+				"ＡＤＭＩＮ" }) {
+			assertThatThrownBy(() -> Member.register("a@example.com", "hash", nickname, "0427", NOW))
+					.as("nickname=%s", nickname)
+					.isInstanceOf(InvalidMemberNicknameException.class)
+					.hasMessage("운영자로 오해할 수 있는 닉네임은 쓸 수 없습니다.");
+		}
+		// 규칙에 걸리지 않는 이름은 그대로 쓴다
+		assertThat(Member.register("a@example.com", "hash", "보리 보호자 🐶", "0427", NOW).getNickname())
+				.isEqualTo("보리 보호자 🐶");
+	}
+
+	@Test
+	@DisplayName("#450-S4 소셜 가입은 제공자 이름이 규칙에 걸리면 오류 없이 기본 닉네임 보호자로 한다")
+	void socialNicknameFallsBackToDefault() {
+		assertThat(Member.socialNickname("관리자")).isEqualTo("보호자");
+		assertThat(Member.socialNickname("다윗#0427")).isEqualTo("보호자");
+		assertThat(Member.socialNickname("다\u200B윗")).isEqualTo("보호자");
+		// 20자로 자른 뒤에도 검사한다
+		assertThat(Member.socialNickname("가".repeat(15) + "admin" + "나".repeat(5))).isEqualTo("보호자");
+		assertThat(Member.socialNickname(" 다윗 ")).isEqualTo("다윗");
+	}
+
+	@Test
+	@DisplayName("#450-S6 DB에서 읽은 운영자 계정과 이미 저장된 닉네임은 다시 검사하지 않는다")
+	void storedNicknameIsNotRechecked() {
+		Member admin = Member.restore(1L, "admin@pawmento.test", null, "관리자", "1111", MemberRole.ADMIN, NOW, null,
+				MemberStatus.ACTIVE, null, 1);
+
+		assertThat(admin.getNickname()).isEqualTo("관리자");
+		assertThat(admin.getTag()).isEqualTo("1111");
+	}
 }
