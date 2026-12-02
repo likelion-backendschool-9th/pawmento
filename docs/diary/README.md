@@ -20,6 +20,7 @@
 | 프론트 작성·수정·삭제 연결 계획 | [frontend-write.md](frontend-write.md), [#413](https://github.com/likelion-backendschool-9th/pawmento/issues/413) |
 | 프론트 사진·음성 연결 계획 | [frontend-attachments.md](frontend-attachments.md), [#423](https://github.com/likelion-backendschool-9th/pawmento/issues/423) |
 | 프론트 위치 동의·자동·수동 위치 연결 계획 | [frontend-location.md](frontend-location.md), [#444](https://github.com/likelion-backendschool-9th/pawmento/issues/444) |
+| 가족 위치·추억 지도 공유 계획 | [frontend-location.md](frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448), [#448](https://github.com/likelion-backendschool-9th/pawmento/issues/448) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
@@ -145,7 +146,7 @@ ID는 서버에서 Long으로 발급하되 JavaScript의 정수 범위를 넘을
 
 ## 지도와의 단일 위치 저장
 
-세부 계약은 [위치 연동 #44](../map/photo-location.md)를 따른다. diary는 지도에 작성자 확인용 입력 포트를 추가로 제공하지 않는다. 현재 회원의 아이 접근·본인 수정 권한을 검사한 뒤 원 작성자·아이·기록 ID를 map 입력 포트에 전달한다. 지도 조회의 인증·작성자 필터는 유지한다. (고침 #53: 작성 권한 책임을 diary로 통일)
+세부 계약은 [위치 연동 #44](../map/photo-location.md)를 따른다. diary는 지도에 작성자 확인용 입력 포트를 추가로 제공하지 않는다. 현재 회원의 아이 접근·본인 수정 권한을 검사한 뒤 원 작성자·아이·기록 ID를 map 입력 포트에 전달한다. 지도 조회의 인증은 유지하며 #448의 가족 공동 조회 구현에서 현재 가족 접근 확인과 petId/영역 필터로 넓힌다. 작성자 필터 제거만으로 권한 확인을 대신하지 않는다. (고침 #448: 가족 핀 조회) (고침 #53: 작성 권한 책임을 diary로 통일)
 
 - 일기 생성·수정 body의 `location: {mode: AUTO|MANUAL|NONE}`만 위치 쓰기 경로다. MANUAL은 좌표·선택 장소명을 받고, AUTO는 사전 동의된 READY 첨부에서만 첫 유효 GPS를 선택한다. 별도 지도 위치 PUT/DELETE는 만들지 않는다.
 - **생성에서 location 생략은 NONE**, 수정에서 생략은 기존 모드 유지다. 기존 AUTO에서 사진/순서가 바뀌면 동의된 후보로 재계산하고 MANUAL/NONE은 유지한다. 미동의 사진만으로 AUTO를 요청하면 거부한다.
@@ -156,7 +157,7 @@ ID는 서버에서 Long으로 발급하되 JavaScript의 정수 범위를 넘을
 - 지도용 outbox·PENDING/SYNCED/FAILED·location-sync API는 제거한다. 일기 성공 응답은 지도 DB 반영까지 완료된 결과다. (고침 #53: 같은 앱/DB에서 불필요한 비동기 동기화 제거)
 - AUTO 후보 없음/NONE/일기 삭제는 같은 트랜잭션에서 map 행을 실제 삭제한다. 행이 없으면 아무 작업도 하지 않는다. 오래된 수정과 삭제 경합은 모든 diary 쓰기의 부모 잠금/기대 버전 검사로 거부하며 map 변경도 롤백한다. 삭제 표시와 tombstone은 두지 않는다. (고침 #53: 동기 저장에서 불필요한 삭제 표시 제거)
 - 물리 파일 삭제만은 [media](../media/README.md)의 작업 등록·재시도를 유지한다. DB 삭제·파일 참조 해제·작업 등록은 원자적으로 저장하지만 파일 I/O는 그 트랜잭션 밖이다.
-- 질문·답변은 지도 연동 대상이 아니다. 가족 일기 열람 권한은 작성자 본인만 보는 지도 위치 권한을 자동 확대하지 않는다.
+- 질문·답변은 지도 연동 대상이 아니다. #448은 다이어리 위치와 지도 핀을 같은 아이의 현재 가족에게 공동 공개하도록 일기 응답과 지도 조회 권한을 함께 확장하는 계획이다. 기존 MANUAL/v1 AUTO도 조회하며 타인 수정/동의 철회 권한은 유지한다. 문서 승인 후 구현한다. (고침 #448: 가족 위치 공유 포함)
 
 ## 확인할 시나리오 초안
 
