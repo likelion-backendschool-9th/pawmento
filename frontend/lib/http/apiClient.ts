@@ -21,7 +21,7 @@ export type ApiClient = {
   patch: <T>(path: string, body?: unknown) => Promise<T>;
   put: <T>(path: string, body?: unknown) => Promise<T>;
   delete: (path: string) => Promise<void>;
-  postEmpty: (path: string) => Promise<void>;
+  postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean }) => Promise<void>;
 };
 
 export type MultipartApiClient = ApiClient & { postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => Promise<T> };
@@ -84,13 +84,13 @@ export function createApiClient(options?: {
       }),
     delete: (path: string) =>
       request<void>(path, { method: "DELETE" }, true),
-    postEmpty: (path: string) =>
+    postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean }) =>
       request<void>(
         path,
         {
           method: "POST",
-          body: "{}",
-          headers: { "Content-Type": "application/json" },
+          signal: options?.signal,
+          ...(options?.omitBody ? {} : { body: "{}", headers: { "Content-Type": "application/json" } }),
         },
         true,
       ),

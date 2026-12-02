@@ -3,6 +3,10 @@ import { isCalendarDate, isCalendarMonth } from "../../../lib/calendar.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { DiaryReadCalendar, DiaryReadEntry, DiaryReadFailure, DiaryReadPage } from "../types/DiaryRead.ts";
 
+import { inputId } from "./diaryRequestValues.ts";
+export { inputId } from "./diaryRequestValues.ts";
+import { mapDiaryLocation } from "./diaryLocationValues.ts";
+
 type Id = number | string;
 export type EntryDto = Omit<DiaryReadEntry, "diaryId" | "petId" | "createdBy" | "author" | "attachments" | "location"> & {
   diaryId: Id;
@@ -15,12 +19,6 @@ export type EntryDto = Omit<DiaryReadEntry, "diaryId" | "petId" | "createdBy" | 
 
 function invalidResponse(): never {
   throw new ApplicationError("INVALID_RESPONSE", "일기 응답을 확인하지 못했어요. 다시 불러와 주세요.");
-}
-export function inputId(value: Id): string {
-  // 숫자 JSON은 이미 정밀도가 손실됐을 수 있다. 문자열 ID에는 숫자 변환을 하지 않는다.
-  if ((typeof value === "number" && !Number.isSafeInteger(value)) || !/^[1-9]\d*$/.test(String(value)))
-    throw new ApplicationError("VALIDATION", "올바른 반려동물·일기 ID가 필요해요.");
-  return String(value);
 }
 function responseId(value: Id): string {
   try { return inputId(value); } catch { return invalidResponse(); }
@@ -37,10 +35,7 @@ export function mapEntry(dto: EntryDto, petId: string, diaryId?: string): DiaryR
       if (!file || !["IMAGE", "AUDIO"].includes(file.type) || typeof file.available !== "boolean") return invalidResponse();
       return { ...file, assetId: responseId(file.assetId), contentUrl: file.available ? file.contentUrl : null, thumbnailUrl: file.available ? file.thumbnailUrl : null };
     }),
-    location: dto.location == null ? null : {
-      ...dto.location,
-      sourceAssetId: dto.location.sourceAssetId == null ? null : responseId(dto.location.sourceAssetId),
-    },
+    location: mapDiaryLocation(dto.location),
   };
   if (result.petId !== petId || (diaryId !== undefined && result.diaryId !== diaryId)) return invalidResponse();
   if (typeof result.content !== "string" || (result.title !== null && typeof result.title !== "string") || typeof result.author.displayName !== "string" || !isCalendarDate(result.recordedDate) || !Number.isSafeInteger(result.version) || result.version < 0) return invalidResponse();
