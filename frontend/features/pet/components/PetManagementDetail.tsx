@@ -23,12 +23,12 @@ import {
 
 export function PetManagementDetail() {
   const { managedPetId: petId } = useParams<{ managedPetId: string }>();
-  const entry = modeEntry(useSearchParams());
+  const entry = modeEntry(useSearchParams(), petId);
   const { account, sessionReady, sessionSource, dependencies } = useApp();
   const session = { ready: sessionReady, source: sessionSource, accountId: account?.id ?? null, petId };
   const screen = petDetailScreen(session);
   const href = entry.returnHref
-    ? petManagementModeHref(petId)
+    ? petManagementModeHref(petId, entry.refreshCurrentSelection ? "direct" : "change")
     : `/pets/manage/${encodeURIComponent(petId)}`;
 
   return (
@@ -121,6 +121,7 @@ function ServerDetail({ session, api, href, entry }: {
         pet={pet}
         changeMode={api.changeMode}
         href={href}
+        refreshCurrentSelection={entry.refreshCurrentSelection}
         backLabel={backLabel}
         onBack={closeMode}
         onSaved={returnHref ? closeMode : reloadProfile}

@@ -147,3 +147,48 @@ test("#400-S5 다른 아이 확인 후의 401도 세션을 차단하며 중복 �
     assert.equal(entry.isHttpSessionCurrent("a", entry.getSnapshot().sessionGeneration), false);
   }
 });
+
+test("#85-S20 모드 저장 후 현재 선택만 다시 읽고 실패한 조회를 재시도한다", async () => {
+  const { hint } = hints();
+  hint.write("a", "1");
+  const reads: string[] = [];
+  let fail = false;
+  const selection = createServerPetSelection("a", async (id) => {
+    reads.push(id);
+    if (fail) throw new Error("offline");
+    return pet(id, reads.length === 1 ? "ACTIVE" : "GARDEN");
+  }, hint, () => assert.fail());
+
+  await selection.resolve();
+  assert.equal(await selection.refreshIfCurrent("2"), true);
+  assert.deepEqual(reads, ["1"]);
+  assert.equal(hint.read("a"), "1");
+
+  fail = true;
+  assert.equal(await selection.refreshIfCurrent("1"), false);
+  assert.equal(selection.getSnapshot().status, "error");
+  fail = false;
+  assert.equal(await selection.refreshIfCurrent("1"), true);
+  assert.deepEqual(reads, ["1", "1", "1"]);
+  assert.equal(selection.getSnapshot().pet?.mode, "GARDEN");
+  assert.equal(hint.read("a"), "1");
+});
+
+test("#85-S20 모드 재조회 도중 선택이 바뀌면 늦은 응답을 적용하지 않는다", async () => {
+  const { hint } = hints();
+  const delayed = deferred<ServerPet>();
+  let pending = false;
+  const selection = createServerPetSelection("a", async (id) => {
+    if (id === "1" && pending) return delayed.promise;
+    return pet(id);
+  }, hint, () => assert.fail());
+
+  await selection.resolve("1");
+  pending = true;
+  const refresh = selection.refreshIfCurrent("1");
+  await selection.confirm("2");
+  delayed.resolve(pet("1", "GARDEN"));
+  await refresh;
+  assert.equal(selection.getSnapshot().pet?.id, "2");
+  assert.equal(hint.read("a"), "2");
+});

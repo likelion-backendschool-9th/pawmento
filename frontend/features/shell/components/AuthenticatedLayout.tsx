@@ -1,5 +1,5 @@
 "use client";
-import { usePathname, useSearchParams } from "next/navigation";
+import { redirect, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
@@ -18,6 +18,7 @@ import { DiaryReadBoundary, ServerDiaryScreen } from "../../diary/components/Ser
 import { diaryReadRoute } from "../../diary/utils/diaryReadView";
 import { Shell } from "./AppShell";
 import { useCurrentPet } from "../../pet/hooks/PetContext";
+import { legacyPetModeId, petManagementModeHref } from "../../pet/utils/petManagementMode";
 
 export function AuthenticatedLayout({
   children,
@@ -74,6 +75,8 @@ export function AuthenticatedLayout({
 
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { state } = useSelectedPetContext();
+  const modePetId = legacyPetModeId(pathname);
+  if (modePetId) redirect(petManagementModeHref(modePetId, "direct"));
   const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
   const write = diaryWriteRoute(pathname);
   const diary = pet ? diaryReadRoute(pathname, pet.id) : null;

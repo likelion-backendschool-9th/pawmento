@@ -4,12 +4,25 @@ import type { ManagedPet } from "../types/ManagedPet.ts";
 
 const modeParam = "mode";
 const changeMode = "change";
+const directMode = "direct";
 
-export function petManagementModeHref(petId: string) {
-  return `/pets/manage/${encodeURIComponent(petId)}?${modeParam}=${changeMode}`;
+export function legacyPetModeId(pathname: string) {
+  return /^\/pets\/([1-9]\d*)\/settings\/mode\/?$/.exec(pathname)?.[1];
 }
 
-export function modeEntry(searchParams: Pick<URLSearchParams, "get">) {
+export function petManagementModeHref(petId: string, entrance: "change" | "direct" = changeMode) {
+  return `/pets/manage/${encodeURIComponent(petId)}?${modeParam}=${entrance}`;
+}
+
+export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: string) {
+  if (searchParams.get(modeParam) === directMode) {
+    return {
+      viewOnLoad: "mode",
+      backLabel: "프로필로 돌아가기",
+      returnHref: `/pets/manage/${encodeURIComponent(petId)}`,
+      refreshCurrentSelection: true,
+    } as const;
+  }
   if (searchParams.get(modeParam) === changeMode) {
     return {
       viewOnLoad: "mode",
