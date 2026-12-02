@@ -679,7 +679,7 @@ export function PlacesScreen() {
 
         {/* 지도 영역 조회 오류(#172-S18). 시트가 열려 있으면 시트 안에 보이고, 카드가 열려 있으면 가운데 안내로 보인다.
             시트가 숨어 있으면(처음 상태 등) 오류를 시트로 알릴 수 없으므로 위쪽에 같은 알림을 보인다(#317-S8) */}
-        {error && !confirmed && !selected && sheetSize === "hidden" && (
+        {error && !confirmed && !selected && !cluster && sheetSize === "hidden" && (
           <div className={styles.areaError} role="alert">
             <span>지도의 장소를 불러오지 못했어요</span>
             <button type="button" onClick={() => setAttempt((count) => count + 1)}>

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, type PointerEvent } from "react";
+import { useCallback, useRef, type PointerEvent } from "react";
 import { SHEET_DRAG_THRESHOLD, sheetDragHeights, snapSheetSize } from "../utils/sheetDrag";
 import type { SheetSize } from "../utils/sheetState";
 import { Icon } from "@/components/Icon";
@@ -47,6 +47,16 @@ export function NearbySheet({
   };
 }) {
   const panel = useRef<HTMLElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  // 안내가 사라질 때 재시도 버튼에 남은 초점을 같은 시트 안으로 이어 준다.
+  const areaRetryRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (button.ownerDocument.activeElement === button) {
+        handle.current?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
   const suppressClick = useRef(false);
   const drag = useRef<{
     pointer: number;
@@ -128,6 +138,7 @@ export function NearbySheet({
     >
       <button
         type="button"
+        ref={handle}
         className={styles.head}
         aria-expanded={size !== "small"}
         aria-label={view.title + " 목록 크기 바꾸기"}
@@ -186,6 +197,7 @@ export function NearbySheet({
             <button
               type="button"
               className={styles.action}
+              ref={areaRetryRef}
               aria-disabled={areaFailure.retrying}
               onClick={() => { if (!areaFailure.retrying) onRetry(); }}
             >
