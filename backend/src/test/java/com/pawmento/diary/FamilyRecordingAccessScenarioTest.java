@@ -44,6 +44,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+      "pawmento.location.family-sharing-enabled=true",
       "pawmento.media.worker.enabled=false"
     })
 @Import(TestcontainersConfiguration.class)
@@ -111,7 +112,7 @@ class FamilyRecordingAccessScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S30/S31 가족은 작성자 이름 스냅샷을 공유하되 본인만 수정하고 타인 위치는 숨긴다 (고침 #133: Q2 삭제 권한)")
+  @DisplayName("#32-S30/S31 가족은 작성자 이름 스냅샷을 공유하되 본인만 수정하고 위치는 공동 조회한다 (고침 #453: 승인 #448 가족 위치 공유)")
   void diaryAccess() throws Exception {
     var written =
         diary(
@@ -126,7 +127,8 @@ class FamilyRecordingAccessScenarioTest {
         .andExpect(jsonPath("$.createdBy").value(writer))
         .andExpect(jsonPath("$.author.memberId").value(writer))
         .andExpect(jsonPath("$.author.displayName").value("작성 가족"))
-        .andExpect(jsonPath("$.location").isEmpty());
+        .andExpect(jsonPath("$.location.latitude").value(37.5))
+        .andExpect(jsonPath("$.location.sourceAssetId").isEmpty());
     mvc.perform(get("/api/v1/diaries?petId=" + pet).with(jwt().jwt(j -> j.subject("" + other))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].createdBy").value(writer))

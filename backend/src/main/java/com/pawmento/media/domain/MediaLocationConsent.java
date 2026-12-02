@@ -7,7 +7,7 @@ import java.time.Instant;
 /** 사진 한 자산의 동의 기록. 회원은 자산의 uploaderMemberId이며 다른 자산에 승계하지 않는다. */
 public record MediaLocationConsent(
     boolean granted, String policyVersion, Instant grantedAt, Instant revokedAt, long revision) {
-  public static final String POLICY_VERSION = "diary-photo-location-v1";
+  public static final String POLICY_VERSION = "diary-photo-location-v2";
 
   public MediaLocationConsent {
     if (revision < 0

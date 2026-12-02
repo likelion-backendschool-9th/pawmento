@@ -26,17 +26,17 @@ public record GetDiaryEntryResult(
   }
 
   public static GetDiaryEntryResult from(
-      DiaryEntry e, java.util.List<DiaryAttachment> attachments, Long requester) {
+      DiaryEntry e, java.util.List<DiaryAttachment> attachments, Long requester, boolean familySharingEnabled) {
     var original = e.getLocationIntent();
     Location location =
-        original == null || !e.getCreatedBy().equals(requester)
+        original == null || (!familySharingEnabled && !e.getCreatedBy().equals(requester))
             ? null
             : new Location(
                 original.mode().name(),
                 original.latitude(),
                 original.longitude(),
                 original.placeName(),
-                original.sourceAssetId());
+                e.getCreatedBy().equals(requester) ? original.sourceAssetId() : null);
     return new GetDiaryEntryResult(
         e.getId(),
         e.getPetId(),

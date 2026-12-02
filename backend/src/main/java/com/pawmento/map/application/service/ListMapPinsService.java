@@ -3,6 +3,9 @@ package com.pawmento.map.application.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
+import com.pawmento.map.application.port.out.CheckMapPinReadAccessPort;
 
 import com.pawmento.map.application.port.in.ListMapPinsQuery;
 import com.pawmento.map.application.port.in.ListMapPinsResult;
@@ -21,12 +24,18 @@ class ListMapPinsService implements ListMapPinsUseCase {
 	private static final int MAX_PINS = 500;
 
 	private final LoadMapPinsPort loadMapPinsPort;
+	private final CheckMapPinReadAccessPort access;
+
+	@Value("${pawmento.location.family-sharing-enabled:false}")
+	private boolean familySharingEnabled;
 
 	@Override
+	@Transactional(readOnly = true)
 	public ListMapPinsResult list(ListMapPinsQuery query) {
 		MapArea area = toArea(query);
+		access.requireAccess(query.memberId(), query.petId());
 		// 하나를 더 읽어, 최대 개수를 넘는 핀이 있는지 알아낸다
-		List<DiaryLocation> found = loadMapPinsPort.loadInArea(query.memberId(), query.petId(), area, MAX_PINS + 1);
+		List<DiaryLocation> found = loadMapPinsPort.loadInArea(query.petId(), familySharingEnabled ? null : query.memberId(), area, MAX_PINS + 1);
 		boolean truncated = found.size() > MAX_PINS;
 		List<ListMapPinsResult.Pin> pins = found.stream()
 			.limit(MAX_PINS)

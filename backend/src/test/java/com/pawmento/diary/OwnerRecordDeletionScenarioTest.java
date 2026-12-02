@@ -66,6 +66,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+      "pawmento.location.family-sharing-enabled=true",
       "pawmento.media.worker.enabled=false"
     })
 @AutoConfigureMockMvc
@@ -156,7 +157,7 @@ class OwnerRecordDeletionScenarioTest {
     }
     mvc.perform(get(diaryPath).cookie(f.owner().cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.location").isEmpty());
+        .andExpect(jsonPath("$.location.mode").value("MANUAL"));
     assertThat(
             jdbc.queryForObject(
                 "select created_by from diary_location where diary_id=?", Long.class, diary))

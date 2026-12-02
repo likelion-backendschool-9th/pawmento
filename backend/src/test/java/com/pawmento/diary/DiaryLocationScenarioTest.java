@@ -36,6 +36,7 @@ import org.springframework.transaction.support.*;
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+      "pawmento.location.family-sharing-enabled=true",
       "pawmento.media.worker.enabled=false"
     })
 @Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
@@ -393,17 +394,17 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S8 타 작성자 일기 응답·목록에는 좌표가 없고 잘못된 버전/권한은 주소 조회 전에 거부한다")
+  @DisplayName("#44-S8 현재 가족은 타 작성자 위치를 읽지만 변경 권한은 주소 조회 전에 거부한다 (고침 #453: 가족 조회 확대)")
   void authorAndVersion() throws Exception {
     long p = pet(), id = createManual(p);
     jdbc.update("update diary_entries set created_by=9002 where id=?", id);
     var before = pin(id);
     call(9001, get(path(p, id)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.location").isEmpty());
+        .andExpect(jsonPath("$.location.latitude").value(0.0));
     call(9001, get(path(p)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[0].location").isEmpty());
+        .andExpect(jsonPath("$.items[0].location.latitude").value(0.0));
     call(
             9001,
             body(

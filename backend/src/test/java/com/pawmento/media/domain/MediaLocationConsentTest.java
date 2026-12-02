@@ -12,12 +12,12 @@ class MediaLocationConsentTest {
   @Test
   @DisplayName("#33-S13 사진별 동의는 허용된 정책·서버 시각을 기록하고 미동의에 승계되지 않는다")
   void grantRequiresSupportedVersion() {
-    for (String version : new String[] {null, "", "unconfirmed"})
+    for (String version : new String[] {null, "", "unconfirmed", "diary-photo-location-v1"})
       assertThatThrownBy(() -> MediaLocationConsent.grant(version, NOW))
           .isInstanceOf(InvalidMediaException.class);
     var granted = MediaLocationConsent.grant(MediaLocationConsent.POLICY_VERSION, NOW);
     assertThat(granted)
-        .isEqualTo(new MediaLocationConsent(true, "diary-photo-location-v1", NOW, null, 1));
+        .isEqualTo(new MediaLocationConsent(true, "diary-photo-location-v2", NOW, null, 1));
     assertThat(MediaLocationConsent.none())
         .isEqualTo(new MediaLocationConsent(false, null, null, null, 0));
   }
@@ -25,7 +25,7 @@ class MediaLocationConsentTest {
   @Test
   @DisplayName("#44-S11 철회는 동의 이력을 보존하고 revision을 증가시키며 반복 철회는 변경하지 않는다")
   void revokeIsMonotonicAndIdempotent() {
-    var granted = MediaLocationConsent.grant(MediaLocationConsent.POLICY_VERSION, NOW);
+    var granted = new MediaLocationConsent(true, "diary-photo-location-v1", NOW, null, 1);
     var revoked = granted.revoke(NOW.plusSeconds(1));
     assertThat(revoked)
         .isEqualTo(

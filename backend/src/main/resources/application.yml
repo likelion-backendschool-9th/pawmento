@@ -40,6 +40,9 @@ spring:
         physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
 
 pawmento:
+  location:
+    # 정책 변경 안내 준비 후에만 가족 위치 공동 조회를 활성화한다.
+    family-sharing-enabled: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:false}
   media:
     root: ${PAWMENTO_MEDIA_ROOT:./.local/media}
     parser:

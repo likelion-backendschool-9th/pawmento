@@ -8,12 +8,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 @Component
 @RequiredArgsConstructor
 public class DiaryResults {
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
+
+  @Value("${pawmento.location.family-sharing-enabled:false}")
+  private boolean familySharingEnabled;
 
   public GetDiaryEntryResult one(DiaryEntry entry) {
     return many(entry.getPetId(), List.of(entry), entry.getCreatedBy()).getFirst();
@@ -37,7 +41,7 @@ public class DiaryResults {
                 GetDiaryEntryResult.from(
                     e,
                     links.getOrDefault(e.getId(), List.of()).stream().map(meta::get).toList(),
-                    requester))
+                    requester, familySharingEnabled))
         .toList();
   }
 }

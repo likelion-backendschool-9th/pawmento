@@ -23,6 +23,11 @@ import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.pet.application.port.in.CreatePetCommand;
+import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.domain.PetFamilyMember;
+import java.time.Instant;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.domain.DiaryLocationValue;
@@ -33,15 +38,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 // 시나리오는 docs/map/memory-location.md에 있다.
-// 위치를 저장하는 API는 아직 없어서, 저장 포트로 직접 넣고 핀 조회 API만 요청으로 확인한다.
+// 위치 저장·부모 권한은 diary 시나리오가 확인한다. 여기서는 영역 경계/상한/핀 접근을 확인한다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@SpringBootTest(properties = {"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij", "pawmento.location.family-sharing-enabled=true"})
 @AutoConfigureMockMvc
 class MapPinScenarioTest {
 
 	private static final String PASSWORD = "correct-password";
-	private static final long PET = 10L;
+	private long pet;
 
 	// 테스트끼리 같은 DB를 쓰고 기록 id는 유일해야 하므로 겹치지 않게 센다
 	private static final AtomicLong RECORD_IDS = new AtomicLong(1_000);
@@ -62,6 +67,8 @@ class MapPinScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+	@Autowired private CreatePetUseCase pets;
+	@Autowired private SavePetFamilyMemberPort family;
 
 	private record Guardian(long id, Cookie cookie) {
 	}
@@ -70,16 +77,17 @@ class MapPinScenarioTest {
 	@DisplayName("#19-S5 영역 안의 핀만 조회되고 영역 밖 기록은 나오지 않는다. 경계선 위의 핀도 나오고 장소 이름이 없으면 null이며, 같은 영역의 다른 반려동물 핀은 나오지 않는다. 영역 값이 없거나 범위를 벗어나거나 최솟값이 최댓값보다 크거나 petId가 잘못되면 JSON 에러가 달린 400이다")
 	void onlyPinsInsideArea() throws Exception {
 		Guardian me = signUpAndLogin();
-		long inside = saveLocation(me, PET, 37.5, 127.0, "강남역");
-		saveLocation(me, PET, 36.9, 127.0, null); // 위도 아래
-		saveLocation(me, PET, 38.1, 127.0, null); // 위도 위
-		saveLocation(me, PET, 37.5, 125.9, null); // 경도 왼쪽
-		saveLocation(me, PET, 37.5, 128.1, null); // 경도 오른쪽
-		long onMin = saveLocation(me, PET, 37.0, 126.0, null); // 경계선 위(최솟값)
-		long onMax = saveLocation(me, PET, 38.0, 128.0, null); // 경계선 위(최댓값)
-		saveLocation(me, PET + 1, 37.5, 127.0, null); // 같은 영역의 다른 반려동물
+		long inside = saveLocation(me, pet, 37.5, 127.0, "강남역");
+		saveLocation(me, pet, 36.9, 127.0, null); // 위도 아래
+		saveLocation(me, pet, 38.1, 127.0, null); // 위도 위
+		saveLocation(me, pet, 37.5, 125.9, null); // 경도 왼쪽
+		saveLocation(me, pet, 37.5, 128.1, null); // 경도 오른쪽
+		long onMin = saveLocation(me, pet, 37.0, 126.0, null); // 경계선 위(최솟값)
+		long onMax = saveLocation(me, pet, 38.0, 128.0, null); // 경계선 위(최댓값)
+		long anotherPet = pets.create(new CreatePetCommand(me.id(), "나비", "CAT", null, null)).petId();
+		saveLocation(me, anotherPet, 37.5, 127.0, null); // 같은 영역의 다른 반려동물
 
-		mockMvc.perform(pins(me, PET, AREA))
+		mockMvc.perform(pins(me, pet, AREA))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.pins.length()").value(3))
 			.andExpect(jsonPath("$.pins[0].diaryId").value(inside))
@@ -95,22 +103,22 @@ class MapPinScenarioTest {
 
 		// 요청 경로의 대표 400. 입력 조합은 MapQueryParametersTest·CoordinateRangeTest·MapAreaTest가 확인한다
 		// 값이 없다
-		mockMvc.perform(pins(me, PET, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0"))
+		mockMvc.perform(pins(me, pet, "minLatitude=37.0&minLongitude=126.0&maxLatitude=38.0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		mockMvc.perform(pins(me, PET, "")).andExpect(status().isBadRequest());
+		mockMvc.perform(pins(me, pet, "")).andExpect(status().isBadRequest());
 		// 범위를 벗어났다. -91은 경도 범위 안이라, 컨트롤러가 minLatitude를 위도로 읽어야 위도 문구로 거절된다
-		mockMvc.perform(pins(me, PET, "minLatitude=-91&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
+		mockMvc.perform(pins(me, pet, "minLatitude=-91&minLongitude=126.0&maxLatitude=38.0&maxLongitude=128.0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("위도는 -90 이상 90 이하로 입력해 주세요."));
 		// 영역의 최솟값이 최댓값보다 크다
-		mockMvc.perform(pins(me, PET, "minLatitude=38.0&minLongitude=126.0&maxLatitude=37.0&maxLongitude=128.0"))
+		mockMvc.perform(pins(me, pet, "minLatitude=38.0&minLongitude=126.0&maxLatitude=37.0&maxLongitude=128.0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
 		// double로는 같아지는 1e-400과 0도 십진수 그대로 영역에 넘겨 역전으로 거절한다
-		mockMvc.perform(pins(me, PET, "minLatitude=1e-400&minLongitude=126.0&maxLatitude=0&maxLongitude=128.0"))
+		mockMvc.perform(pins(me, pet, "minLatitude=1e-400&minLongitude=126.0&maxLatitude=0&maxLongitude=128.0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("영역의 최솟값은 최댓값보다 클 수 없습니다."));
 		// 반려동물 id가 없거나 숫자가 아니면 본문 없는 400이 아니라 JSON 에러다
@@ -132,9 +140,9 @@ class MapPinScenarioTest {
 		jdbcTemplate.update("""
 				insert into diary_location (diary_id, pet_id, created_by, latitude, longitude, place_name, created_at, updated_at)
 				values (?, ?, ?, 37.5, 127.0, ?, now(), now())
-				""", RECORD_IDS.incrementAndGet(), PET, me.id(), "\uD83D\uDC36".repeat(128));
+				""", RECORD_IDS.incrementAndGet(), pet, me.id(), "\uD83D\uDC36".repeat(128));
 
-		MvcResult result = mockMvc.perform(pins(me, PET, AREA))
+		MvcResult result = mockMvc.perform(pins(me, pet, AREA))
 			.andExpect(status().isInternalServerError())
 			.andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
 			.andReturn();
@@ -150,18 +158,18 @@ class MapPinScenarioTest {
 		Guardian me = signUpAndLogin();
 		long first = 0;
 		for (int i = 0; i < 500; i++) {
-			long diaryId = saveLocation(me, PET, 37.5, 127.0, null);
+			long diaryId = saveLocation(me, pet, 37.5, 127.0, null);
 			if (i == 0) {
 				first = diaryId;
 			}
 		}
 
-		JsonNode exactly = readBody(mockMvc.perform(pins(me, PET, AREA)).andExpect(status().isOk()).andReturn());
+		JsonNode exactly = readBody(mockMvc.perform(pins(me, pet, AREA)).andExpect(status().isOk()).andReturn());
 		assertThat(exactly.get("pins")).hasSize(500);
 		assertThat(exactly.get("truncated").asBoolean()).isFalse();
 
-		saveLocation(me, PET, 37.5, 127.0, null);
-		JsonNode body = readBody(mockMvc.perform(pins(me, PET, AREA)).andExpect(status().isOk()).andReturn());
+		saveLocation(me, pet, 37.5, 127.0, null);
+		JsonNode body = readBody(mockMvc.perform(pins(me, pet, AREA)).andExpect(status().isOk()).andReturn());
 
 		assertThat(body.get("pins")).hasSize(500);
 		assertThat(body.get("truncated").asBoolean()).isTrue();
@@ -173,27 +181,34 @@ class MapPinScenarioTest {
 	@Test
 	@DisplayName("#19-S7 로그인 없이 부르면 401과 JSON 에러를 받는다")
 	void withoutLogin() throws Exception {
-		mockMvc.perform(get("/api/v1/maps/pins?petId=" + PET + "&" + AREA))
+		mockMvc.perform(get("/api/v1/maps/pins?petId=" + pet + "&" + AREA))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 	}
 
 	@Test
-	@DisplayName("#19-S7 다른 회원이 만든 핀은 같은 영역·반려동물이어도 조회되지 않는다")
-	void otherMembersPinsAreHidden() throws Exception {
+	@DisplayName("#19-S7 같은 아이의 현재 가족 핀은 함께 조회하고 비가족은 거부한다 (고침 #453: 승인 #448 가족 공동 조회)")
+	void currentFamilySharesPins() throws Exception {
 		Guardian me = signUpAndLogin();
 		Guardian other = signUpAndLogin();
-		long mine = saveLocation(me, PET, 37.5, 127.0, "내 기록");
-		long theirs = saveLocation(other, PET, 37.5, 127.0, "남의 기록");
+		family.save(PetFamilyMember.join(pet, other.id(), Instant.now()));
+		long mine = saveLocation(me, pet, 37.5, 127.0, "내 기록");
+		long theirs = saveLocation(other, pet, 37.5, 127.0, "남의 기록");
 
-		mockMvc.perform(pins(me, PET, AREA))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins.length()").value(1))
-			.andExpect(jsonPath("$.pins[0].diaryId").value(mine));
-		mockMvc.perform(pins(other, PET, AREA))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.pins.length()").value(1))
-			.andExpect(jsonPath("$.pins[0].diaryId").value(theirs));
+		for (Guardian current : new Guardian[]{me, other}) {
+			mockMvc.perform(pins(current, pet, AREA))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.pins.length()").value(2))
+				.andExpect(jsonPath("$.pins[0].diaryId").value(mine))
+				.andExpect(jsonPath("$.pins[1].diaryId").value(theirs));
+		}
+		Guardian outsider = signUpAndLogin();
+		mockMvc.perform(pins(outsider, pet, AREA)).andExpect(status().isForbidden());
+		mockMvc.perform(pins(me, Long.MAX_VALUE, AREA)).andExpect(status().isNotFound());
+		// 핀 읽기와 기존 산책 시작 권한은 분리한다.
+		mockMvc.perform(post("/api/v1/maps/walks").cookie(other.cookie())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":" + pet + "}"))
+			.andExpect(status().isForbidden());
 	}
 
 	private long saveLocation(Guardian guardian, long petId, double latitude, double longitude, String placeName) {
@@ -222,6 +237,7 @@ class MapPinScenarioTest {
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)));
 		Cookie cookie = login.andExpect(status().isOk()).andReturn().getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
+		if (pet == 0) pet = pets.create(new CreatePetCommand(id, "보리", "DOG", null, null)).petId();
 		return new Guardian(id, new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
 	}
 
