@@ -12,15 +12,15 @@ interface DiaryLocationJpaRepository extends JpaRepository<DiaryLocationJpaEntit
 
 	Optional<DiaryLocationJpaEntity> findByDiaryId(Long diaryId);
 
-	// 인덱스(created_by, pet_id, latitude, longitude)의 앞쪽 두 칸은 같음 비교, 위도는 범위 비교로 쓴다
+	// 인덱스(pet_id, latitude, longitude): 현재 가족 권한은 서비스에서 확인한다.
 	@Query("""
 			select l from DiaryLocationJpaEntity l
-			where l.createdBy = :createdBy and l.petId = :petId
+			where l.petId = :petId
 			  and l.latitude between :minLatitude and :maxLatitude
 			  and l.longitude between :minLongitude and :maxLongitude
 			order by l.id
 			""")
-	List<DiaryLocationJpaEntity> findInArea(@Param("createdBy") Long createdBy, @Param("petId") Long petId,
+	List<DiaryLocationJpaEntity> findInArea(@Param("petId") Long petId,
 			@Param("minLatitude") double minLatitude, @Param("minLongitude") double minLongitude,
 			@Param("maxLatitude") double maxLatitude, @Param("maxLongitude") double maxLongitude, Pageable pageable);
 

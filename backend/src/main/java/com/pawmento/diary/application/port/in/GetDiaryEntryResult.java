@@ -29,14 +29,14 @@ public record GetDiaryEntryResult(
       DiaryEntry e, java.util.List<DiaryAttachment> attachments, Long requester) {
     var original = e.getLocationIntent();
     Location location =
-        original == null || !e.getCreatedBy().equals(requester)
+        original == null
             ? null
             : new Location(
                 original.mode().name(),
                 original.latitude(),
                 original.longitude(),
                 original.placeName(),
-                original.sourceAssetId());
+                e.getCreatedBy().equals(requester) ? original.sourceAssetId() : null);
     return new GetDiaryEntryResult(
         e.getId(),
         e.getPetId(),

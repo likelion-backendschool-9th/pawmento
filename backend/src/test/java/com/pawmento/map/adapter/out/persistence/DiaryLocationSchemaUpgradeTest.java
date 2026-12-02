@@ -156,4 +156,58 @@ class DiaryLocationSchemaUpgradeTest {
 		assertThat(((Number) row.get("source_revision")).longValue()).isZero();
 	}
 
+  private void applyPinSchema() throws Exception {
+    String sql = new org.springframework.core.io.ClassPathResource("db/diary-location-schema.sql")
+        .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    try (var connection = dataSource.getConnection()) {
+      connection.setAutoCommit(false);
+      try (var statement = connection.createStatement()) {
+        statement.execute("set local search_path to " + schema + ", public");
+        statement.execute(sql);
+        connection.commit();
+      } catch (Exception cause) { connection.rollback(); throw cause; }
+    }
+  }
+
+  private String pinIndex(String name, String target) {
+    var definitions = jdbcTemplate.queryForList("select indexdef from pg_indexes where schemaname=? and indexname=?", String.class, target, name);
+    return definitions.isEmpty() ? null : definitions.getFirst();
+  }
+
+  @Test
+  @DisplayName("#448-S8 [이관] 새 DB와 기존 위치의 가족 조회 인덱스를 확인하고 반복 이관해도 행과 revision이 보존된다")
+  void replacesPinIndexWithoutRewritingLocations() throws Exception {
+    // 이 컨텍스트 자체는 빈 DB에서 앱을 기동했으므로 새 설치 경로도 확인한다.
+    assertThat(pinIndex("ix_diary_location_pet_coordinates", "public")).contains("(pet_id, latitude, longitude)");
+    assertThat(pinIndex("idx_diary_location_pin_lookup", "public")).isNull();
+    runSchemaUpdate();
+    jdbcTemplate.execute("create index idx_diary_location_pin_lookup on " + schema + ".diary_location (created_by, pet_id, latitude, longitude)");
+    jdbcTemplate.execute("drop index " + schema + ".ix_diary_location_pet_coordinates");
+    jdbcTemplate.update("update " + schema + ".diary_location set source_revision=7 where diary_id=1");
+    var original = jdbcTemplate.queryForList("select * from " + schema + ".diary_location order by id");
+    applyPinSchema();
+    applyPinSchema();
+    assertThat(pinIndex("ix_diary_location_pet_coordinates", schema)).contains("(pet_id, latitude, longitude)");
+    assertThat(pinIndex("idx_diary_location_pin_lookup", schema)).isNull();
+    assertThat(jdbcTemplate.queryForList("select * from " + schema + ".diary_location order by id")).isEqualTo(original);
+    // 작은 데이터의 순차 스캔 여부를 고정하지 않고 대표 데이터의 실행 계획을 기록한다.
+    jdbcTemplate.execute("insert into " + schema + ".diary_location(diary_id,pet_id,created_by,latitude,longitude,created_at,updated_at) select 100+g,g%100,100,30+(g%100)/10.0,120+(g%100)/10.0,now(),now() from generate_series(1,10000) g");
+    jdbcTemplate.execute("analyze " + schema + ".diary_location");
+    var plan = jdbcTemplate.queryForList("explain select * from " + schema + ".diary_location where pet_id=10 and latitude between 30 and 40 and longitude between 120 and 130 order by id limit 501", String.class);
+    assertThat(plan).isNotEmpty();
+    System.out.println("#448-S8 EXPLAIN: " + String.join("\n", plan));
+  }
+
+  @Test
+  @DisplayName("#448-S8 [장애] 잘못된 같은 이름 인덱스는 이관을 중단하고 구 인덱스와 위치를 보존한다")
+  void invalidReplacementKeepsOldIndex() throws Exception {
+    runSchemaUpdate();
+    jdbcTemplate.execute("create index idx_diary_location_pin_lookup on " + schema + ".diary_location (created_by, pet_id, latitude, longitude)");
+    jdbcTemplate.execute("drop index " + schema + ".ix_diary_location_pet_coordinates");
+    jdbcTemplate.execute("create index ix_diary_location_pet_coordinates on " + schema + ".diary_location(latitude)");
+    org.assertj.core.api.Assertions.assertThatThrownBy(this::applyPinSchema).hasMessageContaining("pin index definition mismatch");
+    assertThat(pinIndex("idx_diary_location_pin_lookup", schema)).isNotNull();
+    assertThat(jdbcTemplate.queryForObject("select count(*) from " + schema + ".diary_location", Long.class)).isEqualTo(2);
+  }
+
 }

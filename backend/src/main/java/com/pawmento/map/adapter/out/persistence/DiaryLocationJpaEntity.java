@@ -30,14 +30,14 @@ import jakarta.persistence.UniqueConstraint;
 		uniqueConstraints = @UniqueConstraint(name = DiaryLocationJpaEntity.DIARY_UNIQUE_CONSTRAINT,
 				columnNames = "diary_id"),
 		indexes = @Index(name = DiaryLocationJpaEntity.PIN_LOOKUP_INDEX,
-				columnList = "created_by, pet_id, latitude, longitude"))
+				columnList = "pet_id, latitude, longitude"))
 class DiaryLocationJpaEntity {
 
 	// 기록당 위치 하나를 지키는 유일 제약. 이 제약을 어겼을 때만 "이미 있는 위치"로 본다
 	static final String DIARY_UNIQUE_CONSTRAINT = "uk_diary_location_diary";
 
 	// 핀 조회용 인덱스. 실행 계획은 PR에서 확인한 결과를 따른다
-	static final String PIN_LOOKUP_INDEX = "idx_diary_location_pin_lookup";
+	static final String PIN_LOOKUP_INDEX = "ix_diary_location_pet_coordinates";
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -156,7 +156,7 @@ class OwnerRecordDeletionScenarioTest {
     }
     mvc.perform(get(diaryPath).cookie(f.owner().cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.location").isEmpty());
+        .andExpect(jsonPath("$.location.mode").value("MANUAL"));
     assertThat(
             jdbc.queryForObject(
                 "select created_by from diary_location where diary_id=?", Long.class, diary))

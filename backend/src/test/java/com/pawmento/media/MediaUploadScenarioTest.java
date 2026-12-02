@@ -157,7 +157,8 @@ class MediaUploadScenarioTest {
     for (String consent :
         List.of(
             "{\"granted\":true}",
-            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v1\"}")) {
+            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v1\"}",
+            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v2\"}")) {
       var result =
           mvc.perform(
               post("/api/v1/media/uploads?petId=" + a.petId())
@@ -165,12 +166,12 @@ class MediaUploadScenarioTest {
                   .contentType(MediaType.APPLICATION_JSON)
                   .content(
                       body("image/png", 3).replace("}", ",\"locationConsent\":" + consent + "}")));
-      if (consent.contains("policyVersion")) {
+      if (consent.contains("diary-photo-location-v2")) {
         var response = result.andExpect(status().isCreated()).andReturn();
         var stored = assets.findById(number(response, "$.assetId")).orElseThrow();
         assertThat(stored.getLocationConsent().granted()).isTrue();
         assertThat(stored.getLocationConsent().policyVersion())
-            .isEqualTo("diary-photo-location-v1");
+            .isEqualTo("diary-photo-location-v2");
       } else result.andExpect(status().isBadRequest());
     }
     assertThat(

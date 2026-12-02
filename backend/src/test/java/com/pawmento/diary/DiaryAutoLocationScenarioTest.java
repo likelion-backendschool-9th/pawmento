@@ -86,6 +86,10 @@ class DiaryAutoLocationScenarioTest {
   }
 
   long photo(long actor, boolean consent, boolean gps, double lat) throws Exception {
+    return photo(actor, consent, gps, lat, false);
+  }
+
+  long photo(long actor, boolean consent, boolean gps, double lat, boolean legacy) throws Exception {
     byte[] bytes;
     if (gps)
       bytes =
@@ -105,8 +109,9 @@ class DiaryAutoLocationScenarioTest {
                     "image/jpeg",
                     bytes.length,
                     consent,
-                    consent ? "diary-photo-location-v1" : null))
+                    consent ? "diary-photo-location-v2" : null))
             .assetId();
+    if (legacy) jdbc.update("update media_assets set location_consent_policy_version='diary-photo-location-v1' where id=?", id);
     uploads.upload(new UploadMediaContentCommand(actor, pet, id, new ByteArrayInputStream(bytes)));
     assertThat(worker.processNext()).isTrue();
     assertThat(assets.findById(id).orElseThrow().getStatus().name()).isEqualTo("READY");
@@ -131,6 +136,65 @@ class DiaryAutoLocationScenarioTest {
   long countPin(long diary) {
     return jdbc.queryForObject(
         "select count(*) from diary_location where diary_id=?", Long.class, diary);
+  }
+
+  String issueFamilyCode() throws Exception {
+    return json.readTree(mvc.perform(post("/api/v1/families/invite-codes")
+        .with(jwt().jwt(j -> j.subject("" + owner)))
+        .contentType("application/json").content("{\"petId\":" + pet + "}"))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("code").asText();
+  }
+
+  @Test
+  @DisplayName("#448-S3 과거 v1 AUTO·수동 위치는 실제 가입 뒤 함께 조회하고 나가기/제외 후 차단되며 남은 가족에게 보존된다")
+  void familyLocationLifecycle() throws Exception {
+    long oldPhoto = photo(owner, true, true, 37.5, true);
+    var automatic = diary(owner, List.of(oldPhoto));
+    long newcomer = member();
+    String area = "&minLatitude=30&maxLatitude=40&minLongitude=120&maxLongitude=130";
+    String pinPath = "/api/v1/maps/pins?petId=" + pet + area;
+    var readNew = jwt().jwt(j -> j.subject("" + newcomer));
+    mvc.perform(get(pinPath).with(readNew)).andExpect(status().isForbidden());
+    String code = issueFamilyCode();
+    mvc.perform(post("/api/v1/families/members").with(readNew)
+        .contentType("application/json").content("{\"code\":\"" + code + "\"}"))
+        .andExpect(status().isOk());
+    String detail = "/api/v1/diaries/" + automatic.diaryId() + "?petId=" + pet;
+    mvc.perform(get(detail).with(readNew)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.location.latitude").value(37.5))
+        .andExpect(jsonPath("$.location.sourceAssetId").isEmpty())
+        .andExpect(jsonPath("$.location.consentRevision").doesNotExist());
+    mvc.perform(get(pinPath).with(readNew)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.pins[0].diaryId").value(automatic.diaryId()));
+    mvc.perform(post("/api/v1/diaries/location-candidates?petId=" + pet).with(readNew)
+        .contentType("application/json").content("{\"attachmentIds\":[" + oldPhoto + "],\"diaryId\":" + automatic.diaryId() + ",\"version\":0}"))
+        .andExpect(status().isForbidden());
+    mvc.perform(post("/api/v1/diaries/location-consents/" + oldPhoto + "/revoke?petId=" + pet).with(readNew))
+        .andExpect(status().isForbidden());
+    var manual = diaries.create(new CreateDiaryEntryCommand(newcomer, pet, "가족의 이야기",
+        LocalDate.of(2026, 11, 17), new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "함께 걷던 길")), "가족 위치"));
+    mvc.perform(delete("/api/v1/families/members/me?petId=" + pet).with(readNew))
+        .andExpect(status().isNoContent());
+    mvc.perform(get(pinPath).with(readNew)).andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/diaries/" + manual.diaryId() + "?petId=" + pet).with(readNew))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/diaries/" + manual.diaryId() + "?petId=" + pet)
+        .with(jwt().jwt(j -> j.subject("" + owner)))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.location.placeName").value("함께 걷던 길"));
+    mvc.perform(get(pinPath).with(jwt().jwt(j -> j.subject("" + owner))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.pins.length()").value(2));
+    code = issueFamilyCode();
+    mvc.perform(post("/api/v1/families/members").with(readNew).contentType("application/json")
+        .content("{\"code\":\"" + code + "\"}")).andExpect(status().isOk());
+    mvc.perform(get(detail).with(readNew)).andExpect(status().isOk());
+    mvc.perform(delete("/api/v1/families/members/" + newcomer + "?petId=" + pet)
+        .with(jwt().jwt(j -> j.subject("" + owner)))).andExpect(status().isNoContent());
+    mvc.perform(get(pinPath).with(readNew)).andExpect(status().isForbidden());
+    var stored = assets.findById(oldPhoto).orElseThrow().getLocationConsent();
+    assertThat(stored.policyVersion()).isEqualTo("diary-photo-location-v1");
+    assertThat(stored.granted()).isTrue();
+    assertThat(stored.revision()).isEqualTo(1);
+    assertThat(jdbc.queryForObject("select version from diary_entries where id=?", Long.class, automatic.diaryId())).isEqualTo(automatic.version());
   }
 
   @Test
@@ -564,7 +628,7 @@ class DiaryAutoLocationScenarioTest {
                     "image/jpeg",
                     bytes.length,
                     true,
-                    "diary-photo-location-v1"))
+                    "diary-photo-location-v2"))
             .assetId();
     revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, pending));
     mvc.perform(
@@ -586,7 +650,7 @@ class DiaryAutoLocationScenarioTest {
                     "image/jpeg",
                     bytes.length,
                     true,
-                    "diary-photo-location-v1"))
+                    "diary-photo-location-v2"))
             .assetId();
     var waiting = new CountDownLatch(1);
     var resume = new CountDownLatch(1);
@@ -639,7 +703,7 @@ class DiaryAutoLocationScenarioTest {
                     "image/jpeg",
                     bytes.length,
                     true,
-                    "diary-photo-location-v1"))
+                    "diary-photo-location-v2"))
             .assetId();
     String key = assets.findById(id).orElseThrow().getTemporaryStorageKey();
     var file = storageProperties.root().resolve("tmp/uploads").resolve(key + ".upload");
