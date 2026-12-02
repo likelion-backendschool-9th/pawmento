@@ -584,6 +584,78 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[경계]` `QuestionAdminCreateScenarioTest.duplicateAndBoundary`(#31-S24), `QuestionAdminUpdateScenarioTest.noOpBeforeStoredCreationTime`(#31-S25), `QuestionAdminRegressionScenarioTest.answerTimestampsMatchStoredValuesAtMidnight`(#31-S27), `QuestionProgressTest.eligibleCandidates`(#31-S2/S10), `CurrentQuestionPromptScenarioTest.keepsUnansweredPrompt`(#31-S4/S10), `QuestionAnswerScenarioTest.history`(#31-S13), `QuestionAnswerAttachmentScenarioTest.validation`(#31-S16)을 남겼다.
 - `[외부]` `QuestionAnswerAttachmentScenarioTest.actualLinksAndSharedAssets`(#31-S18)를 남겼다. `unchangedAttachmentsSkipWrites`(#31-S9/S16)에는 삭제 작업 수 단언을 더했다.
 
+### media: 수신·저장·처리·위치 (108 → 53)
+
+미디어 수신·저장·처리·위치 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#466). 백엔드 media 패키지의 테스트 메서드를 셌다. #33·#268·#44-S13 번호는 폴더 밖까지 백엔드 전체로 셌다. 대상 시나리오는 모두 기본 테스트 2개 이하다. 폴더 밖에서는 `CommonExceptionResponseTest`의 #33-S16 `programmingError`와 #33-S15 `multipartErrors`를 지우고, `DiaryAttachmentScenarioTest.attachmentCountLimit`(#33-S15)에 `[경계]`를 붙였다. 예외 이름은 `[장애]`를 `MediaGpsCandidateScenarioTest.candidateFailureRollsBackReady`(#33-S14), `MediaUploadScenarioTest.realParserOutputFailureRecovery`(#33-S16), `MediaPersistenceExceptionTest.classifiesDatabaseFailures`(#33-S16), `BoundedMediaProcessTest`의 `outputIoFailure`(#33-S16)·`separateTimeout`(#268-S3/S4)·`cpuKill`·`interrupt`·`timeoutCapturesCpuBeforeKill`(#268-S4), `ProcessMediaWorkServiceTest`의 `uncertainCommit`(#33-S5)·`cleanupFailure`·`retryAndPermanentFailure`(#33-S16), `UploadMediaContentServiceTest.uncertainCommit`(#33-S5)에, `[동시성]`을 `MediaGpsCandidateScenarioTest.deletionTimeoutRetriesAndFinishes`(#33-S14), `MediaUploadScenarioTest.concurrentQuota`(#33-S4), `MediaPersistenceExceptionTest.concurrentChange`(#33-S4), `ProcessMediaWorkServiceTest.staleWorkerKeepsInput`(#33-S7)에, `[보안]`을 `MultipartMediaContentTest.closeFailure`(#33-S16)에, `[이관]`을 `MediaLocationConsentPersistenceTest.legacyMigrationDoesNotGrantConsent`(#44-S13)에, `[경계]`를 `DiaryAttachmentScenarioTest.attachmentCountLimit`(#33-S15)와 `MediaParserPropertiesTest.validatesBudgetBoundaries`(#268-S3)에 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `MediaAssetTest.receive`(#33-S1) | `MediaUploadScenarioTest.receive`(#33-S1)가 3바이트 저장과 PROCESSING을 본다 | 없음 |
+| `MediaUploadScenarioTest.imagesReady`(#33-S1) | `MediaUploadScenarioTest.mediaReady`(#33-S1)가 같은 PNG·JPEG·WebP의 READY·크기·미리보기·썸네일·정리·작업 완료를 본다 | 없음 |
+| `MediaUploadScenarioTest.audioReady`(#33-S1) | `MediaUploadScenarioTest.mediaReady`(#33-S1)가 WebM·Ogg·M4A·MP3의 READY·AAC 서비스본 형식·재생 시간·썸네일 없음·기기 정보 비노출을 본다 | 없음 |
+| `MediaUploadScenarioTest.domainRootPaths`(#33-S1) | `MediaUploadScenarioTest.mediaReady`(#33-S1)가 반환 경로의 실제 PNG 수신·상태 조회·미리보기와 잘못된 폼·경로 거부를 본다 | 없음 |
+| `MediaUploadScenarioTest.retiredPlaceholderNotRouted`(#33-S1) | 해당 없음 | 폐기된 `/api/v1/records`·`/api/v1/memories` POST 404 |
+| `MediaAssetTest.ownership`(#33-S2) | `MediaUploadScenarioTest.access`(#33-S2)가 다른 회원·다른 반려동물의 HTTP 403을 본다 | `requireOwner`를 직접 호출했을 때의 `MediaAccessDeniedException` 타입. HTTP의 다른 반려동물 거절은 가족 권한 검사에서도 가능 |
+| `MediaAssetTest.formats`(#33-S3) | `MediaUploadScenarioTest.rejectsInvalidMedia`(#33-S3)가 같은 도메인 MIME·용도, 예외 타입, WebM의 AUDIO 분류를 본다 | 없음 |
+| `MediaUploadScenarioTest.invalidSession`(#33-S3) | `MediaUploadScenarioTest.rejectsInvalidMedia`(#33-S3)가 같은 영상 신고·빈 파일·15MiB+1·미확인 동의 요청과 응답을 본다 | 없음 |
+| `MediaUploadScenarioTest.staticImageContract`(#33-S3) | `MediaUploadScenarioTest.rejectsInvalidMedia`(#33-S3)가 이어 붙인 JPEG와 뒤에 1바이트가 붙은 PNG·WebP를 본다 | 없음 |
+| `BoundedMediaProcessTest.invalidInput`(#33-S3) | `MediaUploadScenarioTest.rejectsInvalidMedia`(#33-S3)가 실파일 거절을 본다 | 정확히 `Invalid data found when processing input`을 출력하고 종료 1일 때의 예외·원인 |
+| `FfmpegFailurePreservationTest.mapperBug`(#33-S3) | 해당 없음 | JSON 매퍼가 던진 `IllegalStateException` 인스턴스를 그대로 전달하는지 |
+| `MediaAssetTest.state`(#33-S4) | `MediaUploadScenarioTest.concurrentUpload`(#33-S4)가 같은 세션 동시 업로드 202·409를 본다 | 두 번째 `begin`의 직접 예외 타입과 만료 시각에 정확히 맞춘 `begin` 거절 |
+| `MediaRecoveryPolicyTest.lease`(#33-S4) | `MediaUploadScenarioTest.leaseRecovery`(#33-S4)가 임대 중 재선점 거부, 만료 후 재처리, 이전 임대 완료 거부, 시도 2회를 본다 | 도메인 `claim`의 직접 예외 타입, 만료 시각에 정확히 맞춘 재선점, 이전·새 토큰의 `owns` 반환값 |
+| `VolumeMediaUploadAdapterTest.immutable`(#33-S4) | `MediaUploadScenarioTest.concurrentUpload`(#33-S4)가 같은 키의 `abc` 다음 `def`, 고정 SHA-256, 원본 바이트, 중복 삭제를 본다 | 없음 |
+| `MediaRecoveryPolicyTest.restoredInvariants`(#33-S5) | 해당 없음 | 정상 PENDING·READY 복원, 회원 누락·음수 참조·검증값 없는 READY·수신 메타데이터 없는 PROCESSING 거절 |
+| `MediaRecoveryPolicyTest.configurableLifetimes`(#33-S7) | `MediaUploadScenarioTest.cancellationAndExpiry`(#33-S7)가 실제 만료 정리를 본다 | 설정값 120초·7,200초의 만료 계산, 슬롯 한도 2의 직접 거절 |
+| `MediaLifecyclePropertiesTest.configuredPolicy`(#33-S7) | 해당 없음 | 세션·미연결·작업 임대 시간의 `MediaPolicy` 빈 바인딩 |
+| `ProcessMediaWorkServiceTest.deletionFailure`(#33-S9) | `MediaUploadScenarioTest.durableDeletionRetry`(#33-S9)가 디렉터리로 막힌 삭제, DELETING·RETRY·차단 제거 후 DELETED를 본다 | 없음 |
+| `MediaAssetTest.limits`(#33-S15) | `VolumeMediaUploadAdapterTest.actualLimit`(#33-S15)가 같은 선언 경계·초과·0바이트와 예외 타입, 실제 전송 경계를 본다 | 없음 |
+| `MediaUploadScenarioTest.actualOverflow`(#33-S15) | `MediaUploadScenarioTest.oneFile`(#33-S15)가 선언 3바이트·실제 15MiB+1, 413·파일 수 불변·작업 없음을 본다 | 없음 |
+| `MediaUploadScenarioTest.readyDoesNotConsumeActiveQuota`(#33-S15) | 해당 없음 | 같은 소유자에게 READY가 5개 있어도 여섯 번째 업로드가 READY가 되는지 |
+| `CommonExceptionResponseTest.multipartErrors`(#33-S15) | `MediaUploadScenarioTest.oneFile`(#33-S15)가 실제 크기 초과 413을 보고, `MediaUploadScenarioTest.guardBeforeParsing`(#33-S17)가 깨진 본문 400을 보고, `CommonExceptionResponseTest.businessFailures`(#33-S2)가 저장소 오류 503과 공개 메시지를 본다 | multipart 파싱 예외를 직접 던졌을 때 413·400의 `VALIDATION`, 전체 본문에서 파서 상세와 저장소 내부 경로를 검색하는 부정 단언 |
+| `MediaAssetTest.failure`(#33-S16) | `MediaUploadScenarioTest.mismatch`(#33-S16)가 선언 3·수신 2, REJECTED, 정리 플래그, 부분 파일·작업 없음을 본다 | 도메인 메서드의 직접 예외 타입과 `rejectUpload` 반환값 |
+| `UploadMediaContentServiceTest.failedStorage`(#33-S16) | `MediaUploadScenarioTest.mismatch`(#33-S16)가 읽기 I/O 장애 뒤 저장소 예외, REJECTED, 정리 플래그, 파일·작업 없음을 본다 | 주입한 저장소 예외 인스턴스를 그대로 다시 던지는지 |
+| `ProcessMediaWorkServiceTest.parserInfrastructureFailure`(#33-S16) | `ProcessMediaWorkServiceTest.retryAndPermanentFailure`(#33-S16)가 같은 `disk full` 예외의 재시도·거절과 삭제 없음을 보고, `MediaUploadScenarioTest.realParserOutputFailureRecovery`(#33-S16)가 실제 FFmpeg 실패 후 원본 보존을 본다 | 없음 |
+| `ProcessMediaWorkServiceTest.internalFailure`(#33-S16) | `ProcessMediaWorkServiceTest.retryAndPermanentFailure`(#33-S16)가 같은 `IllegalArgumentException("invalid key")`, 삭제 없음, 재시도 불가·FAILED를 본다 | 없음 |
+| `MediaRecoveryPolicyTest.retryAndPermanentFailure`(#33-S16) | `ProcessMediaWorkServiceTest.retryAndPermanentFailure`(#33-S16)가 같은 도메인 작업의 6회 RETRY·시도 횟수·FAILED·재선점 거부를 본다 | 없음 |
+| `VolumeMediaUploadAdapterTest.interrupted`(#33-S16) | `MediaUploadScenarioTest.mismatch`(#33-S16)가 같은 1바이트 뒤 IOException 스트림과 부분 파일 없음을 본다 | 없음 |
+| `VolumeMediaUploadAdapterTest.abandonedWorkspace`(#33-S16) | `MediaUploadScenarioTest.orphanCollection`(#33-S16)가 오래된 작업 폴더와 multipart 삭제, 심볼릭 링크 밖 파일 보존을 본다 | 없음 |
+| `MediaPersistenceExceptionTest.databaseFailure`(#33-S16) | `MediaPersistenceExceptionTest.classifiesDatabaseFailures`(#33-S16)가 같은 DB 장애 변환과 원인·내부 메시지 비노출을 본다 | 없음 |
+| `MediaPersistenceExceptionTest.permanentFailuresAreNotStorageOutages`(#33-S16) | `MediaPersistenceExceptionTest.classifiesDatabaseFailures`(#33-S16)가 같은 무결성·문법·호출 오류 3종과 일시 장애 3종을 본다 | 없음 |
+| `MediaPersistenceExceptionTest.commitFailureClassification`(#33-S16) | `MediaPersistenceExceptionTest.classifiesDatabaseFailures`(#33-S16)가 SQLState 7개를 본다 | 없음 |
+| `MediaPersistenceExceptionTest.programmingFailure`(#33-S16) | `MediaPersistenceExceptionTest.classifiesDatabaseFailures`(#33-S16)가 같은 프로그래밍 예외 인스턴스 전달을 본다 | 없음 |
+| `FfmpegFailurePreservationTest.rejectedAndCleanup`(#33-S16) | `MediaUploadScenarioTest.rejectsInvalidMedia`(#33-S3)가 깨진 파일 거절을 본다 | 정리도 실패했을 때 최초 `MIME_MISMATCH`와 suppressed 정리 원인 보존 |
+| `FfmpegFailurePreservationTest.readAndCleanup`(#33-S16) | 해당 없음 | 읽기와 정리가 함께 실패했을 때 첫 I/O 원인과 suppressed 정리 원인 보존 |
+| `CommonExceptionResponseTest.programmingError`(#33-S16) | 해당 없음 | 전역 핸들러가 `IllegalArgumentException`을 HTTP 400으로 바꾸지 않는지 |
+| `MultipartMediaContentTest.lazyOpenAndClose`(#33-S17) | `MediaUploadScenarioTest.guardBeforeParsing`(#33-S17)가 인가 전 잘못된 multipart 거부를 보고, `MultipartMediaContentTest.closeFailure`(#33-S16)가 닫기 실패를 본다 | 정상 스트림을 지연해서 열고 사용 후 닫는지에 대한 직접 단언 |
+| `MediaUploadGuardFilterTest.encodedPath`(#33-S17) | `MediaUploadScenarioTest.guardBeforeParsing`(#33-S17)가 일반 업로드 경로 헤더 거절을 본다 | 경로의 ID가 `%32`일 때도 같은 가드가 적용되는지 |
+| `MediaUploadGuardFilterTest.rawQueryBeforeParsing`(#33-S17) | `MediaUploadScenarioTest.guardBeforeParsing`(#33-S17)가 실제 HTTP 필터 순서를 본다 | `petId=%31`의 양의 정수 변환과 `getParameter*` 호출 없이 소유권을 확인하는 모의 요청 경로 |
+| `MediaUploadGuardFilterTest.invalidPetQuery`(#33-S17) | `MediaUploadScenarioTest.guardBeforeParsing`(#33-S17)가 같은 잘못된 쿼리 7개, 400 VALIDATION·PENDING·작업 없음을 본다 | 가드의 직접 예외 타입과 `getParameter*`를 직접 호출할 때 실패시키는 모의 요청 단언 |
+| `MediaUploadScenarioTest.petQueryErrorsHaveCommonBody`(#33-S17) | `MediaUploadScenarioTest.guardBeforeParsing`(#33-S17)가 쿼리 누락 생성·조회·삭제와 수신 3입력을 보고, `MediaUploadScenarioTest.petHeaderCannotSupplyQuery`(#79-S1)가 헤더·본문을 동반한 경로를 본다 | #33-S17 단독 실행에서 헤더·본문 대체값 없이 0·abc를 넣은 생성·조회·삭제와 세 입력의 미리보기·썸네일 조합 |
+| `VolumeMediaUploadAdapterTest.protectedServiceFiles`(#33-S17) | `VolumeMediaUploadAdapterTest.paths`(#33-S17)가 같은 서비스본 덮어쓰기 거부·원문·심볼릭 링크와 순회 읽기 거부를 본다 | 없음 |
+| `BoundedMediaProcessTest.timeout`(#33-S10) | `BoundedMediaProcessTest.enforcesParserLimits`(#33-S10)가 10초 대기, 1초 제한, TimeoutException과 4초 이내 종료를 본다 | 없음 |
+| `BoundedMediaProcessTest.outputLimit`(#33-S10) | `BoundedMediaProcessTest.enforcesParserLimits`(#33-S10)가 stdout 70,000바이트와 검증 실패를 본다 | 없음 |
+| `BoundedMediaProcessTest.boundedStderr`(#33-S10) | `BoundedMediaProcessTest.enforcesParserLimits`(#33-S10)가 stderr 100,000바이트와 원인 메시지 길이 제한을 본다 | 없음 |
+| `MediaLocationConsentTest.grantRequiresSupportedVersion`(#33-S13) | `MediaUploadScenarioTest.versionedConsentAndDefaultNoConsent`(#33-S13)가 같은 정책 4종 거절과 허용된 동의·미동의 객체 필드 전체를 본다 | 없음 |
+| `MediaLocationConsentTest.rejectsCorruptSnapshots`(#33-S13) | 해당 없음 | 정책·시각 누락, 미동의 상태의 정책 이력, 0·음수 revision을 잘못 조합한 동의 스냅샷 5종 거절 |
+| `MediaLocationConsentPersistenceTest.persistsConsentWithoutSharingAcrossAssets`(#33-S13) | `MediaUploadScenarioTest.versionedConsentAndDefaultNoConsent`(#33-S13)가 v2 저장과 다른 자산 미동의를 보고, `MediaGpsCandidateScenarioTest.privateCandidatesAndSanitizedFiles`(#33-S13)가 후보 삭제를 본다 | 수신 시작·철회·수신 거절·삭제 전후 동의 필드의 JPA 왕복 |
+| `MediaLocationConsentPersistenceTest.databaseRejectsIncompleteAndBlankConsent`(#33-S13) | 해당 없음 | 이전 CHECK 제약 교체, Java 공백 전수의 SQLState 23514, 탭 혼합·비분리 공백 허용, null 정책 거절 |
+| `ExifMediaLocationAdapterTest.formatsAndCoordinateBoundaries`(#33-S13) | `MediaGpsCandidateScenarioTest.privateCandidatesAndSanitizedFiles`(#33-S13)가 추출기 직접 호출로 같은 3형식·2엔디안·3좌표, 오차 한도·revision·REDACTED를 본다 | 없음 |
+| `ExifMediaLocationAdapterTest.invalidMetadataHasNoCandidate`(#33-S13) | `MediaGpsCandidateScenarioTest.privateCandidatesAndSanitizedFiles`(#33-S13)가 같은 3형식에서 분모 0·비정상 GPS next·GPS 필드 누락의 추출 결과 없음과 분모 0·비정상 next의 READY·후보 없음을 본다 | 동의 상태에서 참조 X, 잘못된 GPS 포인터, 순환, count 65535, 분 60, 범위 초과 좌표, 4바이트 TIFF 입력의 추출 결과와 전체 2초 상한 |
+| `ExifMediaLocationAdapterTest.noConsentNeverReadsCoordinates`(#33-S13) | `MediaGpsCandidateScenarioTest.privateCandidatesAndSanitizedFiles`(#33-S13)가 추출기 직접 호출로 같은 3형식의 손상된 GPS 포인터·짧은 EXIF 예외와 사유, GPS 태그 없는 EXIF의 빈 결과를 본다 | 없음 |
+| `ExifMediaLocationAdapterTest.boundedInputAndReadFailure`(#33-S13) | 해당 없음 | EXIF 추출기의 파일·메타데이터 예산, APP 중복, 17개 세그먼트, 끝의 추가 2바이트, 읽기 IOException 원인 보존 |
+| `MediaGpsCandidateScenarioTest.unconsentedGpsIsRejected`(#33-S13) | `MediaGpsCandidateScenarioTest.privateCandidatesAndSanitizedFiles`(#33-S13)가 같은 3형식 미동의 GPS 거절, 사유·서비스본과 후보 부재를 본다 | 없음 |
+| `MediaGpsCandidateScenarioTest.malformedGpsDoesNotRejectValidPixels`(#33-S13) | `MediaGpsCandidateScenarioTest.privateCandidatesAndSanitizedFiles`(#33-S13)가 같은 3형식과 분모 0·GPS next 26·MAX_VALUE 입력의 READY·후보 없음을 본다 | 없음 |
+| `BoundedMediaProcessTest.avErrorIsNotASignal`(#268-S2/S4) | `MediaUploadScenarioTest.jpegEntropyCorruptionRejected`(#268-S2/S4)가 일반·음성 경로 183·187 4조합, 같은 stderr와 INVALID_MEDIA 사유를 본다 | 없음 |
+| `MediaParserPropertiesTest.defaults`(#268-S3) | `BoundedMediaProcessTest.operatingSystemBudgets`(#268-S3)가 같은 컨텍스트 기본값 30·45·60과 OS CPU 25·45를 본다 | 없음 |
+| `MediaParserPropertiesTest.independent`(#268-S3) | `BoundedMediaProcessTest.operatingSystemBudgets`(#268-S3)가 같은 속성 설정 3·10·20을 본다 | 없음 |
+| `MediaParserPropertiesTest.invalid`(#268-S3) | `MediaParserPropertiesTest.validatesBudgetBoundaries`(#268-S3)가 기존 거절 5쌍과 경계 안의 성공 쌍을 본다 | 없음 |
+| `MediaParserPropertiesTest.documentedEnvironmentNames`(#268-S3) | `BoundedMediaProcessTest.operatingSystemBudgets`(#268-S3)가 속성 바인딩과 기본 일반 경과 시간을 본다 | 문서의 환경 변수 이름으로 음성 예산 12·18을 바인딩하면서 일반 경과 시간 30을 유지하는지 |
+| `BoundedMediaProcessTest.abnormalExitBeforeInvalidStderr`(#268-S4) | `MediaUploadScenarioTest.jpegEntropyCorruptionRejected`(#268-S2/S4)가 음성 127·137·152, 같은 stderr, 실행 장애·강제 종료 구분과 모든 진단 필드를 본다 | 없음 |
+| `BoundedMediaProcessTest.missingFileIsExecutionFailure`(#268-S4) | `MediaUploadScenarioTest.jpegEntropyCorruptionRejected`(#268-S2/S4)가 일반 경로 254, 같은 stderr, EXECUTION_FAILURE와 예산 경고 대상 제외를 본다 | 없음 |
+| `ProcessMediaWorkServiceTest.noBudgetWarningForFormatError`(#268-S7) | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatErrorOrSuccess`(#268-S7)가 시도 3 형식 오류, 거절·무경고·재시도 없음을 본다 | 없음 |
+| `ProcessMediaWorkServiceTest.noWarningOnSuccess`(#268-S7) | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatErrorOrSuccess`(#268-S7)가 별도 시도 3 성공, 완료·무경고·재시도 없음을 본다 | 없음 |
+| `MediaLocationConsentPersistenceTest.migratedSchemaDoesNotRunDdlWhileReaderIsOpen`(#44-S13) | `MediaLocationConsentPersistenceTest.legacyMigrationDoesNotGrantConsent`(#44-S13)가 동의 열 이관과 같은 SQL의 반복 적용을 본다 | 조회 트랜잭션이 열린 상태에서 반복 기동이 DDL 잠금을 기다리지 않는지 |
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
