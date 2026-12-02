@@ -478,7 +478,13 @@ class MediaUploadScenarioTest {
                       .as("query=%s", query)
                       .isEqualTo(400))
           .andExpect(jsonPath("$.code").value("VALIDATION"))
-          .andExpect(jsonPath("$.message").value("petId 쿼리를 양의 정수 하나로 보내 주세요."));
+          .andExpect(
+              jsonPath("$.message")
+                  .value(
+                      query.isEmpty()
+                          // petId 없음은 반려동물 없는 요청으로 읽고, 다이어리 자산이라 빠뜨린 값으로 거절한다 (#361-S9)
+                          ? "회원과 반려동물 정보가 필요합니다."
+                          : "petId 쿼리를 양의 정수 하나로 보내 주세요."));
     }
     assertThat(state(id)).isEqualTo("PENDING");
     assertThat(jobs.findById(id)).isEmpty();
