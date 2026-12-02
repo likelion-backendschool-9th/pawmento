@@ -85,7 +85,10 @@ function ServerDetail({ petId, diaryId, mode }: { petId: string; diaryId: string
   const result = useDiaryQuery("diary-detail", `${petId}:${diaryId}:${revision}`, load);
   const record = result.data;
   const acknowledge = consent.acknowledge;
-  useEffect(() => { if (record) acknowledge(petId, diaryId, revision); }, [record, petId, diaryId, revision, acknowledge]);
+  useEffect(() => {
+    if (record) acknowledge(petId, diaryId, revision);
+    else if (result.status === 404) acknowledge(petId, diaryId, revision, "missing");
+  }, [record, result.status, petId, diaryId, revision, acknowledge]);
   return <div className={`${styles.detailWrap} ${mediaStyles.readDetail}`}>
     <Link className="text-link" href={`/pets/${petId}/diary`}>← 다이어리</Link>
     <DiaryConsentStatus petId={petId} diaryId={diaryId} refreshFailed={!!result.error} retry={result.retry} />

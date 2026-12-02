@@ -7,13 +7,14 @@ import { useDiaryReadScope } from "./DiaryReadContext";
 
 type ConsentRequest = {
   petId: string; diaryId: string; assetId: string; revision: number;
-  status: "pending" | "unknown" | "refreshing" | "failed" | "done";
+  status: "pending" | "unknown" | "refreshing" | "failed" | "done" | "unavailable";
   failure?: DiaryLocationFailure;
 };
 type ConsentContext = {
   request: ConsentRequest | null;
+  offlineNotice: { petId: string; diaryId: string } | null;
   revoke: (petId: string, diaryId: string, assetId: string) => Promise<void>;
-  acknowledge: (petId: string, diaryId: string, revision: number) => void;
+  acknowledge: (petId: string, diaryId: string, revision: number, result?: "loaded" | "missing") => void;
 };
 const Context = createContext<ConsentContext | null>(null);
 export function consentBlocksEdit(request: ConsentRequest | null, petId: string, diaryId?: string, attachments: string[] = []) {
@@ -26,23 +27,28 @@ export function DiaryConsentBoundary({ children }: { children: React.ReactNode }
   const { subscribe, getSnapshot } = useSelectedPetContext();
   const scope = useDiaryReadScope();
   const [request, setRequest] = useState<ConsentRequest | null>(null);
+  const [offlineNotice, setOfflineNotice] = useState<{ petId: string; diaryId: string } | null>(null);
+  const offlineRef = useRef(offlineNotice);
   const current = useRef<ConsentRequest | null>(null), mounted = useRef(false), epoch = useRef(0), revision = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const publish = useCallback((value: ConsentRequest | null) => { current.current = value; if (mounted.current) setRequest(value); }, []);
+  const publishOffline = useCallback((value: typeof offlineNotice) => { offlineRef.current = value; if (mounted.current) setOfflineNotice(value); }, []);
   useLayoutEffect(() => {
     mounted.current = true;
     function interrupt(clear: boolean) {
       epoch.current++; controller.current?.abort(); controller.current = null;
       const value = current.current;
-      if (clear) publish(null);
+      if (clear) { publish(null); publishOffline(null); }
       else if (value?.status === "pending") publish({ ...value, status: "unknown" });
     }
     const stopScope = scope.subscribe(reason => interrupt(reason === "session-lost" || reason === "pet-access-lost"));
     const stopSelection = subscribe(() => {
-      const next = getSnapshot(), value = current.current;
-      if (["forbidden", "missing", "session-lost"].includes(next.status) || (value && next.requestedId && value.petId !== next.requestedId)) interrupt(true);
+      const next = getSnapshot(), petId = current.current?.petId ?? offlineRef.current?.petId;
+      if (["forbidden", "missing", "session-lost"].includes(next.status) || (petId && next.requestedId && petId !== next.requestedId)) interrupt(true);
     });
     const suspend = () => { if (document.hidden || !navigator.onLine) interrupt(false); };
+    const online = () => publishOffline(null);
+    window.addEventListener("online", online);
     document.addEventListener("visibilitychange", suspend); window.addEventListener("offline", suspend);
     return () => {
       mounted.current = false;
@@ -50,17 +56,20 @@ export function DiaryConsentBoundary({ children }: { children: React.ReactNode }
       // eslint-disable-next-line react-hooks/exhaustive-deps
       epoch.current++; controller.current?.abort();
       stopScope(); stopSelection();
+      window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", suspend); window.removeEventListener("offline", suspend);
     };
-  }, [scope, subscribe, getSnapshot, publish]);
+  }, [scope, subscribe, getSnapshot, publish, publishOffline]);
   const accountId = app.account!.id, generation = app.sessionGeneration;
   const { isHttpSessionCurrent } = app;
   async function revoke(petId: string, diaryId: string, assetId: string) {
     const selected = getSnapshot(), previous = current.current;
     if (!mounted.current || document.hidden || selected.status !== "ready" || selected.pet?.id !== petId || !isHttpSessionCurrent(accountId, generation)) return;
+    if (!navigator.onLine) { publishOffline({ petId, diaryId }); return; }
     if (previous && (["pending", "refreshing"].includes(previous.status) || (previous.status === "unknown" && (previous.petId !== petId || previous.diaryId !== diaryId || previous.assetId !== assetId)))) return;
     const ticket = scope.begin("diary-consent-revoke");
     if (!ticket || ticket.petId !== petId) return;
+    publishOffline(null);
     const token = epoch.current;
     const value: ConsentRequest = { petId, diaryId, assetId, status: "pending", revision: previous?.petId === petId && previous.diaryId === diaryId ? previous.revision : 0 };
     const abort = new AbortController(); controller.current = abort; publish(value);
@@ -76,12 +85,12 @@ export function DiaryConsentBoundary({ children }: { children: React.ReactNode }
       if (controller.current === abort) controller.current = null;
     }
   }
-  const acknowledge = useCallback((petId: string, diaryId: string, observedRevision: number) => {
+  const acknowledge = useCallback((petId: string, diaryId: string, observedRevision: number, result: "loaded" | "missing" = "loaded") => {
     const value = current.current, selected = getSnapshot();
     if (selected.status !== "ready" || selected.pet?.id !== petId || !isHttpSessionCurrent(accountId, generation)) return;
-    if (value?.petId === petId && value.diaryId === diaryId && value.status === "refreshing" && value.revision === observedRevision) publish({ ...value, status: "done" });
+    if (value?.petId === petId && value.diaryId === diaryId && value.status === "refreshing" && value.revision === observedRevision) publish({ ...value, status: result === "missing" ? "unavailable" : "done" });
   }, [publish, getSnapshot, isHttpSessionCurrent, accountId, generation]);
-  return <Context.Provider value={{ request, revoke, acknowledge }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ request, offlineNotice, revoke, acknowledge }}>{children}</Context.Provider>;
 }
 export function useDiaryConsent() {
   const value = useContext(Context);
