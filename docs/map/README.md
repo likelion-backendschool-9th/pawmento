@@ -7,6 +7,7 @@
 | 이슈                                                                      | 내용                                                | 문서                                     |
 | ------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------- |
 | [#44](https://github.com/likelion-backendschool-9th/pawmento/issues/44)   | 다이어리 사진 GPS로 지도 핀 자동 연결               | [photo-location.md](photo-location.md)   |
+| [#448](https://github.com/likelion-backendschool-9th/pawmento/issues/448) | 가족 일기 위치·지도 공동 조회 계획 | [가족 위치 공유](../diary/frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448) |
 | [#19](https://github.com/likelion-backendschool-9th/pawmento/issues/19)   | 추억 지도 1단계: 기록에 장소 붙이기와 지도에서 보기 | [memory-location.md](memory-location.md) |
 | [#73](https://github.com/likelion-backendschool-9th/pawmento/issues/73)   | 산책로 기록과 날짜별 보기                           | [walk-route.md](walk-route.md)           |
 | [#167](https://github.com/likelion-backendschool-9th/pawmento/issues/167) | 새로고침 후 진행 중인 산책 복원                     | [walk-resume.md](walk-resume.md)         |
@@ -21,7 +22,7 @@
 - 지도는 별도의 산책 앱이 아니라 기록을 보는 방식의 하나다. 기록(일기·사진)에 장소를 붙이고 지도에서 다시 본다. (#19)
 - 위치는 다이어리(기록)와 연동한다. 지도 쪽에는 기록 id와 위치에 관한 값만 저장하고 기록의 내용과 사진은 다이어리가 가진다. 지도에서 필요한 값을 사용자가 다시 입력하거나 같은 데이터가 두 곳에 생기지 않게 하기 위해서다. 여기서 기록 ID(`diaryId`)는 실제 diary 일기의 서버 발급 ID이며 질문 답변 ID와 별개다. PR #64에서 임시 record·memory 패키지와 `/records`·`/memories` API를 제거했으므로 샘플 엔티티나 입력 포트에 의존하지 않는다. ([다이어리 경계](../diary/README.md#도메인-경계), 고침 #80: 폐기된 샘플 전제 제거)
 - 핀 모양은 반려동물의 모드를 따른다. ACTIVE는 발자국, GARDEN은 꽃이다. 데이터는 같고 보여 주는 방식만 다르다. 핀 이미지는 디자인에서 정한다. (#19)
-- 위치는 민감한 정보라서 기본은 비공개다. 1단계에서는 기록 작성자 본인만 자기 기록의 핀을 볼 수 있다. 가족 공유가 생기면 반려동물 접근 권한으로 넓힌다. (#19)
+- 위치 조회는 #19의 작성자 전용에서 같은 반려동물의 현재 OWNER/FAMILY 공동 조회로 확장한다. 기존 위치와 새 가족의 과거 조회도 허용하며 나간 회원은 차단한다. 개인 비공개 선택은 두지 않고 수정/사진 동의 철회 권한은 늘리지 않는다. 문서 승인·구현 전까지 실행은 기존 계약을 따른다. ([계획](../diary/frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448), 고침 #448: 가족 위치 공유 정책)
 - 지도 화면은 NAVER Cloud Platform Maps의 Dynamic Map을 쓰고, 서버는 좌표와 주소 변환을 맡는다. 서버에서 쓰는 Client Secret은 프론트엔드로 내려가지 않게 한다. 키는 저장소에 두지 않고 환경 변수로만 받는다. (#19)
 - 위치는 좌표(위도·경도)가 필수이고 장소 이름·주소는 선택이다. 주소 조회가 실패해도 위치 저장은 성공한다. 외부 서비스 장애 때문에 기록을 못 남기게 하지 않기 위해서다. (#19)
 - 한 기록에는 위치를 하나만 붙인다. 위치 쓰기는 diary body의 AUTO/MANUAL/NONE 한 경로로 받고 map은 내부 입력 포트·핀 조회만 제공한다. (고침 #53: 위치 쓰기 책임 통일)
