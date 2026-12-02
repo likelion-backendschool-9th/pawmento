@@ -25,6 +25,9 @@
 #361-S2 없음 [테스트]
 - When  지금 아무도 쓰지 않는 닉네임·태그 조합으로 부른다
 - Then  404를 받는다
+- Given 회원 A(`초코#1234`)가 탈퇴해 30일 보관 중이다
+- When  같은 조합으로 부른다
+- Then  404를 받는다. 보관 중 30일 동안 다른 회원은 이 조합을 받을 수 없다(#155) (고침 #361: 12/2 결정)
 
 ## 2. 작성자별 글 목록 (#361-R2)
 한 회원이 쓴 글을 카테고리와 상관없이 최신순으로 본다. 목록과 상세의 작성자 정보에 닉네임·태그를 더한다.
@@ -39,6 +42,13 @@
 - When  `category`와 `authorId`를 둘 다 주거나 둘 다 주지 않는다
 - Then  400과 `code: "VALIDATION"`을 받는다. 기존 `GET /posts?category=…`는 그대로 동작한다
 - `media` 조건(S15)은 `authorId`와 함께일 때만 받는다. `category`와 함께 주면 400이다
+
+#361-S18 탈퇴한 작성자 [테스트]
+- Given A가 글 1개를 쓰고 탈퇴했다(보관 중)
+- When  다른 회원이 커뮤니티 목록과 그 글 상세를 본다
+- Then  글은 그대로 보이고 `authorNickname`은 "탈퇴한 회원입니다", `authorTag`는 `null`이다
+- Then  A가 하드 삭제된 뒤에도 같다. A가 복구하면 원래 닉네임·태그로 돌아온다
+- 이 시나리오가 #155-S24~S26의 커뮤니티 부분을 대신한다 (고침 #361: 12/2 결정)
 
 ## 3. 내 피드 화면 (#361-R3)
 
@@ -60,9 +70,11 @@
 - Then  `/feed/초코-1234`로 가서 A의 글이 보이고, 나의 활동 진입은 없다
 - When  A 자신이 `/feed/초코-1234`를 연다
 - Then  `/me`로 이동한다
+- Given 작성자가 탈퇴한 글이다
+- Then  "탈퇴한 회원입니다"는 눌러지지 않는다 (고침 #361: 12/2 결정)
 
 #361-S7 없는 피드 [직접]
-- When  지금 아무도 쓰지 않는 조합의 `/feed/…`를 연다
+- When  지금 아무도 쓰지 않는 조합이나 탈퇴한 회원의 `/feed/…`를 연다 (고침 #361: 12/2 결정)
 - Then  "피드를 찾을 수 없어요"와 커뮤니티로 가는 버튼이 보인다
 - 데모 계정이 `/feed/…`를 열면 "체험에서는 다른 회원의 피드를 볼 수 없어요"를 보여 준다
 
@@ -140,7 +152,8 @@ media에 커뮤니티 글 이미지 용도를 더한다. 이 용도의 자산은
 1. 공개 프로필 API — S1, S2
    - 파일: `member/adapter/in/web`, `member/application/port/in/GetMemberProfile…`, `LoadMemberPort`, `MemberPersistenceAdapter`
    - 확인: `./gradlew test --tests '*MemberProfile*'`
-2. 작성자별 목록과 작성자 닉네임·태그 — S3, S4
+2. 작성자별 목록과 작성자 닉네임·태그 — S3, S4, S18
+   - 탈퇴 확인은 member의 `FindWithdrawnMembersUseCase`(#155 7단계)를 쓴다. 이 단계에서 member 쪽 포트도 함께 만든다 (고침 #361: 12/2 결정)
    - 파일: `community/adapter/in/web/ListPostsRequest.java`, `PostPageResponse.java`(`totalCount` 새 필드), `PostResponse.java`, `community/application/service/ListPostsService.java`, 회원 이름을 읽는 출력 포트(`community/adapter/out/member`)
    - 확인: `./gradlew test --tests '*Post*'`
 3. 내 피드 화면 — S5
@@ -174,6 +187,8 @@ media에 커뮤니티 글 이미지 용도를 더한다. 이 용도의 자산은
 - `totalCount`는 `authorId` 조회의 첫 페이지(`cursor` 없음)에만 준다. 다음 페이지와 `category` 조회에는 `null`이다. 커서 페이지마다 count 쿼리가 더 돌지 않게 하려는 것이다.
 - 목록의 `thumbnailUrl`은 원본이 아니라 `/thumbnail` 경로를 가리킨다. 권한은 `/content`와 같다.
 - 백엔드 `mypage` 패키지는 만들지 않는다. 프로필은 member, 글 목록·첨부·태그는 community, 파일은 media에 둔다. (docs/mypage/README.md)
+- 탈퇴한 회원(보관 중·하드 삭제)의 글은 남기고 작성자를 "탈퇴한 회원입니다", 태그 `null`로 보여 준다. 화면은 태그가 없으면 작성자 링크를 걸지 않는다. 탈퇴한 회원의 피드는 열지 않는다(프로필 404). (고침 #361: 12/2 결정, #155 Q2와 같음)
+- 닉네임#태그는 탈퇴 보관 30일 동안 묶여 다른 회원이 받을 수 없고, 하드 삭제 뒤에 풀린다. (고침 #361: 12/2 결정)
 
 ## 가정
 - 피드 주소는 `/feed/{닉네임}-{태그}`이고, 마지막 `-` 뒤의 숫자 4자리를 태그로 읽는다. 닉네임에 `-`가 있어도 된다.
