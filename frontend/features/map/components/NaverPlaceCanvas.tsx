@@ -28,6 +28,7 @@ export function NaverPlaceCanvas({
   onUnavailable,
   center,
   places,
+  areaNote,
   areaLoading,
   selectedId,
   onSelect,
@@ -54,6 +55,7 @@ export function NaverPlaceCanvas({
     onBoundsChange,
     onUnavailable,
     places,
+    areaNote,
     areaLoading,
     coveredBottom,
     selectedId,
@@ -67,6 +69,7 @@ export function NaverPlaceCanvas({
       onBoundsChange,
       onUnavailable,
       places,
+      areaNote,
       areaLoading,
       coveredBottom,
       selectedId,
@@ -192,7 +195,7 @@ export function NaverPlaceCanvas({
       const current = map.current;
       const box = element.current;
       if (!maps || !current || !box) return;
-      const { places: items, selectedId: selected } = latest.current;
+      const { places: items, areaNote: note, selectedId: selected } = latest.current;
       const byId = new Map(items.map((place) => [place.id, place]));
       const projection = current.getProjection();
       const positions = new Map(items.map((place) => [
@@ -259,7 +262,7 @@ export function NaverPlaceCanvas({
           const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
           const zoom = current.getZoom();
           if (!latitudeSpan && !longitudeSpan) {
-            latest.current.onClusterOpen(group.ids);
+            latest.current.onClusterOpen({ places: members, note });
             return;
           }
           if (event.detail === 0) {
@@ -269,7 +272,7 @@ export function NaverPlaceCanvas({
           current.setZoom(zoom + 1);
           if (current.getZoom() <= zoom) {
             focusAfterZoom.current = null;
-            latest.current.onClusterOpen(group.ids);
+            latest.current.onClusterOpen({ places: members, note });
             return;
           }
           latest.current.onSelect(null);

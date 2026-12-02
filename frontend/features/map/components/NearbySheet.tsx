@@ -1,5 +1,5 @@
 "use client";
-import { useRef, type PointerEvent } from "react";
+import { useCallback, useRef, type PointerEvent } from "react";
 import { SHEET_DRAG_THRESHOLD, sheetDragHeights, snapSheetSize } from "../utils/sheetDrag";
 import type { SheetSize } from "../utils/sheetState";
 import { Icon } from "@/components/Icon";
@@ -23,6 +23,7 @@ export function NearbySheet({
   onClose,
   onPick,
   onRetry,
+  areaFailure,
   searchQuery,
   filters,
 }: {
@@ -37,6 +38,7 @@ export function NearbySheet({
   onClose: () => void;
   onPick: (place: Place) => void;
   onRetry: () => void;
+  areaFailure?: { message: string; retrying: boolean };
   searchQuery?: string;
   filters?: {
     categories: readonly PlaceCategory[];
@@ -45,6 +47,16 @@ export function NearbySheet({
   };
 }) {
   const panel = useRef<HTMLElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  // 안내가 사라질 때 재시도 버튼에 남은 초점을 같은 시트 안으로 이어 준다.
+  const areaRetryRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (button.ownerDocument.activeElement === button) {
+        handle.current?.focus({ preventScroll: true });
+      }
+    };
+  }, []);
   const suppressClick = useRef(false);
   const drag = useRef<{
     pointer: number;
@@ -126,6 +138,7 @@ export function NearbySheet({
     >
       <button
         type="button"
+        ref={handle}
         className={styles.head}
         aria-expanded={size !== "small"}
         aria-label={view.title + " 목록 크기 바꾸기"}
@@ -175,6 +188,23 @@ export function NearbySheet({
         <p className={styles.sort}>내 위치 기준 · 가까운 순</p>
       )}
       <div className={styles.body} aria-busy={body.kind === "loading"}>
+        {areaFailure && (
+          <div className={styles.areaFailure}>
+            <div role="status">
+              <strong>지도 영역의 장소를 불러오지 못했어요</strong>
+              <p>{areaFailure.message}</p>
+            </div>
+            <button
+              type="button"
+              className={styles.action}
+              ref={areaRetryRef}
+              aria-disabled={areaFailure.retrying}
+              onClick={() => { if (!areaFailure.retrying) onRetry(); }}
+            >
+              {areaFailure.retrying ? "불러오는 중…" : "다시 불러오기"}
+            </button>
+          </div>
+        )}
         {body.kind === "loading" && (
           <ul className={styles.skeleton} aria-hidden="true">
             {[0, 1, 2].map((item) => (

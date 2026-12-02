@@ -313,6 +313,31 @@
   font-weight: 650;
   cursor: pointer;
 }
+.areaFailure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--mode-border);
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+
+.areaFailure p {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+}
+
+.areaFailure .action {
+  margin: 0;
+}
+
+.areaFailure .action[aria-disabled="true"] {
+  cursor: wait;
+}
+
 .note {
   margin: 0;
   padding: 12px 16px;

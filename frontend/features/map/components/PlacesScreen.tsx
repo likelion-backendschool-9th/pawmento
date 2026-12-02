@@ -22,7 +22,7 @@ import {
   sourceLine,
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
-import { shouldRecenterOnGrow, type PlaceFocus } from "../utils/placeCanvas";
+import { shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
@@ -87,7 +87,7 @@ export function PlacesScreen() {
   ]);
   const [areaResponse, setAreaResponse] = useState<AreaResponse | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [clusterIds, setClusterIds] = useState<string[] | null>(null);
+  const [cluster, setCluster] = useState<PlaceClusterSelection | null>(null);
   const [clusterSize, setClusterSize] = useState<"small" | "half" | "full">("half");
   // 주소 복사 결과. 어느 장소에서 한 것인지 함께 두어, 다른 장소를 고르거나 닫으면 처음 모습으로 돌아간다
   const [copyResult, setCopyResult] = useState<{
@@ -223,7 +223,7 @@ export function PlacesScreen() {
   function confirmSearch(text: string, place?: Place) {
     searchBeforeEdit.current = null;
     framed.current = place ? text : null;
-    setClusterIds(null);
+    setCluster(null);
     setSearchSize("half");
     setConfirmed(text);
     setSearchText(text);
@@ -259,7 +259,7 @@ export function PlacesScreen() {
     search.reset();
     setConfirmed(null);
     setSearchOpen(false);
-    setClusterIds(null);
+    setCluster(null);
     searchReturn.current = null;
     setPinned(null);
     setSearchText("");
@@ -377,7 +377,9 @@ export function PlacesScreen() {
   const callHref = selected ? phoneHref(selected.phone) : null;
   const open24h = selected ? open24hLabel(selected) : null;
   const opening = selected ? openingLine(selected) : null;
-  const asOf = dataAsOfLabel(result?.dataAsOf ?? null);
+  const sheetNote = result?.sample
+    ? "개발용 예시 장소예요. 실제 장소가 아니에요."
+    : dataAsOfLabel(result?.dataAsOf ?? null);
   const counts = countByCategory(places);
   const cardRef = useRef<HTMLElement>(null);
   // 키보드로 목록에서 카드를 열면 카드의 닫기 버튼으로, 카드를 닫으면 눌렀던 목록의 장소로 초점을 이어 준다(시트는 카드가 열리는 동안 사라진다)
@@ -438,7 +440,7 @@ export function PlacesScreen() {
       const height = surface.offsetHeight;
       const grew = height - lastCovered.current > 8;
       lastCovered.current = height;
-      if (!confirmed && !clusterIds && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
+      if (!confirmed && !cluster && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
         setFocus({ point: referencePoint, token: ++focusSequence.current, recenter: true });
       }
     };
@@ -447,7 +449,7 @@ export function PlacesScreen() {
     const observer = new ResizeObserver(recenterIfGrown);
     observer.observe(surface);
     return () => observer.disconnect();
-  }, [sheetSize, cardOpen, referencePoint, clusterIds, confirmed]);
+  }, [sheetSize, cardOpen, referencePoint, cluster, confirmed]);
   const clusterFocus = useRef<"open" | string[] | null>(null);
   useEffect(() => {
     const target = clusterFocus.current;
@@ -461,23 +463,24 @@ export function PlacesScreen() {
       const marker = document.querySelector<HTMLElement>('[data-place-cluster="' + CSS.escape(clusterKey(target)) + '"]');
       (marker ?? grip ?? reopenButton.current)?.focus();
     }
-  }, [clusterIds]);
+  }, [cluster]);
 
-  function openCluster(ids: string[]) {
+  function openCluster(selection: PlaceClusterSelection) {
     selectOnMap(null);
     clusterFocus.current = "open";
     setClusterSize("half");
-    setClusterIds(ids);
+    setCluster(selection);
   }
 
   function closeCluster() {
-    clusterFocus.current = clusterIds;
-    setClusterIds(null);
+    clusterFocus.current = cluster?.places.map((place) => place.id) ?? null;
+    setCluster(null);
   }
 
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
+    areaNote: sheetNote,
     areaLoading: confirmed ? undefined : loading,
     selectedId: selected ? selectedId : null,
     onSelect: selectOnMap,
@@ -497,18 +500,22 @@ export function PlacesScreen() {
     nothingChosen,
     reference: reference?.kind === "me" ? reference : null,
   });
-  const clusterView = clusterIds && {
+  // 열린 목록은 누른 마커의 장소를 보존한다. 새 지도 영역 응답은 일반 목록만 갱신한다.
+  const clusterView = cluster && {
     ...areaSheetView({
-      places: places.filter((place) => clusterIds.includes(place.id) && categories.includes(place.category)),
-      loading,
-      error,
+      places: cluster.places,
+      loading: false,
+      error: "",
       truncated: false,
       nothingChosen,
       reference,
     }),
     title: "묶인 장소",
   };
-  const sheetNote = result?.sample ? "개발용 예시 장소예요. 실제 장소가 아니에요." : asOf;
+  // 같은 영역을 재시도하는 동안에는 안내를 유지해 다시 불러오기 버튼의 초점을 지킨다.
+  const clusterAreaError = areaResponse?.bounds === bounds && areaResponse?.categories === categories
+    ? areaResponse.error
+    : "";
 
   return (
     <div className={styles.page}>
@@ -582,9 +589,10 @@ export function PlacesScreen() {
                 style={
                   { "--dot": PLACE_STYLE[category].color } as React.CSSProperties
                 }
-                onClick={() =>
-                  setCategories((current) => toggleCategory(current, category))
-                }
+                onClick={() => {
+                  setCluster(null);
+                  setCategories((current) => toggleCategory(current, category));
+                }}
               >
                 <span className={styles.dot} aria-hidden="true" />
                 {PLACE_STYLE[category].label}
@@ -597,10 +605,10 @@ export function PlacesScreen() {
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
           <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
-            {!searchView && (clusterIds ? clusterSize : sheetSize) !== "full" && (
+            {!searchView && (cluster ? clusterSize : sheetSize) !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
-              {!clusterIds && sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
+              {!cluster && sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
               <MyLocationButton
                 reading={my.state.status === "reading"}
                 located={my.state.fix !== null}
@@ -621,11 +629,12 @@ export function PlacesScreen() {
                 onPick={(place) => chooseResult(place, confirmed, "row")}
                 onRetry={search.retry}
               />
-            ) : clusterView ? (
+            ) : cluster && clusterView ? (
               <NearbySheet
                 view={clusterView}
                 size={clusterSize}
-                note={sheetNote}
+                note={cluster.note}
+                areaFailure={clusterAreaError ? { message: clusterAreaError, retrying: loading } : undefined}
                 onToggle={() => setClusterSize(clusterSize === "small" ? "half" : clusterSize === "half" ? "full" : "small")}
                 onResize={(next) => next === "hidden" ? closeCluster() : setClusterSize(next)}
                 onClose={closeCluster}
@@ -670,7 +679,7 @@ export function PlacesScreen() {
 
         {/* 지도 영역 조회 오류(#172-S18). 시트가 열려 있으면 시트 안에 보이고, 카드가 열려 있으면 가운데 안내로 보인다.
             시트가 숨어 있으면(처음 상태 등) 오류를 시트로 알릴 수 없으므로 위쪽에 같은 알림을 보인다(#317-S8) */}
-        {error && !confirmed && !selected && sheetSize === "hidden" && (
+        {error && !confirmed && !selected && !cluster && sheetSize === "hidden" && (
           <div className={styles.areaError} role="alert">
             <span>지도의 장소를 불러오지 못했어요</span>
             <button type="button" onClick={() => setAttempt((count) => count + 1)}>

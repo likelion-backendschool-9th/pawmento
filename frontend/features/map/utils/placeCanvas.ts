@@ -12,14 +12,17 @@ export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: num
 export type MyLocationMark = { point: MapPoint; accuracy: number };
 
 // 정보 지도의 그림을 그리는 쪽(네이버 지도, 정적 지도)이 화면과 주고받는 약속이다.
+export type PlaceClusterSelection = { places: readonly Place[]; note: string | null };
+
 export type PlaceCanvasProps = {
   center: MapPoint;
   places: Place[];
+  areaNote: string | null;
   // 일반 지도는 영역 응답을 기다린 뒤 확대 초점을 복원한다. 검색 지도는 영역 조회와 무관하다.
   areaLoading?: boolean;
   selectedId: string | null;
   onSelect: (placeId: string | null) => void;
-  onClusterOpen: (ids: string[]) => void;
+  onClusterOpen: (selection: PlaceClusterSelection) => void;
   onBoundsChange: (bounds: MapBounds) => void;
   // 카드가 지도 아래를 덮은 높이(px). 덮고 있지 않으면 0이다. 선택한 마커가 카드 뒤에 가려지지 않게 지도를 옮길 때 쓴다.
   coveredBottom?: () => number;
