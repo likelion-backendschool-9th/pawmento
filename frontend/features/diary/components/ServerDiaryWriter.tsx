@@ -10,6 +10,7 @@ import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { useDiaryConflictReview } from "../hooks/useDiaryConflictReview";
+import { consentBlocksEdit, useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { useDiaryReadScope } from "../hooks/DiaryReadContext";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
@@ -49,6 +50,8 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const uploads = useDiaryAttachments(petId);
   const voice = useDiaryRecording(petId);
   const { submission, remember, knownIds } = useDiarySubmission();
+  const consent = useDiaryConsent();
+  const consentBlocked = consentBlocksEdit(consent.request, petId, diaryId, record?.attachments.map(file => file.assetId));
   const confirming = submission?.petId === petId;
   const ready = state.status === "ready" && state.pet?.id === petId;
   const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
@@ -83,12 +86,13 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   // 한 번 폐기한 초안은 재접근 성공 시 새 작성/최신 편집 데이터로 시작한다.
   const pet = ready ? state.pet : confirmedPet;
   if (!pet) return <><ServerPetStatus />{state.status === "forbidden" && <button type="button" className="button secondary" onClick={() => void selection.confirm(petId)}>접근 다시 확인</button>}</>;
+  if (consentBlocked) return <div role="status"><p>사진 위치 사용 결과를 확인한 뒤 기록을 다듬을 수 있어요.</p><Link href={`/pets/${petId}/diary/${consent.request!.diaryId}`}>위치 사용 결과 확인하기</Link></div>;
   if (diaryId && !record) return <div role={loadError ? "alert" : "status"}>{loadError || "기록을 불러오고 있어요…"}{loadError && <button className="button secondary" onClick={() => setRetry(v => v + 1)}>다시 시도</button>}<Link href={`/pets/${petId}/diary`}>다이어리</Link></div>;
   if (record && !diaryActions(app.account!.id, pet.accessRole === "OWNER", record).edit) return <div role="alert">직접 남긴 기록만 다듬을 수 있어요.<Link href={`/pets/${petId}/diary/${diaryId}`}>기록 보기</Link></div>;
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
     const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: location ? { ...location } : undefined };

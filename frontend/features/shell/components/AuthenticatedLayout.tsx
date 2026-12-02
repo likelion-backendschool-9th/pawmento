@@ -8,6 +8,7 @@ import { isHttpEntryRoute } from "../utils/httpEntryRoute";
 import { EmptyState } from "./WorkspaceUi";
 import { SelectedServerPetProvider, useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerHomeScreen } from "../../pet/components/ServerHomeScreen";
+import { DiaryConsentBoundary } from "../../diary/hooks/DiaryConsentContext";
 import { DiarySubmissionBoundary } from "../../diary/hooks/DiarySubmissionContext";
 import { submissionFlow } from "../../diary/utils/submissionCheck";
 import { ServerDiaryWriter } from "../../diary/components/ServerDiaryWriter";
@@ -41,7 +42,7 @@ export function AuthenticatedLayout({
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
   if (app.sessionSource === "http") return (
     <SelectedServerPetProvider key={`${app.account.id}:${app.sessionGeneration}`}>
-      <DiaryReadBoundary><DiarySubmissionBoundary key={submissionFlow(pathname)}><HttpExperience pathname={pathname}>{children}</HttpExperience></DiarySubmissionBoundary></DiaryReadBoundary>
+      <DiaryReadBoundary><DiaryConsentBoundary><DiarySubmissionBoundary key={submissionFlow(pathname)}><HttpExperience pathname={pathname}>{children}</HttpExperience></DiarySubmissionBoundary></DiaryConsentBoundary></DiaryReadBoundary>
     </SelectedServerPetProvider>
   );
   return (
