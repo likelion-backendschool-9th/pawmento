@@ -102,7 +102,7 @@ class PlaceSyncAdminScenarioTest {
 		reset(loader, shelterLoader);
 		jdbc.update("delete from places");
 		String prefix = "sync-" + UUID.randomUUID();
-		admin = signUp.signUp(signUpTokens.command(prefix + "-a@example.com", "password123", "관리자")).id();
+		admin = signUp.signUp(signUpTokens.command(prefix + "-a@example.com", "password123", "관리 담당")).id();
 		user = signUp.signUp(signUpTokens.command(prefix + "-u@example.com", "password123", "회원")).id();
 		jdbc.update("update member set role='ADMIN' where id=?", admin);
 		// 영업/정상 1곳, 폐업 1곳, 좌표 없음 1곳

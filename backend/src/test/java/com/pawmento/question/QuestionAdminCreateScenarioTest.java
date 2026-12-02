@@ -65,7 +65,7 @@ class QuestionAdminCreateScenarioTest {
   @BeforeEach
   void setup() {
     prefix = "create-test-" + UUID.randomUUID();
-    admin = signup.signUp(signUpTokens.command(prefix + "@example.com", "password123", "관리자")).id();
+    admin = signup.signUp(signUpTokens.command(prefix + "@example.com", "password123", "관리 담당")).id();
     user = signup.signUp(signUpTokens.command(prefix + "-user@example.com", "password123", "회원")).id();
     jdbc.update("update member set role='ADMIN' where id=?", admin);
   }
