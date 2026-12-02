@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Photo } from "@/components/Photo";
@@ -22,10 +22,11 @@ import {
 
 export function PetManagementDetail() {
   const { managedPetId: petId } = useParams<{ managedPetId: string }>();
+  const modeFromList = useSearchParams().get("mode") === "change";
   const { account, sessionReady, sessionSource, dependencies } = useApp();
   const session = { ready: sessionReady, source: sessionSource, accountId: account?.id ?? null, petId };
   const screen = petDetailScreen(session);
-  const href = `/pets/manage/${encodeURIComponent(petId)}`;
+  const href = `/pets/manage/${encodeURIComponent(petId)}${modeFromList ? "?mode=change" : ""}`;
 
   return (
     <>
@@ -34,10 +35,11 @@ export function PetManagementDetail() {
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (
         <ServerDetail
-          key={JSON.stringify([session.accountId, petId])}
+          key={JSON.stringify([session.accountId, petId, modeFromList])}
           session={session}
           api={dependencies.petManagement}
           href={href}
+          modeFromList={modeFromList}
         />
       ) : (
         <DetailLoginRequired href={href} message="서버에 등록된 프로필을 보려면 로그인해 주세요." />
@@ -57,13 +59,15 @@ function DetailLoginRequired({ href, message }: { href: string; message: string 
   );
 }
 
-function ServerDetail({ session, api, href }: {
+function ServerDetail({ session, api, href, modeFromList }: {
   session: PetDetailSession;
   api: ReturnType<typeof createPetManagementApi>;
   href: string;
+  modeFromList: boolean;
 }) {
+  const router = useRouter();
   const [state, setState] = useState<PetDetailState>({ status: "loading" });
-  const [view, setView] = useState<"profile" | "edit" | "mode">("profile");
+  const [view, setView] = useState<"profile" | "edit" | "mode">(modeFromList ? "mode" : "profile");
   const [attempt, setAttempt] = useState(0);
   const { get } = api;
   const { accountId, petId, ready, source } = session;
@@ -97,7 +101,7 @@ function ServerDetail({ session, api, href }: {
 
   const { pet } = state;
   function reloadProfile() {
-    setView("profile");
+    setView(modeFromList ? "mode" : "profile");
     setState({ status: "loading" });
     setAttempt((previous) => previous + 1);
   }
@@ -108,7 +112,9 @@ function ServerDetail({ session, api, href }: {
         pet={pet}
         changeMode={api.changeMode}
         href={href}
-        onBack={() => setView("profile")}
+        backLabel={modeFromList ? "목록으로 돌아가기" : "프로필로 돌아가기"}
+        onBack={modeFromList ? () => router.replace("/pets") : () => setView("profile")}
+        onSaved={modeFromList ? () => router.replace("/pets") : reloadProfile}
         onReload={reloadProfile}
       />
     );

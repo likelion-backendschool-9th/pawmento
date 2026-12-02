@@ -183,10 +183,14 @@ function ManagedPetCard({ pet }: { pet: ManagedPet }) {
           가족
         </Link>
         <ServerPetSelectButton petId={pet.id} />
-        <button type="button" className="button secondary full" disabled>
+        <Link
+          className="button secondary full"
+          href={`/pets/manage/${encodeURIComponent(pet.id)}?mode=change`}
+          aria-label={`${pet.name} 모드 변경`}
+        >
           <Icon name="settings" size={16} />
           모드 변경
-        </button>
+        </Link>
       </div>
     </article>
   );
