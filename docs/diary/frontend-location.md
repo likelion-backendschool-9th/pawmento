@@ -222,12 +222,13 @@
 3. 안내가 준비된 것을 확인한 뒤 서버 `~/pawmento/.env`의 `PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED`를 true로 설정하고, 아래 명령으로 현재 배포 버전의 백엔드 컨테이너를 **재생성**한다. root compose가 값을 전달하며 기본값은 false다. 새 컨테이너가 기동한 뒤 일기와 핀 양쪽의 가족 조회를 확인한다. 프론트가 보내는 요청 값으로 활성화하지 않는다. (고침 #453: 환경변수 변경은 restart가 아닌 컨테이너 재생성으로 적용)
 4. 공개를 중단해야 하면 같은 서버 `.env`의 값을 false로 되돌리고 **활성화와 같은 재생성 명령**을 실행한다. 설정만 수정하거나 `docker compose restart backend`만 실행하면 기존 컨테이너의 true가 유지되므로 완료로 보지 않는다. 새 컨테이너 기동 후 본인·가족 두 계정에서 일기 목록/상세의 타 작성자 location이 null이고, 지도 핀은 각각 본인 작성분만 나오며 본인 위치는 유지되는지 확인한다. 기존 위치/동의 데이터는 삭제하지 않으며 이미 이용자가 받아 본 정보까지 회수할 수 있다고 안내하지 않는다. (고침 #453: 공유 중단 후 환경변수 반영과 응답 범위 확인)
 
-활성화·공유 중단에 사용하는 서버 명령은 같다. [배포 버전 고정](../deploy.md#배포-버전-고정과-되돌리기)에 따라 현재 실행 중인 백엔드 이미지와 같은 `IMAGE_TAG`를 배포 기록에서 확인해 셸에 지정한다. 현재 배포와 같은 `compose.yaml`·`compose.prod.yaml`, 기존 `COMPOSE_PROJECT_NAME`·서버 `.env`를 유지한다. 이 작업에서는 이미지 태그를 새 값으로 바꾸거나 로컬용 `compose.override.yaml`을 사용하지 않는다.
+활성화·공유 중단에 사용하는 서버 명령은 같다. [배포 버전 고정](../deploy.md#배포-버전-고정과-되돌리기)에 따라 현재 실행 중인 백엔드 이미지와 같은 `IMAGE_TAG`를 배포 기록에서 확인해 셸에 지정한다. 확인한 `IMAGE_TAG`는 셸 변수에만 머무르지 않도록 아래 명령에서 export해 Compose 프로세스에 전달한다. 현재 배포와 같은 `compose.yaml`·`compose.prod.yaml`, 기존 `COMPOSE_PROJECT_NAME`·서버 `.env`를 유지한다. 이 작업에서는 이미지 태그를 새 값으로 바꾸거나 로컬용 `compose.override.yaml`을 사용하지 않는다.
 
 ```bash
 cd ~/pawmento
 # IMAGE_TAG는 현재 배포 태그(sha-<커밋 7자리>)와 같게 미리 지정한다.
 : "${IMAGE_TAG:?현재 배포 기록의 IMAGE_TAG를 먼저 지정하세요}"
+export IMAGE_TAG
 # 셸의 이전 값이 수정한 서버 .env보다 우선하지 않게 한다.
 unset PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED
 docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build --no-deps backend
