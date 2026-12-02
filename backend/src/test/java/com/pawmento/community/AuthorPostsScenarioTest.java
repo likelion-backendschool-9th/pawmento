@@ -2,6 +2,7 @@ package com.pawmento.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -17,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -28,7 +30,8 @@ import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/mypage/feed.md의 2. 작성자별 글 목록(#361-R2)에 있다.
-// 작성자마다 새 회원을 만들어 다른 테스트의 글과 섞이지 않게 한다
+// 작성자마다 새 회원을 만들어 다른 테스트의 글과 섞이지 않게 한다.
+// #361-S18의 탈퇴·복구·하드 삭제는 회원 행만 바꿔 만든다. 그 흐름 자체는 member의 Withdrawal*ScenarioTest가 확인한다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 @AutoConfigureMockMvc
@@ -42,6 +45,9 @@ class AuthorPostsScenarioTest {
 
 	@Autowired
 	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Test
 	@DisplayName("#361-S3 작성자의 글을 카테고리와 상관없이 최신순으로 주고, 지운 글과 다른 회원의 글은 빼며, 게시물 수는 첫 페이지에만 준다")
@@ -58,6 +64,8 @@ class AuthorPostsScenarioTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(third.intValue(), first.intValue())))
 			.andExpect(jsonPath("$.posts[*].category").value(contains("LIFE", "CARE")))
+			.andExpect(jsonPath("$.posts[*].authorNickname").value(contains("보호자", "보호자")))
+			.andExpect(jsonPath("$.posts[0].authorTag").value(matchesPattern("\\d{4}")))
 			.andExpect(jsonPath("$.nextCursor").isEmpty())
 			.andExpect(jsonPath("$.totalCount").value(2));
 
@@ -93,6 +101,45 @@ class AuthorPostsScenarioTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts").isArray())
 			.andExpect(jsonPath("$.totalCount").isEmpty());
+	}
+
+	@Test
+	@DisplayName("#361-S18 탈퇴 대기와 하드 삭제된 작성자의 글은 남고 작성자가 \"탈퇴한 회원입니다\"·태그 없음이며, 복구하면 원래대로다")
+	void withdrawnAuthorIsShownAsWithdrawn() throws Exception {
+		Member a = loginAsNewMember();
+		Member b = loginAsNewMember();
+		Long postId = createPostId(a.cookie(), "CARE", "탈퇴할 회원의 글", "본문");
+		String tag = jdbcTemplate.queryForObject("SELECT tag FROM member WHERE id = ?", String.class, a.id());
+
+		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", a.id());
+		expectAuthor(postId, a.id(), "탈퇴한 회원입니다", null);
+
+		jdbcTemplate.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", a.id());
+		expectAuthor(postId, a.id(), "보호자", tag);
+
+		jdbcTemplate.update("DELETE FROM member WHERE id = ?", a.id());
+		expectAuthor(postId, a.id(), "탈퇴한 회원입니다", null);
+		// 다른 회원의 글은 그대로다
+		Long otherPost = createPostId(b.cookie(), "CARE", "남은 회원의 글", "본문");
+		mockMvc.perform(get(POSTS + "/" + otherPost))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorNickname").value("보호자"));
+	}
+
+	// 상세, 카테고리 목록, 작성자별 목록이 모두 같은 작성자 표시를 준다
+	private void expectAuthor(Long postId, long authorId, String nickname, String tag) throws Exception {
+		mockMvc.perform(get(POSTS + "/" + postId))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorId").value(authorId))
+			.andExpect(jsonPath("$.authorNickname").value(nickname))
+			.andExpect(jsonPath("$.authorTag").value(tag));
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("size", "50"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[?(@.postId == " + postId + ")].authorNickname").value(contains(nickname)));
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(authorId)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[0].authorNickname").value(nickname))
+			.andExpect(jsonPath("$.posts[0].authorTag").value(tag));
 	}
 
 	private record Member(long id, Cookie cookie) {

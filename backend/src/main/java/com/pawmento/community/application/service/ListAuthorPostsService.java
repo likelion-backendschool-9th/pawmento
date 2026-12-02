@@ -1,6 +1,7 @@
 package com.pawmento.community.application.service;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,6 +10,8 @@ import com.pawmento.community.application.port.in.ListAuthorPostsQuery;
 import com.pawmento.community.application.port.in.ListAuthorPostsUseCase;
 import com.pawmento.community.application.port.in.PostPageResult;
 import com.pawmento.community.application.port.in.PostSummaryResult;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.domain.Post;
 
@@ -19,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 
 	private final LoadPostPort loadPostPort;
+	private final LoadPostAuthorsPort loadPostAuthorsPort;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -33,6 +37,11 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 
 		// 개수는 첫 페이지에서만 센다. 다음 페이지마다 count 쿼리가 더 돌지 않게 한다
 		Long totalCount = query.cursor() == null ? loadPostPort.countByAuthor(query.authorId()) : null;
-		return new PostPageResult(page.stream().map(PostSummaryResult::from).toList(), nextCursor, totalCount);
+
+		// 작성자는 한 명이지만 목록과 같은 방식으로 읽는다. 탈퇴한 작성자면 피드에서도 "탈퇴한 회원입니다"다 (#361-S18)
+		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthors(page.stream().map(Post::getAuthorId).toList());
+		return new PostPageResult(
+				page.stream().map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()))).toList(),
+				nextCursor, totalCount);
 	}
 }

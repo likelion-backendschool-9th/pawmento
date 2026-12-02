@@ -1,12 +1,16 @@
 package com.pawmento.community.application.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.community.application.port.in.GetPostQuery;
 import com.pawmento.community.application.port.in.GetPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.domain.Post;
 
 import lombok.RequiredArgsConstructor;
 
@@ -15,12 +19,15 @@ import lombok.RequiredArgsConstructor;
 public class GetPostService implements GetPostUseCase {
 
 	private final LoadPostPort loadPostPort;
+	private final LoadPostAuthorsPort loadPostAuthorsPort;
 
 	// 사용하지 않는 카테고리의 글도 상세는 그대로 보여 준다
 	@Override
 	@Transactional(readOnly = true)
 	public PostResult get(GetPostQuery query) {
-		return PostResult.from(PostLookup.requirePost(loadPostPort, query.postId()));
+		Post post = PostLookup.requirePost(loadPostPort, query.postId());
+		return PostResult.from(post,
+				loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId()));
 	}
 
 }
