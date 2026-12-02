@@ -655,6 +655,64 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatError`(#268-S7) | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatErrorOrSuccess`(#268-S7)가 시도 3 형식 오류, 거절·무경고·재시도 없음을 본다 | 없음 |
 | `ProcessMediaWorkServiceTest.noWarningOnSuccess`(#268-S7) | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatErrorOrSuccess`(#268-S7)가 별도 시도 3 성공, 완료·무경고·재시도 없음을 본다 | 없음 |
 
+### family: 초대 코드·가입·목록·내보내기·나가기 (57 → 30)
+
+가족 초대 코드·가입·목록·내보내기·나가기 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#467). 백엔드 family 패키지의 테스트 메서드를 셌다. #133 번호는 family 폴더만 셌고, 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. family 폴더의 #133-S1 기본은 2개다. pet의 `GetPetOwnerServiceTest`까지 세면 3개라 #469에서 정리한다. 예외 이름은 `[동시성]` 6개, `[경계]` 1개, `[장애]` 1개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `FamilyAccessScenarioTest.lockReturnsOwnerInsideTransaction`(#133) | `FamilyAccessScenarioTest.petOwnerPorts`(#133-S1)가 트랜잭션 안의 잠금 조회 결과와 없는 반려동물의 빈 값을 본다 | 없음 |
+| `FamilyInviteScenarioTest.issueNeedsLoginAndPetId`(#133-S2) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 비로그인 401과 petId 누락 400을 본다 | 없음 |
+| `FamilyInviteScenarioTest.joinNeedsCode`(#133-S3) | `FamilyInviteScenarioTest.joinWithCode`(#133-S3)가 공백 코드 400을 본다 | 없음 |
+| `FamilyInviteScenarioTest.alreadyInDoesNotConsumeCode`(#133-S4) | `FamilyInviteScenarioTest.unusableCodes`(#133-S4)가 소유주와 가족의 409, 코드 행 유지, 다른 회원의 가입을 본다 | 없음 |
+| `FamilyListScenarioTest.ownerOnly`(#133-S6) | `FamilyListScenarioTest.ownerAndFamilySeeList`(#133-S6)가 가족이 없는 반려동물의 소유주와 빈 목록을 본다 | 없음 |
+| `FamilyListScenarioTest.familyWithoutMemberRow`(#133-S6) | `FamilyListScenarioTest.ownerAndFamilySeeList`(#133-S6)가 회원 행이 없는 가족의 ID와 닉네임·태그 null을 본다 | 없음 |
+| `InviteCodesTest.newCodeUsesSafeAlphabet`(#133-S2) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 발급 응답 한 건의 코드 형식을 본다 | 코드 1,000개의 형식과 990개를 넘는 고유성. 응답이나 로그 유출을 보지 않아 `[보안]` 이름을 붙이지 않았다 |
+| `InviteCodesTest.hashNormalizesInput`(#133-S3) | `FamilyInviteScenarioTest.joinWithCode`(#133-S3)가 공백과 소문자가 섞인 코드로 가입되는 결과를 본다. 프론트엔드 `family-api.test.ts`의 #133-S25는 요청 본문만 본다 | 정규화한 해시가 같은지, 한 글자만 다른 해시가 다른지의 직접 비교. `[보안]` 이름을 붙이지 않았다 |
+| `JoinFamilyServiceTest.missingSummaryIsServerError`(#133-S3) | 해당 없음. `ListMyFamilyPetsServiceTest.skipsMissingPet`(#133-S23)은 내 가족 목록에서 요약이 없는 줄을 빼는 다른 서비스다 | 요약 조회 결과가 비었을 때 `IllegalStateException`으로 처리하는 분기. 롤백이나 행 보존을 보지 않아 `[장애]` 이름을 붙이지 않았다 |
+| `JoinFamilyServiceTest.petGone`(#133-S4) | 해당 없음. 빈 `Optional`은 pet의 `GetPetOwnerServiceTest.returnsModeFromSamePet`(#133-S1)이 본다. 없는 반려동물의 404는 발급 `FamilyInviteScenarioTest.issueInviteCode`(#133-S2), 내보내기 `FamilyLeaveScenarioTest.removeRefusals`(#133-S10), 나가기 `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)의 `FamilyPetNotFoundException`이다 | 코드가 있는데 잠금 조회가 비어 `InviteCodeNotFoundException`이 나는 404 분기. 반려동물 행이 없어 바로 끝나 `[동시성]` 이름을 붙이지 않았다 |
+| `JoinFamilyServiceTest.revokedWhileWaitingForLock`(#133-S18) | `FamilyLeaveScenarioTest.removeRevokesCodeWhileJoinWaits`(#133-S18)가 같은 404, 가입 요청자의 멤버십 유지, 내보낸 가족의 코드 삭제를 본다 | 없음 |
+| `JoinFamilyServiceTest.codeOfOtherPetAfterLock`(#133-S18) | `FamilyInviteScenarioTest.sameValueReissuedToOtherPetWhileWaiting`(#133-S18)가 행을 지운 뒤 새 ID로 넣은 다른 반려동물 재발급의 404, 새 코드 보존, 양쪽 멤버십 미생성을 본다 | 잠금 전후 코드 행 ID는 같고 반려동물 ID만 다른 mock 입력. `pet_id`는 수정할 수 없어 같은 행의 반려동물 변경은 저장되지 않고, ID가 다르면 같은 404로 거절된다 |
+| `RemoveFamilyMemberServiceTest.ownerRemovesFamily`(#133-S10) | `FamilyLeaveScenarioTest.ownerRemovesFamily`(#133-S10)가 멤버십과 코드 삭제를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.nonOwnerCannotRemove`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 가족이 비가족을 내보낼 때의 403과 멤버십·코드 행 보존을 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.targetNotFamily`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 소유주 요청 404 뒤 비가족 대상의 코드 행이 남는지 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.ownerCannotRemoveSelf`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 소유주가 자신을 내보낼 때의 409를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.removeMissingPet`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 없는 반려동물에서 내보내기 404를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.familyLeaves`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 정상 나가기 뒤 멤버십과 코드 행 삭제를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.ownerCannotLeave`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 소유주의 나가기 409를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.strangerCannotLeave`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 비가족 나가기 403 뒤 기존 멤버십과 요청자의 코드 행 보존을 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.leaveMissingPet`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 없는 반려동물에서 나가기 404를 본다 | 없음 |
+| `PetFamilyMemberTest.join`(#133) | `FamilyAccessScenarioTest.decidesRoleFromPetOwnerAndFamilyTable`(#133-S1)은 가족 역할을, `FamilyListScenarioTest.ownerAndFamilySeeList`(#133-S6)는 목록을 본다 | 저장 전 ID가 null인지, 가입 시각 등 생성 인자가 도메인 필드에 그대로 들어가는지 |
+| `PetFamilyMemberTest.requiresPetAndMember`(#133) | 해당 없음 | 반려동물이나 회원 ID가 null이면 `IllegalArgumentException`이 나는 두 입력 |
+| `PetFamilyMemberTest.onlyOwnerAndFamilyCanRecord`(#133) | `FamilyRecordingAccessScenarioTest.diaryAccess`(#32-S30/S31)는 가족의 일기 작성을, `missingAndStrangers`(#32-S31/#31-S31/#33-S20)는 비가족의 기록 접근 거절을 본다 | 세 역할의 `canRecord()` 반환값 직접 비교 |
+| `PetInviteCodeTest.issueSetsExpiryAfter24Hours`(#133-S2) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 발급 응답의 24시간 만료와 DB에 남은 발급자를 본다 | 저장 전 ID가 null인지, 발급 시각 등 발급 인자가 도메인 필드에 그대로 들어가는지 |
+| `PetInviteCodeTest.issueRequiresValues`(#133) | 해당 없음 | 반려동물 ID, 해시, 발급자 ID가 각각 null이거나 해시가 공백일 때 `IllegalArgumentException`이 나는 네 입력 |
+| `PetInviteCodeTest.restoreKeepsStoredValues`(#133) | 해당 없음 | 복원된 ID·만료 시각·생성 시각을 입력과 직접 비교하는 검사 |
+
+같은 번호끼리 합친 테스트는 다음과 같다.
+
+- #133-S1의 트랜잭션 안 잠금 조회와 없는 반려동물의 빈 값은 `FamilyAccessScenarioTest.petOwnerPorts`에 모았다.
+- #133-S2의 비로그인 401과 petId 누락 400은 `FamilyInviteScenarioTest.issueInviteCode`에 모았다. 코드 한 건의 형식과 24시간 만료도 여기서 본다.
+- #133-S3의 공백 코드 400은 `FamilyInviteScenarioTest.joinWithCode`에 모았다. 공백과 소문자가 섞인 코드의 가입도 여기서 본다.
+- #133-S4의 소유주·가족 409, 코드 행 유지, 다른 회원 가입은 `FamilyInviteScenarioTest.unusableCodes`에 모았다.
+- #133-S6의 가족 없는 빈 목록과 회원 행 없는 가족의 ID·닉네임·태그 null은 `FamilyListScenarioTest.ownerAndFamilySeeList`에 모았다.
+- #133-S10의 비가족 대상 403과 코드 보존, 소유주의 비가족 404, 자신 내보내기 409, 없는 반려동물 404는 `FamilyLeaveScenarioTest.removeRefusals`에 모았다. 정상 내보내기의 멤버십·코드 삭제는 `FamilyLeaveScenarioTest.ownerRemovesFamily`가 본다.
+- #133-S11의 정상 나가기, 소유주 409, 비가족 403과 코드 보존, 없는 반려동물 404는 `FamilyLeaveScenarioTest.familyLeaves`에 모았다.
+- #133-S18의 잠금 중 코드 폐기는 `FamilyLeaveScenarioTest.removeRevokesCodeWhileJoinWaits`가, 다른 반려동물 재발급은 `FamilyInviteScenarioTest.sameValueReissuedToOtherPetWhileWaiting`가 본다.
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[동시성]` `FamilyInviteScenarioTest`의 `codeExpiresWhileWaitingForLock`(#133-S4)·`sameValueReissuedToOtherPetWhileWaiting`(#133-S18), `FamilyLeaveScenarioTest`의 `issueFirstThenRemove`·`removeFirstThenIssue`·`removeRevokesCodeWhileJoinWaits`(#133-S18), `JoinFamilyServiceTest.sameHashDifferentRowAfterLock`(#133-S18)을 남겼다.
+- `[경계]` `PetInviteCodeTest.usableOnlyBeforeExpiry`(#133-S4)를 남겼다.
+- `[장애]` `FamilyLeaveScenarioTest.failedCodeDeletionRollsBackMembership`(#133-S10)를 남겼다.
+
+번호 없이 남긴 테스트는 다음과 같다. 저장소 제약, 잠금 대기 뒤의 소유주 조회, 발급 때 만료 코드 정리, 해시 알고리즘과 키 동작을 직접 확인한다. 이 단언을 다루는 #133 시나리오 번호가 없다.
+
+- `FamilyAccessScenarioTest.sameMemberCannotJoinTwice`는 같은 회원이 같은 반려동물에 두 번 저장될 때의 유니크 제약을 본다.
+- `FamilyAccessScenarioTest.lockWaitsForHolderAndReadsCommittedOwner`는 잠금 대기 뒤 커밋된 소유주 조회를 본다.
+- `FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`는 새 코드를 발급하면 같은 반려동물의 만료 코드만 지우고, 거절된 발급은 정리하지 않는지 본다.
+- `InviteCodesTest`의 `hashIsHmacWithDerivedKey`·`hashDependsOnServerKey`·`blankSecretUsesTemporaryKey`는 HMAC-SHA256, 서버 키에 따른 해시, 빈 비밀값의 임시 키를 본다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
