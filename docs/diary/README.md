@@ -22,6 +22,7 @@
 | 프론트 위치 동의·자동·수동 위치 연결 계획 | [frontend-location.md](frontend-location.md), [#444](https://github.com/likelion-backendschool-9th/pawmento/issues/444) |
 | 가족 위치·추억 지도 공유 계획 | [frontend-location.md](frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448), [#448](https://github.com/likelion-backendschool-9th/pawmento/issues/448) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
+| 탈퇴한 작성자 표시와 이름 지우기 | [withdrawn-author.md](withdrawn-author.md), [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
 
@@ -138,7 +139,7 @@ ID는 서버에서 Long으로 발급하되 JavaScript의 정수 범위를 넘을
 
 - 컨트롤러의 `@LoginMember`로 회원 ID를 받는다. 클라이언트의 `ownerId`, `createdBy`는 신뢰하지 않는다.
 - pet/가족 입력 포트로 해당 회원의 멤버십·읽기/쓰기 권한을 확인한다. OWNER·FAMILY 모두 조회·작성할 수 있다. 수정은 작성자 본인만 허용하고 삭제도 우선 동일하게 유지한다. 소유주의 타인 글 삭제는 가족 계획 Q2 적용 합의 후 첨부·지도 정리와 함께 반영한다. (고침 #133: 가족 역할과 삭제 적용 조건 반영) 접근 시 기존 기록의 `petId`, `createdBy`까지 검사한다. 경로의 petId만 확인하고 임의 diaryId를 수정하는 경로가 없어야 한다.
-- 가족은 아이의 일기를 함께 읽고 답변과 동일하게 작성자 회원 ID·표시 이름을 본다. 이름 스냅샷과 탈퇴 후 표시 정책은 question과 맞춘다. 멤버십 회수 후에는 조회·변경을 거부한다.
+- 가족은 아이의 일기를 함께 읽고 답변과 동일하게 작성자 회원 ID·표시 이름을 본다. 이름 스냅샷과 탈퇴 후 표시 정책은 question과 맞춘다. 세부는 [다이어리 탈퇴 작성자](withdrawn-author.md)를 따른다. (고침 #155: 탈퇴 작성자 계획 연결) 멤버십 회수 후에는 조회·변경을 거부한다.
 - 미인증 401, 입력 오류 400, 없는 아이/기록·다른 아이의 기록 404, 비가족·권한 회수·다른 작성자 수정 403, 버전 충돌 409. 관리자라는 이유로 개인 기록 열람 권한을 자동 부여하지 않는다.
 - 에러는 기존 `{code, message}`를 따른다. 저장 실패 시 DB 상태를 되돌리고 프론트는 입력을 유지한다.
 - 새 diary 구현은 [공통 예외 규칙](../backend-exceptions.md)과 [#72](https://github.com/likelion-backendschool-9th/pawmento/issues/72)를 따른다. 도메인·애플리케이션 예외는 해당 계층의 `exception` 패키지에서 공통 기본 예외를 상속하고 `GlobalExceptionHandler`가 응답으로 변환한다. 서비스에서 도메인 예외를 다른 예외로 포장하거나 diary 전용 Advice를 만들지 않는다. #72의 기존 record→memory 전환 항목은 PR #64에서 삭제된 샘플에 관한 것으로, 새 diary 구현이나 예외 전환의 선행 작업이 아니다. (고침 #80: 폐기 샘플과 신규 도메인의 예외 전환 범위 구분)
