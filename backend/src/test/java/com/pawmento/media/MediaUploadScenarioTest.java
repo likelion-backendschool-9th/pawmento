@@ -1360,6 +1360,16 @@ class MediaUploadScenarioTest {
 
     long id = communitySession(a, "image/png", 3);
     String base = "/api/v1/media/" + id;
+    // 주소에 petId가 없으면 본문 글자 칸의 petId도 받지 않는다. 업로더라 필터를 지나 컨트롤러에서 거절된다 (#79)
+    mvc.perform(
+            multipart(base + "/content")
+                .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
+                .param("petId", a.petId().toString())
+                .cookie(a.cookie())
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
     var requests =
         List.of(
             get(base),
