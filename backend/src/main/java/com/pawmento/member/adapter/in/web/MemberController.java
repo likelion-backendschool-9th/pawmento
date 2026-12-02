@@ -16,6 +16,8 @@ import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
+import com.pawmento.member.application.port.in.GetMemberProfileQuery;
+import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
@@ -31,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class MemberController {
 	private final GetMemberUseCase getMemberUseCase;
+	private final GetMemberProfileUseCase getMemberProfileUseCase;
 	private final ChangeMemberNicknameUseCase changeMemberNicknameUseCase;
 	private final WithdrawMemberUseCase withdrawMemberUseCase;
 	private final AccessTokenCookie accessTokenCookie;
@@ -44,6 +47,13 @@ class MemberController {
 	MemberResponse changeNickname(@LoginMember Long memberId, @Valid @RequestBody UpdateMemberNicknameRequest request) {
 		return MemberResponse.from(changeMemberNicknameUseCase
 				.changeNickname(new ChangeMemberNicknameCommand(memberId, request.nickname())));
+	}
+
+	// 다른 회원의 피드를 열 때 닉네임#태그로 찾는다. 없거나 탈퇴 대기 회원이면 404다 (#361-S1, #361-S2)
+	@GetMapping("/profile")
+	MemberProfileResponse profile(@Valid MemberProfileRequest request) {
+		return MemberProfileResponse.from(getMemberProfileUseCase
+				.get(new GetMemberProfileQuery(request.nickname(), request.tag())));
 	}
 
 	// 본인을 한 번 더 확인하고 탈퇴 대기로 바꾼 뒤 쿠키를 지운다. 행은 30일 보관한다 (#155-S1, #155-S27).
