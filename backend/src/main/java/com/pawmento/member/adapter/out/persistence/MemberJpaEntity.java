@@ -72,6 +72,10 @@ class MemberJpaEntity {
 	@ColumnDefault("1")
 	private int authVersion;
 
+	// 동의한 약관 묶음 버전 (#506). 이 기능 전에 가입한 회원은 null
+	@Column
+	private Integer consentVersion;
+
 	static MemberJpaEntity from(Member member) {
 		MemberJpaEntity entity = new MemberJpaEntity();
 		entity.id = member.getId();
@@ -85,10 +89,11 @@ class MemberJpaEntity {
 		entity.status = member.getStatus();
 		entity.withdrawnAt = member.getWithdrawnAt();
 		entity.authVersion = member.getAuthVersion();
+		entity.consentVersion = member.getConsentVersion();
 		return entity;
 	}
 
 	Member toDomain() {
-		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion);
+		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion, consentVersion);
 	}
 }
