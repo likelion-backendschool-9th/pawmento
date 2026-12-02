@@ -215,6 +215,7 @@ export function PasswordField({ name, label, signUp = false }: { name: string; l
   const id = useId();
   return <div className={styles.passwordField}><label htmlFor={id}>{label}</label><span className={styles.password}>
     <input id={id} name={name} type={visible ? "text" : "password"} autoComplete={signUp ? "new-password" : "current-password"} placeholder={name === "confirmation" ? "비밀번호를 한 번 더 입력해 주세요" : "8자 이상 입력해 주세요"} required minLength={8} maxLength={72} />
-    <button type="button" aria-label={`${label} ${visible ? "숨기기" : "보기"}`} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "숨김" : "보기"}</button>
+    {/* 글자 대신 눈 아이콘을 보여 주므로, 화면 읽기 프로그램은 aria-label로 "비밀번호 보기/숨기기"를 읽는다 (#438) */}
+    <button type="button" aria-label={`${label} ${visible ? "숨기기" : "보기"}`} aria-pressed={visible} onClick={() => setVisible(!visible)}><Icon name={visible ? "eyeOff" : "eye"} size={20} /></button>
   </span></div>;
 }
