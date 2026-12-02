@@ -71,7 +71,7 @@ class QuestionAdminRegressionScenarioTest {
   @BeforeEach
   void setup() {
     prefix = "admin-regression-" + UUID.randomUUID();
-    admin = signup.signUp(signUpTokens.command(prefix + "@example.com", "Password123!", "관리자")).id();
+    admin = signup.signUp(signUpTokens.command(prefix + "@example.com", "Password123!", "관리 담당")).id();
     owner = signup.signUp(signUpTokens.command(prefix + "-owner@example.com", "Password123!", "보호자")).id();
     jdbc.update("update member set role='ADMIN' where id=?", admin);
     originalPool = jdbc.queryForList("select * from question order by id");

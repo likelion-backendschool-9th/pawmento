@@ -284,7 +284,7 @@ class QuestionPromptHistoryScenarioTest {
   @Test
   @DisplayName("#31-S35 웹과 직접 입력에서 권한·없는 회차·ID·중복/인코딩/범위 검증과 current 경로를 유지한다")
   void boundaries() throws Exception {
-    long prompt = prompt(), stranger = member("관리자");
+    long prompt = prompt(), stranger = member("관리 담당");
     jdbc.update("update member set role='ADMIN' where id=?", stranger);
     for (String suffix : List.of("?petId=" + pet, item(prompt))) {
       read(stranger, suffix).andExpect(status().isForbidden());
