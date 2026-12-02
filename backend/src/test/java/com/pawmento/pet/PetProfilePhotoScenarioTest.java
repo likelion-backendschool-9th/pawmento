@@ -540,22 +540,42 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S1 기존 PostgreSQL 용도 제약을 갱신하면 기존 자산과 새 프로필 사진을 함께 저장한다")
+	@DisplayName("#130-S1 #361-S9 기존 PostgreSQL 용도 제약을 갱신하면 기존 자산·새 프로필 사진·반려동물 없는 커뮤니티 이미지를 저장하고 용도와 맞지 않는 pet_id는 거절한다")
 	void upgradesExistingPurposeConstraint() throws Exception {
 		String schema = new ClassPathResource("db/media-schema.sql").getContentAsString(StandardCharsets.UTF_8);
 		transactions.executeWithoutResult(transaction -> {
 			jdbc.execute("""
 					create temporary table media_assets (
-						purpose varchar(40) not null check (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT'))
+						purpose varchar(40) not null check (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT')),
+						pet_id bigint not null
 					) on commit drop
 					""");
-			jdbc.update("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT')");
+			jdbc.update("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', 1)");
 			jdbc.execute(schema);
 			jdbc.execute(schema);
-			jdbc.update("insert into pg_temp.media_assets values ('PET_PROFILE')");
+			jdbc.update("insert into pg_temp.media_assets values ('PET_PROFILE', 1)");
+			// 같은 스키마가 커뮤니티 용도(#361-S8)도 반려동물 없이 받게 바꾼다
+			jdbc.update("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', null)");
 			assertThat(jdbc.queryForList("select purpose from pg_temp.media_assets", String.class))
-				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE");
+				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE", "COMMUNITY_POST_ATTACHMENT");
+			// 커뮤니티에 반려동물이 있거나, 반려동물 용도에 반려동물이 없으면 ck_media_assets_pet이 막는다
+			assertCheckViolation("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', 1)");
+			assertCheckViolation("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', null)");
 		});
+	}
+
+	// 실패한 문장이 트랜잭션 전체를 멈추지 않도록 세이브포인트로 되돌린다
+	private void assertCheckViolation(String sql) {
+		jdbc.execute("savepoint check_violation");
+		try {
+			jdbc.update(sql);
+			throw new AssertionError("CHECK 제약 위반이 나야 합니다: " + sql);
+		} catch (org.springframework.dao.DataAccessException e) {
+			var cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(e);
+			assertThat(cause).isInstanceOf(java.sql.SQLException.class);
+			assertThat(((java.sql.SQLException) cause).getSQLState()).isEqualTo("23514");
+		}
+		jdbc.execute("rollback to savepoint check_violation");
 	}
 
 	private void expire(long assetId) {

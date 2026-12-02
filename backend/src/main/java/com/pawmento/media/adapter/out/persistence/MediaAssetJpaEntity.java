@@ -19,7 +19,7 @@ public class MediaAssetJpaEntity {
   @Column(nullable = false)
   private Long uploaderMemberId;
 
-  @Column(nullable = false)
+  // 커뮤니티 용도만 비어 있다. 규칙은 MediaAsset과 ck_media_assets_pet이 지킨다 (#361-S8)
   private Long petId;
 
   @Enumerated(EnumType.STRING)
