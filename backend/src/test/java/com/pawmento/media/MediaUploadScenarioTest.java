@@ -9,10 +9,17 @@ import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.exception.StateConflictException;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
+import com.pawmento.media.adapter.out.storage.BoundedMediaProcess;
+import com.pawmento.media.adapter.out.storage.MediaParserProperties;
 import com.pawmento.media.adapter.out.storage.VolumeMediaUploadAdapter;
+import com.pawmento.media.application.exception.MediaProcessUnavailableException;
+import com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason;
 import com.pawmento.media.application.exception.MediaStorageUnavailableException;
+import com.pawmento.media.application.exception.MediaValidationFailedException;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.domain.MediaAsset;
+import com.pawmento.media.domain.MediaLocationConsent;
+import com.pawmento.media.domain.exception.InvalidMediaException;
 import com.pawmento.media.domain.exception.UnsupportedMediaFormatException;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
@@ -233,6 +240,17 @@ class MediaUploadScenarioTest {
       assertThat(assets.findById(number(result, "$.assetId")).orElseThrow().getLocationConsent())
           .isEqualTo(com.pawmento.media.domain.MediaLocationConsent.none());
     }
+
+    var now = Instant.parse("2026-11-29T00:00:00Z");
+    for (String version : new String[] {null, "", "unconfirmed", "diary-photo-location-v1"})
+      assertThatThrownBy(() -> MediaLocationConsent.grant(version, now))
+          .as("정책 버전 %s", version)
+          .isInstanceOf(InvalidMediaException.class);
+    var granted = MediaLocationConsent.grant(MediaLocationConsent.POLICY_VERSION, now);
+    assertThat(granted)
+        .isEqualTo(new MediaLocationConsent(true, "diary-photo-location-v2", now, null, 1));
+    assertThat(MediaLocationConsent.none())
+        .isEqualTo(new MediaLocationConsent(false, null, null, null, 0));
   }
 
   @Test
@@ -666,6 +684,61 @@ class MediaUploadScenarioTest {
                     args.contains("-xerror")
                         && args.contains("jpeg_pipe")
                         && args.contains("null")));
+
+    assertParserExitClassifications();
+  }
+
+  private void assertParserExitClassifications() {
+    var process = new BoundedMediaProcess(new MediaParserProperties("ffmpeg", "ffprobe", 1, 45, 60));
+    for (int exit : new int[] {183, 187}) {
+      String stderr = exit == 183 ? "Invalid data found when processing input" : "End of file";
+      var command = parserExitCommand(exit, stderr);
+      assertThatThrownBy(() -> process.run(command))
+          .as("일반 파서 종료 %s", exit)
+          .isInstanceOfSatisfying(
+              MediaValidationFailedException.class,
+              e -> assertThat(e.reason()).isEqualTo("INVALID_MEDIA"));
+      assertThatThrownBy(() -> process.runAudioConversion(command))
+          .as("음성 변환 종료 %s", exit)
+          .isInstanceOfSatisfying(
+              MediaValidationFailedException.class,
+              e -> assertThat(e.reason()).isEqualTo("INVALID_MEDIA"));
+    }
+    for (int exit : new int[] {127, 137, 152}) {
+      var command = parserExitCommand(exit, "end of file corrupt");
+      assertThatThrownBy(() -> process.runAudioConversion(command))
+          .as("음성 변환 종료 %s", exit)
+          .isInstanceOfSatisfying(
+              MediaProcessUnavailableException.class,
+              failure -> {
+                var diagnostic = failure.diagnostic();
+                assertThat(diagnostic.exitCode()).isEqualTo(exit);
+                assertThat(diagnostic.cpuMillis()).isNull();
+                assertThat(diagnostic.stage()).isEqualTo("AUDIO_CONVERSION");
+                assertThat(diagnostic.cpuLimitSeconds()).isEqualTo(45);
+                assertThat(diagnostic.timeoutSeconds()).isEqualTo(60);
+                assertThat(diagnostic.elapsedMillis()).isNotNegative();
+                assertThat(diagnostic.reason())
+                    .isEqualTo(exit == 127 ? Reason.EXECUTION_FAILURE : Reason.ABNORMAL_EXIT);
+              });
+    }
+    var missingFile = parserExitCommand(254, "No such file or directory");
+    assertThatThrownBy(() -> process.run(missingFile))
+        .isInstanceOfSatisfying(
+            MediaProcessUnavailableException.class,
+            failure -> {
+              assertThat(failure.diagnostic().reason()).isEqualTo(Reason.EXECUTION_FAILURE);
+              assertThat(failure.budgetRetryCandidate()).isFalse();
+            });
+  }
+
+  private List<String> parserExitCommand(int exit, String stderr) {
+    return List.of(
+        "/usr/bin/python3",
+        "-c",
+        "import sys;sys.stderr.write(sys.argv[1]);sys.exit(int(sys.argv[2]))",
+        stderr,
+        Integer.toString(exit));
   }
 
   @Test

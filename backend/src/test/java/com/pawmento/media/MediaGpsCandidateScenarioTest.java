@@ -6,12 +6,14 @@ import static org.mockito.Mockito.*;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
 import com.pawmento.media.application.exception.MediaPersistenceUnavailableException;
+import com.pawmento.media.application.exception.MediaValidationFailedException;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaWorkTransactions;
 import com.pawmento.media.domain.*;
 import com.pawmento.media.support.ExifFixtures;
 import java.io.*;
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -99,11 +101,19 @@ class MediaGpsCandidateScenarioTest {
   @Test
   @DisplayName("#33-S13 실제 세 형식의 READY·비공개 후보가 함께 저장되고 서비스본·썸네일·일반 응답은 GPS를 노출하지 않는다")
   void privateCandidatesAndSanitizedFiles() throws Exception {
+    assertPrivateCandidatesAndSanitizedFiles();
+    assertUnconsentedGpsIsRejected();
+    assertMalformedGpsDoesNotRejectValidPixels();
+    assertCoordinateBoundaries();
+    assertConsentBeforeReadingCoordinates();
+  }
+
+  private void assertPrivateCandidatesAndSanitizedFiles() throws Exception {
     for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
       var a = processing(mime, photo(mime), true);
       assertThat(worker.processNext()).isTrue();
       var ready = load.findById(a.getId()).orElseThrow();
-      assertThat(ready.getStatus()).isEqualTo(MediaUploadStatus.READY);
+      assertThat(ready.getStatus()).as("%s", mime).isEqualTo(MediaUploadStatus.READY);
       var point =
           jdbc.queryForMap(
               "select latitude,longitude,source,consent_revision from media_asset_location where"
@@ -139,40 +149,113 @@ class MediaGpsCandidateScenarioTest {
     }
   }
 
-  @Test
-  @DisplayName("#33-S13 미동의 원본 GPS는 거부되고 후보·서비스본을 게시하지 않는다")
-  void unconsentedGpsIsRejected() throws Exception {
+  private void assertUnconsentedGpsIsRejected() throws Exception {
     for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
       var a = processing(mime, photo(mime), false);
       assertThat(worker.processNext()).isTrue();
       var rejected = load.findById(a.getId()).orElseThrow();
-      assertThat(rejected.getStatus()).isEqualTo(MediaUploadStatus.REJECTED);
+      assertThat(rejected.getStatus()).as("%s", mime).isEqualTo(MediaUploadStatus.REJECTED);
       assertThat(rejected.getFailureReason()).isEqualTo("LOCATION_METADATA_NOT_ALLOWED");
       assertThat(rejected.getVerified()).isNull();
       assertThat(candidateCount(a.getId())).isZero();
     }
   }
 
-  @Test
-  @DisplayName("#33-S13 동의한 사진의 불완전 GPS·0 분모는 후보 없이 정상 사진으로 남는다")
-  void malformedGpsDoesNotRejectValidPixels() throws Exception {
+  private void assertMalformedGpsDoesNotRejectValidPixels() throws Exception {
     for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
-      for (int fault : new int[] {0, 26, Integer.MAX_VALUE}) {
-        byte[] payload = ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN);
-        var bytes = java.nio.ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
-        if (fault == 0) bytes.putInt(84, 0);
-        else bytes.putInt(76, fault);
-        var a = processing(mime, ExifFixtures.image(mime, payload), true);
-        assertThat(worker.processNext()).isTrue();
-        assertThat(load.findById(a.getId()).orElseThrow().getStatus())
-            .isEqualTo(MediaUploadStatus.READY);
-        assertThat(candidateCount(a.getId())).isZero();
+      byte[] zeroDenominator = tiff();
+      ByteBuffer.wrap(zeroDenominator).order(ByteOrder.LITTLE_ENDIAN).putInt(84, 0);
+      assertReadyWithoutCandidate(mime, "분모 0", zeroDenominator);
+      for (int next : new int[] {26, Integer.MAX_VALUE}) {
+        byte[] payload = tiff();
+        ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).putInt(76, next);
+        assertReadyWithoutCandidate(mime, "GPS next=" + next, payload);
       }
     }
   }
 
+  private void assertReadyWithoutCandidate(String mime, String fault, byte[] payload)
+      throws Exception {
+    byte[] photo = ExifFixtures.image(mime, payload);
+    var a = processing(mime, photo, true);
+    assertThat(extractor.extract(new ByteArrayInputStream(photo), mime, a.getLocationConsent()))
+        .as("%s %s", mime, fault)
+        .isEmpty();
+    assertThat(worker.processNext()).as("%s %s", mime, fault).isTrue();
+    assertThat(load.findById(a.getId()).orElseThrow().getStatus())
+        .as("%s %s", mime, fault)
+        .isEqualTo(MediaUploadStatus.READY);
+    assertThat(candidateCount(a.getId())).as("%s %s", mime, fault).isZero();
+  }
+
+  private byte[] tiff() {
+    return ExifFixtures.tiff(37.5, 127.5, ByteOrder.LITTLE_ENDIAN);
+  }
+
+  private void assertCoordinateBoundaries() throws Exception {
+    var consent = MediaLocationConsent.grant(MediaLocationConsent.POLICY_VERSION, Instant.now());
+    for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
+      for (ByteOrder order : List.of(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN))
+        for (double[] pair :
+            List.of(
+                new double[] {0, 0}, new double[] {-37.5665, -126.978}, new double[] {90, 180})) {
+          var photo = ExifFixtures.image(mime, ExifFixtures.tiff(pair[0], pair[1], order));
+          var candidate = extractor.extract(new ByteArrayInputStream(photo), mime, consent);
+          assertThat(candidate).as("%s %s (%s, %s)", mime, order, pair[0], pair[1]).isPresent();
+          var result = candidate.orElseThrow();
+          String input = "%s %s (%s, %s)".formatted(mime, order, pair[0], pair[1]);
+          assertThat(result.latitude()).as(input).isCloseTo(pair[0], within(0.00000001));
+          assertThat(result.longitude()).as(input).isCloseTo(pair[1], within(0.00000001));
+          assertThat(result.consentRevision()).isEqualTo(1);
+          assertThat(result.toString()).isEqualTo("MediaLocationCandidate[REDACTED]");
+        }
+      byte[] incomplete = tiff();
+      ByteBuffer.wrap(incomplete).order(ByteOrder.LITTLE_ENDIAN).putShort(26, (short) 3);
+      var photo = ExifFixtures.image(mime, incomplete);
+      assertThat(extractor.extract(new ByteArrayInputStream(photo), mime, consent))
+          .as("%s GPS 필드 누락", mime)
+          .isEmpty();
+    }
+  }
+
+  private void assertConsentBeforeReadingCoordinates() throws Exception {
+    byte[] brokenGps = tiff();
+    ByteBuffer.wrap(brokenGps).order(ByteOrder.LITTLE_ENDIAN).putInt(18, Integer.MAX_VALUE);
+    for (String mime : List.of("image/jpeg", "image/png", "image/webp")) {
+      assertThatThrownBy(
+              () ->
+                  extractor.extract(
+                      new ByteArrayInputStream(ExifFixtures.image(mime, brokenGps)),
+                      mime,
+                      MediaLocationConsent.none()))
+          .as("%s 손상된 GPS 포인터", mime)
+          .isInstanceOfSatisfying(
+              MediaValidationFailedException.class,
+              e -> assertThat(e.reason()).isEqualTo("LOCATION_METADATA_NOT_ALLOWED"));
+      assertThatThrownBy(
+              () ->
+                  extractor.extract(
+                      new ByteArrayInputStream(ExifFixtures.image(mime, new byte[4])),
+                      mime,
+                      MediaLocationConsent.none()))
+          .as("%s 짧은 EXIF", mime)
+          .isInstanceOfSatisfying(
+              MediaValidationFailedException.class,
+              e -> assertThat(e.reason()).isEqualTo("INVALID_LOCATION_METADATA"));
+      byte[] noGps = tiff();
+      ByteBuffer.wrap(noGps).order(ByteOrder.LITTLE_ENDIAN).putShort(10, (short) 0x0112);
+      assertThat(
+              extractor.extract(
+                  new ByteArrayInputStream(ExifFixtures.image(mime, noGps)),
+                  mime,
+                  MediaLocationConsent.none()))
+          .as("%s GPS 없는 EXIF", mime)
+          .isEmpty();
+    }
+  }
+
   @Test
-  @DisplayName("#33-S14 후보 DB 저장 실패는 READY도 롤백하고 원본을 보존해 재시도한다")
+  @DisplayName("#33-S14 [장애] 후보 DB 저장 실패는 READY도 롤백하고 원본을 보존해 재시도한다")
   void candidateFailureRollsBackReady() throws Exception {
     var a = processing("image/jpeg", photo("image/jpeg"), true);
     doThrow(
@@ -252,7 +335,7 @@ class MediaGpsCandidateScenarioTest {
 
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-  @DisplayName("#33-S14 후보 DELETE flush와 커밋의 실제 잠금 타임아웃은 RETRY 후 자산·후보 정리를 완료한다")
+  @DisplayName("#33-S14 [동시성] 후보 DELETE flush와 커밋의 실제 잠금 타임아웃은 RETRY 후 자산·후보 정리를 완료한다")
   void deletionTimeoutRetriesAndFinishes(
       boolean atCommit, org.springframework.boot.test.system.CapturedOutput output)
       throws Exception {

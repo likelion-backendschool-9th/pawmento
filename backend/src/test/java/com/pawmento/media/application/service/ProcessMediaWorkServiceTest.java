@@ -211,8 +211,9 @@ class ProcessMediaWorkServiceTest {
   }
 
   @Test
-  @DisplayName("#268-S7 형식 오류는 세 번째 시도라도 반복 예산 경고로 분류하지 않는다")
-  void noBudgetWarningForFormatError(org.springframework.boot.test.system.CapturedOutput output) {
+  @DisplayName("#268-S7 세 번째 시도의 형식 오류와 성공에는 반복 예산 경고가 없다")
+  void noBudgetWarningForFormatErrorOrSuccess(
+      org.springframework.boot.test.system.CapturedOutput output) {
     var current = new MediaWork(1L, work.token(), 3, "VALIDATE");
     when(tx.claim()).thenReturn(Optional.of(current));
     when(validator.validate(any(), anyString()))
@@ -222,21 +223,18 @@ class ProcessMediaWorkServiceTest {
     assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
     verify(tx).rejected(current, "INVALID_MEDIA");
     verify(tx, never()).retry(any(), anyString(), anyBoolean());
-  }
 
-  @Test
-  @DisplayName("#268-S7 세 번째 검증 성공에는 예산 경고를 남기지 않는다")
-  void noWarningOnSuccess(org.springframework.boot.test.system.CapturedOutput output) {
-    var current = new MediaWork(1L, work.token(), 3, "VALIDATE");
-    when(tx.claim()).thenReturn(Optional.of(current));
+    var successful = new MediaWork(1L, UUID.randomUUID().toString(), 3, "VALIDATE");
+    when(tx.claim()).thenReturn(Optional.of(successful));
     var verified =
-        new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
-    when(validator.validate(any(), anyString()))
-        .thenReturn(new MediaValidationResult(verified, Optional.empty()));
-    when(tx.success(current, verified, Optional.empty())).thenReturn(true);
+        new VerifiedMedia(successful.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
+    doReturn(new MediaValidationResult(verified, Optional.empty()))
+        .when(validator)
+        .validate(any(), eq(successful.token()));
+    when(tx.success(successful, verified, Optional.empty())).thenReturn(true);
     service.processNext();
     assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
-    verify(tx).finished(current);
+    verify(tx).finished(successful);
     verify(tx, never()).retry(any(), anyString(), anyBoolean());
   }
 }
