@@ -38,6 +38,6 @@ public class EditPostService implements EditPostUseCase {
 		Post saved = updatePostPort.update(post);
 		return PostResult.from(saved,
 				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()));
-		}
+	}
 
 }
