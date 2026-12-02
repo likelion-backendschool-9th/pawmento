@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.*;
+import com.pawmento.pet.application.exception.PetHasRecordsException;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.*;
@@ -45,6 +46,8 @@ class QuestionAnswerScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired CreatePetUseCase pets;
   @Autowired ChangePetModeUseCase modes;
+  @Autowired DeletePetUseCase deletePet;
+  @Autowired com.pawmento.pet.application.port.out.DeletePetPort petStorage;
   @Autowired SignUpMemberUseCase members;
   @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
   @MockitoBean Clock clock;
@@ -250,6 +253,46 @@ class QuestionAnswerScenarioTest {
         .andExpect(jsonPath("$.completedNow").value(false))
         .andExpect(jsonPath("$.nextAssignmentRequired").value(false));
     pending(next);
+    long progressPet = pet;
+    pet = pets.create(new CreatePetCommand(member, "길이 아이", "DOG", null, null)).petId();
+    try {
+      long lengthPrompt = ensure();
+      String allowed = "가".repeat(3000);
+      long lengthId =
+          id(
+              json(
+                  call(
+                          post(createPath(lengthPrompt))
+                              .contentType(MediaType.APPLICATION_JSON)
+                              .content("{\"content\":\"" + allowed + "\"}"))
+                      .andExpect(status().isCreated())));
+      assertThat(
+              jdbc.queryForObject(
+                  "select content from question_answer where id=?", String.class, lengthId))
+          .isEqualTo(allowed)
+          .hasSize(3000);
+      // 같은 회차에 다시 만들면 길이 검사 전에 409가 된다. 3,001자는 답이 없는 다음 회차로 보낸다.
+      long overPrompt = ensure();
+      long rows = count("question_answer");
+      String rejected = "가".repeat(3001);
+      call(
+              post(createPath(overPrompt))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"content\":\"" + rejected + "\"}"))
+          .andExpect(status().isBadRequest());
+      assertThat(count("question_answer")).isEqualTo(rows);
+      call(
+              patch(answerPath(lengthId))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"version\":0,\"content\":\"" + rejected + "\"}"))
+          .andExpect(status().isBadRequest());
+      assertThat(
+              jdbc.queryForObject(
+                  "select content from question_answer where id=?", String.class, lengthId))
+          .isEqualTo(allowed);
+    } finally {
+      pet = progressPet;
+    }
   }
 
   @Test
@@ -289,6 +332,24 @@ class QuestionAnswerScenarioTest {
             .content("{\"version\":0,\"content\":\"수정\"}"))
         .andExpect(status().isConflict());
     call(delete(answerPath(id) + "&version=0")).andExpect(status().isConflict());
+    long keptPet = pet;
+    pet = pets.create(new CreatePetCommand(member, "삭제 아이", "DOG", null, null)).petId();
+    try {
+      long deletionPrompt = ensure();
+      long deletionAnswer = id(json(create(deletionPrompt).andExpect(status().isCreated())));
+      assertThatThrownBy(() -> deletePet.delete(new DeletePetCommand(member, pet)))
+          .isInstanceOf(PetHasRecordsException.class);
+      assertThatThrownBy(() -> petStorage.deleteById(pet))
+          .isInstanceOf(PetHasRecordsException.class);
+      // The DB restriction protects callers even when the precheck and insertion race.
+      assertThatThrownBy(() -> jdbc.update("delete from pets where id=?", pet))
+          .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+          .hasMessageContaining("fk_question_answer_pet");
+      call(delete(answerPath(deletionAnswer) + "&version=0")).andExpect(status().isNoContent());
+      deletePet.delete(new DeletePetCommand(member, pet));
+    } finally {
+      pet = keptPet;
+    }
   }
 
   void assertCurrentPromptAccessAndQueryValidation() throws Exception {

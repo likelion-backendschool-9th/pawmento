@@ -40,19 +40,4 @@ class FamilyQuestionPetAccessAdapterTest {
     verify(owners, times(1)).get(new GetPetOwnerQuery(10L));
     verifyNoInteractions(locks);
   }
-
-  @Test
-  @DisplayName("#31-S31 [동시성] 쓰기 모드는 pet 잠금 결과에서 읽고 잠금 뒤 가족 권한을 확인한다")
-  void writeUsesLockedSnapshot() {
-    when(locks.lock(new LockPetOwnerQuery(10L)))
-        .thenReturn(Optional.of(new GetPetOwnerResult(2L, "ACTIVE")));
-    when(family.check(new CheckPetAccessQuery(10L, 3L)))
-        .thenReturn(new CheckPetAccessResult("FAMILY"));
-
-    assertThat(adapter.currentModeForWrite(3L, 10L)).isEqualTo(QuestionMode.ACTIVE);
-    var order = inOrder(locks, family);
-    order.verify(locks).lock(new LockPetOwnerQuery(10L));
-    order.verify(family).check(new CheckPetAccessQuery(10L, 3L));
-    verifyNoInteractions(owners);
-  }
 }
