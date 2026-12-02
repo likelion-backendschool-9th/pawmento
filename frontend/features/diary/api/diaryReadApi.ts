@@ -77,3 +77,11 @@ export function classifyDiaryReadFailure(cause: unknown, petAccessResponse = fal
   }
   return "request-failed";
 }
+
+/** 화면에는 HTTP 구현 대신 조회 오류 코드와 기록 없음 여부만 전달한다. */
+export function diaryReadError(cause: unknown): { error: string; notFound: boolean } {
+  return {
+    error: cause instanceof ApplicationError ? cause.code : "REQUEST_FAILED",
+    notFound: cause instanceof ApiError && cause.status === 404,
+  };
+}
