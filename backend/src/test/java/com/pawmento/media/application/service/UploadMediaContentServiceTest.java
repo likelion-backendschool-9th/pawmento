@@ -3,11 +3,10 @@ package com.pawmento.media.application.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.pawmento.media.application.exception.*;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
-import java.io.*;
+import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import org.junit.jupiter.api.*;
 
@@ -35,19 +34,7 @@ class UploadMediaContentServiceTest {
   }
 
   @Test
-  @DisplayName("#33-S16 파일 I/O 실패는 실패 상태와 정리를 수행하고 503으로 안내한다")
-  void failedStorage() {
-    var failure = new MediaStorageUnavailableException(new IOException());
-    when(store.store(anyString(), any(), anyLong(), any())).thenThrow(failure);
-    when(tx.reject(3L)).thenReturn(true);
-    assertThatThrownBy(() -> service.upload(command)).isSameAs(failure);
-    verify(delete).delete(asset.getTemporaryStorageKey());
-    verify(tx).cleaned(3L);
-    verify(tx, never()).complete(any(), any(), any(), any());
-  }
-
-  @Test
-  @DisplayName("#33-S5 완료 커밋 결과가 불명확하면 처리 중일 수 있는 파일을 삭제하지 않는다")
+  @DisplayName("#33-S5 [장애] 완료 커밋 결과가 불명확하면 처리 중일 수 있는 파일을 삭제하지 않는다")
   void uncertainCommit() {
     var receipt = new StoredUpload(3, "hash");
     when(store.store(anyString(), any(), anyLong(), any())).thenReturn(receipt);

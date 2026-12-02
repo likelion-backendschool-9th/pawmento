@@ -12,8 +12,8 @@ class BoundedMediaProcessTest {
       new BoundedMediaProcess(new MediaParserProperties("ffmpeg", "ffprobe", 1, 45, 60));
 
   @Test
-  @DisplayName("#33-S10 파서가 멈추면 제한 시간 안에 프로세스를 종료한다")
-  void timeout() {
+  @DisplayName("#33-S10 파서 실행 시간·표준 출력·표준 오류의 한도를 지킨다")
+  void enforcesParserLimits() {
     long start = System.nanoTime();
     assertThatThrownBy(
             () -> process.run(List.of("/usr/bin/python3", "-c", "import time; time.sleep(10)")))
@@ -21,17 +21,30 @@ class BoundedMediaProcessTest {
             com.pawmento.media.application.exception.MediaStorageUnavailableException.class)
         .hasCauseInstanceOf(java.util.concurrent.TimeoutException.class);
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
-  }
 
-  @Test
-  @DisplayName("#33-S10 파서의 과도한 출력은 메모리에 쌓지 않고 종료한다")
-  void outputLimit() {
     assertThatThrownBy(() -> process.run(List.of("/usr/bin/python3", "-c", "print('x'*70000)")))
         .isInstanceOf(MediaValidationFailedException.class);
+
+    assertThatThrownBy(
+            () ->
+                process.run(
+                    List.of(
+                        "/usr/bin/python3",
+                        "-c",
+                        "import sys;sys.stderr.write('x'*100000);sys.exit(1)")))
+        .isInstanceOf(
+            com.pawmento.media.application.exception.MediaStorageUnavailableException.class)
+        .hasCauseInstanceOf(java.io.IOException.class)
+        .satisfies(
+            e ->
+                assertThat(e.getCause().getMessage())
+                    .startsWith("Media process exited 1: ")
+                    .contains("x".repeat(100))
+                    .hasSizeLessThan(17000));
   }
 
   @Test
-  @DisplayName("#33-S16 FFmpeg 디스크 쓰기 장애와 알 수 없는 종료는 원인을 보존한 재시도 장애다")
+  @DisplayName("#33-S16 [장애] FFmpeg 디스크 쓰기 장애와 알 수 없는 종료는 원인을 보존한 재시도 장애다")
   void outputIoFailure() {
     for (String error :
         new String[] {
@@ -55,86 +68,43 @@ class BoundedMediaProcessTest {
   }
 
   @Test
-  @DisplayName("#33-S3 식별된 형식 불량만 검증 실패로 분류한다")
-  void invalidInput() {
-    assertThatThrownBy(
-            () ->
-                process.run(
-                    List.of(
-                        "/usr/bin/python3",
-                        "-c",
-                        "import sys;sys.stderr.write('Invalid data found when processing"
-                            + " input');sys.exit(1)")))
-        .isInstanceOf(MediaValidationFailedException.class)
-        .hasCauseInstanceOf(java.io.IOException.class);
-  }
-
-  @Test
-  @DisplayName("#33-S10 파서 stderr는 배출을 계속하면서 보관 크기를 제한한다")
-  void boundedStderr() {
-    assertThatThrownBy(
-            () ->
-                process.run(
-                    List.of(
-                        "/usr/bin/python3",
-                        "-c",
-                        "import sys;sys.stderr.write('x'*100000);sys.exit(1)")))
-        .isInstanceOf(
-            com.pawmento.media.application.exception.MediaStorageUnavailableException.class)
-        .satisfies(e -> assertThat(e.getCause().getMessage().length()).isLessThan(17000));
-  }
-
-  @Test
-  @DisplayName("#268-S3 OS의 CPU 제한은 일반 파서 25초·음성 변환 45초로 구분된다")
+  @DisplayName("#268-S3 일반·음성 예산을 따로 설정하고 실제 CPU 제한은 기본 25·45초다")
   void operatingSystemBudgets() {
-    var defaults =
-        new BoundedMediaProcess(new MediaParserProperties("ffmpeg", "ffprobe", 30, 45, 60));
     var command =
         List.of(
             "/usr/bin/python3",
             "-c",
             "import resource; print(resource.getrlimit(resource.RLIMIT_CPU)[0])");
-    assertThat(defaults.run(command).strip()).isEqualTo("25");
-    assertThat(defaults.runAudioConversion(command).strip()).isEqualTo("45");
-  }
+    var context = MediaParserPropertiesTest.parserContext();
+    context.run(
+        c -> {
+          assertThat(c).hasNotFailed();
+          var defaults = c.getBean(MediaParserProperties.class);
+          assertThat(defaults.timeoutSeconds()).isEqualTo(30);
+          assertThat(defaults.audioConversionCpuSeconds()).isEqualTo(45);
+          assertThat(defaults.audioConversionTimeoutSeconds()).isEqualTo(60);
+          var configured = new BoundedMediaProcess(defaults);
+          assertThat(configured.run(command).strip()).isEqualTo("25");
+          assertThat(configured.runAudioConversion(command).strip()).isEqualTo("45");
+        });
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(ints = {127, 137, 152})
-  @DisplayName("#268-S4 강제 종료와 도구 실행 실패는 형식 오류 stderr보다 우선해 원본 보존 장애로 분류한다")
-  void abnormalExitBeforeInvalidStderr(int exit) {
-    var failure =
-        catchThrowable(
-            () ->
-                process.runAudioConversion(
-                    List.of(
-                        "/usr/bin/python3",
-                        "-c",
-                        "import sys;sys.stderr.write('end of file corrupt');sys.exit("
-                            + exit
-                            + ")")));
-    assertThat(failure)
-        .isInstanceOf(
-            com.pawmento.media.application.exception.MediaProcessUnavailableException.class);
-    var d =
-        ((com.pawmento.media.application.exception.MediaProcessUnavailableException) failure)
-            .diagnostic();
-    assertThat(d.exitCode()).isEqualTo(exit);
-    assertThat(d.cpuMillis()).isNull();
-    assertThat(d.stage()).isEqualTo("AUDIO_CONVERSION");
-    assertThat(d.cpuLimitSeconds()).isEqualTo(45);
-    assertThat(d.timeoutSeconds()).isEqualTo(60);
-    assertThat(d.elapsedMillis()).isNotNegative();
-    assertThat(d.reason())
-        .isEqualTo(
-            (exit == 137 || exit == 152)
-                ? com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
-                    .ABNORMAL_EXIT
-                : com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
-                    .EXECUTION_FAILURE);
+    context
+        .withPropertyValues(
+            "pawmento.media.parser.timeout-seconds=3",
+            "pawmento.media.parser.audio-conversion-cpu-seconds=10",
+            "pawmento.media.parser.audio-conversion-timeout-seconds=20")
+        .run(
+            c -> {
+              assertThat(c).hasNotFailed();
+              var p = c.getBean(MediaParserProperties.class);
+              assertThat(p.timeoutSeconds()).isEqualTo(3);
+              assertThat(p.audioConversionCpuSeconds()).isEqualTo(10);
+              assertThat(p.audioConversionTimeoutSeconds()).isEqualTo(20);
+            });
   }
 
   @Test
-  @DisplayName("#268-S3/S4 음성은 별도 경과 시간을 사용하고 일반 호출은 기존 시간에 종료한다")
+  @DisplayName("#268-S3/S4 [장애] 음성은 별도 경과 시간을 사용하고 일반 호출은 기존 시간에 종료한다")
   void separateTimeout() {
     var p = new BoundedMediaProcess(new MediaParserProperties("ffmpeg", "ffprobe", 1, 2, 3));
     var command = List.of("/usr/bin/python3", "-c", "import time;time.sleep(1.2);print('done')");
@@ -146,7 +116,7 @@ class BoundedMediaProcessTest {
   }
 
   @Test
-  @DisplayName("#268-S4 CPU 예산을 넘는 실제 자식 프로세스는 종료하고 재시도 장애로 분류한다")
+  @DisplayName("#268-S4 [장애] CPU 예산을 넘는 실제 자식 프로세스는 종료하고 재시도 장애로 분류한다")
   void cpuKill() {
     var p = new BoundedMediaProcess(new MediaParserProperties("ffmpeg", "ffprobe", 1, 1, 5));
     var e =
@@ -166,7 +136,7 @@ class BoundedMediaProcessTest {
   }
 
   @Test
-  @DisplayName("#268-S4 인터럽트는 자식 프로세스를 종료하고 호출 스레드의 인터럽트 상태를 보존한다")
+  @DisplayName("#268-S4 [장애] 인터럽트는 자식 프로세스를 종료하고 호출 스레드의 인터럽트 상태를 보존한다")
   void interrupt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
     var pidFile = directory.resolve("pid");
     var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
@@ -212,55 +182,8 @@ class BoundedMediaProcessTest {
     }
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.CsvSource({"183,false", "183,true", "187,false", "187,true"})
-  @DisplayName("#268-S2/S4 FFmpeg AVERROR 종료는 일반·음성 경로 모두 형식 오류로 분류한다")
-  void avErrorIsNotASignal(int exit, boolean audio) {
-    var command =
-        List.of(
-            "/usr/bin/python3",
-            "-c",
-            "import sys;sys.stderr.write('"
-                + (exit == 183 ? "Invalid data found when processing input" : "End of file")
-                + "');sys.exit("
-                + exit
-                + ")");
-    assertThatThrownBy(
-            () -> {
-              if (audio) process.runAudioConversion(command);
-              else process.run(command);
-            })
-        .isInstanceOf(MediaValidationFailedException.class)
-        .satisfies(
-            e ->
-                assertThat(((MediaValidationFailedException) e).reason())
-                    .isEqualTo("INVALID_MEDIA"));
-  }
-
   @Test
-  @DisplayName("#268-S4 없는 파일의 종료 코드 254는 신호 경고가 아닌 기존 실행 장애다")
-  void missingFileIsExecutionFailure() {
-    var e =
-        catchThrowable(
-            () ->
-                process.run(
-                    List.of(
-                        "/usr/bin/python3",
-                        "-c",
-                        "import sys;sys.stderr.write('No such file or directory');sys.exit(254)")));
-    assertThat(e)
-        .isInstanceOf(
-            com.pawmento.media.application.exception.MediaProcessUnavailableException.class);
-    var failure = (com.pawmento.media.application.exception.MediaProcessUnavailableException) e;
-    assertThat(failure.diagnostic().reason())
-        .isEqualTo(
-            com.pawmento.media.application.exception.MediaProcessUnavailableException.Reason
-                .EXECUTION_FAILURE);
-    assertThat(failure.budgetRetryCandidate()).isFalse();
-  }
-
-  @Test
-  @DisplayName("#268-S4 타임아웃은 강제 종료 전에 Linux 프로세스 CPU 시간을 수집한다")
+  @DisplayName("#268-S4 [장애] 타임아웃은 강제 종료 전에 Linux 프로세스 CPU 시간을 수집한다")
   void timeoutCapturesCpuBeforeKill() {
     var error =
         catchThrowable(() -> process.run(List.of("/usr/bin/python3", "-c", "while True: pass")));

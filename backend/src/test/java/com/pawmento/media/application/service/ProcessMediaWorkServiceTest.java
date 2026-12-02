@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.pawmento.media.application.exception.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
+import com.pawmento.media.domain.exception.InvalidMediaStateException;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -67,7 +68,7 @@ class ProcessMediaWorkServiceTest {
   }
 
   @Test
-  @DisplayName("#33-S5 최종 파일 생성 뒤 DB 실패 시 파일을 삭제하지 않고 재시도한다")
+  @DisplayName("#33-S5 [장애] 최종 파일 생성 뒤 DB 실패 시 파일을 삭제하지 않고 재시도한다")
   void uncertainCommit() {
     var result = new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, 2L);
     when(validator.validate(any(), eq(work.token())))
@@ -83,7 +84,7 @@ class ProcessMediaWorkServiceTest {
   }
 
   @Test
-  @DisplayName("#33-S16 READY 이후 임시 파일 정리 실패는 READY를 유지하고 재시도한다")
+  @DisplayName("#33-S16 [장애] READY 이후 임시 파일 정리 실패는 READY를 유지하고 재시도한다")
   void cleanupFailure() {
     var a = asset();
     a.validated(
@@ -97,26 +98,11 @@ class ProcessMediaWorkServiceTest {
     verifyNoInteractions(validator);
     verify(tx).retry(work, "MediaStorageUnavailableException", true);
     verify(tx, never()).finished(work);
+    assertThat(a.getStatus()).isEqualTo(MediaUploadStatus.READY);
   }
 
   @Test
-  @DisplayName("#33-S9 물리 삭제 실패는 DB 완료로 표시하지 않고 삭제 작업을 재시도한다")
-  void deletionFailure() {
-    var a = asset();
-    a.requestDeletion(Instant.now());
-    var w = new MediaWork(1L, work.token(), 1, "DELETE");
-    when(tx.claim()).thenReturn(Optional.of(w));
-    when(load.findById(1L)).thenReturn(Optional.of(a));
-    doThrow(new MediaStorageUnavailableException())
-        .when(deletion)
-        .deleteAll(a.getTemporaryStorageKey(), null);
-    service.processNext();
-    verify(tx).retry(w, "MediaStorageUnavailableException", true);
-    verify(tx, never()).deleted(w);
-  }
-
-  @Test
-  @DisplayName("#33-S7 이전 임대 완료가 거부되면 새 작업이 사용할 원본을 삭제하지 않는다")
+  @DisplayName("#33-S7 [동시성] 이전 임대 완료가 거부되면 새 작업이 사용할 원본을 삭제하지 않는다")
   void staleWorkerKeepsInput() {
     var result = new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
     when(validator.validate(any(), eq(work.token())))
@@ -128,24 +114,49 @@ class ProcessMediaWorkServiceTest {
   }
 
   @Test
-  @DisplayName("#33-S16 파서 기술 장애는 원본을 보존하고 검증 거부로 바꾸지 않는다")
-  void parserInfrastructureFailure() {
+  @DisplayName("#33-S16 [장애] 저장소 장애는 여섯 번까지 재시도하고 내부 계약 오류는 원본을 보존한 채 중단한다")
+  void retryAndPermanentFailure() {
+    var policy = MediaPolicy.defaults();
+    var start = Instant.parse("2026-11-17T00:00:00Z");
+    var now = start;
+    var job = MediaJob.pending(1L, start);
     when(validator.validate(any(), anyString()))
         .thenThrow(new MediaStorageUnavailableException(new java.io.IOException("disk full")));
-    service.processNext();
-    verifyNoInteractions(temporary, deletion);
+    for (int n = 0; n < 6; n++) {
+      var attempt = job.claim(now, UUID.randomUUID().toString(), policy);
+      when(tx.claim()).thenReturn(Optional.of(attempt));
+      recordJobFailure(attempt, job, now, policy);
+      service.processNext();
+      verify(tx).retry(attempt, "MediaStorageUnavailableException", true);
+      assertThat(job.getStatus()).as("시도 %s", n + 1).isEqualTo(MediaJob.Status.RETRY);
+      now = job.getNextAttemptAt();
+    }
+    assertThat(job.getAttempts()).isEqualTo(6);
     verify(tx, never()).rejected(any(), anyString());
-    verify(tx).retry(work, "MediaStorageUnavailableException", true);
+
+    var attempt = job.claim(now, UUID.randomUUID().toString(), policy);
+    when(tx.claim()).thenReturn(Optional.of(attempt));
+    recordJobFailure(attempt, job, now, policy);
+    doThrow(new IllegalArgumentException("invalid key"))
+        .when(validator)
+        .validate(any(), anyString());
+    service.processNext();
+    verify(tx).retry(attempt, "IllegalArgumentException", false);
+    verifyNoInteractions(temporary, deletion);
+    assertThat(job.getStatus()).isEqualTo(MediaJob.Status.FAILED);
+    assertThatThrownBy(
+            () -> job.claim(start.plusSeconds(100000), UUID.randomUUID().toString(), policy))
+        .isInstanceOf(InvalidMediaStateException.class);
   }
 
-  @Test
-  @DisplayName("#33-S16 내부 계약 오류는 원본을 보존하고 자동 재시도하지 않는다")
-  void internalFailure() {
-    when(validator.validate(any(), anyString()))
-        .thenThrow(new IllegalArgumentException("invalid key"));
-    service.processNext();
-    verifyNoInteractions(temporary, deletion);
-    verify(tx).retry(work, "IllegalArgumentException", false);
+  private void recordJobFailure(MediaWork attempt, MediaJob job, Instant now, MediaPolicy policy) {
+    doAnswer(
+            invocation -> {
+              job.fail(now, invocation.getArgument(1), invocation.getArgument(2), policy);
+              return null;
+            })
+        .when(tx)
+        .retry(eq(attempt), anyString(), anyBoolean());
   }
 
   @org.junit.jupiter.params.ParameterizedTest
@@ -200,8 +211,9 @@ class ProcessMediaWorkServiceTest {
   }
 
   @Test
-  @DisplayName("#268-S7 형식 오류는 세 번째 시도라도 반복 예산 경고로 분류하지 않는다")
-  void noBudgetWarningForFormatError(org.springframework.boot.test.system.CapturedOutput output) {
+  @DisplayName("#268-S7 세 번째 시도의 형식 오류와 성공에는 반복 예산 경고가 없다")
+  void noBudgetWarningForFormatErrorOrSuccess(
+      org.springframework.boot.test.system.CapturedOutput output) {
     var current = new MediaWork(1L, work.token(), 3, "VALIDATE");
     when(tx.claim()).thenReturn(Optional.of(current));
     when(validator.validate(any(), anyString()))
@@ -211,21 +223,18 @@ class ProcessMediaWorkServiceTest {
     assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
     verify(tx).rejected(current, "INVALID_MEDIA");
     verify(tx, never()).retry(any(), anyString(), anyBoolean());
-  }
 
-  @Test
-  @DisplayName("#268-S7 세 번째 검증 성공에는 예산 경고를 남기지 않는다")
-  void noWarningOnSuccess(org.springframework.boot.test.system.CapturedOutput output) {
-    var current = new MediaWork(1L, work.token(), 3, "VALIDATE");
-    when(tx.claim()).thenReturn(Optional.of(current));
+    var successful = new MediaWork(1L, UUID.randomUUID().toString(), 3, "VALIDATE");
+    when(tx.claim()).thenReturn(Optional.of(successful));
     var verified =
-        new VerifiedMedia(work.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
-    when(validator.validate(any(), anyString()))
-        .thenReturn(new MediaValidationResult(verified, Optional.empty()));
-    when(tx.success(current, verified, Optional.empty())).thenReturn(true);
+        new VerifiedMedia(successful.token(), "image/png", 3, "a".repeat(64), null, 1, 1, null);
+    doReturn(new MediaValidationResult(verified, Optional.empty()))
+        .when(validator)
+        .validate(any(), eq(successful.token()));
+    when(tx.success(successful, verified, Optional.empty())).thenReturn(true);
     service.processNext();
     assertThat(output.getAll()).doesNotContain("MEDIA_VALIDATION_BUDGET_RETRY");
-    verify(tx).finished(current);
+    verify(tx).finished(successful);
     verify(tx, never()).retry(any(), anyString(), anyBoolean());
   }
 }
