@@ -37,7 +37,7 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
     </div>
     {previous?.mode === "AUTO" && value === undefined && <p className={styles.fieldNote}>사진 구성을 바꾸면 저장할 때 사진 위치도 다시 계산돼요.</p>}
     <p className={styles.fieldNote}>저장한 위치는 현재 가족과 공유될 수 있어요.</p>
-    {open && !disabled && <LocationPicker requireLiveMap mode={mode} initial={point} onClose={close} onConfirm={location => {
+    {open && !disabled && <LocationPicker returnFocusRef={opener} requireLiveMap mode={mode} initial={point} onClose={close} onConfirm={location => {
       const current = getSnapshot();
       if (current.status !== "ready" || current.pet?.id !== petId) { close(); return; }
       onChange({ mode: "MANUAL", ...location }); close();

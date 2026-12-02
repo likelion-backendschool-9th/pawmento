@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
@@ -15,6 +15,7 @@ import styles from "./LocationPicker.module.css";
 
 type Props = {
   requireLiveMap?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   mode: PinMode;
   initial: PickedLocation | null;
   onConfirm: (location: PickedLocation) => void;
@@ -28,6 +29,7 @@ const CENTER_PIN = (mode: PinMode) =>
 export function LocationPicker({
   mode,
   requireLiveMap = false,
+  returnFocusRef,
   initial,
   onConfirm,
   onClose,
@@ -61,7 +63,7 @@ export function LocationPicker({
   useEffect(() => {
     const element = dialog.current;
     const previous = document.body.style.overflow;
-    const previousFocus = document.activeElement;
+    const previousFocus = returnFocusRef?.current ?? document.activeElement;
     document.body.style.overflow = "hidden";
     if (element && !element.open) element.showModal();
     return () => {
@@ -69,7 +71,7 @@ export function LocationPicker({
       if (element?.open) element.close();
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected && previousFocus.getClientRects().length) previousFocus.focus();
     };
-  }, []);
+  }, [returnFocusRef]);
 
   function selectPlace(place: ReturnType<typeof searchLocations>[number]) {
     const point = { latitude: place.latitude, longitude: place.longitude };
@@ -127,8 +129,10 @@ export function LocationPicker({
                 center={start}
                 onCenterChange={point => {
                   setCenter(point);
-                  if (requireLiveMap && initial && !editedName.current &&
-                    (Math.round(point.latitude * 1e6) !== Math.round(initial.latitude * 1e6) || Math.round(point.longitude * 1e6) !== Math.round(initial.longitude * 1e6))) setName("");
+                  if (requireLiveMap && initial && !editedName.current) {
+                    const atOriginal = Math.round(point.latitude * 1e6) === Math.round(initial.latitude * 1e6) && Math.round(point.longitude * 1e6) === Math.round(initial.longitude * 1e6);
+                    setName(atOriginal ? initial.placeName ?? "" : "");
+                  }
                 }}
                 onUnavailable={() => setNaverFailed(true)}
               />
