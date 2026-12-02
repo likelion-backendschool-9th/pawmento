@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import com.pawmento.community.application.exception.InactivePostCategoryException;
 import com.pawmento.community.application.exception.InvalidPostCategoryException;
 import com.pawmento.community.application.port.in.ListPostsQuery;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.domain.Post;
@@ -34,7 +37,8 @@ class ListPostsServiceTest {
 
 	private final LoadPostCategoryPort categories = mock(LoadPostCategoryPort.class);
 	private final LoadPostPort posts = mock(LoadPostPort.class);
-	private final ListPostsService service = new ListPostsService(categories, posts);
+	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
+	private final ListPostsService service = new ListPostsService(categories, posts, authors);
 
 	@Test
 	@DisplayName("#21-S4 목록은 본문 앞 100자만 준다")
@@ -43,6 +47,7 @@ class ListPostsServiceTest {
 		Post post = Post.restore(3L, 7L, LIFE, "제목", body, NOW, NOW, false, 0L);
 		when(categories.findByCode("LIFE")).thenReturn(Optional.of(LIFE));
 		when(posts.findPage(1L, null, 21)).thenReturn(List.of(post));
+		when(authors.loadAuthors(List.of(7L))).thenReturn(Map.of(7L, new PostAuthor("초코", "1234")));
 
 		String preview = service.list(new ListPostsQuery("LIFE", 20, null)).posts().get(0).preview();
 

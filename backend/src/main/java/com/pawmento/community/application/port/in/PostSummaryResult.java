@@ -2,9 +2,10 @@ package com.pawmento.community.application.port.in;
 
 import java.time.Instant;
 
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.domain.Post;
 
-// 목록 한 줄. 본문은 앞부분(preview)만 준다
+// 목록 한 줄. 본문은 앞부분(preview)만 준다. 작성자 표시 정보는 LoadPostAuthorsPort가 채운다 (#361-S3, #361-S18)
 public record PostSummaryResult(
 		Long postId,
 		String category,
@@ -12,13 +13,16 @@ public record PostSummaryResult(
 		String title,
 		String preview,
 		Long authorId,
+		String authorNickname,
+		String authorTag,
 		Instant createdAt) {
 
 	public static final int PREVIEW_LENGTH = 100;
 
-	public static PostSummaryResult from(Post post) {
+	public static PostSummaryResult from(Post post, PostAuthor author) {
 		return new PostSummaryResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
-				post.getTitle(), preview(post.getBody()), post.getAuthorId(), post.getCreatedAt());
+				post.getTitle(), preview(post.getBody()), post.getAuthorId(), author.nickname(), author.tag(),
+				post.getCreatedAt());
 	}
 
 	// 이모지처럼 두 칸을 쓰는 글자가 반으로 잘리지 않게 코드 포인트 기준으로 자른다

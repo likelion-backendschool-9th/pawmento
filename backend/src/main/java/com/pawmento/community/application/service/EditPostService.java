@@ -1,11 +1,14 @@
 package com.pawmento.community.application.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
@@ -21,6 +24,7 @@ public class EditPostService implements EditPostUseCase {
 	private final LoadPostPort loadPostPort;
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final UpdatePostPort updatePostPort;
+	private final LoadPostAuthorsPort loadPostAuthorsPort;
 
 	@Override
 	@Transactional
@@ -31,7 +35,9 @@ public class EditPostService implements EditPostUseCase {
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, command.category());
 		post.edit(command.memberId(), category, command.title(), command.body());
 		// 고친 시각은 저장할 때 정해지므로 저장된 글로 돌려준다
-		return PostResult.from(updatePostPort.update(post));
-	}
+		Post saved = updatePostPort.update(post);
+		return PostResult.from(saved,
+				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()));
+		}
 
 }
