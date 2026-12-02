@@ -28,6 +28,6 @@ public class GetPostService implements GetPostUseCase {
 		Post post = PostLookup.requirePost(loadPostPort, query.postId());
 		return PostResult.from(post,
 				loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId()));
-		}
+	}
 
 }
