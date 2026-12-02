@@ -2,18 +2,23 @@ package com.pawmento.question.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
+import com.pawmento.question.application.exception.StoredQuestionInvalidException;
 import com.pawmento.question.domain.Question;
 import com.pawmento.question.domain.QuestionMode;
+import com.pawmento.question.domain.exception.InvalidQuestionException;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class QuestionPersistenceFailureTest {
   @Test
@@ -35,7 +40,7 @@ class QuestionPersistenceFailureTest {
   }
 
   @Test
-  @DisplayName("#31-S24 신규 질문 저장의 일시 장애를 분류하고 기존 원본을 덮어쓰지 않는다")
+  @DisplayName("#31-S24 [장애] 신규 질문 저장의 일시 장애를 분류하고 기존 원본을 덮어쓰지 않는다")
   void createFailureAndExistingRowGuard() {
     var repository = mock(QuestionJpaRepository.class);
     var adapter = new QuestionPersistenceAdapter(repository);
@@ -51,7 +56,7 @@ class QuestionPersistenceFailureTest {
   }
 
   @Test
-  @DisplayName("#31-S21 질문 조회의 일시 저장소 장애는 503 계열이고 무결성·프로그래밍 오류는 숨기지 않는다")
+  @DisplayName("#31-S21 [장애] 질문 조회의 일시 저장소 장애·무결성 오류·손상 데이터를 구분한다")
   void classifiesStorageFailures() {
     var repository = mock(QuestionJpaRepository.class);
     var adapter = new QuestionPersistenceAdapter(repository);
@@ -65,6 +70,15 @@ class QuestionPersistenceFailureTest {
     when(repository.findByModeAndEnabledTrueOrderByIdAsc(QuestionMode.GARDEN)).thenThrow(invalid);
     assertThatThrownBy(() -> adapter.loadByMode(QuestionMode.GARDEN)).isSameAs(invalid);
     assertThatThrownBy(() -> adapter.loadByMode(null)).isInstanceOf(IllegalArgumentException.class);
+
+    var now = Instant.parse("2026-11-23T00:00:00Z");
+    var corrupt = QuestionJpaEntity.fromNew(Question.create(QuestionMode.ACTIVE, "질문", now));
+    ReflectionTestUtils.setField(corrupt, "id", 1L);
+    ReflectionTestUtils.setField(corrupt, "content", " ");
+    doReturn(List.of(corrupt)).when(repository).findByModeAndEnabledTrueOrderByIdAsc(QuestionMode.ACTIVE);
+    assertThatThrownBy(() -> adapter.loadByMode(QuestionMode.ACTIVE))
+        .isInstanceOf(StoredQuestionInvalidException.class)
+        .hasCauseInstanceOf(InvalidQuestionException.class);
   }
 
   @Test
