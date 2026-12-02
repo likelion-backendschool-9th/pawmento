@@ -12,7 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 class DiaryPersistenceFailureTest {
   @Test
-  @DisplayName("#32-S7 목록·건수·달력의 연결 장애는 원인을 보존한 저장소 장애로 변환한다")
+  @DisplayName("#32-S7 [장애] 목록·건수·달력의 연결 장애는 원인을 보존한 저장소 장애로 변환한다")
   void readResourceFailures() {
     var rows = mock(DiaryEntryJpaRepository.class);
     var adapter = new DiaryEntryPersistenceAdapter(rows, mock(DiaryAttachmentJpaRepository.class));
@@ -53,10 +53,32 @@ class DiaryPersistenceFailureTest {
   }
 
   @Test
-  @DisplayName("#32-S22 diary는 다른 FK·CHECK 오류를 아이 없음으로 일괄 변환하지 않는다")
-  void otherDiaryConstraints() {
-    var rows = mock(DiaryEntryJpaRepository.class);
-    var adapter = new DiaryEntryPersistenceAdapter(rows, mock(DiaryAttachmentJpaRepository.class));
+  @DisplayName("#32-S22 아이 삭제의 알려진 제약만 충돌로 변환하고 다른 아이·일기 제약 오류의 원인은 그대로 보존한다")
+  void petConstraintCause() {
+    var rows = mock(PetJpaRepository.class);
+    var adapter = new PetPersistenceAdapter(rows);
+    for (String state : new String[] {"23001", "23503"}) {
+      var error = failure("fk_diary_entries_pet", state);
+      doThrow(error).when(rows).flush();
+      assertThatThrownBy(() -> adapter.deleteById(1L))
+          .as("알려진 삭제 제한 SQLSTATE=%s", state)
+          .isInstanceOf(com.pawmento.pet.application.exception.PetHasRecordsException.class)
+          .isInstanceOf(com.pawmento.global.exception.StateConflictException.class)
+          .hasCause(error);
+      reset(rows);
+    }
+    for (var error :
+        new DataIntegrityViolationException[] {
+          failure("another_fk", "23001"), failure("fk_diary_entries_pet", "23514")
+        }) {
+      doThrow(error).when(rows).flush();
+      assertThatThrownBy(() -> adapter.deleteById(1L))
+          .as("아이 제약=%s", error.getCause())
+          .isSameAs(error);
+      reset(rows);
+    }
+    var diaryRows = mock(DiaryEntryJpaRepository.class);
+    var diaryAdapter = new DiaryEntryPersistenceAdapter(diaryRows, mock(DiaryAttachmentJpaRepository.class));
     var entry =
         DiaryEntry.create(
             1L,
@@ -71,40 +93,11 @@ class DiaryPersistenceFailureTest {
         new DataIntegrityViolationException[] {
           failure("another_fk", "23503"), failure("fk_diary_entries_pet", "23514")
         }) {
-      when(rows.saveAndFlush(any())).thenThrow(error);
-      assertThatThrownBy(() -> adapter.save(entry)).isSameAs(error);
-      reset(rows);
-    }
-  }
-
-  @Test
-  @DisplayName("#32-S22 pet는 다른 FK·CHECK 오류를 기록 존재 충돌로 일괄 변환하지 않는다")
-  void otherPetConstraints() {
-    var rows = mock(PetJpaRepository.class);
-    var adapter = new PetPersistenceAdapter(rows);
-    for (var error :
-        new DataIntegrityViolationException[] {
-          failure("another_fk", "23001"), failure("fk_diary_entries_pet", "23514")
-        }) {
-      doThrow(error).when(rows).flush();
-      assertThatThrownBy(() -> adapter.deleteById(1L)).isSameAs(error);
-      reset(rows);
-    }
-  }
-
-  @Test
-  @DisplayName("#32-S22 pet의 알려진 삭제 제한은 공통 충돌 예외로 변환하며 원인을 보존한다")
-  void petConstraintCause() {
-    var rows = mock(PetJpaRepository.class);
-    var adapter = new PetPersistenceAdapter(rows);
-    for (String state : new String[] {"23001", "23503"}) {
-      var error = failure("fk_diary_entries_pet", state);
-      doThrow(error).when(rows).flush();
-      assertThatThrownBy(() -> adapter.deleteById(1L))
-          .isInstanceOf(com.pawmento.pet.application.exception.PetHasRecordsException.class)
-          .isInstanceOf(com.pawmento.global.exception.StateConflictException.class)
-          .hasCause(error);
-      reset(rows);
+      when(diaryRows.saveAndFlush(any())).thenThrow(error);
+      assertThatThrownBy(() -> diaryAdapter.save(entry))
+          .as("일기 제약=%s", error.getCause())
+          .isSameAs(error);
+      reset(diaryRows);
     }
   }
 }

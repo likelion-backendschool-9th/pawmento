@@ -65,27 +65,19 @@ class DiaryListSnapshotTest {
   }
 
   @Test
-  @DisplayName("#32-S26 실제 UseCase 진입은 병렬 추가 중에도 목록·count를 같은 RR 스냅샷으로 조회한다")
-  void insert() throws Exception {
-    verifySnapshot(false, false);
+  @DisplayName("#32-S26 [동시성] 실제 UseCase 진입은 병렬 추가·삭제 중에도 목록·count를 같은 RR 스냅샷으로 조회한다")
+  void concurrentWrites() throws Exception {
+    for (boolean delete : new boolean[] {false, true}) {
+      verifySnapshot(false, delete);
+    }
   }
 
   @Test
-  @DisplayName("#32-S26 실제 UseCase 진입은 병렬 삭제 중에도 목록·count를 같은 RR 스냅샷으로 조회한다")
-  void delete() throws Exception {
-    verifySnapshot(false, true);
-  }
-
-  @Test
-  @DisplayName("#32-S26 기존 RC 안에서 호출해도 독립 RR 읽기와 미커밋 쓰기 미노출을 보장한다: 추가")
-  void nestedInsert() throws Exception {
-    verifySnapshot(true, false);
-  }
-
-  @Test
-  @DisplayName("#32-S26 기존 RC 안에서 호출해도 독립 RR 읽기와 미커밋 쓰기 미노출을 보장한다: 삭제")
-  void nestedDelete() throws Exception {
-    verifySnapshot(true, true);
+  @DisplayName("#32-S26 [동시성] 기존 RC 안에서 병렬 추가·삭제가 일어나도 독립 RR 읽기와 미커밋 쓰기 미노출을 보장한다")
+  void concurrentWritesInsideReadCommitted() throws Exception {
+    for (boolean delete : new boolean[] {false, true}) {
+      verifySnapshot(true, delete);
+    }
   }
 
   void verifySnapshot(boolean nested, boolean delete) throws Exception {
@@ -140,25 +132,38 @@ class DiaryListSnapshotTest {
             outer.execute(
                 status -> {
                   Snapshot before = snapshot();
-                  assertThat(before.isolation()).isEqualTo("read committed");
+                  assertThat(before.isolation())
+                      .as("병렬 삭제=%s", delete)
+                      .isEqualTo("read committed");
                   seed(pet, "바깥 트랜잭션의 미커밋 일기");
                   var page = lists.list(query); // 직접 만든 RR가 아니라 서비스 프록시로 진입한다.
-                  assertThat(observed.get("page").connection()).isNotEqualTo(before.connection());
-                  assertThat(snapshot().connection()).isEqualTo(before.connection());
+                  assertThat(observed.get("page").connection())
+                      .as("병렬 삭제=%s", delete)
+                      .isNotEqualTo(before.connection());
+                  assertThat(snapshot().connection())
+                      .as("병렬 삭제=%s", delete)
+                      .isEqualTo(before.connection());
                   status.setRollbackOnly();
                   return page;
                 });
       } else result = lists.list(query);
       writer.get(10, TimeUnit.SECONDS);
     }
-    assertThat(result.items()).extracting(GetDiaryEntryResult::diaryId).containsExactly(original);
-    assertThat(result.totalElements()).isEqualTo(1);
-    assertThat(observed.keySet()).containsExactlyInAnyOrder("access", "page", "count");
+    assertThat(result.items())
+        .extracting(GetDiaryEntryResult::diaryId)
+        .as("병렬 삭제=%s", delete)
+        .containsExactly(original);
+    assertThat(result.totalElements()).as("병렬 삭제=%s", delete).isEqualTo(1);
+    assertThat(observed.keySet())
+        .as("병렬 삭제=%s", delete)
+        .containsExactlyInAnyOrder("access", "page", "count");
     Snapshot expected = observed.get("page");
-    assertThat(expected.isolation()).isEqualTo("repeatable read");
-    assertThat(expected.readOnly()).isTrue();
-    assertThat(observed.values()).containsOnly(expected);
+    assertThat(expected.isolation()).as("병렬 삭제=%s", delete).isEqualTo("repeatable read");
+    assertThat(expected.readOnly()).as("병렬 삭제=%s", delete).isTrue();
+    assertThat(observed.values()).as("병렬 삭제=%s", delete).containsOnly(expected);
     reset(access, persistence);
-    assertThat(lists.list(query).totalElements()).isEqualTo(delete ? 0 : 2);
+    assertThat(lists.list(query).totalElements())
+        .as("병렬 삭제=%s", delete)
+        .isEqualTo(delete ? 0 : 2);
   }
 }

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.diary.application.exception.DiaryLocationDataInvalidException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.map.application.exception.*;
 import com.pawmento.map.application.port.in.*;
@@ -106,9 +107,17 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S4 일기 생성→본인 핀 조회→위치만 수정→본문 수정→NONE→삭제를 실제 API로 연결한다")
+  @DisplayName("#44-S4 생성·수동 위치·생략 유지·NONE 전환·AUTO 거부·삭제를 실제 API와 저장 원본에서 확인한다")
   void flow() throws Exception {
-    long p = pet(), id = createManual(p);
+    long p = pet();
+    call(
+            9001,
+            body(post(path(p)), """
+                {"title":"테스트 일기","content":"위치 생략","recordedDate":"2026-11-17"}
+                """))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.location.mode").value("NONE"));
+    long id = createManual(p);
     verifyNoInteractions(address);
     call(
             9001,
@@ -136,13 +145,30 @@ class DiaryLocationScenarioTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.version").value(2))
         .andExpect(jsonPath("$.location.latitude").value(37.5));
+    assertThat(jdbc.queryForMap(
+            "select location_mode,location_latitude,location_longitude,location_place_name,version"
+                + " from diary_entries where id=?", id))
+        .containsEntry("location_mode", "MANUAL")
+        .containsEntry("location_latitude", 37.5)
+        .containsEntry("location_longitude", 127.5)
+        .containsEntry("location_place_name", "주소")
+        .containsEntry("version", 2L);
     verify(address, times(1)).loadByCoordinates(anyDouble(), anyDouble());
     assertThat(pin(id).get("source_revision")).isEqualTo(2L);
     call(9001, body(patch(path(p, id)), "{\"version\":2,\"location\":{\"mode\":\"NONE\"}}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.version").value(3))
-        .andExpect(jsonPath("$.location.mode").value("NONE"));
+        .andExpect(jsonPath("$.location.mode").value("NONE"))
+        .andExpect(jsonPath("$.location.latitude").doesNotExist())
+        .andExpect(jsonPath("$.location.longitude").doesNotExist())
+        .andExpect(jsonPath("$.location.placeName").doesNotExist());
+    assertThat(jdbc.queryForMap(
+            "select location_latitude,location_longitude,location_place_name"
+                + " from diary_entries where id=?", id).values())
+        .containsOnlyNulls();
     assertThat(pins(id)).isZero();
+    call(9001, body(patch(path(p, id)), "{\"version\":3,\"location\":{\"mode\":\"AUTO\"}}"))
+        .andExpect(status().isConflict());
     call(9001, delete(path(p, id) + "&version=3")).andExpect(status().isNoContent());
     call(
             9001,
@@ -184,7 +210,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S13 불일치의 생략 수정은 500, 명시적 정정·NONE·일기 삭제는 성공한다")
+  @DisplayName("#44-S13 핀 불일치·손상된 위치 원본은 500이며 불일치의 명시적 정정·NONE·삭제는 성공한다")
   void repairsAndDeletes() throws Exception {
     long p = pet(), id = createManual(p);
     jdbc.update(
@@ -192,7 +218,8 @@ class DiaryLocationScenarioTest {
             + " source_revision=999,pet_id=9999,created_by=9002,source_asset_id=1 where diary_id=?",
         id);
     call(9001, body(patch(path(p, id)), "{\"version\":0,\"content\":\"생략\"}"))
-        .andExpect(status().isInternalServerError());
+        .andExpect(status().isInternalServerError())
+        .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
     assertThat(jdbc.queryForObject("select version from diary_entries where id=?", Long.class, id))
         .isZero();
     call(
@@ -219,6 +246,25 @@ class DiaryLocationScenarioTest {
         p);
     call(9001, delete(path(p, id) + "&version=2")).andExpect(status().isNoContent());
     assertThat(pins(id)).isZero();
+    long corrupt = createManual(p);
+    tx.executeWithoutResult(
+        status -> {
+          jdbc.execute("alter table diary_entries drop constraint ck_diary_entries_location_intent");
+          jdbc.update("update diary_entries set location_latitude=91 where id=?", corrupt);
+          try {
+            call(9001, get(path(p, corrupt)))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(result -> assertThat(result.getResolvedException())
+                    .isInstanceOf(DiaryLocationDataInvalidException.class)
+                    .hasCauseInstanceOf(
+                        com.pawmento.diary.domain.exception.InvalidDiaryLocationIntentException.class));
+          } catch (Exception failure) {
+            throw new AssertionError(failure);
+          } finally {
+            status.setRollbackOnly();
+          }
+        });
   }
 
   long asset(long p) {
@@ -243,7 +289,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S7 지도 쓰기가 실제 반영된 뒤 실패해도 일기·첨부·참조·핀은 모두 롤백한다")
+  @DisplayName("#44-S7 [장애] 지도 쓰기가 실제 반영된 뒤 실패해도 일기·첨부·참조·핀은 모두 롤백한다")
   void rollbackCreateAndEdit() throws Exception {
     long p = pet(), a = asset(p);
     doAnswer(
@@ -309,7 +355,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S7 핀 삭제 후 실패하면 일기와 핀 삭제도 함께 취소한다")
+  @DisplayName("#44-S7 [장애] 핀 삭제 후 실패하면 일기와 핀 삭제도 함께 취소한다")
   void rollbackDelete() throws Exception {
     long p = pet(), id = createManual(p);
     var original = pin(id);
@@ -328,7 +374,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S6 정정 중 관측 상태가 달라지면 409와 부모·지도 전체 롤백이다")
+  @DisplayName("#44-S6 [동시성] 정정 중 관측 상태가 달라지면 409와 부모·지도 전체 롤백이다")
   void staleReconcile() throws Exception {
     long p = pet(), id = createManual(p);
     var original = pin(id);
@@ -351,6 +397,7 @@ class DiaryLocationScenarioTest {
   void authorAndVersion() throws Exception {
     long p = pet(), id = createManual(p);
     jdbc.update("update diary_entries set created_by=9002 where id=?", id);
+    var before = pin(id);
     call(9001, get(path(p, id)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.location").isEmpty());
@@ -364,10 +411,19 @@ class DiaryLocationScenarioTest {
                 "{\"version\":0,\"location\":{\"mode\":\"MANUAL\",\"latitude\":1,\"longitude\":2}}"))
         .andExpect(status().isForbidden());
     verifyNoInteractions(address);
+    assertThat(pin(id)).isEqualTo(before);
+    assertThat(jdbc.queryForMap(
+            "select location_mode,location_latitude,location_longitude,location_place_name,version"
+                + " from diary_entries where id=?", id))
+        .containsEntry("location_mode", "MANUAL")
+        .containsEntry("location_latitude", 0.0)
+        .containsEntry("location_longitude", -73.5)
+        .containsEntry("location_place_name", "공원")
+        .containsEntry("version", 0L);
   }
 
   @Test
-  @DisplayName("#44-S6 같은 일기의 동시 최초 반영은 APPLIED/DUPLICATE로 수렴하고 계약 위반은 500 계열이다")
+  @DisplayName("#44-S6 [동시성] 같은 일기의 동시 최초 반영은 APPLIED/DUPLICATE로 수렴하고 계약 위반은 500 계열이다")
   void atomicApply() throws Exception {
     long id = 900000 + pet();
     var c = new ApplyDiaryLocationCommand(id, 1L, 9001L, 0, new DiaryLocationInput(1, 2, "공원"));
@@ -419,7 +475,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S7 외부 조정 진입점은 이미 열린 트랜잭션을 거부한다")
+  @DisplayName("#44-S7 [외부] 열린 트랜잭션의 수동 위치 요청은 주소 조회 없이 거부한다")
   void refusesOuterTransaction() {
     long p = pet();
     assertThatThrownBy(
@@ -428,12 +484,19 @@ class DiaryLocationScenarioTest {
                     s ->
                         create.create(
                             new CreateDiaryEntryCommand(
-                                9001L, p, "기록", LocalDate.of(2026, 11, 17), "테스트 일기"))))
+                                9001L,
+                                p,
+                                "기록",
+                                LocalDate.of(2026, 11, 17),
+                                new DiaryWriteFeatures(
+                                    List.of(), DiaryLocationChange.manual(37.5, 127.5, null)),
+                                "테스트 일기"))))
         .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+    verifyNoInteractions(address);
   }
 
   @Test
-  @DisplayName("#44-S7 주소 조회 중 다른 수정이 커밋되면 오래된 버전을 재검사해 핀과 원본을 보존한다")
+  @DisplayName("#44-S7 [동시성] 주소 조회 중 다른 수정이 커밋되면 오래된 버전을 재검사해 핀과 원본을 보존한다")
   void addressRace() throws Exception {
     long p = pet(), id = createManual(p);
     when(address.loadByCoordinates(1, 2))
@@ -508,7 +571,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S7 마지막 첨부 해제·삭제 작업 등록 후 지도 실패도 부모·참조·작업을 모두 롤백한다")
+  @DisplayName("#44-S7 [장애] 마지막 첨부 해제·삭제 작업 등록 후 지도 실패도 부모·참조·작업을 모두 롤백한다")
   void deletionJobRollback() throws Exception {
     long p = pet(), a = asset(p);
     long id =
@@ -557,7 +620,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S6 실제 수동 핀이 있는 일기의 수정·삭제 경합도 한 결과만 남고 오래된 수정이 핀을 되살리지 않는다")
+  @DisplayName("#44-S6 [동시성] 실제 수동 핀이 있는 일기의 수정·삭제 경합도 한 결과만 남고 오래된 수정이 핀을 되살리지 않는다")
   void manualEditDeleteRace() throws Exception {
     long p = pet(), id = createManual(p);
     var barrier = new CyclicBarrier(2);

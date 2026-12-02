@@ -102,7 +102,7 @@ class FamilyRecordingConcurrencyTest {
     "ANSWER_REPLACE,true",
     "ANSWER_REPLACE,false"
   })
-  @DisplayName("#32-S32/#31-S31/#33-S20 쓰기와 가족 회수는 pet 행 잠금 순서대로 처리하고 회수 후 저장을 거부한다")
+  @DisplayName("#32-S32/#31-S31/#33-S20 [동시성] 쓰기와 가족 회수는 pet 행 잠금 순서대로 처리하고 회수 후 저장을 거부한다")
   void revocationRace(String target, boolean writeFirst) throws Exception {
     prepareMutation(target);
     var holding = new CountDownLatch(1);

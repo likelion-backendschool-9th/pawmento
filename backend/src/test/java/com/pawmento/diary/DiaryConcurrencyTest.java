@@ -109,7 +109,7 @@ class DiaryConcurrencyTest {
   }
 
   @Test
-  @DisplayName("#32-S22 첫 일기 INSERT가 먼저면 pet 행 잠금을 기다린 삭제는 409다")
+  @DisplayName("#32-S22 [동시성] 첫 일기 INSERT가 먼저면 pet 행 잠금을 기다린 삭제는 409다")
   void creationWins() throws Exception {
     long pet = pet();
     var inserted = new CountDownLatch(1);
@@ -148,7 +148,7 @@ class DiaryConcurrencyTest {
   }
 
   @Test
-  @DisplayName("#32-S22 pet DELETE가 먼저면 pet 행 잠금을 기다린 첫 일기 생성은 404다")
+  @DisplayName("#32-S22 [동시성] pet DELETE가 먼저면 pet 행 잠금을 기다린 첫 일기 생성은 404다")
   void deletionWins() throws Exception {
     long pet = pet();
     var deleted = new CountDownLatch(1);
@@ -185,13 +185,13 @@ class DiaryConcurrencyTest {
   }
 
   @Test
-  @DisplayName("#32-S21 같은 버전을 읽은 실제 동시 수정은 하나만 성공한다")
+  @DisplayName("#32-S21 [동시성] 같은 버전을 읽은 실제 동시 수정은 하나만 성공한다")
   void concurrentEdits() throws Exception {
     race(false);
   }
 
   @Test
-  @DisplayName("#32-S21 같은 버전을 읽은 실제 수정·삭제 경합은 하나만 성공한다")
+  @DisplayName("#32-S21 [동시성] 같은 버전을 읽은 실제 수정·삭제 경합은 하나만 성공한다")
   void editAndDelete() throws Exception {
     race(true);
   }

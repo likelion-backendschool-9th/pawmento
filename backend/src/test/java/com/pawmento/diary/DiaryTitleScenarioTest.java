@@ -216,7 +216,7 @@ class DiaryTitleScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S35 HTTP와 직접 입력에서 제목 경계를 거절하고 주소 조회나 저장을 진행하지 않는다")
+  @DisplayName("#32-S35 HTTP와 직접 입력에서 무제목·길이·제어 문자 경계를 거부하고 주소 조회나 저장을 진행하지 않는다")
   void rejectsInvalidTitlesBeforeSideEffects() throws Exception {
     for (Object value :
         List.of(
@@ -224,6 +224,13 @@ class DiaryTitleScenarioTest {
             "🐾".repeat(101),
             "\t",
             "제목\n",
+            "제\n목",
+            "\r제목",
+            "\u2028제목",
+            "제목\u2029",
+            "앞\u0000뒤",
+            "",
+            "   ",
             "앞\u2028뒤",
             "앞\u2029뒤",
             42,
@@ -244,10 +251,14 @@ class DiaryTitleScenarioTest {
                               "2026-11-17",
                               "location",
                               Map.of("mode", "MANUAL", "latitude", 37.5, "longitude", 127.0)))))
-          .andExpect(status().isBadRequest());
+          .andExpect(result -> assertThat(result.getResponse().getStatus())
+              .as("제목=%s", value).isEqualTo(400));
     }
-    assertThatThrownBy(() -> create("앞\u2028뒤", false))
-        .isInstanceOf(InvalidDiaryTitleException.class);
+    for (String raw : Arrays.asList(null, "", "   ", "앞\u2028뒤")) {
+      assertThatThrownBy(() -> create(raw, false))
+          .as("직접 생성 제목=%s", raw)
+          .isInstanceOf(InvalidDiaryTitleException.class);
+    }
     verify(map, never()).resolveAddress(anyDouble(), anyDouble());
     assertThat(
             jdbc.queryForObject(
@@ -262,7 +273,8 @@ class DiaryTitleScenarioTest {
                       "{\"title\":\"앞"
                           + escaped
                           + "뒤\",\"content\":\"본문\",\"recordedDate\":\"2026-11-17\"}"))
-          .andExpect(status().isBadRequest());
+          .andExpect(result -> assertThat(result.getResponse().getStatus())
+              .as("제목 이스케이프=%s", escaped).isEqualTo(400));
     }
     var unicode = create("🐾".repeat(100), false);
     assertThat(unicode.title()).isEqualTo("🐾".repeat(100));
@@ -324,15 +336,18 @@ class DiaryTitleScenarioTest {
     for (String raw : List.of("앞\u2028뒤", "  산책  ", "   ", "")) {
       jdbc.update("update diary_entries set title=? where id=?", raw, entry.diaryId());
       assertThatThrownBy(() -> get.get(new GetDiaryEntryQuery(writer, pet, entry.diaryId())))
+          .as("저장 제목=%s", raw)
           .isInstanceOf(StoredDiaryTitleInvalidException.class);
       assertThatThrownBy(
               () ->
                   editor.edit(
                       new EditDiaryEntryCommand(writer, pet, entry.diaryId(), "수정", null, 0L)))
+          .as("저장 제목=%s", raw)
           .isInstanceOf(StoredDiaryTitleInvalidException.class);
       assertThat(
               jdbc.queryForObject(
                   "select title from diary_entries where id=?", String.class, entry.diaryId()))
+          .as("저장 제목=%s", raw)
           .isEqualTo(raw);
     }
   }

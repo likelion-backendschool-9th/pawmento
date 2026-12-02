@@ -255,7 +255,7 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S8 #32-S10 첨부 관계 변경·참조 변경 중 실패와 버전 충돌은 전체 원본을 보존한다")
+  @DisplayName("#32-S8 #32-S10 [장애] 첨부 관계 변경·참조 변경 중 실패와 버전 충돌은 전체 원본을 보존한다")
   void rollbackAndVersion() {
     long p = pet(), a = asset(p, false), b = asset(p, false);
     var r = create(p, "", a);
@@ -291,7 +291,7 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S11 #32-S13 재사용 파일은 다른 일기 삭제에서 보존하고 마지막 참조만 삭제 예약한다")
+  @DisplayName("#32-S11 #32-S13 [외부] 재사용 파일은 다른 일기 삭제에서 보존하고 마지막 참조만 삭제 예약한다")
   void reuseAndDelete() {
     long p = pet(), a = asset(p, false);
     var first = create(p, "", a);
@@ -347,23 +347,65 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S10 #32-S11 실제 참조는 count 불일치 시에도 만료 정리·직접 삭제로부터 보호한다")
+  @DisplayName("#32-S10 #32-S11 참조 수 불일치 첨부는 unavailable이며 만료·직접 삭제에서 보존하고 마지막 연결 해제에만 정리한다")
   void actualReferenceProtection() throws Exception {
-    long p = pet(), a = asset(p, false);
-    var r = create(p, "", a);
+    long p = pet(), bad = asset(p, false), healthy = asset(p, true);
+    var first = create(p, "본문", bad, healthy);
+    var second = create(p, "", bad);
     jdbc.update(
         "update media_assets set reference_count=0,unattached_expires_at=? where id=?",
         java.sql.Timestamp.from(clock.instant()),
-        a);
-    cleanup.schedule(a);
-    call(9001, delete("/api/v1/media/" + a + "?petId=" + p)).andExpect(status().isConflict());
-    assertThat(ids(r.diaryId())).containsExactly(a);
-    assertThat(state(a)).isEqualTo("READY");
-    assertThat(jobs(a)).isZero();
+        bad);
+    call(9001, get(path(p)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(jsonPath("$.items.length()").value(2))
+        .andExpect(jsonPath("$.items[0].diaryId").value(second.diaryId()))
+        .andExpect(jsonPath("$.items[0].attachments[0].assetId").value(bad))
+        .andExpect(jsonPath("$.items[0].attachments[0].available").value(false))
+        .andExpect(jsonPath("$.items[1].diaryId").value(first.diaryId()))
+        .andExpect(jsonPath("$.items[1].attachments[0].assetId").value(bad))
+        .andExpect(jsonPath("$.items[1].attachments[0].available").value(false));
+    call(9001, get(path(p, first.diaryId())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.attachments[0].available").value(false))
+        .andExpect(jsonPath("$.attachments[0].contentUrl").doesNotExist())
+        .andExpect(jsonPath("$.attachments[0].thumbnailUrl").doesNotExist())
+        .andExpect(jsonPath("$.attachments[1].available").value(true));
+    call(9001, get("/api/v1/diaries/" + first.diaryId() + "/attachments/" + bad + "?petId=" + p))
+        .andExpect(status().isConflict());
+    call(
+            9001,
+            json(
+                patch(path(p, first.diaryId())),
+                "{\"title\":\"테스트 일기\",\"content\":\"수정\",\"version\":0}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.attachments[0].available").value(false));
+    // 조회·유지 수정이 참조 수를 임의 복구하지 않는다.
+    assertThat(refs(bad)).isZero();
+    assertThat(jobs(bad)).isZero();
+    cleanup.schedule(bad);
+    call(9001, delete("/api/v1/media/" + bad + "?petId=" + p)).andExpect(status().isConflict());
+    assertThat(ids(first.diaryId())).containsExactly(bad, healthy);
+    assertThat(state(bad)).isEqualTo("READY");
+    assertThat(jobs(bad)).isZero();
+    call(9001, delete(path(p, first.diaryId()) + "&version=1")).andExpect(status().isNoContent());
+    assertThat(ids(second.diaryId())).containsExactly(bad);
+    assertThat(state(bad)).isEqualTo("READY");
+    assertThat(jobs(bad)).isZero();
+    call(9001, get(path(p, second.diaryId())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.attachments[0].available").value(false));
+    call(9001, delete(path(p, second.diaryId()) + "&version=0")).andExpect(status().isNoContent());
+    assertThat(state(bad)).isEqualTo("DELETING");
+    assertThat(jobs(bad)).isEqualTo(1);
+    assertThat(refs(bad)).isZero();
+    assertThat(ids(second.diaryId())).isEmpty();
+    call(9001, get(path(p))).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
   }
 
   @Test
-  @DisplayName("#32-S10 동시 두 일기의 동일 자산 획득은 둘 다 성공하고 정리 선점은 연결을 거부한다")
+  @DisplayName("#32-S10 [동시성] 동시 두 일기의 동일 자산 획득은 둘 다 성공하고 정리 선점은 연결을 거부한다")
   void concurrentAcquisitionAndCleanup() throws Exception {
     long p = pet(), a = asset(p, false);
     try (var pool = Executors.newFixedThreadPool(2)) {
@@ -398,7 +440,7 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S10 참조 획득이 먼저 커밋되면 기다리던 만료 정리는 연결 파일을 보존한다")
+  @DisplayName("#32-S10 [동시성] 참조 획득이 먼저 커밋되면 기다리던 만료 정리는 연결 파일을 보존한다")
   void acquisitionWinsCleanupRace() throws Exception {
     long p = pet(), a = asset(p, false);
     var acquired = new CountDownLatch(1);
@@ -460,7 +502,7 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S10 만료 정리가 먼저 잠그면 기다리던 새 첨부는 삭제 상태를 되살리지 않는다")
+  @DisplayName("#32-S10 [동시성] 만료 정리가 먼저 잠그면 기다리던 새 첨부는 삭제 상태를 되살리지 않는다")
   void cleanupWinsAcquisitionRace() throws Exception {
     long p = pet(), a = asset(p, false);
     jdbc.update(
@@ -543,50 +585,7 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S11 참조 수 불일치 첨부는 unavailable로 조회하고 실제 연결이 남으면 삭제하지 않는다")
-  void mismatchedCountDoesNotBlockReadingAndDeletion() throws Exception {
-    long p = pet(), bad = asset(p, false), healthy = asset(p, true);
-    var first = create(p, "본문", bad, healthy);
-    var second = create(p, "", bad);
-    jdbc.update("update media_assets set reference_count=0 where id=?", bad);
-    call(9001, get(path(p)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.totalElements").value(2));
-    call(9001, get(path(p, first.diaryId())))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.attachments[0].available").value(false))
-        .andExpect(jsonPath("$.attachments[0].contentUrl").doesNotExist())
-        .andExpect(jsonPath("$.attachments[0].thumbnailUrl").doesNotExist())
-        .andExpect(jsonPath("$.attachments[1].available").value(true));
-    call(9001, get("/api/v1/diaries/" + first.diaryId() + "/attachments/" + bad + "?petId=" + p))
-        .andExpect(status().isConflict());
-    call(
-            9001,
-            json(
-                patch(path(p, first.diaryId())),
-                "{\"title\":\"테스트 일기\",\"content\":\"수정\",\"version\":0}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.attachments[0].available").value(false));
-    // 조회·유지 수정이 참조 수를 임의 복구하지 않는다.
-    assertThat(refs(bad)).isZero();
-    assertThat(jobs(bad)).isZero();
-    call(9001, delete(path(p, first.diaryId()) + "&version=1")).andExpect(status().isNoContent());
-    assertThat(ids(second.diaryId())).containsExactly(bad);
-    assertThat(state(bad)).isEqualTo("READY");
-    assertThat(jobs(bad)).isZero();
-    call(9001, get(path(p, second.diaryId())))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.attachments[0].available").value(false));
-    call(9001, delete(path(p, second.diaryId()) + "&version=0")).andExpect(status().isNoContent());
-    assertThat(state(bad)).isEqualTo("DELETING");
-    assertThat(jobs(bad)).isEqualTo(1);
-    assertThat(refs(bad)).isZero();
-    assertThat(ids(second.diaryId())).isEmpty();
-    call(9001, get(path(p))).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
-  }
-
-  @Test
-  @DisplayName("#32-S10 없는 자산과 타인·다른 아이·용도의 첨부는 같은 404로 응답한다")
+  @DisplayName("#32-S10 [보안] 없는 자산과 타인·다른 아이·용도의 첨부는 같은 404로 응답한다")
   void inaccessibleAssetsHaveSameResponse() throws Exception {
     long p = pet(), own = asset(p, false), other = pet();
     long foreign = asset(other, 9002L, false, "DIARY_ATTACHMENT", true);

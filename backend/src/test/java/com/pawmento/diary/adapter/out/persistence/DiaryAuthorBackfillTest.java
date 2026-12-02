@@ -52,7 +52,7 @@ class DiaryAuthorBackfillTest {
   }
 
   @Test
-  @DisplayName("#32-S30 이관은 회원별로 이름을 조회하고 기존 스냅샷·본문·버전·시각을 보존하며 재실행해도 덮어쓰지 않는다")
+  @DisplayName("#32-S30 [이관] 이름 열 없는 스키마도 보강하며 회원별 이름·기존 스냅샷과 데이터를 재실행 때 보존한다")
   void preservesAndRepeats() {
     var author = mock(LoadDiaryAuthorNameForBackfillPort.class);
     when(author.loadNameForBackfill(10L)).thenReturn(Optional.of(new DiaryAuthorName("현재 이름")));
@@ -78,60 +78,44 @@ class DiaryAuthorBackfillTest {
     assertThatThrownBy(
             () -> jdbc.update("update diary_entries set author_name_snapshot=' ' where id=1"))
         .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    tx.executeWithoutResult(
+        s -> {
+          jdbc.execute(
+              "create temporary table diary_entries on commit drop as"
+                  + " select id,created_by,content,version,created_at from diary_entries");
+          DiaryAuthorBackfill.run(jdbc, id -> Optional.of(new DiaryAuthorName("작성자")));
+          assertThat(jdbc.queryForList("select author_name_snapshot from diary_entries", String.class))
+              .containsOnly("작성자")
+              .hasSize(4);
+        });
   }
 
   @Test
-  @DisplayName("#32-S30 이름 조회 장애는 이미 보강한 행까지 롤백하고 재시도할 수 있게 남긴다")
+  @DisplayName("#32-S30 [장애] 빈 이름이나 이름 조회 장애는 이관을 롤백하고 재시도할 수 있게 남긴다")
   void rollsBackOnFailure() {
-    var failure =
-        new DiaryPersistenceUnavailableException(new IllegalStateException("test outage"));
-    LoadDiaryAuthorNameForBackfillPort author =
-        id -> {
-          if (id == 20L) throw failure;
-          return Optional.of(new DiaryAuthorName("조회 이름"));
-        };
-    assertThatThrownBy(() -> tx.executeWithoutResult(s -> DiaryAuthorBackfill.run(jdbc, author)))
-        .isSameAs(failure);
-    assertThat(
-            jdbc.queryForList(
-                "select author_name_snapshot from diary_entries order by id", String.class))
-        .containsExactly(null, null, null, "기존 이름");
+    for (var error :
+        List.of(
+            new DiaryAuthorMemberNameInvalidException(new InvalidDiaryAuthorNameException()),
+            new DiaryPersistenceUnavailableException(new IllegalStateException("test outage")))) {
+      LoadDiaryAuthorNameForBackfillPort author =
+          id -> {
+            if (id == 20L) throw error;
+            return Optional.of(new DiaryAuthorName("조회 이름"));
+          };
+      assertThatThrownBy(() -> tx.executeWithoutResult(s -> DiaryAuthorBackfill.run(jdbc, author)))
+          .as("이관 실패=%s", error.getClass().getSimpleName())
+          .isSameAs(error);
+      assertThat(
+              jdbc.queryForList(
+                  "select author_name_snapshot from diary_entries order by id", String.class))
+          .as("이관 실패=%s", error.getClass().getSimpleName())
+          .containsExactly(null, null, null, "기존 이름");
+    }
     tx.executeWithoutResult(s -> DiaryAuthorBackfill.run(jdbc, id -> Optional.of(new DiaryAuthorName("재시도 이름"))));
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from diary_entries where author_name_snapshot is null",
                 Long.class))
         .isZero();
-  }
-
-  @Test
-  @DisplayName("#32-S30 빈 이름은 회원 부재가 아니므로 이관을 중단하고 기존 데이터를 보존한다")
-  void rejectsInvalidNames() {
-    assertThatThrownBy(
-            () ->
-                tx.executeWithoutResult(
-                    s ->
-                        DiaryAuthorBackfill.run(
-                            jdbc,
-                            id -> {
-                              throw new DiaryAuthorMemberNameInvalidException(
-                                  new InvalidDiaryAuthorNameException());
-                            })))
-        .isInstanceOf(DiaryAuthorMemberNameInvalidException.class);
-    assertThat(
-            jdbc.queryForObject(
-                "select count(*) from diary_entries where author_name_snapshot is null",
-                Long.class))
-        .isEqualTo(3L);
-  }
-
-  @Test
-  @DisplayName("#32-S30 이름 열이 없는 기존 스키마에도 열을 추가해 보강한다")
-  void addsMissingColumn() {
-    jdbc.execute("alter table diary_entries drop column author_name_snapshot");
-    tx.executeWithoutResult(s -> DiaryAuthorBackfill.run(jdbc, id -> Optional.of(new DiaryAuthorName("작성자"))));
-    assertThat(jdbc.queryForList("select author_name_snapshot from diary_entries", String.class))
-        .containsOnly("작성자")
-        .hasSize(4);
   }
 }

@@ -433,7 +433,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 
 #172-S5(예외 6개)·S9(4개)·S22(10개)의 나머지 예외 테스트는 서로 다른 장애·외부 응답·잠금 경로라 그대로 두었다.
 
-### member: 회원·이메일 인증·소셜 로그인 (199 → 137)
+### member: 회원·이메일 인증·소셜 로그인 (204 → 142)
 
 회원·이메일 인증·소셜 로그인 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)로 다시 봤다(#352). 백엔드 member 패키지의 테스트 메서드를 셌다. 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. 단언은 같은 번호의 테스트에 옮겼다.
 
@@ -468,6 +468,57 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[경계]` 같은 닉네임은 변경 한도를 쓰지 않음(`MemberTest`, #52-S3), 59초·60초 재발송 판정과 실패 4회·5회 확인 판정(`EmailVerificationTest`, #279-S3·S6), DB 저장 시각의 만료 판정(`EmailVerificationPersistenceAdapterTest`, #279-S5), 남은 초의 올림·버림과 서울 자정(`SendEmailVerificationServiceTest`, #279-S12·#280-S1).
 - `[장애]` 저장소 장애의 닉네임 한도 오류 오인 방지(`ChangeMemberNicknameServiceTest`, #52-S3), 재발송 메일 실패 뒤 새 발송 해제(`SendEmailVerificationServiceTest`, #279-S4), 바깥 트랜잭션이 롤백돼도 실패 횟수 보존(`EmailVerificationPersistenceAdapterTest`, #279-S6).
 - `[보안]` 인증번호 전용 HMAC 키와 가입 토큰 형식·무작위성(`VerificationCodesTest`, #279-S1·S5), 다시 받기 뒤 확인 시각과 토큰 삭제(`EmailVerificationPersistenceAdapterTest`, #279-S3), 가입 여부에 따른 확인 응답과 조회·기록 횟수의 차이 방지(`ConfirmEmailVerificationServiceTest`, #280-S9).
+
+### diary: 일기·첨부·작성자·위치 (130 → 102)
+
+일기·첨부·작성자·위치 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#397). 백엔드 diary 패키지의 테스트 메서드를 셌다. 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. 단언은 같은 번호의 테스트에 옮겼다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `DiaryEntryTest.author`(#32-S2) | `DiaryScenarioTest.access`(#32-S2)는 비소유자의 변경 거절을, `DiaryScenarioTest.originalAuthor`(#32-S2)는 타인 일기 수정 403과 DB 본문 보존을 본다 | 도메인 직접 호출의 권한 예외 타입과 호출 직후 객체의 본문 |
+| `DiaryAttachmentScenarioTest.mismatchedCountDoesNotBlockReadingAndDeletion`(#32-S11) | `DiaryAttachmentScenarioTest.actualReferenceProtection`(#32-S10 #32-S11)은 목록·상세의 첨부 사용 불가와 파일 요청 409를 본다. 수정과 첫 연결 해제 때 공유 파일을 보존하고, 마지막 연결 해제에만 삭제를 예약한다 | 없음 |
+| `DiaryPersistenceFailureTest.otherDiaryConstraints`(#32-S22), `DiaryPersistenceFailureTest.otherPetConstraints`(#32-S22) | `DiaryPersistenceFailureTest.petConstraintCause`(#32-S22)는 알려진 아이 삭제 제약만 충돌로 변환하고, 다른 FK·CHECK 오류는 그대로 전파하는지 본다 | 없음 |
+| `DiaryWritePolicyTest.createPolicy`(#32-S23), `DiaryWritePolicyTest.editPolicy`(#32-S23) | `DiaryWritePolicyTest.writePolicy`(#32-S23)는 웹을 거치지 않은 생성·수정의 미지원 기능 거절과 저장 미호출을 본다 | 내부 접근 포트와 수정의 원본 조회 포트 미호출 |
+| `DiaryArchiveScenarioTest.queryOnly`(#32-S25), `DiaryQueryParametersTest.validatesEncodedKnownKeys`(#32-S25) | `DiaryArchiveScenarioTest.malformedQueries`(#32-S25)는 필수 쿼리의 헤더·본문·바인딩 대체 거절, 생략 기본값·최대 크기, 인코딩된 키의 정상 조회와 중복·빈 값·잘못된 인코딩 400을 본다 | 파서 직접 호출의 예외 타입 |
+| `DiaryListSnapshotTest.insert`(#32-S26), `DiaryListSnapshotTest.delete`(#32-S26), `DiaryListSnapshotTest.nestedInsert`(#32-S26), `DiaryListSnapshotTest.nestedDelete`(#32-S26) | `DiaryListSnapshotTest.concurrentWrites`(#32-S26)와 `DiaryListSnapshotTest.concurrentWritesInsideReadCommitted`(#32-S26)는 바깥 트랜잭션 유무에 따라 병렬 추가·삭제 중 목록과 건수가 같은 스냅샷인지 본다 | 없음 |
+| `DiaryAuthorScenarioTest.snapshotsNames`(#32-S30) | `FamilyRecordingAccessScenarioTest.diaryAccess`(#32-S30/S31)는 작성자 ID·이름, 닉네임 변경 뒤 기존 일기와 새 일기의 이름, 목록 순서와 달력 건수를 본다. 두 일기가 든 목록 응답 전체에 `email`·`tag`·`role` 키가 없는지도 본다 | POST·PATCH 성공 응답의 작성자 직렬화, 조회 시 회원 조회 포트 미호출 |
+| `DiaryAuthorScenarioTest.keepsDepartedAuthorsSnapshot`(#32-S30) | `FamilyRecordingAccessScenarioTest.diaryAccess`(#32-S30/S31)는 같은 일기에 대해 탈퇴한 작성자의 조회 403과 소유주의 조회 200·작성자 ID·이름 보존을 본다 | 없음 |
+| `DiaryAuthorScenarioTest.missingMemberDoesNotPoisonCaller`(#32-S30) | `DiaryAuthorScenarioTest.failuresAreNotMissingMembers`(#32-S30)는 실제 회원 부재로 일기가 저장되지 않고 이관용 조회의 바깥 트랜잭션은 커밋되는지 본다 | 없음 |
+| `DiaryAuthorScenarioTest.regularWritesDoNotNeedNestedConnections`(#32-S30) | `FamilyRecordingAccessScenarioTest.diaryAccess`(#32-S30/S31)는 정상 작성 시 이름 저장을 본다 | 이름 조회와 일기 저장이 같은 쓰기 트랜잭션과 PostgreSQL 연결을 사용하는지 |
+| `DiaryAuthorBackfillTest.addsMissingColumn`(#32-S30) | `DiaryAuthorBackfillTest.preservesAndRepeats`(#32-S30)는 이름 열 없는 임시 테이블에 열을 추가하고 네 행을 보강하는지 본다 | 없음 |
+| `DiaryAuthorBackfillTest.rejectsInvalidNames`(#32-S30) | `DiaryAuthorBackfillTest.rollsBackOnFailure`(#32-S30)는 앞 회원을 보강한 뒤 다음 회원의 이름이 비면 기존 값을 모두 보존하는지 본다 | 첫 회원의 이름부터 빈 경우 |
+| `OwnerRecordDeletionScenarioTest.deletionCannotCrossPetOrAdminBoundary`(#32-S31 #31-S31) | `FamilyRecordingAccessScenarioTest.missingAndStrangers`(#32-S31/#31-S31/#33-S20)는 일기·답변에 대해 다른 아이와 없는 기록의 404, 비가족 관리자의 403, 작성자의 쿠키 조회 200과 삭제 시도 전후 원본 보존을 본다 | 없음 |
+| `OwnerRecordDeletionScenarioTest.oldModeCannotBeDeleted`(#31-S31) | `OwnerRecordDeletionScenarioTest.ownerDeletesDepartedAuthorsRecords`(#32-S2/S31 #31-S12/S31 #33-S20)는 두 모드 전환 방향에서 이전 모드 타인 답변 삭제 409와 답변·첨부 관계·참조 수·삭제 작업 보존을 본다. 거절 뒤에는 현재 질문 응답 전체를 GET으로 비교한다 | 삭제 거절 직후 현재 질문을 POST로 요청하는 경로 |
+| `DiaryTitleTest.rejectsControlsBeforeStripping`(#32-S35), `DiaryTitleTest.requiresTitleAndRestoresStrictly`(#32-S33/S35) | `DiaryTitleScenarioTest.rejectsInvalidTitlesBeforeSideEffects`(#32-S35)는 제어 문자·짝 없는 surrogate·무제목 입력을, `DiaryTitleScenarioTest.corruptStoredTitle`(#32-S35)은 잘못된 저장 제목과 원문 보존을 본다. 제목 필수와 기존 무제목 조회는 `DiaryTitleScenarioTest.createsAndReads`(#32-S33)와 `DiaryTitleScenarioTest.legacyTitleMustBeFilledOnEdit`(#32-S37)에서도 본다 | 도메인 생성자와 복원 메서드를 직접 호출했을 때의 반환값과 예외 타입 |
+| `DiaryLocationIntentTest.rejectsInvalidCoordinates`(#44-S2) | `DiaryLocationIntentTest.preservesCoordinates`(#44-S2)는 두 축의 경계 안팎과 null·NaN·무한대 입력을 본다 | 없음 |
+| `DiaryLocationRequestValuesTest.keepsSelection`(#44-S4) | `DiaryLocationScenarioTest.flow`(#44-S4)는 위치 생략·수동·해제와 동의 사진 없는 AUTO의 409를, `DiaryLocationIntentPersistenceTest.roundTripsExactCoordinates`(#44-S13)는 좌표와 부호 있는 0의 저장·조회를 본다 | 파서 결과의 내부 모드·`requiresMap()`와 부호 있는 0·서경·공백 있는 장소명을 함께 보낸 수동 JSON |
+| `DiaryLocationIntentPersistenceTest.persistAndPreserve`(#44-S4) | `DiaryLocationScenarioTest.flow`(#44-S4)는 위치 변경과 본문 수정 뒤 원본·버전·핀 일치와 NONE 초기화를 본다. 오래된 수정의 핀 복원 방지는 `DiaryLocationScenarioTest.manualEditDeleteRace`(#44-S6)가 본다 | 낡은 객체를 저장 어댑터에 직접 재저장할 때의 버전 충돌 예외 타입 |
+| `DiaryEntryTest.locationIntent`(#44-S4) | `DiaryLocationScenarioTest.flow`(#44-S4)는 새 일기의 NONE을, `DiaryLocationIntentPersistenceTest.backfillAndRepeat`(#44-S13)는 미이관 NULL을, `DiaryLocationScenarioTest.authorAndVersion`(#44-S8)은 타인 수정 403 뒤 원본과 핀 보존을 본다 | 위치 변경 도메인 메서드 직접 호출의 권한 예외 타입과 생성·수정 시각 |
+| `DiaryLocationIntentTest.noneHasNoLocation`(#44-S4) | `DiaryLocationRequestValuesTest.rejectsInjectedFields`(#44-S4)는 NONE에 좌표·장소명 주입을 거절하고, `DiaryLocationScenarioTest.flow`(#44-S4)는 NONE 전환 뒤 좌표·장소명이 제거되는지 본다 | 도메인 생성자에 null 모드나 부가 값을 직접 넘겼을 때의 예외 타입 |
+| `DiaryLocationIntentPersistenceTest.corruptLocationIsServerError`(#44-S13) | `DiaryLocationScenarioTest.repairsAndDeletes`(#44-S13)는 저장된 위도 91의 조회 500과 저장 데이터 예외·원인 타입을 본다 | 저장소 직접 조회 |
+| `DiaryLocationIntentPersistenceTest.preservesLegacyAndRepeat`(#44-S13), `DiaryLocationIntentPersistenceTest.refusesOrphanPin`(#44-S13) | `DiaryLocationIntentPersistenceTest.backfillAndRepeat`(#44-S13)는 반복 스키마 적용·본문 수정 뒤 미이관 값과 핀 보존을, `DiaryLocationIntentPersistenceTest.refusesInitialConflict`(#44-S13)는 부모 없는 핀을 보존하고 백필을 중단하는지 본다 | 없음 |
+| `DiaryLocationIntentTest.normalizesOnlySignedZero`(#44-S13) | `DiaryLocationIntentPersistenceTest.roundTripsExactCoordinates`(#44-S13)는 양쪽 축의 부호 있는 0과 인접 위도의 정확한 구분을 본다 | 없음 |
+
+같은 번호끼리 합친 테스트는 다음과 같다.
+
+- #32-S11의 불일치 첨부 조회·유지 수정·마지막 연결 삭제를 `DiaryAttachmentScenarioTest.actualReferenceProtection`에 모았다.
+- #32-S22의 두 저장소 제약 입력은 `DiaryPersistenceFailureTest.petConstraintCause`, #32-S23의 생성·수정 거절은 `DiaryWritePolicyTest.writePolicy`, #32-S25의 쿼리 입력은 `DiaryArchiveScenarioTest.malformedQueries`에 모았다.
+- #32-S26의 병렬 추가·삭제는 바깥 트랜잭션 유무에 따라 `DiaryListSnapshotTest.concurrentWrites`와 `DiaryListSnapshotTest.concurrentWritesInsideReadCommitted`에 각각 모았다.
+- #32-S30의 이름 스냅샷은 `FamilyRecordingAccessScenarioTest.diaryAccess`, 회원 부재는 `DiaryAuthorScenarioTest.failuresAreNotMissingMembers`, 이름 열 추가와 빈 이름 롤백은 각각 `DiaryAuthorBackfillTest.preservesAndRepeats`와 `DiaryAuthorBackfillTest.rollsBackOnFailure`에 옮겼다.
+- #32-S31·#31-S31의 다른 아이·없는 기록·관리자 삭제 거절은 `FamilyRecordingAccessScenarioTest.missingAndStrangers`에 모았다. #31-S31의 두 방향 모드 전환 후 삭제 거절은 `OwnerRecordDeletionScenarioTest.ownerDeletesDepartedAuthorsRecords`의 별도 단계에 넣었다.
+- #32-S35의 제어 문자·무제목 거절은 `DiaryTitleScenarioTest.rejectsInvalidTitlesBeforeSideEffects`, #44-S2의 허용·거절 좌표는 `DiaryLocationIntentTest.preservesCoordinates`에 모았다.
+- #44-S4의 위치 모드와 저장 원본 보존은 `DiaryLocationScenarioTest.flow`에 모았다. NONE 입력 거절은 `DiaryLocationRequestValuesTest.rejectsInjectedFields`에 옮겼다.
+- #44-S13의 손상 원본은 `DiaryLocationScenarioTest.repairsAndDeletes`, 반복 스키마 적용·부모 없는 핀·좌표 정확 비교는 각각 `DiaryLocationIntentPersistenceTest.backfillAndRepeat`·`DiaryLocationIntentPersistenceTest.refusesInitialConflict`·`DiaryLocationIntentPersistenceTest.roundTripsExactCoordinates`에 모았다.
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[외부]` 공유 파일 보존과 마지막 참조 삭제 예약(`DiaryAttachmentScenarioTest`, #32-S11·S13), 소유주 삭제 뒤 다른 참조 보존(`OwnerRecordDeletionScenarioTest`, #32-S31·#31-S31·#33-S20), 열린 트랜잭션에서 외부 조정 차단(`DiaryLocationScenarioTest`, #44-S7).
+- `[동시성]` 첨부 획득·만료 정리 경합(`DiaryAttachmentScenarioTest`, #32-S10), 버전·아이 삭제 경합(`DiaryConcurrencyTest`, #32-S21·S22), 목록 스냅샷(`DiaryListSnapshotTest`, #32-S26), 위치 정정·주소 조회 경합(`DiaryLocationScenarioTest`, #44-S6·S7), 가족 회수(`FamilyRecordingConcurrencyTest`, #32-S32·#31-S31·#33-S20), 소유주 삭제와 작성자 변경 경합(`OwnerRecordDeletionScenarioTest`, #32-S32·#31-S31).
+- `[경계]` 텍스트·서울 자정(`DiaryEntryTest`, #32-S3), 큰 페이지(`DiaryListFilterTest`, #32-S7), 제목 길이(`DiaryTitleTest`, #32-S33·S35), 좌표·장소명(`DiaryLocationIntentTest`, #44-S2·S7), 좌표 왕복(`DiaryLocationIntentPersistenceTest`, #44-S13).
+- `[장애]` 조회 연결 오류(`DiaryPersistenceFailureTest`, #32-S7), 첨부 롤백(`DiaryAttachmentScenarioTest`, #32-S8·S10), 이름 조회·백필 실패(`DiaryAuthorScenarioTest`, `DiaryAuthorBackfillTest`, #32-S30), 소유주 삭제 롤백(`OwnerRecordDeletionScenarioTest`, #32-S31·#31-S31), 지도 쓰기·삭제 롤백(`DiaryLocationScenarioTest`, #44-S7).
+- `[이관]` 목록 인덱스 재초기화(`DiaryArchiveScenarioTest`, #32-S7), 이름 백필과 재실행(`DiaryAuthorBackfillTest`, #32-S30), 위치 백필과 충돌 중단(`DiaryLocationIntentPersistenceTest`, #44-S13).
+- `[보안]` 없는 자산과 접근할 수 없는 자산의 동일 404(`DiaryAttachmentScenarioTest`, #32-S10).
+- `[권한]` 소유주의 타인 일기 수정 거절(`DiaryScenarioTest`, #32-S2), 비가족·관리자 접근과 삭제 거절 및 가족 업로드 제한(`FamilyRecordingAccessScenarioTest`, #32-S31·#31-S31·#33-S20).
 
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
