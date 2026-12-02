@@ -25,10 +25,10 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
     const next = getSnapshot();
     if (next.status !== "ready" || next.pet?.id !== petId) setOpen(false);
   }), [subscribe, getSnapshot, petId]);
-  function close() { setOpen(false); opener.current?.focus(); }
+  function close() { setOpen(false); }
   return <section className={styles.field} aria-label="다이어리 위치">
     <span className={styles.fieldLabel}>장소 (선택)</span>
-    {effective && effective.mode !== "NONE" && <div className={styles.picked}><strong>{("placeName" in effective ? effective.placeName : null) || "지도에서 고른 위치"}</strong></div>}
+    {effective && effective.mode !== "NONE" && <div className={styles.picked}><span className={styles.pickedText}><strong>{("placeName" in effective ? effective.placeName : null) || "지도에서 고른 위치"}</strong></span></div>}
     {value?.mode === "NONE" && <p role="status">위치를 붙이지 않아요.</p>}
     <div className={styles.picked}>
       <button ref={opener} type="button" disabled={disabled} onClick={() => setOpen(true)}>{effective && effective.mode !== "NONE" ? "위치 바꾸기" : "지도에서 위치 붙이기"}</button>

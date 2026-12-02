@@ -29,13 +29,20 @@ export function NaverPickerCanvas({
   });
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false, failed = false, initialized = false, tilesLoaded = false, moving = false;
+    const fail = () => {
+      if (cancelled || failed) return;
+      failed = true;
+      clearTimeout(timeout);
+      latest.current.onUnavailable();
+    };
+    const timeout = setTimeout(fail, 15000);
     const listeners: unknown[] = [];
     let api: Awaited<ReturnType<typeof loadNaverMaps>> | null = null;
-    const unsubscribe = subscribeNaverAuthFailure(window, () => { if (!cancelled) latest.current.onUnavailable(); });
+    const unsubscribe = subscribeNaverAuthFailure(window, fail);
     loadNaverMaps(clientId)
       .then((maps) => {
-        if (cancelled || !element.current) return;
+        if (cancelled || failed || !element.current) return;
         api = maps;
         mapsApi.current = maps;
         const created = new maps.Map(element.current, {
@@ -47,7 +54,8 @@ export function NaverPickerCanvas({
         });
         map.current = created;
         const emit = () => {
-          if (cancelled) return;
+          if (cancelled || failed || !initialized || !tilesLoaded || moving) return;
+          clearTimeout(timeout);
           const point = created.getCenter();
           latest.current.onCenterChange({
             latitude: point.lat(),
@@ -55,13 +63,15 @@ export function NaverPickerCanvas({
           });
           latest.current.onReady?.();
         };
-        listeners.push(maps.Event.addListener(created, "idle", emit));
-        listeners.push(maps.Event.addListener(created, "bounds_changed", () => { if (!cancelled) latest.current.onMoving?.(); }));
-        emit();
+        listeners.push(maps.Event.addListener(created, "idle", () => { moving = false; emit(); }));
+        listeners.push(maps.Event.addListener(created, "bounds_changed", () => { moving = true; if (!cancelled && !failed) latest.current.onMoving?.(); }));
+        listeners.push(maps.Event.addListener(created, "init", () => { initialized = true; emit(); }));
+        listeners.push(maps.Event.addListener(created, "tilesloaded", () => { tilesLoaded = true; emit(); }));
       })
-      .catch(() => { if (!cancelled) latest.current.onUnavailable(); });
+      .catch(fail);
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
       unsubscribe();
       listeners.forEach(listener => api?.Event.removeListener(listener));
       map.current?.destroy();

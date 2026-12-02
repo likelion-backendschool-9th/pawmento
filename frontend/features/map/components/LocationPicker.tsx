@@ -44,6 +44,7 @@ export function LocationPicker({
   const [center, setCenter] = useState<MapPoint>(start);
   const [name, setName] = useState(initial?.placeName ?? "");
   // 검색 결과로 채운 장소 이름. 사용자가 직접 쓴 이름은 결과를 골라도 덮지 않는다
+  const editedName = useRef(false);
   const filledName = useRef<string | null>(null);
   // 결과를 고른 횟수. 예시 지도는 이 값으로 다시 그려 같은 결과를 다시 골라도 그 위치로 돌아간다
   const [picks, setPicks] = useState(0);
@@ -60,11 +61,13 @@ export function LocationPicker({
   useEffect(() => {
     const element = dialog.current;
     const previous = document.body.style.overflow;
+    const previousFocus = document.activeElement;
     document.body.style.overflow = "hidden";
     if (element && !element.open) element.showModal();
     return () => {
       document.body.style.overflow = previous;
       if (element?.open) element.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && previousFocus.getClientRects().length) previousFocus.focus();
     };
   }, []);
 
@@ -122,7 +125,11 @@ export function LocationPicker({
                 onMoving={() => setMapReady(false)}
                 clientId={clientId}
                 center={start}
-                onCenterChange={setCenter}
+                onCenterChange={point => {
+                  setCenter(point);
+                  if (requireLiveMap && initial && !editedName.current &&
+                    (Math.round(point.latitude * 1e6) !== Math.round(initial.latitude * 1e6) || Math.round(point.longitude * 1e6) !== Math.round(initial.longitude * 1e6))) setName("");
+                }}
                 onUnavailable={() => setNaverFailed(true)}
               />
             ) : !requireLiveMap ? (
@@ -161,6 +168,7 @@ export function LocationPicker({
               maxLength={PLACE_NAME_MAX_LENGTH}
               onChange={(event) => {
                 setError("");
+                editedName.current = true;
                 setName(event.target.value);
               }}
               placeholder="예: 서울숲 반려견 놀이터"
