@@ -69,7 +69,7 @@ export function createApiClient(options?: {
 
   return {
     get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: "GET", signal }),
-    postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => request<T>(path, { method: "POST", body, signal }),
+    postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => request<T>(path, { method: "POST", body, signal, headers: { "X-Pawmento-Upload": "1" } }),
     post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
       request<T>(path, {
         method: "POST",
