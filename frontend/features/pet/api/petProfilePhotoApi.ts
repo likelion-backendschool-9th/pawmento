@@ -51,16 +51,12 @@ export function createPetProfilePhotoApi(
       return request(async (fetch) => {
         const body = new FormData();
         body.append("file", file);
-        const response = await fetch(`/api/v1/media/${assetId}/content${mediaQuery(petId)}`, {
-          method: "POST",
-          credentials: "include",
-          headers: { Accept: "application/json", "X-Pawmento-Upload": "1" },
-          body,
-        });
-        if (!response.ok) {
-          const error: { message?: string } | null = await response.json().catch(() => null);
-          const code = response.status === 401 ? "UNAUTHORIZED" : "PHOTO_UPLOAD_FAILED";
-          throw new ApplicationError(code, error?.message || "사진을 전송하지 못했어요. 다시 시도해 주세요.");
+        try {
+          await createApiClient({ fetch }).postForm<void>(`/media/${assetId}/content${mediaQuery(petId)}`, body);
+        } catch (cause) {
+          if (!(cause instanceof ApiError)) throw cause;
+          const code = cause.status === 401 ? "UNAUTHORIZED" : "PHOTO_UPLOAD_FAILED";
+          throw new ApplicationError(code, cause.code === "UNKNOWN" ? "사진을 전송하지 못했어요. 다시 시도해 주세요." : cause.message);
         }
       });
     },
