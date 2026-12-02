@@ -75,6 +75,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	}
 
 	@Override
+	public Optional<Member> loadByNicknameAndTag(String nickname, String tag) {
+		return jpaRepository.findByNicknameAndTag(nickname, tag).map(MemberJpaEntity::toDomain);
+	}
+
+	@Override
 	public boolean existsByEmail(String email) {
 		return jpaRepository.existsByEmail(email);
 	}

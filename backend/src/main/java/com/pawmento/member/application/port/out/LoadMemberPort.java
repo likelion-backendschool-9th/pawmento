@@ -12,6 +12,9 @@ public interface LoadMemberPort {
 
 	Optional<Member> loadByEmail(String email);
 
+	// 닉네임과 태그로 찾는다. 탈퇴 대기 회원도 그대로 돌려주므로 상태 확인은 부르는 쪽이 한다 (#361-S1)
+	Optional<Member> loadByNicknameAndTag(String nickname, String tag);
+
 	// 변경 확정까지 같은 회원의 닉네임 변경이 경합하지 않도록 조회한다.
 	Optional<Member> loadForNicknameChange(Long memberId);
 
