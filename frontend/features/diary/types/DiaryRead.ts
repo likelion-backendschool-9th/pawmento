@@ -1,3 +1,4 @@
+import type { DiaryLocation } from "./DiaryLocation.ts";
 /** 서버 조회 모델. 데모 DiaryEntry로 바꾸면서 버전·비공개 위치·첨부 상태를 잃지 않는다. */
 export type DiaryReadEntry = {
   diaryId: string;
@@ -11,13 +12,7 @@ export type DiaryReadEntry = {
   updatedAt: string;
   version: number;
   attachments: DiaryReadAttachment[];
-  location: null | {
-    mode: "NONE" | "MANUAL" | "AUTO";
-    latitude: number | null;
-    longitude: number | null;
-    placeName: string | null;
-    sourceAssetId: string | null;
-  };
+  location: DiaryLocation | null;
 };
 export type DiaryReadAttachment = {
   assetId: string;

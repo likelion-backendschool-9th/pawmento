@@ -88,7 +88,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     if (conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
-    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds() };
+    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed };
     await mutation.run(() => {
       uploads.markSubmitted();
       return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids);

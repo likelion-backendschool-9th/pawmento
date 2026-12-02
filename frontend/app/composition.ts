@@ -16,6 +16,7 @@ import { createMemberSession } from "../features/member/session.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 import { createDiaryWriteApi } from "../features/diary/api/diaryWriteApi.ts";
 import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
+import { createDiaryLocationApi } from "../features/diary/api/diaryLocationApi.ts";
 import { createDiaryReadApi } from "../features/diary/api/diaryReadApi.ts";
 import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
@@ -77,6 +78,7 @@ export function createDependencies() {
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
     diaryRead: createDiaryReadApi(http),
+    diaryLocation: createDiaryLocationApi(http),
     mediaUpload: createMediaUploadApi(http),
     diaryWrite: createDiaryWriteApi(http),
     pets: createPetApi(http),

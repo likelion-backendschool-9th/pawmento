@@ -12,7 +12,7 @@ import type { DiaryReadEntry } from "../features/diary/types/DiaryRead.ts";
 
 const media = (status = "PENDING") => ({ assetId: 81, petId: 7, purpose: "DIARY_ATTACHMENT", type: "IMAGE", status, expiresAt: "2000-01-01T00:00:00Z", failureReason: null, mimeType: status === "READY" ? "image/png" : null, sizeBytes: status === "READY" ? 12 : null, durationMs: null, contentPath: "/api/v1/media/81/content?petId=7", statusPath: "/api/v1/media/81?petId=7", previewPath: status === "READY" ? "/api/v1/media/81/preview?petId=7" : null, thumbnailPath: null });
 const draft = { title: "같은 제목", content: "본문", recordedDate: "2026-12-01" };
-const entry: DiaryReadEntry = { ...draft, diaryId: "51", petId: "7", createdBy: "7", author: { memberId: "7", displayName: "이름" }, version: 4, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", location: null, attachments: [{ assetId: "81", type: "IMAGE", available: false, mimeType: "image/png", sizeBytes: 1, durationMs: null, width: 1, height: 1, contentUrl: null, thumbnailUrl: null }] };
+const entry: DiaryReadEntry = { ...draft, diaryId: "51", petId: "7", createdBy: "7", author: { memberId: "7", displayName: "이름" }, version: 4, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", location: { mode: "NONE", latitude: null, longitude: null, placeName: null, sourceAssetId: null }, attachments: [{ assetId: "81", type: "IMAGE", available: false, mimeType: "image/png", sizeBytes: 1, durationMs: null, width: 1, height: 1, contentUrl: null, thumbnailUrl: null }] };
 
 test("#423-S1 JSON·단일 multipart·쿠키 계약을 유지하고 READY에 발급 만료를 적용하지 않는다", async () => {
   for (const status of [413, 415]) assert.equal(mediaFailure(new ApiError(status, "ERROR", "error")).uncertain, false);
@@ -62,7 +62,11 @@ test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 �
   for (const b of bodies) assert.equal("location" in b, false);
   await assert.rejects(api.edit("7", "51", 3, draft, ["9007199254740993"]));
   await assert.rejects(api.edit("7", "51", 3, draft, ["81", "81"]));
-  assert.equal(bodies.length, 3, "불명확/중복 ID로 외부 저장하지 않음");
+  for (const attachmentIds of [[, "81"] as string[], ["81", ,] as string[], new Array<string>(1)]) {
+    await assert.rejects(api.create("7", draft, attachmentIds), { code: "VALIDATION" });
+    await assert.rejects(api.edit("7", "51", 3, draft, attachmentIds), { code: "VALIDATION" });
+  }
+  assert.equal(bodies.length, 3, "불명확/중복 ID·빈 칸으로 외부 저장하지 않음");
   assert.equal(canRetryAttachmentConflict(entry, entry, "7"), true);
   assert.equal(canRetryAttachmentConflict(entry, { ...entry, version: 5 }, "7"), false);
   assert.equal(canRetryAttachmentConflict(entry, { ...entry, diaryId: "52" }, "7"), false);
@@ -71,7 +75,7 @@ test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 �
 
 test("#423-S5 POST/PATCH 응답 유실은 불명확이며 상세 ID 없는 생성도 목록 후보를 검증한다", () => {
   for (const operation of ["create", "edit"] as const) for (const cause of [new ApiError(502, "ERROR", "error"), new ApiError(504, "ERROR", "error"), new TypeError("network")]) assert.equal(diaryWriteFailure(cause, operation), "unknown");
-  const snapshot = { petId: "7", accountId: "7", draft, ids: ["81"] };
+  const snapshot = { petId: "7", accountId: "7", draft, ids: ["81"], previousLocation: entry.location, attachmentsChanged: false };
   assert.equal(matchesSubmission(entry, snapshot), true);
   assert.equal(matchesSubmission(entry, { ...snapshot, knownDiaryIds: [entry.diaryId] }), false, "제출 전 확인한 기존 후보 제외");
   const textOnly = { ...entry, attachments: [] };
