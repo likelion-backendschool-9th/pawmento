@@ -1,10 +1,13 @@
 // Notion·GitHub REST 호출. 의존성 없이 Node 내장 fetch만 쓴다
+import { STATUS } from "./rules.mjs";
 
 const NOTION_API = "https://api.notion.com/v1";
 // 데이터 소스(data_sources) API가 들어간 버전
 const NOTION_VERSION = "2025-09-03";
+const PARENT_ISSUE = "상위 이슈";
+const CHILD_ISSUE = "서브 이슈";
 
-// 워크플로가 읽고 쓰는 열. 이름이나 종류가 다르면 쓰기 전에 멈춘다.
+// 워크플로가 읽고 쓰는 열. 기존 열의 종류가 다르면 쓰기 전에 멈춘다.
 // GitHub 담당은 텍스트에서 다중 선택으로 옮기는 열이라 둘 다 받는다(#363). 머지와 열 변환 사이에 온 이벤트도 실패하지 않게 하려는 것이다
 const COLUMNS = {
   "할 일": "title",
@@ -17,9 +20,106 @@ const COLUMNS = {
   브랜치: "rich_text",
   마감일: "date",
   // 같은 DB의 상위 이슈 행으로 가는 관계. 상위 행에는 짝 열(서브 이슈)이 자동으로 생긴다 (#393)
-  "상위 이슈": "relation",
+  [PARENT_ISSUE]: "relation",
   진행: "rich_text",
 };
+
+// 누락 시 만들 수 있는 일반 열의 종류별 설정 (#405)
+const COLUMN_DEFAULTS = {
+  number: { format: "number" },
+  multi_select: { options: [] },
+  url: {},
+  date: {},
+  rich_text: {},
+};
+
+const STATUS_OPTIONS = [
+  { name: STATUS.TODO, group: "To-do" },
+  { name: STATUS.DOING, group: "In progress" },
+  { name: STATUS.REVIEW, group: "In progress" },
+  { name: STATUS.DONE, group: "Complete" },
+];
+
+function columnsToCreate(properties, defaults = {}) {
+  const additions = {};
+  const problems = [];
+  let blocked = false;
+  for (const [name, types] of Object.entries(COLUMNS)) {
+    const allowed = [types].flat();
+    const exists = Object.hasOwn(properties, name);
+    const actual = properties[name]?.type;
+    if (allowed.includes(actual)) continue;
+
+    problems.push(`${name}(${allowed.join("|")}): ${exists ? (actual ?? "종류 없음") : "없음"}`);
+    const [newType] = allowed;
+    if (!exists && Object.hasOwn(defaults, newType)) {
+      additions[name] = { [newType]: defaults[newType] };
+    } else {
+      blocked = true;
+    }
+  }
+  if (blocked) throw new Error(`할 일 DB 열이 맞지 않습니다 — ${problems.join(", ")}`);
+  return additions;
+}
+
+function checkTitle(properties) {
+  const titleName = Object.keys(properties).find((name) => properties[name]?.id === "title");
+  if (titleName !== "할 일") {
+    throw new Error(`할 일 DB 제목 열이 맞지 않습니다 — id title의 이름은 할 일이어야 합니다. 실제: ${titleName ?? "없음"}`);
+  }
+}
+
+function checkStatusOptions({ options = [], groups = [] } = {}) {
+  const problems = [];
+  for (const { name, group } of STATUS_OPTIONS) {
+    const option = options.find((candidate) => candidate.name === name);
+    if (!option) {
+      problems.push(`${name}(${group}): 없음`);
+      continue;
+    }
+    const actualGroups = groups.filter((candidate) => candidate.option_ids?.includes(option.id)).map((candidate) => candidate.name);
+    if (!actualGroups.includes(group)) problems.push(`${name}(${group}): ${actualGroups.join("/") || "그룹 없음"}`);
+  }
+  if (problems.length > 0) throw new Error(`할 일 DB 생성 뒤 상태 옵션이 맞지 않습니다 — ${problems.join(", ")}`);
+}
+
+function checkIssueRelations(properties, dataSourceId, { allowMissing = false, allowOtherName = false } = {}) {
+  const parent = properties[PARENT_ISSUE];
+  if (!parent) {
+    if (Object.hasOwn(properties, CHILD_ISSUE)) {
+      throw new Error(`할 일 DB 관계 열 이름 충돌 — ${PARENT_ISSUE} 없이 ${CHILD_ISSUE} 이름을 사용 중입니다`);
+    }
+    if (allowMissing) return;
+    throw new Error(`할 일 DB 관계 열이 맞지 않습니다 — ${PARENT_ISSUE} 없음`);
+  }
+
+  const partnerId = parent.relation?.dual_property?.synced_property_id;
+  const matches = partnerId ? Object.entries(properties).filter(([, column]) => column.id === partnerId) : [];
+  const [partnerName, partner] = matches[0] ?? [];
+  const describe = (column) => {
+    const relation = column?.relation;
+    return `${column?.type ?? "없음"}/${relation?.type ?? "없음"}, 대상 ${relation?.data_source_id ?? "없음"}, 짝 ID ${relation?.dual_property?.synced_property_id ?? "없음"}`;
+  };
+  const isDual = (column) => column?.type === "relation" && column.relation?.type === "dual_property"
+    && column.relation.data_source_id === dataSourceId;
+  if (matches.length !== 1 || !parent.id || parent.id === partnerId || !isDual(parent) || !isDual(partner)
+    || partner.relation.dual_property?.synced_property_id !== parent.id) {
+    const actualPartner = partnerName ? `${partnerName} (${describe(partner)})` : "짝 열을 하나로 식별할 수 없음";
+    throw new Error(`할 일 DB 관계 열이 맞지 않습니다 — 기대: 데이터 소스 ${dataSourceId}의 서로 짝인 양방향 관계. 실제: ${PARENT_ISSUE} (${describe(parent)}), ${actualPartner}`);
+  }
+
+  if (!allowOtherName && partnerName !== CHILD_ISSUE) {
+    throw new Error(`할 일 DB 관계 열 이름이 맞지 않습니다 — ${PARENT_ISSUE}의 짝은 ${CHILD_ISSUE}여야 합니다. 실제: ${partnerName} (ID ${partnerId})`);
+  }
+  return { parentId: parent.id, name: partnerName, id: partnerId };
+}
+
+function checkExistingColumnIds(initial, properties) {
+  const replaced = [...Object.keys(COLUMNS), CHILD_ISSUE].filter(
+    (name) => initial[name]?.id !== undefined && initial[name].id !== properties[name]?.id,
+  );
+  if (replaced.length > 0) throw new Error(`할 일 DB의 기존 열 ID가 바뀌었습니다 — ${replaced.join(", ")}`);
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -122,14 +222,63 @@ export function createNotion({ token, dataSourceId, assigneeEmoji = {}, fetchFn 
 
   return {
     async checkSchema() {
-      const source = await call("GET", `/data_sources/${dataSourceId}`);
-      const actual = (name) => source.properties[name]?.type;
-      const problems = Object.entries(COLUMNS)
-        .map(([name, types]) => [name, [types].flat()])
-        .filter(([name, types]) => !types.includes(actual(name)))
-        .map(([name, types]) => `${name}(${types.join("|")}): ${actual(name) ?? "없음"}`);
-      if (problems.length) throw new Error(`할 일 DB 열이 맞지 않습니다 — ${problems.join(", ")}`);
-      assigneeType = actual("GitHub 담당");
+      const path = `/data_sources/${dataSourceId}`;
+      const { id = dataSourceId, properties: initial } = await call("GET", path);
+      checkTitle(initial);
+      const additions = columnsToCreate(initial, {
+        ...COLUMN_DEFAULTS,
+        status: { options: STATUS_OPTIONS },
+        relation: { data_source_id: id, type: "dual_property", dual_property: {} },
+      });
+      checkIssueRelations(initial, id, { allowMissing: true });
+
+      let properties = initial;
+      const missingNames = Object.keys(additions);
+      if (missingNames.length > 0) {
+        const errorMessage = (error) => token ? error.message.replaceAll(token, "[가림]") : error.message;
+
+        async function patchSchema(changes, failure) {
+          try {
+            await call("PATCH", path, { properties: changes }, { retryServerErrors: false });
+          } catch (error) {
+            throw new Error(`${failure} — ${errorMessage(error)}`);
+          }
+        }
+
+        async function readCreatedSchema(stage, relatedColumns, { allowOtherName = false } = {}) {
+          try {
+            const confirmed = (await call("GET", path)).properties;
+            checkTitle(confirmed);
+            columnsToCreate(confirmed);
+            checkExistingColumnIds(initial, confirmed);
+            if (Object.hasOwn(additions, "상태")) checkStatusOptions(confirmed.상태.status ?? {});
+            const partner = checkIssueRelations(confirmed, id, { allowOtherName });
+            return { properties: confirmed, partner };
+          } catch (error) {
+            throw new Error(`${stage} 뒤 스키마를 확인하지 못했습니다 (${relatedColumns}) — ${errorMessage(error)}`);
+          }
+        }
+
+        const names = missingNames.join(", ");
+        await patchSchema(additions, `할 일 DB 열을 만들지 못했습니다 (${names})`);
+        const created = await readCreatedSchema("열 생성", names, { allowOtherName: Object.hasOwn(additions, PARENT_ISSUE) });
+        properties = created.properties;
+        const { partner } = created;
+        if (partner.name !== CHILD_ISSUE) {
+          if (Object.hasOwn(properties, CHILD_ISSUE) || Object.values(initial).some((column) => column.id === partner.id)) {
+            throw new Error(`할 일 DB 열 생성 뒤 ${partner.name} (ID ${partner.id})을 ${CHILD_ISSUE}로 바꿀 수 없습니다 — 이름을 사용 중이거나 기존 열입니다`);
+          }
+          const rename = `${PARENT_ISSUE}의 짝 ${partner.name} (ID ${partner.id}) → ${CHILD_ISSUE}`;
+          await patchSchema({ [partner.id]: { name: CHILD_ISSUE } }, `할 일 DB 짝 열 이름을 맞추지 못했습니다 (${rename})`);
+          const renamedSchema = await readCreatedSchema("짝 열 이름 변경", rename);
+          properties = renamedSchema.properties;
+          const renamed = renamedSchema.partner;
+          if (renamed.id !== partner.id || renamed.parentId !== partner.parentId) {
+            throw new Error(`할 일 DB 짝 열 이름 변경 뒤 관계 ID가 바뀌었습니다 (${rename}) — 실제: ${renamed.parentId} ↔ ${renamed.id}`);
+          }
+        }
+      }
+      assigneeType = properties["GitHub 담당"].type;
     },
     async findRow(number) {
       const rows = await query({ property: "이슈", number: { equals: number } });

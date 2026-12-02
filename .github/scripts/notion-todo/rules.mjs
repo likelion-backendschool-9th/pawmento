@@ -54,16 +54,15 @@ export function issueNumberOfPr({ headRef, title }) {
   return match ? Number(match[1]) : null;
 }
 
-// 같은 이슈의 이벤트를 차례로 돌리는 concurrency 묶음 이름 (#377). 이슈 이벤트와 그 이슈에 연결된 PR 이벤트가 같은 이름을 갖는다.
-// 동시에 돌면 두 실행이 모두 행이 없다고 보고 각자 만들거나, 서로가 쓴 상태를 덮어쓴다
+// 이벤트 분류 이름. PR 이벤트는 기다리는 사이 연결된 이슈가 바뀌었는지 확인할 때 이 값을 쓴다 (#377).
 export function concurrencyGroup(eventName, event) {
   if (eventName === "issues") return `issue-${event.issue.number}`;
   if (eventName === "pull_request_target") return prGroup(event.pull_request);
+  if (eventName === "push" || eventName === "workflow_dispatch") return "backfill";
   return eventName;
 }
 
-// PR이 속하는 묶음. 묶음은 이벤트 payload로 정하고 sync.mjs는 PR을 다시 조회하므로, 기다리는 사이 제목이 바뀌면
-// 다른 이슈의 묶음에서 그 이슈를 고치게 된다. 그래서 sync.mjs는 다시 조회한 PR의 묶음이 지금 묶음과 다르면 건너뛴다
+// 이벤트 payload로 정한 PR의 분류를 다시 조회한 PR과 대조한다. 기다리는 사이 연결이 바뀌면 그 실행은 건너뛴다.
 export function prGroup(pr) {
   const number = issueNumberOfPr({ headRef: pr.head?.ref, title: pr.title });
   return number ? `issue-${number}` : `pr-${pr.number}`;
