@@ -45,6 +45,16 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
 export const MAP_MIN_ZOOM = 12;
 export const MAP_START_ZOOM = 15;
 
+// #460-S1: 요청이 바뀌는 동안에도 같은 종류의 화면 안 핀은 유지한다.
+export function retainAreaPins<T extends MapPoint>(
+  previous: readonly T[],
+  bounds: MapBounds | null,
+  sameCategories: boolean,
+): T[] {
+  if (!bounds || !sameCategories) return [];
+  return previous.filter((point) => containsPoint(bounds, point));
+}
+
 // 정보 지도를 만들 때 넘기는 옵션(중심은 화면이 따로 넘긴다). 한도를 한곳에서 정해 두고 테스트로 지킨다.
 export function placeMapOptions() {
   return {

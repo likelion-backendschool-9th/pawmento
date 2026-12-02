@@ -9,6 +9,7 @@ import {
   staticSearchView,
   STATIC_SPAN,
   placeMapOptions,
+  retainAreaPins,
   shouldRecenterOnGrow,
   visibleCenterOffset,
 } from "../features/map/utils/placeCanvas.ts";
@@ -44,11 +45,24 @@ test("#172-S17 카드가 너무 커서 보이는 영역이 없으면 옮기지 �
 test("#317-S2 정보 지도는 한 도시 정도까지만 줄어든다: 만들 때 최소 확대 단계를 한곳의 상수로 넘긴다", () => {
   const options = placeMapOptions();
   assert.equal(options.minZoom, MAP_MIN_ZOOM);
-  // 한도는 13단계(휴대폰 가로 약 6km)다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
+  // 한도는 12단계다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
   assert.equal(MAP_MIN_ZOOM, 12);
   // 처음 열 때의 확대 단계는 한도보다 가깝다(동네가 보인다)
   assert.equal(options.zoom, MAP_START_ZOOM);
   assert.ok(options.zoom > options.minZoom);
+});
+
+test("#460-S1 같은 종류에서는 새 범위 안의 핀만 남기고 종류가 바뀌면 비운다", () => {
+  const bounds = { minLatitude: 37, maxLatitude: 38, minLongitude: 126, maxLongitude: 127 };
+  const inside = { latitude: 37.5, longitude: 126.5 };
+  const edge = { latitude: 38, longitude: 127 };
+  const outside = { latitude: 37.5, longitude: 127.5 };
+  const previous = [inside, outside, edge];
+
+  assert.deepEqual(retainAreaPins(previous, bounds, true), [inside, edge]);
+  assert.deepEqual(retainAreaPins([outside], bounds, true), []);
+  assert.deepEqual(retainAreaPins(previous, bounds, false), []);
+  assert.deepEqual(retainAreaPins(previous, null, true), []);
 });
 
 test("#317-S4 시트가 아래를 덮으면 내 위치 점이 위 여백 아래부터 시트 위까지의 영역에 놓이고, 덮지 않으면 지도의 한가운데다", () => {

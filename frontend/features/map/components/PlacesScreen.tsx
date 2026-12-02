@@ -11,7 +11,6 @@ import {
 } from "@/features/map/types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { withPinned } from "../utils/placeSearchSelection";
-import { containsPoint } from "../utils/mapBounds";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { clusterKey } from "../utils/placeCluster";
 import { countByCategory, toggleCategory } from "../utils/placeCounts";
@@ -23,7 +22,7 @@ import {
   sourceLine,
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
-import { shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
+import { retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
@@ -319,10 +318,13 @@ export function PlacesScreen() {
   const places = result?.places ?? NO_AREA_PLACES;
   // 새 영역을 조회하는 동안 현재 화면과 겹치는 핀만 유지한다.
   const previousResult = loading && areaResponse?.categories === categories ? areaResponse.result : null;
-  const mapPlaces = useMemo(() => {
-    if (!previousResult || !bounds) return places;
-    return previousResult.places.filter((place) => containsPoint(bounds, place));
-  }, [bounds, places, previousResult]);
+  const mapPlaces = useMemo(
+    () => loading
+      ? retainAreaPins(areaResponse?.result?.places ?? NO_AREA_PLACES, bounds, Boolean(previousResult))
+      : places,
+    [areaResponse, bounds, loading, places, previousResult],
+  );
+  const showAreaLoading = loading && mapPlaces.length === 0;
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
@@ -615,9 +617,9 @@ export function PlacesScreen() {
             {!searchView && (cluster ? clusterSize : sheetSize) !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
-              {!cluster && !searchOpen && sheetSize === "hidden" && (loading || sheetNote) && (
-                <p className={styles.dataPill} role={loading ? "status" : undefined}>
-                  {loading ? "이 지역 장소를 불러오는 중…" : sheetNote}
+              {!cluster && !searchOpen && sheetSize === "hidden" && (showAreaLoading || sheetNote) && (
+                <p className={styles.dataPill} role={showAreaLoading ? "status" : undefined}>
+                  {showAreaLoading ? "이 지역 장소를 불러오는 중…" : sheetNote}
                 </p>
               )}
               <MyLocationButton
