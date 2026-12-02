@@ -201,7 +201,7 @@ test("#52-S8 로그아웃은 POST /auth/logout이고 이후 me 접근이 막힌�
   assert.equal(resolveProtectedAccess(true, null), "login-required");
 });
 
-test("#446-S1 #446-S2 GET /members/me의 태그를 계정에 담아 내 이름을 닉네임#태그로 보여 준다", async () => {
+test("#137-S9 GET /members/me의 태그를 계정에 담아 내 정보와 더보기에서 내 이름을 닉네임#태그로 보여 준다", async () => {
   const { fetchImpl } = mockFetch(() =>
     jsonResponse(200, { id: 7, email: "a@example.com", nickname: "다윗", tag: "0427", role: "USER" }),
   );
@@ -214,6 +214,6 @@ test("#446-S1 #446-S2 GET /members/me의 태그를 계정에 담아 내 이름�
   assert.equal(displayName(account!), "다윗#0427");
 });
 
-test("#446-S4 태그가 없는 데모 계정은 닉네임만 보인다", () => {
+test("#137-S9 [경계] 태그가 없는 데모 계정은 닉네임만 보인다", () => {
   assert.equal(displayName({ nickname: "보리네" }), "보리네");
 });
