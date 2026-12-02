@@ -9,6 +9,7 @@
 
 ## 질문
 - Q1 (정함): 작성자 id는 하드 삭제 뒤에도 그대로 둔다. community·diary·question 모두 작성자 컬럼이 `member`를 FK로 참조하지 않아 회원을 지워도 막히지 않고, 세 도메인 모두 작성자 id가 비어 있으면 불러오지 못하기 때문이다. 질문 답변은 `author_name_snapshot`에 이름을 따로 저장하므로, 하드 삭제 때 question의 정리 입력 포트로 그 회원 답변의 스냅샷만 "탈퇴한 회원입니다"로 바꾸고 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 보존한다. 스냅샷 필드가 지금은 바꿀 수 없게(`final`) 되어 있어 question에 익명화 입력 포트를 새로 두는 방식과 `updated_at`·`version` 처리는 question 담당과 맞춘다. (고침 #155: 리뷰 — 작성자 FK가 없고, NULL로 바꾸면 도메인이 기록을 복원하지 못함)
+  - 다이어리도 #207(#32)부터 `author_name_snapshot`을 저장하므로 질문 답변과 같게 하드 삭제 때 이름을 지운다. 다이어리 부분은 [다이어리 탈퇴 작성자](../diary/withdrawn-author.md)를 따른다. (고침 #155: 12/2 — 다이어리 스냅샷 반영)
   - 12/2 다시 확인: 가족 반려동물에 남긴 기록은 그대로 두고 작성자만 "탈퇴한 회원입니다"로 보인다. 질문 답변은 question 도메인에 이름을 바꾸는 메서드를 열고, 사용자가 고친 것이 아니므로 `version`만 올리고 `updated_at`과 "수정됨" 표시는 바꾸지 않는다. (고침 #155: 12/2 결정)
 - Q2 (정함): 보관 중(30일)에도 작성자를 "탈퇴한 회원입니다"로 보여 준다. 보관 중에는 데이터를 바꾸지 않고 표시할 때 작성자가 탈퇴 대기인지 확인한다(R7). 그래서 복구하면 원래 이름이 그대로 돌아온다. 질문 답변 스냅샷은 하드 삭제 때 한 번만 바꾼다.
 - Q3 (정함): 가족이 없는 반려동물의 데이터는 탈퇴 30일 뒤 회원과 함께 지운다([가족 계정의 정한 것](../family/membership.md), PR #136 리뷰 합의). 보관 중에는 그대로 두어 복구하면 그대로 돌아온다. (고침 #155: 리뷰 — 기존 합의에 맞춤)
@@ -177,7 +178,7 @@
    - postcard: 엽서 행. 기존 `DeletePostcardService`는 트랜잭션 안에서 부르면 거절(`Propagation.NEVER`)하므로 쓰지 않는다. 엽서 이미지·원본 사진 파일은 이 트랜잭션에서 지우지 않고, 커밋 뒤 기존 엽서 파일 정리 작업(`CleanupPostcardFilesUseCase`)이 행이 없는 파일을 지운다 (고침 #155: 12/2 — 엽서가 `pets`를 RESTRICT로 참조)
    - 첨부 연결을 지울 때 media의 기존 계약을 그대로 쓴다. media 입력 포트로 참조 수를 줄이고, 마지막 참조가 사라진 자산은 `DELETING`으로 표시하고 삭제 작업을 등록한다. 자산·삭제 작업 행은 지우지 않고, 파일은 이 트랜잭션에서 지우지 않는다([media](../media/README.md))
    - 마지막으로 반려동물 행을 지운다(다이어리·질문 답변·질문 배정·엽서가 `pets`를 `ON DELETE RESTRICT`로 참조하므로 마지막이다)
-3. 다른 반려동물에 남은 그 회원의 질문 답변은 `author_name_snapshot`만 "탈퇴한 회원입니다"로 바꾼다(Q1). 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 그대로 둔다. 다이어리·커뮤니티 글은 작성자 id를 그대로 둔다
+3. 다른 반려동물에 남은 그 회원의 질문 답변은 `author_name_snapshot`만 "탈퇴한 회원입니다"로 바꾼다(Q1). 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 그대로 둔다. 다이어리도 `author_name_snapshot`만 같은 문구로 바꾼다(#155-S14, [다이어리 탈퇴 작성자](../diary/withdrawn-author.md)). 다이어리·커뮤니티 글의 작성자 id는 그대로 둔다 (고침 #155: 12/2 — 다이어리 스냅샷 반영)
    - 그 회원이 올린 파일(`uploader_member_id`)이라도 다른 반려동물의 기록에 연결돼 있으면 지우지 않는다. 미디어 정리는 2의 반려동물 기록에 연결된 것만 대상이다
 4. 연결 끊기 대상(제공자, 제공자 사용자 id, 암호화 토큰)을 `social_unlink_retry`에 시도 0회로 옮겨 적는다
 5. `member_restore_token`·`social_account`·`member`를 지운다
@@ -195,6 +196,7 @@
 - Then  A의 글은 `GET /api/v1/posts/{id}`로 200이고 작성자 id는 그대로다
 - Then  하루의 다이어리 목록에서 A의 다이어리를 계속 조회할 수 있고, 첨부 사진은 `READY`이며 참조 수가 그대로다(올린 사람이 A여도 지우지 않는다)
 - Then  A의 질문 답변 `author_name_snapshot`이 "탈퇴한 회원입니다"이고, 답변 본문·등록일·질문 스냅샷과 하루의 현재 질문 진행은 그대로다
+- Then  A의 다이어리 `author_name_snapshot`이 "탈퇴한 회원입니다"이고, `created_by`·제목·본문·날짜·첨부·위치는 그대로다 (고침 #155: 12/2 — 다이어리 스냅샷)
 - (고침 #155: 리뷰 — 작성자를 비우지 않고 기존 기록 조회를 확인)
 
 #155-S15 아직 마감 전 [테스트]
@@ -240,7 +242,7 @@
 ## 7. 작성자 표시 (#155-R7)
 탈퇴 대기 중이거나 삭제된 회원이 남긴 글·기록은 작성자를 "탈퇴한 회원입니다"로 보여 준다.
 
-member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회원 id 목록을 받아 탈퇴 대기(`WITHDRAWN`)이거나 이미 없는 회원 id를 돌려준다. community·diary·question은 목록·상세 응답을 만들 때 작성자 id를 한 번에 물어보고, 해당하면 작성자 표시 이름을 "탈퇴한 회원입니다"로 내린다. 저장된 데이터(작성자 id, 질문 답변 스냅샷)는 보관 중에 바꾸지 않는다.
+member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회원 id 목록을 받아 탈퇴 대기(`WITHDRAWN`)이거나 이미 없는 회원 id를 돌려준다. community·diary·question은 목록·상세 응답을 만들 때 작성자 id를 한 번에 물어보고, 해당하면 작성자 표시 이름을 "탈퇴한 회원입니다"로 내린다. 저장된 데이터(작성자 id, 질문 답변·다이어리 스냅샷)는 보관 중에 바꾸지 않는다. 다이어리의 세부는 [다이어리 탈퇴 작성자](../diary/withdrawn-author.md)를 따른다. (고침 #155: 12/2 — 다이어리 스냅샷 반영)
 
 커뮤니티는 피드의 작성자 닉네임·태그와 함께 한다([피드 #361-S18](../mypage/feed.md)). 탈퇴한 작성자는 `authorNickname`이 "탈퇴한 회원입니다", `authorTag`가 `null`이고 화면은 작성자 링크를 걸지 않는다. `FindWithdrawnMembersUseCase`는 피드 2단계에서 먼저 만들고, 7단계는 이를 다이어리·질문 답변에 재사용한다. (고침 #155: 12/2 결정)
 
@@ -286,7 +288,7 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
    - 파일: `social_account`에 `encrypted_refresh_token`, 구글 프로필 어댑터, 암호화 어댑터(키는 환경 변수 `SOCIAL_TOKEN_KEY`)
    - 확인: `./gradlew test --tests '*SocialTokenCipherTest' --tests '*WithdrawalRestoreScenarioTest'` (고침 #155: 리뷰 — S28 테스트 위치에 맞춤)
 6. 하드 삭제 스케줄러 — S14~S17, S18(삭제 쪽), S20, S23
-   - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), diary·question·map·postcard·pet의 반려동물 정리 입력 포트(첨부 연결 해제는 media의 기존 참조 감소·삭제 예약 입력 포트 재사용), question의 답변 이름 스냅샷 갱신 입력 포트(Q1), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
+   - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), diary·question·map·postcard·pet의 반려동물 정리 입력 포트(첨부 연결 해제는 media의 기존 참조 감소·삭제 예약 입력 포트 재사용), question의 답변 이름 스냅샷 갱신 입력 포트(Q1), diary의 `AnonymizeDiaryAuthorUseCase`(#155-S14), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`
    - 3단계는 도메인별 PR(diary, map, postcard, question, pet)로 나누고, 마지막 member PR에서 묶어 부르며 스케줄러를 켠다. 정리 포트는 member 담당이 만들고 각 도메인 담당에게 리뷰를 받는다 (고침 #155: 12/2 결정)
 7. 작성자 표시 — S24~S26
@@ -305,7 +307,7 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
 - 회원 행과 반려동물 행을 함께 잠그는 작업은 회원 행을 먼저 잠근다. 탈퇴는 탈퇴자 → 반려동물, 가족 가입은 가입자 → 반려동물 순서다. 2단계 소유권 넘기기와 #133 소유주 이전에서 받는 사람의 탈퇴 여부를 확인할 때도 받는 사람의 회원 행을 반려동물 행보다 먼저 잠근다. 여러 반려동물은 반려동물 id 오름차순으로 잠근다. (고침 #155: 리뷰)
 - 탈퇴는 트랜잭션 맨 앞에서 PostgreSQL advisory lock(`pg_advisory_xact_lock`)을 잡아 한 번에 하나씩 처리한다. 탈퇴끼리 반려동물을 주고받거나(넘겨받는 사람이 탈퇴 중) 서로의 반려동물 가족에서 빠질 때 잠금 순서가 엇갈려 교착이 생기기 때문이다. 탈퇴는 드물어 한 줄로 세워도 다른 기능에 영향이 없다. (고침 #155: 리뷰 — #420)
 - 탈퇴 대기 중이거나 삭제된 회원의 글·기록은 작성자를 "탈퇴한 회원입니다"로 보여 준다. 보관 중에는 표시할 때 확인하고 데이터는 바꾸지 않는다(Q2).
-- 작성자 id는 하드 삭제 뒤에도 그대로 둔다. 질문 답변의 이름 스냅샷만 "탈퇴한 회원입니다"로 바꾸고, 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 보존한다(Q1).
+- 작성자 id는 하드 삭제 뒤에도 그대로 둔다. 질문 답변과 다이어리의 이름 스냅샷만 "탈퇴한 회원입니다"로 바꾸고, 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 보존한다(Q1).
 - 반려동물 정리의 미디어는 기존 media 계약을 따른다. 첨부 연결 삭제·참조 감소·`DELETING` 표시·삭제 작업 등록은 회원 삭제와 같은 DB 트랜잭션에서, 실제 파일 삭제는 커밋 뒤 media 작업자가 재시도와 함께 한다. 탈퇴자가 올린 파일이라도 다른 반려동물의 기록에 연결된 것은 지우지 않는다. (고침 #155: 리뷰)
 - 복구 토큰은 발급 시점의 탈퇴 세대(`auth_version`)에 묶고, 복구하면 그 회원의 복구 토큰을 모두 지운다. (고침 #155: 리뷰)
 - 제공자 연결 끊기는 하드 삭제 때 한다. 보관 중에는 소셜로 복구해야 하기 때문이다.
