@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -29,6 +30,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -60,6 +62,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PostAttachmentScenarioTest {
 
 	private static final String POSTS = "/api/v1/posts";
+	private static final String MEDIA = "/api/v1/media";
 	private static final String PURPOSE = "COMMUNITY_POST_ATTACHMENT";
 	private static final String SHA = "a".repeat(64);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -82,24 +85,34 @@ class PostAttachmentScenarioTest {
 	@Autowired JdbcTemplate jdbc;
 
 	@Test
-	@DisplayName("#361-S10 글에 붙인 순서대로 상세에 나오고 두 목록에는 첫 썸네일이 나온다")
+	@DisplayName("#361-S10 실제로 업로드한 이미지를 글에 붙이면 상세에 순서대로 나오고 두 목록에는 첫 썸네일이 나온다")
 	void createPostWithOrderedImages() throws Exception {
 		Member author = login();
-		var first = ready(author, null, PURPOSE);
-		var second = ready(author, null, PURPOSE);
-		long postId = create(author, List.of(second.id(), first.id()));
+		long first = upload(author);
+		long second = upload(author);
+		drainWork();
+		for (long id : List.of(first, second)) {
+			mvc.perform(get(MEDIA + "/" + id).cookie(author.cookie()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("READY"));
+		}
+		long postId = create(author, List.of(second, first));
 
 		mvc.perform(get(POSTS + "/" + postId))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.attachments.length()").value(2))
-			.andExpect(jsonPath("$.attachments[0].assetId").value(second.id()))
-			.andExpect(jsonPath("$.attachments[1].assetId").value(first.id()))
-			.andExpect(jsonPath("$.attachments[0].contentUrl").value(path(postId, second.id(), "content")));
+			.andExpect(jsonPath("$.attachments[0].assetId").value(second))
+			.andExpect(jsonPath("$.attachments[1].assetId").value(first))
+			.andExpect(jsonPath("$.attachments[0].contentUrl").value(path(postId, second, "content")));
+		String thumbnail = path(postId, second, "thumbnail");
 		for (String filter : List.of("category=CARE", "authorId=" + author.id())) {
 			mvc.perform(get(POSTS + "?" + filter))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.posts[0].thumbnailUrl").value(path(postId, second.id(), "thumbnail")));
+				.andExpect(jsonPath("$.posts[0].thumbnailUrl").value(thumbnail));
 		}
+		mvc.perform(get(thumbnail).cookie(author.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(content().contentType("image/jpeg"));
 	}
 
 	@Test
@@ -193,9 +206,7 @@ class PostAttachmentScenarioTest {
 		mvc.perform(delete(POSTS + "/" + postId).cookie(author.cookie())).andExpect(status().isNoContent());
 		assertThat(jdbc.queryForObject("select count(*) from post_attachment where post_id = ?", Long.class, postId))
 			.isZero();
-		while (worker.processNext()) {
-			// 다른 시나리오가 예약한 작업도 먼저 처리될 수 있다.
-		}
+		drainWork();
 		assertThat(loadAssets.findById(removable.id()).orElseThrow().getStatus()).isEqualTo(DELETED);
 		assertThat(removable.original()).doesNotExist();
 		assertThat(removable.thumbnail()).doesNotExist();
@@ -204,6 +215,33 @@ class PostAttachmentScenarioTest {
 		assertThat(kept.getReferenceCount()).isEqualTo(1);
 		assertThat(retained.original()).exists();
 		assertThat(retained.thumbnail()).exists();
+	}
+
+	private long upload(Member author) throws Exception {
+		byte[] image;
+		try (var fixture = getClass().getResourceAsStream("/media/sample.png")) {
+			image = fixture.readAllBytes();
+		}
+		var created = mvc.perform(post(MEDIA + "/uploads").cookie(author.cookie())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{"purpose":"COMMUNITY_POST_ATTACHMENT","filename":"post.png","mimeType":"image/png","sizeBytes":%d}
+				""".formatted(image.length)))
+			.andExpect(status().isCreated()).andReturn();
+		Number id = JsonPath.read(created.getResponse().getContentAsString(), "$.assetId");
+		mvc.perform(multipart(MEDIA + "/" + id + "/content")
+			.file(new MockMultipartFile("file", "post.png", "image/png", image))
+			.cookie(author.cookie())
+			.header("Origin", "http://localhost")
+			.header("X-Pawmento-Upload", "1"))
+			.andExpect(status().isAccepted());
+		return id.longValue();
+	}
+
+	private void drainWork() {
+		while (worker.processNext()) {
+			// 다른 시나리오가 예약한 작업도 먼저 처리될 수 있다.
+		}
 	}
 
 	private long create(Member author, List<Long> ids) throws Exception {
