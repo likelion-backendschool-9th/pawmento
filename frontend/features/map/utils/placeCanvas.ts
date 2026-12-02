@@ -1,12 +1,12 @@
 import type { MapBounds, MapPoint } from "@/features/map/types/MapBounds";
-import type { Place } from "@/features/map/types/Place";
+import type { Place, PlaceRegion } from "@/features/map/types/Place";
 import { EARTH_RADIUS_METERS, toDegrees } from "./geo.ts";
 import { containsPoint } from "./mapBounds.ts";
 
 // 지도를 이 지점으로 옮겨 달라는 요청(검색 결과를 눌렀을 때, #195-S11). token이 바뀔 때마다 한 번씩 옮긴다(같은 지점을 다시 눌러도 옮긴다).
 // fitRadiusMeters가 있으면 그 반경이 보이게 확대 수준도 맞춘다(내 위치로 옮길 때, #226-S2). 없으면 확대 수준은 그대로다.
 // recenter가 true이면 확대 수준은 그대로 두고, 점이 검색창·칩 아래부터 시트·카드 위까지의 보이는 영역 가운데에 오도록 지도를 옮긴다(시트가 커졌을 때, #317-S4·S5).
-export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: number; resultBounds?: MapBounds; recenter?: boolean };
+export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: number; resultBounds?: MapBounds; recenter?: boolean; regionZoom?: number };
 
 // 지도에 점과 정확도 원으로 보이는 내 위치(#226-S2). accuracy는 미터다.
 export type MyLocationMark = { point: MapPoint; accuracy: number };
@@ -17,13 +17,17 @@ export type PlaceClusterSelection = { places: readonly Place[]; note: string | n
 export type PlaceCanvasProps = {
   center: MapPoint;
   places: Place[];
+  regions?: readonly PlaceRegion[];
+  provinceLabels?: boolean;
+  onRegionSelect?: (region: PlaceRegion) => void;
+  selectedRegionCode?: string;
   areaNote: string | null;
   // 일반 지도는 영역 응답을 기다린 뒤 확대 초점을 복원한다. 검색 지도는 영역 조회와 무관하다.
   areaLoading?: boolean;
   selectedId: string | null;
   onSelect: (placeId: string | null) => void;
   onClusterOpen: (selection: PlaceClusterSelection) => void;
-  onBoundsChange: (bounds: MapBounds) => void;
+  onBoundsChange: (bounds: MapBounds, zoom?: number) => void;
   // 카드가 지도 아래를 덮은 높이(px). 덮고 있지 않으면 0이다. 선택한 마커가 카드 뒤에 가려지지 않게 지도를 옮길 때 쓴다.
   coveredBottom?: () => number;
   // 지도를 옮겨 달라는 요청. 지도의 중심은 처음에만 center를 쓰고, 그 뒤의 이동은 이 요청으로만 한다
@@ -42,8 +46,13 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
 }
 
 // 인접 지역을 함께 볼 수 있도록 네이버 지도에서 12단계까지 축소한다.
-export const MAP_MIN_ZOOM = 12;
+export const MAP_MIN_ZOOM = 11;
 export const MAP_START_ZOOM = 15;
+
+// 목표 줌의 시트 여백을 현재 투영의 픽셀로 환산한다.
+export function regionCenterOffset(currentZoom: number, targetZoom: number, height: number, coveredBottom: number) {
+  return visibleCenterOffset(height, coveredBottom) / 2 ** (targetZoom - currentZoom);
+}
 
 // #460-S1: 요청이 바뀌는 동안에도 같은 종류의 화면 안 핀은 유지한다.
 export function retainAreaPins<T extends MapPoint>(

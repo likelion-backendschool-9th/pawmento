@@ -9,6 +9,8 @@ import {
   type Place,
   type PlaceCategory,
 } from "@/features/map/types/Place";
+import { startAreaRegionRequest } from "../utils/areaRegionRequest";
+import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { withPinned } from "../utils/placeSearchSelection";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
@@ -268,6 +270,16 @@ export function PlacesScreen() {
     setTimeout(() => searchBar.current?.focus(), 0);
   }
 
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [regionResponse, setRegionResponse] = useState<{
+    bounds: MapBounds; categories: readonly PlaceCategory[]; level: RegionLevel; result: PlaceRegionList;
+  } | null>(null);
+  const [selectedRegionCode, setSelectedRegionCode] = useState<string>();
+  const level = !confirmed && zoom !== null && zoom < 13
+    ? zoom < 12 ? "PROVINCE" : "DISTRICT"
+    : null;
+  const regions = regionResponse?.bounds === bounds && regionResponse.categories === categories &&
+    regionResponse.level === level ? regionResponse.result : null;
   const nothingChosen = categories.length === 0;
   // 목록과 개수는 현재 영역과 종류의 응답만 사용한다.
   const currentArea = areaResponse?.bounds === bounds &&
@@ -276,21 +288,28 @@ export function PlacesScreen() {
     : null;
   const result = currentArea?.result ?? null;
   const error = currentArea?.error ?? "";
-  const loading = !nothingChosen && currentArea === null;
+  const loading = !nothingChosen && currentArea === null && regions === null;
 
   useEffect(() => {
     if (!bounds || nothingChosen) return;
     let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
-      cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
-        setAreaResponse({ bounds, categories, attempt, ...outcome }),
-      );
+      if (!level) {
+        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
+          setAreaResponse({ bounds, categories, attempt, ...outcome }));
+        return;
+      }
+      cancel = startAreaRegionRequest(dependencies.places, bounds, categories, level, (outcome) => {
+        if (outcome.mode === "regions") setRegionResponse({ bounds, categories, level, result: outcome.result });
+        else setAreaResponse({ bounds, categories, attempt, ...(outcome.mode === "pins"
+          ? { result: outcome.result } : { error: outcome.message }) });
+      });
     }, REQUEST_DELAY_MS);
     return () => {
       clearTimeout(timer);
       cancel?.();
     };
-  }, [bounds, categories, dependencies.places, attempt, nothingChosen]);
+  }, [bounds, categories, dependencies.places, attempt, nothingChosen, level]);
 
   function pickSheetCategory(category: PlaceCategory | "all") {
     setCategories((current) => {
@@ -303,7 +322,8 @@ export function PlacesScreen() {
 
   // 지금 지도 영역. 시트가 커질 때 내 위치 점이 영역 안에 있는지 보는 데 쓴다(#317-S4)
   const boundsRef = useRef<MapBounds | null>(null);
-  const onBoundsChange = useCallback((next: MapBounds) => {
+  const onBoundsChange = useCallback((next: MapBounds, settledZoom?: number) => {
+    setZoom(settledZoom ?? null);
     boundsRef.current = next;
     setBounds((previous) =>
       previous &&
@@ -486,9 +506,22 @@ export function PlacesScreen() {
     setCluster(null);
   }
 
+  function selectRegion(region: PlaceRegion) {
+    if (!level) return;
+    setCluster(null);
+    setSelectedId(null);
+    setPinned(null);
+    setSelectedRegionCode(region.code);
+    setFocus({ point: region, token: ++focusSequence.current, regionZoom: level === "PROVINCE" ? 12 : 15 });
+  }
+
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
+    regions: regions?.regions,
+    provinceLabels: level === "PROVINCE",
+    onRegionSelect: selectRegion,
+    selectedRegionCode,
     areaNote,
     areaLoading: confirmed ? undefined : loading,
     selectedId: selected ? selectedId : null,
@@ -654,7 +687,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : sheetSize === "hidden" ? (
+            ) : regions ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

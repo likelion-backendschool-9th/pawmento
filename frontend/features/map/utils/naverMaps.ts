@@ -10,7 +10,8 @@ export type NaverMap = {
     fromOffsetToCoord(point: unknown): NaverLatLng;
   };
   getZoom(): number;
-  setZoom(zoom: number): void;
+  setZoom(zoom: number, effect?: boolean): void;
+  morph(center: NaverLatLng, zoom: number): void;
   fitBounds(
     bounds: NaverLatLngBounds,
     margin?: { top: number; right: number; bottom: number; left: number },
@@ -59,44 +60,26 @@ declare global {
 }
 
 let loading: Promise<NaverMapsApi> | null = null;
-let loadAttempt = 0;
 
 export function loadNaverMaps(clientId: string): Promise<NaverMapsApi> {
   if (window.naver?.maps) return Promise.resolve(window.naver.maps);
   if (loading) return loading;
-  const attempt = new Promise<NaverMapsApi>((resolve, reject) => {
+  loading = new Promise<NaverMapsApi>((resolve, reject) => {
     const script = document.createElement("script");
-    let settled = false;
-    const finish = (maps?: NaverMapsApi) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      script.onload = null;
-      script.onerror = null;
-      if (maps) resolve(maps);
-      else {
-        script.remove();
-        reject(new Error("지도를 불러오지 못했어요."));
-      }
-    };
-    // 캔버스의 준비 제한(15초) 전에 SDK 요청 자체를 종료해 다음 시도에서 새 요청을 만든다.
-    const timeout = setTimeout(() => finish(), 10000);
-    // 제거한 script의 네트워크가 계속 대기해도 브라우저가 같은 URL 요청에 합치지 않게 한다.
-    const attemptNumber = loadAttempt++;
-    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(clientId)}${attemptNumber ? `&pawmentoRetry=${attemptNumber}` : ""}`;
+    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(clientId)}`;
     script.async = true;
-    script.onload = () => finish(window.naver?.maps);
-    script.onerror = () => finish();
-    try { document.head.appendChild(script); }
-    catch { finish(); }
-  });
-  const tracked = attempt.catch((cause) => {
-    // 이전 시도의 늦은 종료가 새 시도의 로딩 상태를 지우지 않게 한다.
-    if (loading === tracked) loading = null;
+    script.onload = () => {
+      const maps = window.naver?.maps;
+      if (maps) resolve(maps);
+      else reject(new Error("지도를 불러오지 못했어요."));
+    };
+    script.onerror = () => reject(new Error("지도를 불러오지 못했어요."));
+    document.head.appendChild(script);
+  }).catch((cause) => {
+    loading = null; // 다음에 다시 시도할 수 있게 한다
     throw cause;
   });
-  loading = tracked;
-  return tracked;
+  return loading;
 }
 
 
