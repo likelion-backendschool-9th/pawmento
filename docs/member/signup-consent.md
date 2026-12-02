@@ -100,7 +100,7 @@
 - 사진별 위치 사용 동의(media, #33-S13): 그대로 둔다. 가입 동의와 별개로 사진마다 받는다
 
 ## 작업 순서
-1. 문서와 약관 초안 — 이 문서, [위치정보 이용약관 초안](../legal/location-terms.md)
+1. 문서와 약관 초안 — 이 문서, [서비스 이용약관](../legal/service-terms.md)·[개인정보 수집·이용 동의](../legal/privacy-consent.md)·[위치정보 이용약관](../legal/location-terms.md) 초안
 2. 동의 정책과 저장, 이메일 가입 — S1~S4
    - 파일: `member/domain`의 `ConsentItem`(enum)·`ConsentPolicy`(현재 버전과 항목 버전), 새 테이블 `member_consent`, `member.consent_version` 컬럼, `SignUpMemberRequest`의 `consent`, `SignUpMemberService`, 새 `ConsentController`(`GET /consents/policy`), `PublicEndpoints`, `ErrorCode`에 `CONSENT_OUTDATED`
    - 확인: `./gradlew test --tests '*SignUpConsentScenarioTest'`
@@ -112,7 +112,8 @@
 5. 동의 화면과 403 처리 — S12
    - 파일: 새 `/consent` 화면, API 클라이언트의 403 `CONSENT_REQUIRED` 처리, 소셜 콜백 뒤 이동
 6. 약관 본문 페이지 — S11의 "보기"
-   - 파일: `/terms/service`, `/terms/privacy`, `/terms/location` 정적 페이지(Q2), 서비스 이용약관·개인정보 처리방침 초안
+   - 파일: `/terms/service`, `/terms/privacy`, `/terms/location` 정적 페이지(Q2). 내용은 1단계 초안을 팀이 확정한 것
+   - 개인정보 처리방침(누구나 보는 공개 문서) 초안과 `/privacy-policy` 페이지도 이 단계에서 더한다
 
 ## 정한 것
 - 필수 동의는 서비스 이용약관, 개인정보 수집·이용, 만 14세 이상 확인, 위치정보 이용약관 4개다. 선택 동의는 두지 않는다. (12/3 결정)
