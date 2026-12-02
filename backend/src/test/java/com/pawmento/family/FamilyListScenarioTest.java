@@ -61,7 +61,7 @@ class FamilyListScenarioTest {
 	private SavePetFamilyMemberPort saveFamily;
 
 	@Test
-	@DisplayName("#133-S6 소유주와 가족은 소유주와 가족 목록을 닉네임·태그·가입 시각과 함께 가입 순서대로 본다")
+	@DisplayName("#133-S6 소유주와 가족은 가족 목록을 가입 순으로 본다. 가족이 없으면 빈 배열이고, 회원 정보가 없으면 닉네임과 태그가 비어 있다")
 	void ownerAndFamilySeeList() throws Exception {
 		MemberResult owner = member("다윗");
 		MemberResult first = member("수민");
@@ -85,18 +85,28 @@ class FamilyListScenarioTest {
 					.andExpect(jsonPath("$.members[1].memberId").value(equalTo(second.id()), Long.class))
 					.andExpect(jsonPath("$.members[1].nickname").value("보라"));
 		}
-	}
 
-	@Test
-	@DisplayName("#133-S6 가족이 없으면 소유주만 있고 members는 빈 배열이다")
-	void ownerOnly() throws Exception {
-		MemberResult owner = member("다윗");
-		long pet = createPet.create(new CreatePetCommand(owner.id(), "콩이", "CAT", null, null)).petId();
+		MemberResult ownerWithoutFamily = member("다윗");
+		long petWithoutFamily = createPet
+				.create(new CreatePetCommand(ownerWithoutFamily.id(), "콩이", "CAT", null, null)).petId();
 
-		list(owner.id(), pet)
+		list(ownerWithoutFamily.id(), petWithoutFamily)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.owner.nickname").value("다윗"))
 				.andExpect(jsonPath("$.members.length()").value(0));
+
+		MemberResult ownerWithMissingMember = member("다윗");
+		long petWithMissingMember = createPet
+				.create(new CreatePetCommand(ownerWithMissingMember.id(), "모카", "DOG", null, null)).petId();
+		long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
+		saveFamily.save(PetFamilyMember.join(petWithMissingMember, unknown, Instant.now()));
+
+		list(ownerWithMissingMember.id(), petWithMissingMember)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.members.length()").value(1))
+				.andExpect(jsonPath("$.members[0].memberId").value(equalTo(unknown), Long.class))
+				.andExpect(jsonPath("$.members[0].nickname").value(nullValue()))
+				.andExpect(jsonPath("$.members[0].tag").value(nullValue()));
 	}
 
 	@Test
@@ -123,22 +133,6 @@ class FamilyListScenarioTest {
 		}
 		mvc.perform(get("/api/v1/families").param("petId", "" + pet))
 				.andExpect(status().isUnauthorized());
-	}
-
-	@Test
-	@DisplayName("#133-S6 회원 정보를 찾지 못한 가족도 목록에 남고 닉네임·태그만 비어 있다")
-	void familyWithoutMemberRow() throws Exception {
-		MemberResult owner = member("다윗");
-		long pet = createPet.create(new CreatePetCommand(owner.id(), "모카", "DOG", null, null)).petId();
-		long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
-		saveFamily.save(PetFamilyMember.join(pet, unknown, Instant.now()));
-
-		list(owner.id(), pet)
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.members.length()").value(1))
-				.andExpect(jsonPath("$.members[0].memberId").value(equalTo(unknown), Long.class))
-				.andExpect(jsonPath("$.members[0].nickname").value(nullValue()))
-				.andExpect(jsonPath("$.members[0].tag").value(nullValue()));
 	}
 
 	@Test

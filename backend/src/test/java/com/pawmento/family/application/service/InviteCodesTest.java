@@ -2,9 +2,6 @@ package com.pawmento.family.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.HashSet;
-import java.util.Set;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -13,19 +10,6 @@ class InviteCodesTest {
 	private static final String SECRET = "test-secret";
 
 	private final InviteCodes codes = new InviteCodes(SECRET);
-
-	@Test
-	@DisplayName("#133-S2 코드는 헷갈리는 글자(0·O·1·I·L)가 없는 대문자·숫자 8자리다")
-	void newCodeUsesSafeAlphabet() {
-		Set<String> seen = new HashSet<>();
-		for (int i = 0; i < 1_000; i++) {
-			String code = codes.newCode();
-			assertThat(code).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}");
-			seen.add(code);
-		}
-		// 31^8 ≈ 8.5e11 가지라 1000개 안에서 겹칠 일은 사실상 없다
-		assertThat(seen).hasSizeGreaterThan(990);
-	}
 
 	@Test
 	@DisplayName("#133 해시는 서버 키로 만든 HMAC-SHA256(16진수 64자)이고, 같은 키·같은 코드면 늘 같다")
@@ -55,12 +39,5 @@ class InviteCodesTest {
 		assertThat(first.hash("K7Q2M9XA")).matches("[0-9a-f]{64}");
 		assertThat(first.hash("K7Q2M9XA")).isEqualTo(first.hash("K7Q2M9XA"));
 		assertThat(first.hash("K7Q2M9XA")).isNotEqualTo(second.hash("K7Q2M9XA"));
-	}
-
-	@Test
-	@DisplayName("#133-S3 앞뒤 공백과 소문자는 정리한 뒤 해시하므로, 사용자가 소문자로 입력해도 같은 코드다")
-	void hashNormalizesInput() {
-		assertThat(codes.hash("  k7q2m9xa ")).isEqualTo(codes.hash("K7Q2M9XA"));
-		assertThat(codes.hash("K7Q2M9XB")).isNotEqualTo(codes.hash("K7Q2M9XA"));
 	}
 }

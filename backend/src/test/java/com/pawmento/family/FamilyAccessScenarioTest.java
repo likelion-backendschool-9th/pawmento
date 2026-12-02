@@ -89,7 +89,7 @@ class FamilyAccessScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133 pet은 요청자 검사 없이 소유주를 알려주고, 잠금 조회는 트랜잭션 밖에서 부를 수 없다")
+	@DisplayName("#133-S1 소유주 조회는 요청자를 검사하지 않고, 잠금 조회는 트랜잭션 안에서만 소유주를 읽는다. 없는 반려동물은 빈 값이다")
 	void petOwnerPorts() {
 		long owner = uniqueMemberId();
 		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null, null)).petId();
@@ -99,20 +99,16 @@ class FamilyAccessScenarioTest {
 		assertThat(petOwners.get(new GetPetOwnerQuery(Long.MAX_VALUE))).isEmpty();
 		assertThatThrownBy(() -> lockPetOwners.lock(new LockPetOwnerQuery(pet)))
 				.isInstanceOf(IllegalTransactionStateException.class);
-	}
 
-	@Test
-	@DisplayName("#133 잠금 조회는 트랜잭션 안에서 소유주를 돌려주고, 없는 반려동물이면 빈 값이다")
-	void lockReturnsOwnerInsideTransaction() {
-		long owner = uniqueMemberId();
-		long pet = createPet.create(new CreatePetCommand(owner, "모카", "DOG", null, null)).petId();
+		long lockedOwner = uniqueMemberId();
+		long lockedPet = createPet.create(new CreatePetCommand(lockedOwner, "모카", "DOG", null, null)).petId();
 
 		Optional<GetPetOwnerResult> locked = transaction
-			.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(pet)));
+				.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(lockedPet)));
 		Optional<GetPetOwnerResult> missing = transaction
-			.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(Long.MAX_VALUE)));
+				.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(Long.MAX_VALUE)));
 
-		assertThat(locked).hasValueSatisfying(result -> assertThat(result.ownerMemberId()).isEqualTo(owner));
+		assertThat(locked).hasValueSatisfying(result -> assertThat(result.ownerMemberId()).isEqualTo(lockedOwner));
 		assertThat(missing).isEmpty();
 	}
 
