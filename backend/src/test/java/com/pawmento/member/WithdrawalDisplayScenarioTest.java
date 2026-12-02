@@ -91,18 +91,19 @@ class WithdrawalDisplayScenarioTest {
 		expectAuthor(owner, pet, written, writer, GetDiaryEntryResult.Author.WITHDRAWN_NAME);
 
 		// 같은 목록에 있는 다른 작성자의 일기는 원래 이름이다
-		mockMvc.perform(get(DIARIES).param("petId", String.valueOf(pet)).with(loginAs(owner)))
+		mockMvc.perform(get(DIARIES + "?petId=" + pet).with(loginAs(owner)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[?(@.diaryId == " + kept + ")].author.displayName").value(contains("하루보호자")));
 	}
 
-	// 상세와 목록이 같은 작성자 표시를 준다. 작성자 id는 탈퇴해도 그대로다
+	// 상세와 목록이 같은 작성자 표시를 준다. 작성자 id는 탈퇴해도 그대로다.
+	// 다이어리 API는 원본 쿼리 문자열(getQueryString)을 직접 읽으므로 param()이 아니라 주소에 petId를 붙인다
 	private void expectAuthor(long viewer, long pet, long diaryId, long authorId, String name) throws Exception {
-		mockMvc.perform(get(DIARIES + "/" + diaryId).param("petId", String.valueOf(pet)).with(loginAs(viewer)))
+		mockMvc.perform(get(DIARIES + "/" + diaryId + "?petId=" + pet).with(loginAs(viewer)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.author.memberId").value(authorId))
 			.andExpect(jsonPath("$.author.displayName").value(name));
-		mockMvc.perform(get(DIARIES).param("petId", String.valueOf(pet)).with(loginAs(viewer)))
+		mockMvc.perform(get(DIARIES + "?petId=" + pet).with(loginAs(viewer)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[?(@.diaryId == " + diaryId + ")].author.displayName").value(contains(name)));
 	}
