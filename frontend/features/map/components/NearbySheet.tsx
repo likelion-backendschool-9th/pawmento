@@ -23,6 +23,7 @@ export function NearbySheet({
   onClose,
   onPick,
   onRetry,
+  areaFailure,
   searchQuery,
   filters,
 }: {
@@ -37,6 +38,7 @@ export function NearbySheet({
   onClose: () => void;
   onPick: (place: Place) => void;
   onRetry: () => void;
+  areaFailure?: { message: string; retrying: boolean };
   searchQuery?: string;
   filters?: {
     categories: readonly PlaceCategory[];
@@ -175,6 +177,22 @@ export function NearbySheet({
         <p className={styles.sort}>내 위치 기준 · 가까운 순</p>
       )}
       <div className={styles.body} aria-busy={body.kind === "loading"}>
+        {areaFailure && (
+          <div className={styles.areaFailure}>
+            <div role="status">
+              <strong>지도 영역의 장소를 불러오지 못했어요</strong>
+              <p>{areaFailure.message}</p>
+            </div>
+            <button
+              type="button"
+              className={styles.action}
+              aria-disabled={areaFailure.retrying}
+              onClick={() => { if (!areaFailure.retrying) onRetry(); }}
+            >
+              {areaFailure.retrying ? "불러오는 중…" : "다시 불러오기"}
+            </button>
+          </div>
+        )}
         {body.kind === "loading" && (
           <ul className={styles.skeleton} aria-hidden="true">
             {[0, 1, 2].map((item) => (
