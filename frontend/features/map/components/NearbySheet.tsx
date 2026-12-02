@@ -11,7 +11,7 @@ import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
 
-// 지도 아래쪽의 "이 지역 장소" 시트(#317-S3~S6). 작게(첫 한 곳)와 절반·전체(여러 곳)를 오가고 ✕로 숨긴다.
+// 지도 아래쪽의 "이 지역 장소" 시트(#317-S3~S6). 작게·절반·전체를 오가고 ✕로 숨긴다.
 // 장소를 누르면 지도가 그 장소로 옮겨 가고 카드가 열린다. 숨은 상태의 버튼은 PlacesScreen이 그린다.
 // 거리의 기준(내 위치 등)을 알면 줄마다 거리가 붙는다.
 export function NearbySheet({
@@ -58,6 +58,7 @@ export function NearbySheet({
     };
   }, []);
   const suppressClick = useRef(false);
+  const settle = useRef<Animation | null>(null);
   const drag = useRef<{
     pointer: number;
     startY: number;
@@ -69,12 +70,13 @@ export function NearbySheet({
     heights: ReturnType<typeof sheetDragHeights>;
   } | null>(null);
 
-  function startDrag(event: PointerEvent<HTMLButtonElement>) {
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
     const sheet = panel.current;
     const dock = sheet?.parentElement;
     if (!event.isPrimary || event.button !== 0 || !sheet || !dock) return;
     const dockHeight = dock.clientHeight;
     const startHeight = sheet.getBoundingClientRect().height;
+    settle.current?.cancel();
     // 한 행과 안내가 실제로 차지하는 높이를 재서 작은 크기의 기준으로 쓴다.
     sheet.dataset.size = "small";
     const smallHeight = sheet.getBoundingClientRect().height;
@@ -90,15 +92,17 @@ export function NearbySheet({
       moved: false,
       heights: sheetDragHeights(dockHeight, smallHeight),
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function moveDrag(event: PointerEvent<HTMLButtonElement>) {
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
     const current = drag.current;
     if (!current || event.pointerId !== current.pointer || !panel.current) return;
     const distance = current.startY - event.clientY;
     if (!current.moved && Math.abs(distance) < SHEET_DRAG_THRESHOLD) return;
-    current.moved = true;
+    if (!current.moved) {
+      current.moved = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     const elapsed = event.timeStamp - current.lastTime;
     if (elapsed > 0) current.velocity = (current.lastY - event.clientY) / elapsed;
     current.lastY = event.clientY;
@@ -107,19 +111,27 @@ export function NearbySheet({
     panel.current.style.height = Math.max(0, Math.min(current.heights.full, current.startHeight + distance)) + "px";
   }
 
-  function endDrag(event: PointerEvent<HTMLButtonElement>, commit: boolean) {
+  function endDrag(event: PointerEvent<HTMLDivElement>, commit: boolean) {
     const current = drag.current;
-    if (!current || event.pointerId !== current.pointer) return;
+    const sheet = panel.current;
+    if (!current || event.pointerId !== current.pointer || !sheet) return;
     drag.current = null;
     suppressClick.current = current.moved;
-    if (panel.current) {
-      delete panel.current.dataset.dragging;
-      panel.current.style.removeProperty("height");
-    }
-    if (!current.moved || !commit) return;
+    if (!current.moved) return;
+    const releasedHeight = sheet.getBoundingClientRect().height;
+    delete sheet.dataset.dragging;
+    sheet.style.removeProperty("height");
     const distance = current.startY - event.clientY;
     const velocity = event.timeStamp - current.lastTime < 100 ? current.velocity : 0;
-    const next = snapSheetSize(current.heights, current.startHeight + distance, velocity, size, distance);
+    const next = commit
+      ? snapSheetSize(current.heights, current.startHeight + distance, velocity, size, distance)
+      : size;
+    if (next !== "hidden" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      settle.current = sheet.animate(
+        [{ height: releasedHeight + "px", maxHeight: "none" }, { height: current.heights[next] + "px", maxHeight: "none" }],
+        { duration: 185, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" },
+      );
+    }
     if (next !== size) onResize(next);
   }
 
@@ -136,27 +148,36 @@ export function NearbySheet({
       data-nearby-sheet=""
       data-area-list={filters ? "" : undefined}
     >
-      <button
-        type="button"
-        ref={handle}
-        className={styles.head}
-        aria-expanded={size !== "small"}
-        aria-label={view.title + " 목록 크기 바꾸기"}
+      <div
+        className={styles.dragSurface}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
         onPointerUp={(event) => endDrag(event, true)}
         onPointerCancel={(event) => endDrag(event, false)}
-        onLostPointerCapture={(event) => endDrag(event, false)}
-        onClick={(event) => {
-          if (event.detail === 0 || !suppressClick.current) onToggle();
-          suppressClick.current = false;
+        onLostPointerCapture={(event) => {
+          if (event.target === event.currentTarget) endDrag(event, false);
+        }}
+        onPointerLeave={(event) => {
+          if (!drag.current?.moved) endDrag(event, false);
         }}
       >
-        <span className={styles.grab} aria-hidden="true" />
-      </button>
-      <div className={styles.heading}>
-        <span className={styles.title}>{view.title}</span>
-        <span className={styles.summary} role="status">{view.summary}</span>
+        <button
+          type="button"
+          ref={handle}
+          className={styles.head}
+          aria-expanded={size !== "small"}
+          aria-label={view.title + " 목록 크기 바꾸기"}
+          onClick={(event) => {
+            if (event.detail === 0 || !suppressClick.current) onToggle();
+            suppressClick.current = false;
+          }}
+        >
+          <span className={styles.grab} aria-hidden="true" />
+        </button>
+        <div className={styles.heading}>
+          <span className={styles.title}>{view.title}</span>
+          <span className={styles.summary} role="status">{view.summary}</span>
+        </div>
       </div>
 
       <button

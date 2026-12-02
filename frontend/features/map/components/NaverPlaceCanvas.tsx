@@ -198,15 +198,23 @@ export function NaverPlaceCanvas({
       const { places: items, areaNote: note, selectedId: selected } = latest.current;
       const byId = new Map(items.map((place) => [place.id, place]));
       const projection = current.getProjection();
+      // SDK 오프셋 원점이 달라져도 보이는 화면의 가운데를 기준으로 누름 영역을 계산한다.
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      const centerOffset = projection.fromCoordToOffset(current.getCenter());
+      const originX = centerOffset.x - width / 2;
+      const originY = centerOffset.y - height / 2;
       const positions = new Map(items.map((place) => [
         place.id, new maps.LatLng(place.latitude, place.longitude),
       ]));
       const pins = items.flatMap((place) => {
-        const { x, y } = projection.fromCoordToOffset(positions.get(place.id)!);
-        if (place.id !== selected && (x < 0 || x > box.clientWidth || y < 0 || y > box.clientHeight)) return [];
+        const offset = projection.fromCoordToOffset(positions.get(place.id)!);
+        const x = offset.x - originX;
+        const y = offset.y - originY;
+        if (place.id !== selected && (x < 0 || x > width || y < 0 || y > height)) return [];
         return [{ id: place.id, x, y, size: place.id === selected ? 52 : 34 }];
       });
-      const groups = clusterPins(pins, selected, { width: box.clientWidth, height: box.clientHeight });
+      const groups = clusterPins(pins, selected, { width, height });
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
@@ -248,7 +256,7 @@ export function NaverPlaceCanvas({
             icon: { content: button, anchor: new maps.Point(half, half) },
           });
         }
-        const pixel = new maps.Point(group.x, group.y);
+        const pixel = new maps.Point(group.x + originX, group.y + originY);
         const position = projection.fromOffsetToCoord(pixel);
         const button = document.createElement("button");
         button.type = "button";

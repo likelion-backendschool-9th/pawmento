@@ -9,13 +9,13 @@ export type SheetPreference = "shown" | "hidden" | null;
 // 화면을 처음 열었을 때의 크기(#317-S3). 이 화면에 목록의 기준점이 없으면 기억과 상관없이 숨김이다(시트 없이 지도만 보인다).
 export function firstSheetSize(hasReference: boolean, preference: SheetPreference): SheetSize {
   if (!hasReference) return "hidden";
-  return preference === "hidden" ? "hidden" : "small";
+  return preference === "hidden" ? "hidden" : "half";
 }
 
 // "내 위치"로 위치를 읽었을 때의 크기(#317-S4). "내 위치"는 목록을 여닫는 버튼이 아니다.
 // - 시트가 열려 있으면(작게·절반) 크기를 그대로 둔다. 영역 목록을 펼쳐 둔 채 처음 위치를 읽어도 같다.
 // - 숨겨 둔 채로 기준점이 이미 있었으면 그대로 숨긴다.
-// - 처음 기준점을 정하는데 숨겨 있으면 기억을 따른다(기억이 숨김이 아니면 작은 시트를 연다).
+// - 처음 기준점을 정하는데 숨겨 있으면 기억을 따른다(기억이 숨김이 아니면 절반 시트를 연다).
 export function sheetSizeAfterFix(input: {
   size: SheetSize;
   hadReference: boolean;
