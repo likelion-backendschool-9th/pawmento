@@ -1,15 +1,16 @@
 import { createServer as httpServer } from 'node:http';
 import { createServer as httpsServer } from 'node:https';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
-import { join, delimiter, resolve } from 'node:path';
+import { join, delimiter, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 const run = promisify(execFile);
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = resolve(here, '../..');
+const assets = join(root, 'frontend/public/gps-selection-check');
 
 export async function checkerFiles() {
   const temporary = await mkdtemp(join(tmpdir(), 'pawmento-gps-check-'));
@@ -25,9 +26,9 @@ export async function checkerFiles() {
     for (const size of [192, 512]) files.set(`/icon-${size}.png`, { type: 'image/png', body: await readFile(join(temporary, `icon-${size}.png`)) });
   } finally { await rm(temporary, { recursive: true, force: true }); }
   for (const [name, type] of [['index.html','text/html'], ['style.css','text/css'], ['client.mjs','text/javascript'], ['gps-tags.mjs','text/javascript'], ['manifest.webmanifest','application/manifest+json']]) {
-    files.set(`/${name}`, { type, body: await readFile(join(here, name)) });
+    files.set(`/${name}`, { type, body: await readFile(join(assets, name)) });
   }
-  files.set('/font.woff2', { type:'font/woff2', body:await readFile(join(root, 'frontend/public/fonts/PretendardVariable.woff2')) });
+  files.set('/fonts/PretendardVariable.woff2', { type:'font/woff2', body:await readFile(join(root, 'frontend/public/fonts/PretendardVariable.woff2')) });
   files.set('/', files.get('/index.html'));
   const version = createHash('sha256'); for (const file of files.values()) version.update(file.body);
   const workerSource = await readFile(join(here, 'sw.js'), 'utf8'); version.update(workerSource);
@@ -45,8 +46,9 @@ export function serveChecker(files, tls) {
     }
     let path; try { path = new URL(request.url, 'http://localhost').pathname; } catch { response.writeHead(400, headers); response.end(); return; }
     if (path === '/' || path === '/gps-selection-check') { response.writeHead(302, { ...headers, Location:'/gps-selection-check/' }); response.end(); return; }
-    if (!path.startsWith('/gps-selection-check/')) { response.writeHead(404, headers); response.end(); return; }
-    path = path.slice('/gps-selection-check'.length);
+    const sharedFont = path === '/fonts/PretendardVariable.woff2';
+    if (!sharedFont && !path.startsWith('/gps-selection-check/')) { response.writeHead(404, headers); response.end(); return; }
+    if (!sharedFont) path = path.slice('/gps-selection-check'.length);
     const file = files.get(path);
     if (!file) { response.writeHead(404, headers); response.end(); return; }
     if (path === '/sw.js') headers['Content-Security-Policy'] = "default-src 'none'; connect-src 'self'; script-src 'self'";
@@ -55,10 +57,21 @@ export function serveChecker(files, tls) {
   });
   return server;
 }
+export async function writeStaticChecker() {
+  const files = await checkerFiles();
+  for (const [path,file] of files) {
+    if (!/^\/(fixtures\/gps-(present|absent)\.(jpg|png|webp)|icon-(192|512)\.png|sw\.js)$/.test(path)) continue;
+    const target = join(assets, path.slice(1));
+    await mkdir(dirname(target), { recursive:true });
+    await writeFile(target, file.body);
+  }
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const options = Object.fromEntries(process.argv.slice(2).map(argument => { const index = argument.indexOf('='); return [argument.slice(2,index), argument.slice(index+1)]; }));
   if (process.argv.includes('--help')) {
-    process.stdout.write('node tools/gps-selection-check/server.mjs [--host=127.0.0.1] [--port=3494] [--cert=/trusted/cert.pem --key=/private/key.pem]\nNode.js와 JDK가 필요합니다. 휴대폰 설치형 PWA 검증은 기기가 신뢰하는 HTTPS로 접속하세요. 선택 파일은 업로드되지 않습니다.\n');
+    process.stdout.write('node tools/gps-selection-check/server.mjs [--host=127.0.0.1] [--port=3494] [--cert=/trusted/cert.pem --key=/private/key.pem]\nnode tools/gps-selection-check/server.mjs --write-static\nNode.js와 JDK가 필요합니다. 휴대폰 설치형 PWA 검증은 기기가 신뢰하는 HTTPS로 접속하세요. 선택 파일은 업로드되지 않습니다.\n');
+  } else if (process.argv.length === 3 && process.argv[2] === '--write-static') {
+    await writeStaticChecker(); process.stdout.write('정적 검증 파일 준비: frontend/public/gps-selection-check/index.html\n');
   } else {
     try {
       if (process.argv.slice(2).some(argument => !/^--(host|port|cert|key)=.+$/.test(argument))) throw Error('인자는 --host=값, --port=값, --cert=경로, --key=경로 형식으로 지정하세요.');

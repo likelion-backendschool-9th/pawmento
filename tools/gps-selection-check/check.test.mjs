@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { checkerFiles, serveChecker } from './server.mjs';
-import { inspectGpsTags } from './gps-tags.mjs';
+import { inspectGpsTags } from '../../frontend/public/gps-selection-check/gps-tags.mjs';
 
 test('#444-S10 검증 파일 3형식의 GPS 태그 유무만 반환하고 불완전 메타데이터는 판정 불가로 남긴다', async () => {
   const files = await checkerFiles();

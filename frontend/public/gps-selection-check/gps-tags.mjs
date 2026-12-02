@@ -1,4 +1,4 @@
-/** 검증 도구 전용. 좌표 값을 해석/반환하지 않으며 제품 코드에서는 사용하지 않는다. */
+/** 검증 도구 전용. 좌표 값을 해석/반환하지 않으며 제품 업로드·위치 선정 로직에서는 사용하지 않는다. */
 export function inspectGpsTags(bytes) {
   let format = 'unknown';
   const ascii = (data, at, length) => String.fromCharCode(...data.subarray(at, at+length));
