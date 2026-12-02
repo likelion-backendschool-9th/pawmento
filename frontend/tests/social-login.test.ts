@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, startSocialLogin } from "../features/member/oauth.ts";
+import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, rememberSocialLoginError, startSocialLogin, takeSocialLoginError } from "../features/member/oauth.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
@@ -108,6 +108,18 @@ test("#339-S6 다른 방법으로 가입된 이메일(409)은 서버 문구를 �
     message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
   });
   assert.equal(auth.sessionSource(), null);
+});
+
+test("#440-S2 콜백에서 적어 둔 실패 문구는 로그인 화면이 한 번 꺼내면 지워져 새로고침해도 다시 나오지 않는다", () => {
+  const storage = memoryStorage();
+  startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/home", storage, createState: () => "s-1" });
+
+  rememberSocialLoginError(storage, "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.");
+
+  assert.equal(takeSocialLoginError(storage), "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.");
+  assert.equal(takeSocialLoginError(storage), null);
+  // state 저장 칸과 섞이지 않는다
+  assert.deepEqual(consumeSocialLogin({ provider: "kakao", state: "s-1", storage }), { returnTo: "/home" });
 });
 
 test("#442-S1 소셜 로그인 뒤 볼 수 있는 반려동물이 없으면 반려동물 등록 화면으로 보낸다", async () => {

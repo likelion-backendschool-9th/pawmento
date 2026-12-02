@@ -1,10 +1,9 @@
 "use client";
-import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
-import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, isSocialProvider } from "../oauth";
+import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, isSocialProvider, rememberSocialLoginError } from "../oauth";
 import styles from "./AuthScreen.module.css";
 
 // 제공자 동의 화면에서 돌아오는 곳 (/auth/callback/{provider}, #339).
@@ -14,30 +13,43 @@ export function SocialCallbackScreen() {
   const router = useRouter();
   const params = useParams<{ provider: string }>();
   const search = useSearchParams();
-  const [error, setError] = useState("");
   // 개발 모드에서는 effect가 두 번 돈다. code와 state는 한 번만 쓸 수 있어서, 두 번째 실행은 막는다
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    finish().catch((cause) => setError(cause instanceof Error ? cause.message : "로그인하지 못했어요."));
+    // state 확인을 통과하면 원래 가려던 곳을 알게 된다. 실패하고 돌아갈 때 로그인 화면에 넘겨,
+    // 이어서 다른 방법으로 로그인해도 그곳으로 가게 한다 (#441 리뷰)
+    let returnTo: string | null = null;
+    finish().catch((cause) => {
+      // 실패 문구는 로그인 화면이 팝업으로 보여 준다. 콜백 화면에 머물지 않는다 (#440)
+      rememberSocialLoginError(window.sessionStorage, cause instanceof Error ? cause.message : "로그인하지 못했어요.");
+      router.replace(returnTo ? `/sign-in?returnTo=${encodeURIComponent(returnTo)}` : "/sign-in");
+    });
 
     async function finish() {
       const provider = params.provider;
       if (!isSocialProvider(provider)) throw Error("지원하지 않는 로그인 방법이에요.");
 
-      // 동의 화면에서 취소하면 code 없이 error만 온다. 저장한 state를 지우고 로그인 화면으로 돌아간다
-      if (search.get("error")) {
+      // 제공자가 code 대신 error를 돌려주면 저장한 state를 지운다.
+      // 동의 화면에서 취소한 것(access_denied)이면 조용히 로그인 화면으로 돌아가고,
+      // 제공자 장애 같은 그 밖의 오류는 팝업으로 알린다 (#441 리뷰)
+      const providerError = search.get("error");
+      if (providerError) {
         consumeSocialLogin({ provider, state: null, storage: window.sessionStorage });
-        router.replace("/sign-in");
-        return;
+        if (providerError === "access_denied") {
+          router.replace("/sign-in");
+          return;
+        }
+        throw Error("로그인 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.");
       }
 
       const state = search.get("state");
       const code = search.get("code");
       const request = consumeSocialLogin({ provider, state, storage: window.sessionStorage });
       if (!request || !state || !code) throw Error("로그인 요청을 확인하지 못했어요. 다시 로그인해 주세요.");
+      returnTo = request.returnTo;
 
       const account = await app.dependencies.auth.signInSocial(provider, {
         code,
@@ -55,14 +67,7 @@ export function SocialCallbackScreen() {
     <main id="main" className={styles.auth}>
       <div className={styles.brand}><Brand /></div>
       <section className={styles.formContent}>
-        {error ? (
-          <>
-            <p className={styles.error} role="alert">{error}</p>
-            <p className={styles.switch}><Link href="/sign-in">로그인 화면으로 돌아가기</Link></p>
-          </>
-        ) : (
-          <p role="status">로그인하고 있어요…</p>
-        )}
+        <p role="status">로그인하고 있어요…</p>
       </section>
     </main>
   );
