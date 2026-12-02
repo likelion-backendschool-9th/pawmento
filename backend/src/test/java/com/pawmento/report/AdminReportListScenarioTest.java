@@ -108,7 +108,8 @@ class AdminReportListScenarioTest {
 				.andExpect(jsonPath("$.items").isEmpty())
 				.andExpect(jsonPath("$.nextCursor").value(nullValue()));
 
-		mvc.perform(get(REPORTS).header("Status", "RESOLVED").header("Size", "5").header("Cursor", "100").cookie(admin))
+		// 커서 헤더가 적용되면 신고 ID 11 이상이 첫 페이지에서 빠진다.
+		mvc.perform(get(REPORTS).header("Status", "RESOLVED").header("Size", "5").header("Cursor", "11").cookie(admin))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items[*].reportId").value(contains(firstPageIds)))
 				.andExpect(jsonPath("$.nextCursor").value("2"));
