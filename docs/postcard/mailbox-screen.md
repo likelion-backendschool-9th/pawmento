@@ -1,0 +1,127 @@
+# 우체통 엽서 화면을 API에 연결
+
+관련 이슈: [#129](https://github.com/likelion-backendschool-9th/pawmento/issues/129) · 서버 계약: [정원 우체통 AI 엽서 생성](generate.md)(#103)
+
+## 한눈에
+- 끝나면: 로그인한(HTTP 세션) 보호자가 정원 모드 아이의 우체통에서 베타 안내와 오늘 남은 횟수를 본다. 기억 뽑기로 일기 하나를 고르고, 외부 전송에 동의해 엽서를 요청한다. 만드는 중 상태를 거쳐 완성된 엽서를 본다. 보관함에서 엽서를 열어 보고, 내려받고, 지운다. 데모 세션의 우체통은 지금처럼 브라우저에 저장하는 데모로 남는다.
+- 이번 범위: 프론트엔드만 바꾼다. 서버 API는 #103 그대로 쓴다.
+- 결정 필요: 없음
+- 규모: 4단계
+
+## 1. 우체통 진입과 남은 횟수 (#129-R1)
+HTTP 세션에서 정원 모드 아이의 우체통 주소를 열면 서버 우체통 화면이 보이고, `GET /postcards/usage`로 받은 베타 표시와 오늘 남은 횟수가 나온다.
+
+#129-S1 정상 [테스트]
+- Given 서버 세션이고 아이 콩이(petId 10)가 `GARDEN` 모드이며 `accessRole`이 `OWNER`다
+- Given `GET /api/v1/postcards/usage?petId=10`이 `{"beta": true, "dailyLimit": 3, "usedToday": 1, "remainingToday": 2}`를 돌려준다
+- When  보호자가 `/pets/10/garden/mailbox`를 연다
+- Then  "기록 화면을 연결하고 있어요" 대신 우체통 화면이 보이고, 베타 표시와 "오늘 2장 더 만들 수 있어요"가 보인다
+- Then  브라우저 저장 업무(`life`)를 부르지 않는다
+- Given 아이의 `accessRole`이 `FAMILY`다
+- Then  엽서 API를 부르지 않고, 엽서는 아이의 보호자만 만들 수 있다는 안내가 보인다
+
+## 2. 기억 뽑기 (#129-R2)
+기억 뽑기는 다이어리 목록 API에서 일기 하나를 무작위로 보여 준다. 다시 뽑아도 횟수를 쓰지 않는다.
+
+#129-S2 정상 [테스트]
+- Given 콩이의 일기가 23개다
+- When  보호자가 기억 뽑기를 누른다
+- Then  `GET /api/v1/diaries?petId=10&page=0&size=1`로 `totalElements: 23`을 받은 뒤, 0~22 중 무작위 `page` 하나로 다시 불러 그 일기를 보여 준다
+- Then  엽서 API는 불리지 않는다
+- Given 콩이의 일기가 0개다
+- Then  뽑을 기록이 없다는 안내와 다이어리로 가는 길이 보인다
+
+## 3. 동의하고 요청, 완성까지 (#129-R3)
+보호자가 외부 전송 안내에 동의해 요청하면 만드는 중 상태를 거쳐 완성된 엽서가 보인다.
+
+#129-S3 정상 [테스트]
+- Given 뽑은 일기가 7번이다
+- When  보호자가 동의 안내를 체크하지 않고 요청한다
+- Then  요청 버튼이 눌리지 않는다
+- When  동의를 체크하고 요청한다
+- Then  `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true}`가 쿠키와 함께 간다
+- Then  202의 `postcardId` 1로 엽서 상세 화면에 가서 "만드는 중" 상태를 본다
+- When  상세가 `PROCESSING`인 동안 3초마다 `GET /api/v1/postcards/1?petId=10`을 다시 부르고, 응답이 `COMPLETED`가 된다
+- Then  다시 부르기를 멈추고 `imageUrl`의 그림과 `title`·`text`를 보여 준다
+- Then  `imageUrl`이 `null`인 동안에는 이미지를 부르지 않는다
+
+## 4. 재료 부족 보완 (#129-R4)
+뽑은 일기에 글도 쓸 수 있는 사진도 없으면, 보호자가 다시 고르거나 설명 한 줄을 더해 요청한다.
+
+#129-S4 정상 [테스트]
+- Given 서버가 요청에 409와 `message: "그림으로 만들 내용이 부족해요. 다른 기록을 고르거나 설명을 더해 주세요."`를 돌려준다
+- When  보호자가 요청한다
+- Then  그 문구와 "다시 고르기", "설명 더하기"가 보인다
+- When  "설명 더하기"에 "공원 벤치 옆에서 낙엽을 밟으며 놀았다"를 쓰고 다시 요청한다
+- Then  같은 일기 ID와 `note`가 담긴 요청이 간다
+- Then  설명 입력은 200자를 넘겨 보낼 수 없다
+
+## 5. 제한과 실패 안내 (#129-R5)
+하루 제한이나 생성 실패면 서버가 준 안내를 보고, 실패한 엽서는 같은 원본으로 새로 요청할 수 있다.
+
+#129-S5 정상 [테스트]
+- Given 서버가 요청에 409와 `message: "엽서는 베타 기간에 하루 3장까지 만들 수 있어요."`를 돌려준다
+- Then  그 문구가 보이고 남은 횟수를 다시 불러 0으로 보인다
+- Given 엽서 1의 상세가 `status: "FAILED"`, `errorMessage: "엽서를 만들지 못했어요. 다시 요청해 주세요."`, `source: {"kind":"DIARY","id":7}`, `note: "낙엽"`이다
+- When  보호자가 "다시 만들기"를 누른다
+- Then  `{"source":{"kind":"DIARY","id":7},"note":"낙엽","consent":true}`로 새 `POST`가 가고 새 `postcardId`의 상세로 간다
+- Then  서버 오류는 데모 엽서나 빈 목록으로 바꾸지 않고 오류 안내로 보인다
+
+## 6. 보관함 (#129-R6)
+보호자는 아이의 엽서를 최신순으로 보고, 열어 보고, 내려받고, 지운다.
+
+#129-S6 정상 [테스트]
+- Given `GET /api/v1/postcards?petId=10&size=20`이 엽서 20장과 `nextCursor: 5`를 돌려준다
+- When  보호자가 보관함을 열고 "더 보기"를 누른다
+- Then  `cursor=5`로 다음 장들을 받아 이어 붙이고, `nextCursor: null`이면 "더 보기"가 사라진다
+- When  보호자가 완성된 엽서 1을 열고 지우기를 확인한다
+- Then  `DELETE /api/v1/postcards/1?petId=10`이 가고, 204를 받으면 보관함으로 돌아가 엽서 1이 목록에 없다
+- When  지우기 확인을 취소한다
+- Then  `DELETE`가 가지 않는다
+
+#129-S7 내려받기 [직접]
+- Given 개발 서버에서 완성된 엽서 하나가 있다
+- When  보호자가 상세에서 내려받기를 누른다
+- Then  앞면에 서버 그림, 뒷면에 제목과 문구가 있는 파일이 저장되고, 네트워크와 로그인 없이 열어도 그림이 보인다
+
+## 범위 밖
+- 질문 답변 원본 고르기: #125가 머지된 뒤 후속 이슈에서 질문 답변 목록 클라이언트와 함께 더한다. 산책은 #126
+- 서버 다시 시도 API와 실패 이유별 안내: #128. 이번에는 실패한 엽서에서 같은 원본·설명으로 새로 요청만 한다
+- 보관함 즐겨찾기(데모의 `saved` 탭): 서버에 없다(#103 범위 밖). HTTP 화면에서는 탭을 보이지 않는다
+- 데모 세션의 우체통: 지금 동작 그대로 둔다
+- 우체통 디자인 개편: #233. 이번에는 기존 `MailboxScreen`·`PostcardPaper`의 모양을 다시 쓴다
+
+## 작업 순서
+1. 엽서 API 클라이언트와 HTTP 우체통 진입 — S1
+   - 파일: 새 `frontend/features/postcard/api/postcardApi.ts`(`createPostcardApi(http)`: usage·list·get·request·remove, 서버 `postcardId`를 문자열 `id`로 바꾼다), 새 `features/postcard/components/ServerMailboxScreen.tsx`, `features/shell/components/AuthenticatedLayout.tsx`(HTTP 세션에서 `/pets/{id}/garden/mailbox` 이하를 서버 우체통으로), `frontend/app/composition.ts`, 새 `frontend/tests/postcard-api.test.ts`
+   - 확인: `cd frontend && npm test && npm run lint`
+2. 기억 뽑기와 요청, 만드는 중 다시 부르기 — S2, S3
+   - 파일: `ServerMailboxScreen.tsx`(작성·상세), `createDiaryReadApi(http).list` 사용, 테스트
+   - 확인: 같은 명령
+3. 재료 부족·제한·실패 안내와 다시 만들기 — S4, S5
+   - 파일: `ServerMailboxScreen.tsx`, 테스트
+   - 확인: 같은 명령
+4. 보관함 목록·삭제·내려받기 — S6, S7
+   - 파일: `ServerMailboxScreen.tsx`, `features/postcard/utils/downloadPostcard.ts`(서버 그림을 받아 파일 안에 넣는다), 테스트
+   - 확인: `cd frontend && npm test && npm run lint && npm run build`, 개발 서버에서 S7
+
+## 정한 것
+- 기억 뽑기는 이번에 일기만 뽑는다. 서버가 아직 `DIARY`만 받고 질문 답변 원본은 #125에서 병행 중이라, 두 작업이 서로 기다리지 않게 한다. (2026-12-03 담당자 결정)
+- 동의 안내 문구의 전송 대상은 외부 AI 서비스(지금은 Cloudflare Workers AI)로 쓴다. 이슈 본문은 Google이라 적었지만 #103에서 결제 문제로 Cloudflare로 바꿨다([#103 정한 것](generate.md#정한-것)). 안내에는 일기 글, 첫 사진, 추가 설명, 반려동물 종·품종이 보내진다는 점을 적는다.
+- 기억 뽑기는 #103에서 정한 대로 다이어리 목록 API의 `size=1`과 무작위 `page`로 한다([#103 정한 것](generate.md#정한-것)).
+
+## 가정
+- 엽서는 소유자만 만들 수 있다(#103). 가족(`accessRole: FAMILY`)에게는 우체통에서 엽서 API를 부르지 않고 안내만 보여 준다. 서버가 403을 내는 요청을 미리 막는다.
+- 만드는 중 다시 부르기는 3초 간격으로 하고, 상세 화면을 떠나면 멈춘다. 생성은 보통 1분 안에 끝난다(#103-S7).
+- 하루 제한, 재료 부족, 실패 안내 문구는 서버 `message`·`errorMessage`를 그대로 보여 준다. 화면에 횟수나 문구를 고정하지 않아 설정이 바뀌어도 맞는다.
+- 내려받기는 지금 데모처럼 양면 HTML 파일로 만든다. 서버 이미지는 쿠키가 있어야 열려서, 받은 그림을 data URL로 파일 안에 넣는다.
+- 남은 횟수는 화면을 열 때와 요청 뒤(성공·409 모두)에 다시 부른다.
+- 요청 중 버튼은 한 번만 눌린다. 두 번 눌러 횟수를 두 번 쓰지 않게 한다.
+
+## 참고
+- 서버 계약은 [#103 API](generate.md#api)다. 하루 제한·재료 부족·정원 아님은 모두 409 `CONFLICT`이고, 429는 없다. 이미지는 서명 URL이 아니라 `GET /api/v1/postcards/{postcardId}/image?petId=`가 바이트로 준다(`Cache-Control: private, no-store`).
+- 서버 응답과 데모 모델은 다르다. 서버는 `postcardId`(숫자), `source`(객체 하나), `errorMessage`(없으면 `null`), `imageUrl`(완성 전 `null`)이고, 데모는 `id`(문자열), `sourceEntries`(배열), `error`(`""`), `imageUrl`(`""`)과 `saved`·`ownerId`를 쓴다. 서버 화면은 서버 응답 모양의 별도 타입을 쓰고 데모 타입에 맞추지 않는다.
+- 공통 HTTP 클라이언트 `createApiClient`는 `/api/v1`을 붙이고 쿠키를 보내며, 실패하면 `{code, message}`를 `ApiError`로 던진다. 다이어리 읽기(#366)가 같은 방식으로 HTTP 화면을 연결했고, 실패를 데모 데이터로 바꾸지 않는다([다이어리 읽기 화면](../diary/frontend-read.md)).
+- HTTP 세션에서 일기·홈이 아닌 주소는 `AuthenticatedLayout`이 "기록 화면을 연결하고 있어요"로 대신 그린다. 우체통은 지금 여기에 걸린다.
+- 서버 아이 정보(`ServerPet`)에 `mode`와 `accessRole`(`OWNER`·`FAMILY`)이 있다.
+- 운영 실행에서 브라우저 저장 업무를 빼는 상위 작업은 #200, 공통 HTTP 진입은 #385다([공통 HTTP 진입](../frontend-structure/server-entry.md)).
