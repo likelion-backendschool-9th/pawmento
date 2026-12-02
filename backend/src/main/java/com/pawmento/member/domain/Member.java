@@ -26,7 +26,6 @@ public class Member {
 	// 한글 채움 문자. 분류가 글자(Lo)라 Cc·Cf 검사에 걸리지 않지만 화면에는 아무것도 보이지 않는다 (#450 리뷰)
 	private static final String HANGUL_FILLERS = "\u115F\u1160\u3164\uFFA0";
 
-
 	private Long id;
 
 	private String email;
@@ -167,7 +166,7 @@ public class Member {
 		return trimmed;
 	}
 
-		// 닉네임#태그로 다른 회원이나 운영자를 사칭하지 못하게 막는다. 걸리면 이유 문구, 문제가 없으면 null (#450)
+	// 닉네임#태그로 다른 회원이나 운영자를 사칭하지 못하게 막는다. 걸리면 이유 문구, 문제가 없으면 null (#450)
 	private static String nicknameProblem(String nickname) {
 		// 전각 글자(ＡＤＭＩＮ, ＃)를 보통 글자로 맞춘다. 전각 ＃(U+FF03)와 작은 ﹟(U+FE5F)도 #가 된다
 		String normalized = Normalizer.normalize(nickname, Normalizer.Form.NFKC);
