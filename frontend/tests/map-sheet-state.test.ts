@@ -20,9 +20,9 @@ test("#317-S3 이 화면에 기준점이 없으면 기억과 상관없이 시트
   assert.equal(firstSheetSize(false, "hidden"), "hidden");
 });
 
-test("#317-S4 기준점이 생기면 숨김 기억이 아닐 때 작은 시트를 열고, 숨김 기억이면 버튼만 보인다", () => {
-  assert.equal(firstSheetSize(true, null), "small");
-  assert.equal(firstSheetSize(true, "shown"), "small");
+test("#317-S4 기준점이 생기면 숨김 기억이 아닐 때 절반 시트를 열고, 숨김 기억이면 버튼만 보인다", () => {
+  assert.equal(firstSheetSize(true, null), "half");
+  assert.equal(firstSheetSize(true, "shown"), "half");
   assert.equal(firstSheetSize(true, "hidden"), "hidden");
 });
 
@@ -36,8 +36,8 @@ test("#317-S4 숨겨 둔 채로 위치를 읽으면, 기준점이 이미 있었�
   assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: true, preference: null }), "hidden");
   assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: true, preference: "shown" }), "hidden");
   assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference: "hidden" }), "hidden");
-  assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference: "shown" }), "small");
-  assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference: null }), "small");
+  assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference: "shown" }), "half");
+  assert.equal(sheetSizeAfterFix({ size: "hidden", hadReference: false, preference: null }), "half");
 });
 
 test("#317-S5 머리를 누르면 작게 → 절반 → 전체 → 작게로 바뀌고, 숨김은 그대로다", () => {

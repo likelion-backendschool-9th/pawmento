@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { PageHeading } from "@/features/shell/components/WorkspaceUi";
@@ -11,6 +11,7 @@ import {
 } from "@/features/map/types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { withPinned } from "../utils/placeSearchSelection";
+import { containsPoint } from "../utils/mapBounds";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { clusterKey } from "../utils/placeCluster";
 import { countByCategory, toggleCategory } from "../utils/placeCounts";
@@ -246,7 +247,7 @@ export function PlacesScreen() {
       return;
     }
     if (id !== null && id === pinned?.id) return;
-    const place = places.find((item) => item.id === id) ?? null;
+    const place = canvasPlaces.find((item) => item.id === id) ?? null;
     setPinned(place);
     setSearchText("");
     setFocus(null);
@@ -269,7 +270,7 @@ export function PlacesScreen() {
   }
 
   const nothingChosen = categories.length === 0;
-  // 새 종류나 영역을 그리는 첫 렌더부터 이전 응답을 사용하지 않는다.
+  // 목록과 개수는 현재 영역과 종류의 응답만 사용한다.
   const currentArea = areaResponse?.bounds === bounds &&
     areaResponse?.categories === categories && areaResponse.attempt === attempt
     ? areaResponse
@@ -316,13 +317,19 @@ export function PlacesScreen() {
     );
   }, []);
   const places = result?.places ?? NO_AREA_PLACES;
+  // 새 영역을 조회하는 동안 현재 화면과 겹치는 핀만 유지한다.
+  const previousResult = loading && areaResponse?.categories === categories ? areaResponse.result : null;
+  const mapPlaces = useMemo(() => {
+    if (!previousResult || !bounds) return places;
+    return previousResult.places.filter((place) => containsPoint(bounds, place));
+  }, [bounds, places, previousResult]);
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : withPinned(places, areaPin);
+    : withPinned(mapPlaces, areaPin);
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -377,9 +384,9 @@ export function PlacesScreen() {
   const callHref = selected ? phoneHref(selected.phone) : null;
   const open24h = selected ? open24hLabel(selected) : null;
   const opening = selected ? openingLine(selected) : null;
-  const sheetNote = result?.sample
-    ? "개발용 예시 장소예요. 실제 장소가 아니에요."
-    : dataAsOfLabel(result?.dataAsOf ?? null);
+  const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
+  const sheetNote = result?.sample ? sampleNote : dataAsOfLabel(result?.dataAsOf ?? null);
+  const areaNote = previousResult?.sample ? sampleNote : sheetNote;
   const counts = countByCategory(places);
   const cardRef = useRef<HTMLElement>(null);
   // 키보드로 목록에서 카드를 열면 카드의 닫기 버튼으로, 카드를 닫으면 눌렀던 목록의 장소로 초점을 이어 준다(시트는 카드가 열리는 동안 사라진다)
@@ -480,7 +487,7 @@ export function PlacesScreen() {
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
-    areaNote: sheetNote,
+    areaNote,
     areaLoading: confirmed ? undefined : loading,
     selectedId: selected ? selectedId : null,
     onSelect: selectOnMap,
@@ -608,7 +615,11 @@ export function PlacesScreen() {
             {!searchView && (cluster ? clusterSize : sheetSize) !== "full" && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
-              {!cluster && sheetSize === "hidden" && sheetNote && <p className={styles.dataPill}>{sheetNote}</p>}
+              {!cluster && !searchOpen && sheetSize === "hidden" && (loading || sheetNote) && (
+                <p className={styles.dataPill} role={loading ? "status" : undefined}>
+                  {loading ? "이 지역 장소를 불러오는 중…" : sheetNote}
+                </p>
+              )}
               <MyLocationButton
                 reading={my.state.status === "reading"}
                 located={my.state.fix !== null}
@@ -646,7 +657,7 @@ export function PlacesScreen() {
                 ref={reopenButton}
                 type="button"
                 className={styles.reopen}
-                onClick={() => changeSheetSize("small")}
+                onClick={() => changeSheetSize("half")}
               >
                 <Icon name="menu" size={18} />
                 {reopenButtonLabel(opened, reference !== null, sheetCount(sheetView), sheetView.countMore === true)}

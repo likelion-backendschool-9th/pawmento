@@ -37,7 +37,17 @@
   white-space: normal;
 }
 
-/* 손잡이에서만 지도의 스크롤과 분리해 세로로 끈다. */
+/* 제목과 손잡이는 끌 수 있고, 그 아래 목록은 세로로 스크롤한다. */
+.dragSurface {
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.sheet[data-dragging] .dragSurface {
+  cursor: grabbing;
+}
 .head {
   position: absolute;
   z-index: 1;
@@ -51,8 +61,7 @@
   border: 0;
   border-radius: 12px;
   background: none;
-  cursor: ns-resize;
-  touch-action: none;
+  cursor: inherit;
   transform: translateX(-50%);
   -webkit-tap-highlight-color: transparent;
 }
@@ -428,8 +437,8 @@
   overflow-y: hidden;
 }
 
-.sheet[data-size="small"]:not([data-dragging]) .rows li + li {
-  display: none;
+.sheet[data-size="small"]:not([data-dragging]) .body {
+  max-height: clamp(96px, 19cqh, 152px);
 }
 
 

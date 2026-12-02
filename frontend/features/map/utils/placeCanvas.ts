@@ -41,9 +41,8 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
   return !areaLoading && target.sawLoading;
 }
 
-// 지도를 줄일 수 있는 한도(네이버 지도 확대 단계, #317-S2). 이보다 더 줄이면 장소가 너무 많아 목록이 500개 한도에 계속 걸리고 핀이 겹쳐 쓸모가 없다.
-// 13단계는 구 하나 정도(휴대폰 가로 약 6km)다. 처음에는 12단계(가로 약 12km)였으나 "500곳 이상"으로만 보여 올렸다.
-export const MAP_MIN_ZOOM = 13;
+// 인접 지역을 함께 볼 수 있도록 네이버 지도에서 12단계까지 축소한다.
+export const MAP_MIN_ZOOM = 12;
 export const MAP_START_ZOOM = 15;
 
 // 정보 지도를 만들 때 넘기는 옵션(중심은 화면이 따로 넘긴다). 한도를 한곳에서 정해 두고 테스트로 지킨다.
