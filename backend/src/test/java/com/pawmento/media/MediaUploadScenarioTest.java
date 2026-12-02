@@ -549,22 +549,21 @@ class MediaUploadScenarioTest {
       assertImageReady(imageOwner, id, path(imageOwner, id), pair[1]);
     }
 
-    Owner a = owner();
     for (var pair :
         List.of(
             new String[] {"sample.webm", "audio/webm"},
             new String[] {"sample.ogg", "audio/ogg"},
             new String[] {"sample.m4a", "audio/mp4"},
             new String[] {"sample.mp3", "audio/mpeg"})) {
-      long id = received(a, pair[1], fixture(pair[0]));
+      long id = received(imageOwner, pair[1], fixture(pair[0]));
       drain();
       assertThat(state(id)).as("%s", pair[0]).isEqualTo("READY");
-      mvc.perform(get(path(a, id)).cookie(a.cookie()))
+      mvc.perform(get(path(imageOwner, id)).cookie(imageOwner.cookie()))
           .andExpect(jsonPath("$.mimeType").value("audio/mp4"))
           .andExpect(jsonPath("$.durationMs").isNumber())
           .andExpect(jsonPath("$.thumbnailPath").isEmpty());
       var body =
-          mvc.perform(get(path(a, id, "/preview")).cookie(a.cookie()))
+          mvc.perform(get(path(imageOwner, id, "/preview")).cookie(imageOwner.cookie()))
               .andExpect(status().isOk())
               .andReturn()
               .getResponse()
