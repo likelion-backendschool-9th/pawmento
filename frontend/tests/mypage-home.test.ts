@@ -4,6 +4,7 @@ import { createApiClient, ApiError } from "../lib/http/apiClient.ts";
 import { createMemberApi } from "../features/member/api/memberApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
 import { resolveProtectedAccess } from "../features/member/utils/access.ts";
+import { displayName } from "../features/member/types/account.ts";
 
 type MockCall = {
   url: string;
@@ -198,4 +199,21 @@ test("#52-S8 로그아웃은 POST /auth/logout이고 이후 me 접근이 막힌�
   assert.ok(calls.some((call) => call.url.includes("/auth/logout")));
   assert.equal(await auth.current(), null);
   assert.equal(resolveProtectedAccess(true, null), "login-required");
+});
+
+test("#446-S1 #446-S2 GET /members/me의 태그를 계정에 담아 내 이름을 닉네임#태그로 보여 준다", async () => {
+  const { fetchImpl } = mockFetch(() =>
+    jsonResponse(200, { id: 7, email: "a@example.com", nickname: "다윗", tag: "0427", role: "USER" }),
+  );
+  const auth = createMemberApi(createApiClient({ fetch: fetchImpl }));
+
+  const account = await auth.current();
+
+  // 0으로 시작하는 태그도 그대로 남는다
+  assert.equal(account?.tag, "0427");
+  assert.equal(displayName(account!), "다윗#0427");
+});
+
+test("#446-S4 태그가 없는 데모 계정은 닉네임만 보인다", () => {
+  assert.equal(displayName({ nickname: "보리네" }), "보리네");
 });
