@@ -19,6 +19,15 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(Long categoryId, Long cursor,
 			Limit limit);
 
+	// #361-S3 작성자별 목록. 카테고리와 상관없이 최신순(id 내림차순)이다
+	List<PostJpaEntity> findByAuthorIdAndDeletedAtIsNullOrderByIdDesc(Long authorId, Limit limit);
+
+	List<PostJpaEntity> findByAuthorIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(Long authorId, Long cursor,
+			Limit limit);
+
+	// #361-S3 내 피드의 게시물 수. 지운 글은 세지 않는다
+	long countByAuthorIdAndDeletedAtIsNull(Long authorId);
+
 	// 지운 글도 고른다. 본문은 읽지 않는다
 	@Query("select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostDeletion(p.id, p.deletedAt)"
 			+ " from PostJpaEntity p where p.id in :ids")

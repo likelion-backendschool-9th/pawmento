@@ -120,6 +120,16 @@ class PostConcurrentUpdateTest {
 			return delegate.findPage(categoryId, cursor, limit);
 		}
 
+		@Override
+		public List<Post> findPageByAuthor(Long authorId, Long cursor, int limit) {
+			return delegate.findPageByAuthor(authorId, cursor, limit);
+		}
+
+		@Override
+		public long countByAuthor(Long authorId) {
+			return delegate.countByAuthor(authorId);
+		}
+
 	}
 
 	@Test

@@ -20,7 +20,9 @@ import lombok.NoArgsConstructor;
 
 // 카테고리는 연관관계 대신 id로 가리킨다. 카테고리는 몇 개뿐이라 어댑터가 따로 읽어 붙인다
 @Entity
-@Table(name = "posts", indexes = @Index(name = "idx_posts_category_id", columnList = "category_id, id"))
+@Table(name = "posts", indexes = {
+		@Index(name = "idx_posts_category_id", columnList = "category_id, id"),
+		@Index(name = "idx_posts_author_id", columnList = "author_id, id") })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class PostJpaEntity {
