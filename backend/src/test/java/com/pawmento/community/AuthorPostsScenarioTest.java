@@ -1,0 +1,136 @@
+package com.pawmento.community;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import com.jayway.jsonpath.JsonPath;
+import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.support.SignUpTokens;
+
+import jakarta.servlet.http.Cookie;
+
+// 시나리오는 docs/mypage/feed.md의 2. 작성자별 글 목록(#361-R2)에 있다.
+// 작성자마다 새 회원을 만들어 다른 테스트의 글과 섞이지 않게 한다
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@AutoConfigureMockMvc
+class AuthorPostsScenarioTest {
+
+	private static final String PASSWORD = "correct-password";
+	private static final String POSTS = "/api/v1/posts";
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private SignUpTokens signUpTokens;
+
+	@Test
+	@DisplayName("#361-S3 작성자의 글을 카테고리와 상관없이 최신순으로 주고, 지운 글과 다른 회원의 글은 빼며, 게시물 수는 첫 페이지에만 준다")
+	void listsPostsByAuthor() throws Exception {
+		Member a = loginAsNewMember();
+		Member b = loginAsNewMember();
+		Long first = createPostId(a.cookie(), "CARE", "첫 글", "본문");
+		Long deleted = createPostId(a.cookie(), "LIFE", "지울 글", "본문");
+		Long third = createPostId(a.cookie(), "LIFE", "셋째 글", "본문");
+		createPostId(b.cookie(), "CARE", "다른 회원 글", "본문");
+		mockMvc.perform(delete(POSTS + "/" + deleted).cookie(a.cookie())).andExpect(status().isNoContent());
+
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("size", "20"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(third.intValue(), first.intValue())))
+			.andExpect(jsonPath("$.posts[*].category").value(contains("LIFE", "CARE")))
+			.andExpect(jsonPath("$.nextCursor").isEmpty())
+			.andExpect(jsonPath("$.totalCount").value(2));
+
+		// 한 개씩 넘기면 다음 페이지에는 개수를 다시 세지 않는다
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("size", "1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(third.intValue())))
+			.andExpect(jsonPath("$.nextCursor").value(third))
+			.andExpect(jsonPath("$.totalCount").value(2));
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("size", "1")
+				.param("cursor", String.valueOf(third)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(first.intValue())))
+			.andExpect(jsonPath("$.nextCursor").isEmpty())
+			.andExpect(jsonPath("$.totalCount").isEmpty());
+	}
+
+	@Test
+	@DisplayName("#361-S4 category와 authorId를 둘 다 주거나 둘 다 주지 않으면 400 VALIDATION이고, 카테고리 목록은 그대로다")
+	void requiresExactlyOneCondition() throws Exception {
+		Member a = loginAsNewMember();
+
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("authorId", String.valueOf(a.id())))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("category와 authorId는 함께 보낼 수 없습니다."));
+		mockMvc.perform(get(POSTS))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("카테고리를 선택해 주세요."));
+
+		mockMvc.perform(get(POSTS).param("category", "CARE"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts").isArray())
+			.andExpect(jsonPath("$.totalCount").isEmpty());
+	}
+
+	private record Member(long id, Cookie cookie) {
+	}
+
+	private Member loginAsNewMember() throws Exception {
+		String email = "feed-" + UUID.randomUUID() + "@example.com";
+		mockMvc
+			.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email":"%s","password":"%s","nickname":"보호자","verificationToken":"%s"}
+						""".formatted(email, PASSWORD, signUpTokens.issue(email))))
+			.andExpect(status().isCreated());
+		MvcResult login = mockMvc
+			.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"email":"%s","password":"%s"}
+						""".formatted(email, PASSWORD)))
+			.andExpect(status().isOk())
+			.andReturn();
+		Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
+		assertThat(cookie).isNotNull();
+		return new Member(readLong(login, "$.id"), new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
+	}
+
+	private Long createPostId(Cookie cookie, String category, String title, String body) throws Exception {
+		MvcResult created = mockMvc.perform(post(POSTS).cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"category":"%s","title":"%s","body":"%s"}
+					""".formatted(category, title, body)))
+			.andExpect(status().isCreated())
+			.andReturn();
+		return readLong(created, "$.postId");
+	}
+
+	private static Long readLong(MvcResult result, String path) throws Exception {
+		Number value = JsonPath.read(result.getResponse().getContentAsString(), path);
+		return value.longValue();
+	}
+}
