@@ -78,7 +78,14 @@ class KakaoUnlinkClient implements SocialUnlinkClient {
 			if (error != null && error.code() != null && error.code() == NOT_REGISTERED_USER) {
 				return UnlinkResult.UNLINKED;
 			}
-			log.warn("카카오 연결 끊기에 실패했습니다: status={}", e.getStatusCode().value());
+			int status = e.getStatusCode().value();
+			// 401·403은 어드민 키 설정 문제라 다시 해도 같다. 사흘 동안 조용히 실패하지 않게 시도마다 error로 남긴다 (#436 리뷰)
+			if (status == 401 || status == 403) {
+				log.error("카카오 어드민 키를 확인해 주세요. 연결 끊기가 거절됐습니다: status={}", status);
+			}
+			else {
+				log.warn("카카오 연결 끊기에 실패했습니다: status={}", status);
+			}
 			return UnlinkResult.FAILED;
 		}
 		catch (RestClientException e) {
