@@ -102,6 +102,7 @@ export function useDiaryAttachments(petId: string) {
     const current = latest.current.find(i => i.key === item.key);
     if (!active.current || document.hidden || !navigator.onLine || !ready() || !current?.asset || !["checking", "unknown"].includes(current.stage) || checks.current.has(item.key)) return;
     item = current;
+    if (!item.polls) update(item.key, { started: Date.now() });
     const token = epoch.current, controller = new AbortController(); checks.current.add(item.key); controllers.current.add(controller);
     try {
       const asset = await api.get(petId, item.asset!.assetId, controller.signal, item.type);
@@ -122,7 +123,7 @@ export function useDiaryAttachments(petId: string) {
       if (!latest.current.some(i => i.key === item.key)) { cancelUnused(asset.assetId); return; }
       update(item.key, { asset });
       if (document.hidden || !navigator.onLine || !ready()) {
-        update(item.key, { stage: "checking", started: Date.now(), polls: 0, message: "화면에 돌아오면 파일 상태부터 확인해요." });
+        update(item.key, { stage: "checking", started: undefined, polls: 0, message: "화면에 돌아오면 파일 상태부터 확인해요." });
         return;
       }
       if (asset.status === "PENDING" && Date.parse(asset.expiresAt) <= Date.now()) { update(item.key, { stage: "failed", message: "업로드 세션이 만료됐어요. 파일을 다시 추가해 주세요." }); return; }
@@ -138,11 +139,11 @@ export function useDiaryAttachments(petId: string) {
           await check({ ...item, asset }, true);
         } else update(item.key, { asset, stage: failure.uncertain ? "unknown" : "failed", message: asset || !failure.uncertain ? message : "업로드 발급 결과를 확인하지 못했어요. 자동으로 다시 발급하지 않아요." });
       }
-    } finally { sending.current = false; controllers.current.delete(controller); if (valid(token)) wakeQueue(); }
+    } finally { sending.current = false; controllers.current.delete(controller); if (active.current) wakeQueue(); }
   }, [ready, update, api, petId, valid, cancelUnused, applyStatus, report, check]);
   useEffect(() => {
     if (!foreground || selection.state.status !== "ready") return;
-    const timers = items.filter(i => !i.removed && i.stage === "checking" && Date.now() - (i.started ?? 0) < 120000).map(i => setTimeout(() => void check(i), (i.polls ?? 0) < 10 ? 2000 : 5000));
+    const timers = items.filter(i => !i.removed && i.stage === "checking" && (!(i.polls ?? 0) || Date.now() - (i.started ?? 0) < 120000)).map(i => setTimeout(() => void check(i), (i.polls ?? 0) < 10 ? 2000 : 5000));
     const next = items.find(i => !i.removed && i.stage === "queued");
     if (next) timers.push(setTimeout(() => void start(next), 0));
     return () => timers.forEach(clearTimeout);
