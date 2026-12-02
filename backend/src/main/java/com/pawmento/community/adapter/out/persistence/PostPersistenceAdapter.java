@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
@@ -63,6 +65,25 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 				: postJpaRepository.findByCategoryIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(categoryId, cursor,
 						Limit.of(limit));
 		return found.stream().map(entity -> entity.toDomain(category)).toList();
+	}
+
+	@Override
+	public List<Post> findPageByAuthor(Long authorId, Long cursor, int limit) {
+		List<PostJpaEntity> found = cursor == null
+				? postJpaRepository.findByAuthorIdAndDeletedAtIsNullOrderByIdDesc(authorId, Limit.of(limit))
+				: postJpaRepository.findByAuthorIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(authorId, cursor,
+						Limit.of(limit));
+		// 카테고리가 섞여 있어 글마다 읽지 않고, 쓰인 카테고리를 한 번에 읽어 붙인다
+		Map<Long, PostCategory> categories = postCategoryJpaRepository
+			.findAllById(found.stream().map(PostJpaEntity::getCategoryId).collect(Collectors.toSet()))
+			.stream()
+			.collect(Collectors.toMap(PostCategoryJpaEntity::getId, PostCategoryJpaEntity::toDomain));
+		return found.stream().map(entity -> entity.toDomain(categories.get(entity.getCategoryId()))).toList();
+	}
+
+	@Override
+	public long countByAuthor(Long authorId) {
+		return postJpaRepository.countByAuthorIdAndDeletedAtIsNull(authorId);
 	}
 
 	@Override
