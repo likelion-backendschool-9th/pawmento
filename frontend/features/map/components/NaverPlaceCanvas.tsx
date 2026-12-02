@@ -7,6 +7,7 @@ import {
   type NaverMapsApi,
   type NaverMarker,
 } from "../utils/naverMaps";
+import { layoutRegionLabels } from "../utils/regionLabels";
 import { boundsAround } from "../utils/nearby";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
@@ -16,6 +17,7 @@ import {
   markerShiftToVisible,
   placeMapOptions,
   visibleCenterOffset,
+  regionCenterOffset,
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
@@ -27,6 +29,10 @@ export function NaverPlaceCanvas({
   clientId,
   onUnavailable,
   center,
+  regions,
+  provinceLabels,
+  onRegionSelect,
+  selectedRegionCode,
   places,
   areaNote,
   areaLoading,
@@ -54,6 +60,10 @@ export function NaverPlaceCanvas({
     onClusterOpen,
     onBoundsChange,
     onUnavailable,
+    regions,
+    provinceLabels,
+    onRegionSelect,
+    selectedRegionCode,
     places,
     areaNote,
     areaLoading,
@@ -68,6 +78,10 @@ export function NaverPlaceCanvas({
       onClusterOpen,
       onBoundsChange,
       onUnavailable,
+      regions,
+      provinceLabels,
+      onRegionSelect,
+      selectedRegionCode,
       places,
       areaNote,
       areaLoading,
@@ -134,7 +148,21 @@ export function NaverPlaceCanvas({
     const { focus: wanted, selectedId: chosen } = latest.current;
     if (wanted && handledFocus.current !== wanted.token) {
       handledFocus.current = wanted.token;
-      if (wanted.fitRadiusMeters || wanted.resultBounds) {
+      if (wanted.regionZoom !== undefined) {
+        const zoom = wanted.regionZoom;
+        const projection = current.getProjection();
+        const point = new maps.LatLng(wanted.point.latitude, wanted.point.longitude);
+        const pixel = projection.fromCoordToOffset(point);
+        const offset = regionCenterOffset(current.getZoom(), zoom, box.clientHeight, latest.current.coveredBottom?.() ?? 0);
+        const center = offset === 0 ? point : projection.fromOffsetToCoord(new maps.Point(pixel.x, pixel.y - offset));
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          current.setZoom(zoom, false);
+          current.setCenter(center);
+        } else {
+          current.morph(center, zoom);
+        }
+        return;
+      } else if (wanted.fitRadiusMeters || wanted.resultBounds) {
         // 내 위치나 검색 결과로 옮길 때 요청한 반경이 보이게 맞춘다. 검색창·칩과 아래 시트·카드가 덮는 만큼 여백을 둔다(#226-S2, #195-S11).
         const area = wanted.resultBounds ?? boundsAround(wanted.point, wanted.fitRadiusMeters ?? 200);
         current.fitBounds(
@@ -196,6 +224,45 @@ export function NaverPlaceCanvas({
       const box = element.current;
       if (!maps || !current || !box) return;
       const { places: items, areaNote: note, selectedId: selected } = latest.current;
+      const regions = latest.current.regions;
+      if (regions) {
+        const province = latest.current.provinceLabels;
+        markers.current.forEach((marker) => marker.setMap(null));
+        const projection = current.getProjection();
+        const center = projection.fromCoordToOffset(current.getCenter());
+        const labels = layoutRegionLabels(regions.map((region) => {
+          const position = new maps.LatLng(region.latitude, region.longitude);
+          return { region, position, ...projection.fromCoordToOffset(position) };
+        }), center, latest.current.selectedRegionCode, province);
+        markers.current = labels.map(({ anchor: { region, position }, showName }) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = styles.regionMarker;
+          button.dataset.regionCode = region.code;
+          button.dataset.regionLabel = province ? "province" : showName ? "name" : "count";
+          const count = Object.values(region.counts).reduce((sum, value) => sum + value, 0);
+          const number = document.createElement("span");
+          number.className = styles.regionCount;
+          number.textContent = String(count);
+          button.setAttribute("aria-label", province ? `${region.name}, 지도 확대` : `${region.name} ${count}곳, 지도 확대`);
+          if (!province) button.append(number);
+          if (showName) {
+            const name = document.createElement("span");
+            name.className = province ? styles.provinceName : styles.regionName;
+            name.textContent = region.name;
+            button.append(name);
+          }
+          button.onclick = (event) => {
+            event.stopPropagation();
+            latest.current.onRegionSelect?.(region);
+          };
+          return new maps.Marker({
+            map: current, position,
+            icon: { content: button, anchor: new maps.Point(14, 22) },
+          });
+        });
+        return;
+      }
       const byId = new Map(items.map((place) => [place.id, place]));
       const projection = current.getProjection();
       // SDK 오프셋 원점이 달라져도 보이는 화면의 가운데를 기준으로 누름 영역을 계산한다.
@@ -334,7 +401,7 @@ export function NaverPlaceCanvas({
             minLongitude: southWest.lng(),
             maxLatitude: northEast.lat(),
             maxLongitude: northEast.lng(),
-          });
+          }, created.getZoom());
         };
         // 지도를 움직이는 동안이 아니라 멈춘 뒤(idle)에 새 영역을 알린다(#172-S16)
         listeners.push(maps.Event.addListener(created, "idle", emitBounds));
@@ -365,7 +432,7 @@ export function NaverPlaceCanvas({
 
   useEffect(() => {
     redraw.current();
-  }, [places, selectedId, areaLoading]);
+  }, [places, regions, provinceLabels, selectedRegionCode, selectedId, areaLoading]);
 
   // 장소를 고르면 카드가 지도 아래를 덮는다. 선택한 마커가 카드 뒤에 가려지거나 칩에 가려지면 보이는 영역 가운데로 옮긴다.
   // 두 일을 한 곳에서 해야, 옮긴 뒤의 영역으로 마커 위치를 잰다.
