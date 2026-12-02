@@ -46,8 +46,8 @@ class PlaceRegionScenarioTest {
 	private VolumeMediaUploadAdapter mediaStorage;
 
 	@Test
-	@DisplayName("#427-S1 지역 집계와 미분류 페이지는 핀 500곳 제한 이후의 장소도 조회한다")
-	void countsAndPagesBeforePinLimit() throws Exception {
+	@DisplayName("#492-S1 현재 버전 지역명과 누락 시 503을 확인한다. #427-S1 핀 제한 전 집계와 페이지도 확인한다")
+	void returnsOnlyCurrentVersionNamesAndKeepsPinLimit() throws Exception {
 		String email = UUID.randomUUID() + "@example.com";
 		String signup = """
 				{"email":"%s","password":"correct-password","nickname":"보호자","verificationToken":"%s"}
@@ -78,6 +78,16 @@ class PlaceRegionScenarioTest {
 		mvc.perform(get(unclassified + "&level=DISTRICT&page=1&limit=10").cookie(cookie))
 			.andExpect(status().isServiceUnavailable());
 		jdbc.update("insert into published_place_boundaries (boundary_version) values ('test-202607')");
+		jdbc.update("""
+				insert into place_region_names (boundary_version, code, name)
+				values ('old-version', '11110', '이전 버전 이름')
+				""");
+		mvc.perform(get(district).cookie(cookie)).andExpect(status().isServiceUnavailable());
+		jdbc.update("""
+				insert into place_region_names (boundary_version, code, name)
+				values ('test-202607', '11', '서울특별시'), ('test-202607', '11110', '종로구'),
+				       ('test-202607', '11110101', '청운동')
+				""");
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=BOGUS").cookie(cookie))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
@@ -89,6 +99,7 @@ class PlaceRegionScenarioTest {
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=DISTRICT").cookie(cookie))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.boundaryVersion").value("test-202607"))
+			.andExpect(jsonPath("$.result.regions[0].name").value("종로구"))
 			.andExpect(jsonPath("$.result.regions[0].counts.HOSPITAL").value(2))
 			.andExpect(jsonPath("$.result.unclassified.HOSPITAL").value(500));
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=NEIGHBORHOOD").cookie(cookie))
