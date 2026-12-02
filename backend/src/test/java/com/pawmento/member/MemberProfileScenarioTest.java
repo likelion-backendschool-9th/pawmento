@@ -46,7 +46,7 @@ class MemberProfileScenarioTest {
 	private SaveMemberPort saveMemberPort;
 
 	@Test
-	@DisplayName("#361-S1 로그인한 회원은 닉네임과 태그로 다른 회원의 id·닉네임·태그만 받고, 로그인하지 않으면 401이다")
+	@DisplayName("#361-S1 로그인한 회원은 닉네임(앞뒤 공백 무시)과 태그로 다른 회원의 id·닉네임·태그만 받고, 로그인하지 않으면 401이다")
 	void profileByNicknameAndTag() throws Exception {
 		String nickname = uniqueNickname("초코");
 		Member a = saveMemberPort.save(Member.register(uniqueEmail(), "hash", nickname, "1234", Instant.now()));
@@ -59,6 +59,12 @@ class MemberProfileScenarioTest {
 			.andExpect(jsonPath("$.tag").value("1234"))
 			.andExpect(jsonPath("$.email").doesNotExist())
 			.andExpect(jsonPath("$.role").doesNotExist());
+
+		// 저장할 때처럼 앞뒤 공백을 지우고 찾는다
+		mockMvc.perform(get("/api/v1/members/profile").param("nickname", " " + nickname + " ").param("tag", "1234")
+				.cookie(b))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(a.getId()));
 
 		mockMvc.perform(get("/api/v1/members/profile").param("nickname", nickname).param("tag", "1234"))
 			.andExpect(status().isUnauthorized());

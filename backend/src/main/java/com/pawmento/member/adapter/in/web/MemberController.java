@@ -50,10 +50,11 @@ class MemberController {
 	}
 
 	// 다른 회원의 피드를 열 때 닉네임#태그로 찾는다. 없거나 탈퇴 대기 회원이면 404다 (#361-S1, #361-S2)
+	// 닉네임은 저장할 때(Member.requireNickname)처럼 앞뒤 공백을 지우고 찾는다
 	@GetMapping("/profile")
 	MemberProfileResponse profile(@Valid MemberProfileRequest request) {
 		return MemberProfileResponse.from(getMemberProfileUseCase
-				.get(new GetMemberProfileQuery(request.nickname(), request.tag())));
+				.get(new GetMemberProfileQuery(request.nickname().strip(), request.tag())));
 	}
 
 	// 본인을 한 번 더 확인하고 탈퇴 대기로 바꾼 뒤 쿠키를 지운다. 행은 30일 보관한다 (#155-S1, #155-S27).
