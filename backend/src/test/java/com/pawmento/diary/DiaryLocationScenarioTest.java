@@ -36,6 +36,7 @@ import org.springframework.transaction.support.*;
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+      "pawmento.location.family-sharing-enabled=true",
       "pawmento.media.worker.enabled=false"
     })
 @Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})

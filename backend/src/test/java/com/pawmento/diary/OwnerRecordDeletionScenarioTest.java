@@ -66,6 +66,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+      "pawmento.location.family-sharing-enabled=true",
       "pawmento.media.worker.enabled=false"
     })
 @AutoConfigureMockMvc

@@ -15,12 +15,12 @@ interface DiaryLocationJpaRepository extends JpaRepository<DiaryLocationJpaEntit
 	// 인덱스(pet_id, latitude, longitude): 현재 가족 권한은 서비스에서 확인한다.
 	@Query("""
 			select l from DiaryLocationJpaEntity l
-			where l.petId = :petId
+			where l.petId = :petId and (:authorId is null or l.createdBy = :authorId)
 			  and l.latitude between :minLatitude and :maxLatitude
 			  and l.longitude between :minLongitude and :maxLongitude
 			order by l.id
 			""")
-	List<DiaryLocationJpaEntity> findInArea(@Param("petId") Long petId,
+	List<DiaryLocationJpaEntity> findInArea(@Param("petId") Long petId, @Param("authorId") Long authorId,
 			@Param("minLatitude") double minLatitude, @Param("minLongitude") double minLongitude,
 			@Param("maxLatitude") double maxLatitude, @Param("maxLongitude") double maxLongitude, Pageable pageable);
 

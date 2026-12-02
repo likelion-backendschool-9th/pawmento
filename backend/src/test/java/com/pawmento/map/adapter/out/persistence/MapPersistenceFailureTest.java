@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -98,7 +99,7 @@ class MapPersistenceFailureTest {
 			reset(walks, points, locations);
 
 			when(locations.findByDiaryId(anyLong())).thenThrow(dbDown);
-			when(locations.findInArea(anyLong(), anyDouble(), anyDouble(), anyDouble(), anyDouble(),
+			when(locations.findInArea(anyLong(), nullable(Long.class), anyDouble(), anyDouble(), anyDouble(), anyDouble(),
 					any(Pageable.class)))
 				.thenThrow(dbDown);
 
@@ -106,7 +107,7 @@ class MapPersistenceFailureTest {
 			expectLocationUnavailable(() -> locationAdapter.write(1L, 10L, 1L, 0, new com.pawmento.map.domain.DiaryLocationValue(37.5, 127, null)));
 			expectLocationUnavailable(() -> locationAdapter.read(1L));
 			expectLocationUnavailable(() -> locationAdapter.remove(1L));
-			expectLocationUnavailable(() -> locationAdapter.loadInArea(10L, area, 10));
+			expectLocationUnavailable(() -> locationAdapter.loadInArea(10L, null, area, 10));
 		}
 		// 일시적인 장애(연결 장애, 쿼리 타임아웃, 잠금 대기 초과, 일시적 JDBC 오류)만 저장소 일시 장애로 바꾼다
 		{

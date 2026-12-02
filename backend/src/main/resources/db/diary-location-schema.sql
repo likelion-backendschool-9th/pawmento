@@ -12,7 +12,10 @@ BEGIN
   -- 같은 이름의 잘못된 인덱스가 있으면 구 인덱스를 지우기 전에 중단한다.
   IF NOT EXISTS (
     SELECT 1 FROM pg_index i
+    JOIN pg_class c ON c.oid = i.indexrelid
+    JOIN pg_am am ON am.oid = c.relam
     WHERE i.indexrelid = to_regclass('ix_diary_location_pet_coordinates')
+      AND am.amname = 'btree'
       AND i.indrelid = 'diary_location'::regclass
       AND i.indisvalid AND i.indisready AND NOT i.indisunique
       AND i.indpred IS NULL AND i.indexprs IS NULL

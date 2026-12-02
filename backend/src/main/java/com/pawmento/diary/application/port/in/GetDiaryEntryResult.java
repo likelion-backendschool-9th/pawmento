@@ -26,10 +26,10 @@ public record GetDiaryEntryResult(
   }
 
   public static GetDiaryEntryResult from(
-      DiaryEntry e, java.util.List<DiaryAttachment> attachments, Long requester) {
+      DiaryEntry e, java.util.List<DiaryAttachment> attachments, Long requester, boolean familySharingEnabled) {
     var original = e.getLocationIntent();
     Location location =
-        original == null
+        original == null || (!familySharingEnabled && !e.getCreatedBy().equals(requester))
             ? null
             : new Location(
                 original.mode().name(),

@@ -203,11 +203,15 @@ class DiaryLocationSchemaUpgradeTest {
   void invalidReplacementKeepsOldIndex() throws Exception {
     runSchemaUpdate();
     jdbcTemplate.execute("create index idx_diary_location_pin_lookup on " + schema + ".diary_location (created_by, pet_id, latitude, longitude)");
-    jdbcTemplate.execute("drop index " + schema + ".ix_diary_location_pet_coordinates");
-    jdbcTemplate.execute("create index ix_diary_location_pet_coordinates on " + schema + ".diary_location(latitude)");
-    org.assertj.core.api.Assertions.assertThatThrownBy(this::applyPinSchema).hasMessageContaining("pin index definition mismatch");
-    assertThat(pinIndex("idx_diary_location_pin_lookup", schema)).isNotNull();
-    assertThat(jdbcTemplate.queryForObject("select count(*) from " + schema + ".diary_location", Long.class)).isEqualTo(2);
+    var original = jdbcTemplate.queryForList("select * from " + schema + ".diary_location order by id");
+    for (String definition : List.of("(latitude)", "using brin (pet_id, latitude, longitude)")) {
+      jdbcTemplate.execute("drop index " + schema + ".ix_diary_location_pet_coordinates");
+      jdbcTemplate.execute("create index ix_diary_location_pet_coordinates on " + schema + ".diary_location " + definition);
+      org.assertj.core.api.Assertions.assertThatThrownBy(this::applyPinSchema)
+          .as(definition).hasMessageContaining("pin index definition mismatch");
+      assertThat(pinIndex("idx_diary_location_pin_lookup", schema)).as(definition).isNotNull();
+      assertThat(jdbcTemplate.queryForList("select * from " + schema + ".diary_location order by id")).as(definition).isEqualTo(original);
+    }
   }
 
 }

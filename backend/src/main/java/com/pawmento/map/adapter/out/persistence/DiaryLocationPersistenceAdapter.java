@@ -95,7 +95,7 @@ class DiaryLocationPersistenceAdapter
 	}
 
 	@Override
-	public List<DiaryLocation> loadInArea(Long petId, MapArea area, int limit) {
+	public List<DiaryLocation> loadInArea(Long petId, Long authorId, MapArea area, int limit) {
 		if (petId == null || area == null) {
 			throw new IllegalArgumentException("반려동물과 영역이 필요합니다.");
 		}
@@ -103,7 +103,7 @@ class DiaryLocationPersistenceAdapter
 			throw new IllegalArgumentException("limit은 1 이상이어야 합니다.");
 		}
 		return execute(() -> diaryLocationJpaRepository
-			.findInArea(petId, area.getMinLatitude(), area.getMinLongitude(), area.getMaxLatitude(),
+			.findInArea(petId, authorId, area.getMinLatitude(), area.getMinLongitude(), area.getMaxLatitude(),
 					area.getMaxLongitude(), PageRequest.of(0, limit))
 			.stream()
 			.map(DiaryLocationJpaEntity::toDomain)

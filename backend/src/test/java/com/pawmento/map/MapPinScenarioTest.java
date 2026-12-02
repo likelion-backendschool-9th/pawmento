@@ -41,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 // 위치 저장·부모 권한은 diary 시나리오가 확인한다. 여기서는 영역 경계/상한/핀 접근을 확인한다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@SpringBootTest(properties = {"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij", "pawmento.location.family-sharing-enabled=true"})
 @AutoConfigureMockMvc
 class MapPinScenarioTest {
 
