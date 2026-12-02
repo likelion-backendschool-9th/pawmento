@@ -78,6 +78,12 @@ class PlaceRegionScenarioTest {
 		mvc.perform(get(unclassified + "&level=DISTRICT&page=1&limit=10").cookie(cookie))
 			.andExpect(status().isServiceUnavailable());
 		jdbc.update("insert into published_place_boundaries (boundary_version) values ('test-202607')");
+		mvc.perform(get(district).cookie(cookie)).andExpect(status().isServiceUnavailable());
+		jdbc.update("""
+				insert into place_region_names (boundary_version, code, name)
+				values ('test-202607', '11', '서울특별시'), ('test-202607', '11110', '종로구'),
+				       ('test-202607', '11110101', '청운동'), ('old-version', '11110', '이전 버전 이름')
+				""");
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=BOGUS").cookie(cookie))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
@@ -89,6 +95,7 @@ class PlaceRegionScenarioTest {
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=DISTRICT").cookie(cookie))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.boundaryVersion").value("test-202607"))
+			.andExpect(jsonPath("$.result.regions[0].name").value("종로구"))
 			.andExpect(jsonPath("$.result.regions[0].counts.HOSPITAL").value(2))
 			.andExpect(jsonPath("$.result.unclassified.HOSPITAL").value(500));
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=NEIGHBORHOOD").cookie(cookie))
