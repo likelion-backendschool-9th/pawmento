@@ -18,6 +18,8 @@ import { useDiaryQuery } from "../hooks/useDiaryQuery";
 import { useDiaryPages } from "../hooks/useDiaryPages";
 import { CalendarView } from "./CalendarView";
 import { PolaroidDiaryCards } from "./PolaroidDiaryList";
+import { useDiaryConsent } from "../hooks/DiaryConsentContext";
+import { DiaryConsentStatus } from "./PhotoLocationConsent";
 import { SavedDiaryLocation } from "./SavedDiaryLocation";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
@@ -77,11 +79,17 @@ function ServerDetail({ petId, diaryId, mode }: { petId: string; diaryId: string
   const { dependencies } = useApp();
   const selection = useSelectedPetContext();
   const load = useCallback(() => dependencies.diaryRead.get(petId, diaryId), [dependencies.diaryRead, petId, diaryId]);
-  const result = useDiaryQuery("diary-detail", `${petId}:${diaryId}`, load);
+  const consent = useDiaryConsent();
+  const request = consent.request?.petId === petId && consent.request.diaryId === diaryId ? consent.request : null;
+  const revision = request?.revision ?? 0;
+  const result = useDiaryQuery("diary-detail", `${petId}:${diaryId}:${revision}`, load);
   const record = result.data;
+  const acknowledge = consent.acknowledge;
+  useEffect(() => { if (record) acknowledge(petId, diaryId, revision); }, [record, petId, diaryId, revision, acknowledge]);
   return <div className={`${styles.detailWrap} ${mediaStyles.readDetail}`}>
     <Link className="text-link" href={`/pets/${petId}/diary`}>← 다이어리</Link>
-    {result.error ? <ReadError code={result.error} retry={result.error === "FORBIDDEN" ? () => void selection.confirm(petId) : result.retry} /> : !record ? <p className={styles.empty} role="status">기억을 펼치는 중…</p> : <>
+    <DiaryConsentStatus petId={petId} diaryId={diaryId} refreshFailed={!!result.error} retry={result.retry} />
+    {result.error ? (request?.status === "refreshing" ? null : <ReadError code={result.error} retry={result.error === "FORBIDDEN" ? () => void selection.confirm(petId) : result.retry} />) : !record ? <p className={styles.empty} role="status">기억을 펼치는 중…</p> : <>
       <header className={styles.detailHeading}>
         <span className="badge">다이어리</span>
         <h1>{record.title || "제목 없는 일기"}</h1>
