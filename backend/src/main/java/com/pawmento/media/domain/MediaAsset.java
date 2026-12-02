@@ -3,6 +3,7 @@ package com.pawmento.media.domain;
 import com.pawmento.media.domain.exception.*;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.Getter;
@@ -62,7 +63,7 @@ public class MediaAsset {
       String key,
       Instant now,
       MediaPolicy policy) {
-    if (memberId == null || memberId <= 0 || petId == null || petId <= 0)
+    if (memberId == null || memberId <= 0)
       throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
     if (filename == null
         || filename.isBlank()
@@ -84,8 +85,14 @@ public class MediaAsset {
     } catch (RuntimeException e) {
       throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_PURPOSE);
     }
-    if (target == MediaPurpose.PET_PROFILE && type != MediaType.IMAGE)
-      throw new UnsupportedMediaFormatException();
+    // 반려동물 용도는 petId가 필요하고, 커뮤니티 용도는 petId가 없어야 한다 (#361-S9)
+    if (target.belongsToPet() && (petId == null || petId <= 0))
+      throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
+    if (!target.belongsToPet() && petId != null)
+      throw new InvalidMediaException(InvalidMediaException.Reason.PET_NOT_ALLOWED);
+    // 프로필 사진과 커뮤니티 글 이미지는 사진만 받는다 (#361-S9)
+    if ((target == MediaPurpose.PET_PROFILE || target == MediaPurpose.COMMUNITY_POST_ATTACHMENT)
+        && type != MediaType.IMAGE) throw new UnsupportedMediaFormatException();
     if (key == null || !key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
       throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_STORAGE_KEY);
     MediaAsset a = new MediaAsset();
@@ -163,9 +170,9 @@ public class MediaAsset {
         || id <= 0
         || uploaderMemberId == null
         || uploaderMemberId <= 0
-        || petId == null
-        || petId <= 0
         || purpose == null
+        || (purpose.belongsToPet() ? petId == null || petId <= 0 : petId != null)
+        || (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT && mediaType != MediaType.IMAGE)
         || mediaType == null
         || originalFilename == null
         || originalFilename.isBlank()
@@ -224,7 +231,7 @@ public class MediaAsset {
   }
 
   public void requireOwner(Long memberId, Long requestedPetId) {
-    if (!petId.equals(requestedPetId))
+    if (!Objects.equals(petId, requestedPetId))
       throw new MediaAccessDeniedException(MediaAccessDeniedException.Reason.WRONG_PET);
     if (!uploaderMemberId.equals(memberId))
       throw new MediaAccessDeniedException(MediaAccessDeniedException.Reason.NOT_UPLOADER);
@@ -253,7 +260,7 @@ public class MediaAsset {
   }
 
   private void requireReadyFor(Long requestedPetId, MediaPurpose requestedPurpose) {
-    if (!petId.equals(requestedPetId)
+    if (!Objects.equals(petId, requestedPetId)
         || purpose != requestedPurpose
         || status != MediaUploadStatus.READY)
       throw new MediaStateConflictException(
