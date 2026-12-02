@@ -27,10 +27,19 @@ class PostAttachmentController {
 
 	private final GetPostAttachmentUseCase attachments;
 
-	@GetMapping({"/content", "/thumbnail"})
-	ResponseEntity<Resource> file(@LoginMember Long memberId, @PathVariable Long postId,
+	@GetMapping("/content")
+	ResponseEntity<Resource> content(@LoginMember Long memberId, @PathVariable Long postId,
 			@PathVariable Long assetId, HttpServletRequest request) {
-		File file = attachments.get(postId, assetId, request.getRequestURI().endsWith("/thumbnail"));
+		return file(attachments.get(postId, assetId, false), request);
+	}
+
+	@GetMapping("/thumbnail")
+	ResponseEntity<Resource> thumbnail(@LoginMember Long memberId, @PathVariable Long postId,
+			@PathVariable Long assetId, HttpServletRequest request) {
+		return file(attachments.get(postId, assetId, true), request);
+	}
+
+	private ResponseEntity<Resource> file(File file, HttpServletRequest request) {
 		var response = ResponseEntity.ok()
 			.contentType(MediaType.parseMediaType(file.mimeType()))
 			.header("X-Content-Type-Options", "nosniff")
