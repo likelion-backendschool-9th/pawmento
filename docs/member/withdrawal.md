@@ -242,23 +242,26 @@
 
 member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회원 id 목록을 받아 탈퇴 대기(`WITHDRAWN`)이거나 이미 없는 회원 id를 돌려준다. community·diary·question은 목록·상세 응답을 만들 때 작성자 id를 한 번에 물어보고, 해당하면 작성자 표시 이름을 "탈퇴한 회원입니다"로 내린다. 저장된 데이터(작성자 id, 질문 답변 스냅샷)는 보관 중에 바꾸지 않는다.
 
-커뮤니티는 피드의 작성자 닉네임·태그와 함께 한다([피드 #361-S18](../mypage/feed.md)). 탈퇴한 작성자는 `authorNickname`이 "탈퇴한 회원입니다", `authorTag`가 `null`이고 화면은 작성자 링크를 걸지 않는다. (고침 #155: 12/2 결정)
+커뮤니티는 피드의 작성자 닉네임·태그와 함께 한다([피드 #361-S18](../mypage/feed.md)). 탈퇴한 작성자는 `authorNickname`이 "탈퇴한 회원입니다", `authorTag`가 `null`이고 화면은 작성자 링크를 걸지 않는다. `FindWithdrawnMembersUseCase`는 피드 2단계에서 먼저 만들고, 7단계는 이를 다이어리·질문 답변에 재사용한다. (고침 #155: 12/2 결정)
 
 #155-S24 보관 중 표시 (Q2) [테스트]
-- Given A가 커뮤니티 글 1개, 회원 E의 반려동물 하루에 다이어리 1개·질문 답변 1개를 남기고 탈퇴했다(10일 지남)
-- When  다른 회원이 글 상세를, E가 하루의 다이어리 목록과 질문 답변을 조회한다
-- Then  세 응답 모두 작성자 표시 이름이 "탈퇴한 회원입니다"다
+- Given A가 회원 E의 반려동물 하루에 다이어리 1개·질문 답변 1개를 남기고 탈퇴했다(10일 지남)
+- When  E가 하루의 다이어리 목록과 질문 답변을 조회한다
+- Then  두 응답 모두 작성자 표시 이름이 "탈퇴한 회원입니다"다
 - Then  `question_answer.author_name_snapshot`은 원래 이름 그대로다
+- 커뮤니티는 [#361-S18](../mypage/feed.md)에서 확인한다 (고침 #155: 12/2 — 커뮤니티는 피드로)
 
 #155-S25 복구 후 표시 [테스트]
 - Given S24의 A가 복구했다(#155-S11)
-- When  같은 글·다이어리·답변을 조회한다
+- When  같은 다이어리·답변을 조회한다
 - Then  작성자 표시 이름이 탈퇴 전과 같다(질문 답변은 원래 스냅샷 이름)
+- 커뮤니티는 [#361-S18](../mypage/feed.md)에서 확인한다 (고침 #155: 12/2 — 커뮤니티는 피드로)
 
 #155-S26 하드 삭제 후 표시 (Q1) [테스트]
 - Given A가 하드 삭제됐다(#155-S14)
-- When  같은 글·다이어리·답변을 조회한다
+- When  같은 다이어리·답변을 조회한다
 - Then  작성자 표시 이름이 "탈퇴한 회원입니다"다(회원이 없어 확인 포트가 A를 돌려줌, 답변은 익명화된 스냅샷)
+- 커뮤니티는 [#361-S18](../mypage/feed.md)에서 확인한다 (고침 #155: 12/2 — 커뮤니티는 피드로)
 
 ## 범위 밖
 - 탈퇴 확인 화면(정한 것의 안내 문구 포함), 복구 안내 팝업, "탈퇴한 회원입니다" 표시: 프론트엔드 이슈
@@ -287,7 +290,7 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`
    - 3단계는 도메인별 PR(diary, map, postcard, question, pet)로 나누고, 마지막 member PR에서 묶어 부르며 스케줄러를 켠다. 정리 포트는 member 담당이 만들고 각 도메인 담당에게 리뷰를 받는다 (고침 #155: 12/2 결정)
 7. 작성자 표시 — S24~S26
-   - 파일: member의 새 `FindWithdrawnMembersUseCase`·서비스, community·diary·question의 응답 조립(작성자 id를 한 번에 조회하는 출력 포트와 member 어댑터). 각 도메인 담당과 응답 필드 이름을 맞춘다
+   - 파일: diary·question의 응답 조립(작성자 id를 한 번에 조회하는 출력 포트와 member 어댑터). member의 `FindWithdrawnMembersUseCase`는 피드 2단계에서 만든 것을 재사용한다. 각 도메인 담당과 응답 필드 이름을 맞춘다 (고침 #155: 12/2 — 커뮤니티와 포트는 피드로)
    - 확인: `./gradlew test --tests '*WithdrawalDisplayScenarioTest'`
 
 ## 정한 것
