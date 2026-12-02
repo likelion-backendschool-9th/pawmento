@@ -63,13 +63,16 @@ export function LocationPicker({
   useEffect(() => {
     const element = dialog.current;
     const previous = document.body.style.overflow;
-    const previousFocus = returnFocusRef?.current ?? document.activeElement;
+    const previousFocus = document.activeElement;
     document.body.style.overflow = "hidden";
     if (element && !element.open) element.showModal();
     return () => {
       document.body.style.overflow = previous;
       if (element?.open) element.close();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && previousFocus.getClientRects().length) previousFocus.focus();
+      // 첫 확정으로 열기 버튼이 바꾸기 버튼으로 교체될 수 있어 닫히는 시점의 ref를 읽는다.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const focusTarget = returnFocusRef?.current ?? previousFocus;
+      if (focusTarget instanceof HTMLElement && focusTarget.isConnected && focusTarget.getClientRects().length) focusTarget.focus();
     };
   }, [returnFocusRef]);
 
