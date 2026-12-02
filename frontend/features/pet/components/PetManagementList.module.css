@@ -1,0 +1,11 @@
+.headingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@container app (max-width: 767px) {
+  .headingActions {
+    margin-top: 16px;
+  }
+}
