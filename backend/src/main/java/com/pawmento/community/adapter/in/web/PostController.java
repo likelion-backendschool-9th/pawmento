@@ -21,6 +21,8 @@ import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.GetPostQuery;
 import com.pawmento.community.application.port.in.GetPostUseCase;
+import com.pawmento.community.application.port.in.ListAuthorPostsQuery;
+import com.pawmento.community.application.port.in.ListAuthorPostsUseCase;
 import com.pawmento.community.application.port.in.ListPostCategoriesUseCase;
 import com.pawmento.community.application.port.in.ListPostsQuery;
 import com.pawmento.community.application.port.in.ListPostsUseCase;
@@ -37,6 +39,7 @@ public class PostController {
 
 	private final CreatePostUseCase createPostUseCase;
 	private final ListPostsUseCase listPostsUseCase;
+	private final ListAuthorPostsUseCase listAuthorPostsUseCase;
 	private final GetPostUseCase getPostUseCase;
 	private final EditPostUseCase editPostUseCase;
 	private final DeletePostUseCase deletePostUseCase;
@@ -49,9 +52,13 @@ public class PostController {
 			.create(new CreatePostCommand(memberId, request.category(), request.title(), request.body())));
 	}
 
-	// 카테고리는 필수다. 전체 목록은 없다
+	// 카테고리 목록이나 작성자별 목록(#361-S3) 중 하나다. 둘 다 주거나 둘 다 없으면 400이다(#361-S4)
 	@GetMapping
 	PostPageResponse list(@Valid ListPostsRequest request) {
+		if (request.authorId() != null) {
+			return PostPageResponse.from(listAuthorPostsUseCase
+				.list(new ListAuthorPostsQuery(request.authorId(), request.sizeOrDefault(), request.cursor())));
+		}
 		return PostPageResponse.from(listPostsUseCase
 			.list(new ListPostsQuery(request.category(), request.sizeOrDefault(), request.cursor())));
 	}
