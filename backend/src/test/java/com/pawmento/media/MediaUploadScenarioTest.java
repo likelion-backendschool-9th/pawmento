@@ -1300,6 +1300,98 @@ class MediaUploadScenarioTest {
         .andExpect(status().isAccepted());
   }
 
+  @Test
+  @DisplayName(
+      "#361-S8 커뮤니티 이미지는 petId 없이 만들고 올려 READY가 되고, 상태·미리보기·썸네일·삭제도 petId 없이 업로더가 쓴다")
+  void communityImageWithoutPet() throws Exception {
+    Owner a = owner();
+    byte[] data = fixture("sample.png");
+    long id = communitySession(a, "image/png", data.length);
+    assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
+        .isNull();
+    mvc.perform(
+            multipart("/api/v1/media/" + id + "/content")
+                .file(new MockMultipartFile("file", "post.png", "image/png", data))
+                .cookie(a.cookie())
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isAccepted());
+    drain();
+    mvc.perform(get("/api/v1/media/" + id).cookie(a.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("READY"));
+    for (String suffix : new String[] {"/preview", "/thumbnail"})
+      mvc.perform(get("/api/v1/media/" + id + suffix).cookie(a.cookie()))
+          .andExpect(status().isOk());
+    mvc.perform(delete("/api/v1/media/" + id).cookie(a.cookie())).andExpect(status().isAccepted());
+  }
+
+  @Test
+  @DisplayName(
+      "#361-S9 커뮤니티 용도에 petId를 붙이거나 음성을 올리거나 답변 용도에서 petId를 빼면 거절하고, 다른 회원·petId를 붙인 요청은 커뮤니티 자산을 쓰지 못한다")
+  void communityImageRejections() throws Exception {
+    Owner a = owner(), b = owner();
+    mvc.perform(
+            post("/api/v1/media/uploads?petId=" + a.petId())
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(communityBody("image/png", 3)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+    mvc.perform(
+            post("/api/v1/media/uploads")
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(communityBody("audio/webm", 3)))
+        .andExpect(status().isUnsupportedMediaType());
+    mvc.perform(
+            post("/api/v1/media/uploads")
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("image/png", 3).replace("DIARY_ATTACHMENT", "QUESTION_ANSWER_ATTACHMENT")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+
+    long id = communitySession(a, "image/png", 3);
+    String base = "/api/v1/media/" + id;
+    var requests =
+        List.of(
+            get(base),
+            get(base + "/preview"),
+            delete(base),
+            multipart(base + "/content")
+                .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"));
+    for (var request : requests)
+      mvc.perform(request.cookie(b.cookie())).andExpect(status().isForbidden());
+    // 업로더라도 반려동물을 붙여 물으면 다른 반려동물의 파일로 본다
+    mvc.perform(get(base + "?petId=" + a.petId()).cookie(a.cookie()))
+        .andExpect(status().isForbidden());
+    assertThat(state(id)).isEqualTo("PENDING");
+  }
+
+  String communityBody(String mime, long size) {
+    return "{\"purpose\":\"COMMUNITY_POST_ATTACHMENT\",\"filename\":\"post.png\",\"mimeType\":\""
+        + mime
+        + "\",\"sizeBytes\":"
+        + size
+        + "}";
+  }
+
+  long communitySession(Owner a, String mime, long size) throws Exception {
+    return number(
+        mvc.perform(
+                post("/api/v1/media/uploads")
+                    .cookie(a.cookie())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(communityBody(mime, size)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andReturn(),
+        "$.assetId");
+  }
+
   String path(Owner a, long id) {
     return path(a, id, "");
   }
