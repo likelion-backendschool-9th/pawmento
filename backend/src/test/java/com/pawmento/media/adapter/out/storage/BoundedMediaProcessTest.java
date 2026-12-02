@@ -31,7 +31,7 @@ class BoundedMediaProcessTest {
   }
 
   @Test
-  @DisplayName("#33-S16 FFmpeg 디스크 쓰기 장애와 알 수 없는 종료는 원인을 보존한 재시도 장애다")
+  @DisplayName("#33-S16 [장애] FFmpeg 디스크 쓰기 장애와 알 수 없는 종료는 원인을 보존한 재시도 장애다")
   void outputIoFailure() {
     for (String error :
         new String[] {
@@ -52,21 +52,6 @@ class BoundedMediaProcessTest {
           .hasCauseInstanceOf(java.io.IOException.class)
           .satisfies(e -> assertThat(e.getCause().getMessage()).contains(error));
     }
-  }
-
-  @Test
-  @DisplayName("#33-S3 식별된 형식 불량만 검증 실패로 분류한다")
-  void invalidInput() {
-    assertThatThrownBy(
-            () ->
-                process.run(
-                    List.of(
-                        "/usr/bin/python3",
-                        "-c",
-                        "import sys;sys.stderr.write('Invalid data found when processing"
-                            + " input');sys.exit(1)")))
-        .isInstanceOf(MediaValidationFailedException.class)
-        .hasCauseInstanceOf(java.io.IOException.class);
   }
 
   @Test

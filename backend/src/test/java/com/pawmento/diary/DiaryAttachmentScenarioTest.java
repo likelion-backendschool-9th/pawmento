@@ -487,7 +487,7 @@ class DiaryAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S15 첨부 최대 5개는 허용하고 여섯 번째는 저장 전에 거부한다")
+  @DisplayName("#33-S15 [경계] 첨부 최대 5개는 허용하고 여섯 번째는 저장 전에 거부한다")
   void attachmentCountLimit() {
     long p = pet();
     Long[] allowed = new Long[5];

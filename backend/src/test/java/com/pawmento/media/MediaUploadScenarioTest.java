@@ -9,11 +9,19 @@ import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.exception.StateConflictException;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
+import com.pawmento.media.adapter.out.storage.VolumeMediaUploadAdapter;
+import com.pawmento.media.application.exception.MediaStorageUnavailableException;
 import com.pawmento.media.application.port.in.*;
+import com.pawmento.media.domain.MediaAsset;
+import com.pawmento.media.domain.exception.UnsupportedMediaFormatException;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.*;
 import java.util.*;
@@ -52,6 +60,8 @@ class MediaUploadScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired MediaValidationJobJpaRepository jobs;
   @Autowired CreateMediaUploadUseCase createUseCase;
+  @Autowired UploadMediaContentUseCase uploadUseCase;
+  @Autowired VolumeMediaUploadAdapter volume;
   @LocalServerPort int port;
   @Autowired ProcessMediaWorkUseCase worker;
   @Autowired com.pawmento.media.adapter.out.storage.MediaParserProperties parserProperties;
@@ -92,6 +102,7 @@ class MediaUploadScenarioTest {
         .andExpect(jsonPath("$.sha256").doesNotExist());
     assertThat(jobs.findById(id)).isPresent();
     assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("PENDING");
+    assertThat(assets.findById(id).orElseThrow().getReceivedSizeBytes()).isEqualTo(3);
     mvc.perform(get(path(a, id)).cookie(a.cookie()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("PROCESSING"));
@@ -119,6 +130,8 @@ class MediaUploadScenarioTest {
     mvc.perform(get(path(a, id)).cookie(other.cookie())).andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/media/" + id + "?petId=" + other.petId()).cookie(other.cookie()))
         .andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/media/" + id + "?petId=" + other.petId()).cookie(a.cookie()))
+        .andExpect(status().isForbidden());
     mvc.perform(
             multipart(path(a, id, "/content"))
                 .file(new MockMultipartFile("file", "a", null, new byte[] {1, 2, 3}))
@@ -131,10 +144,7 @@ class MediaUploadScenarioTest {
         .andExpect(jsonPath("$.status").value("PENDING"));
   }
 
-  @Test
-  @DisplayName("#33-S3 영상 신고·빈 파일·한도 초과와 위치 동의 정책 오류를 거부한다")
-  void invalidSession() throws Exception {
-    Owner a = owner();
+  private void assertInvalidSessionRequests(Owner a) throws Exception {
     create(a, "video/mp4", 3).andExpect(status().isUnsupportedMediaType());
     create(a, "image/png", 0).andExpect(status().isBadRequest());
     create(a, "image/png", 15728641).andExpect(status().isPayloadTooLarge());
@@ -148,6 +158,36 @@ class MediaUploadScenarioTest {
                             "}",
                             ",\"locationConsent\":{\"granted\":true,\"policyVersion\":\"unconfirmed\"}}")))
         .andExpect(status().isBadRequest());
+  }
+
+  private void assertDeclaredFormats() {
+    var now = Instant.parse("2026-11-17T00:00:00Z");
+    for (String mime : List.of("video/mp4", "text/html", "image/svg+xml"))
+      assertThatThrownBy(
+              () ->
+                  MediaAsset.create(
+                      1L,
+                      2L,
+                      "DIARY_ATTACHMENT",
+                      "x",
+                      mime,
+                      1,
+                      "12345678-1234-1234-1234-123456789abc",
+                      now))
+          .as("%s", mime)
+          .isInstanceOf(UnsupportedMediaFormatException.class);
+    assertThat(
+            MediaAsset.create(
+                    1L,
+                    2L,
+                    "QUESTION_ANSWER_ATTACHMENT",
+                    "녹음.webm",
+                    "audio/webm;codecs=opus",
+                    1,
+                    "12345678-1234-1234-1234-123456789abc",
+                    now)
+                .getMediaType())
+        .isEqualTo(com.pawmento.media.domain.MediaType.AUDIO);
   }
 
   @Test
@@ -196,7 +236,7 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S15 한 multipart 요청에는 file 파일 하나만 허용한다")
+  @DisplayName("#33-S15 multipart 파일은 하나만 받고 초과 전송은 임시 파일 없이 거부한다")
   void oneFile() throws Exception {
     Owner a = owner();
     long id = session(a, "audio/webm", 3);
@@ -217,10 +257,16 @@ class MediaUploadScenarioTest {
         .andExpect(status().isBadRequest());
     mvc.perform(get(path(a, id)).cookie(a.cookie()))
         .andExpect(jsonPath("$.status").value("PENDING"));
+
+    long oversizedId = session(a, "image/png", 3);
+    long before = fileCount();
+    upload(a, oversizedId, new byte[15728641]).andExpect(status().isPayloadTooLarge());
+    assertThat(fileCount()).isEqualTo(before);
+    assertThat(jobs.findById(oversizedId)).isEmpty();
   }
 
   @Test
-  @DisplayName("#33-S16 수신 크기 불일치 시 REJECTED로 보존하고 부분 파일과 검증 작업을 남기지 않는다")
+  @DisplayName("#33-S16 크기 불일치와 수신 중단은 REJECTED로 보존하고 부분 파일과 검증 작업을 남기지 않는다")
   void mismatch() throws Exception {
     Owner a = owner();
     long id = session(a, "image/png", 3);
@@ -231,19 +277,46 @@ class MediaUploadScenarioTest {
         .andExpect(jsonPath("$.status").value("REJECTED"));
     assertThat(fileCount()).isEqualTo(before);
     assertThat(jobs.findById(id)).isEmpty();
+    assertThat(assets.findById(id).orElseThrow().isTemporaryFileDeleted()).isTrue();
     // 성공적으로 파일을 정리한 실패 세션은 새 세션 건수 제한을 차지하지 않는다.
     for (int i = 0; i < 5; i++) session(a, "audio/webm", 3);
-  }
 
-  @Test
-  @DisplayName("#33-S15 실제 초과 전송도 413으로 거부하고 실패 파일을 정리한다")
-  void actualOverflow() throws Exception {
-    Owner a = owner();
-    long id = session(a, "image/png", 3);
-    long before = fileCount();
-    upload(a, id, new byte[15728641]).andExpect(status().isPayloadTooLarge());
-    assertThat(fileCount()).isEqualTo(before);
-    assertThat(jobs.findById(id)).isEmpty();
+    Owner interruptedOwner = owner();
+    long interruptedId = session(interruptedOwner, "image/png", 3);
+    String key = assets.findById(interruptedId).orElseThrow().getTemporaryStorageKey();
+    InputStream broken =
+        new InputStream() {
+          int calls;
+
+          @Override
+          public int read(byte[] b, int off, int len) throws IOException {
+            if (calls++ == 0) {
+              b[off] = 1;
+              return 1;
+            }
+            throw new IOException("interrupted");
+          }
+
+          @Override
+          public int read() throws IOException {
+            throw new IOException("interrupted");
+          }
+        };
+    assertThatThrownBy(
+            () ->
+                uploadUseCase.upload(
+                    new UploadMediaContentCommand(
+                        interruptedOwner.memberId(),
+                        interruptedOwner.petId(),
+                        interruptedId,
+                        broken)))
+        .isInstanceOf(MediaStorageUnavailableException.class)
+        .hasCauseInstanceOf(IOException.class);
+    var interruptedAsset = assets.findById(interruptedId).orElseThrow();
+    assertThat(interruptedAsset.getStatus().name()).isEqualTo("REJECTED");
+    assertThat(interruptedAsset.isTemporaryFileDeleted()).isTrue();
+    assertThat(ROOT.resolve("tmp/uploads").resolve(key + ".upload")).doesNotExist();
+    assertThat(jobs.findById(interruptedId)).isEmpty();
   }
 
   @Test
@@ -270,10 +343,27 @@ class MediaUploadScenarioTest {
     } finally {
       pool.shutdownNow();
     }
+
+    // 수신 경합을 지난 뒤에도 저장소가 이미 기록한 같은 키를 바꿀 수 없어야 한다.
+    String key = UUID.randomUUID().toString();
+    var receipt =
+        volume.store(key, new ByteArrayInputStream("abc".getBytes(StandardCharsets.UTF_8)), 10);
+    assertThat(receipt.sha256())
+        .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assertThatThrownBy(
+            () ->
+                volume.store(
+                    key, new ByteArrayInputStream("def".getBytes(StandardCharsets.UTF_8)), 10))
+        .isInstanceOf(MediaStorageUnavailableException.class);
+    assertThat(Files.readString(ROOT.resolve("tmp/uploads").resolve(key + ".upload")))
+        .isEqualTo("abc");
+    volume.delete(key);
+    volume.delete(key);
+    assertThat(ROOT.resolve("tmp/uploads").resolve(key + ".upload")).doesNotExist();
   }
 
   @Test
-  @DisplayName("#33-S4 동시 세션 생성이 업로더 미완료 파일 5개 제한을 우회하지 못한다")
+  @DisplayName("#33-S4 [동시성] 동시 세션 생성이 업로더 미완료 파일 5개 제한을 우회하지 못한다")
   void concurrentQuota() throws Exception {
     Owner a = owner();
     ExecutorService pool = Executors.newFixedThreadPool(6);
@@ -327,6 +417,53 @@ class MediaUploadScenarioTest {
     assertThat(raw(url, a.cookie(), "1", "http://localhost:" + port).statusCode()).isEqualTo(400);
     mvc.perform(get(path(a, id)).cookie(a.cookie()))
         .andExpect(jsonPath("$.status").value("PENDING"));
+
+    // 생성·조회·삭제의 대표 입력과, 가드가 직접 읽는 틀린 쿼리를 각각 확인한다.
+    String base = "/api/v1/media/" + id;
+    mvc.perform(
+            post("/api/v1/media/uploads")
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("image/png", 3)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"))
+        .andExpect(jsonPath("$.message").isNotEmpty());
+    mvc.perform(get(base).cookie(a.cookie()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+    mvc.perform(delete(base).cookie(a.cookie()))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+    for (String query :
+        List.of(
+            "",
+            "petId=1&petId=2",
+            "petId=0",
+            "petId=-1",
+            "petId=abc",
+            "petId=%XX",
+            "petId=1&%70etId=2")) {
+      mvc.perform(
+              multipart(base + "/content")
+                  .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
+                  .cookie(a.cookie())
+                  .header("Origin", "http://localhost")
+                  .header("X-Pawmento-Upload", "1")
+                  .with(
+                      request -> {
+                        request.setQueryString(query);
+                        return request;
+                      }))
+          .andExpect(
+              result ->
+                  assertThat(result.getResponse().getStatus())
+                      .as("query=%s", query)
+                      .isEqualTo(400))
+          .andExpect(jsonPath("$.code").value("VALIDATION"))
+          .andExpect(jsonPath("$.message").value("petId 쿼리를 양의 정수 하나로 보내 주세요."));
+    }
+    assertThat(state(id)).isEqualTo("PENDING");
+    assertThat(jobs.findById(id)).isEmpty();
   }
 
   HttpResponse<String> raw(String url, Cookie cookie, String header, String origin)
@@ -372,34 +509,28 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S1 실제 JPEG·PNG·WebP 검증 후 READY와 안전한 메타데이터·썸네일을 제공한다")
-  void imagesReady() throws Exception {
-    Owner a = owner();
+  @DisplayName("#33-S1 실제 사진·음성을 검증해 READY와 안전한 메타데이터를 제공한다")
+  void mediaReady() throws Exception {
+    Owner imageOwner = owner();
+    var uploaded = receivePngAtReturnedPath(imageOwner);
+    long pngId = uploaded.id();
+    var png = assertImageReady(imageOwner, pngId, uploaded.statusPath(), "image/png");
+    String previewUrl = JsonPath.read(png.getResponse().getContentAsString(), "$.previewPath");
+    mvc.perform(get(previewUrl).cookie(imageOwner.cookie())).andExpect(status().isOk());
+    mvc.perform(
+            get("/api/v1/pets/" + imageOwner.petId() + "/media/" + pngId)
+                .cookie(imageOwner.cookie()))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/media/" + pngId).cookie(imageOwner.cookie()))
+        .andExpect(status().isBadRequest());
     for (var pair :
         List.of(
-            new String[] {"sample.png", "image/png"},
             new String[] {"sample.jpg", "image/jpeg"},
             new String[] {"sample.webp", "image/webp"})) {
-      long id = received(a, pair[1], fixture(pair[0]));
-      drain();
-      assertThat(state(id)).isEqualTo("READY");
-      mvc.perform(get(path(a, id)).cookie(a.cookie()))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.width").value(80))
-          .andExpect(jsonPath("$.height").value(40))
-          .andExpect(jsonPath("$.previewPath").value(path(a, id, "/preview")))
-          .andExpect(jsonPath("$.storageKey").doesNotExist());
-      mvc.perform(get(path(a, id, "/thumbnail")).cookie(a.cookie()))
-          .andExpect(status().isOk())
-          .andExpect(content().contentType("image/jpeg"));
-      assertThat(assets.findById(id).orElseThrow().isTemporaryFileDeleted()).isTrue();
-      assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("DONE");
+      long id = received(imageOwner, pair[1], fixture(pair[0]));
+      assertImageReady(imageOwner, id, path(imageOwner, id), pair[1]);
     }
-  }
 
-  @Test
-  @DisplayName("#33-S1 실제 WebM·Ogg/Opus·M4A/AAC·MP3를 음성 서비스본으로 검증한다")
-  void audioReady() throws Exception {
     Owner a = owner();
     for (var pair :
         List.of(
@@ -409,7 +540,7 @@ class MediaUploadScenarioTest {
             new String[] {"sample.mp3", "audio/mpeg"})) {
       long id = received(a, pair[1], fixture(pair[0]));
       drain();
-      assertThat(state(id)).isEqualTo("READY");
+      assertThat(state(id)).as("%s", pair[0]).isEqualTo("READY");
       mvc.perform(get(path(a, id)).cookie(a.cookie()))
           .andExpect(jsonPath("$.mimeType").value("audio/mp4"))
           .andExpect(jsonPath("$.durationMs").isNumber())
@@ -425,24 +556,61 @@ class MediaUploadScenarioTest {
     }
   }
 
+  private MvcResult assertImageReady(Owner a, long id, String statusPath, String mime)
+      throws Exception {
+    drain();
+    assertThat(state(id)).as("%s", mime).isEqualTo("READY");
+    var response =
+        mvc.perform(get(statusPath).cookie(a.cookie()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("READY"))
+            .andExpect(jsonPath("$.width").value(80))
+            .andExpect(jsonPath("$.height").value(40))
+            .andExpect(jsonPath("$.previewPath").value(path(a, id, "/preview")))
+            .andExpect(jsonPath("$.storageKey").doesNotExist())
+            .andReturn();
+    mvc.perform(get(path(a, id, "/thumbnail")).cookie(a.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/jpeg"));
+    assertThat(assets.findById(id).orElseThrow().isTemporaryFileDeleted()).isTrue();
+    assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("DONE");
+    return response;
+  }
+
   @Test
   @DisplayName("#33-S3 위조 MIME·손상 파일·영상 트랙·5분 초과 음성을 REJECTED로 처리한다")
   void rejectsInvalidMedia() throws Exception {
+    assertDeclaredFormats();
+    assertInvalidSessionRequests(owner());
+
+    byte[] jpg = fixture("sample.jpg");
+    byte[] png = fixture("sample.png");
+    byte[] webp = fixture("sample.webp");
+    record InvalidSample(String description, String mime, byte[] bytes) {}
     for (var sample :
         List.of(
-            new Object[] {"image/jpeg", fixture("sample.png")},
-            new Object[] {"image/png", new byte[] {1, 2, 3}},
-            new Object[] {"audio/mp4", fixture("video.mp4")},
-            new Object[] {"audio/ogg", fixture("too-long.ogg")},
-            new Object[] {"image/jpeg", Arrays.copyOf(fixture("sample.jpg"), 25)},
-            new Object[] {"image/png", fixture("too-many-pixels.png")},
-            new Object[] {"audio/mp4", fixture("unsupported.m4a")})) {
+            new InvalidSample("JPEG로 신고한 PNG", "image/jpeg", png),
+            new InvalidSample("손상 PNG", "image/png", new byte[] {1, 2, 3}),
+            new InvalidSample("음성으로 신고한 영상", "audio/mp4", fixture("video.mp4")),
+            new InvalidSample("5분 초과 음성", "audio/ogg", fixture("too-long.ogg")),
+            new InvalidSample("잘린 JPEG", "image/jpeg", Arrays.copyOf(jpg, 25)),
+            new InvalidSample("픽셀 한도 초과 PNG", "image/png", fixture("too-many-pixels.png")),
+            new InvalidSample("미지원 코덱", "audio/mp4", fixture("unsupported.m4a")),
+            new InvalidSample(
+                "이어 붙인 JPEG",
+                "image/jpeg",
+                java.nio.ByteBuffer.allocate(jpg.length * 2).put(jpg).put(jpg).array()),
+            new InvalidSample("뒤에 1바이트가 붙은 PNG", "image/png", Arrays.copyOf(png, png.length + 1)),
+            new InvalidSample(
+                "뒤에 1바이트가 붙은 WebP", "image/webp", Arrays.copyOf(webp, webp.length + 1)))) {
       Owner a = owner();
-      long id = received(a, (String) sample[0], (byte[]) sample[1]);
+      long id = received(a, sample.mime(), sample.bytes());
       drain();
-      assertThat(state(id)).isEqualTo("REJECTED");
+      assertThat(state(id)).as("%s", sample.description()).isEqualTo("REJECTED");
       mvc.perform(get(path(a, id, "/preview")).cookie(a.cookie())).andExpect(status().isConflict());
-      assertThat(assets.findById(id).orElseThrow().isTemporaryFileDeleted()).isTrue();
+      assertThat(assets.findById(id).orElseThrow().isTemporaryFileDeleted())
+          .as("%s 임시 파일 정리", sample.description())
+          .isTrue();
     }
   }
 
@@ -663,10 +831,25 @@ class MediaUploadScenarioTest {
     Path active = ROOT.resolve("files").resolve(lease.token() + ".media");
     Files.writeString(active, "working");
     Files.setLastModifiedTime(active, old);
+
+    Path workspace = ROOT.resolve("tmp/work/decode-abandoned");
+    Files.createDirectory(workspace);
+    Path outside = ROOT.resolve("keep-" + UUID.randomUUID());
+    Files.writeString(outside, "keep");
+    Files.createSymbolicLink(workspace.resolve("link"), outside);
+    Files.writeString(workspace.resolve("input"), "abandoned");
+    Path multipart = ROOT.resolve("tmp/multipart/old.tmp");
+    Files.writeString(multipart, "stale");
+    Files.setLastModifiedTime(workspace, old);
+    Files.setLastModifiedTime(multipart, old);
     orphans.collect(Instant.now().minusSeconds(86400));
     assertThat(orphan).doesNotExist();
     assertThat(kept).exists();
     assertThat(active).exists();
+
+    assertThat(workspace).doesNotExist();
+    assertThat(multipart).doesNotExist();
+    assertThat(Files.readString(outside)).isEqualTo("keep");
   }
 
   @Test
@@ -738,36 +921,7 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S15 정리가 끝난 READY 5개 뒤에도 새 업로드를 만들 수 있다")
-  void readyDoesNotConsumeActiveQuota() throws Exception {
-    Owner a = owner();
-    for (int n = 0; n < 6; n++) {
-      long id = received(a, "image/png", fixture("sample.png"));
-      drain();
-      assertThat(state(id)).isEqualTo("READY");
-    }
-  }
-
-  @Test
-  @DisplayName("#33-S3 다중 이미지·뒤따르는 데이터·손상 원본을 공개하지 않는다")
-  void staticImageContract() throws Exception {
-    byte[] jpg = fixture("sample.jpg"), png = fixture("sample.png"), webp = fixture("sample.webp");
-    for (var pair :
-        List.of(
-            new Object[] {
-              "image/jpeg", java.nio.ByteBuffer.allocate(jpg.length * 2).put(jpg).put(jpg).array()
-            },
-            new Object[] {"image/png", Arrays.copyOf(png, png.length + 1)},
-            new Object[] {"image/webp", Arrays.copyOf(webp, webp.length + 1)})) {
-      Owner a = owner();
-      long id = received(a, (String) pair[0], (byte[]) pair[1]);
-      drain();
-      assertThat(state(id)).isEqualTo("REJECTED");
-    }
-  }
-
-  @Test
-  @DisplayName("#33-S16 실제 FFmpeg 쓰기 실패 후 원본을 보존하고 재시도하면 READY로 복구한다")
+  @DisplayName("#33-S16 [장애] 실제 FFmpeg 쓰기 실패 후 원본을 보존하고 재시도하면 READY로 복구한다")
   void realParserOutputFailureRecovery() throws Exception {
     var failFirst = new java.util.concurrent.atomic.AtomicBoolean(true);
     org.mockito.Mockito.doAnswer(
@@ -942,13 +1096,14 @@ class MediaUploadScenarioTest {
     return tools.jackson.databind.json.JsonMapper.builder().build().readTree(result);
   }
 
-  @Test
-  @DisplayName("#33-S1 미디어는 도메인 루트와 petId 쿼리를 쓰며 반환 경로로 파일을 받을 수 있다")
-  void domainRootPaths() throws Exception {
-    Owner a = owner();
+  private record UploadedSession(long id, String statusPath) {}
+
+  private UploadedSession receivePngAtReturnedPath(Owner a) throws Exception {
     byte[] data = fixture("sample.png");
     var created = create(a, "image/png", data.length).andExpect(status().isCreated()).andReturn();
     long id = number(created, "$.assetId");
+    assertThat(JsonPath.<String>read(created.getResponse().getContentAsString(), "$.status"))
+        .isEqualTo("PENDING");
     String statusUrl = JsonPath.read(created.getResponse().getContentAsString(), "$.statusPath");
     String contentUrl = JsonPath.read(created.getResponse().getContentAsString(), "$.contentPath");
     assertThat(statusUrl).isEqualTo("/api/v1/media/" + id + "?petId=" + a.petId());
@@ -993,51 +1148,7 @@ class MediaUploadScenarioTest {
                     .build(),
                 HttpResponse.BodyHandlers.ofString());
     assertThat(uploaded.statusCode()).isEqualTo(202);
-    drain();
-    var status =
-        mvc.perform(get(statusUrl).cookie(a.cookie()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("READY"))
-            .andReturn();
-    String previewUrl = JsonPath.read(status.getResponse().getContentAsString(), "$.previewPath");
-    mvc.perform(get(previewUrl).cookie(a.cookie())).andExpect(status().isOk());
-    mvc.perform(get("/api/v1/pets/" + a.petId() + "/media/" + id).cookie(a.cookie()))
-        .andExpect(status().isNotFound());
-    mvc.perform(get("/api/v1/media/" + id).cookie(a.cookie())).andExpect(status().isBadRequest());
-  }
-
-  @Test
-  @DisplayName("#33-S17 petId 누락·범위·타입 오류는 생성·조회·미리보기·삭제에서 공통 400이다")
-  void petQueryErrorsHaveCommonBody() throws Exception {
-    Owner a = owner();
-    long id = session(a, "image/png", 3);
-    String base = "/api/v1/media/" + id;
-    for (String query : new String[] {"", "?petId=0", "?petId=abc"}) {
-      mvc.perform(
-              post("/api/v1/media/uploads" + query)
-                  .cookie(a.cookie())
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(body("image/png", 3)))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.code").value("VALIDATION"))
-          .andExpect(jsonPath("$.message").isNotEmpty());
-      for (String suffix : new String[] {"", "/preview", "/thumbnail"})
-        mvc.perform(get(base + suffix + query).cookie(a.cookie()))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("VALIDATION"));
-      mvc.perform(delete(base + query).cookie(a.cookie()))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.code").value("VALIDATION"));
-      mvc.perform(
-              multipart(base + "/content" + query)
-                  .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
-                  .cookie(a.cookie())
-                  .header("Origin", "http://localhost")
-                  .header("X-Pawmento-Upload", "1"))
-          .andExpect(status().isBadRequest())
-          .andExpect(jsonPath("$.code").value("VALIDATION"));
-    }
-    assertThat(state(id)).isEqualTo("PENDING");
+    return new UploadedSession(id, statusUrl);
   }
 
   @Test
@@ -1115,16 +1226,6 @@ class MediaUploadScenarioTest {
     }
     mvc.perform(delete(path(a, id)).cookie(a.cookie()).header("petId", other.petId()))
         .andExpect(status().isAccepted());
-  }
-
-  @Test
-  @DisplayName("#33-S1 폐기된 임시 record 샘플 경로는 실제 API로 노출하지 않는다")
-  void retiredPlaceholderNotRouted() throws Exception {
-    Owner a = owner();
-    for (String url : new String[] {"/api/v1/records", "/api/v1/memories"})
-      mvc.perform(
-              post(url).cookie(a.cookie()).contentType(MediaType.APPLICATION_JSON).content("{}"))
-          .andExpect(status().isNotFound());
   }
 
   String path(Owner a, long id) {

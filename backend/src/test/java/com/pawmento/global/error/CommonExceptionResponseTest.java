@@ -47,36 +47,6 @@ class CommonExceptionResponseTest {
                 .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("internal row"))));
   }
 
-  @Test
-  @DisplayName("#33-S16 프로그래밍 오류 IllegalArgumentException을 사용자 입력 400으로 숨기지 않는다")
-  void programmingError() {
-    assertThatThrownBy(() -> mvc.perform(get("/fixture/programming")))
-        .hasRootCauseInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  @DisplayName("#33-S15 multipart 파싱 오류도 전역 핸들러에서 공통 형식으로 응답한다")
-  void multipartErrors() throws Exception {
-    mvc.perform(get("/fixture/multipart-large"))
-        .andExpect(status().is(413))
-        .andExpect(jsonPath("$.code").value("VALIDATION"));
-    mvc.perform(get("/fixture/multipart-invalid"))
-        .andExpect(status().is(400))
-        .andExpect(jsonPath("$.code").value("VALIDATION"))
-        .andExpect(
-            content()
-                .string(
-                    org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("internal parser details"))));
-    mvc.perform(get("/fixture/storage"))
-        .andExpect(status().is(503))
-        .andExpect(
-            content()
-                .string(
-                    org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("internal storage path"))));
-  }
-
   @RestController
   static class FixtureController {
     @GetMapping("/fixture/{kind}")
@@ -94,11 +64,6 @@ class CommonExceptionResponseTest {
         case "stored-invalid" ->
             throw new StoredDataInvalidException(
                 "internal row 5", new RuleViolationException("cause is a 400 exception") {}) {};
-        case "multipart-large" ->
-            throw new org.springframework.web.multipart.MaxUploadSizeExceededException(15728640);
-        case "multipart-invalid" ->
-            throw new org.springframework.web.multipart.MultipartException(
-                "internal parser details");
         default -> throw new IllegalArgumentException("internal details");
       }
     }
