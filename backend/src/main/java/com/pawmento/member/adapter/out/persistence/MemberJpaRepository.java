@@ -17,6 +17,8 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 
 	boolean existsByEmail(String email);
 	boolean existsByNicknameAndTag(String nickname, String tag);
+	// #361-S1 공개 프로필. uk_member_nickname_tag 때문에 많아야 한 명이다
+	Optional<MemberJpaEntity> findByNicknameAndTag(String nickname, String tag);
 	boolean existsByEmailAndStatus(String email, MemberStatus status);
 
 	// 같은 회원의 월 1회 변경 요청을 직렬화한다. 잠금은 영속성 어댑터 안에서만 안다.
