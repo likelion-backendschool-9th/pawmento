@@ -713,6 +713,50 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`는 새 코드를 발급하면 같은 반려동물의 만료 코드만 지우고, 거절된 발급은 정리하지 않는지 본다.
 - `InviteCodesTest`의 `hashIsHmacWithDerivedKey`·`hashDependsOnServerKey`·`blankSecretUsesTemporaryKey`는 HMAC-SHA256, 서버 키에 따른 해시, 빈 비밀값의 임시 키를 본다.
 
+### report: 신고 접수·관리자 목록 (56 → 25)
+
+신고 접수와 관리자 목록 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#468). 백엔드 report 패키지의 테스트 메서드를 셌다. 시나리오마다 기본 테스트는 2개 이하다. 예외 이름은 `[권한]` 2개, `[동시성]` 3개, `[이관]` 1개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `AdminReportControllerTest.returnsListWithWireFormat`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 HTTP 200, 문자열 커서, 목록 항목의 키 9개, DB에 저장한 시각을 UTC ISO-8601로 쓴 값을 본다 | `Instant.EPOCH`의 고정 문자열과 `DELETED`의 관리자 HTTP 응답 값 |
+| `AdminReportControllerTest.ignoresListConditionsInHeaders`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 `Status: RESOLVED`, `Size: 5`, `Cursor: 11` 헤더만 보냈을 때 PENDING 신고 ID 21~2의 20건과 다음 커서 `"2"`를 본다 | 없음 |
+| `AdminReportControllerTest.bindsExplicitListConditions`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 쿼리와 헤더의 상태·크기·커서가 충돌할 때 URL 값에 맞는 신고와 다음 커서를 본다 | 없음 |
+| `ReportListItemResponseTest.onlyAgreedSummaryFieldsAreExposed`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 응답 최상위 키 두 개와 첫 페이지 모든 항목의 키 9개를 본다. 첫 항목의 값과 만료 전후의 스냅샷 제목도 본다. `ReportListScenarioTest.deletedPostReportStaysInList`(#112-S11)는 목록 유스케이스에서 `DELETED`와 신고 당시 제목을 본다 | `DELETED`의 관리자 HTTP 응답 값과 단위 테스트의 고정 시각 문자열 |
+| `ReportListItemResponseTest.emptyPageIncludesNullCursor`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 빈 `items` 배열과 명시적인 `nextCursor: null`을 본다 | 없음 |
+| `ListReportsRequestTest.defaultsToFirstPendingPage`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 쿼리를 생략했을 때 PENDING 첫 페이지 20건을 본다 | 변환된 쿼리 객체의 상태·크기·null 커서를 직접 비교하는 검사 |
+| `ListReportsRequestTest.acceptsSupportedPageBoundaries`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 `size=1`의 PENDING 1건과 다음 커서를 본다. `size=50`과 Long 최댓값 커서를 함께 보냈을 때 PENDING 21건과 null 커서도 본다 | `RESOLVED`·크기 1·커서 2와 `DISMISSED`·크기 50·Long 최댓값 커서의 각 조합을 쿼리 객체와 직접 비교하는 검사 |
+| `ListReportsServiceTest.derivesCursorFromLastReturnedReport`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 첫 페이지의 마지막 신고 ID를 다음 커서로 받고 그 커서로 조회하면 마지막 페이지의 ID 1과 null 커서를 받는지 본다. `ReportListScenarioTest.deletedPostReportStaysInList`(#112-S11)는 `VISIBLE`과 `DELETED`를 본다 | 가짜 저장소 항목에 `VISIBLE`을 붙인 목록 결과 객체 전체를 직접 비교하는 검사 |
+| `ListReportsServiceTest.endsOnEmptyResult`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 `status=DISMISSED&size=50&cursor=15`에서 빈 목록과 null 커서를 본다 | 없음 |
+| `ListReportsServiceTest.rejectsUnknownStoredCode`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 정상 조회 뒤 `reason_type`이 `UNKNOWN`인 행을 넣고 다시 요청하면 `IllegalArgumentException`이 전파되는지 본다 | 없음 |
+| `ListReportsRequestTest.rejectsInvalidSize`(#92-S5) | `ListReportsRequestTest.rejectsInvalidListConditions`(#92-S5)가 빈 값, 0, -1, 51, 소수 표기, 문자, Long 범위 초과의 예외와 안내 문구를 본다 | 없음 |
+| `ListReportsRequestTest.rejectsInvalidCursor`(#92-S5) | `ListReportsRequestTest.rejectsInvalidListConditions`(#92-S5)가 빈 값, 0, -1, 앞 공백, 더하기 부호, 지수 표기, Long 범위 초과의 예외와 안내 문구를 본다 | 없음 |
+| `AdminReportControllerTest.rejectsDuplicateEncodedQueryKey`(#92-S5) | `AdminReportControllerTest.mapsBadInputToValidationError`(#92-S5)가 `size=5&%73ize=6`에서 400 `VALIDATION`과 size 안내 문구를 본다 | 없음 |
+| `ReportTest.capturesSnapshot`(#112-S1) | `ReportScenarioTest.reportPost`(#112-S1)가 HTTP 201과 저장 행의 대상·작성자·신고자·SPAM·null 설명을 본다. 스냅샷의 제목·본문·카테고리·버전도 본다 | 저장 전 도메인 객체의 필드 값을 직접 비교하는 검사 |
+| `ReportTest.postTargetNeedsSnapshot`(#112-S1) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 제목·본문·카테고리 각각이 null일 때 깨진 데이터 예외를 본다. 원인은 `InvalidReportException`으로 확인한다 | 도메인 생성자를 직접 호출해 null 제목·본문·카테고리를 각각 거절하는 검사 |
+| `PostReportTargetAdapterTest.mapsCompletePost`(#112-S1) | `ReportScenarioTest.reportPost`(#112-S1)가 저장 행의 작성자와 스냅샷의 버전·제목·본문·카테고리를 본다 | 어댑터가 만든 `ReportTarget`의 매핑 값을 직접 비교하는 검사 |
+| `PreviousReportTest.rejectsMissingVersion`(#112-S4) | `PreviousReportTest.allowsOnlyDismissedWithNewerVersion`(#112-S4)가 이전 신고의 버전이 null일 때 `IllegalStateException`을 본다. 비교할 글 버전이 null일 때는 `IllegalArgumentException`을 본다 | 없음 |
+| `ReportTest.rejectsOwnTarget`(#112-S6) | `ReportScenarioTest.ownPost`(#112-S6)가 작성자 본인의 신고에서 403 `FORBIDDEN`, 기존 안내 문구, 신고 행이 생기지 않음을 본다 | `OwnTargetReportException`과 상위 예외 타입을 직접 확인하는 검사 |
+| `ReportTest.otherStripsDetail`(#112-S8) | `ReportScenarioTest.otherWithDetail`(#112-S8)가 같은 OTHER 입력으로 앞뒤 공백을 지운 설명이 저장되는지 본다 | 없음 |
+| `ReportTest.rejectsUnknownReason`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 유형 생략·`spam`·`UNKNOWN`·JSON 숫자 1의 400 `VALIDATION`과 신고 행이 생기지 않음을 본다 | 유형이 빈 문자열 또는 문자열 `"1"`인 입력과 도메인 예외 타입을 직접 확인하는 검사 |
+| `ReportTest.rejectsBlankOtherDetail`(#112-S9) | `TextTrimTest.trimsWhitespaceAndRejectsBlankOtherDetail`(#112-S9)가 null·빈 문자열·공백·줄바꿈과 탭·BOM·전각 공백의 거절을 본다. `ReportScenarioTest.validatesReportReason`(#112-S9)는 OTHER 설명 생략과 BOM에 공백을 붙인 설명의 400을 본다 | 없음 |
+| `ReportTest.otherDetailLength`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 1자와 앞뒤에 공백을 붙인 200자의 201 및 저장값을 본다. 201자는 400 `VALIDATION`이고 신고 행이 생기지 않는지 본다 | 없음 |
+| `ReportTest.rejectsNulInDetail`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 같은 NUL 입력의 400 `VALIDATION`과 신고 행이 생기지 않음을 본다 | 도메인 예외 타입과 `설명에 쓸 수 없는 문자가 있어요.` 문구를 직접 확인하는 검사 |
+| `ReportTest.rejectsUnpairedSurrogateInDetail`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 설명 중간에 짝 없는 상위 서로게이트가 있으면 400이고 신고 행이 생기지 않는지 본다. 짝을 이룬 이모지는 201이고 설명이 그대로 저장되는지 본다 | 단독 하위 서로게이트, 서로게이트 역순, 문자열 끝의 단독 상위 서로게이트 입력과 도메인 예외 문구 |
+| `ReportTest.rejectsDetailOnNonOther`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 SPAM에 설명이나 빈 문자열을 보내면 400 `VALIDATION`이고 신고 행이 생기지 않는지 본다 | SPAM 외의 OTHER가 아닌 모든 유형에 같은 두 설명을 넣는 조합 |
+| `TextTrimTest.keepsWhatJavaScriptTrimKeeps`(#112-S9) | `TextTrimTest.trimsWhitespaceAndRejectsBlankOtherDetail`(#112-S9)가 U+001C~U+001F를 글 앞뒤에 붙였을 때 그대로 남는지 본다 | 없음 |
+| `ReportTest.targetTypeOnlyPost`(#112-S14) | `ReportScenarioTest.invalidTarget`(#112-S14)이 대상 종류 생략·`post`·`COMMENT`·`UNKNOWN`의 400 `VALIDATION`과 안내 문구를 본다. `ReportScenarioTest.reportPost`(#112-S1)는 `POST`로 신고가 접수되는지 본다 | 대상 종류가 빈 문자열인 입력과 도메인 변환 결과를 직접 확인하는 검사 |
+| `ReportTest.targetIdPositive`(#112-S14) | `ReportScenarioTest.invalidTarget`(#112-S14)이 ID 생략·0·-1·문자열의 400 `VALIDATION`과 신고 행이 생기지 않음을 본다 | 도메인 생성자에 null·0·-1을 직접 넘길 때의 예외 타입 |
+| `PostReportTargetAdapterTest.treatsEmptyPostTextAsBrokenData`(#112-S16) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 제목·본문·카테고리 각각이 빈 문자열일 때 `StoredDataInvalidException`을 본다. 원인은 `InvalidReportException`으로 확인한다 | 없음 |
+| `ReportTest.postTargetRejectsEmptyText`(#112-S16) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 빈 제목, 공백과 줄바꿈뿐인 본문, 전각 공백뿐인 카테고리의 깨진 데이터 예외를 본다. 원인은 `InvalidReportException`으로 확인한다 | 없음 |
+| `ReportTest.rejectsMissingTarget`(번호 없음) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 글의 작성자나 버전이 null일 때 깨진 데이터 예외를 본다. 원인은 `InvalidReportException`으로 확인한다 | `Report.receive`에 신고 대상 또는 신고자를 각각 null로 넘기면 `InvalidReportException`이 나는 검사 |
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[권한]` `AdminReportControllerTest.rejectsRequestsOutsideAdminRole`과 `AdminReportControllerTest.rejectsInvalidAccessToken`(#92-S4)을 남겼다.
+- `[동시성]` `ReportConcurrentCreateTest.concurrentDuplicateReport`(#112-S5), `ReportConcurrentCreateTest.editCommittedAfterRead`와 `ReportConcurrentCreateTest.deleteCommittedAfterRead`(#112-S13)를 남겼다.
+- `[이관]` `ReportScenarioTest.reapplySchema`(#112-S3)를 남겼다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
