@@ -142,3 +142,13 @@ test("#442-S4 [외부] 반려동물 목록을 확인하지 못해도 로그인�
 
   assert.equal(await destinationAfterSocialLogin(failing, "/home"), "/home");
 });
+
+test("#455-S1 #455-S2 카카오·구글 인가 주소에 계정 선택(prompt=select_account)을 싣는다", () => {
+  for (const [provider, clientId] of [["kakao", "kakao-key"], ["google", "google-key"]] as const) {
+    const url = new URL(startSocialLogin({
+      provider, clientId, origin, returnTo: "/home", storage: memoryStorage(), createState: () => "s-1",
+    }));
+
+    assert.equal(url.searchParams.get("prompt"), "select_account", `provider=${provider}`);
+  }
+});

@@ -41,6 +41,8 @@ export function startSocialLogin(input: {
     client_id: input.clientId,
     redirect_uri: callbackUri(input.origin, input.provider),
     state,
+    // 브라우저에 로그인된 제공자 계정으로 바로 넘어가지 않고 계정을 고르게 한다. 카카오·구글 모두 같은 값이다 (#455)
+    prompt: "select_account",
   });
   // 카카오는 동의 항목을 콘솔에서 정하고, 구글은 요청에 범위를 적는다
   if (input.provider === "google") {
