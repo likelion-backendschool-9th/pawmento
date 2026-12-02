@@ -35,19 +35,29 @@ public final class PlaceSelection {
 	}
 
 	public static Selected select(List<Place> candidates, MapArea area, Set<PlaceCategory> requested, int limit) {
-		List<Place> requestedOnly = candidates.stream().filter(place -> requested.contains(place.category())).toList();
-		List<Place> kept = requested.contains(PlaceCategory.HOSPITAL) && requested.contains(PlaceCategory.GROOMING)
-				? withoutOverlappingGrooming(requestedOnly) : requestedOnly;
+		List<Place> kept = eligibleInArea(candidates, requested);
 
-		double centerLatitude = (area.getMinLatitude() + area.getMaxLatitude()) / 2;
-		double centerLongitude = (area.getMinLongitude() + area.getMaxLongitude()) / 2;
-		List<Place> sorted = new ArrayList<>(kept);
-		sorted.sort(Comparator
-			.comparingDouble((Place place) -> meters(centerLatitude, centerLongitude, place.latitude(), place.longitude()))
-			.thenComparing(Place::id));
+		List<Place> sorted = sortedByCenter(kept, area);
 
 		boolean truncated = sorted.size() > limit;
 		return new Selected(truncated ? List.copyOf(sorted.subList(0, limit)) : List.copyOf(sorted), truncated);
+	}
+
+	// 영역 조회와 지역 집계가 같은 종류 필터와 중복 제거를 사용한다.
+	static List<Place> eligibleInArea(List<Place> candidates, Set<PlaceCategory> requested) {
+		List<Place> requestedOnly = candidates.stream().filter(place -> requested.contains(place.category())).toList();
+		return requested.contains(PlaceCategory.HOSPITAL) && requested.contains(PlaceCategory.GROOMING)
+				? withoutOverlappingGrooming(requestedOnly) : requestedOnly;
+	}
+
+	static List<Place> sortedByCenter(List<Place> places, MapArea area) {
+		double centerLatitude = (area.getMinLatitude() + area.getMaxLatitude()) / 2;
+		double centerLongitude = (area.getMinLongitude() + area.getMaxLongitude()) / 2;
+		List<Place> sorted = new ArrayList<>(places);
+		sorted.sort(Comparator
+			.comparingDouble((Place place) -> meters(centerLatitude, centerLongitude, place.latitude(), place.longitude()))
+			.thenComparing(Place::id));
+		return sorted;
 	}
 
 	// 영역 조회와 검색(PlaceSearch)이 같은 기준으로 겹침을 지운다(#172-S15, #195-S4)
