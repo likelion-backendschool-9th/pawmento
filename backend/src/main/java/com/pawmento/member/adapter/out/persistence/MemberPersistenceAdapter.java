@@ -33,6 +33,8 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 
 	private final SocialAccountJpaRepository socialAccountRepository;
 
+	private final SocialUnlinkRetryJpaRepository socialUnlinkRetryRepository;
+
 	@Override
 	public Member save(Member member) {
 		try {
@@ -53,6 +55,8 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 			Member saved = jpaRepository.saveAndFlush(MemberJpaEntity.from(member)).toDomain();
 			SocialAccount account = SocialAccount.link(saved.getId(), provider, providerUserId, saved.getCreatedAt());
 			socialAccountRepository.saveAndFlush(SocialAccountJpaEntity.from(account));
+			// 같은 제공자 계정으로 새 회원이 생겼으니 예전 탈퇴의 연결 끊기는 하지 않는다. 가입과 같은 트랜잭션이다 (#155-S16)
+			socialUnlinkRetryRepository.deleteByAccount(provider, providerUserId);
 			return saved;
 		}
 		catch (DataIntegrityViolationException e) {

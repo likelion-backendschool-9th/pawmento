@@ -62,7 +62,7 @@ public class HardDeleteWithdrawnMembersService implements HardDeleteWithdrawnMem
 			log.info("탈퇴 회원 {}이 아직 반려동물을 소유해 이번 작업에서 지우지 않습니다.", memberId);
 			return false;
 		}
-		hardDeleteMemberPort.hardDelete(memberId);
+		hardDeleteMemberPort.hardDelete(memberId, now);
 		return true;
 	}
 }
