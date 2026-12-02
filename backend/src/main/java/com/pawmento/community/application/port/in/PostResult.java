@@ -1,6 +1,7 @@
 package com.pawmento.community.application.port.in;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.domain.Post;
@@ -16,12 +17,13 @@ public record PostResult(
 		String authorNickname,
 		String authorTag,
 		Instant createdAt,
-		Instant updatedAt) {
+		Instant updatedAt,
+		List<Long> attachmentIds) {
 
-	public static PostResult from(Post post, PostAuthor author) {
+	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds) {
 		return new PostResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), post.getBody(), post.getAuthorId(), author.nickname(), author.tag(),
-				post.getCreatedAt(), post.getUpdatedAt());
+				post.getCreatedAt(), post.getUpdatedAt(), attachmentIds);
 	}
 
 }

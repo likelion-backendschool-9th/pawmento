@@ -49,7 +49,8 @@ public class PostController {
 	@ResponseStatus(HttpStatus.CREATED)
 	CreatePostResponse create(@LoginMember Long memberId, @Valid @RequestBody CreatePostRequest request) {
 		return new CreatePostResponse(createPostUseCase
-			.create(new CreatePostCommand(memberId, request.category(), request.title(), request.body())));
+			.create(new CreatePostCommand(memberId, request.category(), request.title(), request.body(),
+					PostAttachmentRequest.ids(request.attachmentIds()))));
 	}
 
 	// 카테고리 목록이나 작성자별 목록(#361-S3) 중 하나다. 둘 다 주거나 둘 다 없으면 400이다(#361-S4)
@@ -78,7 +79,8 @@ public class PostController {
 	PostResponse edit(@LoginMember Long memberId, @PathVariable Long postId,
 			@Valid @RequestBody EditPostRequest request) {
 		return PostResponse.from(editPostUseCase
-			.edit(new EditPostCommand(memberId, postId, request.category(), request.title(), request.body())));
+			.edit(new EditPostCommand(memberId, postId, request.category(), request.title(), request.body(),
+					PostAttachmentRequest.ids(request.attachmentIds()))));
 	}
 
 	@DeleteMapping("/{postId}")

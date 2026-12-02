@@ -24,6 +24,7 @@ import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
 
@@ -38,7 +39,8 @@ class ListPostsServiceTest {
 	private final LoadPostCategoryPort categories = mock(LoadPostCategoryPort.class);
 	private final LoadPostPort posts = mock(LoadPostPort.class);
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
-	private final ListPostsService service = new ListPostsService(categories, posts, authors);
+	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
+	private final ListPostsService service = new ListPostsService(categories, posts, authors, attachments);
 
 	@Test
 	@DisplayName("#21-S4 목록은 본문 앞 100자만 준다")

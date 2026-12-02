@@ -1,5 +1,6 @@
 package com.pawmento.media.adapter.out.access;
 
+import com.pawmento.community.application.port.in.HasPostAttachmentUseCase;
 import com.pawmento.diary.application.port.in.HasDiaryAttachmentUseCase;
 import com.pawmento.media.application.port.out.InspectMediaReferencesPort;
 import com.pawmento.media.application.port.out.InspectPetProfileReferencePort;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MediaReferenceAdapter implements InspectMediaReferencesPort, InspectPetProfileReferencePort {
   private final LoadMediaAssetPort load;
+  private final HasPostAttachmentUseCase posts;
   private final HasDiaryAttachmentUseCase diary;
   private final HasQuestionAttachmentUseCase question;
   private final HasPetProfilePhotoUseCase petPhotos;
@@ -22,6 +24,7 @@ public class MediaReferenceAdapter implements InspectMediaReferencesPort, Inspec
     return diary.exists(id)
         || question.exists(id)
         || petPhotos.exists(id)
+        || posts.exists(id)
         || load.findById(id).map(a -> a.getReferenceCount() != 0).orElse(true);
   }
 

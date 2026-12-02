@@ -3,6 +3,8 @@ package com.pawmento.media.application.service;
 import com.pawmento.media.application.exception.MediaAssetNotFoundException;
 import com.pawmento.media.application.port.out.MediaOwnership;
 import com.pawmento.media.domain.MediaPurpose;
+import com.pawmento.media.domain.exception.MediaAccessDeniedException;
+import com.pawmento.media.domain.exception.MediaStateConflictException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -19,6 +21,16 @@ final class MediaReferenceOwnership {
       Long petId,
       MediaPurpose purpose,
       Collection<Long> previous) {
+    if (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT) {
+      if (owners.size() != ids.size()
+          || owners.stream().anyMatch(a -> !Objects.equals(a.uploaderMemberId(), memberId)))
+        throw new MediaAccessDeniedException(MediaAccessDeniedException.Reason.NOT_UPLOADER);
+      if (petId != null || owners.stream().anyMatch(a -> a.purpose() != purpose || a.petId() != null))
+        throw new MediaStateConflictException(
+            MediaStateConflictException.Reason.ATTACHMENT_UNAVAILABLE);
+      return;
+    }
+
     if (owners.size() != ids.size()
         || owners.stream()
             .anyMatch(

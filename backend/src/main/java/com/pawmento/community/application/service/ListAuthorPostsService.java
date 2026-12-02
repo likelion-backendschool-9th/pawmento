@@ -13,6 +13,7 @@ import com.pawmento.community.application.port.in.PostSummaryResult;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.domain.Post;
 
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 
 	private final LoadPostPort loadPostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
+	private final PostAttachmentsPort postAttachmentsPort;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -40,8 +42,12 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 
 		// 작성자는 한 명이지만 목록과 같은 방식으로 읽는다. 탈퇴한 작성자면 피드에서도 "탈퇴한 회원입니다"다 (#361-S18)
 		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthors(page.stream().map(Post::getAuthorId).toList());
+		Map<Long, Long> firstAttachments = postAttachmentsPort.findFirstIds(page.stream().map(Post::getId).toList());
 		return new PostPageResult(
-				page.stream().map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()))).toList(),
+				page.stream()
+					.map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()),
+							firstAttachments.get(post.getId())))
+					.toList(),
 				nextCursor, totalCount);
 	}
 }
