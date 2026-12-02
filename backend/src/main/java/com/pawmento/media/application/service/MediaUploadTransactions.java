@@ -20,7 +20,7 @@ public class MediaUploadTransactions {
 
   @Transactional
   public MediaAsset claim(Long memberId, Long petId, Long id) {
-    access.requireLockedWriteAccess(memberId, petId);
+    if (petId != null) access.requireLockedWriteAccess(memberId, petId);
     MediaAsset a = locked(id);
     a.requireOwner(memberId, petId);
     a.begin(clock.instant());
@@ -29,7 +29,7 @@ public class MediaUploadTransactions {
 
   @Transactional
   public void startReceiving(Long memberId, Long petId, Long id, Runnable create) {
-    access.requireLockedWriteAccess(memberId, petId);
+    if (petId != null) access.requireLockedWriteAccess(memberId, petId);
     var asset = locked(id);
     asset.requireOwner(memberId, petId);
     asset.requireReceiving();
@@ -38,7 +38,7 @@ public class MediaUploadTransactions {
 
   @Transactional
   public GetMediaUploadResult complete(Long memberId, Long petId, Long id, StoredUpload receipt) {
-    access.requireLockedWriteAccess(memberId, petId);
+    if (petId != null) access.requireLockedWriteAccess(memberId, petId);
     MediaAsset a = locked(id);
     a.requireOwner(memberId, petId);
     a.received(receipt, clock.instant());
