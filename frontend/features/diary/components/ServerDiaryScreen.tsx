@@ -18,13 +18,14 @@ import { useDiaryQuery } from "../hooks/useDiaryQuery";
 import { useDiaryPages } from "../hooks/useDiaryPages";
 import { CalendarView } from "./CalendarView";
 import { PolaroidDiaryCards } from "./PolaroidDiaryList";
+import { SavedDiaryLocation } from "./SavedDiaryLocation";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
 import mediaStyles from "./ServerDiary.module.css";
 export { DiaryReadBoundary } from "../hooks/DiaryReadContext";
 
 export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNullable<ReturnType<typeof diaryReadRoute>> }) {
-  if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} />;
+  if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} mode={pet.mode} />;
   return <>
     <DiarySubmissionNotice petId={pet.id} />
     <CollectionHeading title={route.kind === "calendar" ? "캘린더" : "다이어리"}
@@ -72,7 +73,7 @@ function ServerCalendar({ petId }: { petId: string }) {
     {date ? <ServerDiaryList key={`${petId}:${date}`} petId={petId} date={date} /> : <p role="status">날짜를 선택해 그날의 이야기를 만나보세요.</p>}
   </div>;
 }
-function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
+function ServerDetail({ petId, diaryId, mode }: { petId: string; diaryId: string; mode: ServerPet["mode"] }) {
   const { dependencies } = useApp();
   const selection = useSelectedPetContext();
   const load = useCallback(() => dependencies.diaryRead.get(petId, diaryId), [dependencies.diaryRead, petId, diaryId]);
@@ -92,7 +93,7 @@ function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
           <div className={mediaStyles.attachments}>
             {record.attachments.map((file, index) => <ServerDiaryAttachment key={`${record.diaryId}:${file.assetId}`} file={file} index={index} />)}
           </div>
-          {record.location && record.location.mode !== "NONE" && record.location.placeName && <p>기억한 장소 · {record.location.placeName}</p>}
+          <SavedDiaryLocation location={record.location} mode={mode} />
           <div className={styles.detailMeta}>
             <span>작성자 {record.author.displayName.trim() || "작성자 미상"}</span>
             <span>기억한 날 {record.recordedDate}</span>
