@@ -18,6 +18,7 @@ import {
   type PetListState,
 } from "../utils/petManagementList";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
+import { petManagementModeHref } from "../utils/petManagementMode";
 import { PetList } from "./PetScreens";
 import listStyles from "./PetManagementList.module.css";
 
@@ -185,7 +186,7 @@ function ManagedPetCard({ pet }: { pet: ManagedPet }) {
         <ServerPetSelectButton petId={pet.id} />
         <Link
           className="button secondary full"
-          href={`/pets/manage/${encodeURIComponent(pet.id)}?mode=change`}
+          href={petManagementModeHref(pet.id)}
           aria-label={`${pet.name} 모드 변경`}
         >
           <Icon name="settings" size={16} />

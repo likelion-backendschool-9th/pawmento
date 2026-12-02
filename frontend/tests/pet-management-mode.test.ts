@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
-import { createModeSubmission } from "../features/pet/utils/petManagementMode.ts";
+import { createModeSubmission, modeEntry, petManagementModeHref } from "../features/pet/utils/petManagementMode.ts";
 
 const pet = { id: "15", mode: "ACTIVE" } as const;
 
@@ -53,4 +53,19 @@ test("#85-S10 서버 권한·대상·충돌·통신 오류는 모드 저장 성�
     assert.equal(result?.status, status === 401 ? "login-required" : "error");
     assert.equal(pet.mode, "ACTIVE");
   }
+});
+
+test("#85-S19 목록은 모드 화면·목록 복귀, 상세는 프로필 진입·복귀를 사용한다", () => {
+  const href = petManagementModeHref("15");
+  assert.equal(href, "/pets/manage/15?mode=change");
+  assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams), {
+    viewOnLoad: "mode",
+    backLabel: "목록으로 돌아가기",
+    returnHref: "/pets",
+  });
+  assert.deepEqual(modeEntry(new URLSearchParams()), {
+    viewOnLoad: "profile",
+    backLabel: "프로필로 돌아가기",
+    returnHref: null,
+  });
 });

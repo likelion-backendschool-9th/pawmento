@@ -2,6 +2,28 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { messageOf } from "../../shell/utils/presentation.ts";
 import type { ManagedPet } from "../types/ManagedPet.ts";
 
+const modeParam = "mode";
+const changeMode = "change";
+
+export function petManagementModeHref(petId: string) {
+  return `/pets/manage/${encodeURIComponent(petId)}?${modeParam}=${changeMode}`;
+}
+
+export function modeEntry(searchParams: Pick<URLSearchParams, "get">) {
+  if (searchParams.get(modeParam) === changeMode) {
+    return {
+      viewOnLoad: "mode",
+      backLabel: "목록으로 돌아가기",
+      returnHref: "/pets",
+    } as const;
+  }
+  return {
+    viewOnLoad: "profile",
+    backLabel: "프로필로 돌아가기",
+    returnHref: null,
+  } as const;
+}
+
 type SaveMode = (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
 
 type ModeResult =
