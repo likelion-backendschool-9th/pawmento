@@ -24,13 +24,7 @@ diary는 작성자를 내리는 응답(목록 `GET /api/v1/diaries`, 상세, 생
 ## 2. 하드 삭제 때 이름 지우기 (#155-R6)
 하드 삭제 3단계([회원 탈퇴](../member/withdrawal.md) 6장 순서 3)에서 질문 답변과 함께, 다른 반려동물에 남은 그 회원 다이어리의 `author_name_snapshot`을 "탈퇴한 회원입니다"로 바꾼다. 본문·제목·사건 날짜·작성 시각·첨부·위치·`created_by`는 그대로 둔다. diary에 입력 포트 `AnonymizeDiaryAuthorUseCase(memberId)`를 열고, member의 하드 삭제가 회원 삭제와 같은 트랜잭션에서 부른다. 한 회원의 다이어리를 한 번의 갱신으로 바꾼다.
 
-#155-S29 하드 삭제 뒤 다이어리 이름 [테스트]
-- Given A가 회원 E의 반려동물 하루에 다이어리 1개(제목, 사진 1장, 위치 있음)를 남기고 탈퇴한 지 31일 지났다
-- When  하드 삭제 작업을 실행한다
-- Then  그 다이어리의 `author_name_snapshot`이 "탈퇴한 회원입니다"이고, `created_by`·제목·본문·날짜·첨부·위치는 그대로다
-- Then  E가 하루의 다이어리를 조회하면 작성자 표시 이름이 "탈퇴한 회원입니다"다(#155-S26)
-- Given 정리 중 하나가 실패한다
-- Then  A의 삭제 전체가 롤백되고 스냅샷도 원래 이름 그대로다(#155-S20과 같은 규칙)
+시나리오는 [회원 탈퇴](../member/withdrawal.md)의 #155-S14(하드 삭제 뒤 다이어리 이름)를 따른다. 정리 중 하나가 실패하면 전체를 롤백하는 것은 #155-S20을 따른다. 이 문서에서 따로 정하지 않는다. (고침 #155: 리뷰 — #155-S14와 겹치는 시나리오를 합침)
 
 ## 범위 밖
 - 가족 없는 반려동물의 다이어리 삭제: [회원 탈퇴](../member/withdrawal.md) #155-S20
@@ -41,7 +35,7 @@ diary는 작성자를 내리는 응답(목록 `GET /api/v1/diaries`, 상세, 생
 1. 보관 중 표시 — #155-S24~S26의 다이어리 부분 ([회원 탈퇴](../member/withdrawal.md) 7단계)
    - 파일: diary의 작성자 탈퇴 확인 출력 포트와 `diary/adapter/out/member` 어댑터(member `FindWithdrawnMembersUseCase` 호출), 목록·상세·생성·수정 결과 조립
    - 확인: `./gradlew test --tests '*WithdrawalDisplayScenarioTest'`
-2. 하드 삭제 이름 지우기 — #155-S29 ([회원 탈퇴](../member/withdrawal.md) 6장 3단계와 함께)
+2. 하드 삭제 이름 지우기 — #155-S14의 다이어리 부분 ([회원 탈퇴](../member/withdrawal.md) 6장 3단계와 함께)
    - 파일: diary의 새 `AnonymizeDiaryAuthorUseCase`·서비스, 다이어리 저장소의 작성자별 일괄 갱신
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`
 

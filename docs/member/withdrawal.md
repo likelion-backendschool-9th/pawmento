@@ -178,7 +178,7 @@
    - postcard: 엽서 행. 기존 `DeletePostcardService`는 트랜잭션 안에서 부르면 거절(`Propagation.NEVER`)하므로 쓰지 않는다. 엽서 이미지·원본 사진 파일은 이 트랜잭션에서 지우지 않고, 커밋 뒤 기존 엽서 파일 정리 작업(`CleanupPostcardFilesUseCase`)이 행이 없는 파일을 지운다 (고침 #155: 12/2 — 엽서가 `pets`를 RESTRICT로 참조)
    - 첨부 연결을 지울 때 media의 기존 계약을 그대로 쓴다. media 입력 포트로 참조 수를 줄이고, 마지막 참조가 사라진 자산은 `DELETING`으로 표시하고 삭제 작업을 등록한다. 자산·삭제 작업 행은 지우지 않고, 파일은 이 트랜잭션에서 지우지 않는다([media](../media/README.md))
    - 마지막으로 반려동물 행을 지운다(다이어리·질문 답변·질문 배정·엽서가 `pets`를 `ON DELETE RESTRICT`로 참조하므로 마지막이다)
-3. 다른 반려동물에 남은 그 회원의 질문 답변은 `author_name_snapshot`만 "탈퇴한 회원입니다"로 바꾼다(Q1). 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 그대로 둔다. 다이어리도 `author_name_snapshot`만 같은 문구로 바꾼다([다이어리 탈퇴 작성자 #155-S29](../diary/withdrawn-author.md)). 다이어리·커뮤니티 글의 작성자 id는 그대로 둔다 (고침 #155: 12/2 — 다이어리 스냅샷 반영)
+3. 다른 반려동물에 남은 그 회원의 질문 답변은 `author_name_snapshot`만 "탈퇴한 회원입니다"로 바꾼다(Q1). 답변 본문·등록일·질문 스냅샷·가족 공통 진행은 그대로 둔다. 다이어리도 `author_name_snapshot`만 같은 문구로 바꾼다(#155-S14, [다이어리 탈퇴 작성자](../diary/withdrawn-author.md)). 다이어리·커뮤니티 글의 작성자 id는 그대로 둔다 (고침 #155: 12/2 — 다이어리 스냅샷 반영)
    - 그 회원이 올린 파일(`uploader_member_id`)이라도 다른 반려동물의 기록에 연결돼 있으면 지우지 않는다. 미디어 정리는 2의 반려동물 기록에 연결된 것만 대상이다
 4. 연결 끊기 대상(제공자, 제공자 사용자 id, 암호화 토큰)을 `social_unlink_retry`에 시도 0회로 옮겨 적는다
 5. `member_restore_token`·`social_account`·`member`를 지운다
@@ -196,6 +196,7 @@
 - Then  A의 글은 `GET /api/v1/posts/{id}`로 200이고 작성자 id는 그대로다
 - Then  하루의 다이어리 목록에서 A의 다이어리를 계속 조회할 수 있고, 첨부 사진은 `READY`이며 참조 수가 그대로다(올린 사람이 A여도 지우지 않는다)
 - Then  A의 질문 답변 `author_name_snapshot`이 "탈퇴한 회원입니다"이고, 답변 본문·등록일·질문 스냅샷과 하루의 현재 질문 진행은 그대로다
+- Then  A의 다이어리 `author_name_snapshot`이 "탈퇴한 회원입니다"이고, `created_by`·제목·본문·날짜·첨부·위치는 그대로다 (고침 #155: 12/2 — 다이어리 스냅샷)
 - (고침 #155: 리뷰 — 작성자를 비우지 않고 기존 기록 조회를 확인)
 
 #155-S15 아직 마감 전 [테스트]
@@ -287,7 +288,7 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
    - 파일: `social_account`에 `encrypted_refresh_token`, 구글 프로필 어댑터, 암호화 어댑터(키는 환경 변수 `SOCIAL_TOKEN_KEY`)
    - 확인: `./gradlew test --tests '*SocialTokenCipherTest' --tests '*WithdrawalRestoreScenarioTest'` (고침 #155: 리뷰 — S28 테스트 위치에 맞춤)
 6. 하드 삭제 스케줄러 — S14~S17, S18(삭제 쪽), S20, S23
-   - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), diary·question·map·postcard·pet의 반려동물 정리 입력 포트(첨부 연결 해제는 media의 기존 참조 감소·삭제 예약 입력 포트 재사용), question의 답변 이름 스냅샷 갱신 입력 포트(Q1), diary의 `AnonymizeDiaryAuthorUseCase`(#155-S29), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
+   - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), diary·question·map·postcard·pet의 반려동물 정리 입력 포트(첨부 연결 해제는 media의 기존 참조 감소·삭제 예약 입력 포트 재사용), question의 답변 이름 스냅샷 갱신 입력 포트(Q1), diary의 `AnonymizeDiaryAuthorUseCase`(#155-S14), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`
    - 3단계는 도메인별 PR(diary, map, postcard, question, pet)로 나누고, 마지막 member PR에서 묶어 부르며 스케줄러를 켠다. 정리 포트는 member 담당이 만들고 각 도메인 담당에게 리뷰를 받는다 (고침 #155: 12/2 결정)
 7. 작성자 표시 — S24~S26
