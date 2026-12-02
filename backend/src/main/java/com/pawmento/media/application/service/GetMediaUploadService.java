@@ -17,7 +17,7 @@ public class GetMediaUploadService implements GetMediaUploadUseCase {
   @Override
   @Transactional(readOnly = true)
   public GetMediaUploadResult get(GetMediaUploadQuery q) {
-    access.requireWriteAccess(q.memberId(), q.petId());
+    if (q.petId() != null) access.requireWriteAccess(q.memberId(), q.petId());
     MediaAsset asset =
         load.findById(q.assetId()).orElseThrow(() -> new MediaAssetNotFoundException());
     asset.requireOwner(q.memberId(), q.petId());
