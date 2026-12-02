@@ -2,6 +2,8 @@ export type Account = {
   id: string;
   email: string;
   nickname: string;
+  // 같은 닉네임을 구분하는 숫자 4자리 태그. 서버 계정에는 있고, 데모 계정에는 없다 (#137, #446)
+  tag?: string;
   role?: "USER" | "ADMIN";
   // 탭 안에서만 쓰는 데모 세션이 만든 계정이다. 서버 로그인 계정에는 없다.
   demo?: true;
@@ -16,4 +18,9 @@ export type SessionSource = "http" | "demo" | null;
 // 일반 회원가입으로 만든 계정은 이메일이 @pawmento.local로 끝나도 데모가 아니다.
 export function isDemoAccount(account: Account | null | undefined) {
   return account?.demo === true;
+}
+
+// 화면에 보이는 내 이름. 태그가 있으면 "다윗#0427"처럼 붙이고, 없으면(데모 계정) 닉네임만 쓴다 (docs/member/account-tag.md, #446)
+export function displayName(account: Pick<Account, "nickname" | "tag">) {
+  return account.tag ? `${account.nickname}#${account.tag}` : account.nickname;
 }

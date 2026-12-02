@@ -5,6 +5,7 @@ import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { useOptionalSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { PageHeading } from "@/features/shell/components/WorkspaceUi";
+import { displayName } from "@/features/member/types/account";
 import s from "./MoreScreen.module.css";
 
 export function MoreScreen() {
@@ -48,7 +49,7 @@ export function MoreScreen() {
       <Link href="/account" className={s.account}>
         <span className={s.avatar}>{account.nickname.slice(0, 1)}</span>
         <span>
-          <strong>{account.nickname}</strong>
+          <strong>{displayName(account)}</strong>
           <small>내 정보 관리</small>
         </span>
         <Icon name="chevron" size={18} />
