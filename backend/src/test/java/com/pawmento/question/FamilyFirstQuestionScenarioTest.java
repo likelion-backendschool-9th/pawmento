@@ -55,7 +55,7 @@ class FamilyFirstQuestionScenarioTest {
 
   @ParameterizedTest
   @CsvSource({"ACTIVE,false", "ACTIVE,true", "GARDEN,false", "GARDEN,true"})
-  @DisplayName("#31-S3 실제 가입한 두 가족의 동시 최초 배정은 DB 잠금 대기 후 한 질문·진행으로 수렴한다")
+  @DisplayName("#31-S3 [동시성] 실제 가입한 두 가족의 동시 최초 배정은 DB 잠금 대기 후 한 질문·진행으로 수렴한다")
   void concurrentFamilyAssignment(String mode, boolean secondFamilyFirst) throws Exception {
     var owner = member("소유주");
     var familyA = member("가족 A");

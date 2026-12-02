@@ -15,7 +15,7 @@ class QuestionProgressTest {
   }
 
   @Test
-  @DisplayName("#31-S2/S10 같은 모드의 활성 후보에서 직전 원본을 피하되 하나뿐이면 반복을 허용한다")
+  @DisplayName("#31-S2/S10 [경계] 직전 원본은 대안이 없을 때만 다시 배정하고 배정 문구를 복사한다")
   void eligibleCandidates() {
     var progress = QuestionProgress.create(1L, QuestionMode.ACTIVE);
     var first = question(1, QuestionMode.ACTIVE, true);
@@ -25,6 +25,29 @@ class QuestionProgressTest {
     assertThat(progress.candidates(List.of(first, second, wrong, disabled), 1L))
         .containsExactly(second);
     assertThat(progress.candidates(List.of(first, wrong, disabled), 1L)).containsExactly(first);
+
+    var prompt = QuestionPrompt.assign(1L, QuestionMode.ACTIVE, first, 1, NOW);
+    assertThat(prompt.getQuestionSnapshot()).isEqualTo("질문 1");
+    assertThat(prompt.getAssignedAt()).isEqualTo(NOW);
+    assertThatThrownBy(
+            () ->
+                QuestionPrompt.assign(
+                    1L, QuestionMode.ACTIVE, question(1, QuestionMode.GARDEN, true), 1, NOW))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(
+            () ->
+                QuestionPrompt.assign(
+                    1L, QuestionMode.ACTIVE, question(1, QuestionMode.ACTIVE, false), 1, NOW))
+        .isInstanceOf(IllegalStateException.class);
+    var assignedProgress = QuestionProgress.restore(1L, QuestionMode.ACTIVE, 10L, 2);
+    assignedProgress.requireCurrent(
+        QuestionPrompt.restore(10L, 1L, QuestionMode.ACTIVE, 1L, "질문", 1, NOW));
+    assertThatThrownBy(
+            () ->
+                assignedProgress.requireCurrent(
+                    QuestionPrompt.restore(10L, 2L, QuestionMode.ACTIVE, 1L, "질문", 1, NOW)))
+        .isInstanceOf(
+            com.pawmento.question.domain.exception.QuestionProgressInconsistentException.class);
   }
 
   @Test
@@ -38,33 +61,5 @@ class QuestionProgressTest {
     assertThatThrownBy(() -> progress.assigned(11L)).isInstanceOf(IllegalStateException.class);
     assertThat(progress.getCurrentPromptId()).isEqualTo(10);
     assertThat(progress.getNextSequence()).isEqualTo(2);
-  }
-
-  @Test
-  @DisplayName("#31-S2/S10 배정 문구를 복사하고 다른 모드·비활성 질문을 거절한다")
-  void snapshotsQuestion() {
-    var prompt =
-        QuestionPrompt.assign(
-            1L, QuestionMode.ACTIVE, question(1, QuestionMode.ACTIVE, true), 1, NOW);
-    assertThat(prompt.getQuestionSnapshot()).isEqualTo("질문 1");
-    assertThat(prompt.getAssignedAt()).isEqualTo(NOW);
-    assertThatThrownBy(
-            () ->
-                QuestionPrompt.assign(
-                    1L, QuestionMode.ACTIVE, question(1, QuestionMode.GARDEN, true), 1, NOW))
-        .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(
-            () ->
-                QuestionPrompt.assign(
-                    1L, QuestionMode.ACTIVE, question(1, QuestionMode.ACTIVE, false), 1, NOW))
-        .isInstanceOf(IllegalStateException.class);
-    var progress = QuestionProgress.restore(1L, QuestionMode.ACTIVE, 10L, 2);
-    progress.requireCurrent(QuestionPrompt.restore(10L, 1L, QuestionMode.ACTIVE, 1L, "질문", 1, NOW));
-    assertThatThrownBy(
-            () ->
-                progress.requireCurrent(
-                    QuestionPrompt.restore(10L, 2L, QuestionMode.ACTIVE, 1L, "질문", 1, NOW)))
-        .isInstanceOf(
-            com.pawmento.question.domain.exception.QuestionProgressInconsistentException.class);
   }
 }

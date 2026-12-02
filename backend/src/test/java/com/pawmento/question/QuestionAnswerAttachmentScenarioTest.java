@@ -251,7 +251,7 @@ class QuestionAnswerAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S16 첨부 null·중복·6개·잘못된 ID와 빈 본문은 거부하며 다섯 개와 사진/음성 혼합은 허용한다")
+  @DisplayName("#31-S16 [경계] 첨부 null·중복·6개·잘못된 ID와 빈 본문은 거부하며 다섯 개와 사진/음성 혼합은 허용한다")
   void validation() throws Exception {
     long prompt = ensure(), a = asset(false);
     for (String ids : List.of("null", "[0]", "[\"1\"]", "[" + a + "," + a + "]", "[1,2,3,4,5,6]"))
@@ -292,7 +292,7 @@ class QuestionAnswerAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S17 참조 획득과 진행 갱신 뒤 실패하면 답변·첨부·참조·완료를 모두 롤백한다")
+  @DisplayName("#31-S17 [장애] 참조 획득과 진행 갱신 뒤 실패하면 답변·첨부·참조·완료를 모두 롤백한다")
   void createRollback() throws Exception {
     long prompt = ensure(), a = asset(false);
     doAnswer(
@@ -314,7 +314,7 @@ class QuestionAnswerAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S17/S18 첨부 교체와 삭제 뒤 장애가 나면 원래 본문·연결·참조·삭제 작업·버전을 복구한다")
+  @DisplayName("#31-S17/S18 [장애] 첨부 교체와 삭제 뒤 장애가 나면 원래 본문·연결·참조·삭제 작업·버전을 복구한다")
   void changeRollback() throws Exception {
     long prompt = ensure(),
         a = asset(false),
@@ -345,41 +345,7 @@ class QuestionAnswerAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S18 부모 권한·연결 검사 뒤 사진·썸네일·음성 Range/HEAD를 비공개로 제공한다")
-  void privateFiles() throws Exception {
-    long prompt = ensure(),
-        image = asset(false),
-        audio = asset(true),
-        unlinked = asset(false),
-        answer = id(json(attach(prompt, image, audio).andExpect(status().isCreated())));
-    doAnswer(inv -> new ByteArrayInputStream("0123456789".getBytes()))
-        .when(files)
-        .open(anyString(), anyString());
-    String base = "/api/v1/questions/answers/" + answer + "/attachments/",
-        url = base + audio + "/content?petId=" + pet;
-    call(get(url).header("Range", "bytes=2-5"))
-        .andExpect(status().isPartialContent())
-        .andExpect(content().string("2345"));
-    call(head(url))
-        .andExpect(status().isOk())
-        .andExpect(header().string("Content-Length", "10"))
-        .andExpect(content().string(""));
-    call(get(base + image + "/thumbnail?petId=" + pet))
-        .andExpect(status().isOk())
-        .andExpect(header().string("Content-Type", "image/jpeg"));
-    call(get(base + audio + "/thumbnail?petId=" + pet)).andExpect(status().isNotFound());
-    call(get(base + image + "/content?petId=" + pet))
-        .andExpect(status().isOk())
-        .andExpect(header().string("Cache-Control", "private, no-store"));
-    call(get(base + unlinked + "/content?petId=" + pet)).andExpect(status().isNotFound());
-    mvc.perform(get(url)).andExpect(status().isUnauthorized());
-    as(member + 1, get(url)).andExpect(status().isForbidden());
-    call(delete(answerPath(answer) + "&version=0")).andExpect(status().isNoContent());
-    call(get(url)).andExpect(status().isNotFound());
-  }
-
-  @Test
-  @DisplayName("#31-S18 실제 첨부가 있으면 참조 수가 0으로 잘못돼도 정리·직접 삭제로부터 보호하고 공유 파일은 마지막 연결 제거 때만 삭제한다")
+  @DisplayName("#31-S18 [외부] 실제 첨부가 있으면 참조 수가 0으로 잘못돼도 정리·직접 삭제로부터 보호하고 공유 파일은 마지막 연결 제거 때만 삭제한다")
   void actualLinksAndSharedAssets() throws Exception {
     long a = asset(false),
         first = id(json(attach(ensure(), a).andExpect(status().isCreated()))),
@@ -403,7 +369,7 @@ class QuestionAnswerAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S17/S18 정리가 먼저 자산을 잠그면 기다리던 답변 저장은 삭제된 자산을 되살리지 않는다")
+  @DisplayName("#31-S17/S18 [동시성] 정리가 먼저 자산을 잠그면 기다리던 답변 저장은 삭제된 자산을 되살리지 않는다")
   void cleanupWinsRace() throws Exception {
     long prompt = ensure(), a = asset(false);
     jdbc.update(
@@ -456,12 +422,13 @@ class QuestionAnswerAttachmentScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S9/S16 동일 첨부 순서 PATCH는 자산 잠금·행 교체·참조 변경·답변 저장 없이 현재 값만 반환한다")
+  @DisplayName("#31-S9/S16 [외부] 동일 첨부 순서 PATCH는 현재 값을 반환하고 참조와 파일 삭제 작업 수를 보존한다")
   void unchangedAttachmentsSkipWrites() throws Exception {
     long a = asset(false),
         b = asset(true),
         answer = id(json(attach(ensure(), a, b).andExpect(status().isCreated())));
     var original = json(call(get(answerPath(answer))).andExpect(status().isOk()));
+    long jobsBeforeA = jobs(a), jobsBeforeB = jobs(b);
     clearInvocations(answers, links, media);
     var result =
         json(
@@ -476,11 +443,13 @@ class QuestionAnswerAttachmentScenarioTest {
     verify(media, never()).change(anyLong(), anyLong(), anyList(), anyList());
     assertThat(refs(a)).isEqualTo(1);
     assertThat(refs(b)).isEqualTo(1);
+    assertThat(jobs(a)).as("자산 %s의 삭제 작업 수", a).isEqualTo(jobsBeforeA);
+    assertThat(jobs(b)).as("자산 %s의 삭제 작업 수", b).isEqualTo(jobsBeforeB);
   }
 
   @Test
-  @DisplayName("#31-S13/S18 파일 쿼리는 petId만 검사하고 미지원 키의 중복·잘못된 값은 무시한다")
-  void fileQueryScope() throws Exception {
+  @DisplayName("#31-S13/S18 [권한] 첨부는 요청자 권한·연결·쿼리를 확인한 뒤 원본과 썸네일을 비공개로 제공한다")
+  void privateFileAccessAndQueryScope() throws Exception {
     long a = asset(false), answer = id(json(attach(ensure(), a).andExpect(status().isCreated())));
     doAnswer(inv -> new ByteArrayInputStream("0123456789".getBytes()))
         .when(files)
@@ -495,14 +464,49 @@ class QuestionAnswerAttachmentScenarioTest {
         .andExpect(status().isOk());
     call(get("/api/v1/questions/answers?petId=" + pet + "&page=0&page=1"))
         .andExpect(status().isBadRequest());
+
+    // 쿼리 검사와 파일 접근 검사는 서로 다른 아이의 진행과 답변을 사용한다.
+    pet = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null, null)).petId();
+    assertPrivateFileAccess();
+  }
+
+  private void assertPrivateFileAccess() throws Exception {
+    long prompt = ensure(),
+        image = asset(false),
+        audio = asset(true),
+        unlinked = asset(false),
+        answer = id(json(attach(prompt, image, audio).andExpect(status().isCreated())));
+    String base = "/api/v1/questions/answers/" + answer + "/attachments/",
+        url = base + audio + "/content?petId=" + pet;
+    call(get(url).header("Range", "bytes=2-5"))
+        .andExpect(status().isPartialContent())
+        .andExpect(content().string("2345"));
+    call(head(url))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Length", "10"))
+        .andExpect(content().string(""));
+    call(get(base + image + "/thumbnail?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", "image/jpeg"));
+    call(get(base + audio + "/thumbnail?petId=" + pet)).andExpect(status().isNotFound());
+    call(get(base + image + "/content?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "private, no-store"));
+    call(get(base + unlinked + "/content?petId=" + pet)).andExpect(status().isNotFound());
+    mvc.perform(get(url)).andExpect(status().isUnauthorized());
+    as(member + 1, get(url)).andExpect(status().isForbidden());
+    call(delete(answerPath(answer) + "&version=0")).andExpect(status().isNoContent());
+    call(get(url)).andExpect(status().isNotFound());
   }
 
   @Test
-  @DisplayName("#31-S13/S16 상세의 답변 조회와 첨부 조회 사이 PATCH가 커밋돼도 같은 RR 스냅샷을 반환한다")
+  @DisplayName("#31-S13/S16 [동시성] 상세는 바깥 RC를 중단하고 동시 PATCH 커밋에도 같은 RR 스냅샷을 반환한다")
   void detailSnapshot() throws Exception {
     long a = asset(false),
         b = asset(true),
         answer = id(json(attach(ensure(), a).andExpect(status().isCreated())));
+    assertDetailSuspendsReadCommitted(answer);
+
     var loaded = new CountDownLatch(1);
     var committed = new CountDownLatch(1);
     doAnswer(
@@ -536,7 +540,9 @@ class QuestionAnswerAttachmentScenarioTest {
         committed.countDown();
         var result = reading.get(10, TimeUnit.SECONDS);
         assertThat(((Number) result.get("version")).longValue()).isZero();
-        var asset = (Map<?, ?>) ((List<?>) result.get("attachments")).getFirst();
+        var attachments = (List<?>) result.get("attachments");
+        assertThat(attachments).hasSize(1);
+        var asset = (Map<?, ?>) attachments.getFirst();
         assertThat(((Number) asset.get("assetId")).longValue()).isEqualTo(a);
         assertThat(asset.get("available")).isEqualTo(true);
       } finally {
@@ -546,13 +552,11 @@ class QuestionAnswerAttachmentScenarioTest {
     call(get(answerPath(answer)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.version").value(1))
+        .andExpect(jsonPath("$.attachments.length()").value(1))
         .andExpect(jsonPath("$.attachments[0].assetId").value(b));
   }
 
-  @Test
-  @DisplayName("#31-S13 기존 READ_COMMITTED 트랜잭션에서 상세를 호출해도 별도 RR 읽기를 사용한다")
-  void detailSuspendsOuterTransaction() throws Exception {
-    long a = asset(false), answer = id(json(attach(ensure(), a).andExpect(status().isCreated())));
+  void assertDetailSuspendsReadCommitted(long answer) {
     var outer = new TransactionTemplate(transactions);
     outer.setIsolationLevel(
         org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);

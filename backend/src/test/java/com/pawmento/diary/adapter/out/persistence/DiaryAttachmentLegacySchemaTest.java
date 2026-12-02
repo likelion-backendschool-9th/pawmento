@@ -14,7 +14,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 class DiaryAttachmentLegacySchemaTest {
   @Test
-  @DisplayName("#32-S28/#31-S16 #107 첨부 스키마를 #115로 이관·초기화해도 기존 FK·순서 유니크는 하나만 남고 데이터와 삭제 정책을 보존한다")
+  @DisplayName("#32-S28/#31-S16 [이관] #107 첨부 스키마를 #115로 이관·초기화해도 기존 FK·순서 유니크는 하나만 남고 데이터와 삭제 정책을 보존한다")
   void legacyConstraintsAreNotDuplicated() throws Exception {
     try (var postgres = new PostgreSQLContainer("postgres:18-alpine")) {
       postgres.start();

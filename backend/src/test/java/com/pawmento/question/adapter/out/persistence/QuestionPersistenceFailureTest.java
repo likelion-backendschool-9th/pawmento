@@ -82,7 +82,7 @@ class QuestionPersistenceFailureTest {
   }
 
   @Test
-  @DisplayName("#31-S3 EntityManager 직접 잠금의 일시 장애도 503이며 무결성·계약 위반은 그대로 남긴다")
+  @DisplayName("#31-S3 [장애] EntityManager 직접 잠금의 일시 장애도 503이며 무결성·계약 위반은 그대로 남긴다")
   void nativeLockFailurePolicy() {
     for (RuntimeException failure :
         new RuntimeException[] {

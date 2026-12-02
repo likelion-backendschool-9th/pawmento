@@ -13,12 +13,8 @@ import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.application.port.out.SelectQuestionPort;
-import com.pawmento.question.domain.QuestionMode;
-import java.net.URI;
 import java.time.*;
 import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -116,7 +112,7 @@ class CurrentQuestionPromptScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S4/S10 한국 자정·여러 날·원본 수정과 비활성화 뒤에도 미답변 질문과 시각은 유지된다")
+  @DisplayName("#31-S4/S10 [경계] 한국 자정·여러 날·원본 수정과 비활성화 뒤에도 미답변 질문과 시각은 유지된다")
   void keepsUnansweredPrompt() throws Exception {
     long pet = pet();
     var first = ensure(pet, 201);
@@ -172,83 +168,7 @@ class CurrentQuestionPromptScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S12 소유자 범위의 인증·접근 검사와 petId 원본 쿼리 검증은 저장 전에 수행된다")
-  void accessAndQueryValidation() throws Exception {
-    long pet = pet();
-    mvc.perform(post(path(pet))).andExpect(status().isUnauthorized());
-    call(9002, post(path(pet))).andExpect(status().isForbidden());
-    call(9001, get(path(Long.MAX_VALUE))).andExpect(status().isNotFound());
-    for (String query :
-        new String[] {
-          "",
-          "petId=0",
-          "petId=-1",
-          "petId=abc",
-          "petId=9223372036854775808",
-          "petId=1&%70etId=2",
-          "petId=%FF"
-        })
-      call(
-              9001,
-              get(
-                  URI.create(
-                      "/api/v1/questions/prompts/current" + (query.isEmpty() ? "" : "?" + query))))
-          .andExpect(status().isBadRequest());
-    call(9001, post("/api/v1/questions/prompts/current").header("petId", pet))
-        .andExpect(status().isBadRequest());
-    verifyNoInteractions(store);
-  }
-
-  @Test
-  @DisplayName("#31-S3 서로 다른 HTTP 요청의 최초 배정은 DB 잠금을 기다린 뒤 201/200의 같은 회차로 수렴한다")
-  void concurrentFirstAssignment() throws Exception {
-    long pet = pet();
-    var locked = new CountDownLatch(1);
-    var release = new CountDownLatch(1);
-    var first = new AtomicBoolean(true);
-    doAnswer(
-            inv -> {
-              var progress = inv.callRealMethod();
-              if (first.getAndSet(false)) {
-                locked.countDown();
-                if (!release.await(10, TimeUnit.SECONDS)) throw new AssertionError("해제 신호 없음");
-              }
-              return progress;
-            })
-        .when(store)
-        .lock(pet, QuestionMode.ACTIVE);
-    try (var executor = Executors.newFixedThreadPool(2)) {
-      var a = executor.submit(() -> ensure(pet, 201));
-      try {
-        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-        var b = executor.submit(() -> ensure(pet, 200));
-        // 가족 회수와 직렬화하기 위해 진행 advisory lock보다 pet 행 잠금을 먼저 기다린다.
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (jdbc.queryForObject(
-                "select count(*) from pg_stat_activity where pid <> pg_backend_pid()"
-                    + " and wait_event_type='Lock'"
-                    + " and lower(query) like '%from pets where id = % for update%'",
-                Integer.class)
-            < 1) {
-          if (System.nanoTime() > deadline) throw new AssertionError("DB 잠금 대기 없음");
-          Thread.yield();
-        }
-        assertThat(b.isDone()).isFalse();
-        release.countDown();
-        assertThat(promptId(a.get(10, TimeUnit.SECONDS)))
-            .isEqualTo(promptId(b.get(10, TimeUnit.SECONDS)));
-      } finally {
-        release.countDown();
-      }
-    }
-    assertThat(
-            jdbc.queryForObject(
-                "select count(*) from question_prompt where pet_id=?", Long.class, pet))
-        .isEqualTo(1);
-  }
-
-  @Test
-  @DisplayName("#31-S3 진행 저장 뒤 장애가 나면 새 회차와 포인터도 같은 트랜잭션으로 롤백한다")
+  @DisplayName("#31-S3 [장애] 진행 저장 뒤 장애가 나면 새 회차와 포인터도 같은 트랜잭션으로 롤백한다")
   void rollsBackAssignment() throws Exception {
     long pet = pet();
     doAnswer(

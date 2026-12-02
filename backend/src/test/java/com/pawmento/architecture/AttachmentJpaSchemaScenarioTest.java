@@ -45,7 +45,7 @@ class AttachmentJpaSchemaScenarioTest {
   @Autowired Clock clock;
 
   @Test
-  @DisplayName("#31-S16/#32-S9 JPA가 먼저 만든 첨부 테이블에도 복합키·FK·순서 유니크·비음수 제약이 남는다")
+  @DisplayName("#31-S16/#32-S9 [이관] JPA가 먼저 만든 첨부 테이블에도 복합키·FK·순서 유니크·비음수 제약이 남는다")
   void freshSchemaConstraints() {
     for (var definition :
         Map.of("diary_attachments", "diary", "question_answer_attachment", "answer").entrySet()) {
@@ -94,7 +94,7 @@ class AttachmentJpaSchemaScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S16/S17/#32-S9 같은 TX에서 읽은 연결을 교체·원복하고 초기화 SQL을 재적용해도 기존 ID·순서·참조를 보존한다")
+  @DisplayName("#31-S16/S17/#32-S9 [이관] 같은 TX에서 읽은 연결을 교체·원복하고 초기화 SQL을 재적용해도 기존 ID·순서·참조를 보존한다")
   void identityMapAndSchemaReapplication() throws Exception {
     long member =
         members
