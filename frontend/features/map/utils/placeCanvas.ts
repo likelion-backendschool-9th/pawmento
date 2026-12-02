@@ -45,7 +45,7 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
   return !areaLoading && target.sawLoading;
 }
 
-// 인접 지역을 함께 볼 수 있도록 네이버 지도에서 12단계까지 축소한다.
+// 시·도 이름이 보이도록 네이버 지도에서 11단계까지 축소한다.
 export const MAP_MIN_ZOOM = 11;
 export const MAP_START_ZOOM = 15;
 

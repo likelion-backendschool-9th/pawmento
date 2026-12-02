@@ -233,8 +233,8 @@ export function NaverPlaceCanvas({
         const labels = layoutRegionLabels(regions.map((region) => {
           const position = new maps.LatLng(region.latitude, region.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
-        }), center, latest.current.selectedRegionCode);
-        markers.current = labels.filter(({ showName }) => !province || showName).map(({ anchor: { region, position }, showName }) => {
+        }), center, latest.current.selectedRegionCode, province);
+        markers.current = labels.map(({ anchor: { region, position }, showName }) => {
           const button = document.createElement("button");
           button.type = "button";
           button.className = styles.regionMarker;

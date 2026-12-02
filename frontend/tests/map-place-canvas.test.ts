@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { startAreaRegionRequest, type AreaRegionOutcome } from "../features/map/utils/areaRegionRequest.ts";
 import { layoutRegionLabels } from "../features/map/utils/regionLabels.ts";
 import {
   MAP_MIN_ZOOM,
@@ -18,6 +19,32 @@ import {
 // 휴대폰에서 장소 카드가 지도 아래를 덮는다. 선택한 마커가 그 뒤나 칩 뒤에 가려지지 않게 옮길 거리를 구한다(#172-S17).
 const base = { height: 700, covered: 340 };
 
+test("#493-S1 지역 집계 실패는 기존 핀으로 전환하고 취소된 결과는 전달하지 않는다", async () => {
+  const bounds = { minLatitude: 37, maxLatitude: 38, minLongitude: 126, maxLongitude: 127 };
+  const pins = { places: [], truncated: false, dataAsOf: null, sample: false };
+  const fallback = await new Promise<AreaRegionOutcome>((resolve) => {
+    startAreaRegionRequest({
+      listRegions: async () => { throw new Error("집계 자료가 없어요."); },
+      list: async () => pins,
+    }, bounds, ["HOSPITAL"], "DISTRICT", resolve);
+  });
+  assert.deepEqual(fallback, { mode: "pins", result: pins });
+
+  let complete: () => void = () => assert.fail("집계 조회가 시작되지 않았어요.");
+  let aborted = false;
+  const cancel = startAreaRegionRequest({
+    listRegions: (_, __, ___, signal) => new Promise((resolve) => {
+      signal?.addEventListener("abort", () => { aborted = true; });
+      complete = () => resolve({ boundaryVersion: "v1", regions: [], unclassified: {} });
+    }),
+    list: async () => assert.fail("취소된 요청으로 핀을 조회하면 안 돼요."),
+  }, bounds, ["HOSPITAL"], "DISTRICT", () => assert.fail("취소된 결과를 전달하면 안 돼요."));
+  cancel();
+  complete();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(aborted, true);
+});
+
 test("#493-S1 밀집한 지도에서 터치가 겹치는 지역은 줄이고 빈 공간이 생기면 이름표를 복원한다", () => {
   const center = { x: 100, y: 100 };
   const at = (code: string, x: number) => ({ x, y: 100, region: { code, name: "성수동1가" } });
@@ -25,6 +52,8 @@ test("#493-S1 밀집한 지도에서 터치가 겹치는 지역은 줄이고 빈
   assert.deepEqual(layoutRegionLabels(markers, center).map(({ anchor, showName }) =>
     [anchor.region.code, showName]), [["A", false], ["B", true]]);
   assert.equal(layoutRegionLabels(markers, center, "C")[0]?.anchor.region.code, "C");
+  assert.deepEqual(layoutRegionLabels(markers, center, undefined, true)
+    .map(({ anchor, showName }) => [anchor.region.code, showName]), [["A", true]]);
   assert.ok(layoutRegionLabels([at("A", 100), at("B", 230), at("C", -25)], center)
     .every(({ showName }) => showName));
 });
