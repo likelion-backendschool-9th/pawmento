@@ -686,3 +686,12 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 시트가 커질 때 내 위치 점이 영역 안일 때만 다시 맞추는 조건은 `map-place-canvas`의 #317-S4 `shouldRecenterOnGrow` 테스트로 확인한다.
 
 자동 확인에서 빠지는 범위: 실제 지도에서 옮겨 둔 지도가 시트를 키워도 그대로 있는지, 지도 영역 조회가 오래 걸릴 때의 화면은 직접 확인한다.
+
+## 커뮤니티 이미지의 도메인 테스트를 HTTP로 모음 (#361)
+
+#361-S8·S9를 HTTP 시나리오(`MediaUploadScenarioTest`)로 확인하게 되어, 같은 판정을 보던 도메인 테스트 2개를 지웠다(#491 리뷰). 반려동물 자산을 `petId` 없이 다루는 400은 기존 #79-S1이 모든 미디어 API로 본다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `MediaAssetTest.communityImageHasNoPet`(#361-S8) | `MediaUploadScenarioTest.communityImageWithoutPet`(#361-S8)가 `petId` 없이 만들기·올리기·READY·상태·미리보기·썸네일·삭제와 `pet_id` 없음을 보고, `communityImageRejections`(#361-S9)가 다른 회원 403과 `petId`를 붙인 업로더 403을 본다 | `requireOwner`를 직접 호출했을 때의 예외 타입 |
+| `MediaAssetTest.petRuleFollowsPurpose`(#361-S9) | `MediaUploadScenarioTest.communityImageRejections`(#361-S9)가 커뮤니티에 `petId` 400, 커뮤니티 음성 415, 답변 용도 `petId` 없음 400을 보고, `petHeaderCannotSupplyQuery`(#79-S1)가 다이어리 자산을 `petId` 없이 다루는 모든 API의 400을 본다 | 프로필 사진 용도에서 `petId`를 뺀 경우(같은 `belongsToPet` 규칙) |

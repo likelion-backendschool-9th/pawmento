@@ -20,7 +20,7 @@ public class GetMediaPreviewService implements GetMediaPreviewUseCase {
   @Transactional(readOnly = true)
   public GetMediaPreviewResult get(GetMediaPreviewQuery q) {
     boolean thumbnail = q.thumbnail();
-    access.requireWriteAccess(q.memberId(), q.petId());
+    if (q.petId() != null) access.requireWriteAccess(q.memberId(), q.petId());
     var a = load.findById(q.assetId()).orElseThrow(() -> new MediaAssetNotFoundException());
     a.requireOwner(q.memberId(), q.petId());
     a.requirePreview(clock.instant());

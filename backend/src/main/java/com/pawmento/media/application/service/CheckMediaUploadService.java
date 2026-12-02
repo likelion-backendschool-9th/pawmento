@@ -20,7 +20,7 @@ public class CheckMediaUploadService implements CheckMediaUploadUseCase {
   @Override
   @Transactional(readOnly = true)
   public void check(CheckMediaUploadQuery q) {
-    access.requireWriteAccess(q.memberId(), q.petId());
+    if (q.petId() != null) access.requireWriteAccess(q.memberId(), q.petId());
     MediaAsset a = load.findById(q.assetId()).orElseThrow(() -> new MediaAssetNotFoundException());
     a.requireOwner(q.memberId(), q.petId());
     a.requirePending(clock.instant());
