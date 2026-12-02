@@ -1,0 +1,45 @@
+import { ApiError, type MultipartApiClient } from "../../../lib/http/apiClient.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import { mediaStatuses, type MediaUpload } from "../types/MediaUpload.ts";
+
+function id(value: unknown): string {
+  if ((typeof value !== "string" && typeof value !== "number") || (typeof value === "number" && !Number.isSafeInteger(value)) || !/^[1-9]\d*$/.test(String(value))) throw new ApplicationError("VALIDATION", "파일 정보를 확인해 주세요.");
+  return String(value);
+}
+function map(dto: unknown, petId: string, assetId?: string, expectedType?: MediaUpload["type"]): MediaUpload {
+  try {
+    const d = dto as Record<string, unknown>;
+    const asset = id(d.assetId);
+    if (id(d.petId) !== petId || (assetId && assetId !== asset) || d.purpose !== "DIARY_ATTACHMENT" || (expectedType && d.type !== expectedType) || !["IMAGE", "AUDIO"].includes(String(d.type)) || !mediaStatuses.includes(d.status as MediaUpload["status"]) || (typeof d.expiresAt !== "string" || !Number.isFinite(Date.parse(d.expiresAt)))) throw Error();
+    for (const [key, suffix] of [["contentPath", "content"], ["statusPath", ""], ["previewPath", "preview"], ["thumbnailPath", "thumbnail"]]) {
+      if (d[key] != null && d[key] !== `/api/v1/media/${asset}${suffix ? `/${suffix}` : ""}?petId=${petId}`) throw Error();
+    }
+    if (d.status === "READY" && ((d.type === "IMAGE" ? !["image/jpeg", "image/png"].includes(String(d.mimeType)) : d.mimeType !== "audio/mp4") || !Number.isSafeInteger(d.sizeBytes) || Number(d.sizeBytes) <= 0 || Number(d.sizeBytes) > 15728640 || (d.type === "AUDIO" && (!Number.isSafeInteger(d.durationMs) || Number(d.durationMs) <= 0 || Number(d.durationMs) > 300000)))) throw Error();
+    return { ...d, assetId: asset, petId } as MediaUpload;
+  } catch { throw new ApplicationError("INVALID_RESPONSE", "파일 처리 결과를 확인하지 못했어요. 상태를 다시 확인해 주세요."); }
+}
+export function createMediaUploadApi(http: MultipartApiClient) {
+  return {
+    async create(pet: string, file: File, signal?: AbortSignal) {
+      const petId = id(pet);
+      return map(await http.post(`/media/uploads?petId=${petId}`, { purpose: "DIARY_ATTACHMENT", filename: file.name, mimeType: file.type, sizeBytes: file.size, ...(file.type.startsWith("image/") ? { locationConsent: { granted: false } } : {}) }, signal), petId, undefined, file.type.startsWith("image/") ? "IMAGE" : "AUDIO");
+    },
+    async upload(pet: string, asset: string, file: File, signal?: AbortSignal) {
+      const petId = id(pet), assetId = id(asset), form = new FormData(); form.append("file", file);
+      return map(await http.postForm(`/media/${assetId}/content?petId=${petId}`, form, signal), petId, assetId, file.type.startsWith("image/") ? "IMAGE" : "AUDIO");
+    },
+    async get(pet: string, asset: string, signal?: AbortSignal, expectedType?: MediaUpload["type"]) {
+      const petId = id(pet), assetId = id(asset);
+      return map(await http.get(`/media/${assetId}?petId=${petId}`, signal), petId, assetId, expectedType);
+    },
+    cancel(pet: string, asset: string) { return http.delete(`/media/${id(asset)}?petId=${id(pet)}`); },
+  };
+}
+export function mediaFailure(cause: unknown) {
+  const conflict = cause instanceof ApiError && cause.status === 409;
+  if (cause instanceof ApiError && cause.status === 401) return { conflict, expired: true, uncertain: false, message: "로그인이 필요해요." };
+  if (cause instanceof ApiError && cause.status === 413) return { conflict, expired: false, uncertain: false, message: "파일당 최대 15MB까지 추가할 수 있어요." };
+  if (cause instanceof ApiError && cause.status === 415) return { conflict, expired: false, uncertain: false, message: "지원하지 않는 사진·음성 형식이에요." };
+  if (cause instanceof ApiError && cause.status === 403) return { conflict, expired: false, uncertain: false, message: "파일에 접근할 수 없어요. 아이의 접근 권한을 다시 확인해 주세요." };
+  return { conflict, expired: false, uncertain: !(cause instanceof ApiError) || cause.status >= 500, message: "파일 처리 결과를 확인하지 못했어요. 상태를 다시 확인해 주세요." };
+}
