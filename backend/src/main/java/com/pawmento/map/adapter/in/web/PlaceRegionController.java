@@ -72,7 +72,7 @@ class PlaceRegionController {
 			return Level.valueOf(level);
 		}
 		catch (IllegalArgumentException exception) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level은 PROVINCE, DISTRICT, NEIGHBORHOOD 중 하나입니다.");
+			throw InvalidMapRequestException.invalidRegionLevel();
 		}
 	}
 

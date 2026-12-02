@@ -33,7 +33,8 @@ class PlaceRegionQueryJpaAdapter implements LoadPlaceRegionsPort {
 
 	@Override
 	public Optional<Snapshot> loadActive(MapArea area, Set<PlaceCategory> categories) {
-		if (boundaryVersion.isEmpty()) {
+		if (boundaryVersion.isEmpty()
+				|| entityManager.find(PublishedPlaceBoundaryJpaEntity.class, boundaryVersion) == null) {
 			return Optional.empty();
 		}
 		Map<Long, Assignment> assignments = new HashMap<>();
@@ -59,8 +60,13 @@ class PlaceRegionQueryJpaAdapter implements LoadPlaceRegionsPort {
 			candidates.add(place);
 			String districtCode = row.get(2, String.class);
 			if (districtCode != null) {
+				String neighborhood = row.get(3, String.class);
+				// 법정 읍·면·동 코드의 앞 다섯 자리는 시·군·구 코드다.
+				if (neighborhood != null && !neighborhood.startsWith(districtCode)) {
+					neighborhood = null;
+				}
 				PlaceRegionMapping mapping = new PlaceRegionMapping(row.get(1, String.class), districtCode,
-						row.get(3, String.class));
+						neighborhood);
 				assignments.put(place.id(), new Assignment(place.latitude(), place.longitude(), mapping));
 			}
 		}

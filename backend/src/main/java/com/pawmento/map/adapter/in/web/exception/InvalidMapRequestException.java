@@ -50,6 +50,10 @@ public class InvalidMapRequestException extends RuleViolationException {
 		return new InvalidMapRequestException(CoordinateRange.LONGITUDE_MESSAGE);
 	}
 
+	public static InvalidMapRequestException invalidRegionLevel() {
+		return new InvalidMapRequestException("level은 PROVINCE, DISTRICT, NEIGHBORHOOD 중 하나입니다.");
+	}
+
 	public static InvalidMapRequestException malformedEncoding() {
 		return new InvalidMapRequestException("쿼리 문자열의 인코딩이 올바르지 않습니다.");
 	}

@@ -67,9 +67,21 @@ class PlaceRegionScenarioTest {
 		jdbc.update("""
 				insert into place_region_assignments
 				(boundary_version, place_id, latitude, longitude, province_code, district_code, neighborhood_code)
-				select 'test-202607', id, latitude, longitude, '11', '11110', '11110101'
-				from places where source_id = 'region-s1-1'
+				select 'test-202607', id, latitude, longitude, '11', '11110',
+				       case when source_id = 'region-s1-1' then '11110101' else '11200101' end
+				from places where source_id in ('region-s1-1', 'region-s1-2')
 				""");
+		var district = "/api/v1/maps/places/regions" + AREA + "&level=DISTRICT";
+		var unclassified = "/api/v1/maps/places/regions/unclassified" + AREA;
+		jdbc.update("insert into published_place_boundaries (boundary_version) values ('old-version')");
+		mvc.perform(get(district).cookie(cookie)).andExpect(status().isServiceUnavailable());
+		mvc.perform(get(unclassified + "&level=DISTRICT&page=1&limit=10").cookie(cookie))
+			.andExpect(status().isServiceUnavailable());
+		jdbc.update("insert into published_place_boundaries (boundary_version) values ('test-202607')");
+		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=BOGUS").cookie(cookie))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").isString());
 		mvc.perform(get("/api/v1/maps/places" + AREA).cookie(cookie))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.places.length()").value(500))
@@ -77,9 +89,13 @@ class PlaceRegionScenarioTest {
 		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=DISTRICT").cookie(cookie))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.boundaryVersion").value("test-202607"))
+			.andExpect(jsonPath("$.result.regions[0].counts.HOSPITAL").value(2))
+			.andExpect(jsonPath("$.result.unclassified.HOSPITAL").value(500));
+		mvc.perform(get("/api/v1/maps/places/regions" + AREA + "&level=NEIGHBORHOOD").cookie(cookie))
+			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.regions[0].counts.HOSPITAL").value(1))
 			.andExpect(jsonPath("$.result.unclassified.HOSPITAL").value(501));
-		mvc.perform(get("/api/v1/maps/places/regions/unclassified" + AREA + "&level=DISTRICT&page=6&limit=100")
+		mvc.perform(get(unclassified + "&level=NEIGHBORHOOD&page=6&limit=100")
 			.cookie(cookie))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.result.total").value(501))
