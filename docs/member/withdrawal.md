@@ -300,6 +300,7 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
 - 복구 토큰은 발급 시점의 탈퇴 세대(`auth_version`)에 묶고, 복구하면 그 회원의 복구 토큰을 모두 지운다. (고침 #155: 리뷰)
 - 제공자 연결 끊기는 하드 삭제 때 한다. 보관 중에는 소셜로 복구해야 하기 때문이다.
 - 연결 끊기가 실패해도 회원은 마감대로 지우고, 끊기만 `social_unlink_retry`로 하루 한 번, 최대 3회 다시 시도한다. 같은 제공자 계정으로 새 회원이 가입하면 그 재시도는 취소한다.
+- 연결 끊기 결과는 셋으로 나눈다. 끊음(이미 끊긴 경우 포함: 카카오 `-101`, 구글 `invalid_token`)과 건너뜀(어드민 키나 refresh 토큰이 없거나 복호화하지 못함, 다시 해도 같음)은 행을 지우고, 실패(그 밖의 4xx·5xx·시간 초과)만 시도 횟수를 올린다. 세 번째 실패에서 행을 지우고 에러 로그를 남긴다. 끊기는 회원 삭제를 커밋한 뒤 행마다 짧은 트랜잭션으로 처리해, 제공자 응답을 기다리는 동안 DB 트랜잭션을 잡고 있지 않는다. (고침 #155: 2단계 구현)
 - 탈퇴하면 탈퇴자가 발급하고 쓰지 않은 초대 코드를 모두 지운다. 다른 구성원의 코드는 유지한다.
 - 구글은 연결 끊기(revoke)에 토큰이 필요하므로 refresh 토큰을 암호화해 저장한다.
 - 탈퇴 전에 본인을 한 번 더 확인한다. 비밀번호가 있는 회원은 비밀번호, 소셜로만 가입한 회원은 가입 이메일을 다시 입력한다. 이메일 입력은 실수로 탈퇴하는 것을 막는 확인이고 제공자 재인증은 아니다. 틀리면 400 `VALIDATION`이다. (고침 #155: 12/1 결정)
@@ -320,6 +321,6 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
 - 작성자 컬럼(`post.author_id`, `diary_entries.created_by`, `question_answer.author_member_id`)은 모두 NOT NULL이고 `member`를 FK로 참조하지 않는다. 도메인 객체도 작성자 id가 비어 있으면 만들거나 복원하지 못한다(`Post`, `DiaryEntry`).
 - `diary_entries`·`question_answer`·`question_prompt`는 `pets`를, 다이어리·질문 답변 첨부는 `media_assets`를 `ON DELETE RESTRICT`로 참조한다. 반려동물 정리는 참조하는 쪽부터 지우고, 자산 행은 지우지 않는다(파일 키와 삭제 재시도 근거가 자산·작업 행에 있다).
 - media는 파일 I/O를 DB 트랜잭션 밖에서 한다. 트랜잭션 안에서 파일을 지우면 뒤이은 DB 실패를 되돌릴 수 없다([media](../media/README.md)).
-- 카카오는 어드민 키(`KAKAO_ADMIN_KEY`)와 회원번호로 연결 끊기를 할 수 있어 토큰을 저장하지 않아도 된다(`POST https://kapi.kakao.com/v1/user/unlink`, `target_id_type=user_id`). 붙이기 전에 카카오 문서로 다시 확인한다.
+- 카카오는 어드민 키(`KAKAO_ADMIN_KEY`)와 회원번호로 연결 끊기를 할 수 있어 토큰을 저장하지 않아도 된다(`POST https://kapi.kakao.com/v1/user/unlink`, 헤더 `Authorization: KakaoAK {어드민 키}`, form `target_id_type=user_id&target_id={회원번호}`). 이미 연결이 없는 사용자는 400 `-101`이 온다. 카카오 보안 가이드는 서비스 탈퇴 때 연결 해제 호출을 요구한다. 어드민 키는 서버에서만 쓴다. (고침 #155: 12/2 카카오 문서로 확인)
 - 구글 revoke는 `POST https://oauth2.googleapis.com/revoke`에 토큰을 보낸다. 액세스 토큰은 1시간 뒤 만료돼 30일 뒤에는 쓸 수 없으므로 refresh 토큰이 필요하다.
 - 구글은 인가 URL에 `access_type=offline`이 있어야 refresh 토큰을 주고, 보통 처음 동의할 때만 준다. 인가 URL은 프론트엔드가 만들므로 함께 바꿔야 한다. 이 변경 전에 가입한 구글 회원은 refresh 토큰이 없어 revoke를 건너뛴다.

@@ -145,7 +145,7 @@ class DiaryScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S2 소유주도 타인 일기 수정은 403이며 삭제만 허용한다 (고침 #133: Q2 삭제 권한)")
+  @DisplayName("#32-S2 [권한] 소유주도 타인 일기 수정은 403이며 삭제만 허용한다 (고침 #133: Q2 삭제 권한)")
   void originalAuthor() throws Exception {
     long pet = pet(9001), id = create(pet);
     jdbc.update("update diary_entries set created_by=9002 where id=?", id);

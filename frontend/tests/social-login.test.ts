@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { callbackUri, consumeSocialLogin, rememberSocialLoginError, startSocialLogin, takeSocialLoginError } from "../features/member/oauth.ts";
+import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, rememberSocialLoginError, startSocialLogin, takeSocialLoginError } from "../features/member/oauth.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
@@ -120,4 +120,25 @@ test("#440-S2 콜백에서 적어 둔 실패 문구는 로그인 화면이 한 �
   assert.equal(takeSocialLoginError(storage), null);
   // state 저장 칸과 섞이지 않는다
   assert.deepEqual(consumeSocialLogin({ provider: "kakao", state: "s-1", storage }), { returnTo: "/home" });
+});
+
+test("#442-S1 소셜 로그인 뒤 볼 수 있는 반려동물이 없으면 반려동물 등록 화면으로 보낸다", async () => {
+  assert.equal(await destinationAfterSocialLogin(async () => [], "/home"), "/pets/new");
+});
+
+test("#442-S2 소유했거나 가족으로 참여한 반려동물이 있으면 원래 가려던 곳으로 보낸다", async () => {
+  // S3(가족으로만 참여한 회원)은 이 함수가 아니라, 콜백 화면이 가족 반려동물까지 돌려주는
+  // GET /pets/accessible(accessiblePets.list())를 넘기는 데서 보장된다 (#443 리뷰)
+  assert.equal(await destinationAfterSocialLogin(async () => [{ id: "1" }], "/home"), "/home");
+});
+
+test("#442-S1 [경계] 가족 초대처럼 돌아갈 곳이 따로 있으면 반려동물이 없어도 그곳으로 보낸다", async () => {
+  // 초대받은 새 회원은 아직 반려동물이 없다. 등록 화면으로 보내면 초대 코드 입력 흐름이 끊긴다 (#443 리뷰)
+  assert.equal(await destinationAfterSocialLogin(async () => [], "/family/join"), "/family/join");
+});
+
+test("#442-S4 [외부] 반려동물 목록을 확인하지 못해도 로그인은 끝났으므로 오류 없이 원래 가려던 곳으로 보낸다", async () => {
+  const failing = async (): Promise<unknown[]> => { throw new Error("network down"); };
+
+  assert.equal(await destinationAfterSocialLogin(failing, "/home"), "/home");
 });

@@ -86,6 +86,7 @@ Spring Initializr가 PostgreSQL, Docker Compose, Testcontainers를 골랐을 때
 | 알림 웹훅 (`CAMPFIRE_WEBHOOK_URL`) | 저장소 Secrets | 노출돼도 피해가 적고, 환경 지정 없이 읽어야 한다 |
 | 네이버 지도 Client ID (`NAVER_MAP_CLIENT_ID`) | 저장소 Variables (Secrets가 아님) | 브라우저 번들에 공개되는 값이라 비밀이 아니다. 프론트를 빌드할 때 필요해서 서버 `.env`로는 넘길 수 없다. Client Secret은 서버 `.env`에만 둔다 |
 | 카카오·구글 로그인 Client ID (`KAKAO_CLIENT_ID`, `GOOGLE_CLIENT_ID`) | 저장소 Variables (Secrets가 아님) + 서버 `.env` | 로그인 인가 주소에 실려 브라우저에 공개되는 값이다. 프론트는 빌드할 때 Variables 값을, 백엔드는 실행할 때 서버 `.env` 값을 읽으므로 두 곳에 같은 값을 넣는다. Client Secret은 서버 `.env`에만 둔다 (#339) |
+| 카카오 Admin 키 (`KAKAO_ADMIN_KEY`) | 서버 `.env`에만 | 앱의 모든 카카오 사용자에 대한 권한이 있는 키다. 하드 삭제의 연결 끊기에만 백엔드가 쓴다. 저장소 Variables·Secrets나 프론트 빌드 인자에 넣지 않는다. 비어 있으면 카카오 연결 끊기만 건너뛴다 (#155) |
 
 서버 접속 정보를 넣을 때 주의할 것:
 

@@ -16,20 +16,22 @@ export class ApiError extends ApplicationError {
 }
 
 export type ApiClient = {
-  get: <T>(path: string) => Promise<T>;
-  post: <T>(path: string, body?: unknown) => Promise<T>;
+  get: <T>(path: string, signal?: AbortSignal) => Promise<T>;
+  post: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
   patch: <T>(path: string, body?: unknown) => Promise<T>;
   put: <T>(path: string, body?: unknown) => Promise<T>;
   delete: (path: string) => Promise<void>;
   postEmpty: (path: string) => Promise<void>;
 };
 
+export type MultipartApiClient = ApiClient & { postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => Promise<T> };
+
 type FetchLike = typeof fetch;
 
 export function createApiClient(options?: {
   baseUrl?: string;
   fetch?: FetchLike;
-}): ApiClient {
+}): MultipartApiClient {
   const baseUrl = options?.baseUrl ?? "/api/v1";
   const fetchImpl = options?.fetch ?? fetch;
 
@@ -43,7 +45,7 @@ export function createApiClient(options?: {
       credentials: "include",
       headers: {
         Accept: "application/json",
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...init.headers,
       },
     });
@@ -62,11 +64,13 @@ export function createApiClient(options?: {
   }
 
   return {
-    get: <T>(path: string) => request<T>(path, { method: "GET" }),
-    post: <T>(path: string, body?: unknown) =>
+    get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: "GET", signal }),
+    postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => request<T>(path, { method: "POST", body, signal }),
+    post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
       request<T>(path, {
         method: "POST",
         body: body === undefined ? "{}" : JSON.stringify(body),
+        signal,
       }),
     patch: <T>(path: string, body?: unknown) =>
       request<T>(path, {

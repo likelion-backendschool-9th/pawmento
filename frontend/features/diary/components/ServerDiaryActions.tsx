@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { RecordActionButton, RecordActionLink } from "@/components/RecordAction";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
+import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { diaryActions } from "../utils/diaryWriteView";
 import type { DiaryReadEntry } from "../types/DiaryRead";
@@ -13,12 +14,14 @@ import styles from "./ServerDiary.module.css";
 export function ServerDiaryActions({ record, latest }: { record: DiaryReadEntry; latest: () => void }) {
   const app = useApp(), router = useRouter();
   const selection = useSelectedPetContext();
+  const { submission } = useDiarySubmission();
+  const confirming = submission?.petId === record.petId;
   const permissions = diaryActions(app.account!.id, selection.state.pet?.accessRole === "OWNER", record);
   const [open, setOpen] = useState(false);
-  const mutation = useDiaryMutation(record.petId, false);
-  const blocked = mutation.busy || mutation.failure === "conflict" || mutation.failure === "forbidden" || mutation.failure === "missing";
+  const mutation = useDiaryMutation(record.petId, "delete");
+  const blocked = confirming || mutation.busy || mutation.failure === "conflict" || mutation.failure === "forbidden" || mutation.failure === "missing";
   return <section className={styles.actions} aria-label="기록 관리">
-    {permissions.edit && !mutation.busy && <RecordActionLink href={`/pets/${record.petId}/diary/${record.diaryId}/edit`}>이야기 다듬기</RecordActionLink>}
+    {permissions.edit && !confirming && !mutation.busy && <RecordActionLink href={`/pets/${record.petId}/diary/${record.diaryId}/edit`}>이야기 다듬기</RecordActionLink>}
     {permissions.delete && <RecordActionButton icon="trash" danger disabled={blocked} onClick={() => setOpen(true)}>기록 삭제</RecordActionButton>}
     <DiaryWriteError failure={mutation.failure} petId={record.petId} latest={latest} confirmAccess={() => void selection.confirm(record.petId)} />
     {open && <DeleteDialog record={record} busy={mutation.busy} close={() => { if (!mutation.busy) setOpen(false); }} confirm={() => {

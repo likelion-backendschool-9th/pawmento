@@ -60,10 +60,10 @@ test("#413-S4 POST 502·504·응답 유실은 결과 불명확으로 분류하�
   for (const status of [502, 504]) {
     let writes = 0;
     const api = createDiaryWriteApi(createApiClient({ fetch: async () => { writes++; return Response.json({ code: "GATEWAY_ERROR" }, { status }); } }));
-    await assert.rejects(api.create(record.petId, draft), cause => diaryWriteFailure(cause, true) === "unknown");
+    await assert.rejects(api.create(record.petId, draft), cause => diaryWriteFailure(cause, "create") === "unknown");
     assert.equal(writes, 1);
   }
-  assert.equal(diaryWriteFailure(new TypeError("network"), true), "unknown");
-  assert.equal(diaryWriteFailure(new ApplicationError("INVALID_RESPONSE", "invalid"), true), "unknown");
-  for (const [status, failure] of [[400, "invalid"], [401, "unauthorized"], [403, "forbidden"], [404, "missing"], [409, "conflict"]] as const) assert.equal(diaryWriteFailure(new ApiError(status, "ERROR", "error"), true), failure);
+  assert.equal(diaryWriteFailure(new TypeError("network"), "create"), "unknown");
+  assert.equal(diaryWriteFailure(new ApplicationError("INVALID_RESPONSE", "invalid"), "create"), "unknown");
+  for (const [status, failure] of [[400, "invalid"], [401, "unauthorized"], [403, "forbidden"], [404, "missing"], [409, "conflict"]] as const) assert.equal(diaryWriteFailure(new ApiError(status, "ERROR", "error"), "create"), failure);
 });

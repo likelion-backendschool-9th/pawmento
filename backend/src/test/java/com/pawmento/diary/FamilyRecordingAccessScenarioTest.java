@@ -13,13 +13,17 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.exception.PermissionDeniedException;
 import com.pawmento.global.exception.ResourceNotFoundException;
+import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
+import com.pawmento.member.application.port.out.IssueTokenPort;
+import com.pawmento.member.domain.MemberRole;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.support.SignUpTokens;
+import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
 import java.time.*;
 import java.util.*;
@@ -32,6 +36,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -48,6 +53,8 @@ class FamilyRecordingAccessScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
+  @Autowired IssueTokenPort tokens;
+  @Autowired ChangeMemberNicknameUseCase nicknames;
   @Autowired CreatePetUseCase pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired SavePetFamilyMemberPort family;
@@ -104,20 +111,30 @@ class FamilyRecordingAccessScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S30/S31 가족이 일기를 작성·공유하되 본인만 수정하고 타인 위치는 숨긴다 (고침 #133: Q2 삭제 권한)")
+  @DisplayName("#32-S30/S31 가족은 작성자 이름 스냅샷을 공유하되 본인만 수정하고 타인 위치는 숨긴다 (고침 #133: Q2 삭제 권한)")
   void diaryAccess() throws Exception {
     var written =
         diary(
             writer,
             new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, "산책길")));
     assertThat(written.createdBy()).isEqualTo(writer);
+    assertThat(written.author().memberId()).isEqualTo(writer);
+    assertThat(written.author().displayName()).isEqualTo("작성 가족");
+    nicknames.changeNickname(new ChangeMemberNicknameCommand(writer, "새 이름"));
     mvc.perform(get(diaryPath(written.diaryId())).with(jwt().jwt(j -> j.subject("" + owner))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.createdBy").value(writer))
+        .andExpect(jsonPath("$.author.memberId").value(writer))
+        .andExpect(jsonPath("$.author.displayName").value("작성 가족"))
         .andExpect(jsonPath("$.location").isEmpty());
     mvc.perform(get("/api/v1/diaries?petId=" + pet).with(jwt().jwt(j -> j.subject("" + other))))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[0].createdBy").value(writer));
+        .andExpect(jsonPath("$.items[0].createdBy").value(writer))
+        .andExpect(jsonPath("$.items[0].author.memberId").value(writer))
+        .andExpect(jsonPath("$.items[0].author.displayName").value("작성 가족"))
+        .andExpect(jsonPath("$.items[0].author.email").doesNotExist())
+        .andExpect(jsonPath("$.items[0].author.tag").doesNotExist())
+        .andExpect(jsonPath("$.items[0].author.role").doesNotExist());
     mvc.perform(
             get("/api/v1/diaries/calendar?petId=" + pet + "&month=2026-11")
                 .with(jwt().jwt(j -> j.subject("" + other))))
@@ -134,10 +151,37 @@ class FamilyRecordingAccessScenarioTest {
         .isInstanceOf(PermissionDeniedException.class);
     var edited =
         editDiary.edit(new EditDiaryEntryCommand(writer, pet, written.diaryId(), "내 수정", null, 0L));
+    assertThat(edited.author().displayName()).isEqualTo("작성 가족");
+    var next = diary(writer, new DiaryWriteFeatures(List.of(), false));
+    assertThat(next.author().displayName()).isEqualTo("새 이름");
+    var listed =
+        mvc.perform(get("/api/v1/diaries?petId=" + pet).with(jwt().jwt(j -> j.subject("" + other))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(2))
+            .andExpect(jsonPath("$.items[0].diaryId").value(next.diaryId()))
+            .andExpect(jsonPath("$.items[0].author.displayName").value("새 이름"))
+            .andExpect(jsonPath("$.items[1].diaryId").value(written.diaryId()))
+            .andExpect(jsonPath("$.items[1].author.displayName").value("작성 가족"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(listed).doesNotContain("\"email\"", "\"tag\"", "\"role\"");
+    mvc.perform(
+            get("/api/v1/diaries/calendar?petId=" + pet + "&month=2026-11")
+                .with(jwt().jwt(j -> j.subject("" + other))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.days[0].count").value(2));
     deleteDiary.delete(
         new DeleteDiaryEntryCommand(writer, pet, written.diaryId(), edited.version()));
     assertThatThrownBy(() -> getDiary.get(new GetDiaryEntryQuery(owner, pet, written.diaryId())))
         .isInstanceOf(ResourceNotFoundException.class);
+    removed();
+    mvc.perform(get(diaryPath(next.diaryId())).with(jwt().jwt(j -> j.subject("" + writer))))
+        .andExpect(status().isForbidden());
+    mvc.perform(get(diaryPath(next.diaryId())).with(jwt().jwt(j -> j.subject("" + owner))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.author.memberId").value(writer))
+        .andExpect(jsonPath("$.author.displayName").value("새 이름"));
   }
 
   @ParameterizedTest
@@ -166,13 +210,14 @@ class FamilyRecordingAccessScenarioTest {
   }
 
   @Test
-  @DisplayName("#32-S31/#31-S31/#33-S20 비가족은 403·없는 아이는 404이며 ADMIN도 개인 기록을 읽지 못한다")
+  @DisplayName("#32-S31/#31-S31/#33-S20 [권한] 비가족·ADMIN의 기록 접근과 다른 아이·없는 기록 삭제를 거부하고 원본을 보존한다")
   void missingAndStrangers() throws Exception {
     long outsider = member("비가족");
     long id = diary(writer, new DiaryWriteFeatures(List.of(), false)).diaryId();
     mvc.perform(
             get(diaryPath(id))
-                .with(jwt().jwt(j -> j.subject("" + outsider).claim("role", "ADMIN"))))
+                .with(jwt().jwt(j -> j.subject("" + outsider).claim("role", "ADMIN"))
+                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
         .andExpect(status().isForbidden());
     mvc.perform(
             get("/api/v1/diaries?petId=" + Long.MAX_VALUE)
@@ -204,6 +249,51 @@ class FamilyRecordingAccessScenarioTest {
                         10,
                         false)))
         .isInstanceOf(ResourceNotFoundException.class);
+    modes.changeMode(new ChangePetModeCommand(owner, pet, "ACTIVE"));
+    long answerId =
+        createAnswer.create(new CreateQuestionAnswerCommand(writer, pet, prompt(writer), "함께한 하루"))
+            .answer()
+            .answerId();
+    long otherPet = pets.create(new CreatePetCommand(owner, "다른 아이", "CAT", null, null)).petId();
+    var diaryQuery = new GetDiaryEntryQuery(writer, pet, id);
+    var answerQuery = new GetQuestionAnswerQuery(writer, pet, answerId);
+    var diaryBefore = getDiary.get(diaryQuery);
+    var answerBefore = getAnswer.get(answerQuery);
+    var ownerCookie = new Cookie(AccessTokenCookie.NAME, tokens.issue(owner, MemberRole.USER, 1));
+    var writerCookie = new Cookie(AccessTokenCookie.NAME, tokens.issue(writer, MemberRole.USER, 1));
+    var recordPaths = Map.of("/api/v1/diaries/", id, "/api/v1/questions/answers/", answerId);
+    for (var record : recordPaths.entrySet()) {
+      String base = record.getKey();
+      String path = base + record.getValue() + "?petId=" + pet;
+      for (String invalidPath :
+          List.of(
+              base + record.getValue() + "?petId=" + otherPet,
+              base + Long.MAX_VALUE + "?petId=" + pet)) {
+        mvc.perform(delete(invalidPath + "&version=0").cookie(ownerCookie))
+            .andExpect(
+                result -> assertThat(result.getResponse().getStatus())
+                    .as("삭제 경로=%s", invalidPath)
+                    .isEqualTo(404));
+      }
+      mvc.perform(
+              delete(path + "&version=0")
+                  .with(jwt().jwt(j -> j.subject("" + outsider))
+                      .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+          .andExpect(
+              result -> assertThat(result.getResponse().getStatus())
+                  .as("관리자 삭제 경로=%s", path)
+                  .isEqualTo(403));
+      mvc.perform(get(path).cookie(writerCookie))
+          .andExpect(
+              result -> assertThat(result.getResponse().getStatus())
+                  .as("작성자 조회 경로=%s", path)
+                  .isEqualTo(200));
+    }
+    assertThat(getDiary.get(diaryQuery)).as("일기 원본 id=%s", id).isEqualTo(diaryBefore);
+    assertThat(getAnswer.get(answerQuery)).as("답변 원본 id=%s", answerId).isEqualTo(answerBefore);
+    removed();
+    mvc.perform(get(diaryPath(id)).cookie(writerCookie))
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -244,7 +334,7 @@ class FamilyRecordingAccessScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S20 가족은 기록용 파일만 업로드하며 남의 미연결 업로드와 프로필 관리는 허용하지 않는다")
+  @DisplayName("#33-S20 [권한] 가족은 기록용 파일만 업로드하며 남의 미연결 업로드와 프로필 관리는 허용하지 않는다")
   void uploadsRemainPrivate() {
     var uploaded =
         createUpload.create(
