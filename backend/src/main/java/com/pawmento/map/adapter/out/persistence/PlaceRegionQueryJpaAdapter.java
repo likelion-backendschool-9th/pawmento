@@ -23,6 +23,14 @@ class PlaceRegionQueryJpaAdapter implements LoadPlaceRegionsPort {
 
 	private final EntityManager entityManager;
 
+	private final String boundaryVersion;
+
+	PlaceRegionQueryJpaAdapter(EntityManager entityManager,
+			@Value("${pawmento.map.regions.boundary-version:}") String boundaryVersion) {
+		this.entityManager = entityManager;
+		this.boundaryVersion = boundaryVersion.strip();
+	}
+
 	@Override
 	public Map<String, String> loadNames(String version, Set<String> codes) {
 		if (codes.isEmpty()) {
@@ -38,14 +46,6 @@ class PlaceRegionQueryJpaAdapter implements LoadPlaceRegionsPort {
 			.getResultList()
 			.forEach(row -> names.put(row.get(0, String.class), row.get(1, String.class)));
 		return names;
-	}
-
-	private final String boundaryVersion;
-
-	PlaceRegionQueryJpaAdapter(EntityManager entityManager,
-			@Value("${pawmento.map.regions.boundary-version:}") String boundaryVersion) {
-		this.entityManager = entityManager;
-		this.boundaryVersion = boundaryVersion.strip();
 	}
 
 	@Override

@@ -18,7 +18,7 @@ class PlaceRegionNameJpaEntity {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(name = "boundary_version", nullable = false, length = 40)
+	@Column(nullable = false, length = 40)
 	private String boundaryVersion;
 
 	@Column(nullable = false, length = 10)
