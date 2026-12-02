@@ -62,7 +62,11 @@ test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 �
   for (const b of bodies) assert.equal("location" in b, false);
   await assert.rejects(api.edit("7", "51", 3, draft, ["9007199254740993"]));
   await assert.rejects(api.edit("7", "51", 3, draft, ["81", "81"]));
-  assert.equal(bodies.length, 3, "불명확/중복 ID로 외부 저장하지 않음");
+  for (const attachmentIds of [[, "81"] as string[], ["81", ,] as string[], new Array<string>(1)]) {
+    await assert.rejects(api.create("7", draft, attachmentIds), { code: "VALIDATION" });
+    await assert.rejects(api.edit("7", "51", 3, draft, attachmentIds), { code: "VALIDATION" });
+  }
+  assert.equal(bodies.length, 3, "불명확/중복 ID·빈 칸으로 외부 저장하지 않음");
   assert.equal(canRetryAttachmentConflict(entry, entry, "7"), true);
   assert.equal(canRetryAttachmentConflict(entry, { ...entry, version: 5 }, "7"), false);
   assert.equal(canRetryAttachmentConflict(entry, { ...entry, diaryId: "52" }, "7"), false);

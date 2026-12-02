@@ -21,7 +21,7 @@ export type ApiClient = {
   patch: <T>(path: string, body?: unknown) => Promise<T>;
   put: <T>(path: string, body?: unknown) => Promise<T>;
   delete: (path: string) => Promise<void>;
-  postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean }) => Promise<void>;
+  postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) => Promise<void>;
 };
 
 export type MultipartApiClient = ApiClient & { postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => Promise<T> };
@@ -39,6 +39,7 @@ export function createApiClient(options?: {
     path: string,
     init: RequestInit,
     empty = false,
+    expectedStatus?: number,
   ): Promise<T> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
@@ -49,6 +50,9 @@ export function createApiClient(options?: {
         ...init.headers,
       },
     });
+
+    if (response.ok && expectedStatus !== undefined && response.status !== expectedStatus)
+      throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
 
     if (response.status === 204 || empty) {
       if (!response.ok) await throwApiError(response);
@@ -84,7 +88,7 @@ export function createApiClient(options?: {
       }),
     delete: (path: string) =>
       request<void>(path, { method: "DELETE" }, true),
-    postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean }) =>
+    postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) =>
       request<void>(
         path,
         {
@@ -93,6 +97,7 @@ export function createApiClient(options?: {
           ...(options?.omitBody ? {} : { body: "{}", headers: { "Content-Type": "application/json" } }),
         },
         true,
+        options?.expectedStatus,
       ),
   };
 }

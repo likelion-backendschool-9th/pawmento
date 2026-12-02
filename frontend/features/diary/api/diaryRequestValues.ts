@@ -17,7 +17,8 @@ export function versionValue(value: number) {
 export function attachmentValues(ids: string[]): number[] {
   if (!Array.isArray(ids) || ids.length > 5)
     throw new ApplicationError("VALIDATION", "첨부 파일을 확인해 주세요.");
-  const values = ids.map(jsonId);
+  // map은 빈 칸을 건너뛰므로 길이만큼 모든 인덱스의 ID를 확인한다.
+  const values = Array.from({ length: ids.length }, (_, index) => jsonId(ids[index]));
   if (new Set(values).size !== values.length) throw new ApplicationError("VALIDATION", "첨부 파일을 확인해 주세요.");
   return values;
 }

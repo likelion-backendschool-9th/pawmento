@@ -21,7 +21,7 @@ export function createDiaryLocationApi(http: ApiClient) {
       return { sourceAssetId, latitude: d.latitude, longitude: d.longitude };
     },
     async revoke(petId: string, assetId: string, signal?: AbortSignal) {
-      return http.postEmpty(`/diaries/location-consents/${inputId(assetId)}/revoke?petId=${inputId(petId)}`, { signal, omitBody: true });
+      return http.postEmpty(`/diaries/location-consents/${inputId(assetId)}/revoke?petId=${inputId(petId)}`, { signal, omitBody: true, expectedStatus: 204 });
     },
   };
 }

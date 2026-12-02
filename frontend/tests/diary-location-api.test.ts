@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createDiaryLocationApi, diaryLocationFailure } from "../features/diary/api/diaryLocationApi.ts";
 import { createDiaryWriteApi } from "../features/diary/api/diaryWriteApi.ts";
@@ -67,7 +68,7 @@ test("#444-S3 후보의 쿠키·단일 petId·원래 version과 좌표/ID 검증
   assert.equal(await api.candidate({ petId: "7", attachmentIds: [], diaryId: "51", version: 0 }, controller.signal), null);
   assert.deepEqual(calls, [{ url: "/api/v1/diaries/location-candidates?petId=7", body: { attachmentIds: [81] } }, { url: "/api/v1/diaries/location-candidates?petId=7", body: { attachmentIds: [81] } }, { url: "/api/v1/diaries/location-candidates?petId=7", body: { attachmentIds: [], diaryId: 51, version: 0 } }]);
   for (const query of [{ diaryId: "51" }, { version: 0 }, { diaryId: "51", version: -1 }, { diaryId: "9007199254740993", version: 0 }]) await assert.rejects(api.candidate({ petId: "7", attachmentIds: ["81"], ...query }, controller.signal), { code: "VALIDATION" });
-  for (const attachmentIds of [["81", "81"], [81, "81"] as unknown as string[], ["9007199254740993"], ["1", "2", "3", "4", "5", "6"]]) await assert.rejects(api.candidate({ petId: "7", attachmentIds }, controller.signal), { code: "VALIDATION" });
+  for (const attachmentIds of [[, "81"] as string[], ["81", ,] as string[], new Array<string>(1), ["81", "81"], [81, "81"] as unknown as string[], ["9007199254740993"], ["1", "2", "3", "4", "5", "6"]]) await assert.rejects(api.candidate({ petId: "7", attachmentIds }, controller.signal), { code: "VALIDATION" });
   assert.equal(calls.length, 3, "잘못된 편집/첨부로 후보 조회 요청 없음");
   for (const invalid of [null, {}, { sourceAssetId: 81, latitude: null, longitude: null }, { sourceAssetId: 82, latitude: 0, longitude: 0 }, { sourceAssetId: 81, latitude: 91, longitude: 0 }, { sourceAssetId: 81, latitude: 0, longitude: "0" }, { sourceAssetId: Number.MAX_SAFE_INTEGER + 1, latitude: 0, longitude: 0 }]) {
     dto = invalid; await assert.rejects(api.candidate({ petId: "7", attachmentIds: ["81"] }, controller.signal), { code: "INVALID_RESPONSE" });
@@ -102,6 +103,17 @@ test("#444-S4 철회는 본문 없는 POST·쿠키·중단 신호를 사용하�
     await assert.rejects(bad.candidate({ petId: "7", attachmentIds: [] }), error => error instanceof ApiError && error.status === status);
     assert.equal(requests, 2, "실패를 자동 재시도하지 않음");
   }
+  for (const status of [200, 201, 202, 205, 206]) {
+    let requests = 0;
+    const uncertain = createDiaryLocationApi(createApiClient({ fetch: async () => {
+      requests++;
+      return new Response(status === 205 ? null : "<html>처리 중</html>", { status, headers: { "Content-Type": "text/html" } });
+    } }));
+    await assert.rejects(uncertain.revoke("7", "81"), error => error instanceof ApplicationError && error.code === "INVALID_RESPONSE" && diaryLocationFailure(error) === "unknown");
+    assert.equal(requests, 1, `미확인 ${status}를 자동 재시도하지 않음`);
+  }
+  // 성공 상태를 따로 지정하지 않은 기존 소비자는 이전의 2xx 동작을 유지한다.
+  await createApiClient({ fetch: async () => new Response("ok", { status: 200 }) }).postEmpty("/auth/logout");
   assert.equal(diaryLocationFailure(new ApiError(403, "ERROR", "error")), "forbidden");
   assert.equal(diaryLocationFailure(new TypeError("network")), "unknown");
 });
