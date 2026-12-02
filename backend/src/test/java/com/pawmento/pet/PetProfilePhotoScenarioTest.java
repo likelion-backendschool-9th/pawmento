@@ -546,15 +546,18 @@ class PetProfilePhotoScenarioTest {
 		transactions.executeWithoutResult(transaction -> {
 			jdbc.execute("""
 					create temporary table media_assets (
-						purpose varchar(40) not null check (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT'))
+						purpose varchar(40) not null check (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT')),
+						pet_id bigint not null
 					) on commit drop
 					""");
-			jdbc.update("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT')");
+			jdbc.update("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', 1)");
 			jdbc.execute(schema);
 			jdbc.execute(schema);
-			jdbc.update("insert into pg_temp.media_assets values ('PET_PROFILE')");
+			jdbc.update("insert into pg_temp.media_assets values ('PET_PROFILE', 1)");
+			// 같은 스키마가 커뮤니티 용도(#361-S8)도 반려동물 없이 받게 바꾼다
+			jdbc.update("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', null)");
 			assertThat(jdbc.queryForList("select purpose from pg_temp.media_assets", String.class))
-				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE");
+				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE", "COMMUNITY_POST_ATTACHMENT");
 		});
 	}
 
