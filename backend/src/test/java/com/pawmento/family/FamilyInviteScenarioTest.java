@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -220,7 +221,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S4 없는 코드와 만료된 코드는 404이고 가족이 생기지 않는다. 소유주와 가족은 409이고 다른 회원은 남은 코드로 가입한다")
+	@DisplayName("#133-S4 없는 코드, 만료된 코드, 삭제된 반려동물의 코드는 404이고 가족이 생기지 않는다. 소유주와 가족은 409이고 다른 회원은 남은 코드로 가입한다")
 	void unusableCodes() throws Exception {
 		long owner = uniqueMemberId();
 		long joiner = uniqueMemberId();
@@ -257,6 +258,25 @@ class FamilyInviteScenarioTest {
 		long newcomer = uniqueMemberId();
 		joinCall(newcomer, validCode).andExpect(status().isOk());
 		assertThat(memberships(otherPet, newcomer)).isEqualTo(1);
+
+		long deletedPetOwner = uniqueMemberId();
+		long deletedPetJoiner = uniqueMemberId();
+		long deletedPet = pet(deletedPetOwner);
+		String issuedCodeBody = issueCall(deletedPetOwner, deletedPet)
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+		String deletedPetCode = JsonPath.read(issuedCodeBody, "$.code");
+
+		mvc.perform(delete("/api/v1/pets/{petId}", deletedPet)
+				.with(jwt().jwt(j -> j.subject("" + deletedPetOwner))))
+				.andExpect(status().isNoContent());
+		// 코드가 남아 있어야 가입 요청이 반려동물 조회까지 간다
+		assertThat(codeRows(deletedPet)).isEqualTo(1);
+
+		joinCall(deletedPetJoiner, deletedPetCode)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		assertThat(memberships(deletedPet, deletedPetJoiner)).isZero();
 	}
 
 	@Test
