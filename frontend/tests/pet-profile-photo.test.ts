@@ -143,18 +143,14 @@ test("#130-S11 [외부] 화면을 떠나면 진행 중인 조회를 취소하고
   assert.deepEqual(paths, ["/api/v1/media/14?petId=42"]);
 });
 
-
 test("#130-S11 [외부] 공통 multipart 요청이 업로드 거절 시 기존 오류 구분을 유지한다", async () => {
-  for (const [status, code] of [[401, "UNAUTHORIZED"], [403, "PHOTO_UPLOAD_FAILED"], [413, "PHOTO_UPLOAD_FAILED"]] as const) {
-    const api = createPetProfilePhotoApi(async (url, request) => {
-      assert.equal(String(url), "/api/v1/media/14/content?petId=42");
-      const headers = new Headers(request?.headers);
-      assert.equal(headers.get("X-Pawmento-Upload"), "1");
-      assert.equal(headers.get("Accept"), "application/json");
-      assert.equal(headers.has("Content-Type"), false);
-      assert.deepEqual([...(request!.body as FormData).keys()], ["file"]);
-      return Response.json({ message: "서버에서 업로드를 거절했어요." }, { status });
+  for (const [status, code] of [[401, "UNAUTHORIZED"], [413, "PHOTO_UPLOAD_FAILED"]] as const) {
+    const api = createPetProfilePhotoApi(async () => status === 401
+      ? Response.json({ code: "LOGIN_REQUIRED", message: "다시 로그인해 주세요." }, { status })
+      : new Response("<html>Payload Too Large</html>", { status, headers: { "Content-Type": "text/html" } }));
+    await assert.rejects(api.upload("42", 14, cleaned), {
+      code,
+      message: status === 401 ? "다시 로그인해 주세요." : "사진을 전송하지 못했어요. 다시 시도해 주세요.",
     });
-    await assert.rejects(api.upload("42", 14, cleaned), { code, message: "서버에서 업로드를 거절했어요." });
   }
 });

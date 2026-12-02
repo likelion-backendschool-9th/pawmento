@@ -56,7 +56,7 @@ export function createPetProfilePhotoApi(
         } catch (cause) {
           if (!(cause instanceof ApiError)) throw cause;
           const code = cause.status === 401 ? "UNAUTHORIZED" : "PHOTO_UPLOAD_FAILED";
-          throw new ApplicationError(code, cause.message);
+          throw new ApplicationError(code, cause.code === "UNKNOWN" ? "사진을 전송하지 못했어요. 다시 시도해 주세요." : cause.message);
         }
       });
     },
