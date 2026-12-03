@@ -177,7 +177,8 @@ test("#129-S9 서버 엽서 파일은 받은 그림을 data URL로 담고 데모
     license: "Pretendard 글꼴 사용권",
   });
 
-  assert.ok(html.includes(`<div class="painting"><img src="${image}" alt="완성된 엽서 그림"/>`));
+  assert.ok(html.includes(`<div class="art server-art"><div class="painting"><img src="${image}" alt="완성된 엽서 그림"/>`));
+  assert.match(html, /\.art\.server-art\{[^}]*aspect-ratio:3\/2/);
   assert.ok(html.includes("<h2>낙엽 &lt;script&gt;alert(1)&lt;/script&gt;</h2>"));
   assert.ok(html.includes(`<p>${card.text}</p>`));
   assert.ok(html.includes("2026-12-03 · PawMento"));

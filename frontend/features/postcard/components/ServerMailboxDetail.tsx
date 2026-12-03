@@ -7,7 +7,7 @@ import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
 import { getPostcardImage, mailboxRequestFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../api/postcardApi";
 import { useMailboxQuery, useMailboxRequest } from "../hooks/useMailboxRequest";
-import { downloadServerPostcard } from "../utils/downloadPostcard";
+import { savePostcardHtml, serverPostcardHtml } from "../utils/downloadPostcard";
 import { PostcardPaperLayout } from "./PostcardPaper";
 
 const detailFailure = (cause: unknown) => mailboxRequestFailure(cause, "엽서를 불러오지 못했어요.");
@@ -79,10 +79,13 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, onRemov
 
 function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet }) {
   const request = useMailboxRequest(pet.id);
+  const downloadRequest = useRef<AbortController | null>(null);
   const [image, setImage] = useState<{ url: string; blob: Blob } | { error: string }>();
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string>();
   const { imageUrl } = card;
+
+  useEffect(() => () => downloadRequest.current?.abort(), []);
 
   useEffect(() => {
     if (!imageUrl) return;
@@ -110,15 +113,25 @@ function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet
   const date = registrationDate(card.createdAt);
 
   async function download() {
-    if (!artwork || downloading) return;
+    if (!artwork || downloadRequest.current) return;
+    const controller = new AbortController();
+    const scope = request(controller.signal);
+    if (!scope.current()) return;
+
+    downloadRequest.current = controller;
     setDownloading(true);
     setDownloadError(undefined);
     try {
-      await downloadServerPostcard({ postcardId: card.postcardId, title: card.title, text: card.text, date }, pet.name, artwork.blob);
-    } catch {
-      setDownloadError("엽서를 내려받지 못했어요.");
+      const html = await serverPostcardHtml(
+        { title: card.title, text: card.text, date }, pet.name, artwork.blob, controller.signal,
+      );
+      if (scope.current()) savePostcardHtml(card.postcardId, html);
+    } catch (cause) {
+      const error = scope.error(mailboxRequestFailure(cause, "엽서를 내려받지 못했어요."));
+      if (error !== undefined) setDownloadError(error);
     } finally {
-      setDownloading(false);
+      downloadRequest.current = null;
+      if (scope.current()) setDownloading(false);
     }
   }
 
