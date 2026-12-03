@@ -224,34 +224,32 @@ export function NaverPlaceCanvas({
       const box = element.current;
       if (!maps || !current || !box) return;
       const { places: items, areaNote: note, selectedId: selected } = latest.current;
+      const previousMarkers = markers.current;
       const regions = latest.current.regions;
       if (regions) {
         const province = latest.current.provinceLabels;
-        markers.current.forEach((marker) => marker.setMap(null));
         const projection = current.getProjection();
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
           const position = new maps.LatLng(region.latitude, region.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
         }), center, latest.current.selectedRegionCode, province);
-        markers.current = labels.map(({ anchor: { region, position }, showName }) => {
+        markers.current = labels.map(({ region, position }) => {
           const button = document.createElement("button");
           button.type = "button";
           button.className = styles.regionMarker;
           button.dataset.regionCode = region.code;
-          button.dataset.regionLabel = province ? "province" : showName ? "name" : "count";
+          button.dataset.regionLabel = province ? "province" : "name";
           const count = Object.values(region.counts).reduce((sum, value) => sum + value, 0);
           const number = document.createElement("span");
           number.className = styles.regionCount;
           number.textContent = String(count);
           button.setAttribute("aria-label", province ? `${region.name}, 지도 확대` : `${region.name} ${count}곳, 지도 확대`);
           if (!province) button.append(number);
-          if (showName) {
-            const name = document.createElement("span");
-            name.className = province ? styles.provinceName : styles.regionName;
-            name.textContent = region.name;
-            button.append(name);
-          }
+          const name = document.createElement("span");
+          name.className = province ? styles.provinceName : styles.regionName;
+          name.textContent = region.name;
+          button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
             latest.current.onRegionSelect?.(region);
@@ -261,6 +259,7 @@ export function NaverPlaceCanvas({
             icon: { content: button, anchor: new maps.Point(14, 22) },
           });
         });
+        previousMarkers.forEach((marker) => marker.setMap(null));
         return;
       }
       const byId = new Map(items.map((place) => [place.id, place]));
@@ -296,7 +295,6 @@ export function NaverPlaceCanvas({
         focusAfterZoom.current = null;
       }
       const buttons = new Map<string, HTMLButtonElement>();
-      markers.current.forEach((marker) => marker.setMap(null));
       markers.current = groups.map((group) => {
         const key = clusterKey(group.ids);
         const id = selected !== null && group.ids.includes(selected) ? selected : group.ids[0];
@@ -336,7 +334,7 @@ export function NaverPlaceCanvas({
           const members = group.ids.map((member) => byId.get(member)!);
           const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
           const zoom = current.getZoom();
-          if (!latitudeSpan && !longitudeSpan) {
+          if ((!latitudeSpan && !longitudeSpan) || zoom >= current.getMaxZoom()) {
             latest.current.onClusterOpen({ places: members, note });
             return;
           }
@@ -344,15 +342,14 @@ export function NaverPlaceCanvas({
             box.focus({ preventScroll: true });
             focusAfterZoom.current = { ids: group.ids, sawLoading: false };
           }
-          current.setZoom(zoom + 1);
-          if (current.getZoom() <= zoom) {
-            focusAfterZoom.current = null;
-            latest.current.onClusterOpen({ places: members, note });
-            return;
-          }
           latest.current.onSelect(null);
-          current.setCenter(new maps.LatLng(point.latitude, point.longitude));
-          redraw.current(true);
+          const center = new maps.LatLng(point.latitude, point.longitude);
+          if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            current.setZoom(zoom + 1, false);
+            current.setCenter(center);
+          } else {
+            current.morph(center, zoom + 1);
+          }
         });
         buttons.set(key, button);
         return new maps.Marker({
@@ -362,6 +359,7 @@ export function NaverPlaceCanvas({
           icon: { content: button, anchor: new maps.Point(22, 22) },
         });
       });
+      previousMarkers.forEach((marker) => marker.setMap(null));
       if (zoomIds) {
         const nextGroup = groups.find((group) => group.ids.some((id) => zoomIds.includes(id)));
         (nextGroup ? buttons.get(clusterKey(nextGroup.ids)) ?? box : box).focus();

@@ -290,19 +290,32 @@ export function PlacesScreen() {
   const error = currentArea?.error ?? "";
   const loading = !nothingChosen && currentArea === null && regions === null;
 
+  // Keep the previous labels on the map until the next layer is ready.
+  const visibleRegions = regions ?? (loading && !confirmed && regionResponse?.categories === categories
+    ? regionResponse.result
+    : null);
+  const visibleRegionLevel = visibleRegions ? regionResponse?.level : null;
+  const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
+
   useEffect(() => {
     if (!bounds || nothingChosen) return;
+    const acceptPlaces = (outcome: AreaPlaceOutcome) => {
+      setRegionResponse(null);
+      setAreaResponse({ bounds, categories, attempt, ...outcome });
+    };
     let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
       if (!level) {
-        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
-          setAreaResponse({ bounds, categories, attempt, ...outcome }));
+        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
         return;
       }
       cancel = startAreaRegionRequest(dependencies.places, bounds, categories, level, (outcome) => {
-        if (outcome.mode === "regions") setRegionResponse({ bounds, categories, level, result: outcome.result });
-        else setAreaResponse({ bounds, categories, attempt, ...(outcome.mode === "pins"
-          ? { result: outcome.result } : { error: outcome.message }) });
+        if (outcome.mode === "regions") {
+          setAreaResponse(null);
+          setRegionResponse({ bounds, categories, level, result: outcome.result });
+        } else {
+          acceptPlaces(outcome.mode === "pins" ? { result: outcome.result } : { error: outcome.message });
+        }
       });
     }, REQUEST_DELAY_MS);
     return () => {
@@ -344,14 +357,14 @@ export function PlacesScreen() {
       : places,
     [areaResponse, bounds, loading, places, previousResult],
   );
-  const showAreaLoading = loading && mapPlaces.length === 0;
+  const showAreaLoading = loading && !visibleRegions && (limitedWidePins || mapPlaces.length === 0);
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : withPinned(mapPlaces, areaPin);
+    : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin);
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -407,7 +420,9 @@ export function PlacesScreen() {
   const open24h = selected ? open24hLabel(selected) : null;
   const opening = selected ? openingLine(selected) : null;
   const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
-  const sheetNote = result?.sample ? sampleNote : dataAsOfLabel(result?.dataAsOf ?? null);
+  const sheetNote = limitedWidePins && !loading
+    ? "더 확대하면 이 지역의 장소를 볼 수 있어요."
+    : result?.sample ? sampleNote : dataAsOfLabel(result?.dataAsOf ?? null);
   const areaNote = previousResult?.sample ? sampleNote : sheetNote;
   const counts = countByCategory(places);
   const cardRef = useRef<HTMLElement>(null);
@@ -507,7 +522,7 @@ export function PlacesScreen() {
   }
 
   function selectRegion(region: PlaceRegion) {
-    if (!level) return;
+    if (!level || visibleRegionLevel !== level) return;
     setCluster(null);
     setSelectedId(null);
     setPinned(null);
@@ -518,8 +533,8 @@ export function PlacesScreen() {
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
-    regions: regions?.regions,
-    provinceLabels: level === "PROVINCE",
+    regions: visibleRegions?.regions,
+    provinceLabels: visibleRegionLevel === "PROVINCE",
     onRegionSelect: selectRegion,
     selectedRegionCode,
     areaNote,
@@ -687,7 +702,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : regions ? null : sheetSize === "hidden" ? (
+            ) : regions || (level !== null && loading && (visibleRegions || sheetSize === "hidden")) ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"
