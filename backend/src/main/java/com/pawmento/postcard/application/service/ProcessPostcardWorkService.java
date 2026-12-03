@@ -75,7 +75,6 @@ public class ProcessPostcardWorkService implements ProcessPostcardWorkUseCase {
         p.getSourceContent(),
         p.getSourceNote(),
         p.getSourcePetSpecies(),
-        p.getSourcePetBreed(),
         photo);
   }
 

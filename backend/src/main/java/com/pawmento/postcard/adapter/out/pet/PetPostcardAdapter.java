@@ -16,6 +16,6 @@ public class PetPostcardAdapter implements LoadPostcardPetPort {
   @Override
   public PostcardPet loadOwned(Long memberId, Long petId) {
     var pet = pets.get(new GetPetQuery(memberId, petId));
-    return new PostcardPet(pet.name(), pet.species(), pet.breed(), "GARDEN".equals(pet.mode()));
+    return new PostcardPet(pet.name(), pet.species(), "GARDEN".equals(pet.mode()));
   }
 }

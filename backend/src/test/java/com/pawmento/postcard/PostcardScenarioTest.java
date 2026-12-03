@@ -290,10 +290,8 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
         .andExpect(jsonPath("$.text").value("산책길에서 만난 친구"));
     assertThat(
             jdbc.queryForList(
-                "select source_pet_species || ':' || source_pet_breed from postcards where pet_id=?",
-                String.class,
-                pet))
-        .containsOnly("DOG:말티즈");
+                "select source_pet_species from postcards where pet_id=?", String.class, pet))
+        .containsOnly("DOG");
   }
 
   @Test

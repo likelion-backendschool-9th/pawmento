@@ -29,7 +29,6 @@ public class Postcard {
   private final String sourceContent;
   private final String sourceNote;
   private final String sourcePetSpecies;
-  private final String sourcePetBreed;
   private final String sourcePhotoKey;
   private final String generator;
   private final String title;
@@ -53,7 +52,6 @@ public class Postcard {
       String sourceContent,
       String sourceNote,
       String sourcePetSpecies,
-      String sourcePetBreed,
       String sourcePhotoKey,
       String generator,
       String title,
@@ -96,7 +94,6 @@ public class Postcard {
     this.sourceContent = sourceContent;
     this.sourceNote = sourceNote;
     this.sourcePetSpecies = sourcePetSpecies;
-    this.sourcePetBreed = sourcePetBreed;
     this.sourcePhotoKey = sourcePhotoKey;
     this.generator = generator;
     this.title = title;
@@ -123,7 +120,6 @@ public class Postcard {
       String sourceContent,
       String note,
       String petSpecies,
-      String petBreed,
       boolean garden,
       boolean hasPhoto,
       boolean consent,
@@ -147,7 +143,6 @@ public class Postcard {
         content,
         cleanNote,
         petSpecies,
-        petBreed,
         null,
         generator,
         title(petName),
@@ -172,7 +167,6 @@ public class Postcard {
       String sourceContent,
       String sourceNote,
       String sourcePetSpecies,
-      String sourcePetBreed,
       String sourcePhotoKey,
       String generator,
       String title,
@@ -196,7 +190,6 @@ public class Postcard {
         sourceContent,
         sourceNote,
         sourcePetSpecies,
-        sourcePetBreed,
         sourcePhotoKey,
         generator,
         title,
