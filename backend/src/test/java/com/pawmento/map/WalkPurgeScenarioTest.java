@@ -21,8 +21,8 @@ import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.support.SignUpTokens;
 
-// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6) 2·3번(#511)에 있다.
-// 이 테스트는 map이 맡는 산책·좌표 삭제만 확인한다. 다이어리 위치(지도 핀)는 diary의 삭제가 지운다.
+// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S33, #511)에 있다.
+// map이 맡는 산책·좌표 삭제만 확인한다. 다이어리 위치(지도 핀)는 diary의 삭제가 지운다.
 // 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
@@ -47,27 +47,28 @@ class WalkPurgeScenarioTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#155-S14 (산책 부분) 작성자 기준으로 지우면 그 회원의 산책과 좌표가 반려동물과 상관없이 모두 없어지고, 다른 회원의 산책은 그대로다")
+	@DisplayName("#155-S33 작성자 기준으로 지우면 그 회원이 가족 반려동물과 자기 반려동물에서 한 산책과 좌표가 모두 없어지고, 같은 반려동물에서 다른 가족이 한 산책은 그대로다")
 	void deleteWrittenBy() {
 		long writer = member();
 		long other = member();
-		long first = pet(writer, "보리");
-		long second = pet(writer, "구름");
-		long ended = walkWithPoints(first, writer, true);
-		long inProgress = walkWithPoints(second, writer, false);
-		long kept = walkWithPoints(pet(other, "하루"), other, true);
+		long haru = pet(other, "하루");
+		long own = pet(writer, "보리");
+		// 산책은 DB에 직접 넣으므로, 가족 가입 없이 다른 회원의 반려동물에 한 산책을 만들 수 있다
+		long ended = walkWithPoints(haru, writer, true);
+		long inProgress = walkWithPoints(own, writer, false);
+		long kept = walkWithPoints(haru, other, true);
 
 		transaction.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
 
-		assertThat(walkExists(ended)).as("끝낸 산책").isFalse();
-		assertThat(walkExists(inProgress)).as("진행 중이던 산책").isFalse();
+		assertThat(walkExists(ended)).as("가족 반려동물에서 끝낸 산책").isFalse();
+		assertThat(walkExists(inProgress)).as("자기 반려동물에서 진행 중이던 산책").isFalse();
 		assertThat(points(ended) + points(inProgress)).as("좌표").isZero();
-		assertThat(walkExists(kept)).as("다른 회원의 산책").isTrue();
+		assertThat(walkExists(kept)).as("같은 반려동물에서 다른 가족이 한 산책").isTrue();
 		assertThat(points(kept)).as("다른 회원의 좌표").isEqualTo(2);
 	}
 
 	@Test
-	@DisplayName("#155-S20 (산책 부분) 반려동물 기준으로 지우면 그 반려동물의 산책과 좌표가 작성자와 상관없이 모두 없어지고, 다른 반려동물은 그대로다. 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
+	@DisplayName("#155-S33 반려동물 기준으로 지우면 그 반려동물의 산책과 좌표가 작성자와 상관없이 모두 없어지고, 다른 반려동물은 그대로다. 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
 	void deleteOfPet() {
 		long owner = member();
 		long formerFamily = member();
