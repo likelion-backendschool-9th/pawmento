@@ -1,4 +1,5 @@
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 
 type PostcardId = number | string;
 type PostcardStatus = "PROCESSING" | "COMPLETED" | "FAILED";
@@ -55,3 +56,13 @@ export function createPostcardApi(http: ApiClient) {
 }
 
 export type PostcardApi = ReturnType<typeof createPostcardApi>;
+
+export function mailboxUsageFailure(cause: unknown) {
+  if (cause instanceof ApiError && cause.status === 401) {
+    return { kind: "session-lost" } as const;
+  }
+  return {
+    kind: "message",
+    message: cause instanceof ApplicationError ? cause.message : "엽서 남은 횟수를 불러오지 못했어요.",
+  } as const;
+}

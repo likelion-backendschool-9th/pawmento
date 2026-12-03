@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPostcardApi } from "../features/postcard/api/postcardApi.ts";
+import { createPostcardApi, mailboxUsageFailure } from "../features/postcard/api/postcardApi.ts";
 import { loadMailboxUsage, mailboxAccess, mailboxRoute } from "../features/postcard/utils/mailboxView.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 
@@ -44,6 +44,8 @@ test("#129-S1 엽서 API는 서버 필드와 HTTP 오류를 보존한다", async
   const input = { source: { kind: "DIARY", id: 7 }, note: "공원 벤치", consent: true } as const;
   const page = { items: [card], nextCursor: 5 };
   const created = { postcardId: 1, status: "PROCESSING" };
+  const forbidden = { code: "DENIED", message: "사용량을 확인할 수 없어요." };
+  let usageStatus: 401 | 403 = 403;
   const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
     assert.equal(init?.credentials, "include");
     switch (`${init?.method} ${url}`) {
@@ -53,7 +55,8 @@ test("#129-S1 엽서 API는 서버 필드와 HTTP 오류를 보존한다", async
         assert.deepEqual(JSON.parse(String(init?.body)), input);
         return Response.json(created, { status: 202 });
       case "DELETE /api/v1/postcards/1?petId=10": return new Response(null, { status: 204 });
-      case `GET ${usagePath}`: return Response.json({ code: "DENIED", message: "사용량을 확인할 수 없어요." }, { status: 403 });
+      case `GET ${usagePath}`:
+        return usageStatus === 401 ? new Response(null, { status: 401 }) : Response.json(forbidden, { status: 403 });
       default: throw new Error(`예상하지 않은 요청 ${init?.method} ${url}`);
     }
   } }));
@@ -61,9 +64,24 @@ test("#129-S1 엽서 API는 서버 필드와 HTTP 오류를 보존한다", async
   assert.deepEqual(await api.get(owner.id, 1), card);
   assert.deepEqual(await api.request(owner.id, input), created);
   assert.equal(await api.remove(owner.id, 1), undefined);
-  const request = loadMailboxUsage(mailboxAccess(owner).kind, owner.id, api);
-  assert.ok(request);
-  await assert.rejects(request, { name: ApiError.name, status: 403, message: "사용량을 확인할 수 없어요." });
+  for (const [status, expected] of [
+    [403, { kind: "message", message: forbidden.message }],
+    [401, { kind: "session-lost" }],
+  ] as const) {
+    usageStatus = status;
+    const request = loadMailboxUsage(mailboxAccess(owner).kind, owner.id, api);
+    assert.ok(request);
+    await assert.rejects(request, (cause: unknown) => {
+      assert.ok(cause instanceof ApiError);
+      assert.equal(cause.status, status);
+      assert.equal(cause.code, status === 401 ? "UNKNOWN" : forbidden.code);
+      assert.deepEqual(mailboxUsageFailure(cause), expected);
+      return true;
+    });
+  }
+  assert.deepEqual(mailboxUsageFailure(new Error("연결이 끊겼어요.")), {
+    kind: "message", message: "엽서 남은 횟수를 불러오지 못했어요.",
+  });
 });
 
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {
