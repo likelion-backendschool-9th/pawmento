@@ -76,6 +76,10 @@ class MemberJpaEntity {
 	@Column
 	private Integer consentVersion;
 
+	// 동의한 위치정보 이용약관 버전 (#506-R6). 동의하지 않았으면 null
+	@Column
+	private Integer locationConsentVersion;
+
 	static MemberJpaEntity from(Member member) {
 		MemberJpaEntity entity = new MemberJpaEntity();
 		entity.id = member.getId();
@@ -90,10 +94,11 @@ class MemberJpaEntity {
 		entity.withdrawnAt = member.getWithdrawnAt();
 		entity.authVersion = member.getAuthVersion();
 		entity.consentVersion = member.getConsentVersion();
+		entity.locationConsentVersion = member.getLocationConsentVersion();
 		return entity;
 	}
 
 	Member toDomain() {
-		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion, consentVersion);
+		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion, consentVersion, locationConsentVersion);
 	}
 }

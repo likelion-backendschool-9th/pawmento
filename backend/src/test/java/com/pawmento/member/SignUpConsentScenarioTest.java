@@ -44,7 +44,7 @@ class SignUpConsentScenarioTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#506-S1 로그인 없이 지금 동의 버전과 필수 항목 4개, 항목별 버전과 본문 주소를 받는다")
+	@DisplayName("#506-S1 로그인 없이 지금 동의 버전과 항목 4개를 받고, 앞의 3개는 필수, 위치정보는 선택이다")
 	void policy() throws Exception {
 		mockMvc.perform(get("/api/v1/consents/policy"))
 			.andExpect(status().isOk())
@@ -52,8 +52,8 @@ class SignUpConsentScenarioTest {
 			.andExpect(jsonPath("$.items.length()").value(4))
 			.andExpect(jsonPath("$.items[*].item").value(
 					org.hamcrest.Matchers.contains("TERMS_OF_SERVICE", "PRIVACY", "AGE_14", "LOCATION")))
-			.andExpect(jsonPath("$.items[*].required").value(org.hamcrest.Matchers.everyItem(
-					org.hamcrest.Matchers.is(true))))
+			.andExpect(jsonPath("$.items[*].required").value(
+					org.hamcrest.Matchers.contains(true, true, true, false)))
 			.andExpect(jsonPath("$.items[*].version").value(org.hamcrest.Matchers.everyItem(
 					org.hamcrest.Matchers.is(1))))
 			.andExpect(jsonPath("$.items[0].path").value("/terms/service"))
@@ -62,13 +62,14 @@ class SignUpConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#506-S2 필수 동의 4개와 함께 가입하면 회원의 동의 버전이 1이고 항목마다 버전·시각이 이력으로 남는다")
+	@DisplayName("#506-S2 동의와 함께 가입하면 동의 버전이 1이고 보낸 항목마다 이력이 남으며, 위치정보는 체크했을 때만 위치 동의 버전이 1이다")
 	void signUpWithConsent() throws Exception {
 		String email = newEmail();
 
 		signUp(email, ALL_AGREED).andExpect(status().isCreated());
 
 		assertThat(consentVersionOf(email)).isEqualTo(1);
+		assertThat(locationConsentVersionOf(email)).as("위치 동의 버전").isEqualTo(1);
 		List<java.util.Map<String, Object>> rows = jdbcTemplate.queryForList("""
 				select c.item, c.item_version, c.agreed_at from member_consent c
 				join member m on m.id = c.member_id where m.email = ? order by c.item
@@ -77,6 +78,15 @@ class SignUpConsentScenarioTest {
 			.containsExactly(tuple("AGE_14", 1), tuple("LOCATION", 1), tuple("PRIVACY", 1),
 					tuple("TERMS_OF_SERVICE", 1));
 		assertThat(rows).allSatisfy(row -> assertThat(row.get("agreed_at")).isNotNull());
+
+		// 위치정보를 빼고 필수 3개만 보내도 가입된다 (#506-R6)
+		String withoutLocation = newEmail();
+		signUp(withoutLocation, """
+				"consent":{"version":1,"agreed":["TERMS_OF_SERVICE","PRIVACY","AGE_14"]}""")
+			.andExpect(status().isCreated());
+		assertThat(consentVersionOf(withoutLocation)).isEqualTo(1);
+		assertThat(locationConsentVersionOf(withoutLocation)).as("위치 동의 안 함").isNull();
+		assertThat(consentRowCount(withoutLocation)).as("동의 이력").isEqualTo(3);
 	}
 
 	@Test
@@ -84,7 +94,7 @@ class SignUpConsentScenarioTest {
 	void missingConsent() throws Exception {
 		String partial = newEmail();
 		signUp(partial, """
-				"consent":{"version":1,"agreed":["TERMS_OF_SERVICE","PRIVACY","AGE_14"]}""")
+				"consent":{"version":1,"agreed":["TERMS_OF_SERVICE","AGE_14","LOCATION"]}""")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("필수 약관에 모두 동의해 주세요."));
@@ -93,9 +103,7 @@ class SignUpConsentScenarioTest {
 		String none = newEmail();
 		signUp(none, null).andExpect(status().isCreated());
 		assertThat(consentVersionOf(none)).as("동의 없이 가입한 회원의 동의 버전").isZero();
-		assertThat(jdbcTemplate.queryForObject("""
-				select count(*) from member_consent c join member m on m.id = c.member_id where m.email = ?
-				""", Long.class, none)).as("동의 이력").isZero();
+		assertThat(consentRowCount(none)).as("동의 이력").isZero();
 	}
 
 	@Test
@@ -126,6 +134,17 @@ class SignUpConsentScenarioTest {
 
 	private Integer consentVersionOf(String email) {
 		return jdbcTemplate.queryForObject("select consent_version from member where email = ?", Integer.class, email);
+	}
+
+	private Integer locationConsentVersionOf(String email) {
+		return jdbcTemplate.queryForObject("select location_consent_version from member where email = ?", Integer.class,
+				email);
+	}
+
+	private long consentRowCount(String email) {
+		return jdbcTemplate.queryForObject("""
+				select count(*) from member_consent c join member m on m.id = c.member_id where m.email = ?
+				""", Long.class, email);
 	}
 
 	private long memberCount(String email) {

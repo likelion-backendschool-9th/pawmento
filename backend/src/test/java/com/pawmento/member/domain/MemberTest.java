@@ -156,7 +156,7 @@ class MemberTest {
 	@DisplayName("#450-S6 DB에서 읽은 운영자 계정과 이미 저장된 닉네임은 다시 검사하지 않는다")
 	void storedNicknameIsNotRechecked() {
 		Member admin = Member.restore(1L, "admin@pawmento.test", null, "관리자", "1111", MemberRole.ADMIN, NOW, null,
-				MemberStatus.ACTIVE, null, 1, null);
+				MemberStatus.ACTIVE, null, 1, null, null);
 
 		assertThat(admin.getNickname()).isEqualTo("관리자");
 		assertThat(admin.getTag()).isEqualTo("1111");

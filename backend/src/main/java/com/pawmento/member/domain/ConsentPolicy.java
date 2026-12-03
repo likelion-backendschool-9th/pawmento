@@ -23,9 +23,9 @@ public final class ConsentPolicy {
 		return ITEM_VERSIONS.get(item);
 	}
 
-	// 필수 항목. 지금은 모든 항목이 필수다
+	// 필수 항목. 위치정보 이용약관은 선택이라 빠진다 (#506-R6, 12/3 결정)
 	public static Set<ConsentItem> requiredItems() {
-		return EnumSet.allOf(ConsentItem.class);
+		return EnumSet.of(ConsentItem.TERMS_OF_SERVICE, ConsentItem.PRIVACY, ConsentItem.AGE_14);
 	}
 
 	// 가입·동의 요청을 확인한다. 화면이 본 버전이 옛 것이면 409, 필수 항목이 빠지면 400이다 (#506-S3·S4)

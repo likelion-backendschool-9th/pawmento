@@ -22,6 +22,7 @@ import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.application.port.in.SignUpConsent;
 import com.pawmento.member.application.port.out.RecordConsentPort;
+import com.pawmento.member.domain.ConsentItem;
 import com.pawmento.member.domain.ConsentPolicy;
 
 import lombok.RequiredArgsConstructor;
@@ -94,6 +95,10 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 		}
 		else {
 			member.agreeConsent(ConsentPolicy.VERSION);
+			// #506-S2 위치정보는 선택이라 체크했을 때만 적는다
+			if (consent.agreed().contains(ConsentItem.LOCATION)) {
+				member.agreeLocationConsent(ConsentPolicy.itemVersion(ConsentItem.LOCATION));
+			}
 		}
 		Member saved = saveMemberPort.save(member);
 		// #506-S2 동의 이력은 회원과 같은 트랜잭션에 쌓는다. 회원 id가 필요해 저장 뒤에 적는다

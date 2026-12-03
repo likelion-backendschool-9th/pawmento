@@ -31,9 +31,9 @@ class ListMemberProfilesServiceTest {
 	@DisplayName("#133-S6 여러 회원을 한 번에 읽어 id·닉네임·태그만 돌려준다")
 	void listsProfilesInOneLoad() {
 		Member first = Member.restore(1L, "a@pawmento.test", "hash", "다윗", "0427", MemberRole.USER, NOW, null,
-				MemberStatus.ACTIVE, null, 1, null);
+				MemberStatus.ACTIVE, null, 1, null, null);
 		Member second = Member.restore(2L, "b@pawmento.test", "hash", "수민", "1093", MemberRole.USER, NOW, null,
-				MemberStatus.ACTIVE, null, 1, null);
+				MemberStatus.ACTIVE, null, 1, null, null);
 		when(loadMemberPort.loadAllByIds(List.of(1L, 2L, 3L))).thenReturn(List.of(first, second));
 
 		List<MemberProfileResult> result = service.list(new ListMemberProfilesQuery(List.of(1L, 2L, 3L)));

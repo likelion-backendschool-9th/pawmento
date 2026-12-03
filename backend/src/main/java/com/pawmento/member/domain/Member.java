@@ -57,6 +57,9 @@ public class Member {
 	// 동의한 약관 묶음 버전. null이면 이 기능 전에 가입한 회원, 0이면 소셜로 막 가입해 동의 대기 (#506)
 	private Integer consentVersion;
 
+	// 동의한 위치정보 이용약관 버전. 선택 항목이라 묶음과 따로 둔다. null이면 동의하지 않음 (#506-R6)
+	private Integer locationConsentVersion;
+
 	private Member(String email, String passwordHash, String nickname, String tag, MemberRole role, Instant createdAt) {
 		this.email = email;
 		this.passwordHash = passwordHash;
@@ -85,7 +88,7 @@ public class Member {
 
 	public static Member restore(Long id, String email, String passwordHash, String nickname, String tag, MemberRole role,
 			Instant createdAt, Instant nicknameChangedAt, MemberStatus status, Instant withdrawnAt, int authVersion,
-			Integer consentVersion) {
+			Integer consentVersion, Integer locationConsentVersion) {
 		Member member = new Member(email, passwordHash, nickname, tag, role, createdAt);
 		member.id = id;
 		member.nicknameChangedAt = nicknameChangedAt;
@@ -93,6 +96,7 @@ public class Member {
 		member.withdrawnAt = withdrawnAt;
 		member.authVersion = authVersion;
 		member.consentVersion = consentVersion;
+		member.locationConsentVersion = locationConsentVersion;
 		return member;
 	}
 
@@ -138,6 +142,11 @@ public class Member {
 	// 그 버전의 약관에 동의했다 (#506-S2·S9)
 	public void agreeConsent(int version) {
 		this.consentVersion = version;
+	}
+
+	// 그 버전의 위치정보 이용약관에 동의했다 (#506-S2·S14)
+	public void agreeLocationConsent(int version) {
+		this.locationConsentVersion = version;
 	}
 
 	// 동의 없이 가입해, 앱을 쓰기 전에 동의 화면을 거쳐야 한다 (#506-S3·S5)
