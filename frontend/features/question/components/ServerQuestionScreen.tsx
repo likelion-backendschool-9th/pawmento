@@ -10,6 +10,7 @@ import { questionReadRoute } from "../api/questionReadApi";
 import { renderQuestion } from "../utils/renderQuestion";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import type { ServerAnswer, PromptSummary, QuestionMode } from "../types/QuestionRead";
+import { QuestionAnswerActions } from "./QuestionAnswerActions";
 import { QuestionAttachment } from "./QuestionAttachment";
 import s from "./QuestionHistory.module.css";
 import today from "./TodayQuestion.module.css";
@@ -18,7 +19,7 @@ import layout from "./ServerQuestion.module.css";
 type Route = NonNullable<ReturnType<typeof questionReadRoute>>;
 export function ServerQuestionScreen({ pet, route }: { pet: ServerPet; route: Route }) {
   return <div className={layout.screen}>
-    {route.kind === "current" ? <Current pet={pet} /> : route.kind === "history" ? <History pet={pet} /> : route.kind === "prompt" ? <Prompt pet={pet} id={route.id} /> : <Answer pet={pet} id={route.id} />}
+    {route.kind === "history" ? <History pet={pet} /> : route.kind === "prompt" ? <Prompt pet={pet} id={route.id} /> : <Answer pet={pet} id={route.id} />}
   </div>;
 }
 function Status({ error, retry }: { error?: string; retry: () => void }) {
@@ -26,20 +27,6 @@ function Status({ error, retry }: { error?: string; retry: () => void }) {
     <p>{error === "NOT_FOUND" ? "질문이나 답변을 찾을 수 없어요." : error ? "질문을 불러오지 못했어요." : "이야기를 불러오고 있어요…"}</p>
     {error && <button type="button" className="button secondary" onClick={retry}>다시 불러오기</button>}
   </div>;
-}
-function Current({ pet }: { pet: ServerPet }) {
-  const { dependencies } = useApp();
-  const load = useCallback((signal: AbortSignal) => dependencies.questionRead.current(pet.id, pet.mode, signal), [dependencies.questionRead, pet.id, pet.mode]);
-  const result = useQuestionQuery(`${pet.id}:${pet.mode}:current`, load);
-  return <>
-    <QuestionHeading title="오늘의 질문" body="작은 순간을 나의 시선으로 남겨요."><Link className="button secondary" href={`/pets/${pet.id}/questions/history`}>이전 질문</Link></QuestionHeading>
-    <ArchiveNavigation petId={pet.id} active="questions" />
-    {result.error || !result.data ? <Status error={result.error} retry={result.retry} /> : result.data.prompt ? <section className={today.card}>
-      <div className={today.question}><div className={today.meta}><span className={today.number}>#{result.data.prompt.sequence}</span><span>{pet.mode === "GARDEN" ? "기억을 꺼내는 질문" : "오늘을 담는 질문"}</span></div>
-        <h2>{renderQuestion(pet.name, result.data.prompt.question)}</h2><p>답변을 남길 때까지 이 질문은 그대로 기다려요.</p></div>
-      <p className={today.note}>답변 작성 기능을 연결하고 있어요.</p>
-    </section> : <div className={today.status} role="status"><p>아직 준비된 질문이 없어요.</p><button type="button" className="button secondary" onClick={result.retry}>다시 확인</button></div>}
-  </>;
 }
 function Pagination({ page, total, change }: { page: number; total: number; change: (value: number) => void }) {
   return total > 1 || page > 0 ? <nav className={s.footer} aria-label="질문 페이지">
@@ -96,6 +83,7 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
   return <><Link className="text-link" href={`/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && result.data ? `?mode=${result.data.prompt.mode}` : ""}`}>← 이전 질문</Link>
     {result.error || !result.data ? <Status error={result.error} retry={result.retry} /> : <>
       <header className={s.questionHeading}><span className={s.number}>#{result.data.prompt.sequence}</span> <span className={s.badge}>{result.data.prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문"}</span><h1>{renderQuestion(pet.name, result.data.prompt.question)}</h1></header>
+      {result.data.prompt.canAnswer && !result.data.prompt.myAnswerId && result.data.prompt.mode === pet.mode && <Link className="button secondary" href={`/pets/${pet.id}/questions/answers/new?promptId=${id}`}>나도 답변 남기기</Link>}
       <div className={s.familyHeading}><h2>우리 가족의 답변 <span>{result.data.answers.totalElements}</span></h2></div>
       {result.data.answers.totalElements === 0 ? <p className={s.unanswered}>아직 남겨진 답변이 없어요.</p> : !result.data.answers.items.length && <p className={s.unanswered}>답변 목록이 변경됐어요. 이전 페이지를 확인해 주세요.</p>}
       <div className={s.answers}>{result.data.answers.items.map(a => <AnswerCard key={a.answerId} pet={pet} answer={a} link />)}</div>
@@ -111,6 +99,7 @@ function Answer({ pet, id }: { pet: ServerPet; id: string }) {
     <Link className="text-link" href={`/pets/${pet.id}/questions/prompts/${result.data.promptId}`}>← 가족의 답변</Link>
     <header className={s.questionHeading}><h1>{renderQuestion(pet.name, result.data.question)}</h1></header>
     <AnswerCard pet={pet} answer={result.data} />
+    <QuestionAnswerActions key={`${result.data.answerId}:${result.data.version}`} pet={pet} answer={result.data} />
   </>;
 }
 function AnswerCard({ pet, answer, link }: { pet: ServerPet; answer: ServerAnswer; link?: boolean }) {

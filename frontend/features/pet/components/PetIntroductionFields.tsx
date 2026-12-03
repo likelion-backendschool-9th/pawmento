@@ -25,7 +25,7 @@ export function PetIntroductionHeading({ variant = "onboarding" }: { variant?: k
 export function PetIntroductionFields({
   name, onNameChange, kind, onKindChange, onKindPendingChange, birthday,
   onBirthdayChange, birthdayUnknown, onBirthdayUnknownChange, photo,
-  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, kindOptions, birthdayError, birthdayHint,
+  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, kindOptions, readOnlyKindName, birthdayError, birthdayHint,
 }: {
   name: string;
   onNameChange: (value: string) => void;
@@ -43,6 +43,7 @@ export function PetIntroductionFields({
   birthdayHint?: string;
   disabled?: boolean;
   kindOptions?: readonly Kind[];
+  readOnlyKindName?: string;
 }) {
   const birthdayLabel = useId();
   const birthdayMessage = useId();
@@ -50,7 +51,9 @@ export function PetIntroductionFields({
     <fieldset className={s.photo} disabled={photoDisabled}>{photo}</fieldset>
     <fieldset className={s.fields} disabled={disabled}>
       <label>이름<input value={name} onChange={(event) => onNameChange(event.target.value)} placeholder="아이의 이름을 알려주세요" maxLength={20} required /></label>
-      <PetKindCombobox value={kind} options={kindOptions} onChange={onKindChange} onPendingChange={onKindPendingChange} />
+      {readOnlyKindName !== undefined
+        ? <label>종류<input value={readOnlyKindName} readOnly /></label>
+        : <PetKindCombobox value={kind} options={kindOptions} onChange={onKindChange} onPendingChange={onKindPendingChange} />}
       <div className={s.field}>
         <span className={s.fieldLabel} id={birthdayLabel}>출생 정보</span>
         <div className={s.birthdayChoices} role="group" aria-labelledby={birthdayLabel}>

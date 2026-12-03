@@ -20,11 +20,12 @@ export function useServerMemoryPins(petId: string, mode: string, bounds: MapBoun
     const resume = () => {
       const visible = !document.hidden && navigator.onLine;
       setForeground(visible); setResult({ key: "" }); refresh();
-      if (visible) void confirm(petId);
     };
+    // focus/visibility 접근 재확인은 SelectedServerPetProvider가 담당한다.
+    const reconnect = () => { resume(); if (!document.hidden && navigator.onLine) void confirm(petId); };
     document.addEventListener("visibilitychange", resume);
-    window.addEventListener("focus", resume); window.addEventListener("offline", resume); window.addEventListener("online", resume);
-    return () => { document.removeEventListener("visibilitychange", resume); window.removeEventListener("focus", resume); window.removeEventListener("offline", resume); window.removeEventListener("online", resume); };
+    window.addEventListener("focus", resume); window.addEventListener("offline", resume); window.addEventListener("online", reconnect);
+    return () => { document.removeEventListener("visibilitychange", resume); window.removeEventListener("focus", resume); window.removeEventListener("offline", resume); window.removeEventListener("online", reconnect); };
   }, [confirm, petId]);
   useEffect(() => {
     if (!enabled || !foreground || !area) return;

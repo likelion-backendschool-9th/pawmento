@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import styles from "../../shell/components/Workspace.module.css";
-import { speciesName } from "../../shell/utils/presentation";
+import { serverPetSpeciesName } from "../types/petSpecies";
 import { ServerPetSelectButton } from "./ServerPetSelectButton";
 import { MyFamilyPets } from "../../family/components/MyFamilyPets";
 import type { ManagedPet } from "../types/ManagedPet";
@@ -164,7 +164,7 @@ function ManagedPetCard({ pet }: { pet: ManagedPet }) {
           <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
         </h2>
         <p>
-          {speciesName[pet.species]}
+          {serverPetSpeciesName(pet)}
           {pet.breed ? ` · ${pet.breed}` : ""}
         </p>
         <div className={styles.petStats}>

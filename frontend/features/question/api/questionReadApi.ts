@@ -25,7 +25,7 @@ function summary(value: unknown, petId: string, expectedMode?: QuestionMode): Pr
   if (result.petId !== petId || (expectedMode && result.mode !== expectedMode) || typeof result.canAnswer !== "boolean") return invalid();
   return { ...result, canAnswer: result.canAnswer };
 }
-function answer(value: unknown, petId: string, answerId?: string): ServerAnswer {
+export function mapQuestionAnswer(value: unknown, petId: string, answerId?: string): ServerAnswer {
   const a = object(value), author = object(a.author);
   const result = { answerId: id(a.answerId), petId: id(a.petId), promptId: id(a.promptId), mode: mode(a.mode), questionId: id(a.questionId),
     question: text(a.question), content: text(a.content), author: { memberId: id(author.memberId), displayName: text(author.displayName) },
@@ -49,7 +49,6 @@ function page<T>(value: unknown, requested: number, map: (item: unknown) => T): 
 function pageQuery(pet: string, index: number) { if (!Number.isSafeInteger(index) || index < 0) return invalid(); return `petId=${id(pet)}&page=${index}&size=10`; }
 export function questionReadRoute(path: string, petId: string) {
   const base = `/pets/${petId}/questions`;
-  if (path === base) return { kind: "current" as const };
   if (path === `${base}/history`) return { kind: "history" as const };
   const rest = path.startsWith(`${base}/`) ? path.slice(base.length + 1) : "";
   const match = /^(prompts|answers)\/([1-9]\d*)$/.exec(rest);
@@ -72,13 +71,13 @@ export function createQuestionReadApi(http: ApiClient) {
       const petId = id(pet), pid = id(promptId), dto = object(await http.get(`/questions/prompts/${pid}?${pageQuery(petId, index)}`, signal));
       const p = summary(dto.prompt, petId);
       if (p.promptId !== pid) return invalid();
-      const answers = page(dto.answers, index, v => answer(v, petId));
+      const answers = page(dto.answers, index, v => mapQuestionAnswer(v, petId));
       if (answers.items.some(a => a.promptId !== pid || a.mode !== p.mode || a.questionId !== p.questionId)) return invalid();
       return { prompt: p, answers };
     },
     async answer(pet: string, answerId: string, signal?: AbortSignal) {
       const petId = id(pet), aid = id(answerId);
-      return answer(await http.get(`/questions/answers/${aid}?petId=${petId}`, signal), petId, aid);
+      return mapQuestionAnswer(await http.get(`/questions/answers/${aid}?petId=${petId}`, signal), petId, aid);
     },
     async preview(pet: string, p: PromptSummary, memberId: string, signal?: AbortSignal) {
       if (!p.myAnswerId) return null;
