@@ -10,6 +10,8 @@ type MemberDto = {
   // 같은 닉네임을 구분하는 숫자 4자리 태그 (#137). 0으로 시작할 수 있어 문자열로 온다
   tag?: string;
   role?: "USER" | "ADMIN";
+  // 지금 버전 약관에 동의하지 않았다. 막기가 꺼져 있으면 서버가 늘 false를 준다 (#506-S5)
+  consentRequired?: boolean;
 };
 
 export function createMemberApi(http: ApiClient) {
@@ -47,6 +49,15 @@ export function createMemberApi(http: ApiClient) {
     async consentPolicy() {
       return http.get<ConsentPolicy>("/consents/policy");
     },
+    // 동의 화면에서 지금 버전 약관에 동의한다. 가입 때와 같은 묶음 버전과 항목을 보낸다 (#506-S9)
+    async agreeConsent(consent: SignUpConsent) {
+      await http.post<void>("/members/me/consents", consent);
+    },
+    // 동의하지 않음. 서버가 쿠키를 지우고, 막 가입한 소셜 회원은 계정을 지운다 (#506-S10).
+    // 서버가 JSON 요청만 받으므로 빈 JSON 본문을 보낸다
+    async declineConsent() {
+      await http.postEmpty("/members/me/consents/decline");
+    },
     signIn,
     // 제공자가 준 인가 코드로 로그인한다. 처음이면 가입도 함께 되고, 토큰은 응답 쿠키로만 온다 (#339)
     async signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
@@ -76,5 +87,7 @@ function toAccount(dto: MemberDto): Account {
     // 태그가 있을 때만 칸을 만든다. 없는데 tag: undefined로 두면 계정을 통째로 비교하는 곳과 어긋난다 (#446)
     ...(dto.tag ? { tag: dto.tag } : {}),
     role: dto.role,
+    // 동의가 필요할 때만 칸을 만든다. false면 계정을 통째로 비교하는 곳과 어긋나지 않게 칸을 두지 않는다 (#446)
+    ...(dto.consentRequired ? { consentRequired: true as const } : {}),
   };
 }

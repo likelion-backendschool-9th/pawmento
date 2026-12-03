@@ -53,3 +53,17 @@ export function toggleAll(policy: ConsentPolicy, checked: ReadonlySet<string>): 
 export function toSignUpConsent(policy: ConsentPolicy, checked: ReadonlySet<string>): SignUpConsent {
   return { version: policy.version, agreed: policy.items.map((item) => item.item).filter((item) => checked.has(item)) };
 }
+
+const DEFAULT_RETURN_TO = "/home";
+
+// 동의 화면 주소. 동의한 뒤 원래 가려던 곳으로 돌아가도록 주소를 담는다 (#506-S12)
+export function consentPath(returnTo: string) {
+  return `/consent?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+// 동의한 뒤 돌아갈 주소. 다른 사이트(//, \, https://)와 동의 화면 자신은 받지 않고 홈으로 보낸다
+export function safeReturnTo(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return DEFAULT_RETURN_TO;
+  if (value === "/consent" || value.startsWith("/consent?")) return DEFAULT_RETURN_TO;
+  return value;
+}

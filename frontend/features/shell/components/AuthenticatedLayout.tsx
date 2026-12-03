@@ -9,6 +9,7 @@ import { redirect, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
+import { consentPath } from "@/features/member/consent";
 import { SessionRecovery } from "@/features/member/components/SessionRecovery";
 import { isHttpEntryRoute } from "../utils/httpEntryRoute";
 import { EmptyState } from "./WorkspaceUi";
@@ -49,6 +50,8 @@ export function AuthenticatedLayout({
   if (access === "recovery-required") return <SessionRecovery />;
   if (access === "login-required" || !app.account)
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
+    // 지금 버전 약관에 동의하지 않았으면 동의 화면을 먼저 거친다. 동의하면 이 주소로 돌아온다 (#506-S12)
+  if (access === "consent-required") redirect(consentPath(pathname + (query ? `?${query}` : "")));
   if (app.sessionSource === "http") return (
     <SelectedServerPetProvider key={`${app.account.id}:${app.sessionGeneration}`}>
       <DiaryReadBoundary><DiaryConsentBoundary><DiarySubmissionBoundary key={submissionFlow(pathname)}><HttpExperience pathname={pathname}>{children}</HttpExperience></DiarySubmissionBoundary></DiaryConsentBoundary></DiaryReadBoundary>

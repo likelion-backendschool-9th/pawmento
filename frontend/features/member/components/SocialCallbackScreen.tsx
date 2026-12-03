@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
 import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, isSocialProvider, rememberSocialLoginError } from "../oauth";
+import { consentPath } from "../consent";
 import styles from "./AuthScreen.module.css";
 
 // 제공자 동의 화면에서 돌아오는 곳 (/auth/callback/{provider}, #339).
@@ -57,6 +58,11 @@ export function SocialCallbackScreen() {
         redirectUri: callbackUri(window.location.origin, provider),
       });
       await app.authenticate(account);
+      // 막기가 켜진 뒤 처음 소셜로 들어왔거나 약관이 바뀌었으면 동의 화면을 먼저 거친다 (#506-S12)
+      if (account.consentRequired) {
+        router.replace(consentPath(request.returnTo));
+        return;
+      }
       // replace라서 뒤로 가기로 콜백 화면에 돌아오지 않는다 (code를 다시 보내지 않는다)
       // 볼 수 있는 반려동물이 없으면 이메일 가입처럼 반려동물 등록 화면으로 보낸다 (#442)
       router.replace(await destinationAfterSocialLogin(() => app.dependencies.accessiblePets.list(), request.returnTo));
