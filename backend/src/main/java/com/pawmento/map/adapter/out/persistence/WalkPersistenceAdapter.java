@@ -158,6 +158,11 @@ class WalkPersistenceAdapter
 	@Override
 	public void deleteWrittenBy(Long memberId) {
 		execute(() -> {
+			// 산책 행을 먼저 잠근다. 이미 인증을 통과한 좌표 저장(산책 행 잠금 → 좌표 넣기)이 끝나기를 기다려,
+			// 좌표를 지운 뒤 새 좌표가 들어오는 틈을 없앤다. 반려동물 잠금은 잡지 않아 저장과 잠금 순서가 엇갈리지 않는다 (#544 리뷰)
+			entityManager.createNativeQuery("select id from walks where created_by = :memberId order by id for update")
+				.setParameter("memberId", memberId)
+				.getResultList();
 			entityManager.createNativeQuery(
 					"delete from walk_points where walk_id in (select id from walks where created_by = :memberId)")
 				.setParameter("memberId", memberId)
@@ -171,6 +176,10 @@ class WalkPersistenceAdapter
 	@Override
 	public void deleteOfPet(Long petId) {
 		execute(() -> {
+			// deleteWrittenBy와 같은 이유로 산책 행을 먼저 잠근다 (#544 리뷰)
+			entityManager.createNativeQuery("select id from walks where pet_id = :petId order by id for update")
+				.setParameter("petId", petId)
+				.getResultList();
 			entityManager.createNativeQuery(
 					"delete from walk_points where walk_id in (select id from walks where pet_id = :petId)")
 				.setParameter("petId", petId)

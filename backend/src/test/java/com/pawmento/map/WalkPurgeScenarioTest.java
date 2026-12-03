@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,6 +94,37 @@ class WalkPurgeScenarioTest {
 		assertThat(walkExists(kept)).as("다른 반려동물의 산책").isTrue();
 	}
 
+	@Test
+	@DisplayName("#155-S33 [동시성] 이미 인증을 통과한 좌표 저장이 산책 행을 잠근 채 좌표를 넣는 중이면, 하드 삭제는 그 저장이 끝나기를 기다렸다가 새 좌표까지 지운다")
+	void waitsForPointsInFlight() throws Exception {
+		long writer = member();
+		long walk = walkWithPoints(pet(writer, "보리"), writer, false);
+		CountDownLatch locked = new CountDownLatch(1);
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			// AddWalkPointsService처럼 산책 행을 잠그고, 잠깐 뒤 좌표를 넣고 커밋한다
+			Future<?> adding = executor.submit(() -> transaction.executeWithoutResult(status -> {
+				jdbcTemplate.queryForObject("select id from walks where id = ? for update", Long.class, walk);
+				locked.countDown();
+				sleepQuietly(500);
+				jdbcTemplate.update("""
+						insert into walk_points (walk_id, latitude, longitude, recorded_at)
+						values (?, 37.7, 127.2, now())
+						""", walk);
+			}));
+			assertThat(locked.await(5, TimeUnit.SECONDS)).as("좌표 저장이 산책 행을 잠금").isTrue();
+
+			transaction.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
+			adding.get(5, TimeUnit.SECONDS);
+		}
+		finally {
+			executor.shutdownNow();
+		}
+
+		assertThat(walkExists(walk)).as("산책").isFalse();
+		assertThat(points(walk)).as("저장 중이던 좌표까지").isZero();
+	}
+
 	private long member() {
 		return members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "산책 보호자"))
 			.id();
@@ -117,6 +153,15 @@ class WalkPurgeScenarioTest {
 
 	private long points(long walkId) {
 		return jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId);
+	}
+
+	private static void sleepQuietly(long millis) {
+		try {
+			Thread.sleep(millis);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 }

@@ -9,8 +9,8 @@ import com.pawmento.map.application.port.out.DeleteWalksPort;
 
 import lombok.RequiredArgsConstructor;
 
-// 탈퇴한 회원은 토큰이 막혀 좌표를 더할 수 없고, 가족 없는 반려동물은 산책을 시작할 사람이 없어
-// 지우는 동안 새 산책·좌표가 생기지 않는다. 그래서 반려동물 산책 잠금(LockPetWalksPort)은 걸지 않는다
+// 탈퇴한 회원은 토큰이 막혀 새 요청을 보낼 수 없다. 이미 인증을 통과한 좌표 저장이 남아 있을 수 있어
+// 어댑터가 산책 행을 먼저 잠근 뒤 지운다. 반려동물 산책 잠금(LockPetWalksPort)은 잡지 않는다 (#544 리뷰)
 @Service
 @RequiredArgsConstructor
 public class PurgeWalksService implements PurgeWalksUseCase {
