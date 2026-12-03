@@ -29,7 +29,7 @@ export function ConsentChecklist({
               <input type="checkbox" checked={checked.has(item.item)} onChange={() => onChange(toggleItem(checked, item.item))} />
               {consentLabel(item)}
             </label>
-            {item.path && <a className={styles.view} href={item.path} target="_blank" rel="noopener noreferrer">보기</a>}
+            {item.path && <a className={styles.view} href={item.path} target="_blank" rel="noopener noreferrer" aria-label={`${consentLabel(item)} 본문 보기(새 탭)`}>보기</a>}
           </li>
         ))}
       </ul>
