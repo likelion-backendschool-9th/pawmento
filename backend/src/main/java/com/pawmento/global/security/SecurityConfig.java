@@ -1,5 +1,6 @@
 package com.pawmento.global.security;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,12 +20,14 @@ class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorResponder errorResponder,
-			ConsentStatusReader consentStatusReader,
+			ObjectProvider<ConsentStatusReader> consentStatusReader,
 			@Value("${pawmento.member.consent-gate.enabled:false}") boolean consentGateEnabled) {
 		// #506-R3 동의 전 막기. 로그인·권한 확인(AuthorizationFilter)을 통과한 요청만 본다.
-		// 동의 화면(5단계)이 개발 서버에 들어간 뒤 켠다. 꺼져 있으면 체인에 넣지 않아 지금과 같다
+		// 동의 화면(5단계)이 개발 서버에 들어간 뒤 켠다. 꺼져 있으면 체인에 넣지 않아 지금과 같다.
+		// 회원 조회 빈은 켰을 때만 꺼낸다. 보안 설정만 띄우는 @WebMvcTest에는 member 어댑터가 없기 때문이다
 		if (consentGateEnabled) {
-			http.addFilterAfter(new ConsentGateFilter(consentStatusReader, errorResponder), AuthorizationFilter.class);
+			http.addFilterAfter(new ConsentGateFilter(consentStatusReader.getObject(), errorResponder),
+					AuthorizationFilter.class);
 		}
 		return http
 			// 토큰 쿠키는 SameSite=Lax라 다른 사이트의 POST·PUT·DELETE 요청에 붙지 않는다. CSRF 토큰을 따로 쓰지 않는다.

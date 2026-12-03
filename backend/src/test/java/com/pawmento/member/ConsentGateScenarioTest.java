@@ -124,7 +124,8 @@ class ConsentGateScenarioTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 		mockMvc.perform(post("/api/v1/auth/logout").cookie(cookie).contentType(MediaType.APPLICATION_JSON))
 			.andExpect(status().isNoContent());
-		mockMvc.perform(get("/api/v1/posts")).andExpect(status().isOk());
+		// 로그인 없이 부르는 공개 API는 막기와 상관없다
+		mockMvc.perform(get("/api/v1/consents/policy")).andExpect(status().isOk());
 	}
 
 	@Test
