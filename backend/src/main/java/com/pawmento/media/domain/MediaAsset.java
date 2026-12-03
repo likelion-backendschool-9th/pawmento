@@ -442,4 +442,11 @@ public class MediaAsset {
     deleted(now);
     filesRetainedAt = now;
   }
+
+  // DELETED가 아니거나 이미 보존 시각이 없으면 상태와 수정 시각을 그대로 둔다.
+  public void releaseFileRetention(Instant now) {
+    if (status != MediaUploadStatus.DELETED || filesRetainedAt == null) return;
+    filesRetainedAt = null;
+    updatedAt = now;
+  }
 }

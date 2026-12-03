@@ -96,6 +96,7 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	@Override
 	public void clearOfAuthor(Long targetAuthorId, Instant clearedAt) {
 		reportJpaRepository.clearSnapshotsOfAuthor(targetAuthorId, clearedAt);
+		snapshotAttachments.deleteSnapshotsOfAuthor(targetAuthorId);
 	}
 
 }

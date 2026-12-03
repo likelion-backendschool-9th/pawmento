@@ -104,4 +104,24 @@ class MediaAssetTest {
     assertThat(asset.getStatus()).isEqualTo(MediaUploadStatus.DELETED);
     assertThat(asset.getFilesRetainedAt()).isEqualTo(NOW);
   }
+
+  @Test
+  @DisplayName("#155-S35 파일 보존 해제는 보존 중인 DELETED 자산에만 적용되며 다시 호출해도 안전하다")
+  void releasesRetentionOnlyOnce() {
+    var asset = ready();
+    var releasedAt = NOW.plusSeconds(1);
+    asset.releaseFileRetention(releasedAt);
+    assertThat(asset.getStatus()).isEqualTo(MediaUploadStatus.READY);
+    assertThat(asset.getUpdatedAt()).isEqualTo(NOW);
+
+    asset.requestDeletion(NOW);
+    asset.deletedKeepingFiles(NOW);
+    asset.releaseFileRetention(releasedAt);
+    assertThat(asset.getStatus()).isEqualTo(MediaUploadStatus.DELETED);
+    assertThat(asset.getFilesRetainedAt()).isNull();
+    assertThat(asset.getUpdatedAt()).isEqualTo(releasedAt);
+
+    asset.releaseFileRetention(releasedAt.plusSeconds(1));
+    assertThat(asset.getUpdatedAt()).isEqualTo(releasedAt);
+  }
 }

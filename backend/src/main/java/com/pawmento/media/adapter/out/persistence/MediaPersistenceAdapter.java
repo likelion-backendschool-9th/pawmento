@@ -147,6 +147,20 @@ public class MediaPersistenceAdapter
         });
   }
 
+  @Override
+  public List<Long> retainedAfter(long afterId, int limit) {
+    return MediaPersistenceOperations.execute(
+        () ->
+            entityManager
+                .createQuery(
+                    "select a.id from MediaAssetJpaEntity a where a.id > :afterId"
+                        + " and a.status='DELETED' and a.filesRetainedAt is not null order by a.id",
+                    Long.class)
+                .setParameter("afterId", afterId)
+                .setMaxResults(limit)
+                .getResultList());
+  }
+
   public boolean contains(String key) {
     return MediaPersistenceOperations.execute(
         () -> {
