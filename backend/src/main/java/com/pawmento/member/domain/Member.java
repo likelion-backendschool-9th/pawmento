@@ -150,11 +150,6 @@ public class Member {
 		this.locationConsentVersion = version;
 	}
 
-	// 동의 없이 가입해, 앱을 쓰기 전에 동의 화면을 거쳐야 한다 (#506-S3·S5)
-	public void awaitConsent() {
-		this.consentVersion = 0;
-	}
-
 	public void requireNicknameChangeAllowed(Instant now, java.time.ZoneId zone) {
 		if (nicknameChangedAt != null) {
 			java.time.YearMonth last = java.time.YearMonth.from(nicknameChangedAt.atZone(zone));
