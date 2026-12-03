@@ -63,7 +63,14 @@ public class DiaryController {
   DiaryEntriesPageResponse list(@LoginMember Long memberId, HttpServletRequest http) {
     var query =
         DiaryQueryParameters.parse(
-            http.getQueryString(), "petId", "date", "from", "to", "page", "size");
+            http.getQueryString(),
+            "petId",
+            "date",
+            "from",
+            "to",
+            "authorMemberId",
+            "page",
+            "size");
     return DiaryEntriesPageResponse.from(
         list.list(
             ListDiaryEntriesQuery.of(
@@ -72,6 +79,7 @@ public class DiaryController {
                 query.date("date"),
                 query.date("from"),
                 query.date("to"),
+                query.optionalId("authorMemberId"),
                 query.integer("page", 0),
                 query.integer("size", 20))));
   }

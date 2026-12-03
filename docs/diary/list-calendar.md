@@ -21,7 +21,7 @@
 
 | 요청 | 입력 | 응답 |
 | --- | --- | --- |
-| `GET /diaries?petId={petId}` | 필수 쿼리 `petId`, 선택 `date` 또는 `from`/`to`, `page`, `size` | 200, 페이지 목록 |
+| `GET /diaries?petId={petId}` | 필수 쿼리 `petId`, 선택 `date` 또는 `from`/`to`, `authorMemberId`, `page`, `size` | 200, 페이지 목록 |
 | `GET /diaries/calendar?petId={petId}` | 필수 쿼리 `petId`, `month=YYYY-MM` | 200, 해당 아이의 월별 날짜·건수 |
 
 ### CRUD 경로 전환을 먼저 수행
@@ -34,7 +34,7 @@ PR #89의 현재 코드는 아직 `/pets/{petId}/diaries`를 사용한다. 이�
 
 쿼리는 URL에서만 받는다. 헤더·본문으로 필수 쿼리를 대신 채우지 않는다. 생략과 빈 값을 구분하고 같은 키의 중복은 400으로 거부한다. 웹 입력 오류는 공통 기본 예외를 상속하는 웹 예외와 전역 핸들러로 처리하며, 모든 MVC 요청의 전역 정책을 변경하지 않는다.
 
-`adapter/in/web`의 `DiaryQueryParameters` 한 곳에서 `HttpServletRequest.getQueryString()`을 해석한다. 타입 변환이나 기본값 적용 전에 키·값을 URL 디코딩하고, 파라미터별 값 개수와 빈 문자열을 검사한다. `petId`, `date`, `from`, `to`, `page`, `size`, `month`, `version` 중 해당 API가 받는 값은 하나만 허용하고, 디코딩 후 같은 키도 중복으로 거부한다. 잘못된 인코딩은 400이다. `@ModelAttribute`, 스칼라 `@RequestParam`, 숫자 변환 결과의 null에만 의존하지 않는다. 형식 확인 후 날짜·정수로 변환하고 **키가 아예 없을 때만** 기본값을 적용한다. 기존 삭제 버전 파서도 이 경계로 통합하며 원본 JSON·Servlet 객체를 핵심 계층으로 넘기지 않는다. (고침 #32: PR #94의 Spring 기본 바인딩과 다른 계약을 구현 위치까지 명시)
+`adapter/in/web`의 `DiaryQueryParameters` 한 곳에서 `HttpServletRequest.getQueryString()`을 해석한다. 타입 변환이나 기본값 적용 전에 키·값을 URL 디코딩하고, 파라미터별 값 개수와 빈 문자열을 검사한다. `petId`, `date`, `from`, `to`, `authorMemberId`, `page`, `size`, `month`, `version` 중 해당 API가 받는 값은 하나만 허용하고, 디코딩 후 같은 키도 중복으로 거부한다. 잘못된 인코딩은 400이다. `@ModelAttribute`, 스칼라 `@RequestParam`, 숫자 변환 결과의 null에만 의존하지 않는다. 형식 확인 후 날짜·정수로 변환하고 **키가 아예 없을 때만** 기본값을 적용한다. 기존 삭제 버전 파서도 이 경계로 통합하며 원본 JSON·Servlet 객체를 핵심 계층으로 넘기지 않는다. (고침 #32: PR #94의 Spring 기본 바인딩과 다른 계약을 구현 위치까지 명시)
 
 구체적인 거부 예시는 `page=1&page=2`, `size=`, `month=2026-11&month=2026-12`, `petId=1&%70etId=2`다. 헤더에만 `petId`·`month`가 있거나 본문에만 있어도 쿼리 누락을 대신하지 못한다.
 
@@ -118,6 +118,7 @@ DB 조회 조건은 **대상 `petId`와 날짜**다. 인증 회원 ID는 접근 
 | #32-S25 | 테스트 | 필수 petId/month의 헤더·본문 대체 거부, `page=1&page=2`, `size=`, `month=2026-11&month=2026-12`, 디코딩 후 중복 petId·잘못된 인코딩을 공통 400으로 거부. 기본값은 키 생략에만 적용 (고침 #32: PR #94의 구체 회귀 사례 반영) |
 | #32-S26 | 테스트 | Spring 주입 `ListDiaryEntriesUseCase`를 트랜잭션 없이 호출한 경우와 기존 READ COMMITTED 안에서 호출한 경우를 각각 PostgreSQL에서 검증. 새 읽기 범위의 격리 수준·접근 검사 참여·항목/count 동일 스냅샷·새 요청의 변경 반영 확인 (고침 #32: PR #94의 실제 서비스 진입점 검증 반영) |
 | #32-S27 | 테스트 | CRUD·목록·달력의 `/diaries` 루트와 쿼리 petId 통일, 누락/잘못된/중복 petId·아이/작성자/버전·삭제 쿼리 회귀, 기존 중첩 경로 404와 pet 삭제 경합 보존 (고침 #32: PR #94의 경로 전환 추가) |
+| #526-S1 | 테스트 | `authorMemberId`를 주면 그 회원이 쓴 일기만 목록과 `totalElements`에 들어간다. 날짜 조건과 함께 쓸 수 있고, 없는 작성자는 빈 결과다. 0·숫자가 아닌 값·빈 값은 400이다. 질문 답변 목록의 같은 이름 파라미터와 맞춘다(엽서 기억 뽑기, #129) (고침 #526) |
 
 #32-S26은 테스트가 직접 REPEATABLE READ 트랜잭션을 만든 뒤 리포지토리만 호출하는 방식으로 대체하지 않는다. 실제 서비스 프록시의 내부 조회 지점에서 `current_setting('transaction_isolation')`과 pet 접근 검사/목록/count의 연결을 관찰한다. 다른 연결에서 latch/barrier로 추가·삭제를 커밋시켜도 현재 결과와 총 건수가 같은 스냅샷을 유지하고, 다음 유스케이스 호출에는 변경이 보이는지 검증한다. 바깥 READ COMMITTED 호출도 같은 검사를 수행하며 바깥 연결과 독립된 읽기 범위 및 미커밋 쓰기 미노출을 확인한다.
 

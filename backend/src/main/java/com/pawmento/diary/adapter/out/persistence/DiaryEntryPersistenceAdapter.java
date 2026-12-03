@@ -137,7 +137,13 @@ public class DiaryEntryPersistenceAdapter
     return read(
         () ->
             rows
-                .findPage(petId, filter.fromDate(), filter.toDate(), filter.size(), filter.offset())
+                .findPage(
+                    petId,
+                    filter.fromDate(),
+                    filter.toDate(),
+                    filter.authorMemberId(),
+                    filter.size(),
+                    filter.offset())
                 .stream()
                 .map(DiaryEntryJpaEntity::toDomain)
                 .toList());
@@ -145,7 +151,9 @@ public class DiaryEntryPersistenceAdapter
 
   @Override
   public long count(Long petId, DiaryListFilter filter) {
-    return read(() -> rows.countEntries(petId, filter.fromDate(), filter.toDate()));
+    return read(
+        () ->
+            rows.countEntries(petId, filter.fromDate(), filter.toDate(), filter.authorMemberId()));
   }
 
   @Override
