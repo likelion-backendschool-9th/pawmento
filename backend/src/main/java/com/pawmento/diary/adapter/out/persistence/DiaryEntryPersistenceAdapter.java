@@ -31,7 +31,7 @@ public class DiaryEntryPersistenceAdapter
         CountDiaryEntriesPort,
         LoadDiaryCalendarPort,
         DiaryAttachmentsPort,
-        FindDiaryIdsPort {
+        DiaryPurgePort {
   private final DiaryEntryJpaRepository rows;
   private final DiaryAttachmentJpaRepository attachmentRows;
   @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
@@ -67,6 +67,19 @@ public class DiaryEntryPersistenceAdapter
 
   public List<Long> idsOfPet(Long petId) {
     return rows.findIdsByPetId(petId);
+  }
+
+  // 도메인으로 복원하지 않고 잠근 행에서 삭제에 필요한 값만 읽는다. 위치·제목이 어긋난 옛 데이터도 지울 수 있다 (#540 리뷰)
+  public Optional<DiaryPurgePort.Target> lockForPurge(Long id) {
+    return read(
+        () ->
+            rows.findForUpdate(id)
+                .map(
+                    row -> {
+                      entityManager.refresh(row, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+                      return new DiaryPurgePort.Target(
+                          row.getId(), row.getPetId(), row.getCreatedBy(), row.getVersion());
+                    }));
   }
 
   public boolean existsByPetId(Long petId) {

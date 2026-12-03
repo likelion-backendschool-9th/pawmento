@@ -49,7 +49,7 @@ class DiaryPurgeScenarioTest {
     long withPhoto = diary(WRITER, first, photo);
     long withoutPhoto = diary(WRITER, second);
     long kept = diary(OTHER, other);
-    assertThat(pins(withPhoto)).as("지운 전 지도 핀").isEqualTo(1);
+    assertThat(pins(withPhoto)).as("지우기 전 지도 핀").isEqualTo(1);
 
     tx.executeWithoutResult(status -> purge.deleteWrittenBy(WRITER));
 
