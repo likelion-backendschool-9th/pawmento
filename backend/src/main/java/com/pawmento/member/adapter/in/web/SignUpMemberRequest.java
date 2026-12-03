@@ -2,7 +2,6 @@ package com.pawmento.member.adapter.in.web;
 
 import java.util.Set;
 
-import com.pawmento.member.domain.ConsentItem;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -31,7 +30,7 @@ public record SignUpMemberRequest(
 		// 약관 동의 (#506-R2). 이 기능 전의 화면은 보내지 않는다. 그때는 동의 대기로 가입한다 (#506-S3)
 		ConsentRequest consent) {
 
-	public record ConsentRequest(Integer version, Set<ConsentItem> agreed) {
+	public record ConsentRequest(Integer version, Set<String> agreed) {
 	}
 
 	// 로그나 오류 메시지에 비밀번호가 남지 않게 한다

@@ -7,9 +7,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
+import com.pawmento.member.application.exception.ConsentOutdatedException;
 import com.pawmento.member.application.exception.InvalidCredentialsException;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
-import com.pawmento.member.domain.exception.ConsentOutdatedException;
 
 // 로그인 실패(401)는 공통 기본 예외로 다룰지 아직 정하지 않아 여기서 응답으로 바꾼다 (docs/backend-exceptions.md)
 @RestControllerAdvice

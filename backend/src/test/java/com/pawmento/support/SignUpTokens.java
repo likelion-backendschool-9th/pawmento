@@ -2,6 +2,7 @@ package com.pawmento.support;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -48,7 +49,8 @@ public class SignUpTokens {
 	public SignUpMemberCommand command(String email, String rawPassword, String nickname) {
 		// 새 가입 화면처럼 지금 버전의 필수 동의를 모두 보낸다 (#506-S2)
 		return new SignUpMemberCommand(email, rawPassword, nickname, issue(email),
-				new SignUpConsent(ConsentPolicy.VERSION, ConsentPolicy.requiredItems()));
+				new SignUpConsent(ConsentPolicy.VERSION,
+						ConsentPolicy.requiredItems().stream().map(Enum::name).collect(Collectors.toSet())));
 	}
 
 }
