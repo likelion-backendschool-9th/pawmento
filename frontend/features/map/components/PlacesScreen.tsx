@@ -24,7 +24,7 @@ import {
   sourceLine,
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
-import { retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
+import { placeRegionLevel, retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
@@ -275,9 +275,7 @@ export function PlacesScreen() {
     bounds: MapBounds; categories: readonly PlaceCategory[]; level: RegionLevel; result: PlaceRegionList;
   } | null>(null);
   const [selectedRegionCode, setSelectedRegionCode] = useState<string>();
-  const level = !confirmed && zoom !== null && zoom < 13
-    ? zoom < 12 ? "PROVINCE" : "DISTRICT"
-    : null;
+  const level = !confirmed && zoom !== null ? placeRegionLevel(zoom) : null;
   const regions = regionResponse?.bounds === bounds && regionResponse.categories === categories &&
     regionResponse.level === level ? regionResponse.result : null;
   const nothingChosen = categories.length === 0;
@@ -290,11 +288,13 @@ export function PlacesScreen() {
   const error = currentArea?.error ?? "";
   const loading = !nothingChosen && currentArea === null && regions === null;
 
-  // Keep the previous labels on the map until the next layer is ready.
-  const visibleRegions = regions ?? (loading && !confirmed && regionResponse?.categories === categories
+  // 같은 단계에서 지도를 옮길 때만 이전 지역 이름표를 유지한다.
+  const visibleRegions = regions ?? (loading && level !== null && regionResponse?.level === level &&
+    regionResponse.categories === categories
     ? regionResponse.result
     : null);
-  const visibleRegionLevel = visibleRegions ? regionResponse?.level : null;
+  const visibleRegionLevel = visibleRegions ? level : null;
+  const loadingRegionTransition = loading && (level !== null || regionResponse !== null);
   const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
 
   useEffect(() => {
@@ -363,8 +363,10 @@ export function PlacesScreen() {
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
   const areaCanvasPlaces = useMemo(
-    () => withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
-    [limitedWidePins, mapPlaces, areaPin],
+    () => loadingRegionTransition
+      ? NO_AREA_PLACES
+      : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
+    [loadingRegionTransition, limitedWidePins, mapPlaces, areaPin],
   );
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
@@ -712,7 +714,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : regions || (level !== null && loading && (visibleRegions || sheetSize === "hidden")) ? null : sheetSize === "hidden" ? (
+            ) : visibleRegions || loadingRegionTransition ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

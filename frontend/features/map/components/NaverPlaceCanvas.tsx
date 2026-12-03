@@ -17,6 +17,7 @@ import {
   searchFitMargin,
   markerShiftToVisible,
   placeMapOptions,
+  placeRegionLevel,
   visibleCenterOffset,
   regionCenterOffset,
   type ClusterZoomFocus,
@@ -262,7 +263,10 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            latest.current.onRegionSelect?.(region);
+            // 시·도는 화면에 보이는 이름표를 향해 이동한다. 구는 대표 장소로 들어간다.
+            latest.current.onRegionSelect?.(province
+              ? { ...region, latitude: position.lat(), longitude: position.lng() }
+              : region);
           };
           return new maps.Marker({
             map: current, position,
@@ -422,11 +426,19 @@ export function NaverPlaceCanvas({
         // 지도가 뜨기 전에 들어온 이동 요청이 있으면 지금 적용한다(이 효과는 한 번만 돈다)
         settleView();
         drawMe();
+        let settledZoom: number | undefined;
         const emitBounds = () => {
           const cameraCenter = created.getCenter();
           const zoom = created.getZoom();
           lastCamera = { sessionGeneration, latitude: cameraCenter.lat(), longitude: cameraCenter.lng(), zoom };
-          redraw.current(true);
+          if (settledZoom === undefined || settledZoom === zoom) {
+            redraw.current(true);
+          } else if (placeRegionLevel(settledZoom) !== placeRegionLevel(zoom) && latest.current.areaLoading !== undefined) {
+            // 새 배율에서 이전 단계 마커를 다시 그리지 않는다.
+            markers.current.forEach((marker) => marker.setMap(null));
+            markers.current = [];
+          }
+          settledZoom = zoom;
           const bounds = created.getBounds();
           const southWest = bounds.getSW();
           const northEast = bounds.getNE();
