@@ -22,7 +22,7 @@
 | 프론트 위치 동의·자동·수동 위치 연결 계획 | [frontend-location.md](frontend-location.md), [#444](https://github.com/likelion-backendschool-9th/pawmento/issues/444) |
 | 가족 위치·추억 지도 공유 계획 | [frontend-location.md](frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448), [#448](https://github.com/likelion-backendschool-9th/pawmento/issues/448) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
-| 탈퇴한 작성자 표시와 이름 지우기 | [withdrawn-author.md](withdrawn-author.md), [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) |
+| 탈퇴한 작성자 표시(보관 중)와 30일 뒤 다이어리 지우기 | [withdrawn-author.md](withdrawn-author.md), [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
 
