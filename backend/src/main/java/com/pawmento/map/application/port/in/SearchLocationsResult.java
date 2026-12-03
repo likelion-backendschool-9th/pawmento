@@ -5,7 +5,8 @@ import java.util.List;
 public record SearchLocationsResult(SearchLocationsQuery.Kind kind, Source source, List<Item> items) {
   public enum Source { NAVER_MAPS, NAVER_LOCAL }
   public SearchLocationsResult {
-    if (kind == null || source == null || items == null || items.size() > 5)
+    if (kind == null || source == null || items == null || items.size() > 5
+        || (kind == SearchLocationsQuery.Kind.ADDRESS ? source != Source.NAVER_MAPS : source != Source.NAVER_LOCAL))
       throw new IllegalArgumentException("Invalid search result");
     items = List.copyOf(items);
   }

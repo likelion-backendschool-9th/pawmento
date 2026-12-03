@@ -29,6 +29,7 @@ class LocationSearchExecutionTest {
   @Autowired LocationSearchBudgetJpaAdapter budgets;
   @Autowired LocationSearchBudgetJpaRepository repository;
   @Autowired ApplicationContext context;
+  @Autowired org.springframework.transaction.PlatformTransactionManager manager;
   private final AtomicInteger requests = new AtomicInteger();
   private final AtomicInteger status = new AtomicInteger(200);
   private final AtomicReference<String> path = new AtomicReference<>();
@@ -71,6 +72,18 @@ class LocationSearchExecutionTest {
         .isInstanceOf(LocationSearchBudgetUnavailableException.class);
     assertThat(requests).hasValue(0);
     assertThat(repository.count()).isZero();
+    // 예약 내용을 만든 뒤 커밋 경계에서 타임아웃이 발생해도 롤백·503·외부 전송 차단을 유지한다.
+    var timeout = new org.springframework.transaction.TransactionTimedOutException("test reservation timeout");
+    var timeoutManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+    when(timeoutManager.getTransaction(any())).thenAnswer(call -> manager.getTransaction(call.getArgument(0)));
+    doAnswer(call -> {
+      manager.rollback(call.getArgument(0));
+      throw timeout;
+    }).when(timeoutManager).commit(any());
+    assertThatThrownBy(() -> service(setting, new LocationSearchBudgetJpaAdapter(repository, timeoutManager))
+        .search(query(1,Kind.PLACE))).isInstanceOf(LocationSearchBudgetUnavailableException.class).hasCause(timeout);
+    assertThat(requests).hasValue(0);
+    assertThat(repository.count()).isZero();
     setting.set(new Settings(true,true,true,policy));
     service.search(query(1,Kind.ADDRESS));
     assertThatThrownBy(() -> service.search(query(1,Kind.PLACE))).isInstanceOf(LocationSearchLimitExceededException.class);
@@ -86,6 +99,9 @@ class LocationSearchExecutionTest {
     var setting = new AtomicReference<>(new Settings(true,true,true,new LocationSearchBudgetPolicy(10,10,10)));
     var service = service(setting);
     for (Kind kind : Kind.values()) {
+      var invalidSource = kind == Kind.ADDRESS ? SearchLocationsResult.Source.NAVER_LOCAL : SearchLocationsResult.Source.NAVER_MAPS;
+      assertThatThrownBy(() -> new SearchLocationsResult(kind, invalidSource, List.of()))
+          .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid search result");
       var result = service.search(query(1,kind));
       assertThat(result.kind()).isEqualTo(kind);
       assertThat(result.items()).isEmpty();
