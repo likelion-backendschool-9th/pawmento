@@ -77,7 +77,7 @@ function browserStorage(): PreferenceStorage | null {
 }
 
 export function PlacesScreen() {
-  const { dependencies, state } = useApp();
+  const { dependencies, state, sessionGeneration } = useApp();
   // 정원 모드의 반려동물을 보고 있으면 지도 바탕도 정원 색으로 보인다(MapScreen과 같다)
   const mode = state.pets.find((pet) => pet.id === state.selectedPetId)?.mode;
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
@@ -596,6 +596,8 @@ export function PlacesScreen() {
       >
         {clientId && !naverFailed ? (
           <NaverPlaceCanvas
+            key={sessionGeneration}
+            sessionGeneration={sessionGeneration}
             {...canvasProps}
             clientId={clientId}
             onUnavailable={() => setNaverFailed(true)}

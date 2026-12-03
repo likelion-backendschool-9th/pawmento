@@ -26,11 +26,12 @@ import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/p
 import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
-// 현재 페이지가 살아 있는 동안만 마지막 장소 지도 화면을 기억한다.
-let lastCamera: { latitude: number; longitude: number; zoom: number } | undefined;
+// 같은 로그인 세션에서만 이전 지도 화면을 복원한다.
+let lastCamera: { sessionGeneration: number; latitude: number; longitude: number; zoom: number } | undefined;
 
 export function NaverPlaceCanvas({
   clientId,
+  sessionGeneration,
   onUnavailable,
   center,
   regions,
@@ -47,7 +48,7 @@ export function NaverPlaceCanvas({
   coveredBottom,
   focus,
   me,
-}: PlaceCanvasProps & { clientId: string; onUnavailable: () => void }) {
+}: PlaceCanvasProps & { clientId: string; sessionGeneration: number; onUnavailable: () => void }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<NaverMapsApi | null>(null);
   const map = useRef<NaverMap | null>(null);
@@ -394,7 +395,7 @@ export function NaverPlaceCanvas({
         const box = element.current;
         const stage = box.parentElement ?? box;
         api.current = maps;
-        const saved = lastCamera;
+        const saved = lastCamera?.sessionGeneration === sessionGeneration ? lastCamera : undefined;
         const start = saved ?? center;
         const options = placeMapOptions();
         const created = new maps.Map(box, {
@@ -424,7 +425,7 @@ export function NaverPlaceCanvas({
         const emitBounds = () => {
           const cameraCenter = created.getCenter();
           const zoom = created.getZoom();
-          lastCamera = { latitude: cameraCenter.lat(), longitude: cameraCenter.lng(), zoom };
+          lastCamera = { sessionGeneration, latitude: cameraCenter.lat(), longitude: cameraCenter.lng(), zoom };
           redraw.current(true);
           const bounds = created.getBounds();
           const southWest = bounds.getSW();
@@ -463,7 +464,7 @@ export function NaverPlaceCanvas({
     };
     // 지도는 한 번만 만든다. center는 처음 위치로만 쓴다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId]);
+  }, [clientId, sessionGeneration]);
 
   useEffect(() => {
     redraw.current();
