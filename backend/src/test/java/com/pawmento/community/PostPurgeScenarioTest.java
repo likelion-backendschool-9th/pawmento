@@ -6,6 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,6 +26,8 @@ import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
 import com.pawmento.community.application.port.in.DeletePostUseCase;
+import com.pawmento.community.application.port.in.EditPostCommand;
+import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
@@ -52,6 +59,9 @@ class PostPurgeScenarioTest {
 
 	@Autowired
 	private DeletePostUseCase deletePost;
+
+	@Autowired
+	private EditPostUseCase editPost;
 
 	@Autowired
 	private PurgeMemberPostsUseCase purge;
@@ -89,6 +99,53 @@ class PostPurgeScenarioTest {
 		assertThat(jdbcTemplate.queryForObject("select status from media_assets where id = ?", String.class, photo))
 			.as("첨부 사진").isEqualTo("DELETING");
 		assertThat(postExists(kept)).as("다른 회원의 글").isTrue();
+	}
+
+	@Test
+	@DisplayName("#155-S34 [동시성] 작성자가 글 사진을 바꾸는 중에 하드 삭제가 시작되면 수정이 끝나기를 기다린 뒤 지워, 새로 붙인 사진까지 참조가 풀려 DELETING이다")
+	void waitsForEditInFlight() throws Exception {
+		long writer = member();
+		long oldPhoto = image(writer);
+		long newPhoto = image(writer);
+		long post = createPost.create(new CreatePostCommand(writer, "CARE", "산책 사진", "본문", List.of(oldPhoto)));
+		CountDownLatch edited = new CountDownLatch(1);
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			// 글 수정은 글 행을 저장(flush)한 뒤 첨부를 바꾼다. 커밋 전에 기다려 글 행 잠금을 쥔 채로 둔다
+			Future<?> edit = executor.submit(() -> transaction.executeWithoutResult(status -> {
+				editPost.edit(new EditPostCommand(writer, post, "CARE", "산책 사진", "본문", List.of(newPhoto)));
+				edited.countDown();
+				sleep(500);
+			}));
+			assertThat(edited.await(10, TimeUnit.SECONDS)).as("수정이 첨부까지 바꿈").isTrue();
+
+			transaction.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
+
+			edit.get(10, TimeUnit.SECONDS);
+		}
+		finally {
+			executor.shutdownNow();
+		}
+
+		assertThat(postExists(post)).as("글").isFalse();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from post_attachment where post_id = ?", Long.class,
+				post)).as("글 첨부 연결").isZero();
+		assertThat(status(newPhoto)).as("수정이 새로 붙인 사진").isEqualTo("DELETING");
+		assertThat(status(oldPhoto)).as("수정이 뗀 사진").isEqualTo("DELETING");
+	}
+
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private String status(long assetId) {
+		return jdbcTemplate.queryForObject("select status from media_assets where id = ?", String.class, assetId);
 	}
 
 	private long member() {
