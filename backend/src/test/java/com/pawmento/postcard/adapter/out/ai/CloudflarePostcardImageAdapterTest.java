@@ -133,7 +133,7 @@ class CloudflarePostcardImageAdapterTest {
   void nonDogOrCatUsesGenericAnimal() {
     for (String species : java.util.List.of("BIRD", "CUSTOM", "OTHER")) {
       String prompt = CloudflarePostcardImageAdapter.prompt(
-          new PostcardImageRequest(null, null, species, null, null));
+          new PostcardImageRequest(null, null, null, species, null, null));
       assertThat(prompt).as(species).contains("The main subject is a pet animal.").doesNotContain(species);
     }
   }
