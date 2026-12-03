@@ -127,7 +127,8 @@
 
 #506-S16 철회 (Q3) [테스트]
 - Given 위치정보에 동의한 회원
-- When  `DELETE /api/v1/members/me/consents/location`을 부른다
+- When  [#597 계약](../diary/location-consent-revocation.md)의 버전 2 준비를 확인하고 요청 식별 키·예상 동의 세대를 유지하여 `DELETE /api/v1/members/me/consents/location`을 부른다
+- Then  #595의 기존 204는 동의 버전 제거만 의미하며 전체 파기 완료로 해석하지 않는다. 버전 2는 독립 철회 저널과 전체 정리 연결이 준비된 서버에서만 공개하고 구/신 클라이언트 조합을 확인한다 (고침 #597: 구 204와 파기 완료 계약 분리)
 - Then  동의 무효화와 파기 작업 수락 뒤 위치 기능은 S15와 같이 막힌다. 정리가 남으면 202 PROCESSING, 모든 대상의 파기가 확인되면 204로 구분한다. 회원 조회의 locationRevocationStatus로 재진입 시 상태를 확인한다
 - Then  산책·다이어리 AUTO/MANUAL·사진 후보·파생 장소명/핀·확인자료의 범위와 파일 정리·멱등 재시도·재동의는 [#597 계획](../diary/location-consent-revocation.md)을 따른다. 사진·일기는 유지하며 공통 완료 응답은 모든 담당의 정리가 연결된 뒤 개방한다 (고침 #597: 일부 정리를 전체 파기 완료로 응답하지 않음)
 
