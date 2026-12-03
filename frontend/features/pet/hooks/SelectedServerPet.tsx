@@ -4,6 +4,7 @@ import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { createPetSelectionHint } from "../utils/petSelectionHint";
 import { createServerPetSelection } from "../utils/serverPetSelection";
+import { legacyPetModeId } from "../utils/petManagementMode";
 import type { ServerPetState } from "../types/ServerPet";
 
 const Context = createContext<({ state: ServerPetState } & ReturnType<typeof createServerPetSelection>) | null>(null);
@@ -15,7 +16,8 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   const params = useParams<{ petId?: string }>();
   const pathname = usePathname();
   const search = useSearchParams();
-  const explicit = params.petId ?? (pathname === "/home" ? search.get("petId") ?? undefined : undefined);
+  const routePetId = legacyPetModeId(pathname) ? undefined : params.petId;
+  const explicit = routePetId ?? (pathname === "/home" ? search.get("petId") ?? undefined : undefined);
   useLayoutEffect(() => {
     selection.activate();
     void selection.resolve(explicit, pathname === "/home");

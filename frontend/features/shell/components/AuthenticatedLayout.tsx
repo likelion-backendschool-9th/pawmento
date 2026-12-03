@@ -5,7 +5,7 @@ import { questionWriteRoute } from "../../question/utils/questionWriteView";
 import { ServerQuestionWriter } from "../../question/components/ServerQuestionWriter";
 import { questionReadRoute } from "../../question/api/questionReadApi";
 import { ServerQuestionScreen } from "../../question/components/ServerQuestionScreen";
-import { usePathname, useSearchParams } from "next/navigation";
+import { redirect, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
@@ -26,6 +26,7 @@ import { ServerMailboxScreen } from "../../postcard/components/ServerMailboxScre
 import { mailboxRoute } from "../../postcard/utils/mailboxView";
 import { Shell } from "./AppShell";
 import { useCurrentPet } from "../../pet/hooks/PetContext";
+import { legacyPetModeId, petManagementModeHref } from "../../pet/utils/petManagementMode";
 
 export function AuthenticatedLayout({
   children,
@@ -83,6 +84,8 @@ export function AuthenticatedLayout({
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { dependencies } = useApp();
   const { state } = useSelectedPetContext();
+  const modePetId = legacyPetModeId(pathname);
+  if (modePetId) redirect(petManagementModeHref(modePetId, "direct"));
   const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
   const write = diaryWriteRoute(pathname);
   const memoryMap = serverMemoryMapRoute(pathname);

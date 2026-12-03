@@ -26,7 +26,7 @@ export function PetManagementMode({
 }) {
   const selection = useSelectedPetContext();
   const [mode, setMode] = useState(pet.mode);
-  const [status, setStatus] = useState<"idle" | "saving" | "error" | "login-required">("idle");
+  const [status, setStatus] = useState<"idle" | "saving" | "refresh-error" | "error" | "login-required">("idle");
   const [error, setError] = useState("");
   const submission = useRef<ReturnType<typeof createModeSubmission> | null>(null);
   const busy = status === "saving";
@@ -41,14 +41,22 @@ export function PetManagementMode({
     };
   }, [changeMode]);
 
+  async function refreshAfterSave() {
+    const current = submission.current;
+    setStatus("saving");
+    const refreshed = await selection.refreshIfCurrent(pet.id);
+    if (current !== submission.current || refreshed === "inactive") return;
+    if (refreshed === "done") onSaved();
+    else setStatus("refresh-error");
+  }
+
   async function save() {
     if (status !== "idle" || mode === pet.mode || !submission.current) return;
     setStatus("saving");
     const result = await submission.current(pet, mode);
     if (!result) return;
     if (result.status === "saved") {
-      if (selection.state.pet?.id === pet.id) await selection.confirm(pet.id);
-      onSaved();
+      await refreshAfterSave();
       return;
     }
     if (result.status === "error") setError(result.message);
@@ -73,6 +81,11 @@ export function PetManagementMode({
             <p className="error" role="alert">
               모드를 변경하려면 로그인해 주세요.{" "}
               <Link className="text-link" href={`/sign-in?returnTo=${encodeURIComponent(href)}`}>로그인</Link>
+            </p>
+          ) : status === "refresh-error" ? (
+            <p className="error" role="alert">
+              모드는 저장했지만 현재 선택 정보를 불러오지 못했어요.{" "}
+              <button type="button" className="text-link" onClick={() => void refreshAfterSave()}>다시 조회</button>
             </p>
           ) : status === "error" ? (
             <p className="error" role="alert">

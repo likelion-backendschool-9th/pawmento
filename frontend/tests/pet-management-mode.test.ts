@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
-import { createModeSubmission, modeEntry, petManagementModeHref } from "../features/pet/utils/petManagementMode.ts";
+import { createModeSubmission, legacyPetModeId, modeEntry, petManagementModeHref } from "../features/pet/utils/petManagementMode.ts";
 
 const pet = { id: "15", mode: "ACTIVE" } as const;
 
@@ -58,14 +58,35 @@ test("#85-S10 서버 권한·대상·충돌·통신 오류는 모드 저장 성�
 test("#85-S19 목록은 모드 화면·목록 복귀, 상세는 프로필 진입·복귀를 사용한다", () => {
   const href = petManagementModeHref("15");
   assert.equal(href, "/pets/manage/15?mode=change");
-  assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams), {
+  assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams, pet.id), {
     viewOnLoad: "mode",
     backLabel: "목록으로 돌아가기",
     returnHref: "/pets",
   });
-  assert.deepEqual(modeEntry(new URLSearchParams()), {
+  assert.deepEqual(modeEntry(new URLSearchParams(), pet.id), {
     viewOnLoad: "profile",
     backLabel: "프로필로 돌아가기",
     returnHref: null,
   });
+});
+
+test("#85-S19 기존 모드 주소만 대상 관리 화면으로 연결하고 관리 상세로 복귀한다", () => {
+  for (const path of ["/pets/15/settings/mode", "/pets/15/settings/mode/"]) {
+    const id = legacyPetModeId(path);
+    assert.equal(id, pet.id);
+    const href = petManagementModeHref(id!, "direct");
+    assert.equal(href, "/pets/manage/15?mode=direct");
+    assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams, id!), {
+      viewOnLoad: "mode",
+      backLabel: "프로필로 돌아가기",
+      returnHref: "/pets/manage/15",
+    });
+  }
+  for (const path of [
+    "/pets/15/settings", "/pets/15/settings/mode/edit", "/pets/15/diary",
+    "/pets/15/questions", "/pets/15/family", "/pets/manage/settings/mode", "/pets/%2f/settings/mode",
+    "/pets/15%2f16/settings/mode",
+  ]) {
+    assert.equal(legacyPetModeId(path), undefined, path);
+  }
 });
