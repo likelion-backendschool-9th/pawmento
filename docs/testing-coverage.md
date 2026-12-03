@@ -243,7 +243,7 @@ HTTP+DB 시나리오 테스트가 이미 확인하는 동작을 mock 서비스·
 | `QuestionAdminAccessAdapterTest.currentRole`(#31-S22 현재 ADMIN만 허용, 일반 회원·없는 회원 거부) | `QuestionAdminCreateScenarioTest`의 #31-S22/S24(일반 회원·권한 회수·없는 회원 403을 실제 DB 역할로 확인) | 없음 |
 | `DeletePetServiceTest` 2개(#46-S10 기록이 있으면 삭제 미호출·원본 보존, #72-S4 기록이 없으면 삭제) | `PetScenarioTest.deletePet`(409와 문구, 원본 재조회, 204와 404), 실제 일기·질문 답변·엽서가 있을 때는 `PetProfilePhotoScenarioTest`의 #130-S9 | 기록이 있으면 삭제 포트를 부르지 않는다는 호출 생략(원본이 남는 것은 시나리오가 본다). 기록이 없을 때 삭제 포트를 지정한 id로 한 번만 부르는 호출 횟수. 위 #72 절에도 대체 위치를 적었다 |
 
-남긴 테스트: 회원 조회 장애를 권한 거부로 숨기지 않는 것(`preserveFailure`), pet 예외 전파와 소유권 예외 계약(#72-S1·S2·S8), 질문의 잠금 스냅샷과 장애 분류, 도메인 불변식, 아키텍처 경계.
+남긴 테스트: 회원 조회 장애를 권한 거부로 숨기지 않는 것(`preserveFailure`), pet 예외 전파와 소유권 예외 계약(#72-S1·S2·S8), 질문의 잠금 스냅샷과 장애 분류, 도메인 불변식, 아키텍처 경계. (고침 #469: #72-S1은 `PetExceptionPropagationTest.editPreservesException`에서 수정 입력 예외와 등록 저장 장애를 각각 같은 인스턴스로 전파하는지 본다. `PetScenarioTest.domainValidationUsesCommonHandler`에서 입력 거절 응답과 등록·수정 거절 뒤 상태를 본다.)
 
 ### 프론트엔드: 지도
 
@@ -657,7 +657,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 
 ### family: 초대 코드·가입·목록·내보내기·나가기 (57 → 30)
 
-가족 초대 코드·가입·목록·내보내기·나가기 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#467). 백엔드 family 패키지의 테스트 메서드를 셌다. #133 번호는 family 폴더만 셌고, 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. family 폴더의 #133-S1 기본은 2개다. pet의 `GetPetOwnerServiceTest`까지 세면 3개라 #469에서 정리한다. 예외 이름은 `[동시성]` 6개, `[경계]` 1개, `[장애]` 1개를 붙였다.
+가족 초대 코드·가입·목록·내보내기·나가기 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#467). 백엔드 family 패키지의 테스트 메서드를 셌다. #133 번호는 family 폴더만 셌고, 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. family 폴더의 #133-S1 기본은 2개다. #467 당시에는 pet의 `GetPetOwnerServiceTest`까지 세면 3개였다. (고침 #469: 소유주 조회와 잠금 조회의 모드 단언을 `FamilyAccessScenarioTest.petOwnerPorts`로 옮겼다. `GetPetOwnerServiceTest`를 지워 백엔드 전체의 #133-S1 기본 테스트는 2개다.) 예외 이름은 `[동시성]` 6개, `[경계]` 1개, `[장애]` 1개를 붙였다.
 
 | 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
@@ -756,6 +756,36 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[권한]` `AdminReportControllerTest.rejectsRequestsOutsideAdminRole`과 `AdminReportControllerTest.rejectsInvalidAccessToken`(#92-S4)을 남겼다.
 - `[동시성]` `ReportConcurrentCreateTest.concurrentDuplicateReport`(#112-S5), `ReportConcurrentCreateTest.editCommittedAfterRead`와 `ReportConcurrentCreateTest.deleteCommittedAfterRead`(#112-S13)를 남겼다.
 - `[이관]` `ReportScenarioTest.reapplySchema`(#112-S3)를 남겼다.
+
+### pet: 프로필·출생 정보·사진·소유주 이전 (87 → 70)
+
+프로필·출생 정보·사진·소유주 이전 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#469). 백엔드 pet 패키지의 테스트 메서드를 셌다. pet 테스트가 다루는 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하다. 예외 이름은 `[동시성]` 1개, `[장애]` 2개, `[이관]` 2개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `GetPetOwnerServiceTest.returnsModeFromSamePet`(#133-S1) | `FamilyAccessScenarioTest.petOwnerPorts`(#133-S1)가 일반 조회와 트랜잭션 안의 잠금 조회에서 소유주와 `ACTIVE`·`GARDEN`을 본다. 없는 반려동물의 빈 값도 본다. | 없음 |
+| `PetOwnerTransferScenarioTest.rejectsStaleOwner`(#133-S13) | `PetOwnerTransferScenarioTest.changesOwnerAndKeepsAvailableTag`(#133-S13)가 기대 소유주가 다를 때의 `PetConcurrentModificationException`과 `old1`의 소유주·태그 보존을 본다. 그 뒤 정상 이전 시 태그 `keep`, 이름, 출생 연도가 유지되는지 본다. | 없음 |
+| `PetBirthYearScenarioTest.legacyBirthdayRoundTrips`(#178-S3) | `PetBirthYearScenarioTest.oldDateAndUnknownAreCompatible`(#178-S3)가 날짜 없이 1899년과 새 이름을 보내면 이름이 바뀌고 기존 날짜가 유지되는지 본다. 날짜 `1899-12-31`과 연도를 함께 보내면 성공하는지 본다. 1898년으로 수정하면 400 `VALIDATION`이고 날짜 `1899-12-31`이 유지되는지 본다. | 없음 |
+| `PetBirthYearTest.exactDate`(#178-S3) | `PetBirthYearScenarioTest.oldDateAndUnknownAreCompatible`(#178-S3)가 `2020-05-12`와 2020을 함께 등록한 응답의 날짜·연도를 본다. 저장 행의 `birth_year`가 `NULL`인지 본다. `1899-12-31`의 응답 연도도 본다. | 없음 |
+| `PetBirthYearSchemaUpgradeTest.databaseRejectsBothRepresentations`(#178-S3) | `PetBirthYearSchemaUpgradeTest.migrationPreservesRowsAndCanRepeat`(#178-S3)가 첫 이관 직후 날짜와 연도를 함께 저장하는 INSERT·UPDATE의 거절과 행 전체 보존을 본다. 그 뒤 저장한 유효 연도 2021이 재이관 후에도 남는지 본다. | 없음 |
+| `PetBirthYearTest.invalidEditIsAtomicInDomain`(#178-S5) | `PetBirthYearScenarioTest.badInputCannotCreateOrMutate`(#178-S5)가 잘못된 출생 정보의 등록과 수정을 모두 400 `VALIDATION`으로 거절하는지 본다. 기존 행의 종이 `DOG`인지 확인하고, 수정마다 `species: CAT`을 함께 보낸 뒤 행 전체와 행 수가 그대로인지 본다. | 연도만 저장된 도메인 객체를 직접 수정하는 입력과 `InvalidPetProfileException` 타입을 검사하지 않는다. |
+| `PetExceptionPropagationTest.storageFailureIsNotValidation`(#72-S1) | `PetExceptionPropagationTest.editPreservesException`(#72-S1)이 등록 저장 포트가 던진 장애를 같은 예외 인스턴스로 전파하는지 본다. | 없음 |
+| `PetExceptionPropagationTest.createRejectsInvalidProfile`(#72-S1) | `PetScenarioTest.domainValidationUsesCommonHandler`(#72-S1)가 이름이 공백인 등록의 400 `VALIDATION`과 이름 안내 문구를 본다. 거절 뒤 목록이 비어 있는지 본다. | 등록 서비스를 직접 호출했을 때의 `InvalidPetProfileException`·`RuleViolationException` 타입과 저장 포트 미호출을 검사하지 않는다. |
+| `PetExceptionPropagationTest.modePreservesException`(#72-S1) | `PetScenarioTest.domainValidationUsesCommonHandler`(#72-S1)가 모드 `null`·공백·`UNKNOWN`의 400 `VALIDATION`과 안내 문구를 본다. 거절 뒤 이름과 모드가 그대로인지 본다. | `ACTIVE`로 모드를 바꾸는 도메인 호출에 주입한 예외의 동일성과 저장 포트 미호출을 검사하지 않는다. |
+| `PetExceptionPropagationTest.parserErrorsRemainValidation`(#72-S1) | `PetScenarioTest.domainValidationUsesCommonHandler`(#72-S1)가 등록 종류와 변경 모드에 각각 `null`·공백·`UNKNOWN`을 보냈을 때의 400 `VALIDATION`과 안내 문구를 본다. | 파서 직접 호출의 `InvalidPetException`·`RuleViolationException` 타입을 검사하지 않는다. |
+| `PetSpeciesCatalogTest.frontendUsesSameCodesAsServer`(#85-S18) | `AccessiblePetScenarioTest.readsLegacyStandardAndCustomSpecies`(#85-S18)가 프론트 종류 목록이 있는 저장소 루트를 찾고, 목록의 코드 집합이 서버의 `PetSpecies` 열거형과 일치하는지 본다. | Docker 없이 도는 단위 실행이 빠진다. 코드 대조는 Docker가 필요한 시나리오에서 본다. |
+| `PetBirthYearTest.yearOnly`(#178-S1) | `PetBirthYearScenarioTest.yearOnlyPersistsAcrossAllResponses`(#178-S1)가 연도만 등록했을 때 날짜 없음과 저장 연도·나이를 본다. `PetBirthYearScenarioTest.seoulYearBoundaryDoesNotWrite`(#178-S2)가 다음 해의 나이를 본다. | 도메인 객체에 기준일을 직접 넘겨 나이를 계산하는 검사가 빠진다. |
+| `PetBirthYearTest.transitions`(#178-S4) | `PetBirthYearScenarioTest.editsPreserveOrSwitchDate`(#178-S4)가 같은 연도의 날짜 보존, 다른 연도로의 전환, 날짜와 연도를 함께 보냈을 때의 날짜 복원과 `birth_year` 초기화를 본다. | 도메인에 날짜만 넘겨 날짜를 복원하는 호출을 검사하지 않는다. |
+| `PetTest.ownershipBelongsToDomain`(#46-S9) | `PetScenarioTest.accessOtherMembersPet`(#46-S9)이 다른 회원의 조회·수정·모드 변경·삭제 거절과 기존 이름·모드 보존을 본다. | 도메인에 소유주·다른 회원·`null`을 직접 넘기는 검사가 빠진다. |
+| `PetTest.invalidModeKeepsState`(#46-S7) | `PetScenarioTest.changePetModeWithInvalidValue`(#46-S7)가 `PARK`의 400 `VALIDATION`과 안내 문구를 본다. 기존 모드 `ACTIVE`가 유지되는지 본다. | 도메인에 모드 `null`을 직접 넘겼을 때의 예외 타입과 상태 보존을 검사하지 않는다. |
+| `PetTest.customSpeciesRequiresNameOnWrites`(#85-S14) | `PetScenarioTest.rejectsInvalidSpeciesWrites`(#85-S14)가 직접 입력 이름이 공백인 `CUSTOM` 등록의 400 `VALIDATION`을 본다. 이름을 `다른 이름`으로 바꾸면서 `customSpeciesName` 없이 `CUSTOM`을 보내는 수정도 400 `VALIDATION`인지 본다. 마지막 조회에서 이름 `콩이`와 종 `CAT`이 유지되는지 본다. | 도메인 생성·수정에 직접 입력 이름 `null`을 넘겼을 때의 예외 타입을 검사하지 않는다. |
+| `PetConcurrentUpdateTest.staleVersionSaveIsRejected`(#46, 시나리오 번호 없음) | `PetConcurrentUpdateTest.editDoesNotClobberCommittedModeChange`(#46, 시나리오 번호 없음)가 모드 변경이 먼저 커밋됐을 때 오래된 버전의 저장 거절과 모드·이름 보존을 본다. `PetConcurrentUpdateTest.staleHttpEditReturnsConflict`(#72-S5)가 같은 충돌의 HTTP 409와 모드·이름 보존을 본다. | 대기 없이 오래된 도메인 객체를 직접 저장하는 별도 통합 검사가 빠진다. |
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[동시성]` `PetProfilePhotoScenarioTest.concurrentReplacement`(#130-S7)를 남겼다.
+- `[장애]` `PetProfilePhotoScenarioTest.replacementRollsBackAfterUpdatingReferences`와 `PetProfilePhotoScenarioTest.petDeletionRollsBackAfterReleasingPhoto`(#130-S7)를 남겼다.
+- `[이관]` `PetBirthYearSchemaUpgradeTest.migrationPreservesRowsAndCanRepeat`와 `PetBirthYearSchemaUpgradeTest.constraintValidatesExistingRows`(#178-S3)를 남겼다.
 
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
