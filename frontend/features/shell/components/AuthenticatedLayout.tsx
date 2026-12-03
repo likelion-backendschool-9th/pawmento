@@ -50,7 +50,7 @@ export function AuthenticatedLayout({
   if (access === "recovery-required") return <SessionRecovery />;
   if (access === "login-required" || !app.account)
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
-    // 지금 버전 약관에 동의하지 않았으면 동의 화면을 먼저 거친다. 동의하면 이 주소로 돌아온다 (#506-S12)
+  // 지금 버전 약관에 동의하지 않았으면 동의 화면을 먼저 거친다. 동의하면 이 주소로 돌아온다 (#506-S12)
   if (access === "consent-required") redirect(consentPath(pathname + (query ? `?${query}` : "")));
   if (app.sessionSource === "http") return (
     <SelectedServerPetProvider key={`${app.account.id}:${app.sessionGeneration}`}>
