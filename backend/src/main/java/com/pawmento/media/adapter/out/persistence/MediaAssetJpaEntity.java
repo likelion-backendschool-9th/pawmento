@@ -71,6 +71,8 @@ public class MediaAssetJpaEntity {
   private Instant readyAt;
   private Instant unattachedExpiresAt;
   private Instant deletedAt;
+  // 상태는 삭제됐지만 파일은 신고 증거로 남겨 둔 시각이다.
+  private Instant filesRetainedAt;
 
   @Column(nullable = false, columnDefinition = "integer default 0")
   private int referenceCount;
@@ -101,6 +103,7 @@ public class MediaAssetJpaEntity {
     e.readyAt = a.getReadyAt();
     e.unattachedExpiresAt = a.getUnattachedExpiresAt();
     e.deletedAt = a.getDeletedAt();
+    e.filesRetainedAt = a.getFilesRetainedAt();
     e.referenceCount = a.getReferenceCount();
     e.locationConsent = MediaLocationConsentColumns.from(a.getLocationConsent());
     return e;
@@ -130,6 +133,7 @@ public class MediaAssetJpaEntity {
         readyAt,
         unattachedExpiresAt,
         deletedAt,
+        filesRetainedAt,
         referenceCount,
         locationConsent == null ? MediaLocationConsent.none() : locationConsent.toDomain());
   }

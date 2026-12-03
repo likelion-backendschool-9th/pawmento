@@ -1,5 +1,7 @@
 package com.pawmento.report.domain;
 
+import java.util.List;
+
 import com.pawmento.report.domain.exception.InvalidReportException;
 
 // 접수 트랜잭션에서 대상 도메인이 한 번 읽어 준 신고 대상. 대상 도메인의 객체 대신 신고에 필요한 값만 담는다.
@@ -11,7 +13,8 @@ public record ReportTarget(
 	Long version,
 	String title,
 	String body,
-	String categoryCode
+	String categoryCode,
+	List<Long> attachmentIds
 ) {
 
 	public ReportTarget {
@@ -23,6 +26,7 @@ public record ReportTarget(
 		if (type == TargetType.POST && (isEmpty(title) || isEmpty(body) || isEmpty(categoryCode))) {
 			throw new InvalidReportException("신고할 글의 제목·본문·카테고리가 필요합니다.");
 		}
+		attachmentIds = List.copyOf(attachmentIds);
 	}
 
 	private static boolean isEmpty(String value) {

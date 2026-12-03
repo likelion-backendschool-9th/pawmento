@@ -38,7 +38,7 @@
 #498-S5 작성자에게는 같게 보인다 [테스트]
 - Given S3에서 파일을 보존한 자산 11과 S4에서 파일까지 지운 자산 21
 - When  각 업로더가 `GET /api/v1/media/{assetId}`, 미리보기·썸네일, `DELETE /api/v1/media/{assetId}`를 요청한다
-- Then  11과 21의 상태 코드와 응답 본문의 상태 값이 같다. 상태는 `DELETED`, 미리보기·썸네일은 404, 삭제는 `DELETED`일 때와 같은 응답이다
+- Then  11과 21의 상태 코드와 응답 본문의 상태 값이 같다. 상태는 `DELETED`, 미리보기·썸네일은 409(READY가 아닌 자산과 같은 응답), 삭제는 `DELETED`일 때와 같은 응답이다
 
 ## 3. 접수 중에도 보존하기 (#498-R3)
 신고 접수가 커밋되기 전에 작성자가 이미지를 빼거나 글을 지워도, 신고가 읽은 이미지 파일은 지워지지 않는다. 작성자는 신고를 기다리지 않는다.
@@ -77,7 +77,7 @@
 
 ## 범위 밖
 - 관리자 상세에서 스냅샷 이미지 보기와 관리자 이미지 경로: 관리자 상세(#92)에서 다룬다
-- 처리 1년 뒤 스냅샷 정리 때 이미지 행 지우기: 스냅샷 정리 작업에서 함께 한다. 그때 더는 신고가 가리키지 않는 보존 자산의 파일을 지우고 보존 표시를 비운다. 그 작업이 생기기 전까지 보존 파일은 남는다
+- 처리 1년 뒤 스냅샷 정리 때 이미지 행 지우기: 스냅샷 정리 작업에서 함께 한다. 행만 지우면 아래 media 정리가 파일을 회수한다. 그 작업이 생기기 전까지 보존 파일은 남는다. 탈퇴 회원 글의 신고는 하드 삭제의 보관본 비우기(`clearOfAuthor`, #155-S35)가 이미지 행도 함께 지운다 (고침 #498: PR #557 리뷰)
 - 댓글 신고의 이미지: 댓글에 사진이 없다(#365 범위 밖)
 
 ## 작업 순서
@@ -90,8 +90,10 @@
    - 파일: report `HasReportSnapshotAttachmentUseCase`(port/in)와 서비스, media `MediaAsset`과 `MediaAssetJpaEntity`(`files_retained_at`), `ProcessMediaWorkService`·`MediaWorkTransactions`, 저장 키 확인(`MediaPersistenceAdapter.contains`), `compose.yaml`, `docs/deploy.md`
    - 보존은 상태 값이 아니라 null 허용 열 `files_retained_at`으로 표시한다. 상태는 지금처럼 `DELETED`로 바꾼다. 열 이름과 주석에 "상태는 지웠지만 파일은 신고 증거로 남아 있다"는 뜻을 적는다
    - 작업 처리는 DELETE 작업에서 한 트랜잭션 안에 신고 스냅샷 참조를 확인하고, 참조가 있으면 파일을 지우지 않고 `DELETED`로 바꾸며 `files_retained_at`을 적는다. 없으면 지금처럼 파일을 지우고 `DELETED`로 바꾼다
-   - 고아 파일 정리는 보존 표시가 있는 자산의 저장 키도 남긴다. 지금 `contains`는 `DELETED`가 아닌 자산만 세므로, 조건에 `files_retained_at is not null`을 더하지 않으면 보존 파일이 지워진다
+   - 보존할 때도 임시 업로드 파일은 지우고, 검증된 원본·썸네일만 남긴다. 자산은 임시 파일을 정리하기 전에 READY가 되므로, 그 사이 신고·삭제되면 DELETE 작업이 임시 파일 정리를 대신한다 (고침 #498: PR #557 리뷰)
+   - 고아 파일 정리는 보존 표시가 있는 자산의 최종 저장 키(`verified.storageKey`)만 남긴다. 지금 `contains`는 `DELETED`가 아닌 자산만 세므로, 이 조건을 더하지 않으면 보존 파일이 지워진다
    - 업로더 응답(상태 조회, 미리보기, 업로드 삭제)은 바꾸지 않는다. 상태가 실제로 `DELETED`이므로 신고 유무와 관계없이 같고, 재첨부도 지금처럼 거절된다. 업로더 응답에 `files_retained_at`을 싣지 않는다
+   - media 정리 작업은 1분마다 보존 자산을 100개씩 돌아가며 확인해, 신고 스냅샷이 더 가리키지 않으면 보존 표시를 비운다. 그러면 고아 파일 정리가 24시간 지난 원본·썸네일을 지운다. report는 media를 부르지 않는다 (고침 #498: PR #557 리뷰)
    - `isReferenced`는 바꾸지 않는다. 작성자 쪽 참조 해제·업로드 삭제·정리 예약은 지금 코드 그대로다
    - 롤백 하한: 이 단계를 배포한 뒤에는 이 단계보다 앞선 버전으로 되돌리지 않는다. 앞선 버전의 고아 파일 정리는 보존 표시를 몰라 보존 파일을 지운다. 꼭 되돌려야 하면 서버 `.env`에 `PAWMENTO_MEDIA_WORKER_ENABLED=false`를 넣어 미디어 작업자를 끄고 이전 태그로 띄운다. 이 설정은 고아 파일 정리와 함께 업로드 처리·삭제 작업도 멈추므로, 이 단계 이후 버전으로 돌아온 뒤 다시 켠다. 지금 `compose.yaml`은 이 값을 컨테이너에 넘기지 않으므로 이 단계에서 `PAWMENTO_MEDIA_WORKER_ENABLED: ${PAWMENTO_MEDIA_WORKER_ENABLED:-true}`를 더한다. 수동 되돌리기는 이미지 태그만 바꾸고 서버의 compose 파일은 그대로 쓰므로, 이전 이미지에도 이 값이 전달된다. `docs/deploy.md`의 되돌리기 절차에 이 하한과 방법을 적는다
    - 확인: `ReportScenarioTest`의 #498-S1, `PostAttachmentScenarioTest`의 #498-S3·S4, `MediaUploadScenarioTest`의 #498-S5와, 이전 테이블을 만든 DB에서 기동하는 #498-S10 (원격 Docker)
@@ -118,7 +120,7 @@
 - 신고자는 이미지 업로더가 아니므로 media의 소유권 검사(`LockMediaReferencesUseCase`)를 거치지 않는다.
 - 작성자가 신고 도중 이미지를 계속 바꿔 다시 읽기가 3번을 넘으면 접수를 409로 끝내고 다시 신고하게 한다.
 - 잠금이 바빠 미룬 DELETE 작업은 5초 뒤 다시 시도한다. 신고 트랜잭션은 짧으므로 대부분 다음 시도에서 끝난다.
-- 삭제 작업을 처리하는 모든 서버 인스턴스가 3단계의 잠금 규칙을 쓴 뒤에 신고 이미지 저장을 켠다.
+- 삭제 작업을 처리하는 모든 서버 인스턴스가 3단계의 잠금 규칙을 쓴 뒤에 신고 이미지 저장을 켠다. 설정은 `pawmento.report.snapshot-images.enabled`(`PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED`, 기본 `false`)이고, 꺼져 있으면 신고는 접수되지만 스냅샷 이미지 행을 만들지 않는다. (고침 #498: PR #557 리뷰)
 
 ## 참고
 - 작성자의 글 수정·삭제는 `PostPersistenceAdapter.update`에서 `flush()`하므로 `posts` UPDATE가 첨부·media 조회보다 먼저 DB에 나간다.

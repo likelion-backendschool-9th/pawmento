@@ -2,6 +2,7 @@ package com.pawmento.media.domain;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.pawmento.media.domain.exception.InvalidMediaStateException;
 import com.pawmento.media.domain.exception.MediaStateConflictException;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
@@ -61,5 +62,66 @@ class MediaAssetTest {
         .isInstanceOf(MediaStateConflictException.class);
     assertThatThrownBy(() -> linked.requireAttached(2L))
         .isInstanceOf(MediaStateConflictException.class);
+  }
+
+  @Test
+  @DisplayName("#498-S3 파일 보존 시각은 DELETED 자산에만 기록할 수 있다")
+  void retentionRequiresDeletedState() {
+    var asset = ready();
+    assertThatThrownBy(() -> asset.deletedKeepingFiles(NOW))
+        .isInstanceOf(MediaStateConflictException.class);
+    assertThatThrownBy(
+            () -> MediaAsset.restore(
+                1L,
+                asset.getUploaderMemberId(),
+                asset.getPetId(),
+                asset.getPurpose(),
+                asset.getMediaType(),
+                asset.getOriginalFilename(),
+                asset.getDeclaredMimeType(),
+                asset.getDeclaredSizeBytes(),
+                asset.getTemporaryStorageKey(),
+                asset.getStatus(),
+                asset.getCreatedAt(),
+                asset.getExpiresAt(),
+                asset.getUpdatedAt(),
+                asset.getReceivedSizeBytes(),
+                asset.getSha256(),
+                asset.getFailureReason(),
+                asset.isTemporaryFileDeleted(),
+                0L,
+                asset.getVerified(),
+                asset.getReadyAt(),
+                asset.getUnattachedExpiresAt(),
+                null,
+                NOW,
+                asset.getReferenceCount(),
+                asset.getLocationConsent()))
+        .isInstanceOf(InvalidMediaStateException.class);
+
+    asset.requestDeletion(NOW);
+    asset.deletedKeepingFiles(NOW);
+    assertThat(asset.getStatus()).isEqualTo(MediaUploadStatus.DELETED);
+    assertThat(asset.getFilesRetainedAt()).isEqualTo(NOW);
+  }
+
+  @Test
+  @DisplayName("#155-S35 파일 보존 해제는 보존 중인 DELETED 자산에만 적용되며 다시 호출해도 안전하다")
+  void releasesRetentionOnlyOnce() {
+    var asset = ready();
+    var releasedAt = NOW.plusSeconds(1);
+    asset.releaseFileRetention(releasedAt);
+    assertThat(asset.getStatus()).isEqualTo(MediaUploadStatus.READY);
+    assertThat(asset.getUpdatedAt()).isEqualTo(NOW);
+
+    asset.requestDeletion(NOW);
+    asset.deletedKeepingFiles(NOW);
+    asset.releaseFileRetention(releasedAt);
+    assertThat(asset.getStatus()).isEqualTo(MediaUploadStatus.DELETED);
+    assertThat(asset.getFilesRetainedAt()).isNull();
+    assertThat(asset.getUpdatedAt()).isEqualTo(releasedAt);
+
+    asset.releaseFileRetention(releasedAt.plusSeconds(1));
+    assertThat(asset.getUpdatedAt()).isEqualTo(releasedAt);
   }
 }

@@ -19,7 +19,6 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
   private final MediaWorkTransactions transactions;
   private final LoadMediaAssetPort load;
   private final ValidateMediaFilePort validator;
-  private final DeleteMediaFilesPort deletion;
   private final DeleteMediaUploadPort temporary;
   private final InspectMediaReferencesPort references;
   private final ClassifyMediaPersistenceFailurePort persistenceFailures;
@@ -35,10 +34,7 @@ public class ProcessMediaWorkService implements ProcessMediaWorkUseCase {
           throw new IllegalStateException("DELETE_STATE");
         if (references.isReferenced(a.getId()))
           throw new IllegalStateException("DELETE_REFERENCED");
-        deletion.deleteAll(
-            a.getTemporaryStorageKey(),
-            a.getVerified() == null ? null : a.getVerified().storageKey());
-        transactions.deleted(w);
+        transactions.delete(w);
       } else {
         if (a.getStatus() == MediaUploadStatus.PROCESSING) {
           try {

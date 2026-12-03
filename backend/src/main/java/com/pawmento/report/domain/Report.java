@@ -1,12 +1,14 @@
 package com.pawmento.report.domain;
 
+import java.util.List;
+
 import com.pawmento.report.domain.exception.InvalidReportException;
 import com.pawmento.report.domain.exception.OwnTargetReportException;
 
 import lombok.Getter;
 
 // 신고. Spring·JPA와 대상 도메인을 모른다. 신고 사유의 입력 규칙과 본인 글 확인을 여기서 지킨다.
-// 접수할 때 읽은 대상의 작성자·제목·본문·카테고리·버전을 함께 담는다. 대상이 나중에 바뀌어도 스냅샷은 그대로다
+// 접수할 때 읽은 대상의 작성자·제목·본문·카테고리·버전과 이미지 목록을 담는다. 대상이 바뀌어도 스냅샷은 그대로다
 @Getter
 public class Report {
 
@@ -23,6 +25,7 @@ public class Report {
 	private final String snapshotBody;
 	private final String snapshotCategoryCode;
 	private final Long snapshotTargetVersion;
+	private final List<Long> snapshotAttachmentIds;
 
 	private Report(ReportTarget target, Long reporterId, ReportReason reason, String reasonDetail) {
 		this.targetType = target.type();
@@ -35,6 +38,7 @@ public class Report {
 		this.snapshotBody = target.body();
 		this.snapshotCategoryCode = target.categoryCode();
 		this.snapshotTargetVersion = target.version();
+		this.snapshotAttachmentIds = target.attachmentIds();
 	}
 
 	// target은 접수 트랜잭션에서 한 번 읽은 공개 대상이다

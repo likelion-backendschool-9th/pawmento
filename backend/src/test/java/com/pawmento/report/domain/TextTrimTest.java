@@ -3,6 +3,8 @@ package com.pawmento.report.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +15,7 @@ class TextTrimTest {
 	@Test
 	@DisplayName("#112-S9 JavaScript trim()과 같은 문자를 지우고, 비어 있는 기타 설명은 거절한다")
 	void trimsWhitespaceAndRejectsBlankOtherDetail() {
-		var post = new ReportTarget(TargetType.POST, 7L, 2L, 2L, "산책 후기", "공원 한 바퀴", "LIFE");
+		var post = new ReportTarget(TargetType.POST, 7L, 2L, 2L, "산책 후기", "공원 한 바퀴", "LIFE", List.of());
 		for (String space : new String[] {" ", "\t", "\n", "\u000B", "\u000C", "\r", "\u00A0", "\u3000", "\u2028",
 			"\u2029", "\uFEFF"}) {
 			assertThat(TextTrim.strip(space + "글" + space))

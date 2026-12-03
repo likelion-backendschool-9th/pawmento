@@ -16,6 +16,9 @@ public class MediaWorkTransactions {
   private final LockMediaAssetPort load;
   private final SaveMediaAssetPort save;
   private final StoreMediaLocationPort locations;
+  private final InspectReportSnapshotPort reportSnapshots;
+  private final DeleteMediaFilesPort files;
+  private final DeleteMediaUploadPort temporary;
   private final Clock clock;
   private final com.pawmento.media.domain.MediaPolicy policy;
 
@@ -49,13 +52,25 @@ public class MediaWorkTransactions {
     return true;
   }
 
+  // 자산 행을 잠근 트랜잭션에서 신고 참조를 확인하고, 보존할 필요가 없으면 파일을 지운다.
+  // 커밋 실패로 DELETING에 남은 작업을 재시도할 때 deleteAll은 이미 지워진 파일을 무시한다.
   @Transactional
-  public void deleted(MediaWork work) {
-    var a = load.findForUpdate(work.assetId()).orElseThrow(MediaAssetNotFoundException::new);
+  public void delete(MediaWork work) {
+    var asset = load.findForUpdate(work.assetId()).orElseThrow(MediaAssetNotFoundException::new);
     if (!jobs.owns(work)) return;
-    a.deleted(clock.instant());
-    save.save(a);
-    locations.replace(a.getId(), Optional.empty());
+    if (asset.getStatus() != MediaUploadStatus.DELETING)
+      throw new IllegalStateException("DELETE_STATE");
+    if (reportSnapshots.isInReportSnapshot(asset.getId())) {
+      temporary.delete(asset.getTemporaryStorageKey());
+      asset.deletedKeepingFiles(clock.instant());
+    } else {
+      files.deleteAll(
+          asset.getTemporaryStorageKey(),
+          asset.getVerified() == null ? null : asset.getVerified().storageKey());
+      asset.deleted(clock.instant());
+    }
+    save.save(asset);
+    locations.replace(asset.getId(), Optional.empty());
     jobs.complete(work);
   }
 

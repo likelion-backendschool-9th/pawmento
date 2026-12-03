@@ -58,7 +58,7 @@ class PostReportTargetAdapter implements LoadReportTargetPort, FindTargetStatesP
 	private static ReportTarget toTarget(PostForReportResult post) {
 		try {
 			return new ReportTarget(TargetType.POST, post.postId(), post.authorId(), post.version(), post.title(),
-					post.body(), post.categoryCode());
+					post.body(), post.categoryCode(), post.attachmentIds());
 		} catch (InvalidReportException e) {
 			throw new StoredReportTargetInvalidException(TargetType.POST, post.postId(), e);
 		}

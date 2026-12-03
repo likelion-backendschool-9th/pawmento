@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -14,7 +15,9 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
+import com.pawmento.community.application.port.in.PostForReportResult;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
+import com.pawmento.community.application.port.out.LoadPostForReportPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.LoadPostStatesPort;
 import com.pawmento.community.application.port.out.PostPurgePort;
@@ -28,7 +31,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort,
-		LoadPostStatesPort, PostPurgePort {
+		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
@@ -56,6 +59,21 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	@Override
 	public Optional<Post> findById(Long postId) {
 		return postJpaRepository.findByIdAndDeletedAtIsNull(postId).map(this::toDomain);
+	}
+
+	@Override
+	public Optional<PostForReportResult> findForReport(Long postId) {
+		var rows = postJpaRepository.findSnapshotRows(postId);
+		if (rows.isEmpty()) {
+			return Optional.empty();
+		}
+		var first = rows.getFirst();
+		List<Long> attachmentIds = rows.stream()
+			.map(PostJpaRepository.ReportSnapshotRow::getAssetId)
+			.filter(Objects::nonNull)
+			.toList();
+		return Optional.of(new PostForReportResult(first.getPostId(), first.getAuthorId(), first.getTitle(),
+				first.getBody(), first.getCategoryCode(), first.getVersion(), attachmentIds));
 	}
 
 	@Override

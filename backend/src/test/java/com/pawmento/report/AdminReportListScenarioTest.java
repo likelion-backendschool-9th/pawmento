@@ -45,7 +45,7 @@ class AdminReportListScenarioTest {
 
 	@BeforeEach
 	void clearReports() {
-		jdbc.execute("TRUNCATE reports RESTART IDENTITY");
+		jdbc.execute("TRUNCATE report_snapshot_attachment, reports RESTART IDENTITY");
 	}
 
 	@Test
