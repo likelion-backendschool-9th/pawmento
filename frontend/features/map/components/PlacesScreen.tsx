@@ -297,7 +297,7 @@ export function PlacesScreen() {
   const visibleRegionLevel = visibleRegions ? level : null;
   const waitingForRegions = !confirmed && loading && (
     (zoom === null && Boolean(clientId) && !naverFailed) ||
-    (level !== null && (areaResponse?.level !== level || areaResponse.categories !== categories))
+    (level !== null && areaResponse?.level !== level)
   );
   const previousLevel = regionResponse ? regionResponse.level : areaResponse?.level;
   const loadingRegionTransition = !confirmed && loading && previousLevel !== undefined && previousLevel !== level;
