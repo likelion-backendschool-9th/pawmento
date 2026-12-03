@@ -804,27 +804,32 @@ export function PlacesScreen() {
               {open24h && <span className={styles.badge24}>{open24h}</span>}
             </div>
             <h2>{selected.name}</h2>
-            <div className={styles.addressRow}>
-              <p className={styles.address}>
-                <Icon name="pin" size={16} />
-                <span>{shownAddress ?? "주소 정보 없음"}</span>
-              </p>
-              {shownAddress && (
-                <button
-                  type="button"
-                  className={styles.copy}
-                  onClick={() => void copyAddress(selected.id, shownAddress)}
-                >
-                  {copy === "done" ? "복사했어요" : copy === "failed" ? "다시 복사" : "주소 복사"}
-                </button>
-              )}
-            </div>
-            {callHref && (
-              <a className={styles.call} href={callHref}>
-                <Icon name="phone" size={18} />
-                <span className={styles.number}>{selected.phone}</span>
-                <span className={styles.callLabel}>전화 걸기</span>
-              </a>
+            <p className={styles.address}>
+              <Icon name="pin" size={16} />
+              <span>{shownAddress ?? "주소 정보 없음"}</span>
+            </p>
+            {(callHref || shownAddress) && (
+              <div className={styles.cardActions}>
+                {callHref && (
+                  <a className={styles.call} href={callHref}>
+                    <Icon name="phone" size={18} />
+                    <span>
+                      전화 걸기
+                      <span className={styles.number}>{selected.phone}</span>
+                    </span>
+                  </a>
+                )}
+                {shownAddress && (
+                  <button
+                    type="button"
+                    className={styles.copy}
+                    onClick={() => void copyAddress(selected.id, shownAddress)}
+                  >
+                    <Icon name={copy === "done" ? "check" : "copy"} size={18} />
+                    {copy === "done" ? "복사했어요" : copy === "failed" ? "다시 복사" : "주소 복사"}
+                  </button>
+                )}
+              </div>
             )}
             {opening && (
               <ul className={styles.facts}>

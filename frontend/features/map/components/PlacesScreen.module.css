@@ -269,16 +269,9 @@
   font-size: 12.5px;
   font-weight: 650;
 }
-.addressRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-}
 .address {
   display: flex;
   align-items: flex-start;
-  flex: 1 1 238px;
   min-width: 0;
   gap: 7px;
   margin: 0;
@@ -295,38 +288,49 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.cardActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
 .call,
 .copy {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
-  min-height: 44px;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
   border-radius: 8px;
-  color: var(--focus-ring);
-  font-size: 13px;
+  font: inherit;
+  font-size: 14px;
   font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+}
+.call svg,
+.copy svg {
+  flex: none;
 }
 .call {
-  gap: 8px;
-  padding: 4px 0;
+  background: var(--focus-ring);
+  color: var(--color-white);
   text-decoration: none;
 }
-.call svg {
-  flex: none;
-}
-.callLabel {
-  margin-left: auto;
-  flex: none;
-}
 .copy {
-  margin-left: auto;
-  padding: 0 4px;
-  border: 0;
-  background: none;
+  border-color: var(--border-default);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
   cursor: pointer;
 }
-.call:hover,
+.call:hover {
+  background: var(--text-primary);
+}
 .copy:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-card);
 }
 .call:focus-visible,
 .copy:focus-visible {
@@ -352,7 +356,12 @@
   color: var(--text-secondary);
 }
 .number {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .source {
   margin: 10px 0 0;
