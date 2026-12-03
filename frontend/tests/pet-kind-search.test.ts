@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { confirmedPetKindInput, type PetKindDraft } from "../features/pet/utils/petKindInput.ts";
+import { confirmedPetKindInput, isPetKindCompositionCommit, type PetKindDraft } from "../features/pet/utils/petKindInput.ts";
 import { petKindOptions } from "../features/pet/utils/petKindSearch.ts";
 
 test("#85-S13 동물 종류는 표시 이름을 한 글자부터 검색하고 기본 후보를 중복 제시하지 않는다", () => {
@@ -32,4 +32,12 @@ test("#85-S14 빈 종류, 선택하지 않은 검색어, 기존 값을 바꾸는
   const custom: PetKindDraft = { species: "CUSTOM", customSpeciesName: "저빌" };
   assert.deepEqual(confirmedPetKindInput(custom, false), custom);
   assert.deepEqual(confirmedPetKindInput({ species: "OTHER" }, false), { species: "OTHER" });
+});
+
+test("#614-S1 조합 종료 직후 다시 도착한 Enter는 후보 확정과 폼 제출에 사용하지 않는다", () => {
+  assert.equal(isPetKindCompositionCommit("Enter", 105, 100), true);
+  assert.equal(isPetKindCompositionCommit("Enter", 150, 100), false);
+  assert.equal(isPetKindCompositionCommit("Enter", 105, null), false);
+  assert.equal(isPetKindCompositionCommit("ArrowDown", 105, 100), false);
+  assert.equal(isPetKindCompositionCommit("Escape", 105, 100), false);
 });
