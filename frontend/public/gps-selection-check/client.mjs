@@ -4,6 +4,7 @@ const form = byId('metadata'), input = byId('photos'), feedback = byId('feedback
 const rows = []; let generation = 0, busy = false, installPrompt;
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const mode = () => installed() ? 'standalone-diagnostic-pwa' : 'browser';
+const routeLabel = { 'photo-library':'사진 보관함', files:'파일 선택', 'pc-picker':'PC 파일 선택' };
 const gpsLabel = { present:'EXIF GPS 태그 있음', absent:'EXIF GPS 태그 없음', unreadable:'태그 판정 불가' };
 function environment() {
   byId('environment').textContent = `${installed() ? '설치형 검증 PWA' : '일반 브라우저'} · ${isSecureContext ? '보안 컨텍스트' : '보안 컨텍스트 아님'}`;
@@ -47,7 +48,7 @@ function render() {
   for (const row of rows) {
     const card = document.createElement('article'); card.className = 'result'; card.dataset.gps = row.gps;
     const title = document.createElement('strong'); title.textContent = `${row.platform} · ${row.format} · ${gpsLabel[row.gps]}`; card.append(title);
-    for (const text of [`${row.device} / ${row.os} / ${row.browser}`, `${row.displayMode === 'browser' ? '브라우저' : '설치형 검증 PWA'} · ${row.selectionRoute}`, row.gps === 'unreadable' ? '지원 형식과 기준 사진을 확인해 주세요. GPS 없음으로 판정하지 않았어요.' : `기준 GPS와 ${row.matchesBaseline ? '일치' : '불일치'} · 원래 형식 ${row.originalFormat}`]) { const p = document.createElement('p'); p.textContent = text; card.append(p); }
+    for (const text of [`${row.device} / ${row.os} / ${row.browser}`, `${row.displayMode === 'browser' ? '브라우저' : '설치형 검증 PWA'} · ${routeLabel[row.selectionRoute] ?? '선택 경로 미확인'}`, row.gps === 'unreadable' ? '지원 형식과 기준 사진을 확인해 주세요. GPS 없음으로 판정하지 않았어요.' : `기준 GPS와 ${row.matchesBaseline ? '일치' : '불일치'} · 원래 형식 ${row.originalFormat}`]) { const p = document.createElement('p'); p.textContent = text; card.append(p); }
     byId('results').append(card);
   }
   byId('report').value = rows.length ? JSON.stringify({ schemaVersion:1, scope:'selection-diagnostic-only', productUploadVerified:false, results:rows },null,2) : '';

@@ -9,5 +9,16 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   const path = url.pathname === base ? base + 'index.html' : url.pathname;
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !paths.includes(path)) return;
-  event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(path)) ?? fetch(event.request)));
+  event.respondWith((async () => {
+    let response;
+    try { response = await fetch(event.request, { cache:'no-store' }); }
+    catch (error) {
+      const cached = await caches.open(cacheName).then(cache => cache.match(path)).catch(() => undefined);
+      if (cached) return cached;
+      throw error;
+    }
+    // HTTP 오류는 그대로 전달한다. 캐시 저장 실패가 최신 서버 응답을 가리지 않게 한다.
+    if (response.ok) await caches.open(cacheName).then(cache => cache.put(path, response.clone())).catch(() => {});
+    return response;
+  })());
 });
