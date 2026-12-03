@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
 import com.pawmento.map.application.exception.WalkPersistenceUnavailableException;
+import com.pawmento.map.application.port.out.DeleteWalksPort;
 import com.pawmento.map.application.port.out.LoadWalkPointsPort;
 import com.pawmento.map.application.port.out.LoadWalkPort;
 import com.pawmento.map.application.port.out.LockPetWalksPort;
@@ -28,7 +29,8 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class WalkPersistenceAdapter
-		implements SaveWalkPort, LoadWalkPort, SaveWalkPointsPort, LoadWalkPointsPort, LockPetWalksPort {
+		implements SaveWalkPort, LoadWalkPort, SaveWalkPointsPort, LoadWalkPointsPort, LockPetWalksPort,
+		DeleteWalksPort {
 
 	// 다른 용도의 advisory lock과 키가 겹치지 않도록 산책 전용 값을 더한다
 	private static final long WALK_LOCK_NAMESPACE = 7_300_000_000_000L;
@@ -151,6 +153,32 @@ class WalkPersistenceAdapter
 					Integer.class)
 			.setParameter("key", WALK_LOCK_NAMESPACE + petId)
 			.getSingleResult());
+	}
+
+	@Override
+	public void deleteWrittenBy(Long memberId) {
+		execute(() -> {
+			entityManager.createNativeQuery(
+					"delete from walk_points where walk_id in (select id from walks where created_by = :memberId)")
+				.setParameter("memberId", memberId)
+				.executeUpdate();
+			return entityManager.createNativeQuery("delete from walks where created_by = :memberId")
+				.setParameter("memberId", memberId)
+				.executeUpdate();
+		});
+	}
+
+	@Override
+	public void deleteOfPet(Long petId) {
+		execute(() -> {
+			entityManager.createNativeQuery(
+					"delete from walk_points where walk_id in (select id from walks where pet_id = :petId)")
+				.setParameter("petId", petId)
+				.executeUpdate();
+			return entityManager.createNativeQuery("delete from walks where pet_id = :petId")
+				.setParameter("petId", petId)
+				.executeUpdate();
+		});
 	}
 
 	// 이 어댑터의 모든 저장소 호출은 같은 응용 예외로 바꾼다

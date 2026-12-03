@@ -1,0 +1,121 @@
+package com.pawmento.map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.map.application.port.in.PurgeWalksUseCase;
+import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.pet.application.port.in.CreatePetCommand;
+import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.SignUpTokens;
+
+// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6) 2·3번(#511)에 있다.
+// 이 테스트는 map이 맡는 산책·좌표 삭제만 확인한다. 다이어리 위치(지도 핀)는 diary의 삭제가 지운다.
+// 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+class WalkPurgeScenarioTest {
+
+	@Autowired
+	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private SignUpMemberUseCase members;
+
+	@Autowired
+	private CreatePetUseCase pets;
+
+	@Autowired
+	private PurgeWalksUseCase purge;
+
+	@Autowired
+	private TransactionTemplate transaction;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@Test
+	@DisplayName("#155-S14 (산책 부분) 작성자 기준으로 지우면 그 회원의 산책과 좌표가 반려동물과 상관없이 모두 없어지고, 다른 회원의 산책은 그대로다")
+	void deleteWrittenBy() {
+		long writer = member();
+		long other = member();
+		long first = pet(writer, "보리");
+		long second = pet(writer, "구름");
+		long ended = walkWithPoints(first, writer, true);
+		long inProgress = walkWithPoints(second, writer, false);
+		long kept = walkWithPoints(pet(other, "하루"), other, true);
+
+		transaction.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
+
+		assertThat(walkExists(ended)).as("끝낸 산책").isFalse();
+		assertThat(walkExists(inProgress)).as("진행 중이던 산책").isFalse();
+		assertThat(points(ended) + points(inProgress)).as("좌표").isZero();
+		assertThat(walkExists(kept)).as("다른 회원의 산책").isTrue();
+		assertThat(points(kept)).as("다른 회원의 좌표").isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("#155-S20 (산책 부분) 반려동물 기준으로 지우면 그 반려동물의 산책과 좌표가 작성자와 상관없이 모두 없어지고, 다른 반려동물은 그대로다. 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
+	void deleteOfPet() {
+		long owner = member();
+		long formerFamily = member();
+		long target = pet(owner, "콩이");
+		long ownerWalk = walkWithPoints(target, owner, true);
+		long familyWalk = walkWithPoints(target, formerFamily, true);
+		long kept = walkWithPoints(pet(owner, "보리"), owner, true);
+
+		assertThatThrownBy(() -> purge.deleteOfPet(target)).as("트랜잭션 밖")
+			.isInstanceOf(IllegalTransactionStateException.class);
+		assertThat(walkExists(ownerWalk)).isTrue();
+
+		transaction.executeWithoutResult(status -> purge.deleteOfPet(target));
+
+		assertThat(walkExists(ownerWalk)).as("소유자의 산책").isFalse();
+		assertThat(walkExists(familyWalk)).as("예전 가족의 산책").isFalse();
+		assertThat(points(ownerWalk) + points(familyWalk)).as("좌표").isZero();
+		assertThat(walkExists(kept)).as("다른 반려동물의 산책").isTrue();
+	}
+
+	private long member() {
+		return members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "산책 보호자"))
+			.id();
+	}
+
+	private long pet(long owner, String name) {
+		return pets.create(new CreatePetCommand(owner, name, "DOG", null, null)).petId();
+	}
+
+	// 산책 하나와 좌표 2개를 DB에 직접 넣는다. ended가 false면 진행 중인 산책이다
+	private long walkWithPoints(long petId, long memberId, boolean ended) {
+		long walkId = jdbcTemplate.queryForObject("""
+				insert into walks (pet_id, created_by, started_at, ended_at, last_activity_at, created_at, updated_at)
+				values (?, ?, now() - interval '1 hour', %s, now(), now(), now()) returning id
+				""".formatted(ended ? "now() - interval '30 minutes'" : "null"), Long.class, petId, memberId);
+		jdbcTemplate.update("""
+				insert into walk_points (walk_id, latitude, longitude, recorded_at)
+				values (?, 37.5, 127.0, now() - interval '50 minutes'), (?, 37.6, 127.1, now() - interval '40 minutes')
+				""", walkId, walkId);
+		return walkId;
+	}
+
+	private boolean walkExists(long walkId) {
+		return jdbcTemplate.queryForObject("select count(*) from walks where id = ?", Long.class, walkId) > 0;
+	}
+
+	private long points(long walkId) {
+		return jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId);
+	}
+
+}
