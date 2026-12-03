@@ -18,7 +18,7 @@ public class PurgePostcardsService implements PurgePostcardsUseCase {
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void deleteWrittenBy(Long memberId) {
-    purge.deleteOwnedBy(memberId);
+    purge.deleteWrittenBy(memberId);
     purge.deleteUsageOf(memberId);
   }
 

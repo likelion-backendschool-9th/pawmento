@@ -9,14 +9,16 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class PostcardPurgePersistenceAdapter implements PurgePostcardsPort {
+  private final PostcardJpaRepository postcards;
   private final JdbcTemplate jdbc;
 
+  // 만든 사람은 owner_member_id에 저장돼 있다
   @Override
-  public void deleteOwnedBy(Long memberId) {
-    jdbc.update("DELETE FROM postcards WHERE owner_member_id = ?", memberId);
+  public void deleteWrittenBy(Long memberId) {
+    postcards.deleteWrittenBy(memberId);
   }
 
-  // 회원당 하루 횟수만 지운다. 전체 하루 횟수(postcard_daily_total)는 남긴다 (Q10)
+  // 하루 사용량은 엔티티가 없어 쿼리로 지운다. 회원당 하루 횟수만 지우고 전체 하루 횟수(postcard_daily_total)는 남긴다 (Q10)
   @Override
   public void deleteUsageOf(Long memberId) {
     jdbc.update("DELETE FROM postcard_daily_usage WHERE member_id = ?", memberId);
@@ -24,6 +26,6 @@ class PostcardPurgePersistenceAdapter implements PurgePostcardsPort {
 
   @Override
   public void deleteOfPet(Long petId) {
-    jdbc.update("DELETE FROM postcards WHERE pet_id = ?", petId);
+    postcards.deleteOfPet(petId);
   }
 }
