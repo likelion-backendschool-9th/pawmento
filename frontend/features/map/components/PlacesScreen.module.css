@@ -551,6 +551,30 @@
 }
 
 /* 숨은 시트를 다시 여는 버튼(#317-S6). 아래 가운데에 하나만 있다 */
+.offscreenRegions {
+  align-self: center;
+  max-width: 100%;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--color-surface, #fffdf8);
+  pointer-events: auto;
+}
+
+.offscreenRegions summary,
+.offscreenRegions button {
+  min-height: 44px;
+  padding: 12px 8px;
+  cursor: pointer;
+}
+
+.offscreenRegions ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .reopen {
   display: inline-flex;
   align-items: center;

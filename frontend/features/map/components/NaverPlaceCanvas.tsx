@@ -237,14 +237,16 @@ export function NaverPlaceCanvas({
         const province = latest.current.provinceLabels;
         const projection = current.getProjection();
         const center = projection.fromCoordToOffset(current.getCenter());
-        const labels = layoutRegionLabels(regions.map((region) => {
+        const labels = layoutRegionLabels(regions.flatMap((region) => {
           const anchor = placeRegionAnchorOverrides.get(region.code) ?? regionAnchor(region);
           const fixed = new maps.LatLng(anchor.latitude, anchor.longitude);
           const fixedPixel = projection.fromCoordToOffset(fixed);
           const visible = Math.abs(fixedPixel.x - center.x) <= box.clientWidth / 2 &&
             Math.abs(fixedPixel.y - center.y) <= box.clientHeight / 2;
+          // 시·도 위치는 고정한다. 화면 밖 이름표는 시·도 목록으로 탐색한다.
+          if (province && !visible) return [];
           const position = visible ? fixed : new maps.LatLng(region.latitude, region.longitude);
-          return { region, position, ...projection.fromCoordToOffset(position) };
+          return [{ region, position, ...projection.fromCoordToOffset(position) }];
         }), center, latest.current.selectedRegionCode, province);
         markers.current = labels.map(({ region, position }) => {
           const button = document.createElement("button");

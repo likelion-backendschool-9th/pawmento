@@ -8,7 +8,11 @@ import {
   PLACE_CATEGORIES,
   type Place,
   type PlaceCategory,
+  type PlaceList,
 } from "@/features/map/types/Place";
+import { clusterQueryBounds, containsPoint, coversBounds } from "../utils/mapBounds";
+import { placeRegionAnchorOverrides } from "../utils/placeRegionAnchorOverrides";
+import { regionAnchor } from "../utils/regionAnchors";
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
 import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
@@ -275,6 +279,13 @@ export function PlacesScreen() {
   const [regionResponse, setRegionResponse] = useState<{
     bounds: MapBounds; categories: readonly PlaceCategory[]; level: RegionLevel; result: PlaceRegionList;
   } | null>(null);
+  const [clusterArea, setClusterArea] = useState<{
+    bounds: MapBounds;
+    categories: readonly PlaceCategory[];
+    zoom: number;
+    attempt: number;
+    result: PlaceList | null;
+  } | null>(null);
   const [selectedRegionCode, setSelectedRegionCode] = useState<string>();
   const level = !confirmed && zoom !== null ? placeRegionLevel(zoom) : null;
   const regions = regionResponse?.bounds === bounds && regionResponse.categories === categories &&
@@ -295,6 +306,11 @@ export function PlacesScreen() {
     ? regionResponse.result
     : null);
   const visibleRegionLevel = visibleRegions ? level : null;
+  const offscreenProvinces = visibleRegionLevel === "PROVINCE" && bounds
+    ? visibleRegions?.regions.filter((region) => !containsPoint(
+      bounds, placeRegionAnchorOverrides.get(region.code) ?? regionAnchor(region),
+    )) ?? []
+    : [];
   const waitingForRegions = !confirmed && loading && (
     (zoom === null && Boolean(clientId) && !naverFailed) ||
     (level !== null && areaResponse?.level !== level)
@@ -329,6 +345,29 @@ export function PlacesScreen() {
       cancel?.();
     };
   }, [bounds, categories, dependencies.places, attempt, nothingChosen, level]);
+
+  const matchingClusterArea = clusterArea?.categories === categories &&
+    clusterArea.zoom === zoom && clusterArea.attempt === attempt ? clusterArea : null;
+  const coveredClusterArea = bounds && matchingClusterArea && coversBounds(matchingClusterArea.bounds, bounds)
+    ? matchingClusterArea
+    : null;
+  const clusterMapEnabled = Boolean(clientId) && !naverFailed && !confirmed && level === null &&
+    zoom !== null && !nothingChosen;
+  useEffect(() => {
+    if (!clusterMapEnabled || coveredClusterArea || !bounds || zoom === null) return;
+    const area = clusterQueryBounds(bounds);
+    let cancel: (() => void) | undefined;
+    const timer = setTimeout(() => {
+      cancel = startAreaPlaceRequest(dependencies.places, area, categories, (outcome) => {
+        const result = outcome.result && !outcome.result.truncated ? outcome.result : null;
+        setClusterArea({ bounds: area, categories, zoom, attempt, result });
+      });
+    }, REQUEST_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      cancel?.();
+    };
+  }, [attempt, bounds, categories, clusterMapEnabled, coveredClusterArea, dependencies.places, zoom]);
 
   function pickSheetCategory(category: PlaceCategory | "all") {
     setCategories((current) => {
@@ -367,11 +406,18 @@ export function PlacesScreen() {
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
+  const clusterPlaces = useMemo(() => {
+    const buffered = clusterMapEnabled ? coveredClusterArea?.result?.places : undefined;
+    if (!buffered) return mapPlaces;
+    // 넓은 범위의 중복 제거로 화면 안 장소가 빠질 수 있다.
+    const bufferedIds = new Set(buffered.map(({ id }) => id));
+    return mapPlaces.every(({ id }) => bufferedIds.has(id)) ? buffered : mapPlaces;
+  }, [clusterMapEnabled, coveredClusterArea, mapPlaces]);
   const areaCanvasPlaces = useMemo(
     () => loadingRegionTransition
       ? NO_AREA_PLACES
-      : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
-    [loadingRegionTransition, limitedWidePins, mapPlaces, areaPin],
+      : withPinned(limitedWidePins ? NO_AREA_PLACES : clusterPlaces, areaPin),
+    [loadingRegionTransition, limitedWidePins, clusterPlaces, areaPin],
   );
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
@@ -720,6 +766,17 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
+            ) : offscreenProvinces.length > 0 ? (
+              <details className={styles.offscreenRegions}>
+                <summary>이 지역 시·도 보기</summary>
+                <ul>
+                  {offscreenProvinces.map((region) => (
+                    <li key={region.code}>
+                      <button type="button" onClick={() => selectRegion(region)}>{region.name}</button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             ) : visibleRegions || waitingForRegions ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
