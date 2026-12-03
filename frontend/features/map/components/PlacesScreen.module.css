@@ -581,3 +581,16 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
+
+.searchAreaMarker {
+  display: block;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border: 2px solid white;
+  border-radius: 999px;
+  background: #385e46;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}

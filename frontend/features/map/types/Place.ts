@@ -42,7 +42,16 @@ export type PlaceQuery = {
 // 지도 중심을 보내지 않았으면 distanceMeters는 null이다.
 export type PlaceHit = Place & { distanceMeters: number | null };
 
+export type SearchArea = {
+  type: "STATION" | "REGION";
+  name: string;
+  description: string;
+  latitude: number;
+  longitude: number;
+};
+
 export type PlaceSearchResult = {
+  areas?: SearchArea[] | null;
   places: PlaceHit[];
   // 겹침을 지운 뒤에도 20곳을 넘어 잘렸다(화면은 "더 있어요. 더 자세히 입력해 보세요"를 보인다)
   truncated: boolean;

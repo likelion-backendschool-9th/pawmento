@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import type { MapPoint } from "@/features/map/types/MapBounds";
-import type { PlaceHit } from "@/features/map/types/Place";
+import type { PlaceHit, SearchArea } from "@/features/map/types/Place";
 import type { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { LocateGlyph } from "./MyLocationArt";
 import { useRecentSearches } from "../hooks/useRecentSearches";
@@ -32,12 +32,14 @@ export function PlaceSearchPanel({
   initialText = "",
   search,
   onConfirm,
+  onAreaSelect,
   onNearby,
   onClose,
 }: {
   center: MapPoint | null;
   initialText?: string;
   search: ReturnType<typeof usePlaceSearch>;
+  onAreaSelect: (area: SearchArea) => void;
   onConfirm: (text: string, place?: PlaceHit) => void;
   // 검색어 없이 "내 위치 주변 보기"를 고른다(#226-S9). 검색 화면을 닫고 내 위치 동작을 시작하는 일은 부모가 한다
   onNearby: () => void;
@@ -108,6 +110,7 @@ export function PlaceSearchPanel({
 
   const view = searchView(state, recent.items.length > 0);
   const places = state.result?.places ?? [];
+  const areas = state.result?.areas ?? [];
   const canSubmit = checkSearchText(text).ok;
   const candidatesDisabled = isComposing || state.status === "loading";
   // 새 결과가 도착하거나 보이는 내용이 바뀌면 목록을 맨 위부터 보인다(이전 스크롤 위치가 남아 첫 결과가 가려지지 않게)
@@ -163,7 +166,7 @@ export function PlaceSearchPanel({
             autoCapitalize="off"
             spellCheck={false}
             value={text}
-            placeholder="병원·미용·보호센터 이름이나 주소"
+            placeholder="지역·역·장소 이름이나 주소"
             onChange={(event) => type(event.target.value)}
             onCompositionStart={() => {
               composing.current = true;
@@ -246,7 +249,7 @@ export function PlaceSearchPanel({
 
         {view === "guide" && (
           <p className={styles.guide}>
-            동물병원·동물미용·동물보호센터의 이름이나 주소를 두 글자 이상 입력해 보세요.
+            지역, 지하철역, 장소 이름이나 주소를 두 글자 이상 입력해 보세요.
             <br />
             예: 서울숲, 강남
           </p>
@@ -260,11 +263,42 @@ export function PlaceSearchPanel({
 
         {view === "searching" && <p className={styles.guide}>찾는 중이에요…</p>}
 
-        {view === "results" && (
+        {(view === "results" || view === "empty") && state.status === "done" && state.result?.areas === null && (
+          <p className={styles.guide}>지역·지하철역을 불러오지 못했어요. 장소는 계속 검색할 수 있어요.</p>
+        )}
+
+        {view === "results" && areas.length > 0 && (
+          <section className={styles.recent} aria-label="지역·지하철역">
+            <h2>지역·지하철역</h2>
+            <ul className={styles.results}>
+              {areas.map((area) => (
+                <li key={JSON.stringify([area.type, area.name, area.latitude, area.longitude])}>
+                  <button
+                    type="button"
+                    className={styles.result}
+                    disabled={candidatesDisabled}
+                    onClick={() => {
+                      if (composing.current) return;
+                      recent.add(area.name);
+                      onAreaSelect(area);
+                    }}
+                  >
+                    <span className={styles.text}>
+                      <span className={styles.name}>{area.name}</span>
+                      <span className={styles.meta}>{area.description}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {view === "results" && places.length > 0 && (
           <>
             <ul
               className={`${styles.results} ${candidatesDisabled ? styles.stale : ""}`}
-              aria-label="장소 후보"
+              aria-label="장소 이름"
             >
               {places.map((place) => {
                 const open24h = open24hLabel(place);
@@ -315,7 +349,7 @@ export function PlaceSearchPanel({
         {view === "empty" && (
           <div className={styles.message}>
             <strong>‘{shown}’에 맞는 장소가 없어요</strong>
-            <p>지금은 동물병원·동물미용·동물보호센터만 찾을 수 있어요. 이름이나 주소의 일부를 입력해 보세요.</p>
+            <p>이름이나 주소 일부로 다시 검색해 보세요.</p>
             <div className={styles.suggest}>
               {SEARCH_SUGGESTIONS.map((suggestion) => (
                 <button key={suggestion} type="button" onClick={() => submit(suggestion)}>

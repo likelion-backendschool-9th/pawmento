@@ -40,7 +40,7 @@ public final class PlaceSearch {
 	 * 공백·구두점뿐인 검색어는 빈 값이 되어 너무 짧다고, 제어 문자가 든 검색어는 쓸 수 없는 글자가 있다고 거절한다.
 	 */
 	public static String normalize(String query) {
-		String key = PlaceSelection.comparableName(query == null ? "" : query.strip());
+		String key = matchKey(query == null ? "" : query.strip());
 		// 널 문자(U+0000) 같은 제어 문자는 DB가 LIKE의 글자로 받지 않아 500이 된다. DB를 부르기 전에 400으로 거절한다.
 		// 띄어쓰기·탭·줄바꿈은 정규화에서 이미 지워졌다
 		if (key.chars().anyMatch(Character::isISOControl)) {
@@ -53,6 +53,10 @@ public final class PlaceSearch {
 			throw InvalidSearchQueryException.tooLong(MAX_QUERY_LENGTH);
 		}
 		return key;
+	}
+
+	public static String matchKey(String value) {
+		return PlaceSelection.comparableName(value);
 	}
 
 	/**

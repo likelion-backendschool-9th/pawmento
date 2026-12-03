@@ -14,7 +14,7 @@ import { clusterQueryBounds, containsPoint, coversBounds } from "../utils/mapBou
 import { placeRegionAnchorOverrides } from "../utils/placeRegionAnchorOverrides";
 import { regionAnchor } from "../utils/regionAnchors";
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
-import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
+import type { SearchArea, PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { withPinned } from "../utils/placeSearchSelection";
@@ -117,6 +117,7 @@ export function PlacesScreen() {
   // 선택을 풀거나(카드 닫기, 지도의 빈 곳, 다른 장소, ✕) 하면 함께 지운다.
   const [pinned, setPinned] = useState<Place | null>(null);
   const [searchText, setSearchText] = useState("");
+  const [searchArea, setSearchArea] = useState<SearchArea | null>(null);
   const [focus, setFocus] = useState<PlaceFocus | null>(null);
   // 상세의 장소는 영역 응답과 별도로 보관해 종류 선택 중에도 카드를 유지한다.
   // 거리의 기준(#226-S9, #317-S4). 가장 최근에 정한 지점이다(지금은 내 위치). 목록은 늘 지도 영역의 "이 지역 장소" 하나이고,
@@ -211,7 +212,7 @@ export function PlacesScreen() {
     if (previous) search.confirm(previous, searchCenter ? { center: searchCenter } : {});
     setSearchOpen(false);
     setConfirmed(previous);
-    setSearchText(previous ?? "");
+    setSearchText(previous ?? searchArea?.name ?? "");
     setTimeout(() => searchBar.current?.focus(), 0);
   }
   // 결과를 누르면 검색 화면을 닫고, 그 장소로 지도를 옮기고, 마커를 고르고 카드를 연다. 검색창에는 검색어가 남는다(#195-S11)
@@ -227,7 +228,16 @@ export function PlacesScreen() {
   }
   // 지도의 마커·빈 곳을 눌러 선택이 바뀌면, 검색으로 고른 장소가 아닌 한 검색어를 지운다.
   // 아직 실행되지 않은 이동 요청(지도 SDK가 늦게 뜬 경우)도 함께 지워, 풀어 버린 장소로 지도가 가지 않게 한다
+  function selectSearchArea(area: SearchArea) {
+    clearSearch();
+    searchBeforeEdit.current = null;
+    setSearchArea(area);
+    setSearchText(area.name);
+    setFocus({ point: area, token: ++focusSequence.current, fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
+  }
+
   function confirmSearch(text: string, place?: Place) {
+    setSearchArea(null);
     searchBeforeEdit.current = null;
     framed.current = place ? text : null;
     setCluster(null);
@@ -263,6 +273,7 @@ export function PlacesScreen() {
   }
   // 검색창의 ✕: 선택과 검색어를 함께 푼다. 종류 칩과 지도는 그대로다
   function clearSearch() {
+    setSearchArea(null);
     search.reset();
     setConfirmed(null);
     setSearchOpen(false);
@@ -637,6 +648,7 @@ export function PlacesScreen() {
     coveredBottom,
     focus,
     me: my.state.fix,
+    searchArea: searchText === searchArea?.name ? searchArea : null,
   };
   // 시트에 보일 내용. 지도 영역의 조회 결과 하나이고, 거리의 기준이 있으면 거리를 붙여 가까운 순으로 보인다(#317-S4).
   // 지도 가운데에 따로 띄우던 안내(장소 없음, 종류를 모두 끔)는 시트 안으로 옮겼다
@@ -699,6 +711,7 @@ export function PlacesScreen() {
             initialText={searchText}
             search={search}
             onConfirm={confirmSearch}
+            onAreaSelect={selectSearchArea}
             onNearby={startNearby}
             onClose={closeSearch}
           />
@@ -712,7 +725,7 @@ export function PlacesScreen() {
           >
             <Icon name="search" size={18} />
             <span className={searchText ? styles.searchValue : undefined}>
-              {searchText || "병원·미용·보호센터 이름이나 주소 검색"}
+              {searchText || "지역·역·장소 이름이나 주소 검색"}
             </span>
           </button>
           {searchText && (
