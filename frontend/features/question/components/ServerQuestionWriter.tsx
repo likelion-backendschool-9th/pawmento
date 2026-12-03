@@ -46,12 +46,14 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const [attempt, setAttempt] = useState(0), [body, setBody] = useState("");
   const [saved, setSaved] = useState<ServerAnswer | null>(null), [reviewing, setReviewing] = useState(false);
   const [reviewMessage, setReviewMessage] = useState(""), [reviewId, setReviewId] = useState<string | null>(null);
+  const [retryAvailable, setRetryAvailable] = useState(false);
   const dirty = useRef(false), alive = useRef(false), refreshController = useRef<AbortController | null>(null);
   const mutation = useQuestionMutation(pet.id, pet.mode);
   const { subscribeAccess } = selection;
   useUnsavedChanges(!saved && (body !== (loaded?.answer?.content ?? "") || mutation.failure === "unknown"));
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; refreshController.current?.abort(); scope.cancel("question-result-review"); }; }, [scope]);
   useLayoutEffect(() => subscribeAccess((event, id) => {
+    setRetryAvailable(false);
     if (event === "pet-confirmed" && id === pet.id && route.kind === "current" && !dirty.current) { setLoaded(null); setAttempt(n => n + 1); }
   }), [subscribeAccess, pet.id, route.kind]);
   const answerId = route.answerId;
@@ -86,6 +88,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!ready || !loaded?.prompt || saved || mutation.busy || reviewing || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "") || !body.trim()) return;
+    setRetryAvailable(false);
     const prompt = loaded.prompt, original = loaded.answer;
     if (prompt.mode !== pet.mode || (original ? !questionActions(app.account!.id, pet, original).edit : !prompt.canAnswer || prompt.myAnswerId !== null)) return;
     const write = app.dependencies.questionWrite;
@@ -110,7 +113,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   }
   async function review() {
     if (!loaded?.prompt || reviewing) return;
-    setReviewing(true); setReviewMessage(""); setReviewId(null);
+    setReviewing(true); setRetryAvailable(false); setReviewMessage(""); setReviewId(null);
     try {
       if (!await selection.confirm(pet.id)) { setReviewMessage("접근 권한을 다시 확인해 주세요."); return; }
       const ticket = scope.begin("question-result-review"); if (!ticket) return;
@@ -125,8 +128,10 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           const detail = await app.dependencies.questionRead.prompt(pet.id, loaded.prompt.promptId);
           if (!scope.isCurrent(ticket) || !alive.current) return;
           setReviewId(detail.prompt.myAnswerId);
-          setReviewMessage(detail.prompt.myAnswerId ? "이 질문에 등록된 내 답변이 있어요. 저장된 내용을 확인해 주세요." : "아직 등록된 내 답변을 확인하지 못했어요. 저장 결과가 불명확하면 자동으로 다시 보내지 않아요.");
-          if (mutation.failure !== "unknown" && detail.prompt.canAnswer && detail.prompt.mode === pet.mode) mutation.clearAfterReview();
+          const canResume = detail.prompt.myAnswerId === null && detail.prompt.canAnswer && detail.prompt.mode === pet.mode;
+          setRetryAvailable(mutation.failure === "unknown" && canResume);
+          setReviewMessage(detail.prompt.myAnswerId ? "이 질문에 등록된 내 답변이 있어요. 저장된 내용을 확인해 주세요." : canResume ? "현재 이 질문에 등록된 내 답변이 없어요. 초안을 계속 작성한 뒤 직접 다시 제출할 수 있어요. 자동으로 보내지는 않아요." : "질문 상태가 달라졌어요. 초안은 유지했어요. 가족의 답변을 확인해 주세요.");
+          if (mutation.failure !== "unknown" && canResume) mutation.clearAfterReview();
         }
       } catch (cause) {
         if (scope.reject(ticket, classifyDiaryReadFailure(cause)) && alive.current) setReviewMessage("저장된 답변을 확인하지 못했어요. 작성 중인 내용은 유지했어요.");
@@ -151,6 +156,9 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           {loaded.answer?.attachments.map((file, index) => <QuestionAttachment key={file.assetId} file={file} index={index} />)}
           {mutation.failure && <div role="alert"><p>{writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={!ready || reviewing} onClick={() => void review()}>{reviewing ? "저장된 답변 확인 중…" : "저장된 답변 확인"}</button></div>}
           {reviewMessage && <p role="status">{reviewMessage}</p>}
+          {retryAvailable && mutation.failure === "unknown" && <button type="button" className="button secondary" disabled={!ready || reviewing || mutation.busy} onClick={() => {
+            if (mutation.resumeAfterAbsentAnswer()) { setRetryAvailable(false); setReviewMessage("초안을 이어서 작성할 수 있어요. 내용을 확인한 뒤 답변 남기기를 눌러 주세요."); }
+          }}>초안 계속 작성하기</button>}
           {reviewId && <Link className="text-link" href={`/pets/${pet.id}/questions/answers/${reviewId}`}>저장된 답변 보기</Link>}
           {saved ? <p role="status">답변을 저장했어요. <Link href={`/pets/${pet.id}/questions/answers/${saved.answerId}`}>답변 보기</Link></p> : <button type="submit" className={`button primary full ${styles.save}`} disabled={!ready || mutation.busy || reviewing || !body.trim() || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}>{mutation.busy ? "저장하는 중…" : loaded.answer ? "답변 저장하기" : "답변 남기기"}</button>}
         </div>
