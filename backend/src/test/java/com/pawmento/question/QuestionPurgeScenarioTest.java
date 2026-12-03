@@ -19,9 +19,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6) 2·3번(#511)에 있다.
-// 이 테스트는 question이 맡는 부분(답변, 첨부 참조, 반려동물 기준일 때 배정·진행)만 확인한다.
-// 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다
+// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S32, #511)에 있다.
+// question이 맡는 부분(답변, 첨부 참조, 반려동물 기준일 때 배정·진행)만 확인한다.
+// 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다.
+// 가족이 남긴 답변은 가족 가입 없이 만들려고, 다른 회원으로 쓴 뒤 작성자를 DB에서 바꾼다
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
@@ -42,50 +43,56 @@ class QuestionPurgeScenarioTest {
 
   @Test
   @DisplayName(
-      "#155-S14 (질문 답변 부분) 작성자 기준으로 지우면 그 회원의 답변·첨부 참조가 반려동물과 상관없이 모두 없어지고 사진은 DELETING이다. 질문 배정·진행과 다른 회원의 답변은 그대로다(Q8)")
+      "#155-S32 작성자 기준으로 지우면 그 회원이 가족 반려동물과 자기 반려동물에 쓴 답변·첨부 참조가 모두 없어지고 사진은 DELETING이다. 같은 질문에 다른 가족이 쓴 답변과 질문 배정·진행은 그대로다(Q8)")
   void deleteWrittenBy() {
     long writer = member();
     long other = member();
-    long first = pet(writer, "보리");
-    long second = pet(writer, "구름");
-    long otherPet = pet(other, "하루");
-    long photo = asset(first, writer);
-    long withPhoto = answer(writer, first, photo);
-    long withoutPhoto = answer(writer, second);
-    long kept = answer(other, otherPet);
-    long promptsBefore = count("question_prompt", first);
-    long progressBefore = count("question_progress", first);
+    long haru = pet(other, "하루");
+    long own = pet(writer, "보리");
+    long prompt = prompt(other, haru);
+    long photo = asset(haru, other);
+    long onFamilyPet = answer(other, haru, prompt, photo);
+    writtenBy(onFamilyPet, writer);
+    long kept = answer(other, haru, prompt);
+    long onOwnPet = answer(writer, own, prompt(writer, own));
+    long promptsBefore = count("question_prompt", haru);
+    long progressBefore = count("question_progress", haru);
 
     tx.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
 
-    assertThat(exists(withPhoto)).as("사진이 있던 답변").isFalse();
-    assertThat(exists(withoutPhoto)).as("다른 반려동물의 답변").isFalse();
-    assertThat(attachments(withPhoto)).as("첨부 연결").isZero();
+    assertThat(exists(onFamilyPet)).as("가족 반려동물에 쓴 답변").isFalse();
+    assertThat(exists(onOwnPet)).as("자기 반려동물에 쓴 답변").isFalse();
+    assertThat(attachments(onFamilyPet)).as("첨부 연결").isZero();
     assertThat(state(photo)).as("첨부 사진").isEqualTo("DELETING");
-    assertThat(count("question_prompt", first)).as("질문 배정").isEqualTo(promptsBefore).isPositive();
-    assertThat(count("question_progress", first)).as("진행 위치").isEqualTo(progressBefore).isPositive();
-    assertThat(exists(kept)).as("다른 회원의 답변").isTrue();
+    assertThat(exists(kept)).as("같은 질문에 다른 가족이 쓴 답변").isTrue();
+    assertThat(count("question_prompt", haru)).as("질문 배정").isEqualTo(promptsBefore).isPositive();
+    assertThat(count("question_progress", haru)).as("진행 위치").isEqualTo(progressBefore).isPositive();
   }
 
   @Test
   @DisplayName(
-      "#155-S20 (질문 부분) 반려동물 기준으로 지우면 그 반려동물의 답변·질문 배정·진행 위치가 모두 없어지고, 다른 반려동물은 그대로다. 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
+      "#155-S32 반려동물 기준으로 지우면 그 반려동물의 답변이 예전 가족이 쓴 것까지 모두 없어지고 질문 배정·진행 위치도 없어진다. 다른 반려동물은 그대로이고, 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
   void deleteOfPet() {
     long owner = member();
+    long formerFamily = member();
     long target = pet(owner, "콩이");
     long other = pet(owner, "보리");
+    long prompt = prompt(owner, target);
     long photo = asset(target, owner);
-    long removed = answer(owner, target, photo);
-    long kept = answer(owner, other);
+    long byFormerFamily = answer(owner, target, prompt);
+    writtenBy(byFormerFamily, formerFamily);
+    long byOwner = answer(owner, target, prompt, photo);
+    long kept = answer(owner, other, prompt(owner, other));
 
     assertThatThrownBy(() -> purge.deleteOfPet(target))
         .as("트랜잭션 밖")
         .isInstanceOf(IllegalTransactionStateException.class);
-    assertThat(exists(removed)).isTrue();
+    assertThat(exists(byOwner)).isTrue();
 
     tx.executeWithoutResult(status -> purge.deleteOfPet(target));
 
-    assertThat(exists(removed)).as("답변").isFalse();
+    assertThat(exists(byOwner)).as("소유자의 답변").isFalse();
+    assertThat(exists(byFormerFamily)).as("예전 가족의 답변").isFalse();
     assertThat(state(photo)).as("첨부 사진").isEqualTo("DELETING");
     assertThat(count("question_prompt", target)).as("질문 배정").isZero();
     assertThat(count("question_progress", target)).as("진행 위치").isZero();
@@ -103,18 +110,26 @@ class QuestionPurgeScenarioTest {
     return pets.create(new CreatePetCommand(owner, name, "DOG", null, null)).petId();
   }
 
-  // 지금 배정된 질문에 답한다. 사진을 주면 첨부한다
-  long answer(long member, long pet, Long... photos) {
-    long prompt =
-        prompts
-            .ensure(new EnsureCurrentQuestionPromptCommand(member, pet))
-            .current()
-            .prompt()
-            .promptId();
+  // 지금 배정된 질문을 받는다
+  long prompt(long member, long pet) {
+    return prompts
+        .ensure(new EnsureCurrentQuestionPromptCommand(member, pet))
+        .current()
+        .prompt()
+        .promptId();
+  }
+
+  // 그 질문에 답한다. 사진을 주면 첨부한다. 이미 완료된 질문에도 회원마다 한 번 답할 수 있다
+  long answer(long member, long pet, long prompt, Long... photos) {
     return answers
         .create(new CreateQuestionAnswerCommand(member, pet, prompt, "공을 쫓은 날", List.of(photos)))
         .answer()
         .answerId();
+  }
+
+  // 가족이 쓴 것처럼 답변의 작성자를 바꾼다. 가족 가입 없이 같은 반려동물에 여러 회원의 답변을 만든다
+  void writtenBy(long answer, long member) {
+    jdbc.update("update question_answer set author_member_id=? where id=?", member, answer);
   }
 
   long asset(long pet, long owner) {
