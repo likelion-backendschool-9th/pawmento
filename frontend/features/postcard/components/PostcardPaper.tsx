@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import type { Postcard } from "@/features/postcard/types/Postcard";
@@ -11,6 +11,37 @@ export function PostcardPaper({
 }: {
   card: Postcard;
   petName: string;
+}) {
+  return (
+    <PostcardPaperLayout
+      card={card}
+      petName={petName}
+      illustrated={Boolean(card.demoArtwork)}
+      imageUrl={card.imageUrl}
+      imageAlt={card.demoArtwork ? "기록의 상황을 표현한 수채화 엽서 샘플" : "선택한 기록의 원본 사진"}
+      note={card.demoArtwork
+        ? "기록의 상황을 표현한 코기 수채화 샘플입니다. 실시간 AI 생성이나 외형 분석은 하지 않습니다."
+        : "이전 방식으로 만든 사진 엽서입니다. 새 엽서는 랜덤 기록과 수채화 샘플로 구성됩니다."}
+    />
+  );
+}
+
+export function PostcardPaperLayout({
+  card,
+  petName,
+  illustrated,
+  imageUrl,
+  imageAlt,
+  artworkStatus,
+  note,
+}: {
+  card: Pick<Postcard, "title" | "text" | "createdAt">;
+  petName: string;
+  illustrated: boolean;
+  imageUrl?: string;
+  imageAlt: string;
+  artworkStatus?: ReactNode;
+  note?: string;
 }) {
   const [back, setBack] = useState(false);
   return (
@@ -82,25 +113,14 @@ export function PostcardPaper({
           ) : (
             <>
               <div
-                className={`${s.frontArt} ${card.demoArtwork ? s.illustrated : ""}`}
+                className={`${s.frontArt} ${illustrated ? s.illustrated : ""}`}
               >
-                {card.imageUrl ? (
-                  <div
-                    className={
-                      card.demoArtwork ? s.scenePainting : s.photoMount
-                    }
-                  >
-                    <Photo
-                      src={card.imageUrl}
-                      alt={
-                        card.demoArtwork
-                          ? "기록의 상황을 표현한 수채화 엽서 샘플"
-                          : "선택한 기록의 원본 사진"
-                      }
-                    />
+                {imageUrl ? (
+                  <div className={illustrated ? s.scenePainting : s.photoMount}>
+                    <Photo src={imageUrl} alt={imageAlt} />
                   </div>
                 ) : (
-                  <Icon name="leaf" size={48} />
+                  artworkStatus ?? <Icon name="leaf" size={48} />
                 )}
                 <span className={s.frontNote}>a little memory, forever</span>
               </div>
@@ -126,11 +146,7 @@ export function PostcardPaper({
           엽서 뒤집기
         </button>
       </div>
-      <p className={s.note}>
-        {card.demoArtwork
-          ? "기록의 상황을 표현한 코기 수채화 샘플입니다. 실시간 AI 생성이나 외형 분석은 하지 않습니다."
-          : "이전 방식으로 만든 사진 엽서입니다. 새 엽서는 랜덤 기록과 수채화 샘플로 구성됩니다."}
-      </p>
+      {note && <p className={s.note}>{note}</p>}
     </section>
   );
 }
