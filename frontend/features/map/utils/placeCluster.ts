@@ -3,7 +3,7 @@ export type PinGroup = { ids: string[]; x: number; y: number; size: number };
 
 const CELL_SIZE = 56;
 const GROUP_SIZE = 44;
-// Limit the span of the original pins, even when neighboring groups form a chain.
+// 겹침이 이어져도 원래 핀 전체의 가로·세로 범위는 제한한다.
 const MAX_GROUP_SPAN = 96;
 
 function fitClusterAxis(value: number, extent?: number): number {

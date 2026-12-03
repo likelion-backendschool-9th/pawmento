@@ -151,7 +151,7 @@ test("#195-S11 검색 결과를 확대할 때 카드 위에 반경이 들어오�
   assert.ok(generic.top + generic.bottom < 274);
 });
 
-test("province and district labels stay on the same coordinates as viewport results change", () => {
+test("#493-S1 화면 응답이 바뀌어도 시·도와 시·군·구 고정 좌표는 유지된다", () => {
   for (const code of ["28", "41", "28275", "41570"]) {
     const initial = { code, latitude: 37.5, longitude: 126.8 };
     const moved = { code, latitude: 37.7, longitude: 126.6 };

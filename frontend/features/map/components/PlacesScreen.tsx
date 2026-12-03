@@ -670,6 +670,10 @@ export function PlacesScreen() {
                   {showAreaLoading ? "이 지역 장소를 불러오는 중…" : sheetNote}
                 </p>
               )}
+              {regions && (
+                <a className={styles.dataPill} href="https://www.data.go.kr/data/15123903/openapi.do"
+                  target="_blank" rel="noreferrer">경계 · 국토교통부 브이월드</a>
+              )}
               <MyLocationButton
                 reading={my.state.status === "reading"}
                 located={my.state.fix !== null}

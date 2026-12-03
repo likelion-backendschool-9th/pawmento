@@ -1,9 +1,8 @@
 import type { MapPoint } from "../types/MapBounds";
 
-// VWorld legal district boundaries, snapshot vworld-20261203.
+// 국토교통부 브이월드 법정구역정보, 경계 버전 vworld-20261203.
 // https://www.data.go.kr/data/15123903/openapi.do
-// Districts use interior points. Provinces use the district point closest to
-// the median of their district points. Keep these coordinates with the snapshot.
+// frontend/scripts/map/generate_region_anchors.py로 갱신한다.
 const anchors = new Map<string, readonly [number, number]>([
   ["11", [37.557946, 126.992981]],
   ["11110", [37.599092, 126.96673]],

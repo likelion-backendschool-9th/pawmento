@@ -233,7 +233,11 @@ export function NaverPlaceCanvas({
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
           const anchor = regionAnchor(region);
-          const position = new maps.LatLng(anchor.latitude, anchor.longitude);
+          const fixed = new maps.LatLng(anchor.latitude, anchor.longitude);
+          const fixedPixel = projection.fromCoordToOffset(fixed);
+          const visible = Math.abs(fixedPixel.x - center.x) <= box.clientWidth / 2 &&
+            Math.abs(fixedPixel.y - center.y) <= box.clientHeight / 2;
+          const position = visible ? fixed : new maps.LatLng(region.latitude, region.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
         }), center, latest.current.selectedRegionCode, province);
         markers.current = labels.map(({ region, position }) => {
@@ -254,7 +258,7 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            latest.current.onRegionSelect?.({ ...region, latitude: position.lat(), longitude: position.lng() });
+            latest.current.onRegionSelect?.(region);
           };
           return new maps.Marker({
             map: current, position,
