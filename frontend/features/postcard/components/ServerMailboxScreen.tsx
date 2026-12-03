@@ -1,23 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CollectionHeading } from "@/components/CollectionHeading";
+import { Icon } from "@/components/Icon";
+import { Photo } from "@/components/Photo";
+import { QuestionAnswer } from "@/components/QuestionAnswer";
 import { RecordActionLink } from "@/components/RecordAction";
 import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeEmpty, LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
-import { mailboxRequestFailure, mailboxUsageFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
-import { useMailboxQuery, useMailboxRequest } from "../hooks/useMailboxRequest";
-import { appendMailboxPage, loadMailboxUsage, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox } from "../utils/mailboxView";
-import { ServerMailboxDetail } from "./ServerMailboxDetail";
+import { ApiError } from "@/lib/http/apiClient";
+import { mailboxRequestFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
+import { useMailboxRequest } from "../hooks/useMailboxRequest";
+import { renderQuestion } from "../../question/utils/renderQuestion";
+import { postcardStatusLabel } from "../utils/mailboxDetail";
+import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice, type MailboxMemoryApis } from "../utils/mailboxMemory";
+import { appendMailboxPage, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox } from "../utils/mailboxView";
+import { MailboxUsage, ServerMailboxDetail } from "./ServerMailboxDetail";
 
-const statusLabel = { PROCESSING: "만드는 중", COMPLETED: "완성", FAILED: "생성 실패" };
+type MailboxComposerProps = Omit<MailboxMemoryApis, "api"> & { pet: ServerPet; api: PostcardApi };
 
-export function ServerMailboxScreen({ pet, route, api }: {
+export function ServerMailboxScreen({ pet, route, api, member, diaryRead }: {
   pet: ServerPet;
   route: NonNullable<ReturnType<typeof mailboxRoute>>;
-  api: PostcardApi;
-}) {
+} & Omit<MailboxComposerProps, "pet">) {
   const access = mailboxAccess(pet);
   if (access.kind !== "mailbox") {
     return <CollectionHeading title="기억의 우체통" body={access.notice} />;
@@ -29,24 +35,119 @@ export function ServerMailboxScreen({ pet, route, api }: {
       <CollectionHeading title="엽서 만들기">
         <RecordActionLink icon="mail" href={`${garden}/mailbox`}>우체통으로</RecordActionLink>
       </CollectionHeading>
-      <MailboxUsage petId={pet.id} api={api} />
+      <MailboxComposer pet={pet} api={api} member={member} diaryRead={diaryRead} />
     </>;
   }
 
   return <MailboxArchive pet={pet} api={api} mailboxPath={`${garden}/mailbox`} composePath={`${garden}/postcards/new`} />;
 }
 
-function MailboxUsage({ petId, api }: { petId: string; api: PostcardApi }) {
-  const load = useCallback((signal: AbortSignal) => loadMailboxUsage("mailbox", petId, api, signal), [api, petId]);
-  const result = useMailboxQuery(petId, load, mailboxUsageFailure);
-  if (!result || "error" in result) return <LifeStatus loading={!result} error={result?.error} />;
+function MailboxComposer({ pet, api, member, diaryRead }: MailboxComposerProps) {
+  const petId = pet.id;
+  const router = useRouter();
+  const request = useMailboxRequest(petId);
+  const active = useRef<AbortController | null>(null);
+  const [submit] = useState(() => createPostcardSubmission(api, petId));
+  const [memory, setMemory] = useState<Awaited<ReturnType<typeof drawMailboxMemory>>>();
+  const [consent, setConsent] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string>();
+  const [usageVersion, setUsageVersion] = useState(0);
 
-  const { showBeta, remainingLabel, limitNotice } = result.data;
-  return <div className={lifeStyles.toolbar} role="status">
-    {showBeta && <span className="badge">베타</span>}
-    <strong>{remainingLabel}</strong>
-    <small>{limitNotice}</small>
-  </div>;
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function draw() {
+    if (active.current) return;
+    const controller = new AbortController();
+    const scope = request(controller.signal);
+    if (!scope.current()) return;
+    active.current = controller;
+    setDrawing(true);
+    setConsent(false);
+    setMemory(undefined);
+    setError(undefined);
+    try {
+      const result = await drawMailboxMemory({ api, member, diaryRead }, petId, controller.signal);
+      if (scope.current()) setMemory(result);
+    } catch (cause) {
+      const message = scope.error(mailboxRequestFailure(cause, "기억을 뽑지 못했어요."));
+      if (message !== undefined) setError(message);
+    } finally {
+      active.current = null;
+      if (scope.current()) setDrawing(false);
+    }
+  }
+
+  const source = memory?.kind === "memory" ? memory.source : undefined;
+  async function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (active.current) return;
+    const controller = new AbortController();
+    const scope = request(controller.signal);
+    if (!scope.current()) return;
+    const pending = submit(source, consent);
+    if (!pending) return;
+    active.current = controller;
+    setSubmitting(true);
+    setError(undefined);
+    try {
+      const href = await pending;
+      if (scope.current()) router.push(href);
+    } catch (cause) {
+      const message = scope.error(mailboxRequestFailure(cause, "엽서를 요청하지 못했어요."));
+      if (message !== undefined) {
+        setError(message);
+        setSubmitting(false);
+        if (cause instanceof ApiError && cause.status === 409) setUsageVersion((version) => version + 1);
+      }
+      active.current = null;
+    }
+  }
+
+  return <>
+    <MailboxUsage key={usageVersion} petId={petId} api={api} />
+    <form onSubmit={generate}>
+      <div className={lifeStyles.twoGrid}>
+        <section className={lifeStyles.panel}>
+          <h2>기억 뽑기</h2>
+          <p>내가 쓴 다이어리와 질문 답변 중에서 하나를 뽑아요.</p>
+          <button className="button secondary full" type="button" disabled={drawing || submitting} onClick={() => void draw()}>
+            <Icon name="shuffle" size={18} />
+            {drawing ? "기억을 뽑는 중…" : memory?.kind === "memory" ? "다시 뽑기" : "기억 뽑기"}
+          </button>
+          <div aria-live="polite">
+            {memory?.kind === "empty" && <div className={lifeStyles.drawnMemory}>
+              <p>{memory.title}</p>
+              <div className={lifeStyles.inlineActions}>
+                {memory.links.map(({ href, label }) => <Link className="text-link" key={href} href={href}>{label}</Link>)}
+              </div>
+            </div>}
+            {memory?.kind === "memory" && <div className={lifeStyles.drawnMemory}>
+              {"question" in memory && memory.question !== undefined
+                ? <QuestionAnswer question={renderQuestion(pet.name, memory.question)} answer={memory.content} />
+                : <p>{memory.content}</p>}
+              {memory.photoUrl && <div className={lifeStyles.sourcePhoto}>
+                <Photo src={memory.photoUrl} alt="뽑힌 기억의 사진" />
+              </div>}
+            </div>}
+          </div>
+        </section>
+        <section className={lifeStyles.panel}>
+          <h2>엽서 요청</h2>
+          <label className={lifeStyles.checkLabel}>
+            <input type="checkbox" checked={consent} disabled={!source || submitting} onChange={(event) => setConsent(event.target.checked)} />
+            <span>{postcardConsentNotice}</span>
+          </label>
+          <button className="button primary full" type="submit" disabled={drawing || submitting || !canRequestPostcard(source, consent)}>
+            <Icon name="mail" size={17} />
+            {submitting ? "요청하는 중…" : "이 기억으로 엽서 요청하기"}
+          </button>
+          <LifeStatus error={error} />
+        </section>
+      </div>
+    </form>
+  </>;
 }
 
 function MailboxArchive({ pet, api, mailboxPath, composePath }: {
@@ -95,6 +196,7 @@ function MailboxArchive({ pet, api, mailboxPath, composePath }: {
       api={api}
       postcardId={detailId}
       mailboxPath={mailboxPath}
+      composePath={composePath}
       onRemoved={(postcardId) => {
         setPage((current) => removeFromMailbox(current, postcardId));
         router.replace(mailboxPath);
@@ -119,7 +221,7 @@ function MailboxArchive({ pet, api, mailboxPath, composePath }: {
         {page.items.map((card) => (
           <Link className={lifeStyles.postcardCard} key={card.postcardId} href={`${mailboxPath}?postcardId=${card.postcardId}`}>
             <section>
-              <span className="badge">{statusLabel[card.status]}</span>
+              <span className="badge">{postcardStatusLabel[card.status]}</span>
               <h2>{card.title}</h2>
               {card.text && <p>{card.text}</p>}
               <small>{registrationDate(card.createdAt)}</small>

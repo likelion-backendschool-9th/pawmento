@@ -3,7 +3,20 @@ import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 
 type PostcardId = number | string;
 type PostcardStatus = "PROCESSING" | "COMPLETED" | "FAILED";
-type PostcardSource = { kind: "DIARY" | "QUESTION_ANSWER"; id: number };
+export type PostcardSource = { kind: "DIARY" | "QUESTION_ANSWER"; id: number };
+
+type PostcardAnswer = {
+  answerId: number;
+  question: string;
+  content: string;
+  author: { memberId: number | string };
+  attachments: {
+    type: "IMAGE" | "AUDIO";
+    available: boolean;
+    contentUrl: string | null;
+    thumbnailUrl: string | null;
+  }[];
+};
 
 export type ServerPostcard = {
   postcardId: number;
@@ -45,6 +58,10 @@ export function createPostcardApi(http: ApiClient) {
     },
     get(petId: PostcardId, postcardId: PostcardId, signal?: AbortSignal) {
       return http.get<ServerPostcard>(detailPath(petId, postcardId), signal);
+    },
+    listAnswers({ petId, authorMemberId, page }: { petId: string; authorMemberId: string; page: number }, signal?: AbortSignal) {
+      const query = new URLSearchParams({ petId, authorMemberId, page: String(page), size: "1" });
+      return http.get<{ items: PostcardAnswer[]; totalElements: number }>(`/questions/answers?${query}`, signal);
     },
     request(petId: PostcardId, input: PostcardRequest) {
       return http.post<Pick<ServerPostcard, "postcardId" | "status">>(`/postcards?${petQuery(petId)}`, input);

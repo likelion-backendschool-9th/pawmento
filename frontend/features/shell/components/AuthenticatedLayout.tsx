@@ -97,7 +97,7 @@ function HttpExperience({ pathname, children }: { pathname: string; children: Re
   return <Shell pet={pet} route={pathname}>
     {isHttpEntryRoute(pathname) ? children : memoryMap ? <ServerMemoryPinScreen key={memoryMap.petId} petId={memoryMap.petId} /> : questionWrite ? <ServerQuestionWriter key={`${questionWrite.petId}:${pathname}`} route={questionWrite} /> : write ? <ServerDiaryWriter key={`${write.petId}:${pathname}`} petId={write.petId} diaryId={write.diaryId} /> : diary && pet ? <ServerDiaryScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={diary} /> :
       question && pet ? <ServerQuestionScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={question} /> :
-      mailbox && pet ? <ServerMailboxScreen key={`${pet.id}:${pet.mode}:${pet.accessRole}:${pathname}`} pet={pet} route={mailbox} api={dependencies.postcards} /> : home ? <ServerHomeScreen /> :
+      mailbox && pet ? <ServerMailboxScreen key={`${pet.id}:${pet.mode}:${pet.accessRole}:${pathname}`} pet={pet} route={mailbox} api={dependencies.postcards} member={dependencies.member} diaryRead={dependencies.diaryRead} /> : home ? <ServerHomeScreen /> :
       state.status !== "ready" ? <ServerPetStatus /> : <EmptyState title="기록 화면을 연결하고 있어요" body="다이어리와 질문 화면 연결을 준비하고 있어요." href="/home" action="홈으로" />}
   </Shell>;
 }
