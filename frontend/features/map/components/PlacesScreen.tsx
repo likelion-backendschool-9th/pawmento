@@ -362,9 +362,12 @@ export function PlacesScreen() {
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
-  const canvasPlaces = confirmed
-    ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin);
+  const canvasPlaces = useMemo(
+    () => confirmed
+      ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
+      : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
+    [confirmed, confirmedPlaces, places, pinned, categories, limitedWidePins, mapPlaces, areaPin],
+  );
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -527,7 +530,7 @@ export function PlacesScreen() {
     setSelectedId(null);
     setPinned(null);
     setSelectedRegionCode(region.code);
-    setFocus({ point: region, token: ++focusSequence.current, regionZoom: level === "PROVINCE" ? 12 : 15 });
+    setFocus({ point: region, token: ++focusSequence.current, regionZoom: level === "PROVINCE" ? 12 : 13 });
   }
 
   const canvasProps = {

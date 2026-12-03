@@ -26,6 +26,9 @@ import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/p
 import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
+// 현재 페이지가 살아 있는 동안만 마지막 장소 지도 화면을 기억한다.
+let lastCamera: { latitude: number; longitude: number; zoom: number } | undefined;
+
 export function NaverPlaceCanvas({
   clientId,
   onUnavailable,
@@ -381,21 +384,47 @@ export function NaverPlaceCanvas({
   useEffect(() => {
     let cancelled = false;
     const listeners: unknown[] = [];
+    let observer: ResizeObserver | undefined;
+    let frame = 0;
     // 등록하지 않은 주소에서 열면 SDK가 이 함수를 부른다
     window.navermap_authFailure = () => latest.current.onUnavailable();
     loadNaverMaps(clientId)
       .then((maps) => {
         if (cancelled || !element.current) return;
+        const box = element.current;
+        const stage = box.parentElement ?? box;
         api.current = maps;
-        const created = new maps.Map(element.current, {
-          center: new maps.LatLng(center.latitude, center.longitude),
-          ...placeMapOptions(),
+        const saved = lastCamera;
+        const start = saved ?? center;
+        const options = placeMapOptions();
+        const created = new maps.Map(box, {
+          ...options,
+          autoResize: false,
+          center: new maps.LatLng(start.latitude, start.longitude),
+          zoom: saved?.zoom ?? options.zoom,
         });
+        let width = stage.clientWidth;
+        let height = stage.clientHeight;
+        observer = new ResizeObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => {
+            const nextWidth = stage.clientWidth;
+            const nextHeight = stage.clientHeight;
+            if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height)) return;
+            width = nextWidth;
+            height = nextHeight;
+            created.setSize(new maps.Size(width, height));
+          });
+        });
+        observer.observe(stage);
         map.current = created;
         // 지도가 뜨기 전에 들어온 이동 요청이 있으면 지금 적용한다(이 효과는 한 번만 돈다)
         settleView();
         drawMe();
         const emitBounds = () => {
+          const cameraCenter = created.getCenter();
+          const zoom = created.getZoom();
+          lastCamera = { latitude: cameraCenter.lat(), longitude: cameraCenter.lng(), zoom };
           redraw.current(true);
           const bounds = created.getBounds();
           const southWest = bounds.getSW();
@@ -405,7 +434,7 @@ export function NaverPlaceCanvas({
             minLongitude: southWest.lng(),
             maxLatitude: northEast.lat(),
             maxLongitude: northEast.lng(),
-          }, created.getZoom());
+          }, zoom);
         };
         // 지도를 움직이는 동안이 아니라 멈춘 뒤(idle)에 새 영역을 알린다(#172-S16)
         listeners.push(maps.Event.addListener(created, "idle", emitBounds));
@@ -419,6 +448,8 @@ export function NaverPlaceCanvas({
       .catch(() => latest.current.onUnavailable());
     return () => {
       cancelled = true;
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
       listeners.forEach((listener) =>
         api.current?.Event.removeListener(listener),
       );
