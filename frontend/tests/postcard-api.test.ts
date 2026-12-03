@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPostcardApi, mailboxUsageFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../features/postcard/api/postcardApi.ts";
+import { postcardHtml } from "../features/postcard/utils/downloadPostcard.ts";
 import { appendMailboxPage, loadMailboxUsage, mailboxAccess, mailboxNextCursor, mailboxRoute, removeFromMailbox } from "../features/postcard/utils/mailboxView.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 
@@ -160,6 +161,29 @@ test("#129-S8 [외부] 삭제 실패 뒤 재조회 결과에 따라 성공하거
   lookupResult = notFound;
   await assert.rejects(remove, (cause) => cause === removeError);
   assert.equal(lookups, 5);
+});
+
+test("#129-S9 서버 엽서 파일은 받은 그림을 data URL로 담고 데모 문구가 없다", () => {
+  const image = "data:image/png;base64,YXJ0";
+  const html = postcardHtml({
+    variant: "server",
+    title: "낙엽 <script>alert(1)</script>",
+    text: card.text,
+    date: "2026-12-03",
+    petName: "보리",
+    image: { dataUrl: image },
+    background: "data:image/png;base64,YmFja2dyb3VuZA==",
+    font: "data:font/woff2;base64,Zm9udA==",
+    license: "Pretendard 글꼴 사용권",
+  });
+
+  assert.ok(html.includes(`<div class="painting"><img src="${image}" alt="완성된 엽서 그림"/>`));
+  assert.ok(html.includes("<h2>낙엽 &lt;script&gt;alert(1)&lt;/script&gt;</h2>"));
+  assert.ok(html.includes(`<p>${card.text}</p>`));
+  assert.ok(html.includes("2026-12-03 · PawMento"));
+  assert.ok(html.includes('<p class="note">인쇄할 때 배경 그래픽을 켜면'));
+  assert.ok(html.includes("포함된 Pretendard 글꼴 사용권"));
+  assert.doesNotMatch(html, /실시간 AI 생성 아님|이전 방식의 사진 엽서|샘플|<script>/);
 });
 
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {

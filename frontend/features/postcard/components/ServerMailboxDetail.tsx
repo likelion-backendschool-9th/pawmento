@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CollectionHeading } from "@/components/CollectionHeading";
+import { Icon } from "@/components/Icon";
 import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
 import { getPostcardImage, mailboxRequestFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../api/postcardApi";
 import { useMailboxQuery, useMailboxRequest } from "../hooks/useMailboxRequest";
+import { downloadServerPostcard } from "../utils/downloadPostcard";
 import { PostcardPaperLayout } from "./PostcardPaper";
 
 const detailFailure = (cause: unknown) => mailboxRequestFailure(cause, "엽서를 불러오지 못했어요.");
@@ -77,7 +79,9 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, onRemov
 
 function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet }) {
   const request = useMailboxRequest(pet.id);
-  const [image, setImage] = useState<{ url: string } | { error: string }>();
+  const [image, setImage] = useState<{ url: string; blob: Blob } | { error: string }>();
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string>();
   const { imageUrl } = card;
 
   useEffect(() => {
@@ -90,7 +94,7 @@ function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet
     void getPostcardImage(imageUrl, controller.signal).then((blob) => {
       if (!scope.current()) return;
       objectUrl = URL.createObjectURL(blob);
-      setImage({ url: objectUrl });
+      setImage({ url: objectUrl, blob });
     }).catch((cause: unknown) => {
       const error = scope.error(mailboxRequestFailure(cause, imageError));
       if (error !== undefined) setImage({ error });
@@ -101,14 +105,38 @@ function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet
     };
   }, [imageUrl, request]);
 
-  const url = image && "url" in image ? image.url : undefined;
+  const artwork = image && "url" in image ? image : undefined;
   const error = image && "error" in image ? image.error : undefined;
-  return <PostcardPaperLayout
-    card={{ ...card, createdAt: registrationDate(card.createdAt) }}
-    petName={pet.name}
-    illustrated
-    imageUrl={url}
-    imageAlt="완성된 엽서 그림"
-    artworkStatus={<LifeStatus loading={imageUrl !== null && !image} error={imageUrl === null ? imageError : error} />}
-  />;
+  const date = registrationDate(card.createdAt);
+
+  async function download() {
+    if (!artwork || downloading) return;
+    setDownloading(true);
+    setDownloadError(undefined);
+    try {
+      await downloadServerPostcard({ postcardId: card.postcardId, title: card.title, text: card.text, date }, pet.name, artwork.blob);
+    } catch {
+      setDownloadError("엽서를 내려받지 못했어요.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return <>
+    <PostcardPaperLayout
+      card={{ ...card, createdAt: date }}
+      petName={pet.name}
+      illustrated
+      imageUrl={artwork?.url}
+      imageAlt="완성된 엽서 그림"
+      artworkStatus={<LifeStatus loading={imageUrl !== null && !image} error={imageUrl === null ? imageError : error} />}
+    />
+    {artwork && <div className={lifeStyles.inlineActions}>
+      <button className="button primary" type="button" disabled={downloading} onClick={() => void download()}>
+        <Icon name="download" size={16} />
+        {downloading ? "엽서 파일 준비 중…" : "엽서 내려받기"}
+      </button>
+    </div>}
+    <LifeStatus error={downloadError} />
+  </>;
 }
