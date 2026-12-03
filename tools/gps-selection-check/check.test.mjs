@@ -48,14 +48,14 @@ test('#444-S10 [외부] 커밋된 SW는 캐시 버전이 같아도 최신 HTML·
     URL,
     self:{ location:new URL(base+'sw.js'), addEventListener:(type,handler)=>handlers.set(type,handler) },
     caches:{ open:async()=>{ if(failStorage)throw Error('캐시 사용 불가'); return cache; } },
-    fetch:async (_request,options)=>{ assert.equal(options.cache,'no-store'); if(!online)throw Error('오프라인'); return new Response('최신 파일',{status}); },
+    fetch:async (_request,options)=>{ assert.equal(options.cache,'no-cache'); if(!online)throw Error('오프라인'); return new Response('최신 파일',{status}); },
   });
   async function visit(name) {
     let result;
     handlers.get('fetch')({request:new Request(base+name),respondWith:promise=>{result=promise;}});
     assert.ok(result); return result;
   }
-  for (const name of ['index.html','client.mjs']) assert.equal(await (await visit(name)).text(),'최신 파일',name);
+  for (const name of ['index.html','client.mjs','../fonts/PretendardVariable.woff2']) assert.equal(await (await visit(name)).text(),'최신 파일',name);
   online=false; assert.equal(await (await visit('index.html')).text(),'최신 파일');
   online=true; status=404; assert.equal((await visit('index.html')).status,404,'서버가 제거한 경로를 이전 캐시로 가리지 않는다');
   status=200; failStorage=true; assert.equal(await (await visit('index.html')).text(),'최신 파일','캐시 저장 실패가 최신 응답을 가리지 않는다');

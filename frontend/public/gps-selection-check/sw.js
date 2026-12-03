@@ -1,5 +1,5 @@
 const prefix = 'pawmento-gps-check-';
-const cacheName = prefix + '1b11c9aaaf495046';
+const cacheName = prefix + 'fff2277059acdaf4';
 const base = new URL('./', self.location.href).pathname;
 const paths = ['index.html', 'style.css', 'client.mjs', 'gps-tags.mjs', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', ...['jpg','png','webp'].flatMap(extension => ['present','absent'].map(status => `fixtures/gps-${status}.${extension}`))].map(path => base + path);
 paths.push(new URL('../fonts/PretendardVariable.woff2', self.location.href).pathname);
@@ -11,7 +11,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !paths.includes(path)) return;
   event.respondWith((async () => {
     let response;
-    try { response = await fetch(event.request, { cache:'no-store' }); }
+    try { response = await fetch(event.request, { cache:'no-cache' }); }
     catch (error) {
       const cached = await caches.open(cacheName).then(cache => cache.match(path)).catch(() => undefined);
       if (cached) return cached;
