@@ -13,7 +13,7 @@
 
 #125-S1 정상 [테스트]
 - Given 회원 A의 반려동물 콩이(petId 10)가 `GARDEN` 모드다
-- Given 콩이의 질문 "오늘 가장 좋아한 장소는?"에 답변 5번이 있고, 글 "공원 벤치 옆 낙엽 더미"와 사진 두 장(첨부 순서 31, 32)이 있다
+- Given 콩이의 질문 "오늘 가장 좋아한 장소는?"에 A가 쓴 답변 5번이 있고, 글 "공원 벤치 옆 낙엽 더미"와 사진 두 장(첨부 순서 31, 32)이 있다
 - When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"QUESTION_ANSWER","id":5},"consent":true}`를 보낸다
 - Then  202와 `{"postcardId": 1, "status": "PROCESSING"}`을 받는다
 - Then  `GET /api/v1/postcards/1?petId=10`이 `source: {"kind":"QUESTION_ANSWER","id":5}`를 돌려준다
@@ -59,8 +59,8 @@
 - Then  두 번 모두 오류가 없고 엽서 1이 그대로 남는다
 - Then  `source_kind`가 `QUESTION_ANSWER`인 행이 저장된다
 
-#125-S7 연결 하나로 요청 [테스트]
-- Given 테스트 DB 연결 풀의 최대 크기가 1이다
+#125-S6 연결 하나로 요청 [테스트]
+- Given 테스트 DB 연결 풀의 최대 크기가 2이고, 요청하는 동안 다른 연결 하나를 잡아 둔다 (풀을 1로 두면 준비 단계의 회원 가입이 먼저 대기 시간 초과로 실패한다)
 - When  A가 사진이 있는 본인 답변으로 엽서를 요청한다
 - Then  연결 대기 시간 초과 없이 202를 받는다 (요청 하나가 DB 연결을 동시에 두 개 쓰지 않는다)
 
@@ -73,7 +73,7 @@
 - 질문 도메인의 권한·삭제 규칙 변경: 엽서는 [질문 문서](../question/README.md)의 읽기 규칙을 그대로 쓴다
 
 ## 작업 순서
-1. 질문 답변 원본 요청과 복사 — #125-S1, #125-S2, #125-S3, #125-S5, #125-S7
+1. 질문 답변 원본 요청과 복사 — #125-S1, #125-S2, #125-S3, #125-S5, #125-S6
    - 파일: `postcard/domain/PostcardSourceKind`, `Postcard`(질문 복사 필드), `PostcardJpaEntity`, `RequestPostcardRequest`(`@Pattern`에 `QUESTION_ANSWER`), `LoadPostcardSourcePort`·`PostcardSource`(질문 필드), `DiaryPostcardSourceAdapter`를 kind별로 고르는 구조로 바꾸고 새 `postcard/adapter/out/question/QuestionAnswerPostcardSourceAdapter` 추가(question `port/in`의 `GetQuestionAnswerUseCase`·`GetQuestionFileUseCase`만 호출하고, 답변의 `author.memberId`가 요청한 회원이 아니면 404. `adapter/out/persistence` 아래에는 두지 않는다), `RequestPostcardService`(원본 먼저 읽고 짧은 쓰기 트랜잭션으로 저장), `PostcardImageRequest`·`ProcessPostcardWorkService`(질문 전달), `PostcardScenarioTest`·`PostcardWorkScenarioTest`·`PostcardSchemaUpgradeTest`
    - 파일: `db/postcard-schema.sql`. Hibernate가 만든 `postcards_source_kind_check`를 지우고 `ck_postcards_source_kind_v2`(`DIARY`, `QUESTION_ANSWER`)를 한 번만 더한다. `db/media-schema.sql`의 `ck_media_assets_purpose_v2`와 같은 방식이다
    - 파일: `Postcard`의 길이 오류 문구 "일기 글이 너무 길어요."를 원본 공통 문구 "기록 글이 너무 길어요."로 바꾼다
@@ -86,8 +86,8 @@
      - 정한 것의 외부 전송 정보: 질문 원문과 답변 글을 더한다. #129 동의 안내의 근거다
      - 정한 것의 원본 종류: "이번에는 `DIARY`만 받는다"를 `DIARY`와 `QUESTION_ANSWER`를 받는다로 바꾼다
      - 정한 것의 요청 때 복사하는 재료: 질문 원문과 답변 글을 더한다
-   - 파일: `docs/legal/service-terms.md` 근거의 AI 기능 항목. "일기 글"만 적은 근거에 질문 원문과 답변 글을 더한다. 약관 본문은 "기록의 사진과 글"이라 바꾸지 않는다
      - 범위 밖의 질문 답변 원본 항목을 지운다
+   - 파일: `docs/legal/service-terms.md` 근거의 AI 기능 항목. "일기 글"만 적은 근거에 질문 원문과 답변 글을 더한다. 약관 본문은 "기록의 사진과 글"이라 바꾸지 않는다
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.PostcardScenarioTest' --tests 'com.pawmento.postcard.PostcardWorkScenarioTest' --tests '*PostcardSchemaUpgradeTest'` (원격 Docker), `./gradlew test --tests '*HexagonalArchitectureTest' --tests '*QuestionArchitectureTest'` (로컬)
 2. Cloudflare 프롬프트에 질문 넣기 — #125-S4
    - 파일: `postcard/adapter/out/ai/CloudflarePostcardImageAdapter`, `CloudflarePostcardImageAdapterTest`
