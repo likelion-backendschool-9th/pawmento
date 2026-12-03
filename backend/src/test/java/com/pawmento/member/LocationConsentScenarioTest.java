@@ -52,7 +52,7 @@ class LocationConsentScenarioTest {
 	private CheckLocationConsentUseCase checkLocationConsent;
 
 	@Test
-	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 403 LOCATION_CONSENT_REQUIRED로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다")
+	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
 	void locationConsentRequired() throws Exception {
 		String without = signUp(false);
 		String with = signUp(true);
@@ -76,7 +76,7 @@ class LocationConsentScenarioTest {
 		String email = signUp(false);
 		Cookie cookie = cookie(email);
 
-		agree(cookie, "{\"version\":2}").andExpect(status().isConflict())
+		agree(cookie, "{\"version\":0}").andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONSENT_OUTDATED"));
 		agree(cookie, "{}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 		assertThat(locationConsentVersionOf(email)).as("거절된 요청 뒤 위치 동의 버전").isNull();
