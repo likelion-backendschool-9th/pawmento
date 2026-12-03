@@ -16,7 +16,9 @@ import { renderQuestion } from "../utils/renderQuestion";
 import { useQuestionMutation } from "../hooks/useQuestionMutation";
 import type { PromptSummary, ServerAnswer } from "../types/QuestionRead";
 import { QuestionHeading } from "./QuestionHeading";
-import { QuestionAttachment } from "./QuestionAttachment";
+import { useDiaryAttachments } from "../../diary/hooks/useDiaryAttachments";
+import { useDiaryRecording } from "../../diary/hooks/useDiaryRecording";
+import { ServerDiaryAttachments } from "../../diary/components/ServerDiaryAttachments";
 import styles from "./TodayQuestion.module.css";
 import layout from "./ServerQuestion.module.css";
 
@@ -48,14 +50,19 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const [reviewMessage, setReviewMessage] = useState(""), [reviewId, setReviewId] = useState<string | null>(null);
   const [retryAvailable, setRetryAvailable] = useState(false);
   const dirty = useRef(false), alive = useRef(false), refreshController = useRef<AbortController | null>(null);
+  const uploads = useDiaryAttachments(pet.id, "QUESTION_ANSWER_ATTACHMENT"), voice = useDiaryRecording(pet.id);
+  const initializeAttachments = uploads.initialize;
+  const submittedIds = useRef<string[]>([]);
+  const attachmentBusy = uploads.blocked || voice.recording || voice.requesting || !!voice.clip;
   const mutation = useQuestionMutation(pet.id, pet.mode);
   const { subscribeAccess } = selection;
-  useUnsavedChanges(!saved && (body !== (loaded?.answer?.content ?? "") || mutation.failure === "unknown"));
+  useUnsavedChanges(!saved && (body !== (loaded?.answer?.content ?? "") || uploads.changed || voice.recording || voice.requesting || !!voice.clip || mutation.failure === "unknown"));
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; refreshController.current?.abort(); scope.cancel("question-result-review"); }; }, [scope]);
   useLayoutEffect(() => subscribeAccess((event, id) => {
     setRetryAvailable(false);
     if (event === "pet-confirmed" && id === pet.id && route.kind === "current" && !dirty.current) { setLoaded(null); setAttempt(n => n + 1); }
   }), [subscribeAccess, pet.id, route.kind]);
+  useEffect(() => { if (uploads.changed || voice.recording || voice.requesting || voice.clip) dirty.current = true; }, [uploads.changed, voice.recording, voice.requesting, voice.clip]);
   const answerId = route.answerId;
   useEffect(() => {
     if (!ready || loaded) return;
@@ -79,23 +86,26 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
     }
     void load().then(value => {
       if (!active || !scope.isCurrent(ticket)) return;
-      setLoaded(value); setLoadError(""); setBody(value.answer?.content ?? "");
+      setLoaded(value); setLoadError(""); setBody(value.answer?.content ?? ""); initializeAttachments(value.answer?.attachments ?? []);
     }).catch(cause => {
       if (scope.reject(ticket, classifyDiaryReadFailure(cause)) && active) setLoadError("질문이나 답변을 불러오지 못했어요.");
     });
     return () => { active = false; controller.abort(); scope.cancel("question-form-load"); };
-  }, [ready, loaded, scope, app.dependencies.questionRead, pet.id, pet.mode, route.kind, answerId, promptId, attempt]);
+  }, [ready, loaded, scope, app.dependencies.questionRead, pet.id, pet.mode, route.kind, answerId, promptId, attempt, initializeAttachments]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!ready || !loaded?.prompt || saved || mutation.busy || reviewing || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "") || !body.trim()) return;
+    if (!ready || !loaded?.prompt || saved || mutation.busy || attachmentBusy || reviewing || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "") || !body.trim()) return;
     setRetryAvailable(false);
     const prompt = loaded.prompt, original = loaded.answer;
+    if (original && body === original.content && !uploads.changed) return;
     if (prompt.mode !== pet.mode || (original ? !questionActions(app.account!.id, pet, original).edit : !prompt.canAnswer || prompt.myAnswerId !== null)) return;
     const write = app.dependencies.questionWrite;
+    const ids = [...uploads.ids], attachmentIds = original && !uploads.changed ? undefined : ids;
     await mutation.run(async () => {
-      const answer = original ? await write.edit(pet.id, original.answerId, original.version, body)
-        : (await write.create(pet.id, prompt.promptId, body)).answer;
-      if (answer.author.memberId !== app.account!.id || answer.promptId !== prompt.promptId || answer.mode !== pet.mode) throw new ApplicationError("INVALID_RESPONSE", "저장 결과를 확인하지 못했어요.");
+      submittedIds.current = ids; uploads.markSubmitted();
+      const answer = original ? await write.edit(pet.id, original.answerId, original.version, body === original.content ? undefined : body, attachmentIds)
+        : (await write.create(pet.id, prompt.promptId, body, attachmentIds)).answer;
+      if (answer.author.memberId !== app.account!.id || answer.promptId !== prompt.promptId || answer.mode !== pet.mode || (attachmentIds !== undefined && JSON.stringify(answer.attachments.map(file => file.assetId)) !== JSON.stringify(attachmentIds))) throw new ApplicationError("INVALID_RESPONSE", "저장 결과를 확인하지 못했어요.");
       return answer;
     }, answer => {
       setSaved(answer); dirty.current = false;
@@ -109,7 +119,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
         if (alive.current && app.isHttpSessionCurrent(app.account!.id, app.sessionGeneration) && current.status === "ready" && current.pet?.id === pet.id && current.pet.mode === pet.mode)
           router.replace(`/pets/${pet.id}/questions/answers/${answer.answerId}`);
       });
-    });
+    }, () => uploads.releaseSubmitted(ids));
   }
   async function review() {
     if (!loaded?.prompt || reviewing) return;
@@ -151,16 +161,16 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
         <div className={styles.question}><div className={styles.meta}><span className={styles.number}>#{loaded.prompt.sequence}</span><span>{pet.mode === "GARDEN" ? "기억을 꺼내는 질문" : "오늘을 담는 질문"}</span></div><h2>{renderQuestion(pet.name, loaded.prompt.question)}</h2><p>{loaded.answer ? `처음 남긴 날 ${loaded.answer.answeredDate}은 그대로 간직해요.` : "답변을 등록한 날로 기록돼요."}</p></div>
         <div className={styles.compose}>
           <label htmlFor="server-question-content">나의 답변</label>
-          <textarea id="server-question-content" required maxLength={3000} rows={5} value={body} disabled={!ready || mutation.busy || reviewing || !!saved} readOnly={mutation.failure === "unknown"} onChange={event => { setBody(event.target.value); dirty.current = event.target.value !== (loaded.answer?.content ?? ""); if (mutation.failure === "invalid") mutation.clearAfterReview(); }} placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
+          <textarea id="server-question-content" required maxLength={3000} rows={5} value={body} disabled={!ready || mutation.busy || reviewing || !!saved} readOnly={mutation.failure === "unknown"} onChange={event => { setBody(event.target.value); dirty.current = uploads.changed || event.target.value !== (loaded.answer?.content ?? ""); if (mutation.failure === "invalid") mutation.clearAfterReview(); }} placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
           <div className={styles.count}>{body.length.toLocaleString()} / 3,000</div>
-          {loaded.answer?.attachments.map((file, index) => <QuestionAttachment key={file.assetId} file={file} index={index} />)}
+          <ServerDiaryAttachments uploads={uploads} voice={voice} allowLocation={false} onDraftChange={() => { dirty.current = true; }} disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} />
           {mutation.failure && <div role="alert"><p>{writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={!ready || reviewing} onClick={() => void review()}>{reviewing ? "저장된 답변 확인 중…" : "저장된 답변 확인"}</button></div>}
           {reviewMessage && <p role="status">{reviewMessage}</p>}
           {retryAvailable && mutation.failure === "unknown" && <button type="button" className="button secondary" disabled={!ready || reviewing || mutation.busy} onClick={() => {
-            if (mutation.resumeAfterAbsentAnswer()) { setRetryAvailable(false); setReviewMessage("초안을 이어서 작성할 수 있어요. 내용을 확인한 뒤 답변 남기기를 눌러 주세요."); }
+            if (mutation.resumeAfterAbsentAnswer()) { uploads.releaseSubmitted(submittedIds.current); setRetryAvailable(false); setReviewMessage("초안을 이어서 작성할 수 있어요. 내용을 확인한 뒤 답변 남기기를 눌러 주세요."); }
           }}>초안 계속 작성하기</button>}
           {reviewId && <Link className="text-link" href={`/pets/${pet.id}/questions/answers/${reviewId}`}>저장된 답변 보기</Link>}
-          {saved ? <p role="status">답변을 저장했어요. <Link href={`/pets/${pet.id}/questions/answers/${saved.answerId}`}>답변 보기</Link></p> : <button type="submit" className={`button primary full ${styles.save}`} disabled={!ready || mutation.busy || reviewing || !body.trim() || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}>{mutation.busy ? "저장하는 중…" : loaded.answer ? "답변 저장하기" : "답변 남기기"}</button>}
+          {saved ? <p role="status">답변을 저장했어요. <Link href={`/pets/${pet.id}/questions/answers/${saved.answerId}`}>답변 보기</Link></p> : <button type="submit" className={`button primary full ${styles.save}`} disabled={!ready || mutation.busy || reviewing || attachmentBusy || !body.trim() || (!!loaded.answer && body === loaded.answer.content && !uploads.changed) || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}>{mutation.busy ? "저장하는 중…" : loaded.answer ? "답변 저장하기" : "답변 남기기"}</button>}
         </div>
       </form>}
   </>;
