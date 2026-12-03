@@ -82,7 +82,7 @@ class ReportConcurrentCreateTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#112-S5 같은 회원의 신고 두 개가 모두 중복 확인을 통과하면 하나만 접수되고 나머지는 409 예외다")
+	@DisplayName("#112-S5 [동시성] 같은 회원의 신고 두 개가 모두 중복 확인을 통과하면 하나만 접수되고 나머지는 409 예외다")
 	void concurrentDuplicateReport() {
 		Long postId = createPost();
 		AtomicReference<Long> otherId = new AtomicReference<>();
@@ -99,7 +99,7 @@ class ReportConcurrentCreateTest {
 	}
 
 	@Test
-	@DisplayName("#112-S13 글을 읽은 뒤 작성자의 수정이 먼저 커밋돼도 접수되고 처음 읽은 내용과 수정 전 시각이 스냅샷으로 남는다")
+	@DisplayName("#112-S13 [동시성] 글을 읽은 뒤 작성자의 수정이 먼저 커밋돼도 접수되고 처음 읽은 내용과 수정 전 시각이 스냅샷으로 남는다")
 	void editCommittedAfterRead() {
 		clock.set(CAPTURED_AT);
 		Long postId = createPost();
@@ -119,7 +119,7 @@ class ReportConcurrentCreateTest {
 	}
 
 	@Test
-	@DisplayName("#112-S13 글을 읽은 뒤 작성자의 삭제가 먼저 커밋돼도 접수되고 처음 읽은 내용과 삭제 전 시각이 스냅샷으로 남는다")
+	@DisplayName("#112-S13 [동시성] 글을 읽은 뒤 작성자의 삭제가 먼저 커밋돼도 접수되고 처음 읽은 내용과 삭제 전 시각이 스냅샷으로 남는다")
 	void deleteCommittedAfterRead() {
 		clock.set(CAPTURED_AT);
 		Long postId = createPost();
