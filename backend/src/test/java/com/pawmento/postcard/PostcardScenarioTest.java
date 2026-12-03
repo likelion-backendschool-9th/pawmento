@@ -11,6 +11,7 @@ import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import com.pawmento.postcard.domain.PostcardPolicy;
 import com.pawmento.postcard.domain.exception.PostcardConsentRequiredException;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.util.List;
 import org.junit.jupiter.api.*;
@@ -91,6 +92,33 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
       assertThat(total()).as("답변 원본 ID %s 요청의 전체 사용 횟수", id).isEqualTo(totalBefore);
       assertThat(sourceFiles()).as("답변 원본 ID %s 요청의 복사 사진 수", id).isEqualTo(filesBefore);
     }
+  }
+
+  @Test
+  @DisplayName("#125-S7 원본을 읽는 사이 소유자가 바뀌면 403이고 엽서·횟수가 늘지 않는다")
+  void rejectsWhenPetOwnerChangesDuringSourceRead() throws Exception {
+    long owner = member(), newOwner = member(), pet = pet(owner, "GARDEN");
+    long photo = answerAsset(owner, pet, false);
+    long answer = answer(owner, pet, photo);
+    long totalBefore = total();
+
+    // 썸네일을 여는 시점은 답변 조회 뒤, 저장 트랜잭션이 시작되기 전이다.
+    doAnswer(
+            ignored -> {
+              jdbc.update("update pets set owner_member_id=? where id=?", newOwner, pet);
+              return new ByteArrayInputStream(new byte[] {1});
+            })
+        .when(mediaFiles)
+        .open(storageKey(photo), "thumbnail");
+
+    request(owner, pet, answerSource(answer))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    assertThat(jdbc.queryForObject("select owner_member_id from pets where id=?", Long.class, pet))
+        .isEqualTo(newOwner);
+    assertThat(rows(pet)).isZero();
+    assertThat(used(owner)).isZero();
+    assertThat(total()).isEqualTo(totalBefore);
   }
 
   @Test
