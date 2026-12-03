@@ -1,3 +1,4 @@
+import { createQuestionWriteApi } from "../features/question/api/questionWriteApi.ts";
 import { createQuestionReadApi } from "../features/question/api/questionReadApi.ts";
 import { createId } from "../lib/id.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
@@ -80,6 +81,7 @@ export function createDependencies() {
     auth: createMemberSession(http, new DemoAuthRepository()),
     diaryRead: createDiaryReadApi(http),
     questionRead: createQuestionReadApi(http),
+    questionWrite: createQuestionWriteApi(http),
     diaryLocation: createDiaryLocationApi(http),
     mediaUpload: createMediaUploadApi(http),
     diaryWrite: createDiaryWriteApi(http),
