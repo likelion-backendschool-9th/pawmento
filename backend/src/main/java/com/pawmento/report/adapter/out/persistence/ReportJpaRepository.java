@@ -1,10 +1,14 @@
 package com.pawmento.report.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 
@@ -15,5 +19,16 @@ interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 	List<ReportJpaEntity> findByStatusOrderByIdDesc(String status, Limit limit);
 
 	List<ReportJpaEntity> findByStatusAndIdLessThanOrderByIdDesc(String status, Long beforeId, Limit limit);
+
+
+	// #155-S35 그 회원 글에 대한 신고의 보관본을 비운다. 관리자가 먼저 읽어 둔 신고를 저장하면
+	// 옛 보관본으로 되살리지 않고 @Version 충돌로 거절되도록 버전을 올린다
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update ReportJpaEntity r
+			set r.snapshotTitle = null, r.snapshotBody = null, r.snapshotClearedAt = :clearedAt, r.version = r.version + 1
+			where r.targetAuthorId = :targetAuthorId and r.snapshotClearedAt is null
+			""")
+	int clearSnapshotsOfAuthor(@Param("targetAuthorId") Long targetAuthorId, @Param("clearedAt") Instant clearedAt);
 
 }
