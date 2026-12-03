@@ -3,6 +3,8 @@ export type PinGroup = { ids: string[]; x: number; y: number; size: number };
 
 const CELL_SIZE = 56;
 const GROUP_SIZE = 44;
+// Limit the span of the original pins, even when neighboring groups form a chain.
+const MAX_GROUP_SPAN = 96;
 
 function fitClusterAxis(value: number, extent?: number): number {
   if (extent === undefined) return value;
@@ -17,9 +19,12 @@ export function clusterPins(
   selectedId?: string | null,
   viewport?: { width: number; height: number },
 ): PinGroup[] {
-  let groups = pins.map(({ id, x, y, size }) => ({ ids: [id], x, y, size }));
+  const bounds = new Map(pins.map(({ id, x, y }) => [id, { left: x, right: x, top: y, bottom: y }]));
+  let groups = [...pins].sort((a, b) => a.id.localeCompare(b.id))
+    .map(({ id, x, y, size }) => ({ ids: [id], x, y, size }));
   while (groups.length > 1) {
     const roots = groups.map((_, index) => index);
+    const extents = groups.map(({ ids }) => bounds.get(ids[0])!);
     const find = (index: number): number => {
       while (roots[index] !== index) {
         roots[index] = roots[roots[index]];
@@ -45,7 +50,18 @@ export function clusterPins(
               const a = find(index);
               const b = find(otherIndex);
               if (a !== b) {
-                roots[Math.max(a, b)] = Math.min(a, b);
+                const first = extents[a];
+                const second = extents[b];
+                const union = {
+                  left: Math.min(first.left, second.left),
+                  right: Math.max(first.right, second.right),
+                  top: Math.min(first.top, second.top),
+                  bottom: Math.max(first.bottom, second.bottom),
+                };
+                if (union.right - union.left > MAX_GROUP_SPAN || union.bottom - union.top > MAX_GROUP_SPAN) continue;
+                const root = Math.min(a, b);
+                roots[Math.max(a, b)] = root;
+                extents[root] = union;
                 merged = true;
               }
             }
@@ -65,9 +81,10 @@ export function clusterPins(
       component.push(group);
       components.set(root, component);
     });
-    groups = Array.from(components.values(), (component) => {
+    groups = Array.from(components, ([root, component]) => {
       if (component.length === 1) return component[0];
       const ids = component.flatMap((group) => group.ids).sort();
+      bounds.set(ids[0], extents[root]);
       const selected = component.find((group) => group.ids.includes(selectedId ?? ""));
       if (selected) return { ...selected, ids };
       return {

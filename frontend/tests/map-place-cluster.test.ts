@@ -23,3 +23,11 @@ test("#368-S1 숫자 버튼과 핀 또는 다른 숫자 버튼이 겹치면 다�
     ["a", "b", "c", "d"],
   ]);
 });
+
+test("limits chains of overlapping pins without losing places", () => {
+  const pins = Array.from({ length: 8 }, (_, index) => pin(String(index), 30 + index * 30));
+  const groups = clusterPins(pins);
+  assert.ok(groups.length > 1);
+  assert.deepEqual(groups.flatMap(group => group.ids).sort(), pins.map(({ id }) => id));
+  assert.deepEqual(clusterPins([...pins].reverse()), groups);
+});

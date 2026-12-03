@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startAreaRegionRequest, type AreaRegionOutcome } from "../features/map/utils/areaRegionRequest.ts";
+import { regionAnchor } from "../features/map/utils/regionAnchors.ts";
 import { layoutRegionLabels } from "../features/map/utils/regionLabels.ts";
 import {
   MAP_MIN_ZOOM,
@@ -148,4 +149,13 @@ test("#195-S11 검색 결과를 확대할 때 카드 위에 반경이 들어오�
   assert.ok(short.top + short.bottom <= 210);
   const generic = fitMargin(274, 250);
   assert.ok(generic.top + generic.bottom < 274);
+});
+
+test("province and district labels stay on the same coordinates as viewport results change", () => {
+  for (const code of ["28", "41", "28275", "41570"]) {
+    const initial = { code, latitude: 37.5, longitude: 126.8 };
+    const moved = { code, latitude: 37.7, longitude: 126.6 };
+    assert.deepEqual(regionAnchor(initial), regionAnchor(moved));
+    assert.notDeepEqual(regionAnchor(initial), { latitude: initial.latitude, longitude: initial.longitude });
+  }
 });

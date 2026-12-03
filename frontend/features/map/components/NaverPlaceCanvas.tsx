@@ -7,6 +7,7 @@ import {
   type NaverMapsApi,
   type NaverMarker,
 } from "../utils/naverMaps";
+import { regionAnchor } from "../utils/regionAnchors";
 import { layoutRegionLabels } from "../utils/regionLabels";
 import { boundsAround } from "../utils/nearby";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
@@ -231,7 +232,8 @@ export function NaverPlaceCanvas({
         const projection = current.getProjection();
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
-          const position = new maps.LatLng(region.latitude, region.longitude);
+          const anchor = regionAnchor(region);
+          const position = new maps.LatLng(anchor.latitude, anchor.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
         }), center, latest.current.selectedRegionCode, province);
         markers.current = labels.map(({ region, position }) => {
@@ -252,7 +254,7 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            latest.current.onRegionSelect?.(region);
+            latest.current.onRegionSelect?.({ ...region, latitude: position.lat(), longitude: position.lng() });
           };
           return new maps.Marker({
             map: current, position,
