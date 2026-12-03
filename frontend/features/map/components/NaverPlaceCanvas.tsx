@@ -336,7 +336,7 @@ export function NaverPlaceCanvas({
           const members = group.ids.map((member) => byId.get(member)!);
           const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
           const zoom = current.getZoom();
-          if (!latitudeSpan && !longitudeSpan) {
+          if ((!latitudeSpan && !longitudeSpan) || zoom >= current.getMaxZoom()) {
             latest.current.onClusterOpen({ places: members, note });
             return;
           }
@@ -344,15 +344,14 @@ export function NaverPlaceCanvas({
             box.focus({ preventScroll: true });
             focusAfterZoom.current = { ids: group.ids, sawLoading: false };
           }
-          current.setZoom(zoom + 1);
-          if (current.getZoom() <= zoom) {
-            focusAfterZoom.current = null;
-            latest.current.onClusterOpen({ places: members, note });
-            return;
-          }
           latest.current.onSelect(null);
-          current.setCenter(new maps.LatLng(point.latitude, point.longitude));
-          redraw.current(true);
+          const center = new maps.LatLng(point.latitude, point.longitude);
+          if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            current.setZoom(zoom + 1, false);
+            current.setCenter(center);
+          } else {
+            current.morph(center, zoom + 1);
+          }
         });
         buttons.set(key, button);
         return new maps.Marker({
