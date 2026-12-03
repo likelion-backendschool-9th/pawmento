@@ -45,7 +45,7 @@ export function PetKindCombobox({ value, onChange, onPendingChange, legacyLabel 
   function choose(option: PetKindChoice) {
     const wasComposing = composing.current;
     if (wasComposing) {
-      // A touch can select the visible option even if the IME has not yet committed.
+      // 한글 조합 중에도 터치한 후보를 확정한다.
       ignoreBlurInput.current = true;
       composing.current = false;
       input.current?.blur();
