@@ -2,6 +2,7 @@ package com.pawmento.member.application.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,8 +46,9 @@ public class DeclineConsentService implements DeclineConsentUseCase {
 		if (member == null || !member.isAwaitingSignUpConsent()) {
 			return;
 		}
-		// 넘겨받을 사람을 고르지 않으면 가장 먼저 가족이 된 회원이 이어받는다 (#155-S5)
-		handOverOwnedPetsPort.handOver(member.getId(), null);
+		// 넘겨받을 사람을 고르지 않으면(빈 목록) 가장 먼저 가족이 된 회원이 이어받는다 (#155-S5).
+		// null이 아니라 빈 목록을 넘긴다. 어댑터가 목록을 바로 돈다 (WithdrawMemberCommand와 같음)
+		handOverOwnedPetsPort.handOver(member.getId(), List.of());
 		leaveAllFamiliesPort.leaveAll(member.getId());
 		member.withdrawWithoutRetention(Instant.now(clock));
 		saveMemberPort.save(member);
