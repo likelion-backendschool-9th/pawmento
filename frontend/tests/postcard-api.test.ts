@@ -187,6 +187,25 @@ test("#129-S9 서버 엽서 파일은 받은 그림을 data URL로 담고 데모
   assert.doesNotMatch(html, /실시간 AI 생성 아님|이전 방식의 사진 엽서|샘플|<script>/);
 });
 
+test("#574-S1 내려받은 엽서는 그림을 앞면 영역에 맞추고 인쇄할 때 앞뒷면을 나눈다", () => {
+  const html = postcardHtml({
+    variant: "demo-artwork",
+    title: card.title,
+    text: card.text,
+    date: "2026-12-03",
+    petName: "보리",
+    image: { dataUrl: "data:image/png;base64,YXJ0" },
+    background: "",
+    font: "",
+    license: "",
+  });
+
+  assert.match(html, /\.art\{[^}]*grid-template-rows:minmax\(0,1fr\)[^}]*overflow:hidden/);
+  assert.match(html, /@media print\{[\s\S]*?\.front\{break-after:page\}/);
+  assert.doesNotMatch(html, /article\{[^}]*break-after:page/);
+  assert.match(html, /@media print\{[\s\S]*?\.back\{[^}]*padding-block:24px/);
+});
+
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {
   const requests: string[] = [];
   const api = createPostcardApi(createApiClient({ fetch: async (url) => {
