@@ -818,7 +818,7 @@ export function PlacesScreen() {
                   onClick={() => void copyAddress(selected.id, shownAddress)}
                 >
                   <Icon name={copy === "done" ? "check" : "copy"} size={16} />
-                  {copy === "done" ? "복사 완료" : copy === "failed" ? "다시 복사" : "주소 복사"}
+                  {copy === "done" ? "복사 완료" : copy === "failed" ? "복사 실패" : "주소 복사"}
                 </button>
               )}
             </div>

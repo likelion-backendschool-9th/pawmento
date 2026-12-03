@@ -210,7 +210,8 @@
   bottom: 12px;
   margin-top: 0;
   box-sizing: border-box;
-  max-height: max(48px, calc(100% - 112px));
+  /* 카드 내부를 스크롤해도 상단 필터와 선택 핀을 표시할 지도 공간을 남긴다. */
+  max-height: max(48px, calc(100% - 196px));
   overflow-y: auto;
   padding-bottom: 18px;
 }
