@@ -74,6 +74,12 @@ class HardDeleteWithdrawnMembersTest {
 	@Autowired
 	private HardDeleteWithdrawnMembersUseCase hardDelete;
 
+  @Autowired
+  private com.pawmento.map.application.port.out.ReserveLocationSearchBudgetPort searchBudgets;
+  @Autowired
+  private com.pawmento.map.application.port.in.PurgeLocationSearchBudgetsUseCase purgeSearchBudgets;
+
+
 	@Autowired
 	private CreatePetUseCase createPet;
 
@@ -142,6 +148,11 @@ class HardDeleteWithdrawnMembersTest {
 	void expiredMemberIsDeleted() {
 		Long a = member();
 		Long e = member();
+    reserveSearchBudget(a);
+    reserveSearchBudget(e);
+    var otherBudgets = rows("select * from map_location_search_budget where scope = 'SERVICE' or subject_id = ? order by id", e);
+    assertThatThrownBy(() -> purgeSearchBudgets.deleteWrittenBy(a))
+        .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
 		String email = jdbcTemplate.queryForObject("select email from member where id = ?", String.class, a);
 		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
 		// A가 올린 하루의 프로필 사진. 소유자만 붙일 수 있어 E로 붙인 뒤 올린 사람을 A로 바꾼다
@@ -187,6 +198,9 @@ class HardDeleteWithdrawnMembersTest {
 
 		hardDelete.deleteExpired();
 
+    assertThat(count("select count(*) from map_location_search_budget where scope = 'MEMBER' and subject_id = ?", a)).isZero();
+    assertThat(rows("select * from map_location_search_budget where scope = 'SERVICE' or subject_id = ? order by id", e))
+        .as("다른 회원과 서비스 카운터").isEqualTo(otherBudgets);
 		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
 		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
@@ -345,6 +359,8 @@ class HardDeleteWithdrawnMembersTest {
 	@DisplayName("#155-S20 [장애] 반려동물 정리 중 하나가 실패하면 그 회원의 삭제 전체가 롤백되어 기록·사진 상태·참조 수·삭제 작업이 그대로이고, 다음 실행에서 지워진다")
 	void failedPetCleanupRollsBackWholeMember() {
 		Long a = member();
+    reserveSearchBudget(a);
+    var budgetsBefore = rows("select * from map_location_search_budget where scope = 'MEMBER' and subject_id = ? order by id", a);
 		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
 		long profilePhoto = asset(a, kongi, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
@@ -370,6 +386,8 @@ class HardDeleteWithdrawnMembersTest {
 			jdbcTemplate.execute("drop function if exists %s()".formatted(trigger));
 		}
 
+    assertThat(rows("select * from map_location_search_budget where scope = 'MEMBER' and subject_id = ? order by id", a))
+        .as("후속 삭제 실패 시 카운터도 롤백").isEqualTo(budgetsBefore);
 		assertThat(statusOf(a)).as("회원").isEqualTo("WITHDRAWN");
 		assertThat(count("select count(*) from pets where id = ?", kongi)).as("반려동물").isEqualTo(1L);
 		assertThat(count("select count(*) from diary_entries where id = ?", diary)).as("다이어리").isEqualTo(1L);
@@ -387,6 +405,8 @@ class HardDeleteWithdrawnMembersTest {
 
 		hardDelete.deleteExpired();
 
+    assertThat(count("select count(*) from map_location_search_budget where scope = 'MEMBER' and subject_id = ?", a))
+        .as("재시도 뒤 카운터").isZero();
 		assertThat(count("select count(*) from member where id = ?", a)).as("다시 실행한 뒤 회원").isZero();
 		assertThat(count("select count(*) from pets where id = ?", kongi)).as("다시 실행한 뒤 반려동물").isZero();
 		assertThat(count("select count(*) from walks where id = ?", walk)).as("다시 실행한 뒤 산책").isZero();
@@ -582,6 +602,10 @@ class HardDeleteWithdrawnMembersTest {
 	}
 
 	// 탈퇴 API와 같은 상태로 만든다: WITHDRAWN, 탈퇴 시각, 세대 1 → 2
+  private void reserveSearchBudget(Long memberId) {
+    searchBudgets.reserve(memberId, new com.pawmento.map.domain.LocationSearchBudgetPolicy(1000, 1000, 1000), Instant.now());
+  }
+
 	private void withdrawAt(Long memberId, Instant withdrawnAt) {
 		jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = ?, auth_version = auth_version + 1 "
 				+ "where id = ?", Timestamp.from(withdrawnAt), memberId);
