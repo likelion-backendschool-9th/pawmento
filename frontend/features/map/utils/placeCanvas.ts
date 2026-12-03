@@ -45,9 +45,10 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
   return !areaLoading && target.sawLoading;
 }
 
-// 시·도 이름이 보이도록 네이버 지도에서 11단계까지 축소한다.
-export const MAP_MIN_ZOOM = 11;
-export const MAP_START_ZOOM = 15;
+// 첫 화면에서 한 단계 더 축소해 주변 시·도를 탐색할 수 있다.
+export const MAP_MIN_ZOOM = 10;
+export const PLACE_OVERVIEW_CENTER: MapPoint = { latitude: 37.49, longitude: 126.90 };
+export const MAP_START_ZOOM = 11;
 
 export function placeRegionLevel(zoom: number): RegionLevel | null {
   return zoom < 12 ? "PROVINCE" : zoom < 13 ? "DISTRICT" : null;

@@ -207,6 +207,9 @@ class PetScenarioTest {
 				{"name":"콩이","species":"CUSTOM","customSpeciesName":" "}
 				""",
 			"""
+				{"name":"콩이","species":"CUSTOM"}
+				""",
+			"""
 				{"name":"콩이","species":"BIRD","customSpeciesName":"앵무새"}
 				""")) {
 			assertInvalidSpeciesWrite("POST", invalid, createPet(cookie, invalid));
@@ -220,12 +223,17 @@ class PetScenarioTest {
 				""",
 			"""
 				{"customSpeciesName":"수달"}
+				""",
+			"""
+				{"name":"다른 이름","species":"CUSTOM"}
 				""")) {
 			assertInvalidSpeciesWrite("PATCH", invalid, mockMvc.perform(patch("/api/v1/pets/{petId}", petId)
 				.cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(invalid)));
 		}
 		mockMvc.perform(get("/api/v1/pets/{petId}", petId).cookie(cookie))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.species").value("CAT"));
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("콩이"))
+			.andExpect(jsonPath("$.species").value("CAT"));
 	}
 
 	private void assertInvalidSpeciesWrite(String method, String input, ResultActions response) {
@@ -462,12 +470,23 @@ class PetScenarioTest {
 	@DisplayName("#72-S1 도메인 입력 오류는 공통 처리로 400과 기존 메시지를 반환한다")
 	void domainValidationUsesCommonHandler() throws Exception {
 		Cookie cookie = loginAsNewMember();
-		createPet(cookie, """
+		assertValidation(createPet(cookie, """
 				{"name":"콩이","species":"DOG","birthday":"2026-12-15"}
-				""")
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("생일은 오늘 이전으로 입력해 주세요."));
+				"""), "생일은 오늘 이전으로 입력해 주세요.");
+		assertThat(listSize(cookie)).isZero();
+		assertValidation(createPet(cookie, """
+				{"name":" ","species":"DOG"}
+				"""), "이름은 1~20자로 입력해 주세요.");
+		assertThat(listSize(cookie)).isZero();
+
+		List<String> invalidValues = List.of("null", "\" \"", "\"UNKNOWN\"");
+		for (String value : invalidValues) {
+			String body = "{\"name\":\"콩이\",\"species\":" + value + "}";
+			assertThatCode(() -> assertValidation(createPet(cookie, body), "반려동물의 종류를 선택해 주세요."))
+				.as("등록 종류 입력: %s", value).doesNotThrowAnyException();
+			assertThat(listSize(cookie)).as("등록 종류 입력: %s", value).isZero();
+		}
+
 		Long petId = createPetId(cookie, """
 				{"name":"콩이","species":"DOG"}
 				""");
@@ -478,15 +497,25 @@ class PetScenarioTest {
 			"{\"species\":\"UNKNOWN\"}")) {
 			String message = invalid.contains("birthday") ? "생일은 오늘 이전으로 입력해 주세요."
 				: invalid.contains("species") ? "반려동물의 종류를 선택해 주세요." : "이름은 1~20자로 입력해 주세요.";
-			mockMvc.perform(patch("/api/v1/pets/" + petId).cookie(cookie)
-				.contentType(MediaType.APPLICATION_JSON).content(invalid))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("VALIDATION"))
-				.andExpect(jsonPath("$.message").value(message));
-			mockMvc.perform(get("/api/v1/pets/" + petId).cookie(cookie))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.name").value("콩이"))
-				.andExpect(jsonPath("$.mode").value("ACTIVE"));
+			assertThatCode(() -> {
+				assertValidation(mockMvc.perform(patch("/api/v1/pets/" + petId).cookie(cookie)
+					.contentType(MediaType.APPLICATION_JSON).content(invalid)), message);
+				assertPetUnchanged(petId, cookie);
+			}).as("수정 입력: %s", invalid).doesNotThrowAnyException();
 		}
+		for (String value : invalidValues) {
+			assertThatCode(() -> {
+				assertValidation(mockMvc.perform(patch("/api/v1/pets/{petId}/mode", petId).cookie(cookie)
+					.contentType(MediaType.APPLICATION_JSON).content("{\"mode\":" + value + "}")), "모드를 선택해 주세요.");
+				assertPetUnchanged(petId, cookie);
+			}).as("모드 변경 입력: %s", value).doesNotThrowAnyException();
+		}
+	}
+
+	private void assertValidation(ResultActions response, String message) throws Exception {
+		response.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value(message));
 	}
 
 	@Test

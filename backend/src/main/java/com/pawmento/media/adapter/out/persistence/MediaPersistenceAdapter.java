@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,7 @@ public class MediaPersistenceAdapter
         LoadMediaAssetPort,
         LoadMediaOwnershipPort,
         LockMediaAssetPort,
+        LockMediaForDeletionPort,
         CheckMediaQuotaPort,
         FindMediaCleanupPort,
         CheckMediaStorageReferencePort,
@@ -119,6 +121,19 @@ public class MediaPersistenceAdapter
               .setParameter("memberId", memberId)
               .getSingleResult();
         });
+  }
+
+  @Override
+  public boolean tryLockExclusive(Long assetId) {
+    return MediaPersistenceOperations.execute(
+        () ->
+            (Boolean) entityManager
+                .createNativeQuery(
+                    "select pg_try_advisory_xact_lock(hashtextextended('report-media:' ||"
+                        + " cast(:assetId as text), 0))",
+                    Boolean.class)
+                .setParameter("assetId", assetId)
+                .getSingleResult());
   }
 
   @Override
@@ -227,30 +242,27 @@ public class MediaPersistenceAdapter
   }
 
   public void complete(MediaWork work) {
-    MediaPersistenceOperations.execute(
-        () -> {
-          var entity = lockedJob(work.assetId());
-          if (entity != null) {
-            var job = entity.toDomain();
-            if (job.owns(work)) {
-              job.complete();
-              entity.copy(job);
-            }
-          }
-        });
+    updateOwnedJob(work, MediaJob::complete);
+  }
+
+  @Override
+  public void deferDeletion(MediaWork work, Instant now) {
+    updateOwnedJob(work, job -> job.deferDeletion(now));
   }
 
   public void fail(MediaWork work, Instant now, String error, boolean retryable) {
+    updateOwnedJob(work, job -> job.fail(now, error, retryable, policy));
+  }
+
+  private void updateOwnedJob(MediaWork work, Consumer<MediaJob> update) {
     MediaPersistenceOperations.execute(
         () -> {
           var entity = lockedJob(work.assetId());
-          if (entity != null) {
-            var job = entity.toDomain();
-            if (job.owns(work)) {
-              job.fail(now, error, retryable, policy);
-              entity.copy(job);
-            }
-          }
+          if (entity == null) return;
+          var job = entity.toDomain();
+          if (!job.owns(work)) return;
+          update.accept(job);
+          entity.copy(job);
         });
   }
 

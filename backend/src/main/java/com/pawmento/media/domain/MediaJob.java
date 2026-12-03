@@ -105,6 +105,15 @@ public class MediaJob {
     lastError = null;
   }
 
+  public void deferDeletion(Instant now) {
+    status = Status.RETRY;
+    token = null;
+    leaseUntil = null;
+    nextAttemptAt = now.plusSeconds(5);
+    // 잠금이 바빴던 작업은 claim에서 올린 시도 횟수를 되돌린다.
+    attempts--;
+  }
+
   public void fail(Instant now, String error, boolean retryable, MediaPolicy policy) {
     status = retryable ? Status.RETRY : Status.FAILED;
     leaseUntil = null;

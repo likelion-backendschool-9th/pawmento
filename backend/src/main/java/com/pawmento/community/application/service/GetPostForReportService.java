@@ -1,5 +1,6 @@
 package com.pawmento.community.application.service;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -18,7 +19,12 @@ public class GetPostForReportService implements GetPostForReportUseCase {
 
 	private final LoadPostForReportPort loadPostForReportPort;
 
-	// 신고 접수 트랜잭션 안에서 불리면 그 트랜잭션에 참여해 같은 시점에 읽는다.
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<List<Long>> getAttachmentIds(GetPostForReportQuery query) {
+		return loadPostForReportPort.findAttachmentIdsForReport(query.postId());
+	}
+
 	// 사용하지 않는 카테고리의 글도 공개 상세처럼 신고할 수 있다
 	@Override
 	@Transactional(readOnly = true)

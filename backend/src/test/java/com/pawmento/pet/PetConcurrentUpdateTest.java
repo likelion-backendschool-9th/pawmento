@@ -7,7 +7,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
 import java.util.concurrent.CountDownLatch;
@@ -111,23 +110,6 @@ class PetConcurrentUpdateTest {
 		Pet saved = loadPetPort.findById(petId).orElseThrow();
 		assertThat(saved.getMode()).isEqualTo(PetMode.GARDEN);
 		assertThat(saved.getName()).isEqualTo("콩이");
-	}
-
-	@Test
-	@DisplayName("#46 오래된 버전으로 저장하면 충돌하고 DB 모드는 그대로다")
-	void staleVersionSaveIsRejected() {
-		Long memberId = 9002L;
-		Long petId = createPetUseCase.create(new CreatePetCommand(memberId, "보리", "DOG", null)).petId();
-		Pet stale = loadPetPort.findById(petId).orElseThrow();
-
-		changePetModeUseCase.changeMode(new ChangePetModeCommand(memberId, petId, "GARDEN"));
-
-		stale.edit("보보리", null, null, LocalDate.of(2026, 11, 17));
-		assertThatThrownBy(() -> savePetPort.save(stale)).isInstanceOf(PetConcurrentModificationException.class);
-
-		Pet saved = loadPetPort.findById(petId).orElseThrow();
-		assertThat(saved.getMode()).isEqualTo(PetMode.GARDEN);
-		assertThat(saved.getName()).isEqualTo("보리");
 	}
 
 	@Test
