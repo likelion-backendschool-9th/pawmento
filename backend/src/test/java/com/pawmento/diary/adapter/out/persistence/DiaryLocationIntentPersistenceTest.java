@@ -35,7 +35,7 @@ class DiaryLocationIntentPersistenceTest {
   private final Instant now = Instant.parse("2026-11-17T15:00:00Z");
 
   private DiaryEntry create() {
-    long pet = pets.create(new CreatePetCommand(9001L, "보리", "DOG", null, null)).petId();
+    long pet = pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
     return adapter.save(
         DiaryEntry.create(
             pet,

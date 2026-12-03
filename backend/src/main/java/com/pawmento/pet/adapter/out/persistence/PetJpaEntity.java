@@ -54,9 +54,6 @@ public class PetJpaEntity {
 	@Column(length = 100)
 	private String customSpeciesName;
 
-	@Column(length = 100)
-	private String breed;
-
 	private LocalDate birthday;
 
 	private Integer birthYear;
@@ -80,7 +77,6 @@ public class PetJpaEntity {
 		entity.tag = pet.getTag();
 		entity.species = pet.getSpecies();
 		entity.customSpeciesName = pet.getCustomSpeciesName();
-		entity.breed = pet.getBreed();
 		entity.birthday = pet.getBirthday();
 		entity.birthYear = pet.getBirthYear();
 		entity.birthMonth = pet.getBirthMonth();
@@ -92,7 +88,7 @@ public class PetJpaEntity {
 
 	public Pet toDomain() {
 		try {
-			return Pet.restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+			return Pet.restore(id, ownerMemberId, name, tag, species, birthday, mode, version,
 					profilePhotoAssetId, birthYear, birthMonth, customSpeciesName);
 		} catch (InvalidStoredBirthInformationException | InvalidStoredSpeciesInformationException e) {
 			throw new StoredPetDataInvalidException(id, e);

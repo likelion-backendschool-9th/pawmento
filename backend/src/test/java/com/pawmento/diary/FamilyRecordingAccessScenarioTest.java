@@ -78,7 +78,7 @@ class FamilyRecordingAccessScenarioTest {
     owner = member("소유주");
     writer = member("작성 가족");
     other = member("다른 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     family.save(PetFamilyMember.join(pet, writer, Instant.now()));
     family.save(PetFamilyMember.join(pet, other, Instant.now()));
   }
@@ -256,7 +256,7 @@ class FamilyRecordingAccessScenarioTest {
         createAnswer.create(new CreateQuestionAnswerCommand(writer, pet, prompt(writer), "함께한 하루"))
             .answer()
             .answerId();
-    long otherPet = pets.create(new CreatePetCommand(owner, "다른 아이", "CAT", null, null)).petId();
+    long otherPet = pets.create(new CreatePetCommand(owner, "다른 아이", "CAT", null)).petId();
     var diaryQuery = new GetDiaryEntryQuery(writer, pet, id);
     var answerQuery = new GetQuestionAnswerQuery(writer, pet, answerId);
     var diaryBefore = getDiary.get(diaryQuery);

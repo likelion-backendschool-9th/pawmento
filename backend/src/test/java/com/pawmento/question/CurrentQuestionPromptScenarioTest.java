@@ -62,7 +62,7 @@ class CurrentQuestionPromptScenarioTest {
   }
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
   }
 
   String path(long pet) {

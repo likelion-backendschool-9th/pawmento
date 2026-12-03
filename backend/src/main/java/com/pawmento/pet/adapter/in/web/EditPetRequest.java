@@ -13,9 +13,6 @@ public record EditPetRequest(
 		String species,
 		String customSpeciesName,
 
-		@Size(max = 100, message = "품종은 100자까지 입력해 주세요.")
-		String breed,
-
 		LocalDate birthday,
 
 		JsonNode birthYear,

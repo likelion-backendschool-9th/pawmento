@@ -91,7 +91,7 @@ class DiaryPurgeScenarioTest {
   }
 
   long pet(long owner, String name) {
-    return pets.create(new CreatePetCommand(owner, name, "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
   }
 
   // 위치(지도 핀)가 있는 다이어리를 만든다. 사진을 주면 첨부한다

@@ -83,7 +83,7 @@ class WithdrawalDisplayScenarioTest {
 	void withdrawnAuthor() throws Exception {
 		long owner = member("하루보호자");
 		long writer = member("작성가족");
-		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null)).petId();
 		families.save(PetFamilyMember.join(pet, writer, Instant.now()));
 		long written = diary(writer, pet, "탈퇴할 가족의 일기");
 		long kept = diary(owner, pet, "남은 회원의 일기");

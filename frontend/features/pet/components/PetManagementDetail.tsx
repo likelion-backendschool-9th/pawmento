@@ -152,7 +152,7 @@ function ServerDetail({ session, api, href, entry }: {
           <strong>{pet.name}</strong>
           <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
         </h2>
-        <p>{serverPetSpeciesName(pet)}{pet.breed ? ` · ${pet.breed}` : ""}</p>
+        <p>{serverPetSpeciesName(pet)}</p>
         <div className={styles.petStats}>
           <div><strong>{pet.tag}</strong><span>태그</span></div>
           <ManagedPetBirthInfo pet={pet} />

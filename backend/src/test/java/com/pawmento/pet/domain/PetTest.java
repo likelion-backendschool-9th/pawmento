@@ -25,7 +25,7 @@ class PetTest {
 	}
 
 	private Pet restore(PetSpecies species, String customName) {
-		return Pet.restore(2L, 1L, "콩이", "abcd", species, null, null, PetMode.ACTIVE,
+		return Pet.restore(2L, 1L, "콩이", "abcd", species, null, PetMode.ACTIVE,
 				0L, null, null, null, customName);
 	}
 }

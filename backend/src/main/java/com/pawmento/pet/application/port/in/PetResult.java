@@ -10,7 +10,6 @@ public record PetResult(
 		String tag,
 		String species,
 		String customSpeciesName,
-		String breed,
 		LocalDate birthday,
 		String mode,
 		Long profilePhotoAssetId,
@@ -21,7 +20,6 @@ public record PetResult(
 
 	public static PetResult from(Long petId, Pet pet, LocalDate today) {
 		return new PetResult(petId, pet.getName(), pet.getTag(), pet.getSpecies().name(), pet.getCustomSpeciesName(),
-				pet.getBreed(),
 				pet.getBirthday(), pet.getMode().name(), pet.getProfilePhotoAssetId(),
 				pet.effectiveBirthYear(), pet.effectiveBirthMonth(), pet.birthPrecision(), pet.ageByYear(today));
 	}

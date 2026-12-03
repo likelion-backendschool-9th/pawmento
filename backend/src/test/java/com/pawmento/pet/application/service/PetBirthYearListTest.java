@@ -16,7 +16,7 @@ class PetBirthYearListTest {
 	@DisplayName("#178-S2 목록 조회 도중 한국 연도가 바뀌어도 모든 아이의 나이는 같은 시점 기준이다")
 	void oneInstantForWholeList() {
 		LoadPetPort pets = mock(LoadPetPort.class);
-		Pet pet = Pet.create(1L, "보리", "abcd", PetSpecies.DOG, null, null, 2020, LocalDate.of(2026, 12, 31));
+		Pet pet = Pet.create(1L, "보리", "abcd", PetSpecies.DOG, null, 2020, LocalDate.of(2026, 12, 31));
 		when(pets.findByOwnerMemberId(1L)).thenReturn(List.of(pet, pet));
 		AtomicInteger reads = new AtomicInteger();
 		Clock clock = new Clock() {

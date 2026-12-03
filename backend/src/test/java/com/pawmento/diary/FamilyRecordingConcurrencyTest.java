@@ -65,7 +65,7 @@ class FamilyRecordingConcurrencyTest {
   void setup() {
     owner = member();
     writer = member();
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     family.save(PetFamilyMember.join(pet, writer, Instant.now()));
     prompt =
         prompts

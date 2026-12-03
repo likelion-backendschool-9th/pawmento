@@ -61,7 +61,7 @@ class PetConcurrentUpdateTest {
 	void editDoesNotClobberCommittedModeChange() throws Exception {
 		Long memberId = 9001L;
 		Long petId = createPetUseCase
-			.create(new CreatePetCommand(memberId, "콩이", "DOG", "코기", LocalDate.of(2015, 3, 2)))
+			.create(new CreatePetCommand(memberId, "콩이", "DOG", LocalDate.of(2015, 3, 2)))
 			.petId();
 
 		CountDownLatch editLoaded = new CountDownLatch(1);
@@ -77,7 +77,7 @@ class PetConcurrentUpdateTest {
 					assertThat(pet.getMode()).isEqualTo(PetMode.ACTIVE);
 					editLoaded.countDown();
 					await(modeCommitted);
-					pet.edit("콩콩", null, null, null, LocalDate.of(2026, 11, 17));
+					pet.edit("콩콩", null, null, LocalDate.of(2026, 11, 17));
 					savePetPort.save(pet);
 				});
 			}
@@ -116,7 +116,7 @@ class PetConcurrentUpdateTest {
 	@DisplayName("#72-S5 오래된 DB 버전의 HTTP 수정은 409·CONFLICT·기존 문구이며 완료된 모드를 보존한다")
 	void staleHttpEditReturnsConflict() throws Exception {
 		Long memberId = 9003L;
-		Long petId = createPetUseCase.create(new CreatePetCommand(memberId, "콩이", "DOG", null, null)).petId();
+		Long petId = createPetUseCase.create(new CreatePetCommand(memberId, "콩이", "DOG", null)).petId();
 		Pet stale = loadPetPort.findById(petId).orElseThrow();
 		changePetModeUseCase.changeMode(new ChangePetModeCommand(memberId, petId, "GARDEN"));
 		// 먼저 읽은 스냅샷을 서비스에 제공한다. 저장·flush·DB 버전 검사·웹 예외 처리는 실제 경로다.

@@ -22,7 +22,7 @@ import { PetProfileFields } from "./PetProfileFields";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
 
 const initial: PetKindDraft<RegisterPetInput> = {
-  name: "", species: null, breed: "", birthday: "",
+  name: "", species: null, birthday: "",
 };
 
 export function PetRegistration() {

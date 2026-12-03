@@ -136,7 +136,7 @@ abstract class PostcardScenarioSupport {
   }
 
   long pet(long owner, String mode) {
-    long id = pets.create(new CreatePetCommand(owner, "콩이", "DOG", "말티즈", null)).petId();
+    long id = pets.create(new CreatePetCommand(owner, "콩이", "DOG", null)).petId();
     if (!"ACTIVE".equals(mode)) modes.changeMode(new ChangePetModeCommand(owner, id, mode));
     return id;
   }

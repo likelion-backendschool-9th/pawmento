@@ -29,7 +29,7 @@ export function OnboardingScreen({ step }: { step: OnboardingStep }) {
 function OnboardingBody({ step }: { step: OnboardingStep }) {
   const app = useApp();
   const router = useRouter();
-  const [input, setInput] = useState<PetKindDraft<PetInput>>({ name: "", species: null, breed: "", birthday: "", photoUrl: "" });
+  const [input, setInput] = useState<PetKindDraft<PetInput>>({ name: "", species: null, birthday: "", photoUrl: "" });
   const [birthdayUnknown, setBirthdayUnknown] = useState(false);
   const [code, setCode] = useState("");
   const [choosingMode, setChoosingMode] = useState(false);

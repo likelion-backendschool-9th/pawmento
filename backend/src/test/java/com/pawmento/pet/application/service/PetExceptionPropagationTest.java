@@ -35,10 +35,10 @@ class PetExceptionPropagationTest {
 		Pet pet = mock(Pet.class);
 		when(load.findById(2L)).thenReturn(Optional.of(pet));
 		var invalidProfile = InvalidPetProfileException.invalidName();
-		doThrow(invalidProfile).when(pet).edit(eq(" "), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+		doThrow(invalidProfile).when(pet).edit(eq(" "), isNull(), isNull(), isNull(), isNull(), isNull(),
 				any(LocalDate.class), isNull());
 		assertThatThrownBy(() -> new EditPetService(load, save, clock)
-			.edit(new EditPetCommand(1L, 2L, " ", null, null, null))).isSameAs(invalidProfile);
+			.edit(new EditPetCommand(1L, 2L, " ", null, null))).isSameAs(invalidProfile);
 		verifyNoInteractions(save);
 
 		PetTagGenerator tags = mock(PetTagGenerator.class);
@@ -46,6 +46,6 @@ class PetExceptionPropagationTest {
 		var storageFailure = new IllegalStateException("storage unavailable");
 		when(save.save(any(Pet.class))).thenThrow(storageFailure);
 		assertThatThrownBy(() -> new CreatePetService(save, tags, clock)
-			.create(new CreatePetCommand(1L, "콩이", "DOG", null, null))).isSameAs(storageFailure);
+			.create(new CreatePetCommand(1L, "콩이", "DOG", null))).isSameAs(storageFailure);
 	}
 }

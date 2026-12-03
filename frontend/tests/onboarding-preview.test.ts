@@ -52,19 +52,19 @@ test("#233-S9 체험 코드가 맞아야 함께하는 아이가 편집 권한으
   assert.equal(records.get(account.id)?.pets.length, 0);
   await preview.join(account, preview.invitation.code);
   assert.equal((await workspace.load(account.id)).pets.length, 1);
-  await assert.rejects(workspace.savePet(account.id, { name: "바꿀 수 없음", species: "DOG", breed: "", birthday: "", photoUrl: "" }, pet.id));
+  await assert.rejects(workspace.savePet(account.id, { name: "바꿀 수 없음", species: "DOG", birthday: "", photoUrl: "" }, pet.id));
 });
 
 test("#233-S9 데모는 직접 입력한 종류를 저장하고 기존 데모의 종류를 보존한다", async () => {
   const { workspace } = setup();
-  const pet = await workspace.savePet("new-owner", { name: "토리", species: "CUSTOM", customSpeciesName: "수달", breed: "", birthday: "", photoUrl: "" });
+  const pet = await workspace.savePet("new-owner", { name: "토리", species: "CUSTOM", customSpeciesName: "수달", birthday: "", photoUrl: "" });
   const state = await workspace.load("new-owner");
   assert.equal(state.selectedPetId, pet.id);
   assert.equal(state.pets[0].species, "CUSTOM");
   assert.equal(state.pets[0].birthday, "");
   assert.equal(petSpeciesName(state.pets[0]), "수달");
 
-  const legacy = { ...state.pets[0], species: "OTHER" as const, customSpeciesName: undefined };
+  const legacy = { ...state.pets[0], species: "OTHER" as const, customSpeciesName: undefined, breed: "이전 데모 품종" };
   const oldState = { ...state, pets: [
     { ...legacy, speciesDetail: "토끼" },
     { ...legacy, id: "old-pet", speciesDetail: "파충류" },
@@ -72,5 +72,6 @@ test("#233-S9 데모는 직접 입력한 종류를 저장하고 기존 데모의
   const restored = readWorkspaceSnapshot({ schemaVersion: 2, state: oldState });
   assert.deepEqual(restored.pets.map(petSpeciesName), ["토끼", "파충류"]);
   assert.deepEqual(restored.pets.map(({ species }) => species), ["RABBIT", "OTHER"]);
+  assert.equal(restored.pets.some((pet) => Object.hasOwn(pet, "breed")), false);
   assert.throws(() => readWorkspaceSnapshot({ schemaVersion: 2, state: { ...state, pets: [{ ...legacy, speciesDetail: {} }] } }));
 });

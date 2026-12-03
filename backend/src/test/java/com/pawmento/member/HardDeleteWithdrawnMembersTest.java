@@ -176,7 +176,7 @@ class HardDeleteWithdrawnMembersTest {
 		withdrawAt(b, Instant.now().minus(Duration.ofDays(29)));
 		Long c = member();
 		withdrawAt(c, Instant.now().minus(Duration.ofDays(31)));
-		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null)).petId();
 
 		hardDelete.deleteExpired();
 

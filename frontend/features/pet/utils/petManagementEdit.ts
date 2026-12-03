@@ -13,7 +13,6 @@ export function profileInput(pet: ManagedPet): EditPetProfileInput {
     name: pet.name,
     species: pet.species,
     ...(pet.customSpeciesName !== undefined && { customSpeciesName: pet.customSpeciesName }),
-    breed: pet.breed ?? "",
     birthday,
   };
 }
@@ -24,7 +23,6 @@ function sameSpecies(first: EditPetProfileInput, second: EditPetProfileInput) {
 
 export function profileChanges(original: EditPetProfileInput, input: EditPetProfileInput) {
   const name = input.name.trim();
-  const breed = input.breed.trim();
   if (!name) {
     throw new ApplicationError("VALIDATION", "이름을 입력해 주세요.");
   }
@@ -35,7 +33,6 @@ export function profileChanges(original: EditPetProfileInput, input: EditPetProf
       species: input.species,
       ...(input.species === "CUSTOM" && { customSpeciesName: input.customSpeciesName }),
     }),
-    ...(breed !== original.breed && { breed }),
     ...(input.birthday && input.birthday !== original.birthday && { birthday: input.birthday }),
   };
 }
@@ -56,7 +53,6 @@ export function rebaseProfileInput(
     name: input.name.trim() === original.name ? latest.name : input.name,
     species: kind.species,
     ...(kind.customSpeciesName !== undefined && { customSpeciesName: kind.customSpeciesName }),
-    breed: input.breed.trim() === original.breed ? latest.breed : input.breed,
     birthday: !input.birthday || input.birthday === original.birthday ? latest.birthday : input.birthday,
   };
 }

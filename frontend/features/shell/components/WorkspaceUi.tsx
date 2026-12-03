@@ -41,7 +41,6 @@ export function PetSummary({ pet, count }: { pet: Pet; count: number }) {
       </h2>
       <p>
         {petSpeciesName(pet)}
-        {pet.breed ? ` · ${pet.breed}` : ""}
       </p>
       <div className={styles.petStats}>
         <div>

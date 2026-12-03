@@ -194,7 +194,6 @@ test("#12-S10 같은 브라우저의 공유 기록·열람자/편집자·공유 
     id: "pet-a",
     name: "보리",
     species: "DOG" as const,
-    breed: "",
     birthday: "",
     photoUrl: "",
     mode: "ACTIVE" as const,

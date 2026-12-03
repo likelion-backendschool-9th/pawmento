@@ -84,7 +84,7 @@ class MapPinScenarioTest {
 		saveLocation(me, pet, 37.5, 128.1, null); // 경도 오른쪽
 		long onMin = saveLocation(me, pet, 37.0, 126.0, null); // 경계선 위(최솟값)
 		long onMax = saveLocation(me, pet, 38.0, 128.0, null); // 경계선 위(최댓값)
-		long anotherPet = pets.create(new CreatePetCommand(me.id(), "나비", "CAT", null, null)).petId();
+		long anotherPet = pets.create(new CreatePetCommand(me.id(), "나비", "CAT", null)).petId();
 		saveLocation(me, anotherPet, 37.5, 127.0, null); // 같은 영역의 다른 반려동물
 
 		mockMvc.perform(pins(me, pet, AREA))
@@ -237,7 +237,7 @@ class MapPinScenarioTest {
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)));
 		Cookie cookie = login.andExpect(status().isOk()).andReturn().getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
-		if (pet == 0) pet = pets.create(new CreatePetCommand(id, "보리", "DOG", null, null)).petId();
+		if (pet == 0) pet = pets.create(new CreatePetCommand(id, "보리", "DOG", null)).petId();
 		return new Guardian(id, new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
 	}
 

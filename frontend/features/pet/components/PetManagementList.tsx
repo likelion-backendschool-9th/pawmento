@@ -165,7 +165,6 @@ function ManagedPetCard({ pet }: { pet: ManagedPet }) {
         </h2>
         <p>
           {serverPetSpeciesName(pet)}
-          {pet.breed ? ` · ${pet.breed}` : ""}
         </p>
         <div className={styles.petStats}>
           <div>

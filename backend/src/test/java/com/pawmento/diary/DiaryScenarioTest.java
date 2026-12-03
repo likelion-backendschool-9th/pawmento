@@ -58,7 +58,7 @@ class DiaryScenarioTest {
   }
 
   long pet(long owner) {
-    return pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
   }
 
   String url(long pet, long id) {
