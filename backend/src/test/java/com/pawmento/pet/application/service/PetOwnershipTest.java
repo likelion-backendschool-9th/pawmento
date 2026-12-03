@@ -35,7 +35,7 @@ class PetOwnershipTest {
 	@Test
 	@DisplayName("#72-S8 pet 조회 포트는 정상 결과·타인 거절·미존재 계약을 유지한다")
 	void queryContractRemainsStable() {
-		Pet pet = Pet.restore(2L, 1L, "콩이", "abcd", PetSpecies.DOG, null,
+		Pet pet = Pet.restore(2L, 1L, "콩이", "abcd", PetSpecies.DOG,
 			LocalDate.of(2020, 1, 1), com.pawmento.pet.domain.PetMode.ACTIVE, 0L);
 		when(load.findById(2L)).thenReturn(Optional.of(pet));
 		when(load.findById(3L)).thenReturn(Optional.empty());

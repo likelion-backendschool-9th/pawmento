@@ -55,7 +55,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const pet = await dependencies.workspace.savePet(current.id, {
         name: "보리",
         species: "DOG",
-        breed: "웰시코기",
         birthday: "2021-04-12",
         photoUrl: "reference:portrait",
       });

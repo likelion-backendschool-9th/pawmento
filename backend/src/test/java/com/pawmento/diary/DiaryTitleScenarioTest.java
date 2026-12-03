@@ -87,7 +87,7 @@ class DiaryTitleScenarioTest {
     clock.now.set(Instant.parse("2026-11-20T00:00:00Z"));
     owner = member("소유주");
     writer = member("작성 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     families.save(PetFamilyMember.join(pet, writer, clock.instant()));
   }
 

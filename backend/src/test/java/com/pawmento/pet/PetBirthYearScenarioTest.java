@@ -138,7 +138,7 @@ class PetBirthYearScenarioTest {
 			mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"거절\",\"species\":\"DOG\"," + field + "}"))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
-			change(id, "{\"name\":\"덮어쓰기\",\"breed\":\"바뀐품종\"," + field + "}")
+			change(id, "{\"name\":\"덮어쓰기\"," + field + "}")
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 			assertThat(jdbc.queryForMap("select * from pets where id = ?", id)).isEqualTo(original);
 			assertThat(jdbc.queryForObject("select count(*) from pets", Long.class)).isEqualTo(count);

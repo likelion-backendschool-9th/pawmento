@@ -70,7 +70,7 @@ class QuestionAnswerScenarioTest {
                 signUpTokens.command(
                     UUID.randomUUID() + "@test.example", "Password123!", "보리 가족"))
             .id();
-    pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
     pool = jdbc.queryForList("select id,content,enabled from question");
   }
 
@@ -254,7 +254,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(jsonPath("$.nextAssignmentRequired").value(false));
     pending(next);
     long progressPet = pet;
-    pet = pets.create(new CreatePetCommand(member, "길이 아이", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(member, "길이 아이", "DOG", null)).petId();
     try {
       long lengthPrompt = ensure();
       String allowed = "가".repeat(3000);
@@ -315,7 +315,7 @@ class QuestionAnswerScenarioTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"답변\"}"))
         .andExpect(status().isForbidden());
-    long other = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null, null)).petId();
+    long other = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null)).petId();
     call(post(createPath(prompt).replace("petId=" + pet, "petId=" + other))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"content\":\"답변\"}"))
@@ -333,7 +333,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(status().isConflict());
     call(delete(answerPath(id) + "&version=0")).andExpect(status().isConflict());
     long keptPet = pet;
-    pet = pets.create(new CreatePetCommand(member, "삭제 아이", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(member, "삭제 아이", "DOG", null)).petId();
     try {
       long deletionPrompt = ensure();
       long deletionAnswer = id(json(create(deletionPrompt).andExpect(status().isCreated())));

@@ -190,7 +190,7 @@ class AccessiblePetScenarioTest {
     void editsOtherFieldsWithoutChangingSpecies() throws Exception {
         long owner = MEMBERS.incrementAndGet();
         long legacy = pet(owner, "OTHER", PetMode.ACTIVE, null, null);
-        long custom = savePet.save(Pet.restore(null, owner, "친구", "custom", PetSpecies.CUSTOM, null,
+        long custom = savePet.save(Pet.restore(null, owner, "친구", "custom", PetSpecies.CUSTOM,
                 null, PetMode.ACTIVE, null, null, null, null, "저빌"));
 
         for (long petId : List.of(legacy, custom)) {
@@ -215,7 +215,7 @@ class AccessiblePetScenarioTest {
         long family = MEMBERS.incrementAndGet();
         long legacy = pet(family, "OTHER", PetMode.ACTIVE, null, null);
         long bird = pet(owner, "BIRD", PetMode.GARDEN, null, null);
-        long custom = savePet.save(Pet.restore(null, owner, "친구", "custom", PetSpecies.CUSTOM, null,
+        long custom = savePet.save(Pet.restore(null, owner, "친구", "custom", PetSpecies.CUSTOM,
                 null, PetMode.ACTIVE, null, null, null, null, "저빌"));
         join(bird, family);
         join(custom, family);
@@ -239,7 +239,7 @@ class AccessiblePetScenarioTest {
     }
 
     private long pet(long owner, String species, PetMode mode, Integer birthYear, Integer birthMonth, Long photo) {
-        Pet pet = Pet.restore(null, owner, "친구", "t" + MEMBERS.incrementAndGet(), PetSpecies.valueOf(species), null,
+        Pet pet = Pet.restore(null, owner, "친구", "t" + MEMBERS.incrementAndGet(), PetSpecies.valueOf(species),
                 null, mode, null, photo, birthYear, birthMonth);
         return savePet.save(pet);
     }

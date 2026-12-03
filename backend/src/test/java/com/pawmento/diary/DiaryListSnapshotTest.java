@@ -81,7 +81,7 @@ class DiaryListSnapshotTest {
   }
 
   void verifySnapshot(boolean nested, boolean delete) throws Exception {
-    long pet = pets.create(new CreatePetCommand(9001L, "보리", "DOG", null, null)).petId();
+    long pet = pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
     long original = seed(pet, "원본");
     var pageRead = new CountDownLatch(1);
     var committed = new CountDownLatch(1);

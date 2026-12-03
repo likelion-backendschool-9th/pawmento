@@ -39,7 +39,7 @@ class PetExceptionPropagationTest {
 		PetTagGenerator tags = mock(PetTagGenerator.class);
 		when(tags.nextTag(1L)).thenReturn("abcd");
 		var service = new CreatePetService(save, tags, clock);
-		assertThatThrownBy(() -> service.create(new CreatePetCommand(1L, " ", "DOG", null, null)))
+		assertThatThrownBy(() -> service.create(new CreatePetCommand(1L, " ", "DOG", null)))
 			.isInstanceOf(InvalidPetProfileException.class).isInstanceOf(RuleViolationException.class)
 			.hasMessage("이름은 1~20자로 입력해 주세요.");
 		verifyNoInteractions(save);
@@ -51,10 +51,10 @@ class PetExceptionPropagationTest {
 		Pet pet = mock(Pet.class);
 		when(load.findById(2L)).thenReturn(Optional.of(pet));
 		var failure = InvalidPetProfileException.invalidName();
-		doThrow(failure).when(pet).edit(eq(" "), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+		doThrow(failure).when(pet).edit(eq(" "), isNull(), isNull(), isNull(), isNull(), isNull(),
 				any(LocalDate.class), isNull());
 		assertThatThrownBy(() -> new EditPetService(load, save, clock)
-			.edit(new EditPetCommand(1L, 2L, " ", null, null, null))).isSameAs(failure);
+			.edit(new EditPetCommand(1L, 2L, " ", null, null))).isSameAs(failure);
 		verifyNoInteractions(save);
 	}
 
@@ -78,7 +78,7 @@ class PetExceptionPropagationTest {
 		var failure = new IllegalStateException("storage unavailable");
 		when(save.save(any(Pet.class))).thenThrow(failure);
 		assertThatThrownBy(() -> new CreatePetService(save, tags, clock)
-			.create(new CreatePetCommand(1L, "콩이", "DOG", null, null))).isSameAs(failure);
+			.create(new CreatePetCommand(1L, "콩이", "DOG", null))).isSameAs(failure);
 	}
 
 	@Test

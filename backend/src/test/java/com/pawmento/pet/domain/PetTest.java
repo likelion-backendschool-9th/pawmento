@@ -16,7 +16,7 @@ import com.pawmento.pet.domain.exception.PetOwnershipViolationException;
 
 class PetTest {
 	private Pet pet() {
-		return Pet.create(1L, "콩이", "abcd", PetSpecies.DOG, null, null, LocalDate.of(2026, 11, 17));
+		return Pet.create(1L, "콩이", "abcd", PetSpecies.DOG, null, LocalDate.of(2026, 11, 17));
 	}
 
 	@Test
@@ -32,10 +32,10 @@ class PetTest {
 	@DisplayName("#85-S14 이름 없는 직접 입력 종류로 생성하거나 변경할 수 없다")
 	void customSpeciesRequiresNameOnWrites() {
 		LocalDate today = LocalDate.of(2026, 11, 17);
-		assertThatThrownBy(() -> Pet.create(1L, "콩이", "abcd", PetSpecies.CUSTOM, null, null, today))
+		assertThatThrownBy(() -> Pet.create(1L, "콩이", "abcd", PetSpecies.CUSTOM, null, today))
 				.isInstanceOf(InvalidPetProfileException.class);
 		Pet pet = pet();
-		assertThatThrownBy(() -> pet.edit("다른 이름", PetSpecies.CUSTOM, null, null, today))
+		assertThatThrownBy(() -> pet.edit("다른 이름", PetSpecies.CUSTOM, null, today))
 				.isInstanceOf(InvalidPetProfileException.class);
 		assertThat(pet.getName()).isEqualTo("콩이");
 		assertThat(pet.getSpecies()).isEqualTo(PetSpecies.DOG);
@@ -54,7 +54,7 @@ class PetTest {
 	}
 
 	private Pet restore(PetSpecies species, String customName) {
-		return Pet.restore(2L, 1L, "콩이", "abcd", species, null, null, PetMode.ACTIVE,
+		return Pet.restore(2L, 1L, "콩이", "abcd", species, null, PetMode.ACTIVE,
 				0L, null, null, null, customName);
 	}
 

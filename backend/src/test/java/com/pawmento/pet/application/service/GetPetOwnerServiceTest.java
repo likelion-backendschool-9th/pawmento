@@ -19,7 +19,7 @@ class GetPetOwnerServiceTest {
     var load = mock(LoadPetPort.class);
     var locks = mock(LockPetPort.class);
     var service = new GetPetOwnerService(load, locks);
-    var pet = Pet.restore(10L, 1L, "보리", "1234", PetSpecies.DOG, null, null, mode, 0L);
+    var pet = Pet.restore(10L, 1L, "보리", "1234", PetSpecies.DOG, null, mode, 0L);
     when(load.findById(10L)).thenReturn(Optional.of(pet));
     when(locks.lock(10L)).thenReturn(Optional.of(pet));
 

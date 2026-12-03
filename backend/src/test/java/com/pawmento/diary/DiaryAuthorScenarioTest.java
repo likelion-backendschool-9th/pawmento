@@ -55,7 +55,7 @@ class DiaryAuthorScenarioTest {
   void setup() {
     owner = member("소유주");
     writer = member("작성 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     families.save(PetFamilyMember.join(pet, writer, Instant.now()));
   }
 
@@ -136,9 +136,9 @@ class DiaryAuthorScenarioTest {
     tx.executeWithoutResult(
         status -> {
           assertThat(authors.loadNameForBackfill(Long.MAX_VALUE)).isEmpty();
-          jdbc.update("update pets set breed='커밋 확인' where id=?", pet);
+          jdbc.update("update pets set name='커밋 확인' where id=?", pet);
         });
-    assertThat(jdbc.queryForObject("select breed from pets where id=?", String.class, pet))
+    assertThat(jdbc.queryForObject("select name from pets where id=?", String.class, pet))
         .isEqualTo("커밋 확인");
     jdbc.update("delete from member where id=?", writer);
     assertThatThrownBy(this::create).isInstanceOf(DiaryAuthorMemberNotFoundException.class);

@@ -17,7 +17,6 @@ const pet: ManagedPet = {
   species: "DOG",
   mode: "ACTIVE",
   tag: "b0ri",
-  breed: null,
   birthday: null,
   birthYear: null,
   birthMonth: null,

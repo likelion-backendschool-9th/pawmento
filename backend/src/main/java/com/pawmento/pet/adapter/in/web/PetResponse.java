@@ -13,7 +13,6 @@ public record PetResponse(
 		String tag,
 		String species,
 		@JsonInclude(JsonInclude.Include.NON_NULL) String customSpeciesName,
-		String breed,
 		LocalDate birthday,
 		Integer birthYear,
 		Integer birthMonth,
@@ -31,7 +30,7 @@ public record PetResponse(
 		}
 
 		return new PetResponse(result.petId(), result.name(), result.tag(), result.species(),
-				result.customSpeciesName(), result.breed(),
+				result.customSpeciesName(),
 				result.birthday(), result.birthYear(), result.birthMonth(), result.birthPrecision(),
 				result.ageByYear(), result.mode(), photo);
 	}

@@ -29,12 +29,13 @@ class PetBirthYearSchemaUpgradeTest {
 		schema = "pet178_" + UUID.randomUUID().toString().replace("-", "");
 		jdbc.execute("create schema " + schema);
 		updateSchema();
-		jdbc.execute("alter table " + schema + ".pets drop column birth_year, drop column birth_month");
+		jdbc.execute("alter table " + schema + ".pets drop column birth_year, drop column birth_month, add column breed varchar(100)");
 		for (int id = 1; id <= 3; id++) {
 			String birthday = id == 1 ? "2020-05-12" : id == 2 ? "1899-12-31" : null;
 			jdbc.update("insert into " + schema + ".pets (id, owner_member_id, name, tag, species, birthday, mode, version) "
 				+ "values (?, 1, 'legacy', ?, 'DOG', cast(? as date), 'ACTIVE', 0)", id, "tag" + id, birthday);
 		}
+		jdbc.update("update " + schema + ".pets set breed = ? where id = 1", "이전 품종");
 	}
 	@AfterEach void cleanup() { jdbc.execute("drop schema if exists " + schema + " cascade"); }
 

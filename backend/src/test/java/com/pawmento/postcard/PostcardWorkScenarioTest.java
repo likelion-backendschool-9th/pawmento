@@ -246,12 +246,14 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   @DisplayName("#512-S1 서버에 품종이 남아 있어도 생성기는 설명과 요청 때의 종만 받는다")
   void noteAndSpeciesAtRequest() throws Exception {
     long a = member(), pet = pet(a, "GARDEN");
+    jdbc.execute("alter table pets add column if not exists breed varchar(100)");
+    jdbc.update("update pets set breed = ? where id = ?", "말티즈", pet);
     long voice = diary(a, pet, "", asset(a, pet, true));
     long text = diary(a, pet, "산책길에서 만난 친구");
     String note = "공원 벤치 옆에서 낙엽을 밟으며 놀았다";
     postcard(a, pet, withNote(voice, note));
     postcard(a, pet, withNote(text, note));
-    editPets.edit(new EditPetCommand(a, pet, "콩이", "CAT", "코리안 숏헤어", null));
+    editPets.edit(new EditPetCommand(a, pet, "콩이", "CAT", null));
     returnsPng();
 
     drain();

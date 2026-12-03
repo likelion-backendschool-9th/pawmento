@@ -68,7 +68,7 @@ class FamilyAccessScenarioTest {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
 		long stranger = uniqueMemberId();
-		long pet = createPet.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
 		saveFamily.save(PetFamilyMember.join(pet, family, Instant.now()));
 
 		assertThat(access.check(new CheckPetAccessQuery(pet, owner)).role()).isEqualTo("OWNER");
@@ -80,7 +80,7 @@ class FamilyAccessScenarioTest {
 	@Test
 	@DisplayName("#133 같은 회원은 같은 반려동물에 두 번 가족이 될 수 없다")
 	void sameMemberCannotJoinTwice() {
-		long pet = createPet.create(new CreatePetCommand(uniqueMemberId(), "콩이", "CAT", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(uniqueMemberId(), "콩이", "CAT", null)).petId();
 		long family = uniqueMemberId();
 		saveFamily.save(PetFamilyMember.join(pet, family, Instant.now()));
 
@@ -92,7 +92,7 @@ class FamilyAccessScenarioTest {
 	@DisplayName("#133-S1 소유주 조회는 요청자를 검사하지 않고, 잠금 조회는 트랜잭션 안에서만 소유주를 읽는다. 없는 반려동물은 빈 값이다")
 	void petOwnerPorts() {
 		long owner = uniqueMemberId();
-		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null)).petId();
 
 		assertThat(petOwners.get(new GetPetOwnerQuery(pet)))
 				.hasValueSatisfying(result -> assertThat(result.ownerMemberId()).isEqualTo(owner));
@@ -101,7 +101,7 @@ class FamilyAccessScenarioTest {
 				.isInstanceOf(IllegalTransactionStateException.class);
 
 		long lockedOwner = uniqueMemberId();
-		long lockedPet = createPet.create(new CreatePetCommand(lockedOwner, "모카", "DOG", null, null)).petId();
+		long lockedPet = createPet.create(new CreatePetCommand(lockedOwner, "모카", "DOG", null)).petId();
 
 		Optional<GetPetOwnerResult> locked = transaction
 				.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(lockedPet)));
@@ -117,7 +117,7 @@ class FamilyAccessScenarioTest {
 	void lockWaitsForHolderAndReadsCommittedOwner() throws Exception {
 		long owner = uniqueMemberId();
 		long newOwner = uniqueMemberId();
-		long pet = createPet.create(new CreatePetCommand(owner, "두부", "CAT", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(owner, "두부", "CAT", null)).petId();
 		CountDownLatch locked = new CountDownLatch(1);
 		CountDownLatch changeOwner = new CountDownLatch(1);
 

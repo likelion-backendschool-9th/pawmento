@@ -32,7 +32,6 @@ function setup() {
 const petInput = {
   name: "보리",
   species: "DOG" as const,
-  breed: "",
   birthday: "",
   photoUrl: "",
 };

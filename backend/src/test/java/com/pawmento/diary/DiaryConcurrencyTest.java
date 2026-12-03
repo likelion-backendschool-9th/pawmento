@@ -44,7 +44,7 @@ class DiaryConcurrencyTest {
   @MockitoSpyBean com.pawmento.diary.application.port.out.SaveDiaryEntryPort save;
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
   }
 
   String path(long pet, long id) {

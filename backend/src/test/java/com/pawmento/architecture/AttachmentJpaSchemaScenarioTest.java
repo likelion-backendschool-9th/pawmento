@@ -102,7 +102,7 @@ class AttachmentJpaSchemaScenarioTest {
                 signUpTokens.command(
                     UUID.randomUUID() + "@test.example", "Password123!", "보리 가족"))
             .id();
-    long pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null, null)).petId();
+    long pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
     var diaryIds =
         List.of(asset(member, pet, "DIARY_ATTACHMENT"), asset(member, pet, "DIARY_ATTACHMENT"));
     var answerIds =

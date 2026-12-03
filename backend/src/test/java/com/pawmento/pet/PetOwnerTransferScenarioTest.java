@@ -139,7 +139,7 @@ class PetOwnerTransferScenarioTest {
 
 	private Long savePet(Long owner, String tag) {
 		return transaction.execute(status -> savePet.save(
-			Pet.create(owner, "보리", tag, PetSpecies.DOG, null, null, 2020, LocalDate.of(2026, 11, 24))));
+			Pet.create(owner, "보리", tag, PetSpecies.DOG, null, 2020, LocalDate.of(2026, 11, 24))));
 	}
 
 	private void transfer(Long petId, Long currentOwner) {

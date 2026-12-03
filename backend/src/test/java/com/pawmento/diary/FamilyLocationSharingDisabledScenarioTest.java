@@ -48,7 +48,7 @@ class FamilyLocationSharingDisabledScenarioTest {
   void defaultDeploymentKeepsLocationsPrivate() throws Exception {
     assertThat(environment.getProperty("pawmento.location.family-sharing-enabled", Boolean.class)).isFalse();
     long owner = member(), writer = member();
-    long pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    long pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     family.save(PetFamilyMember.join(pet, writer, Instant.now()));
     var written = new ArrayList<GetDiaryEntryResult>();
     for (long actor : new long[]{owner, writer}) {

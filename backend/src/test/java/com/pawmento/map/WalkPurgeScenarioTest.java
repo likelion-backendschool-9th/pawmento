@@ -131,7 +131,7 @@ class WalkPurgeScenarioTest {
 	}
 
 	private long pet(long owner, String name) {
-		return pets.create(new CreatePetCommand(owner, name, "DOG", null, null)).petId();
+		return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
 	}
 
 	// 산책 하나와 좌표 2개를 DB에 직접 넣는다. ended가 false면 진행 중인 산책이다

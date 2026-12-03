@@ -127,7 +127,6 @@ export function PetForm({ pet }: { pet?: Pet }) {
     species: pet?.species ?? null,
     customSpeciesName: pet?.customSpeciesName,
     speciesDetail: pet?.speciesDetail,
-    breed: pet?.breed ?? "",
     birthday: pet?.birthday ?? "",
     birthDatePreview: pet?.birthDatePreview,
     photoUrl: pet?.photoUrl ?? "",

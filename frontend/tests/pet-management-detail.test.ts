@@ -19,7 +19,7 @@ test("#85-S6 관리 상세는 URL의 반려동물 ID로 서버에서 직접 조�
 
   assert.deepEqual(await createPetManagementApi(http).get(petId), {
     id: petId, name: "보리", tag: "b0ri", species: "DOG", mode: "GARDEN",
-    breed: "코기", birthday: "2021-04-12", birthYear: 2021, birthMonth: 4, birthPrecision: "DAY", ageByYear: 5, profilePhotoUrl: null,
+    birthday: "2021-04-12", birthYear: 2021, birthMonth: 4, birthPrecision: "DAY", ageByYear: 5, profilePhotoUrl: null,
   });
 });
 

@@ -93,7 +93,7 @@ class PetPurgeScenarioTest {
 	}
 
 	long pet(long owner, String name) {
-		return pets.create(new CreatePetCommand(owner, name, "DOG", null, null)).petId();
+		return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
 	}
 
 	// 검증을 마친 사진을 저장하고 반려동물 프로필 사진으로 연결한다

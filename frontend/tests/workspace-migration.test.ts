@@ -66,6 +66,7 @@ test("#32-S29 v1을 일기·질문 답변으로 이관하며 ID·스냅샷·작�
     assert.equal(values.get("pawmento.workspace.v1.a"), raw);
     fail = false;
     const state = await repo.load("a");
+    assert.equal(Object.hasOwn(state.pets[0], "breed"), false);
     assert.equal(state.diaries[0].id, "b");
     assert.equal(state.diaries[0].attachments?.[0].type, "VIDEO");
     assert.equal(state.questionAnswers[0].id, "a");

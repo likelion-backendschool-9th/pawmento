@@ -43,7 +43,6 @@ function setup(poolSize = 2) {
 const petInput = {
   name: "보리",
   species: "DOG" as const,
-  breed: "코기",
   birthday: "",
   photoUrl: "",
 };

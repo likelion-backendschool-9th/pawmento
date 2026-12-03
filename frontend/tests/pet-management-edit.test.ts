@@ -8,11 +8,10 @@ import { createApiClient, type ApiClient } from "../lib/http/apiClient.ts";
 const original: RegisterPetInput = {
   name: "콩이",
   species: "DOG",
-  breed: "푸들",
   birthday: "2015-03-02",
 };
 
-test("#85-S7 수정한 필드만 PATCH하고 품종 삭제는 빈 문자열을 전송한다", async () => {
+test("#85-S7 이름만 바꾸면 종류나 출생 정보 없이 이름만 PATCH한다", async () => {
   const requests: unknown[] = [];
   const http = {
     patch: async <T>(path: string, body: unknown): Promise<T> => {
@@ -21,9 +20,9 @@ test("#85-S7 수정한 필드만 PATCH하고 품종 삭제는 빈 문자열을 �
     },
   } as ApiClient;
   const api = createPetManagementApi(http);
-  const changes = profileChanges(original, { ...original, name: " 콩콩 ", breed: "" });
+  const changes = profileChanges(original, { ...original, name: " 콩콩 " });
   await api.edit("15", changes);
-  assert.deepEqual(requests, [{ path: "/pets/15", body: { name: "콩콩", breed: "" } }]);
+  assert.deepEqual(requests, [{ path: "/pets/15", body: { name: "콩콩" } }]);
 });
 
 test("#85-S7 출생 정보를 바꾸지 않거나 비워도 저장값을 지우지 않는다 (고침 #315: 빈 선택은 생략)", () => {
@@ -50,21 +49,20 @@ test("#85-S8 수정 API는 HTTP 실패를 화면이 해석할 수 있는 앱 오
 });
 
 test("#85-S8 최신 프로필과 병합해도 미저장 편집을 유지하고 변경한 필드만 다시 보내며, 앞뒤 공백만 바꾼 입력은 서버 값을 덮지 않는다", () => {
-  const input = { ...original, name: " 콩콩 ", breed: "" };
+  const input = { ...original, name: " 콩콩 " };
   const latest: RegisterPetInput = {
     name: "서버 이름",
     species: "CAT",
-    breed: "서버 품종",
     birthday: "2016-04-05",
   };
 
   const merged = rebaseProfileInput(original, input, latest);
-  assert.deepEqual(merged, { ...latest, name: " 콩콩 ", breed: "" });
-  assert.deepEqual(profileChanges(latest, merged), { name: "콩콩", breed: "" });
+  assert.deepEqual(merged, { ...latest, name: " 콩콩 " });
+  assert.deepEqual(profileChanges(latest, merged), { name: "콩콩" });
 
-  // 앞뒤 공백만 바꾼 입력은 서버의 최신 이름이나 품종을 덮지 않는다
-  const latestNames = { ...original, name: "서버 이름", breed: "서버 품종" };
-  const spaced = { ...original, name: " 콩이 ", breed: " 푸들 " };
+  // 앞뒤 공백만 바꾼 입력은 서버의 최신 이름을 덮지 않는다
+  const latestNames = { ...original, name: "서버 이름" };
+  const spaced = { ...original, name: " 콩이 " };
   assert.deepEqual(rebaseProfileInput(original, spaced, latestNames), latestNames);
 });
 

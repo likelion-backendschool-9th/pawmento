@@ -456,7 +456,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	private long pet(long owner) {
-		return createPet.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+		return createPet.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
 	}
 
 	private String issue(long member, long pet) {

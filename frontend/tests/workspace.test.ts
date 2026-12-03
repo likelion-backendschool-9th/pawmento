@@ -45,7 +45,6 @@ function setup() {
 const pet: PetInput = {
   name: "보리",
   species: "DOG",
-  breed: "웰시코기",
   birthday: "2021-04-12",
   photoUrl: "",
 };

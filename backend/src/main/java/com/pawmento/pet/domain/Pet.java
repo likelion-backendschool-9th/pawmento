@@ -19,7 +19,6 @@ public class Pet {
 	private String tag;
 	private PetSpecies species;
 	private String customSpeciesName;
-	private String breed;
 	private LocalDate birthday;
 	// 정확한 날짜가 없을 때만 저장한다.
 	private Integer birthYear;
@@ -29,33 +28,32 @@ public class Pet {
 	// 낙관적 잠금용. DB에서 읽은 버전을 저장까지 그대로 나른다
 	private Long version;
 
-	private Pet(Long ownerMemberId, String name, String tag, PetSpecies species, String breed, LocalDate birthday,
+	private Pet(Long ownerMemberId, String name, String tag, PetSpecies species, LocalDate birthday,
 			PetMode mode) {
 		this.ownerMemberId = ownerMemberId;
 		this.name = name;
 		this.tag = tag;
 		this.species = species;
-		this.breed = breed;
 		this.birthday = birthday;
 		this.mode = mode;
 	}
 
-	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, LocalDate today) {
-		return create(ownerMemberId, name, tag, species, breed, birthday, null, today);
+		return create(ownerMemberId, name, tag, species, birthday, null, today);
 	}
 
-	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, Integer birthYear, LocalDate today) {
-		return create(ownerMemberId, name, tag, species, breed, birthday, birthYear, null, null, today);
+		return create(ownerMemberId, name, tag, species, birthday, birthYear, null, null, today);
 	}
 
-	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today) {
-		return create(ownerMemberId, name, tag, species, breed, birthday, birthYear, birthMonth, birthPrecision, today, null);
+		return create(ownerMemberId, name, tag, species, birthday, birthYear, birthMonth, birthPrecision, today, null);
 	}
 
-	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today,
 			String customSpeciesName) {
 		String trimmedName = requireName(name);
@@ -64,7 +62,7 @@ public class Pet {
 		requireSpecies(species);
 		String speciesName = normalizeSpeciesName(species, customSpeciesName);
 		requireBirthInformation(birthday, birthYear, birthMonth, birthPrecision, today);
-		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, normalizeBreed(breed), birthday, PetMode.ACTIVE);
+		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, birthday, PetMode.ACTIVE);
 		pet.birthYear = birthday == null ? birthYear : null;
 		pet.birthMonth = birthMonth;
 		pet.customSpeciesName = speciesName;
@@ -72,30 +70,30 @@ public class Pet {
 	}
 
 	// 기존 날짜는 보존하고, 복원 시 저장 형태의 불변 조건만 검사한다.
-	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, PetMode mode, Long version) {
-		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version, null);
+		return restore(id, ownerMemberId, name, tag, species, birthday, mode, version, null);
 	}
 
-	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId) {
-		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version, profilePhotoAssetId, null);
+		return restore(id, ownerMemberId, name, tag, species, birthday, mode, version, profilePhotoAssetId, null);
 	}
 
-	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear) {
-		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+		return restore(id, ownerMemberId, name, tag, species, birthday, mode, version,
 				profilePhotoAssetId, birthYear, null);
 	}
 
-	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
 			Integer birthMonth) {
-		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+		return restore(id, ownerMemberId, name, tag, species, birthday, mode, version,
 				profilePhotoAssetId, birthYear, birthMonth, null);
 	}
 
-	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
 			Integer birthMonth, String customSpeciesName) {
 		if ((birthday != null && birthYear != null)
@@ -105,7 +103,7 @@ public class Pet {
 		if (!hasValidSpeciesName(species, customSpeciesName)) {
 			throw new InvalidStoredSpeciesInformationException();
 		}
-		Pet pet = new Pet(ownerMemberId, name, tag, species, breed, birthday, mode);
+		Pet pet = new Pet(ownerMemberId, name, tag, species, birthday, mode);
 		pet.birthYear = birthYear;
 		pet.birthMonth = birthMonth;
 		pet.customSpeciesName = customSpeciesName;
@@ -115,21 +113,21 @@ public class Pet {
 		return pet;
 	}
 
-	// null인 항목은 바꾸지 않는다. 비운 품종은 빈 문자열로 보낸다
-	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, LocalDate today) {
-		edit(name, species, breed, birthday, null, today);
+	// null인 항목은 바꾸지 않는다.
+	public void edit(String name, PetSpecies species, LocalDate birthday, LocalDate today) {
+		edit(name, species, birthday, null, today);
 	}
 
-	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear, LocalDate today) {
-		edit(name, species, breed, birthday, birthYear, null, null, today);
+	public void edit(String name, PetSpecies species, LocalDate birthday, Integer birthYear, LocalDate today) {
+		edit(name, species, birthday, birthYear, null, null, today);
 	}
 
-	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear,
+	public void edit(String name, PetSpecies species, LocalDate birthday, Integer birthYear,
 			Integer birthMonth, String birthPrecision, LocalDate today) {
-		edit(name, species, breed, birthday, birthYear, birthMonth, birthPrecision, today, null);
+		edit(name, species, birthday, birthYear, birthMonth, birthPrecision, today, null);
 	}
 
-	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear,
+	public void edit(String name, PetSpecies species, LocalDate birthday, Integer birthYear,
 			Integer birthMonth, String birthPrecision, LocalDate today, String customSpeciesName) {
 		// 동물 종류를 생략한 수정은 기존 값을 유지하므로 직접 입력 이름만 받을 수 없다.
 		if (species == null && customSpeciesName != null) {
@@ -149,9 +147,6 @@ public class Pet {
 		if (species != null) {
 			this.species = species;
 			this.customSpeciesName = speciesName;
-		}
-		if (breed != null) {
-			this.breed = normalizeBreed(breed);
 		}
 		if (changesBirthInformation) {
 			this.birthday = birthday;
@@ -299,13 +294,6 @@ public class Pet {
 		if (birthday != null && birthday.isAfter(today)) {
 			throw InvalidPetProfileException.futureBirthday();
 		}
-	}
-
-	private static String normalizeBreed(String breed) {
-		if (breed == null || breed.isBlank()) {
-			return null;
-		}
-		return breed.strip();
 	}
 
 }
