@@ -95,6 +95,32 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
+  @DisplayName("#526-S2 가족이 쓴 일기로 요청하면 404이고 엽서·횟수·복사 사진이 늘지 않는다. 내가 쓴 일기로는 그대로 만든다")
+  void rejectsFamilyDiary() throws Exception {
+    long owner = member(), pet = pet(owner, "GARDEN");
+    long family = member();
+    families.save(PetFamilyMember.join(pet, family, clock.instant()));
+    // 가족 기록 권한과 상관없이 작성자만 다르게 하려고, 소유자로 쓴 뒤 작성자를 바꾼다. 작성자 이름을 읽을 회원 행도 만든다
+    diary(family, pet(family, "GARDEN"), "가족의 다른 아이 일기");
+    long familyDiary = diary(owner, pet, "가족이 쓴 일기", asset(owner, pet, false));
+    jdbc.update("update diary_entries set created_by=? where id=?", family, familyDiary);
+    long own = diary(owner, pet, "내가 쓴 일기");
+    long filesBefore = sourceFiles(), totalBefore = total();
+
+    request(owner, pet, diarySource(familyDiary))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+        .andExpect(jsonPath("$.message").value("일기를 찾을 수 없어요."));
+    assertThat(rows(pet)).as("엽서").isZero();
+    assertThat(used(owner)).as("회원 사용 횟수").isZero();
+    assertThat(total()).as("전체 사용 횟수").isEqualTo(totalBefore);
+    assertThat(sourceFiles()).as("복사 사진").isEqualTo(filesBefore);
+
+    request(owner, pet, diarySource(own)).andExpect(status().isAccepted());
+    assertThat(rows(pet)).as("내가 쓴 일기로 만든 엽서").isEqualTo(1);
+  }
+
+  @Test
   @DisplayName("#125-S7 원본을 읽는 사이 소유자가 바뀌면 403이고 엽서·횟수가 늘지 않는다")
   void rejectsWhenPetOwnerChangesDuringSourceRead() throws Exception {
     long owner = member(), newOwner = member(), pet = pet(owner, "GARDEN");

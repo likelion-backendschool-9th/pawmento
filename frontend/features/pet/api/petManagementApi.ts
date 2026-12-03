@@ -22,7 +22,6 @@ function toManagedPet(pet: ManagedPetDto): ManagedPet {
     tag: pet.tag,
     species: pet.species,
     ...(pet.customSpeciesName != null && { customSpeciesName: pet.customSpeciesName }),
-    breed: pet.breed,
     birthday: pet.birthday,
     birthYear: pet.birthYear ?? null,
     birthMonth: pet.birthMonth ?? null,
@@ -82,10 +81,10 @@ export function createPetManagementApi(http: ApiClient) {
       if (!/^[1-9]\d*$/.test(petId)) {
         throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
       }
-      const { birthday, species, customSpeciesName, ...profile } = changes;
+      const { name, birthday, species, customSpeciesName } = changes;
       const kind = species === undefined && customSpeciesName === undefined
         ? {} : requiredSpeciesRequest(species, customSpeciesName);
-      const body = { ...profile, ...kind, ...birthRequest(birthday, true) };
+      const body = { ...(name !== undefined && { name }), ...kind, ...birthRequest(birthday, true) };
       try {
         await http.patch<ManagedPetDto>(`/pets/${petId}`, body);
       } catch (cause) {
@@ -118,22 +117,17 @@ export function createPetManagementApi(http: ApiClient) {
     },
 
     async register(input: RegisterPetInput): Promise<ManagedPet> {
-      const { name, species, customSpeciesName, breed, birthday } = input;
+      const { name, species, customSpeciesName, birthday } = input;
       if (!name.trim() || name.length > 20) {
         throw new ApplicationError("VALIDATION", "이름은 1~20자로 입력해 주세요.");
-      }
-      if (breed.length > 100) {
-        throw new ApplicationError("VALIDATION", "품종은 100자까지 입력해 주세요.");
       }
       const birth = birthRequest(birthday, false);
       const kind = requiredSpeciesRequest(species, customSpeciesName);
 
-      const trimmedBreed = breed.trim();
       try {
         const pet = await http.post<ManagedPetDto>("/pets", {
           name: name.trim(),
           ...kind,
-          ...(trimmedBreed && { breed: trimmedBreed }),
           ...birth,
         });
         if (!pet?.petId || !pet.tag) throw new Error("반려동물 등록 응답이 비어 있습니다.");

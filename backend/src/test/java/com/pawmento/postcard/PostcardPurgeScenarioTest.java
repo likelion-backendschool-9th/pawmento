@@ -93,7 +93,7 @@ class PostcardPurgeScenarioTest {
   }
 
   long pet(long owner, String name) {
-    return pets.create(new CreatePetCommand(owner, name, "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
   }
 
   // 완성된 엽서 행을 넣는다

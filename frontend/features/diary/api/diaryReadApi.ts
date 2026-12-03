@@ -45,13 +45,16 @@ export function mapEntry(dto: EntryDto, petId: string, diaryId?: string): DiaryR
 /** 공통 서버 아이 경계 제공 후 화면에 연결한다. 인증·저장·데모 fallback은 하지 않는다. */
 export function createDiaryReadApi(http: ApiClient) {
   return {
-    async list(input: { petId: string; date?: string; page?: number; size?: number }): Promise<DiaryReadPage> {
+    async list(input: { petId: string; date?: string; page?: number; size?: number; authorMemberId?: string }, signal?: AbortSignal): Promise<DiaryReadPage> {
       const petId = inputId(input.petId), page = input.page ?? 0, size = input.size ?? 9;
       if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 100 || (input.date !== undefined && !isCalendarDate(input.date)))
         throw new ApplicationError("VALIDATION", "일기 날짜와 페이지를 확인해 주세요.");
-      const query = new URLSearchParams({ petId, page: String(page), size: String(size) });
+      const query = new URLSearchParams({ petId });
+      if (input.authorMemberId !== undefined) query.set("authorMemberId", inputId(input.authorMemberId));
+      query.set("page", String(page));
+      query.set("size", String(size));
       if (input.date !== undefined) query.set("date", input.date);
-      const dto = await http.get<Omit<DiaryReadPage, "items"> & { items: EntryDto[] }>(`/diaries?${query}`);
+      const dto = await http.get<Omit<DiaryReadPage, "items"> & { items: EntryDto[] }>(`/diaries?${query}`, signal);
       if (!dto || !Array.isArray(dto.items) || dto.page !== page || dto.size !== size || !Number.isSafeInteger(dto.totalElements) || dto.totalElements < 0 || !Number.isSafeInteger(dto.totalPages) || dto.totalPages < 0) return invalidResponse();
       return { ...dto, items: dto.items.map((item) => mapEntry(item, petId)) };
     },

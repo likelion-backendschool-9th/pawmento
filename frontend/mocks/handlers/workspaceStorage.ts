@@ -50,7 +50,6 @@ function pets(value: unknown): boolean {
           "id",
           "name",
           "species",
-          "breed",
           "birthday",
           "photoUrl",
           "mode",
@@ -64,8 +63,10 @@ function pets(value: unknown): boolean {
     )
   );
 }
-function migratePetKinds(pets: Pet[]): Pet[] {
-  return pets.map((pet) => {
+function migratePets(pets: (Pet & { breed?: unknown })[]): Pet[] {
+  return pets.map((saved) => {
+    const pet = { ...saved };
+    delete pet.breed;
     if (pet.species !== "OTHER" || !pet.speciesDetail) return pet;
     const known = PET_KIND_OPTIONS.find(({ label }) => label === pet.speciesDetail);
     return known ? { ...pet, species: known.species, speciesDetail: undefined } : pet;
@@ -81,7 +82,7 @@ export function migrateLegacyWorkspace(value: unknown): Workspace {
     throw Error("Invalid legacy workspace");
   const state: Workspace = {
     ...emptyWorkspace(),
-    pets: migratePetKinds(value.pets as Pet[]),
+    pets: migratePets(value.pets as Pet[]),
     selectedPetId: value.selectedPetId,
   };
   const seen = new Set<string>();
@@ -273,5 +274,5 @@ export function readWorkspaceSnapshot(value: unknown): Workspace {
       answerKeys.add(key);
     }
   }
-  return { ...s, pets: migratePetKinds(s.pets as Pet[]) } as unknown as Workspace;
+  return { ...s, pets: migratePets(s.pets as Pet[]) } as unknown as Workspace;
 }

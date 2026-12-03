@@ -15,6 +15,7 @@ import { createLifeUseCases } from "../mocks/handlers/lifeUseCases.ts";
 import { createWorkspaceUseCases } from "../mocks/handlers/workspaceUseCases.ts";
 import { BrowserWorkspaceRepository } from "../mocks/handlers/BrowserWorkspaceRepository.ts";
 import { createMemberSession } from "../features/member/session.ts";
+import { createMemberApi } from "../features/member/api/memberApi.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 import { createDiaryWriteApi } from "../features/diary/api/diaryWriteApi.ts";
 import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
@@ -81,6 +82,7 @@ export function createDependencies() {
       createSession: () => new ServerEmailVerification(createEmailVerificationApi(http, Date.now, "PASSWORD_RESET")),
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
+    member: createMemberApi(http),
     diaryRead: createDiaryReadApi(http),
     memoryPins,
     postcards: createPostcardApi(http),

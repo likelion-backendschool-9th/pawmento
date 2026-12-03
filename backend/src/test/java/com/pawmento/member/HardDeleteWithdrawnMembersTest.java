@@ -283,7 +283,6 @@ class HardDeleteWithdrawnMembersTest {
 		jdbcTemplate.update("insert into pet_family_members (pet_id, member_id, joined_at) values (?, ?, now())", pet,
 				family);
 		withdrawAt(c, Instant.now().minus(Duration.ofDays(31)));
-
 		hardDelete.deleteExpired();
 
 		assertThat(statusOf(b)).as("마감 전").isEqualTo("WITHDRAWN");

@@ -10,10 +10,11 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
   @Query("select e from DiaryEntryJpaEntity e where e.id=:id")
   java.util.Optional<DiaryEntryJpaEntity> findForUpdate(@Param("id") Long id);
 
-  // 날짜 조건을 페이지와 count에서 동일하게 사용한다. native OFFSET은 int 범위를 넘는 유효 페이지도 처리한다.
+  // 날짜·작성자 조건을 페이지와 count에서 동일하게 사용한다. native OFFSET은 int 범위를 넘는 유효 페이지도 처리한다.
   String FILTER =
       " where pet_id = :petId and (cast(:fromDate as date) is null or recorded_date >= :fromDate)"
-          + " and (cast(:toDate as date) is null or recorded_date <= :toDate)";
+          + " and (cast(:toDate as date) is null or recorded_date <= :toDate)"
+          + " and (cast(:authorId as bigint) is null or created_by = :authorId)";
 
   @Query(
       value =
@@ -25,13 +26,16 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
       @Param("petId") Long petId,
       @Param("fromDate") LocalDate from,
       @Param("toDate") LocalDate to,
+      @Param("authorId") Long authorId,
       @Param("pageSize") int size,
       @Param("offsetRows") long offset);
 
   @Query(value = "select count(*) from diary_entries" + FILTER, nativeQuery = true)
   long countEntries(
-      @Param("petId") Long petId, @Param("fromDate") LocalDate from, @Param("toDate") LocalDate to);
-
+      @Param("petId") Long petId,
+      @Param("fromDate") LocalDate from,
+      @Param("toDate") LocalDate to,
+      @Param("authorId") Long authorId);
   interface DayTotal {
     LocalDate getDate();
 

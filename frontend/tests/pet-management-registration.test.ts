@@ -9,7 +9,7 @@ import {
 } from "../features/pet/utils/petRegistrationSubmission.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
-const input: RegisterPetInput = { name: " 보리 ", species: "DOG", breed: "", birthday: "" };
+const input: RegisterPetInput = { name: " 보리 ", species: "DOG", birthday: "" };
 
 test("#85-S4 등록은 서버에 한 번 요청하고 응답의 ID·태그·모드를 사용한다", async () => {
   let calls = 0;
@@ -21,7 +21,7 @@ test("#85-S4 등록은 서버에 한 번 요청하고 응답의 ID·태그·모�
       assert.equal(options?.credentials, "include");
       assert.deepEqual(JSON.parse(String(options?.body)), { name: "보리", species: "DOG" });
       return Response.json({
-        petId: 85, name: "보리", tag: "b0ri", species: "DOG", breed: null,
+        petId: 85, name: "보리", tag: "b0ri", species: "DOG",
         birthday: null, birthYear: null, birthMonth: null, birthPrecision: null, ageByYear: null, mode: "ACTIVE", profilePhoto: null,
       }, { status: 201 });
     },
@@ -86,7 +86,7 @@ test("#85-S5 응답을 못 받은 등록은 다시 전송하지 않는다", asyn
 });
 
 const pet: ManagedPet = {
-  id: "85", name: "보리", tag: "b0ri", species: "DOG", breed: null,
+  id: "85", name: "보리", tag: "b0ri", species: "DOG",
   birthday: null, birthYear: null, birthMonth: null, birthPrecision: null, ageByYear: null, mode: "ACTIVE", profilePhotoUrl: null,
 };
 

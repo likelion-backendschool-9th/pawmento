@@ -85,7 +85,7 @@ class FamilyQuestionAnswerMutationScenarioTest {
     owner = member("소유주");
     writer = member("작성 가족");
     other = member("다른 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     families.save(PetFamilyMember.join(pet, writer, clock.instant()));
     families.save(PetFamilyMember.join(pet, other, clock.instant()));
   }

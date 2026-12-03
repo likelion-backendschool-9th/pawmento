@@ -66,7 +66,7 @@ class FamilyListScenarioTest {
 		MemberResult owner = member("다윗");
 		MemberResult first = member("수민");
 		MemberResult second = member("보라");
-		long pet = createPet.create(new CreatePetCommand(owner.id(), "보리", "DOG", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(owner.id(), "보리", "DOG", null)).petId();
 		joinWithCode(owner.id(), pet, first.id());
 		joinWithCode(first.id(), pet, second.id()); // 가족이 만든 코드로도 들어온다
 
@@ -88,7 +88,7 @@ class FamilyListScenarioTest {
 
 		MemberResult ownerWithoutFamily = member("다윗");
 		long petWithoutFamily = createPet
-				.create(new CreatePetCommand(ownerWithoutFamily.id(), "콩이", "CAT", null, null)).petId();
+				.create(new CreatePetCommand(ownerWithoutFamily.id(), "콩이", "CAT", null)).petId();
 
 		list(ownerWithoutFamily.id(), petWithoutFamily)
 				.andExpect(status().isOk())
@@ -97,7 +97,7 @@ class FamilyListScenarioTest {
 
 		MemberResult ownerWithMissingMember = member("다윗");
 		long petWithMissingMember = createPet
-				.create(new CreatePetCommand(ownerWithMissingMember.id(), "모카", "DOG", null, null)).petId();
+				.create(new CreatePetCommand(ownerWithMissingMember.id(), "모카", "DOG", null)).petId();
 		long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
 		saveFamily.save(PetFamilyMember.join(petWithMissingMember, unknown, Instant.now()));
 
@@ -113,7 +113,7 @@ class FamilyListScenarioTest {
 	@DisplayName("#133-S6 관계없는 회원은 403, 없는 반려동물은 404, petId가 없거나 1 미만이거나 숫자가 아니면 400 VALIDATION, 로그인하지 않으면 401이다")
 	void refusals() throws Exception {
 		MemberResult owner = member("다윗");
-		long pet = createPet.create(new CreatePetCommand(owner.id(), "하루", "DOG", null, null)).petId();
+		long pet = createPet.create(new CreatePetCommand(owner.id(), "하루", "DOG", null)).petId();
 
 		list(member("남").id(), pet)
 				.andExpect(status().isForbidden())
@@ -140,8 +140,8 @@ class FamilyListScenarioTest {
 	void myFamilyPets() throws Exception {
 		MemberResult owner = member("다윗");
 		MemberResult joiner = member("수민");
-		long first = createPet.create(new CreatePetCommand(owner.id(), "보리", "DOG", null, null)).petId();
-		long second = createPet.create(new CreatePetCommand(owner.id(), "콩이", "CAT", null, null)).petId();
+		long first = createPet.create(new CreatePetCommand(owner.id(), "보리", "DOG", null)).petId();
+		long second = createPet.create(new CreatePetCommand(owner.id(), "콩이", "CAT", null)).petId();
 		joinWithCode(owner.id(), first, joiner.id());
 		joinWithCode(owner.id(), second, joiner.id());
 

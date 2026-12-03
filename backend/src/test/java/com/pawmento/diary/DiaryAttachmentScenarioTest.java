@@ -53,7 +53,7 @@ class DiaryAttachmentScenarioTest {
   @Autowired Clock clock;
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
   }
 
   long asset(long pet, boolean audio) {

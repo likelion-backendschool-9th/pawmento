@@ -53,8 +53,15 @@ class PetOwnerTransferScenarioTest {
 	private TransactionTemplate transaction;
 
 	@Test
-	@DisplayName("#133-S13 pet 포트가 소유주를 변경하고 충돌하지 않는 태그와 프로필을 보존한다")
+	@DisplayName("#133-S13 기대 소유주가 다르면 이전을 거절하고 정상 이전에서는 태그와 프로필을 보존한다")
 	void changesOwnerAndKeepsAvailableTag() {
+		Long stalePetId = savePet(ownerId, "old1");
+		assertThatThrownBy(() -> transfer(stalePetId, recipientId))
+			.isInstanceOf(PetConcurrentModificationException.class);
+		Pet unchanged = loadPet.findById(stalePetId).orElseThrow();
+		assertThat(unchanged.getOwnerMemberId()).isEqualTo(ownerId);
+		assertThat(unchanged.getTag()).isEqualTo("old1");
+
 		Long petId = savePet(ownerId, "keep");
 
 		transfer(petId, ownerId);
@@ -78,18 +85,6 @@ class PetOwnerTransferScenarioTest {
 		assertThat(transferred.getOwnerMemberId()).isEqualTo(recipientId);
 		assertThat(transferred.getTag()).matches("[a-z0-9]{4}").isNotEqualTo("same");
 		assertThat(loadPet.findById(existingPetId).orElseThrow().getTag()).isEqualTo("same");
-	}
-
-	@Test
-	@DisplayName("#133-S13 pet 포트 방어 확인: 기대 소유주가 다르면 409로 거절한다")
-	void rejectsStaleOwner() {
-		Long petId = savePet(ownerId, "old1");
-
-		assertThatThrownBy(() -> transfer(petId, recipientId))
-			.isInstanceOf(PetConcurrentModificationException.class);
-		Pet pet = loadPet.findById(petId).orElseThrow();
-		assertThat(pet.getOwnerMemberId()).isEqualTo(ownerId);
-		assertThat(pet.getTag()).isEqualTo("old1");
 	}
 
 	@Test
@@ -139,7 +134,7 @@ class PetOwnerTransferScenarioTest {
 
 	private Long savePet(Long owner, String tag) {
 		return transaction.execute(status -> savePet.save(
-			Pet.create(owner, "보리", tag, PetSpecies.DOG, null, null, 2020, LocalDate.of(2026, 11, 24))));
+			Pet.create(owner, "보리", tag, PetSpecies.DOG, null, 2020, LocalDate.of(2026, 11, 24))));
 	}
 
 	private void transfer(Long petId, Long currentOwner) {

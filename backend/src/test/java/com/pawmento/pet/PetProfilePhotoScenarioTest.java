@@ -371,7 +371,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S7 먼저 읽은 버전이 잠금 전에 바뀌면 두 번째 교체는 409다")
+	@DisplayName("#130-S7 [동시성] 먼저 읽은 버전이 잠금 전에 바뀌면 두 번째 교체는 409다")
 	void concurrentReplacement() throws Exception {
 		Owner owner = owner();
 		long current = png(owner);
@@ -412,7 +412,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S7 사진 교체 중 참조 변경 직후의 장애는 기존 사진과 삭제 작업을 복구한다")
+	@DisplayName("#130-S7 [장애] 사진 교체 중 참조 변경 직후의 장애는 기존 사진과 삭제 작업을 복구한다")
 	void replacementRollsBackAfterUpdatingReferences() throws Exception {
 		Owner owner = owner();
 		long current = png(owner);
@@ -427,7 +427,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S7 반려동물 삭제 중 사진 참조 해제 직후의 장애는 반려동물과 사진을 복구한다")
+	@DisplayName("#130-S7 [장애] 반려동물 삭제 중 사진 참조 해제 직후의 장애는 반려동물과 사진을 복구한다")
 	void petDeletionRollsBackAfterReleasingPhoto() throws Exception {
 		Owner owner = owner();
 		long current = png(owner);

@@ -53,7 +53,7 @@ class DiaryArchiveScenarioTest {
   }
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null, null)).petId();
+    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
   }
 
   long seed(long pet, long author, String date) {
@@ -118,6 +118,29 @@ class DiaryArchiveScenarioTest {
                 .content("{\"mode\":\"GARDEN\"}"))
         .andExpect(status().isOk());
     read(list(pet)).andExpect(jsonPath("$.totalElements").value(3));
+  }
+
+  @Test
+  @DisplayName(
+      "#526-S1 authorMemberId로 거르면 그 회원이 쓴 일기만 페이지와 개수에 들어가고 날짜 조건과 함께 쓸 수 있다. 0이나 숫자가 아니면 400이다")
+  void filtersByAuthor() throws Exception {
+    long pet = pet();
+    long mine = seed(pet, 9001, "2026-11-15"), mineLater = seed(pet, 9001, "2026-11-17");
+    seed(pet, 9002, "2026-11-17");
+    read(list(pet) + "&authorMemberId=9001")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].diaryId").value(mineLater))
+        .andExpect(jsonPath("$.items[1].diaryId").value(mine))
+        .andExpect(jsonPath("$.items.length()").value(2))
+        .andExpect(jsonPath("$.totalElements").value(2));
+    read(list(pet) + "&authorMemberId=9001&date=2026-11-17")
+        .andExpect(jsonPath("$.items[0].diaryId").value(mineLater))
+        .andExpect(jsonPath("$.totalElements").value(1));
+    read(list(pet) + "&authorMemberId=9999")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+    for (String bad : List.of("0", "abc", ""))
+      read(list(pet) + "&authorMemberId=" + bad).andExpect(status().isBadRequest());
   }
 
   @Test

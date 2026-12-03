@@ -7,7 +7,6 @@ const pet: Pet = {
   id: "bori",
   name: "보리",
   species: "DOG",
-  breed: "",
   birthday: "",
   photoUrl: "",
   mode: "ACTIVE",

@@ -7,7 +7,7 @@ import { birthSelectionError } from "../features/pet/utils/birthDateSelection.ts
 import { profileChanges, profileInput, rebaseProfileInput } from "../features/pet/utils/petManagementEdit.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
-const input: RegisterPetInput = { name: "보리", species: "DOG", breed: "", birthday: "" };
+const input: RegisterPetInput = { name: "보리", species: "DOG", birthday: "" };
 const pet: ManagedPet = {
   ...input, id: "15", tag: "b0ri", mode: "ACTIVE", profilePhotoUrl: null,
   birthday: null, birthYear: null, birthMonth: null, birthPrecision: null, ageByYear: null,

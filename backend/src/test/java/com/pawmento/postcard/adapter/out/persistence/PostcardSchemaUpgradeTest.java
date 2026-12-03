@@ -162,7 +162,7 @@ class PostcardSchemaUpgradeTest {
   @Test
   @DisplayName("#125-S5 질문 원문 열을 추가해도 완성된 일기 엽서의 상세와 목록 값이 보존된다")
   void preservesCompletedDiaryAfterQuestionColumnAdded() throws Exception {
-    long pet = pets.create(new CreatePetCommand(100L, "콩이", "DOG", null, null)).petId();
+    long pet = pets.create(new CreatePetCommand(100L, "콩이", "DOG", null)).petId();
     jdbc.execute("alter table " + schema + ".postcards drop column source_question");
     jdbc.update("""
         insert into %s.postcards (id, pet_id, owner_member_id, source_kind, source_id,

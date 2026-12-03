@@ -76,7 +76,7 @@ class DiaryAutoLocationScenarioTest {
   void setup() {
     jobs.deleteAll();
     owner = member();
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null, null)).petId();
+    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
     when(address.loadByCoordinates(anyDouble(), anyDouble())).thenReturn(Optional.of("정원"));
   }
 

@@ -7,24 +7,23 @@ public record EditPetCommand(
 		Long petId,
 		String name,
 		String species,
-		String breed,
 		LocalDate birthday,
 		Integer birthYear,
 		Integer birthMonth,
 		String birthPrecision,
 		String customSpeciesName) {
 
-	public EditPetCommand(Long memberId, Long petId, String name, String species, String breed, LocalDate birthday,
+	public EditPetCommand(Long memberId, Long petId, String name, String species, LocalDate birthday,
 			Integer birthYear, Integer birthMonth, String birthPrecision) {
-		this(memberId, petId, name, species, breed, birthday, birthYear, birthMonth, birthPrecision, null);
+		this(memberId, petId, name, species, birthday, birthYear, birthMonth, birthPrecision, null);
 	}
 
-	public EditPetCommand(Long memberId, Long petId, String name, String species, String breed, LocalDate birthday,
+	public EditPetCommand(Long memberId, Long petId, String name, String species, LocalDate birthday,
 			Integer birthYear) {
-		this(memberId, petId, name, species, breed, birthday, birthYear, null, null);
+		this(memberId, petId, name, species, birthday, birthYear, null, null);
 	}
 
-	public EditPetCommand(Long memberId, Long petId, String name, String species, String breed, LocalDate birthday) {
-		this(memberId, petId, name, species, breed, birthday, null);
+	public EditPetCommand(Long memberId, Long petId, String name, String species, LocalDate birthday) {
+		this(memberId, petId, name, species, birthday, null);
 	}
 }

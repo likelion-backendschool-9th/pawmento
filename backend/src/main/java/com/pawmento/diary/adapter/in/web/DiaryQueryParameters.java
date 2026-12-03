@@ -57,6 +57,12 @@ final class DiaryQueryParameters {
     return number("version", 0);
   }
 
+  // 선택 id. 없으면 null이고, 있으면 1 이상의 숫자여야 한다
+  Long optionalId(String key) {
+    if (optional(key) == null) return null;
+    return number(key, 1);
+  }
+
   int integer(String key, int fallback) {
     if (optional(key) == null) return fallback;
     long value = number(key, 0);

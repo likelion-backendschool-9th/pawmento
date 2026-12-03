@@ -14,7 +14,7 @@ test("#233-S9 [경계] 아는 연·월·일만 표시하고 데모에 보관하�
   assert.equal(birthSelectionLabel("2021"), "2021년생");
   assert.equal(birthSelectionLabel("2021-04"), "2021년 4월생");
   assert.equal(birthSelectionLabel("2021-04-12"), "2021년 4월 12일");
-  const pet = { id: "test", name: "보리", species: "DOG" as const, mode: "ACTIVE" as const, breed: "", birthday: "", photoUrl: "", birthDatePreview: "2021-04" };
+  const pet = { id: "test", name: "보리", species: "DOG" as const, mode: "ACTIVE" as const, birthday: "", photoUrl: "", birthDatePreview: "2021-04" };
   validatePet(pet);
   const state = emptyWorkspace(); state.pets.push(pet);
   const restored = readWorkspaceSnapshot({ schemaVersion: 2, state });

@@ -153,7 +153,9 @@ export function createWorkspaceUseCases(
           throw Error("프로필은 소유자만 수정할 수 있어요.");
         validatePet(input, existing);
         const pet = {
-          ...input,
+          species: input.species,
+          birthday: input.birthday,
+          photoUrl: input.photoUrl,
           customSpeciesName: input.customSpeciesName,
           speciesDetail: input.species === "OTHER" ? existing?.speciesDetail : undefined,
           birthDatePreview: input.birthDatePreview || undefined,

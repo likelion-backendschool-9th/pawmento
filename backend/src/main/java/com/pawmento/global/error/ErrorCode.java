@@ -19,6 +19,10 @@ public enum ErrorCode {
 	CONSENT_REQUIRED,
 	// 입력값이 규칙에 맞지 않음 (400)
 	VALIDATION,
+	// 서버 자체 요청량 제한 초과 (429)
+	RATE_LIMIT_EXCEEDED,
+	// 외부 서비스를 사용할 수 없음 (503)
+	EXTERNAL_SERVICE_UNAVAILABLE,
 	// 파일 저장소를 사용할 수 없음 (503)
 	STORAGE_UNAVAILABLE,
 	// 저장된 데이터가 규칙에 맞지 않는 등 서버 쪽 문제 (500)
