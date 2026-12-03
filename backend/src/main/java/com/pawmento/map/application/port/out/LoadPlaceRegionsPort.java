@@ -15,6 +15,8 @@ public interface LoadPlaceRegionsPort {
 
 	Optional<Snapshot> loadActive(MapArea area, Set<PlaceCategory> categories);
 
+	Map<String, String> loadNames(String boundaryVersion, Set<String> codes);
+
 	record Snapshot(String boundaryVersion, List<Place> candidates, Map<Long, Assignment> assignments) {
 	}
 

@@ -3,6 +3,7 @@ package com.pawmento.media.adapter.in.web;
 import com.pawmento.media.adapter.in.web.exception.InvalidMediaRequestException;
 
 // HTTP headers and multipart fields must never supply the required query value.
+// petId가 없으면 null이다. 쓸 수 있는지는 자산의 용도가 정한다 (#361-S8, #361-S9)
 public record MediaPetRequest(Long petId) {
   // Never call getParameter*: containers may parse multipart when those methods are used.
   static MediaPetRequest fromQuery(String query) {
@@ -16,7 +17,8 @@ public record MediaPetRequest(Long petId) {
           if (value != null || pair.length != 2) throw new IllegalArgumentException();
           value = java.net.URLDecoder.decode(pair[1], java.nio.charset.StandardCharsets.UTF_8);
         }
-      if (value == null) throw new IllegalArgumentException();
+      // 없으면 반려동물 없는 요청이다. 커뮤니티 이미지만 이렇게 쓴다 (#361-S8)
+      if (value == null) return new MediaPetRequest(null);
       long id = Long.parseLong(value);
       if (id <= 0) throw new IllegalArgumentException();
       return new MediaPetRequest(id);

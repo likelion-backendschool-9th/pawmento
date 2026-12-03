@@ -9,6 +9,8 @@ import {
   type Place,
   type PlaceCategory,
 } from "@/features/map/types/Place";
+import { startAreaRegionRequest } from "../utils/areaRegionRequest";
+import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { withPinned } from "../utils/placeSearchSelection";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
@@ -75,7 +77,7 @@ function browserStorage(): PreferenceStorage | null {
 }
 
 export function PlacesScreen() {
-  const { dependencies, state } = useApp();
+  const { dependencies, state, sessionGeneration } = useApp();
   // 정원 모드의 반려동물을 보고 있으면 지도 바탕도 정원 색으로 보인다(MapScreen과 같다)
   const mode = state.pets.find((pet) => pet.id === state.selectedPetId)?.mode;
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
@@ -268,6 +270,16 @@ export function PlacesScreen() {
     setTimeout(() => searchBar.current?.focus(), 0);
   }
 
+  const [zoom, setZoom] = useState<number | null>(null);
+  const [regionResponse, setRegionResponse] = useState<{
+    bounds: MapBounds; categories: readonly PlaceCategory[]; level: RegionLevel; result: PlaceRegionList;
+  } | null>(null);
+  const [selectedRegionCode, setSelectedRegionCode] = useState<string>();
+  const level = !confirmed && zoom !== null && zoom < 13
+    ? zoom < 12 ? "PROVINCE" : "DISTRICT"
+    : null;
+  const regions = regionResponse?.bounds === bounds && regionResponse.categories === categories &&
+    regionResponse.level === level ? regionResponse.result : null;
   const nothingChosen = categories.length === 0;
   // 목록과 개수는 현재 영역과 종류의 응답만 사용한다.
   const currentArea = areaResponse?.bounds === bounds &&
@@ -276,21 +288,41 @@ export function PlacesScreen() {
     : null;
   const result = currentArea?.result ?? null;
   const error = currentArea?.error ?? "";
-  const loading = !nothingChosen && currentArea === null;
+  const loading = !nothingChosen && currentArea === null && regions === null;
+
+  // Keep the previous labels on the map until the next layer is ready.
+  const visibleRegions = regions ?? (loading && !confirmed && regionResponse?.categories === categories
+    ? regionResponse.result
+    : null);
+  const visibleRegionLevel = visibleRegions ? regionResponse?.level : null;
+  const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
 
   useEffect(() => {
     if (!bounds || nothingChosen) return;
+    const acceptPlaces = (outcome: AreaPlaceOutcome) => {
+      setRegionResponse(null);
+      setAreaResponse({ bounds, categories, attempt, ...outcome });
+    };
     let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
-      cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
-        setAreaResponse({ bounds, categories, attempt, ...outcome }),
-      );
+      if (!level) {
+        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
+        return;
+      }
+      cancel = startAreaRegionRequest(dependencies.places, bounds, categories, level, (outcome) => {
+        if (outcome.mode === "regions") {
+          setAreaResponse(null);
+          setRegionResponse({ bounds, categories, level, result: outcome.result });
+        } else {
+          acceptPlaces(outcome.mode === "pins" ? { result: outcome.result } : { error: outcome.message });
+        }
+      });
     }, REQUEST_DELAY_MS);
     return () => {
       clearTimeout(timer);
       cancel?.();
     };
-  }, [bounds, categories, dependencies.places, attempt, nothingChosen]);
+  }, [bounds, categories, dependencies.places, attempt, nothingChosen, level]);
 
   function pickSheetCategory(category: PlaceCategory | "all") {
     setCategories((current) => {
@@ -303,7 +335,8 @@ export function PlacesScreen() {
 
   // 지금 지도 영역. 시트가 커질 때 내 위치 점이 영역 안에 있는지 보는 데 쓴다(#317-S4)
   const boundsRef = useRef<MapBounds | null>(null);
-  const onBoundsChange = useCallback((next: MapBounds) => {
+  const onBoundsChange = useCallback((next: MapBounds, settledZoom?: number) => {
+    setZoom(settledZoom ?? null);
     boundsRef.current = next;
     setBounds((previous) =>
       previous &&
@@ -324,14 +357,18 @@ export function PlacesScreen() {
       : places,
     [areaResponse, bounds, loading, places, previousResult],
   );
-  const showAreaLoading = loading && mapPlaces.length === 0;
+  const showAreaLoading = loading && !visibleRegions && (limitedWidePins || mapPlaces.length === 0);
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
+  const areaCanvasPlaces = useMemo(
+    () => withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
+    [limitedWidePins, mapPlaces, areaPin],
+  );
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : withPinned(mapPlaces, areaPin);
+    : areaCanvasPlaces;
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -387,7 +424,9 @@ export function PlacesScreen() {
   const open24h = selected ? open24hLabel(selected) : null;
   const opening = selected ? openingLine(selected) : null;
   const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
-  const sheetNote = result?.sample ? sampleNote : dataAsOfLabel(result?.dataAsOf ?? null);
+  const sheetNote = limitedWidePins && !loading
+    ? "더 확대하면 이 지역의 장소를 볼 수 있어요."
+    : result?.sample ? sampleNote : dataAsOfLabel(result?.dataAsOf ?? null);
   const areaNote = previousResult?.sample ? sampleNote : sheetNote;
   const counts = countByCategory(places);
   const cardRef = useRef<HTMLElement>(null);
@@ -486,9 +525,22 @@ export function PlacesScreen() {
     setCluster(null);
   }
 
+  function selectRegion(region: PlaceRegion) {
+    if (!level || visibleRegionLevel !== level) return;
+    setCluster(null);
+    setSelectedId(null);
+    setPinned(null);
+    setSelectedRegionCode(region.code);
+    setFocus({ point: region, token: ++focusSequence.current, regionZoom: level === "PROVINCE" ? 12 : 13 });
+  }
+
   const canvasProps = {
     center: DEFAULT_MAP_CENTER,
     places: canvasPlaces,
+    regions: visibleRegions?.regions,
+    provinceLabels: visibleRegionLevel === "PROVINCE",
+    onRegionSelect: selectRegion,
+    selectedRegionCode,
     areaNote,
     areaLoading: confirmed ? undefined : loading,
     selectedId: selected ? selectedId : null,
@@ -544,6 +596,8 @@ export function PlacesScreen() {
       >
         {clientId && !naverFailed ? (
           <NaverPlaceCanvas
+            key={sessionGeneration}
+            sessionGeneration={sessionGeneration}
             {...canvasProps}
             clientId={clientId}
             onUnavailable={() => setNaverFailed(true)}
@@ -622,6 +676,10 @@ export function PlacesScreen() {
                   {showAreaLoading ? "이 지역 장소를 불러오는 중…" : sheetNote}
                 </p>
               )}
+              {regions && (
+                <a className={styles.dataPill} href="https://www.data.go.kr/data/15123903/openapi.do"
+                  target="_blank" rel="noreferrer">경계 · 국토교통부 브이월드</a>
+              )}
               <MyLocationButton
                 reading={my.state.status === "reading"}
                 located={my.state.fix !== null}
@@ -654,7 +712,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : sheetSize === "hidden" ? (
+            ) : regions || (level !== null && loading && (visibleRegions || sheetSize === "hidden")) ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"
@@ -748,35 +806,29 @@ export function PlacesScreen() {
               {open24h && <span className={styles.badge24}>{open24h}</span>}
             </div>
             <h2>{selected.name}</h2>
-            <p className={styles.address}>
-              <Icon name="pin" size={16} />
-              {shownAddress ?? "주소 정보 없음"}
-            </p>
-            {(callHref || shownAddress) && (
-              <div className={styles.actions}>
-                {callHref && (
-                  <a className={`button primary ${styles.call}`} href={callHref}>
-                    <Icon name="phone" size={18} />
-                    전화 걸기
-                  </a>
-                )}
-                {shownAddress && (
-                  <button
-                    type="button"
-                    className={`button secondary ${styles.copy}`}
-                    onClick={() => void copyAddress(selected.id, shownAddress)}
-                  >
-                    <Icon name={copy === "done" ? "check" : "copy"} size={18} />
-                    {copy === "done"
-                      ? "복사했어요"
-                      : copy === "failed"
-                        ? "복사하지 못했어요"
-                        : "주소 복사"}
-                  </button>
-                )}
-              </div>
+            <div className={styles.addressRow}>
+              <p className={styles.address}>
+                <Icon name="pin" size={16} />
+                <span>{shownAddress ?? "주소 정보 없음"}</span>
+              </p>
+              {shownAddress && (
+                <button
+                  type="button"
+                  className={styles.copy}
+                  onClick={() => void copyAddress(selected.id, shownAddress)}
+                >
+                  <Icon name={copy === "done" ? "check" : "copy"} size={16} />
+                  {copy === "done" ? "복사 완료" : copy === "failed" ? "복사 실패" : "주소 복사"}
+                </button>
+              )}
+            </div>
+            {callHref && (
+              <a className={styles.call} href={callHref}>
+                <Icon name="phone" size={18} />
+                전화 걸기
+              </a>
             )}
-            {(opening || selected.phone) && (
+            {(opening || callHref) && (
               <ul className={styles.facts}>
                 {opening && (
                   <li>
@@ -784,9 +836,9 @@ export function PlacesScreen() {
                     {opening}
                   </li>
                 )}
-                {selected.phone && callHref && (
+                {callHref && (
                   <li>
-                    <Icon name="phone" size={19} />
+                    <Icon name="phone" size={18} />
                     <span className={styles.number}>{selected.phone}</span>
                   </li>
                 )}
@@ -796,7 +848,7 @@ export function PlacesScreen() {
               {sourceLine(selected.category, result?.dataAsOf ?? null)}
             </p>
             <span className="visually-hidden" role="status">
-              {copy === "done" ? "주소를 복사했어요" : ""}
+              {copy === "done" ? "주소를 복사했어요" : copy === "failed" ? "주소를 복사하지 못했어요" : ""}
             </span>
           </aside>
         )}

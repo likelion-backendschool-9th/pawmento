@@ -1,3 +1,5 @@
+import { createQuestionWriteApi } from "../features/question/api/questionWriteApi.ts";
+import { createQuestionReadApi } from "../features/question/api/questionReadApi.ts";
 import { createId } from "../lib/id.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import {
@@ -18,6 +20,7 @@ import { createDiaryWriteApi } from "../features/diary/api/diaryWriteApi.ts";
 import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
 import { createDiaryLocationApi } from "../features/diary/api/diaryLocationApi.ts";
 import { createDiaryReadApi } from "../features/diary/api/diaryReadApi.ts";
+import { createPostcardApi } from "../features/postcard/api/postcardApi.ts";
 import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
@@ -50,8 +53,9 @@ export function createDependencies() {
   const lifeRepository = new BrowserLifeRepository();
   // 데모 산책 기록과 날짜별 보기가 같은 메모리를 보도록 한 곳에서 만든다
   const demoWalks = new DemoWalkRepository();
+  const memoryPins = createMapPinApi(http);
   const mapSource = createMapSource({
-    pins: createMapPinApi(http),
+    pins: memoryPins,
     walks: createWalkApi(http),
     history: createWalkHistoryApi(http),
     demoPins: new DemoMapPinRepository(),
@@ -78,8 +82,13 @@ export function createDependencies() {
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
     diaryRead: createDiaryReadApi(http),
+    memoryPins,
+    postcards: createPostcardApi(http),
+    questionRead: createQuestionReadApi(http),
+    questionWrite: createQuestionWriteApi(http),
     diaryLocation: createDiaryLocationApi(http),
     mediaUpload: createMediaUploadApi(http),
+    questionMediaUpload: createMediaUploadApi(http, "QUESTION_ANSWER_ATTACHMENT"),
     diaryWrite: createDiaryWriteApi(http),
     pets: createPetApi(http),
     accessiblePets: createAccessiblePetApi(http),

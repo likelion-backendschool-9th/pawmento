@@ -45,7 +45,10 @@ import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.application.port.out.SavePetInviteCodePort;
+import com.pawmento.family.application.service.InviteCodes;
 import com.pawmento.family.domain.PetFamilyMember;
+import com.pawmento.family.domain.PetInviteCode;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
 
@@ -73,6 +76,12 @@ class FamilyLeaveScenarioTest {
 
 	@Autowired
 	private RemoveFamilyMemberUseCase remove;
+
+	@Autowired
+	private SavePetInviteCodePort saveInviteCode;
+
+	@Autowired
+	private InviteCodes codes;
 
 	// 가족 저장소 어댑터 하나가 조회·저장·삭제 포트를 함께 구현한다. 평소엔 진짜를 부르고, S18에서만 특정 지점에서 멈춘다
 	@MockitoSpyBean
@@ -105,11 +114,12 @@ class FamilyLeaveScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S10 가족이 다른 가족을 내보내면 403, 가족이 아닌 대상은 404, 소유주 자신은 409, petId가 없으면 400이다")
+	@DisplayName("#133-S10 가족의 내보내기는 대상과 관계없이 403이다. 소유주 요청은 대상이 비가족이면 404, 자신이면 409, petId가 없으면 400이다")
 	void removeRefusals() throws Exception {
 		long owner = uniqueMemberId();
 		long first = uniqueMemberId();
 		long second = uniqueMemberId();
+		long outsider = uniqueMemberId();
 		long pet = pet(owner);
 		saveFamily(pet, first);
 		saveFamily(pet, second);
@@ -117,9 +127,25 @@ class FamilyLeaveScenarioTest {
 		removeCall(first, second, pet)
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
-		removeCall(owner, uniqueMemberId(), pet)
+
+		issue.issue(new IssueInviteCodeCommand(first, pet));
+		issue.issue(new IssueInviteCodeCommand(second, pet));
+		saveCodeByNonFamilyMember(pet, outsider);
+		removeCall(first, outsider, pet)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		assertThat(memberships(pet, first)).isEqualTo(1);
+		assertThat(memberships(pet, second)).isEqualTo(1);
+		assertThat(memberships(pet, outsider)).isZero();
+		assertThat(codesBy(pet, first)).isEqualTo(1);
+		assertThat(codesBy(pet, second)).isEqualTo(1);
+		assertThat(codesBy(pet, outsider)).isEqualTo(1);
+
+		removeCall(owner, outsider, pet)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		assertThat(memberships(pet, outsider)).isZero();
+		assertThat(codesBy(pet, outsider)).isEqualTo(1);
 		removeCall(owner, owner, pet)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("CONFLICT"));
@@ -133,7 +159,7 @@ class FamilyLeaveScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S11 가족이 나가면 204이고 목록 403, 자기가 만든 코드는 404가 된다. 소유주의 나가기는 409, 가족이 아닌 회원은 403이다")
+	@DisplayName("#133-S11 가족이 나가면 204이고 이후 목록은 403, 자기 코드는 404다. 소유주는 409, 비가족은 코드가 남고 403, 없는 반려동물은 404다")
 	void familyLeaves() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -144,6 +170,7 @@ class FamilyLeaveScenarioTest {
 		leaveCall(family, pet).andExpect(status().isNoContent());
 
 		list(family, pet).andExpect(status().isForbidden());
+		assertThat(memberships(pet, family)).isZero();
 		assertThat(codesBy(pet, family)).isZero();
 		assertThat(failureOf(() -> join.join(new JoinFamilyCommand(uniqueMemberId(), familyCode))))
 				.isInstanceOf(InviteCodeNotFoundException.class);
@@ -151,16 +178,26 @@ class FamilyLeaveScenarioTest {
 		leaveCall(owner, pet)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("CONFLICT"));
-		leaveCall(uniqueMemberId(), pet)
+		long remainingFamily = uniqueMemberId();
+		long outsider = uniqueMemberId();
+		saveFamily(pet, remainingFamily);
+		saveCodeByNonFamilyMember(pet, outsider);
+		leaveCall(outsider, pet)
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		assertThat(memberships(pet, remainingFamily)).isEqualTo(1);
+		assertThat(memberships(pet, outsider)).isZero();
+		assertThat(codesBy(pet, outsider)).isEqualTo(1);
 		leaveCall(family, pet).andExpect(status().isForbidden());
 		mvc.perform(delete("/api/v1/families/members/me").param("petId", "" + pet))
 				.andExpect(status().isUnauthorized());
+		leaveCall(remainingFamily, Long.MAX_VALUE)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 	}
 
 	@Test
-	@DisplayName("#133-S18 발급이 먼저 잠그면 내보내기는 기다렸다가, 발급이 커밋한 뒤 멤버십과 그 코드를 함께 지운다")
+	@DisplayName("#133-S18 [동시성] 발급이 먼저 잠그면 내보내기는 기다렸다가, 발급이 커밋한 뒤 멤버십과 그 코드를 함께 지운다")
 	void issueFirstThenRemove() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -193,7 +230,7 @@ class FamilyLeaveScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S18 내보내기가 먼저 잠그면 발급은 기다렸다가, 내보내기가 커밋한 뒤 B가 가족이 아니어서 403이고 코드는 생기지 않는다")
+	@DisplayName("#133-S18 [동시성] 내보내기가 먼저 잠그면 발급은 기다렸다가, 내보내기가 커밋한 뒤 B가 가족이 아니어서 403이고 코드는 생기지 않는다")
 	void removeFirstThenIssue() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -226,7 +263,7 @@ class FamilyLeaveScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S18 가입이 B의 코드를 읽고 잠금을 기다리는 사이 내보내기가 그 코드를 지우면, 이미 가족인 요청자도 409가 아니라 404다")
+	@DisplayName("#133-S18 [동시성] 가입이 B의 코드를 읽고 잠금을 기다리는 사이 내보내기가 그 코드를 지우면, 이미 가족인 요청자도 409가 아니라 404다")
 	void removeRevokesCodeWhileJoinWaits() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -264,7 +301,7 @@ class FamilyLeaveScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S10 코드 삭제가 실패하면 앞서 지운 멤버십도 롤백되어, 멤버십과 코드가 모두 그대로 남는다")
+	@DisplayName("#133-S10 [장애] 코드 삭제가 실패하면 앞서 지운 멤버십도 롤백되어, 멤버십과 코드가 모두 그대로 남는다")
 	void failedCodeDeletionRollsBackMembership() {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -289,6 +326,11 @@ class FamilyLeaveScenarioTest {
 	private void saveFamily(long pet, long member) {
 		((SavePetFamilyMemberPort) families)
 				.save(PetFamilyMember.join(pet, member, Instant.now()));
+	}
+
+	private void saveCodeByNonFamilyMember(long pet, long issuer) {
+		// 발급 API는 비가족을 거절하므로 거절 요청이 보존해야 할 코드 행을 저장소에 직접 넣는다
+		saveInviteCode.save(PetInviteCode.issue(pet, codes.hash(codes.newCode()), issuer, Instant.now()));
 	}
 
 	private void joinWithCode(long issuer, long pet, long joiner) {

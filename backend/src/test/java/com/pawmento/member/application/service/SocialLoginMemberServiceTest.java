@@ -61,7 +61,7 @@ class SocialLoginMemberServiceTest {
 
 	private final SocialLoginMemberService service = new SocialLoginMemberService(socialProfiles, loadMember,
 			existsMember, saveMember, tokenIssuer, Clock.fixed(NOW, ZoneOffset.UTC), tags, restoreGuidance,
-			encryptToken, saveRefreshToken);
+			encryptToken, saveRefreshToken, new ConsentGateSwitch(false));
 
 	@BeforeEach
 	void setUp() {
@@ -177,7 +177,7 @@ class SocialLoginMemberServiceTest {
 	}
 
 	private Member googleMember(Long id, String email) {
-		return Member.restore(id, email, null, "다윗", "0427", MemberRole.USER, NOW, null, MemberStatus.ACTIVE, null, 1);
+		return Member.restore(id, email, null, "다윗", "0427", MemberRole.USER, NOW, null, MemberStatus.ACTIVE, null, 1, null, null);
 	}
 
 }

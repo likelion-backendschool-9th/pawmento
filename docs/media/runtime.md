@@ -74,7 +74,7 @@
 
 ## 경로·정책 설정 (#33 리뷰 반영)
 
-`POST /media/uploads?petId={petId}`는 별도 세션 테이블 대신 업로드 세션 역할을 하는 PENDING 자산을 만든다. 반환된 assetId는 수신·검증·READY·삭제까지 같은 자산을 가리킨다. 이후 `/media/{assetId}?petId={petId}` 경로는 그 자산에 대한 조회·삭제다. 이는 별개의 세션 ID와 자산 ID를 혼용한 것이 아니다. 지도(#63)와 동일하게 도메인별 루트를 따르며, 반려동물은 필수 petId 쿼리로 지정한다. 기존 중첩 경로는 제공하지 않는다. 업로드 필터는 multipart 파싱을 유발하지 않도록 raw query에서 양의 정수 petId 하나만 읽어 소유권을 확인하고, 중복·누락·잘못된 값은 파싱 전에 거부한다.
+`POST /media/uploads?petId={petId}`는 별도 세션 테이블 대신 업로드 세션 역할을 하는 PENDING 자산을 만든다. 반환된 assetId는 수신·검증·READY·삭제까지 같은 자산을 가리킨다. 이후 `/media/{assetId}?petId={petId}` 경로는 그 자산에 대한 조회·삭제다. 이는 별개의 세션 ID와 자산 ID를 혼용한 것이 아니다. 지도(#63)와 동일하게 도메인별 루트를 따르며, 반려동물은 필수 petId 쿼리로 지정한다. 커뮤니티 글 이미지는 petId 없이 쓴다. 기존 중첩 경로는 제공하지 않는다. 업로드 필터는 multipart 파싱을 유발하지 않도록 raw query에서 petId를 읽고, 있으면 양의 정수 하나인지와 소유권을, 없으면 assetId로 자산을 읽어 업로더·용도를 확인한다. 중복·잘못된 값은 파싱 전에 거부한다. (고침 #361: 커뮤니티 용도는 petId 없음)
 
 - `pawmento.media.lifecycle.session-ttl=10m`: 세션 수명
 - `pawmento.media.lifecycle.unattached-ttl=24h`: READY 이후 미연결 수명
@@ -92,7 +92,7 @@
 
 ## petId 입력과 임시 샘플 정리
 
-생성·상태 조회·GET/HEAD 미리보기·썸네일·삭제 컨트롤러와 파일 수신 필터는 `MediaPetRequest.fromQuery` 공통 파서로 URL의 raw query에서만 `petId`를 읽는다. `@ModelAttribute`·`@Valid` DTO 바인딩을 사용하지 않으며 HTTP 헤더·JSON 본문·multipart 필드로 필수 쿼리를 채울 수 없다. 유효한 쿼리와 상충하는 헤더는 무시한다. 누락·빈 값·0 이하·숫자가 아닌 값·Long 범위 초과·잘못된 인코딩·중복(디코딩 후 같은 키 포함)은 400 `VALIDATION`과 공통 `{code, message}`로 응답한다. 파일 수신은 필터가 `getParameter*`를 호출하지 않고 multipart 파싱 전에 쿼리·소유권을 검사한다. 전역의 필수 쿼리 오류 처리 정책을 새로 정한 것은 아니다. (고침 #79: 쿼리 전용 검증과 헤더 우회 차단 반영)
+생성·상태 조회·GET/HEAD 미리보기·썸네일·삭제 컨트롤러와 파일 수신 필터는 `MediaPetRequest.fromQuery` 공통 파서로 URL의 raw query에서만 `petId`를 읽는다. `@ModelAttribute`·`@Valid` DTO 바인딩을 사용하지 않으며 HTTP 헤더·JSON 본문·multipart 필드로 필수 쿼리를 채울 수 없다. 유효한 쿼리와 상충하는 헤더는 무시한다. 누락은 반려동물 없는 요청으로 읽고, 반려동물 용도의 자산이면 400 `VALIDATION`이다(고침 #361: 커뮤니티 용도는 petId 없음). 빈 값·0 이하·숫자가 아닌 값·Long 범위 초과·잘못된 인코딩·중복(디코딩 후 같은 키 포함)은 400 `VALIDATION`과 공통 `{code, message}`로 응답한다. 파일 수신은 필터가 `getParameter*`를 호출하지 않고 multipart 파싱 전에 쿼리·소유권을 검사한다. 전역의 필수 쿼리 오류 처리 정책을 새로 정한 것은 아니다. (고침 #79: 쿼리 전용 검증과 헤더 우회 차단 반영)
 
 PR #64에서 임시 `com.pawmento.record`·`com.pawmento.memory` 샘플과 `/records`·`/memories` API를 제거했다. Java record 값 타입이나 diary/question/map 데이터 모델을 제거하는 뜻은 아니며 기존 DB 테이블 삭제 작업도 포함하지 않는다. 실제 `diaryId`의 의미와 diary→map 경계는 [다이어리](../diary/README.md#도메인-경계)·[지도](../map/README.md#다이어리-연동-경계)를 따른다. (고침 #80: 샘플 제거 상태와 실제 도메인 연결)
 

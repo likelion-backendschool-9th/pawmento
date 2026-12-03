@@ -6,23 +6,24 @@ import { prepareVoice } from "../../media/utils/voiceInput";
 import { preparePhoto } from "../../media/hooks/preparePhoto";
 import { FILE_BYTES } from "../../media/utils/photoInput";
 import { mediaFailure } from "../../media/api/mediaUploadApi";
-import type { MediaUpload } from "../../media/types/MediaUpload";
-import type { DiaryReadEntry } from "../types/DiaryRead";
+import type { MediaUpload, AttachmentPurpose, ExistingAttachment } from "../../media/types/MediaUpload";
 
 type Stage = "preparing" | "queued" | "uploading" | "checking" | "ready" | "failed" | "unknown" | "waiting";
 export type AttachmentInput = {
   key: string; name: string; type: "IMAGE" | "AUDIO"; stage: Stage;
-  existing?: DiaryReadEntry["attachments"][number]; file?: File; asset?: MediaUpload;
-  localUrl?: string; message?: string; removed?: boolean; started?: number; polls?: number;
+  existing?: ExistingAttachment; file?: File; asset?: MediaUpload;
+  useLocation?: boolean; localUrl?: string; message?: string; removed?: boolean; started?: number; polls?: number;
 };
-export function useDiaryAttachments(petId: string) {
+export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = "DIARY_ATTACHMENT") {
   const app = useApp(), selection = useSelectedPetContext();
-  const api = app.dependencies.mediaUpload, accountId = app.account!.id, generation = app.sessionGeneration;
+  const api = purpose === "DIARY_ATTACHMENT" ? app.dependencies.mediaUpload : app.dependencies.questionMediaUpload;
+  const accountId = app.account!.id, generation = app.sessionGeneration;
   const [baseline, setBaseline] = useState<string[]>([]);
   const { isHttpSessionCurrent } = app;
   const { expire } = selection;
   const [items, setItems] = useState<AttachmentInput[]>([]), [notice, setNotice] = useState("");
   const [foreground, setForeground] = useState(true);
+  const [compositionRevision, reviseComposition] = useReducer((n: number) => n + 1, 0);
   const [queueVersion, wakeQueue] = useReducer((n: number) => n + 1, 0);
   const latest = useRef<AttachmentInput[]>([]), submitted = useRef(new Set<string>());
   const active = useRef(false), epoch = useRef(0), serial = useRef(0), sending = useRef(false);
@@ -34,7 +35,7 @@ export function useDiaryAttachments(petId: string) {
     return active.current && token === epoch.current && sessionCurrent() && state.requestedId === petId && !["forbidden", "missing", "session-lost"].includes(state.status);
   }, [getSnapshot, petId, sessionCurrent]);
   const ready = useCallback(() => getSnapshot().status === "ready" && getSnapshot().pet?.id === petId && sessionCurrent(), [getSnapshot, petId, sessionCurrent]);
-  const publish = useCallback((next: AttachmentInput[]) => { latest.current = next; if (active.current) setItems(next); }, []);
+  const publish = useCallback((next: AttachmentInput[]) => { latest.current = next; if (active.current) { setItems(next); reviseComposition(); } }, []);
   const update = useCallback((key: string, patch: Partial<AttachmentInput>) => publish(latest.current.map(item => item.key === key ? { ...item, ...patch } : item)), [publish]);
   const report = useCallback((cause: unknown) => {
     const failure = mediaFailure(cause);
@@ -68,32 +69,36 @@ export function useDiaryAttachments(petId: string) {
     document.addEventListener("visibilitychange", visibility); window.addEventListener("online", visibility); window.addEventListener("offline", visibility);
     return () => { document.removeEventListener("visibilitychange", visibility); window.removeEventListener("online", visibility); window.removeEventListener("offline", visibility); };
   }, []);
-  const initialize = useCallback((files: DiaryReadEntry["attachments"]) => {
+  const initialize = useCallback((files: ExistingAttachment[]) => {
     setBaseline(files.map(file => file.assetId));
     publish(files.map(file => ({ key: `existing-${file.assetId}`, name: file.type === "IMAGE" ? "기존 사진" : "기존 목소리", type: file.type, stage: "ready", existing: file })));
   }, [publish]);
-  async function add(files: File[], type: "IMAGE" | "AUDIO") {
+  async function add(files: File[], type: "IMAGE" | "AUDIO", locationChoices: boolean[] = []) {
     // 파일 선택 창 복귀의 같은 아이 재확인 중에도 선택은 메모리에 보존한다. 전송은 ready 이후다.
     if (!valid(epoch.current)) return;
     setNotice("");
     if (latest.current.filter(i => !i.removed).length + files.length > 5) { setNotice("사진과 목소리를 합쳐 5개까지 추가할 수 있어요."); return; }
     const token = epoch.current;
-    const reserved = files.map(original => ({ key: `new-${++serial.current}`, original }));
+    const reserved = files.map((original, index) => ({ key: `new-${++serial.current}`, original, useLocation: purpose === "DIARY_ATTACHMENT" && type === "IMAGE" && locationChoices[index] === true }));
     publish([...latest.current, ...reserved.map(({ key, original }) => ({ key, name: original.name, type, stage: "preparing" as const }))]);
-    for (const { key, original } of reserved) {
+    for (const { key, original, useLocation } of reserved) {
       if (!valid(token)) return;
       if (!latest.current.some(i => i.key === key)) continue;
       try {
         if (!original.size || original.size > FILE_BYTES) throw Error("파일당 최대 15MB까지 추가할 수 있어요.");
-        const file = type === "IMAGE" ? await preparePhoto(original) : await prepareVoice(original);
+        const file = type === "IMAGE" ? await preparePhoto(original, useLocation) : await prepareVoice(original);
         if (!valid(token)) return;
         if (!latest.current.some(i => i.key === key)) continue;
-        update(key, { file, name: file.name, localUrl: URL.createObjectURL(file), stage: "queued" });
+        update(key, { file, useLocation, name: file.name, localUrl: URL.createObjectURL(file), stage: "queued" });
       } catch (cause) { if (valid(token)) update(key, { stage: "failed", message: cause instanceof Error ? cause.message : "파일을 처리하지 못했어요." }); }
     }
   }
   const applyStatus = useCallback((key: string, asset: MediaUpload, manual = false) => {
-    if (asset.status === "READY") update(key, { asset, stage: "ready", message: undefined });
+    if (asset.status === "READY") {
+      const localUrl = latest.current.find(item => item.key === key)?.localUrl;
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      update(key, { asset, stage: "ready", file: undefined, localUrl: undefined, message: undefined });
+    }
     else if (["UPLOADING", "PROCESSING"].includes(asset.status)) update(key, { asset, stage: "checking", message: asset.status === "UPLOADING" ? "서버에서 파일 전송을 확인하고 있어요…" : undefined, ...(manual ? { started: Date.now(), polls: 0 } : {}) });
     else if (asset.status === "PENDING") update(key, { asset, stage: "waiting", message: "전송 상태를 확인했어요. 다시 전송할 수 있어요." });
     else update(key, { asset, stage: "failed", message: asset.status === "REJECTED" ? "파일 검증을 통과하지 못했어요. 다른 파일을 선택해 주세요." : "이 파일을 이용할 수 없어요. 다시 추가해 주세요." });
@@ -118,7 +123,7 @@ export function useDiaryAttachments(petId: string) {
     update(item.key, { stage: "uploading", message: undefined });
     let asset = item.asset;
     try {
-      if (!asset) asset = await api.create(petId, item.file!, controller.signal);
+      if (!asset) asset = await api.create(petId, item.file!, controller.signal, item.useLocation === true);
       if (!valid(token)) return;
       if (!latest.current.some(i => i.key === item.key)) { cancelUnused(asset.assetId); return; }
       update(item.key, { asset });
@@ -164,8 +169,9 @@ export function useDiaryAttachments(petId: string) {
   const visible = items.filter(i => !i.removed);
   const ids = visible.map(i => i.existing?.assetId ?? i.asset?.assetId).filter((id): id is string => !!id);
   const changed = visible.some(i => !i.existing) || JSON.stringify(ids) !== JSON.stringify(baseline);
-  return { items, notice, initialize, add, remove, restore, check: (item: AttachmentInput) => void check(item, true),
+  return { items, compositionRevision, notice, initialize, add, remove, restore, check: (item: AttachmentInput) => void check(item, true),
     retry: (item: AttachmentInput) => { if (item.stage === "waiting") void start(item); },
+    hasConsentedPhoto: visible.some(i => i.type === "IMAGE" && i.useLocation === true && i.stage === "ready"),
     ids, changed, count: visible.length, blocked: visible.some(i => i.stage !== "ready"),
     markSubmitted: () => ids.forEach(id => submitted.current.add(id)),
     releaseSubmitted: (ids: string[]) => ids.forEach(id => submitted.current.delete(id)),

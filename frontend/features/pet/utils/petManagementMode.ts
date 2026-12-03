@@ -20,7 +20,6 @@ export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: str
       viewOnLoad: "mode",
       backLabel: "프로필로 돌아가기",
       returnHref: `/pets/manage/${encodeURIComponent(petId)}`,
-      refreshCurrentSelection: true,
     } as const;
   }
   if (searchParams.get(modeParam) === changeMode) {

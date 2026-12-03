@@ -53,7 +53,7 @@ class TextLengthTest {
 	}
 
 	private static boolean titleAccepted(String title) {
-		return VALIDATOR.validateProperty(new CreatePostRequest("CARE", title, "본문"), "title").isEmpty();
+		return VALIDATOR.validateProperty(new CreatePostRequest("CARE", title, "본문", null), "title").isEmpty();
 	}
 
 	private static boolean domainAccepts(String title) {

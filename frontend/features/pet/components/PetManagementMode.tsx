@@ -11,7 +11,6 @@ export function PetManagementMode({
   pet,
   changeMode,
   href,
-  refreshCurrentSelection,
   backLabel,
   onBack,
   onSaved,
@@ -20,7 +19,6 @@ export function PetManagementMode({
   pet: ManagedPet;
   changeMode: (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
   href: string;
-  refreshCurrentSelection?: boolean;
   backLabel: string;
   onBack: () => void;
   onSaved: () => void;
@@ -43,12 +41,12 @@ export function PetManagementMode({
     };
   }, [changeMode]);
 
-  async function finishDirectSave() {
+  async function refreshAfterSave() {
     const current = submission.current;
     setStatus("saving");
     const refreshed = await selection.refreshIfCurrent(pet.id);
-    if (current !== submission.current) return;
-    if (refreshed) onSaved();
+    if (current !== submission.current || refreshed === "inactive") return;
+    if (refreshed === "done") onSaved();
     else setStatus("refresh-error");
   }
 
@@ -58,12 +56,7 @@ export function PetManagementMode({
     const result = await submission.current(pet, mode);
     if (!result) return;
     if (result.status === "saved") {
-      if (refreshCurrentSelection) {
-        await finishDirectSave();
-        return;
-      }
-      if (selection.state.pet?.id === pet.id) await selection.confirm(pet.id);
-      onSaved();
+      await refreshAfterSave();
       return;
     }
     if (result.status === "error") setError(result.message);
@@ -92,7 +85,7 @@ export function PetManagementMode({
           ) : status === "refresh-error" ? (
             <p className="error" role="alert">
               모드는 저장했지만 현재 선택 정보를 불러오지 못했어요.{" "}
-              <button type="button" className="text-link" onClick={() => void finishDirectSave()}>다시 조회</button>
+              <button type="button" className="text-link" onClick={() => void refreshAfterSave()}>다시 조회</button>
             </p>
           ) : status === "error" ? (
             <p className="error" role="alert">

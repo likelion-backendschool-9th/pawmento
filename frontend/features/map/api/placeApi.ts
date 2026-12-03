@@ -9,6 +9,8 @@ import {
   type PlaceHit,
   type PlaceQuery,
   type PlaceRepository,
+  type PlaceRegionList,
+  type RegionLevel,
   type PlaceSearchQuery,
   type PlaceSearchResult,
 } from "../types/Place.ts";
@@ -125,6 +127,30 @@ const isServerPlaceId = (id: string) => /^[1-9][0-9]*$/.test(id);
 
 export function createPlaceApi(http: ApiClient): PlaceRepository {
   return {
+    async listRegions(
+      bounds: MapBounds, categories: readonly PlaceCategory[], level: RegionLevel, signal?: AbortSignal,
+    ): Promise<PlaceRegionList> {
+      const area = checkedPlaceArea(bounds);
+      const selected = checkedPlaceCategories(categories);
+      if (!selected.length) return { boundaryVersion: "", regions: [], unclassified: {} };
+      const params = [
+        `minLatitude=${decimal(area.minLatitude)}`,
+        `minLongitude=${decimal(area.minLongitude)}`,
+        `maxLatitude=${decimal(area.maxLatitude)}`,
+        `maxLongitude=${decimal(area.maxLongitude)}`,
+        `categories=${selected.join(",")}`,
+        `level=${level}`,
+      ];
+      const response = await http.get<{
+        boundaryVersion: string;
+        result: Omit<PlaceRegionList, "boundaryVersion">;
+      }>(`/maps/places/regions?${params.join("&")}`, signal);
+      if (response.result.regions.some((region) => !region.name?.trim())) {
+        throw new ApplicationError("VALIDATION", "지역 이름을 불러오지 못했어요.");
+      }
+      return { ...response.result, boundaryVersion: response.boundaryVersion };
+    },
+
     async resolveAddress(placeId: string): Promise<string | null> {
       if (!isServerPlaceId(placeId)) return null;
       const result = await http.get<PlaceAddressDto>(

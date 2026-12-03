@@ -13,6 +13,10 @@ public enum ErrorCode {
 	CONFLICT,
 	// 탈퇴 대기 중인 계정이라 로그인 대신 복구를 안내함 (409, #155-R3)
 	WITHDRAWAL_PENDING,
+	// 화면이 옛 약관을 보고 동의함. 정책을 다시 불러 보여 줘야 함 (409, #506-S4)
+	CONSENT_OUTDATED,
+	// 로그인은 했지만 지금 버전 약관에 동의하지 않아 동의 화면을 거쳐야 함 (403, #506-S5)
+	CONSENT_REQUIRED,
 	// 입력값이 규칙에 맞지 않음 (400)
 	VALIDATION,
 	// 파일 저장소를 사용할 수 없음 (503)

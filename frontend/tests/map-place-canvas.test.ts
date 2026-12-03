@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { startAreaRegionRequest, type AreaRegionOutcome } from "../features/map/utils/areaRegionRequest.ts";
+import { regionAnchor } from "../features/map/utils/regionAnchors.ts";
+import { layoutRegionLabels } from "../features/map/utils/regionLabels.ts";
 import {
   MAP_MIN_ZOOM,
   MAP_START_ZOOM,
@@ -16,6 +19,49 @@ import {
 
 // 휴대폰에서 장소 카드가 지도 아래를 덮는다. 선택한 마커가 그 뒤나 칩 뒤에 가려지지 않게 옮길 거리를 구한다(#172-S17).
 const base = { height: 700, covered: 340 };
+
+test("#493-S1 지역 집계 실패는 기존 핀으로 전환하고 취소된 결과는 전달하지 않는다", async () => {
+  const bounds = { minLatitude: 37, maxLatitude: 38, minLongitude: 126, maxLongitude: 127 };
+  const pins = { places: [], truncated: false, dataAsOf: null, sample: false };
+  const fallback = await new Promise<AreaRegionOutcome>((resolve) => {
+    startAreaRegionRequest({
+      listRegions: async () => { throw new Error("집계 자료가 없어요."); },
+      list: async () => pins,
+    }, bounds, ["HOSPITAL"], "DISTRICT", resolve);
+  });
+  assert.deepEqual(fallback, { mode: "pins", result: pins });
+
+  let complete: () => void = () => assert.fail("집계 조회가 시작되지 않았어요.");
+  let aborted = false;
+  const cancel = startAreaRegionRequest({
+    listRegions: (_, __, ___, signal) => new Promise((resolve) => {
+      signal?.addEventListener("abort", () => { aborted = true; });
+      complete = () => resolve({ boundaryVersion: "v1", regions: [], unclassified: {} });
+    }),
+    list: async () => assert.fail("취소된 요청으로 핀을 조회하면 안 돼요."),
+  }, bounds, ["HOSPITAL"], "DISTRICT", () => assert.fail("취소된 결과를 전달하면 안 돼요."));
+  cancel();
+  complete();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(aborted, true);
+});
+
+test("#493-S1 밀집한 지도에서 이름표 겹침을 줄이고 공간이 생기면 고정 좌표로 복원한다", () => {
+  const center = { x: 100, y: 100 };
+  const at = (code: string, x: number) => ({ x, y: 100, region: { code, name: "성수동1가" } });
+  const markers = [at("A", 100), at("B", 151), at("C", 110)];
+  assert.deepEqual(layoutRegionLabels(markers, center).map(({ region }) => region.code), ["A"]);
+  assert.equal(layoutRegionLabels(markers, center, "C")[0]?.region.code, "C");
+  assert.deepEqual(layoutRegionLabels(markers, center, undefined, true).map(({ region }) => region.code), ["A"]);
+  assert.equal(layoutRegionLabels([at("A", 100), at("B", 230), at("C", -25)], center).length, 3);
+
+  for (const code of ["28", "41", "28275", "41570"]) {
+    const initial = { code, latitude: 37.5, longitude: 126.8 };
+    const moved = { code, latitude: 37.7, longitude: 126.6 };
+    assert.deepEqual(regionAnchor(initial), regionAnchor(moved));
+    assert.notDeepEqual(regionAnchor(initial), { latitude: initial.latitude, longitude: initial.longitude });
+  }
+});
 
 test("#172-S17 카드가 지도를 덮지 않으면(PC) 지도를 옮기지 않는다", () => {
   assert.equal(markerShiftToVisible({ y: 650, height: 700, covered: 0 }), 0);
@@ -45,8 +91,8 @@ test("#172-S17 카드가 너무 커서 보이는 영역이 없으면 옮기지 �
 test("#317-S2 정보 지도는 한 도시 정도까지만 줄어든다: 만들 때 최소 확대 단계를 한곳의 상수로 넘긴다", () => {
   const options = placeMapOptions();
   assert.equal(options.minZoom, MAP_MIN_ZOOM);
-  // 한도는 12단계다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
-  assert.equal(MAP_MIN_ZOOM, 12);
+  // 한도는 11단계다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
+  assert.equal(MAP_MIN_ZOOM, 11);
   // 처음 열 때의 확대 단계는 한도보다 가깝다(동네가 보인다)
   assert.equal(options.zoom, MAP_START_ZOOM);
   assert.ok(options.zoom > options.minZoom);

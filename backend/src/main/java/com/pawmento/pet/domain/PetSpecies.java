@@ -3,5 +3,22 @@ package com.pawmento.pet.domain;
 public enum PetSpecies {
 	DOG,
 	CAT,
+	RABBIT,
+	HAMSTER,
+	GUINEA_PIG,
+	HEDGEHOG,
+	FERRET,
+	SUGAR_GLIDER,
+	CHINCHILLA,
+	BIRD,
+	TURTLE,
+	LIZARD,
+	CHAMELEON,
+	SNAKE,
+	IGUANA,
+	FROG,
+	SALAMANDER,
+	FISH,
+	CUSTOM,
 	OTHER
 }

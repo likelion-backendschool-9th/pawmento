@@ -655,6 +655,108 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatError`(#268-S7) | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatErrorOrSuccess`(#268-S7)가 시도 3 형식 오류, 거절·무경고·재시도 없음을 본다 | 없음 |
 | `ProcessMediaWorkServiceTest.noWarningOnSuccess`(#268-S7) | `ProcessMediaWorkServiceTest.noBudgetWarningForFormatErrorOrSuccess`(#268-S7)가 별도 시도 3 성공, 완료·무경고·재시도 없음을 본다 | 없음 |
 
+### family: 초대 코드·가입·목록·내보내기·나가기 (57 → 30)
+
+가족 초대 코드·가입·목록·내보내기·나가기 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#467). 백엔드 family 패키지의 테스트 메서드를 셌다. #133 번호는 family 폴더만 셌고, 시나리오 번호로 시작하는 테스트는 모든 시나리오가 기본 테스트 2개 이하다. family 폴더의 #133-S1 기본은 2개다. pet의 `GetPetOwnerServiceTest`까지 세면 3개라 #469에서 정리한다. 예외 이름은 `[동시성]` 6개, `[경계]` 1개, `[장애]` 1개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `FamilyAccessScenarioTest.lockReturnsOwnerInsideTransaction`(#133) | `FamilyAccessScenarioTest.petOwnerPorts`(#133-S1)가 트랜잭션 안의 잠금 조회 결과와 없는 반려동물의 빈 값을 본다 | 없음 |
+| `FamilyInviteScenarioTest.issueNeedsLoginAndPetId`(#133-S2) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 비로그인 401과 petId 누락 400을 본다 | 없음 |
+| `FamilyInviteScenarioTest.joinNeedsCode`(#133-S3) | `FamilyInviteScenarioTest.joinWithCode`(#133-S3)가 공백 코드 400을 본다 | 없음 |
+| `FamilyInviteScenarioTest.alreadyInDoesNotConsumeCode`(#133-S4) | `FamilyInviteScenarioTest.unusableCodes`(#133-S4)가 소유주와 가족의 409, 코드 행 유지, 다른 회원의 가입을 본다 | 없음 |
+| `FamilyListScenarioTest.ownerOnly`(#133-S6) | `FamilyListScenarioTest.ownerAndFamilySeeList`(#133-S6)가 가족이 없는 반려동물의 소유주와 빈 목록을 본다 | 없음 |
+| `FamilyListScenarioTest.familyWithoutMemberRow`(#133-S6) | `FamilyListScenarioTest.ownerAndFamilySeeList`(#133-S6)가 회원 행이 없는 가족의 ID와 닉네임·태그 null을 본다 | 없음 |
+| `InviteCodesTest.newCodeUsesSafeAlphabet`(#133-S2) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 발급 응답 한 건의 코드 형식을 본다 | 코드 1,000개의 형식과 990개를 넘는 고유성. 응답이나 로그 유출을 보지 않아 `[보안]` 이름을 붙이지 않았다 |
+| `InviteCodesTest.hashNormalizesInput`(#133-S3) | `FamilyInviteScenarioTest.joinWithCode`(#133-S3)가 공백과 소문자가 섞인 코드로 가입되는 결과를 본다. 프론트엔드 `family-api.test.ts`의 #133-S25는 요청 본문만 본다 | 정규화한 해시가 같은지, 한 글자만 다른 해시가 다른지의 직접 비교. `[보안]` 이름을 붙이지 않았다 |
+| `JoinFamilyServiceTest.missingSummaryIsServerError`(#133-S3) | 해당 없음. `ListMyFamilyPetsServiceTest.skipsMissingPet`(#133-S23)은 내 가족 목록에서 요약이 없는 줄을 빼는 다른 서비스다 | 요약 조회 결과가 비었을 때 `IllegalStateException`으로 처리하는 분기. 롤백이나 행 보존을 보지 않아 `[장애]` 이름을 붙이지 않았다 |
+| `JoinFamilyServiceTest.petGone`(#133-S4) | `FamilyInviteScenarioTest.unusableCodes`(#133-S4)가 코드 발급 뒤 반려동물을 지우고 그 코드로 가입하면 404이고 멤버십이 생기지 않는지 본다 | 없음 |
+| `JoinFamilyServiceTest.revokedWhileWaitingForLock`(#133-S18) | `FamilyLeaveScenarioTest.removeRevokesCodeWhileJoinWaits`(#133-S18)가 같은 404, 가입 요청자의 멤버십 유지, 내보낸 가족의 코드 삭제를 본다 | 없음 |
+| `JoinFamilyServiceTest.codeOfOtherPetAfterLock`(#133-S18) | `FamilyInviteScenarioTest.sameValueReissuedToOtherPetWhileWaiting`(#133-S18)가 행을 지운 뒤 새 ID로 넣은 다른 반려동물 재발급의 404, 새 코드 보존, 양쪽 멤버십 미생성을 본다 | 잠금 전후 코드 행 ID는 같고 반려동물 ID만 다른 mock 입력. `pet_id`는 수정할 수 없어 같은 행의 반려동물 변경은 저장되지 않고, ID가 다르면 같은 404로 거절된다 |
+| `RemoveFamilyMemberServiceTest.ownerRemovesFamily`(#133-S10) | `FamilyLeaveScenarioTest.ownerRemovesFamily`(#133-S10)가 멤버십과 코드 삭제를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.nonOwnerCannotRemove`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 가족이 비가족을 내보낼 때의 403과 멤버십·코드 행 보존을 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.targetNotFamily`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 소유주 요청 404 뒤 비가족 대상의 코드 행이 남는지 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.ownerCannotRemoveSelf`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 소유주가 자신을 내보낼 때의 409를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.removeMissingPet`(#133-S10) | `FamilyLeaveScenarioTest.removeRefusals`(#133-S10)가 없는 반려동물에서 내보내기 404를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.familyLeaves`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 정상 나가기 뒤 멤버십과 코드 행 삭제를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.ownerCannotLeave`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 소유주의 나가기 409를 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.strangerCannotLeave`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 비가족 나가기 403 뒤 기존 멤버십과 요청자의 코드 행 보존을 본다 | 없음 |
+| `RemoveFamilyMemberServiceTest.leaveMissingPet`(#133-S11) | `FamilyLeaveScenarioTest.familyLeaves`(#133-S11)가 없는 반려동물에서 나가기 404를 본다 | 없음 |
+| `PetFamilyMemberTest.join`(#133) | `FamilyAccessScenarioTest.decidesRoleFromPetOwnerAndFamilyTable`(#133-S1)은 가족 역할을, `FamilyListScenarioTest.ownerAndFamilySeeList`(#133-S6)는 목록을 본다 | 저장 전 ID가 null인지, 가입 시각 등 생성 인자가 도메인 필드에 그대로 들어가는지 |
+| `PetFamilyMemberTest.requiresPetAndMember`(#133) | 해당 없음 | 반려동물이나 회원 ID가 null이면 `IllegalArgumentException`이 나는 두 입력 |
+| `PetFamilyMemberTest.onlyOwnerAndFamilyCanRecord`(#133) | `FamilyRecordingAccessScenarioTest.diaryAccess`(#32-S30/S31)는 가족의 일기 작성을, `missingAndStrangers`(#32-S31/#31-S31/#33-S20)는 비가족의 기록 접근 거절을 본다 | 세 역할의 `canRecord()` 반환값 직접 비교 |
+| `PetInviteCodeTest.issueSetsExpiryAfter24Hours`(#133-S2) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 발급 응답의 24시간 만료와 DB에 남은 발급자를 본다 | 저장 전 ID가 null인지, 발급 시각 등 발급 인자가 도메인 필드에 그대로 들어가는지 |
+| `PetInviteCodeTest.issueRequiresValues`(#133) | 해당 없음 | 반려동물 ID, 해시, 발급자 ID가 각각 null이거나 해시가 공백일 때 `IllegalArgumentException`이 나는 네 입력 |
+| `PetInviteCodeTest.restoreKeepsStoredValues`(#133) | 해당 없음 | 복원된 ID·만료 시각·생성 시각을 입력과 직접 비교하는 검사 |
+
+같은 번호끼리 합친 테스트는 다음과 같다.
+
+- #133-S1의 트랜잭션 안 잠금 조회와 없는 반려동물의 빈 값은 `FamilyAccessScenarioTest.petOwnerPorts`에 모았다.
+- #133-S2의 비로그인 401과 petId 누락 400은 `FamilyInviteScenarioTest.issueInviteCode`에 모았다. 코드 한 건의 형식과 24시간 만료도 여기서 본다.
+- #133-S3의 공백 코드 400은 `FamilyInviteScenarioTest.joinWithCode`에 모았다. 공백과 소문자가 섞인 코드의 가입도 여기서 본다.
+- #133-S4의 소유주·가족 409, 코드 행 유지, 다른 회원 가입은 `FamilyInviteScenarioTest.unusableCodes`에 모았다.
+- #133-S6의 가족 없는 빈 목록과 회원 행 없는 가족의 ID·닉네임·태그 null은 `FamilyListScenarioTest.ownerAndFamilySeeList`에 모았다.
+- #133-S10의 비가족 대상 403과 코드 보존, 소유주의 비가족 404, 자신 내보내기 409, 없는 반려동물 404는 `FamilyLeaveScenarioTest.removeRefusals`에 모았다. 정상 내보내기의 멤버십·코드 삭제는 `FamilyLeaveScenarioTest.ownerRemovesFamily`가 본다.
+- #133-S11의 정상 나가기, 소유주 409, 비가족 403과 코드 보존, 없는 반려동물 404는 `FamilyLeaveScenarioTest.familyLeaves`에 모았다.
+- #133-S18의 잠금 중 코드 폐기는 `FamilyLeaveScenarioTest.removeRevokesCodeWhileJoinWaits`가, 다른 반려동물 재발급은 `FamilyInviteScenarioTest.sameValueReissuedToOtherPetWhileWaiting`가 본다.
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[동시성]` `FamilyInviteScenarioTest`의 `codeExpiresWhileWaitingForLock`(#133-S4)·`sameValueReissuedToOtherPetWhileWaiting`(#133-S18), `FamilyLeaveScenarioTest`의 `issueFirstThenRemove`·`removeFirstThenIssue`·`removeRevokesCodeWhileJoinWaits`(#133-S18), `JoinFamilyServiceTest.sameHashDifferentRowAfterLock`(#133-S18)을 남겼다.
+- `[경계]` `PetInviteCodeTest.usableOnlyBeforeExpiry`(#133-S4)를 남겼다.
+- `[장애]` `FamilyLeaveScenarioTest.failedCodeDeletionRollsBackMembership`(#133-S10)를 남겼다.
+
+번호 없이 남긴 테스트는 다음과 같다. 저장소 제약, 잠금 대기 뒤의 소유주 조회, 발급 때 만료 코드 정리, 해시 알고리즘과 키 동작을 직접 확인한다. 이 단언을 다루는 #133 시나리오 번호가 없다.
+
+- `FamilyAccessScenarioTest.sameMemberCannotJoinTwice`는 같은 회원이 같은 반려동물에 두 번 저장될 때의 유니크 제약을 본다.
+- `FamilyAccessScenarioTest.lockWaitsForHolderAndReadsCommittedOwner`는 잠금 대기 뒤 커밋된 소유주 조회를 본다.
+- `FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`는 새 코드를 발급하면 같은 반려동물의 만료 코드만 지우고, 거절된 발급은 정리하지 않는지 본다.
+- `InviteCodesTest`의 `hashIsHmacWithDerivedKey`·`hashDependsOnServerKey`·`blankSecretUsesTemporaryKey`는 HMAC-SHA256, 서버 키에 따른 해시, 빈 비밀값의 임시 키를 본다.
+
+### report: 신고 접수·관리자 목록 (56 → 25)
+
+신고 접수와 관리자 목록 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#468). 백엔드 report 패키지의 테스트 메서드를 셌다. 시나리오마다 기본 테스트는 2개 이하다. 예외 이름은 `[권한]` 2개, `[동시성]` 3개, `[이관]` 1개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `AdminReportControllerTest.returnsListWithWireFormat`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 HTTP 200, 문자열 커서, 목록 항목의 키 9개, DB에 저장한 시각을 UTC ISO-8601로 쓴 값을 본다 | `Instant.EPOCH`의 고정 문자열과 `DELETED`의 관리자 HTTP 응답 값 |
+| `AdminReportControllerTest.ignoresListConditionsInHeaders`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 `Status: RESOLVED`, `Size: 5`, `Cursor: 11` 헤더만 보냈을 때 PENDING 신고 ID 51~32의 20건과 다음 커서 `"32"`를 본다 | 없음 |
+| `AdminReportControllerTest.bindsExplicitListConditions`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 쿼리와 헤더의 상태·크기·커서가 충돌할 때 URL 값에 맞는 신고와 다음 커서를 본다 | 없음 |
+| `ReportListItemResponseTest.onlyAgreedSummaryFieldsAreExposed`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 응답 최상위 키 두 개와 첫 페이지 모든 항목의 키 9개를 본다. 첫 항목의 값과 만료 전후의 스냅샷 제목도 본다. `ReportListScenarioTest.deletedPostReportStaysInList`(#112-S11)는 목록 유스케이스에서 `DELETED`와 신고 당시 제목을 본다 | `DELETED`의 관리자 HTTP 응답 값과 단위 테스트의 고정 시각 문자열 |
+| `ReportListItemResponseTest.emptyPageIncludesNullCursor`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 빈 `items` 배열과 명시적인 `nextCursor: null`을 본다 | 없음 |
+| `ListReportsRequestTest.defaultsToFirstPendingPage`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 쿼리를 생략했을 때 PENDING 첫 페이지 20건을 본다 | 변환된 쿼리 객체의 상태·크기·null 커서를 직접 비교하는 검사 |
+| `ListReportsRequestTest.acceptsSupportedPageBoundaries`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 `size=1`의 PENDING 1건과 다음 커서를 본다. PENDING 51건에서 `size=50`과 Long 최댓값 커서를 보내면 정확히 50건과 50번째 신고 ID인 다음 커서 `"2"`를 받는지 본다 | Long 최댓값 커서를 쿼리 객체의 커서와 직접 비교하는 검사 |
+| `ListReportsServiceTest.derivesCursorFromLastReturnedReport`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 첫 두 페이지에서는 각각 마지막 신고 ID를 다음 커서로 받는지 본다. 받은 커서로 조회하면 마지막 페이지에서 ID 11~1과 null 커서를 받는다. `ReportListScenarioTest.deletedPostReportStaysInList`(#112-S11)는 `VISIBLE`과 `DELETED`를 본다 | 가짜 저장소 항목에 `VISIBLE`을 붙인 목록 결과 객체 전체를 직접 비교하는 검사 |
+| `ListReportsServiceTest.endsOnEmptyResult`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 `status=DISMISSED&size=50&cursor=15`에서 빈 목록과 null 커서를 본다 | 없음 |
+| `ListReportsServiceTest.rejectsUnknownStoredCode`(#92-S1) | `AdminReportListScenarioTest.readsReportPagesThroughAdminRoute`(#92-S1)가 정상 조회 뒤 `reason_type`이 `UNKNOWN`인 행을 넣고 다시 요청하면 `IllegalArgumentException`이 전파되는지 본다 | 없음 |
+| `ListReportsRequestTest.rejectsInvalidSize`(#92-S5) | `ListReportsRequestTest.rejectsInvalidListConditions`(#92-S5)가 빈 값, 0, -1, 51, 소수 표기, 문자, Long 범위 초과의 예외와 안내 문구를 본다 | 없음 |
+| `ListReportsRequestTest.rejectsInvalidCursor`(#92-S5) | `ListReportsRequestTest.rejectsInvalidListConditions`(#92-S5)가 빈 값, 0, -1, 앞 공백, 더하기 부호, 지수 표기, Long 범위 초과의 예외와 안내 문구를 본다 | 없음 |
+| `AdminReportControllerTest.rejectsDuplicateEncodedQueryKey`(#92-S5) | `AdminReportControllerTest.mapsBadInputToValidationError`(#92-S5)가 `size=5&%73ize=6`에서 400 `VALIDATION`과 size 안내 문구를 본다 | 없음 |
+| `ReportTest.capturesSnapshot`(#112-S1) | `ReportScenarioTest.reportPost`(#112-S1)가 HTTP 201과 저장 행의 대상·작성자·신고자·SPAM·null 설명을 본다. 스냅샷의 제목·본문·카테고리·버전도 본다 | 저장 전 도메인 객체의 필드 값을 직접 비교하는 검사 |
+| `ReportTest.postTargetNeedsSnapshot`(#112-S1) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 제목·본문·카테고리 각각이 null일 때 깨진 데이터 예외를 본다. 원인은 `InvalidReportException`으로 확인한다 | 도메인 생성자를 직접 호출해 null 제목·본문·카테고리를 각각 거절하는 검사 |
+| `PostReportTargetAdapterTest.mapsCompletePost`(#112-S1) | `ReportScenarioTest.reportPost`(#112-S1)가 저장 행의 작성자와 스냅샷의 버전·제목·본문·카테고리를 본다 | 어댑터가 만든 `ReportTarget`의 매핑 값을 직접 비교하는 검사 |
+| `PreviousReportTest.rejectsMissingVersion`(#112-S4) | `PreviousReportTest.allowsOnlyDismissedWithNewerVersion`(#112-S4)가 이전 신고의 버전이 null일 때 `IllegalStateException`을 본다. 비교할 글 버전이 null일 때는 `IllegalArgumentException`을 본다 | 없음 |
+| `ReportTest.rejectsOwnTarget`(#112-S6) | `ReportScenarioTest.ownPost`(#112-S6)가 작성자 본인의 신고에서 403 `FORBIDDEN`, 기존 안내 문구, 신고 행이 생기지 않음을 본다 | `OwnTargetReportException`과 상위 예외 타입을 직접 확인하는 검사 |
+| `ReportTest.otherStripsDetail`(#112-S8) | `ReportScenarioTest.otherWithDetail`(#112-S8)가 같은 OTHER 입력으로 앞뒤 공백을 지운 설명이 저장되는지 본다 | 없음 |
+| `ReportTest.rejectsUnknownReason`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 유형 생략·`spam`·`UNKNOWN`·JSON 숫자 1의 400 `VALIDATION`과 신고 행이 생기지 않음을 본다 | 유형이 빈 문자열 또는 문자열 `"1"`인 입력과 도메인 예외 타입을 직접 확인하는 검사 |
+| `ReportTest.rejectsBlankOtherDetail`(#112-S9) | `TextTrimTest.trimsWhitespaceAndRejectsBlankOtherDetail`(#112-S9)가 null·빈 문자열·공백·줄바꿈과 탭·BOM·전각 공백의 거절을 본다. `ReportScenarioTest.validatesReportReason`(#112-S9)는 OTHER 설명 생략과 BOM에 공백을 붙인 설명의 400을 본다 | 없음 |
+| `ReportTest.otherDetailLength`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 1자와 앞뒤에 공백을 붙인 200자의 201 및 저장값을 본다. 201자는 400 `VALIDATION`이고 신고 행이 생기지 않는지 본다 | 없음 |
+| `ReportTest.rejectsNulInDetail`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 같은 NUL 입력의 400 `VALIDATION`과 신고 행이 생기지 않음을 본다 | 도메인 예외 타입과 `설명에 쓸 수 없는 문자가 있어요.` 문구를 직접 확인하는 검사 |
+| `ReportTest.rejectsUnpairedSurrogateInDetail`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 설명 중간의 단독 상위·하위 서로게이트, 하위와 상위가 역순인 쌍, 설명 끝의 단독 상위 서로게이트에 대해 400과 신고 행이 생기지 않음을 본다. 짝을 이룬 이모지는 201이고 설명이 그대로 저장되는지 본다 | 도메인 예외 문구 |
+| `ReportTest.rejectsDetailOnNonOther`(#112-S9) | `ReportScenarioTest.validatesReportReason`(#112-S9)가 SPAM에 설명이나 빈 문자열을 보내면 400 `VALIDATION`이고 신고 행이 생기지 않는지 본다 | SPAM 외의 OTHER가 아닌 모든 유형에 같은 두 설명을 넣는 조합 |
+| `TextTrimTest.keepsWhatJavaScriptTrimKeeps`(#112-S9) | `TextTrimTest.trimsWhitespaceAndRejectsBlankOtherDetail`(#112-S9)가 U+001C~U+001F를 글 앞뒤에 붙였을 때 그대로 남는지 본다 | 없음 |
+| `ReportTest.targetTypeOnlyPost`(#112-S14) | `ReportScenarioTest.invalidTarget`(#112-S14)이 대상 종류 생략·`post`·`COMMENT`·`UNKNOWN`의 400 `VALIDATION`과 안내 문구를 본다. `ReportScenarioTest.reportPost`(#112-S1)는 `POST`로 신고가 접수되는지 본다 | 대상 종류가 빈 문자열인 입력과 도메인 변환 결과를 직접 확인하는 검사 |
+| `ReportTest.targetIdPositive`(#112-S14) | `ReportScenarioTest.invalidTarget`(#112-S14)이 ID 생략·0·-1·문자열의 400 `VALIDATION`과 신고 행이 생기지 않음을 본다 | 도메인 생성자에 null·0·-1을 직접 넘길 때의 예외 타입 |
+| `PostReportTargetAdapterTest.treatsEmptyPostTextAsBrokenData`(#112-S16) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 제목·본문·카테고리 각각이 빈 문자열일 때 `StoredDataInvalidException`을 본다. 원인은 `InvalidReportException`으로 확인한다 | 없음 |
+| `ReportTest.postTargetRejectsEmptyText`(#112-S16) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 빈 제목, 공백과 줄바꿈뿐인 본문, 전각 공백뿐인 카테고리의 깨진 데이터 예외를 본다. 원인은 `InvalidReportException`으로 확인한다 | 없음 |
+| `ReportTest.rejectsMissingTarget`(번호 없음) | `PostReportTargetAdapterTest.treatsMissingPostValueAsBrokenData`(#112-S16)가 글의 작성자나 버전이 null일 때 깨진 데이터 예외를 본다. 원인은 `InvalidReportException`으로 확인한다 | `Report.receive`에 신고 대상 또는 신고자를 각각 null로 넘기면 `InvalidReportException`이 나는 검사 |
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[권한]` `AdminReportControllerTest.rejectsRequestsOutsideAdminRole`과 `AdminReportControllerTest.rejectsInvalidAccessToken`(#92-S4)을 남겼다.
+- `[동시성]` `ReportConcurrentCreateTest.concurrentDuplicateReport`(#112-S5), `ReportConcurrentCreateTest.editCommittedAfterRead`와 `ReportConcurrentCreateTest.deleteCommittedAfterRead`(#112-S13)를 남겼다.
+- `[이관]` `ReportScenarioTest.reapplySchema`(#112-S3)를 남겼다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
@@ -686,3 +788,12 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 시트가 커질 때 내 위치 점이 영역 안일 때만 다시 맞추는 조건은 `map-place-canvas`의 #317-S4 `shouldRecenterOnGrow` 테스트로 확인한다.
 
 자동 확인에서 빠지는 범위: 실제 지도에서 옮겨 둔 지도가 시트를 키워도 그대로 있는지, 지도 영역 조회가 오래 걸릴 때의 화면은 직접 확인한다.
+
+## 커뮤니티 이미지의 도메인 테스트를 HTTP로 모음 (#361)
+
+#361-S8·S9를 HTTP 시나리오(`MediaUploadScenarioTest`)로 확인하게 되어, 같은 판정을 보던 도메인 테스트 2개를 지웠다(#491 리뷰). 반려동물 자산을 `petId` 없이 다루는 400은 기존 #79-S1이 모든 미디어 API로 본다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `MediaAssetTest.communityImageHasNoPet`(#361-S8) | `MediaUploadScenarioTest.communityImageWithoutPet`(#361-S8)가 `petId` 없이 만들기·올리기·READY·상태·미리보기·썸네일·삭제와 `pet_id` 없음을 보고, `communityImageRejections`(#361-S9)가 다른 회원 403과 `petId`를 붙인 업로더 403을 본다 | `requireOwner`를 직접 호출했을 때의 예외 타입 |
+| `MediaAssetTest.petRuleFollowsPurpose`(#361-S9) | `MediaUploadScenarioTest.communityImageRejections`(#361-S9)가 커뮤니티에 `petId` 400, 커뮤니티 음성 415, 답변 용도 `petId` 없음 400을 보고, `petHeaderCannotSupplyQuery`(#79-S1)가 다이어리 자산을 `petId` 없이 다루는 모든 API의 400을 본다 | 프로필 사진 용도에서 `petId`를 뺀 경우(같은 `belongsToPet` 규칙) |

@@ -58,11 +58,18 @@ public class MediaUploadController {
       MultipartHttpServletRequest request) {
     Long petId = MediaPetRequest.fromQuery(request.getQueryString()).petId();
     var files = request.getMultiFileMap();
+    var params = request.getParameterMap();
+    // 파라미터 목록에는 주소 쿼리와 본문 글자 칸이 섞인다. 그래서 주소에서 읽은 petId를 기준으로,
+    // 주소에 petId가 있으면 그 하나만, 없으면 아무것도 없어야 한다.
+    // 본문 글자 칸으로 petId나 다른 값을 끼워 넣으면 거절한다 (#79, #361-S8)
+    boolean onlyPetId =
+        params.keySet().equals(java.util.Set.of("petId"))
+            && request.getParameterValues("petId").length == 1;
+    boolean allowed = petId == null ? params.isEmpty() : onlyPetId;
     if (files.size() != 1
         || !files.containsKey("file")
         || files.get("file").size() != 1
-        || !request.getParameterMap().keySet().equals(java.util.Set.of("petId"))
-        || request.getParameterValues("petId").length != 1)
+        || !allowed)
       throw new InvalidMediaRequestException(
           InvalidMediaRequestException.Reason.SINGLE_FILE_REQUIRED);
     MultipartFile file = files.get("file").getFirst();

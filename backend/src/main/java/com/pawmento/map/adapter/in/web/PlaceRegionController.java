@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.map.adapter.in.web.exception.InvalidMapRequestException;
 import com.pawmento.map.application.service.PlaceRegionQueryService;
+import com.pawmento.map.application.service.PlaceRegionQueryService.NamedRegions;
 import com.pawmento.map.application.service.PlaceRegionQueryService.Versioned;
 import com.pawmento.map.domain.MapArea;
 import com.pawmento.map.domain.PlaceCategory;
@@ -31,7 +32,7 @@ class PlaceRegionController {
 	}
 
 	@GetMapping
-	Versioned<PlaceRegionAggregation.Result> aggregate(@LoginMember Long memberId, HttpServletRequest http) {
+	Versioned<NamedRegions> aggregate(@LoginMember Long memberId, HttpServletRequest http) {
 		MapQueryParameters query = MapQueryParameters.parse(http.getQueryString(), "minLatitude", "minLongitude",
 				"maxLatitude", "maxLongitude", "categories", "level");
 		return service.aggregate(area(query), categories(query), level(query))

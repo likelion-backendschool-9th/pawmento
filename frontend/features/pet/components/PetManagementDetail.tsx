@@ -8,7 +8,7 @@ import { Photo } from "@/components/Photo";
 import styles from "../../shell/components/Workspace.module.css";
 import { lifeStyles } from "../../shell/components/LifeUi";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
-import { speciesName } from "../../shell/utils/presentation";
+import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetManagementMode } from "./PetManagementMode";
@@ -28,7 +28,7 @@ export function PetManagementDetail() {
   const session = { ready: sessionReady, source: sessionSource, accountId: account?.id ?? null, petId };
   const screen = petDetailScreen(session);
   const href = entry.returnHref
-    ? petManagementModeHref(petId, entry.refreshCurrentSelection ? "direct" : "change")
+    ? petManagementModeHref(petId, entry.returnHref === "/pets" ? "change" : "direct")
     : `/pets/manage/${encodeURIComponent(petId)}`;
 
   return (
@@ -38,7 +38,7 @@ export function PetManagementDetail() {
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (
         <ServerDetail
-          key={JSON.stringify([session.accountId, petId, entry.viewOnLoad])}
+          key={JSON.stringify([session.accountId, href])}
           session={session}
           api={dependencies.petManagement}
           href={href}
@@ -121,7 +121,6 @@ function ServerDetail({ session, api, href, entry }: {
         pet={pet}
         changeMode={api.changeMode}
         href={href}
-        refreshCurrentSelection={entry.refreshCurrentSelection}
         backLabel={backLabel}
         onBack={closeMode}
         onSaved={returnHref ? closeMode : reloadProfile}
@@ -153,7 +152,7 @@ function ServerDetail({ session, api, href, entry }: {
           <strong>{pet.name}</strong>
           <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
         </h2>
-        <p>{speciesName[pet.species]}{pet.breed ? ` · ${pet.breed}` : ""}</p>
+        <p>{serverPetSpeciesName(pet)}{pet.breed ? ` · ${pet.breed}` : ""}</p>
         <div className={styles.petStats}>
           <div><strong>{pet.tag}</strong><span>태그</span></div>
           <ManagedPetBirthInfo pet={pet} />

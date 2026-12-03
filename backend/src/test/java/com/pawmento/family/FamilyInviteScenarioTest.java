@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -150,7 +151,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S2 소유주와 가족은 코드를 만들고(201), 관계없는 회원은 403, 없는 반려동물은 404다. DB에는 해시만 남는다")
+	@DisplayName("#133-S2 소유주와 가족의 발급은 201이고 DB에 해시만 남는다. 관계없는 회원은 403, 없는 반려동물은 404, 비로그인은 401, petId 누락은 400이다")
 	void issueInviteCode() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -184,11 +185,7 @@ class FamilyInviteScenarioTest {
 		assertThat(jdbc.queryForList(
 				"select issuer_member_id from pet_invite_codes where pet_id = ? order by id", Long.class, pet))
 				.containsExactly(owner, family);
-	}
 
-	@Test
-	@DisplayName("#133-S2 로그인하지 않으면 401이고, petId가 없으면 400이다")
-	void issueNeedsLoginAndPetId() throws Exception {
 		mvc.perform(post("/api/v1/families/invite-codes")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":1}"))
 				.andExpect(status().isUnauthorized());
@@ -199,7 +196,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S3 유효한 코드로 가족이 되고(200, petId·반려동물 이름·태그), 같은 코드를 다시 쓰면 404다")
+	@DisplayName("#133-S3 유효한 코드로 가족이 되고(200, petId·반려동물 이름·태그), 코드 재사용은 404, 공백 코드는 400이다")
 	void joinWithCode() throws Exception {
 		long owner = uniqueMemberId();
 		long joiner = uniqueMemberId();
@@ -219,16 +216,12 @@ class FamilyInviteScenarioTest {
 		joinCall(uniqueMemberId(), code)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
-	}
 
-	@Test
-	@DisplayName("#133-S3 코드가 비었으면 400이다")
-	void joinNeedsCode() throws Exception {
 		joinCall(uniqueMemberId(), " ").andExpect(status().isBadRequest());
 	}
 
 	@Test
-	@DisplayName("#133-S4 없는 코드와 만료된 코드는 둘 다 404이고 가족이 생기지 않는다")
+	@DisplayName("#133-S4 없는 코드, 만료된 코드, 삭제된 반려동물의 코드는 404이고 가족이 생기지 않는다. 소유주와 가족은 409이고 다른 회원은 남은 코드로 가입한다")
 	void unusableCodes() throws Exception {
 		long owner = uniqueMemberId();
 		long joiner = uniqueMemberId();
@@ -246,32 +239,48 @@ class FamilyInviteScenarioTest {
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
 		assertThat(memberships(pet, joiner)).isZero();
-	}
 
-	@Test
-	@DisplayName("#133-S4 이미 소유주나 가족인 회원이 코드를 쓰면 409이고, 코드는 남아서 다른 회원이 쓸 수 있다")
-	void alreadyInDoesNotConsumeCode() throws Exception {
-		long owner = uniqueMemberId();
+		clock.set(NOW);
+		long otherOwner = uniqueMemberId();
 		long family = uniqueMemberId();
-		long pet = pet(owner);
-		saveFamily.save(PetFamilyMember.join(pet, family, NOW));
-		String code = issue(owner, pet);
+		long otherPet = pet(otherOwner);
+		saveFamily.save(PetFamilyMember.join(otherPet, family, NOW));
+		String validCode = issue(otherOwner, otherPet);
 
-		joinCall(owner, code)
+		joinCall(otherOwner, validCode)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("CONFLICT"));
-		joinCall(family, code)
+		joinCall(family, validCode)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("CONFLICT"));
-		assertThat(codeRows(pet)).isEqualTo(1);
+		assertThat(codeRows(otherPet)).isEqualTo(1);
 
 		long newcomer = uniqueMemberId();
-		joinCall(newcomer, code).andExpect(status().isOk());
-		assertThat(memberships(pet, newcomer)).isEqualTo(1);
+		joinCall(newcomer, validCode).andExpect(status().isOk());
+		assertThat(memberships(otherPet, newcomer)).isEqualTo(1);
+
+		long deletedPetOwner = uniqueMemberId();
+		long deletedPetJoiner = uniqueMemberId();
+		long deletedPet = pet(deletedPetOwner);
+		String issuedCodeBody = issueCall(deletedPetOwner, deletedPet)
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+		String deletedPetCode = JsonPath.read(issuedCodeBody, "$.code");
+
+		mvc.perform(delete("/api/v1/pets/{petId}", deletedPet)
+				.with(jwt().jwt(j -> j.subject("" + deletedPetOwner))))
+				.andExpect(status().isNoContent());
+		// 코드가 남아 있어야 가입 요청이 반려동물 조회까지 간다
+		assertThat(codeRows(deletedPet)).isEqualTo(1);
+
+		joinCall(deletedPetJoiner, deletedPetCode)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		assertThat(memberships(deletedPet, deletedPetJoiner)).isZero();
 	}
 
 	@Test
-	@DisplayName("#133-S4 가입이 반려동물 잠금을 기다리는 사이 코드가 만료되면, 잠금 뒤 시각으로 판단해 404이고 코드는 만료된 채 남는다")
+	@DisplayName("#133-S4 [동시성] 가입이 반려동물 잠금을 기다리는 사이 코드가 만료되면, 잠금 뒤 시각으로 판단해 404이고 코드는 만료된 채 남는다")
 	void codeExpiresWhileWaitingForLock() throws Exception {
 		long owner = uniqueMemberId();
 		long joiner = uniqueMemberId();
@@ -407,7 +416,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S18 가입이 잠금을 기다리는 사이 코드가 지워지고 같은 값이 다른 반려동물에 다시 발급되면 404이고, 새 코드와 두 반려동물의 멤버십은 그대로다")
+	@DisplayName("#133-S18 [동시성] 가입이 잠금을 기다리는 사이 코드가 지워지고 같은 값이 다른 반려동물에 다시 발급되면 404이고, 새 코드와 두 반려동물의 멤버십은 그대로다")
 	void sameValueReissuedToOtherPetWhileWaiting() throws Exception {
 		long owner = uniqueMemberId();
 		long otherOwner = uniqueMemberId();

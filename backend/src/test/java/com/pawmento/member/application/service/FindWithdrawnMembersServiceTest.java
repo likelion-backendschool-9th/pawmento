@@ -28,9 +28,9 @@ class FindWithdrawnMembersServiceTest {
 	@DisplayName("#361-S18 받은 작성자 id 중 탈퇴 대기 회원과 하드 삭제돼 없는 회원을 돌려주고, 활동 중인 회원은 빼고, 빈 목록이면 빈 결과다")
 	void findsWithdrawnAndDeletedMembers() {
 		Member active = Member.restore(7L, "a@pawmento.test", "hash", "초코", "1234", MemberRole.USER, NOW, null,
-				MemberStatus.ACTIVE, null, 1);
+				MemberStatus.ACTIVE, null, 1, null, null);
 		Member withdrawn = Member.restore(8L, "b@pawmento.test", "hash", "보리", "0427", MemberRole.USER, NOW, null,
-				MemberStatus.WITHDRAWN, NOW, 2);
+				MemberStatus.WITHDRAWN, NOW, 2, null, null);
 		// 9는 하드 삭제돼 저장소가 돌려주지 않는다
 		when(loadMemberPort.loadAllByIds(List.of(7L, 8L, 9L))).thenReturn(List.of(active, withdrawn));
 

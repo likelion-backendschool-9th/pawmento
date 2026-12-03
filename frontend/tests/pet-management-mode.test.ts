@@ -80,7 +80,6 @@ test("#85-S19 기존 모드 주소만 대상 관리 화면으로 연결하고 �
       viewOnLoad: "mode",
       backLabel: "프로필로 돌아가기",
       returnHref: "/pets/manage/15",
-      refreshCurrentSelection: true,
     });
   }
   for (const path of [

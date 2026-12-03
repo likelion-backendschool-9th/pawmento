@@ -1,6 +1,7 @@
 package com.pawmento.community.adapter.out.persistence;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
@@ -83,7 +84,8 @@ class PostJpaEntity {
 			entity.deletedAt = now;
 		}
 		else {
-			entity.updatedAt = now;
+			// 내용이 그대로인 첨부 수정도 같은 마이크로초 안에서 버전을 올린다.
+			entity.updatedAt = now.isAfter(post.getUpdatedAt()) ? now : post.getUpdatedAt().plus(1, ChronoUnit.MICROS);
 		}
 		return entity;
 	}

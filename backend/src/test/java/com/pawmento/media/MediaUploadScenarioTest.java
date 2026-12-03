@@ -478,7 +478,13 @@ class MediaUploadScenarioTest {
                       .as("query=%s", query)
                       .isEqualTo(400))
           .andExpect(jsonPath("$.code").value("VALIDATION"))
-          .andExpect(jsonPath("$.message").value("petId 쿼리를 양의 정수 하나로 보내 주세요."));
+          .andExpect(
+              jsonPath("$.message")
+                  .value(
+                      query.isEmpty()
+                          // petId 없음은 반려동물 없는 요청으로 읽고, 다이어리 자산이라 빠뜨린 값으로 거절한다 (#361-S9)
+                          ? "회원과 반려동물 정보가 필요합니다."
+                          : "petId 쿼리를 양의 정수 하나로 보내 주세요."));
     }
     assertThat(state(id)).isEqualTo("PENDING");
     assertThat(jobs.findById(id)).isEmpty();
@@ -1298,6 +1304,108 @@ class MediaUploadScenarioTest {
     }
     mvc.perform(delete(path(a, id)).cookie(a.cookie()).header("petId", other.petId()))
         .andExpect(status().isAccepted());
+  }
+
+  @Test
+  @DisplayName(
+      "#361-S8 커뮤니티 이미지는 petId 없이 만들고 올려 READY가 되고, 상태·미리보기·썸네일·삭제도 petId 없이 업로더가 쓴다")
+  void communityImageWithoutPet() throws Exception {
+    Owner a = owner();
+    byte[] data = fixture("sample.png");
+    long id = communitySession(a, "image/png", data.length);
+    assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
+        .isNull();
+    mvc.perform(
+            multipart("/api/v1/media/" + id + "/content")
+                .file(new MockMultipartFile("file", "post.png", "image/png", data))
+                .cookie(a.cookie())
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isAccepted());
+    drain();
+    mvc.perform(get("/api/v1/media/" + id).cookie(a.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("READY"));
+    for (String suffix : new String[] {"/preview", "/thumbnail"})
+      mvc.perform(get("/api/v1/media/" + id + suffix).cookie(a.cookie()))
+          .andExpect(status().isOk());
+    mvc.perform(delete("/api/v1/media/" + id).cookie(a.cookie())).andExpect(status().isAccepted());
+  }
+
+  @Test
+  @DisplayName(
+      "#361-S9 커뮤니티 용도에 petId를 붙이거나 음성을 올리거나 답변 용도에서 petId를 빼면 거절하고, 다른 회원·petId를 붙인 요청은 커뮤니티 자산을 쓰지 못한다")
+  void communityImageRejections() throws Exception {
+    Owner a = owner(), b = owner();
+    mvc.perform(
+            post("/api/v1/media/uploads?petId=" + a.petId())
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(communityBody("image/png", 3)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+    mvc.perform(
+            post("/api/v1/media/uploads")
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(communityBody("audio/webm", 3)))
+        .andExpect(status().isUnsupportedMediaType());
+    mvc.perform(
+            post("/api/v1/media/uploads")
+                .cookie(a.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("image/png", 3).replace("DIARY_ATTACHMENT", "QUESTION_ANSWER_ATTACHMENT")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+
+    long id = communitySession(a, "image/png", 3);
+    String base = "/api/v1/media/" + id;
+    // 주소에 petId가 없으면 본문 글자 칸의 petId도 받지 않는다. 업로더라 필터를 지나 컨트롤러에서 거절된다 (#79)
+    mvc.perform(
+            multipart(base + "/content")
+                .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
+                .param("petId", a.petId().toString())
+                .cookie(a.cookie())
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
+    var requests =
+        List.of(
+            get(base),
+            get(base + "/preview"),
+            delete(base),
+            multipart(base + "/content")
+                .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"));
+    for (var request : requests)
+      mvc.perform(request.cookie(b.cookie())).andExpect(status().isForbidden());
+    // 업로더라도 반려동물을 붙여 물으면 다른 반려동물의 파일로 본다
+    mvc.perform(get(base + "?petId=" + a.petId()).cookie(a.cookie()))
+        .andExpect(status().isForbidden());
+    assertThat(state(id)).isEqualTo("PENDING");
+  }
+
+  String communityBody(String mime, long size) {
+    return "{\"purpose\":\"COMMUNITY_POST_ATTACHMENT\",\"filename\":\"post.png\",\"mimeType\":\""
+        + mime
+        + "\",\"sizeBytes\":"
+        + size
+        + "}";
+  }
+
+  long communitySession(Owner a, String mime, long size) throws Exception {
+    return number(
+        mvc.perform(
+                post("/api/v1/media/uploads")
+                    .cookie(a.cookie())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(communityBody(mime, size)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andReturn(),
+        "$.assetId");
   }
 
   String path(Owner a, long id) {

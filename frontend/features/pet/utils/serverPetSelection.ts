@@ -68,10 +68,13 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     subscribeAccess(fn: (event: Event, petId: string | null) => void) { events.add(fn); return () => { events.delete(fn); }; },
     confirm: (id: string) => confirm(id, true),
-    async refreshIfCurrent(petId: string) {
-      if ((selected ?? hint.read(accountId)) !== petId || state.requestedId !== petId) return true;
+    async refreshIfCurrent(petId: string): Promise<"done" | "retry" | "inactive"> {
+      if (!active || !isSessionCurrent() || state.status === "session-lost") return "inactive";
+      if ((selected ?? hint.read(accountId)) !== petId || state.requestedId !== petId) return "done";
+      const epoch = session;
       await confirm(petId, false);
-      return state.status !== "error" || state.requestedId !== petId;
+      if (!active || !isSessionCurrent() || session !== epoch) return "inactive";
+      return state.status === "error" && state.requestedId === petId ? "retry" : "done";
     },
     async confirmForHome(id: string) {
       const confirmed = await confirm(id, true);
