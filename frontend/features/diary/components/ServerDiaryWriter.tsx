@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
@@ -131,17 +132,21 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
             <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
+          <ServerDiaryLocation auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
           <label htmlFor="server-diary-content">우리의 이야기</label>
-          <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="기억하고 싶은 순간을 남겨 주세요" />
-          <small>{draft.content.length} / 3,000자</small>
+          <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
+          <span className={styles.characterCount}>{draft.content.length.toLocaleString()} / 3,000</span>
         </fieldset>
         <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || conflictReview.busy || mutation.busy || confirming} acceptSelection={!conflictReview.busy && !mutation.busy && !confirming} />
-        <ServerDiaryLocation auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
+
         {validation && <p className="error" role="alert">{validation}</p>}
         {conflictReview.message && <p role="status">{conflictReview.message}</p>}
         <DiaryWriteError reviewEdit={diaryId ? conflictReview.review : undefined} reviewing={conflictReview.busy} reviewFiles={!diaryId ? mutation.reviewCreateConflict : undefined} inspect={inspect} failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
         {confirming && !mutation.failure && <div className="error" role="status">저장 결과 확인이 필요해요.<button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button></div>}
-        <button className="button" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
+        <div className={styles.editorActions}>
+          <Link className="button secondary" href={`/pets/${petId}/diary${diaryId ? `/${diaryId}` : ""}`}>취소</Link>
+        <button className="button primary" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit"><Icon name="check" size={17} />{mutation.busy ? "저장하는 중…" : diaryId ? "수정한 이야기 저장" : "이 순간 저장하기"}</button>
+        </div>
       </section>
     </form>
     </div>

@@ -51,6 +51,12 @@ test("#423-S2 원본 컨테이너·단일 프레임·픽셀 수를 검사하고 
   assert.throws(() => inspectPhoto(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>').buffer));
   const trailing = new Uint8Array(load("sample.png").byteLength + 1); trailing.set(new Uint8Array(load("sample.png"))); assert.throws(() => inspectPhoto(trailing.buffer));
   assert.throws(() => inspectPhoto(new ArrayBuffer(FILE_BYTES + 1)));
+  const jpeg = new Uint8Array(load("sample.jpg"));
+  const mpf = new Uint8Array(jpeg.length + 8);
+  mpf.set(jpeg.subarray(0, 2)); mpf.set([255, 226, 0, 6, 77, 80, 70, 0], 2); mpf.set(jpeg.subarray(2), 10);
+  assert.throws(() => inspectPhoto(mpf.buffer), /여러 이미지/);
+  assert.throws(() => inspectPhoto(jpeg.slice(0, -2).buffer), /파일의 구조/);
+  assert.throws(() => inspectPhoto(new TextEncoder().encode("unsupported image format").buffer), /HEIC·GIF/);
 });
 
 test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 제거를 구분한다", async () => {
