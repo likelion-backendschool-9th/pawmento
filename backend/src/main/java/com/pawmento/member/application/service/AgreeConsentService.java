@@ -35,7 +35,11 @@ public class AgreeConsentService implements AgreeConsentUseCase {
 	@Transactional
 	public void agree(AgreeConsentCommand command) {
 		Set<ConsentItem> agreed = ConsentAgreement.check(command.version(), command.agreed());
-		Member member = loadMemberPort.loadById(command.memberId()).orElseThrow(MemberNotFoundException::new);
+		// 잠그고 읽어 그 사이 커밋된 탈퇴를 덮지 않는다. 탈퇴가 먼저 끝났으면 동의를 저장하지 않는다 (#532 리뷰)
+		Member member = loadMemberPort.loadForConsent(command.memberId()).orElseThrow(MemberNotFoundException::new);
+		if (member.isWithdrawn()) {
+			throw new MemberNotFoundException();
+		}
 		ConsentAgreement.apply(member, agreed);
 		saveMemberPort.save(member);
 		recordConsentPort.record(member.getId(), agreed, Instant.now(clock));

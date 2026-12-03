@@ -130,6 +130,17 @@ public class Member {
 		this.authVersion++;
 	}
 
+	// 막 가입해 동의 대기(0)인 회원이 동의하지 않았다. 동의하지 않은 사람의 정보를 30일 보관하지 않도록
+	// 보관이 이미 끝난 시각으로 탈퇴시켜, 다음 하드 삭제가 작성물까지 지운다. 복구 안내도 하지 않는다 (#506-S10, #532 리뷰)
+	public void withdrawWithoutRetention(Instant now) {
+		if (isWithdrawn()) {
+			return;
+		}
+		this.status = MemberStatus.WITHDRAWN;
+		this.withdrawnAt = now.minus(RETENTION);
+		this.authVersion++;
+	}
+
 	// 탈퇴 대기를 풀고 탈퇴 전 상태로 돌린다 (#155-S11).
 	// 세대는 올리지 않는다. 탈퇴할 때 이미 올라서 탈퇴 전 토큰은 복구 뒤에도 계속 거부된다
 	public void cancelWithdrawal() {

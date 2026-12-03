@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
+import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
 import com.pawmento.member.application.port.out.LoadSocialProfilePort;
 import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.domain.AuthProvider;
@@ -59,6 +60,9 @@ class ConsentGateScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private HardDeleteWithdrawnMembersUseCase hardDelete;
 
 	@TestConfiguration
 	static class FakeSocialConfig {
@@ -200,8 +204,8 @@ class ConsentGateScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#506-S10 막 가입한 회원(0)이 동의하지 않으면 204와 쿠키 삭제를 받고, 회원·소셜 계정이 바로 지워져 연결 끊기 대상에 남는다")
-	void declineDeletesJustJoinedMember() throws Exception {
+	@DisplayName("#506-S10 막 가입한 회원(0)이 동의하지 않으면 204와 쿠키 삭제를 받고 보관 없이 탈퇴되며, 다음 하드 삭제가 회원·소셜 계정을 지우고 연결 끊기 대상에 남긴다")
+	void declineWithdrawsJustJoinedMember() throws Exception {
 		String email = newEmail();
 		String kakaoId = "kakao-" + UUID.randomUUID();
 		Cookie cookie = accessTokenCookie(kakaoLogin(kakaoId, email).andReturn());
@@ -210,12 +214,19 @@ class ConsentGateScenarioTest {
 		decline(cookie).andExpect(status().isNoContent())
 			.andExpect(cookie().maxAge(AccessTokenCookie.NAME, 0));
 
+		// 회원 행을 바로 지우지 않고, 보관이 이미 끝난 탈퇴로 둔다 (#532 리뷰)
+		assertThat(jdbcTemplate.queryForObject("""
+				select status = 'WITHDRAWN' and withdrawn_at <= now() - interval '30 days' from member where id = ?
+				""", Boolean.class, memberId)).as("보관 없는 탈퇴").isTrue();
+		// 탈퇴로 토큰 세대가 올라가 예전 토큰은 더 쓸 수 없다
+		mockMvc.perform(get("/api/v1/members/me").cookie(cookie)).andExpect(status().isUnauthorized());
+
+		hardDelete.deleteExpired();
+
 		assertThat(count("select count(*) from member where id = ?", memberId)).as("회원").isZero();
 		assertThat(count("select count(*) from social_account where member_id = ?", memberId)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from social_unlink_retry where provider = 'KAKAO' and provider_user_id = ?",
 				kakaoId)).as("연결 끊기 대상").isEqualTo(1);
-		// 지워진 회원의 토큰은 더 쓸 수 없다
-		mockMvc.perform(get("/api/v1/members/me").cookie(cookie)).andExpect(status().isUnauthorized());
 	}
 
 	@Test

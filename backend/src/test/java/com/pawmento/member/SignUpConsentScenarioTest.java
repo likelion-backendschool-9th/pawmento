@@ -90,7 +90,7 @@ class SignUpConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#506-S3 필수 항목이 빠지면 400으로 가입되지 않고, 동의를 아예 보내지 않으면 기존 회원처럼 동의 버전 없이(null) 가입되며 이력은 없다")
+	@DisplayName("#506-S3 필수 항목이 빠지면 400으로 가입되지 않고, 동의를 아예 보내지 않으면 기존 회원처럼 동의 버전 없이(null) 가입되며 이력은 없다. 막기가 꺼져 있어 응답의 consentRequired는 false다")
 	void missingConsent() throws Exception {
 		String partial = newEmail();
 		signUp(partial, """
@@ -101,7 +101,9 @@ class SignUpConsentScenarioTest {
 		assertThat(memberCount(partial)).as("필수 누락 회원").isZero();
 
 		String none = newEmail();
-		signUp(none, null).andExpect(status().isCreated());
+		// 막기가 꺼져 있으면 동의가 필요해도 화면을 동의 화면으로 보내지 않는다 (#532 리뷰)
+		signUp(none, null).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.consentRequired").value(false));
 		assertThat(consentVersionOf(none)).as("동의 없이 가입한 회원의 동의 버전").isNull();
 		assertThat(consentRowCount(none)).as("동의 이력").isZero();
 	}

@@ -43,15 +43,16 @@ class MemberController {
 	private final AccessTokenCookie accessTokenCookie;
 	private final AgreeConsentUseCase agreeConsentUseCase;
 	private final DeclineConsentUseCase declineConsentUseCase;
+	private final MemberResponses memberResponses;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
-		return MemberResponse.from(getMemberUseCase.get(new GetMemberQuery(memberId)));
+		return memberResponses.of(getMemberUseCase.get(new GetMemberQuery(memberId)));
 	}
 
 	@PatchMapping("/me")
 	MemberResponse changeNickname(@LoginMember Long memberId, @Valid @RequestBody UpdateMemberNicknameRequest request) {
-		return MemberResponse.from(changeMemberNicknameUseCase
+		return memberResponses.of(changeMemberNicknameUseCase
 				.changeNickname(new ChangeMemberNicknameCommand(memberId, request.nickname())));
 	}
 
