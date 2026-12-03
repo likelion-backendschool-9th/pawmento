@@ -28,6 +28,8 @@ import com.pawmento.family.application.port.in.CheckPetAccessQuery;
 import com.pawmento.family.application.port.in.CheckPetAccessUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
+import com.pawmento.pet.application.port.in.ChangePetModeCommand;
+import com.pawmento.pet.application.port.in.ChangePetModeUseCase;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.in.GetPetOwnerQuery;
@@ -43,6 +45,9 @@ class FamilyAccessScenarioTest {
 
 	@Autowired
 	private CreatePetUseCase createPet;
+
+	@Autowired
+	private ChangePetModeUseCase changePetMode;
 
 	@Autowired
 	private SavePetFamilyMemberPort saveFamily;
@@ -94,8 +99,7 @@ class FamilyAccessScenarioTest {
 		long owner = uniqueMemberId();
 		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null, null)).petId();
 
-		assertThat(petOwners.get(new GetPetOwnerQuery(pet)))
-				.hasValueSatisfying(result -> assertThat(result.ownerMemberId()).isEqualTo(owner));
+		assertThat(petOwners.get(new GetPetOwnerQuery(pet))).contains(new GetPetOwnerResult(owner, "ACTIVE"));
 		assertThat(petOwners.get(new GetPetOwnerQuery(Long.MAX_VALUE))).isEmpty();
 		assertThatThrownBy(() -> lockPetOwners.lock(new LockPetOwnerQuery(pet)))
 				.isInstanceOf(IllegalTransactionStateException.class);
@@ -108,8 +112,15 @@ class FamilyAccessScenarioTest {
 		Optional<GetPetOwnerResult> missing = transaction
 				.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(Long.MAX_VALUE)));
 
-		assertThat(locked).hasValueSatisfying(result -> assertThat(result.ownerMemberId()).isEqualTo(lockedOwner));
+		assertThat(locked).contains(new GetPetOwnerResult(lockedOwner, "ACTIVE"));
 		assertThat(missing).isEmpty();
+
+		changePetMode.changeMode(new ChangePetModeCommand(lockedOwner, lockedPet, "GARDEN"));
+		var gardenOwner = new GetPetOwnerResult(lockedOwner, "GARDEN");
+		assertThat(petOwners.get(new GetPetOwnerQuery(lockedPet))).contains(gardenOwner);
+		Optional<GetPetOwnerResult> lockedInGarden = transaction
+				.execute(status -> lockPetOwners.lock(new LockPetOwnerQuery(lockedPet)));
+		assertThat(lockedInGarden).contains(gardenOwner);
 	}
 
 	@Test

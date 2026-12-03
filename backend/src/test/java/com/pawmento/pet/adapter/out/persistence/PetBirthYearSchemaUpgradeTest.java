@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @Import(TestcontainersConfiguration.class)
@@ -60,18 +61,30 @@ class PetBirthYearSchemaUpgradeTest {
 		}
 	}
 
-	@Test @DisplayName("#178-S3 기존 날짜·연도 미상 행을 보존하고 nullable 연도 열과 CHECK를 재적용한다")
+	@Test @DisplayName("#178-S3 [이관] 기존 행을 보존하고 날짜·연도 동시 저장을 막으며 CHECK를 재적용한다")
 	void migrationPreservesRowsAndCanRepeat() throws Exception {
+		String pets = schema + ".pets";
 		String existingFields = "select id, owner_member_id, name, tag, species, breed, birthday, "
-				+ "profile_photo_asset_id, mode, version from " + schema + ".pets order by id";
+				+ "profile_photo_asset_id, mode, version from " + pets + " order by id";
 		var before = jdbc.queryForList(existingFields);
 		updateSchema(); applyConstraint();
-		assertThat(jdbc.queryForList("select birth_year from " + schema + ".pets where birth_year is not null")).isEmpty();
+		assertThat(jdbc.queryForList("select birth_year from " + pets + " where birth_year is not null")).isEmpty();
 		assertThat(jdbc.queryForList(existingFields)).isEqualTo(before);
-		jdbc.update("update " + schema + ".pets set birth_year = 2021 where id = 3");
+
+		String allFields = "select * from " + pets + " order by id";
+		var migrated = jdbc.queryForList(allFields);
+		assertThatThrownBy(() -> jdbc.update("insert into " + pets
+				+ " (id, owner_member_id, name, tag, species, birthday, birth_year, mode, version)"
+				+ " values (4, 1, 'bad', 'bad', 'DOG', date '2020-01-01', 2020, 'ACTIVE', 0)"))
+			.isInstanceOf(DataIntegrityViolationException.class);
+		assertThatThrownBy(() -> jdbc.update("update " + pets + " set birth_year = 2020 where id = 1"))
+			.isInstanceOf(DataIntegrityViolationException.class);
+		assertThat(jdbc.queryForList(allFields)).isEqualTo(migrated);
+
+		jdbc.update("update " + pets + " set birth_year = 2021 where id = 3");
 		updateSchema(); applyConstraint();
-		assertThat(jdbc.queryForObject("select birth_year from " + schema + ".pets where id = 3", Integer.class)).isEqualTo(2021);
-		assertThat(jdbc.queryForObject("select count(*) from pg_constraint where conrelid = ?::regclass and conname = 'ck_pets_birth_information' and convalidated", Integer.class, schema + ".pets")).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select birth_year from " + pets + " where id = 3", Integer.class)).isEqualTo(2021);
+		assertThat(jdbc.queryForObject("select count(*) from pg_constraint where conrelid = ?::regclass and conname = 'ck_pets_birth_information' and convalidated", Integer.class, pets)).isEqualTo(1);
 	}
 
 	@Test @DisplayName("#346-S5 [이관] 기존 날짜·연도·미입력과 새 연월을 보존하고 잘못된 저장 조합을 막는다")
@@ -109,18 +122,7 @@ class PetBirthYearSchemaUpgradeTest {
 				.isEqualTo(migrated);
 	}
 
-	@Test @DisplayName("#178-S3 날짜와 연도 동시 INSERT·UPDATE는 DB에서 거절하고 기존 행을 보존한다")
-	void databaseRejectsBothRepresentations() throws Exception {
-		updateSchema(); applyConstraint();
-		var before = jdbc.queryForList("select * from " + schema + ".pets order by id");
-		assertThatThrownBy(() -> jdbc.update("insert into " + schema + ".pets (id, owner_member_id, name, tag, species, birthday, birth_year, mode, version) values (4, 1, 'bad', 'bad', 'DOG', date '2020-01-01', 2020, 'ACTIVE', 0)"))
-			.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-		assertThatThrownBy(() -> jdbc.update("update " + schema + ".pets set birth_year = 2020 where id = 1"))
-			.isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-		assertThat(jdbc.queryForList("select * from " + schema + ".pets order by id")).isEqualTo(before);
-	}
-
-	@Test @DisplayName("#178-S3 처음 CHECK 적용 때 기존 위반 행도 검사하고 잘못된 이관을 실패시킨다")
+	@Test @DisplayName("#178-S3 [이관] 처음 CHECK 적용 때 기존 위반 행도 검사하고 잘못된 이관을 실패시킨다")
 	void constraintValidatesExistingRows() {
 		updateSchema();
 		jdbc.update("update " + schema + ".pets set birth_year = 2020 where id = 1");

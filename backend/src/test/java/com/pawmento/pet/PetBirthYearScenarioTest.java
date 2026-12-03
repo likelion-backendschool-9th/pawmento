@@ -78,7 +78,7 @@ class PetBirthYearScenarioTest {
 		assertThat(jdbc.queryForList("select id, birthday, birth_year, version from pets where id in (?, ?) order by id", year, date)).isEqualTo(before);
 	}
 
-	@Test @DisplayName("#178-S3 기존 날짜·출생 정보 없음·1900년 이전 날짜 계약을 보존한다")
+	@Test @DisplayName("#178-S3 기존 날짜와 출생 정보 없음 계약을 보존하고 1900년 이전 연도를 재전송할 수 있다")
 	void oldDateAndUnknownAreCompatible() throws Exception {
 		long date = create("\"birthday\":\"1899-12-31\"");
 		view(date).andExpect(jsonPath("$.birthday").value("1899-12-31"))
@@ -88,10 +88,7 @@ class PetBirthYearScenarioTest {
 		view(unknown).andExpect(jsonPath("$.birthday").isEmpty()).andExpect(jsonPath("$.birthYear").isEmpty())
 			.andExpect(jsonPath("$.ageByYear").isEmpty());
 		assertThat(jdbc.queryForObject("select birth_year from pets where id = ?", Integer.class, date)).isNull();
-	}
 
-	@Test @DisplayName("#178-S3 1900년 이전 생일의 응답 연도를 편집에서 재전송할 수 있다")
-	void legacyBirthdayRoundTrips() throws Exception {
 		long id = create("\"birthday\":\"1899-12-31\"");
 		change(id, "{\"name\":\"새이름\",\"birthYear\":1899}")
 			.andExpect(status().isOk()).andExpect(jsonPath("$.name").value("새이름"))
@@ -101,6 +98,11 @@ class PetBirthYearScenarioTest {
 		change(id, "{\"birthYear\":1898}")
 			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 		view(id).andExpect(jsonPath("$.birthday").value("1899-12-31"));
+
+		long dateWithYear = create("\"birthday\":\"2020-05-12\",\"birthYear\":2020",
+			result -> result.andExpect(jsonPath("$.birthday").value("2020-05-12"))
+				.andExpect(jsonPath("$.birthYear").value(2020)));
+		assertThat(jdbc.queryForObject("select birth_year from pets where id = ?", Integer.class, dateWithYear)).isNull();
 	}
 
 	@Test @DisplayName("#178-S4 같은 연도는 날짜를 보존하고 다른 연도는 생일 null 여부와 무관하게 전환한다")
@@ -127,6 +129,7 @@ class PetBirthYearScenarioTest {
 	void badInputCannotCreateOrMutate() throws Exception {
 		long id = create("\"birthday\":\"2020-05-12\"");
 		var original = jdbc.queryForMap("select * from pets where id = ?", id);
+		assertThat(original).containsEntry("species", "DOG");
 		long count = jdbc.queryForObject("select count(*) from pets", Long.class);
 		var fields = new java.util.ArrayList<String>();
 		for (String value : List.of("-1", "0", "1899", "2027", "true", "[2020]", "{}", "\"2020\"", "2020.0", "2020.5", "1e3", "2147483648", "-2147483649")) {
@@ -138,7 +141,7 @@ class PetBirthYearScenarioTest {
 			mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
 				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"거절\",\"species\":\"DOG\"," + field + "}"))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
-			change(id, "{\"name\":\"덮어쓰기\",\"breed\":\"바뀐품종\"," + field + "}")
+			change(id, "{\"name\":\"덮어쓰기\",\"species\":\"CAT\",\"breed\":\"바뀐품종\"," + field + "}")
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 			assertThat(jdbc.queryForMap("select * from pets where id = ?", id)).isEqualTo(original);
 			assertThat(jdbc.queryForObject("select count(*) from pets", Long.class)).isEqualTo(count);
