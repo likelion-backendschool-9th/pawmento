@@ -153,6 +153,11 @@ export function NaverPlaceCanvas({
     const box = element.current;
     if (!current || !maps || !box) return;
     const { focus: wanted, selectedId: chosen } = latest.current;
+    const minZoom = placeMapOptions(latest.current.areaLoading === undefined).minZoom;
+    if (current.getMinZoom() !== minZoom) {
+      current.setOptions({ minZoom });
+      if (current.getZoom() < minZoom) current.setZoom(minZoom, false);
+    }
     if (wanted && handledFocus.current !== wanted.token) {
       handledFocus.current = wanted.token;
       if (wanted.regionZoom !== undefined) {
@@ -266,9 +271,15 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            // 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
+            if (province) {
+              latest.current.onRegionSelect?.({
+                ...region, latitude: position.lat(), longitude: position.lng(),
+              });
+              return;
+            }
+            // 구 단계에서는 확대 후 대표 장소에 접근할 수 있게 한다.
             const zoom = current.getZoom();
-            const targetZoom = province ? 12 : 13;
+            const targetZoom = 13;
             const scale = 2 ** (targetZoom - zoom);
             const label = projection.fromCoordToOffset(position);
             const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
@@ -308,7 +319,11 @@ export function NaverPlaceCanvas({
         const y = offset.y - originY;
         return { id: place.id, x, y, size: place.id === selected ? 52 : 34 };
       });
-      const groups = visiblePinGroups(pins, selected, { width, height });
+      const viewport = { width, height };
+      const worldOrigin = projection.fromCoordToOffset(new maps.LatLng(0, 0));
+      const groups = latest.current.areaLoading === undefined
+        ? visiblePinGroups(pins, selected, viewport)
+        : visiblePinGroups(pins, selected, viewport, { x: worldOrigin.x - originX, y: worldOrigin.y - originY });
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
@@ -500,9 +515,11 @@ export function NaverPlaceCanvas({
 
   // 장소를 고르면 카드가 지도 아래를 덮는다. 선택한 마커가 카드 뒤에 가려지거나 칩에 가려지면 보이는 영역 가운데로 옮긴다.
   // 두 일을 한 곳에서 해야, 옮긴 뒤의 영역으로 마커 위치를 잰다.
+  const searchZoom = areaLoading === undefined;
+
   useEffect(() => {
     settleView();
-  }, [selectedId, focus]);
+  }, [selectedId, focus, searchZoom]);
 
   useEffect(() => {
     drawMe();

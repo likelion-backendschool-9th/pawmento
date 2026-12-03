@@ -11,6 +11,8 @@ export type NaverMap = {
   };
   getZoom(): number;
   getMaxZoom(): number;
+  getMinZoom(): number;
+  setOptions(options: { minZoom: number }): void;
   setZoom(zoom: number, effect?: boolean): void;
   morph(center: NaverLatLng, zoom: number): void;
   fitBounds(

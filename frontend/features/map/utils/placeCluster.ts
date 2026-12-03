@@ -103,11 +103,14 @@ export function visiblePinGroups(
   pins: readonly ScreenPin[],
   selectedId: string | null | undefined,
   viewport: { width: number; height: number },
+  origin = { x: 0, y: 0 },
 ): PinGroup[] {
   const visible = new Set(pins.filter(({ id, x, y }) =>
     id === selectedId || (x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height),
   ).map(({ id }) => id));
-  return clusterPins(pins, selectedId).flatMap((group) => {
+  const worldPins = pins.map((pin) => ({ ...pin, x: pin.x - origin.x, y: pin.y - origin.y }));
+  return clusterPins(worldPins, selectedId).flatMap((worldGroup) => {
+    const group = { ...worldGroup, x: worldGroup.x + origin.x, y: worldGroup.y + origin.y };
     if (!group.ids.some((id) => visible.has(id))) return [];
     if (group.ids.length === 1 || group.ids.includes(selectedId ?? "")) return [group];
     return [{
