@@ -17,6 +17,7 @@ import com.pawmento.community.application.exception.PostConcurrentModificationEx
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.LoadPostStatesPort;
+import com.pawmento.community.application.port.out.PostPurgePort;
 import com.pawmento.community.application.port.out.SavePostPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Post;
@@ -27,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort,
-		LoadPostStatesPort {
+		LoadPostStatesPort, PostPurgePort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
@@ -120,4 +121,18 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 		return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
 	}
 
+	@Override
+	public List<Long> idsWrittenBy(Long authorId) {
+		return postJpaRepository.findIdsByAuthorId(authorId);
+	}
+
+	@Override
+	public boolean lock(Long postId) {
+		return postJpaRepository.lockForPurge(postId).isPresent();
+	}
+
+	@Override
+	public void delete(Long postId) {
+		postJpaRepository.deleteRow(postId);
+	}
 }
