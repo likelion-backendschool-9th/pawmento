@@ -16,6 +16,7 @@ import { useDiaryReadScope } from "../hooks/DiaryReadContext";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
 import { diaryActions, diaryDraftError, diaryTitleLength, type DiaryDraft } from "../utils/diaryWriteView";
 import type { DiaryReadEntry } from "../types/DiaryRead";
+import { useDiaryAutoLocation } from "../hooks/useDiaryAutoLocation";
 import { useDiaryAttachments } from "../hooks/useDiaryAttachments";
 import { useDiaryRecording } from "../hooks/useDiaryRecording";
 import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
@@ -41,6 +42,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [baseline, setBaseline] = useState(draft);
   const [record, setRecord] = useState<DiaryReadEntry | null>(null);
   const [location, setLocation] = useState<DiaryLocationInput | undefined>();
+  const [locationRevision, setLocationRevision] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const [validation, setValidation] = useState("");
@@ -54,6 +56,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const consentBlocked = consentBlocksEdit(consent.request, petId, diaryId, record?.attachments.map(file => file.assetId));
   const confirming = submission?.petId === petId;
   const ready = state.status === "ready" && state.pet?.id === petId;
+  const effectiveLocation = location ?? record?.location;
+  const checkAuto = effectiveLocation?.mode === "AUTO" && (location?.mode === "AUTO" || uploads.changed);
+  const eligibleWithoutCandidate = uploads.hasConsentedPhoto || uploads.items.some(item => !item.removed && item.type === "IMAGE" && !!item.existing);
+  const autoLocation = useDiaryAutoLocation({ petId, mode: (state.pet ?? confirmedPet)?.mode ?? "", diaryId, version: record?.version,
+    ids: uploads.ids, enabled: checkAuto, blocked: !ready || uploads.blocked || consentBlocked || conflictReview.busy,
+    eligibleWithoutCandidate, attachmentRevision: uploads.compositionRevision, selectionRevision: locationRevision });
   const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
   useUnsavedChanges(dirty);
   // 접근 상실에는 숨김만 하지 않고 메모리의 초안/상세를 즉시 폐기한다.
@@ -92,7 +100,8 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (checkAuto && (document.hidden || !navigator.onLine)) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
     const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: location ? { ...location } : undefined };
@@ -127,12 +136,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           <small>{draft.content.length} / 3,000자</small>
         </fieldset>
         <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || conflictReview.busy || mutation.busy || confirming} acceptSelection={!conflictReview.busy && !mutation.busy && !confirming} />
-        <ServerDiaryLocation petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocation(value); }} />
+        <ServerDiaryLocation auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
         {validation && <p className="error" role="alert">{validation}</p>}
         {conflictReview.message && <p role="status">{conflictReview.message}</p>}
         <DiaryWriteError reviewEdit={diaryId ? conflictReview.review : undefined} reviewing={conflictReview.busy} reviewFiles={!diaryId ? mutation.reviewCreateConflict : undefined} inspect={inspect} failure={mutation.failure} petId={petId} latest={diaryId ? latest : undefined} confirmAccess={() => void selection.confirm(petId)} />
         {confirming && !mutation.failure && <div className="error" role="status">저장 결과 확인이 필요해요.<button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button></div>}
-        <button className="button" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
+        <button className="button" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit">{mutation.busy ? "저장하는 중…" : "기록 저장하기"}</button>
       </section>
     </form>
     </div>
