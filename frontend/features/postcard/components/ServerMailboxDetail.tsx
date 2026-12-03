@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CollectionHeading } from "@/components/CollectionHeading";
+import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
 import { getPostcardImage, mailboxRequestFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../api/postcardApi";
@@ -103,7 +104,7 @@ function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet
   const url = image && "url" in image ? image.url : undefined;
   const error = image && "error" in image ? image.error : undefined;
   return <PostcardPaperLayout
-    card={card}
+    card={{ ...card, createdAt: registrationDate(card.createdAt) }}
     petName={pet.name}
     illustrated
     imageUrl={url}

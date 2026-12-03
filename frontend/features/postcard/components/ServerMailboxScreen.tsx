@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { RecordActionLink } from "@/components/RecordAction";
+import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeEmpty, LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
 import { mailboxRequestFailure, mailboxUsageFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
@@ -121,7 +122,7 @@ function MailboxArchive({ pet, api, mailboxPath, composePath }: {
               <span className="badge">{statusLabel[card.status]}</span>
               <h2>{card.title}</h2>
               {card.text && <p>{card.text}</p>}
-              <small>{card.createdAt.slice(0, 10)}</small>
+              <small>{registrationDate(card.createdAt)}</small>
             </section>
           </Link>
         ))}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPostcardApi, mailboxUsageFailure, removeConfirmedPostcard, type ServerPostcard } from "../features/postcard/api/postcardApi.ts";
+import { createPostcardApi, mailboxUsageFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../features/postcard/api/postcardApi.ts";
 import { appendMailboxPage, loadMailboxUsage, mailboxAccess, mailboxNextCursor, mailboxRoute, removeFromMailbox } from "../features/postcard/utils/mailboxView.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 
@@ -120,6 +120,38 @@ test("#129-S8 삭제를 취소하면 요청이 없고 확인 후 204를 받으�
   const updated = removeFromMailbox(page, card.postcardId);
   assert.deepEqual(updated?.items.map((item) => item.postcardId), [2]);
   assert.equal(updated?.nextCursor, page.nextCursor);
+});
+
+test("#129-S8 [외부] 삭제 실패 뒤 엽서가 없으면 성공하고 확인할 수 없으면 원래 오류를 던진다", async () => {
+  const notFound = new ApiError(404, "UNKNOWN", "엽서를 찾을 수 없어요.");
+  let removeError: Error = new TypeError("연결이 끊겼어요.");
+  let lookupResult: ServerPostcard | Error = notFound;
+  let lookups = 0;
+  const api: Pick<PostcardApi, "remove" | "get"> = {
+    async remove() { throw removeError; },
+    async get(petId, postcardId) {
+      assert.equal(petId, owner.id);
+      assert.equal(postcardId, card.postcardId);
+      lookups += 1;
+      if (lookupResult instanceof Error) throw lookupResult;
+      return lookupResult;
+    },
+  };
+  const remove = () => removeConfirmedPostcard(api, owner.id, card.postcardId, true);
+
+  assert.equal(await remove(), true);
+  removeError = notFound;
+  assert.equal(await remove(), true);
+
+  lookupResult = card;
+  await assert.rejects(remove, (cause) => cause === removeError);
+  lookupResult = new ApiError(503, "UNKNOWN", "엽서를 불러오지 못했어요.");
+  await assert.rejects(remove, (cause) => cause === removeError);
+  assert.equal(lookups, 4);
+
+  removeError = new ApiError(401, "UNKNOWN", "로그인이 필요합니다.");
+  await assert.rejects(remove, (cause) => cause === removeError);
+  assert.equal(lookups, 4);
 });
 
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {

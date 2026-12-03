@@ -66,14 +66,25 @@ export async function getPostcardImage(imageUrl: string, signal?: AbortSignal) {
 }
 
 export async function removeConfirmedPostcard(
-  api: Pick<PostcardApi, "remove">,
+  api: Pick<PostcardApi, "remove" | "get">,
   petId: PostcardId,
   postcardId: PostcardId,
   confirmed: boolean,
 ) {
   if (!confirmed) return false;
-  await api.remove(petId, postcardId);
-  return true;
+  try {
+    await api.remove(petId, postcardId);
+    return true;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 401) throw cause;
+
+    try {
+      await api.get(petId, postcardId);
+    } catch (lookupError) {
+      if (lookupError instanceof ApiError && lookupError.status === 404) return true;
+    }
+    throw cause;
+  }
 }
 
 export function mailboxRequestFailure(cause: unknown, fallback: string) {
