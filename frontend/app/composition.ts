@@ -53,8 +53,9 @@ export function createDependencies() {
   const lifeRepository = new BrowserLifeRepository();
   // 데모 산책 기록과 날짜별 보기가 같은 메모리를 보도록 한 곳에서 만든다
   const demoWalks = new DemoWalkRepository();
+  const memoryPins = createMapPinApi(http);
   const mapSource = createMapSource({
-    pins: createMapPinApi(http),
+    pins: memoryPins,
     walks: createWalkApi(http),
     history: createWalkHistoryApi(http),
     demoPins: new DemoMapPinRepository(),
@@ -81,6 +82,7 @@ export function createDependencies() {
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
     diaryRead: createDiaryReadApi(http),
+    memoryPins,
     postcards: createPostcardApi(http),
     questionRead: createQuestionReadApi(http),
     questionWrite: createQuestionWriteApi(http),
