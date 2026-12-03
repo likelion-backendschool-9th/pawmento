@@ -14,6 +14,7 @@
 | 구조·인증 | [백엔드 구조](../backend-architecture.md), [인증 기반](../member/auth-base.md) |
 | 개발 이슈 | [#31](https://github.com/likelion-backendschool-9th/pawmento/issues/31) |
 | 구현 계획 | [현재 질문과 답변부터 구현하기](question-flow.md) — 초기 데이터·배정·답변·공통 진행과 관리자 API 6단계 |
+| 프론트 실제 API 연결 계획 | [질문 화면 연결](frontend-connection.md) — #514, 조회·쓰기·사진/음성·실계정 확인 |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
 
 ## 요구사항
