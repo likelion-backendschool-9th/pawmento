@@ -1,4 +1,5 @@
-import type { PetInput } from "../../features/pet/types/Pet.ts";
+import type { Pet, PetInput } from "../../features/pet/types/Pet.ts";
+import { hasConfirmedPetSpecies } from "../../features/pet/types/petSpecies.ts";
 import type { Workspace } from "../../features/shell/types/workspace.ts";
 import { validateDate } from "../../lib/date.ts";
 import { validBirthSelection } from "../../features/pet/utils/birthDateSelection.ts";
@@ -13,10 +14,11 @@ export interface RuntimePort {
   id(): string;
   now(): string;
 }
-export function validatePet(input: PetInput): void {
+export function validatePet(input: PetInput, previous?: Pet): void {
   if (!input.name.trim() || input.name.trim().length > 20)
     throw Error("이름은 1~20자로 입력해 주세요.");
-  if (!["DOG", "CAT", "OTHER"].includes(input.species))
+  if (!hasConfirmedPetSpecies(input.species, input.customSpeciesName) ||
+      (input.species === "OTHER" && previous?.species !== "OTHER"))
     throw Error("반려동물의 종류를 선택해 주세요.");
   if (input.birthday) validateDate(input.birthday);
   if (input.birthDatePreview && (input.birthday || !validBirthSelection(input.birthDatePreview) || input.birthDatePreview.length === 10))
@@ -145,24 +147,19 @@ export function createWorkspaceUseCases(
     load: (accountId: string) => repository.load(accountId),
     savePet: (accountId: string, input: PetInput, id?: string) =>
       mutate(accountId, (state) => {
-        validatePet(input);
-        if (
-          id &&
-          state.pets.find((pet) => pet.id === id)?.accessRole &&
-          state.pets.find((pet) => pet.id === id)?.accessRole !== "OWNER"
-        )
+        const existing = id ? state.pets.find((pet) => pet.id === id) : undefined;
+        if (id && !existing) throw Error("반려동물을 찾을 수 없어요.");
+        if (existing?.accessRole && existing.accessRole !== "OWNER")
           throw Error("프로필은 소유자만 수정할 수 있어요.");
-        if (id && !state.pets.some((pet) => pet.id === id))
-          throw Error("반려동물을 찾을 수 없어요.");
+        validatePet(input, existing);
         const pet = {
           ...input,
+          customSpeciesName: input.customSpeciesName,
+          speciesDetail: input.species === "OTHER" ? existing?.speciesDetail : undefined,
           birthDatePreview: input.birthDatePreview || undefined,
           name: input.name.trim(),
           id: id ?? runtime.id(),
-          mode:
-            (id
-              ? state.pets.find((existing) => existing.id === id)?.mode
-              : undefined) ?? "ACTIVE",
+          mode: existing?.mode ?? "ACTIVE",
         };
         state.pets = id
           ? state.pets.map((existing) =>

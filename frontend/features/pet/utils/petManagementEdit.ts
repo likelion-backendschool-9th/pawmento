@@ -1,6 +1,5 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type { EditPetProfileInput, ManagedPet } from "../types/ManagedPet.ts";
-import { isLegacyPetSpecies } from "../types/petSpecies.ts";
 
 export function profileInput(pet: ManagedPet): EditPetProfileInput {
   let birthday = pet.birthday ?? "";
@@ -19,6 +18,10 @@ export function profileInput(pet: ManagedPet): EditPetProfileInput {
   };
 }
 
+function sameSpecies(first: EditPetProfileInput, second: EditPetProfileInput) {
+  return first.species === second.species && first.customSpeciesName === second.customSpeciesName;
+}
+
 export function profileChanges(original: EditPetProfileInput, input: EditPetProfileInput) {
   const name = input.name.trim();
   const breed = input.breed.trim();
@@ -28,10 +31,19 @@ export function profileChanges(original: EditPetProfileInput, input: EditPetProf
 
   return {
     ...(name !== original.name && { name }),
-    ...(input.species !== original.species && isLegacyPetSpecies(input.species) && { species: input.species }),
+    ...(!sameSpecies(input, original) && {
+      species: input.species,
+      ...(input.species === "CUSTOM" && { customSpeciesName: input.customSpeciesName }),
+    }),
     ...(breed !== original.breed && { breed }),
     ...(input.birthday && input.birthday !== original.birthday && { birthday: input.birthday }),
   };
+}
+
+export function applyProfileChanges(original: EditPetProfileInput, changes: Partial<EditPetProfileInput>): EditPetProfileInput {
+  const saved = { ...original, ...changes };
+  if (changes.species && changes.species !== "CUSTOM") delete saved.customSpeciesName;
+  return saved;
 }
 
 export function rebaseProfileInput(
@@ -39,7 +51,7 @@ export function rebaseProfileInput(
   input: EditPetProfileInput,
   latest: EditPetProfileInput,
 ): EditPetProfileInput {
-  const kind = input.species === original.species ? latest : input;
+  const kind = sameSpecies(input, original) ? latest : input;
   return {
     name: input.name.trim() === original.name ? latest.name : input.name,
     species: kind.species,

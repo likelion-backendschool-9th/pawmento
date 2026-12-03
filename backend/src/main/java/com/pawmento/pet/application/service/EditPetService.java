@@ -31,7 +31,7 @@ public class EditPetService implements EditPetUseCase {
 		PetSpecies species = PetSpeciesParser.optional(command.species());
 		LocalDate today = PetDates.today(clock);
 		pet.edit(command.name(), species, command.breed(), command.birthday(), command.birthYear(),
-				command.birthMonth(), command.birthPrecision(), today);
+				command.birthMonth(), command.birthPrecision(), today, command.customSpeciesName());
 		savePetPort.save(pet);
 		return PetResult.from(pet, today);
 	}

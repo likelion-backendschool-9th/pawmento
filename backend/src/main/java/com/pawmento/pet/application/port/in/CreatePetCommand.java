@@ -10,7 +10,13 @@ public record CreatePetCommand(
 		LocalDate birthday,
 		Integer birthYear,
 		Integer birthMonth,
-		String birthPrecision) {
+		String birthPrecision,
+		String customSpeciesName) {
+
+	public CreatePetCommand(Long memberId, String name, String species, String breed, LocalDate birthday,
+			Integer birthYear, Integer birthMonth, String birthPrecision) {
+		this(memberId, name, species, breed, birthday, birthYear, birthMonth, birthPrecision, null);
+	}
 
 	public CreatePetCommand(Long memberId, String name, String species, String breed, LocalDate birthday,
 			Integer birthYear) {
