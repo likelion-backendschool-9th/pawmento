@@ -20,7 +20,9 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -33,6 +35,7 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   @Autowired EditPetUseCase editPets;
   @Autowired LoadPostcardPort postcards;
   @Autowired PostcardWorkTransactions transactions;
+  @Autowired @Qualifier("postcardSchema") InitializingBean postcardSchema;
 
   // 서버가 외부 호출 도중 꺼진 것을 흉내 낸다. 작업 코드가 잡지 않는 Error다.
   static final class Crash extends Error {}
@@ -268,14 +271,24 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
-  @DisplayName("#512-S3 품종이 저장된 옛 엽서도 품종 없이 그려 COMPLETED가 되고 목록·상세 응답은 그대로다")
+  @DisplayName("#512-S3 #516-S3 [이관] 품종 열 제거를 재실행해도 기존 엽서가 보존되고 생성·조회된다")
   void completesLegacyPostcard() throws Exception {
     long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원 산책");
     long id = postcard(a, pet, diarySource(diary));
-    // 새 테스트 DB에 이전 버전의 열을 재현한다.
     jdbc.execute("alter table postcards add column if not exists source_pet_breed varchar(100)");
     assertThat(jdbc.update("update postcards set source_pet_breed=? where id=?", "말티즈", id))
         .isOne();
+    String before = jdbc.queryForObject(
+        "select (to_jsonb(p) - 'source_pet_breed')::text from postcards p where id=?", String.class, id);
+    for (int run = 0; run < 2; run++) {
+      postcardSchema.afterPropertiesSet();
+      assertThat(jdbc.queryForObject("""
+          select count(*) from pg_attribute where attrelid = 'postcards'::regclass
+            and attname = 'source_pet_breed' and not attisdropped
+          """, Integer.class)).isZero();
+      assertThat(jdbc.queryForObject("select to_jsonb(p)::text from postcards p where id=?", String.class, id))
+          .isEqualTo(before);
+    }
     returnsPng();
 
     drain();
