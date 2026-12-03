@@ -26,7 +26,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
 import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
-import com.pawmento.diary.application.port.in.GetDiaryEntryResult;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
@@ -36,7 +35,6 @@ import com.pawmento.question.application.port.in.CreateQuestionAnswerCommand;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerUseCase;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptCommand;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptUseCase;
-import com.pawmento.question.application.port.in.QuestionAnswerResult;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 7. 작성자 표시(#155-R7)와 docs/diary/withdrawn-author.md 1장에 있다.
@@ -50,6 +48,8 @@ class WithdrawalDisplayScenarioTest {
 
 	private static final String DIARIES = "/api/v1/diaries";
 	private static final String ANSWERS = "/api/v1/questions/answers";
+	// 시나리오의 문구 그대로 적는다. 본 코드의 상수를 쓰면 문구가 바뀌어도 테스트가 같이 바뀌어 잡지 못한다 (#504 리뷰)
+	private static final String WITHDRAWN = "탈퇴한 회원입니다";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -91,8 +91,8 @@ class WithdrawalDisplayScenarioTest {
 
 		// S24 보관 중(10일 지남): 보여 줄 때만 가리고 저장된 이름은 그대로다
 		withdrawAt(writer, Instant.now().minus(Duration.ofDays(10)));
-		expectAuthor(owner, pet, written, writer, GetDiaryEntryResult.Author.WITHDRAWN_NAME);
-		expectAnswerAuthor(owner, pet, answer, writer, QuestionAnswerResult.Author.WITHDRAWN_NAME);
+		expectAuthor(owner, pet, written, writer, WITHDRAWN);
+		expectAnswerAuthor(owner, pet, answer, writer, WITHDRAWN);
 		assertThat(snapshotOf(written)).as("보관 중 다이어리에 저장된 이름").isEqualTo("작성가족");
 		assertThat(answerSnapshotOf(answer)).as("보관 중 답변에 저장된 이름").isEqualTo("작성가족");
 
@@ -103,8 +103,8 @@ class WithdrawalDisplayScenarioTest {
 
 		// S26 하드 삭제: 회원 행이 없으면 확인 포트가 그 작성자를 돌려준다
 		jdbcTemplate.update("delete from member where id = ?", writer);
-		expectAuthor(owner, pet, written, writer, GetDiaryEntryResult.Author.WITHDRAWN_NAME);
-		expectAnswerAuthor(owner, pet, answer, writer, QuestionAnswerResult.Author.WITHDRAWN_NAME);
+		expectAuthor(owner, pet, written, writer, WITHDRAWN);
+		expectAnswerAuthor(owner, pet, answer, writer, WITHDRAWN);
 
 		// 같은 목록에 있는 다른 작성자의 일기는 원래 이름이다
 		mockMvc.perform(get(DIARIES + "?petId=" + pet).with(loginAs(owner)))
