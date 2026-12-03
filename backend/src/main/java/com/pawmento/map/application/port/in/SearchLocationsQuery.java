@@ -12,13 +12,16 @@ public record SearchLocationsQuery(Long memberId, Long petId, Kind kind, String 
       throw new InvalidLocationSearchRequestException();
     }
     // strip 전에 검사해 앞뒤 줄바꿈·탭도 조용히 지우지 않고 거부한다.
-    if (query.codePoints().anyMatch(c -> Character.isISOControl(c)
+    if (query.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 0x2028 || c == 0x2029
         || (c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE))) {
       throw new InvalidLocationSearchRequestException();
     }
     query = query.strip();
     int length = query.codePointCount(0, query.length());
-    if (length < 1 || length > 100) {
+    // NBSP·좁은 NBSP·폭 없는 공백 등 공백/포맷 문자만으로 예산을 소비하지 않는다.
+    boolean hasContent = query.codePoints().anyMatch(c -> !Character.isWhitespace(c)
+        && !Character.isSpaceChar(c) && Character.getType(c) != Character.FORMAT);
+    if (length < 1 || length > 100 || !hasContent) {
       throw new InvalidLocationSearchRequestException();
     }
   }
