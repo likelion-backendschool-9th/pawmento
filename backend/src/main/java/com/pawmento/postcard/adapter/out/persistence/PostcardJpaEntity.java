@@ -43,9 +43,6 @@ public class PostcardJpaEntity {
   @Column(nullable = false, length = 16)
   private String sourcePetSpecies;
 
-  @Column(length = 100)
-  private String sourcePetBreed;
-
   @Column(length = 64)
   private String sourcePhotoKey;
 
@@ -95,7 +92,6 @@ public class PostcardJpaEntity {
     row.sourceContent = p.getSourceContent();
     row.sourceNote = p.getSourceNote();
     row.sourcePetSpecies = p.getSourcePetSpecies();
-    row.sourcePetBreed = p.getSourcePetBreed();
     row.sourcePhotoKey = p.getSourcePhotoKey();
     row.generator = p.getGenerator();
     row.title = p.getTitle();
@@ -122,7 +118,6 @@ public class PostcardJpaEntity {
         sourceContent,
         sourceNote,
         sourcePetSpecies,
-        sourcePetBreed,
         sourcePhotoKey,
         generator,
         title,

@@ -100,7 +100,7 @@ class CloudflarePostcardImageAdapterTest {
 
     var image =
         f.adapter()
-            .generate(new PostcardImageRequest(null, "바닷가에서 노을을 보며 산책했다", "빨간 목줄", "DOG", "말티즈", JPEG));
+            .generate(new PostcardImageRequest(null, "바닷가에서 노을을 보며 산책했다", "빨간 목줄", "DOG", JPEG));
 
     assertThat(image.contentType()).isEqualTo("image/png");
     assertThat(image.bytes()).isEqualTo(PNG);
@@ -108,8 +108,8 @@ class CloudflarePostcardImageAdapterTest {
   }
 
   @Test
-  @DisplayName("#103-S7 사진이 없으면 참조 사진 없이 종·품종으로 그리게 하고, JPEG 응답은 형식을 그대로 알린다")
-  void withoutPhotoUsesBreed() {
+  @DisplayName("#512-S2 사진이 없으면 참조 사진 없이 종으로만 그리게 하고, JPEG 응답은 형식을 그대로 알린다")
+  void withoutPhotoUsesSpecies() {
     var f = fixture();
     f.server()
         .expect(requestTo(URL))
@@ -117,12 +117,13 @@ class CloudflarePostcardImageAdapterTest {
             content()
                 .string(
                     allOf(
-                        containsString("cat (breed: 코리안 숏헤어)"),
+                        containsString("The main subject is a cat."),
+                        not(containsString("breed")),
                         not(containsString("input_image_0")),
                         not(containsString("image 0")))))
         .andRespond(withSuccess(imageJson(JPEG), MediaType.APPLICATION_JSON));
 
-    var image = f.adapter().generate(new PostcardImageRequest(null, null, "창가에서 낮잠", "CAT", "코리안 숏헤어", null));
+    var image = f.adapter().generate(new PostcardImageRequest(null, null, "창가에서 낮잠", "CAT", null));
 
     assertThat(image.contentType()).isEqualTo("image/jpeg");
     f.server().verify();
@@ -133,7 +134,7 @@ class CloudflarePostcardImageAdapterTest {
   void nonDogOrCatUsesGenericAnimal() {
     for (String species : java.util.List.of("BIRD", "CUSTOM", "OTHER")) {
       String prompt = CloudflarePostcardImageAdapter.prompt(
-          new PostcardImageRequest(null, null, null, species, null, null));
+          new PostcardImageRequest(null, null, null, species, null));
       assertThat(prompt).as(species).contains("The main subject is a pet animal.").doesNotContain(species);
     }
   }
@@ -149,7 +150,7 @@ class CloudflarePostcardImageAdapterTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body("{\"success\":false,\"errors\":[{\"code\":3036,\"message\":\"daily free allocation used up\"}]}"));
 
-    assertThatThrownBy(() -> f.adapter().generate(new PostcardImageRequest(null, "산책", null, "DOG", null, null)))
+    assertThatThrownBy(() -> f.adapter().generate(new PostcardImageRequest(null, "산책", null, "DOG", null)))
         .isInstanceOf(PostcardGenerationFailedException.class)
         .hasMessageContaining("429")
         .hasMessageContaining("3036")
@@ -167,7 +168,7 @@ class CloudflarePostcardImageAdapterTest {
     f.server()
         .expect(requestTo(URL))
         .andRespond(withSuccess(imageJson(new byte[] {1, 2, 3, 4, 5}), MediaType.APPLICATION_JSON));
-    var request = new PostcardImageRequest(null, "산책", null, "DOG", null, null);
+    var request = new PostcardImageRequest(null, "산책", null, "DOG", null);
 
     assertThatThrownBy(() -> f.adapter().generate(request))
         .isInstanceOf(PostcardGenerationFailedException.class)
@@ -217,7 +218,7 @@ class CloudflarePostcardImageAdapterTest {
       f.server()
           .expect(requestTo(URL))
           .andRespond(withSuccess(imageJson(broken), MediaType.APPLICATION_JSON));
-    var request = new PostcardImageRequest(null, "산책", null, "DOG", null, null);
+    var request = new PostcardImageRequest(null, "산책", null, "DOG", null);
 
     for (int i = 0; i < 3; i++)
       assertThatThrownBy(() -> f.adapter().generate(request))
@@ -246,7 +247,7 @@ class CloudflarePostcardImageAdapterTest {
   void longContentIsClippedSafely() {
     String content = "a".repeat(CloudflarePostcardImageAdapter.MAX_CONTENT_LENGTH - 1) + "🐶" + "b".repeat(10);
     String prompt =
-        CloudflarePostcardImageAdapter.prompt(new PostcardImageRequest(null, content, null, "DOG", null, null));
+        CloudflarePostcardImageAdapter.prompt(new PostcardImageRequest(null, content, null, "DOG", null));
 
     assertThat(prompt).doesNotContain("bbb").contains("aaa\"");
     assertThat(prompt.chars().filter(c -> Character.isSurrogate((char) c)).count()).isZero();
@@ -259,7 +260,7 @@ class CloudflarePostcardImageAdapterTest {
     String answer = "가".repeat(1000) + "나".repeat(2000);
     String prompt =
         CloudflarePostcardImageAdapter.prompt(
-            new PostcardImageRequest(question, answer, null, "DOG", null, null));
+            new PostcardImageRequest(question, answer, null, "DOG", null));
 
     assertThat(prompt)
         .contains(

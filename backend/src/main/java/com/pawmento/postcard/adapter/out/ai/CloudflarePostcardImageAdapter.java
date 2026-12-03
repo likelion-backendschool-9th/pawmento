@@ -151,11 +151,9 @@ public class CloudflarePostcardImageAdapter implements GeneratePostcardImagePort
 
   // 프롬프트는 영어 지시문에 사용자의 글을 따옴표로 넣는다. 글자·워터마크가 그림에 들어가지 않게 한다.
   static String prompt(PostcardImageRequest r) {
-    var subject = new StringBuilder(animal(r.species()));
-    if (r.breed() != null && !r.breed().isBlank()) subject.append(" (breed: ").append(r.breed().strip()).append(")");
     var p = new StringBuilder();
     p.append("A soft hand-painted watercolor illustration for a landscape postcard. ");
-    p.append("The main subject is a ").append(subject).append(". ");
+    p.append("The main subject is a ").append(animal(r.species())).append(". ");
     if (r.photoJpeg() != null)
       p.append("Make the animal look like the pet in image 0: same fur color, markings and face. ")
           .append("Do not copy the photo's background. ");

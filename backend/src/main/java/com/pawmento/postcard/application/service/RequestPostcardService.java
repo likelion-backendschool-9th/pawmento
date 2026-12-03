@@ -54,7 +54,6 @@ public class RequestPostcardService implements RequestPostcardUseCase {
             source.content(),
             c.note(),
             pet.species(),
-            pet.breed(),
             pet.garden(),
             photo != null,
             c.consent(),

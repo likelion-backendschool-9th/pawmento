@@ -66,7 +66,6 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     assertThat(sent).hasSize(1);
     assertThat(sent.get(0).content()).isEqualTo("바닷가에서 노을을 보며 산책했다");
     assertThat(sent.get(0).species()).isEqualTo("DOG");
-    assertThat(sent.get(0).breed()).isEqualTo("말티즈");
     call(a, get("/api/v1/postcards/" + id + "?petId=" + pet))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"))
@@ -244,15 +243,15 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
-  @DisplayName("#103-S15 생성기는 설명과 요청 때의 종·품종을 받는다")
-  void noteAndBreedAtRequest() throws Exception {
+  @DisplayName("#512-S1 서버에 품종이 남아 있어도 생성기는 설명과 요청 때의 종만 받는다")
+  void noteAndSpeciesAtRequest() throws Exception {
     long a = member(), pet = pet(a, "GARDEN");
     long voice = diary(a, pet, "", asset(a, pet, true));
     long text = diary(a, pet, "산책길에서 만난 친구");
     String note = "공원 벤치 옆에서 낙엽을 밟으며 놀았다";
     postcard(a, pet, withNote(voice, note));
     postcard(a, pet, withNote(text, note));
-    editPets.edit(new EditPetCommand(a, pet, "콩이", "DOG", "푸들", null));
+    editPets.edit(new EditPetCommand(a, pet, "콩이", "CAT", "코리안 숏헤어", null));
     returnsPng();
 
     drain();
@@ -263,8 +262,31 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     assertThat(sent.get(0).note()).isEqualTo(note);
     assertThat(sent.get(1).content()).isEqualTo("산책길에서 만난 친구");
     assertThat(sent.get(1).note()).isEqualTo(note);
-    assertThat(sent).extracting(PostcardImageRequest::breed).containsOnly("말티즈");
     assertThat(sent).extracting(PostcardImageRequest::species).containsOnly("DOG");
+  }
+
+  @Test
+  @DisplayName("#512-S3 품종이 저장된 옛 엽서도 품종 없이 그려 COMPLETED가 되고 목록·상세 응답은 그대로다")
+  void completesLegacyPostcard() throws Exception {
+    long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원 산책");
+    long id = postcard(a, pet, diarySource(diary));
+    // 새 테스트 DB에 이전 버전의 열을 재현한다.
+    jdbc.execute("alter table postcards add column if not exists source_pet_breed varchar(100)");
+    assertThat(jdbc.update("update postcards set source_pet_breed=? where id=?", "말티즈", id))
+        .isOne();
+    returnsPng();
+
+    drain();
+
+    assertThat(stateOf(id)).isEqualTo("COMPLETED");
+    call(a, get("/api/v1/postcards?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].postcardId").value(id))
+        .andExpect(jsonPath("$.items[0].status").value("COMPLETED"));
+    call(a, get("/api/v1/postcards/" + id + "?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.breed").doesNotExist());
   }
 
   // 저장된 값이 도메인 규칙에 맞지 않게 만든다. 만드는 중인데 완성 이미지 값이 있으면 복원 때 실패한다.

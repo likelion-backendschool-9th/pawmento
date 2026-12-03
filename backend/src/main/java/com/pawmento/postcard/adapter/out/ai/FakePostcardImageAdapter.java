@@ -26,7 +26,7 @@ public class FakePostcardImageAdapter implements GeneratePostcardImagePort {
 
   @Override
   public GeneratedPostcardImage generate(PostcardImageRequest r) {
-    int seed = Objects.hash(r.content(), r.note(), r.species(), r.breed());
+    int seed = Objects.hash(r.content(), r.note(), r.species());
     var image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
     Graphics2D g = image.createGraphics();
     try {

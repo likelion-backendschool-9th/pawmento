@@ -14,7 +14,7 @@ class FakePostcardImageAdapterTest {
   void drawsLandscapePng() throws Exception {
     var image =
         new FakePostcardImageAdapter()
-            .generate(new PostcardImageRequest(null, "바닷가 산책", null, "DOG", "말티즈", null));
+            .generate(new PostcardImageRequest(null, "바닷가 산책", null, "DOG", null));
 
     assertThat(image.contentType()).isEqualTo("image/png");
     var decoded = ImageIO.read(new ByteArrayInputStream(image.bytes()));
