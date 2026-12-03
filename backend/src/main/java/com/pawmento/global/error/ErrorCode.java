@@ -17,6 +17,8 @@ public enum ErrorCode {
 	CONSENT_OUTDATED,
 	// 로그인은 했지만 지금 버전 약관에 동의하지 않아 동의 화면을 거쳐야 함 (403, #506-S5)
 	CONSENT_REQUIRED,
+	// 위치정보 이용약관에 동의하지 않아 위치 기능을 쓸 수 없음. 화면은 동의 시트를 띄움 (403, #506-S15)
+	LOCATION_CONSENT_REQUIRED,
 	// 입력값이 규칙에 맞지 않음 (400)
 	VALIDATION,
 	// 서버 자체 요청량 제한 초과 (429)

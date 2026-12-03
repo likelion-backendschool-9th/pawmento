@@ -2,6 +2,12 @@
 DO $$
 BEGIN
   LOCK TABLE postcards IN SHARE ROW EXCLUSIVE MODE;
+  -- 이미 제거된 DB에서는 ALTER TABLE의 배타 잠금을 피한다.
+  IF EXISTS (SELECT 1 FROM pg_attribute
+      WHERE attrelid = 'postcards'::regclass
+        AND attname = 'source_pet_breed' AND NOT attisdropped) THEN
+    ALTER TABLE postcards DROP COLUMN IF EXISTS source_pet_breed;
+  END IF;
   -- 질문 답변 원본을 허용하는 제약으로 한 번만 바꾼다 (#125-S5).
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
       WHERE conname = 'ck_postcards_source_kind_v2' AND conrelid = 'postcards'::regclass) THEN

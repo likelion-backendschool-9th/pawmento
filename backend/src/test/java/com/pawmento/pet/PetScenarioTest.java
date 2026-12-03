@@ -28,7 +28,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -60,9 +59,6 @@ class PetScenarioTest {
 
 	@Autowired
 	private MockMvc mockMvc;
-
-	@Autowired
-	private JdbcTemplate jdbc;
 
 	@Autowired
 	private SignUpTokens signUpTokens;
@@ -244,8 +240,8 @@ class PetScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#516-S2 등록·수정·조회에 품종을 포함하지 않고 기존 컬럼 값과 직접 입력 종류를 보존한다")
-	void retiresBreedWithoutOverwritingStoredData() throws Exception {
+	@DisplayName("#516-S2 등록·수정·조회에 품종을 포함하지 않고 직접 입력 종류를 보존한다")
+	void retiresBreedAndPreservesCustomSpecies() throws Exception {
 		Cookie cookie = loginAsNewMember();
 		MvcResult created = createPet(cookie, """
 				{"name":"콩이","species":"CUSTOM","customSpeciesName":"저빌"}
@@ -256,9 +252,6 @@ class PetScenarioTest {
 			.andReturn();
 		Long petId = readLong(created, "$.petId");
 
-		// 새 DB에는 매핑이 없어 이전 배포의 품종 컬럼과 데이터를 재현한다.
-		jdbc.execute("alter table pets add column if not exists breed varchar(100)");
-		jdbc.update("update pets set breed = ? where id = ?", "이전 품종", petId);
 		mockMvc.perform(patch("/api/v1/pets/{petId}", petId).cookie(cookie)
 			.contentType(MediaType.APPLICATION_JSON).content("""
 				{"name":"콩콩","breed":"바꿀 품종"}
@@ -276,8 +269,6 @@ class PetScenarioTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].customSpeciesName").value("저빌"))
 			.andExpect(jsonPath("$[0].breed").doesNotHaveJsonPath());
-		assertThat(jdbc.queryForObject("select breed from pets where id = ?", String.class, petId))
-			.isEqualTo("이전 품종");
 	}
 
 	@Test

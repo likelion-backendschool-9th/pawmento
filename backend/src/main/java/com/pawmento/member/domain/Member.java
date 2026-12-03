@@ -161,6 +161,17 @@ public class Member {
 		this.locationConsentVersion = version;
 	}
 
+	// 지금 버전 위치정보 이용약관에 동의하지 않았으면(기록 없음 null, 옛 버전) 위치 기능 전에 동의해야 한다 (#506-S13·S15)
+	public boolean needsLocationConsent() {
+		return locationConsentVersion == null
+				|| locationConsentVersion != ConsentPolicy.itemVersion(ConsentItem.LOCATION);
+	}
+
+	// 위치정보 이용약관 동의를 철회한다 (#506-S16)
+	public void revokeLocationConsent() {
+		this.locationConsentVersion = null;
+	}
+
 	// 막기가 켜진 뒤 소셜로 막 가입해, 앱을 쓰기 전에 동의 화면을 거쳐야 한다. 이메일 가입에는 쓰지 않는다 (#506-S5, #519 리뷰)
 	public void awaitConsent() {
 		this.consentVersion = 0;
