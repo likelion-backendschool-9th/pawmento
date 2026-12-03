@@ -12,14 +12,20 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods = false)
-class PetBirthYearSchemaConfiguration {
+class PetSchemaConfiguration {
 	@Bean
-	InitializingBean petBirthYearSchema(EntityManagerFactory entityManagerFactory, DataSource dataSource,
+	InitializingBean petSchema(EntityManagerFactory entityManagerFactory, DataSource dataSource,
 			PlatformTransactionManager transactionManager) {
 		return () -> {
-			var sql = new ClassPathResource("db/pet-birth-year-schema.sql").getContentAsString(StandardCharsets.UTF_8);
-			new TransactionTemplate(transactionManager)
-					.executeWithoutResult(status -> new JdbcTemplate(dataSource).execute(sql));
+			var birthSql = new ClassPathResource("db/pet-birth-year-schema.sql")
+					.getContentAsString(StandardCharsets.UTF_8);
+			var speciesSql = new ClassPathResource("db/pet-species-schema.sql")
+					.getContentAsString(StandardCharsets.UTF_8);
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				var jdbc = new JdbcTemplate(dataSource);
+				jdbc.execute(birthSql);
+				jdbc.execute(speciesSql);
+			});
 		};
 	}
 }

@@ -17,6 +17,7 @@ public class Pet {
 	private String name;
 	private String tag;
 	private PetSpecies species;
+	private String customSpeciesName;
 	private String breed;
 	private LocalDate birthday;
 	// 정확한 날짜가 없을 때만 저장한다.
@@ -81,6 +82,13 @@ public class Pet {
 	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
 			Integer birthMonth) {
+		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+				profilePhotoAssetId, birthYear, birthMonth, null);
+	}
+
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
+			Integer birthMonth, String customSpeciesName) {
 		if ((birthday != null && birthYear != null)
 				|| (birthMonth != null && (birthday != null || birthYear == null || birthMonth < 1 || birthMonth > 12))) {
 			throw new InvalidStoredBirthInformationException();
@@ -88,6 +96,7 @@ public class Pet {
 		Pet pet = new Pet(ownerMemberId, name, tag, species, breed, birthday, mode);
 		pet.birthYear = birthYear;
 		pet.birthMonth = birthMonth;
+		pet.customSpeciesName = customSpeciesName;
 		pet.id = id;
 		pet.version = version;
 		pet.profilePhotoAssetId = profilePhotoAssetId;
@@ -115,8 +124,9 @@ public class Pet {
 		if (name != null) {
 			this.name = requireName(name);
 		}
-		if (species != null) {
+		if (species != null && species != this.species) {
 			this.species = species;
+			this.customSpeciesName = null;
 		}
 		if (breed != null) {
 			this.breed = normalizeBreed(breed);

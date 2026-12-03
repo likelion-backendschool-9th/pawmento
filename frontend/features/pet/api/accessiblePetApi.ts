@@ -2,8 +2,10 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { isCalendarDate } from "../../../lib/calendar.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ServerPet } from "../types/ServerPet.ts";
+import { hasSupportedPetSpecies } from "../types/petSpecies.ts";
 
-type Dto = Omit<ServerPet, "id" | "profilePhoto"> & {
+type Dto = Omit<ServerPet, "id" | "profilePhoto" | "customSpeciesName"> & {
+  customSpeciesName?: string | null;
   petId: number;
   profilePhoto: null | { assetId: number; contentUrl: string; thumbnailUrl: string };
 };
@@ -14,7 +16,7 @@ function id(value: number): string {
 }
 function map(dto: Dto): ServerPet {
   if (!dto || typeof dto.name !== "string" || typeof dto.tag !== "string" ||
-      !["DOG", "CAT", "OTHER"].includes(dto.species) || !["ACTIVE", "GARDEN"].includes(dto.mode) ||
+      !hasSupportedPetSpecies(dto.species, dto.customSpeciesName) || !["ACTIVE", "GARDEN"].includes(dto.mode) ||
       !["OWNER", "FAMILY"].includes(dto.accessRole) ||
       (dto.birthday !== null && !isCalendarDate(dto.birthday)) ||
       (dto.birthYear !== null && !Number.isSafeInteger(dto.birthYear)) ||
@@ -29,6 +31,7 @@ function map(dto: Dto): ServerPet {
     photo = { ...dto.profilePhoto, assetId };
   }
   return { id: petId, name: dto.name, tag: dto.tag, species: dto.species, mode: dto.mode,
+    ...(dto.customSpeciesName != null && { customSpeciesName: dto.customSpeciesName }),
     accessRole: dto.accessRole, birthday: dto.birthday, birthYear: dto.birthYear, ageByYear: dto.ageByYear, profilePhoto: photo };
 }
 export function createAccessiblePetApi(http: ApiClient) {

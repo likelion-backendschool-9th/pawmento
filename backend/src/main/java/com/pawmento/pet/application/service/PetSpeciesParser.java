@@ -9,15 +9,11 @@ final class PetSpeciesParser {
 	}
 
 	static PetSpecies require(String species) {
-		if (species == null || species.isBlank()) {
-			throw InvalidPetException.invalidSpecies();
-		}
-		try {
+		// The read model accepts the new types before clients can write them.
+		if ("DOG".equals(species) || "CAT".equals(species) || "OTHER".equals(species)) {
 			return PetSpecies.valueOf(species);
 		}
-		catch (IllegalArgumentException e) {
-			throw InvalidPetException.invalidSpecies();
-		}
+		throw InvalidPetException.invalidSpecies();
 	}
 
 	static PetSpecies optional(String species) {
