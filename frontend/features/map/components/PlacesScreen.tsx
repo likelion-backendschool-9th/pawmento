@@ -364,7 +364,7 @@ export function PlacesScreen() {
     (!loading || areaResponse?.categories === categories) ? pinned : null;
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : limitedWidePins ? NO_AREA_PLACES : withPinned(mapPlaces, areaPin);
+    : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin);
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -702,7 +702,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : regions || (level !== null && loading && sheetSize === "hidden") ? null : sheetSize === "hidden" ? (
+            ) : regions || (level !== null && loading && (visibleRegions || sheetSize === "hidden")) ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"
