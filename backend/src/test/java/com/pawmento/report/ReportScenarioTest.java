@@ -237,7 +237,10 @@ class ReportScenarioTest {
 				,"reasonType":"SPAM","reasonDetail":"광고예요"}""", "{" + target + """
 				,"reasonType":"SPAM","reasonDetail":""}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"차량\\u0000번호"}""", "{" + target + """
-				,"reasonType":"OTHER","reasonDetail":"차량\\uD83D번호"}"""}) {
+				,"reasonType":"OTHER","reasonDetail":"차량\\uD83D번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량\\uDC36번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"\\uDC36\\uD83D"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량번호\\uD83D"}"""}) {
 			report(a, body).andExpect(result -> assertThat(result.getResponse().getStatus())
 				.as("요청 본문 %s", body).isEqualTo(400))
 				.andExpect(jsonPath("$.code").value("VALIDATION"));
