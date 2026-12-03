@@ -60,7 +60,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const checkAuto = effectiveLocation?.mode === "AUTO" && (location?.mode === "AUTO" || uploads.changed);
   const eligibleWithoutCandidate = uploads.hasConsentedPhoto || uploads.items.some(item => !item.removed && item.type === "IMAGE" && !!item.existing);
   const autoLocation = useDiaryAutoLocation({ petId, mode: (state.pet ?? confirmedPet)?.mode ?? "", diaryId, version: record?.version,
-    ids: uploads.ids, enabled: checkAuto, blocked: !ready || uploads.blocked || consentBlocked || conflictReview.busy,
+    ids: uploads.ids, enabled: checkAuto, explicitAuto: location?.mode === "AUTO", blocked: !ready || uploads.blocked || consentBlocked || conflictReview.busy,
     eligibleWithoutCandidate, attachmentRevision: uploads.compositionRevision, selectionRevision: locationRevision });
   const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
   useUnsavedChanges(dirty);

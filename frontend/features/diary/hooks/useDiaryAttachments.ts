@@ -94,7 +94,11 @@ export function useDiaryAttachments(petId: string) {
     }
   }
   const applyStatus = useCallback((key: string, asset: MediaUpload, manual = false) => {
-    if (asset.status === "READY") update(key, { asset, stage: "ready", message: undefined });
+    if (asset.status === "READY") {
+      const localUrl = latest.current.find(item => item.key === key)?.localUrl;
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      update(key, { asset, stage: "ready", file: undefined, localUrl: undefined, message: undefined });
+    }
     else if (["UPLOADING", "PROCESSING"].includes(asset.status)) update(key, { asset, stage: "checking", message: asset.status === "UPLOADING" ? "서버에서 파일 전송을 확인하고 있어요…" : undefined, ...(manual ? { started: Date.now(), polls: 0 } : {}) });
     else if (asset.status === "PENDING") update(key, { asset, stage: "waiting", message: "전송 상태를 확인했어요. 다시 전송할 수 있어요." });
     else update(key, { asset, stage: "failed", message: asset.status === "REJECTED" ? "파일 검증을 통과하지 못했어요. 다른 파일을 선택해 주세요." : "이 파일을 이용할 수 없어요. 다시 추가해 주세요." });

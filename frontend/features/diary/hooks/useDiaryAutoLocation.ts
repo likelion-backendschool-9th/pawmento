@@ -10,13 +10,13 @@ type Result = { key: string; candidate?: DiaryLocationCandidate; error?: DiaryLo
 /** 후보는 최종 첨부·최초 version·선택 세대에만 연결한다. */
 export function useDiaryAutoLocation(input: {
   petId: string; mode: string; diaryId?: string; version?: number; ids: string[];
-  enabled: boolean; blocked: boolean; eligibleWithoutCandidate: boolean; attachmentRevision: number; selectionRevision: number;
+  enabled: boolean; explicitAuto: boolean; blocked: boolean; eligibleWithoutCandidate: boolean; attachmentRevision: number; selectionRevision: number;
 }) {
   const { dependencies } = useApp(), scope = useDiaryReadScope();
   const { confirm } = useSelectedPetContext();
   const [revision, refresh] = useReducer((n: number) => n + 1, 0);
   const [result, setResult] = useState<Result>({ key: "" });
-  const { petId, diaryId, version, mode, enabled, blocked, eligibleWithoutCandidate } = input;
+  const { petId, diaryId, version, mode, enabled, explicitAuto, blocked, eligibleWithoutCandidate } = input;
   const idsKey = JSON.stringify(input.ids);
   const key = JSON.stringify([petId, mode, diaryId, version, idsKey, input.attachmentRevision, input.selectionRevision, revision]);
   useLayoutEffect(() => scope.subscribe(() => { setResult({ key: "" }); refresh(); }), [scope]);
@@ -44,6 +44,6 @@ export function useDiaryAutoLocation(input: {
   const candidate = current?.candidate;
   const error = current?.error;
   return { candidate, error, loading: enabled && candidate === undefined && !error,
-    blocked: enabled && (blocked || !current || candidate === undefined || !!error || (candidate === null && !eligibleWithoutCandidate)),
+    blocked: enabled && (blocked || !current || candidate === undefined || !!error || (candidate === null && explicitAuto && !eligibleWithoutCandidate)),
     retry: () => { setResult({ key: "" }); refresh(); } };
 }
