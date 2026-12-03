@@ -13,7 +13,8 @@ import com.pawmento.pet.application.port.out.PurgePetPort;
 import lombok.RequiredArgsConstructor;
 
 // DeletePetService와 같은 순서(행 잠금 → 사진 참조 잠금 → 행 삭제 → 참조 해제)로 지운다.
-// 소유자·남은 기록을 확인하지 않는다. 기록이 남아 있으면 외래 키가 막아 하드 삭제 전체가 되돌아간다
+// 소유자·남은 기록을 확인하지 않는다. 다이어리·질문 답변·엽서가 남아 있으면 외래 키가 막아 하드 삭제 전체가 되돌아가지만,
+// 산책·좌표와 질문 배정·진행 위치는 막지 못한다. 앞선 정리는 부르는 쪽(member 하드 삭제)이 #155-S20에서 확인한다
 @Service
 @RequiredArgsConstructor
 public class PurgePetService implements PurgePetUseCase {
