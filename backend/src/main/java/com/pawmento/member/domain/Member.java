@@ -150,6 +150,16 @@ public class Member {
 		this.locationConsentVersion = version;
 	}
 
+	// 막기가 켜진 뒤 소셜로 막 가입해, 앱을 쓰기 전에 동의 화면을 거쳐야 한다. 이메일 가입에는 쓰지 않는다 (#506-S5, #519 리뷰)
+	public void awaitConsent() {
+		this.consentVersion = 0;
+	}
+
+	// 지금 버전에 동의하지 않았으면(기록 없음 null, 동의 대기 0, 옛 버전) 동의 화면을 거쳐야 한다 (#506-S5·S7·S8)
+	public boolean needsConsent() {
+		return consentVersion == null || !ConsentPolicy.isCurrent(consentVersion);
+	}
+
 	public void requireNicknameChangeAllowed(Instant now, java.time.ZoneId zone) {
 		if (nicknameChangedAt != null) {
 			java.time.YearMonth last = java.time.YearMonth.from(nicknameChangedAt.atZone(zone));
