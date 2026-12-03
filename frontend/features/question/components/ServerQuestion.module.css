@@ -2,3 +2,7 @@
 .screen h1, .screen h2, .screen h3 { overflow-wrap: anywhere; word-break: normal; }
 .screen strong { overflow-wrap: anywhere; }
 .screen audio { max-width: 100%; }
+
+.modeFilter { display: flex; gap: 8px; margin: 16px 0; }
+.modeFilter button { flex: 1; min-height: 44px; border: 1px solid var(--border-default); border-radius: 18px; background: var(--surface-card); color: var(--text-secondary); font: inherit; cursor: pointer; }
+.modeFilter button[aria-pressed="true"] { background: var(--surface-subtle); color: var(--brand-primary); font-weight: 650; }
