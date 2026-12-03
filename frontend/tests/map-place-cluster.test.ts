@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clusterPins } from "../features/map/utils/placeCluster.ts";
+import { clusterPins, visiblePinGroups } from "../features/map/utils/placeCluster.ts";
 
 const pin = (id: string, x: number, y = 30) => ({ id, x, y, size: 34 });
 
@@ -13,10 +13,11 @@ test("#368-S1 칸 경계와 대각선에서 겹치는 핀을 한 묶음으로 �
 test("#368-S1 숫자 버튼과 핀 또는 다른 숫자 버튼이 겹치면 다시 묶는다", () => {
   assert.deepEqual(clusterPins([pin("a", 0), pin("b", 0), pin("c", 36)]).map(g => g.ids), [["a", "b", "c"]]);
   const edge = { width: 390, height: 300 };
-  assert.deepEqual(clusterPins([pin("a", 6, 6), pin("b", 6, 6), pin("c", 55, 22)], null, edge), [
-    { ids: ["a", "b", "c"], x: 33, y: 22, size: 44 },
+  assert.deepEqual(visiblePinGroups([pin("a", 6, 6), pin("b", 6, 6), pin("c", 55, 22)], null, edge), [
+    { ids: ["a", "b"], x: 22, y: 22, size: 44 },
+    { ids: ["c"], x: 55, y: 22, size: 34 },
   ]);
-  assert.deepEqual(clusterPins([pin("a", 386, 294), pin("b", 386, 294)], null, edge), [
+  assert.deepEqual(visiblePinGroups([pin("a", 386, 294), pin("b", 386, 294)], null, edge), [
     { ids: ["a", "b"], x: 368, y: 278, size: 44 },
   ]);
   assert.deepEqual(clusterPins([pin("a", 0), pin("b", 0), pin("c", 40), pin("d", 40)]).map(g => g.ids), [

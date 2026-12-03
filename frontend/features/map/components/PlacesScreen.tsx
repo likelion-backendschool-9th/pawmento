@@ -295,6 +295,10 @@ export function PlacesScreen() {
     ? regionResponse.result
     : null);
   const visibleRegionLevel = visibleRegions ? level : null;
+  const waitingForRegions = !confirmed && loading && (
+    (zoom === null && Boolean(clientId) && !naverFailed) ||
+    (level !== null && (areaResponse?.level !== level || areaResponse.categories !== categories))
+  );
   const previousLevel = regionResponse ? regionResponse.level : areaResponse?.level;
   const loadingRegionTransition = !confirmed && loading && previousLevel !== undefined && previousLevel !== level;
   const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
@@ -716,7 +720,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : visibleRegions ? null : sheetSize === "hidden" ? (
+            ) : visibleRegions || waitingForRegions ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

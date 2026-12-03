@@ -17,7 +17,6 @@ function fitClusterAxis(value: number, extent?: number): number {
 export function clusterPins(
   pins: readonly ScreenPin[],
   selectedId?: string | null,
-  viewport?: { width: number; height: number },
 ): PinGroup[] {
   const bounds = new Map(pins.map(({ id, x, y }) => [id, { left: x, right: x, top: y, bottom: y }]));
   let groups = [...pins].sort((a, b) => a.id.localeCompare(b.id))
@@ -89,8 +88,8 @@ export function clusterPins(
       if (selected) return { ...selected, ids };
       return {
         ids,
-        x: fitClusterAxis(component.reduce((sum, group) => sum + group.x * group.ids.length, 0) / ids.length, viewport?.width),
-        y: fitClusterAxis(component.reduce((sum, group) => sum + group.y * group.ids.length, 0) / ids.length, viewport?.height),
+        x: component.reduce((sum, group) => sum + group.x * group.ids.length, 0) / ids.length,
+        y: component.reduce((sum, group) => sum + group.y * group.ids.length, 0) / ids.length,
         size: GROUP_SIZE,
       };
     });
