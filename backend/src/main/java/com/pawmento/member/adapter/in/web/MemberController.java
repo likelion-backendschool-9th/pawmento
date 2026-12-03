@@ -19,6 +19,7 @@ import com.pawmento.member.application.port.in.AgreeConsentCommand;
 import com.pawmento.member.application.port.in.AgreeConsentUseCase;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
+import com.pawmento.member.application.port.in.DeclineConsentUseCase;
 import com.pawmento.member.application.port.in.GetMemberProfileQuery;
 import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
@@ -41,6 +42,7 @@ class MemberController {
 	private final WithdrawMemberUseCase withdrawMemberUseCase;
 	private final AccessTokenCookie accessTokenCookie;
 	private final AgreeConsentUseCase agreeConsentUseCase;
+	private final DeclineConsentUseCase declineConsentUseCase;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
@@ -79,5 +81,14 @@ class MemberController {
 	ResponseEntity<Void> agreeConsent(@LoginMember Long memberId, @RequestBody AgreeConsentRequest request) {
 		agreeConsentUseCase.agree(new AgreeConsentCommand(memberId, request.version(), request.agreed()));
 		return ResponseEntity.noContent().build();
+	}
+
+	// 동의하지 않음. 막 가입한 회원(0)은 바로 지우고, 누구든 쿠키를 지워 로그인 화면으로 보낸다 (#506-S10).
+	// 탈퇴처럼 계정을 지울 수 있어 Content-Type: application/json을 요구한다. 다른 사이트의 폼 요청은 415로 막힌다 (#155-S3과 같음)
+	@PostMapping(path = "/me/consents/decline", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> declineConsent(@LoginMember Long memberId, HttpServletRequest httpRequest) {
+		declineConsentUseCase.decline(memberId);
+		return ResponseEntity.noContent()
+				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
 	}
 }

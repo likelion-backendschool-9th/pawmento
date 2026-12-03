@@ -160,6 +160,11 @@ public class Member {
 		return consentVersion == null || !ConsentPolicy.isCurrent(consentVersion);
 	}
 
+	// 막기가 켜진 뒤 소셜로 막 가입해 아직 동의하지 않았다. "동의하지 않음"이면 바로 지운다 (#506-S10, Q1)
+	public boolean isAwaitingSignUpConsent() {
+		return consentVersion != null && consentVersion == 0;
+	}
+
 	public void requireNicknameChangeAllowed(Instant now, java.time.ZoneId zone) {
 		if (nicknameChangedAt != null) {
 			java.time.YearMonth last = java.time.YearMonth.from(nicknameChangedAt.atZone(zone));
