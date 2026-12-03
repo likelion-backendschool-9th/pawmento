@@ -20,6 +20,8 @@ import { diaryWriteRoute } from "../../diary/utils/diaryWriteView";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import { DiaryReadBoundary, ServerDiaryScreen } from "../../diary/components/ServerDiaryScreen";
 import { diaryReadRoute } from "../../diary/utils/diaryReadView";
+import { ServerMailboxScreen } from "../../postcard/components/ServerMailboxScreen";
+import { mailboxRoute } from "../../postcard/utils/mailboxView";
 import { Shell } from "./AppShell";
 import { useCurrentPet } from "../../pet/hooks/PetContext";
 
@@ -77,15 +79,19 @@ export function AuthenticatedLayout({
 }
 
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
+  const { dependencies } = useApp();
   const { state } = useSelectedPetContext();
   const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
   const write = diaryWriteRoute(pathname);
   const questionWrite = questionWriteRoute(pathname);
   const diary = pet ? diaryReadRoute(pathname, pet.id) : null;
+  const mailbox = pet ? mailboxRoute(pathname, pet.id) : null;
   const question = pet ? questionReadRoute(pathname, pet.id) : null;
   const home = pathname === "/home" || /^\/pets\/[1-9]\d*(?:\/garden)?$/.test(pathname);
   return <Shell pet={pet} route={pathname}>
-    {isHttpEntryRoute(pathname) ? children : questionWrite ? <ServerQuestionWriter key={`${questionWrite.petId}:${pathname}`} route={questionWrite} /> : write ? <ServerDiaryWriter key={`${write.petId}:${pathname}`} petId={write.petId} diaryId={write.diaryId} /> : diary && pet ? <ServerDiaryScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={diary} /> : question && pet ? <ServerQuestionScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={question} /> : home ? <ServerHomeScreen /> :
+    {isHttpEntryRoute(pathname) ? children : questionWrite ? <ServerQuestionWriter key={`${questionWrite.petId}:${pathname}`} route={questionWrite} /> : write ? <ServerDiaryWriter key={`${write.petId}:${pathname}`} petId={write.petId} diaryId={write.diaryId} /> : diary && pet ? <ServerDiaryScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={diary} /> :
+      question && pet ? <ServerQuestionScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={question} /> :
+      mailbox && pet ? <ServerMailboxScreen key={`${pet.id}:${pet.mode}:${pet.accessRole}:${pathname}`} pet={pet} route={mailbox} api={dependencies.postcards} /> : home ? <ServerHomeScreen /> :
       state.status !== "ready" ? <ServerPetStatus /> : <EmptyState title="기록 화면을 연결하고 있어요" body="다이어리와 질문 화면 연결을 준비하고 있어요." href="/home" action="홈으로" />}
   </Shell>;
 }

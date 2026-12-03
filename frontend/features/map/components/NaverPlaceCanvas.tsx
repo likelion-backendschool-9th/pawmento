@@ -7,6 +7,7 @@ import {
   type NaverMapsApi,
   type NaverMarker,
 } from "../utils/naverMaps";
+import { regionAnchor } from "../utils/regionAnchors";
 import { layoutRegionLabels } from "../utils/regionLabels";
 import { boundsAround } from "../utils/nearby";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
@@ -25,8 +26,12 @@ import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/p
 import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
+// 같은 로그인 세션에서만 이전 지도 화면을 복원한다.
+let lastCamera: { sessionGeneration: number; latitude: number; longitude: number; zoom: number } | undefined;
+
 export function NaverPlaceCanvas({
   clientId,
+  sessionGeneration,
   onUnavailable,
   center,
   regions,
@@ -43,7 +48,7 @@ export function NaverPlaceCanvas({
   coveredBottom,
   focus,
   me,
-}: PlaceCanvasProps & { clientId: string; onUnavailable: () => void }) {
+}: PlaceCanvasProps & { clientId: string; sessionGeneration: number; onUnavailable: () => void }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<NaverMapsApi | null>(null);
   const map = useRef<NaverMap | null>(null);
@@ -231,7 +236,12 @@ export function NaverPlaceCanvas({
         const projection = current.getProjection();
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
-          const position = new maps.LatLng(region.latitude, region.longitude);
+          const anchor = regionAnchor(region);
+          const fixed = new maps.LatLng(anchor.latitude, anchor.longitude);
+          const fixedPixel = projection.fromCoordToOffset(fixed);
+          const visible = Math.abs(fixedPixel.x - center.x) <= box.clientWidth / 2 &&
+            Math.abs(fixedPixel.y - center.y) <= box.clientHeight / 2;
+          const position = visible ? fixed : new maps.LatLng(region.latitude, region.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
         }), center, latest.current.selectedRegionCode, province);
         markers.current = labels.map(({ region, position }) => {
@@ -375,21 +385,47 @@ export function NaverPlaceCanvas({
   useEffect(() => {
     let cancelled = false;
     const listeners: unknown[] = [];
+    let observer: ResizeObserver | undefined;
+    let frame = 0;
     // 등록하지 않은 주소에서 열면 SDK가 이 함수를 부른다
     window.navermap_authFailure = () => latest.current.onUnavailable();
     loadNaverMaps(clientId)
       .then((maps) => {
         if (cancelled || !element.current) return;
+        const box = element.current;
+        const stage = box.parentElement ?? box;
         api.current = maps;
-        const created = new maps.Map(element.current, {
-          center: new maps.LatLng(center.latitude, center.longitude),
-          ...placeMapOptions(),
+        const saved = lastCamera?.sessionGeneration === sessionGeneration ? lastCamera : undefined;
+        const start = saved ?? center;
+        const options = placeMapOptions();
+        const created = new maps.Map(box, {
+          ...options,
+          autoResize: false,
+          center: new maps.LatLng(start.latitude, start.longitude),
+          zoom: saved?.zoom ?? options.zoom,
         });
+        let width = stage.clientWidth;
+        let height = stage.clientHeight;
+        observer = new ResizeObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => {
+            const nextWidth = stage.clientWidth;
+            const nextHeight = stage.clientHeight;
+            if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height)) return;
+            width = nextWidth;
+            height = nextHeight;
+            created.setSize(new maps.Size(width, height));
+          });
+        });
+        observer.observe(stage);
         map.current = created;
         // 지도가 뜨기 전에 들어온 이동 요청이 있으면 지금 적용한다(이 효과는 한 번만 돈다)
         settleView();
         drawMe();
         const emitBounds = () => {
+          const cameraCenter = created.getCenter();
+          const zoom = created.getZoom();
+          lastCamera = { sessionGeneration, latitude: cameraCenter.lat(), longitude: cameraCenter.lng(), zoom };
           redraw.current(true);
           const bounds = created.getBounds();
           const southWest = bounds.getSW();
@@ -399,7 +435,7 @@ export function NaverPlaceCanvas({
             minLongitude: southWest.lng(),
             maxLatitude: northEast.lat(),
             maxLongitude: northEast.lng(),
-          }, created.getZoom());
+          }, zoom);
         };
         // 지도를 움직이는 동안이 아니라 멈춘 뒤(idle)에 새 영역을 알린다(#172-S16)
         listeners.push(maps.Event.addListener(created, "idle", emitBounds));
@@ -413,6 +449,8 @@ export function NaverPlaceCanvas({
       .catch(() => latest.current.onUnavailable());
     return () => {
       cancelled = true;
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
       listeners.forEach((listener) =>
         api.current?.Event.removeListener(listener),
       );
@@ -426,7 +464,7 @@ export function NaverPlaceCanvas({
     };
     // 지도는 한 번만 만든다. center는 처음 위치로만 쓴다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId]);
+  }, [clientId, sessionGeneration]);
 
   useEffect(() => {
     redraw.current();

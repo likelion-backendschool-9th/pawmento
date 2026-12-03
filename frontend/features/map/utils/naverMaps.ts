@@ -20,6 +20,7 @@ export type NaverMap = {
   getBounds(): NaverBounds;
   getCenter(): NaverLatLng;
   setCenter(center: NaverLatLng): void;
+  setSize(size: unknown): void;
   destroy(): void;
 };
 export type NaverMarker = {
@@ -38,6 +39,7 @@ export type NaverPolyline = {
 export type NaverMapsApi = {
   Map: new (element: HTMLElement, options: Record<string, unknown>) => NaverMap;
   LatLng: new (latitude: number, longitude: number) => NaverLatLng;
+  Size: new (width: number, height: number) => unknown;
   Point: new (x: number, y: number) => unknown;
   Marker: new (options: Record<string, unknown>) => NaverMarker;
   LatLngBounds: new (southWest: NaverLatLng, northEast: NaverLatLng) => NaverLatLngBounds;

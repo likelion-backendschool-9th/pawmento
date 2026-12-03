@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [#112](https://github.com/likelion-backendschool-9th/pawmento/issues/112) | 게시글 신고 접수와 운영 목록 | [post-report.md](post-report.md) |
 | [#92](https://github.com/likelion-backendschool-9th/pawmento/issues/92) | 관리자 신고 목록·상세·처리 | [report-management.md](../admin/report-management.md) |
+| [#498](https://github.com/likelion-backendschool-9th/pawmento/issues/498) | 신고 스냅샷에 글 이미지 남기기 | [snapshot-media.md](snapshot-media.md) |
 
 ## 정한 것
 
