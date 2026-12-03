@@ -1,0 +1,4 @@
+.screen { min-width: 0; overflow-wrap: anywhere; }
+.screen h1, .screen h2, .screen h3 { overflow-wrap: anywhere; word-break: normal; }
+.screen strong { overflow-wrap: anywhere; }
+.screen audio { max-width: 100%; }
