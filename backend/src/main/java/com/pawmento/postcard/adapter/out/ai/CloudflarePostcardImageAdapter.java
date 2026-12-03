@@ -163,7 +163,7 @@ public class CloudflarePostcardImageAdapter implements GeneratePostcardImagePort
     if (r.question() != null && !r.question().isBlank()) {
       String answer = r.content() == null || r.content().isBlank() ? "" : clip(r.content());
       p.append("Paint this moment from the owner's answer to the question \"")
-          .append(r.question())
+          .append(r.question().replace('"', '\''))
           .append("\": \"")
           .append(answer)
           .append("\". ");

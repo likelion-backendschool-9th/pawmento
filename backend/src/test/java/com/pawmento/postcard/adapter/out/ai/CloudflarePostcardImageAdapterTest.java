@@ -243,9 +243,9 @@ class CloudflarePostcardImageAdapterTest {
   }
 
   @Test
-  @DisplayName("#125-S4 질문 답변 엽서는 프롬프트에 질문 전체와 답변 앞 1,000자를 따로 넣고 일기 문구를 넣지 않는다")
+  @DisplayName("#125-S4 질문 답변 엽서는 프롬프트에 질문 전체(큰따옴표는 작은따옴표)와 답변 앞 1,000자를 따로 넣고 일기 문구를 넣지 않는다")
   void questionAnswerPromptSeparatesQuestionAndClippedAnswer() {
-    String question = "오늘 가장 좋아한 장소는?";
+    String question = "\"산책\"하면 떠오르는 곳은?";
     String answer = "가".repeat(1000) + "나".repeat(2000);
     String prompt =
         CloudflarePostcardImageAdapter.prompt(
@@ -253,9 +253,7 @@ class CloudflarePostcardImageAdapterTest {
 
     assertThat(prompt)
         .contains(
-            "Paint this moment from the owner's answer to the question \""
-                + question
-                + "\": \""
+            "Paint this moment from the owner's answer to the question \"'산책'하면 떠오르는 곳은?\": \""
                 + "가".repeat(1000)
                 + "\"")
         .doesNotContain("나")
