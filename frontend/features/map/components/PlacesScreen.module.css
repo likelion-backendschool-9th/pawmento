@@ -175,6 +175,8 @@
 .filter b {
   color: var(--text-primary);
   font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .filter[aria-pressed="true"] {
@@ -208,7 +210,7 @@
   bottom: 12px;
   margin-top: 0;
   box-sizing: border-box;
-  max-height: max(48px, calc(100% - 196px));
+  max-height: max(48px, calc(100% - 112px));
   overflow-y: auto;
   padding-bottom: 18px;
 }
@@ -217,6 +219,7 @@
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 /* 카드가 아래의 마커를 가리므로 닫을 수 있게 한다. 손가락으로 누르기 쉽게 44px 영역을 둔다 */
 .close {
@@ -253,9 +256,6 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 4px 10px 4px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--kind, var(--brand-primary)) 12%, var(--surface-card));
   font-size: 12.5px;
   font-weight: 650;
   color: var(--kind, var(--text-secondary));
@@ -269,31 +269,69 @@
   font-size: 12.5px;
   font-weight: 650;
 }
+.addressRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
 .address {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  flex: 1 1 238px;
+  min-width: 0;
   gap: 7px;
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 .address svg {
   flex: none;
+  margin-top: 3px;
+  color: var(--text-secondary);
 }
-.actions {
+.address span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.call,
+.copy {
   display: flex;
-  gap: 10px;
-  margin: 16px 0 6px;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 8px;
+  color: var(--focus-ring);
+  font-size: 13px;
+  font-weight: 650;
 }
 .call {
-  flex: 3;
-  min-height: 48px;
+  gap: 8px;
+  padding: 4px 0;
   text-decoration: none;
 }
+.call svg {
+  flex: none;
+}
+.callLabel {
+  margin-left: auto;
+  flex: none;
+}
 .copy {
-  flex: 2;
-  min-height: 48px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.call:hover,
+.copy:hover {
+  background: var(--surface-subtle);
+}
+.call:focus-visible,
+.copy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .facts {
   margin: 8px 0 0;
@@ -396,13 +434,6 @@
   .card h2 {
     margin: 4px 0 4px;
     font-size: 20px;
-  }
-  .actions {
-    margin: 12px 0 2px;
-  }
-  .call,
-  .copy {
-    min-height: 44px;
   }
   .facts li {
     min-height: 40px;

@@ -362,12 +362,13 @@ export function PlacesScreen() {
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
-  const canvasPlaces = useMemo(
-    () => confirmed
-      ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-      : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
-    [confirmed, confirmedPlaces, places, pinned, categories, limitedWidePins, mapPlaces, areaPin],
+  const areaCanvasPlaces = useMemo(
+    () => withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
+    [limitedWidePins, mapPlaces, areaPin],
   );
+  const canvasPlaces = confirmed
+    ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
+    : areaCanvasPlaces;
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -803,55 +804,41 @@ export function PlacesScreen() {
               {open24h && <span className={styles.badge24}>{open24h}</span>}
             </div>
             <h2>{selected.name}</h2>
-            <p className={styles.address}>
-              <Icon name="pin" size={16} />
-              {shownAddress ?? "주소 정보 없음"}
-            </p>
-            {(callHref || shownAddress) && (
-              <div className={styles.actions}>
-                {callHref && (
-                  <a className={`button primary ${styles.call}`} href={callHref}>
-                    <Icon name="phone" size={18} />
-                    전화 걸기
-                  </a>
-                )}
-                {shownAddress && (
-                  <button
-                    type="button"
-                    className={`button secondary ${styles.copy}`}
-                    onClick={() => void copyAddress(selected.id, shownAddress)}
-                  >
-                    <Icon name={copy === "done" ? "check" : "copy"} size={18} />
-                    {copy === "done"
-                      ? "복사했어요"
-                      : copy === "failed"
-                        ? "복사하지 못했어요"
-                        : "주소 복사"}
-                  </button>
-                )}
-              </div>
+            <div className={styles.addressRow}>
+              <p className={styles.address}>
+                <Icon name="pin" size={16} />
+                <span>{shownAddress ?? "주소 정보 없음"}</span>
+              </p>
+              {shownAddress && (
+                <button
+                  type="button"
+                  className={styles.copy}
+                  onClick={() => void copyAddress(selected.id, shownAddress)}
+                >
+                  {copy === "done" ? "복사했어요" : copy === "failed" ? "다시 복사" : "주소 복사"}
+                </button>
+              )}
+            </div>
+            {callHref && (
+              <a className={styles.call} href={callHref}>
+                <Icon name="phone" size={18} />
+                <span className={styles.number}>{selected.phone}</span>
+                <span className={styles.callLabel}>전화 걸기</span>
+              </a>
             )}
-            {(opening || selected.phone) && (
+            {opening && (
               <ul className={styles.facts}>
-                {opening && (
-                  <li>
-                    <Icon name="clock" size={19} />
-                    {opening}
-                  </li>
-                )}
-                {selected.phone && callHref && (
-                  <li>
-                    <Icon name="phone" size={19} />
-                    <span className={styles.number}>{selected.phone}</span>
-                  </li>
-                )}
+                <li>
+                  <Icon name="clock" size={19} />
+                  {opening}
+                </li>
               </ul>
             )}
             <p className={styles.source}>
               {sourceLine(selected.category, result?.dataAsOf ?? null)}
             </p>
             <span className="visually-hidden" role="status">
-              {copy === "done" ? "주소를 복사했어요" : ""}
+              {copy === "done" ? "주소를 복사했어요" : copy === "failed" ? "주소를 복사하지 못했어요" : ""}
             </span>
           </aside>
         )}
