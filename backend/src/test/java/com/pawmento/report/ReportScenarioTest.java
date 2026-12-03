@@ -31,8 +31,8 @@ import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
-// 시나리오는 docs/report/post-report.md에 있다. 사유·대상 규칙의 경계(공백·길이·유형별)는 ReportTest가 확인하고,
-// 여기서는 HTTP 응답과 저장 결과를 경로마다 대표 경우로 확인한다.
+// 시나리오는 docs/report/post-report.md에 있다. 여기서는 길이와 유형에 따른 HTTP 응답 및 저장 결과를 확인하고,
+// 공백 문자의 종류와 조합은 TextTrimTest가 확인한다.
 // 테스트마다 새 회원과 새 글을 쓰고 그 글의 신고만 세므로 다른 테스트의 데이터를 지우지 않는다
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
@@ -121,7 +121,7 @@ class ReportScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#112-S3 신고 스키마 SQL을 다시 적용해도 저장된 신고와 인덱스가 그대로이고 처리 대기 중 재신고는 409다")
+	@DisplayName("#112-S3 [이관] 신고 스키마 SQL을 다시 적용해도 저장된 신고와 인덱스가 그대로이고 처리 대기 중 재신고는 409다")
 	void reapplySchema() throws Exception {
 		Member a = loginAsNewMember();
 		Member b = loginAsNewMember();
@@ -218,8 +218,8 @@ class ReportScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#112-S9 유형이 없거나 틀리거나, 기타 설명이 비었거나 저장할 수 없는 문자(NUL, 짝 없는 서로게이트)가 있거나, 문자열이 아니거나, 다른 유형에 설명을 보내면 400이고 신고가 생기지 않는다")
-	void invalidReason() throws Exception {
+	@DisplayName("#112-S9 잘못된 사유는 신고 없이 400이고, 기타 설명은 공백을 뗀 1~200자와 짝을 이룬 이모지를 저장한다")
+	void validatesReportReason() throws Exception {
 		Member a = loginAsNewMember();
 		Member b = loginAsNewMember();
 		Long postId = writePost(b, "산책 후기", "본문");
@@ -229,15 +229,36 @@ class ReportScenarioTest {
 				,"reasonType":"spam"}""", "{" + target + """
 				,"reasonType":"UNKNOWN"}""", "{" + target + """
 				,"reasonType":1}""", "{" + target + """
+				,"reasonType":"OTHER"}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"\\uFEFF "}""", "{" + target + """
-				,"reasonType":"OTHER","reasonDetail":"차량\\u0000번호"}""", "{" + target + """
-				,"reasonType":"OTHER","reasonDetail":"차량\\uD83D번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"%s"}""".formatted("가".repeat(201)), "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":123}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":true}""", "{" + target + """
-				,"reasonType":"SPAM","reasonDetail":"광고예요"}"""}) {
-			report(a, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+				,"reasonType":"SPAM","reasonDetail":"광고예요"}""", "{" + target + """
+				,"reasonType":"SPAM","reasonDetail":""}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량\\u0000번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량\\uD83D번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량\\uDC36번호"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"\\uDC36\\uD83D"}""", "{" + target + """
+				,"reasonType":"OTHER","reasonDetail":"차량번호\\uD83D"}"""}) {
+			report(a, body).andExpect(result -> assertThat(result.getResponse().getStatus())
+				.as("요청 본문 %s", body).isEqualTo(400))
+				.andExpect(jsonPath("$.code").value("VALIDATION"));
 		}
 		assertThat(reportCount(postId, a.id())).isZero();
+
+		for (String detail : new String[] {"가", " " + "가".repeat(200) + " ", "강아지\uD83D\uDC36 사진"}) {
+			Long unreportedPost = writePost(b, "산책 후기", "본문");
+			MvcResult result = report(a, """
+					{"targetType":"POST","targetId":%d,"reasonType":"OTHER","reasonDetail":"%s"}"""
+				.formatted(unreportedPost, detail))
+				.andExpect(response -> assertThat(response.getResponse().getStatus())
+					.as("기타 설명 %s", detail).isEqualTo(201))
+				.andReturn();
+			assertThat(reportRow(readLong(result, "$.reportId"))).as("기타 설명 %s", detail)
+				.containsEntry("reason_type", "OTHER")
+				.containsEntry("reason_detail", detail.strip());
+		}
 	}
 
 	@Test
