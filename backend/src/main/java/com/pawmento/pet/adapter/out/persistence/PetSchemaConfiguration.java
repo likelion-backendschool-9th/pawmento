@@ -21,10 +21,13 @@ class PetSchemaConfiguration {
 					.getContentAsString(StandardCharsets.UTF_8);
 			var speciesSql = new ClassPathResource("db/pet-species-schema.sql")
 					.getContentAsString(StandardCharsets.UTF_8);
+			var breedRemovalSql = new ClassPathResource("db/pet-breed-removal.sql")
+					.getContentAsString(StandardCharsets.UTF_8);
 			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 				var jdbc = new JdbcTemplate(dataSource);
 				jdbc.execute(birthSql);
 				jdbc.execute(speciesSql);
+				jdbc.execute(breedRemovalSql);
 			});
 		};
 	}
