@@ -16,7 +16,8 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 - Given `GET /api/v1/postcards/usage?petId=10`이 `{"beta": true, "dailyLimit": 3, "usedToday": 1, "remainingToday": 2}`를 돌려준다
 - When  보호자가 `/pets/10/garden/mailbox`를 연다
 - Then  준비 중 안내 대신 서버 우체통 화면이 보인다
-- Then  베타 표시와 "오늘 2장 더 만들 수 있어요"가 보인다
+- Then  베타 표시와 "오늘 내 남은 횟수 2장"이 보인다
+- Then  남은 횟수 옆에 "서비스 전체 한도가 차면 남은 횟수가 있어도 만들 수 없어요"가 보인다
 - When  usage가 `beta: false`를 돌려준다
 - Then  베타 표시가 보이지 않는다
 - When  보호자가 `/pets/10/garden/postcards/new`를 연다
@@ -46,6 +47,7 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 
 #129-S4 정상 [테스트]
 - Given 뽑은 일기의 `diaryId`가 7이다
+- Then  동의 안내에 일기 글, 첫 사진, 추가 설명, 반려동물 종과 저장된 품종(있으면)이 외부 AI 서비스(Cloudflare Workers AI)로 보내진다고 적혀 있다
 - When  보호자가 동의 안내를 체크하지 않는다
 - Then  요청 버튼이 눌리지 않는다
 - When  동의를 체크하고 요청 버튼을 빠르게 두 번 누른다
@@ -81,8 +83,12 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 #129-S7 실패: 하루 제한과 다시 만들기 [테스트]
 - Given 서버가 요청에 409와 `message: "엽서는 베타 기간에 하루 3장까지 만들 수 있어요."`를 돌려준다
 - Then  그 문구가 보이고, 남은 횟수를 다시 불러 오늘 더 만들 수 없다고 보인다
+- Given usage가 `remainingToday: 2`인데 서버가 요청에 409와 `message: "오늘은 엽서를 더 만들 수 없어요. 내일 다시 시도해 주세요."`(서비스 전체 한도, #103-S3)를 돌려준다
+- Then  그 문구가 보이고, 남은 횟수가 2장이어도 지금 만들 수 있다는 안내는 보이지 않는다
 - Given 엽서 1의 상세가 `FAILED`이고 `source: {"kind":"DIARY","id":7}`, `note: "낙엽"`이다
 - When  보호자가 "다시 만들기"를 누른다
+- Then  `POST`는 가지 않고, 일기 7을 다시 불러 지금의 글·사진과 설명 "낙엽"이 채워진 작성 화면이 보이며 동의는 체크되지 않은 상태다
+- When  보호자가 내용을 확인하고 동의를 체크해 요청한다
 - Then  `{"source":{"kind":"DIARY","id":7},"note":"낙엽","consent":true}`로 새 `POST`가 가고 새 `postcardId`의 상세로 간다
 - Then  서버 오류는 데모 엽서나 빈 목록으로 바꾸지 않고 오류 안내로 보인다
 
@@ -106,7 +112,7 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 
 ## 범위 밖
 - 질문 답변 원본 고르기: #125가 머지된 뒤 후속 이슈에서 질문 답변 목록 클라이언트와 함께 더한다. 산책은 #126
-- 서버 다시 시도 API와 실패 이유별 안내: #128. 이번에는 실패한 엽서에서 같은 원본·설명으로 새로 요청만 한다
+- 서버 다시 시도 API와 실패 이유별 안내: #128. 이번에는 실패한 엽서의 원본·설명을 채운 작성 화면에서 새로 동의받아 요청만 한다
 - 보관함 즐겨찾기(데모의 `saved` 탭): 서버에 없다(#103 범위 밖). HTTP 화면에서는 탭을 보이지 않는다
 - 데모 세션의 우체통: 지금 동작 그대로 둔다
 - 우체통 디자인 개편: #233. 이번에는 기존 `MailboxScreen`·`PostcardPaper`의 배치를 다시 쓰되, 배지·그림 설명·내려받기 파일의 데모 문구는 서버 화면에서 쓰지 않는다
@@ -127,14 +133,16 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 
 ## 정한 것
 - 기억 뽑기는 이번에 일기만 뽑는다. 서버가 아직 `DIARY`만 받고 질문 답변 원본은 #125에서 병행 중이라, 두 작업이 서로 기다리지 않게 한다. (2026-12-03 담당자 결정)
-- 동의 안내 문구의 전송 대상은 외부 AI 서비스(지금은 Cloudflare Workers AI)로 쓴다. 이슈 본문은 "글과 사진이 Google로 보내진다"고 적었지만 #103에서 결제 문제로 Cloudflare로 바꿨다([#103 정한 것](generate.md#정한-것)). 안내에는 일기 글, 첫 사진, 추가 설명, 반려동물 종이 보내진다는 점을 적는다. 품종은 적지 않는다. 데모 기준으로 반려동물은 종만 입력받는다(아래 참고).
+- 동의 안내 문구의 전송 대상은 외부 AI 서비스(지금은 Cloudflare Workers AI)로 쓴다. 이슈 본문은 "글과 사진이 Google로 보내진다"고 적었지만 #103에서 결제 문제로 Cloudflare로 바꿨다([#103 정한 것](generate.md#정한-것)). 안내에는 일기 글, 첫 사진, 추가 설명, 반려동물 종과 저장된 품종(있으면)이 보내진다는 점을 적는다. 데모 입력 화면에는 품종이 없지만 서버 반려동물 등록·수정 API가 `breed`를 받고(`CreatePetRequest.java:21`, `EditPetRequest.java:18`), 값이 있으면 엽서 요청에 복사돼 프롬프트에 들어간다(`RequestPostcardService.java:43`, `CloudflarePostcardImageAdapter.java:155`). (고침 #129: PR #520 리뷰 반영, 품종 제외에서 포함으로)
+- "다시 만들기"는 바로 요청하지 않고, 실패한 엽서의 원본과 설명을 채운 작성 화면으로 가서 새로 동의받는다. 서버는 요청할 때마다 일기의 글과 사진을 다시 읽으므로(`RequestPostcardService.java:40-57`), 첫 요청 뒤 고친 내용이 보내질 수 있다. (PR #520 리뷰 반영)
+- 남은 횟수는 회원별 한도만 반영하고 서비스 전체 한도(`dailyLimitTotal`, `PostcardLimitProperties.java`)는 `usage`에 없다. 그래서 남은 횟수를 "만들 수 있다"는 약속으로 쓰지 않고, 전체 한도에 걸린 409는 서버 `message`를 그대로 보여 준다. (PR #520 리뷰 반영)
 - 기억 뽑기는 #103에서 정한 대로 다이어리 목록 API의 `size=1`과 무작위 `page`로 한다. 요청의 `source.id`에는 목록의 `diaryId`를 넣는다([#103 정한 것](generate.md#정한-것)).
 
 ## 가정
 - 엽서는 소유자만 만들 수 있다(#103). 가족(`accessRole: FAMILY`)에게는 엽서 API를 부르지 않고 안내만 보여 준다. 서버가 403을 내는 요청을 미리 막는다.
 - 만드는 중 다시 부르기는 3초 간격으로 하고, `COMPLETED`·`FAILED`·조회 실패에서 멈추며, 상세 화면을 떠나도 멈춘다. 생성은 보통 1분 안에 끝나고, 서버는 10분이 지나면 실패로 돌린다(#103-S7, #103-S13).
 - 하루 제한, 재료 부족, 실패 안내 문구는 서버 `message`·`errorMessage`를 그대로 보여 준다. 화면에 횟수나 문구를 고정하지 않아 설정이 바뀌어도 맞는다.
-- 남은 횟수는 회원 기준이다. 아이마다 따로 세는 것처럼 읽히지 않게 "오늘 N장 더 만들 수 있어요"로만 쓰고 아이 이름을 붙이지 않는다. 화면을 열 때, 요청 뒤(성공·409 모두), 엽서가 `FAILED`가 됐을 때 다시 부른다.
+- 남은 횟수는 회원 기준이다. 아이마다 따로 세는 것처럼 읽히지 않게 "오늘 내 남은 횟수 N장"으로만 쓰고 아이 이름을 붙이지 않는다. 화면을 열 때, 요청 뒤(성공·409 모두), 엽서가 `FAILED`가 됐을 때 다시 부른다.
 - 내려받기는 지금 데모처럼 양면 HTML 파일로 만든다. 서버 그림은 쿠키가 있어야 열려서, 받은 그림을 data URL로 파일 안에 넣는다.
 - 보관함에서는 상태와 상관없이 엽서를 지울 수 있다. 서버 삭제가 상태와 상관없이 204다(#103-S6, #103-S8).
 
@@ -145,7 +153,7 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 - 공통 HTTP 클라이언트 `createApiClient`는 경로 앞에 `/api/v1`을 붙이고 쿠키를 보내며(`frontend/lib/http/apiClient.ts:35-51`), 본문을 JSON으로 읽고 실패하면 `{code, message}`를 `ApiError`로 던진다. 다이어리 읽기(#366)가 같은 방식으로 HTTP 화면을 연결했고, 실패를 데모 데이터로 바꾸지 않는다([다이어리 읽기 화면](../diary/frontend-read.md)).
 - HTTP 세션의 `AuthenticatedLayout`은 허용 경로를 페이지로 그리고, 일기 작성·조회와 홈을 서버 화면으로 그린 뒤, 나머지 주소는 "기록 화면을 연결하고 있어요"로 대신 그린다(`AuthenticatedLayout.tsx:81-83`, `httpEntryRoute.ts:3-8`).
 - 하단 메뉴는 `/garden/mailbox`와 `/garden/postcards`를 모두 우체통으로 친다(`frontend/features/shell/utils/navigation.ts:18`). `/garden/postcards/new`는 데모 우체통 작성 화면을 그린다.
-- 데모의 반려동물 입력은 이름, 종류, 생일, 사진만 받고 품종 입력이 없다(`frontend/features/pet/components/PetIntroductionFields.tsx:53`의 종류 선택). 서버 `breed` 열은 남아 있지만 이 기준으로는 비어 있다.
+- 데모의 반려동물 입력은 이름, 종류, 생일, 사진만 받고 품종 입력이 없다(`frontend/features/pet/components/PetIntroductionFields.tsx:53`의 종류 선택). 서버 API로 품종을 저장하면 엽서 요청에 함께 보내진다(위 '정한 것').
 - 서버 아이 정보(`ServerPet`)에 `mode`와 `accessRole`(`OWNER`·`FAMILY`)이 있다(`frontend/features/pet/types/ServerPet.ts`).
 - 서버 남은 횟수는 회원별이고 모드를 보지 않는다. 생성만 정원이 아니면 409다(`GetPostcardUsageService.java:23-27`, `Postcard.java:130`).
 - 다이어리 목록 응답의 일기 식별자는 `diaryId`다(`DiaryEntryResponse.java:7`, `frontend/features/diary/api/diaryReadApi.ts:26-31`).
