@@ -87,12 +87,13 @@
    - 스냅샷 이미지 테이블은 `post_attachment`처럼 `media_assets`에 FK를 두지 않는다. FK가 있으면 신고의 INSERT가 자산 행에 `FOR KEY SHARE`를 걸어, 작성자의 참조 해제(`findForUpdate`)가 신고 커밋을 기다린다
    - 확인: `./gradlew test --tests 'com.pawmento.report.domain.*'`, `ReportScenarioTest`의 #498-S1 스냅샷 부분·S2 (원격 Docker)
 2. 삭제 작업이 신고 이미지를 보존하기 — S1의 보존 부분, S3, S4, S5, S10
-   - 파일: report `HasReportSnapshotAttachmentUseCase`(port/in)와 서비스, media `MediaAsset`과 `MediaAssetJpaEntity`(`files_retained_at`), `ProcessMediaWorkService`·`MediaWorkTransactions`, 저장 키 확인(`MediaPersistenceAdapter.contains`)
+   - 파일: report `HasReportSnapshotAttachmentUseCase`(port/in)와 서비스, media `MediaAsset`과 `MediaAssetJpaEntity`(`files_retained_at`), `ProcessMediaWorkService`·`MediaWorkTransactions`, 저장 키 확인(`MediaPersistenceAdapter.contains`), `compose.yaml`, `docs/deploy.md`
    - 보존은 상태 값이 아니라 null 허용 열 `files_retained_at`으로 표시한다. 상태는 지금처럼 `DELETED`로 바꾼다. 열 이름과 주석에 "상태는 지웠지만 파일은 신고 증거로 남아 있다"는 뜻을 적는다
    - 작업 처리는 DELETE 작업에서 한 트랜잭션 안에 신고 스냅샷 참조를 확인하고, 참조가 있으면 파일을 지우지 않고 `DELETED`로 바꾸며 `files_retained_at`을 적는다. 없으면 지금처럼 파일을 지우고 `DELETED`로 바꾼다
    - 고아 파일 정리는 보존 표시가 있는 자산의 저장 키도 남긴다. 지금 `contains`는 `DELETED`가 아닌 자산만 세므로, 조건에 `files_retained_at is not null`을 더하지 않으면 보존 파일이 지워진다
    - 업로더 응답(상태 조회, 미리보기, 업로드 삭제)은 바꾸지 않는다. 상태가 실제로 `DELETED`이므로 신고 유무와 관계없이 같고, 재첨부도 지금처럼 거절된다. 업로더 응답에 `files_retained_at`을 싣지 않는다
    - `isReferenced`는 바꾸지 않는다. 작성자 쪽 참조 해제·업로드 삭제·정리 예약은 지금 코드 그대로다
+   - 롤백 하한: 이 단계를 배포한 뒤에는 이 단계보다 앞선 버전으로 되돌리지 않는다. 앞선 버전의 고아 파일 정리는 보존 표시를 몰라 보존 파일을 지운다. 꼭 되돌려야 하면 서버 `.env`에 `PAWMENTO_MEDIA_WORKER_ENABLED=false`를 넣어 미디어 작업자를 끄고 이전 태그로 띄운다. 이 설정은 고아 파일 정리와 함께 업로드 처리·삭제 작업도 멈추므로, 이 단계 이후 버전으로 돌아온 뒤 다시 켠다. 지금 `compose.yaml`은 이 값을 컨테이너에 넘기지 않으므로 이 단계에서 `PAWMENTO_MEDIA_WORKER_ENABLED: ${PAWMENTO_MEDIA_WORKER_ENABLED:-true}`를 더한다. 수동 되돌리기는 이미지 태그만 바꾸고 서버의 compose 파일은 그대로 쓰므로, 이전 이미지에도 이 값이 전달된다. `docs/deploy.md`의 되돌리기 절차에 이 하한과 방법을 적는다
    - 확인: `ReportScenarioTest`의 #498-S1, `PostAttachmentScenarioTest`의 #498-S3·S4, `MediaUploadScenarioTest`의 #498-S5와, 이전 테이블을 만든 DB에서 기동하는 #498-S10 (원격 Docker)
    - `PostAttachmentScenarioTest`의 #361-S14가 #498 대신 직접 넣던 독립 참조를 실제 신고로 바꾼다
 3. 접수 중 보호 — S6~S9
@@ -104,7 +105,7 @@
 ## 정한 것
 - 신고 당시 이미지 참조는 스냅샷이 남아 있는 동안 보존한다. 작성자가 수정하거나 삭제할 때는 글의 참조만 해제한다. [피드 계획 Q2 및 #497 리뷰](https://github.com/likelion-backendschool-9th/pawmento/pull/497)
 - 이미지는 처리 완료 또는 기각 시점부터 1년간 보관한다. 스냅샷 정리 때 해당 신고의 이미지 참조를 해제하며, PENDING 신고는 참조를 유지한다. [관리자 계획 Q4](../admin/report-management.md#q4--접수-스냅샷과-운영-상세)
-- 신고 여부는 작성자에게 드러나지 않는다. 그래서 작성자 쪽 경로(참조 해제, 업로드 삭제, 정리 예약)는 바꾸지 않고, 파일을 실제로 지우는 삭제 작업에서만 신고 스냅샷을 확인한다. 보존한 자산은 상태를 `DELETED`로 두고 `files_retained_at`으로만 표시한다. 상태 값을 늘리지 않으므로 기존 DB의 상태 제약을 바꾸지 않고, 업로더 응답을 따로 바꾸지 않으며, 코드를 되돌려도 이전 코드가 이 열을 무시한다. [PR #522 리뷰](https://github.com/likelion-backendschool-9th/pawmento/pull/522)
+- 신고 여부는 작성자에게 드러나지 않는다. 그래서 작성자 쪽 경로(참조 해제, 업로드 삭제, 정리 예약)는 바꾸지 않고, 파일을 실제로 지우는 삭제 작업에서만 신고 스냅샷을 확인한다. 보존한 자산은 상태를 `DELETED`로 두고 `files_retained_at`으로만 표시한다. 상태 값을 늘리지 않으므로 기존 DB의 상태 제약을 바꾸지 않고, 업로더 응답을 따로 바꾸지 않는다. 이전 코드도 행을 읽을 수는 있지만 고아 파일 정리가 보존 표시를 모르므로, 2단계 이전 버전으로는 작업자를 끄지 않고 되돌리지 않는다. [PR #522 리뷰](https://github.com/likelion-backendschool-9th/pawmento/pull/522)
 - 접수 중 보호는 권고 잠금으로 한다. 신고가 공유 잠금을 쥐는 동안 삭제 작업은 그 파일을 지우지 않고 미룬다. 작성자는 권고 잠금을 잡지 않으므로 신고를 기다리지 않고, 신고도 작성자를 기다리지 않는다(#112-S13). 신고가 기다리는 경우는 삭제 작업이 파일을 지우는 동안뿐이다(#498-S9). 신고가 실패해도 치울 행이 없다. 다른 방식을 고르지 않은 이유:
   - 새 상태 `RETAINED`를 두는 방식: 기존 DB의 상태 CHECK 제약을 교체해야 하고, 업로더 응답에서 `DELETED`로 바꿔 보여야 하며, 코드를 되돌리면 이전 코드가 그 값을 읽지 못한다
   - 보존할 때 파일을 신고 전용 폴더로 복사하는 방식: media를 바꾸지 않지만 보관 폴더, 백업, 복사 실패 재시도, 사본 정리, 관리자 조회 경로가 새로 생긴다. 증거를 일반 미디어와 다른 저장소·보관 규칙으로 다뤄야 할 때 다시 본다
