@@ -8,6 +8,7 @@ import { useApp } from "@/app/AppProvider";
 import { lifeStyles as s } from "../../shell/components/LifeUi";
 import { messageOf } from "../../shell/utils/presentation";
 import type { ServerPet } from "../../pet/types/ServerPet";
+import { serverPetSpeciesName } from "../../pet/types/petSpecies";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 
 export function MyFamilyPets() {
@@ -46,7 +47,7 @@ export function MyFamilyPets() {
           <span className={s.avatar}>{pet.name.slice(0, 1)}</span>
           <div>
             <strong>{pet.name}</strong>
-            <small>#{pet.tag} · {pet.mode === "GARDEN" ? "기억의 정원" : "일상"}</small>
+            <small>#{pet.tag} · {serverPetSpeciesName(pet)} · {pet.mode === "GARDEN" ? "기억의 정원" : "일상"}</small>
           </div>
           <div>
             <Link className="text-link" href={`/pets/manage/${encodeURIComponent(pet.id)}/family`}>가족 보기</Link>

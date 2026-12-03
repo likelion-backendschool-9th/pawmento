@@ -1,8 +1,11 @@
+import type { PetSpecies } from "./petSpecies.ts";
+
 export type ServerPet = {
   id: string;
   name: string;
   tag: string;
-  species: "DOG" | "CAT" | "OTHER";
+  species: PetSpecies;
+  customSpeciesName?: string;
   mode: "ACTIVE" | "GARDEN";
   accessRole: "OWNER" | "FAMILY";
   birthday: string | null;

@@ -6,7 +6,8 @@ import { Icon } from "@/components/Icon";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import styles from "./PetProfileForm.module.css";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
-import { messageOf, speciesName } from "../../shell/utils/presentation";
+import { messageOf } from "../../shell/utils/presentation";
+import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
 import { birthSelectionError } from "../utils/birthDateSelection";
@@ -78,6 +79,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
         if (!active.current) return;
         savedProfile.current = true;
         const saved = { ...original, ...changes };
+        if (changes.species) delete saved.customSpeciesName;
         setOriginal(saved);
         setInput(saved);
       }
@@ -167,7 +169,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
           {latest && (
             <div>
               <p role="status">
-                서버 프로필 · {latest.name} · {speciesName[latest.species]} · {latest.breed || "품종 미입력"} ·{" "}
+                서버 프로필 · {latest.name} · {serverPetSpeciesName(latest)} · {latest.breed || "품종 미입력"} ·{" "}
                 {latest.birthday || latest.birthYear !== null
                   ? managedPetBirthInfo(latest).value
                   : "출생 정보 미입력"}

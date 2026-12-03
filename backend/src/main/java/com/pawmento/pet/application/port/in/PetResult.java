@@ -9,6 +9,7 @@ public record PetResult(
 		String name,
 		String tag,
 		String species,
+		String customSpeciesName,
 		String breed,
 		LocalDate birthday,
 		String mode,
@@ -19,7 +20,8 @@ public record PetResult(
 		Integer ageByYear) {
 
 	public static PetResult from(Long petId, Pet pet, LocalDate today) {
-		return new PetResult(petId, pet.getName(), pet.getTag(), pet.getSpecies().name(), pet.getBreed(),
+		return new PetResult(petId, pet.getName(), pet.getTag(), pet.getSpecies().name(), pet.getCustomSpeciesName(),
+				pet.getBreed(),
 				pet.getBirthday(), pet.getMode().name(), pet.getProfilePhotoAssetId(),
 				pet.effectiveBirthYear(), pet.effectiveBirthMonth(), pet.birthPrecision(), pet.ageByYear(today));
 	}
