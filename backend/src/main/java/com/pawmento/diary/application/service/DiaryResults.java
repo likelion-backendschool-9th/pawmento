@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Value;
 public class DiaryResults {
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
+  private final LoadWithdrawnDiaryAuthorsPort withdrawnAuthors;
 
   @Value("${pawmento.location.family-sharing-enabled:false}")
   private boolean familySharingEnabled;
@@ -35,13 +36,18 @@ public class DiaryResults {
             ? Map.<Long, DiaryAttachment>of()
             : media.metadata(pet, ids).stream()
                 .collect(Collectors.toMap(DiaryAttachment::assetId, Function.identity()));
+    // 작성자 중 탈퇴한 사람을 한 번에 묻는다. 저장된 이름은 그대로 두고 보여 줄 때만 가린다 (#155-R7)
+    Set<Long> withdrawn =
+        withdrawnAuthors.findWithdrawn(entries.stream().map(DiaryEntry::getCreatedBy).toList());
     return entries.stream()
         .map(
             e ->
                 GetDiaryEntryResult.from(
                     e,
                     links.getOrDefault(e.getId(), List.of()).stream().map(meta::get).toList(),
-                    requester, familySharingEnabled))
+                    requester,
+                    familySharingEnabled,
+                    withdrawn.contains(e.getCreatedBy())))
         .toList();
   }
 }

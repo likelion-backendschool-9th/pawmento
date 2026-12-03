@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 public class QuestionAnswerAttachments {
   private final QuestionAttachmentsPort links;
   private final QuestionMediaPort media;
+  private final LoadWithdrawnQuestionAuthorsPort withdrawnAuthors;
 
   public boolean changes(QuestionAnswer answer, List<Long> ids) {
     return ids != null && !ids.equals(links.find(answer.getId()));
@@ -47,12 +48,17 @@ public class QuestionAnswerAttachments {
             ? Map.<Long, QuestionAttachment>of()
             : media.metadata(pet, ids).stream()
                 .collect(Collectors.toMap(QuestionAttachment::assetId, Function.identity()));
+    // 작성자 중 탈퇴한 사람을 한 번에 묻는다. 저장된 이름 스냅샷은 그대로 두고 보여 줄 때만 가린다 (#155-R7)
+    Set<Long> withdrawn =
+        withdrawnAuthors.findWithdrawn(
+            answers.stream().map(QuestionAnswer::getAuthorMemberId).toList());
     return answers.stream()
         .map(
             a ->
                 QuestionAnswerResult.from(
                     a,
-                    linked.getOrDefault(a.getId(), List.of()).stream().map(metadata::get).toList()))
+                    linked.getOrDefault(a.getId(), List.of()).stream().map(metadata::get).toList(),
+                    withdrawn.contains(a.getAuthorMemberId())))
         .toList();
   }
 }
