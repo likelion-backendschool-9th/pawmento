@@ -31,7 +31,7 @@ class PetExceptionPropagationTest {
 
 	@Test
 	@DisplayName("#72-S1 수정 입력 오류와 등록 저장 장애는 같은 예외 인스턴스를 전파한다")
-	void editPreservesException() {
+	void preservesEditAndCreateFailures() {
 		Pet pet = mock(Pet.class);
 		when(load.findById(2L)).thenReturn(Optional.of(pet));
 		var invalidProfile = InvalidPetProfileException.invalidName();

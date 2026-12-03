@@ -203,6 +203,9 @@ class PetScenarioTest {
 				{"name":"콩이","species":"CUSTOM","customSpeciesName":" "}
 				""",
 			"""
+				{"name":"콩이","species":"CUSTOM"}
+				""",
+			"""
 				{"name":"콩이","species":"BIRD","customSpeciesName":"앵무새"}
 				""")) {
 			assertInvalidSpeciesWrite("POST", invalid, createPet(cookie, invalid));
