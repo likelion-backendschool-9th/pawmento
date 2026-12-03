@@ -2,16 +2,21 @@ package com.pawmento.report.application.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.report.application.exception.DuplicateReportException;
+import com.pawmento.report.application.exception.ReportSnapshotChangedException;
 import com.pawmento.report.application.exception.ReportTargetNotFoundException;
 import com.pawmento.report.application.port.in.CreateReportCommand;
 import com.pawmento.report.application.port.in.CreateReportUseCase;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
+import com.pawmento.report.application.port.out.LockReportSnapshotMediaPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
 import com.pawmento.report.domain.Report;
 import com.pawmento.report.domain.ReportTarget;
@@ -19,14 +24,17 @@ import com.pawmento.report.domain.TargetType;
 
 import lombok.RequiredArgsConstructor;
 
-// 대상을 한 번 읽어 스냅샷을 만들고 같은 트랜잭션에서 저장한다. 대상 행은 잠그지 않는다.
-// 읽은 뒤 작성자가 대상을 고치거나 지워도 읽은 시점의 스냅샷으로 접수한다(#112-S13).
-// 신고의 created_at이 스냅샷 캡처 시각이므로, 저장 직전이 아니라 대상을 읽기 직전에 시각을 정한다
+// 이미지의 공유 권고 잠금은 접수 커밋까지 파일을 보호한다. 대상 행은 잠그지 않으므로 작성자는 기다리지 않는다.
+// 잠금 뒤 다시 읽은 판으로 접수하므로, 그 뒤 작성자가 대상을 고치거나 지워도 스냅샷은 유지된다(#112-S13).
+// 신고의 created_at은 스냅샷 캡처 시각이므로, 잠금을 얻고 다시 읽기 직전에 정한다(#498-S9).
 @Service
 @RequiredArgsConstructor
 public class CreateReportService implements CreateReportUseCase {
 
+	private static final int MAX_SNAPSHOT_READS = 3;
+
 	private final LoadReportTargetPort loadReportTargetPort;
+	private final LockReportSnapshotMediaPort lockReportSnapshotMediaPort;
 	private final LoadLatestReportPort loadLatestReportPort;
 	private final SaveReportPort saveReportPort;
 	private final Clock clock;
@@ -35,13 +43,31 @@ public class CreateReportService implements CreateReportUseCase {
 	@Transactional
 	public Long create(CreateReportCommand command) {
 		TargetType type = TargetType.from(command.targetType());
-		Instant capturedAt = clock.instant();
-		// 없는 대상과 지운 대상은 공개 상세와 같이 404다
-		ReportTarget target = loadReportTargetPort.load(type, command.targetId())
+		Long targetId = command.targetId();
+		List<Long> unlockedIds = loadReportTargetPort.loadAttachmentIds(type, targetId)
 			.orElseThrow(ReportTargetNotFoundException::new);
+		Set<Long> lockedIds = new HashSet<>();
+		for (int reads = 0; reads < MAX_SNAPSHOT_READS; reads++) {
+			for (Long assetId : unlockedIds.stream().distinct().sorted().toList()) {
+				lockReportSnapshotMediaPort.lockShared(assetId);
+				lockedIds.add(assetId);
+			}
+			// 잠금을 기다린 뒤 새 SQL 문장에서 제목·본문·버전·첨부를 한 시점에 읽는다.
+			Instant capturedAt = clock.instant();
+			ReportTarget target = loadReportTargetPort.load(type, targetId)
+				.orElseThrow(ReportTargetNotFoundException::new);
+			unlockedIds = target.attachmentIds().stream().filter(id -> !lockedIds.contains(id)).toList();
+			if (unlockedIds.isEmpty()) {
+				return save(command, target, capturedAt);
+			}
+		}
+		throw new ReportSnapshotChangedException();
+	}
+
+	private Long save(CreateReportCommand command, ReportTarget target, Instant capturedAt) {
 		Report report = Report.receive(target, command.memberId(), command.reasonType(), command.reasonDetail());
 		// 재신고 판정은 그 회원의 가장 최근 신고만 본다. 기각된 뒤 대상이 고쳐졌을 때만 다시 받는다(#112-S4)
-		loadLatestReportPort.findLatest(type, target.id(), command.memberId())
+		loadLatestReportPort.findLatest(target.type(), target.id(), command.memberId())
 			.filter(previous -> !previous.allowsNewReportOn(target.version()))
 			.ifPresent(previous -> {
 				throw new DuplicateReportException();

@@ -120,7 +120,7 @@
 - 신고자는 이미지 업로더가 아니므로 media의 소유권 검사(`LockMediaReferencesUseCase`)를 거치지 않는다.
 - 작성자가 신고 도중 이미지를 계속 바꿔 다시 읽기가 3번을 넘으면 접수를 409로 끝내고 다시 신고하게 한다.
 - 잠금이 바빠 미룬 DELETE 작업은 5초 뒤 다시 시도한다. 신고 트랜잭션은 짧으므로 대부분 다음 시도에서 끝난다.
-- 삭제 작업을 처리하는 모든 서버 인스턴스가 3단계의 잠금 규칙을 쓴 뒤에 신고 이미지 저장을 켠다. 설정은 `pawmento.report.snapshot-images.enabled`(`PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED`, 기본 `false`)이고, 꺼져 있으면 신고는 접수되지만 스냅샷 이미지 행을 만들지 않는다. (고침 #498: PR #557 리뷰)
+- 신고 이미지 저장 설정 `pawmento.report.snapshot-images.enabled`(`PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED`)의 기본값은 `true`다. 삭제 작업을 처리하는 모든 서버 인스턴스에 3단계가 배포될 때까지는 `false`로 둔다. 꺼져 있으면 신고는 접수되지만 스냅샷 이미지 행을 만들지 않는다. (고침 #556: 접수 중 보호 구현으로 기본값 활성화)
 
 ## 참고
 - 작성자의 글 수정·삭제는 `PostPersistenceAdapter.update`에서 `flush()`하므로 `posts` UPDATE가 첨부·media 조회보다 먼저 DB에 나간다.
