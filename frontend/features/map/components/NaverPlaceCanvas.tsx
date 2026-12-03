@@ -7,6 +7,7 @@ import {
   type NaverMapsApi,
   type NaverMarker,
 } from "../utils/naverMaps";
+import { placeRegionAnchorOverrides } from "../utils/placeRegionAnchorOverrides";
 import { regionAnchor } from "../utils/regionAnchors";
 import { layoutRegionLabels } from "../utils/regionLabels";
 import { boundsAround } from "../utils/nearby";
@@ -23,7 +24,7 @@ import {
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
-import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/placeCluster";
+import { clusterCenter, clusterKey, clusterLabel, visiblePinGroups } from "../utils/placeCluster";
 import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
@@ -237,7 +238,7 @@ export function NaverPlaceCanvas({
         const projection = current.getProjection();
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
-          const anchor = regionAnchor(region);
+          const anchor = placeRegionAnchorOverrides.get(region.code) ?? regionAnchor(region);
           const fixed = new maps.LatLng(anchor.latitude, anchor.longitude);
           const fixedPixel = projection.fromCoordToOffset(fixed);
           const visible = Math.abs(fixedPixel.x - center.x) <= box.clientWidth / 2 &&
@@ -263,18 +264,15 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            if (!province) {
-              latest.current.onRegionSelect?.(region);
-              return;
-            }
-            // 시·도 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
+            // 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
             const zoom = current.getZoom();
-            const scale = 2 ** (12 - zoom);
+            const targetZoom = province ? 12 : 13;
+            const scale = 2 ** (targetZoom - zoom);
             const label = projection.fromCoordToOffset(position);
             const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
             const covered = latest.current.coveredBottom?.() ?? 0;
             const inset = fitMargin(box.clientHeight, covered);
-            const offset = regionCenterOffset(zoom, 12, box.clientHeight, covered);
+            const offset = regionCenterOffset(zoom, targetZoom, box.clientHeight, covered);
             const x = box.clientWidth / 2 + (place.x - label.x) * scale;
             const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
             const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
@@ -302,14 +300,13 @@ export function NaverPlaceCanvas({
       const positions = new Map(items.map((place) => [
         place.id, new maps.LatLng(place.latitude, place.longitude),
       ]));
-      const pins = items.flatMap((place) => {
+      const pins = items.map((place) => {
         const offset = projection.fromCoordToOffset(positions.get(place.id)!);
         const x = offset.x - originX;
         const y = offset.y - originY;
-        if (place.id !== selected && (x < 0 || x > width || y < 0 || y > height)) return [];
-        return [{ id: place.id, x, y, size: place.id === selected ? 52 : 34 }];
+        return { id: place.id, x, y, size: place.id === selected ? 52 : 34 };
       });
-      const groups = clusterPins(pins, selected, { width, height });
+      const groups = visiblePinGroups(pins, selected, { width, height });
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
