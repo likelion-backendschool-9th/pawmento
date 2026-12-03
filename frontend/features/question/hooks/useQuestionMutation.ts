@@ -15,7 +15,7 @@ export function useQuestionMutation(petId: string, mode: string) {
   const accountId = app.account!.id, sessionGeneration = app.sessionGeneration;
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; waiting.current?.(); scope.cancel("question-write"); }; }, [scope]);
   useLayoutEffect(() => subscribeAccess((event, id) => { if (event === "pet-access-lost" && id === petId) accessEpoch.current++; }), [subscribeAccess, petId]);
-  async function run<T>(request: () => Promise<T>, success: (result: T) => void) {
+  async function run<T>(request: () => Promise<T>, success: (result: T) => void, rejected?: (failure: QuestionWriteFailure) => void) {
     const selected = getSnapshot();
     if (pending.current || locked.current || selected.status !== "ready" || selected.pet?.id !== petId || selected.pet.mode !== mode || !app.isHttpSessionCurrent(accountId, sessionGeneration)) return;
     const ticket = scope.begin("question-write"); if (!ticket || ticket.petId !== petId) return;
@@ -42,6 +42,7 @@ export function useQuestionMutation(petId: string, mode: string) {
       else if (mounted.current && sessionCurrent() && epoch === accessEpoch.current) { locked.current = true; setFailure("unknown"); }
     } catch (cause) {
       const error = questionWriteFailure(cause);
+      if (error !== "unknown") rejected?.(error);
       if (error === "unauthorized") scope.reject(ticket, "session-lost");
       if (await confirmed()) { locked.current = error === "unknown"; setFailure(error); }
       else if (mounted.current && sessionCurrent() && epoch === accessEpoch.current) { locked.current = true; setFailure("unknown"); }
