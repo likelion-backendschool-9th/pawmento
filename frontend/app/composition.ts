@@ -18,6 +18,7 @@ import { createDiaryWriteApi } from "../features/diary/api/diaryWriteApi.ts";
 import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
 import { createDiaryLocationApi } from "../features/diary/api/diaryLocationApi.ts";
 import { createDiaryReadApi } from "../features/diary/api/diaryReadApi.ts";
+import { createPostcardApi } from "../features/postcard/api/postcardApi.ts";
 import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
@@ -78,6 +79,7 @@ export function createDependencies() {
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
     diaryRead: createDiaryReadApi(http),
+    postcards: createPostcardApi(http),
     diaryLocation: createDiaryLocationApi(http),
     mediaUpload: createMediaUploadApi(http),
     diaryWrite: createDiaryWriteApi(http),

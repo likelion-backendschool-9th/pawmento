@@ -1,0 +1,57 @@
+import type { ApiClient } from "../../../lib/http/apiClient.ts";
+
+type PostcardId = number | string;
+type PostcardStatus = "PROCESSING" | "COMPLETED" | "FAILED";
+type PostcardSource = { kind: "DIARY" | "QUESTION_ANSWER"; id: number };
+
+export type ServerPostcard = {
+  postcardId: number;
+  petId: number;
+  source: PostcardSource;
+  status: PostcardStatus;
+  title: string;
+  text: string;
+  note: string | null;
+  imageUrl: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  errorMessage: string | null;
+};
+
+export type PostcardUsage = {
+  beta: boolean;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+};
+
+type PostcardPage = { items: ServerPostcard[]; nextCursor: number | null };
+type PostcardRequest = { source: PostcardSource; note?: string; consent: true };
+
+export function createPostcardApi(http: ApiClient) {
+  const petQuery = (petId: PostcardId) => `petId=${encodeURIComponent(petId)}`;
+  const detailPath = (petId: PostcardId, postcardId: PostcardId) =>
+    `/postcards/${encodeURIComponent(postcardId)}?${petQuery(petId)}`;
+
+  return {
+    usage(petId: PostcardId, signal?: AbortSignal) {
+      return http.get<PostcardUsage>(`/postcards/usage?${petQuery(petId)}`, signal);
+    },
+    list({ petId, size = 20, cursor }: { petId: PostcardId; size?: number; cursor?: PostcardId }) {
+      const query = new URLSearchParams({ petId: String(petId), size: String(size) });
+      if (cursor !== undefined) query.set("cursor", String(cursor));
+      return http.get<PostcardPage>(`/postcards?${query}`);
+    },
+    get(petId: PostcardId, postcardId: PostcardId) {
+      return http.get<ServerPostcard>(detailPath(petId, postcardId));
+    },
+    request(petId: PostcardId, input: PostcardRequest) {
+      return http.post<Pick<ServerPostcard, "postcardId" | "status">>(`/postcards?${petQuery(petId)}`, input);
+    },
+    remove(petId: PostcardId, postcardId: PostcardId) {
+      return http.delete(detailPath(petId, postcardId));
+    },
+  };
+}
+
+export type PostcardApi = ReturnType<typeof createPostcardApi>;
