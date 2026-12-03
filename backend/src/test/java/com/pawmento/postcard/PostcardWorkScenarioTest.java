@@ -12,6 +12,9 @@ import com.pawmento.pet.application.port.in.*;
 import com.pawmento.postcard.application.exception.PostcardGenerationFailedException;
 import com.pawmento.postcard.application.port.out.*;
 import com.pawmento.postcard.application.service.PostcardWorkTransactions;
+import com.pawmento.question.application.port.in.DeleteQuestionAnswerCommand;
+import com.pawmento.question.application.port.in.DeleteQuestionAnswerUseCase;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -22,9 +25,10 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @ExtendWith(OutputCaptureExtension.class)
-class PostcardWorkScenarioTest extends PostcardScenarioSupport {
+class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
 
+  @Autowired DeleteQuestionAnswerUseCase deleteAnswers;
   @Autowired DeleteDiaryEntryUseCase deleteDiaries;
   @Autowired EditPetUseCase editPets;
   @Autowired LoadPostcardPort postcards;
@@ -74,6 +78,31 @@ class PostcardWorkScenarioTest extends PostcardScenarioSupport {
         .andExpect(status().isOk())
         .andExpect(header().string("Content-Type", "image/png"))
         .andExpect(content().bytes(PNG));
+  }
+
+  @Test
+  @DisplayName("#125-S3 원본 답변을 지운 뒤에도 복사한 질문·답변·사진으로 엽서를 완성한다")
+  void completesAfterQuestionAnswerDeleted() throws Exception {
+    long owner = member(), pet = pet(owner, "GARDEN");
+    long first = answerAsset(owner, pet, false);
+    long answer = answer(owner, pet, first, answerAsset(owner, pet, false));
+    byte[] thumbnail = ("thumbnail:" + storageKey(first)).getBytes(StandardCharsets.UTF_8);
+    long id = postcard(owner, pet, answerSource(answer));
+    deleteAnswers.delete(new DeleteQuestionAnswerCommand(owner, pet, answer, 0L));
+    returnsPng();
+
+    assertThat(worker.processNext()).isTrue();
+
+    assertThat(generated()).singleElement().satisfies(sent -> {
+      assertThat(sent.question()).isEqualTo(QUESTION);
+      assertThat(sent.content()).isEqualTo(ANSWER);
+      assertThat(sent.photoJpeg()).isEqualTo(thumbnail);
+    });
+    call(owner, get("/api/v1/postcards/" + id + "?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.source.kind").value("QUESTION_ANSWER"))
+        .andExpect(jsonPath("$.source.id").value(answer));
   }
 
   @Test

@@ -130,6 +130,17 @@ public class Member {
 		this.authVersion++;
 	}
 
+	// 막 가입해 동의 대기(0)인 회원이 동의하지 않았다. 동의하지 않은 사람의 정보를 30일 보관하지 않도록
+	// 보관이 이미 끝난 시각으로 탈퇴시켜, 다음 하드 삭제가 작성물까지 지운다. 복구 안내도 하지 않는다 (#506-S10, #532 리뷰)
+	public void withdrawWithoutRetention(Instant now) {
+		if (isWithdrawn()) {
+			return;
+		}
+		this.status = MemberStatus.WITHDRAWN;
+		this.withdrawnAt = now.minus(RETENTION);
+		this.authVersion++;
+	}
+
 	// 탈퇴 대기를 풀고 탈퇴 전 상태로 돌린다 (#155-S11).
 	// 세대는 올리지 않는다. 탈퇴할 때 이미 올라서 탈퇴 전 토큰은 복구 뒤에도 계속 거부된다
 	public void cancelWithdrawal() {
@@ -148,6 +159,21 @@ public class Member {
 	// 그 버전의 위치정보 이용약관에 동의했다 (#506-S2·S14)
 	public void agreeLocationConsent(int version) {
 		this.locationConsentVersion = version;
+	}
+
+	// 막기가 켜진 뒤 소셜로 막 가입해, 앱을 쓰기 전에 동의 화면을 거쳐야 한다. 이메일 가입에는 쓰지 않는다 (#506-S5, #519 리뷰)
+	public void awaitConsent() {
+		this.consentVersion = 0;
+	}
+
+	// 지금 버전에 동의하지 않았으면(기록 없음 null, 동의 대기 0, 옛 버전) 동의 화면을 거쳐야 한다 (#506-S5·S7·S8)
+	public boolean needsConsent() {
+		return consentVersion == null || !ConsentPolicy.isCurrent(consentVersion);
+	}
+
+	// 막기가 켜진 뒤 소셜로 막 가입해 아직 동의하지 않았다. "동의하지 않음"이면 바로 지운다 (#506-S10, Q1)
+	public boolean isAwaitingSignUpConsent() {
+		return consentVersion != null && consentVersion == 0;
 	}
 
 	public void requireNicknameChangeAllowed(Instant now, java.time.ZoneId zone) {

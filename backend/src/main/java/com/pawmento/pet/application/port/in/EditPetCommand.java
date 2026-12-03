@@ -11,7 +11,13 @@ public record EditPetCommand(
 		LocalDate birthday,
 		Integer birthYear,
 		Integer birthMonth,
-		String birthPrecision) {
+		String birthPrecision,
+		String customSpeciesName) {
+
+	public EditPetCommand(Long memberId, Long petId, String name, String species, String breed, LocalDate birthday,
+			Integer birthYear, Integer birthMonth, String birthPrecision) {
+		this(memberId, petId, name, species, breed, birthday, birthYear, birthMonth, birthPrecision, null);
+	}
 
 	public EditPetCommand(Long memberId, Long petId, String name, String species, String breed, LocalDate birthday,
 			Integer birthYear) {

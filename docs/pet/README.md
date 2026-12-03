@@ -50,7 +50,8 @@
 | `owner_member_id` | 소유자 회원 id |
 | `name` | 이름 1~20자 |
 | `tag` | 이름 중복 구분용 태그 |
-| `species` | `DOG` / `CAT` / `OTHER` |
+| `species` | [동물 유형 목록](frontend-management.md#7-동물-종류-자동완성과-선택지-확대-85-r7)의 기본 코드 18개, 직접 입력을 위한 `CUSTOM`, 기존 `OTHER`. 등록·수정에서 기본 코드 18개와 `CUSTOM`을 지정할 수 있다. 기존 `OTHER`는 그대로 조회할 수 있다. (고침 #551: 종류 선택과 직접 입력의 쓰기 지원) |
+| `custom_species_name` | `CUSTOM`일 때 보관하는 한 줄의 동물 이름(최대 100자). 다른 코드에서는 NULL |
 | `breed` | 품종. 비어 있을 수 있음 |
 | `birthday` | 생일(DATE). 비어 있을 수 있음 |
 | `photo_asset_id` | 프로필 사진 자산 ID. 연결된 사진이 없으면 NULL. [#130 계획](profile-photo.md#api와-데이터-계약안) |

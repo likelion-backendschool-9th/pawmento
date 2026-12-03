@@ -67,9 +67,11 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/email-verifications/confirm` | `email`, `purpose`(`SIGNUP`, `PASSWORD_RESET`), `code` | 200, `verificationToken`·`expiresAt`·`expiresInSeconds`. 실패는 이유를 구별하지 않고 400 (#279, #280) |
 | `POST /api/v1/auth/password-reset` | `email`, `verificationToken`, `newPassword`(8~72자) | 204. 토큰이 맞지 않으면 400 "이메일 인증을 다시 해 주세요." 로그인 상태로 만들지 않는다 (#280) |
 | `GET /api/v1/members/me` | 없음 | 200, 회원 정보 |
+| `POST /api/v1/members/me/consents` | `version`, `agreed`(항목 이름 목록) | 204. 가입 때와 같은 규칙(필수 누락 400, 옛 버전 409)으로 지금 버전에 동의한다 (#506-S9) |
+| `POST /api/v1/members/me/consents/decline` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제. 막기가 켜진 뒤 소셜로 막 가입한 회원(`consent_version` 0)은 보관 없이 탈퇴되어 다음 하드 삭제에서 지워진다 (#506-S10) |
 | `GET /api/v1/consents/policy` | 없음 | 200, `version`과 `items`(`item`, `version`, `required`, `path`). 로그인 없이 부른다 (#506-S1) |
 
-회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "role": "USER" }`이다. 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
+회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "tag": "0001", "role": "USER", "consentRequired": false }`이다. `consentRequired`가 true면 화면은 동의 화면으로 보낸다. 막기(`pawmento.member.consent-gate.enabled`)가 꺼져 있으면 항상 false다 (#506-S5). 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
 
 에러 응답은 `{ "code": "…", "message": "…" }`이다.
 
@@ -78,6 +80,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | 400 | `VALIDATION` | 입력값이 규칙에 맞지 않음(여러 항목이 틀리면 본문에 선언된 순서로 가장 앞 항목의 이유), 본문이 JSON 형식이 아님 |
 | 401 | `UNAUTHORIZED` | 로그인하지 않음, 토큰 만료·위조, 이메일 또는 비밀번호가 틀림 |
 | 403 | `FORBIDDEN` | 로그인했지만 권한이 없음. 역할로 막는 경로는 아직 없다 |
+| 403 | `CONSENT_REQUIRED` | 로그인했지만 지금 버전 약관에 동의하지 않음. 설정 `pawmento.member.consent-gate.enabled`를 켰을 때만 나온다. 내 정보·동의하기·동의하지 않음·탈퇴는 막지 않는다 (#506-S5·S6) |
 | 404 | `NOT_FOUND` | 회원을 찾을 수 없음 |
 | 409 | `CONFLICT` | 이미 가입된 이메일 |
 | 409 | `CONSENT_OUTDATED` | 가입 때 보낸 동의 버전이 지금 버전과 다름. 화면은 정책을 다시 불러와 다시 동의받는다 (#506-S4) |

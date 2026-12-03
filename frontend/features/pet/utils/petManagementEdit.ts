@@ -1,7 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
+import type { EditPetProfileInput, ManagedPet } from "../types/ManagedPet.ts";
 
-export function profileInput(pet: ManagedPet): RegisterPetInput {
+export function profileInput(pet: ManagedPet): EditPetProfileInput {
   let birthday = pet.birthday ?? "";
   if (!birthday && pet.birthYear !== null) {
     const year = String(pet.birthYear);
@@ -12,12 +12,17 @@ export function profileInput(pet: ManagedPet): RegisterPetInput {
   return {
     name: pet.name,
     species: pet.species,
+    ...(pet.customSpeciesName !== undefined && { customSpeciesName: pet.customSpeciesName }),
     breed: pet.breed ?? "",
     birthday,
   };
 }
 
-export function profileChanges(original: RegisterPetInput, input: RegisterPetInput) {
+function sameSpecies(first: EditPetProfileInput, second: EditPetProfileInput) {
+  return first.species === second.species && first.customSpeciesName === second.customSpeciesName;
+}
+
+export function profileChanges(original: EditPetProfileInput, input: EditPetProfileInput) {
   const name = input.name.trim();
   const breed = input.breed.trim();
   if (!name) {
@@ -26,20 +31,31 @@ export function profileChanges(original: RegisterPetInput, input: RegisterPetInp
 
   return {
     ...(name !== original.name && { name }),
-    ...(input.species !== original.species && { species: input.species }),
+    ...(!sameSpecies(input, original) && {
+      species: input.species,
+      ...(input.species === "CUSTOM" && { customSpeciesName: input.customSpeciesName }),
+    }),
     ...(breed !== original.breed && { breed }),
     ...(input.birthday && input.birthday !== original.birthday && { birthday: input.birthday }),
   };
 }
 
+export function applyProfileChanges(original: EditPetProfileInput, changes: Partial<EditPetProfileInput>): EditPetProfileInput {
+  const saved = { ...original, ...changes };
+  if (changes.species && changes.species !== "CUSTOM") delete saved.customSpeciesName;
+  return saved;
+}
+
 export function rebaseProfileInput(
-  original: RegisterPetInput,
-  input: RegisterPetInput,
-  latest: RegisterPetInput,
-): RegisterPetInput {
+  original: EditPetProfileInput,
+  input: EditPetProfileInput,
+  latest: EditPetProfileInput,
+): EditPetProfileInput {
+  const kind = sameSpecies(input, original) ? latest : input;
   return {
     name: input.name.trim() === original.name ? latest.name : input.name,
-    species: input.species === original.species ? latest.species : input.species,
+    species: kind.species,
+    ...(kind.customSpeciesName !== undefined && { customSpeciesName: kind.customSpeciesName }),
     breed: input.breed.trim() === original.breed ? latest.breed : input.breed,
     birthday: !input.birthday || input.birthday === original.birthday ? latest.birthday : input.birthday,
   };

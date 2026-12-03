@@ -116,7 +116,7 @@
 - 공개 범위: 기록은 보호자·가족만, 커뮤니티는 로그인한 회원(#174 리뷰), 나중에 합류한 가족도 이전 기록을 봄([photo-location.md](../map/photo-location.md))
 - 신고 스냅샷 보관: [report README](../report/README.md)(신고 보존·1년 정리), 이미지 보존(#497 Q2)
 - 탈퇴: [회원 탈퇴](../member/withdrawal.md) Q2~Q4, 30일 뒤 작성물 전체 삭제([#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511), 12/3 결정). 보관 중 작성자 표시는 #155-S24·#361-S18
-- AI 기능: [정원 우체통 AI 엽서 생성](../postcard/generate.md)(일기 글·첫 사진·종·품종을 Cloudflare Workers AI로 보냄, 생성 동의 안내 화면은 #129), Workers AI가 보낸 내용을 학습에 쓰지 않는다는 점은 같은 문서 정한 것(2026-11-21 담당자 확인)
+- AI 기능: [정원 우체통 AI 엽서 생성](../postcard/generate.md)(일기 글 또는 질문 원문과 답변 글, 첫 사진, 종·품종을 Cloudflare Workers AI로 보냄, 생성 동의 안내 화면은 #129), Workers AI가 보낸 내용을 학습에 쓰지 않는다는 점은 같은 문서 정한 것(2026-11-21 담당자 확인)
 - 위치정보 선택 동의: [계획 문서](../member/signup-consent.md) #506-R6 (12/3 결정)
 
 ## 확인할 것

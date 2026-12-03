@@ -1,21 +1,27 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
+import { hasConfirmedPetSpecies, hasSupportedPetSpecies } from "../types/petSpecies.ts";
 import { birthSelectionError } from "../utils/birthDateSelection.ts";
 
 type BirthResponseFields = Pick<ManagedPet, "birthYear" | "birthMonth" | "birthPrecision" | "ageByYear">;
 
-type ManagedPetDto = Omit<ManagedPet, keyof BirthResponseFields | "id" | "profilePhotoUrl"> & Partial<BirthResponseFields> & {
+type ManagedPetDto = Omit<ManagedPet, keyof BirthResponseFields | "id" | "profilePhotoUrl" | "customSpeciesName"> & Partial<BirthResponseFields> & {
+  customSpeciesName?: string | null;
   petId: number | string;
   profilePhoto: { thumbnailUrl: string } | null;
 };
 
 function toManagedPet(pet: ManagedPetDto): ManagedPet {
+  if (!hasSupportedPetSpecies(pet.species, pet.customSpeciesName)) {
+    throw new ApplicationError("INVALID_RESPONSE", "반려동물 종류를 확인하지 못했어요.");
+  }
   return {
     id: String(pet.petId),
     name: pet.name,
     tag: pet.tag,
     species: pet.species,
+    ...(pet.customSpeciesName != null && { customSpeciesName: pet.customSpeciesName }),
     breed: pet.breed,
     birthday: pet.birthday,
     birthYear: pet.birthYear ?? null,
@@ -25,6 +31,13 @@ function toManagedPet(pet: ManagedPetDto): ManagedPet {
     mode: pet.mode,
     profilePhotoUrl: pet.profilePhoto?.thumbnailUrl ?? null,
   };
+}
+
+function requiredSpeciesRequest(species: RegisterPetInput["species"] | undefined, customSpeciesName?: string) {
+  if (!species || species === "OTHER" || !hasConfirmedPetSpecies(species, customSpeciesName)) {
+    throw new ApplicationError("VALIDATION", "동물 종류를 선택하거나 입력한 이름을 확정해 주세요.");
+  }
+  return { species, ...(customSpeciesName !== undefined && { customSpeciesName }) };
 }
 
 function birthRequest(selection: string | undefined, editing: boolean) {
@@ -69,8 +82,10 @@ export function createPetManagementApi(http: ApiClient) {
       if (!/^[1-9]\d*$/.test(petId)) {
         throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
       }
-      const { birthday, ...profile } = changes;
-      const body = { ...profile, ...birthRequest(birthday, true) };
+      const { birthday, species, customSpeciesName, ...profile } = changes;
+      const kind = species === undefined && customSpeciesName === undefined
+        ? {} : requiredSpeciesRequest(species, customSpeciesName);
+      const body = { ...profile, ...kind, ...birthRequest(birthday, true) };
       try {
         await http.patch<ManagedPetDto>(`/pets/${petId}`, body);
       } catch (cause) {
@@ -103,7 +118,7 @@ export function createPetManagementApi(http: ApiClient) {
     },
 
     async register(input: RegisterPetInput): Promise<ManagedPet> {
-      const { name, species, breed, birthday } = input;
+      const { name, species, customSpeciesName, breed, birthday } = input;
       if (!name.trim() || name.length > 20) {
         throw new ApplicationError("VALIDATION", "이름은 1~20자로 입력해 주세요.");
       }
@@ -111,12 +126,13 @@ export function createPetManagementApi(http: ApiClient) {
         throw new ApplicationError("VALIDATION", "품종은 100자까지 입력해 주세요.");
       }
       const birth = birthRequest(birthday, false);
+      const kind = requiredSpeciesRequest(species, customSpeciesName);
 
       const trimmedBreed = breed.trim();
       try {
         const pet = await http.post<ManagedPetDto>("/pets", {
           name: name.trim(),
-          species,
+          ...kind,
           ...(trimmedBreed && { breed: trimmedBreed }),
           ...birth,
         });

@@ -32,6 +32,21 @@ test("#85-S4 등록은 서버에 한 번 요청하고 응답의 ID·태그·모�
   assert.equal(calls, 1);
 });
 
+test("#85-S14 등록에는 동물 종류가 필요하고 직접 입력은 확정된 이름만 전송한다", async () => {
+  let calls = 0;
+  const api = createPetManagementApi(createApiClient({ fetch: async () => {
+    calls += 1;
+    return new Response(null, { status: 500 });
+  } }));
+  for (const invalid of [
+    { ...input, species: undefined },
+    { ...input, species: "CUSTOM", customSpeciesName: " 저빌 " },
+  ]) {
+    await assert.rejects(api.register(invalid as RegisterPetInput), { code: "VALIDATION" });
+  }
+  assert.equal(calls, 0);
+});
+
 test("#85-S5 빈 이름·21자 이름·미래 생일은 요청을 보내기 전에 거절한다", async () => {
   let calls = 0;
   const http = createApiClient({

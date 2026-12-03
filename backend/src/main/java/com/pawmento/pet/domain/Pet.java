@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import com.pawmento.pet.domain.exception.InvalidPetProfileException;
 import com.pawmento.pet.domain.exception.PetOwnershipViolationException;
 import com.pawmento.pet.domain.exception.InvalidStoredBirthInformationException;
+import com.pawmento.pet.domain.exception.InvalidStoredSpeciesInformationException;
 
 import lombok.Getter;
 
@@ -17,6 +18,7 @@ public class Pet {
 	private String name;
 	private String tag;
 	private PetSpecies species;
+	private String customSpeciesName;
 	private String breed;
 	private LocalDate birthday;
 	// 정확한 날짜가 없을 때만 저장한다.
@@ -50,14 +52,22 @@ public class Pet {
 
 	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today) {
+		return create(ownerMemberId, name, tag, species, breed, birthday, birthYear, birthMonth, birthPrecision, today, null);
+	}
+
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today,
+			String customSpeciesName) {
 		String trimmedName = requireName(name);
 		requireOwner(ownerMemberId);
 		requireTag(tag);
 		requireSpecies(species);
+		String speciesName = normalizeSpeciesName(species, customSpeciesName);
 		requireBirthInformation(birthday, birthYear, birthMonth, birthPrecision, today);
 		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, normalizeBreed(breed), birthday, PetMode.ACTIVE);
 		pet.birthYear = birthday == null ? birthYear : null;
 		pet.birthMonth = birthMonth;
+		pet.customSpeciesName = speciesName;
 		return pet;
 	}
 
@@ -81,13 +91,24 @@ public class Pet {
 	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
 			Integer birthMonth) {
+		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+				profilePhotoAssetId, birthYear, birthMonth, null);
+	}
+
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
+			Integer birthMonth, String customSpeciesName) {
 		if ((birthday != null && birthYear != null)
 				|| (birthMonth != null && (birthday != null || birthYear == null || birthMonth < 1 || birthMonth > 12))) {
 			throw new InvalidStoredBirthInformationException();
 		}
+		if (!hasValidSpeciesName(species, customSpeciesName)) {
+			throw new InvalidStoredSpeciesInformationException();
+		}
 		Pet pet = new Pet(ownerMemberId, name, tag, species, breed, birthday, mode);
 		pet.birthYear = birthYear;
 		pet.birthMonth = birthMonth;
+		pet.customSpeciesName = customSpeciesName;
 		pet.id = id;
 		pet.version = version;
 		pet.profilePhotoAssetId = profilePhotoAssetId;
@@ -105,6 +126,16 @@ public class Pet {
 
 	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear,
 			Integer birthMonth, String birthPrecision, LocalDate today) {
+		edit(name, species, breed, birthday, birthYear, birthMonth, birthPrecision, today, null);
+	}
+
+	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear,
+			Integer birthMonth, String birthPrecision, LocalDate today, String customSpeciesName) {
+		// 동물 종류를 생략한 수정은 기존 값을 유지하므로 직접 입력 이름만 받을 수 없다.
+		if (species == null && customSpeciesName != null) {
+			throw InvalidPetProfileException.invalidCustomSpeciesName();
+		}
+		String speciesName = species == null ? null : normalizeSpeciesName(species, customSpeciesName);
 		// 기존 요청이 응답의 1900년 이전 연도를 재전송하면 저장된 생일을 보존한다.
 		boolean keepsLegacyBirthday = birthMonth == null
 				&& (birthPrecision == null || (birthday != null && "DAY".equals(birthPrecision)))
@@ -117,6 +148,7 @@ public class Pet {
 		}
 		if (species != null) {
 			this.species = species;
+			this.customSpeciesName = speciesName;
 		}
 		if (breed != null) {
 			this.breed = normalizeBreed(breed);
@@ -236,6 +268,25 @@ public class Pet {
 		if (tag == null || tag.isBlank()) {
 			throw InvalidPetProfileException.missingTag();
 		}
+	}
+
+	private static String normalizeSpeciesName(PetSpecies species, String customSpeciesName) {
+		String trimmed = customSpeciesName == null ? null
+				: customSpeciesName.replaceAll("^[\\p{Zs}\\uFEFF]+|[\\p{Zs}\\uFEFF]+\\z", "");
+		if (!hasValidSpeciesName(species, trimmed)) {
+			throw InvalidPetProfileException.invalidCustomSpeciesName();
+		}
+		return trimmed;
+	}
+
+	private static boolean hasValidSpeciesName(PetSpecies species, String customSpeciesName) {
+		if (species != PetSpecies.CUSTOM) {
+			return customSpeciesName == null;
+		}
+		return customSpeciesName != null && customSpeciesName.codePointCount(0, customSpeciesName.length()) <= 100
+				&& customSpeciesName.codePoints().anyMatch(code -> !Character.isSpaceChar(code) && code != 0xFEFF)
+				&& customSpeciesName.codePoints().noneMatch(code -> Character.isISOControl(code)
+						|| code == 0x2028 || code == 0x2029);
 	}
 
 	private static void requireSpecies(PetSpecies species) {

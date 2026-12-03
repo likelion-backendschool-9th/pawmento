@@ -1,10 +1,13 @@
+import type { PetSpecies } from "./petSpecies.ts";
+
 export type Pet = {
   id: string;
   ownerId?: string;
   accessRole?: "OWNER" | "EDITOR" | "VIEWER";
   name: string;
-  species: "DOG" | "CAT" | "OTHER";
-  // 데모에서 OTHER의 세부 동물 종류를 표시한다. 서버 species는 기존 세 종류를 쓴다.
+  species: PetSpecies;
+  customSpeciesName?: string;
+  // 기준 목록에 명시적으로 대응하지 않는 기존 데모의 세부 종류를 보존한다.
   speciesDetail?: string;
   breed: string;
   birthday: string;
@@ -15,5 +18,5 @@ export type Pet = {
 };
 export type PetInput = Pick<
   Pet,
-  "name" | "species" | "speciesDetail" | "breed" | "birthday" | "birthDatePreview" | "photoUrl"
+  "name" | "species" | "speciesDetail" | "customSpeciesName" | "breed" | "birthday" | "birthDatePreview" | "photoUrl"
 >;

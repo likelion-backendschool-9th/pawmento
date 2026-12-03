@@ -6,18 +6,18 @@ import { prepareVoice } from "../../media/utils/voiceInput";
 import { preparePhoto } from "../../media/hooks/preparePhoto";
 import { FILE_BYTES } from "../../media/utils/photoInput";
 import { mediaFailure } from "../../media/api/mediaUploadApi";
-import type { MediaUpload } from "../../media/types/MediaUpload";
-import type { DiaryReadEntry } from "../types/DiaryRead";
+import type { MediaUpload, AttachmentPurpose, ExistingAttachment } from "../../media/types/MediaUpload";
 
 type Stage = "preparing" | "queued" | "uploading" | "checking" | "ready" | "failed" | "unknown" | "waiting";
 export type AttachmentInput = {
   key: string; name: string; type: "IMAGE" | "AUDIO"; stage: Stage;
-  existing?: DiaryReadEntry["attachments"][number]; file?: File; asset?: MediaUpload;
+  existing?: ExistingAttachment; file?: File; asset?: MediaUpload;
   useLocation?: boolean; localUrl?: string; message?: string; removed?: boolean; started?: number; polls?: number;
 };
-export function useDiaryAttachments(petId: string) {
+export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = "DIARY_ATTACHMENT") {
   const app = useApp(), selection = useSelectedPetContext();
-  const api = app.dependencies.mediaUpload, accountId = app.account!.id, generation = app.sessionGeneration;
+  const api = purpose === "DIARY_ATTACHMENT" ? app.dependencies.mediaUpload : app.dependencies.questionMediaUpload;
+  const accountId = app.account!.id, generation = app.sessionGeneration;
   const [baseline, setBaseline] = useState<string[]>([]);
   const { isHttpSessionCurrent } = app;
   const { expire } = selection;
@@ -69,7 +69,7 @@ export function useDiaryAttachments(petId: string) {
     document.addEventListener("visibilitychange", visibility); window.addEventListener("online", visibility); window.addEventListener("offline", visibility);
     return () => { document.removeEventListener("visibilitychange", visibility); window.removeEventListener("online", visibility); window.removeEventListener("offline", visibility); };
   }, []);
-  const initialize = useCallback((files: DiaryReadEntry["attachments"]) => {
+  const initialize = useCallback((files: ExistingAttachment[]) => {
     setBaseline(files.map(file => file.assetId));
     publish(files.map(file => ({ key: `existing-${file.assetId}`, name: file.type === "IMAGE" ? "기존 사진" : "기존 목소리", type: file.type, stage: "ready", existing: file })));
   }, [publish]);
@@ -79,7 +79,7 @@ export function useDiaryAttachments(petId: string) {
     setNotice("");
     if (latest.current.filter(i => !i.removed).length + files.length > 5) { setNotice("사진과 목소리를 합쳐 5개까지 추가할 수 있어요."); return; }
     const token = epoch.current;
-    const reserved = files.map((original, index) => ({ key: `new-${++serial.current}`, original, useLocation: type === "IMAGE" && locationChoices[index] === true }));
+    const reserved = files.map((original, index) => ({ key: `new-${++serial.current}`, original, useLocation: purpose === "DIARY_ATTACHMENT" && type === "IMAGE" && locationChoices[index] === true }));
     publish([...latest.current, ...reserved.map(({ key, original }) => ({ key, name: original.name, type, stage: "preparing" as const }))]);
     for (const { key, original, useLocation } of reserved) {
       if (!valid(token)) return;

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.report.application.exception.DuplicateReportException;
+import com.pawmento.report.application.port.out.ClearReportSnapshotsPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportSnapshotAttachmentPort;
@@ -29,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
-		LoadReportSnapshotAttachmentPort {
+		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -90,6 +91,11 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	private static boolean isViolation(DataIntegrityViolationException e, String constraintName) {
 		return e.getCause() instanceof ConstraintViolationException violation
 				&& constraintName.equalsIgnoreCase(violation.getConstraintName());
+	}
+
+	@Override
+	public void clearOfAuthor(Long targetAuthorId, Instant clearedAt) {
+		reportJpaRepository.clearSnapshotsOfAuthor(targetAuthorId, clearedAt);
 	}
 
 }

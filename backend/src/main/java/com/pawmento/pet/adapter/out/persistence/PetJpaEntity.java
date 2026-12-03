@@ -7,6 +7,7 @@ import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.PetMode;
 import com.pawmento.pet.domain.PetSpecies;
 import com.pawmento.pet.domain.exception.InvalidStoredBirthInformationException;
+import com.pawmento.pet.domain.exception.InvalidStoredSpeciesInformationException;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -51,6 +52,9 @@ public class PetJpaEntity {
 	private PetSpecies species;
 
 	@Column(length = 100)
+	private String customSpeciesName;
+
+	@Column(length = 100)
 	private String breed;
 
 	private LocalDate birthday;
@@ -75,6 +79,7 @@ public class PetJpaEntity {
 		entity.name = pet.getName();
 		entity.tag = pet.getTag();
 		entity.species = pet.getSpecies();
+		entity.customSpeciesName = pet.getCustomSpeciesName();
 		entity.breed = pet.getBreed();
 		entity.birthday = pet.getBirthday();
 		entity.birthYear = pet.getBirthYear();
@@ -88,8 +93,8 @@ public class PetJpaEntity {
 	public Pet toDomain() {
 		try {
 			return Pet.restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
-					profilePhotoAssetId, birthYear, birthMonth);
-		} catch (InvalidStoredBirthInformationException e) {
+					profilePhotoAssetId, birthYear, birthMonth, customSpeciesName);
+		} catch (InvalidStoredBirthInformationException | InvalidStoredSpeciesInformationException e) {
 			throw new StoredPetDataInvalidException(id, e);
 		}
 	}

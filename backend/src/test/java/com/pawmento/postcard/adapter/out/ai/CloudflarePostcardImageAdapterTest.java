@@ -100,7 +100,7 @@ class CloudflarePostcardImageAdapterTest {
 
     var image =
         f.adapter()
-            .generate(new PostcardImageRequest("바닷가에서 노을을 보며 산책했다", "빨간 목줄", "DOG", "말티즈", JPEG));
+            .generate(new PostcardImageRequest(null, "바닷가에서 노을을 보며 산책했다", "빨간 목줄", "DOG", "말티즈", JPEG));
 
     assertThat(image.contentType()).isEqualTo("image/png");
     assertThat(image.bytes()).isEqualTo(PNG);
@@ -122,10 +122,20 @@ class CloudflarePostcardImageAdapterTest {
                         not(containsString("image 0")))))
         .andRespond(withSuccess(imageJson(JPEG), MediaType.APPLICATION_JSON));
 
-    var image = f.adapter().generate(new PostcardImageRequest(null, "창가에서 낮잠", "CAT", "코리안 숏헤어", null));
+    var image = f.adapter().generate(new PostcardImageRequest(null, null, "창가에서 낮잠", "CAT", "코리안 숏헤어", null));
 
     assertThat(image.contentType()).isEqualTo("image/jpeg");
     f.server().verify();
+  }
+
+  @Test
+  @DisplayName("#85-S18 새 동물 종류와 기존 OTHER는 엽서 프롬프트에서 영어 기본 표현을 쓴다")
+  void nonDogOrCatUsesGenericAnimal() {
+    for (String species : java.util.List.of("BIRD", "CUSTOM", "OTHER")) {
+      String prompt = CloudflarePostcardImageAdapter.prompt(
+          new PostcardImageRequest(null, null, null, species, null, null));
+      assertThat(prompt).as(species).contains("The main subject is a pet animal.").doesNotContain(species);
+    }
   }
 
   @Test
@@ -139,7 +149,7 @@ class CloudflarePostcardImageAdapterTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body("{\"success\":false,\"errors\":[{\"code\":3036,\"message\":\"daily free allocation used up\"}]}"));
 
-    assertThatThrownBy(() -> f.adapter().generate(new PostcardImageRequest("산책", null, "DOG", null, null)))
+    assertThatThrownBy(() -> f.adapter().generate(new PostcardImageRequest(null, "산책", null, "DOG", null, null)))
         .isInstanceOf(PostcardGenerationFailedException.class)
         .hasMessageContaining("429")
         .hasMessageContaining("3036")
@@ -157,7 +167,7 @@ class CloudflarePostcardImageAdapterTest {
     f.server()
         .expect(requestTo(URL))
         .andRespond(withSuccess(imageJson(new byte[] {1, 2, 3, 4, 5}), MediaType.APPLICATION_JSON));
-    var request = new PostcardImageRequest("산책", null, "DOG", null, null);
+    var request = new PostcardImageRequest(null, "산책", null, "DOG", null, null);
 
     assertThatThrownBy(() -> f.adapter().generate(request))
         .isInstanceOf(PostcardGenerationFailedException.class)
@@ -207,7 +217,7 @@ class CloudflarePostcardImageAdapterTest {
       f.server()
           .expect(requestTo(URL))
           .andRespond(withSuccess(imageJson(broken), MediaType.APPLICATION_JSON));
-    var request = new PostcardImageRequest("산책", null, "DOG", null, null);
+    var request = new PostcardImageRequest(null, "산책", null, "DOG", null, null);
 
     for (int i = 0; i < 3; i++)
       assertThatThrownBy(() -> f.adapter().generate(request))
@@ -236,9 +246,27 @@ class CloudflarePostcardImageAdapterTest {
   void longContentIsClippedSafely() {
     String content = "a".repeat(CloudflarePostcardImageAdapter.MAX_CONTENT_LENGTH - 1) + "🐶" + "b".repeat(10);
     String prompt =
-        CloudflarePostcardImageAdapter.prompt(new PostcardImageRequest(content, null, "DOG", null, null));
+        CloudflarePostcardImageAdapter.prompt(new PostcardImageRequest(null, content, null, "DOG", null, null));
 
     assertThat(prompt).doesNotContain("bbb").contains("aaa\"");
     assertThat(prompt.chars().filter(c -> Character.isSurrogate((char) c)).count()).isZero();
+  }
+
+  @Test
+  @DisplayName("#125-S4 질문 답변 엽서는 프롬프트에 질문 전체(큰따옴표는 작은따옴표)와 답변 앞 1,000자를 따로 넣고 일기 문구를 넣지 않는다")
+  void questionAnswerPromptSeparatesQuestionAndClippedAnswer() {
+    String question = "\"산책\"하면 떠오르는 곳은?";
+    String answer = "가".repeat(1000) + "나".repeat(2000);
+    String prompt =
+        CloudflarePostcardImageAdapter.prompt(
+            new PostcardImageRequest(question, answer, null, "DOG", null, null));
+
+    assertThat(prompt)
+        .contains(
+            "Paint this moment from the owner's answer to the question \"'산책'하면 떠오르는 곳은?\": \""
+                + "가".repeat(1000)
+                + "\"")
+        .doesNotContain("나")
+        .doesNotContain("owner's diary");
   }
 }

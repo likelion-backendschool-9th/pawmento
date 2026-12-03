@@ -27,6 +27,9 @@ public interface LoadMemberPort {
 	// 같은 회원의 복구 요청이 동시에 와도 한 번만 복구되도록 잠그고 읽는다 (#155-S12)
 	Optional<Member> loadForRestore(Long memberId);
 
+	// 동의 저장이 그 사이 커밋된 탈퇴를 옛 상태로 덮지 않도록 잠그고 읽는다 (#506-S9, #532 리뷰)
+	Optional<Member> loadForConsent(Long memberId);
+
 		// 소셜 회원을 제공자와 제공자 사용자 id로 찾는다
 	Optional<Member> loadByProvider(AuthProvider provider, String providerUserId);
 

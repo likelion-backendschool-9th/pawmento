@@ -9,7 +9,7 @@ final class PetSpeciesParser {
 	}
 
 	static PetSpecies require(String species) {
-		if (species == null || species.isBlank()) {
+		if (species == null || PetSpecies.OTHER.name().equals(species)) {
 			throw InvalidPetException.invalidSpecies();
 		}
 		try {
