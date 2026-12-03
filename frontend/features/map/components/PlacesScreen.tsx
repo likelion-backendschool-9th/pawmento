@@ -24,7 +24,7 @@ import {
   sourceLine,
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
-import { retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
+import { placeRegionLevel, retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
@@ -61,6 +61,7 @@ type AreaResponse = {
   bounds: MapBounds;
   categories: PlaceCategory[];
   attempt: number;
+  level: RegionLevel | null;
 } & AreaPlaceOutcome;
 
 // 정보 지도: 지도에서 병원·미용·보호센터를 보고 종류 칩으로 켜고 끈다(#172-S16, S18).
@@ -275,9 +276,7 @@ export function PlacesScreen() {
     bounds: MapBounds; categories: readonly PlaceCategory[]; level: RegionLevel; result: PlaceRegionList;
   } | null>(null);
   const [selectedRegionCode, setSelectedRegionCode] = useState<string>();
-  const level = !confirmed && zoom !== null && zoom < 13
-    ? zoom < 12 ? "PROVINCE" : "DISTRICT"
-    : null;
+  const level = !confirmed && zoom !== null ? placeRegionLevel(zoom) : null;
   const regions = regionResponse?.bounds === bounds && regionResponse.categories === categories &&
     regionResponse.level === level ? regionResponse.result : null;
   const nothingChosen = categories.length === 0;
@@ -290,18 +289,21 @@ export function PlacesScreen() {
   const error = currentArea?.error ?? "";
   const loading = !nothingChosen && currentArea === null && regions === null;
 
-  // Keep the previous labels on the map until the next layer is ready.
-  const visibleRegions = regions ?? (loading && !confirmed && regionResponse?.categories === categories
+  // 같은 단계에서 지도를 옮길 때만 이전 지역 이름표를 유지한다.
+  const visibleRegions = regions ?? (loading && level !== null && regionResponse?.level === level &&
+    regionResponse.categories === categories
     ? regionResponse.result
     : null);
-  const visibleRegionLevel = visibleRegions ? regionResponse?.level : null;
+  const visibleRegionLevel = visibleRegions ? level : null;
+  const previousLevel = regionResponse ? regionResponse.level : areaResponse?.level;
+  const loadingRegionTransition = !confirmed && loading && previousLevel !== undefined && previousLevel !== level;
   const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
 
   useEffect(() => {
     if (!bounds || nothingChosen) return;
     const acceptPlaces = (outcome: AreaPlaceOutcome) => {
       setRegionResponse(null);
-      setAreaResponse({ bounds, categories, attempt, ...outcome });
+      setAreaResponse({ bounds, categories, attempt, level, ...outcome });
     };
     let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
@@ -357,18 +359,20 @@ export function PlacesScreen() {
       : places,
     [areaResponse, bounds, loading, places, previousResult],
   );
-  const showAreaLoading = loading && !visibleRegions && (limitedWidePins || mapPlaces.length === 0);
   const confirmedPlaces = confirmedSearchPlaces(search.state, confirmed);
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
   const areaCanvasPlaces = useMemo(
-    () => withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
-    [limitedWidePins, mapPlaces, areaPin],
+    () => loadingRegionTransition
+      ? NO_AREA_PLACES
+      : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
+    [loadingRegionTransition, limitedWidePins, mapPlaces, areaPin],
   );
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
     : areaCanvasPlaces;
+  const showAreaLoading = loading && !visibleRegions && areaCanvasPlaces.length === 0;
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -668,10 +672,10 @@ export function PlacesScreen() {
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
           <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
-            {!searchView && (cluster ? clusterSize : sheetSize) !== "full" && (
+            {!searchView && (loadingRegionTransition || (cluster ? clusterSize : sheetSize) !== "full") && (
             <div className={styles.dockRow}>
               {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
-              {!cluster && !searchOpen && sheetSize === "hidden" && (showAreaLoading || sheetNote) && (
+              {!cluster && !searchOpen && (sheetSize === "hidden" || loadingRegionTransition) && (showAreaLoading || sheetNote) && (
                 <p className={styles.dataPill} role={showAreaLoading ? "status" : undefined}>
                   {showAreaLoading ? "이 지역 장소를 불러오는 중…" : sheetNote}
                 </p>
@@ -712,7 +716,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : regions || (level !== null && loading && (visibleRegions || sheetSize === "hidden")) ? null : sheetSize === "hidden" ? (
+            ) : visibleRegions || loadingRegionTransition ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

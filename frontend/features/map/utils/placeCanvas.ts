@@ -1,5 +1,5 @@
 import type { MapBounds, MapPoint } from "@/features/map/types/MapBounds";
-import type { Place, PlaceRegion } from "@/features/map/types/Place";
+import type { Place, PlaceRegion, RegionLevel } from "@/features/map/types/Place";
 import { EARTH_RADIUS_METERS, toDegrees } from "./geo.ts";
 import { containsPoint } from "./mapBounds.ts";
 
@@ -48,6 +48,10 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
 // 시·도 이름이 보이도록 네이버 지도에서 11단계까지 축소한다.
 export const MAP_MIN_ZOOM = 11;
 export const MAP_START_ZOOM = 15;
+
+export function placeRegionLevel(zoom: number): RegionLevel | null {
+  return zoom < 12 ? "PROVINCE" : zoom < 13 ? "DISTRICT" : null;
+}
 
 // 목표 줌의 시트 여백을 현재 투영의 픽셀로 환산한다.
 export function regionCenterOffset(currentZoom: number, targetZoom: number, height: number, coveredBottom: number) {
