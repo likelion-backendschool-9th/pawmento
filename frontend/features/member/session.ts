@@ -6,6 +6,7 @@ import type { ApiClient } from "../../lib/http/apiClient.ts";
 import { createMemberApi } from "./api/memberApi.ts";
 import type { SocialProvider } from "./oauth.ts";
 import type { Account, Credentials, SessionSource } from "./types/account.ts";
+import type { SignUpConsent } from "./consent.ts";
 import {
   normalizeEmail,
   validateCredentials,
@@ -46,7 +47,7 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
         return null;
       });
     },
-    signUp(input: Credentials & { nickname: string; confirmation: string; verificationToken?: string }) {
+    signUp(input: Credentials & { nickname: string; confirmation: string; verificationToken?: string; consent?: SignUpConsent }) {
       validateCredentials(input);
       validateNickname(input.nickname);
       if (input.password !== input.confirmation)
@@ -57,6 +58,7 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
           password: input.password,
           nickname: input.nickname.trim(),
           verificationToken: input.verificationToken,
+          consent: input.consent,
         })
         .then((account) => {
           setSource("http");

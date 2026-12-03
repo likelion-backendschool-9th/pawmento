@@ -7,6 +7,9 @@ import { startSocialLogin, takeSocialLoginError } from "../oauth";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
+import { ConsentChecklist } from "./ConsentChecklist";
+import { DEMO_CONSENT_POLICY, requiredAgreed, toSignUpConsent, type ConsentPolicy } from "../consent";
+import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Brand } from "@/components/Brand";
 
 import { Icon } from "@/components/Icon";
@@ -42,6 +45,10 @@ export function AuthScreen({
   const [verificationBusy, setVerificationBusy] = useState(false);
   const [verificationError, setVerificationError] = useState("");
   const [now, setNow] = useState(0);
+    // 가입 화면의 동의 정책과 체크한 항목 (#506-S11)
+  const [policy, setPolicy] = useState<ConsentPolicy | null>(null);
+  const [policyError, setPolicyError] = useState("");
+  const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
   const emailRef = useRef<HTMLInputElement>(null);
   const emailId = useId();
   const codeId = useId();
@@ -82,6 +89,19 @@ export function AuthScreen({
     target.startsWith("/") && !target.startsWith("//") && !target.includes("\\")
       ? target
       : "/home";
+    // 가입 화면에 들어오면 동의 정책을 불러온다. 체험은 서버를 부르지 않고 같은 목록을 쓴다 (#506-S1·S11)
+  useEffect(() => {
+    if (!signUp || preview) return;
+    let active = true;
+    app.dependencies.member
+      .consentPolicy()
+      .then((loaded) => { if (active) { setPolicy(loaded); setPolicyError(""); } })
+      .catch(() => { if (active) setPolicyError("약관을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요."); });
+    return () => { active = false; };
+  }, [signUp, preview, app.dependencies.member]);
+  // 화면에 보여 줄 정책. 체험이면 고정 목록이라 상태에 넣지 않고 그때 고른다
+  const shownPolicy = preview ? DEMO_CONSENT_POLICY : policy;
+  const consentReady = !signUp || (shownPolicy !== null && requiredAgreed(shownPolicy, agreed));
   // 이메일을 바꾸거나 [다시 인증]을 누르면 인증을 처음부터 한다. 진행 중이던 요청의 응답은 버린다
   function resetVerification() {
     revision.current += 1; verification.reset(); setChallenge(null); setCode(""); setVerified(false); setVerificationError(""); setError("");
@@ -115,6 +135,10 @@ export function AuthScreen({
       setError("이메일 인증을 먼저 완료해 주세요.");
       return;
     }
+    if (!consentReady) {
+      setError("필수 약관에 모두 동의해 주세요.");
+      return;
+    }
     setError("");
     setBusy(true);
     const data = new FormData(event.currentTarget);
@@ -139,11 +163,17 @@ export function AuthScreen({
             nickname: String(data.get("nickname")),
             confirmation: String(data.get("confirmation")),
             verificationToken: verification.token(email) ?? undefined,
+            consent: shownPolicy ? toSignUpConsent(shownPolicy, agreed) : undefined,
           })
         : await app.dependencies.auth.signIn(input);
       await app.authenticate(account);
       router.push(signUp ? "/pets/new" : destination);
     } catch (cause) {
+      // 그 사이 약관이 바뀌었으면 정책을 다시 불러와 처음부터 체크하게 한다 (#506-S4)
+      if (signUp && cause instanceof ApplicationError && cause.code === "CONSENT_OUTDATED") {
+        setAgreed(new Set());
+        setPolicy(await app.dependencies.member.consentPolicy().catch(() => null));
+      }
       setError(cause instanceof Error ? cause.message : "로그인에 실패했어요.");
     } finally {
       setBusy(false);
@@ -188,8 +218,10 @@ export function AuthScreen({
             {signUp && <PasswordField name="confirmation" label="비밀번호 확인" signUp />}
             {/* 실제 계정은 메일 인증으로 비밀번호를 찾고(#280), 체험은 이 탭의 데모 계정만 바꾼다 */}
             {!signUp && <Link className={styles.forgot} href={preview ? "/reset-password?preview=1" : "/reset-password"}>{preview ? "데모 비밀번호 변경" : "비밀번호 찾기"}</Link>}
+            {signUp && shownPolicy && <ConsentChecklist policy={shownPolicy} checked={agreed} onChange={setAgreed} />}
+            {signUp && policyError && <p className={styles.error} role="alert">{policyError}</p>}
             {error && <p className={styles.error} role="alert">{error}</p>}
-            <button className={styles.primary} type="submit" disabled={busy || verificationBusy || (signUp && !emailVerified)}>{busy ? "잠시만 기다려 주세요…" : signUp ? "가입하고 계속하기" : "로그인"}<Icon name="arrow" size={18} /></button>
+            <button className={styles.primary} type="submit" disabled={busy || verificationBusy || (signUp && !emailVerified) || !consentReady}>{busy ? "잠시만 기다려 주세요…" : signUp ? "가입하고 계속하기" : "로그인"}<Icon name="arrow" size={18} /></button>
           </fieldset>
         </form>
         <p className={styles.switch}>{signUp ? "이미 함께하고 있나요?" : "아직 계정이 없나요?"}<Link href={signUp ? `/sign-in?returnTo=${encodeURIComponent(destination)}${previewQuery}` : `/sign-up?returnTo=${encodeURIComponent(destination)}${previewQuery}`}>{signUp ? "로그인" : "회원가입"}</Link></p>
