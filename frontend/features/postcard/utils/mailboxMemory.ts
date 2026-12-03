@@ -2,8 +2,7 @@ import type { createDiaryReadApi } from "../../diary/api/diaryReadApi.ts";
 import { jsonId } from "../../diary/api/diaryRequestValues.ts";
 import type { createMemberApi } from "../../member/api/memberApi.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import { ApiError } from "../../../lib/http/apiClient.ts";
-import type { PostcardApi, PostcardSource } from "../api/postcardApi.ts";
+import { mailboxLoginRequiredError, type PostcardApi, type PostcardSource } from "../api/postcardApi.ts";
 
 export type MailboxMemoryApis = {
   member: Pick<ReturnType<typeof createMemberApi>, "current">;
@@ -33,7 +32,7 @@ export async function drawMailboxMemory(
 ) {
   const account = await member.current();
   signal.throwIfAborted();
-  if (!account) throw new ApiError(401, "UNKNOWN", "로그인이 필요합니다.");
+  if (!account) throw mailboxLoginRequiredError();
 
   const filters = { petId, authorMemberId: account.id };
   const [diaries, answers] = await Promise.all([

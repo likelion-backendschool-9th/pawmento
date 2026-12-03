@@ -107,6 +107,14 @@ export async function removeConfirmedPostcard(
   }
 }
 
+export function mailboxLoginRequiredError() {
+  return new ApiError(401, "UNKNOWN", "로그인이 필요합니다.");
+}
+
+export function isPostcardRequestConflict(cause: unknown) {
+  return cause instanceof ApiError && cause.status === 409;
+}
+
 export function mailboxRequestFailure(cause: unknown, fallback: string) {
   if (cause instanceof ApiError && cause.status === 401) {
     return { kind: "session-lost" } as const;

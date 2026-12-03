@@ -9,8 +9,7 @@ import { RecordActionLink } from "@/components/RecordAction";
 import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeEmpty, LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
-import { ApiError } from "@/lib/http/apiClient";
-import { mailboxRequestFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
+import { isPostcardRequestConflict, mailboxRequestFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
 import { useMailboxRequest } from "../hooks/useMailboxRequest";
 import { renderQuestion } from "../../question/utils/renderQuestion";
 import { postcardStatusLabel } from "../utils/mailboxDetail";
@@ -99,7 +98,7 @@ function MailboxComposer({ pet, api, member, diaryRead }: MailboxComposerProps) 
       if (message !== undefined) {
         setError(message);
         setSubmitting(false);
-        if (cause instanceof ApiError && cause.status === 409) setUsageVersion((version) => version + 1);
+        if (isPostcardRequestConflict(cause)) setUsageVersion((version) => version + 1);
       }
       active.current = null;
     }
