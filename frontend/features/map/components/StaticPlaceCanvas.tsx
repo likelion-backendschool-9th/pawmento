@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MapBounds } from "@/features/map/types/MapBounds";
 import { toViewportRatio } from "@/features/map/utils/mapBounds";
-import { clusterCenter, clusterKey, clusterLabel, clusterPins } from "../utils/placeCluster";
+import { clusterCenter, clusterKey, clusterLabel, visiblePinGroups } from "../utils/placeCluster";
 import { haversineMeters } from "../utils/geo";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
@@ -77,12 +77,11 @@ export function StaticPlaceCanvas({
   }, []);
   const { width, height } = viewport;
   const placesById = new Map(places.map((place) => [place.id, place]));
-  const pins = places.flatMap((place) => {
+  const pins = places.map((place) => {
     const { x, y } = toViewportRatio(bounds, place);
-    if (place.id !== selectedId && (x < 0 || x > 1 || y < 0 || y > 1)) return [];
-    return [{ id: place.id, x: x * width, y: y * height, size: place.id === selectedId ? 52 : 34 }];
+    return { id: place.id, x: x * width, y: y * height, size: place.id === selectedId ? 52 : 34 };
   });
-  const groups = width && height ? clusterPins(pins, selectedId, viewport) : [];
+  const groups = width && height ? visiblePinGroups(pins, selectedId, viewport) : [];
 
   const focusAfterZoom = useRef<ClusterZoomFocus | null>(null);
   useLayoutEffect(() => {

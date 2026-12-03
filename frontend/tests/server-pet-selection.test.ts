@@ -2,6 +2,7 @@ import { createSessionEntry } from "../features/member/utils/sessionEntry.ts";
 import { emptyWorkspace } from "../features/shell/types/workspace.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
@@ -165,4 +166,111 @@ test("#400-S5 다른 아이 확인 후의 401도 세션을 차단하며 중복 �
     entry.cancel();
     assert.equal(entry.isHttpSessionCurrent("a", entry.getSnapshot().sessionGeneration), false);
   }
+});
+
+test("#85-S20 모드 저장 후 현재 선택만 다시 읽고 실패한 조회를 재시도한다", async () => {
+  const { hint } = hints();
+  hint.write("a", "1");
+  const reads: string[] = [];
+  let fail = false;
+  const selection = createServerPetSelection("a", async (id) => {
+    reads.push(id);
+    if (fail) throw new Error("offline");
+    return pet(id, reads.length === 1 ? "ACTIVE" : "GARDEN");
+  }, hint, () => assert.fail());
+
+  await selection.resolve();
+  assert.equal(await selection.refreshIfCurrent("2"), "done");
+  assert.deepEqual(reads, ["1"]);
+  assert.equal(hint.read("a"), "1");
+
+  fail = true;
+  assert.equal(await selection.refreshIfCurrent("1"), "retry");
+  assert.equal(selection.getSnapshot().status, "error");
+  fail = false;
+  assert.equal(await selection.refreshIfCurrent("1"), "done");
+  assert.deepEqual(reads, ["1", "1", "1"]);
+  assert.equal(selection.getSnapshot().pet?.mode, "GARDEN");
+  assert.equal(hint.read("a"), "1");
+});
+
+test("#85-S20 모드 재조회 도중 선택이 바뀌면 늦은 응답을 적용하지 않는다", async () => {
+  const { hint } = hints();
+  const delayed = deferred<ServerPet>();
+  let pending = false;
+  const selection = createServerPetSelection("a", async (id) => {
+    if (id === "1" && pending) return delayed.promise;
+    return pet(id);
+  }, hint, () => assert.fail());
+
+  await selection.resolve("1");
+  pending = true;
+  const refresh = selection.refreshIfCurrent("1");
+  await selection.confirm("2");
+  delayed.resolve(pet("1", "GARDEN"));
+  await refresh;
+  assert.equal(selection.getSnapshot().pet?.id, "2");
+  assert.equal(hint.read("a"), "2");
+});
+
+test("#85-S20 [동시성] 포커스가 같은 아이의 모드 재조회를 앞지르면 최신 결과로 재시도 여부를 정한다", async () => {
+  const { hint } = hints();
+  const fromSave = deferred<ServerPet>();
+  const fromFocus = deferred<ServerPet>();
+  const reads = [Promise.resolve(pet("1")), fromSave.promise, fromFocus.promise, Promise.resolve(pet("1", "GARDEN"))];
+  const selection = createServerPetSelection("a", () => reads.shift()!, hint, () => assert.fail());
+
+  await selection.resolve("1");
+  let settled = false;
+  const refresh = selection.refreshIfCurrent("1").then((result) => {
+    settled = true;
+    return result;
+  });
+  const focus = selection.resolve();
+  fromSave.resolve(pet("1", "GARDEN"));
+  await setImmediate();
+
+  assert.equal(settled, false, "포커스 조회가 처리 중이면 저장 화면을 닫지 않는다");
+  assert.equal(selection.getSnapshot().status, "loading");
+  fromFocus.reject(new Error("offline"));
+  assert.equal(await focus, false);
+  assert.equal(await refresh, "retry");
+  assert.equal(selection.getSnapshot().status, "error");
+
+  assert.equal(await selection.refreshIfCurrent("1"), "done");
+  assert.equal(selection.getSnapshot().pet?.mode, "GARDEN");
+  assert.equal(reads.length, 0, "조회 실패 뒤 명시적 재시도에서만 다시 읽는다");
+});
+
+test("#85-S22 모드 재조회 중 세션이 만료되면 이전 저장 흐름을 종료한다", async () => {
+  const { hint } = hints();
+  let expired = false;
+  let sessionLost = 0;
+  const selection = createServerPetSelection("a", async (id) => {
+    if (expired) throw new ApplicationError("UNAUTHORIZED", "로그인 필요");
+    return pet(id);
+  }, hint, () => { sessionLost += 1; });
+
+  await selection.resolve("1");
+  expired = true;
+  assert.equal(await selection.refreshIfCurrent("1"), "inactive");
+  assert.equal(selection.getSnapshot().status, "session-lost");
+  assert.equal(hint.read("a"), null);
+  assert.equal(sessionLost, 1);
+});
+
+test("#85-S22 화면 이탈로 모드 재조회가 취소되면 늦은 응답을 기다리거나 표시하지 않는다", async () => {
+  const { hint } = hints();
+  const delayed = deferred<ServerPet>();
+  const reads = [Promise.resolve(pet("1")), delayed.promise, Promise.resolve(pet("2"))];
+  const selection = createServerPetSelection("a", () => reads.shift()!, hint, () => assert.fail());
+  await selection.resolve("1");
+
+  const refresh = selection.refreshIfCurrent("1");
+  selection.cancel();
+  assert.equal(await refresh, "inactive");
+  await selection.resolve("2");
+  delayed.resolve(pet("1", "GARDEN"));
+  await setImmediate();
+  assert.equal(selection.getSnapshot().pet?.id, "2");
 });

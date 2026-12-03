@@ -35,7 +35,7 @@ class ReportPagePersistenceTest {
 
 	@BeforeEach
 	void clearReports() {
-		jdbcTemplate.execute("TRUNCATE reports RESTART IDENTITY");
+		jdbcTemplate.execute("TRUNCATE report_snapshot_attachment, reports RESTART IDENTITY");
 	}
 
 	@Test

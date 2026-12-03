@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,7 @@ public class MediaPersistenceAdapter
         LoadMediaAssetPort,
         LoadMediaOwnershipPort,
         LockMediaAssetPort,
+        LockMediaForDeletionPort,
         CheckMediaQuotaPort,
         FindMediaCleanupPort,
         CheckMediaStorageReferencePort,
@@ -122,6 +124,19 @@ public class MediaPersistenceAdapter
   }
 
   @Override
+  public boolean tryLockExclusive(Long assetId) {
+    return MediaPersistenceOperations.execute(
+        () ->
+            (Boolean) entityManager
+                .createNativeQuery(
+                    "select pg_try_advisory_xact_lock(hashtextextended('report-media:' ||"
+                        + " cast(:assetId as text), 0))",
+                    Boolean.class)
+                .setParameter("assetId", assetId)
+                .getSingleResult());
+  }
+
+  @Override
   public long countOpenUploads(Long memberId, Instant now) {
     return MediaPersistenceOperations.execute(
         () -> {
@@ -147,14 +162,30 @@ public class MediaPersistenceAdapter
         });
   }
 
+  @Override
+  public List<Long> retainedAfter(long afterId, int limit) {
+    return MediaPersistenceOperations.execute(
+        () ->
+            entityManager
+                .createQuery(
+                    "select a.id from MediaAssetJpaEntity a where a.id > :afterId"
+                        + " and a.status='DELETED' and a.filesRetainedAt is not null order by a.id",
+                    Long.class)
+                .setParameter("afterId", afterId)
+                .setMaxResults(limit)
+                .getResultList());
+  }
+
   public boolean contains(String key) {
     return MediaPersistenceOperations.execute(
         () -> {
           Long assets =
               entityManager
                   .createQuery(
-                      "select count(a) from MediaAssetJpaEntity a where a.status<>'DELETED' and"
-                          + " (a.temporaryStorageKey=:key or a.verified.storageKey=:key)",
+                      "select count(a) from MediaAssetJpaEntity a"
+                          + " where (a.status<>'DELETED' and a.temporaryStorageKey=:key)"
+                          + " or ((a.status<>'DELETED' or a.filesRetainedAt is not null)"
+                          + " and a.verified.storageKey=:key)",
                       Long.class)
                   .setParameter("key", key)
                   .getSingleResult();
@@ -211,30 +242,27 @@ public class MediaPersistenceAdapter
   }
 
   public void complete(MediaWork work) {
-    MediaPersistenceOperations.execute(
-        () -> {
-          var entity = lockedJob(work.assetId());
-          if (entity != null) {
-            var job = entity.toDomain();
-            if (job.owns(work)) {
-              job.complete();
-              entity.copy(job);
-            }
-          }
-        });
+    updateOwnedJob(work, MediaJob::complete);
+  }
+
+  @Override
+  public void deferDeletion(MediaWork work, Instant now) {
+    updateOwnedJob(work, job -> job.deferDeletion(now));
   }
 
   public void fail(MediaWork work, Instant now, String error, boolean retryable) {
+    updateOwnedJob(work, job -> job.fail(now, error, retryable, policy));
+  }
+
+  private void updateOwnedJob(MediaWork work, Consumer<MediaJob> update) {
     MediaPersistenceOperations.execute(
         () -> {
           var entity = lockedJob(work.assetId());
-          if (entity != null) {
-            var job = entity.toDomain();
-            if (job.owns(work)) {
-              job.fail(now, error, retryable, policy);
-              entity.copy(job);
-            }
-          }
+          if (entity == null) return;
+          var job = entity.toDomain();
+          if (!job.owns(work)) return;
+          update.accept(job);
+          entity.copy(job);
         });
   }
 

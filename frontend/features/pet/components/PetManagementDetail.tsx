@@ -23,12 +23,12 @@ import {
 
 export function PetManagementDetail() {
   const { managedPetId: petId } = useParams<{ managedPetId: string }>();
-  const entry = modeEntry(useSearchParams());
+  const entry = modeEntry(useSearchParams(), petId);
   const { account, sessionReady, sessionSource, dependencies } = useApp();
   const session = { ready: sessionReady, source: sessionSource, accountId: account?.id ?? null, petId };
   const screen = petDetailScreen(session);
   const href = entry.returnHref
-    ? petManagementModeHref(petId)
+    ? petManagementModeHref(petId, entry.returnHref === "/pets" ? "change" : "direct")
     : `/pets/manage/${encodeURIComponent(petId)}`;
 
   return (
@@ -38,7 +38,7 @@ export function PetManagementDetail() {
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (
         <ServerDetail
-          key={JSON.stringify([session.accountId, petId, entry.viewOnLoad])}
+          key={JSON.stringify([session.accountId, href])}
           session={session}
           api={dependencies.petManagement}
           href={href}

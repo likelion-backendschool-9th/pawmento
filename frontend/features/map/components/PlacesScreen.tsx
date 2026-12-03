@@ -12,8 +12,8 @@ import {
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
 import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
-import { withPinned } from "../utils/placeSearchSelection";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
+import { withPinned } from "../utils/placeSearchSelection";
 import { clusterKey } from "../utils/placeCluster";
 import { countByCategory, toggleCategory } from "../utils/placeCounts";
 import {
@@ -24,7 +24,7 @@ import {
   sourceLine,
 } from "../utils/placeCard";
 import { PlaceAddressResolver } from "../utils/placeAddress";
-import { placeRegionLevel, retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
+import { PLACE_OVERVIEW_CENTER, placeRegionLevel, retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
 import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
@@ -295,6 +295,10 @@ export function PlacesScreen() {
     ? regionResponse.result
     : null);
   const visibleRegionLevel = visibleRegions ? level : null;
+  const waitingForRegions = !confirmed && loading && (
+    (zoom === null && Boolean(clientId) && !naverFailed) ||
+    (level !== null && areaResponse?.level !== level)
+  );
   const previousLevel = regionResponse ? regionResponse.level : areaResponse?.level;
   const loadingRegionTransition = !confirmed && loading && previousLevel !== undefined && previousLevel !== level;
   const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
@@ -539,7 +543,7 @@ export function PlacesScreen() {
   }
 
   const canvasProps = {
-    center: DEFAULT_MAP_CENTER,
+    center: PLACE_OVERVIEW_CENTER,
     places: canvasPlaces,
     regions: visibleRegions?.regions,
     provinceLabels: visibleRegionLevel === "PROVINCE",
@@ -607,7 +611,7 @@ export function PlacesScreen() {
             onUnavailable={() => setNaverFailed(true)}
           />
         ) : (
-          <StaticPlaceCanvas {...canvasProps} />
+          <StaticPlaceCanvas {...canvasProps} center={DEFAULT_MAP_CENTER} />
         )}
 
         {searchOpen ? (
@@ -716,12 +720,15 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : visibleRegions || loadingRegionTransition ? null : sheetSize === "hidden" ? (
+            ) : visibleRegions || waitingForRegions ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"
                 className={styles.reopen}
-                onClick={() => changeSheetSize("half")}
+                aria-disabled={loadingRegionTransition}
+                onClick={() => {
+                  if (!loadingRegionTransition) changeSheetSize("half");
+                }}
               >
                 <Icon name="menu" size={18} />
                 {reopenButtonLabel(opened, reference !== null, sheetCount(sheetView), sheetView.countMore === true)}

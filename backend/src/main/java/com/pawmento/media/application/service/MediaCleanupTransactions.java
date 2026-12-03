@@ -14,6 +14,7 @@ public class MediaCleanupTransactions {
   private final SaveMediaAssetPort save;
   private final MediaWorkQueuePort jobs;
   private final InspectMediaReferencesPort references;
+  private final InspectReportSnapshotPort reportSnapshots;
   private final Clock clock;
   private final com.pawmento.media.domain.MediaPolicy policy;
 
@@ -26,5 +27,13 @@ public class MediaCleanupTransactions {
     a.requestDeletion(clock.instant());
     save.save(a);
     jobs.enqueueDeletion(id, clock.instant());
+  }
+
+  @Transactional
+  public void releaseFileRetention(Long id) {
+    var asset = load.findForUpdate(id).orElseThrow(MediaAssetNotFoundException::new);
+    if (asset.getFilesRetainedAt() == null || reportSnapshots.isInReportSnapshot(id)) return;
+    asset.releaseFileRetention(clock.instant());
+    save.save(asset);
   }
 }

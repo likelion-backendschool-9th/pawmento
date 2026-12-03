@@ -6,23 +6,50 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.pawmento.community.application.port.out.LoadPostStatesPort.PostDeletion;
 
-import jakarta.persistence.LockModeType;
-
 interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 
 	Optional<PostJpaEntity> findByIdAndDeletedAtIsNull(Long id);
 
-	// 신고 접수용. 공유 잠금(for share)으로 읽어 하드 삭제가 신고 저장을 기다리게 한다 (#155-S29, #559 리뷰)
-	@Lock(LockModeType.PESSIMISTIC_READ)
-	@Query("select p from PostJpaEntity p where p.id = :id and p.deletedAt is null")
-	Optional<PostJpaEntity> findForShare(@Param("id") Long id);
+	// 첨부가 없는 글도 글 id가 있는 한 행으로 구분한다.
+	@Query("""
+			select p.id as postId, a.assetId as assetId
+			from PostJpaEntity p
+			left join PostAttachmentJpaEntity a on a.post.id = p.id
+			where p.id = :postId and p.deletedAt is null
+			""")
+	List<ReportAttachmentRow> findReportAttachmentRows(Long postId);
+
+	interface ReportAttachmentRow {
+		Long getAssetId();
+	}
+
+	// 작성자의 수정이 끼어들어도 본문·버전·첨부는 같은 SQL 문장에서 읽는다
+	@Query("""
+			select p.id as postId, p.authorId as authorId, p.title as title, p.body as body,
+				c.code as categoryCode, p.version as version, a.assetId as assetId
+			from PostJpaEntity p
+			left join PostCategoryJpaEntity c on c.id = p.categoryId
+			left join PostAttachmentJpaEntity a on a.post.id = p.id
+			where p.id = :postId and p.deletedAt is null
+			order by a.sortOrder
+			""")
+	List<ReportSnapshotRow> findSnapshotRows(Long postId);
+
+	interface ReportSnapshotRow {
+		Long getPostId();
+		Long getAuthorId();
+		String getTitle();
+		String getBody();
+		String getCategoryCode();
+		Long getVersion();
+		Long getAssetId();
+	}
 
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullOrderByIdDesc(Long categoryId, Limit limit);
 
@@ -54,5 +81,9 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	@Modifying
 	@Query("delete from PostJpaEntity p where p.id = :id")
 	int deleteRow(@Param("id") Long id);
+
+	// #155-S29 신고 접수의 첫 읽기. 엔티티로 읽지 않고 지우지 않은 글 행만 공유 잠금으로 잡는다. 행이 없으면 비어 있다
+	@Query(value = "select id from posts where id = :id and deleted_at is null for share", nativeQuery = true)
+	Optional<Long> lockForShare(@Param("id") Long id);
 
 }

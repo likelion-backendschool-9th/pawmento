@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -14,7 +15,9 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
+import com.pawmento.community.application.port.in.PostForReportResult;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
+import com.pawmento.community.application.port.out.LoadPostForReportPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.LoadPostStatesPort;
 import com.pawmento.community.application.port.out.PostPurgePort;
@@ -28,7 +31,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort,
-		LoadPostStatesPort, PostPurgePort {
+		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
@@ -58,9 +61,37 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 		return postJpaRepository.findByIdAndDeletedAtIsNull(postId).map(this::toDomain);
 	}
 
+	// 신고 접수의 첫 읽기다. 글 행을 먼저 공유 잠금으로 잡아, 접수가 끝날 때까지 하드 삭제가 이 글을 지우지 못하게 한다.
+	// 그러면 하드 삭제가 신고 보관본을 비울 때 이 신고도 보인다 (#155-S29, #559 리뷰).
+	// 하드 삭제처럼 글 행 → 사진 순서로 잠그도록 첨부 사진 잠금(lockShared)보다 먼저 부른다
 	@Override
-	public Optional<Post> findForShare(Long postId) {
-		return postJpaRepository.findForShare(postId).map(this::toDomain);
+	public Optional<List<Long>> findAttachmentIdsForReport(Long postId) {
+		if (postJpaRepository.lockForShare(postId).isEmpty()) {
+			return Optional.empty();
+		}
+		var rows = postJpaRepository.findReportAttachmentRows(postId);
+		if (rows.isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(rows.stream()
+			.map(PostJpaRepository.ReportAttachmentRow::getAssetId)
+			.filter(Objects::nonNull)
+			.toList());
+	}
+
+	@Override
+	public Optional<PostForReportResult> findForReport(Long postId) {
+		var rows = postJpaRepository.findSnapshotRows(postId);
+		if (rows.isEmpty()) {
+			return Optional.empty();
+		}
+		var first = rows.getFirst();
+		List<Long> attachmentIds = rows.stream()
+			.map(PostJpaRepository.ReportSnapshotRow::getAssetId)
+			.filter(Objects::nonNull)
+			.toList();
+		return Optional.of(new PostForReportResult(first.getPostId(), first.getAuthorId(), first.getTitle(),
+				first.getBody(), first.getCategoryCode(), first.getVersion(), attachmentIds));
 	}
 
 	@Override

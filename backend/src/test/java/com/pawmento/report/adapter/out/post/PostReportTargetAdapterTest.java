@@ -1,6 +1,8 @@
 package com.pawmento.report.adapter.out.post;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +13,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.pawmento.community.application.port.in.GetPostForReportQuery;
+import com.pawmento.community.application.port.in.GetPostForReportUseCase;
 import com.pawmento.community.application.port.in.PostForReportResult;
 import com.pawmento.global.exception.StoredDataInvalidException;
 import com.pawmento.report.domain.TargetType;
@@ -19,7 +23,9 @@ import com.pawmento.report.domain.exception.InvalidReportException;
 class PostReportTargetAdapterTest {
 
 	private static PostReportTargetAdapter returning(PostForReportResult post) {
-		return new PostReportTargetAdapter(query -> Optional.of(post), postIds -> List.of());
+		var posts = mock(GetPostForReportUseCase.class);
+		when(posts.get(new GetPostForReportQuery(7L))).thenReturn(Optional.of(post));
+		return new PostReportTargetAdapter(posts, postIds -> List.of());
 	}
 
 	// field의 값만 replacement로 바꾼 글
@@ -30,7 +36,8 @@ class PostReportTargetAdapterTest {
 			field.equals("title") ? replacement : "산책 후기",
 			field.equals("body") ? replacement : "공원 한 바퀴",
 			field.equals("categoryCode") ? replacement : "LIFE",
-			field.equals("version") ? null : 3L);
+			field.equals("version") ? null : 3L,
+			List.of());
 	}
 
 	private static Stream<Arguments> brokenPostValues() {

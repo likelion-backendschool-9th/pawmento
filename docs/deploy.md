@@ -116,6 +116,9 @@ AI 엽서(#103)는 생성기 `PAWMENTO_POSTCARD_GENERATOR`의 기본값이 `fake
   IMAGE_TAG=sha-<이전 커밋> docker compose up -d --no-build
   ```
 
+- 미디어 롤백 하한은 [#498 작업 순서 2](report/snapshot-media.md#작업-순서)다. 이전 버전의 고아 파일 정리는 신고 증거로 보존한 파일도 지운다. 꼭 되돌려야 하면 서버 `.env`에 `PAWMENTO_MEDIA_WORKER_ENABLED=false`를 넣고 이전 태그로 띄운다. 그동안 업로드 처리와 삭제 작업도 멈춘다. 2단계 이후 버전으로 돌아오면 이 설정을 지우고 backend를 다시 띄운다.
+- #556 이전 이미지로 되돌릴 때는 접수 중 이미지 보호가 없으므로 서버 `.env`에 `PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED=false`를 넣는다.
+
 - 시연·외부 테스트 기간: 머지하면 자동으로 다시 배포되므로, 그 기간에는 `develop` 머지를 멈추거나 배포 작업을 끈다. 끄는 방법은 GitHub 환경 `develop`의 `DEPLOY_HOST`를 잠시 지우는 것이다(배포 단계만 건너뛰고 검사·이미지 업로드는 계속된다).
 
 ## PostgreSQL 버전

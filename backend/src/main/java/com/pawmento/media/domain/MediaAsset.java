@@ -36,6 +36,8 @@ public class MediaAsset {
   private Instant readyAt;
   private Instant unattachedExpiresAt;
   private Instant deletedAt;
+  // 상태는 삭제됐지만 파일은 신고 증거로 남겨 둔 시각이다.
+  private Instant filesRetainedAt;
   private int referenceCount;
   private MediaLocationConsent locationConsent = MediaLocationConsent.none();
 
@@ -134,6 +136,7 @@ public class MediaAsset {
       Instant readyAt,
       Instant unattachedExpiresAt,
       Instant deletedAt,
+      Instant filesRetainedAt,
       int referenceCount,
       MediaLocationConsent locationConsent) {
     MediaAsset a = new MediaAsset();
@@ -159,6 +162,7 @@ public class MediaAsset {
     a.readyAt = readyAt;
     a.unattachedExpiresAt = unattachedExpiresAt;
     a.deletedAt = deletedAt;
+    a.filesRetainedAt = filesRetainedAt;
     a.referenceCount = referenceCount;
     a.locationConsent = locationConsent;
     a.requireValidSnapshot();
@@ -226,6 +230,7 @@ public class MediaAsset {
             || status == MediaUploadStatus.REJECTED)
         && verified != null) throw new InvalidMediaStateException();
     if ((status == MediaUploadStatus.DELETED) != (deletedAt != null)
+        || (filesRetainedAt != null && status != MediaUploadStatus.DELETED)
         || (status == MediaUploadStatus.DELETED && (!temporaryFileDeleted || referenceCount != 0)))
       throw new InvalidMediaStateException();
   }
@@ -430,6 +435,18 @@ public class MediaAsset {
     temporaryFileDeleted = true;
     deletedAt = now;
     locationConsent = MediaLocationConsent.none();
+    updatedAt = now;
+  }
+
+  public void deletedKeepingFiles(Instant now) {
+    deleted(now);
+    filesRetainedAt = now;
+  }
+
+  // DELETED가 아니거나 이미 보존 시각이 없으면 상태와 수정 시각을 그대로 둔다.
+  public void releaseFileRetention(Instant now) {
+    if (status != MediaUploadStatus.DELETED || filesRetainedAt == null) return;
+    filesRetainedAt = null;
     updatedAt = now;
   }
 }
