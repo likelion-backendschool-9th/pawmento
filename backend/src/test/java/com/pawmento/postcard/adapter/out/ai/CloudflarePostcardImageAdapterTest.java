@@ -19,7 +19,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import javax.imageio.ImageIO;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.pawmento.postcard.application.port.out.GeneratePostcardImagePort;
@@ -140,7 +142,7 @@ class CloudflarePostcardImageAdapterTest {
   }
 
   @Test
-  @DisplayName("#103-S7 한도 소진 같은 오류 응답은 상태와 오류 번호만 담은 생성 실패로 바꾼다")
+  @DisplayName("#103-S7 [외부] 오류 응답은 상태와 오류 번호만 남기고, 이미지가 비었거나 깨진 응답도 생성 실패로 바꾼다")
   void errorResponseBecomesFailureWithoutSecrets() {
     var f = fixture();
     f.server()
@@ -150,47 +152,50 @@ class CloudflarePostcardImageAdapterTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body("{\"success\":false,\"errors\":[{\"code\":3036,\"message\":\"daily free allocation used up\"}]}"));
 
-    assertThatThrownBy(() -> f.adapter().generate(new PostcardImageRequest(null, "산책", null, "DOG", null)))
+    var request = new PostcardImageRequest(null, "산책", null, "DOG", null);
+    assertThatThrownBy(() -> f.adapter().generate(request))
         .isInstanceOf(PostcardGenerationFailedException.class)
         .hasMessageContaining("429")
         .hasMessageContaining("3036")
         .hasMessageNotContaining(TOKEN)
         .hasMessageNotContaining("allocation");
+
+    byte[] cutPng = Arrays.copyOf(PNG, PNG.length - 20);
+    byte[] cutJpeg = Arrays.copyOf(JPEG, JPEG.length / 2);
+    byte[] garbledPng = PNG.clone();
+    for (int i = 16; i < garbledPng.length - 12; i++) garbledPng[i] = 0;
+
+    record InvalidImageResponse(String name, String body, String expectedMessage) {}
+    var invalidImages = List.of(
+        new InvalidImageResponse("이미지 없음", "{\"result\":{},\"success\":true}", "no image"),
+        new InvalidImageResponse("알 수 없는 바이트", imageJson(new byte[] {1, 2, 3, 4, 5}), "format"),
+        new InvalidImageResponse("잘린 PNG", imageJson(cutPng), "broken"),
+        new InvalidImageResponse("잘린 JPEG", imageJson(cutJpeg), "broken"),
+        new InvalidImageResponse("중간이 깨진 PNG", imageJson(garbledPng), "broken"));
+
+    for (var input : invalidImages) {
+      var imageFixture = fixture();
+      imageFixture.server()
+          .expect(requestTo(URL))
+          .andRespond(withSuccess(input.body(), MediaType.APPLICATION_JSON));
+
+      assertThatThrownBy(() -> imageFixture.adapter().generate(request))
+          .as("입력=%s", input.name())
+          .isInstanceOf(PostcardGenerationFailedException.class)
+          .hasMessageContaining(input.expectedMessage());
+      imageFixture.server().verify();
+    }
   }
 
   @Test
-  @DisplayName("#103-S7 이미지가 없거나 알 수 없는 형식이면 생성 실패로 바꾼다")
-  void missingOrUnknownImageFails() {
-    var f = fixture();
-    f.server()
-        .expect(requestTo(URL))
-        .andRespond(withSuccess("{\"result\":{},\"success\":true}", MediaType.APPLICATION_JSON));
-    f.server()
-        .expect(requestTo(URL))
-        .andRespond(withSuccess(imageJson(new byte[] {1, 2, 3, 4, 5}), MediaType.APPLICATION_JSON));
-    var request = new PostcardImageRequest(null, "산책", null, "DOG", null);
-
-    assertThatThrownBy(() -> f.adapter().generate(request))
-        .isInstanceOf(PostcardGenerationFailedException.class)
-        .hasMessageContaining("no image");
-    assertThatThrownBy(() -> f.adapter().generate(request))
-        .isInstanceOf(PostcardGenerationFailedException.class)
-        .hasMessageContaining("format");
-  }
-
-  @Test
-  @DisplayName("#103-S7 생성기를 cloudflare로 정했는데 계정 ID나 토큰이 없으면 시작할 때 막는다")
+  @DisplayName("#103-S7 cloudflare 설정에 계정 ID나 토큰이 없으면 시작에 실패하고, 둘 다 있으면 Cloudflare 생성기를 쓴다")
   void missingCredentialsFailAtStartup() {
     assertThatThrownBy(() -> new CloudflarePostcardImageAdapter(properties("", TOKEN), RestClient.builder()))
         .isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> new CloudflarePostcardImageAdapter(properties("acc-1", ""), RestClient.builder()))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageNotContaining(TOKEN);
-  }
 
-  @Test
-  @DisplayName("#103-S7 설정 generator=cloudflare이면 가짜 대신 Cloudflare 생성기를 쓴다")
-  void generatorSettingPicksCloudflare() {
     new ApplicationContextRunner()
         .withUserConfiguration(FakePostcardImageAdapter.class, CloudflarePostcardImageAdapter.class)
         .withPropertyValues(
@@ -207,28 +212,7 @@ class CloudflarePostcardImageAdapterTest {
   }
 
   @Test
-  @DisplayName("#103-S7 앞부분만 맞고 잘리거나 깨진 그림은 완성으로 저장하지 않고 생성 실패로 바꾼다")
-  void brokenImageFails() {
-    var f = fixture();
-    byte[] cutPng = java.util.Arrays.copyOf(PNG, PNG.length - 20);
-    byte[] cutJpeg = java.util.Arrays.copyOf(JPEG, JPEG.length / 2);
-    byte[] garbledPng = PNG.clone();
-    for (int i = 16; i < garbledPng.length - 12; i++) garbledPng[i] = 0;
-    for (byte[] broken : new byte[][] {cutPng, cutJpeg, garbledPng})
-      f.server()
-          .expect(requestTo(URL))
-          .andRespond(withSuccess(imageJson(broken), MediaType.APPLICATION_JSON));
-    var request = new PostcardImageRequest(null, "산책", null, "DOG", null);
-
-    for (int i = 0; i < 3; i++)
-      assertThatThrownBy(() -> f.adapter().generate(request))
-          .isInstanceOf(PostcardGenerationFailedException.class)
-          .hasMessageContaining("broken");
-    f.server().verify();
-  }
-
-  @Test
-  @DisplayName("#103-S7 참조 사진은 512x512보다 작게 줄여 보내고, 이미 작은 사진은 그대로 보낸다")
+  @DisplayName("#103-S7 [경계] 참조 사진은 512x512보다 작게 줄여 보내고, 이미 작은 사진은 그대로 보낸다")
   void photoIsShrunkBelow512() throws Exception {
     var square = ImageIO.read(new ByteArrayInputStream(CloudflarePostcardImageAdapter.fitPhoto(jpeg(512, 512))));
     assertThat(square.getWidth()).isLessThan(512);
@@ -243,7 +227,7 @@ class CloudflarePostcardImageAdapterTest {
   }
 
   @Test
-  @DisplayName("#103-S7 긴 일기 글은 프롬프트에서 자르되 두 칸 문자를 반으로 나누지 않는다")
+  @DisplayName("#103-S7 [경계] 긴 일기 글은 프롬프트에서 자르되 두 칸 문자를 반으로 나누지 않는다")
   void longContentIsClippedSafely() {
     String content = "a".repeat(CloudflarePostcardImageAdapter.MAX_CONTENT_LENGTH - 1) + "🐶" + "b".repeat(10);
     String prompt =

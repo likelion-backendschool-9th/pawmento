@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 // 시나리오는 docs/postcard/generate.md에 있다. 외부 AI 호출이 공용 스케줄 스레드를 붙잡지 않는지 본다(PR #216 리뷰)
 class PostcardWorkSchedulerTest {
   @Test
-  @DisplayName("#103-S4 생성이 오래 걸려도 스케줄 스레드는 바로 돌아오고, 도는 동안 같은 작업을 겹쳐 넣지 않는다")
+  @DisplayName("#103-S4 [동시성] 생성이 오래 걸려도 스케줄 스레드는 바로 돌아오고, 도는 동안 같은 작업을 겹쳐 넣지 않는다")
   void slowGenerationDoesNotHoldSchedulerThread() throws Exception {
     var started = new CountDownLatch(1);
     var release = new CountDownLatch(1);

@@ -127,7 +127,7 @@ class PostcardSchemaUpgradeTest {
   }
 
   @Test
-  @DisplayName("#103-S4 엽서 행이 있는 옛 테이블에도 생성기 열이 추가되고, 기존 행은 가짜 생성기로 채워진다")
+  @DisplayName("#103-S4 [이관] 생성기 열을 추가해 기존 행을 가짜 생성기로 채우고, 재실행해도 저장된 생성기 이름을 보존한다")
   void existingRowsGetFakeGenerator() {
     createLegacyTable();
     assertThat(newColumns()).isEmpty();
@@ -144,13 +144,7 @@ class PostcardSchemaUpgradeTest {
                 "select source_content from %s.postcards order by id".formatted(schema),
                 String.class))
         .containsExactly("공원 산책", "바닷가");
-  }
 
-  @Test
-  @DisplayName("#103-S4 스키마 업데이트를 다시 실행해도 오류가 없고, 저장된 생성기 이름을 덮지 않는다")
-  void reRunKeepsGenerators() {
-    createLegacyTable();
-    runSchemaUpdate();
     jdbc.update("update %s.postcards set generator = 'cloudflare' where id = 1".formatted(schema));
 
     runSchemaUpdate();
