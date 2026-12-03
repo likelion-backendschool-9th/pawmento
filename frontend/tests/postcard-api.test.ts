@@ -435,6 +435,10 @@ test("#129-S9 서버 엽서 파일은 받은 그림을 data URL로 담고 데모
   assert.ok(html.includes('<p class="note">인쇄할 때 배경 그래픽을 켜면'));
   assert.ok(html.includes("포함된 Pretendard 글꼴 사용권"));
   assert.doesNotMatch(html, /실시간 AI 생성 아님|이전 방식의 사진 엽서|샘플|<script>/);
+  assert.match(html, /\.art\{[^}]*grid-template-rows:minmax\(0,1fr\)[^}]*overflow:hidden/);
+  assert.match(html, /@media print\{[\s\S]*?\.front\{break-after:page\}/);
+  assert.doesNotMatch(html, /article\{[^}]*break-after:page/);
+  assert.match(html, /@media print\{[\s\S]*?\.back\{[^}]*padding-block:24px/);
 });
 
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {
