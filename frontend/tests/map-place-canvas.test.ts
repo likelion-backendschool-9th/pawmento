@@ -91,11 +91,10 @@ test("#172-S17 카드가 너무 커서 보이는 영역이 없으면 옮기지 �
 test("#317-S2 정보 지도는 시·도 화면에서 시작하고 한도보다 더 축소되지 않는다", () => {
   const options = placeMapOptions();
   assert.equal(options.minZoom, MAP_MIN_ZOOM);
-  // 한도는 11단계다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
-  assert.equal(MAP_MIN_ZOOM, 11);
-  // 첫 진입은 시·도 이름표가 보이는 최저 배율이다.
+  assert.equal(MAP_MIN_ZOOM, 10);
+  // 첫 진입 배율에서 한 단계 더 줄일 수 있다.
   assert.equal(options.zoom, MAP_START_ZOOM);
-  assert.equal(options.zoom, options.minZoom);
+  assert.equal(options.zoom, 11);
 });
 
 test("#460-S1 같은 종류에서는 새 범위 안의 핀만 남기고 종류가 바뀌면 비운다", () => {
