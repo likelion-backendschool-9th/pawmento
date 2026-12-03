@@ -56,6 +56,8 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 
 	private final SaveSocialRefreshTokenPort saveSocialRefreshTokenPort;
 
+	private final ConsentGateSwitch consentGate;
+
 	// 제공자 HTTP 호출이 끼어 있어 메서드 전체에 @Transactional을 걸지 않는다.
 	// 외부 응답을 기다리는 동안 DB 연결을 붙잡지 않기 위해서다
 	@Override
@@ -73,8 +75,7 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		Member member;
 		if (existing.isPresent()) {
 			member = existing.get();
-		}
-		else {
+		} else {
 			member = register(profile);
 		}
 
@@ -107,7 +108,11 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		String nickname = Member.socialNickname(profile.nickname());
 		for (int attempt = 1; ; attempt++) {
 			Member member = Member.registerSocial(profile.email(), nickname, tagGenerator.next(nickname),
-					Instant.now(clock));
+				Instant.now(clock));
+			// #506-S5 막기가 켜져 있을 때만 동의 대기(0)로 둔다. 꺼져 있으면 기존 회원처럼 null이다 (#519 리뷰)
+			if (consentGate.enabled()) {
+				member.awaitConsent();
+			}
 			try {
 				return saveMemberPort.saveSocial(member, profile.provider(), profile.providerUserId());
 			}
@@ -133,7 +138,7 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 		if (token == null || token.isBlank()) {
 			return;
 		}
-		encryptSocialTokenPort.encrypt(token).ifPresent(encrypted ->
-				saveSocialRefreshTokenPort.saveRefreshToken(profile.provider(), profile.providerUserId(), encrypted));
+		encryptSocialTokenPort.encrypt(token).ifPresent(encrypted -> saveSocialRefreshTokenPort
+				.saveRefreshToken(profile.provider(), profile.providerUserId(), encrypted));
 	}
 }

@@ -63,12 +63,14 @@ class AuthController {
 
 	private final RestoreCookie restoreCookie;
 
+	private final MemberResponses memberResponses;
+
 	// 가입만 하고 로그인 상태로 만들지는 않는다. 이어서 로그인을 부른다
 	@PostMapping("/signup")
 	ResponseEntity<MemberResponse> signUp(@Valid @RequestBody SignUpMemberRequest request) {
 		SignUpConsent consent = request.consent() == null ? null
 				: new SignUpConsent(request.consent().version(), request.consent().agreed());
-		MemberResponse member = MemberResponse.from(signUpMemberUseCase
+		MemberResponse member = memberResponses.of(signUpMemberUseCase
 				.signUp(new SignUpMemberCommand(request.email(), request.password(), request.nickname(),
 						request.verificationToken(), consent)));
 		return ResponseEntity.status(HttpStatus.CREATED).body(member);
@@ -128,7 +130,7 @@ class AuthController {
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
 				.header(HttpHeaders.SET_COOKIE, restoreCookie.expire(httpRequest).toString())
-				.body(MemberResponse.from(result.member()));
+				.body(memberResponses.of(result.member()));
 	}
 
 	// 쿠키를 지운다. 서버는 토큰을 저장하지 않으므로 이미 발급된 토큰 자체는 만료 시간까지 유효하다.
@@ -152,7 +154,7 @@ class AuthController {
 		}
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
-				.body(MemberResponse.from(result.member()));
+				.body(memberResponses.of(result.member()));
 	}
 
 }

@@ -43,6 +43,11 @@ class SecurityErrorResponder implements AuthenticationEntryPoint, AccessDeniedHa
 		write(response, HttpStatus.FORBIDDEN, new ErrorResponse(ErrorCode.FORBIDDEN, "권한이 없습니다."));
 	}
 
+	// 로그인은 했지만 지금 버전 약관에 동의하지 않은 경우. 화면은 이 코드를 보고 동의 화면으로 보낸다 (#506-S5)
+	void consentRequired(HttpServletResponse response) throws IOException {
+		write(response, HttpStatus.FORBIDDEN, new ErrorResponse(ErrorCode.CONSENT_REQUIRED, "약관 동의가 필요합니다."));
+	}
+
 	private void write(HttpServletResponse response, HttpStatus status, ErrorResponse body) throws IOException {
 		response.setStatus(status.value());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);

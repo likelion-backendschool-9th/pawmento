@@ -61,7 +61,7 @@ class SocialLoginMemberServiceTest {
 
 	private final SocialLoginMemberService service = new SocialLoginMemberService(socialProfiles, loadMember,
 			existsMember, saveMember, tokenIssuer, Clock.fixed(NOW, ZoneOffset.UTC), tags, restoreGuidance,
-			encryptToken, saveRefreshToken);
+			encryptToken, saveRefreshToken, new ConsentGateSwitch(false));
 
 	@BeforeEach
 	void setUp() {

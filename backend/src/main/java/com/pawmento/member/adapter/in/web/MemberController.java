@@ -8,14 +8,18 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.LoginMember;
+import com.pawmento.member.application.port.in.AgreeConsentCommand;
+import com.pawmento.member.application.port.in.AgreeConsentUseCase;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
+import com.pawmento.member.application.port.in.DeclineConsentUseCase;
 import com.pawmento.member.application.port.in.GetMemberProfileQuery;
 import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
@@ -37,15 +41,18 @@ class MemberController {
 	private final ChangeMemberNicknameUseCase changeMemberNicknameUseCase;
 	private final WithdrawMemberUseCase withdrawMemberUseCase;
 	private final AccessTokenCookie accessTokenCookie;
+	private final AgreeConsentUseCase agreeConsentUseCase;
+	private final DeclineConsentUseCase declineConsentUseCase;
+	private final MemberResponses memberResponses;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
-		return MemberResponse.from(getMemberUseCase.get(new GetMemberQuery(memberId)));
+		return memberResponses.of(getMemberUseCase.get(new GetMemberQuery(memberId)));
 	}
 
 	@PatchMapping("/me")
 	MemberResponse changeNickname(@LoginMember Long memberId, @Valid @RequestBody UpdateMemberNicknameRequest request) {
-		return MemberResponse.from(changeMemberNicknameUseCase
+		return memberResponses.of(changeMemberNicknameUseCase
 				.changeNickname(new ChangeMemberNicknameCommand(memberId, request.nickname())));
 	}
 
@@ -66,6 +73,22 @@ class MemberController {
 				request.transfers() == null ? null : request.transfers().stream()
 						.map(t -> t == null ? null : new WithdrawMemberCommand.PetTransfer(t.petId(), t.toMemberId()))
 						.toList()));
+		return ResponseEntity.noContent()
+				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
+	}
+
+	// 막힌 회원이 지금 버전 약관에 동의한다. 다시 로그인하지 않아도 같은 쿠키로 다른 API를 쓸 수 있다 (#506-S9)
+	@PostMapping("/me/consents")
+	ResponseEntity<Void> agreeConsent(@LoginMember Long memberId, @RequestBody AgreeConsentRequest request) {
+		agreeConsentUseCase.agree(new AgreeConsentCommand(memberId, request.version(), request.agreed()));
+		return ResponseEntity.noContent().build();
+	}
+
+	// 동의하지 않음. 막 가입한 회원(0)은 바로 지우고, 누구든 쿠키를 지워 로그인 화면으로 보낸다 (#506-S10).
+	// 탈퇴처럼 계정을 지울 수 있어 Content-Type: application/json을 요구한다. 다른 사이트의 폼 요청은 415로 막힌다 (#155-S3과 같음)
+	@PostMapping(path = "/me/consents/decline", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> declineConsent(@LoginMember Long memberId, HttpServletRequest httpRequest) {
+		declineConsentUseCase.decline(memberId);
 		return ResponseEntity.noContent()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
 	}
