@@ -159,7 +159,15 @@ public class CloudflarePostcardImageAdapter implements GeneratePostcardImagePort
     if (r.photoJpeg() != null)
       p.append("Make the animal look like the pet in image 0: same fur color, markings and face. ")
           .append("Do not copy the photo's background. ");
-    if (r.content() != null && !r.content().isBlank())
+    // 질문이 있으면 질문 답변 엽서다. 질문은 자르지 않고, 답변만 앞 1,000자로 자른다
+    if (r.question() != null && !r.question().isBlank()) {
+      String answer = r.content() == null || r.content().isBlank() ? "" : clip(r.content());
+      p.append("Paint this moment from the owner's answer to the question \"")
+          .append(r.question())
+          .append("\": \"")
+          .append(answer)
+          .append("\". ");
+    } else if (r.content() != null && !r.content().isBlank())
       p.append("Paint this moment from the owner's diary: \"").append(clip(r.content())).append("\". ");
     if (r.note() != null && !r.note().isBlank())
       p.append("More about the moment: \"").append(clip(r.note())).append("\". ");
