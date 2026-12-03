@@ -30,7 +30,8 @@ public class DiaryEntryPersistenceAdapter
         LoadDiaryEntriesPort,
         CountDiaryEntriesPort,
         LoadDiaryCalendarPort,
-        DiaryAttachmentsPort {
+        DiaryAttachmentsPort,
+        FindDiaryIdsPort {
   private final DiaryEntryJpaRepository rows;
   private final DiaryAttachmentJpaRepository attachmentRows;
   @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
@@ -58,6 +59,14 @@ public class DiaryEntryPersistenceAdapter
 
   public List<Long> autoLinkedDiaryIds(Long petId, Long assetId) {
     return read(() -> attachmentRows.autoLinkedDiaryIds(petId, assetId));
+  }
+
+  public List<Long> idsWrittenBy(Long memberId) {
+    return rows.findIdsByCreatedBy(memberId);
+  }
+
+  public List<Long> idsOfPet(Long petId) {
+    return rows.findIdsByPetId(petId);
   }
 
   public boolean existsByPetId(Long petId) {
