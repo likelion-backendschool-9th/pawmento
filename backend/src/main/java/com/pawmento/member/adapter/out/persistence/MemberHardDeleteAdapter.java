@@ -55,6 +55,13 @@ class MemberHardDeleteAdapter implements LoadExpiredWithdrawalsPort, LockMemberF
 		entityManager.createQuery("delete from SocialAccountJpaEntity s where s.memberId = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();
+		// 인증 기록은 회원 id가 아니라 이메일로 남으므로 회원 행을 지우기 전에 그 이메일로 지운다 (계획 6절 5번)
+		entityManager.createQuery("""
+				delete from EmailVerificationJpaEntity v
+				where v.email = (select m.email from MemberJpaEntity m where m.id = :memberId)
+				""")
+			.setParameter("memberId", memberId)
+			.executeUpdate();
 		entityManager.createQuery("delete from MemberJpaEntity m where m.id = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();

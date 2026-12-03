@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,6 +24,18 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.community.application.port.in.CreatePostCommand;
+import com.pawmento.community.application.port.in.CreatePostUseCase;
+import com.pawmento.community.application.port.in.DeletePostCommand;
+import com.pawmento.community.application.port.in.DeletePostUseCase;
+import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
+import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
+import com.pawmento.diary.application.port.in.DiaryLocationChange;
+import com.pawmento.diary.application.port.in.DiaryWriteFeatures;
+import com.pawmento.media.application.port.out.SaveMediaAssetPort;
+import com.pawmento.media.domain.MediaAsset;
+import com.pawmento.media.domain.StoredUpload;
+import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
 import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
 import com.pawmento.member.application.port.in.UnlinkSocialAccountsUseCase;
@@ -32,21 +45,56 @@ import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
+import com.pawmento.question.application.port.in.CreateQuestionAnswerCommand;
+import com.pawmento.question.application.port.in.CreateQuestionAnswerUseCase;
+import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptCommand;
+import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptUseCase;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)에 있다.
-// 이 단계는 회원·복구 토큰·소셜 계정을 지우고, 소셜 계정은 지우기 전에 연결 끊기 대상(social_unlink_retry)으로 옮겨 적는다.
+// 회원을 지우기 전에 그 회원의 작성물(S14)과 가족 없는 반려동물과 그 기록(S20)을 각 도메인의 정리 포트로 지우고,
+// 회원·복구 토큰·소셜 계정·인증 기록을 지운다. 소셜 계정은 지우기 전에 연결 끊기 대상(social_unlink_retry)으로 옮겨 적는다.
 // 같은 소셜 계정으로 새로 가입하면 그 계정의 끊기 대상 행을 가입과 같은 트랜잭션에서 지운다(S16).
-// 제공자 호출과 재시도는 UnlinkSocialAccountsServiceTest가, 반려동물 기록 정리·질문 답변 이름 바꾸기(S20, S14의 Q1)는 다음 단계가 확인한다.
-// 스케줄러는 기본으로 꺼져 있어 서비스를 직접 부른다. 제공자 연결 끊기는 받은 값을 적어 두는 가짜 포트로 대신한다
+// 도메인별 정리의 세부는 각 도메인의 *PurgeScenarioTest(#155-S31~S37)가, 제공자 호출과 재시도는 UnlinkSocialAccountsServiceTest가 확인한다.
+// 가족이 남긴 기록은 가족 가입 없이 만들려고, 소유자로 쓴 뒤 작성자를 DB에서 바꾼다.
+// 스케줄러는 기본으로 꺼져 있어 서비스를 직접 부른다. 제공자 연결 끊기는 받은 값을 적어 두는 가짜 포트로 대신한다.
+// 파일 삭제는 보지 않으려고 media·엽서 작업자를 끈다
 @Import({ TestcontainersConfiguration.class, HardDeleteWithdrawnMembersTest.FakeUnlinkConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@SpringBootTest(properties = {
+		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+		"pawmento.media.worker.enabled=false",
+		"pawmento.postcard.worker.enabled=false"
+})
 class HardDeleteWithdrawnMembersTest {
+
+	private static final String SHA = "a".repeat(64);
 
 	@Autowired
 	private HardDeleteWithdrawnMembersUseCase hardDelete;
 
 	@Autowired
 	private CreatePetUseCase createPet;
+
+	@Autowired
+	private UpdatePetProfilePhotoUseCase profilePhotos;
+
+	@Autowired
+	private CreateDiaryEntryUseCase createDiary;
+
+	@Autowired
+	private EnsureCurrentQuestionPromptUseCase prompts;
+
+	@Autowired
+	private CreateQuestionAnswerUseCase answers;
+
+	@Autowired
+	private CreatePostUseCase createPost;
+
+	@Autowired
+	private DeletePostUseCase deletePost;
+
+	@Autowired
+	private SaveMediaAssetPort saveMedia;
 
 	@Autowired
 	private SaveMemberPort saveMemberPort;
@@ -85,9 +133,33 @@ class HardDeleteWithdrawnMembersTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#155-S14 (회원 삭제 부분) 탈퇴한 지 31일 지난 회원은 지워지고, 그 회원의 복구 토큰·소셜 계정·약관 동의 이력도 남지 않는다")
+	@DisplayName("#155-S14 (회원·작성물 삭제 부분) 탈퇴한 지 31일 지난 회원은 복구 토큰·소셜 계정·약관 동의 이력·인증 기록과 함께 지워지고, 가족 반려동물에 남긴 다이어리·지도 핀·답변·산책·엽서와 글이 모두 없어진다. 반려동물과 그 프로필 사진, 다른 가족의 기록, 질문 진행은 그대로다(Q8·Q9)")
 	void expiredMemberIsDeleted() {
 		Long a = member();
+		Long e = member();
+		String email = jdbcTemplate.queryForObject("select email from member where id = ?", String.class, a);
+		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
+		// A가 올린 하루의 프로필 사진. 소유자만 붙일 수 있어 E로 붙인 뒤 올린 사람을 A로 바꾼다
+		long profilePhoto = asset(e, haru, "PET_PROFILE");
+		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(e, haru, profilePhoto));
+		uploadedBy(profilePhoto, a);
+		long diaryPhoto = asset(e, haru, "DIARY_ATTACHMENT");
+		long aDiary = diary(e, haru, diaryPhoto);
+		writtenBy(aDiary, a);
+		long eDiary = diary(e, haru);
+		long prompt = prompts.ensure(new EnsureCurrentQuestionPromptCommand(e, haru)).current().prompt().promptId();
+		long aAnswer = answers.create(new CreateQuestionAnswerCommand(e, haru, prompt, "공을 쫓은 날", List.of()))
+			.answer()
+			.answerId();
+		jdbcTemplate.update("update question_answer set author_member_id = ? where id = ?", a, aAnswer);
+		var promptsBefore = rows("select id, completed_at from question_prompt where pet_id = ? order by id", haru);
+		var progressBefore = rows("select * from question_progress where pet_id = ? order by mode", haru);
+		long aWalk = walk(haru, a);
+		long aPostcard = postcard(haru, a);
+		long postPhoto = postImage(a);
+		createPost.create(new CreatePostCommand(a, "CARE", "산책 사진", "본문", List.of(postPhoto)));
+		long aDeletedPost = createPost.create(new CreatePostCommand(a, "LIFE", "지운 글", "본문"));
+		deletePost.delete(new DeletePostCommand(a, aDeletedPost));
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
 		jdbcTemplate.update("""
 				insert into social_account (member_id, provider, provider_user_id, linked_at)
@@ -102,8 +174,11 @@ class HardDeleteWithdrawnMembersTest {
 				insert into member_consent (member_id, item, item_version, agreed_at)
 				values (?, 'TERMS_OF_SERVICE', 1, now()), (?, 'PRIVACY', 1, now())
 				""", a, a);
-		assertThat(count("select count(*) from member_consent where member_id = ?", a)).as("삭제 전 동의 이력")
-			.isEqualTo(2);
+		// 인증 기록은 회원 id가 아니라 이메일로 남는다
+		jdbcTemplate.update("""
+				insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at, sent_at)
+				values (?, 'PASSWORD_RESET', ?, ?, 0, now(), now())
+				""", email, SHA, UUID.randomUUID().toString());
 
 		hardDelete.deleteExpired();
 
@@ -111,6 +186,25 @@ class HardDeleteWithdrawnMembersTest {
 		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
 		assertThat(count("select count(*) from member_consent where member_id = ?", a)).as("동의 이력").isZero();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?", Long.class,
+				email)).as("인증 기록").isZero();
+		assertThat(count("select count(*) from posts where author_id = ?", a)).as("글(이미 지운 글 포함, Q5)").isZero();
+		assertThat(status(postPhoto)).as("글 사진").isEqualTo("DELETING");
+		assertThat(count("select count(*) from diary_entries where id = ?", aDiary)).as("A의 다이어리").isZero();
+		assertThat(count("select count(*) from diary_location where diary_id = ?", aDiary)).as("지도 핀").isZero();
+		assertThat(status(diaryPhoto)).as("다이어리 사진").isEqualTo("DELETING");
+		assertThat(count("select count(*) from question_answer where id = ?", aAnswer)).as("A의 답변").isZero();
+		assertThat(rows("select id, completed_at from question_prompt where pet_id = ? order by id", haru))
+			.as("질문 배정과 완료 시각(Q8)")
+			.isEqualTo(promptsBefore);
+		assertThat(rows("select * from question_progress where pet_id = ? order by mode", haru)).as("질문 진행(Q8)")
+			.isEqualTo(progressBefore);
+		assertThat(count("select count(*) from walks where id = ?", aWalk)).as("A의 산책").isZero();
+		assertThat(count("select count(*) from walk_points where walk_id = ?", aWalk)).as("A의 좌표").isZero();
+		assertThat(count("select count(*) from postcards where id = ?", aPostcard)).as("A의 엽서").isZero();
+		assertThat(count("select count(*) from pets where id = ?", haru)).as("하루").isEqualTo(1L);
+		assertThat(status(profilePhoto)).as("하루의 프로필 사진(Q9)").isEqualTo("READY");
+		assertThat(count("select count(*) from diary_entries where id = ?", eDiary)).as("E의 다이어리").isEqualTo(1L);
 	}
 
 	@Test
@@ -170,19 +264,89 @@ class HardDeleteWithdrawnMembersTest {
 	}
 
 	@Test
-	@DisplayName("#155-S15 탈퇴한 지 29일인 회원은 그대로 남고, 마감이 지났어도 아직 반려동물을 소유한 회원은 반려동물 정리(S20) 전까지 지우지 않는다")
-	void notExpiredOrStillOwningPetsIsKept() {
+	@DisplayName("#155-S15 탈퇴한 지 29일인 회원은 그대로 남는다")
+	void notExpiredIsKept() {
 		Long b = member();
 		withdrawAt(b, Instant.now().minus(Duration.ofDays(29)));
-		Long c = member();
-		withdrawAt(c, Instant.now().minus(Duration.ofDays(31)));
-		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null, null)).petId();
 
 		hardDelete.deleteExpired();
 
 		assertThat(statusOf(b)).as("마감 전").isEqualTo("WITHDRAWN");
-		assertThat(statusOf(c)).as("반려동물 소유").isEqualTo("WITHDRAWN");
-		assertThat(count("select count(*) from pets where id = ?", pet)).as("반려동물").isEqualTo(1L);
+	}
+
+	@Test
+	@DisplayName("#155-S20 가족 없는 반려동물은 소유자와 예전 가족이 남긴 다이어리·지도 핀·답변·질문 배정·진행 위치·산책·좌표·엽서와 함께 없어지고, 프로필 사진은 참조가 풀려 DELETING이다. 다른 회원의 반려동물과 기록은 그대로다")
+	void ownedPetIsDeletedWithItsRecords() {
+		Long a = member();
+		Long formerFamily = member();
+		Long other = member();
+		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
+		long profilePhoto = asset(a, kongi, "PET_PROFILE");
+		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
+		long diaryPhoto = asset(a, kongi, "DIARY_ATTACHMENT");
+		long ownerDiary = diary(a, kongi, diaryPhoto);
+		long familyDiary = diary(a, kongi);
+		writtenBy(familyDiary, formerFamily);
+		long prompt = prompts.ensure(new EnsureCurrentQuestionPromptCommand(a, kongi)).current().prompt().promptId();
+		long familyAnswer = answers.create(new CreateQuestionAnswerCommand(a, kongi, prompt, "공을 쫓은 날", List.of()))
+			.answer()
+			.answerId();
+		jdbcTemplate.update("update question_answer set author_member_id = ? where id = ?", formerFamily, familyAnswer);
+		// 산책·좌표와 질문 배정·진행 위치는 pets를 가리키는 외래 키가 없어 정리가 빠져도 반려동물 삭제가 성공한다.
+		// 반려동물 행만 보지 않고 각 행을 직접 확인한다 (#564 리뷰)
+		long familyWalk = walk(kongi, formerFamily);
+		long familyPostcard = postcard(kongi, formerFamily);
+		long bori = createPet.create(new CreatePetCommand(other, "보리", "DOG", null, null)).petId();
+		long otherDiary = diary(other, bori);
+		long otherWalk = walk(bori, other);
+		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
+
+		hardDelete.deleteExpired();
+
+		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
+		assertThat(count("select count(*) from pets where id = ?", kongi)).as("콩이").isZero();
+		assertThat(count("select count(*) from diary_entries where pet_id = ?", kongi)).as("다이어리").isZero();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from diary_location where diary_id in (?, ?)",
+				Long.class, ownerDiary, familyDiary)).as("지도 핀").isZero();
+		assertThat(count("select count(*) from question_answer where pet_id = ?", kongi)).as("답변").isZero();
+		assertThat(count("select count(*) from question_prompt where pet_id = ?", kongi)).as("질문 배정").isZero();
+		assertThat(count("select count(*) from question_progress where pet_id = ?", kongi)).as("진행 위치").isZero();
+		assertThat(count("select count(*) from walks where pet_id = ?", kongi)).as("산책").isZero();
+		assertThat(count("select count(*) from walk_points where walk_id = ?", familyWalk)).as("좌표").isZero();
+		assertThat(count("select count(*) from postcards where id = ?", familyPostcard)).as("엽서").isZero();
+		assertThat(status(diaryPhoto)).as("다이어리 사진").isEqualTo("DELETING");
+		assertThat(status(profilePhoto)).as("프로필 사진").isEqualTo("DELETING");
+		assertThat(count("select count(*) from pets where id = ?", bori)).as("다른 회원의 반려동물").isEqualTo(1L);
+		assertThat(count("select count(*) from diary_entries where id = ?", otherDiary)).as("다른 회원의 다이어리")
+			.isEqualTo(1L);
+		assertThat(count("select count(*) from walk_points where walk_id = ?", otherWalk)).as("다른 회원의 좌표")
+			.isEqualTo(2L);
+	}
+
+	@Test
+	@DisplayName("#155-S30 A가 올린 사진을 다른 회원의 기록도 참조하면 A의 다이어리 쪽 참조만 풀리고 사진은 READY로 남는다")
+	void sharedPhotoStaysReady() {
+		Long a = member();
+		Long e = member();
+		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
+		long photo = asset(e, haru, "DIARY_ATTACHMENT");
+		long aDiary = diary(e, haru, photo);
+		writtenBy(aDiary, a);
+		uploadedBy(photo, a);
+		// API로는 다른 회원이 A의 사진을 붙일 수 없어(MediaReferenceOwnership) 참조 행을 직접 넣는다
+		long eDiary = diary(e, haru);
+		jdbcTemplate.update("insert into diary_attachments (diary_id, asset_id, sort_order) values (?, ?, 0)", eDiary,
+				photo);
+		jdbcTemplate.update("update media_assets set reference_count = reference_count + 1 where id = ?", photo);
+		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
+
+		hardDelete.deleteExpired();
+
+		assertThat(count("select count(*) from diary_entries where id = ?", aDiary)).as("A의 다이어리").isZero();
+		assertThat(status(photo)).as("사진").isEqualTo("READY");
+		assertThat(count("select reference_count from media_assets where id = ?", photo)).as("남은 참조").isEqualTo(1L);
+		assertThat(count("select count(*) from diary_attachments where diary_id = ?", eDiary)).as("E 기록의 참조")
+			.isEqualTo(1L);
 	}
 
 	@Test
@@ -212,6 +376,77 @@ class HardDeleteWithdrawnMembersTest {
 
 		assertThat(count("select count(*) from social_unlink_retry where provider_user_id = ?", kakaoId)).as("끊기 대기")
 			.isEqualTo(1L);
+	}
+
+	// 검증을 마친 사진을 DB에 만든다
+	private long asset(Long uploader, long petId, String purpose) {
+		Instant now = Instant.now().minusSeconds(60);
+		MediaAsset asset = MediaAsset.create(uploader, petId, purpose, "photo.png", "image/png", 10,
+				UUID.randomUUID().toString(), now);
+		asset.begin(now);
+		asset.received(new StoredUpload(10, SHA), now);
+		asset.validated(new VerifiedMedia(UUID.randomUUID().toString(), "image/png", 10, SHA, null, 1, 1, 5L), now);
+		return saveMedia.save(asset).getId();
+	}
+
+	// 글에 붙일 수 있는 상태(검증을 마치고 임시 파일을 지운 상태)의 이미지를 만든다
+	private long postImage(Long uploader) {
+		Instant now = Instant.now().minusSeconds(60);
+		MediaAsset asset = MediaAsset.create(uploader, null, "COMMUNITY_POST_ATTACHMENT", "photo.png", "image/png", 10,
+				UUID.randomUUID().toString(), now);
+		asset.begin(now);
+		asset.received(new StoredUpload(10, SHA), now);
+		asset.validated(new VerifiedMedia(UUID.randomUUID().toString(), "image/png", 10, SHA, null, 1, 1, 5L), now);
+		asset.temporaryRemoved(now);
+		return saveMedia.save(asset).getId();
+	}
+
+	private void uploadedBy(long assetId, Long memberId) {
+		jdbcTemplate.update("update media_assets set uploader_member_id = ? where id = ?", memberId, assetId);
+	}
+
+	// 위치(지도 핀)가 있는 다이어리를 만든다. 사진을 주면 첨부한다
+	private long diary(Long writer, long petId, Long... photos) {
+		return createDiary.create(new CreateDiaryEntryCommand(writer, petId, "산책했다", LocalDate.of(2026, 11, 17),
+				new DiaryWriteFeatures(List.of(photos), DiaryLocationChange.manual(37.5, 127.0, "공원")), "산책"))
+			.diaryId();
+	}
+
+	// 가족이 쓴 것처럼 다이어리와 지도 핀의 작성자를 함께 바꾼다
+	private void writtenBy(long diaryId, Long memberId) {
+		jdbcTemplate.update("update diary_entries set created_by = ? where id = ?", memberId, diaryId);
+		jdbcTemplate.update("update diary_location set created_by = ? where diary_id = ?", memberId, diaryId);
+	}
+
+	private long walk(long petId, Long memberId) {
+		long walkId = jdbcTemplate.queryForObject("""
+				insert into walks (pet_id, created_by, started_at, ended_at, last_activity_at, created_at, updated_at)
+				values (?, ?, now() - interval '1 hour', now() - interval '30 minutes', now(), now(), now()) returning id
+				""", Long.class, petId, memberId);
+		jdbcTemplate.update("""
+				insert into walk_points (walk_id, latitude, longitude, recorded_at)
+				values (?, 37.5, 127.0, now() - interval '50 minutes'), (?, 37.6, 127.1, now() - interval '40 minutes')
+				""", walkId, walkId);
+		return walkId;
+	}
+
+	// 엽서 생성(외부 그림 생성)을 거치지 않으려고 완성된 엽서 행을 넣는다
+	private long postcard(long petId, Long ownerId) {
+		return jdbcTemplate.queryForObject("""
+				insert into postcards (pet_id, owner_member_id, source_kind, source_id, source_content,
+				  source_pet_species, generator, title, text, status, requested_on, created_at, completed_at)
+				values (?, ?, 'DIARY', 1, '산책한 날', 'DOG', 'fake', '엽서', '오늘도 신났어', 'COMPLETED',
+				  current_date, now(), now())
+				returning id
+				""", Long.class, petId, ownerId);
+	}
+
+	private String status(long assetId) {
+		return jdbcTemplate.queryForObject("select status from media_assets where id = ?", String.class, assetId);
+	}
+
+	private List<Map<String, Object>> rows(String sql, long petId) {
+		return jdbcTemplate.queryForList(sql, petId);
 	}
 
 	private void queueUnlink(String kakaoId) {
