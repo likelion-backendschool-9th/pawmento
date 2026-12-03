@@ -23,8 +23,8 @@ class DiaryPersistenceFailureTest {
           new org.springframework.dao.TransientDataAccessResourceException(
               "temporarily unavailable")
         }) {
-      when(rows.findPage(1L, null, null, 20, 0L)).thenThrow(error);
-      when(rows.countEntries(1L, null, null)).thenThrow(error);
+      when(rows.findPage(1L, null, null, null, 20, 0L)).thenThrow(error);
+      when(rows.countEntries(1L, null, null, null)).thenThrow(error);
       when(rows.countDays(1L, null, null)).thenThrow(error);
       for (Runnable query :
           java.util.List.<Runnable>of(
@@ -40,7 +40,7 @@ class DiaryPersistenceFailureTest {
     }
     var programmingError =
         new org.springframework.dao.InvalidDataAccessResourceUsageException("bad SQL");
-    when(rows.countEntries(1L, null, null)).thenThrow(programmingError);
+    when(rows.countEntries(1L, null, null, null)).thenThrow(programmingError);
     assertThatThrownBy(() -> adapter.count(1L, filter)).isSameAs(programmingError);
   }
 
