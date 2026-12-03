@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPostcardApi, mailboxUsageFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../features/postcard/api/postcardApi.ts";
+import { createDiaryReadApi, type EntryDto } from "../features/diary/api/diaryReadApi.ts";
+import { createMemberApi } from "../features/member/api/memberApi.ts";
+import { createPostcardApi, getPostcardImage, mailboxUsageFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../features/postcard/api/postcardApi.ts";
 import { postcardHtml } from "../features/postcard/utils/downloadPostcard.ts";
+import { mailboxDetailView, watchPostcard, type MailboxDetailFailure } from "../features/postcard/utils/mailboxDetail.ts";
+import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice } from "../features/postcard/utils/mailboxMemory.ts";
 import { appendMailboxPage, loadMailboxUsage, mailboxAccess, mailboxNextCursor, mailboxRoute, removeFromMailbox } from "../features/postcard/utils/mailboxView.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 
@@ -15,6 +19,252 @@ const card: ServerPostcard = {
   title: "낙엽", text: "함께 걷던 날", note: "공원 벤치", errorMessage: null,
   imageUrl: "/api/v1/postcards/1/image?petId=10", createdAt: "2026-12-03T00:00:00Z", completedAt: "2026-12-03T00:01:00Z",
 };
+const processing: ServerPostcard = { ...card, status: "PROCESSING", title: "", text: "", imageUrl: null, completedAt: null };
+const detailPath = "/api/v1/postcards/1?petId=10";
+const answerPhoto = "/api/v1/questions/answers/5/attachments/8/thumbnail?petId=10";
+
+function diary(diaryId: number, memberId: number): EntryDto {
+  return {
+    diaryId, petId: 10, author: { memberId, displayName: "작성자" }, createdBy: memberId,
+    title: null, content: `다이어리 ${diaryId}`, recordedDate: "2026-12-03", version: 1,
+    attachments: [], location: null, createdAt: card.createdAt, updatedAt: card.createdAt,
+  };
+}
+
+function answer(answerId: number, memberId: number) {
+  return {
+    answerId, author: { memberId }, question: "가장 좋아하던 산책길은 어디였나요?",
+    content: `질문 답변 ${answerId}`, attachments: answerId === 5 ? [
+      { type: "IMAGE", available: false, thumbnailUrl: null },
+      { type: "AUDIO", available: true, thumbnailUrl: null },
+      { type: "IMAGE", available: true, thumbnailUrl: answerPhoto },
+      { type: "IMAGE", available: true, thumbnailUrl: "/api/v1/questions/answers/5/attachments/9/thumbnail?petId=10" },
+    ] : [],
+  };
+}
+
+function memoryServer(diaryCount: number, answerCount: number, filterAuthor = true) {
+  const diaries = [diary(99, 2), ...Array.from({ length: diaryCount }, (_, index) => diary(7 + index, 1))];
+  const answers = [answer(99, 2), ...Array.from({ length: answerCount }, (_, index) => answer(5 + index, 1))];
+  const requests: string[] = [];
+  const http = createApiClient({ fetch: async (url, init) => {
+    assert.equal(init?.method, "GET");
+    assert.equal(init?.credentials, "include");
+    requests.push(String(url));
+    const { pathname, searchParams } = new URL(String(url), "https://pawmento.test");
+    if (pathname === "/api/v1/members/me") return Response.json({ id: 1, email: "owner@example.org", nickname: "보호자" });
+    assert.equal(searchParams.get("petId"), "10");
+    assert.equal(searchParams.has("mode"), false);
+    const page = Number(searchParams.get("page"));
+    const size = Number(searchParams.get("size"));
+    function result<T extends { author: { memberId: number | string } }>(records: T[]) {
+      const visible = filterAuthor ? records.filter(({ author }) => String(author.memberId) === searchParams.get("authorMemberId")) : records;
+      return Response.json({
+        page, size, totalElements: visible.length, totalPages: Math.ceil(visible.length / size),
+        items: visible.slice(page * size, (page + 1) * size),
+      });
+    }
+    if (pathname === "/api/v1/diaries") return result(diaries);
+    if (pathname === "/api/v1/questions/answers") return result(answers);
+    throw new Error(`예상하지 않은 요청 ${init?.method} ${url}`);
+  } });
+  const dependencies = { member: createMemberApi(http), diaryRead: createDiaryReadApi(http), api: createPostcardApi(http) };
+  return {
+    requests,
+    draw: (random: () => number) => drawMailboxMemory(dependencies, owner.id, new AbortController().signal, random),
+  };
+}
+
+const diaryPage = (page: number) => `/api/v1/diaries?petId=10&authorMemberId=1&page=${page}&size=1`;
+const answerPage = (page: number) => `/api/v1/questions/answers?petId=10&authorMemberId=1&page=${page}&size=1`;
+const memberPath = "/api/v1/members/me";
+
+test("#129-S3 본인 기록 수를 합쳐 뽑고 선택한 기록과 질문 원문을 보여 준다", async () => {
+  const { draw, requests } = memoryServer(23, 7);
+  for (const [index, selectedPage, expected] of [
+    [0, diaryPage(0), { source: { kind: "DIARY", id: 7 }, content: "다이어리 7" }],
+    [22, diaryPage(22), { source: { kind: "DIARY", id: 29 }, content: "다이어리 29" }],
+    [23, answerPage(0), { source: { kind: "QUESTION_ANSWER", id: 5 }, question: answer(5, 1).question, content: "질문 답변 5", photoUrl: answerPhoto }],
+    [29, answerPage(6), { source: { kind: "QUESTION_ANSWER", id: 11 }, question: answer(11, 1).question, content: "질문 답변 11" }],
+  ] as const) {
+    assert.deepEqual(await draw(() => (index + 0.5) / 30), { kind: "memory", photoUrl: null, ...expected }, `뽑은 번호 ${index}`);
+    assert.deepEqual(requests.splice(0).sort(), [memberPath, diaryPage(0), answerPage(0), selectedPage].sort());
+  }
+});
+
+test("#129-S3 일기가 없으면 답변에서만 뽑고 두 목록이 비면 기록을 남길 길을 보여 준다", async () => {
+  const answersOnly = memoryServer(0, 7);
+  assert.deepEqual(await answersOnly.draw(() => 0.99), {
+    kind: "memory", source: { kind: "QUESTION_ANSWER", id: 11 },
+    question: answer(11, 1).question, content: "질문 답변 11", photoUrl: null,
+  });
+  assert.deepEqual(answersOnly.requests.sort(), [memberPath, diaryPage(0), answerPage(0), answerPage(6)].sort());
+
+  const empty = memoryServer(0, 0);
+  assert.deepEqual(await empty.draw(() => assert.fail("후보가 없으면 무작위 수를 뽑을 수 없어요.")), {
+    kind: "empty", title: "내가 쓴 기록이 없어요",
+    links: [
+      { href: "/pets/10/diary/new", label: "다이어리 쓰기" },
+      { href: "/pets/10/questions/history", label: "질문 보러 가기" },
+    ],
+  });
+  assert.deepEqual(empty.requests.sort(), [memberPath, diaryPage(0), answerPage(0)].sort());
+
+  const unfiltered = memoryServer(0, 0, false);
+  await assert.rejects(unfiltered.draw(() => 0), { code: "INVALID_RESPONSE" });
+  await assert.rejects(unfiltered.draw(() => 0.9), { code: "INVALID_RESPONSE" });
+});
+
+test("#129-S4 동의가 있어야 원본 종류와 ID를 한 번만 보내고 받은 상세 주소로 이동한다", async () => {
+  assert.equal(postcardConsentNotice, "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Cloudflare Workers AI)로 보내져요.");
+
+  const bodies: unknown[] = [];
+  const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
+    assert.equal(String(url), "/api/v1/postcards?petId=10");
+    assert.equal(init?.method, "POST");
+    assert.equal(init?.credentials, "include");
+    const body = JSON.parse(String(init?.body));
+    bodies.push(body);
+    return Response.json({ postcardId: body.source.kind === "DIARY" ? 61 : 1, status: "PROCESSING" }, { status: 202 });
+  } }));
+  const submitDiary = createPostcardSubmission(api, owner.id);
+  assert.equal(canRequestPostcard(card.source, false), false);
+  assert.equal(submitDiary(card.source, false), undefined);
+  assert.deepEqual(bodies, []);
+  const request = submitDiary(card.source, true);
+  assert.equal(submitDiary(card.source, true), undefined);
+  assert.equal(await request, `${mailboxPath}/61`);
+  assert.deepEqual(bodies, [{ source: { kind: "DIARY", id: 7 }, consent: true }]);
+
+  const submitAnswer = createPostcardSubmission(api, owner.id);
+  assert.equal(await submitAnswer({ kind: "QUESTION_ANSWER", id: 5 }, true), `${mailboxPath}/1`);
+  assert.deepEqual(bodies.slice(1), [{ source: { kind: "QUESTION_ANSWER", id: 5 }, consent: true }]);
+});
+
+const settlePromises = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+function showPostcard(api: PostcardApi, signal: AbortSignal, refreshUsage = () => {}) {
+  const views: (ReturnType<typeof mailboxDetailView> | MailboxDetailFailure)[] = [];
+  watchPostcard({
+    load: (signal) => api.get(owner.id, card.postcardId, signal), signal, current: () => !signal.aborted,
+    onCard: (next) => views.push(mailboxDetailView(next, composePath)),
+    onFailure: (failure) => views.push(failure), refreshUsage,
+  });
+  return views;
+}
+
+test("#129-S4 3초마다 상세를 조회하고 완성되면 그림을 받은 뒤 늦은 응답을 무시한다", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const delayed = Promise.withResolvers<Response>();
+  const replies = [Response.json(processing), delayed.promise, Response.json(processing), Response.json(card)];
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
+    assert.equal(`${init?.method} ${url}`, `GET ${detailPath}`);
+    signals.push(init?.signal);
+    const reply = replies.shift();
+    assert.ok(reply, "완성 이후에는 상세를 다시 조회하지 않아요.");
+    return reply;
+  } }));
+
+  const old = new AbortController();
+  const oldViews = showPostcard(api, old.signal);
+  await settlePromises();
+  assert.deepEqual(oldViews, [{ kind: "PROCESSING", label: "만드는 중" }]);
+  context.mock.timers.tick(2999);
+  assert.equal(signals.length, 1);
+  context.mock.timers.tick(1);
+  context.mock.timers.tick(9000);
+  assert.equal(signals.length, 2, "대기 중인 조회와 다음 조회가 겹치지 않아요.");
+  old.abort();
+  assert.equal(signals[1]?.aborted, true);
+
+  const current = new AbortController();
+  const views = showPostcard(api, current.signal);
+  await settlePromises();
+  context.mock.timers.tick(3000);
+  await settlePromises();
+  assert.deepEqual(views.at(-1), { kind: "COMPLETED", label: "완성", card, imageAlt: "완성된 엽서 그림" });
+  const completed = views.at(-1);
+  assert.ok(completed?.kind === "COMPLETED" && completed.card.imageUrl);
+
+  const images: string[] = [];
+  const fetchImage: typeof fetch = async (url, init) => {
+    images.push(String(url));
+    assert.equal(init?.credentials, "include");
+    return new Response("그림 데이터", { headers: { "Content-Type": "image/png" } });
+  };
+  context.mock.method(globalThis, "fetch", fetchImage);
+  const artwork = await getPostcardImage(completed.card.imageUrl, current.signal);
+  assert.deepEqual(images, [card.imageUrl]);
+  assert.equal(artwork.type, "image/png");
+  assert.equal(await artwork.text(), "그림 데이터");
+  assert.doesNotMatch(`${completed.label} ${completed.imageAlt}`, /데모 엽서|원본 사진/);
+
+  delayed.resolve(Response.json(processing));
+  await settlePromises();
+  context.mock.timers.tick(9000);
+  assert.equal(oldViews.length, 1);
+  assert.equal(views.at(-1), completed);
+  assert.equal(signals.length, 4);
+  current.abort();
+});
+
+test("#129-S5 생성이 실패하면 서버 문구와 다시 만들기를 보여 주고 남은 횟수를 갱신한다", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const errorMessage = "엽서를 만들지 못했어요. 다시 요청해 주세요.";
+  let detailRequests = 0;
+  let remaining = 1;
+  const api = createPostcardApi(createApiClient({ fetch: async (url) => {
+    if (url === usagePath) return Response.json({ ...usage, remainingToday: remaining });
+    assert.equal(url, detailPath);
+    return Response.json(++detailRequests === 1 ? processing : { ...processing, status: "FAILED", errorMessage });
+  } }));
+  const controller = new AbortController();
+  let usageResult = await loadMailboxUsage("mailbox", owner.id, api, controller.signal);
+  assert.equal(usageResult?.remainingLabel, "오늘 내 남은 횟수 1장");
+  const views = showPostcard(api, controller.signal, () => {
+    void loadMailboxUsage("mailbox", owner.id, api, controller.signal)?.then((view) => { usageResult = view; });
+  });
+  await settlePromises();
+  remaining = 2;
+  context.mock.timers.tick(3000);
+  await settlePromises();
+  assert.deepEqual(views.at(-1), {
+    kind: "FAILED", label: "생성 실패", message: errorMessage,
+    recreate: { label: "다시 만들기", href: composePath },
+  });
+  assert.equal(usageResult?.remainingLabel, "오늘 내 남은 횟수 2장");
+  context.mock.timers.tick(9000);
+  assert.equal(detailRequests, 2);
+  controller.abort();
+});
+
+test("#129-S5 상세 조회가 끊기면 자동 조회를 멈추고 다시 불러올 수 있다", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let detailRequests = 0;
+  const api = createPostcardApi(createApiClient({ fetch: async (url) => {
+    assert.equal(url, detailPath);
+    detailRequests += 1;
+    if (detailRequests === 2) throw new TypeError("연결이 끊겼어요.");
+    return Response.json(processing);
+  } }));
+  const controller = new AbortController();
+  const views = showPostcard(api, controller.signal);
+  await settlePromises();
+  context.mock.timers.tick(3000);
+  await settlePromises();
+  assert.deepEqual(views.at(-1), { kind: "message", message: "엽서를 불러오지 못했어요.", retryLabel: "다시 불러오기" });
+  context.mock.timers.tick(9000);
+  assert.equal(detailRequests, 2);
+
+  controller.abort();
+  const retry = new AbortController();
+  const retried = showPostcard(api, retry.signal);
+  await settlePromises();
+  assert.equal(retried.at(-1)?.kind, "PROCESSING");
+  assert.equal(detailRequests, 3);
+  retry.abort();
+});
 
 test("#129-S1 우체통과 작성 경로를 판정하고 서버 사용량을 표시 문구로 만든다", async () => {
   assert.equal(mailboxRoute(mailboxPath, owner.id), "mailbox");

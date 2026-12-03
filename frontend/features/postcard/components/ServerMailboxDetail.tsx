@@ -5,30 +5,63 @@ import { Icon } from "@/components/Icon";
 import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
-import { getPostcardImage, mailboxRequestFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../api/postcardApi";
+import { getPostcardImage, mailboxRequestFailure, mailboxUsageFailure, removeConfirmedPostcard, type PostcardApi, type ServerPostcard } from "../api/postcardApi";
 import { useMailboxQuery, useMailboxRequest } from "../hooks/useMailboxRequest";
 import { savePostcardHtml, serverPostcardHtml } from "../utils/downloadPostcard";
+import { mailboxDetailView, watchPostcard } from "../utils/mailboxDetail";
+import { loadMailboxUsage } from "../utils/mailboxView";
 import { PostcardPaperLayout } from "./PostcardPaper";
 
-const detailFailure = (cause: unknown) => mailboxRequestFailure(cause, "엽서를 불러오지 못했어요.");
 const imageError = "엽서 그림을 불러오지 못했어요.";
 
-export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, onRemoved }: {
+export function MailboxUsage({ petId, api }: { petId: string; api: PostcardApi }) {
+  const load = useCallback((signal: AbortSignal) => loadMailboxUsage("mailbox", petId, api, signal), [api, petId]);
+  const result = useMailboxQuery(petId, load, mailboxUsageFailure);
+  if (!result || "error" in result) return <LifeStatus loading={!result} error={result?.error} />;
+
+  const { showBeta, remainingLabel, limitNotice } = result.data;
+  return <div className={lifeStyles.toolbar} role="status">
+    {showBeta && <span className="badge">베타</span>}
+    <strong>{remainingLabel}</strong>
+    <small>{limitNotice}</small>
+  </div>;
+}
+
+export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, composePath, onRemoved }: {
   pet: ServerPet;
   api: PostcardApi;
   postcardId: string;
   mailboxPath: string;
+  composePath: string;
   onRemoved: (postcardId: number) => void;
 }) {
   const petId = pet.id;
-  const load = useCallback((signal: AbortSignal) => api.get(petId, postcardId, signal), [api, petId, postcardId]);
-  const result = useMailboxQuery(petId, load, detailFailure);
   const request = useMailboxRequest(petId);
+  const [result, setResult] = useState<{ card: ServerPostcard } | { error: string; retryLabel: string }>();
+  const [attempt, setAttempt] = useState(0);
+  const [usageVersion, setUsageVersion] = useState(0);
   const deletion = useRef<AbortController | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
 
   useEffect(() => () => deletion.current?.abort(), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const scope = request(controller.signal);
+    watchPostcard({
+      load: (signal) => api.get(petId, postcardId, signal),
+      signal: controller.signal,
+      current: scope.current,
+      onCard: (card) => setResult({ card }),
+      onFailure: (failure) => {
+        const error = scope.error(failure);
+        if (error !== undefined && failure.kind === "message") setResult({ error, retryLabel: failure.retryLabel });
+      },
+      refreshUsage: () => setUsageVersion((version) => version + 1),
+    });
+    return () => controller.abort();
+  }, [api, attempt, petId, postcardId, request]);
 
   async function remove(card: ServerPostcard) {
     if (deletion.current) return;
@@ -59,25 +92,38 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, onRemov
     }
   }
 
-  const card = result && "data" in result ? result.data : undefined;
+  const card = result && "card" in result ? result.card : undefined;
+  const detail = card ? mailboxDetailView(card, composePath) : undefined;
+  const lookupError = result && "error" in result ? result : undefined;
+
   return <div className={lifeStyles.reading}>
     <Link className="text-link" href={mailboxPath} replace>← 보관함으로</Link>
-    <CollectionHeading title={card?.title ?? "엽서 상세"} />
-    {card ? <>
-      {card.status === "COMPLETED" && <CompletedPostcard key={card.imageUrl} card={card} pet={pet} />}
-      {card.status === "FAILED" && <LifeStatus error={card.errorMessage ?? "엽서를 만들지 못했어요."} />}
-      {card.status === "PROCESSING" && <p role="status">엽서를 만들고 있어요.</p>}
+    <CollectionHeading title={card?.title || "엽서 상세"} />
+    <MailboxUsage key={usageVersion} petId={petId} api={api} />
+    {card && detail ? <>
+      <div role="status"><span className="badge">{detail.label}</span></div>
+      {detail.kind === "COMPLETED" && <CompletedPostcard key={detail.card.imageUrl} card={detail.card} pet={pet} imageAlt={detail.imageAlt} />}
+      {detail.kind === "FAILED" && <div className={lifeStyles.panel}>
+        <LifeStatus error={detail.message} />
+        <Link className="button primary" href={detail.recreate.href}>{detail.recreate.label}</Link>
+      </div>}
       <div className={lifeStyles.inlineActions}>
         <button className="text-link danger" type="button" disabled={deleting} onClick={() => void remove(card)}>
           {deleting ? "엽서 삭제 중…" : "엽서 삭제"}
         </button>
       </div>
       <LifeStatus error={deleteError} />
-    </> : <LifeStatus loading={!result} error={result && "error" in result ? result.error : undefined} />}
+    </> : <>
+      <LifeStatus loading={!result} error={lookupError?.error} />
+      {lookupError && <button className="button secondary" type="button" onClick={() => {
+        setResult(undefined);
+        setAttempt((value) => value + 1);
+      }}>{lookupError.retryLabel}</button>}
+    </>}
   </div>;
 }
 
-function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet }) {
+function CompletedPostcard({ card, pet, imageAlt }: { card: ServerPostcard; pet: ServerPet; imageAlt: string }) {
   const request = useMailboxRequest(pet.id);
   const downloadRequest = useRef<AbortController | null>(null);
   const [image, setImage] = useState<{ url: string; blob: Blob } | { error: string }>();
@@ -141,7 +187,7 @@ function CompletedPostcard({ card, pet }: { card: ServerPostcard; pet: ServerPet
       petName={pet.name}
       illustrated
       imageUrl={artwork?.url}
-      imageAlt="완성된 엽서 그림"
+      imageAlt={imageAlt}
       artworkStatus={<LifeStatus loading={imageUrl !== null && !image} error={imageUrl === null ? imageError : error} />}
     />
     {artwork && <div className={lifeStyles.inlineActions}>
