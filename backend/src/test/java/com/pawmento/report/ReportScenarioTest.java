@@ -43,7 +43,10 @@ import jakarta.servlet.http.Cookie;
 // 공백 문자의 종류와 조합은 TextTrimTest가 확인한다.
 // 테스트마다 새 회원과 새 글을 쓰고 그 글의 신고만 세므로 다른 테스트의 데이터를 지우지 않는다
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@SpringBootTest(properties = {
+		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+		"pawmento.report.snapshot-images.enabled=true"
+})
 @AutoConfigureMockMvc
 class ReportScenarioTest {
 

@@ -18,6 +18,7 @@ public class MediaWorkTransactions {
   private final StoreMediaLocationPort locations;
   private final InspectReportSnapshotPort reportSnapshots;
   private final DeleteMediaFilesPort files;
+  private final DeleteMediaUploadPort temporary;
   private final Clock clock;
   private final com.pawmento.media.domain.MediaPolicy policy;
 
@@ -60,6 +61,7 @@ public class MediaWorkTransactions {
     if (asset.getStatus() != MediaUploadStatus.DELETING)
       throw new IllegalStateException("DELETE_STATE");
     if (reportSnapshots.isInReportSnapshot(asset.getId())) {
+      temporary.delete(asset.getTemporaryStorageKey());
       asset.deletedKeepingFiles(clock.instant());
     } else {
       files.deleteAll(

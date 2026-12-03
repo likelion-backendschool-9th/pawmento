@@ -40,6 +40,10 @@ spring:
         physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
 
 pawmento:
+  report:
+    snapshot-images:
+      # #556 접수 중 보호가 배포된 뒤 켠다 (docs/report/snapshot-media.md).
+      enabled: ${PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED:false}
   location:
     # 정책 변경 안내 준비 후에만 가족 위치 공동 조회를 활성화한다.
     family-sharing-enabled: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:false}

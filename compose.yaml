@@ -50,6 +50,7 @@ services:
       # 사진·음성 파일 저장 위치 (설계는 docs/media/README.md, #33). 아래 media-data 볼륨이 연결된다
       PAWMENTO_MEDIA_ROOT: /var/lib/pawmento/media
       PAWMENTO_MEDIA_WORKER_ENABLED: ${PAWMENTO_MEDIA_WORKER_ENABLED:-true}
+      PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED: ${PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED:-false}
       # 가족 위치 공개 안내 준비 전에는 기본 비활성 상태를 유지한다.
       PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:-false}
       # 인증번호 메일(SMTP). HOST·PORT를 비우면 Gmail이다. 값은 .env에만 둔다

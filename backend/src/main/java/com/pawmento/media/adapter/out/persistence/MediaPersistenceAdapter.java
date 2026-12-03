@@ -154,8 +154,9 @@ public class MediaPersistenceAdapter
               entityManager
                   .createQuery(
                       "select count(a) from MediaAssetJpaEntity a"
-                          + " where (a.status<>'DELETED' or a.filesRetainedAt is not null) and"
-                          + " (a.temporaryStorageKey=:key or a.verified.storageKey=:key)",
+                          + " where (a.status<>'DELETED' and a.temporaryStorageKey=:key)"
+                          + " or ((a.status<>'DELETED' or a.filesRetainedAt is not null)"
+                          + " and a.verified.storageKey=:key)",
                       Long.class)
                   .setParameter("key", key)
                   .getSingleResult();

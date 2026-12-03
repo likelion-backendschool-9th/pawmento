@@ -50,7 +50,8 @@ import org.springframework.test.web.servlet.*;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
+      "pawmento.media.worker.enabled=false",
+      "pawmento.report.snapshot-images.enabled=true"
     })
 @AutoConfigureMockMvc
 class MediaUploadScenarioTest {

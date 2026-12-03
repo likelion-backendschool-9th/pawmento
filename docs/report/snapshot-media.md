@@ -90,7 +90,8 @@
    - 파일: report `HasReportSnapshotAttachmentUseCase`(port/in)와 서비스, media `MediaAsset`과 `MediaAssetJpaEntity`(`files_retained_at`), `ProcessMediaWorkService`·`MediaWorkTransactions`, 저장 키 확인(`MediaPersistenceAdapter.contains`), `compose.yaml`, `docs/deploy.md`
    - 보존은 상태 값이 아니라 null 허용 열 `files_retained_at`으로 표시한다. 상태는 지금처럼 `DELETED`로 바꾼다. 열 이름과 주석에 "상태는 지웠지만 파일은 신고 증거로 남아 있다"는 뜻을 적는다
    - 작업 처리는 DELETE 작업에서 한 트랜잭션 안에 신고 스냅샷 참조를 확인하고, 참조가 있으면 파일을 지우지 않고 `DELETED`로 바꾸며 `files_retained_at`을 적는다. 없으면 지금처럼 파일을 지우고 `DELETED`로 바꾼다
-   - 고아 파일 정리는 보존 표시가 있는 자산의 저장 키도 남긴다. 지금 `contains`는 `DELETED`가 아닌 자산만 세므로, 조건에 `files_retained_at is not null`을 더하지 않으면 보존 파일이 지워진다
+   - 보존할 때도 임시 업로드 파일은 지우고, 검증된 원본·썸네일만 남긴다. 자산은 임시 파일을 정리하기 전에 READY가 되므로, 그 사이 신고·삭제되면 DELETE 작업이 임시 파일 정리를 대신한다 (고침 #498: PR #557 리뷰)
+   - 고아 파일 정리는 보존 표시가 있는 자산의 최종 저장 키(`verified.storageKey`)만 남긴다. 지금 `contains`는 `DELETED`가 아닌 자산만 세므로, 이 조건을 더하지 않으면 보존 파일이 지워진다
    - 업로더 응답(상태 조회, 미리보기, 업로드 삭제)은 바꾸지 않는다. 상태가 실제로 `DELETED`이므로 신고 유무와 관계없이 같고, 재첨부도 지금처럼 거절된다. 업로더 응답에 `files_retained_at`을 싣지 않는다
    - `isReferenced`는 바꾸지 않는다. 작성자 쪽 참조 해제·업로드 삭제·정리 예약은 지금 코드 그대로다
    - 롤백 하한: 이 단계를 배포한 뒤에는 이 단계보다 앞선 버전으로 되돌리지 않는다. 앞선 버전의 고아 파일 정리는 보존 표시를 몰라 보존 파일을 지운다. 꼭 되돌려야 하면 서버 `.env`에 `PAWMENTO_MEDIA_WORKER_ENABLED=false`를 넣어 미디어 작업자를 끄고 이전 태그로 띄운다. 이 설정은 고아 파일 정리와 함께 업로드 처리·삭제 작업도 멈추므로, 이 단계 이후 버전으로 돌아온 뒤 다시 켠다. 지금 `compose.yaml`은 이 값을 컨테이너에 넘기지 않으므로 이 단계에서 `PAWMENTO_MEDIA_WORKER_ENABLED: ${PAWMENTO_MEDIA_WORKER_ENABLED:-true}`를 더한다. 수동 되돌리기는 이미지 태그만 바꾸고 서버의 compose 파일은 그대로 쓰므로, 이전 이미지에도 이 값이 전달된다. `docs/deploy.md`의 되돌리기 절차에 이 하한과 방법을 적는다
@@ -118,7 +119,7 @@
 - 신고자는 이미지 업로더가 아니므로 media의 소유권 검사(`LockMediaReferencesUseCase`)를 거치지 않는다.
 - 작성자가 신고 도중 이미지를 계속 바꿔 다시 읽기가 3번을 넘으면 접수를 409로 끝내고 다시 신고하게 한다.
 - 잠금이 바빠 미룬 DELETE 작업은 5초 뒤 다시 시도한다. 신고 트랜잭션은 짧으므로 대부분 다음 시도에서 끝난다.
-- 삭제 작업을 처리하는 모든 서버 인스턴스가 3단계의 잠금 규칙을 쓴 뒤에 신고 이미지 저장을 켠다.
+- 삭제 작업을 처리하는 모든 서버 인스턴스가 3단계의 잠금 규칙을 쓴 뒤에 신고 이미지 저장을 켠다. 설정은 `pawmento.report.snapshot-images.enabled`(`PAWMENTO_REPORT_SNAPSHOT_IMAGES_ENABLED`, 기본 `false`)이고, 꺼져 있으면 신고는 접수되지만 스냅샷 이미지 행을 만들지 않는다. (고침 #498: PR #557 리뷰)
 
 ## 참고
 - 작성자의 글 수정·삭제는 `PostPersistenceAdapter.update`에서 `flush()`하므로 `posts` UPDATE가 첨부·media 조회보다 먼저 DB에 나간다.

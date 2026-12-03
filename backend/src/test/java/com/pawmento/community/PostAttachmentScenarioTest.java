@@ -45,6 +45,8 @@ import com.pawmento.media.application.port.in.CleanupMediaUseCase;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
+import com.pawmento.media.application.port.out.ValidateMediaFilePort;
+import com.pawmento.media.application.service.MediaWorkTransactions;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
@@ -56,7 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
 		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false"
+		"pawmento.media.worker.enabled=false",
+		"pawmento.report.snapshot-images.enabled=true"
 })
 @AutoConfigureMockMvc
 class PostAttachmentScenarioTest {
@@ -80,6 +83,8 @@ class PostAttachmentScenarioTest {
 	@Autowired SaveMediaAssetPort saveAssets;
 	@Autowired LoadMediaAssetPort loadAssets;
 	@Autowired ProcessMediaWorkUseCase worker;
+	@Autowired MediaWorkTransactions workTransactions;
+	@Autowired ValidateMediaFilePort validator;
 	@Autowired CleanupMediaUseCase cleanup;
 	@Autowired JdbcTemplate jdbc;
 
@@ -217,8 +222,18 @@ class PostAttachmentScenarioTest {
 		Member author = login();
 		Member reporter = login();
 		var removable = ready(author, null, PURPOSE);
-		var first = ready(author, null, PURPOSE);
 		var second = ready(author, null, PURPOSE);
+		drainWork();
+		long firstId = upload(author);
+		// 검증 결과가 READY로 커밋된 뒤 임시 파일을 정리하기 직전까지 진행한다.
+		var work = workTransactions.claim().orElseThrow();
+		assertThat(work.assetId()).isEqualTo(firstId);
+		var processing = loadAssets.findById(firstId).orElseThrow();
+		var validated = validator.validate(processing, work.token());
+		assertThat(workTransactions.success(work, validated.media(), validated.location())).isTrue();
+		var first = storedImage(firstId);
+		Path temporaryUpload = storage.resolve("tmp/uploads").resolve(processing.getTemporaryStorageKey() + ".upload");
+		assertThat(temporaryUpload).exists();
 		long unreportedPost = create(author, List.of(removable.id()));
 		long reportedPost = create(author, List.of(first.id(), second.id()));
 		report(reporter, reportedPost);
@@ -237,8 +252,14 @@ class PostAttachmentScenarioTest {
 			assertThat(loadAssets.findById(image.id()).orElseThrow().getStatus()).isEqualTo(DELETING);
 		}
 		drainWork();
+		assertThat(temporaryUpload).doesNotExist();
+
+		// 이전 버전에서 남긴 임시 파일도 고아 파일 정리에서 회수한다.
+		copyFixture("sample.png", temporaryUpload);
+		Files.setLastModifiedTime(temporaryUpload, old);
 		cleanup.cleanup();
 
+		assertThat(temporaryUpload).doesNotExist();
 		for (var retained : List.of(first, second)) {
 			assertRetained(retained);
 		}

@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,9 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
 
+	@Value("${pawmento.report.snapshot-images.enabled:false}")
+	private boolean snapshotImagesEnabled;
+
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Long save(Report report, Instant capturedAt) {
@@ -42,7 +46,7 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 			var saved = reportJpaRepository
 				.saveAndFlush(ReportJpaEntity.pending(report, capturedAt.truncatedTo(ChronoUnit.MICROS)));
 			List<Long> attachmentIds = report.getSnapshotAttachmentIds();
-			if (!attachmentIds.isEmpty()) {
+			if (snapshotImagesEnabled && !attachmentIds.isEmpty()) {
 				snapshotAttachments.saveAll(IntStream.range(0, attachmentIds.size())
 					.mapToObj(order -> new ReportSnapshotAttachmentJpaEntity(saved, attachmentIds.get(order), order))
 					.toList());
