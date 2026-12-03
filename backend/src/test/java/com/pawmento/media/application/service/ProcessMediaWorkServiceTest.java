@@ -25,7 +25,6 @@ class ProcessMediaWorkServiceTest {
           tx,
           load,
           validator,
-          deletion,
           temporary,
           references,
           mock(ClassifyMediaPersistenceFailurePort.class));

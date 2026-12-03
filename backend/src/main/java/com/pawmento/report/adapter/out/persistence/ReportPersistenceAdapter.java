@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
+import com.pawmento.report.application.port.out.LoadReportSnapshotAttachmentPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
 import com.pawmento.report.domain.PreviousReport;
 import com.pawmento.report.domain.Report;
@@ -26,7 +27,8 @@ import lombok.RequiredArgsConstructor;
 // 신고와 스냅샷 이미지의 저장을 맡는다
 @Component
 @RequiredArgsConstructor
-class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort {
+class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
+		LoadReportSnapshotAttachmentPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -54,6 +56,11 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 			}
 			throw e;
 		}
+	}
+
+	@Override
+	public boolean existsByAssetId(Long assetId) {
+		return snapshotAttachments.existsByAssetId(assetId);
 	}
 
 	@Override

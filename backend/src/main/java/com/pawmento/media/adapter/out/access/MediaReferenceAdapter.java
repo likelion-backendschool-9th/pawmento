@@ -4,20 +4,24 @@ import com.pawmento.community.application.port.in.HasPostAttachmentUseCase;
 import com.pawmento.diary.application.port.in.HasDiaryAttachmentUseCase;
 import com.pawmento.media.application.port.out.InspectMediaReferencesPort;
 import com.pawmento.media.application.port.out.InspectPetProfileReferencePort;
+import com.pawmento.media.application.port.out.InspectReportSnapshotPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.pet.application.port.in.HasPetProfilePhotoUseCase;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentUseCase;
+import com.pawmento.report.application.port.in.HasReportSnapshotAttachmentUseCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class MediaReferenceAdapter implements InspectMediaReferencesPort, InspectPetProfileReferencePort {
+public class MediaReferenceAdapter
+    implements InspectMediaReferencesPort, InspectPetProfileReferencePort, InspectReportSnapshotPort {
   private final LoadMediaAssetPort load;
   private final HasPostAttachmentUseCase posts;
   private final HasDiaryAttachmentUseCase diary;
   private final HasQuestionAttachmentUseCase question;
   private final HasPetProfilePhotoUseCase petPhotos;
+  private final HasReportSnapshotAttachmentUseCase reportSnapshots;
 
   @Override
   public boolean isReferenced(Long id) {
@@ -31,5 +35,10 @@ public class MediaReferenceAdapter implements InspectMediaReferencesPort, Inspec
   @Override
   public boolean isLinked(Long petId, Long assetId) {
     return petPhotos.existsForPet(petId, assetId);
+  }
+
+  @Override
+  public boolean isInReportSnapshot(Long assetId) {
+    return reportSnapshots.exists(assetId);
   }
 }

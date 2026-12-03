@@ -1315,13 +1315,7 @@ class MediaUploadScenarioTest {
     long id = communitySession(a, "image/png", data.length);
     assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
         .isNull();
-    mvc.perform(
-            multipart("/api/v1/media/" + id + "/content")
-                .file(new MockMultipartFile("file", "post.png", "image/png", data))
-                .cookie(a.cookie())
-                .header("Origin", "http://localhost")
-                .header("X-Pawmento-Upload", "1"))
-        .andExpect(status().isAccepted());
+    uploadCommunityImage(a, id, data);
     drain();
     mvc.perform(get("/api/v1/media/" + id).cookie(a.cookie()))
         .andExpect(status().isOk())
@@ -1330,6 +1324,66 @@ class MediaUploadScenarioTest {
       mvc.perform(get("/api/v1/media/" + id + suffix).cookie(a.cookie()))
           .andExpect(status().isOk());
     mvc.perform(delete("/api/v1/media/" + id).cookie(a.cookie())).andExpect(status().isAccepted());
+  }
+
+  @Test
+  @DisplayName("#498-S5 업로더에게는 신고로 파일을 보존한 자산도 지운 자산과 같은 응답을 돌려준다")
+  void retainedFilesAreNotExposedToUploader() throws Exception {
+    Owner uploader = owner();
+    Owner reporter = owner();
+    byte[] data = fixture("sample.png");
+    long retained = communitySession(uploader, "image/png", data.length);
+    long removed = communitySession(uploader, "image/png", data.length);
+    uploadCommunityImage(uploader, retained, data);
+    uploadCommunityImage(uploader, removed, data);
+    drain();
+
+    var createdPost = mvc.perform(
+            post("/api/v1/posts").cookie(uploader.cookie()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"category":"LIFE","title":"산책 후기","body":"본문","attachmentIds":[%d]}
+                    """.formatted(retained)))
+        .andExpect(status().isCreated()).andReturn();
+    long postId = number(createdPost, "$.postId");
+    mvc.perform(
+            post("/api/v1/reports").cookie(reporter.cookie()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"targetType":"POST","targetId":%d,"reasonType":"HARMFUL"}
+                    """.formatted(postId)))
+        .andExpect(status().isCreated());
+    mvc.perform(delete("/api/v1/posts/" + postId).cookie(uploader.cookie()))
+        .andExpect(status().isNoContent());
+    mvc.perform(delete("/api/v1/media/" + removed).cookie(uploader.cookie()))
+        .andExpect(status().isAccepted());
+    drain();
+    assertThat(assets.findById(retained).orElseThrow().getFilesRetainedAt()).isNotNull();
+    assertThat(assets.findById(removed).orElseThrow().getFilesRetainedAt()).isNull();
+
+    for (long assetId : List.of(retained, removed)) {
+      String path = "/api/v1/media/" + assetId;
+      mvc.perform(get(path).cookie(uploader.cookie()))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.status").value("DELETED"))
+          .andExpect(jsonPath("$.filesRetainedAt").doesNotHaveJsonPath());
+      for (String suffix : List.of("/preview", "/thumbnail")) {
+        mvc.perform(get(path + suffix).cookie(uploader.cookie()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("CONFLICT"));
+      }
+      mvc.perform(delete(path).cookie(uploader.cookie()))
+          .andExpect(status().isAccepted())
+          .andExpect(content().string(""));
+    }
+  }
+
+  private void uploadCommunityImage(Owner owner, long id, byte[] data) throws Exception {
+    mvc.perform(
+            multipart("/api/v1/media/" + id + "/content")
+                .file(new MockMultipartFile("file", "post.png", "image/png", data))
+                .cookie(owner.cookie())
+                .header("Origin", "http://localhost")
+                .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isAccepted());
   }
 
   @Test

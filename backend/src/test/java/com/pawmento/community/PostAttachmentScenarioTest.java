@@ -1,7 +1,7 @@
 package com.pawmento.community;
 
 import static com.pawmento.media.domain.MediaUploadStatus.DELETED;
-import static com.pawmento.media.domain.MediaUploadStatus.READY;
+import static com.pawmento.media.domain.MediaUploadStatus.DELETING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,13 +37,11 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
-import com.pawmento.media.application.port.in.ChangeMediaReferencesCommand;
-import com.pawmento.media.application.port.in.ChangeMediaReferencesUseCase;
+import com.pawmento.media.application.port.in.CleanupMediaUseCase;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -79,9 +79,8 @@ class PostAttachmentScenarioTest {
 	@Autowired SignUpTokens signUpTokens;
 	@Autowired SaveMediaAssetPort saveAssets;
 	@Autowired LoadMediaAssetPort loadAssets;
-	@Autowired ChangeMediaReferencesUseCase mediaReferences;
-	@Autowired TransactionTemplate transactions;
 	@Autowired ProcessMediaWorkUseCase worker;
+	@Autowired CleanupMediaUseCase cleanup;
 	@Autowired JdbcTemplate jdbc;
 
 	@Test
@@ -192,29 +191,86 @@ class PostAttachmentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#361-S14 글을 지우면 마지막 참조가 풀린 파일만 정리한다")
-	void deleteRetainsIndependentlyReferencedImage() throws Exception {
+	@DisplayName("#498-S1 신고 후 글에서 뺀 이미지는 DELETED가 되고 원본과 썸네일은 보존된다")
+	void editRetainsReportedImage() throws Exception {
 		Member author = login();
-		var removable = ready(author, null, PURPOSE);
-		var retained = ready(author, null, PURPOSE);
-		long postId = create(author, List.of(removable.id(), retained.id()));
-
-		// #498과 통합하기 전에는 독립 참조를 직접 추가해 글 삭제의 책임 범위를 확인한다.
-		transactions.executeWithoutResult(s -> mediaReferences.change(
-			new ChangeMediaReferencesCommand(author.id(), null, List.of(), List.of(retained.id()), PURPOSE)));
-
-		mvc.perform(delete(POSTS + "/" + postId).cookie(author.cookie())).andExpect(status().isNoContent());
-		assertThat(jdbc.queryForObject("select count(*) from post_attachment where post_id = ?", Long.class, postId))
-			.isZero();
+		Member reporter = login();
+		long first = upload(author);
+		long second = upload(author);
 		drainWork();
-		assertThat(loadAssets.findById(removable.id()).orElseThrow().getStatus()).isEqualTo(DELETED);
+		var removed = storedImage(first);
+		long postId = create(author, List.of(first, second));
+		long reportId = report(reporter, postId);
+
+		write(author, postId, List.of(second)).andExpect(status().isOk());
+		drainWork();
+
+		assertRetained(removed);
+		assertThat(jdbc.queryForList("""
+				select asset_id from report_snapshot_attachment where report_id = ? order by sort_order
+				""", Long.class, reportId)).containsExactly(first, second);
+	}
+
+	@Test
+	@DisplayName("#498-S3 #498-S4 글을 지우면 신고된 이미지만 파일을 보존한다 (고침 #361-S14)")
+	void deleteRetainsOnlyReportedImages() throws Exception {
+		Member author = login();
+		Member reporter = login();
+		var removable = ready(author, null, PURPOSE);
+		var first = ready(author, null, PURPOSE);
+		var second = ready(author, null, PURPOSE);
+		long unreportedPost = create(author, List.of(removable.id()));
+		long reportedPost = create(author, List.of(first.id(), second.id()));
+		report(reporter, reportedPost);
+
+		var old = FileTime.from(Instant.now().minus(Duration.ofHours(48)));
+		for (var retained : List.of(first, second)) {
+			Files.setLastModifiedTime(retained.original(), old);
+			Files.setLastModifiedTime(retained.thumbnail(), old);
+		}
+		for (long postId : List.of(reportedPost, unreportedPost)) {
+			mvc.perform(delete(POSTS + "/" + postId).cookie(author.cookie())).andExpect(status().isNoContent());
+			assertThat(jdbc.queryForObject("select count(*) from post_attachment where post_id = ?", Long.class, postId))
+				.isZero();
+		}
+		for (var image : List.of(first, second, removable)) {
+			assertThat(loadAssets.findById(image.id()).orElseThrow().getStatus()).isEqualTo(DELETING);
+		}
+		drainWork();
+		cleanup.cleanup();
+
+		for (var retained : List.of(first, second)) {
+			assertRetained(retained);
+		}
+		var deleted = loadAssets.findById(removable.id()).orElseThrow();
+		assertThat(deleted.getStatus()).isEqualTo(DELETED);
+		assertThat(deleted.getFilesRetainedAt()).isNull();
 		assertThat(removable.original()).doesNotExist();
 		assertThat(removable.thumbnail()).doesNotExist();
-		var kept = loadAssets.findById(retained.id()).orElseThrow();
-		assertThat(kept.getStatus()).isEqualTo(READY);
-		assertThat(kept.getReferenceCount()).isEqualTo(1);
-		assertThat(retained.original()).exists();
-		assertThat(retained.thumbnail()).exists();
+	}
+
+	private void assertRetained(Image image) {
+		var asset = loadAssets.findById(image.id()).orElseThrow();
+		assertThat(asset.getStatus()).isEqualTo(DELETED);
+		assertThat(asset.getFilesRetainedAt()).isNotNull();
+		assertThat(image.original()).exists();
+		assertThat(image.thumbnail()).exists();
+	}
+
+	private Image storedImage(long assetId) {
+		var asset = loadAssets.findById(assetId).orElseThrow();
+		String key = asset.getVerified().storageKey();
+		Path files = storage.resolve("files");
+		return new Image(assetId, files.resolve(key + ".media"), files.resolve(key + ".thumb"));
+	}
+
+	private long report(Member reporter, long postId) throws Exception {
+		var result = mvc.perform(post("/api/v1/reports").cookie(reporter.cookie())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{"targetType":"POST","targetId":%d,"reasonType":"HARMFUL"}
+				""".formatted(postId))).andExpect(status().isCreated()).andReturn();
+		return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.reportId")).longValue();
 	}
 
 	private long upload(Member author) throws Exception {
