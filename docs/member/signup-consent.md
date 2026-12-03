@@ -129,8 +129,9 @@
 - Given 위치정보에 동의한 회원
 - When  [#597 계약](../diary/location-consent-revocation.md)의 버전 2 준비를 확인하고 요청 식별 키·예상 동의 세대를 유지하여 `DELETE /api/v1/members/me/consents/location`을 부른다
 - Then  #595의 기존 204는 동의 버전 제거만 의미하며 전체 파기 완료로 해석하지 않는다. 버전 2는 독립 철회 저널과 전체 정리 연결이 준비된 서버에서만 공개하고 구/신 클라이언트 조합을 확인한다 (고침 #597: 구 204와 파기 완료 계약 분리)
-- Then  동의 무효화와 파기 작업 수락 뒤 위치 기능은 S15와 같이 막힌다. 정리가 남으면 202 PROCESSING, 모든 대상의 파기가 확인되면 204로 구분한다. 회원 조회의 locationRevocationStatus로 재진입 시 상태를 확인한다
+- Then  동의 무효화와 파기 작업 수락 뒤 `member.location_consent_version`은 null이 되며 위치 기능은 S15와 같이 막힌다. 정리가 남으면 202 PROCESSING, 모든 대상의 파기가 확인되면 204로 구분한다. 회원 조회의 locationRevocationStatus로 재진입 시 상태를 확인한다
 - Then  산책·다이어리 AUTO/MANUAL·사진 후보·파생 장소명/핀·확인자료의 범위와 파일 정리·멱등 재시도·재동의는 [#597 계획](../diary/location-consent-revocation.md)을 따른다. 사진·일기는 유지하며 공통 완료 응답은 모든 담당의 정리가 연결된 뒤 개방한다 (고침 #597: 일부 정리를 전체 파기 완료로 응답하지 않음)
+- Then  `member_consent`의 동의 이력은 남긴다(언제 동의했는지 기록). 동의 버전 제거와 이력 보존은 기존 #506 작업 순서 7 계약이며, 철회 범위의 위치 이용·제공사실 확인자료 파기는 #510·#597에서 별도로 처리한다
 
 ## 범위 밖
 - 마케팅 정보 수신 같은 선택 동의: 보낼 일이 생기면 항목을 더한다. 이때 `member_consent.item`에는 Hibernate가 만든 CHECK 제약(지금 4개 값)이 있어 `ddl-auto: update`로는 바뀌지 않는다. 항목을 더할 때 제약을 직접 고친다 (#519 리뷰)

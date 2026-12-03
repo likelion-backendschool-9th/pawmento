@@ -1,0 +1,86 @@
+package com.pawmento.member.application.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.EnumSet;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.pawmento.member.application.exception.ConsentOutdatedException;
+import com.pawmento.member.application.exception.LocationConsentRequiredException;
+import com.pawmento.member.application.exception.MemberNotFoundException;
+import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
+import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
+import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
+import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.application.port.out.LoadMemberPort;
+import com.pawmento.member.application.port.out.RecordConsentPort;
+import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.domain.ConsentItem;
+import com.pawmento.member.domain.ConsentPolicy;
+import com.pawmento.member.domain.Member;
+import com.pawmento.member.domain.exception.InvalidLocationConsentException;
+
+import lombok.RequiredArgsConstructor;
+
+// 위치정보 이용약관 동의·철회와, 다른 도메인이 위치 기능 전에 묻는 동의 확인 (#506 작업 순서 7)
+@Service
+@RequiredArgsConstructor
+public class LocationConsentService
+		implements AgreeLocationConsentUseCase, RevokeLocationConsentUseCase, CheckLocationConsentUseCase {
+
+	private final LoadMemberPort loadMemberPort;
+
+	private final SaveMemberPort saveMemberPort;
+
+	private final RecordConsentPort recordConsentPort;
+
+	private final Clock clock;
+
+	// #506-S14 버전이 없으면 400, 지금 버전이 아니면 409(S4와 같음). 동의 버전과 LOCATION 이력을 한 트랜잭션에 남긴다
+	@Override
+	@Transactional
+	public void agree(AgreeLocationConsentCommand command) {
+		int current = ConsentPolicy.itemVersion(ConsentItem.LOCATION);
+		if (command.version() == null) {
+			throw new InvalidLocationConsentException();
+		}
+		if (command.version() != current) {
+			throw new ConsentOutdatedException();
+		}
+		Member member = loadActive(command.memberId());
+		member.agreeLocationConsent(current);
+		saveMemberPort.save(member);
+		recordConsentPort.record(member.getId(), EnumSet.of(ConsentItem.LOCATION), Instant.now(clock));
+	}
+
+	// #506-S16 동의 버전만 지우고 동의 이력은 남긴다. 저장된 위치를 지우는 것은 Q3에 따라 작업 순서 8에서 한다
+	@Override
+	@Transactional
+	public void revoke(Long memberId) {
+		Member member = loadActive(memberId);
+		member.revokeLocationConsent();
+		saveMemberPort.save(member);
+	}
+
+	// #506-S15 다른 도메인이 위치를 저장하기 전에 부른다
+	@Override
+	@Transactional(readOnly = true)
+	public void requireConsent(Long memberId) {
+		Member member = loadMemberPort.loadById(memberId).orElseThrow(MemberNotFoundException::new);
+		if (member.needsLocationConsent()) {
+			throw new LocationConsentRequiredException();
+		}
+	}
+
+	// 잠그고 읽어 그 사이 커밋된 탈퇴를 덮지 않는다. 탈퇴했으면 저장하지 않는다 (AgreeConsentService와 같음)
+	private Member loadActive(Long memberId) {
+		Member member = loadMemberPort.loadForConsent(memberId).orElseThrow(MemberNotFoundException::new);
+		if (member.isWithdrawn()) {
+			throw new MemberNotFoundException();
+		}
+		return member;
+	}
+
+}
