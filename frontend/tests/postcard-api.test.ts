@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPostcardApi, mailboxUsageFailure } from "../features/postcard/api/postcardApi.ts";
-import { loadMailboxUsage, mailboxAccess, mailboxRoute } from "../features/postcard/utils/mailboxView.ts";
+import { createPostcardApi, mailboxUsageFailure, removeConfirmedPostcard, type ServerPostcard } from "../features/postcard/api/postcardApi.ts";
+import { appendMailboxPage, loadMailboxUsage, mailboxAccess, mailboxNextCursor, mailboxRoute, removeFromMailbox } from "../features/postcard/utils/mailboxView.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 
 const mailboxPath = "/pets/10/garden/mailbox";
@@ -9,6 +9,11 @@ const composePath = "/pets/10/garden/postcards/new";
 const usagePath = "/api/v1/postcards/usage?petId=10";
 const usage = { beta: true, dailyLimit: 3, usedToday: 1, remainingToday: 2 };
 const owner = { id: "10", mode: "GARDEN", accessRole: "OWNER" } as const;
+const card: ServerPostcard = {
+  postcardId: 1, petId: 10, source: { kind: "DIARY", id: 7 }, status: "COMPLETED",
+  title: "낙엽", text: "함께 걷던 날", note: "공원 벤치", errorMessage: null,
+  imageUrl: "/api/v1/postcards/1/image?petId=10", createdAt: "2026-12-03T00:00:00Z", completedAt: "2026-12-03T00:01:00Z",
+};
 
 test("#129-S1 우체통과 작성 경로를 판정하고 서버 사용량을 표시 문구로 만든다", async () => {
   assert.equal(mailboxRoute(mailboxPath, owner.id), "mailbox");
@@ -36,34 +41,24 @@ test("#129-S1 우체통과 작성 경로를 판정하고 서버 사용량을 표
 });
 
 test("#129-S1 엽서 API는 서버 필드와 HTTP 오류를 보존한다", async () => {
-  const card = {
-    postcardId: 1, petId: 10, source: { kind: "DIARY", id: 7 }, status: "COMPLETED",
-    title: "낙엽", text: "함께 걷던 날", note: "공원 벤치", errorMessage: null,
-    imageUrl: "/api/v1/postcards/1/image?petId=10", createdAt: "2026-12-03T00:00:00Z", completedAt: "2026-12-03T00:01:00Z",
-  };
   const input = { source: { kind: "DIARY", id: 7 }, note: "공원 벤치", consent: true } as const;
-  const page = { items: [card], nextCursor: 5 };
   const created = { postcardId: 1, status: "PROCESSING" };
   const forbidden = { code: "DENIED", message: "사용량을 확인할 수 없어요." };
   let usageStatus: 401 | 403 = 403;
   const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
     assert.equal(init?.credentials, "include");
     switch (`${init?.method} ${url}`) {
-      case "GET /api/v1/postcards?petId=10&size=20&cursor=5": return Response.json(page);
       case "GET /api/v1/postcards/1?petId=10": return Response.json(card);
       case "POST /api/v1/postcards?petId=10":
         assert.deepEqual(JSON.parse(String(init?.body)), input);
         return Response.json(created, { status: 202 });
-      case "DELETE /api/v1/postcards/1?petId=10": return new Response(null, { status: 204 });
       case `GET ${usagePath}`:
         return usageStatus === 401 ? new Response(null, { status: 401 }) : Response.json(forbidden, { status: 403 });
       default: throw new Error(`예상하지 않은 요청 ${init?.method} ${url}`);
     }
   } }));
-  assert.deepEqual(await api.list({ petId: owner.id, cursor: 5 }), page);
   assert.deepEqual(await api.get(owner.id, 1), card);
   assert.deepEqual(await api.request(owner.id, input), created);
-  assert.equal(await api.remove(owner.id, 1), undefined);
   for (const [status, expected] of [
     [403, { kind: "message", message: forbidden.message }],
     [401, { kind: "session-lost" }],
@@ -82,6 +77,49 @@ test("#129-S1 엽서 API는 서버 필드와 HTTP 오류를 보존한다", async
   assert.deepEqual(mailboxUsageFailure(new Error("연결이 끊겼어요.")), {
     kind: "message", message: "엽서 남은 횟수를 불러오지 못했어요.",
   });
+});
+
+test("#129-S8 더 보기는 서버 커서로 다음 페이지를 이어 붙이고 마지막 페이지에서 사라진다", async () => {
+  const firstIds = Array.from({ length: 20 }, (_, index) => 24 - index);
+  const lastIds = [4, 3, 2, 1];
+  const cards = (ids: number[]) => ids.map((postcardId) => ({ ...card, postcardId }));
+  const requests: string[] = [];
+  const path = "/api/v1/postcards?petId=10&size=20";
+  const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
+    requests.push(`${init?.method} ${url}`);
+    if (String(url) === path) return Response.json({ items: cards(firstIds), nextCursor: 5 });
+    if (String(url) === `${path}&cursor=5`) return Response.json({ items: cards(lastIds), nextCursor: null });
+    throw new Error(`예상하지 않은 요청 ${init?.method} ${url}`);
+  } }));
+
+  const first = appendMailboxPage(undefined, await api.list({ petId: owner.id }));
+  const cursor = mailboxNextCursor(first);
+  assert.equal(cursor, 5);
+  const last = appendMailboxPage(first, await api.list({ petId: owner.id, cursor }));
+
+  assert.deepEqual(requests, [`GET ${path}`, `GET ${path}&cursor=5`]);
+  assert.deepEqual(last.items.map((item) => item.postcardId), [...firstIds, ...lastIds]);
+  assert.equal(mailboxNextCursor(last), undefined);
+});
+
+test("#129-S8 삭제를 취소하면 요청이 없고 확인 후 204를 받으면 엽서가 목록에서 빠진다", async () => {
+  const page = { items: [{ ...card, postcardId: 2 }, card], nextCursor: 5 };
+  const requests: string[] = [];
+  const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
+    requests.push(`${init?.method} ${url}`);
+    assert.equal(init?.credentials, "include");
+    return new Response(null, { status: 204 });
+  } }));
+
+  assert.equal(await removeConfirmedPostcard(api, owner.id, card.postcardId, false), false);
+  assert.deepEqual(requests, []);
+
+  const removed = await removeConfirmedPostcard(api, owner.id, card.postcardId, true);
+  assert.deepEqual(requests, ["DELETE /api/v1/postcards/1?petId=10"]);
+  assert.ok(removed);
+  const updated = removeFromMailbox(page, card.postcardId);
+  assert.deepEqual(updated?.items.map((item) => item.postcardId), [2]);
+  assert.equal(updated?.nextCursor, page.nextCursor);
 });
 
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {

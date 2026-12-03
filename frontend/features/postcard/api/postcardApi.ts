@@ -26,7 +26,7 @@ export type PostcardUsage = {
   remainingToday: number;
 };
 
-type PostcardPage = { items: ServerPostcard[]; nextCursor: number | null };
+export type PostcardPage = { items: ServerPostcard[]; nextCursor: number | null };
 type PostcardRequest = { source: PostcardSource; note?: string; consent: true };
 
 export function createPostcardApi(http: ApiClient) {
@@ -38,13 +38,13 @@ export function createPostcardApi(http: ApiClient) {
     usage(petId: PostcardId, signal?: AbortSignal) {
       return http.get<PostcardUsage>(`/postcards/usage?${petQuery(petId)}`, signal);
     },
-    list({ petId, size = 20, cursor }: { petId: PostcardId; size?: number; cursor?: PostcardId }) {
+    list({ petId, size = 20, cursor }: { petId: PostcardId; size?: number; cursor?: PostcardId }, signal?: AbortSignal) {
       const query = new URLSearchParams({ petId: String(petId), size: String(size) });
       if (cursor !== undefined) query.set("cursor", String(cursor));
-      return http.get<PostcardPage>(`/postcards?${query}`);
+      return http.get<PostcardPage>(`/postcards?${query}`, signal);
     },
-    get(petId: PostcardId, postcardId: PostcardId) {
-      return http.get<ServerPostcard>(detailPath(petId, postcardId));
+    get(petId: PostcardId, postcardId: PostcardId, signal?: AbortSignal) {
+      return http.get<ServerPostcard>(detailPath(petId, postcardId), signal);
     },
     request(petId: PostcardId, input: PostcardRequest) {
       return http.post<Pick<ServerPostcard, "postcardId" | "status">>(`/postcards?${petQuery(petId)}`, input);
@@ -57,12 +57,35 @@ export function createPostcardApi(http: ApiClient) {
 
 export type PostcardApi = ReturnType<typeof createPostcardApi>;
 
-export function mailboxUsageFailure(cause: unknown) {
+export async function getPostcardImage(imageUrl: string, signal?: AbortSignal) {
+  const response = await fetch(imageUrl, { credentials: "include", signal });
+  if (!response.ok) {
+    throw new ApiError(response.status, "UNKNOWN", "엽서 그림을 불러오지 못했어요.");
+  }
+  return response.blob();
+}
+
+export async function removeConfirmedPostcard(
+  api: Pick<PostcardApi, "remove">,
+  petId: PostcardId,
+  postcardId: PostcardId,
+  confirmed: boolean,
+) {
+  if (!confirmed) return false;
+  await api.remove(petId, postcardId);
+  return true;
+}
+
+export function mailboxRequestFailure(cause: unknown, fallback: string) {
   if (cause instanceof ApiError && cause.status === 401) {
     return { kind: "session-lost" } as const;
   }
   return {
     kind: "message",
-    message: cause instanceof ApplicationError ? cause.message : "엽서 남은 횟수를 불러오지 못했어요.",
+    message: cause instanceof ApplicationError ? cause.message : fallback,
   } as const;
+}
+
+export function mailboxUsageFailure(cause: unknown) {
+  return mailboxRequestFailure(cause, "엽서 남은 횟수를 불러오지 못했어요.");
 }

@@ -1,5 +1,5 @@
 import type { ServerPet } from "../../pet/types/ServerPet.ts";
-import type { PostcardApi, PostcardUsage } from "../api/postcardApi.ts";
+import type { PostcardApi, PostcardPage, PostcardUsage } from "../api/postcardApi.ts";
 
 export function mailboxRoute(pathname: string, petId: string) {
   const garden = `/pets/${petId}/garden`;
@@ -35,4 +35,18 @@ export function loadMailboxUsage(
   signal?: AbortSignal,
 ) {
   if (access === "mailbox") return api.usage(petId, signal).then(mailboxUsageView);
+}
+
+export function appendMailboxPage(current: PostcardPage | undefined, next: PostcardPage): PostcardPage {
+  if (!current) return next;
+  return { items: [...current.items, ...next.items], nextCursor: next.nextCursor };
+}
+
+export function mailboxNextCursor(page: PostcardPage | undefined) {
+  return page?.nextCursor ?? undefined;
+}
+
+export function removeFromMailbox(page: PostcardPage | undefined, postcardId: number) {
+  if (!page) return page;
+  return { ...page, items: page.items.filter((card) => card.postcardId !== postcardId) };
 }
