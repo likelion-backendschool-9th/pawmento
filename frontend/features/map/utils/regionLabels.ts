@@ -7,7 +7,7 @@ const overlaps = (a: Rect, b: Rect) =>
 
 export function layoutRegionLabels<T extends Anchor>(
   anchors: readonly T[], center: Pixel, selected?: string, province = false,
-): { anchor: T; showName: boolean }[] {
+): T[] {
   const distance = ({ x, y }: Pixel) => (x - center.x) ** 2 + (y - center.y) ** 2;
   const ordered = [...anchors].sort((a, b) =>
     Number(b.region.code === selected) - Number(a.region.code === selected) ||
@@ -21,5 +21,5 @@ export function layoutRegionLabels<T extends Anchor>(
     const hit = { left: anchor.x - 14, right: anchor.x - 14 + width, top: anchor.y - 22, bottom: anchor.y + 22 };
     if (!visible.some((item) => overlaps(hit, item.hit))) visible.push({ anchor, hit });
   }
-  return visible.map(({ anchor }) => ({ anchor, showName: true }));
+  return visible.map(({ anchor }) => anchor);
 }

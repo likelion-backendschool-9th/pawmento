@@ -299,17 +299,23 @@ export function PlacesScreen() {
 
   useEffect(() => {
     if (!bounds || nothingChosen) return;
+    const acceptPlaces = (outcome: AreaPlaceOutcome) => {
+      setRegionResponse(null);
+      setAreaResponse({ bounds, categories, attempt, ...outcome });
+    };
     let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
       if (!level) {
-        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, (outcome) =>
-          setAreaResponse({ bounds, categories, attempt, ...outcome }));
+        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
         return;
       }
       cancel = startAreaRegionRequest(dependencies.places, bounds, categories, level, (outcome) => {
-        if (outcome.mode === "regions") setRegionResponse({ bounds, categories, level, result: outcome.result });
-        else setAreaResponse({ bounds, categories, attempt, ...(outcome.mode === "pins"
-          ? { result: outcome.result } : { error: outcome.message }) });
+        if (outcome.mode === "regions") {
+          setAreaResponse(null);
+          setRegionResponse({ bounds, categories, level, result: outcome.result });
+        } else {
+          acceptPlaces(outcome.mode === "pins" ? { result: outcome.result } : { error: outcome.message });
+        }
       });
     }, REQUEST_DELAY_MS);
     return () => {
@@ -696,7 +702,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : level !== null ? null : sheetSize === "hidden" ? (
+            ) : regions || (level !== null && loading && sheetSize === "hidden") ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

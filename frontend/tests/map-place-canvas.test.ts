@@ -49,13 +49,10 @@ test("#493-S1 밀집한 지도에서 터치가 겹치는 지역은 줄이고 빈
   const center = { x: 100, y: 100 };
   const at = (code: string, x: number) => ({ x, y: 100, region: { code, name: "성수동1가" } });
   const markers = [at("A", 100), at("B", 151), at("C", 110)];
-  assert.deepEqual(layoutRegionLabels(markers, center).map(({ anchor, showName }) =>
-    [anchor.region.code, showName]), [["A", true]]);
-  assert.equal(layoutRegionLabels(markers, center, "C")[0]?.anchor.region.code, "C");
-  assert.deepEqual(layoutRegionLabels(markers, center, undefined, true)
-    .map(({ anchor, showName }) => [anchor.region.code, showName]), [["A", true]]);
-  assert.ok(layoutRegionLabels([at("A", 100), at("B", 230), at("C", -25)], center)
-    .every(({ showName }) => showName));
+  assert.deepEqual(layoutRegionLabels(markers, center).map(({ region }) => region.code), ["A"]);
+  assert.equal(layoutRegionLabels(markers, center, "C")[0]?.region.code, "C");
+  assert.deepEqual(layoutRegionLabels(markers, center, undefined, true).map(({ region }) => region.code), ["A"]);
+  assert.equal(layoutRegionLabels([at("A", 100), at("B", 230), at("C", -25)], center).length, 3);
 });
 
 test("#172-S17 카드가 지도를 덮지 않으면(PC) 지도를 옮기지 않는다", () => {

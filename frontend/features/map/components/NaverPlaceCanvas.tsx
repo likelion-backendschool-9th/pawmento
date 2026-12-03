@@ -234,24 +234,22 @@ export function NaverPlaceCanvas({
           const position = new maps.LatLng(region.latitude, region.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
         }), center, latest.current.selectedRegionCode, province);
-        markers.current = labels.map(({ anchor: { region, position }, showName }) => {
+        markers.current = labels.map(({ region, position }) => {
           const button = document.createElement("button");
           button.type = "button";
           button.className = styles.regionMarker;
           button.dataset.regionCode = region.code;
-          button.dataset.regionLabel = province ? "province" : showName ? "name" : "count";
+          button.dataset.regionLabel = province ? "province" : "name";
           const count = Object.values(region.counts).reduce((sum, value) => sum + value, 0);
           const number = document.createElement("span");
           number.className = styles.regionCount;
           number.textContent = String(count);
           button.setAttribute("aria-label", province ? `${region.name}, 지도 확대` : `${region.name} ${count}곳, 지도 확대`);
           if (!province) button.append(number);
-          if (showName) {
-            const name = document.createElement("span");
-            name.className = province ? styles.provinceName : styles.regionName;
-            name.textContent = region.name;
-            button.append(name);
-          }
+          const name = document.createElement("span");
+          name.className = province ? styles.provinceName : styles.regionName;
+          name.textContent = region.name;
+          button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
             latest.current.onRegionSelect?.(region);
