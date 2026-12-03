@@ -88,14 +88,14 @@ test("#172-S17 카드가 너무 커서 보이는 영역이 없으면 옮기지 �
   assert.equal(markerShiftToVisible({ y: 300, height: 400, covered: 340 }), 0);
 });
 
-test("#317-S2 정보 지도는 한 도시 정도까지만 줄어든다: 만들 때 최소 확대 단계를 한곳의 상수로 넘긴다", () => {
+test("#317-S2 정보 지도는 시·도 화면에서 시작하고 한도보다 더 축소되지 않는다", () => {
   const options = placeMapOptions();
   assert.equal(options.minZoom, MAP_MIN_ZOOM);
   // 한도는 11단계다. 값을 바꿀 때는 계획 문서(S2)와 함께 고친다
   assert.equal(MAP_MIN_ZOOM, 11);
-  // 처음 열 때의 확대 단계는 한도보다 가깝다(동네가 보인다)
+  // 첫 진입은 시·도 이름표가 보이는 최저 배율이다.
   assert.equal(options.zoom, MAP_START_ZOOM);
-  assert.ok(options.zoom > options.minZoom);
+  assert.equal(options.zoom, options.minZoom);
 });
 
 test("#460-S1 같은 종류에서는 새 범위 안의 핀만 남기고 종류가 바뀌면 비운다", () => {
