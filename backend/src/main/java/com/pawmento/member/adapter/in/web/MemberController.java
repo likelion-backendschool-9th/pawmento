@@ -17,6 +17,8 @@ import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.member.application.port.in.AgreeConsentCommand;
 import com.pawmento.member.application.port.in.AgreeConsentUseCase;
+import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
+import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
 import com.pawmento.member.application.port.in.DeclineConsentUseCase;
@@ -24,6 +26,7 @@ import com.pawmento.member.application.port.in.GetMemberProfileQuery;
 import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
+import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 
@@ -43,6 +46,8 @@ class MemberController {
 	private final AccessTokenCookie accessTokenCookie;
 	private final AgreeConsentUseCase agreeConsentUseCase;
 	private final DeclineConsentUseCase declineConsentUseCase;
+	private final AgreeLocationConsentUseCase agreeLocationConsentUseCase;
+	private final RevokeLocationConsentUseCase revokeLocationConsentUseCase;
 	private final MemberResponses memberResponses;
 
 	@GetMapping("/me")
@@ -91,5 +96,20 @@ class MemberController {
 		declineConsentUseCase.decline(memberId);
 		return ResponseEntity.noContent()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
+	}
+
+	// 위치 기능을 처음 쓸 때 위치정보 이용약관에 동의한다 (#506-S14)
+	@PostMapping("/me/consents/location")
+	ResponseEntity<Void> agreeLocationConsent(@LoginMember Long memberId,
+			@RequestBody AgreeLocationConsentRequest request) {
+		agreeLocationConsentUseCase.agree(new AgreeLocationConsentCommand(memberId, request.version()));
+		return ResponseEntity.noContent().build();
+	}
+
+	// 위치정보 이용약관 동의를 철회한다. 그 뒤 위치 기능은 다시 동의해야 쓸 수 있다 (#506-S16)
+	@DeleteMapping("/me/consents/location")
+	ResponseEntity<Void> revokeLocationConsent(@LoginMember Long memberId) {
+		revokeLocationConsentUseCase.revoke(memberId);
+		return ResponseEntity.noContent().build();
 	}
 }
