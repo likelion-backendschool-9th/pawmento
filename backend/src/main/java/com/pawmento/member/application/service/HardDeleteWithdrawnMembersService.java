@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
+import com.pawmento.member.application.port.out.CheckPetFamilyPort;
 import com.pawmento.member.application.port.out.HardDeleteMemberPort;
 import com.pawmento.member.application.port.out.LoadExpiredWithdrawalsPort;
 import com.pawmento.member.application.port.out.LoadOwnedPetIdsPort;
@@ -30,6 +31,7 @@ public class HardDeleteWithdrawnMembersService implements HardDeleteWithdrawnMem
 	private final LockMemberForHardDeletePort lockMemberForHardDeletePort;
 	private final PurgeMemberRecordsPort purgeMemberRecordsPort;
 	private final LoadOwnedPetIdsPort loadOwnedPetIdsPort;
+	private final CheckPetFamilyPort checkPetFamilyPort;
 	private final HardDeleteMemberPort hardDeleteMemberPort;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
@@ -60,11 +62,20 @@ public class HardDeleteWithdrawnMembersService implements HardDeleteWithdrawnMem
 		if (member == null || !member.isWithdrawn() || member.isRestorableAt(now)) {
 			return false;
 		}
+		// 아직 소유한 반려동물에 가족이 남아 있으면 아무것도 지우기 전에 건너뛴다. 탈퇴(#383)가 소유권 넘기기(#420)보다
+		// 먼저 머지된 사이에 탈퇴한 소유자라면 가족이 남아 있을 수 있고, 지우면 그 가족의 기록까지 사라진다 (#155-S15, #571 리뷰)
+		List<Long> petIds = loadOwnedPetIdsPort.ownedPetIds(memberId);
+		for (Long petId : petIds) {
+			if (checkPetFamilyPort.hasFamily(memberId, petId)) {
+				log.error("탈퇴 회원 {}이 소유한 반려동물 {}에 가족이 남아 있어 지우지 않습니다. 소유권을 넘긴 뒤 다시 지웁니다.",
+						memberId, petId);
+				return false;
+			}
+		}
 		// 2. 그 회원이 남긴 작성물을 반려동물과 상관없이 지운다 (#155-S14)
 		purgeMemberRecordsPort.deleteWrittenBy(memberId);
-		// 3. 가족이 없어 넘기지 못한 반려동물을 그 기록과 함께 지운다 (#155-S20).
-		// 2의 정리가 영속성 컨텍스트를 비울 수 있어 목록은 그 뒤에 읽는다
-		for (Long petId : loadOwnedPetIdsPort.ownedPetIds(memberId)) {
+		// 3. 가족이 없어 넘기지 못한 반려동물을 그 기록과 함께 지운다 (#155-S20)
+		for (Long petId : petIds) {
 			purgeMemberRecordsPort.deletePet(petId);
 		}
 		// 4·5. 끊기 대상을 적고 회원에 매인 행과 회원을 지운다

@@ -269,14 +269,28 @@ class HardDeleteWithdrawnMembersTest {
 	}
 
 	@Test
-	@DisplayName("#155-S15 탈퇴한 지 29일인 회원은 그대로 남는다")
-	void notExpiredIsKept() {
+	@DisplayName("#155-S15 탈퇴한 지 29일인 회원은 그대로 남고, 마감이 지났어도 소유한 반려동물에 가족이 남아 있으면 아무것도 지우지 않고 건너뛴다")
+	void notExpiredOrPetWithFamilyIsKept() {
 		Long b = member();
 		withdrawAt(b, Instant.now().minus(Duration.ofDays(29)));
+		// 탈퇴(#383)가 소유권 넘기기(#420)보다 먼저 머지된 사이에 탈퇴해 가족이 남은 소유자 (#571 리뷰)
+		Long c = member();
+		Long family = member();
+		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null, null)).petId();
+		long ownerDiary = diary(c, pet);
+		long familyDiary = diary(c, pet);
+		writtenBy(familyDiary, family);
+		jdbcTemplate.update("insert into pet_family_members (pet_id, member_id, joined_at) values (?, ?, now())", pet,
+				family);
+		withdrawAt(c, Instant.now().minus(Duration.ofDays(31)));
 
 		hardDelete.deleteExpired();
 
 		assertThat(statusOf(b)).as("마감 전").isEqualTo("WITHDRAWN");
+		assertThat(statusOf(c)).as("가족이 남은 반려동물의 소유자").isEqualTo("WITHDRAWN");
+		assertThat(count("select count(*) from pets where id = ?", pet)).as("반려동물").isEqualTo(1L);
+		assertThat(jdbcTemplate.queryForObject("select count(*) from diary_entries where id in (?, ?)", Long.class,
+				ownerDiary, familyDiary)).as("소유자와 가족의 다이어리").isEqualTo(2L);
 	}
 
 	@Test
@@ -326,6 +340,58 @@ class HardDeleteWithdrawnMembersTest {
 			.isEqualTo(1L);
 		assertThat(count("select count(*) from walk_points where walk_id = ?", otherWalk)).as("다른 회원의 좌표")
 			.isEqualTo(2L);
+	}
+
+	@Test
+	@DisplayName("#155-S20 [장애] 반려동물 정리 중 하나가 실패하면 그 회원의 삭제 전체가 롤백되어 기록·사진 상태·참조 수·삭제 작업이 그대로이고, 다음 실행에서 지워진다")
+	void failedPetCleanupRollsBackWholeMember() {
+		Long a = member();
+		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
+		long profilePhoto = asset(a, kongi, "PET_PROFILE");
+		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
+		long diaryPhoto = asset(a, kongi, "DIARY_ATTACHMENT");
+		long diary = diary(a, kongi, diaryPhoto);
+		prompts.ensure(new EnsureCurrentQuestionPromptCommand(a, kongi));
+		long walk = walk(kongi, a);
+		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
+		assertThat(count("select count(*) from question_progress where pet_id = ?", kongi)).as("진행 위치").isPositive();
+		// 질문 진행 위치 삭제는 반려동물 정리의 중간(다이어리 다음, 반려동물 행 앞)이다. 그 반려동물에서만 실패시킨다
+		String trigger = "block_progress_delete_" + kongi;
+		jdbcTemplate.execute("""
+				create or replace function %s() returns trigger language plpgsql as $$
+				begin raise exception 'blocked for test'; end $$
+				""".formatted(trigger));
+		jdbcTemplate.execute("create trigger %s before delete on question_progress for each row when (old.pet_id = %d)"
+			.formatted(trigger, kongi) + " execute function " + trigger + "()");
+		try {
+			hardDelete.deleteExpired();
+		}
+		finally {
+			jdbcTemplate.execute("drop trigger if exists %s on question_progress".formatted(trigger));
+			jdbcTemplate.execute("drop function if exists %s()".formatted(trigger));
+		}
+
+		assertThat(statusOf(a)).as("회원").isEqualTo("WITHDRAWN");
+		assertThat(count("select count(*) from pets where id = ?", kongi)).as("반려동물").isEqualTo(1L);
+		assertThat(count("select count(*) from diary_entries where id = ?", diary)).as("다이어리").isEqualTo(1L);
+		assertThat(count("select count(*) from diary_location where diary_id = ?", diary)).as("지도 핀").isEqualTo(1L);
+		assertThat(count("select count(*) from walks where id = ?", walk)).as("산책").isEqualTo(1L);
+		assertThat(count("select count(*) from walk_points where walk_id = ?", walk)).as("좌표").isEqualTo(2L);
+		for (long photo : List.of(diaryPhoto, profilePhoto)) {
+			assertThat(status(photo)).as("사진 %d 상태", photo).isEqualTo("READY");
+			assertThat(count("select reference_count from media_assets where id = ?", photo)).as("사진 %d 참조 수", photo)
+				.isEqualTo(1L);
+			assertThat(count("select count(*) from media_validation_jobs where asset_id = ? and kind = 'DELETE'", photo))
+				.as("사진 %d 삭제 작업", photo)
+				.isZero();
+		}
+
+		hardDelete.deleteExpired();
+
+		assertThat(count("select count(*) from member where id = ?", a)).as("다시 실행한 뒤 회원").isZero();
+		assertThat(count("select count(*) from pets where id = ?", kongi)).as("다시 실행한 뒤 반려동물").isZero();
+		assertThat(count("select count(*) from walks where id = ?", walk)).as("다시 실행한 뒤 산책").isZero();
+		assertThat(status(diaryPhoto)).as("다시 실행한 뒤 다이어리 사진").isEqualTo("DELETING");
 	}
 
 	@Test
