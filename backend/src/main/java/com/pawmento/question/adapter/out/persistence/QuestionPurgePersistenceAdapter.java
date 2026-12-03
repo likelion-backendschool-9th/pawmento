@@ -4,6 +4,7 @@ import com.pawmento.question.application.port.out.QuestionPurgePort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 // 하드 삭제(#155-R6, #511)가 지울 답변을 찾고, 가족 없는 반려동물의 질문 배정·진행을 지운다
@@ -12,25 +13,44 @@ class QuestionPurgePersistenceAdapter implements QuestionPurgePort {
   @PersistenceContext private EntityManager em;
 
   @Override
-  public List<AnswerKey> answersWrittenBy(Long memberId) {
-    return keys(
-        em.createQuery(
-                "select a.petId, a.id from QuestionAnswerJpaEntity a"
-                    + " where a.authorMemberId = :memberId order by a.id",
-                Object[].class)
-            .setParameter("memberId", memberId)
-            .getResultList());
+  public List<Long> answersWrittenBy(Long memberId) {
+    return em.createQuery(
+            "select a.id from QuestionAnswerJpaEntity a where a.authorMemberId = :memberId order by a.id",
+            Long.class)
+        .setParameter("memberId", memberId)
+        .getResultList();
   }
 
   @Override
-  public List<AnswerKey> answersOfPet(Long petId) {
-    return keys(
-        em.createQuery(
-                "select a.petId, a.id from QuestionAnswerJpaEntity a"
-                    + " where a.petId = :petId order by a.id",
-                Object[].class)
-            .setParameter("petId", petId)
-            .getResultList());
+  public List<Long> answersOfPet(Long petId) {
+    return em.createQuery(
+            "select a.id from QuestionAnswerJpaEntity a where a.petId = :petId order by a.id", Long.class)
+        .setParameter("petId", petId)
+        .getResultList();
+  }
+
+  // 엔티티로 읽지 않고 필요한 값만 for update로 잠가 읽는다. 다른 요청이 지우는 중이면 기다린 뒤 비어 있다 (#542 리뷰)
+  @Override
+  public Optional<Target> lockForPurge(Long answerId) {
+    List<?> rows =
+        em.createNativeQuery(
+                "select id, pet_id, author_member_id from question_answer where id = ?1 for update")
+            .setParameter(1, answerId)
+            .getResultList();
+    if (rows.isEmpty()) return Optional.empty();
+    Object[] row = (Object[]) rows.getFirst();
+    return Optional.of(
+        new Target(
+            ((Number) row[0]).longValue(),
+            ((Number) row[1]).longValue(),
+            ((Number) row[2]).longValue()));
+  }
+
+  @Override
+  public void deleteAnswer(Long answerId) {
+    em.createNativeQuery("delete from question_answer where id = ?1")
+        .setParameter(1, answerId)
+        .executeUpdate();
   }
 
   // 진행 위치가 지금 배정을 가리키므로(fk_question_progress_current) 진행 → 배정 순서로 지운다.
@@ -46,7 +66,4 @@ class QuestionPurgePersistenceAdapter implements QuestionPurgePort {
         .executeUpdate();
   }
 
-  private static List<AnswerKey> keys(List<Object[]> rows) {
-    return rows.stream().map(row -> new AnswerKey((Long) row[0], (Long) row[1])).toList();
-  }
 }

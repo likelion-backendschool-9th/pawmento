@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PurgeQuestionRecordsService implements PurgeQuestionRecordsUseCase {
   private final QuestionPurgePort purge;
-  private final QuestionAnswerStorePort answers;
   private final QuestionAttachmentsPort links;
   private final QuestionMediaPort media;
 
@@ -29,17 +28,18 @@ public class PurgeQuestionRecordsService implements PurgeQuestionRecordsUseCase 
     purge.deletePetQuestions(petId);
   }
 
-  // DeleteQuestionAnswerService와 같은 순서로 지운다. 권한·버전 확인은 하지 않는다.
+  // DeleteQuestionAnswerService와 같은 순서(잠금 → 첨부 잠금 → 연결 삭제 → 참조 해제 → 답변 삭제)로 지운다.
+  // 도메인으로 복원하지 않고 잠근 행의 값만 쓴다. 저장 값이 어긋난 답변도 멈추지 않고 지운다 (#542 리뷰).
   // 첨부 참조는 작성자 이름으로 푼다. 이미 연결된 첨부는 올린 사람을 다시 확인하지 않는다(MediaReferenceOwnership)
-  private void deleteAnswer(QuestionPurgePort.AnswerKey key) {
-    var answer = answers.lock(key.petId(), key.answerId()).orElse(null);
-    if (answer == null) return; // 찾은 뒤 잠그기 전에 이미 지워졌다
-    var previous = links.find(answer.getId());
+  private void deleteAnswer(Long answerId) {
+    var target = purge.lockForPurge(answerId).orElse(null);
+    if (target == null) return; // 찾은 뒤 잠그기 전에 이미 지워졌다
+    var previous = links.find(answerId);
     if (!previous.isEmpty()) {
-      media.lock(answer.getAuthorMemberId(), key.petId(), previous, List.of());
-      links.replace(answer.getId(), List.of());
-      media.change(answer.getAuthorMemberId(), key.petId(), previous, List.of());
+      media.lock(target.authorMemberId(), target.petId(), previous, List.of());
+      links.replace(answerId, List.of());
+      media.change(target.authorMemberId(), target.petId(), previous, List.of());
     }
-    answers.delete(answer);
+    purge.deleteAnswer(answerId);
   }
 }

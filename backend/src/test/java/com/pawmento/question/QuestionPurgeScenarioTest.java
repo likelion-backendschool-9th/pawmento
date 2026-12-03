@@ -43,7 +43,7 @@ class QuestionPurgeScenarioTest {
 
   @Test
   @DisplayName(
-      "#155-S32 작성자 기준으로 지우면 그 회원이 가족 반려동물과 자기 반려동물에 쓴 답변·첨부 참조가 모두 없어지고 사진은 DELETING이다. 같은 질문에 다른 가족이 쓴 답변과 질문 배정·진행은 그대로다(Q8)")
+      "#155-S32 작성자 기준으로 지우면 그 회원이 가족 반려동물과 자기 반려동물에 쓴 답변·첨부 참조가 저장 값이 어긋난 답변까지 모두 없어지고 사진은 DELETING이다. 같은 질문에 다른 가족이 쓴 답변과 질문 배정의 완료 시각·진행 값은 그대로다(Q8)")
   void deleteWrittenBy() {
     long writer = member();
     long other = member();
@@ -55,23 +55,31 @@ class QuestionPurgeScenarioTest {
     writtenBy(onFamilyPet, writer);
     long kept = answer(other, haru, prompt);
     long onOwnPet = answer(writer, own, prompt(writer, own));
-    long promptsBefore = count("question_prompt", haru);
-    long progressBefore = count("question_progress", haru);
+    // 공백뿐인 내용은 저장은 되지만 도메인 복원에서 거절된다. 하드 삭제는 복원하지 않으므로 멈추지 않아야 한다
+    jdbc.update("update question_answer set content='   ' where id=?", onOwnPet);
+    var promptsBefore = rows("select id, completed_at from question_prompt where pet_id=? order by id", haru);
+    var progressBefore = rows("select * from question_progress where pet_id=? order by mode", haru);
 
     tx.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
 
     assertThat(exists(onFamilyPet)).as("가족 반려동물에 쓴 답변").isFalse();
-    assertThat(exists(onOwnPet)).as("자기 반려동물에 쓴 답변").isFalse();
+    assertThat(exists(onOwnPet)).as("자기 반려동물에 쓴 어긋난 답변").isFalse();
     assertThat(attachments(onFamilyPet)).as("첨부 연결").isZero();
     assertThat(state(photo)).as("첨부 사진").isEqualTo("DELETING");
     assertThat(exists(kept)).as("같은 질문에 다른 가족이 쓴 답변").isTrue();
-    assertThat(count("question_prompt", haru)).as("질문 배정").isEqualTo(promptsBefore).isPositive();
-    assertThat(count("question_progress", haru)).as("진행 위치").isEqualTo(progressBefore).isPositive();
+    assertThat(rows("select id, completed_at from question_prompt where pet_id=? order by id", haru))
+        .as("질문 배정과 완료 시각")
+        .isEqualTo(promptsBefore)
+        .isNotEmpty();
+    assertThat(rows("select * from question_progress where pet_id=? order by mode", haru))
+        .as("진행 값")
+        .isEqualTo(progressBefore)
+        .isNotEmpty();
   }
 
   @Test
   @DisplayName(
-      "#155-S32 반려동물 기준으로 지우면 그 반려동물의 답변이 예전 가족이 쓴 것까지 모두 없어지고 질문 배정·진행 위치도 없어진다. 다른 반려동물은 그대로이고, 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
+      "#155-S32 반려동물 기준으로 지우면 그 반려동물의 답변이 예전 가족이 쓴 것까지 모두 없어지고, 아직 답하지 않은 배정이 있어도 질문 배정·진행 위치가 모두 없어진다. 다른 반려동물은 그대로이고, 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
   void deleteOfPet() {
     long owner = member();
     long formerFamily = member();
@@ -83,6 +91,9 @@ class QuestionPurgeScenarioTest {
     writtenBy(byFormerFamily, formerFamily);
     long byOwner = answer(owner, target, prompt, photo);
     long kept = answer(owner, other, prompt(owner, other));
+    // 회차가 끝난 뒤 다음 질문을 받아, 진행이 아직 답하지 않은 배정을 가리키게 한다(fk_question_progress_current)
+    long unanswered = prompt(owner, target);
+    assertThat(unanswered).as("답하지 않은 새 배정").isNotEqualTo(prompt);
 
     assertThatThrownBy(() -> purge.deleteOfPet(target))
         .as("트랜잭션 밖")
@@ -161,6 +172,10 @@ class QuestionPurgeScenarioTest {
   long attachments(long answer) {
     return jdbc.queryForObject(
         "select count(*) from question_answer_attachment where answer_id=?", Long.class, answer);
+  }
+
+  List<Map<String, Object>> rows(String sql, long pet) {
+    return jdbc.queryForList(sql, pet);
   }
 
   long count(String table, long pet) {
