@@ -263,8 +263,23 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            // 시·도는 화면에 보이는 이름표를 향해 이동한다. 구는 대표 장소로 들어간다.
-            latest.current.onRegionSelect?.(province
+            if (!province) {
+              latest.current.onRegionSelect?.(region);
+              return;
+            }
+            // 시·도 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
+            const zoom = current.getZoom();
+            const scale = 2 ** (12 - zoom);
+            const label = projection.fromCoordToOffset(position);
+            const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
+            const covered = latest.current.coveredBottom?.() ?? 0;
+            const inset = fitMargin(box.clientHeight, covered);
+            const offset = regionCenterOffset(zoom, 12, box.clientHeight, covered);
+            const x = box.clientWidth / 2 + (place.x - label.x) * scale;
+            const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
+            const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
+              y >= inset.top && y <= box.clientHeight - inset.bottom;
+            latest.current.onRegionSelect?.(placeStaysVisible
               ? { ...region, latitude: position.lat(), longitude: position.lng() }
               : region);
           };
@@ -431,12 +446,14 @@ export function NaverPlaceCanvas({
           const cameraCenter = created.getCenter();
           const zoom = created.getZoom();
           lastCamera = { sessionGeneration, latitude: cameraCenter.lat(), longitude: cameraCenter.lng(), zoom };
-          if (settledZoom === undefined || settledZoom === zoom) {
-            redraw.current(true);
-          } else if (placeRegionLevel(settledZoom) !== placeRegionLevel(zoom) && latest.current.areaLoading !== undefined) {
-            // 새 배율에서 이전 단계 마커를 다시 그리지 않는다.
+          const changesLayer = settledZoom !== undefined && latest.current.areaLoading !== undefined &&
+            placeRegionLevel(settledZoom) !== placeRegionLevel(zoom);
+          if (changesLayer) {
+            // 단계가 바뀔 때만 이전 마커를 지운다. 검색 결과는 모든 배율에서 다시 묶는다.
             markers.current.forEach((marker) => marker.setMap(null));
             markers.current = [];
+          } else {
+            redraw.current(true);
           }
           settledZoom = zoom;
           const bounds = created.getBounds();
