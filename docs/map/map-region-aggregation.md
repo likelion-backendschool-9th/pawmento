@@ -21,7 +21,7 @@
 
 - `GET /api/v1/maps/places/regions`는 기존 장소 조회의 영역·종류와 `level`을 받는다. 단계는 `PROVINCE`, `DISTRICT`, `NEIGHBORHOOD`다. 응답은 경계 버전, 지역 코드별 대표 위치·범위·종류별 수, 미분류 수를 돌려준다.
 - `GET /api/v1/maps/places/regions/unclassified`는 같은 조건과 1부터 시작하는 `page`, 1~100의 `limit`을 받는다. 500곳 한도 전에 미분류를 골라 전체 수와 현재 페이지를 돌려준다.
-- 활성 버전이 없거나 해당 버전의 게시 기록이 없으면 두 API는 503을 반환한다. 매핑 적재와 검증을 마친 버전만 published_place_boundaries에 등록한다. 기존 장소 조회는 그대로 사용할 수 있다. 버전은 `pawmento.map.regions.boundary-version`으로 관리한다. 지역 이름표에 쓸 공식 이름과 상위 지역 이름, 운영 경계 적재 및 갱신은 후속 연결이 필요하다.
+- 활성 버전이 없거나 해당 버전의 게시 기록이 없으면 두 API는 503을 반환한다. 매핑 적재와 검증을 마친 버전만 published_place_boundaries에 등록한다. 기존 장소 조회는 그대로 사용할 수 있다. 버전은 `pawmento.map.regions.boundary-version`으로 관리한다. 지역 이름표는 활성 버전과 같은 버전으로 게시한 공식 지역명을 사용한다.
 - 해당 버전 및 현재 좌표와 일치하는 매핑을 장소와 함께 한 번에 읽는다. 새로 등록되거나 좌표가 바뀐 장소는 해당 좌표의 매핑이 만들어질 때까지 미분류로 집계한다.
 - #427-S1 통합 테스트는 별도 PostgreSQL DB에서 장소 502곳을 적재하고 일반 목록 500곳 한도, 집계 합계, 미분류 다음 페이지를 확인한다.
 
@@ -34,7 +34,7 @@
 1. 운영 이용이 확인된 동일 기준일의 구·동 경계와 시·도 이름 CSV(`code,name`)를 준비한다. 대상 DB의 `places`에서 `id,latitude,longitude` 헤더로 장소를 추출한다.
 2. `backend/scripts/map/assign_place_regions.py`로 같은 버전의 `region-assignments.csv`와 `region-names.csv`를 만든다. 인자는 도구의 `--help`에서 확인한다. 생성 도구는 pyshp, pyproj, Shapely가 필요하다.
 3. 두 CSV가 있는 디렉터리에서 `psql -X -f <저장소>/backend/scripts/map/publish_region_snapshot.sql`을 대상 DB에 실행한다. 장소 좌표, 상위 코드, 이름을 확인한 뒤 전체 적재와 게시를 한 트랜잭션으로 완료한다.
-4. 신규·변경·삭제를 반영하려면 현재 장소를 다시 추출해 같은 버전의 CSV를 만들고 위 명령에 `-v refresh=true`를 추가한다. 기존 지역명은 유지하고 장소 매핑만 갱신한다. 다른 경계나 이름을 적용할 때는 새 버전으로 첫 게시한다. 적재 후에만 활성 설정 `pawmento.map.regions.boundary-version`을 해당 버전으로 지정한다.
+4. 신규·변경·삭제를 반영하려면 현재 장소를 다시 추출해 같은 버전의 CSV를 만들고 위 명령에 `-v refresh=true`를 추가한다. 기존 지역명은 유지하고 장소 매핑만 갱신한다. 다른 경계나 이름을 적용할 때는 새 버전으로 첫 게시한다. 적재가 성공한 뒤 배포 서버의 `.env`에 `PAWMENTO_MAP_REGIONS_BOUNDARYVERSION=<게시한 버전>`을 설정하고 백엔드를 재배포한다. Compose가 이 값을 전달하면 Spring의 `pawmento.map.regions.boundary-version`으로 읽힌다. 지역 집계 API가 해당 경계 버전과 공식 이름을 반환하는지 확인한다.
 
 ## 데이터와 조회
 
