@@ -406,9 +406,13 @@ export function PlacesScreen() {
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
-  const clusterPlaces = clusterMapEnabled && coveredClusterArea?.result
-    ? coveredClusterArea.result.places
-    : mapPlaces;
+  const clusterPlaces = useMemo(() => {
+    const buffered = clusterMapEnabled ? coveredClusterArea?.result?.places : undefined;
+    if (!buffered) return mapPlaces;
+    // 넓은 범위의 중복 제거로 화면 안 장소가 빠질 수 있다.
+    const bufferedIds = new Set(buffered.map(({ id }) => id));
+    return mapPlaces.every(({ id }) => bufferedIds.has(id)) ? buffered : mapPlaces;
+  }, [clusterMapEnabled, coveredClusterArea, mapPlaces]);
   const areaCanvasPlaces = useMemo(
     () => loadingRegionTransition
       ? NO_AREA_PLACES

@@ -268,11 +268,6 @@ export function NaverPlaceCanvas({
             event.stopPropagation();
             // 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
             const zoom = current.getZoom();
-            if (province && placeRegionAnchorOverrides.has(region.code)) {
-              // 화면에 보이는 수도권 이름표를 눌렀다면 그 지점이 확대 목적지다.
-              latest.current.onRegionSelect?.({ ...region, latitude: position.lat(), longitude: position.lng() });
-              return;
-            }
             const targetZoom = province ? 12 : 13;
             const scale = 2 ** (targetZoom - zoom);
             const label = projection.fromCoordToOffset(position);
