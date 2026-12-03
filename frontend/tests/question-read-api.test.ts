@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createApiClient } from "../lib/http/apiClient.ts";
-import { createQuestionReadApi, questionReadRoute } from "../features/question/api/questionReadApi.ts";
+import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
+import { createQuestionReadApi, questionReadFailure, questionReadRoute } from "../features/question/api/questionReadApi.ts";
 const assignedAt = "2026-12-03T00:00:00Z";
 const summary = { petId: 1, mode: "ACTIVE", promptId: 2, questionId: 3, question: "{name}의 오늘은?", sequence: 7, assignedAt, completedAt: null, answerCount: 2, myAnswerId: 5, canAnswer: false };
 const answer = { petId: 1, mode: "ACTIVE", promptId: 2, questionId: 3, answerId: 5, question: summary.question, author: { memberId: 9, displayName: "엄마" }, content: "산책했어요", answeredAt: assignedAt, answeredDate: "2026-12-03", updatedAt: assignedAt, version: 0,
@@ -49,6 +49,9 @@ test("#514-S2/S3 [보안] 다른 가족 미리보기·아이·회차·첨부 URL
   await assert.rejects(setup(() => ({ prompt: summary, answers: page([{ ...answer, promptId: 4 }]) })).api.prompt("1", "2"));
 });
 test("#514-S1 [외부] 현재 질문 조회 실패·중단 뒤 배정 요청을 보내지 않음", async () => {
+  for (const [status, expected] of [[401, "SESSION_LOST"], [403, "FORBIDDEN"], [404, "NOT_FOUND"], [500, "RETRY"]] as const)
+    assert.equal(questionReadFailure(new ApiError(status, "ERROR", "실패")), expected);
+  assert.equal(questionReadFailure(new Error("네트워크 오류")), "RETRY");
   const requests: string[] = [];
   const api = createQuestionReadApi(createApiClient({ fetch: async (_url, options) => { requests.push(options?.method ?? "GET"); return Response.json({ code: "FORBIDDEN" }, { status: 403 }); } }));
   await assert.rejects(api.current("1", "ACTIVE"));

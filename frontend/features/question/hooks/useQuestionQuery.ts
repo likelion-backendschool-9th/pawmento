@@ -2,7 +2,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
-import { ApiError } from "@/lib/http/apiClient";
+import { questionReadFailure } from "../api/questionReadApi";
 
 /** 현재 계정·아이·모드의 조회 결과만 표시한다. */
 export function useQuestionQuery<T>(key: string, load: (signal: AbortSignal) => Promise<T>) {
@@ -21,11 +21,12 @@ export function useQuestionQuery<T>(key: string, load: (signal: AbortSignal) => 
     if (selected.status === "ready") void load(controller.signal).then(data => {
       if (current()) setResult({ key, data });
     }).catch(cause => {
+      const failure = questionReadFailure(cause);
       // 화면 전환 이후라도 같은 인증 세대의 401은 처리한다.
-      if (cause instanceof ApiError && cause.status === 401 && sessionCurrent()) { expire(); return; }
+      if (failure === "SESSION_LOST" && sessionCurrent()) { expire(); return; }
       if (!current() || controller.signal.aborted) return;
-      if (cause instanceof ApiError && cause.status === 403 && selected.pet) { denyAccess(selected.pet.id); return; }
-      setResult({ key, error: cause instanceof ApiError && cause.status === 404 ? "NOT_FOUND" : "RETRY" });
+      if (failure === "FORBIDDEN" && selected.pet) { denyAccess(selected.pet.id); return; }
+      setResult({ key, error: failure });
     });
     return () => { active = false; controller.abort(); disconnect(); };
   }, [key, load, revision, account, sessionGeneration, isHttpSessionCurrent, getSnapshot, subscribeAccess, expire, denyAccess]);

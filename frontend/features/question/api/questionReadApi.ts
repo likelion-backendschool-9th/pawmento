@@ -1,5 +1,5 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import { isCalendarDate } from "../../../lib/calendar.ts";
 import type { CurrentPrompt, PromptSummary, ServerAnswer, QuestionFile, QuestionMode, QuestionPage } from "../types/QuestionRead.ts";
 
@@ -87,4 +87,14 @@ export function createQuestionReadApi(http: ApiClient) {
       return a;
     },
   };
+}
+
+/** 화면은 HTTP 구현 대신 분류된 조회 실패만 소비한다. */
+export function questionReadFailure(cause: unknown) {
+  if (cause instanceof ApiError) {
+    if (cause.status === 401) return "SESSION_LOST";
+    if (cause.status === 403) return "FORBIDDEN";
+    if (cause.status === 404) return "NOT_FOUND";
+  }
+  return "RETRY";
 }
