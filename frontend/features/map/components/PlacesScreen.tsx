@@ -12,6 +12,7 @@ import {
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
 import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
+import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { withPinned } from "../utils/placeSearchSelection";
 import { clusterKey } from "../utils/placeCluster";
 import { countByCategory, toggleCategory } from "../utils/placeCounts";
@@ -606,7 +607,7 @@ export function PlacesScreen() {
             onUnavailable={() => setNaverFailed(true)}
           />
         ) : (
-          <StaticPlaceCanvas {...canvasProps} />
+          <StaticPlaceCanvas {...canvasProps} center={DEFAULT_MAP_CENTER} />
         )}
 
         {searchOpen ? (
@@ -715,7 +716,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : level !== null ? null : sheetSize === "hidden" ? (
+            ) : visibleRegions ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

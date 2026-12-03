@@ -98,6 +98,27 @@ export function clusterPins(
   return groups;
 }
 
+// 화면에 걸친 장소가 하나라도 있으면 묶음을 남긴다. 누름 영역의
+// 화면 맞춤은 그룹이 확정된 뒤 적용해 이동 중 멤버십에 영향을 주지 않는다.
+export function visiblePinGroups(
+  pins: readonly ScreenPin[],
+  selectedId: string | null | undefined,
+  viewport: { width: number; height: number },
+): PinGroup[] {
+  const visible = new Set(pins.filter(({ id, x, y }) =>
+    id === selectedId || (x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height),
+  ).map(({ id }) => id));
+  return clusterPins(pins, selectedId).flatMap((group) => {
+    if (!group.ids.some((id) => visible.has(id))) return [];
+    if (group.ids.length === 1 || group.ids.includes(selectedId ?? "")) return [group];
+    return [{
+      ...group,
+      x: fitClusterAxis(group.x, viewport.width),
+      y: fitClusterAxis(group.y, viewport.height),
+    }];
+  });
+}
+
 export function clusterKey(ids: readonly string[]): string {
   return JSON.stringify(ids);
 }
