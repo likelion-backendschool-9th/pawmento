@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PurgeDiariesService implements PurgeDiariesUseCase {
   private final DiaryPurgePort purge;
-  private final LoadDiaryEntryPort load;
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
   private final DeleteDiaryEntryPort deletion;

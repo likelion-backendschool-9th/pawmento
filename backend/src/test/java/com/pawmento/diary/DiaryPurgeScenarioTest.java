@@ -17,9 +17,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6) 2·3번(#511)에 있다.
-// 이 테스트는 diary가 맡는 부분(다이어리, 첨부 참조, 지도 핀)만 확인한다. 회원 삭제와 묶는 것은 member의 마지막 PR이 한다.
-// 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다
+// 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S31, #511)에 있다.
+// 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다.
+// 가족이 남긴 다이어리는 가족 가입 없이 만들려고, 다른 회원으로 쓴 뒤 작성자(다이어리와 지도 핀)를 DB에서 바꾼다
 @SpringBootTest(
     properties = {
       "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
@@ -40,49 +40,52 @@ class DiaryPurgeScenarioTest {
 
   @Test
   @DisplayName(
-      "#155-S14 (다이어리 부분) 작성자 기준으로 지우면 그 회원의 다이어리·지도 핀·첨부 참조가 반려동물과 상관없이 모두 없어지고, 마지막 참조가 풀린 사진은 DELETING이다. 다른 회원의 다이어리는 그대로다")
+      "#155-S31 작성자 기준으로 지우면 그 회원이 가족 반려동물과 자기 반려동물에 쓴 다이어리·지도 핀·첨부 참조가 모두 없어지고 사진은 DELETING이다. 위치·제목이 어긋난 옛 다이어리도 지우고, 같은 반려동물에 다른 가족이 쓴 다이어리는 그대로다")
   void deleteWrittenBy() {
-    long first = pet(WRITER, "보리");
-    long second = pet(WRITER, "구름");
-    long other = pet(OTHER, "하루");
-    long photo = asset(first, WRITER);
-    long withPhoto = diary(WRITER, first, photo);
-    long withoutPhoto = diary(WRITER, second);
-    long kept = diary(OTHER, other);
-    assertThat(pins(withPhoto)).as("지우기 전 지도 핀").isEqualTo(1);
+    long haru = pet(OTHER, "하루");
+    long own = pet(WRITER, "보리");
+    long photo = asset(haru, OTHER);
+    long onFamilyPet = diary(OTHER, haru, photo);
+    writtenBy(onFamilyPet, WRITER);
+    long kept = diary(OTHER, haru);
+    long onOwnPet = diary(WRITER, own);
+    long legacy = diary(WRITER, own);
+    breakLegacy(legacy);
 
     tx.executeWithoutResult(status -> purge.deleteWrittenBy(WRITER));
 
-    assertThat(exists(withPhoto)).as("사진이 있던 다이어리").isFalse();
-    assertThat(exists(withoutPhoto)).as("다른 반려동물의 다이어리").isFalse();
-    assertThat(pins(withPhoto)).as("지도 핀").isZero();
-    assertThat(attachments(withPhoto)).as("첨부 연결").isZero();
+    assertThat(exists(onFamilyPet)).as("가족 반려동물에 쓴 다이어리").isFalse();
+    assertThat(exists(onOwnPet)).as("자기 반려동물에 쓴 다이어리").isFalse();
+    assertThat(exists(legacy)).as("위치·제목이 어긋난 옛 다이어리").isFalse();
+    assertThat(pins(onFamilyPet) + pins(onOwnPet) + pins(legacy)).as("지도 핀").isZero();
+    assertThat(attachments(onFamilyPet)).as("첨부 연결").isZero();
     assertThat(state(photo)).as("첨부 사진").isEqualTo("DELETING");
-    assertThat(exists(kept)).as("다른 회원의 다이어리").isTrue();
-    assertThat(pins(kept)).as("다른 회원의 지도 핀").isEqualTo(1);
+    assertThat(exists(kept)).as("같은 반려동물에 다른 가족이 쓴 다이어리").isTrue();
+    assertThat(pins(kept)).as("다른 가족의 지도 핀").isEqualTo(1);
   }
 
   @Test
   @DisplayName(
-      "#155-S20 (다이어리 부분) 반려동물 기준으로 지우면 그 반려동물의 다이어리가 작성자와 상관없이 모두 없어지고, 다른 반려동물의 다이어리는 그대로다. 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
+      "#155-S31 반려동물 기준으로 지우면 그 반려동물의 다이어리가 예전 가족이 쓴 것까지 모두 없어지고, 다른 반려동물의 다이어리는 그대로다. 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
   void deleteOfPet() {
     long target = pet(WRITER, "콩이");
-    long other = pet(WRITER, "보리");
+    long other = pet(WRITER, "구름");
     long photo = asset(target, WRITER);
-    long first = diary(WRITER, target, photo);
-    long second = diary(WRITER, target);
+    long byOwner = diary(WRITER, target, photo);
+    long byFormerFamily = diary(WRITER, target);
+    writtenBy(byFormerFamily, OTHER);
     long kept = diary(WRITER, other);
 
     assertThatThrownBy(() -> purge.deleteOfPet(target))
         .as("트랜잭션 밖")
         .isInstanceOf(IllegalTransactionStateException.class);
-    assertThat(exists(first)).isTrue();
+    assertThat(exists(byOwner)).isTrue();
 
     tx.executeWithoutResult(status -> purge.deleteOfPet(target));
 
-    assertThat(exists(first)).isFalse();
-    assertThat(exists(second)).isFalse();
-    assertThat(pins(first)).as("지도 핀").isZero();
+    assertThat(exists(byOwner)).as("소유자의 다이어리").isFalse();
+    assertThat(exists(byFormerFamily)).as("예전 가족의 다이어리").isFalse();
+    assertThat(pins(byOwner) + pins(byFormerFamily)).as("지도 핀").isZero();
     assertThat(state(photo)).as("첨부 사진").isEqualTo("DELETING");
     assertThat(exists(kept)).as("다른 반려동물의 다이어리").isTrue();
   }
@@ -104,6 +107,23 @@ class DiaryPurgeScenarioTest {
                     List.of(photos), DiaryLocationChange.manual(37.5, 127.0, "공원")),
                 "산책"))
         .diaryId();
+  }
+
+  // 가족이 쓴 것처럼 다이어리와 지도 핀의 작성자를 함께 바꾼다
+  void writtenBy(long diary, long member) {
+    jdbc.update("update diary_entries set created_by=? where id=?", member, diary);
+    jdbc.update("update diary_location set created_by=? where diary_id=?", member, diary);
+  }
+
+  // 위치 원본이 없는 옛 다이어리로 만들고, 핀 작성자를 다르게 하고, 제목에 앞뒤 공백을 넣는다.
+  // 앞뒤 공백 제목은 저장은 되지만 도메인 복원에서 거절된다(열이 100자라 긴 제목은 저장부터 안 된다).
+  // 일반 삭제라면 위치 확인(DiaryLocationDataInvalidException)이나 복원(StoredDiaryTitleInvalidException)에서 멈춘다
+  void breakLegacy(long diary) {
+    jdbc.update(
+        "update diary_entries set location_mode=null, location_latitude=null, location_longitude=null,"
+            + " location_place_name=null, title=' x ' where id=?",
+        diary);
+    jdbc.update("update diary_location set created_by=? where diary_id=?", OTHER, diary);
   }
 
   long asset(long pet, long owner) {

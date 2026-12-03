@@ -227,7 +227,7 @@
 도메인별 정리 포트 (#511) — 위 2·3번에서 각 도메인이 맡는 부분이다. 도메인마다 번호 하나로 작성자 기준·반려동물 기준을 확인하고, 회원 삭제와 묶어 확인하는 것은 S14·S20이 한다. 하드 삭제 트랜잭션 안에서만 부를 수 있다(`Propagation.MANDATORY`). 시나리오 하나에 기본 테스트 2개([테스트 기준](../testing.md))를 지키려고 S14·S20에 더하지 않고 번호를 나눈다 (고침 #511: #540 리뷰)
 
 #155-S31 다이어리 정리 [테스트]
-- Given 회원 E의 반려동물 하루에 A와 E가 다이어리를 하나씩 남겼고(A의 것에 사진 1장·위치), A는 자기 반려동물에도 다이어리를 남겼다. A의 다이어리 하나는 위치 원본이 없는 옛 다이어리라 지도 핀의 작성자와 어긋나고, 저장된 제목도 지금 규칙(100자)에 맞지 않는다
+- Given 회원 E의 반려동물 하루에 A와 E가 다이어리를 하나씩 남겼고(A의 것에 사진 1장·위치), A는 자기 반려동물에도 다이어리를 남겼다. A의 다이어리 하나는 위치 원본이 없는 옛 다이어리라 지도 핀의 작성자와 어긋나고, 저장된 제목도 지금 규칙에 맞지 않는다(앞뒤 공백. 저장은 되지만 도메인으로 복원되지 않는다)
 - When  작성자 기준으로 A를 지운다
 - Then  A의 다이어리 모두와 그 지도 핀·첨부 연결이 없고 사진은 `DELETING`이다. 어긋난 옛 다이어리도 멈추지 않고 지운다. E의 다이어리와 핀은 그대로다
 - When  반려동물 기준으로 하루를 지운다
@@ -343,11 +343,11 @@ member가 입력 포트 `FindWithdrawnMembersUseCase(memberIds)`를 연다. 회�
 5. 구글 토큰 저장 — S28
    - 파일: `social_account`에 `encrypted_refresh_token`, 구글 프로필 어댑터, 암호화 어댑터(키는 환경 변수 `SOCIAL_TOKEN_KEY`)
    - 확인: `./gradlew test --tests '*SocialTokenCipherTest' --tests '*WithdrawalRestoreScenarioTest'` (고침 #155: 리뷰 — S28 테스트 위치에 맞춤)
-6. 하드 삭제 스케줄러 — S14~S17, S18(삭제 쪽), S20, S23, S29, S30
+6. 하드 삭제 스케줄러 — S14~S17, S18(삭제 쪽), S20, S23, S29~S37
    - 파일: 새 `HardDeleteWithdrawnMembersService`, `@Scheduled` 어댑터(`adapter/in/scheduler`), 새 `UnlinkSocialAccountPort`와 카카오·구글 어댑터, 새 `social_unlink_retry` 저장(소셜 가입·연결 저장 때 같은 계정의 행 삭제 포함). 파일 삭제는 기존 media 작업자를 그대로 쓴다
    - 3단계(6-3) 파일: 도메인마다 탈퇴 회원 작성물 삭제 입력 포트(작성자 기준)와 반려동물 정리 입력 포트(반려동물 기준). diary(다이어리·첨부·다이어리 위치), question(답변·첨부, 반려동물 기준일 때 배정·진행), map(산책·좌표), community(글·글 첨부), report(보관본 지우기), postcard(엽서·하루 사용량), pet(반려동물 행, 프로필 사진 참조 해제). 첨부 연결 해제는 media의 기존 참조 해제·삭제 예약 입력 포트를 쓴다. member는 `email_verification` 정리 (고침 #511)
    - 확인: `./gradlew test --tests '*HardDeleteWithdrawnMembersTest'`
-   - 3단계는 도메인별 PR(diary, question, map, community, report, postcard, pet)로 나누고, 마지막 member PR에서 묶어 부르며 스케줄러를 켠다. 포트는 member 담당이 만들고 각 도메인 담당에게 리뷰를 받는다 (고침 #155: 12/2 결정, 고침 #511: 도메인 추가)
+   - 3단계는 도메인별 PR(diary S31, question S32, map S33, community S34, report S35, postcard S36, pet S37)로 나누고, 마지막 member PR에서 묶어 부르며 스케줄러를 켠다. 포트는 member 담당이 만들고 각 도메인 담당에게 리뷰를 받는다 (고침 #155: 12/2 결정, 고침 #511: 도메인 추가)
    - 30일 뒤 전체 삭제 안내(서비스 이용약관 제10조③·제11조, 개인정보 동의 4항, 탈퇴 확인 화면 문구)는 3단계를 모두 넣고 S14·S20·S29·S30을 개발 서버에서 확인해 스케줄러를 켠 뒤에 공개한다. 그 전에 공개하면 안내와 실제 동작이 다르다 (고침 #511: #518 리뷰)
    - 스케줄러는 [#526](https://github.com/likelion-backendschool-9th/pawmento/issues/526)(엽서 원본을 자기 기록으로 제한)이 머지되고, 그 전에 다른 가족의 기록으로 만든 엽서를 정리한 뒤 켠다. 정리는 member PR에서 스케줄러를 켜기 전에 개발 서버 데이터를 확인해 한다(Q10) (고침 #511: #518 리뷰)
 7. 작성자 표시 — S24~S26
