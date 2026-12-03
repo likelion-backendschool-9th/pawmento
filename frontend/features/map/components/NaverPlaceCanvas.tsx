@@ -279,7 +279,7 @@ export function NaverPlaceCanvas({
             const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
             const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
               y >= inset.top && y <= box.clientHeight - inset.bottom;
-            latest.current.onRegionSelect?.(province || placeStaysVisible
+            latest.current.onRegionSelect?.(placeStaysVisible
               ? { ...region, latitude: position.lat(), longitude: position.lng() }
               : region);
           };
