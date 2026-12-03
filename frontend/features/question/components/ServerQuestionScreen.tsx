@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
@@ -48,14 +49,18 @@ function Pagination({ page, total, change }: { page: number; total: number; chan
   </nav> : null;
 }
 function History({ pet }: { pet: ServerPet }) {
-  const [mode, setMode] = useState<QuestionMode>(pet.mode);
+  const router = useRouter();
+  const search = useSearchParams();
+  const requestedMode = search.get("mode");
+  const mode: QuestionMode = pet.mode === "ACTIVE" ? "ACTIVE" : requestedMode === "ACTIVE" ? "ACTIVE" : "GARDEN";
+  const setMode = (next: QuestionMode) => router.replace(`/pets/${pet.id}/questions/history?mode=${next}`, { scroll: false });
   return <>
     <QuestionHeading title="이전 질문" body="우리 가족이 남긴 서로 다른 시선을 만나요."><Link className="button secondary" href={`/pets/${pet.id}/questions`}>오늘의 질문</Link></QuestionHeading>
     <ArchiveNavigation petId={pet.id} active="questions" />
-    <div className={layout.modeFilter} role="group" aria-label="질문 모드 선택">
+    {pet.mode === "GARDEN" && <div className={layout.modeFilter} role="group" aria-label="질문 모드 선택">
       <button type="button" aria-pressed={mode === "ACTIVE"} onClick={() => setMode("ACTIVE")}>일상 질문</button>
       <button type="button" aria-pressed={mode === "GARDEN"} onClick={() => setMode("GARDEN")}>기억 질문</button>
-    </div>
+    </div>}
     <HistoryPage key={mode} pet={pet} mode={mode} />
   </>;
 }
@@ -88,7 +93,7 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
   const [page, setPage] = useState(0);
   const load = useCallback((signal: AbortSignal) => dependencies.questionRead.prompt(pet.id, id, page, signal), [dependencies.questionRead, pet.id, id, page]);
   const result = useQuestionQuery(`${pet.id}:${pet.mode}:prompt:${id}:${page}`, load);
-  return <><Link className="text-link" href={`/pets/${pet.id}/questions/history`}>← 이전 질문</Link>
+  return <><Link className="text-link" href={`/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && result.data ? `?mode=${result.data.prompt.mode}` : ""}`}>← 이전 질문</Link>
     {result.error || !result.data ? <Status error={result.error} retry={result.retry} /> : <>
       <header className={s.questionHeading}><span className={s.number}>#{result.data.prompt.sequence}</span> <span className={s.badge}>{result.data.prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문"}</span><h1>{renderQuestion(pet.name, result.data.prompt.question)}</h1></header>
       <div className={s.familyHeading}><h2>우리 가족의 답변 <span>{result.data.answers.totalElements}</span></h2></div>
