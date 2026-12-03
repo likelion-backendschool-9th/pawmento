@@ -3,6 +3,7 @@ import type { ServerPet, ServerPetState } from "../types/ServerPet.ts";
 import type { createPetSelectionHint } from "./petSelectionHint.ts";
 
 type Event = "pet-confirmed" | "pet-access-lost" | "session-lost";
+type RefreshResult = "done" | "retry" | "inactive";
 /** 서버 확인 결과와 요청 수명만 보관한다. 선택은 업무 권한 검사를 대신하지 않는다. */
 export function createServerPetSelection(accountId: string, get: (id: string) => Promise<ServerPet>,
   hint: ReturnType<typeof createPetSelectionHint>, onSessionLost: () => void, isSessionCurrent: () => boolean = () => true, now: () => number = Date.now) {
@@ -13,7 +14,16 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   const access = new Map<string, number>();
   const listeners = new Set<() => void>();
   const events = new Set<(event: Event, petId: string | null) => void>();
-  function publish(next: ServerPetState) { state = next; listeners.forEach((fn) => fn()); }
+  const refreshWaiters = new Set<(cancelled?: boolean) => void>();
+  function publish(next: ServerPetState) {
+    state = next;
+    listeners.forEach((fn) => fn());
+    refreshWaiters.forEach((check) => check());
+  }
+  function cancel() {
+    view++;
+    refreshWaiters.forEach((check) => check(true));
+  }
   function event(type: Event, petId: string | null) { events.forEach((fn) => fn(type, petId)); }
   function expire() {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
@@ -68,13 +78,24 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     subscribeAccess(fn: (event: Event, petId: string | null) => void) { events.add(fn); return () => { events.delete(fn); }; },
     confirm: (id: string) => confirm(id, true),
-    async refreshIfCurrent(petId: string): Promise<"done" | "retry" | "inactive"> {
+    async refreshIfCurrent(petId: string): Promise<RefreshResult> {
       if (!active || !isSessionCurrent() || state.status === "session-lost") return "inactive";
       if ((selected ?? hint.read(accountId)) !== petId || state.requestedId !== petId) return "done";
       const epoch = session;
-      await confirm(petId, false);
-      if (!active || !isSessionCurrent() || session !== epoch) return "inactive";
-      return state.status === "error" && state.requestedId === petId ? "retry" : "done";
+      // 포커스 재조회가 먼저 시작한 요청을 대체할 수 있다. 같은 아이의 최신 상태가 확정될 때까지 기다린다.
+      return new Promise((resolve) => {
+        function finish(result: RefreshResult) {
+          refreshWaiters.delete(check);
+          resolve(result);
+        }
+        function check(cancelled = false) {
+          if (cancelled || !active || !isSessionCurrent() || session !== epoch) finish("inactive");
+          else if (state.requestedId !== petId) finish("done");
+          else if (state.status !== "loading") finish(state.status === "error" ? "retry" : "done");
+        }
+        refreshWaiters.add(check);
+        void confirm(petId, false).then(() => check());
+      });
     },
     async confirmForHome(id: string) {
       const confirmed = await confirm(id, true);
@@ -95,9 +116,9 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
       return Promise.resolve(false);
     },
     activate() { active = true; },
-    cancel() { view++; },
+    cancel,
     dispose(clearHint = true) {
-      active = false; session++; view++; selected = null; homeHandoff = null;
+      active = false; session++; cancel(); selected = null; homeHandoff = null;
       if (clearHint) hint.clear(accountId);
     },
   };
