@@ -1,9 +1,8 @@
-import { normalizedCustomSpeciesName, PET_KIND_OPTIONS, type PetKindChoice } from "../types/petSpecies.ts";
+import { normalizePetKindQuery, PET_KIND_OPTIONS, type PetKindChoice } from "../types/petSpecies.ts";
 
-export function companionOptions(query: string) {
-  const text = query.trim();
+export function petKindOptions(query: string) {
+  const { text, customSpeciesName } = normalizePetKindQuery(query);
   const choices = PET_KIND_OPTIONS.filter(({ label }) => label.includes(text));
-  const customSpeciesName = normalizedCustomSpeciesName(query);
   const options: PetKindChoice[] = [...choices];
   if (customSpeciesName && !choices.some(({ label }) => label === customSpeciesName)) {
     options.push({ species: "CUSTOM", label: customSpeciesName, customSpeciesName });

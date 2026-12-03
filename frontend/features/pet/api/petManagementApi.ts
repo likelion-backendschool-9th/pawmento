@@ -1,7 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
-import { hasSupportedPetSpecies, normalizedCustomSpeciesName } from "../types/petSpecies.ts";
+import { hasConfirmedPetSpecies, hasSupportedPetSpecies } from "../types/petSpecies.ts";
 import { birthSelectionError } from "../utils/birthDateSelection.ts";
 
 type BirthResponseFields = Pick<ManagedPet, "birthYear" | "birthMonth" | "birthPrecision" | "ageByYear">;
@@ -33,14 +33,11 @@ function toManagedPet(pet: ManagedPetDto): ManagedPet {
   };
 }
 
-function speciesRequest(species: RegisterPetInput["species"] | undefined, customSpeciesName?: string) {
-  if (species === undefined && customSpeciesName === undefined) return {};
-  const customName = species === "CUSTOM" && customSpeciesName !== undefined
-    ? normalizedCustomSpeciesName(customSpeciesName) : customSpeciesName;
-  if (!species || species === "OTHER" || !hasSupportedPetSpecies(species, customName)) {
+function requiredSpeciesRequest(species: RegisterPetInput["species"] | undefined, customSpeciesName?: string) {
+  if (!species || species === "OTHER" || !hasConfirmedPetSpecies(species, customSpeciesName)) {
     throw new ApplicationError("VALIDATION", "동물 종류를 선택하거나 입력한 이름을 확정해 주세요.");
   }
-  return { species, ...(customName !== undefined && { customSpeciesName: customName }) };
+  return { species, ...(customSpeciesName !== undefined && { customSpeciesName }) };
 }
 
 function birthRequest(selection: string | undefined, editing: boolean) {
@@ -86,7 +83,9 @@ export function createPetManagementApi(http: ApiClient) {
         throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
       }
       const { birthday, species, customSpeciesName, ...profile } = changes;
-      const body = { ...profile, ...speciesRequest(species, customSpeciesName), ...birthRequest(birthday, true) };
+      const kind = species === undefined && customSpeciesName === undefined
+        ? {} : requiredSpeciesRequest(species, customSpeciesName);
+      const body = { ...profile, ...kind, ...birthRequest(birthday, true) };
       try {
         await http.patch<ManagedPetDto>(`/pets/${petId}`, body);
       } catch (cause) {
@@ -127,7 +126,7 @@ export function createPetManagementApi(http: ApiClient) {
         throw new ApplicationError("VALIDATION", "품종은 100자까지 입력해 주세요.");
       }
       const birth = birthRequest(birthday, false);
-      const kind = speciesRequest(species, customSpeciesName);
+      const kind = requiredSpeciesRequest(species, customSpeciesName);
 
       const trimmedBreed = breed.trim();
       try {

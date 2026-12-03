@@ -57,7 +57,7 @@ test("#233-S9 체험 코드가 맞아야 함께하는 아이가 편집 권한으
 
 test("#233-S9 데모는 직접 입력한 종류를 저장하고 기존 데모의 종류를 보존한다", async () => {
   const { workspace } = setup();
-  const pet = await workspace.savePet("new-owner", { name: "토리", species: "CUSTOM", customSpeciesName: " 수달 ", breed: "", birthday: "", photoUrl: "" });
+  const pet = await workspace.savePet("new-owner", { name: "토리", species: "CUSTOM", customSpeciesName: "수달", breed: "", birthday: "", photoUrl: "" });
   const state = await workspace.load("new-owner");
   assert.equal(state.selectedPetId, pet.id);
   assert.equal(state.pets[0].species, "CUSTOM");

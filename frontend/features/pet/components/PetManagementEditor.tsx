@@ -9,11 +9,12 @@ import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf } from "../../shell/utils/presentation";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
+import { usePetKindInput } from "../hooks/usePetKindInput";
 import { usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
 import { birthSelectionError } from "../utils/birthDateSelection";
 import { managedPetBirthInfo } from "../utils/managedPetBirthInfo";
 import type { ManagedPet } from "../types/ManagedPet";
-import { profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
+import { applyProfileChanges, profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
 import { PetIntroductionHeading } from "./PetIntroductionFields";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
@@ -27,7 +28,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
 }) {
   const [original, setOriginal] = useState(() => profileInput(pet));
   const [input, setInput] = useState(() => profileInput(pet));
-  const [kindPending, setKindPending] = useState(false);
+  const { field: kindField, pending: kindPending, confirmedInput } = usePetKindInput(input, setInput);
   const [busy, setBusy] = useState(false);
   const birthdayError = input.birthday === original.birthday ? undefined : birthSelectionError(input.birthday);
   const [error, setError] = useState("");
@@ -69,18 +70,17 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current || blocked || conflict || birthdayError || photo.selectionError || kindPending || !dirty) return;
+    if (pending.current || blocked || conflict || birthdayError || photo.selectionError || !confirmedInput || !dirty) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      const changes = profileChanges(original, input);
+      const changes = profileChanges(original, confirmedInput);
       if (Object.keys(changes).length) {
         await api.edit(pet.id, changes);
         if (!active.current) return;
         savedProfile.current = true;
-        const saved = { ...original, ...changes };
-        if (changes.species && changes.species !== "CUSTOM") delete saved.customSpeciesName;
+        const saved = applyProfileChanges(original, changes);
         setOriginal(saved);
         setInput(saved);
       }
@@ -131,8 +131,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             key={JSON.stringify(original)}
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
-            onKindChange={({ species, customSpeciesName }) => setInput((previous) => ({ ...previous, species, customSpeciesName }))}
-            onKindPendingChange={setKindPending}
+            kindField={kindField}
             birthdayCanBeEmpty={!original.birthday}
             birthdayError={birthdayError}
             disabled={busy || blocked}
@@ -185,7 +184,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
                   const current = profileInput(latest);
                   setInput(rebaseProfileInput(original, input, current));
                   setOriginal(current);
-                  setKindPending(false);
+                  kindField.onPendingChange(false);
                   setPhotoUrl(latest.profilePhotoUrl);
                   if (!latest.profilePhotoUrl) setRemovePhoto(false);
                   setLatest(null);
@@ -196,7 +195,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
               </button>
             </div>
           )}
-          <button className="button primary full" disabled={busy || blocked || conflict || !dirty || kindPending || Boolean(birthdayError || photo.selectionError)}>
+          <button className="button primary full" disabled={busy || blocked || conflict || !dirty || !confirmedInput || Boolean(birthdayError || photo.selectionError)}>
             {busy ? "저장하는 중…" : "프로필 저장하기"}
             <Icon name="arrow" size={17} />
           </button>

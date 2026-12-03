@@ -131,7 +131,11 @@ public class Pet {
 
 	public void edit(String name, PetSpecies species, String breed, LocalDate birthday, Integer birthYear,
 			Integer birthMonth, String birthPrecision, LocalDate today, String customSpeciesName) {
-		String speciesName = normalizeSpeciesName(species, customSpeciesName);
+		// 동물 종류를 생략한 수정은 기존 값을 유지하므로 직접 입력 이름만 받을 수 없다.
+		if (species == null && customSpeciesName != null) {
+			throw InvalidPetProfileException.invalidCustomSpeciesName();
+		}
+		String speciesName = species == null ? null : normalizeSpeciesName(species, customSpeciesName);
 		// 기존 요청이 응답의 1900년 이전 연도를 재전송하면 저장된 생일을 보존한다.
 		boolean keepsLegacyBirthday = birthMonth == null
 				&& (birthPrecision == null || (birthday != null && "DAY".equals(birthPrecision)))

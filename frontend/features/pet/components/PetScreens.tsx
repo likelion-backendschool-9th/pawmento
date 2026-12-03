@@ -11,6 +11,8 @@ import { PhotoPicker } from "@/components/PhotoPicker";
 import { today } from "@/lib/date";
 import { isCalendarDate } from "@/lib/calendar";
 import type { Pet } from "../types/Pet";
+import { usePetKindInput } from "../hooks/usePetKindInput";
+import type { PetKindDraft } from "../utils/petKindInput";
 import type { PetInput } from "../types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { PetSummary, EmptyState, PageHeading } from "../../shell/components/WorkspaceUi";
@@ -120,7 +122,7 @@ export function PetList() {
 export function PetForm({ pet }: { pet?: Pet }) {
   const app = useApp();
   const router = useRouter();
-  const initial: Omit<PetInput, "species"> & { species: PetInput["species"] | null } = {
+  const initial: PetKindDraft<PetInput> = {
     name: pet?.name ?? "",
     species: pet?.species ?? null,
     customSpeciesName: pet?.customSpeciesName,
@@ -131,10 +133,10 @@ export function PetForm({ pet }: { pet?: Pet }) {
     photoUrl: pet?.photoUrl ?? "",
   };
   const [input, setInput] = useState(initial);
-  const [kindPending, setKindPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const { field: kindField, pending: kindPending, confirmedInput } = usePetKindInput(input, setInput, () => setSaved(false));
   useUnsavedChanges(
     (kindPending || JSON.stringify(input) !== JSON.stringify(initial)) && !saved,
   );
@@ -144,13 +146,13 @@ export function PetForm({ pet }: { pet?: Pet }) {
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || kindPending || !input.species) return;
+    if (busy || !confirmedInput) return;
     setBusy(true);
     setError("");
     try {
       if (input.birthday && input.birthday > today())
         throw Error("생일은 오늘 또는 이전 날짜로 선택해 주세요.");
-      await app.dependencies.workspace.savePet(app.account!.id, { ...input, species: input.species }, pet?.id);
+      await app.dependencies.workspace.savePet(app.account!.id, confirmedInput, pet?.id);
       setSaved(true);
       await app.refresh();
       app.notify(
@@ -177,8 +179,8 @@ export function PetForm({ pet }: { pet?: Pet }) {
               const full = isCalendarDate(selection);
               update({ birthday: full ? selection : "", birthDatePreview: selection && !full ? selection : undefined });
             }}
-            onKindChange={({ species, customSpeciesName }) => update({ species, customSpeciesName, speciesDetail: undefined })}
-            onKindPendingChange={setKindPending}
+            kindField={kindField}
+            legacyKindLabel={input.species === "OTHER" ? input.speciesDetail : undefined}
             photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => update({ photoUrl })} />}
           />
           {error && (
@@ -186,7 +188,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
               {error}
             </p>
           )}
-          <button className="button primary full" disabled={busy || kindPending || !input.species}>
+          <button className="button primary full" disabled={busy || !confirmedInput}>
             {busy
               ? "저장하는 중…"
               : pet

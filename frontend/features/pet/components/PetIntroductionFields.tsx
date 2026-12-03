@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { BirthdayDateField } from "./BirthdayDateField";
 import { PetKindCombobox } from "./PetKindCombobox";
-import type { PetKindChoice, PetKindValue } from "../types/petSpecies";
+import type { PetKindField } from "../utils/petKindInput";
 import s from "./PetIntroduction.module.css";
 
 const introductionCopy = {
@@ -21,15 +21,14 @@ export function PetIntroductionHeading({ variant = "onboarding" }: { variant?: k
 }
 
 export function PetIntroductionFields({
-  name, onNameChange, kind, onKindChange, onKindPendingChange, birthday,
+  name, onNameChange, kindField, legacyKindLabel, birthday,
   onBirthdayChange, birthdayUnknown, onBirthdayUnknownChange, photo,
   birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, birthdayError, birthdayHint,
 }: {
   name: string;
   onNameChange: (value: string) => void;
-  kind: PetKindValue | null;
-  onKindChange: (kind: PetKindChoice) => void;
-  onKindPendingChange: (pending: boolean) => void;
+  kindField: PetKindField;
+  legacyKindLabel?: string;
   birthday: string;
   onBirthdayChange: (value: string) => void;
   birthdayUnknown: boolean;
@@ -47,7 +46,7 @@ export function PetIntroductionFields({
     <fieldset className={s.photo} disabled={photoDisabled}>{photo}</fieldset>
     <fieldset className={s.fields} disabled={disabled}>
       <label>이름<input value={name} onChange={(event) => onNameChange(event.target.value)} placeholder="아이의 이름을 알려주세요" maxLength={20} required /></label>
-      <PetKindCombobox value={kind} onChange={onKindChange} onPendingChange={onKindPendingChange} />
+      <PetKindCombobox {...kindField} legacyLabel={legacyKindLabel} />
       <div className={s.field}>
         <span className={s.fieldLabel} id={birthdayLabel}>출생 정보</span>
         <div className={s.birthdayChoices} role="group" aria-labelledby={birthdayLabel}>

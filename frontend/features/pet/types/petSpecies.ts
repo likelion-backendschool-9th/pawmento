@@ -25,7 +25,6 @@ export type PetSpecies = keyof typeof names;
 export type PetKindValue = {
   species: PetSpecies;
   customSpeciesName?: string;
-  speciesDetail?: string;
 };
 
 export type PetKindChoice = Pick<PetKindValue, "customSpeciesName"> & {
@@ -36,18 +35,28 @@ export type PetKindChoice = Pick<PetKindValue, "customSpeciesName"> & {
 export const PET_KIND_OPTIONS: readonly PetKindChoice[] = (Object.keys(names) as PetSpecies[])
   .flatMap((species) => species === "OTHER" || species === "CUSTOM" ? [] : [{ species, label: names[species] }]);
 
-export function normalizedCustomSpeciesName(name: string): string | undefined {
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return undefined;
-  const trimmed = name.trim();
-  return hasSupportedPetSpecies("CUSTOM", trimmed) ? trimmed : undefined;
+const invalidNameCharacters = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+
+function hasValidNameLength(name: string): boolean {
+  return [...name].length <= 100;
+}
+
+export function normalizePetKindQuery(query: string) {
+  const text = query.trim();
+  const customSpeciesName = text && !invalidNameCharacters.test(query) && hasValidNameLength(text) ? text : undefined;
+  return { text, customSpeciesName };
 }
 
 export function hasSupportedPetSpecies(species: string, customName: string | null | undefined): boolean {
   if (species === "CUSTOM") {
-    return typeof customName === "string" && customName.trim() !== ""
-      && [...customName].length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(customName);
+    return typeof customName === "string" && /\S/u.test(customName)
+      && hasValidNameLength(customName) && !invalidNameCharacters.test(customName);
   }
   return Object.hasOwn(names, species) && customName == null;
+}
+
+export function hasConfirmedPetSpecies(species: string, customName: string | undefined): boolean {
+  return hasSupportedPetSpecies(species, customName) && (customName === undefined || !/^\s|\s$/u.test(customName));
 }
 
 export function serverPetSpeciesName(pet: { species: PetSpecies; customSpeciesName?: string | null }) {

@@ -7,6 +7,8 @@ import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import styles from "./PetProfileForm.module.css";
+import { usePetKindInput } from "../hooks/usePetKindInput";
+import type { PetKindDraft } from "../utils/petKindInput";
 import { usePetProfilePhoto } from "../hooks/usePetProfilePhoto";
 import { birthSelectionError } from "../utils/birthDateSelection";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet";
@@ -19,7 +21,7 @@ import { PetIntroductionHeading } from "./PetIntroductionFields";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
 
-const initial: Omit<RegisterPetInput, "species"> & { species: RegisterPetInput["species"] | null } = {
+const initial: PetKindDraft<RegisterPetInput> = {
   name: "", species: null, breed: "", birthday: "",
 };
 
@@ -53,7 +55,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   const [photoError, setPhotoError] = useState("");
   const submission = useRef<ReturnType<typeof createPetRegistrationSubmission> | null>(null);
   const [input, setInput] = useState(initial);
-  const [kindPending, setKindPending] = useState(false);
+  const { field: kindField, pending: kindPending, confirmedInput } = usePetKindInput(input, setInput);
   const birthdayError = birthSelectionError(input.birthday);
   const [state, setState] = useState<RegistrationState>({ status: "idle" });
   const error = "message" in state ? state.message : undefined;
@@ -114,8 +116,8 @@ function ServerRegistration({ accountId }: { accountId: string }) {
       return;
     }
 
-    if (!input.species || kindPending) return;
-    void submission.current?.({ ...input, species: input.species }, dependencies.petManagement.register, setState, (pet) => {
+    if (!confirmedInput) return;
+    void submission.current?.(confirmedInput, dependencies.petManagement.register, setState, (pet) => {
       if (!photo.selection) {
         finish(pet);
         return;
@@ -134,8 +136,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
           <PetProfileFields
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
-            onKindChange={({ species, customSpeciesName }) => setInput((previous) => ({ ...previous, species, customSpeciesName }))}
-            onKindPendingChange={setKindPending}
+            kindField={kindField}
             disabled={state.status !== "idle"}
             birthdayError={birthdayError}
             photoDisabled={photoDisabled}
@@ -162,7 +163,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
               {state.status === "login-required" && <Link className="text-link" href="/sign-in?returnTo=/pets/new">로그인</Link>}
             </p>
           )}
-          <button className="button primary full" disabled={registered ? photoBusy || !photo.selection : state.status !== "idle" || !input.species || kindPending || Boolean(birthdayError || photo.selectionError)}>
+          <button className="button primary full" disabled={registered ? photoBusy || !photo.selection : state.status !== "idle" || !confirmedInput || Boolean(birthdayError || photo.selectionError)}>
             {registered
               ? photoBusy ? "사진 처리 중…" : "사진 다시 저장하기"
               : state.status === "saving" ? "저장하는 중…" : "반려동물 등록"}

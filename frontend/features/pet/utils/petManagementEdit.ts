@@ -40,6 +40,12 @@ export function profileChanges(original: EditPetProfileInput, input: EditPetProf
   };
 }
 
+export function applyProfileChanges(original: EditPetProfileInput, changes: Partial<EditPetProfileInput>): EditPetProfileInput {
+  const saved = { ...original, ...changes };
+  if (changes.species && changes.species !== "CUSTOM") delete saved.customSpeciesName;
+  return saved;
+}
+
 export function rebaseProfileInput(
   original: EditPetProfileInput,
   input: EditPetProfileInput,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
-import { profileChanges, rebaseProfileInput } from "../features/pet/utils/petManagementEdit.ts";
+import { applyProfileChanges, profileChanges, rebaseProfileInput } from "../features/pet/utils/petManagementEdit.ts";
 import type { RegisterPetInput } from "../features/pet/types/ManagedPet.ts";
 import { createApiClient, type ApiClient } from "../lib/http/apiClient.ts";
 
@@ -79,8 +79,11 @@ test("#516-S1 직접 입력 이름을 바꿀 때는 새 이름과 코드를 함�
   } as ApiClient;
   const api = createPetManagementApi(http);
   const custom: RegisterPetInput = { ...original, species: "CUSTOM", customSpeciesName: "저빌" };
-  await api.edit("15", profileChanges(custom, { ...custom, customSpeciesName: " 수달 " }));
-  await api.edit("15", profileChanges(custom, { ...custom, species: "BIRD", customSpeciesName: undefined }));
+  await api.edit("15", profileChanges(custom, { ...custom, customSpeciesName: "수달" }));
+  const toBird = profileChanges(custom, { ...custom, species: "BIRD", customSpeciesName: undefined });
+  assert.deepEqual(applyProfileChanges(custom, toBird), { ...original, species: "BIRD" });
+  assert.deepEqual(applyProfileChanges(custom, { name: "콩콩" }), { ...custom, name: "콩콩" });
+  await api.edit("15", toBird);
   const legacy: RegisterPetInput = { ...original, species: "OTHER" };
   await api.edit("15", profileChanges(legacy, { ...legacy, name: "콩콩" }));
   assert.deepEqual(requests, [

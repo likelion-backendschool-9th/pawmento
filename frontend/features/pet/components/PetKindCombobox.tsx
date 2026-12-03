@@ -2,17 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { petSpeciesName } from "../../shell/utils/presentation";
-import type { PetKindChoice, PetKindValue } from "../types/petSpecies";
-import { companionOptions } from "../utils/companionSearch";
+import { serverPetSpeciesName, type PetKindChoice } from "../types/petSpecies";
+import type { PetKindField } from "../utils/petKindInput";
+import { petKindOptions } from "../utils/petKindSearch";
 import s from "./PetKindCombobox.module.css";
 
-export function PetKindCombobox({ value, onChange, onPendingChange }: {
-  value: PetKindValue | null;
-  onChange: (value: PetKindChoice) => void;
-  onPendingChange: (pending: boolean) => void;
-}) {
-  const currentLabel = value ? petSpeciesName(value) : "";
+export function PetKindCombobox({ value, onChange, onPendingChange, legacyLabel }: PetKindField & { legacyLabel?: string }) {
+  const currentLabel = value ? legacyLabel || serverPetSpeciesName(value) : "";
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -21,7 +17,8 @@ export function PetKindCombobox({ value, onChange, onPendingChange }: {
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
-  const { options, noMatch } = companionOptions(draft ?? "");
+  const ignoreBlurInput = useRef(false);
+  const { options, noMatch } = petKindOptions(draft ?? "");
 
   useEffect(() => {
     const list = popup.current;
@@ -46,11 +43,18 @@ export function PetKindCombobox({ value, onChange, onPendingChange }: {
   }
 
   function choose(option: PetKindChoice) {
-    if (composing.current) return;
+    const wasComposing = composing.current;
+    if (wasComposing) {
+      // A touch can select the visible option even if the IME has not yet committed.
+      ignoreBlurInput.current = true;
+      composing.current = false;
+      input.current?.blur();
+    } else {
+      input.current?.focus();
+    }
     setDraft(null);
     setPending(false);
     onChange(option);
-    input.current?.focus();
     setOpen(false);
   }
 
@@ -63,10 +67,13 @@ export function PetKindCombobox({ value, onChange, onPendingChange }: {
         aria-autocomplete="list" aria-activedescendant={listActive} value={draft ?? currentLabel}
         placeholder="강아지, 고양이, 토끼…" autoComplete="off" required
         onClick={() => setOpen(true)}
-        onFocus={() => { setOpen(true); setActive(0); }}
-        onChange={(event) => changeQuery(event.target.value)}
+        onFocus={() => { ignoreBlurInput.current = false; setOpen(true); setActive(0); }}
+        onChange={(event) => { if (!ignoreBlurInput.current) changeQuery(event.target.value); }}
         onCompositionStart={() => { composing.current = true; setPending(true); }}
-        onCompositionEnd={(event) => { composing.current = false; changeQuery(event.currentTarget.value); }}
+        onCompositionEnd={(event) => {
+          composing.current = false;
+          if (!ignoreBlurInput.current) changeQuery(event.currentTarget.value);
+        }}
         onKeyDown={(event) => {
           if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {

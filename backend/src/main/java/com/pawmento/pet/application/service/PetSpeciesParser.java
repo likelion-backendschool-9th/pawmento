@@ -9,17 +9,15 @@ final class PetSpeciesParser {
 	}
 
 	static PetSpecies require(String species) {
-		try {
-			if (species != null) {
-				PetSpecies selected = PetSpecies.valueOf(species);
-				if (selected != PetSpecies.OTHER) {
-					return selected;
-				}
-			}
-		} catch (IllegalArgumentException e) {
+		if (species == null || PetSpecies.OTHER.name().equals(species)) {
 			throw InvalidPetException.invalidSpecies();
 		}
-		throw InvalidPetException.invalidSpecies();
+		try {
+			return PetSpecies.valueOf(species);
+		}
+		catch (IllegalArgumentException e) {
+			throw InvalidPetException.invalidSpecies();
+		}
 	}
 
 	static PetSpecies optional(String species) {

@@ -1,5 +1,5 @@
 import type { Pet, PetInput } from "../../features/pet/types/Pet.ts";
-import { hasSupportedPetSpecies, normalizedCustomSpeciesName } from "../../features/pet/types/petSpecies.ts";
+import { hasConfirmedPetSpecies } from "../../features/pet/types/petSpecies.ts";
 import type { Workspace } from "../../features/shell/types/workspace.ts";
 import { validateDate } from "../../lib/date.ts";
 import { validBirthSelection } from "../../features/pet/utils/birthDateSelection.ts";
@@ -17,7 +17,7 @@ export interface RuntimePort {
 export function validatePet(input: PetInput, previous?: Pet): void {
   if (!input.name.trim() || input.name.trim().length > 20)
     throw Error("이름은 1~20자로 입력해 주세요.");
-  if (!hasSupportedPetSpecies(input.species, input.customSpeciesName) ||
+  if (!hasConfirmedPetSpecies(input.species, input.customSpeciesName) ||
       (input.species === "OTHER" && previous?.species !== "OTHER"))
     throw Error("반려동물의 종류를 선택해 주세요.");
   if (input.birthday) validateDate(input.birthday);
@@ -151,12 +151,10 @@ export function createWorkspaceUseCases(
         if (id && !existing) throw Error("반려동물을 찾을 수 없어요.");
         if (existing?.accessRole && existing.accessRole !== "OWNER")
           throw Error("프로필은 소유자만 수정할 수 있어요.");
-        const customSpeciesName = input.species === "CUSTOM" && typeof input.customSpeciesName === "string"
-          ? normalizedCustomSpeciesName(input.customSpeciesName) : input.customSpeciesName;
-        const normalized = { ...input, customSpeciesName };
-        validatePet(normalized, existing);
+        validatePet(input, existing);
         const pet = {
-          ...normalized,
+          ...input,
+          customSpeciesName: input.customSpeciesName,
           speciesDetail: input.species === "OTHER" ? existing?.speciesDetail : undefined,
           birthDatePreview: input.birthDatePreview || undefined,
           name: input.name.trim(),
