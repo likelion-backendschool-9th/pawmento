@@ -7,6 +7,8 @@ public interface MediaWorkQueuePort {
 
   void complete(com.pawmento.media.domain.MediaWork work);
 
+  void deferDeletion(com.pawmento.media.domain.MediaWork work, java.time.Instant now);
+
   void fail(
       com.pawmento.media.domain.MediaWork work,
       java.time.Instant now,

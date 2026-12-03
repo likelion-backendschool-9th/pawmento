@@ -62,6 +62,18 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
+	public Optional<List<Long>> findAttachmentIdsForReport(Long postId) {
+		var rows = postJpaRepository.findReportAttachmentRows(postId);
+		if (rows.isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.of(rows.stream()
+			.map(PostJpaRepository.ReportAttachmentRow::getAssetId)
+			.filter(Objects::nonNull)
+			.toList());
+	}
+
+	@Override
 	public Optional<PostForReportResult> findForReport(Long postId) {
 		var rows = postJpaRepository.findSnapshotRows(postId);
 		if (rows.isEmpty()) {

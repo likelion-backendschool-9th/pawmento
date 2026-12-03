@@ -35,7 +35,7 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
 
-	@Value("${pawmento.report.snapshot-images.enabled:false}")
+	@Value("${pawmento.report.snapshot-images.enabled:true}")
 	private boolean snapshotImagesEnabled;
 
 	@Override

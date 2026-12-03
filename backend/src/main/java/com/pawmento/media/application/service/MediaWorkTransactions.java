@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MediaWorkTransactions {
   private final MediaWorkQueuePort jobs;
   private final LockMediaAssetPort load;
+  private final LockMediaForDeletionPort deletionLock;
   private final SaveMediaAssetPort save;
   private final StoreMediaLocationPort locations;
   private final InspectReportSnapshotPort reportSnapshots;
@@ -52,7 +53,8 @@ public class MediaWorkTransactions {
     return true;
   }
 
-  // 자산 행을 잠근 트랜잭션에서 신고 참조를 확인하고, 보존할 필요가 없으면 파일을 지운다.
+  // 자산 행을 잠근 트랜잭션에서 배타 권고 잠금을 기다리지 않고 시도한다. 잠금이 바쁘면 작업을 미룬다.
+  // 잠금을 얻으면 신고 참조에 따라 파일을 보존하거나, 잠금을 쥔 같은 트랜잭션 안에서 지운다.
   // 커밋 실패로 DELETING에 남은 작업을 재시도할 때 deleteAll은 이미 지워진 파일을 무시한다.
   @Transactional
   public void delete(MediaWork work) {
@@ -60,6 +62,11 @@ public class MediaWorkTransactions {
     if (!jobs.owns(work)) return;
     if (asset.getStatus() != MediaUploadStatus.DELETING)
       throw new IllegalStateException("DELETE_STATE");
+    if (!deletionLock.tryLockExclusive(asset.getId())) {
+      jobs.deferDeletion(work, clock.instant());
+      return;
+    }
+    // 배타 잠금을 얻기 전에 막 커밋된 신고도 볼 수 있도록 별도 SQL 문장에서 참조를 확인한다.
     if (reportSnapshots.isInReportSnapshot(asset.getId())) {
       temporary.delete(asset.getTemporaryStorageKey());
       asset.deletedKeepingFiles(clock.instant());
