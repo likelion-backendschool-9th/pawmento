@@ -82,8 +82,4 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	@Query("delete from PostJpaEntity p where p.id = :id")
 	int deleteRow(@Param("id") Long id);
 
-	// #155-S29 신고 접수의 첫 읽기. 엔티티로 읽지 않고 지우지 않은 글 행만 공유 잠금으로 잡는다. 행이 없으면 비어 있다
-	@Query(value = "select id from posts where id = :id and deleted_at is null for share", nativeQuery = true)
-	Optional<Long> lockForShare(@Param("id") Long id);
-
 }

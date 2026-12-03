@@ -12,11 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +22,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
@@ -106,9 +100,6 @@ class HardDeleteWithdrawnMembersTest {
 
 	@Autowired
 	private CreateReportUseCase createReport;
-
-	@Autowired
-	private TransactionTemplate transaction;
 
 	@Autowired
 	private SaveMemberPort saveMemberPort;
@@ -376,45 +367,6 @@ class HardDeleteWithdrawnMembersTest {
 	}
 
 	@Test
-	@DisplayName("#155-S29 [동시성] 회원 글을 신고하는 요청이 보관본을 읽고 저장하기 전에 하드 삭제가 시작되면 신고 저장을 기다린 뒤 지워, 새 신고에도 보관본이 남지 않는다")
-	void reportInFlightIsCleared() throws Exception {
-		Long a = member();
-		Long t = member();
-		long post = createPost.create(new CreatePostCommand(a, "CARE", "신고될 글", "본문"));
-		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
-		CountDownLatch read = new CountDownLatch(1);
-		ExecutorService executor = Executors.newSingleThreadExecutor();
-		Future<Long> reporting;
-		try {
-			// 신고 접수는 글을 읽어 보관본을 만든 뒤 저장한다. 커밋 전에 기다려 그 사이 하드 삭제가 시작되게 한다
-			reporting = executor.submit(() -> transaction.execute(status -> {
-				Long id = createReport.create(new CreateReportCommand(t, "POST", post, "SPAM", null));
-				read.countDown();
-				sleep(500);
-				return id;
-			}));
-			assertThat(read.await(10, TimeUnit.SECONDS)).as("신고가 보관본을 읽고 저장함").isTrue();
-
-			hardDelete.deleteExpired();
-
-			reporting.get(10, TimeUnit.SECONDS);
-		}
-		finally {
-			executor.shutdownNow();
-		}
-
-		long reportId = reporting.get();
-		assertThat(count("select count(*) from posts where id = ?", post)).as("글").isZero();
-		assertThat(jdbcTemplate.queryForMap("""
-				select snapshot_title, snapshot_body, snapshot_cleared_at is not null as cleared from reports where id = ?
-				""", reportId))
-			.as("하드 삭제와 겹친 신고의 보관본")
-			.containsEntry("snapshot_title", null)
-			.containsEntry("snapshot_body", null)
-			.containsEntry("cleared", true);
-	}
-
-	@Test
 	@DisplayName("#155-S30 A가 올린 사진을 다른 회원의 기록도 참조하면 A의 다이어리 쪽 참조만 풀리고 사진은 READY로 남는다")
 	void sharedPhotoStaysReady() {
 		Long a = member();
@@ -534,16 +486,6 @@ class HardDeleteWithdrawnMembersTest {
 
 	private long report(Long reporter, long postId) {
 		return createReport.create(new CreateReportCommand(reporter, "POST", postId, "SPAM", null));
-	}
-
-	private static void sleep(long millis) {
-		try {
-			Thread.sleep(millis);
-		}
-		catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			throw new IllegalStateException(e);
-		}
 	}
 
 	private String status(long assetId) {

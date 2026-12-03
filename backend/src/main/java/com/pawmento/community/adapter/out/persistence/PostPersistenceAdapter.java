@@ -61,14 +61,8 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 		return postJpaRepository.findByIdAndDeletedAtIsNull(postId).map(this::toDomain);
 	}
 
-	// 신고 접수의 첫 읽기다. 글 행을 먼저 공유 잠금으로 잡아, 접수가 끝날 때까지 하드 삭제가 이 글을 지우지 못하게 한다.
-	// 그러면 하드 삭제가 신고 보관본을 비울 때 이 신고도 보인다 (#155-S29, #559 리뷰).
-	// 하드 삭제처럼 글 행 → 사진 순서로 잠그도록 첨부 사진 잠금(lockShared)보다 먼저 부른다
 	@Override
 	public Optional<List<Long>> findAttachmentIdsForReport(Long postId) {
-		if (postJpaRepository.lockForShare(postId).isEmpty()) {
-			return Optional.empty();
-		}
 		var rows = postJpaRepository.findReportAttachmentRows(postId);
 		if (rows.isEmpty()) {
 			return Optional.empty();
