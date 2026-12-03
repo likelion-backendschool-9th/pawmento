@@ -10,6 +10,7 @@ export type NaverMap = {
     fromOffsetToCoord(point: unknown): NaverLatLng;
   };
   getZoom(): number;
+  getMaxZoom(): number;
   setZoom(zoom: number, effect?: boolean): void;
   morph(center: NaverLatLng, zoom: number): void;
   fitBounds(

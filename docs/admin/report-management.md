@@ -44,8 +44,8 @@
 
 - #112의 접수 트랜잭션에서 글 한 행을 읽어 `snapshot_title`, `snapshot_body`, `snapshot_category_code`, `snapshot_target_version`과 대상 작성자 ID `target_author_id`를 함께 저장한다. 캡처 시각은 `created_at`과 같다. 상세의 `authorId`와 작성자 본인 처리 판정은 `target_author_id`를 사용하므로, 대상 행을 찾을 수 없어도 작성자 ID가 남는다. (고침 #112: 대상 행 없는 신고에서도 작성자 확인, PR #276 리뷰) 신고 전용 데이터에 닉네임·이메일·연락처·IP·요청 헤더를 복제하지 않는다.
 - 상세는 `reportId`, `targetType`, `targetId`, `reporterId`, `authorId`, `status`, `reasonType`, `reasonDetail`, `createdAt`, 신고 `version`, `snapshot`(당시 `title`(제목 없는 대상은 null), `body`, `targetVersion`, 글이면 `categoryCode`), 현재 `targetState`와 `targetVersion`을 반환한다. 현재 대상을 찾을 수 없으면 `targetState: MISSING`, `targetVersion: null`이다. (고침 #112: 대상 일반화) 처리 뒤에는 `processedBy`, `processedAt`, `resolutionNote`를 반환한다. 신고자·작성자 정보는 내부 ID까지만 제공하고, 판단 자료는 신고 당시 내용으로 한정한다.
-- 작성자가 삭제한 글의 만료 전 스냅샷은 유지하고 현재 상태를 DELETED로 표시한다. 공개 상세는 404다. 회원 탈퇴 이후에도 신고와 스냅샷, 내부 작성자 ID는 기존 보존 정책에 따라 유지한다.
-- RESOLVED 또는 DISMISSED 처리 시점부터 1년이 지나면 `snapshot_title`, `snapshot_body`, `reason_detail`을 지운다. 신고 행과 재신고 판정에 쓰는 `snapshot_target_version`, 작성자 본인 판정에 쓰는 `target_author_id`는 유지한다. (고침 #112: 컬럼 이름 통일) PENDING은 처리 전에 정리하지 않는다. 만료 상세는 `snapshot: null`, `snapshotExpired: true`로 반환한다. 정리 작업은 첫 만료 전에 별도 PR로 진행한다.
+- 작성자가 삭제한 글의 만료 전 스냅샷은 유지하고 현재 상태를 DELETED로 표시한다. 공개 상세는 404다. 작성자가 회원 탈퇴하고 30일 보관이 끝나면 글 행까지 지워지고(현재 상태 `MISSING`), 처리 대기 여부와 상관없이 스냅샷(제목·본문·이미지 참조)을 지우고 `snapshot_cleared_at`을 적는다. 신고 행과 `target_author_id`·`snapshot_target_version`은 유지한다([회원 탈퇴](../member/withdrawal.md) Q6·#155-S29, [#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511)).
+- RESOLVED 또는 DISMISSED 처리 시점부터 1년이 지나면 `snapshot_title`, `snapshot_body`, `reason_detail`을 지운다. 신고 행과 재신고 판정에 쓰는 `snapshot_target_version`, 작성자 본인 판정에 쓰는 `target_author_id`는 유지한다. (고침 #112: 컬럼 이름 통일) PENDING은 처리 전에 정리하지 않는다. 다만 작성자 탈퇴 30일 뒤 지우는 경우(위의 탈퇴 규칙)는 PENDING도 정리하고, 관리자는 대상 없음으로 처리한다 (고침 #511). 만료 상세는 `snapshot: null`, `snapshotExpired: true`로 반환한다. 정리 작업은 첫 만료 전에 별도 PR로 진행한다.
 - 만료된 신고는 목록에도 남고, 위 목록 계약에 따라 `snapshotTitle: null`과 `snapshotExpired: true`를 반환한다.
 
 ### Q3·Q5 — 처리·기각과 게시글 숨김
@@ -116,9 +116,9 @@
 관리자는 허용된 신고 상세와 Q4가 정한 시점·범위의 대상 내용을 확인한다.
 
 #92-S2 정상: 상세와 삭제된 대상 [테스트]
-- 접수 뒤 수정되거나 삭제된 글의 신고를 관리자가 조회하면 접수 스냅샷과 현재 상태·버전을 구분해 반환한다. 작성자 탈퇴 뒤에도 보존 기간 내 내부 ID와 스냅샷을 유지한다. 대상 글이 삭제됐으면 현재 상태는 DELETED이고 공개 상세는 404다. (고침 #92: 담당자 답변으로 상세 반환 범위 확정)
+- 접수 뒤 수정되거나 삭제된 글의 신고를 관리자가 조회하면 접수 스냅샷과 현재 상태·버전을 구분해 반환한다. 작성자 탈퇴 보관(30일) 동안은 내부 ID와 스냅샷을 유지하고, 그 뒤에는 스냅샷을 지우고 내부 ID는 유지한다(#511). 대상 글이 삭제됐으면 현재 상태는 DELETED이고 공개 상세는 404다. (고침 #92: 담당자 답변으로 상세 반환 범위 확정)
 - 대상 행을 찾을 수 없는 신고는 상세가 200이고 스냅샷·`authorId`(접수 때 저장한 값)를 그대로 반환하며, `targetState: MISSING`, `targetVersion: null`이다. 소프트 삭제된 DELETED와 구분한다. (고침 #112: PR #276 리뷰)
-- 처리한 지 1년이 지난 신고의 정리 작업은 제목·본문·사유 상세를 지우고 재신고에 필요한 스냅샷 게시글 버전을 보존한다. 만료 상세는 `snapshot: null`, `snapshotExpired: true`이며 PENDING은 정리되지 않는다. 실제 정리 작업은 별도 PR에서 검증한다.
+- 처리한 지 1년이 지난 신고의 정리 작업은 제목·본문·사유 상세를 지우고 재신고에 필요한 스냅샷 게시글 버전을 보존한다. 만료 상세는 `snapshot: null`, `snapshotExpired: true`이며 PENDING은 정리되지 않는다(작성자 탈퇴 30일 뒤 정리는 예외, #511). 실제 정리 작업은 별도 PR에서 검증한다.
 
 ## 3. 처리·기각과 원본 보호 (#92-R3)
 

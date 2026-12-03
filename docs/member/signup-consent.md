@@ -155,6 +155,7 @@
    - 이 단계가 개발 서버에 들어간 뒤 `pawmento.member.consent-gate.enabled`를 켠다(배포 설정)
 6. 약관 본문 페이지 — S11의 "보기"
    - 파일: `/terms/service`, `/terms/privacy`, `/terms/location` 정적 페이지(Q2). 내용은 1단계 초안을 팀이 확정한 것
+   - 서비스 이용약관 제10조③·제11조와 개인정보 동의 4항(탈퇴 30일 뒤 전체 삭제)은 [회원 탈퇴](withdrawal.md) 작업 순서 6의 3단계와 스케줄러가 켜진 뒤에 공개한다 (고침 #511: #518 리뷰)
    - 개인정보 처리방침(누구나 보는 공개 문서) 초안과 `/privacy-policy` 페이지도 이 단계에서 더한다
 7. 위치정보 동의 저장과 API — S13, S14, S16의 동의 부분
    - 파일: `member.location_consent_version` 컬럼, `MemberResponse`의 `locationConsentRequired`, 새 `AgreeLocationConsentUseCase`·`RevokeLocationConsentUseCase`, 다른 도메인이 묻는 입력 포트 `CheckLocationConsentUseCase`, `ErrorCode`에 `LOCATION_CONSENT_REQUIRED`
@@ -176,7 +177,7 @@
 - 동의 이력(`member_consent`)은 회원이 하드 삭제될 때 함께 지운다(#155-R6의 회원 삭제와 같은 트랜잭션).
 - 동의 전 막기는 `global/security`의 필터(`ConsentGateFilter`)가 로그인·권한 확인 뒤에 한다. 필터는 회원 저장소를 모르므로 `ConsentStatusReader`로 묻고 member가 회원 행을 읽어 `Member.needsConsent()`로 답한다(`AuthVersionReader`와 같은 구조). 켜면 로그인한 요청마다 회원 조회가 하나 더 는다. (고침 #506: 3단계 구현)
 - 막기를 켜면 "동의하지 않음"으로 지운 소셜 계정의 연결 끊기는 하드 삭제 스케줄러(`pawmento.member.hard-delete.enabled`)가 켜져야 실제로 된다. 막기를 먼저 켜면 그때까지 끊기가 대기열에 남는다. (고침 #506: 3단계 구현)
-- 탈퇴 확인 화면과 약관·개인정보 처리방침에 "가족 반려동물에 남긴 다이어리·질문 답변은 지워지지 않고 작성자가 '탈퇴한 회원'으로 표시돼요"를 넣는다([회원 탈퇴](withdrawal.md) 정한 것).
+- 탈퇴 확인 화면과 약관·개인정보 처리방침에 "탈퇴 후 30일이 지나면 가족 반려동물에 남긴 기록과 커뮤니티 글까지 모두 지워져요"를 넣는다([#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511), 고침 #506: 12/3 — 기록을 남기던 #155 결정이 바뀜).
 
 ## 가정
 - 막지 않는 API는 S6의 목록이 전부다. 반려동물 등록 같은 첫 화면 API도 동의 뒤에만 쓴다.
