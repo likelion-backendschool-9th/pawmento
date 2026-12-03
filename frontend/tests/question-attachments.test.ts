@@ -6,7 +6,7 @@ import { createQuestionWriteApi } from "../features/question/api/questionWriteAp
 const asset = (purpose = "QUESTION_ANSWER_ATTACHMENT", type = "IMAGE", status = "PENDING") => ({ assetId: 81, petId: 1, purpose, type, status, expiresAt: "2030-01-01T00:00:00Z", mimeType: status === "READY" ? type === "IMAGE" ? "image/png" : "audio/mp4" : null, sizeBytes: status === "READY" ? 12 : null, durationMs: type === "AUDIO" ? 1000 : null });
 const answer = { answerId: 5, petId: 1, promptId: 2, mode: "ACTIVE", questionId: 3, question: "질문", author: { memberId: 9, displayName: "나" }, content: "답변", answeredAt: "2026-12-03T00:00:00Z", answeredDate: "2026-12-03", updatedAt: "2026-12-03T00:00:00Z", version: 5, attachments: [] };
 
-test("#550-S1 질문 파일은 전용 용도로 예약·전송·상태 확인하고 GPS 동의를 보내지 않는다", async () => {
+test("#514-S7 질문 파일은 전용 용도로 예약·전송·상태 확인하고 GPS 동의를 보내지 않는다", async () => {
   const bodies: Record<string, unknown>[] = [];
   const api = createMediaUploadApi(createApiClient({ fetch: async (_url, init) => {
     assert.equal(init?.credentials, "include");
@@ -23,7 +23,7 @@ test("#550-S1 질문 파일은 전용 용도로 예약·전송·상태 확인하
   assert.equal(bodies.length, 1, "질문 GPS 사용 요청은 외부에 전송하지 않음");
 });
 
-test("#550-S2 [보안] 다른 용도·아이·유형·15MB/5분 초과 응답을 첨부로 받지 않는다", async () => {
+test("#514-S7 [보안] 다른 용도·아이·유형·15MB/5분 초과 응답을 첨부로 받지 않는다", async () => {
   for (const dto of [asset("DIARY_ATTACHMENT"), { ...asset(), petId: 2 }, asset("QUESTION_ANSWER_ATTACHMENT", "AUDIO"), { ...asset("QUESTION_ANSWER_ATTACHMENT", "IMAGE", "READY"), sizeBytes: 15728641 }]) {
     const api = createMediaUploadApi(createApiClient({ fetch: async () => Response.json(dto) }), "QUESTION_ANSWER_ATTACHMENT");
     await assert.rejects(api.get("1", "81", undefined, "IMAGE"), { code: "INVALID_RESPONSE" });
@@ -32,7 +32,7 @@ test("#550-S2 [보안] 다른 용도·아이·유형·15MB/5분 초과 응답을
   await assert.rejects(api.get("1", "81", undefined, "AUDIO"), { code: "INVALID_RESPONSE" });
 });
 
-test("#550-S3 답변 첨부 변경은 전체 ID·빈 배열을 보내고 미변경은 생략하며 잘못된 ID를 외부에 쓰지 않는다", async () => {
+test("#514-S4 답변 첨부 변경은 전체 ID·빈 배열을 보내고 미변경은 생략하며 잘못된 ID를 외부에 쓰지 않는다", async () => {
   const bodies: Record<string, unknown>[] = [];
   const api = createQuestionWriteApi(createApiClient({ fetch: async (_url, init) => {
     bodies.push(JSON.parse(String(init?.body)));

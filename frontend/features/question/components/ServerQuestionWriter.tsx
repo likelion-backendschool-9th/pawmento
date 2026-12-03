@@ -56,13 +56,15 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const attachmentBusy = uploads.blocked || voice.recording || voice.requesting || !!voice.clip;
   const mutation = useQuestionMutation(pet.id, pet.mode);
   const { subscribeAccess } = selection;
-  useUnsavedChanges(!saved && (body !== (loaded?.answer?.content ?? "") || uploads.changed || voice.recording || voice.requesting || !!voice.clip || mutation.failure === "unknown"));
+  const hasDraft = !saved && (body !== (loaded?.answer?.content ?? "") || uploads.changed || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "unknown");
+  useUnsavedChanges(hasDraft);
+  // 입력 이벤트 직후의 임시 보호는 유지하되, 변경을 되돌리면 복귀 재조회를 허용한다.
+  useLayoutEffect(() => { dirty.current = hasDraft; });
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; refreshController.current?.abort(); scope.cancel("question-result-review"); }; }, [scope]);
   useLayoutEffect(() => subscribeAccess((event, id) => {
     setRetryAvailable(false);
     if (event === "pet-confirmed" && id === pet.id && route.kind === "current" && !dirty.current) { setLoaded(null); setAttempt(n => n + 1); }
   }), [subscribeAccess, pet.id, route.kind]);
-  useEffect(() => { if (uploads.changed || voice.recording || voice.requesting || voice.clip) dirty.current = true; }, [uploads.changed, voice.recording, voice.requesting, voice.clip]);
   const answerId = route.answerId;
   useEffect(() => {
     if (!ready || loaded) return;
