@@ -22,6 +22,15 @@ interface PostcardJpaRepository extends JpaRepository<PostcardJpaEntity, Long> {
   @Query("delete from PostcardJpaEntity p where p.id = :id")
   int deleteRow(@Param("id") Long id);
 
+  // 하드 삭제(#155-S36)용. 하드 삭제 트랜잭션이 읽어 둔 다른 엔티티를 떼지 않도록 영속성 컨텍스트는 비우지 않는다
+  @Modifying(flushAutomatically = true)
+  @Query("delete from PostcardJpaEntity p where p.ownerMemberId = :memberId")
+  int deleteWrittenBy(@Param("memberId") Long memberId);
+
+  @Modifying(flushAutomatically = true)
+  @Query("delete from PostcardJpaEntity p where p.petId = :petId")
+  int deleteOfPet(@Param("petId") Long petId);
+
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("update PostcardJpaEntity p set p.sourcePhotoKey = :key where p.id = :id")
   int attachSourcePhoto(@Param("id") Long id, @Param("key") String key);
