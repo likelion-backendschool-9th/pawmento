@@ -44,6 +44,10 @@ class MemberHardDeleteAdapter implements LoadExpiredWithdrawalsPort, LockMemberF
 	// 회원을 가리키는 외래 키가 있는 행부터 지운다
 	@Override
 	public void hardDelete(Long memberId, Instant now) {
+		// 동의 이력은 회원과 함께 지운다 (#506 정한 것)
+		entityManager.createQuery("delete from MemberConsentJpaEntity c where c.memberId = :memberId")
+			.setParameter("memberId", memberId)
+			.executeUpdate();
 		entityManager.createQuery("delete from MemberRestoreTokenJpaEntity t where t.memberId = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();

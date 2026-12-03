@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
+import com.pawmento.member.application.exception.ConsentOutdatedException;
 import com.pawmento.member.application.exception.InvalidCredentialsException;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
 
@@ -22,6 +23,12 @@ class MemberExceptionHandler {
 	@ExceptionHandler(InvalidCredentialsException.class)
 	ResponseEntity<ErrorResponse> handle(InvalidCredentialsException e) {
 		return response(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, e);
+	}
+
+	// #506-S4 화면은 이 코드를 보고 정책을 다시 불러 보여 준다
+	@ExceptionHandler(ConsentOutdatedException.class)
+	ResponseEntity<ErrorResponse> handle(ConsentOutdatedException e) {
+		return response(HttpStatus.CONFLICT, ErrorCode.CONSENT_OUTDATED, e);
 	}
 
 	private ResponseEntity<ErrorResponse> response(HttpStatus status, ErrorCode code, RuntimeException e) {

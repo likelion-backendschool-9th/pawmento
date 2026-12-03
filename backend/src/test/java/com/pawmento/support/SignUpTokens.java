@@ -2,12 +2,15 @@ package com.pawmento.support;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import com.pawmento.member.application.port.in.SignUpConsent;
 import com.pawmento.member.application.port.in.SignUpMemberCommand;
 import com.pawmento.member.application.service.VerificationCodes;
+import com.pawmento.member.domain.ConsentPolicy;
 
 // 가입이 이메일 인증 토큰을 요구한 뒤(#279-S11), 가입을 준비 단계로만 쓰는 시나리오 테스트가 함께 쓰는 도우미.
 // 메일 보내기·확인 API를 거치지 않고 "확인을 마친" 인증 줄을 DB에 바로 만들어 가입에 쓸 토큰을 준다.
@@ -44,7 +47,10 @@ public class SignUpTokens {
 
 	// 가입 서비스를 직접 부르는 테스트용. 같은 이메일의 토큰을 받아 가입 명령을 만든다
 	public SignUpMemberCommand command(String email, String rawPassword, String nickname) {
-		return new SignUpMemberCommand(email, rawPassword, nickname, issue(email));
+		// 새 가입 화면처럼 지금 버전의 필수 동의를 모두 보낸다 (#506-S2)
+		return new SignUpMemberCommand(email, rawPassword, nickname, issue(email),
+				new SignUpConsent(ConsentPolicy.VERSION,
+						ConsentPolicy.requiredItems().stream().map(Enum::name).collect(Collectors.toSet())));
 	}
 
 }

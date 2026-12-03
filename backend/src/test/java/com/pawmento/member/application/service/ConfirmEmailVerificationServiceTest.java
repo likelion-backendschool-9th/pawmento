@@ -94,7 +94,7 @@ class ConfirmEmailVerificationServiceTest {
 
 	private static Member member(String passwordHash) {
 		return Member.restore(3L, EMAIL, passwordHash, "보호자", "0001", MemberRole.USER, SENT_AT.minusSeconds(86_400), null,
-				MemberStatus.ACTIVE, null, 1);
+				MemberStatus.ACTIVE, null, 1, null, null);
 	}
 
 	@Test
