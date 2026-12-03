@@ -74,4 +74,10 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query("delete from DiaryEntryJpaEntity e where e.id = :id and e.version = :version")
   int deleteVersion(@Param("id") Long id, @Param("version") Long version);
+
+  @Query("select e.id from DiaryEntryJpaEntity e where e.createdBy = :memberId order by e.id")
+  List<Long> findIdsByCreatedBy(@Param("memberId") Long memberId);
+
+  @Query("select e.id from DiaryEntryJpaEntity e where e.petId = :petId order by e.id")
+  List<Long> findIdsByPetId(@Param("petId") Long petId);
 }

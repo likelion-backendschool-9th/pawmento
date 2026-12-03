@@ -8,7 +8,7 @@ import { Photo } from "@/components/Photo";
 import styles from "../../shell/components/Workspace.module.css";
 import { lifeStyles } from "../../shell/components/LifeUi";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
-import { speciesName } from "../../shell/utils/presentation";
+import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetManagementMode } from "./PetManagementMode";
@@ -152,7 +152,7 @@ function ServerDetail({ session, api, href, entry }: {
           <strong>{pet.name}</strong>
           <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
         </h2>
-        <p>{speciesName[pet.species]}{pet.breed ? ` · ${pet.breed}` : ""}</p>
+        <p>{serverPetSpeciesName(pet)}{pet.breed ? ` · ${pet.breed}` : ""}</p>
         <div className={styles.petStats}>
           <div><strong>{pet.tag}</strong><span>태그</span></div>
           <ManagedPetBirthInfo pet={pet} />

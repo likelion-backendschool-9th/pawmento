@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startAreaRegionRequest, type AreaRegionOutcome } from "../features/map/utils/areaRegionRequest.ts";
+import { regionAnchor } from "../features/map/utils/regionAnchors.ts";
 import { layoutRegionLabels } from "../features/map/utils/regionLabels.ts";
 import {
   MAP_MIN_ZOOM,
@@ -45,7 +46,7 @@ test("#493-S1 지역 집계 실패는 기존 핀으로 전환하고 취소된 �
   assert.equal(aborted, true);
 });
 
-test("#493-S1 밀집한 지도에서 터치가 겹치는 지역은 줄이고 빈 공간이 생기면 이름표를 복원한다", () => {
+test("#493-S1 밀집한 지도에서 이름표 겹침을 줄이고 공간이 생기면 고정 좌표로 복원한다", () => {
   const center = { x: 100, y: 100 };
   const at = (code: string, x: number) => ({ x, y: 100, region: { code, name: "성수동1가" } });
   const markers = [at("A", 100), at("B", 151), at("C", 110)];
@@ -53,6 +54,13 @@ test("#493-S1 밀집한 지도에서 터치가 겹치는 지역은 줄이고 빈
   assert.equal(layoutRegionLabels(markers, center, "C")[0]?.region.code, "C");
   assert.deepEqual(layoutRegionLabels(markers, center, undefined, true).map(({ region }) => region.code), ["A"]);
   assert.equal(layoutRegionLabels([at("A", 100), at("B", 230), at("C", -25)], center).length, 3);
+
+  for (const code of ["28", "41", "28275", "41570"]) {
+    const initial = { code, latitude: 37.5, longitude: 126.8 };
+    const moved = { code, latitude: 37.7, longitude: 126.6 };
+    assert.deepEqual(regionAnchor(initial), regionAnchor(moved));
+    assert.notDeepEqual(regionAnchor(initial), { latitude: initial.latitude, longitude: initial.longitude });
+  }
 });
 
 test("#172-S17 카드가 지도를 덮지 않으면(PC) 지도를 옮기지 않는다", () => {

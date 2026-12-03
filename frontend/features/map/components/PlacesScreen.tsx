@@ -77,7 +77,7 @@ function browserStorage(): PreferenceStorage | null {
 }
 
 export function PlacesScreen() {
-  const { dependencies, state } = useApp();
+  const { dependencies, state, sessionGeneration } = useApp();
   // 정원 모드의 반려동물을 보고 있으면 지도 바탕도 정원 색으로 보인다(MapScreen과 같다)
   const mode = state.pets.find((pet) => pet.id === state.selectedPetId)?.mode;
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
@@ -362,9 +362,13 @@ export function PlacesScreen() {
   // 카드를 연 채 지도만 옮긴 경우 선택 핀을 유지한다. 종류를 바꾼 직후에는 이전 핀을 보여 주지 않는다.
   const areaPin = pinned && categories.includes(pinned.category) &&
     (!loading || areaResponse?.categories === categories) ? pinned : null;
+  const areaCanvasPlaces = useMemo(
+    () => withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin),
+    [limitedWidePins, mapPlaces, areaPin],
+  );
   const canvasPlaces = confirmed
     ? searchCanvasPlaces(true, confirmedPlaces, places, pinned, categories)
-    : withPinned(limitedWidePins ? NO_AREA_PLACES : mapPlaces, areaPin);
+    : areaCanvasPlaces;
   const searchView = confirmed ? confirmedSearchSheet(search.state, confirmed) : null;
   useEffect(() => {
     if (!confirmed || !confirmedPlaces.length || framed.current === confirmed) return;
@@ -527,7 +531,7 @@ export function PlacesScreen() {
     setSelectedId(null);
     setPinned(null);
     setSelectedRegionCode(region.code);
-    setFocus({ point: region, token: ++focusSequence.current, regionZoom: level === "PROVINCE" ? 12 : 15 });
+    setFocus({ point: region, token: ++focusSequence.current, regionZoom: level === "PROVINCE" ? 12 : 13 });
   }
 
   const canvasProps = {
@@ -592,6 +596,8 @@ export function PlacesScreen() {
       >
         {clientId && !naverFailed ? (
           <NaverPlaceCanvas
+            key={sessionGeneration}
+            sessionGeneration={sessionGeneration}
             {...canvasProps}
             clientId={clientId}
             onUnavailable={() => setNaverFailed(true)}
@@ -669,6 +675,10 @@ export function PlacesScreen() {
                 <p className={styles.dataPill} role={showAreaLoading ? "status" : undefined}>
                   {showAreaLoading ? "이 지역 장소를 불러오는 중…" : sheetNote}
                 </p>
+              )}
+              {regions && (
+                <a className={styles.dataPill} href="https://www.data.go.kr/data/15123903/openapi.do"
+                  target="_blank" rel="noreferrer">경계 · 국토교통부 브이월드</a>
               )}
               <MyLocationButton
                 reading={my.state.status === "reading"}
@@ -796,35 +806,29 @@ export function PlacesScreen() {
               {open24h && <span className={styles.badge24}>{open24h}</span>}
             </div>
             <h2>{selected.name}</h2>
-            <p className={styles.address}>
-              <Icon name="pin" size={16} />
-              {shownAddress ?? "주소 정보 없음"}
-            </p>
-            {(callHref || shownAddress) && (
-              <div className={styles.actions}>
-                {callHref && (
-                  <a className={`button primary ${styles.call}`} href={callHref}>
-                    <Icon name="phone" size={18} />
-                    전화 걸기
-                  </a>
-                )}
-                {shownAddress && (
-                  <button
-                    type="button"
-                    className={`button secondary ${styles.copy}`}
-                    onClick={() => void copyAddress(selected.id, shownAddress)}
-                  >
-                    <Icon name={copy === "done" ? "check" : "copy"} size={18} />
-                    {copy === "done"
-                      ? "복사했어요"
-                      : copy === "failed"
-                        ? "복사하지 못했어요"
-                        : "주소 복사"}
-                  </button>
-                )}
-              </div>
+            <div className={styles.addressRow}>
+              <p className={styles.address}>
+                <Icon name="pin" size={16} />
+                <span>{shownAddress ?? "주소 정보 없음"}</span>
+              </p>
+              {shownAddress && (
+                <button
+                  type="button"
+                  className={styles.copy}
+                  onClick={() => void copyAddress(selected.id, shownAddress)}
+                >
+                  <Icon name={copy === "done" ? "check" : "copy"} size={16} />
+                  {copy === "done" ? "복사 완료" : copy === "failed" ? "복사 실패" : "주소 복사"}
+                </button>
+              )}
+            </div>
+            {callHref && (
+              <a className={styles.call} href={callHref}>
+                <Icon name="phone" size={18} />
+                전화 걸기
+              </a>
             )}
-            {(opening || selected.phone) && (
+            {(opening || callHref) && (
               <ul className={styles.facts}>
                 {opening && (
                   <li>
@@ -832,9 +836,9 @@ export function PlacesScreen() {
                     {opening}
                   </li>
                 )}
-                {selected.phone && callHref && (
+                {callHref && (
                   <li>
-                    <Icon name="phone" size={19} />
+                    <Icon name="phone" size={18} />
                     <span className={styles.number}>{selected.phone}</span>
                   </li>
                 )}
@@ -844,7 +848,7 @@ export function PlacesScreen() {
               {sourceLine(selected.category, result?.dataAsOf ?? null)}
             </p>
             <span className="visually-hidden" role="status">
-              {copy === "done" ? "주소를 복사했어요" : ""}
+              {copy === "done" ? "주소를 복사했어요" : copy === "failed" ? "주소를 복사하지 못했어요" : ""}
             </span>
           </aside>
         )}

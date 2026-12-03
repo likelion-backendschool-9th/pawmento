@@ -8,6 +8,8 @@ import { createApiClient } from "../lib/http/apiClient.ts";
 import { createPetSelectionHint } from "../features/pet/utils/petSelectionHint.ts";
 import { createServerPetSelection } from "../features/pet/utils/serverPetSelection.ts";
 import type { ServerPet } from "../features/pet/types/ServerPet.ts";
+import { serverPetSpeciesName } from "../features/pet/types/petSpecies.ts";
+import { petSpeciesName } from "../features/shell/utils/presentation.ts";
 
 const pet = (id: string, mode: ServerPet["mode"] = "ACTIVE"): ServerPet => ({ id, name: "가족의 친구", tag: "tag", species: "CAT", mode, accessRole: "FAMILY", birthday: null, birthYear: 2020, ageByYear: 6, profilePhoto: null });
 function deferred<T>() {
@@ -41,6 +43,23 @@ test("#400-S1 공통 API의 숫자 ID와 사진 URL을 검증하고 잘못된 �
       await assert.rejects(request(), (cause: unknown) => cause instanceof ApplicationError && cause.code === code && !("status" in cause));
     }
   }
+});
+
+test("#85-S18 공용 API에서 기존 유형과 새 유형의 표시 이름을 함께 읽는다", async () => {
+  let response = [
+    { ...pet("1"), petId: 1, species: "OTHER" },
+    { ...pet("2"), petId: 2, species: "BIRD" },
+    { ...pet("3"), petId: 3, species: "CUSTOM", customSpeciesName: "저빌" },
+  ];
+  const api = createAccessiblePetApi(createApiClient({ fetch: async () => Response.json(response) }));
+  assert.deepEqual((await api.list()).map(serverPetSpeciesName), ["그 외", "새", "저빌"]);
+  for (const customSpeciesName of [undefined, "\u00a0\u3000\ufeff", "저빌\u2028친구", "가".repeat(101)]) {
+    response = [{ ...pet("4"), petId: 4, species: "CUSTOM", customSpeciesName }];
+    await assert.rejects(api.list(), (cause: unknown) =>
+      cause instanceof ApplicationError && cause.code === "INVALID_RESPONSE");
+  }
+  assert.equal(petSpeciesName({ species: "OTHER" }), "그 외");
+  assert.equal(petSpeciesName({ species: "OTHER", speciesDetail: "토끼" }), "토끼");
 });
 
 test("#400-S2 저장 힌트보다 URL이 우선하고 확인 후에만 복구하며 첫 아이를 자동 선택하지 않는다", async () => {

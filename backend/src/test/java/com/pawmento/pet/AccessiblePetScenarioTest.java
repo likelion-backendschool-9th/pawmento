@@ -30,6 +30,7 @@ import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.PetMode;
 import com.pawmento.pet.domain.PetSpecies;
+import com.pawmento.postcard.application.port.out.LoadPostcardPetPort;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
@@ -47,6 +48,7 @@ class AccessiblePetScenarioTest {
     @Autowired DeletePetFamilyMemberPort deleteFamily;
     @Autowired ChangePetOwnerUseCase transfer;
     @Autowired TransactionTemplate transactions;
+    @Autowired LoadPostcardPetPort postcardPets;
 
     @Test
     @DisplayName("#394-S1 소유·가족을 ID순으로 합치고 중복·타인 아이는 제외한다")
@@ -181,6 +183,55 @@ class AccessiblePetScenarioTest {
         mvc.perform(get(ROOT + "/" + id).with(as(next)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.accessRole").value("OWNER"));
         mvc.perform(get("/api/v1/pets/" + id).with(as(owner))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("#85-S15 기존과 직접 입력 종류의 다른 프로필 필드를 바꿔도 종류가 보존된다")
+    void editsOtherFieldsWithoutChangingSpecies() throws Exception {
+        long owner = MEMBERS.incrementAndGet();
+        long legacy = pet(owner, "OTHER", PetMode.ACTIVE, null, null);
+        long custom = savePet.save(Pet.restore(null, owner, "친구", "custom", PetSpecies.CUSTOM, null,
+                null, PetMode.ACTIVE, null, null, null, null, "저빌"));
+
+        for (long petId : List.of(legacy, custom)) {
+            mvc.perform(patch("/api/v1/pets/" + petId).with(as(owner))
+                    .contentType("application/json").content("{\"name\":\"새 이름\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("새 이름"));
+        }
+        mvc.perform(get("/api/v1/pets").with(as(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].petId").value(legacy))
+                .andExpect(jsonPath("$[0].species").value("OTHER"))
+                .andExpect(jsonPath("$[1].petId").value(custom))
+                .andExpect(jsonPath("$[1].customSpeciesName").value("저빌"));
+        mvc.perform(get("/api/v1/pets/" + custom).with(as(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.species").value("CUSTOM"))
+                .andExpect(jsonPath("$.customSpeciesName").value("저빌"));
+    }
+
+    @Test
+    @DisplayName("#85-S18 공용 목록과 가족 조회에서 기존·기본·직접 입력 종류를 함께 읽는다")
+    void readsLegacyStandardAndCustomSpecies() throws Exception {
+        long owner = MEMBERS.incrementAndGet();
+        long family = MEMBERS.incrementAndGet();
+        long legacy = pet(family, "OTHER", PetMode.ACTIVE, null, null);
+        long bird = pet(owner, "BIRD", PetMode.GARDEN, null, null);
+        long custom = savePet.save(Pet.restore(null, owner, "친구", "custom", PetSpecies.CUSTOM, null,
+                null, PetMode.ACTIVE, null, null, null, null, "저빌"));
+        join(bird, family);
+        join(custom, family);
+
+        mvc.perform(get(ROOT).with(as(family))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].petId").value(legacy))
+                .andExpect(jsonPath("$[0].species").value("OTHER"))
+                .andExpect(jsonPath("$[0].customSpeciesName").doesNotExist())
+                .andExpect(jsonPath("$[1].species").value("BIRD"))
+                .andExpect(jsonPath("$[1].accessRole").value("FAMILY"))
+                .andExpect(jsonPath("$[2].customSpeciesName").value("저빌"));
+        mvc.perform(get(ROOT + "/" + custom).with(as(family))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.species").value("CUSTOM"))
+                .andExpect(jsonPath("$.customSpeciesName").value("저빌"));
+        assertThat(postcardPets.loadOwned(owner, bird).species()).isEqualTo("BIRD");
+        assertThat(postcardPets.loadOwned(owner, custom).species()).isEqualTo("CUSTOM");
     }
 
     private long pet(long owner, String species, PetMode mode, Integer birthYear, Long photo) {

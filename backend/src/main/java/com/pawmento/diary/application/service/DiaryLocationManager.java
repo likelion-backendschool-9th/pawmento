@@ -84,6 +84,14 @@ public class DiaryLocationManager {
             null));
   }
 
+  // 하드 삭제(#155-R6): 위치 원본과 맞는지 보지 않고 지금 있는 핀을 그대로 지운다.
+  // 다시 시도해도 데이터는 그대로라, 어긋났다고 멈추면 그 회원의 정보가 영영 남는다 (#540 리뷰)
+  void purged(Long diaryId, Long petId, Long createdBy, long version) {
+    var state = map.find(diaryId).orElse(null);
+    if (state == null) return;
+    check(map.reconcile(diaryId, petId, createdBy, version, state, null));
+  }
+
   static long next(long version) {
     try {
       return Math.addExact(version, 1);

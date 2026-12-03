@@ -62,10 +62,12 @@ class PetBirthYearSchemaUpgradeTest {
 
 	@Test @DisplayName("#178-S3 기존 날짜·연도 미상 행을 보존하고 nullable 연도 열과 CHECK를 재적용한다")
 	void migrationPreservesRowsAndCanRepeat() throws Exception {
-		var before = jdbc.queryForList("select * from " + schema + ".pets order by id");
+		String existingFields = "select id, owner_member_id, name, tag, species, breed, birthday, "
+				+ "profile_photo_asset_id, mode, version from " + schema + ".pets order by id";
+		var before = jdbc.queryForList(existingFields);
 		updateSchema(); applyConstraint();
 		assertThat(jdbc.queryForList("select birth_year from " + schema + ".pets where birth_year is not null")).isEmpty();
-		assertThat(jdbc.queryForList("select id, owner_member_id, name, tag, species, breed, birthday, profile_photo_asset_id, mode, version from " + schema + ".pets order by id")).isEqualTo(before);
+		assertThat(jdbc.queryForList(existingFields)).isEqualTo(before);
 		jdbc.update("update " + schema + ".pets set birth_year = 2021 where id = 3");
 		updateSchema(); applyConstraint();
 		assertThat(jdbc.queryForObject("select birth_year from " + schema + ".pets where id = 3", Integer.class)).isEqualTo(2021);

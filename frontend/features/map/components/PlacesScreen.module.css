@@ -175,6 +175,8 @@
 .filter b {
   color: var(--text-primary);
   font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .filter[aria-pressed="true"] {
@@ -208,6 +210,7 @@
   bottom: 12px;
   margin-top: 0;
   box-sizing: border-box;
+  /* 카드 내부를 스크롤해도 상단 필터와 선택 핀을 표시할 지도 공간을 남긴다. */
   max-height: max(48px, calc(100% - 196px));
   overflow-y: auto;
   padding-bottom: 18px;
@@ -217,6 +220,7 @@
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 /* 카드가 아래의 마커를 가리므로 닫을 수 있게 한다. 손가락으로 누르기 쉽게 44px 영역을 둔다 */
 .close {
@@ -253,9 +257,6 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 4px 10px 4px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--kind, var(--brand-primary)) 12%, var(--surface-card));
   font-size: 12.5px;
   font-weight: 650;
   color: var(--kind, var(--text-secondary));
@@ -269,31 +270,78 @@
   font-size: 12.5px;
   font-weight: 650;
 }
+.addressRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
 .address {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  min-width: 0;
   gap: 7px;
   margin: 0;
   color: var(--text-secondary);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 .address svg {
   flex: none;
+  margin-top: 3px;
+  color: var(--text-secondary);
 }
-.actions {
+.address span {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.call,
+.copy {
   display: flex;
-  gap: 10px;
-  margin: 16px 0 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.call svg,
+.copy svg {
+  flex: none;
 }
 .call {
-  flex: 3;
   min-height: 48px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  background: var(--brand-primary);
+  color: var(--color-white);
+  font-size: 14px;
+  text-align: center;
   text-decoration: none;
 }
 .copy {
-  flex: 2;
-  min-height: 48px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.call:hover {
+  background: var(--brand-hover);
+}
+.copy:hover {
+  background: var(--surface-subtle);
+}
+.call:focus-visible,
+.copy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .facts {
   margin: 8px 0 0;
@@ -314,7 +362,9 @@
   color: var(--text-secondary);
 }
 .number {
+  min-width: 0;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 .source {
   margin: 10px 0 0;
@@ -396,13 +446,6 @@
   .card h2 {
     margin: 4px 0 4px;
     font-size: 20px;
-  }
-  .actions {
-    margin: 12px 0 2px;
-  }
-  .call,
-  .copy {
-    min-height: 44px;
   }
   .facts li {
     min-height: 40px;
