@@ -2,12 +2,14 @@ package com.pawmento.member.application.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.pawmento.member.application.exception.ConsentOutdatedException;
 import com.pawmento.member.application.exception.DuplicateEmailException;
 import com.pawmento.member.application.exception.DuplicateMemberTagException;
 import com.pawmento.member.application.exception.EmailVerificationRequiredException;
@@ -60,15 +62,20 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 		String tokenHash = codes.hash(token);
 		// #506-S3·S4 동의를 보냈으면 해시·DB 전에 확인한다. 보내지 않았으면 동의 대기로 가입한다
 		SignUpConsent consent = command.consent();
+		Set<ConsentItem> agreed = consent == null ? null : ConsentPolicy.parseItems(consent.agreed());
 		if (consent != null) {
-			ConsentPolicy.requireAgreement(consent.version(), consent.agreed());
+			// 옛 버전이면 항목 구성이 달라졌을 수 있어 누락(400)보다 먼저 409로 다시 보게 한다
+			if (consent.version() != null && !ConsentPolicy.isCurrent(consent.version())) {
+				throw new ConsentOutdatedException();
+			}
+			ConsentPolicy.requireAgreement(consent.version(), agreed);
 		}
 		// BCrypt는 느려서 한 번만 하고, DB 연결을 잡기 전에 끝낸다
 		String passwordHash = passwordHasher.hash(command.rawPassword());
 		for (int attempt = 1; ; attempt++) {
 			try {
 				return transaction.execute(
-						status -> signUpOnce(command.email(), passwordHash, nickname, tokenHash, consent));
+						status -> signUpOnce(command.email(), passwordHash, nickname, tokenHash, agreed));
 			}
 			catch (DuplicateMemberTagException e) {
 				if (attempt == MAX_SAVE_ATTEMPTS) {
@@ -79,7 +86,7 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 	}
 
 	private MemberResult signUpOnce(String email, String passwordHash, String nickname, String tokenHash,
-			SignUpConsent consent) {
+			Set<ConsentItem> agreed) {
 		String normalized = Member.normalizeEmail(email);
 		if (existsMemberPort.existsByEmail(normalized)) {
 			throw EmailConflicts.of(existsMemberPort, normalized);
@@ -90,20 +97,20 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 			throw new EmailVerificationRequiredException();
 		}
 		Member member = Member.register(email, passwordHash, nickname, tagGenerator.next(nickname), now);
-		if (consent == null) {
+		if (agreed == null) {
 			member.awaitConsent();
 		}
 		else {
 			member.agreeConsent(ConsentPolicy.VERSION);
 			// #506-S2 위치정보는 선택이라 체크했을 때만 적는다
-			if (consent.agreed().contains(ConsentItem.LOCATION)) {
+			if (agreed.contains(ConsentItem.LOCATION)) {
 				member.agreeLocationConsent(ConsentPolicy.itemVersion(ConsentItem.LOCATION));
 			}
 		}
 		Member saved = saveMemberPort.save(member);
 		// #506-S2 동의 이력은 회원과 같은 트랜잭션에 쌓는다. 회원 id가 필요해 저장 뒤에 적는다
-		if (consent != null) {
-			recordConsentPort.record(saved.getId(), consent.agreed(), now);
+		if (agreed != null) {
+			recordConsentPort.record(saved.getId(), agreed, now);
 		}
 		return MemberResult.from(saved);
 	}

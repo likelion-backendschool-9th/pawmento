@@ -1,4 +1,4 @@
-package com.pawmento.member.domain.exception;
+package com.pawmento.member.application.exception;
 
 // 화면이 옛 버전의 약관을 보고 동의했다. 409 CONSENT_OUTDATED로 나간다 (#506-S4)
 // 공통 409(CONFLICT)와 코드가 달라 공통 예외를 상속하지 않고 MemberExceptionHandler가 바꾼다
