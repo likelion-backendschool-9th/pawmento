@@ -39,7 +39,7 @@ Geocoding은 기존 `NAVER_MAP_CLIENT_ID/SECRET`과 1초 연결·2초 응답 제
 공통 접두사 `/api/v1` 기준 **GET `/maps/location-search?petId=…&kind=ADDRESS|PLACE&query=…`** 한 개를 추가한다. 조회 요청 body·헤더에서 입력을 보충하지 않는다. `petId`, `kind`, `query`는 각각 쿼리에 정확히 한 번 필요하며 잘못된 인코딩·중복·누락은 400이다.
 
 - petId는 양의 Long이고 kind는 두 값만 허용한다.
-- query는 앞뒤 공백 제거 후 Unicode 코드 포인트 1~100자다. 제어문자·줄바꿈·단독 surrogate를 거부하고 내부 띄어쓰기·한글·숫자는 보존한다. 공급자 URL 문자열에 직접 붙이지 않고 UTF-8 파라미터로 인코딩한다.
+- query는 앞뒤 공백 제거 후 Unicode 코드 포인트 1~100자다. 제어문자·줄바꿈(U+2028/U+2029 포함)·단독 surrogate와 공백/포맷 문자만 있는 입력을 거부한다. 공백 전용 여부는 Character.isWhitespace·Character.isSpaceChar·FORMAT 분류를 함께 사용해 NBSP·좁은 NBSP·폭 없는 공백도 구분한다. 내용이 있는 검색어의 내부 띄어쓰기·한글·숫자·이모지 조합용 포맷 문자는 보존한다. (고침 #588: Unicode 줄 구분 및 공백/포맷 전용 검색 거부) 공급자 URL 문자열에 직접 붙이지 않고 UTF-8 파라미터로 인코딩한다.
 - 검색어가 부정확하거나 다른 지역의 동명 장소일 수 있다. 기기 GPS를 읽거나 지도 중심 좌표를 외부에 추가 전송하지 않는다. 더 정확한 지역명 입력을 안내한다.
 - 결과는 최대 5개이며 더 보기·페이지 API는 이번 범위에 없다. 공급자 전체 건수를 우리 검색의 전체 건수로 노출하지 않는다.
 
