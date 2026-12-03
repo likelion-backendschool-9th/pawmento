@@ -696,7 +696,7 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : regions ? null : sheetSize === "hidden" ? (
+            ) : level !== null ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}
                 type="button"

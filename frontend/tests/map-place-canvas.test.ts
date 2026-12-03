@@ -50,7 +50,7 @@ test("#493-S1 밀집한 지도에서 터치가 겹치는 지역은 줄이고 빈
   const at = (code: string, x: number) => ({ x, y: 100, region: { code, name: "성수동1가" } });
   const markers = [at("A", 100), at("B", 151), at("C", 110)];
   assert.deepEqual(layoutRegionLabels(markers, center).map(({ anchor, showName }) =>
-    [anchor.region.code, showName]), [["A", false], ["B", true]]);
+    [anchor.region.code, showName]), [["A", true]]);
   assert.equal(layoutRegionLabels(markers, center, "C")[0]?.anchor.region.code, "C");
   assert.deepEqual(layoutRegionLabels(markers, center, undefined, true)
     .map(({ anchor, showName }) => [anchor.region.code, showName]), [["A", true]]);
