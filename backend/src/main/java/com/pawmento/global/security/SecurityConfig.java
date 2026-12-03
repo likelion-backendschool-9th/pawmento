@@ -1,5 +1,6 @@
 package com.pawmento.global.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -7,6 +8,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 import jakarta.servlet.DispatcherType;
@@ -16,7 +18,14 @@ import com.pawmento.global.web.ApiPaths;
 class SecurityConfig {
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorResponder errorResponder) {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorResponder errorResponder,
+			ConsentStatusReader consentStatusReader,
+			@Value("${pawmento.member.consent-gate.enabled:false}") boolean consentGateEnabled) {
+		// #506-R3 동의 전 막기. 로그인·권한 확인(AuthorizationFilter)을 통과한 요청만 본다.
+		// 동의 화면(5단계)이 개발 서버에 들어간 뒤 켠다. 꺼져 있으면 체인에 넣지 않아 지금과 같다
+		if (consentGateEnabled) {
+			http.addFilterAfter(new ConsentGateFilter(consentStatusReader, errorResponder), AuthorizationFilter.class);
+		}
 		return http
 			// 토큰 쿠키는 SameSite=Lax라 다른 사이트의 POST·PUT·DELETE 요청에 붙지 않는다. CSRF 토큰을 따로 쓰지 않는다.
 			// 전제: GET 요청은 데이터를 바꾸지 않는다
