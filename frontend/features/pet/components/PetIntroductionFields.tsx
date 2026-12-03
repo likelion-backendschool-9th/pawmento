@@ -3,10 +3,8 @@
 import { useId, type ReactNode } from "react";
 import { BirthdayDateField } from "./BirthdayDateField";
 import { PetKindCombobox } from "./PetKindCombobox";
-import { COMPANION_KINDS } from "../types/companionKinds";
+import type { PetKindChoice, PetKindValue } from "../types/petSpecies";
 import s from "./PetIntroduction.module.css";
-
-type Kind = (typeof COMPANION_KINDS)[number];
 
 const introductionCopy = {
   onboarding: { title: "우리 아이를 소개해 주세요", description: "이름과 사진으로 첫 기억을 시작해요." },
@@ -25,12 +23,12 @@ export function PetIntroductionHeading({ variant = "onboarding" }: { variant?: k
 export function PetIntroductionFields({
   name, onNameChange, kind, onKindChange, onKindPendingChange, birthday,
   onBirthdayChange, birthdayUnknown, onBirthdayUnknownChange, photo,
-  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, kindOptions, readOnlyKindName, birthdayError, birthdayHint,
+  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, birthdayError, birthdayHint,
 }: {
   name: string;
   onNameChange: (value: string) => void;
-  kind: Kind["id"] | null;
-  onKindChange: (kind: Kind) => void;
+  kind: PetKindValue | null;
+  onKindChange: (kind: PetKindChoice) => void;
   onKindPendingChange: (pending: boolean) => void;
   birthday: string;
   onBirthdayChange: (value: string) => void;
@@ -42,8 +40,6 @@ export function PetIntroductionFields({
   birthdayError?: string;
   birthdayHint?: string;
   disabled?: boolean;
-  kindOptions?: readonly Kind[];
-  readOnlyKindName?: string;
 }) {
   const birthdayLabel = useId();
   const birthdayMessage = useId();
@@ -51,9 +47,7 @@ export function PetIntroductionFields({
     <fieldset className={s.photo} disabled={photoDisabled}>{photo}</fieldset>
     <fieldset className={s.fields} disabled={disabled}>
       <label>이름<input value={name} onChange={(event) => onNameChange(event.target.value)} placeholder="아이의 이름을 알려주세요" maxLength={20} required /></label>
-      {readOnlyKindName !== undefined
-        ? <label>종류<input value={readOnlyKindName} readOnly /></label>
-        : <PetKindCombobox value={kind} options={kindOptions} onChange={onKindChange} onPendingChange={onKindPendingChange} />}
+      <PetKindCombobox value={kind} onChange={onKindChange} onPendingChange={onKindPendingChange} />
       <div className={s.field}>
         <span className={s.fieldLabel} id={birthdayLabel}>출생 정보</span>
         <div className={s.birthdayChoices} role="group" aria-labelledby={birthdayLabel}>

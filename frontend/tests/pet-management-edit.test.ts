@@ -68,3 +68,24 @@ test("#85-S8 최신 프로필과 병합해도 미저장 편집을 유지하고 �
   assert.deepEqual(rebaseProfileInput(original, spaced, latestNames), latestNames);
 });
 
+
+test("#516-S1 직접 입력 이름을 바꿀 때는 새 이름과 코드를 함께 보내고 기본 종류로 바꾸면 코드만 보낸다", async () => {
+  const requests: unknown[] = [];
+  const http = {
+    patch: async <T>(_path: string, body: unknown): Promise<T> => {
+      requests.push(body);
+      return undefined as T;
+    },
+  } as ApiClient;
+  const api = createPetManagementApi(http);
+  const custom: RegisterPetInput = { ...original, species: "CUSTOM", customSpeciesName: "저빌" };
+  await api.edit("15", profileChanges(custom, { ...custom, customSpeciesName: " 수달 " }));
+  await api.edit("15", profileChanges(custom, { ...custom, species: "BIRD", customSpeciesName: undefined }));
+  const legacy: RegisterPetInput = { ...original, species: "OTHER" };
+  await api.edit("15", profileChanges(legacy, { ...legacy, name: "콩콩" }));
+  assert.deepEqual(requests, [
+    { species: "CUSTOM", customSpeciesName: "수달" },
+    { species: "BIRD" },
+    { name: "콩콩" },
+  ]);
+});

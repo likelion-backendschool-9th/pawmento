@@ -1,3 +1,5 @@
+import type { Pet } from "../../features/pet/types/Pet.ts";
+import { hasSupportedPetSpecies, PET_KIND_OPTIONS } from "../../features/pet/types/petSpecies.ts";
 import { isBirthSelection } from "../../features/pet/utils/birthDateSelection.ts";
 import { emptyWorkspace } from "../../features/shell/types/workspace.ts";
 import type { Workspace } from "../../features/shell/types/workspace.ts";
@@ -54,12 +56,20 @@ function pets(value: unknown): boolean {
           "mode",
         ]) &&
         object(p) &&
-        ["DOG", "CAT", "OTHER"].includes(p.species as string) &&
+        (p.customSpeciesName === undefined || typeof p.customSpeciesName === "string") &&
+        hasSupportedPetSpecies(p.species as string, p.customSpeciesName) &&
         ["ACTIVE", "GARDEN"].includes(p.mode as string) &&
         (p.speciesDetail === undefined || typeof p.speciesDetail === "string") &&
         (p.birthDatePreview === undefined || (typeof p.birthDatePreview === "string" && p.birthDatePreview.length < 10 && !p.birthday && isBirthSelection(p.birthDatePreview))),
     )
   );
+}
+function migratePetKinds(pets: Pet[]): Pet[] {
+  return pets.map((pet) => {
+    if (pet.species !== "OTHER" || !pet.speciesDetail) return pet;
+    const known = PET_KIND_OPTIONS.find(({ label }) => label === pet.speciesDetail);
+    return known ? { ...pet, species: known.species, speciesDetail: undefined } : pet;
+  });
 }
 export function migrateLegacyWorkspace(value: unknown): Workspace {
   if (
@@ -71,7 +81,7 @@ export function migrateLegacyWorkspace(value: unknown): Workspace {
     throw Error("Invalid legacy workspace");
   const state: Workspace = {
     ...emptyWorkspace(),
-    pets: value.pets as Workspace["pets"],
+    pets: migratePetKinds(value.pets as Pet[]),
     selectedPetId: value.selectedPetId,
   };
   const seen = new Set<string>();
@@ -263,5 +273,5 @@ export function readWorkspaceSnapshot(value: unknown): Workspace {
       answerKeys.add(key);
     }
   }
-  return s as unknown as Workspace;
+  return { ...s, pets: migratePetKinds(s.pets as Pet[]) } as unknown as Workspace;
 }

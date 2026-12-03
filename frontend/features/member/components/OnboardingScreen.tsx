@@ -9,7 +9,6 @@ import { Photo } from "@/components/Photo";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { isDemoAccount } from "../types/account";
 import type { Pet, PetInput } from "@/features/pet/types/Pet";
-import { COMPANION_KINDS } from "@/features/pet/types/companionKinds";
 import { PetIntroductionFields, PetIntroductionHeading } from "@/features/pet/components/PetIntroductionFields";
 import { today } from "@/lib/date";
 import { isCalendarDate } from "@/lib/calendar";
@@ -29,7 +28,6 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
   const app = useApp();
   const router = useRouter();
   const [input, setInput] = useState<Omit<PetInput, "species"> & { species: PetInput["species"] | null }>({ name: "", species: null, breed: "", birthday: "", photoUrl: "" });
-  const [kind, setKind] = useState<(typeof COMPANION_KINDS)[number]["id"] | null>(null);
   const [kindPending, setKindPending] = useState(false);
   const [birthdayUnknown, setBirthdayUnknown] = useState(false);
   const [code, setCode] = useState("");
@@ -44,7 +42,7 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [memberPets] = useState(app.state.pets.length);
   const invitation = app.dependencies.onboardingPreview.invitation;
-  useUnsavedChanges(!saved && step === "register" && Boolean(input.name || input.birthday || input.birthDatePreview || input.photoUrl || kind !== null || kindPending || birthdayUnknown));
+  useUnsavedChanges(!saved && step === "register" && Boolean(input.name || input.birthday || input.birthDatePreview || input.photoUrl || input.species !== null || kindPending || birthdayUnknown));
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -52,7 +50,7 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
     pending.current = true; setBusy(true); setError("");
     try {
       if (step === "register") {
-        if (!kind || !input.species || kindPending) throw Error("동물 종류를 목록에서 선택해 주세요.");
+        if (!input.species || kindPending) throw Error("동물 종류를 선택하거나 입력한 이름을 확정해 주세요.");
         if (input.birthday && input.birthday > today()) throw Error("생일은 오늘 또는 이전 날짜로 선택해 주세요.");
         if (!choosingMode) { setChoosingMode(true); return; }
         if (!mode) throw Error("시작할 공간을 선택해 주세요.");
@@ -102,7 +100,9 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
             <p className={s.modeNote}>선택한 공간은 나중에 반려동물 관리에서 바꿀 수 있어요.</p>
           </> : step === "register" ? <PetIntroductionFields
             name={input.name} onNameChange={(name) => setInput((old) => ({ ...old, name }))}
-            kind={kind} onKindPendingChange={setKindPending} onKindChange={(option) => { setSaved(false); setError(""); setKind(option.id); setInput((old) => ({ ...old, species: option.species, speciesDetail: option.species === "OTHER" ? option.label : undefined })); }}
+            kind={input.species ? { species: input.species, customSpeciesName: input.customSpeciesName } : null}
+            onKindPendingChange={setKindPending}
+            onKindChange={({ species, customSpeciesName }) => { setSaved(false); setError(""); setInput((old) => ({ ...old, species, customSpeciesName })); }}
             birthday={input.birthDatePreview ?? input.birthday} onBirthdayChange={(selection) => { setSaved(false); const full = isCalendarDate(selection); setInput((old) => ({ ...old, birthday: full ? selection : "", birthDatePreview: full ? undefined : selection })); }}
             birthdayUnknown={birthdayUnknown} onBirthdayUnknownChange={(value) => { setSaved(false); setBirthdayUnknown(value); if (value) setInput((old) => ({ ...old, birthday: "", birthDatePreview: undefined })); }}
             photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => setInput((old) => ({ ...old, photoUrl }))} />}
@@ -111,7 +111,7 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
             <div className={s.demoCode}><span>체험용 코드</span><button type="button" onClick={() => { setCode(invitation.code); setError(""); }}>{invitation.code}<small>입력하기</small></button></div>
           </>}
           {error && <p className={s.error} role="alert">{error}</p>}
-          <button className={s.primary} type="submit" disabled={busy || (choosingMode && !mode)}>{busy ? "기록 공간을 여는 중…" : step === "join" ? "함께 기록 시작하기" : choosingMode ? "이 공간에서 시작하기" : "다음"}<Icon name="arrow" size={18} /></button>
+          <button className={s.primary} type="submit" disabled={busy || (choosingMode && !mode) || (step === "register" && (!input.species || kindPending))}>{busy ? "기록 공간을 여는 중…" : step === "join" ? "함께 기록 시작하기" : choosingMode ? "이 공간에서 시작하기" : "다음"}<Icon name="arrow" size={18} /></button>
         </fieldset>
       </form>}
     </section>

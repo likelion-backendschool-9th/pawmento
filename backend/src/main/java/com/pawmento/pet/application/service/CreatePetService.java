@@ -30,7 +30,7 @@ public class CreatePetService implements CreatePetUseCase {
 		String tag = petTagGenerator.nextTag(command.memberId());
 		LocalDate today = PetDates.today(clock);
 		Pet pet = Pet.create(command.memberId(), command.name(), tag, species, command.breed(),
-				command.birthday(), command.birthYear(), command.birthMonth(), command.birthPrecision(), today);
+				command.birthday(), command.birthYear(), command.birthMonth(), command.birthPrecision(), today, command.customSpeciesName());
 		Long petId = savePetPort.save(pet);
 		return PetResult.from(petId, pet, today);
 	}

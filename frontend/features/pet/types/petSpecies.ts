@@ -22,10 +22,24 @@ const names = {
 } as const;
 
 export type PetSpecies = keyof typeof names;
-export type LegacyPetSpecies = "DOG" | "CAT" | "OTHER";
+export type PetKindValue = {
+  species: PetSpecies;
+  customSpeciesName?: string;
+  speciesDetail?: string;
+};
 
-export function isLegacyPetSpecies(species: PetSpecies): species is LegacyPetSpecies {
-  return species === "DOG" || species === "CAT" || species === "OTHER";
+export type PetKindChoice = Pick<PetKindValue, "customSpeciesName"> & {
+  species: Exclude<PetSpecies, "OTHER">;
+  label: string;
+};
+
+export const PET_KIND_OPTIONS: readonly PetKindChoice[] = (Object.keys(names) as PetSpecies[])
+  .flatMap((species) => species === "OTHER" || species === "CUSTOM" ? [] : [{ species, label: names[species] }]);
+
+export function normalizedCustomSpeciesName(name: string): string | undefined {
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return undefined;
+  const trimmed = name.trim();
+  return hasSupportedPetSpecies("CUSTOM", trimmed) ? trimmed : undefined;
 }
 
 export function hasSupportedPetSpecies(species: string, customName: string | null | undefined): boolean {

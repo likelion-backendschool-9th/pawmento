@@ -111,12 +111,12 @@ class PetScenarioTest {
 
 		MvcResult created = createPet(cookie,
 				"""
-						{"name":"콩이","species":"DOG","breed":"코기","birthday":"2015-03-02"}
+						{"name":"콩이","species":"BIRD","birthday":"2015-03-02"}
 						""")
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.petId").isNumber())
 			.andExpect(jsonPath("$.name").value("콩이"))
-			.andExpect(jsonPath("$.species").value("DOG"))
+			.andExpect(jsonPath("$.species").value("BIRD"))
 			.andExpect(jsonPath("$.mode").value("ACTIVE"))
 			.andReturn();
 
@@ -146,7 +146,7 @@ class PetScenarioTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
 		createPet(cookie, """
-				{"name":"콩이","species":"BIRD"}
+				{"name":"콩이","species":"UNKNOWN"}
 				""")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
@@ -158,6 +158,70 @@ class PetScenarioTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
 		assertThat(listSize(cookie)).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("#516-S1 직접 입력한 동물 종류는 이름을 보존하고 기본 종류로 바꾸면 제거한다")
+	void savesAndEditsCustomSpecies() throws Exception {
+		Cookie cookie = loginAsNewMember();
+		MvcResult created = createPet(cookie, """
+				{"name":"콩이","species":"CUSTOM","customSpeciesName":"\u00A0수달\u3000"}
+				""")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.customSpeciesName").value("수달")).andReturn();
+		Long petId = readLong(created, "$.petId");
+		mockMvc.perform(patch("/api/v1/pets/{petId}", petId).cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON).content("""
+				{"name":"콩콩"}
+				"""))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.customSpeciesName").value("수달"));
+		mockMvc.perform(patch("/api/v1/pets/{petId}", petId).cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON).content("""
+				{"species":"CUSTOM","customSpeciesName":"너구리"}
+				"""))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.customSpeciesName").value("너구리"));
+		mockMvc.perform(patch("/api/v1/pets/{petId}", petId).cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON).content("""
+				{"species":"BIRD"}
+				"""))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.species").value("BIRD"));
+		mockMvc.perform(get("/api/v1/pets/{petId}", petId).cookie(cookie))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.customSpeciesName").doesNotExist());
+	}
+
+	@Test
+	@DisplayName("#85-S14 기존 그 외를 새로 지정하거나 종류와 직접 입력 이름의 조합이 틀리면 거절한다")
+	void rejectsInvalidSpeciesWrites() throws Exception {
+		Cookie cookie = loginAsNewMember();
+		for (String invalid : java.util.List.of(
+			"""
+				{"name":"콩이","species":"OTHER"}
+				""",
+			"""
+				{"name":"콩이","species":"CUSTOM","customSpeciesName":" "}
+				""",
+			"""
+				{"name":"콩이","species":"BIRD","customSpeciesName":"앵무새"}
+				""")) {
+			createPet(cookie, invalid).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION"));
+		}
+		Long petId = createPetId(cookie, """
+				{"name":"콩이","species":"CAT"}
+				""");
+		for (String invalid : java.util.List.of(
+			"""
+				{"species":"OTHER"}
+				""",
+			"""
+				{"customSpeciesName":"수달"}
+				""")) {
+			mockMvc.perform(patch("/api/v1/pets/{petId}", petId).cookie(cookie)
+				.contentType(MediaType.APPLICATION_JSON).content(invalid))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+		}
+		mockMvc.perform(get("/api/v1/pets/{petId}", petId).cookie(cookie))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.species").value("CAT"));
 	}
 
 	@Test
@@ -363,7 +427,7 @@ class PetScenarioTest {
 			"{\"name\":\" \"}",
 			"{\"name\":\"" + "가".repeat(21) + "\"}",
 			"{\"name\":\"바뀌면안됨\",\"birthday\":\"2026-12-15\"}",
-			"{\"species\":\"BIRD\"}")) {
+			"{\"species\":\"UNKNOWN\"}")) {
 			String message = invalid.contains("birthday") ? "생일은 오늘 이전으로 입력해 주세요."
 				: invalid.contains("species") ? "반려동물의 종류를 선택해 주세요." : "이름은 1~20자로 입력해 주세요.";
 			mockMvc.perform(patch("/api/v1/pets/" + petId).cookie(cookie)

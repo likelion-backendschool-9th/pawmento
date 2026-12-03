@@ -9,9 +9,15 @@ final class PetSpeciesParser {
 	}
 
 	static PetSpecies require(String species) {
-		// 새 종류는 먼저 조회에서 읽을 수 있게 하고, 저장 요청은 기존 종류만 받는다.
-		if ("DOG".equals(species) || "CAT".equals(species) || "OTHER".equals(species)) {
-			return PetSpecies.valueOf(species);
+		try {
+			if (species != null) {
+				PetSpecies selected = PetSpecies.valueOf(species);
+				if (selected != PetSpecies.OTHER) {
+					return selected;
+				}
+			}
+		} catch (IllegalArgumentException e) {
+			throw InvalidPetException.invalidSpecies();
 		}
 		throw InvalidPetException.invalidSpecies();
 	}
