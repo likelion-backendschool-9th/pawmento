@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clusterPins, visiblePinGroups } from "../features/map/utils/placeCluster.ts";
+import { clusterPins, fixedPlaceGroups, visiblePinGroups } from "../features/map/utils/placeCluster.ts";
 
 const pin = (id: string, x: number, y = 30) => ({ id, x, y, size: 34 });
 
@@ -29,4 +29,16 @@ test("#368-S1 숫자 버튼과 핀 또는 다른 숫자 버튼이 겹치면 다�
   assert.ok(groups.length > 1);
   assert.deepEqual(groups.flatMap(group => group.ids).sort(), pins.map(({ id }) => id));
   assert.deepEqual(clusterPins([...pins].reverse()), groups);
+});
+
+test("같은 배율에서 화면을 옮겨도 고정 묶음의 구성과 지도 좌표가 같다", () => {
+  const viewport = { width: 390, height: 720 };
+  const pins = [pin("a", 316, 64), pin("b", 333, 80), pin("c", 351, 75)];
+  const placements = (shift: number) => fixedPlaceGroups(
+    pins.map((item) => ({ ...item, x: item.x + shift })),
+    null, viewport, { x: shift, y: 0 },
+  ).map(({ ids, x, y }) => ({ ids, x: x - shift, y }));
+  assert.deepEqual(placements(0), [{ ids: ["a", "b"], x: 308, y: 84 }, { ids: ["c"], x: 351, y: 75 }]);
+  assert.deepEqual(placements(-17), placements(0));
+  assert.deepEqual(placements(18), placements(0));
 });

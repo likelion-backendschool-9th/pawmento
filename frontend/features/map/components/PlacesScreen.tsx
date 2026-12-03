@@ -764,12 +764,8 @@ export function PlacesScreen() {
                   </p>
               )}
               {regionCandidates && (
-                <details className={styles.mapSource}>
-                  <summary>지도 출처</summary>
-                  <a href="https://www.data.go.kr/data/15123903/openapi.do" target="_blank" rel="noreferrer">
-                    국토교통부 · 브이월드 법정구역정보
-                  </a>
-                </details>
+                <a className={styles.dataPill} href="https://www.data.go.kr/data/15123903/openapi.do"
+                  target="_blank" rel="noreferrer">경계 · 국토교통부 브이월드</a>
               )}
               <MyLocationButton
                 reading={my.state.status === "reading"}

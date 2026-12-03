@@ -45,8 +45,8 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
   return !areaLoading && target.sawLoading;
 }
 
-// 첫 화면에서 한 단계 더 축소해 주변 시·도를 탐색할 수 있다.
-export const MAP_MIN_ZOOM = 10;
+// 첫 화면 배율까지 축소할 수 있다.
+export const MAP_MIN_ZOOM = 11;
 export const PLACE_OVERVIEW_CENTER: MapPoint = { latitude: 37.49, longitude: 126.90 };
 export const MAP_START_ZOOM = 11;
 

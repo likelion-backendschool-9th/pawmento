@@ -24,7 +24,7 @@ import {
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
-import { clusterCenter, clusterKey, clusterLabel, visiblePinGroups } from "../utils/placeCluster";
+import { clusterCenter, clusterKey, clusterLabel, fixedPlaceGroups, visiblePinGroups } from "../utils/placeCluster";
 import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
@@ -266,9 +266,15 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            // 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
+            if (province) {
+              latest.current.onRegionSelect?.({
+                ...region, latitude: position.lat(), longitude: position.lng(),
+              });
+              return;
+            }
+            // 구 단계에서는 확대 후 대표 장소에 접근할 수 있게 한다.
             const zoom = current.getZoom();
-            const targetZoom = province ? 12 : 13;
+            const targetZoom = 13;
             const scale = 2 ** (targetZoom - zoom);
             const label = projection.fromCoordToOffset(position);
             const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
@@ -308,7 +314,11 @@ export function NaverPlaceCanvas({
         const y = offset.y - originY;
         return { id: place.id, x, y, size: place.id === selected ? 52 : 34 };
       });
-      const groups = visiblePinGroups(pins, selected, { width, height });
+      const viewport = { width, height };
+      const worldOrigin = projection.fromCoordToOffset(new maps.LatLng(0, 0));
+      const groups = latest.current.areaLoading === undefined
+        ? visiblePinGroups(pins, selected, viewport)
+        : fixedPlaceGroups(pins, selected, viewport, { x: worldOrigin.x - originX, y: worldOrigin.y - originY });
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
