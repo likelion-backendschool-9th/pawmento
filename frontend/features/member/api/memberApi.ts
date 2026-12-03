@@ -31,7 +31,7 @@ export function createMemberApi(http: ApiClient) {
         throw cause;
       }
     },
-        async signUp(input: Credentials & { nickname: string; verificationToken?: string; consent?: SignUpConsent }) {
+      async signUp(input: Credentials & { nickname: string; verificationToken?: string; consent?: SignUpConsent }) {
       await http.post<MemberDto>("/auth/signup", {
         email: input.email,
         password: input.password,
