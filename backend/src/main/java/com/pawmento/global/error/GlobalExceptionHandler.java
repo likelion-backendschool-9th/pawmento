@@ -58,6 +58,25 @@ class GlobalExceptionHandler {
     return new ErrorResponse(ErrorCode.VALIDATION, e.getMessage());
   }
 
+  @ExceptionHandler(RequestLimitExceededException.class)
+  ResponseEntity<ErrorResponse> handle(RequestLimitExceededException e) {
+    var duration = e.getRetryAfter();
+    long seconds = duration.getSeconds() + (duration.getNano() > 0 ? 1 : 0);
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header("Retry-After", Long.toString(seconds))
+        .header("Cache-Control", "no-store")
+        .body(new ErrorResponse(ErrorCode.RATE_LIMIT_EXCEEDED, "요청이 많아요. 잠시 후 다시 시도해 주세요."));
+  }
+
+  @ExceptionHandler(ExternalServiceUnavailableException.class)
+  ResponseEntity<ErrorResponse> handle(ExternalServiceUnavailableException e) {
+    // 외부 어댑터가 안전한 분류만 기록한다. 원본 cause나 메시지를 여기서 출력하지 않는다.
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .header("Cache-Control", "no-store")
+        .body(new ErrorResponse(ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE,
+            "외부 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."));
+  }
+
   @ExceptionHandler(StorageUnavailableException.class)
   @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
   ErrorResponse handle(StorageUnavailableException e) {
