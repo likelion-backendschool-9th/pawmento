@@ -238,11 +238,7 @@ export function NaverPlaceCanvas({
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
           const anchor = regionAnchor(region);
-          const fixed = new maps.LatLng(anchor.latitude, anchor.longitude);
-          const fixedPixel = projection.fromCoordToOffset(fixed);
-          const visible = Math.abs(fixedPixel.x - center.x) <= box.clientWidth / 2 &&
-            Math.abs(fixedPixel.y - center.y) <= box.clientHeight / 2;
-          const position = visible ? fixed : new maps.LatLng(region.latitude, region.longitude);
+          const position = new maps.LatLng(anchor.latitude, anchor.longitude);
           return { region, position, ...projection.fromCoordToOffset(position) };
         }), center, latest.current.selectedRegionCode, province);
         markers.current = labels.map(({ region, position }) => {
@@ -263,25 +259,11 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            if (!province) {
-              latest.current.onRegionSelect?.(region);
-              return;
-            }
-            // 시·도 이름표를 중심으로 확대해도 대표 장소가 보일 때만 그 중심을 쓴다.
-            const zoom = current.getZoom();
-            const scale = 2 ** (12 - zoom);
-            const label = projection.fromCoordToOffset(position);
-            const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
-            const covered = latest.current.coveredBottom?.() ?? 0;
-            const inset = fitMargin(box.clientHeight, covered);
-            const offset = regionCenterOffset(zoom, 12, box.clientHeight, covered);
-            const x = box.clientWidth / 2 + (place.x - label.x) * scale;
-            const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
-            const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
-              y >= inset.top && y <= box.clientHeight - inset.bottom;
-            latest.current.onRegionSelect?.(placeStaysVisible
-              ? { ...region, latitude: position.lat(), longitude: position.lng() }
-              : region);
+            latest.current.onRegionSelect?.({
+              ...region,
+              latitude: position.lat(),
+              longitude: position.lng(),
+            });
           };
           return new maps.Marker({
             map: current, position,
@@ -302,14 +284,17 @@ export function NaverPlaceCanvas({
       const positions = new Map(items.map((place) => [
         place.id, new maps.LatLng(place.latitude, place.longitude),
       ]));
-      const pins = items.flatMap((place) => {
+      const pins = items.map((place) => {
         const offset = projection.fromCoordToOffset(positions.get(place.id)!);
         const x = offset.x - originX;
         const y = offset.y - originY;
-        if (place.id !== selected && (x < 0 || x > width || y < 0 || y > height)) return [];
-        return [{ id: place.id, x, y, size: place.id === selected ? 52 : 34 }];
+        return { id: place.id, x, y, size: place.id === selected ? 52 : 34 };
       });
-      const groups = clusterPins(pins, selected, { width, height });
+      // 화면 안쪽으로 중심을 밀면 같은 배율에서 지도를 밀 때도 묶음이 다시 합쳐진다.
+      const groups = clusterPins(pins, selected).filter(({ ids, x, y, size }) =>
+        ids.includes(selected ?? "") ||
+        (x + size / 2 >= 0 && x - size / 2 <= width && y + size / 2 >= 0 && y - size / 2 <= height),
+      );
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
