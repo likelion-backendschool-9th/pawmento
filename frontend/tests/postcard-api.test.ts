@@ -122,9 +122,10 @@ test("#129-S8 삭제를 취소하면 요청이 없고 확인 후 204를 받으�
   assert.equal(updated?.nextCursor, page.nextCursor);
 });
 
-test("#129-S8 [외부] 삭제 실패 뒤 엽서가 없으면 성공하고 확인할 수 없으면 원래 오류를 던진다", async () => {
+test("#129-S8 [외부] 삭제 실패 뒤 재조회 결과에 따라 성공하거나 오류를 전달한다", async () => {
   const notFound = new ApiError(404, "UNKNOWN", "엽서를 찾을 수 없어요.");
-  let removeError: Error = new TypeError("연결이 끊겼어요.");
+  const networkError = new TypeError("연결이 끊겼어요.");
+  let removeError: Error = networkError;
   let lookupResult: ServerPostcard | Error = notFound;
   let lookups = 0;
   const api: Pick<PostcardApi, "remove" | "get"> = {
@@ -149,9 +150,16 @@ test("#129-S8 [외부] 삭제 실패 뒤 엽서가 없으면 성공하고 확인
   await assert.rejects(remove, (cause) => cause === removeError);
   assert.equal(lookups, 4);
 
-  removeError = new ApiError(401, "UNKNOWN", "로그인이 필요합니다.");
+  const unauthorized = new ApiError(401, "UNKNOWN", "로그인이 필요합니다.");
+  removeError = networkError;
+  lookupResult = unauthorized;
+  await assert.rejects(remove, (cause) => cause === unauthorized);
+  assert.equal(lookups, 5);
+
+  removeError = unauthorized;
+  lookupResult = notFound;
   await assert.rejects(remove, (cause) => cause === removeError);
-  assert.equal(lookups, 4);
+  assert.equal(lookups, 5);
 });
 
 test("#129-S2 가족과 정원 모드가 아닌 아이는 안내 대상이고 엽서 요청을 보내지 않는다", async () => {

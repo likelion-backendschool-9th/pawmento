@@ -81,7 +81,10 @@ export async function removeConfirmedPostcard(
     try {
       await api.get(petId, postcardId);
     } catch (lookupError) {
-      if (lookupError instanceof ApiError && lookupError.status === 404) return true;
+      if (lookupError instanceof ApiError) {
+        if (lookupError.status === 401) throw lookupError;
+        if (lookupError.status === 404) return true;
+      }
     }
     throw cause;
   }
