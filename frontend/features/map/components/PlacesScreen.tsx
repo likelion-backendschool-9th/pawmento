@@ -764,7 +764,7 @@ export function PlacesScreen() {
                   </p>
               )}
               {regionCandidates && (
-                <a className={styles.dataPill} href="https://www.data.go.kr/data/15123903/openapi.do"
+                <a className={styles.boundarySource} href="https://www.data.go.kr/data/15123903/openapi.do"
                   target="_blank" rel="noreferrer">경계 · 국토교통부 브이월드</a>
               )}
               <MyLocationButton

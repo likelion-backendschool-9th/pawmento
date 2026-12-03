@@ -24,7 +24,7 @@ import {
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
-import { clusterCenter, clusterKey, clusterLabel, fixedPlaceGroups, visiblePinGroups } from "../utils/placeCluster";
+import { clusterCenter, clusterKey, clusterLabel, visiblePinGroups } from "../utils/placeCluster";
 import placeStyles from "./PlacesScreen.module.css";
 import styles from "./MapScreen.module.css";
 
@@ -153,6 +153,11 @@ export function NaverPlaceCanvas({
     const box = element.current;
     if (!current || !maps || !box) return;
     const { focus: wanted, selectedId: chosen } = latest.current;
+    const minZoom = placeMapOptions(latest.current.areaLoading === undefined).minZoom;
+    if (current.getMinZoom() !== minZoom) {
+      current.setOptions({ minZoom });
+      if (current.getZoom() < minZoom) current.setZoom(minZoom, false);
+    }
     if (wanted && handledFocus.current !== wanted.token) {
       handledFocus.current = wanted.token;
       if (wanted.regionZoom !== undefined) {
@@ -318,7 +323,7 @@ export function NaverPlaceCanvas({
       const worldOrigin = projection.fromCoordToOffset(new maps.LatLng(0, 0));
       const groups = latest.current.areaLoading === undefined
         ? visiblePinGroups(pins, selected, viewport)
-        : fixedPlaceGroups(pins, selected, viewport, { x: worldOrigin.x - originX, y: worldOrigin.y - originY });
+        : visiblePinGroups(pins, selected, viewport, { x: worldOrigin.x - originX, y: worldOrigin.y - originY });
       const active = document.activeElement;
       const activeKey = active instanceof HTMLElement && box.contains(active)
         ? active.dataset.placeCluster : undefined;
@@ -510,9 +515,11 @@ export function NaverPlaceCanvas({
 
   // 장소를 고르면 카드가 지도 아래를 덮는다. 선택한 마커가 카드 뒤에 가려지거나 칩에 가려지면 보이는 영역 가운데로 옮긴다.
   // 두 일을 한 곳에서 해야, 옮긴 뒤의 영역으로 마커 위치를 잰다.
+  const searchZoom = areaLoading === undefined;
+
   useEffect(() => {
     settleView();
-  }, [selectedId, focus]);
+  }, [selectedId, focus, searchZoom]);
 
   useEffect(() => {
     drawMe();

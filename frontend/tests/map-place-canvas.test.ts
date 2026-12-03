@@ -95,6 +95,7 @@ test("#317-S2 정보 지도는 시·도 화면에서 시작하고 한도보다 �
   // 첫 진입 배율이 축소 한도와 같다.
   assert.equal(options.zoom, MAP_START_ZOOM);
   assert.equal(options.zoom, options.minZoom);
+  assert.equal(placeMapOptions(true).minZoom, 10);
 });
 
 test("#460-S1 같은 종류에서는 새 범위 안의 핀만 남기고 종류가 바뀌면 비운다", () => {

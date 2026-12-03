@@ -103,11 +103,14 @@ export function visiblePinGroups(
   pins: readonly ScreenPin[],
   selectedId: string | null | undefined,
   viewport: { width: number; height: number },
+  origin = { x: 0, y: 0 },
 ): PinGroup[] {
   const visible = new Set(pins.filter(({ id, x, y }) =>
     id === selectedId || (x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height),
   ).map(({ id }) => id));
-  return clusterPins(pins, selectedId).flatMap((group) => {
+  const worldPins = pins.map((pin) => ({ ...pin, x: pin.x - origin.x, y: pin.y - origin.y }));
+  return clusterPins(worldPins, selectedId).flatMap((worldGroup) => {
+    const group = { ...worldGroup, x: worldGroup.x + origin.x, y: worldGroup.y + origin.y };
     if (!group.ids.some((id) => visible.has(id))) return [];
     if (group.ids.length === 1 || group.ids.includes(selectedId ?? "")) return [group];
     return [{
@@ -116,42 +119,6 @@ export function visiblePinGroups(
       y: fitClusterAxis(group.y, viewport.height),
     }];
   });
-}
-
-// 같은 배율에서 카메라를 옮겨도 장소가 속한 지도 격자는 바뀌지 않는다.
-export function fixedPlaceGroups(
-  pins: readonly ScreenPin[],
-  selectedId: string | null | undefined,
-  viewport: { width: number; height: number },
-  origin: Pick<ScreenPin, "x" | "y">,
-): PinGroup[] {
-  const cells = new Map<string, { column: number; row: number; pins: ScreenPin[] }>();
-  const groups: PinGroup[] = [];
-  const visible = ({ x, y }: Pick<ScreenPin, "x" | "y">) =>
-    x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height;
-  for (const pin of pins) {
-    if (pin.id === selectedId) {
-      groups.push({ ...pin, ids: [pin.id] });
-      continue;
-    }
-    const column = Math.floor((pin.x - origin.x) / CELL_SIZE);
-    const row = Math.floor((pin.y - origin.y) / CELL_SIZE);
-    const key = `${column},${row}`;
-    const cell = cells.get(key);
-    if (cell) cell.pins.push(pin);
-    else cells.set(key, { column, row, pins: [pin] });
-  }
-  for (const cell of cells.values()) {
-    if (cell.pins.length === 1) {
-      const [pin] = cell.pins;
-      if (visible(pin)) groups.push({ ...pin, ids: [pin.id] });
-      continue;
-    }
-    const x = origin.x + (cell.column + 0.5) * CELL_SIZE;
-    const y = origin.y + (cell.row + 0.5) * CELL_SIZE;
-    if (visible({ x, y })) groups.push({ x, y, size: GROUP_SIZE, ids: cell.pins.map(({ id }) => id).sort() });
-  }
-  return groups;
 }
 
 export function clusterKey(ids: readonly string[]): string {

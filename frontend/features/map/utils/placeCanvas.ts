@@ -70,10 +70,10 @@ export function retainAreaPins<T extends MapPoint>(
 }
 
 // 정보 지도를 만들 때 넘기는 옵션(중심은 화면이 따로 넘긴다). 한도를 한곳에서 정해 두고 테스트로 지킨다.
-export function placeMapOptions() {
+export function placeMapOptions(searchResults = false) {
   return {
     zoom: MAP_START_ZOOM,
-    minZoom: MAP_MIN_ZOOM,
+    minZoom: searchResults ? 10 : MAP_MIN_ZOOM,
     zoomControl: false,
     tileDuration: 120,
     scaleControl: false,
