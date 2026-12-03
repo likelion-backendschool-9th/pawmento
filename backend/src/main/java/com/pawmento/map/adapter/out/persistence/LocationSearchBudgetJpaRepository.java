@@ -17,6 +17,10 @@ interface LocationSearchBudgetJpaRepository extends JpaRepository<LocationSearch
       @Param("subjectId") long subjectId, @Param("period") Period period, @Param("start") Instant start);
 
   @Modifying
+  @Query("delete from LocationSearchBudgetJpaEntity b where b.scope = :scope and b.subjectId = :memberId")
+  int deleteOfMember(@Param("scope") Scope scope, @Param("memberId") Long memberId);
+
+  @Modifying
   @Query("delete from LocationSearchBudgetJpaEntity b where b.period = :period and b.periodStart <= :cutoff")
   int deleteExpired(@Param("period") Period period, @Param("cutoff") Instant cutoff);
 }
