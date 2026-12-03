@@ -64,6 +64,14 @@
 - When  A가 사진이 있는 본인 답변으로 엽서를 요청한다
 - Then  연결 대기 시간 초과 없이 202를 받는다 (요청 하나가 DB 연결을 동시에 두 개 쓰지 않는다)
 
+#125-S7 원본을 읽는 사이 소유자가 바뀜 [테스트]
+- Given 회원 A의 콩이에 A가 쓴 사진 있는 답변 5번이 있다
+- Given A가 엽서를 요청하고, 서버가 원본 사진을 읽는 사이 콩이의 소유자가 회원 B로 바뀐다
+- When  쓰기 트랜잭션이 소유를 다시 확인한다
+- Then  403을 받는다
+- Then  엽서 행과 A의 사용 횟수가 늘지 않는다
+- 요청 동안 열린 JPA 세션(OSIV)의 1차 캐시가 아니라 DB에서 소유를 다시 읽어야 이 결과가 나온다 (PR #547 리뷰 반영)
+
 ## 범위 밖
 - 프론트엔드 엽서 HTTP 연결, 기억 뽑기 화면: #129. #129 3단계가 본인이 쓴 일기와 질문 답변을 함께 무작위로 뽑는다. 질문 답변은 `GET /questions/answers?authorMemberId=`를 쓴다. #129 3단계는 이 계획의 작업 순서 1이 develop에 머지된 뒤 머지한다
 - 일기 원본의 작성자 확인과 일기 목록의 `authorMemberId` 거르기: #526을 다시 열어서 한다
@@ -73,7 +81,7 @@
 - 질문 도메인의 권한·삭제 규칙 변경: 엽서는 [질문 문서](../question/README.md)의 읽기 규칙을 그대로 쓴다
 
 ## 작업 순서
-1. 질문 답변 원본 요청과 복사 — #125-S1, #125-S2, #125-S3, #125-S5, #125-S6
+1. 질문 답변 원본 요청과 복사 — #125-S1, #125-S2, #125-S3, #125-S5, #125-S6, #125-S7
    - 파일: `postcard/domain/PostcardSourceKind`, `Postcard`(질문 복사 필드), `PostcardJpaEntity`, `RequestPostcardRequest`(`@Pattern`에 `QUESTION_ANSWER`), `LoadPostcardSourcePort`·`PostcardSource`(질문 필드), `DiaryPostcardSourceAdapter`를 kind별로 고르는 구조로 바꾸고 새 `postcard/adapter/out/question/QuestionAnswerPostcardSourceAdapter` 추가(question `port/in`의 `GetQuestionAnswerUseCase`·`GetQuestionFileUseCase`만 호출하고, 답변의 `author.memberId`가 요청한 회원이 아니면 404. `adapter/out/persistence` 아래에는 두지 않는다), `RequestPostcardService`(원본 먼저 읽고 짧은 쓰기 트랜잭션으로 저장), `PostcardImageRequest`·`ProcessPostcardWorkService`(질문 전달), `PostcardScenarioTest`·`PostcardWorkScenarioTest`·`PostcardSchemaUpgradeTest`
    - 파일: `db/postcard-schema.sql`. Hibernate가 만든 `postcards_source_kind_check`를 지우고 `ck_postcards_source_kind_v2`(`DIARY`, `QUESTION_ANSWER`)를 한 번만 더한다. `db/media-schema.sql`의 `ck_media_assets_purpose_v2`와 같은 방식이다
    - 파일: `Postcard`의 길이 오류 문구 "일기 글이 너무 길어요."를 원본 공통 문구 "기록 글이 너무 길어요."로 바꾼다

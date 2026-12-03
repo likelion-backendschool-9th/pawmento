@@ -71,7 +71,12 @@ public class ProcessPostcardWorkService implements ProcessPostcardWorkUseCase {
   private PostcardImageRequest request(Postcard p) {
     byte[] photo = p.getSourcePhotoKey() == null ? null : files.readSourcePhoto(p.getSourcePhotoKey());
     return new PostcardImageRequest(
-        p.getSourceContent(), p.getSourceNote(), p.getSourcePetSpecies(), p.getSourcePetBreed(), photo);
+        p.getSourceQuestion(),
+        p.getSourceContent(),
+        p.getSourceNote(),
+        p.getSourcePetSpecies(),
+        p.getSourcePetBreed(),
+        photo);
   }
 
   private void finishFailed(Postcard postcard) {

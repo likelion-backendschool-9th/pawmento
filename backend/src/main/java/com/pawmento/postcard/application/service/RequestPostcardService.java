@@ -5,31 +5,44 @@ import com.pawmento.postcard.application.port.out.*;
 import com.pawmento.postcard.domain.Postcard;
 import com.pawmento.postcard.domain.PostcardSourceKind;
 import java.time.Clock;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-// 한 트랜잭션에서 확인 → 횟수 잠금·증가 → 엽서 저장 → 사진 복사를 한다.
-// 어느 단계에서 실패하든 늘린 횟수와 엽서 행이 함께 되돌아간다. 남은 복사 사진은 정리 작업이 지운다.
 @Service
 @RequiredArgsConstructor
 public class RequestPostcardService implements RequestPostcardUseCase {
   private final LoadPostcardPetPort pets;
-  private final LoadPostcardSourcePort sources;
+  private final List<LoadPostcardSourcePort> sources;
   private final LoadPostcardPolicyPort policies;
   private final PostcardUsagePort usage;
   private final SavePostcardPort save;
   private final StorePostcardFilePort files;
   private final GeneratePostcardImagePort generator;
   private final Clock clock;
+  private final TransactionTemplate transaction;
 
   @Override
-  @Transactional
+  @Transactional(propagation = Propagation.NEVER)
   public RequestPostcardResult request(RequestPostcardCommand c) {
-    var pet = pets.loadOwned(c.memberId(), c.petId());
+    pets.loadOwned(c.memberId(), c.petId());
     // 형식은 웹 요청이 확인한다.
     var kind = PostcardSourceKind.valueOf(c.sourceKind());
-    var source = sources.load(c.memberId(), c.petId(), kind, c.sourceId());
+    var adapter = sources.stream().filter(s -> s.kind() == kind).findFirst().orElseThrow();
+    var source = adapter.load(c.memberId(), c.petId(), c.sourceId());
+    byte[] photo =
+        source.photoAssetId() == null
+            ? null
+            : adapter.photo(c.memberId(), c.petId(), c.sourceId(), source.photoAssetId());
+    return transaction.execute(status -> saveRequest(c, kind, source, photo));
+  }
+
+  private RequestPostcardResult saveRequest(
+      RequestPostcardCommand c, PostcardSourceKind kind, PostcardSource source, byte[] photo) {
+    var pet = pets.loadOwned(c.memberId(), c.petId());
     var postcard =
         Postcard.request(
             c.petId(),
@@ -37,12 +50,13 @@ public class RequestPostcardService implements RequestPostcardUseCase {
             pet.name(),
             kind,
             c.sourceId(),
+            source.question(),
             source.content(),
             c.note(),
             pet.species(),
             pet.breed(),
             pet.garden(),
-            source.photoAssetId() != null,
+            photo != null,
             c.consent(),
             generator.name(),
             clock.instant());
@@ -51,9 +65,8 @@ public class RequestPostcardService implements RequestPostcardUseCase {
     policies.load().requireRoom(counts.memberCount(), counts.totalCount());
     usage.increment(today, c.memberId());
     Long id = save.save(postcard);
-    if (source.photoAssetId() != null) {
-      byte[] photo =
-          sources.photo(c.memberId(), c.petId(), kind, c.sourceId(), source.photoAssetId());
+    // 실패하면 횟수와 엽서 행을 함께 되돌린다. DB에 키가 남지 않은 복사 사진은 정리 작업이 지운다.
+    if (photo != null) {
       save.attachSourcePhoto(id, files.storeSourcePhoto(id, photo));
     }
     return new RequestPostcardResult(id, postcard.getStatus().name());

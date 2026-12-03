@@ -1,6 +1,7 @@
 package com.pawmento.postcard.adapter.in.web;
 
 import com.pawmento.global.security.LoginMember;
+import com.pawmento.postcard.adapter.in.transaction.PostcardRequestHandler;
 import com.pawmento.postcard.application.port.in.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/postcards")
 @RequiredArgsConstructor
 public class PostcardController {
-  private final RequestPostcardUseCase request;
+  private final PostcardRequestHandler request;
   private final GetPostcardUseCase get;
   private final GetPostcardUsageUseCase usage;
   private final ListPostcardsUseCase list;
