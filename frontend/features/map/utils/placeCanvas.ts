@@ -47,6 +47,7 @@ export function clusterZoomReady(target: ClusterZoomFocus, areaLoading: boolean 
 
 // 첫 화면 배율까지 축소할 수 있다.
 export const MAP_MIN_ZOOM = 11;
+export const SEARCH_RESULTS_MIN_ZOOM = 10;
 export const PLACE_OVERVIEW_CENTER: MapPoint = { latitude: 37.49, longitude: 126.90 };
 export const MAP_START_ZOOM = 11;
 
@@ -73,7 +74,7 @@ export function retainAreaPins<T extends MapPoint>(
 export function placeMapOptions(searchResults = false) {
   return {
     zoom: MAP_START_ZOOM,
-    minZoom: searchResults ? 10 : MAP_MIN_ZOOM,
+    minZoom: searchResults ? SEARCH_RESULTS_MIN_ZOOM : MAP_MIN_ZOOM,
     zoomControl: false,
     tileDuration: 120,
     scaleControl: false,
