@@ -90,7 +90,7 @@ class SignUpConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#506-S3 필수 항목이 빠지면 400으로 가입되지 않고, 동의를 아예 보내지 않으면 동의 대기(0)로 가입되며 이력은 없다")
+	@DisplayName("#506-S3 필수 항목이 빠지면 400으로 가입되지 않고, 동의를 아예 보내지 않으면 기존 회원처럼 동의 버전 없이(null) 가입되며 이력은 없다")
 	void missingConsent() throws Exception {
 		String partial = newEmail();
 		signUp(partial, """
@@ -102,22 +102,29 @@ class SignUpConsentScenarioTest {
 
 		String none = newEmail();
 		signUp(none, null).andExpect(status().isCreated());
-		assertThat(consentVersionOf(none)).as("동의 없이 가입한 회원의 동의 버전").isZero();
+		assertThat(consentVersionOf(none)).as("동의 없이 가입한 회원의 동의 버전").isNull();
 		assertThat(consentRowCount(none)).as("동의 이력").isZero();
 	}
 
 	@Test
-	@DisplayName("#506-S4 화면이 지금과 다른 동의 버전을 보내면 409 CONSENT_OUTDATED로 가입되지 않는다")
+	@DisplayName("#506-S4 화면이 지금과 다른 동의 버전을 보내면 지금은 없는 항목 이름이 있어도 409 CONSENT_OUTDATED로 가입되지 않는다")
 	void outdatedConsent() throws Exception {
 		String email = newEmail();
 
 		signUp(email, """
-				"consent":{"version":2,"agreed":["TERMS_OF_SERVICE","PRIVACY","AGE_14","LOCATION"]}""")
+				"consent":{"version":0,"agreed":["TERMS_OF_SERVICE","PRIVACY","AGE_14","LOCATION"]}""")
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONSENT_OUTDATED"))
 			.andExpect(jsonPath("$.message").value("약관이 바뀌었습니다. 다시 확인해 주세요."));
-
 		assertThat(memberCount(email)).isZero();
+
+		// 옛 화면이 지금은 없는 항목 이름을 보내도 이름 해석(400)보다 버전 확인(409)이 먼저다
+		String oldItems = newEmail();
+		signUp(oldItems, """
+				"consent":{"version":0,"agreed":["TERMS_OF_SERVICE","PRIVACY","AGE_14","OLD_MARKETING"]}""")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONSENT_OUTDATED"));
+		assertThat(memberCount(oldItems)).isZero();
 	}
 
 	// consent가 null이면 이 기능 전의 화면처럼 동의 필드 없이 보낸다

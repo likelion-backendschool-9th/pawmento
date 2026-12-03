@@ -27,7 +27,7 @@ public record SignUpMemberRequest(
 		@NotBlank(message = "이메일 인증을 다시 해 주세요.")
 		String verificationToken,
 
-		// 약관 동의 (#506-R2). 이 기능 전의 화면은 보내지 않는다. 그때는 동의 대기로 가입한다 (#506-S3)
+		// 약관 동의 (#506-R2). 이 기능 전의 화면은 보내지 않는다. 그때는 동의 버전 없이(null) 가입한다 (#506-S3)
 		ConsentRequest consent) {
 
 	public record ConsentRequest(Integer version, Set<String> agreed) {

@@ -85,7 +85,7 @@ class HardDeleteWithdrawnMembersTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#155-S14 (회원 삭제 부분) 탈퇴한 지 31일 지난 회원은 지워지고, 그 회원의 복구 토큰과 소셜 계정도 남지 않는다")
+	@DisplayName("#155-S14 (회원 삭제 부분) 탈퇴한 지 31일 지난 회원은 지워지고, 그 회원의 복구 토큰·소셜 계정·약관 동의 이력도 남지 않는다")
 	void expiredMemberIsDeleted() {
 		Long a = member();
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
@@ -97,12 +97,20 @@ class HardDeleteWithdrawnMembersTest {
 				insert into member_restore_token (member_id, token_hash, auth_version, expires_at, created_at)
 				values (?, ?, 2, now(), now())
 				""", a, UUID.randomUUID().toString().replace("-", ""));
+		// member_consent는 FK가 없어 지우지 않으면 조용히 남는다 (#506, #519 리뷰)
+		jdbcTemplate.update("""
+				insert into member_consent (member_id, item, item_version, agreed_at)
+				values (?, 'TERMS_OF_SERVICE', 1, now()), (?, 'PRIVACY', 1, now())
+				""", a, a);
+		assertThat(count("select count(*) from member_consent where member_id = ?", a)).as("삭제 전 동의 이력")
+			.isEqualTo(2);
 
 		hardDelete.deleteExpired();
 
 		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
 		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
+		assertThat(count("select count(*) from member_consent where member_id = ?", a)).as("동의 이력").isZero();
 	}
 
 	@Test
