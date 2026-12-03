@@ -9,6 +9,7 @@ import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
 import com.pawmento.member.application.exception.ConsentOutdatedException;
 import com.pawmento.member.application.exception.InvalidCredentialsException;
+import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
 
 // 로그인 실패(401)는 공통 기본 예외로 다룰지 아직 정하지 않아 여기서 응답으로 바꾼다 (docs/backend-exceptions.md)
@@ -29,6 +30,12 @@ class MemberExceptionHandler {
 	@ExceptionHandler(ConsentOutdatedException.class)
 	ResponseEntity<ErrorResponse> handle(ConsentOutdatedException e) {
 		return response(HttpStatus.CONFLICT, ErrorCode.CONSENT_OUTDATED, e);
+	}
+
+	// #506-S15 다른 도메인의 위치 기능에서 던진다. 화면은 이 코드를 보고 위치정보 동의 시트를 띄운다
+	@ExceptionHandler(LocationConsentRequiredException.class)
+	ResponseEntity<ErrorResponse> handle(LocationConsentRequiredException e) {
+		return response(HttpStatus.FORBIDDEN, ErrorCode.LOCATION_CONSENT_REQUIRED, e);
 	}
 
 	private ResponseEntity<ErrorResponse> response(HttpStatus status, ErrorCode code, RuntimeException e) {

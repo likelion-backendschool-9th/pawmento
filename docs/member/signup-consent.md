@@ -129,6 +129,7 @@
 - Given 위치정보에 동의한 회원
 - When  `DELETE /api/v1/members/me/consents/location`을 부른다
 - Then  204를 받고 `member.location_consent_version`이 null이 되며 그 뒤의 위치 기능은 S15와 같이 막힌다
+- Then  `member_consent`의 동의 이력은 남긴다(언제 동의했는지 기록). 동의 버전만 지운다 (고침 #506: 작업 순서 7)
 - Then  Q3의 답에 따라 그 회원이 남긴 산책 경로와 다이어리 위치를 지운다
 
 ## 범위 밖
