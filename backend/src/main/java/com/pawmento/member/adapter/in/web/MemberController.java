@@ -8,12 +8,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.LoginMember;
+import com.pawmento.member.application.port.in.AgreeConsentCommand;
+import com.pawmento.member.application.port.in.AgreeConsentUseCase;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
 import com.pawmento.member.application.port.in.GetMemberProfileQuery;
@@ -37,6 +40,7 @@ class MemberController {
 	private final ChangeMemberNicknameUseCase changeMemberNicknameUseCase;
 	private final WithdrawMemberUseCase withdrawMemberUseCase;
 	private final AccessTokenCookie accessTokenCookie;
+	private final AgreeConsentUseCase agreeConsentUseCase;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
@@ -68,5 +72,12 @@ class MemberController {
 						.toList()));
 		return ResponseEntity.noContent()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.expire(httpRequest).toString()).build();
+	}
+
+	// 막힌 회원이 지금 버전 약관에 동의한다. 다시 로그인하지 않아도 같은 쿠키로 다른 API를 쓸 수 있다 (#506-S9)
+	@PostMapping("/me/consents")
+	ResponseEntity<Void> agreeConsent(@LoginMember Long memberId, @RequestBody AgreeConsentRequest request) {
+		agreeConsentUseCase.agree(new AgreeConsentCommand(memberId, request.version(), request.agreed()));
+		return ResponseEntity.noContent().build();
 	}
 }
