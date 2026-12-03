@@ -18,9 +18,10 @@ const names = {
   SALAMANDER: "도롱뇽",
   FISH: "물고기",
   OTHER: "그 외",
+  CUSTOM: null,
 } as const;
 
-export type PetSpecies = keyof typeof names | "CUSTOM";
+export type PetSpecies = keyof typeof names;
 export type LegacyPetSpecies = "DOG" | "CAT" | "OTHER";
 
 export function isLegacyPetSpecies(species: PetSpecies): species is LegacyPetSpecies {
@@ -29,7 +30,8 @@ export function isLegacyPetSpecies(species: PetSpecies): species is LegacyPetSpe
 
 export function hasSupportedPetSpecies(species: string, customName: string | null | undefined): boolean {
   if (species === "CUSTOM") {
-    return typeof customName === "string" && customName.trim().length > 0;
+    return typeof customName === "string" && customName.trim() !== ""
+      && [...customName].length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(customName);
   }
   return Object.hasOwn(names, species) && customName == null;
 }

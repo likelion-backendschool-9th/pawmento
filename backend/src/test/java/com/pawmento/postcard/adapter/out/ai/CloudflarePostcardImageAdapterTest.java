@@ -129,6 +129,16 @@ class CloudflarePostcardImageAdapterTest {
   }
 
   @Test
+  @DisplayName("#85-S18 새 동물 종류와 기존 OTHER는 엽서 프롬프트에서 영어 기본 표현을 쓴다")
+  void nonDogOrCatUsesGenericAnimal() {
+    for (String species : java.util.List.of("BIRD", "CUSTOM", "OTHER")) {
+      String prompt = CloudflarePostcardImageAdapter.prompt(
+          new PostcardImageRequest(null, null, species, null, null));
+      assertThat(prompt).as(species).contains("The main subject is a pet animal.").doesNotContain(species);
+    }
+  }
+
+  @Test
   @DisplayName("#103-S7 한도 소진 같은 오류 응답은 상태와 오류 번호만 담은 생성 실패로 바꾼다")
   void errorResponseBecomesFailureWithoutSecrets() {
     var f = fixture();

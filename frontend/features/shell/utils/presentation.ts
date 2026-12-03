@@ -5,5 +5,5 @@ export const messageOf = (cause: unknown) =>
   cause instanceof Error ? cause.message : "잠시 후 다시 시도해 주세요.";
 
 export function petSpeciesName(pet: { species: LegacyPetSpecies; speciesDetail?: string }) {
-  return pet.species === "OTHER" ? pet.speciesDetail || "그 외 친구" : serverPetSpeciesName(pet);
+  return pet.species === "OTHER" && pet.speciesDetail ? pet.speciesDetail : serverPetSpeciesName(pet);
 }

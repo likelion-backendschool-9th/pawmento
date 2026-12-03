@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import com.pawmento.pet.domain.exception.InvalidPetProfileException;
 import com.pawmento.pet.domain.exception.PetOwnershipViolationException;
 import com.pawmento.pet.domain.exception.InvalidStoredBirthInformationException;
+import com.pawmento.pet.domain.exception.InvalidStoredSpeciesInformationException;
 
 import lombok.Getter;
 
@@ -55,6 +56,7 @@ public class Pet {
 		requireOwner(ownerMemberId);
 		requireTag(tag);
 		requireSpecies(species);
+		requireSpeciesName(species, null);
 		requireBirthInformation(birthday, birthYear, birthMonth, birthPrecision, today);
 		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, normalizeBreed(breed), birthday, PetMode.ACTIVE);
 		pet.birthYear = birthday == null ? birthYear : null;
@@ -93,6 +95,9 @@ public class Pet {
 				|| (birthMonth != null && (birthday != null || birthYear == null || birthMonth < 1 || birthMonth > 12))) {
 			throw new InvalidStoredBirthInformationException();
 		}
+		if (!hasValidSpeciesName(species, customSpeciesName)) {
+			throw new InvalidStoredSpeciesInformationException();
+		}
 		Pet pet = new Pet(ownerMemberId, name, tag, species, breed, birthday, mode);
 		pet.birthYear = birthYear;
 		pet.birthMonth = birthMonth;
@@ -119,12 +124,16 @@ public class Pet {
 				&& (birthPrecision == null || (birthday != null && "DAY".equals(birthPrecision)))
 				&& isSameLegacyBirthday(birthday, birthYear);
 		requireBirthInformation(birthday, keepsLegacyBirthday ? null : birthYear, birthMonth, birthPrecision, today);
+		boolean changesSpecies = species != null && species != this.species;
+		if (changesSpecies) {
+			requireSpeciesName(species, null);
+		}
 		boolean changesBirthInformation = birthday != null || birthMonth != null || birthPrecision != null
 				|| (birthYear != null && !birthYear.equals(effectiveBirthYear()));
 		if (name != null) {
 			this.name = requireName(name);
 		}
-		if (species != null && species != this.species) {
+		if (changesSpecies) {
 			this.species = species;
 			this.customSpeciesName = null;
 		}
@@ -246,6 +255,22 @@ public class Pet {
 		if (tag == null || tag.isBlank()) {
 			throw InvalidPetProfileException.missingTag();
 		}
+	}
+
+	private static void requireSpeciesName(PetSpecies species, String customSpeciesName) {
+		if (!hasValidSpeciesName(species, customSpeciesName)) {
+			throw InvalidPetProfileException.invalidCustomSpeciesName();
+		}
+	}
+
+	private static boolean hasValidSpeciesName(PetSpecies species, String customSpeciesName) {
+		if (species != PetSpecies.CUSTOM) {
+			return customSpeciesName == null;
+		}
+		return customSpeciesName != null && customSpeciesName.codePointCount(0, customSpeciesName.length()) <= 100
+				&& customSpeciesName.codePoints().anyMatch(code -> !Character.isSpaceChar(code) && code != 0xFEFF)
+				&& customSpeciesName.codePoints().noneMatch(code -> Character.isISOControl(code)
+						|| code == 0x2028 || code == 0x2029);
 	}
 
 	private static void requireSpecies(PetSpecies species) {

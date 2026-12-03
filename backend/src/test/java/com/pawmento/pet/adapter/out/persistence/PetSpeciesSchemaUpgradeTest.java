@@ -50,8 +50,9 @@ class PetSpeciesSchemaUpgradeTest {
                     assertThat(rows.getString(1)).isEqualTo(expected);
                 }
             }
-            for (String values : new String[] {"('CUSTOM', null)", "('CUSTOM', '   ')", "('DOG', '저빌')",
-                    "('UNKNOWN', null)"}) {
+            for (String values : new String[] {"('CUSTOM', null)", "('CUSTOM', '   ')",
+                    "('CUSTOM', '\u00a0\u3000\ufeff')", "('CUSTOM', '저빌\u2028친구')",
+                    "('DOG', '저빌')", "('UNKNOWN', null)"}) {
                 assertThatThrownBy(() -> sql.executeUpdate(
                         "insert into pets (species, custom_species_name) values " + values))
                         .isInstanceOf(SQLException.class);
