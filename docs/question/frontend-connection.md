@@ -27,11 +27,11 @@
 | 오늘의 질문 | GET /questions/prompts/current?petId | prompt가 없으면 배정 요청. 오류를 빈 질문으로 취급하지 않음 |
 | 질문 배정 | POST /questions/prompts/current?petId | 사용자에게 필요한 현재 질문만 확보. 중복 진입은 서버의 동일 회차 반환 계약 사용 |
 | 이전 질문 | GET /questions/prompts?petId&mode&page&size | sequence·answerCount·myAnswerId·canAnswer 사용. 페이지 길이로 번호 계산 금지 |
-| 본인 미리보기 | GET /questions/answers?petId&mode&authorMemberId&page&size | 현재 화면 회차에 해당하는 본인 답변만 연결. 회차 상세의 가족 첫 답변을 본인 답변으로 대신 표시하지 않음. 페이지를 모두 읽지 않았다면 본인 답변 없음으로 단정하지 않고 미리보기 생략 |
+| 본인 미리보기 | GET /questions/answers/{answerId}?petId | 현재 보이는 카드의 myAnswerId로 상세 조회. author.memberId·petId·promptId가 일치하는 본인 답변만 연결하며 가족 답변으로 대신 표시하지 않음. 작성자 필터 목록 API는 초기 구현에서 호출하지 않음 (고침 #514: 미리보기 요청을 본문과 통일) |
 | 회차 상세 | GET /questions/prompts/{promptId}?petId&page&size | prompt와 answers 페이지 분리. 서버 totalElements로 가족 답변 수 표시 |
 | 답변 상세 | GET /questions/answers/{answerId}?petId | 새로고침·직접 진입 시 서버 조회. 목록 상태가 없어도 열 수 있음 |
 | 답변 생성 | POST /questions/prompts/{promptId}/answers?petId | content·attachmentIds. 응답 answer와 completedNow·nextAssignmentRequired를 받고 최신 회차 재조회 |
-| 답변 수정 | PATCH /questions/answers/{answerId}?petId | content·version, 첨부 변경 시 attachmentIds. 생략은 기존 첨부 보존, 빈 배열은 전체 제거 |
+| 답변 수정 | PATCH /questions/answers/{answerId}?petId | version 필수. content 생략은 기존 본문 보존, attachmentIds 생략은 기존 첨부 보존, 빈 배열은 전체 제거. version과 attachmentIds만으로 첨부 변경 가능 (고침 #514: 첨부만 변경하는 요청 계약 명시) |
 | 답변 삭제 | DELETE /questions/answers/{answerId}?petId&version | 성공 시 관련 목록·상세 무효화. 프론트가 첨부 파일을 별도로 삭제하지 않음 |
 | 첨부 열람 | 서버 응답 contentUrl·thumbnailUrl | 인증 경로 사용, unavailable은 안내만 표시. 파일 URL을 localStorage에 저장하지 않음 |
 
@@ -60,9 +60,9 @@ GET current의 prompt=null인 정상 응답에 한해 POST 배정 후 표시한�
 | 번호 | 방법 | 기대 결과 |
 | --- | --- | --- |
 | #514-S1 | 테스트 | HTTP 오늘의 질문 진입에서 서버 current 조회, 정상 미배정에만 확보 요청. 데모 저장소를 사용하지 않고 실패는 오류/재시도로 표시 |
-| #514-S2 | 테스트 | 서버 sequence·스냅샷·날짜를 표시하고 이전 질문 카드에는 본인 답변만 미리보기. myAnswerId가 없는 가족 답변을 대신 표시하지 않음 |
+| #514-S2 | 테스트 | 서버 sequence·스냅샷·날짜를 표시하고 보이는 카드의 myAnswerId로 GET /questions/answers/{answerId}?petId를 호출해 본인 답변만 미리보기. 작성자 필터 목록 순회 없이 author.memberId·petId·promptId 검증, myAnswerId가 없는 가족 답변을 대신 표시하지 않음 (고침 #514: 최초 미리보기 요청 경로 확정) |
 | #514-S3 | 테스트 | 이전 질문·가족 답변의 페이지 추가/재시도, 빈 결과·전체 건수·직접 URL 진입. 다른 회차/아이 응답 거부 |
-| #514-S4 | 테스트 | 생성·수정·삭제의 body·version·생략 보존, 성공 후 재조회. 작성자·등록일·질문 진행을 로컬에서 생성/변경하지 않음 |
+| #514-S4 | 테스트 | 생성·수정·삭제의 body·version·생략 보존, 성공 후 재조회. 수정 version 필수 및 version·attachmentIds만 전송해 첨부 변경 시 기존 본문 보존 확인. 작성자·등록일·질문 진행을 로컬에서 생성/변경하지 않음 (고침 #514: 첨부 단독 수정 시나리오 추가) |
 | #514-S5 | 테스트 | 401·403·404·409와 불명확한 저장 실패에서 입력·첨부 보호. 자동 재저장/미확인 신규 자산 취소 금지 |
 | #514-S6 | 테스트 | 계정·아이·모드 전환과 응답 순서 역전에서 이전 데이터 숨김·늦은 응답 폐기, 미연동 경로의 데모 호출 금지 |
 | #514-S7 | 테스트 | 질문 purpose 업로드·READY만 연결·기존 unavailable 첨부 보존·미사용 자산 취소. 다이어리 purpose 계약 회귀 확인 |
