@@ -12,6 +12,7 @@
 | [#109](https://github.com/likelion-backendschool-9th/pawmento/issues/109) | 소셜 계정 연결·해제와 저장 구조 분리 | [social-account-link.md](social-account-link.md) |
 | [#137](https://github.com/likelion-backendschool-9th/pawmento/issues/137) | 회원 계정 태그: 숫자 4자리, 닉네임 변경 시 새로 발급 | [account-tag.md](account-tag.md) |
 | [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) | 회원 탈퇴: 30일 보관·복구·하드 삭제 | [withdrawal.md](withdrawal.md) |
+| [#506](https://github.com/likelion-backendschool-9th/pawmento/issues/506) | 가입 약관·개인정보·위치정보 동의, 동의 전 막기, 약관 개정 시 재동의 | [signup-consent.md](signup-consent.md) |
 
 ## 도메인 담당이 쓰는 방법
 
