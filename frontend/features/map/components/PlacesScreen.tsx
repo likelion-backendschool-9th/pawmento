@@ -11,6 +11,7 @@ import {
   type PlaceList,
 } from "@/features/map/types/Place";
 import { clusterQueryBounds, containsPoint, coversBounds } from "../utils/mapBounds";
+import { placeRegionAnchorOverrides } from "../utils/placeRegionAnchorOverrides";
 import { regionAnchor } from "../utils/regionAnchors";
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
 import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
@@ -298,10 +299,13 @@ export function PlacesScreen() {
     cachedDistricts.categories === categories && cachedDistricts.attempt === attempt
     ? cachedDistricts.result
     : null;
-  const districtLabelsOutsideView = Boolean(stableDistricts && bounds &&
-    !stableDistricts.regions.some((region) => containsPoint(bounds, regionAnchor(region))));
-  const regions = districtLabelsOutsideView ? null : stableDistricts ?? (regionResponse?.bounds === bounds && regionResponse.categories === categories &&
-    regionResponse.level === level ? regionResponse.result : null);
+  const regionCandidates = stableDistricts ?? (regionResponse?.bounds === bounds &&
+    regionResponse.categories === categories && regionResponse.level === level ? regionResponse.result : null);
+  const regionLabelsOutsideView = Boolean(regionCandidates && bounds &&
+    !regionCandidates.regions.some((region) => containsPoint(
+      bounds, placeRegionAnchorOverrides.get(region.code) ?? regionAnchor(region),
+    )));
+  const regions = regionLabelsOutsideView ? null : regionCandidates;
   const nothingChosen = categories.length === 0;
   // 목록과 개수는 현재 영역과 종류의 응답만 사용한다.
   const currentArea = areaResponse?.bounds === bounds &&
@@ -313,29 +317,29 @@ export function PlacesScreen() {
   const loading = !nothingChosen && currentArea === null && regions === null;
 
   // 같은 단계에서 지도를 옮길 때만 이전 지역 이름표를 유지한다.
-  const visibleRegions = regions ?? (!districtLabelsOutsideView && loading && level !== null && regionResponse?.level === level &&
+  const visibleRegions = regions ?? (!regionLabelsOutsideView && loading && level !== null && regionResponse?.level === level &&
     regionResponse.categories === categories
     ? regionResponse.result
     : null);
   const visibleRegionLevel = visibleRegions ? level : null;
   const waitingForRegions = !confirmed && loading && (
     (zoom === null && Boolean(clientId) && !naverFailed) ||
-    (level !== null && !districtLabelsOutsideView && areaResponse?.level !== level)
+    (level !== null && !regionLabelsOutsideView && areaResponse?.level !== level)
   );
   const previousLevel = regionResponse ? regionResponse.level : areaResponse?.level;
   const loadingRegionTransition = !confirmed && loading && previousLevel !== undefined && previousLevel !== level;
   const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
 
   useEffect(() => {
-    if (!bounds || nothingChosen || (stableDistricts && !districtLabelsOutsideView)) return;
+    if (!bounds || nothingChosen || (stableDistricts && !regionLabelsOutsideView)) return;
     const acceptPlaces = (outcome: AreaPlaceOutcome) => {
-      setRegionResponse(null);
+      if (!regionLabelsOutsideView) setRegionResponse(null);
       setAreaResponse({ bounds, categories, attempt, level, ...outcome });
     };
     let cancel: (() => void) | undefined;
     let active = true;
     const timer = setTimeout(() => {
-      if (districtLabelsOutsideView) {
+      if (regionLabelsOutsideView) {
         cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
         return;
       }
@@ -372,7 +376,7 @@ export function PlacesScreen() {
       clearTimeout(timer);
       cancel?.();
     };
-  }, [bounds, categories, dependencies.places, attempt, nothingChosen, level, stableDistricts, districtLabelsOutsideView]);
+  }, [bounds, categories, dependencies.places, attempt, nothingChosen, level, stableDistricts, regionLabelsOutsideView]);
 
   const matchingClusterArea = clusterArea?.categories === categories &&
     clusterArea.zoom === zoom && clusterArea.attempt === attempt ? clusterArea : null;
@@ -759,7 +763,7 @@ export function PlacesScreen() {
                     {showAreaLoading ? "이 지역 장소를 불러오는 중…" : mapNotice}
                   </p>
               )}
-              {(regions || stableDistricts) && (
+              {regionCandidates && (
                 <details className={styles.mapSource}>
                   <summary>지도 출처</summary>
                   <a href="https://www.data.go.kr/data/15123903/openapi.do" target="_blank" rel="noreferrer">
