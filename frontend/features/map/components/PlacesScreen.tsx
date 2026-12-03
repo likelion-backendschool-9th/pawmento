@@ -10,12 +10,10 @@ import {
   type PlaceCategory,
   type PlaceList,
 } from "@/features/map/types/Place";
-import { clusterQueryBounds, containsPoint, coversBounds } from "../utils/mapBounds";
-import { placeRegionAnchorOverrides } from "../utils/placeRegionAnchorOverrides";
-import { regionAnchor } from "../utils/regionAnchors";
+import { clusterQueryBounds, coversBounds } from "../utils/mapBounds";
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
 import type { PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
-import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
+import { startAreaPlaceRequest, startClusterAreaRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { withPinned } from "../utils/placeSearchSelection";
 import { clusterKey } from "../utils/placeCluster";
@@ -286,10 +284,21 @@ export function PlacesScreen() {
     attempt: number;
     result: PlaceList | null;
   } | null>(null);
+  const [districtTotals, setDistrictTotals] = useState<{
+    repository: typeof dependencies.places;
+    categories: readonly PlaceCategory[];
+    attempt: number;
+    result: PlaceRegionList;
+  } | null>(null);
   const [selectedRegionCode, setSelectedRegionCode] = useState<string>();
   const level = !confirmed && zoom !== null ? placeRegionLevel(zoom) : null;
-  const regions = regionResponse?.bounds === bounds && regionResponse.categories === categories &&
-    regionResponse.level === level ? regionResponse.result : null;
+  const cachedDistricts = districtTotals;
+  const stableDistricts = level === "DISTRICT" && cachedDistricts?.repository === dependencies.places &&
+    cachedDistricts.categories === categories && cachedDistricts.attempt === attempt
+    ? cachedDistricts.result
+    : null;
+  const regions = stableDistricts ?? (regionResponse?.bounds === bounds && regionResponse.categories === categories &&
+    regionResponse.level === level ? regionResponse.result : null);
   const nothingChosen = categories.length === 0;
   // 목록과 개수는 현재 영역과 종류의 응답만 사용한다.
   const currentArea = areaResponse?.bounds === bounds &&
@@ -306,11 +315,6 @@ export function PlacesScreen() {
     ? regionResponse.result
     : null);
   const visibleRegionLevel = visibleRegions ? level : null;
-  const offscreenProvinces = visibleRegionLevel === "PROVINCE" && bounds
-    ? visibleRegions?.regions.filter((region) => !containsPoint(
-      bounds, placeRegionAnchorOverrides.get(region.code) ?? regionAnchor(region),
-    )) ?? []
-    : [];
   const waitingForRegions = !confirmed && loading && (
     (zoom === null && Boolean(clientId) && !naverFailed) ||
     (level !== null && areaResponse?.level !== level)
@@ -320,13 +324,29 @@ export function PlacesScreen() {
   const limitedWidePins = level !== null && !visibleRegions && Boolean((loading && areaResponse?.categories === categories ? areaResponse.result : result)?.truncated);
 
   useEffect(() => {
-    if (!bounds || nothingChosen) return;
+    if (!bounds || nothingChosen || stableDistricts) return;
     const acceptPlaces = (outcome: AreaPlaceOutcome) => {
       setRegionResponse(null);
       setAreaResponse({ bounds, categories, attempt, level, ...outcome });
     };
     let cancel: (() => void) | undefined;
+    let active = true;
     const timer = setTimeout(() => {
+      if (level === "DISTRICT" && dependencies.places.listRegions) {
+        const controller = new AbortController();
+        cancel = () => controller.abort();
+        // 집계는 국내 행정구역 전체 기준으로 고정하며, 보이는 이름표만 캔버스가 그린다.
+        const country = { minLatitude: 32, minLongitude: 124, maxLatitude: 39.5, maxLongitude: 132 };
+        void dependencies.places.listRegions(country, categories, level, controller.signal).then((result) => {
+          if (!active) return;
+          setDistrictTotals({ repository: dependencies.places, categories, attempt, result });
+          setAreaResponse(null);
+          setRegionResponse({ bounds, categories, level, result });
+        }).catch(() => {
+          if (active) cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
+        });
+        return;
+      }
       if (!level) {
         cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
         return;
@@ -341,10 +361,11 @@ export function PlacesScreen() {
       });
     }, REQUEST_DELAY_MS);
     return () => {
+      active = false;
       clearTimeout(timer);
       cancel?.();
     };
-  }, [bounds, categories, dependencies.places, attempt, nothingChosen, level]);
+  }, [bounds, categories, dependencies.places, attempt, nothingChosen, level, stableDistricts]);
 
   const matchingClusterArea = clusterArea?.categories === categories &&
     clusterArea.zoom === zoom && clusterArea.attempt === attempt ? clusterArea : null;
@@ -358,7 +379,7 @@ export function PlacesScreen() {
     const area = clusterQueryBounds(bounds);
     let cancel: (() => void) | undefined;
     const timer = setTimeout(() => {
-      cancel = startAreaPlaceRequest(dependencies.places, area, categories, (outcome) => {
+      cancel = startClusterAreaRequest(dependencies.places, area, categories, (outcome) => {
         const result = outcome.result && !outcome.result.truncated ? outcome.result : null;
         setClusterArea({ bounds: area, categories, zoom, attempt, result });
       });
@@ -411,7 +432,8 @@ export function PlacesScreen() {
     if (!buffered) return mapPlaces;
     // 넓은 범위의 중복 제거로 화면 안 장소가 빠질 수 있다.
     const bufferedIds = new Set(buffered.map(({ id }) => id));
-    return mapPlaces.every(({ id }) => bufferedIds.has(id)) ? buffered : mapPlaces;
+    const missing = mapPlaces.filter(({ id }) => !bufferedIds.has(id));
+    return missing.length ? [...buffered, ...missing] : buffered;
   }, [clusterMapEnabled, coveredClusterArea, mapPlaces]);
   const areaCanvasPlaces = useMemo(
     () => loadingRegionTransition
@@ -478,9 +500,10 @@ export function PlacesScreen() {
   const open24h = selected ? open24hLabel(selected) : null;
   const opening = selected ? openingLine(selected) : null;
   const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
-  const sheetNote = limitedWidePins && !loading
+  const mapNotice = limitedWidePins && !loading
     ? "더 확대하면 이 지역의 장소를 볼 수 있어요."
-    : result?.sample ? sampleNote : dataAsOfLabel(result?.dataAsOf ?? null);
+    : result?.sample ? sampleNote : null;
+  const sheetNote = mapNotice ?? dataAsOfLabel(result?.dataAsOf ?? null);
   const areaNote = previousResult?.sample ? sampleNote : sheetNote;
   const counts = countByCategory(places);
   const cardRef = useRef<HTMLElement>(null);
@@ -724,15 +747,11 @@ export function PlacesScreen() {
           <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
             {!searchView && (loadingRegionTransition || (cluster ? clusterSize : sheetSize) !== "full") && (
             <div className={styles.dockRow}>
-              {/* 시트가 없거나 숨었을 때도 데이터 기준일과 예시 장소 안내는 보인다. 시트가 열려 있으면 시트 안에 보인다(#172-S19, S21, #317-S3) */}
-              {!cluster && !searchOpen && (sheetSize === "hidden" || loadingRegionTransition) && (showAreaLoading || sheetNote) && (
-                <p className={styles.dataPill} role={showAreaLoading ? "status" : undefined}>
-                  {showAreaLoading ? "이 지역 장소를 불러오는 중…" : sheetNote}
-                </p>
-              )}
-              {regions && (
-                <a className={styles.dataPill} href="https://www.data.go.kr/data/15123903/openapi.do"
-                  target="_blank" rel="noreferrer">경계 · 국토교통부 브이월드</a>
+              {!cluster && !searchOpen && (sheetSize === "hidden" || loadingRegionTransition) &&
+                (showAreaLoading || mapNotice) && (
+                  <p className={styles.dataPill} role={showAreaLoading ? "status" : undefined}>
+                    {showAreaLoading ? "이 지역 장소를 불러오는 중…" : mapNotice}
+                  </p>
               )}
               <MyLocationButton
                 reading={my.state.status === "reading"}
@@ -766,17 +785,6 @@ export function PlacesScreen() {
                 onPick={(place) => chooseNearby(place, true)}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : offscreenProvinces.length > 0 ? (
-              <details className={styles.offscreenRegions}>
-                <summary>이 지역 시·도 보기</summary>
-                <ul>
-                  {offscreenProvinces.map((region) => (
-                    <li key={region.code}>
-                      <button type="button" onClick={() => selectRegion(region)}>{region.name}</button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
             ) : visibleRegions || waitingForRegions ? null : sheetSize === "hidden" ? (
               <button
                 ref={reopenButton}

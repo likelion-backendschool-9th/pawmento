@@ -243,9 +243,9 @@ export function NaverPlaceCanvas({
           const fixedPixel = projection.fromCoordToOffset(fixed);
           const visible = Math.abs(fixedPixel.x - center.x) <= box.clientWidth / 2 &&
             Math.abs(fixedPixel.y - center.y) <= box.clientHeight / 2;
-          // 시·도 위치는 고정한다. 화면 밖 이름표는 시·도 목록으로 탐색한다.
-          if (province && !visible) return [];
-          const position = visible ? fixed : new maps.LatLng(region.latitude, region.longitude);
+          // 시·도 이름표는 화면 밖에서 다른 좌표로 옮기지 않는다.
+          if (!visible) return [];
+          const position = fixed;
           return [{ region, position, ...projection.fromCoordToOffset(position) }];
         }), center, latest.current.selectedRegionCode, province);
         markers.current = labels.map(({ region, position }) => {
@@ -279,7 +279,7 @@ export function NaverPlaceCanvas({
             const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
             const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
               y >= inset.top && y <= box.clientHeight - inset.bottom;
-            latest.current.onRegionSelect?.(placeStaysVisible
+            latest.current.onRegionSelect?.(province || placeStaysVisible
               ? { ...region, latitude: position.lat(), longitude: position.lng() }
               : region);
           };
