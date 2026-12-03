@@ -70,6 +70,7 @@ export function placeMapOptions() {
     zoom: MAP_START_ZOOM,
     minZoom: MAP_MIN_ZOOM,
     zoomControl: false,
+    tileDuration: 120,
     scaleControl: false,
     mapDataControl: false,
   };

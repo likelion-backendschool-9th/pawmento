@@ -224,10 +224,10 @@ export function NaverPlaceCanvas({
       const box = element.current;
       if (!maps || !current || !box) return;
       const { places: items, areaNote: note, selectedId: selected } = latest.current;
+      const previousMarkers = markers.current;
       const regions = latest.current.regions;
       if (regions) {
         const province = latest.current.provinceLabels;
-        markers.current.forEach((marker) => marker.setMap(null));
         const projection = current.getProjection();
         const center = projection.fromCoordToOffset(current.getCenter());
         const labels = layoutRegionLabels(regions.map((region) => {
@@ -261,6 +261,7 @@ export function NaverPlaceCanvas({
             icon: { content: button, anchor: new maps.Point(14, 22) },
           });
         });
+        previousMarkers.forEach((marker) => marker.setMap(null));
         return;
       }
       const byId = new Map(items.map((place) => [place.id, place]));
@@ -296,7 +297,6 @@ export function NaverPlaceCanvas({
         focusAfterZoom.current = null;
       }
       const buttons = new Map<string, HTMLButtonElement>();
-      markers.current.forEach((marker) => marker.setMap(null));
       markers.current = groups.map((group) => {
         const key = clusterKey(group.ids);
         const id = selected !== null && group.ids.includes(selected) ? selected : group.ids[0];
@@ -362,6 +362,7 @@ export function NaverPlaceCanvas({
           icon: { content: button, anchor: new maps.Point(22, 22) },
         });
       });
+      previousMarkers.forEach((marker) => marker.setMap(null));
       if (zoomIds) {
         const nextGroup = groups.find((group) => group.ids.some((id) => zoomIds.includes(id)));
         (nextGroup ? buttons.get(clusterKey(nextGroup.ids)) ?? box : box).focus();
