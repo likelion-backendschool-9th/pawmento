@@ -1,0 +1,9 @@
+.consent { display:grid; gap:10px; min-width:0; padding:14px; border:1px solid var(--mode-border); border-radius:14px; background:var(--surface-card); }
+.title { margin:0; font-size:15px; font-weight:600; color:var(--text-primary); }
+/* globals.css의 label이 세로(column)라 가로로 다시 정한다. 손가락으로 누르기 쉽게 줄 높이를 44px로 잡는다 */
+.consent .row { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:44px; font-size:14px; font-weight:500; line-height:1.5; color:var(--text-primary); cursor:pointer; }
+.consent .all { padding-bottom:10px; border-bottom:1px solid var(--mode-border); font-size:15px; font-weight:600; }
+.consent .row input[type="checkbox"] { flex:none; width:20px; height:20px; min-height:0; padding:0; margin:0; border-radius:4px; accent-color:var(--brand-primary); }
+.items { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.item { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.view { flex:none; font-size:13px; color:var(--text-secondary); text-underline-offset:3px; }
