@@ -1,21 +1,27 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
+import { hasSupportedPetSpecies } from "../types/petSpecies.ts";
 import { birthSelectionError } from "../utils/birthDateSelection.ts";
 
 type BirthResponseFields = Pick<ManagedPet, "birthYear" | "birthMonth" | "birthPrecision" | "ageByYear">;
 
-type ManagedPetDto = Omit<ManagedPet, keyof BirthResponseFields | "id" | "profilePhotoUrl"> & Partial<BirthResponseFields> & {
+type ManagedPetDto = Omit<ManagedPet, keyof BirthResponseFields | "id" | "profilePhotoUrl" | "customSpeciesName"> & Partial<BirthResponseFields> & {
+  customSpeciesName?: string | null;
   petId: number | string;
   profilePhoto: { thumbnailUrl: string } | null;
 };
 
 function toManagedPet(pet: ManagedPetDto): ManagedPet {
+  if (!hasSupportedPetSpecies(pet.species, pet.customSpeciesName)) {
+    throw new ApplicationError("INVALID_RESPONSE", "반려동물 종류를 확인하지 못했어요.");
+  }
   return {
     id: String(pet.petId),
     name: pet.name,
     tag: pet.tag,
     species: pet.species,
+    ...(pet.customSpeciesName != null && { customSpeciesName: pet.customSpeciesName }),
     breed: pet.breed,
     birthday: pet.birthday,
     birthYear: pet.birthYear ?? null,

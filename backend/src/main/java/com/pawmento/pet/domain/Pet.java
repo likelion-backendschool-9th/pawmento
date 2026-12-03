@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import com.pawmento.pet.domain.exception.InvalidPetProfileException;
 import com.pawmento.pet.domain.exception.PetOwnershipViolationException;
 import com.pawmento.pet.domain.exception.InvalidStoredBirthInformationException;
+import com.pawmento.pet.domain.exception.InvalidStoredSpeciesInformationException;
 
 import lombok.Getter;
 
@@ -17,6 +18,7 @@ public class Pet {
 	private String name;
 	private String tag;
 	private PetSpecies species;
+	private String customSpeciesName;
 	private String breed;
 	private LocalDate birthday;
 	// 정확한 날짜가 없을 때만 저장한다.
@@ -54,6 +56,7 @@ public class Pet {
 		requireOwner(ownerMemberId);
 		requireTag(tag);
 		requireSpecies(species);
+		requireSpeciesName(species, null);
 		requireBirthInformation(birthday, birthYear, birthMonth, birthPrecision, today);
 		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, normalizeBreed(breed), birthday, PetMode.ACTIVE);
 		pet.birthYear = birthday == null ? birthYear : null;
@@ -81,13 +84,24 @@ public class Pet {
 	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
 			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
 			Integer birthMonth) {
+		return restore(id, ownerMemberId, name, tag, species, breed, birthday, mode, version,
+				profilePhotoAssetId, birthYear, birthMonth, null);
+	}
+
+	public static Pet restore(Long id, Long ownerMemberId, String name, String tag, PetSpecies species, String breed,
+			LocalDate birthday, PetMode mode, Long version, Long profilePhotoAssetId, Integer birthYear,
+			Integer birthMonth, String customSpeciesName) {
 		if ((birthday != null && birthYear != null)
 				|| (birthMonth != null && (birthday != null || birthYear == null || birthMonth < 1 || birthMonth > 12))) {
 			throw new InvalidStoredBirthInformationException();
 		}
+		if (!hasValidSpeciesName(species, customSpeciesName)) {
+			throw new InvalidStoredSpeciesInformationException();
+		}
 		Pet pet = new Pet(ownerMemberId, name, tag, species, breed, birthday, mode);
 		pet.birthYear = birthYear;
 		pet.birthMonth = birthMonth;
+		pet.customSpeciesName = customSpeciesName;
 		pet.id = id;
 		pet.version = version;
 		pet.profilePhotoAssetId = profilePhotoAssetId;
@@ -110,13 +124,18 @@ public class Pet {
 				&& (birthPrecision == null || (birthday != null && "DAY".equals(birthPrecision)))
 				&& isSameLegacyBirthday(birthday, birthYear);
 		requireBirthInformation(birthday, keepsLegacyBirthday ? null : birthYear, birthMonth, birthPrecision, today);
+		boolean changesSpecies = species != null && species != this.species;
+		if (changesSpecies) {
+			requireSpeciesName(species, null);
+		}
 		boolean changesBirthInformation = birthday != null || birthMonth != null || birthPrecision != null
 				|| (birthYear != null && !birthYear.equals(effectiveBirthYear()));
 		if (name != null) {
 			this.name = requireName(name);
 		}
-		if (species != null) {
+		if (changesSpecies) {
 			this.species = species;
+			this.customSpeciesName = null;
 		}
 		if (breed != null) {
 			this.breed = normalizeBreed(breed);
@@ -236,6 +255,22 @@ public class Pet {
 		if (tag == null || tag.isBlank()) {
 			throw InvalidPetProfileException.missingTag();
 		}
+	}
+
+	private static void requireSpeciesName(PetSpecies species, String customSpeciesName) {
+		if (!hasValidSpeciesName(species, customSpeciesName)) {
+			throw InvalidPetProfileException.invalidCustomSpeciesName();
+		}
+	}
+
+	private static boolean hasValidSpeciesName(PetSpecies species, String customSpeciesName) {
+		if (species != PetSpecies.CUSTOM) {
+			return customSpeciesName == null;
+		}
+		return customSpeciesName != null && customSpeciesName.codePointCount(0, customSpeciesName.length()) <= 100
+				&& customSpeciesName.codePoints().anyMatch(code -> !Character.isSpaceChar(code) && code != 0xFEFF)
+				&& customSpeciesName.codePoints().noneMatch(code -> Character.isISOControl(code)
+						|| code == 0x2028 || code == 0x2029);
 	}
 
 	private static void requireSpecies(PetSpecies species) {

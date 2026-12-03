@@ -27,6 +27,10 @@ public class InvalidPetProfileException extends RuleViolationException {
 		return new InvalidPetProfileException("반려동물의 종류를 선택해 주세요.");
 	}
 
+	public static InvalidPetProfileException invalidCustomSpeciesName() {
+		return new InvalidPetProfileException("직접 입력한 동물 종류는 한 줄로 1~100자까지 입력해 주세요.");
+	}
+
 	public static InvalidPetProfileException invalidBirthYear() {
 		return new InvalidPetProfileException("출생 연도는 1900년부터 올해까지 입력해 주세요.");
 	}
