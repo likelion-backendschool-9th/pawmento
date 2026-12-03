@@ -60,14 +60,14 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 			throw new EmailVerificationRequiredException();
 		}
 		String tokenHash = codes.hash(token);
-		// #506-S3·S4 동의를 보냈으면 해시·DB 전에 확인한다. 보내지 않았으면 동의 대기로 가입한다
+		// #506-S3·S4 동의를 보냈으면 해시·DB 전에 확인한다. 보내지 않았으면 기존 회원처럼 동의 버전 없이 가입한다
 		SignUpConsent consent = command.consent();
+		// 옛 버전이면 항목 이름·구성이 달라졌을 수 있어, 이름 해석(400)과 누락(400)보다 먼저 409로 다시 보게 한다
+		if (consent != null && consent.version() != null && !ConsentPolicy.isCurrent(consent.version())) {
+			throw new ConsentOutdatedException();
+		}
 		Set<ConsentItem> agreed = consent == null ? null : ConsentPolicy.parseItems(consent.agreed());
 		if (consent != null) {
-			// 옛 버전이면 항목 구성이 달라졌을 수 있어 누락(400)보다 먼저 409로 다시 보게 한다
-			if (consent.version() != null && !ConsentPolicy.isCurrent(consent.version())) {
-				throw new ConsentOutdatedException();
-			}
 			ConsentPolicy.requireAgreement(consent.version(), agreed);
 		}
 		// BCrypt는 느려서 한 번만 하고, DB 연결을 잡기 전에 끝낸다
@@ -97,10 +97,9 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 			throw new EmailVerificationRequiredException();
 		}
 		Member member = Member.register(email, passwordHash, nickname, tagGenerator.next(nickname), now);
-		if (agreed == null) {
-			member.awaitConsent();
-		}
-		else {
+		// #506-S3 동의 없이 가입하면 동의 버전을 비워 둔다(기존 회원과 같음). 0(동의 대기)으로 두면 막기 전에
+		// 기록을 만든 회원이 "동의하지 않음"으로 함께 지워질 수 있다 (#519 리뷰)
+		if (agreed != null) {
 			member.agreeConsent(ConsentPolicy.VERSION);
 			// #506-S2 위치정보는 선택이라 체크했을 때만 적는다
 			if (agreed.contains(ConsentItem.LOCATION)) {
