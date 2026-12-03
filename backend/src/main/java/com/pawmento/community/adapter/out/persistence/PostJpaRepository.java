@@ -14,6 +14,28 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 
 	Optional<PostJpaEntity> findByIdAndDeletedAtIsNull(Long id);
 
+	// 작성자의 수정이 끼어들어도 본문·버전·첨부는 같은 SQL 문장에서 읽는다
+	@Query("""
+			select p.id as postId, p.authorId as authorId, p.title as title, p.body as body,
+				c.code as categoryCode, p.version as version, a.assetId as assetId
+			from PostJpaEntity p
+			left join PostCategoryJpaEntity c on c.id = p.categoryId
+			left join PostAttachmentJpaEntity a on a.post.id = p.id
+			where p.id = :postId and p.deletedAt is null
+			order by a.sortOrder
+			""")
+	List<ReportSnapshotRow> findSnapshotRows(Long postId);
+
+	interface ReportSnapshotRow {
+		Long getPostId();
+		Long getAuthorId();
+		String getTitle();
+		String getBody();
+		String getCategoryCode();
+		Long getVersion();
+		Long getAssetId();
+	}
+
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullOrderByIdDesc(Long categoryId, Limit limit);
 
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(Long categoryId, Long cursor,

@@ -30,7 +30,8 @@ class PostReportTargetAdapterTest {
 			field.equals("title") ? replacement : "산책 후기",
 			field.equals("body") ? replacement : "공원 한 바퀴",
 			field.equals("categoryCode") ? replacement : "LIFE",
-			field.equals("version") ? null : 3L);
+			field.equals("version") ? null : 3L,
+			List.of());
 	}
 
 	private static Stream<Arguments> brokenPostValues() {

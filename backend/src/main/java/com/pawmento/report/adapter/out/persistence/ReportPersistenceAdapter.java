@@ -4,11 +4,14 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.FindReportPagePort;
@@ -20,21 +23,29 @@ import com.pawmento.report.domain.TargetType;
 
 import lombok.RequiredArgsConstructor;
 
-// reports 테이블을 맡는다
+// 신고와 스냅샷 이미지의 저장을 맡는다
 @Component
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort {
 
 	private final ReportJpaRepository reportJpaRepository;
+	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
 
 	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
 	public Long save(Report report, Instant capturedAt) {
 		try {
 			// flush해야 부분 고유 인덱스 위반이 커밋 때가 아니라 여기서 난다
 			// DB는 마이크로초까지 저장한다
-			return reportJpaRepository
-				.saveAndFlush(ReportJpaEntity.pending(report, capturedAt.truncatedTo(ChronoUnit.MICROS)))
-				.getId();
+			var saved = reportJpaRepository
+				.saveAndFlush(ReportJpaEntity.pending(report, capturedAt.truncatedTo(ChronoUnit.MICROS)));
+			List<Long> attachmentIds = report.getSnapshotAttachmentIds();
+			if (!attachmentIds.isEmpty()) {
+				snapshotAttachments.saveAll(IntStream.range(0, attachmentIds.size())
+					.mapToObj(order -> new ReportSnapshotAttachmentJpaEntity(saved, attachmentIds.get(order), order))
+					.toList());
+			}
+			return saved.getId();
 		}
 		catch (DataIntegrityViolationException e) {
 			// 중복 확인 뒤 같은 회원의 같은 대상 신고가 먼저 저장됐다. 다른 제약 위반은 그대로 올린다

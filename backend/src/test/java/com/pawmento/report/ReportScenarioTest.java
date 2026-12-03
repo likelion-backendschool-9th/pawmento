@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,7 +28,13 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.community.application.port.in.CreatePostCommand;
+import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.media.application.port.out.SaveMediaAssetPort;
+import com.pawmento.media.domain.MediaAsset;
+import com.pawmento.media.domain.StoredUpload;
+import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -51,6 +59,12 @@ class ReportScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private CreatePostUseCase createPostUseCase;
+
+	@Autowired
+	private SaveMediaAssetPort saveMediaAssets;
 
 	@Test
 	@DisplayName("#112-S1 다른 회원의 글을 SPAM으로 신고하면 201과 reportId를 받고 PENDING 신고와 작성자 id·스냅샷이 저장된다")
@@ -80,6 +94,35 @@ class ReportScenarioTest {
 		assertThat(row.get("reason_detail")).isNull();
 		assertThat(row.get("snapshot_cleared_at")).isNull();
 		assertThat(row.get("created_at")).isNotNull();
+	}
+
+	@Test
+	@DisplayName("#498-S1 신고하면 글에 붙인 이미지 id와 순서를 스냅샷에 저장한다")
+	void reportPostWithOrderedImages() throws Exception {
+		Member reporter = loginAsNewMember();
+		Member author = loginAsNewMember();
+		Long lowerId = readyPostImage(author);
+		Long higherId = readyPostImage(author);
+		Long postId = createPostUseCase.create(new CreatePostCommand(author.id(), "LIFE", "산책 후기", "공원 한 바퀴",
+				List.of(higherId, lowerId)));
+
+		Long reportId = reportId(reporter, postId, "HARMFUL");
+
+		assertThat(snapshotAttachments(reportId)).containsExactly(
+				Map.of("asset_id", higherId, "sort_order", 0),
+				Map.of("asset_id", lowerId, "sort_order", 1));
+	}
+
+	@Test
+	@DisplayName("#498-S2 이미지가 없는 글도 신고할 수 있고 스냅샷 이미지 행은 생기지 않는다")
+	void reportPostWithoutImages() throws Exception {
+		Member reporter = loginAsNewMember();
+		Member author = loginAsNewMember();
+		Long postId = writePost(author, "산책 후기", "공원 한 바퀴");
+
+		Long reportId = reportId(reporter, postId, "HARMFUL");
+
+		assertThat(snapshotAttachments(reportId)).isEmpty();
 	}
 
 	@Test
@@ -341,6 +384,26 @@ class ReportScenarioTest {
 
 	private Map<String, Object> reportRow(Long reportId) {
 		return jdbcTemplate.queryForMap("SELECT * FROM reports WHERE id = ?", reportId);
+	}
+
+	private List<Map<String, Object>> snapshotAttachments(Long reportId) {
+		return jdbcTemplate.queryForList("""
+				SELECT asset_id, sort_order FROM report_snapshot_attachment
+				WHERE report_id = ? ORDER BY sort_order
+				""", reportId);
+	}
+
+	// 신고는 파일을 읽지 않으므로 글에 연결 가능한 이미지의 메타데이터만 준비한다.
+	private Long readyPostImage(Member author) {
+		Instant now = Instant.now();
+		String sha = "a".repeat(64);
+		var asset = MediaAsset.create(author.id(), null, "COMMUNITY_POST_ATTACHMENT", "sample.png", "image/png",
+				1, UUID.randomUUID().toString(), now);
+		asset.begin(now);
+		asset.received(new StoredUpload(1, sha), now);
+		asset.validated(new VerifiedMedia(UUID.randomUUID().toString(), "image/png", 1, sha, null, 1, 1, 1L), now);
+		asset.temporaryRemoved(now);
+		return saveMediaAssets.save(asset).getId();
 	}
 
 	private int reportCount(Long postId, Long reporterId) {
