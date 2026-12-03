@@ -12,7 +12,7 @@ record RequestPostcardRequest(
         Boolean consent) {
   record Source(
       @NotNull(message = "엽서로 만들 수 없는 원본이에요.")
-          @Pattern(regexp = "DIARY", message = "엽서로 만들 수 없는 원본이에요.")
+          @Pattern(regexp = "DIARY|QUESTION_ANSWER", message = "엽서로 만들 수 없는 원본이에요.")
           String kind,
       @NotNull(message = "엽서로 만들 기록을 골라 주세요.") @Positive(message = "기록 ID가 올바르지 않아요.")
           Long id) {}

@@ -2,6 +2,13 @@
 DO $$
 BEGIN
   LOCK TABLE postcards IN SHARE ROW EXCLUSIVE MODE;
+  -- 질문 답변 원본을 허용하는 제약으로 한 번만 바꾼다 (#125-S5).
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conname = 'ck_postcards_source_kind_v2' AND conrelid = 'postcards'::regclass) THEN
+    ALTER TABLE postcards DROP CONSTRAINT IF EXISTS postcards_source_kind_check;
+    ALTER TABLE postcards ADD CONSTRAINT ck_postcards_source_kind_v2
+      CHECK (source_kind IN ('DIARY', 'QUESTION_ANSWER'));
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
       WHERE conname = 'fk_postcard_pet' AND conrelid = 'postcards'::regclass) THEN
     ALTER TABLE postcards ADD CONSTRAINT fk_postcard_pet

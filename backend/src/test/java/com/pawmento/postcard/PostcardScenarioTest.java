@@ -6,14 +6,19 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import com.pawmento.postcard.domain.PostcardPolicy;
 import com.pawmento.postcard.domain.exception.PostcardConsentRequiredException;
 import java.nio.file.Files;
 import java.util.List;
 import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
 
-class PostcardScenarioTest extends PostcardScenarioSupport {
+class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
+  @Autowired SavePetFamilyMemberPort families;
+
   @Test
   @DisplayName("#103-S1 정원 모드 일기로 엽서를 요청하면 PROCESSING으로 저장되고 상세에서 보인다")
   void requestFromDiary() throws Exception {
@@ -35,6 +40,57 @@ class PostcardScenarioTest extends PostcardScenarioSupport {
         .andExpect(jsonPath("$.imageUrl").value(nullValue()))
         .andExpect(jsonPath("$.title").value("콩이와 함께한 작은 순간"))
         .andExpect(jsonPath("$.text").value("바닷가에서 노을을 보며 산책했다"));
+  }
+
+  @Test
+  @DisplayName("#125-S1 질문 답변으로 요청하면 답변 글과 첨부 순서상 첫 사진의 썸네일을 복사한다")
+  void requestFromQuestionAnswer() throws Exception {
+    long owner = member(), pet = pet(owner, "GARDEN");
+    long second = answerAsset(owner, pet, false), first = answerAsset(owner, pet, false);
+    long unavailable = answerAsset(owner, pet, false), voice = answerAsset(owner, pet, true);
+    long answer = answer(owner, pet, voice, unavailable, first, second);
+    jdbc.update("update media_assets set reference_count=0 where id=?", unavailable);
+
+    long id = created(request(owner, pet, answerSource(answer))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("PROCESSING")));
+
+    call(owner, get("/api/v1/postcards/" + id + "?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("PROCESSING"))
+        .andExpect(jsonPath("$.source.kind").value("QUESTION_ANSWER"))
+        .andExpect(jsonPath("$.source.id").value(answer))
+        .andExpect(jsonPath("$.text").value(ANSWER));
+    assertThat(Files.readString(ROOT.resolve("sources/" + id + ".jpg")))
+        .isEqualTo("thumbnail:" + storageKey(first));
+  }
+
+  @Test
+  @DisplayName("#125-S2 그 아이의 답변이 아니거나 본인이 쓰지 않음")
+  void rejectsWrongQuestionAnswerSource() throws Exception {
+    long owner = member(), pet = pet(owner, "GARDEN"), other = pet(owner, "GARDEN");
+    long family = member();
+    long otherAnswer = answer(owner, other, answerAsset(owner, other, false));
+    families.save(PetFamilyMember.join(pet, family, clock.instant()));
+    long familyAnswer = answer(family, pet, answerAsset(family, pet, false));
+    long diary = diary(owner, pet, "일기에만 있는 글", asset(owner, pet, false));
+    // 일기와 답변의 ID가 우연히 같아도 세 거절 조건을 각각 확인한다.
+    while (diary == otherAnswer || diary == familyAnswer) {
+      diary = diary(owner, pet, "일기에만 있는 글");
+    }
+    long filesBefore = sourceFiles(), totalBefore = total();
+
+    for (long id : List.of(otherAnswer, diary, familyAnswer)) {
+      request(owner, pet, answerSource(id))
+          .andExpect(result -> assertThat(result.getResponse().getStatus())
+              .as("답변 원본 ID %s의 응답 상태", id).isEqualTo(404))
+          .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+          .andExpect(jsonPath("$.message").value("해당 아이의 질문 또는 답변을 찾을 수 없어요."));
+      assertThat(rows(pet) + rows(other)).as("답변 원본 ID %s 요청의 엽서 수", id).isZero();
+      assertThat(used(owner)).as("답변 원본 ID %s 요청의 회원 사용 횟수", id).isZero();
+      assertThat(total()).as("답변 원본 ID %s 요청의 전체 사용 횟수", id).isEqualTo(totalBefore);
+      assertThat(sourceFiles()).as("답변 원본 ID %s 요청의 복사 사진 수", id).isEqualTo(filesBefore);
+    }
   }
 
   @Test
@@ -67,7 +123,6 @@ class PostcardScenarioTest extends PostcardScenarioSupport {
             "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "}}",
             "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "},\"consent\":false}",
             "{\"consent\":true}",
-            "{\"source\":{\"kind\":\"QUESTION_ANSWER\",\"id\":" + text + "},\"consent\":true}",
             "{\"source\":{\"kind\":\"WALK\",\"id\":" + text + "},\"consent\":true}",
             withNote(text, "가".repeat(201))))
       request(a, garden, body)

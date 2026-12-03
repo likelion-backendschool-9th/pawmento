@@ -31,6 +31,9 @@ public class PostcardJpaEntity {
   @Column(nullable = false)
   private Long sourceId;
 
+  @Column(length = 300)
+  private String sourceQuestion;
+
   @Column(nullable = false, length = Postcard.MAX_CONTENT)
   private String sourceContent;
 
@@ -88,6 +91,7 @@ public class PostcardJpaEntity {
     row.ownerMemberId = p.getOwnerMemberId();
     row.sourceKind = p.getSourceKind();
     row.sourceId = p.getSourceId();
+    row.sourceQuestion = p.getSourceQuestion();
     row.sourceContent = p.getSourceContent();
     row.sourceNote = p.getSourceNote();
     row.sourcePetSpecies = p.getSourcePetSpecies();
@@ -114,6 +118,7 @@ public class PostcardJpaEntity {
         ownerMemberId,
         sourceKind,
         sourceId,
+        sourceQuestion,
         sourceContent,
         sourceNote,
         sourcePetSpecies,

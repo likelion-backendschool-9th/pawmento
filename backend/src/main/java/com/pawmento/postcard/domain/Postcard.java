@@ -25,6 +25,7 @@ public class Postcard {
   private final Long ownerMemberId;
   private final PostcardSourceKind sourceKind;
   private final Long sourceId;
+  private final String sourceQuestion;
   private final String sourceContent;
   private final String sourceNote;
   private final String sourcePetSpecies;
@@ -48,6 +49,7 @@ public class Postcard {
       Long ownerMemberId,
       PostcardSourceKind sourceKind,
       Long sourceId,
+      String sourceQuestion,
       String sourceContent,
       String sourceNote,
       String sourcePetSpecies,
@@ -77,7 +79,7 @@ public class Postcard {
         || requestedOn == null
         || createdAt == null) throw new InvalidPostcardException("엽서 값이 비어 있어요.");
     if (sourceContent.length() > MAX_CONTENT)
-      throw new InvalidPostcardException("일기 글이 너무 길어요.");
+      throw new InvalidPostcardException("기록 글이 너무 길어요.");
     if (sourceNote != null && sourceNote.length() > MAX_NOTE)
       throw new InvalidPostcardException("설명은 200자까지 쓸 수 있어요.");
     if ((status == PostcardStatus.COMPLETED)
@@ -90,6 +92,7 @@ public class Postcard {
     this.ownerMemberId = ownerMemberId;
     this.sourceKind = sourceKind;
     this.sourceId = sourceId;
+    this.sourceQuestion = sourceQuestion;
     this.sourceContent = sourceContent;
     this.sourceNote = sourceNote;
     this.sourcePetSpecies = sourcePetSpecies;
@@ -116,6 +119,7 @@ public class Postcard {
       String petName,
       PostcardSourceKind sourceKind,
       Long sourceId,
+      String sourceQuestion,
       String sourceContent,
       String note,
       String petSpecies,
@@ -139,6 +143,7 @@ public class Postcard {
         ownerMemberId,
         sourceKind,
         sourceId,
+        sourceQuestion,
         content,
         cleanNote,
         petSpecies,
@@ -163,6 +168,7 @@ public class Postcard {
       Long ownerMemberId,
       PostcardSourceKind sourceKind,
       Long sourceId,
+      String sourceQuestion,
       String sourceContent,
       String sourceNote,
       String sourcePetSpecies,
@@ -186,6 +192,7 @@ public class Postcard {
         ownerMemberId,
         sourceKind,
         sourceId,
+        sourceQuestion,
         sourceContent,
         sourceNote,
         sourcePetSpecies,
