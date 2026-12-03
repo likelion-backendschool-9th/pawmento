@@ -116,6 +116,11 @@ class PostConcurrentUpdateTest {
 		}
 
 		@Override
+		public Optional<Post> findForShare(Long postId) {
+			return delegate.findForShare(postId);
+		}
+
+		@Override
 		public List<Post> findPage(Long categoryId, Long cursor, int limit) {
 			return delegate.findPage(categoryId, cursor, limit);
 		}

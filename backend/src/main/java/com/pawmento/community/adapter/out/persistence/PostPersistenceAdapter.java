@@ -59,6 +59,11 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
+	public Optional<Post> findForShare(Long postId) {
+		return postJpaRepository.findForShare(postId).map(this::toDomain);
+	}
+
+	@Override
 	public List<Post> findPage(Long categoryId, Long cursor, int limit) {
 		PostCategory category = requireCategory(categoryId);
 		List<PostJpaEntity> found = cursor == null

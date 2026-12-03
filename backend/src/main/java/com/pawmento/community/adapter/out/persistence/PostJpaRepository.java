@@ -6,15 +6,23 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.pawmento.community.application.port.out.LoadPostStatesPort.PostDeletion;
 
+import jakarta.persistence.LockModeType;
+
 interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 
 	Optional<PostJpaEntity> findByIdAndDeletedAtIsNull(Long id);
+
+	// 신고 접수용. 공유 잠금(for share)으로 읽어 하드 삭제가 신고 저장을 기다리게 한다 (#155-S29, #559 리뷰)
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select p from PostJpaEntity p where p.id = :id and p.deletedAt is null")
+	Optional<PostJpaEntity> findForShare(@Param("id") Long id);
 
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullOrderByIdDesc(Long categoryId, Limit limit);
 
