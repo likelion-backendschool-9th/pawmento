@@ -281,7 +281,7 @@
   min-width: 0;
   gap: 7px;
   margin: 0;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font-size: 14px;
   line-height: 1.55;
 }
@@ -292,6 +292,7 @@
 }
 .address span {
   min-width: 0;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .call,
@@ -314,7 +315,7 @@
   min-height: 48px;
   margin-top: 10px;
   padding: 6px 12px;
-  background: var(--focus-ring);
+  background: var(--brand-primary);
   color: var(--color-white);
   font-size: 14px;
   text-align: center;
@@ -325,13 +326,13 @@
   min-height: 44px;
   padding: 0 4px;
   background: transparent;
-  color: var(--focus-ring);
+  color: var(--brand-primary);
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 .call:hover {
-  background: var(--text-primary);
+  background: var(--brand-hover);
 }
 .copy:hover {
   background: var(--surface-subtle);
@@ -360,10 +361,7 @@
   color: var(--text-secondary);
 }
 .number {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  font-weight: 500;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }

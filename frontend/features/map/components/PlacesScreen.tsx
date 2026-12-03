@@ -823,18 +823,23 @@ export function PlacesScreen() {
             {callHref && (
               <a className={styles.call} href={callHref}>
                 <Icon name="phone" size={18} />
-                <span>
-                  전화 걸기
-                  <span className={styles.number}>{selected.phone}</span>
-                </span>
+                전화 걸기
               </a>
             )}
-            {opening && (
+            {(opening || callHref) && (
               <ul className={styles.facts}>
-                <li>
-                  <Icon name="clock" size={19} />
-                  {opening}
-                </li>
+                {opening && (
+                  <li>
+                    <Icon name="clock" size={19} />
+                    {opening}
+                  </li>
+                )}
+                {callHref && (
+                  <li>
+                    <Icon name="phone" size={18} />
+                    <span className={styles.number}>{selected.phone}</span>
+                  </li>
+                )}
               </ul>
             )}
             <p className={styles.source}>
