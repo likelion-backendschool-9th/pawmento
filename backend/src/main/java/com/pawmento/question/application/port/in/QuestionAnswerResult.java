@@ -18,7 +18,10 @@ public record QuestionAnswerResult(
     LocalDate answeredDate,
     Instant updatedAt,
     long version) {
-  public record Author(Long memberId, String displayName) {}
+  public record Author(Long memberId, String displayName) {
+    // 탈퇴 대기이거나 지워진 작성자의 표시 이름. 커뮤니티·다이어리와 같은 문구다 (#155-R7)
+    public static final String WITHDRAWN_NAME = "탈퇴한 회원입니다";
+  }
 
   public record Attachment(
       Long assetId,
@@ -34,10 +37,11 @@ public record QuestionAnswerResult(
       String filename) {}
 
   public static QuestionAnswerResult from(QuestionAnswer a) {
-    return from(a, List.of());
+    return from(a, List.of(), false);
   }
 
-  public static QuestionAnswerResult from(QuestionAnswer a, List<QuestionAttachment> assets) {
+  public static QuestionAnswerResult from(
+      QuestionAnswer a, List<QuestionAttachment> assets, boolean authorWithdrawn) {
     var p = a.getPrompt();
     return new QuestionAnswerResult(
         a.getId(),
@@ -46,7 +50,9 @@ public record QuestionAnswerResult(
         p.getMode().name(),
         p.getQuestionId(),
         p.getQuestionSnapshot(),
-        new Author(a.getAuthorMemberId(), a.getAuthorNameSnapshot()),
+        new Author(
+            a.getAuthorMemberId(),
+            authorWithdrawn ? Author.WITHDRAWN_NAME : a.getAuthorNameSnapshot()),
         a.getContent(),
         java.util.stream.IntStream.range(0, assets.size())
             .mapToObj(

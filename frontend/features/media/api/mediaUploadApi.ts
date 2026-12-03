@@ -1,3 +1,4 @@
+import { PHOTO_LOCATION_POLICY_VERSION } from "../types/PhotoLocationConsent.ts";
 import { ApiError, type MultipartApiClient } from "../../../lib/http/apiClient.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { mediaStatuses, type MediaUpload } from "../types/MediaUpload.ts";
@@ -20,9 +21,10 @@ function map(dto: unknown, petId: string, assetId?: string, expectedType?: Media
 }
 export function createMediaUploadApi(http: MultipartApiClient) {
   return {
-    async create(pet: string, file: File, signal?: AbortSignal) {
+    async create(pet: string, file: File, signal?: AbortSignal, useLocation = false) {
       const petId = id(pet);
-      return map(await http.post(`/media/uploads?petId=${petId}`, { purpose: "DIARY_ATTACHMENT", filename: file.name, mimeType: file.type, sizeBytes: file.size, ...(file.type.startsWith("image/") ? { locationConsent: { granted: false } } : {}) }, signal), petId, undefined, file.type.startsWith("image/") ? "IMAGE" : "AUDIO");
+      if (useLocation && !file.type.startsWith("image/")) throw new ApplicationError("VALIDATION", "위치 사용 동의는 사진에만 적용할 수 있어요.");
+      return map(await http.post(`/media/uploads?petId=${petId}`, { purpose: "DIARY_ATTACHMENT", filename: file.name, mimeType: file.type, sizeBytes: file.size, ...(file.type.startsWith("image/") ? { locationConsent: useLocation ? { granted: true, policyVersion: PHOTO_LOCATION_POLICY_VERSION } : { granted: false } } : {}) }, signal), petId, undefined, file.type.startsWith("image/") ? "IMAGE" : "AUDIO");
     },
     async upload(pet: string, asset: string, file: File, signal?: AbortSignal) {
       const petId = id(pet), assetId = id(asset), form = new FormData(); form.append("file", file);

@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { DiaryWriteFailure } from "../api/diaryWriteApi";
 const messages: Record<DiaryWriteFailure, string> = {
   unauthorized: "로그인이 필요해요.", forbidden: "이 기록을 변경할 권한이 없어요. 접근 권한을 다시 확인해 주세요.",
-  missing: "기록을 찾을 수 없어요.", conflict: "다른 변경이 먼저 저장됐어요. 최신 기록을 확인한 뒤 다시 작성해 주세요.",
+  missing: "기록을 찾을 수 없어요.", conflict: "기록·첨부·사진 위치 사용 상태가 달라졌어요. 작성 중인 내용은 유지했어요. 최신 상태를 확인해 주세요.",
   invalid: "제목·내용·날짜와 첨부 파일을 확인해 주세요.", unknown: "저장 결과를 확인하지 못했어요. 목록을 확인한 뒤 다시 시도해 주세요.",
   failed: "처리 결과를 확인하지 못했어요. 기록을 다시 확인해 주세요.",
 };

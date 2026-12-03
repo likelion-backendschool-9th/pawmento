@@ -60,7 +60,26 @@ export type PlaceSearchQuery = {
   center?: { latitude: number; longitude: number };
 };
 
+export type RegionLevel = "PROVINCE" | "DISTRICT" | "NEIGHBORHOOD";
+export type RegionCounts = Partial<Record<PlaceCategory, number>>;
+export type PlaceRegion = {
+  code: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  bounds: MapBounds;
+  counts: RegionCounts;
+};
+export type PlaceRegionList = {
+  boundaryVersion: string;
+  regions: PlaceRegion[];
+  unclassified: RegionCounts;
+};
+
 export interface PlaceRepository {
+  listRegions?(
+    bounds: MapBounds, categories: readonly PlaceCategory[], level: RegionLevel, signal?: AbortSignal,
+  ): Promise<PlaceRegionList>;
   list(bounds: MapBounds, query?: PlaceQuery): Promise<PlaceList>;
   // 이름·주소로 장소를 찾는다(#195). 지도 영역과 상관없이 전체에서 찾는다.
   search(query: PlaceSearchQuery): Promise<PlaceSearchResult>;

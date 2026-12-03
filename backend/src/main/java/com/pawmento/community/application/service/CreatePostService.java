@@ -1,5 +1,7 @@
 package com.pawmento.community.application.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,13 +20,16 @@ public class CreatePostService implements CreatePostUseCase {
 
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final SavePostPort savePostPort;
+	private final PostAttachmentService attachments;
 
 	@Override
 	@Transactional
 	public Long create(CreatePostCommand command) {
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, command.category());
 		Post post = Post.create(command.memberId(), category, command.title(), command.body());
-		return savePostPort.save(post);
+		Long postId = savePostPort.save(post);
+		attachments.replace(command.memberId(), postId, List.of(), command.attachmentIds());
+		return postId;
 	}
 
 }

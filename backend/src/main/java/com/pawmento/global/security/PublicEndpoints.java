@@ -32,7 +32,9 @@ final class PublicEndpoints {
 	static final RequestMatcher PUBLIC_READ = new OrRequestMatcher(
 			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts"),
 			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts/categories"),
-			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts/{postId:\\d+}"));
+			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts/{postId:\\d+}"),
+			// 가입 화면은 로그인 전이라 동의 목록을 로그인 없이 읽는다 (#506-S1)
+			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/consents/policy"));
 
 	// API 문서 (Springdoc 기본 경로)
 	static final RequestMatcher API_DOCS = new OrRequestMatcher(

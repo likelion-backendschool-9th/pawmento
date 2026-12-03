@@ -8,10 +8,12 @@
 | --- | --- | --- |
 | [#112](https://github.com/likelion-backendschool-9th/pawmento/issues/112) | 게시글 신고 접수와 운영 목록 | [post-report.md](post-report.md) |
 | [#92](https://github.com/likelion-backendschool-9th/pawmento/issues/92) | 관리자 신고 목록·상세·처리 | [report-management.md](../admin/report-management.md) |
+| [#498](https://github.com/likelion-backendschool-9th/pawmento/issues/498) | 신고 스냅샷에 글 이미지 남기기 | [snapshot-media.md](snapshot-media.md) |
 
 ## 정한 것
 
 - 신고는 별도 도메인 `report`(`com.pawmento.report`)가 맡는다. 접수·운영 목록·상세·처리·스냅샷 보존이 모두 여기 있다. 대상의 조회와 숨김은 `report`가 자기 출력 포트로 선언하고, `adapter/out/<대상 도메인>` 어댑터가 대상 도메인의 `port/in`을 불러 구현한다. 신고는 글과 사용자(회원 / 관리자)도 생명주기(글 삭제 / 신고 보존·1년 정리)도 다르고, 댓글 신고가 로드맵 MVP에 있어 대상이 늘기 때문이다. 처음에는 community 안에 두었다. ([#92 제안](https://github.com/likelion-backendschool-9th/pawmento/issues/92#issuecomment-7181863762)과 [관리자 담당 답변](https://github.com/likelion-backendschool-9th/pawmento/issues/92#issuecomment-7182002811), 고침 #112: community 소유에서 분리)
+- 신고된 글의 작성자가 탈퇴하고 30일 보관이 끝나면, 처리 후 1년 정리를 기다리지 않고 그 신고의 보관본(`snapshot_title`, `snapshot_body`, 보관본 이미지 참조)을 지우고 `snapshot_cleared_at`을 적는다. 처리 대기(`PENDING`) 신고에도 적용한다. 신고 행(신고자, 시각, 사유, 상태·처리 결과, `snapshot_target_version`, `target_author_id`)은 남긴다. 글 행도 지워지므로 대상 상태는 `MISSING`이다. 탈퇴 회원이 한 신고는 그대로 둔다. ([회원 탈퇴](../member/withdrawal.md) Q6·Q7·#155-S29, [#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511) 12/3 결정)
 - 신고 대상은 `target_type`+`target_id`로 가리킨다. 지금 받는 종류는 `POST`뿐이고, 댓글이 생기면 `COMMENT`를 더한다. 대상 테이블을 FK로 묶지 않고, 접수할 때 대상 도메인이 존재를 확인한다(없으면 404). 대상이 늘어도 컬럼과 계약이 그대로이고, `reports`가 다른 도메인 테이블에 묶이지 않는다. (#92, #112)
 - 사용자 접수 경로는 `POST /api/v1/reports`이고 본문에 대상을 담는다(`{"targetType":"POST","targetId":7,...}`). 관리자 경로는 `/api/v1/admin/reports`이고 컨트롤러도 `report`에 둔다. 구조 문서의 "상위 도메인 접두어를 공유하지 않는다"와 "관리자 API 구현은 관리 대상 도메인 안에 둔다"를 따른다. (#92, #112)
 - 운영 응답의 대상 필드는 `targetType`·`targetId`·`targetState`·`targetVersion`이다. `targetState`는 `VISIBLE`·`HIDDEN`·`DELETED`·`MISSING`이고, `MISSING`은 대상 조회 결과에 그 대상이 없을 때다. 목록은 신고 테이블만으로 페이지와 커서를 정하고, 대상 상태는 그 페이지의 대상 id들로 대상 도메인을 한 번에 조회해 붙인다. 대상 도메인 테이블과 SQL로 조인하지 않는다. (#92, #112)

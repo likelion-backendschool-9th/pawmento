@@ -32,6 +32,23 @@ class PlaceRegionQueryJpaAdapter implements LoadPlaceRegionsPort {
 	}
 
 	@Override
+	public Map<String, String> loadNames(String version, Set<String> codes) {
+		if (codes.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, String> names = new HashMap<>();
+		entityManager.createQuery("""
+				select n.code, n.name from PlaceRegionNameJpaEntity n
+				where n.boundaryVersion = :version and n.code in :codes
+				""", Tuple.class)
+			.setParameter("version", version)
+			.setParameter("codes", codes)
+			.getResultList()
+			.forEach(row -> names.put(row.get(0, String.class), row.get(1, String.class)));
+		return names;
+	}
+
+	@Override
 	public Optional<Snapshot> loadActive(MapArea area, Set<PlaceCategory> categories) {
 		if (boundaryVersion.isEmpty()
 				|| entityManager.find(PublishedPlaceBoundaryJpaEntity.class, boundaryVersion) == null) {

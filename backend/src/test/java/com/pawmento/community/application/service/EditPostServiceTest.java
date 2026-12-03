@@ -17,6 +17,7 @@ import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 
 // 작성자 수정, 남의 글 403, 작성자 확인이 카테고리 확인보다 먼저인 것은 PostScenarioTest가 확인한다.
@@ -27,7 +28,9 @@ class EditPostServiceTest {
 	private final LoadPostCategoryPort categories = mock(LoadPostCategoryPort.class);
 	private final UpdatePostPort update = mock(UpdatePostPort.class);
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
-	private final EditPostService service = new EditPostService(posts, categories, update, authors);
+	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
+	private final EditPostService service = new EditPostService(posts, categories, update, authors, attachments,
+			mock(PostAttachmentService.class));
 
 	@Test
 	@DisplayName("#21-S9 없는 글이나 지운 글을 고치면 404 예외다")

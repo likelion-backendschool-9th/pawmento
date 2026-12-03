@@ -11,6 +11,7 @@ import com.pawmento.community.application.port.in.PostResult;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
@@ -25,6 +26,8 @@ public class EditPostService implements EditPostUseCase {
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final UpdatePostPort updatePostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
+	private final PostAttachmentsPort postAttachmentsPort;
+	private final PostAttachmentService attachments;
 
 	@Override
 	@Transactional
@@ -36,8 +39,14 @@ public class EditPostService implements EditPostUseCase {
 		post.edit(command.memberId(), category, command.title(), command.body());
 		// 고친 시각은 저장할 때 정해지므로 저장된 글로 돌려준다
 		Post saved = updatePostPort.update(post);
+		List<Long> previous = postAttachmentsPort.findIds(saved.getId());
+		List<Long> requested = command.attachmentIds();
+		if (requested != null) {
+			attachments.replace(command.memberId(), saved.getId(), previous, requested);
+		}
 		return PostResult.from(saved,
-				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()));
+				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()),
+				requested == null ? previous : requested);
 	}
 
 }

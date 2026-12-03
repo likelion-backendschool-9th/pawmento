@@ -28,6 +28,7 @@ import com.pawmento.member.application.port.in.SendEmailVerificationCommand;
 import com.pawmento.member.application.port.in.SendEmailVerificationUseCase;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationCommand;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationUseCase;
+import com.pawmento.member.application.port.in.SignUpConsent;
 import com.pawmento.member.application.port.in.RestoreMemberCommand;
 import com.pawmento.member.application.port.in.RestoreMemberUseCase;
 
@@ -65,9 +66,11 @@ class AuthController {
 	// 가입만 하고 로그인 상태로 만들지는 않는다. 이어서 로그인을 부른다
 	@PostMapping("/signup")
 	ResponseEntity<MemberResponse> signUp(@Valid @RequestBody SignUpMemberRequest request) {
+		SignUpConsent consent = request.consent() == null ? null
+				: new SignUpConsent(request.consent().version(), request.consent().agreed());
 		MemberResponse member = MemberResponse.from(signUpMemberUseCase
 				.signUp(new SignUpMemberCommand(request.email(), request.password(), request.nickname(),
-						request.verificationToken())));
+						request.verificationToken(), consent)));
 		return ResponseEntity.status(HttpStatus.CREATED).body(member);
 	}
 

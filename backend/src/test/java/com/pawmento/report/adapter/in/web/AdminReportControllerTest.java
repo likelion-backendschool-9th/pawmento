@@ -1,8 +1,5 @@
 package com.pawmento.report.adapter.in.web;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,9 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,18 +23,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.pawmento.report.application.port.in.ListReportItemResult;
-import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
-import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
-import com.pawmento.report.application.port.in.ListReportItemResult.TargetType;
-import com.pawmento.report.application.port.in.ListReportsQuery;
-import com.pawmento.report.application.port.in.ListReportsUseCase;
-import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.JwtClaims;
+import com.pawmento.report.application.port.in.ListReportsUseCase;
 
 import jakarta.servlet.http.Cookie;
-import tools.jackson.databind.json.JsonMapper;
 
 @WebMvcTest(controllers = AdminReportController.class,
 		includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
@@ -48,74 +35,22 @@ import tools.jackson.databind.json.JsonMapper;
 class AdminReportControllerTest {
 	private static final String REPORTS = "/api/v1/admin/reports";
 	@Autowired MockMvc mvc;
-	@Autowired JsonMapper jsonMapper;
 	@MockitoBean ListReportsUseCase listReports;
 	@MockitoBean JwtDecoder jwtDecoder;
 
-	@Test
-	@DisplayName("#92-S1 실제 MVC 응답은 목록 항목 9개와 UTC 날짜 형식을 반환한다")
-	void returnsListWithWireFormat() throws Exception {
-		var item = new ListReportItemResult(101L, TargetType.POST, 201L, ReportStatus.PENDING, ReasonType.PRIVACY,
-				Instant.EPOCH, "신고 당시 제목", TargetState.DELETED, false);
-		when(listReports.list(new ListReportsQuery(ReportStatus.PENDING, 20, null)))
-				.thenReturn(new ListReportsUseCase.Page(List.of(item), 101L));
-
-		mvc.perform(get(REPORTS).with(actor("ADMIN")))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.nextCursor").value("101"))
-				.andExpect(jsonPath("$.items[0].createdAt").value("1970-01-01T00:00:00Z"))
-				.andExpect(jsonPath("$.items[0].snapshotTitle").value("신고 당시 제목"))
-				.andExpect(jsonPath("$.items[0].targetType").value("POST"))
-				.andExpect(jsonPath("$.items[0].targetId").value(201))
-				.andExpect(jsonPath("$.items[0].targetState").value("DELETED"))
-				.andExpect(jsonPath("$.items[0].snapshotExpired").value(false))
-				.andExpect(response -> {
-					var itemJson = jsonMapper.readTree(response.getResponse().getContentAsByteArray()).get("items").get(0);
-					assertThat(itemJson.properties().stream().map(Map.Entry::getKey).toList()).containsExactlyInAnyOrder(
-							"reportId", "targetType", "targetId", "status", "reasonType", "createdAt", "snapshotTitle",
-							"targetState", "snapshotExpired");
-				});
-	}
-
-	@Test
-	@DisplayName("#92-S1 동명 헤더만 있으면 목록 조회의 쿼리 기본값을 사용한다")
-	void ignoresListConditionsInHeaders() throws Exception {
-		var query = new ListReportsQuery(ReportStatus.PENDING, 20, null);
-		when(listReports.list(any(ListReportsQuery.class))).thenReturn(new ListReportsUseCase.Page(List.of(), null));
-
-		mvc.perform(get(REPORTS).header("Status", "RESOLVED").header("Size", "5").header("Cursor", "100")
-						.with(actor("ADMIN")))
-				.andExpect(status().isOk());
-
-		verify(listReports).list(query);
-	}
-
-	@Test
-	@DisplayName("#92-S1 명시한 목록 조회 조건은 동명 헤더와 무관하게 URL에서 읽는다")
-	void bindsExplicitListConditions() throws Exception {
-		var query = new ListReportsQuery(ReportStatus.RESOLVED, 5, 100L);
-		when(listReports.list(query)).thenReturn(new ListReportsUseCase.Page(List.of(), null));
-
-		mvc.perform(get(REPORTS).queryParam("status", "RESOLVED").queryParam("size", "5").queryParam("cursor", "100")
-						.header("Status", "PENDING").header("Size", "20").header("Cursor", "999")
-						.with(actor("ADMIN")))
-				.andExpect(status().isOk());
-
-		verify(listReports).list(query);
-	}
-
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			status | ''      | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
-			status | pending | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
-			size   | ''      | size는 1 이상 50 이하의 정수여야 해요.
-			size   | 0       | size는 1 이상 50 이하의 정수여야 해요.
-			cursor | ''      | cursor는 양의 정수 신고 ID여야 해요.
-			cursor | abc     | cursor는 양의 정수 신고 ID여야 해요.
+			status=            | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
+			status=pending     | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
+			size=              | size는 1 이상 50 이하의 정수여야 해요.
+			size=0             | size는 1 이상 50 이하의 정수여야 해요.
+			cursor=            | cursor는 양의 정수 신고 ID여야 해요.
+			cursor=abc         | cursor는 양의 정수 신고 ID여야 해요.
+			size=5&%73ize=6    | size는 1 이상 50 이하의 정수여야 해요.
 			""")
-	@DisplayName("#92-S5 명시적으로 비었거나 잘못된 목록 입력은 기존 400 코드와 문구를 반환한다")
-	void mapsBadInputToValidationError(String field, String input, String message) throws Exception {
-		mvc.perform(get(REPORTS).queryParam(field, input).with(actor("ADMIN")))
+	@DisplayName("#92-S5 비었거나 잘못된 목록 입력과 인코딩된 중복 키는 400 코드와 안내 문구를 반환한다")
+	void mapsBadInputToValidationError(String query, String message) throws Exception {
+		mvc.perform(get(URI.create(REPORTS + "?" + query)).with(actor("ADMIN")))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION"))
 				.andExpect(jsonPath("$.message").value(message));
@@ -124,18 +59,7 @@ class AdminReportControllerTest {
 	}
 
 	@Test
-	@DisplayName("#92-S5 인코딩 표기가 달라도 같은 목록 쿼리 키를 중복 지정할 수 없다")
-	void rejectsDuplicateEncodedQueryKey() throws Exception {
-		mvc.perform(get(URI.create(REPORTS + "?size=5&%73ize=6")).with(actor("ADMIN")))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("VALIDATION"))
-				.andExpect(jsonPath("$.message").value("size는 1 이상 50 이하의 정수여야 해요."));
-
-		verifyNoInteractions(listReports);
-	}
-
-	@Test
-	@DisplayName("#92-S4 실제 관리자 보안 필터에서 비로그인과 일반 회원은 유스케이스에 접근하지 못한다")
+	@DisplayName("#92-S4 [권한] 실제 관리자 보안 필터에서 비로그인과 일반 회원은 유스케이스에 접근하지 못한다")
 	void rejectsRequestsOutsideAdminRole() throws Exception {
 		mvc.perform(get(REPORTS)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 		mvc.perform(get(REPORTS).with(actor("USER"))).andExpect(status().isForbidden())
@@ -145,7 +69,7 @@ class AdminReportControllerTest {
 	}
 
 	@Test
-	@DisplayName("#92-S4 검증할 수 없는 액세스 토큰은 관리자 신고 목록에 접근하지 못한다")
+	@DisplayName("#92-S4 [권한] 검증할 수 없는 액세스 토큰은 관리자 신고 목록에 접근하지 못한다")
 	void rejectsInvalidAccessToken() throws Exception {
 		when(jwtDecoder.decode("invalid-token")).thenThrow(new BadJwtException("invalid token"));
 

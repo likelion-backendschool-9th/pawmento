@@ -1,5 +1,7 @@
 package com.pawmento.member.adapter.in.web;
 
+import java.util.Set;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,13 +25,19 @@ public record SignUpMemberRequest(
 
 		// 이메일 인증을 마치고 받은 토큰 (#279). 여러 항목이 틀리면 앞 항목의 이유가 먼저라 맨 뒤에 둔다
 		@NotBlank(message = "이메일 인증을 다시 해 주세요.")
-		String verificationToken) {
+		String verificationToken,
+
+		// 약관 동의 (#506-R2). 이 기능 전의 화면은 보내지 않는다. 그때는 동의 버전 없이(null) 가입한다 (#506-S3)
+		ConsentRequest consent) {
+
+	public record ConsentRequest(Integer version, Set<String> agreed) {
+	}
 
 	// 로그나 오류 메시지에 비밀번호가 남지 않게 한다
 	@Override
 	public String toString() {
 		return "SignUpMemberRequest[email=" + email + ", password=****, nickname=" + nickname
-			+ ", verificationToken=****]";
+			+ ", verificationToken=****, consent=" + consent + "]";
 	}
 
 }

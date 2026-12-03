@@ -12,6 +12,7 @@
 | [#109](https://github.com/likelion-backendschool-9th/pawmento/issues/109) | 소셜 계정 연결·해제와 저장 구조 분리 | [social-account-link.md](social-account-link.md) |
 | [#137](https://github.com/likelion-backendschool-9th/pawmento/issues/137) | 회원 계정 태그: 숫자 4자리, 닉네임 변경 시 새로 발급 | [account-tag.md](account-tag.md) |
 | [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) | 회원 탈퇴: 30일 보관·복구·하드 삭제 | [withdrawal.md](withdrawal.md) |
+| [#506](https://github.com/likelion-backendschool-9th/pawmento/issues/506) | 가입 약관·개인정보·위치정보 동의, 동의 전 막기, 약관 개정 시 재동의 | [signup-consent.md](signup-consent.md) |
 
 ## 도메인 담당이 쓰는 방법
 
@@ -51,13 +52,14 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm` | 가입 인증번호 보내기·확인. 가입 전에 부르므로 쿠키의 토큰을 읽지 않는다 (#279) |
 | `POST /api/v1/auth/password-reset` | 비밀번호 재설정·설정. 비밀번호를 잊은 회원이 부르므로 쿠키의 토큰을 읽지 않는다 (#280) |
 | `GET /api/v1/posts`, `GET /api/v1/posts/categories`, `GET /api/v1/posts/{숫자 id}` | 커뮤니티 글 목록, 카테고리 목록, 글 상세. 쿠키의 토큰을 읽지 않는다. 와일드카드로 열지 않아 `/posts/me` 같은 다른 경로는 로그인이 필요하다 (#21) |
+| `GET /api/v1/consents/policy` | 가입·동의 화면이 보여 줄 동의 항목과 버전. 쿠키의 토큰을 읽지 않는다 (#506-S1) |
 | `GET /v3/api-docs/**`, `GET /swagger-ui/**`, `GET /swagger-ui.html` | API 문서 (Springdoc 기본 경로. 도구는 백엔드 구조 작업에서 더한다) |
 
 ### API
 
 | 요청 | 본문 | 성공 응답 |
 | --- | --- | --- |
-| `POST /api/v1/auth/signup` | `email`, `password`(8~72자), `nickname`(1~20자) | 201, 회원 정보 |
+| `POST /api/v1/auth/signup` | `email`, `password`(8~72자), `nickname`(1~20자), `consent`(선택: `version`, `agreed` 항목 이름 목록) | 201, 회원 정보. `consent`를 보내면 필수 3개(`TERMS_OF_SERVICE`, `PRIVACY`, `AGE_14`)가 모두 있어야 하고 `LOCATION`은 선택이다. 보내지 않으면 동의 버전 없이(기존 회원과 같게) 가입된다 (#506-S2·S3) |
 | `POST /api/v1/auth/login` | `email`, `password` | 200, 회원 정보. 토큰은 `ACCESS_TOKEN` 쿠키로 내린다 |
 | `POST /api/v1/auth/oauth/{provider}` | `code`, `redirectUri`, `state`(선택). `provider`는 `google`·`kakao` | 200, 회원 정보. 처음이면 가입도 함께 된다. 토큰은 `ACCESS_TOKEN` 쿠키로 내린다 |
 | `POST /api/v1/auth/logout` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제 |
@@ -65,6 +67,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/email-verifications/confirm` | `email`, `purpose`(`SIGNUP`, `PASSWORD_RESET`), `code` | 200, `verificationToken`·`expiresAt`·`expiresInSeconds`. 실패는 이유를 구별하지 않고 400 (#279, #280) |
 | `POST /api/v1/auth/password-reset` | `email`, `verificationToken`, `newPassword`(8~72자) | 204. 토큰이 맞지 않으면 400 "이메일 인증을 다시 해 주세요." 로그인 상태로 만들지 않는다 (#280) |
 | `GET /api/v1/members/me` | 없음 | 200, 회원 정보 |
+| `GET /api/v1/consents/policy` | 없음 | 200, `version`과 `items`(`item`, `version`, `required`, `path`). 로그인 없이 부른다 (#506-S1) |
 
 회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "role": "USER" }`이다. 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
 
@@ -77,6 +80,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | 403 | `FORBIDDEN` | 로그인했지만 권한이 없음. 역할로 막는 경로는 아직 없다 |
 | 404 | `NOT_FOUND` | 회원을 찾을 수 없음 |
 | 409 | `CONFLICT` | 이미 가입된 이메일 |
+| 409 | `CONSENT_OUTDATED` | 가입 때 보낸 동의 버전이 지금 버전과 다름. 화면은 정책을 다시 불러와 다시 동의받는다 (#506-S4) |
 
 ## 정한 것
 
@@ -108,6 +112,20 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `nickname` | 20자 이내 |
 | `role` | `USER`, `ADMIN`. 가입하면 `USER` |
 | `created_at` | 가입 시각 |
+| `consent_version` | 동의한 약관 묶음 버전. `null`이면 동의 기록이 없는 회원(이 기능 전 가입, 동의 없이 이메일 가입). `0`은 막기가 켜진 뒤 소셜로 막 가입한 동의 대기 회원에만 쓴다 (#506) |
+| `location_consent_version` | 위치정보 이용약관에 동의한 버전. 동의하지 않았으면 `null` (#506-R6) |
+
+`member_consent` 테이블 (#506)
+
+동의 이력이다. 동의할 때마다 항목별로 한 줄씩 더하고 고치지 않는다. 회원을 하드 삭제할 때 함께 지운다.
+
+| 컬럼 | 설명 |
+| --- | --- |
+| `id` | 자동 증가 |
+| `member_id` | 회원 id. 인덱스 `idx_member_consent_member` |
+| `item` | `TERMS_OF_SERVICE`, `PRIVACY`, `AGE_14`, `LOCATION` |
+| `item_version` | 동의한 그 항목의 버전 |
+| `agreed_at` | 동의 시각 |
 
 로그인에 필요한 최소 필드만 둔다. 프로필 사진 같은 나머지 필드는 스프린트 1의 member 설계에서 더한다.
 

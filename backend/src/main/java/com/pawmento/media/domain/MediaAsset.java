@@ -231,6 +231,9 @@ public class MediaAsset {
   }
 
   public void requireOwner(Long memberId, Long requestedPetId) {
+    // 반려동물 자산을 petId 없이 요청하면 다른 반려동물이 아니라 필요한 값을 빠뜨린 요청이다 (#79-S1, #361-S9)
+    if (petId != null && requestedPetId == null)
+      throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
     if (!Objects.equals(petId, requestedPetId))
       throw new MediaAccessDeniedException(MediaAccessDeniedException.Reason.WRONG_PET);
     if (!uploaderMemberId.equals(memberId))

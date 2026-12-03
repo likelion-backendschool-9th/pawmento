@@ -1,5 +1,7 @@
 package com.pawmento.map.application.service;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -28,12 +30,32 @@ public class PlaceRegionQueryService {
 	public record Versioned<T>(String boundaryVersion, T result) {
 	}
 
+	public record NamedRegion(String code, String name, double latitude, double longitude, MapArea bounds,
+			Map<PlaceCategory, Integer> counts) {
+	}
+
+	public record NamedRegions(List<NamedRegion> regions, Map<PlaceCategory, Integer> unclassified) {
+	}
+
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
-	public Optional<Versioned<PlaceRegionAggregation.Result>> aggregate(MapArea area, Set<PlaceCategory> categories,
+	public Optional<Versioned<NamedRegions>> aggregate(MapArea area, Set<PlaceCategory> categories,
 			PlaceRegionMapping.Level level) {
 		Objects.requireNonNull(level);
-		return load(area, categories).map(snapshot ->
-				new Versioned<>(snapshot.boundaryVersion(), snapshot.aggregate(categories, level)));
+		return load(area, categories).flatMap(snapshot -> {
+			var result = snapshot.aggregate(categories, level);
+			Set<String> codes = result.regions().stream()
+				.map(PlaceRegionAggregation.Group::code)
+				.collect(Collectors.toSet());
+			Map<String, String> names = regions.loadNames(snapshot.boundaryVersion(), codes);
+			if (codes.stream().anyMatch(code -> names.getOrDefault(code, "").isBlank())) {
+				return Optional.empty();
+			}
+			List<NamedRegion> named = result.regions().stream()
+				.map(group -> new NamedRegion(group.code(), names.get(group.code()), group.latitude(), group.longitude(),
+						group.bounds(), group.counts()))
+				.toList();
+			return Optional.of(new Versioned<>(snapshot.boundaryVersion(), new NamedRegions(named, result.unclassified())));
+		});
 	}
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)

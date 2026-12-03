@@ -19,12 +19,14 @@ public record PostPageResponse(List<Item> posts, Long nextCursor, Long totalCoun
 			Long authorId,
 			String authorNickname,
 			String authorTag,
-			Instant createdAt) {
+			Instant createdAt,
+			String thumbnailUrl) {
 
 		static Item from(PostSummaryResult result) {
 			return new Item(result.postId(), result.category(), result.categoryName(), result.title(),
 					result.preview(), result.authorId(), result.authorNickname(), result.authorTag(),
-					result.createdAt());
+					result.createdAt(), result.firstAttachmentId() == null ? null
+							: PostResponse.Attachment.from(result.postId(), result.firstAttachmentId()).thumbnailUrl());
 		}
 
 	}
