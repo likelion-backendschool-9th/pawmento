@@ -358,7 +358,7 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#510-S1 산책을 시작하고 같은 날 좌표를 세 번 보내도 위치정보 확인자료는 WALK_RECORD·DEVICE·OPERATOR 한 줄이고, 시각은 산책을 시작한 때다. 받은 회원 칸이 비어 있는 기록도 하루 한 줄로 묶인다")
 	void walkUsageIsOneRowPerDay() {
-		long pet = pets.create(new CreatePetCommand(member, "콩이", "DOG", null)).petId();
+		long pet = pets.createReadyPet(member, "콩이", "DOG", null).petId();
 		clock.set(L);
 		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 		for (int i = 1; i <= 3; i++) {
@@ -427,7 +427,7 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#510-S1 [경계] 하루 한 줄의 날짜는 한국 시간으로 자른다. 한국 자정 전(11/16 23:59)과 뒤(11/17 00:00)에 보낸 산책 기록은 UTC로는 같은 날이어도 두 줄이다")
 	void walkUsageDayFollowsKoreanMidnight() {
-		long pet = pets.create(new CreatePetCommand(member, "자정", "DOG", null)).petId();
+		long pet = pets.createReadyPet(member, "자정", "DOG", null).petId();
 		Instant beforeMidnight = Instant.parse("2026-11-16T14:59:30Z");
 		clock.set(beforeMidnight);
 		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
