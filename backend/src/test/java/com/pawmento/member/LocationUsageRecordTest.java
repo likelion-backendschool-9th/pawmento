@@ -74,7 +74,7 @@ class LocationUsageRecordTest {
 
 	@Test
 	@DisplayName("#510-S7 정리 작업은 기록한 지 6개월이 지난 확인자료만 지우고 6개월이 안 된 것은 남긴다. 기록은 위치를 쓴 트랜잭션 안에서만 남길 수 있고, 좌표·장소 이름 칸 없이 용도·취득경로·제공받는 자·일시만 남는다")
-	void deletesOnlyExpired() {
+	void deletesOnlyExpired() throws Exception {
 		Long owner = memberId(signUp());
 		// 트랜잭션 밖에서 부르면 막혀 위치 저장과 따로 커밋되는 기록이 생기지 않는다 (#510-R1)
 		assertThatThrownBy(() -> recordLocationUsage.record(operator(owner)))
