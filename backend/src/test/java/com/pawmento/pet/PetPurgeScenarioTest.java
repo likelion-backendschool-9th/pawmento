@@ -10,13 +10,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
@@ -26,16 +23,13 @@ import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.in.PurgePetUseCase;
 import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S37, #511)에 있다.
 // 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다.
 // 프로필 사진은 업로드·검증 흐름을 거치지 않으려고 검증을 마친 사진을 저장한 뒤 기존 프로필 사진 변경으로 연결한다
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false"
-})
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 class PetPurgeScenarioTest {
 
 	@Autowired SignUpTokens signUpTokens;

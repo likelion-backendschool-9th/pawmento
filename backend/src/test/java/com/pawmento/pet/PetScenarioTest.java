@@ -10,18 +10,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
@@ -35,28 +33,25 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.in.CheckPetAccessQuery;
 import com.pawmento.family.application.port.in.CheckPetAccessUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/pet/manage.md 에 있다
-@Import({ TestcontainersConfiguration.class, PetScenarioTest.PetTestConfig.class })
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"spring.main.allow-bean-definition-overriding=true"
-})
+@PawmentoSpringTest
+@Import(PetScenarioTest.PetTestConfig.class)
 @AutoConfigureMockMvc
 class PetScenarioTest {
 
 	private static final String PASSWORD = "correct-password";
-	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -76,15 +71,17 @@ class PetScenarioTest {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	@Autowired
+	private TestClock clock;
+
+	@BeforeEach
+	void setUpClock() {
+		// #46-S2 Given: 오늘(Asia/Seoul)이 2026-11-17
+		clock.setInstant(Instant.parse("2026-11-16T15:00:00Z"));
+	}
+
 	@TestConfiguration
 	static class PetTestConfig {
-
-		@Bean
-		@Primary
-		Clock clock() {
-			// #46-S2 Given: 오늘(Asia/Seoul)이 2026-11-17
-			return Clock.fixed(Instant.parse("2026-11-16T15:00:00Z"), SEOUL);
-		}
 
 		@Bean
 		@Primary

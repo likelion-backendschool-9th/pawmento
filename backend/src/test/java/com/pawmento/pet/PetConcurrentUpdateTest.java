@@ -17,11 +17,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.exception.PetConcurrentModificationException;
 import com.pawmento.pet.application.port.in.ChangePetModeCommand;
 import com.pawmento.pet.application.port.in.ChangePetModeUseCase;
@@ -31,10 +28,10 @@ import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.PetMode;
+import com.pawmento.support.PawmentoSpringTest;
 
 // #46 이름 수정과 모드 변경이 겹칠 때 완료된 모드가 덮이지 않는지 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class PetConcurrentUpdateTest {
 
@@ -47,7 +44,7 @@ class PetConcurrentUpdateTest {
 	@Autowired
 	private ChangePetModeUseCase changePetModeUseCase;
 
-	@org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+	@Autowired
 	private LoadPetPort loadPetPort;
 
 	@Autowired

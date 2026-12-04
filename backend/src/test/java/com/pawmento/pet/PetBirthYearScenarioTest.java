@@ -5,27 +5,22 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import java.time.*;
+import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.TestClock;
 
-@Import({TestcontainersConfiguration.class, PetBirthYearScenarioTest.TimeConfiguration.class})
-@SpringBootTest(properties = {"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-	"pawmento.media.worker.enabled=false", "pawmento.postcard.worker.enabled=false"})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class PetBirthYearScenarioTest {
 	@Autowired MockMvc mvc;
@@ -34,18 +29,10 @@ class PetBirthYearScenarioTest {
 	@Autowired TestClock clock;
 	private static final long OWNER = 17801L;
 
-	@TestConfiguration
-	static class TimeConfiguration {
-		@Bean @Primary TestClock birthYearClock() { return new TestClock(); }
+	@BeforeEach
+	void resetClock() {
+		clock.setInstant(Instant.parse("2026-11-24T00:00:00Z"));
 	}
-	static class TestClock extends Clock {
-		private final AtomicReference<Instant> time = new AtomicReference<>();
-		void at(String value) { time.set(Instant.parse(value)); }
-		public ZoneId getZone() { return ZoneOffset.UTC; }
-		public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
-		public Instant instant() { return time.get(); }
-	}
-	@BeforeEach void resetClock() { clock.at("2026-11-24T00:00:00Z"); }
 
 	@Test @DisplayName("#178-S1 연도만 등록한 뒤 목록·상세와 모드 변경 응답에서 연도와 나이를 반환한다")
 	void yearOnlyPersistsAcrossAllResponses() throws Exception {
@@ -69,10 +56,10 @@ class PetBirthYearScenarioTest {
 		long year = create("\"birthYear\":2020");
 		long date = create("\"birthday\":\"2020-12-31\"");
 		var before = jdbc.queryForList("select id, birthday, birth_year, version from pets where id in (?, ?) order by id", year, date);
-		clock.at("2026-12-31T14:59:59Z");
+		clock.setInstant(Instant.parse("2026-12-31T14:59:59Z"));
 		view(year).andExpect(jsonPath("$.ageByYear").value(6));
 		view(date).andExpect(jsonPath("$.ageByYear").value(6));
-		clock.at("2026-12-31T15:00:00Z");
+		clock.setInstant(Instant.parse("2026-12-31T15:00:00Z"));
 		view(year).andExpect(jsonPath("$.ageByYear").value(7));
 		view(date).andExpect(jsonPath("$.ageByYear").value(7));
 		assertThat(jdbc.queryForList("select id, birthday, birth_year, version from pets where id in (?, ?) order by id", year, date)).isEqualTo(before);
@@ -156,7 +143,7 @@ class PetBirthYearScenarioTest {
 
 	@Test @DisplayName("#346-S1 정밀도별 등록 응답과 목록·상세 재조회가 일치한다")
 	void birthPrecisionsRoundTrip() throws Exception {
-		clock.at("2026-11-30T00:00:00Z");
+		clock.setInstant(Instant.parse("2026-11-30T00:00:00Z"));
 		long year = create("\"birthYear\":2021", result -> assertBirth(result, null, 2021, null, "YEAR", 5));
 		long month = create("\"birthYear\":2021,\"birthMonth\":4",
 				result -> assertBirth(result, null, 2021, 4, "MONTH", 5));
@@ -206,7 +193,7 @@ class PetBirthYearScenarioTest {
 
 	@Test @DisplayName("#346-S4 잘못된 형식·조합·미래 월과 날짜가 등록 및 기존 프로필을 변경하지 못한다")
 	void invalidPrecisionDoesNotWrite() throws Exception {
-		clock.at("2026-11-30T14:59:59Z");
+		clock.setInstant(Instant.parse("2026-11-30T14:59:59Z"));
 		long id = create("\"birthday\":\"2021-04-12\"");
 		var original = jdbc.queryForMap("select * from pets where id = ?", id);
 		long count = jdbc.queryForObject("select count(*) from pets", Long.class);
@@ -239,12 +226,12 @@ class PetBirthYearScenarioTest {
 
 	@Test @DisplayName("#346-S4 [경계] 윤일과 한국 시각의 이번 달을 허용한다")
 	void leapDayAndSeoulMonthBoundary() throws Exception {
-		clock.at("2026-11-30T14:59:59Z");
+		clock.setInstant(Instant.parse("2026-11-30T14:59:59Z"));
 		create("\"birthday\":\"2024-02-29\",\"birthPrecision\":\"DAY\"",
 				result -> assertBirth(result, "2024-02-29", 2024, 2, "DAY", 2));
 		long id = create("\"birthYear\":2026,\"birthMonth\":11,\"birthDay\":null",
 				result -> assertBirth(result, null, 2026, 11, "MONTH", 0));
-		clock.at("2026-11-30T15:00:00Z");
+		clock.setInstant(Instant.parse("2026-11-30T15:00:00Z"));
 		assertBirth(change(id, "{\"birthYear\":2026,\"birthMonth\":12}").andExpect(status().isOk()),
 				null, 2026, 12, "MONTH", 0);
 	}
