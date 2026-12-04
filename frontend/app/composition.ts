@@ -45,6 +45,7 @@ import { createDemoOnboarding } from "../mocks/handlers/demoOnboarding.ts";
 import { searchDemoLocations } from "../mocks/fixtures/demoLocationSearch.ts";
 import { DemoWalkRepository } from "../mocks/handlers/DemoWalkRepository.ts";
 
+export { demoPetSamples } from "../mocks/fixtures/demoPets.ts";
 export { demoDiarySamples } from "../mocks/fixtures/demoDiaries.ts";
 export { demoQuestionInputs } from "../mocks/fixtures/demoQuestions.ts";
 
