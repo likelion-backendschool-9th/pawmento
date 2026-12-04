@@ -1,5 +1,7 @@
 package com.pawmento.community.adapter.in.web;
 
+import com.pawmento.community.application.port.in.PostMediaFilter;
+
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -8,11 +10,14 @@ import jakarta.validation.constraints.Min;
 // 카테고리가 있는지와 쓰는 중인지는 서비스가 저장소를 보고 검사한다.
 // 범위를 벗어나면 보정하지 않고 거절한다. 프론트엔드는 정해진 값만 보내므로 잘못된 호출을 드러낸다
 // category(카테고리 목록)와 authorId(작성자별 목록, #361-S3) 중 정확히 하나를 보낸다 (#361-S4)
+// media(IMAGE·TEXT)는 작성자별 목록에서만 받는다. IMAGE·TEXT가 아닌 값은 400이다 (#361-S15)
 record ListPostsRequest(
 		String category,
 
 		@Min(value = 1, message = "authorId는 1 이상으로 보내 주세요.")
 		Long authorId,
+
+		PostMediaFilter media,
 
 		@Min(value = 1, message = SIZE_MESSAGE)
 		@Max(value = MAX_SIZE, message = SIZE_MESSAGE)
@@ -39,6 +44,12 @@ record ListPostsRequest(
 	@AssertTrue(message = "category와 authorId는 함께 보낼 수 없습니다.")
 	boolean isSingleCondition() {
 		return !(hasCategory() && authorId != null);
+	}
+
+	// 카테고리 목록은 이미지로 거르지 않는다 (#361-S4)
+	@AssertTrue(message = "media는 authorId와 함께만 보낼 수 있습니다.")
+	boolean isMediaWithAuthor() {
+		return media == null || authorId != null;
 	}
 
 	private boolean hasCategory() {
