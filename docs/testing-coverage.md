@@ -805,6 +805,26 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[외부]` `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)를 남겼다.
 - `[경계]` `CloudflarePostcardImageAdapterTest.photoIsShrunkBelow512`(#103-S7)와 `CloudflarePostcardImageAdapterTest.longContentIsClippedSafely`(#103-S7)를 남겼다.
 
+### community: 글·수정·삭제·동시 수정 (42 → 35)
+
+글 생성·수정·삭제·동시 수정 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#471). 백엔드 community 패키지의 테스트 메서드는 42개에서 35개로 줄었다. community 테스트가 다루는 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하다. 예외 이름은 `[동시성]` 2개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `PostTest.createRejectsInvalidText`(#21-S2) | `PostTest.validatesCreateInputs`(#21-S2)가 제목 100자와 본문 5000자를 함께 받아들이고, 제목 101자와 본문 5001자를 각각 거절하는지 본다. 공백·`null` 제목과 공백 본문에 `InvalidPostException`이 나고, 공백 제목의 예외가 `RuleViolationException`에도 해당하는지 본다. | 없음 |
+| `PostTest.nonBreakingSpaceIsBlank`(#21-S2) | `PostTest.validatesCreateInputs`(#21-S2)가 NBSP만 있는 제목과 BOM·U+202F만 있는 본문을 거절하는지 본다. 제목 양끝의 NBSP와 U+3000을 지우는지도 본다. | 없음 |
+| `PostTest.separatorControlCharsAreNotSpace`(#21-S2) | `PostTest.validatesCreateInputs`(#21-S2)가 제목 양끝의 U+001C·U+001F와 본문의 U+001D를 보존하는지 본다. | 없음 |
+| `PostTest.createRequiresAuthorAndCategory`(#21-S2) | `PostTest.validatesCreateInputs`(#21-S2)가 작성자와 카테고리에 각각 `null`을 넘겼을 때 `InvalidPostException`으로 거절하는지 본다. | 없음 |
+| `TextLengthTest.bomIsSpaceButSeparatorsAreNot`(#21-S2) | `PostScenarioTest.createPostWithInvalidTitle`(#21-S2)이 요청 DTO의 같은 `TextLength` 검증을 거쳐 BOM 한 글자와 NBSP 두 글자로 된 제목은 400, U+001C와 U+001F 한 글자로 된 제목은 각각 201을 받는지 본다. | NBSP 한 글자를 요청 검증기에 직접 넣어 거절을 단언하는 검사가 빠진다. `PostTest.validatesCreateInputs`는 이 입력에서 요청 검증과 도메인의 판단이 일치하는지 본다. |
+| `TextLengthTest.sameRuleAsDomain`(#21-S2) | `PostTest.validatesCreateInputs`(#21-S2)가 U+0000~U+FFFF 각각을 한 글자 제목으로 넣고 요청 검증과 도메인이 같은 결과를 내는지 본다. | 없음 |
+| `PostTest.authorEdits`(#21-S8) | `PostTest.editsOnlyWithValidText`(#21-S8)가 공백 본문 수정을 거절한 뒤 같은 글을 유효한 값으로 수정하고, 제목 양끝의 공백이 사라지며 카테고리·제목·본문이 바뀌는지 본다. | 없음 |
+| `PostTest.invalidEditKeepsState`(#21-S8) | `PostTest.editsOnlyWithValidText`(#21-S8)가 본문을 공백 한 칸으로 고치면 `InvalidPostException`이 나고 원래 카테고리·제목·본문이 그대로인지 본다. | 없음 |
+| `PostTest.authorDeletes`(#21-S9) | `PostScenarioTest.deletePost`(#21-S9)가 같은 `Post.delete`를 거쳐 삭제할 때 204를 받고, 상세는 404이고 목록에서 빠지며 DB 행에 `deleted_at`이 채워지는지 본다. 다시 지우면 404인지도 본다. | DB 없이 도메인 객체의 `isDeleted()` 플래그가 `true`가 되는지 직접 확인하는 검사가 빠진다. |
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[동시성]` `PostConcurrentUpdateTest.editAfterDeleteIsRejected`(#21-S14)와 `PostConcurrentUpdateTest.laterEditIsRejected`(#21-S14)를 남겼다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.
