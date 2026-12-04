@@ -4,12 +4,17 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { useApp } from "@/app/AppProvider";
 import { useWalkSession } from "./useWalkSession";
 
+type WalkPet = { id: string; name: string };
+type MapView = { petId: string; outing: boolean; openOuting: () => void };
+
 type Session = ReturnType<typeof useWalkSession>;
 const WalkSessionContext = createContext<{
-  petId: string | null;
+  pet: WalkPet | null;
   session: Session;
-  select: (petId: string) => void;
+  select: (pet: WalkPet) => void;
   revoke: (petId: string) => void;
+  mapView: MapView | null;
+  setMapView: (view: MapView | null) => void;
 } | null>(null);
 
 export function WalkSessionProvider({ children }: { children: React.ReactNode }) {
@@ -32,29 +37,53 @@ function WalkSessionScope({ children, owner, enabled }: {
   owner: string | null;
   enabled: boolean;
 }) {
-  const [selection, setSelection] = useState<string | null>(null);
-  const session = useWalkSession(selection, owner, enabled);
+  const [mapView, setMapView] = useState<MapView | null>(null);
+  const [selection, setSelection] = useState<WalkPet | null>(null);
+  const petId = selection?.id ?? null;
+  const session = useWalkSession(petId, owner, enabled);
   const { revokePet } = session;
   const revoke = useCallback((petId: string) => {
     revokePet(petId);
-    if (selection === petId) setSelection(null);
-  }, [selection, revokePet]);
-  return <WalkSessionContext.Provider value={{ petId: selection, session, select: setSelection, revoke }}>{children}</WalkSessionContext.Provider>;
+    setSelection((selected) => selected?.id === petId ? null : selected);
+  }, [revokePet]);
+  return <WalkSessionContext.Provider value={{ pet: selection, session, select: setSelection, revoke, mapView, setMapView }}>{children}</WalkSessionContext.Provider>;
 }
 
 export function useRevokePetWalk() {
   return useContext(WalkSessionContext)?.revoke;
 }
 
-export function usePetWalkSession(petId: string, canResume: boolean) {
+export function useWalkMapView(petId: string, outing: boolean, openOuting: () => void) {
+  const setMapView = useContext(WalkSessionContext)?.setMapView;
+  useEffect(() => {
+    if (!setMapView) return;
+    setMapView({ petId, outing, openOuting });
+    return () => setMapView(null);
+  }, [petId, outing, openOuting, setMapView]);
+}
+
+export function useActiveWalk() {
+  const context = useContext(WalkSessionContext);
+  if (!context?.pet) return null;
+  const { pet, session, mapView } = context;
+  const outingVisible = mapView ? mapView.petId === pet.id && mapView.outing : undefined;
+  return {
+    pet, outingVisible, phase: session.phase, points: session.points, seconds: session.seconds,
+    openOuting: mapView?.petId === pet.id ? mapView.openOuting : undefined,
+  };
+}
+
+export function usePetWalkSession(petId: string, petName: string, canResume: boolean) {
   const context = useContext(WalkSessionContext);
   if (!context) throw new Error("WalkSessionProvider is required");
-  const { petId: selected, session, select } = context;
+  const { pet, session, select } = context;
+  const selected = pet?.id ?? null;
   const occupied = selected !== null &&
     (session.phase === "checking" || session.phase === "starting" || session.phase === "walking" || session.phase === "ending" || session.consentBusy);
   useEffect(() => {
-    if (canResume && selected !== petId && !occupied) select(petId);
-  }, [canResume, selected, petId, occupied, select]);
+    if (!canResume) return;
+    if (selected === petId ? pet?.name !== petName : !occupied) select({ id: petId, name: petName });
+  }, [canResume, selected, pet?.name, petId, petName, occupied, select]);
   return {
     session: selected === petId && session.phase !== "checking" ? session : null,
     completed: session.completed[petId],
