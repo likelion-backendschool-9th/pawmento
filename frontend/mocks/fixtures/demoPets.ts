@@ -7,4 +7,6 @@ export const demoPetSamples: (PetInput & { mode: "ACTIVE" | "GARDEN" })[] = [
   { name: "콩이", species: "DOG", birthday: "2023-06-10", photoUrl: "reference:running", mode: "ACTIVE" },
   { name: "몽이", species: "DOG", birthday: "2018-09-21", photoUrl: "reference:sunset", mode: "GARDEN" },
   { name: "구름", species: "DOG", birthday: "2024-03-08", photoUrl: "reference:portrait", mode: "ACTIVE" },
+  { name: "호두", species: "DOG", birthday: "2021-10-05", photoUrl: "reference:sleeping", mode: "ACTIVE" },
+  { name: "별이", species: "DOG", birthday: "2019-05-16", photoUrl: "reference:sunset", mode: "GARDEN" },
 ];
