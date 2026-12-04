@@ -787,6 +787,24 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[장애]` `PetProfilePhotoScenarioTest.replacementRollsBackAfterUpdatingReferences`와 `PetProfilePhotoScenarioTest.petDeletionRollsBackAfterReleasingPhoto`(#130-S7)를 남겼다.
 - `[이관]` `PetBirthYearSchemaUpgradeTest.migrationPreservesRowsAndCanRepeat`와 `PetBirthYearSchemaUpgradeTest.constraintValidatesExistingRows`(#178-S3)를 남겼다.
 
+### postcard: 요청·생성·보관·정리 (52 → 48)
+
+엽서 요청·생성·보관·정리 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#470). 백엔드 postcard 패키지의 테스트 메서드를 셌다. postcard 테스트가 다루는 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하다. 예외 이름은 `[동시성]` 3개, `[이관]` 1개, `[외부]` 1개, `[경계]` 2개를 붙였다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `PostcardSchemaUpgradeTest.reRunKeepsGenerators`(#103-S4) | `PostcardSchemaUpgradeTest.existingRowsGetFakeGenerator`(#103-S4)가 한 행의 생성기를 `cloudflare`로 바꾼 뒤 스키마 업데이트를 다시 실행할 수 있는지 본다. 두 행의 생성기 값이 각각 `cloudflare`와 `fake`로 남고, 확인 대상 열이 2개인지 본다. | 없음 |
+| `CloudflarePostcardImageAdapterTest.missingOrUnknownImageFails`(#103-S7) | `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)의 입력 목록에서 이미지가 없는 응답과 알 수 없는 바이트가 담긴 응답에 각각 `PostcardGenerationFailedException`이 발생하는지 본다. 예외 메시지에 각각 `no image`와 `format`이 들어가는지 본다. | 같은 어댑터와 모의 서버에서 이미지가 없는 응답과 알 수 없는 바이트 응답을 순서대로 받아 두 번 실패하는 검사가 빠진다. |
+| `CloudflarePostcardImageAdapterTest.brokenImageFails`(#103-S7) | `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)의 입력 목록에서 잘린 PNG, 잘린 JPEG, 중간이 깨진 PNG 각각에 `PostcardGenerationFailedException`이 발생하고 예외 메시지에 `broken`이 들어가는지 본다. 모의 서버가 각 요청을 받았는지도 본다. | 같은 어댑터와 모의 서버에서 잘린 PNG, 잘린 JPEG, 중간이 깨진 PNG 응답을 순서대로 받아 세 번 실패하는 검사가 빠진다. |
+| `CloudflarePostcardImageAdapterTest.generatorSettingPicksCloudflare`(#103-S7) | `CloudflarePostcardImageAdapterTest.missingCredentialsFailAtStartup`(#103-S7)가 생성기 설정을 `cloudflare`로 두고 계정 ID와 토큰을 제공하면 등록된 `GeneratePostcardImagePort`의 이름이 `cloudflare`인지 본다. | 없음 |
+
+예외 이름을 붙여 남긴 테스트는 다음과 같다.
+
+- `[동시성]` `PostcardScenarioTest.concurrentMemberLimit`(#103-S3), `PostcardScenarioTest.concurrentTotalLimit`(#103-S3), `PostcardWorkSchedulerTest.slowGenerationDoesNotHoldSchedulerThread`(#103-S4)를 남겼다.
+- `[이관]` `PostcardSchemaUpgradeTest.existingRowsGetFakeGenerator`(#103-S4)를 남겼다.
+- `[외부]` `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)를 남겼다.
+- `[경계]` `CloudflarePostcardImageAdapterTest.photoIsShrunkBelow512`(#103-S7)와 `CloudflarePostcardImageAdapterTest.longContentIsClippedSafely`(#103-S7)를 남겼다.
+
 ## 비밀번호 바꾸기 서비스 테스트 정리 (#280)
 
 #280 PR 3 리뷰로 `ResetPasswordServiceTest`(mock 7개)를 지우고, 같은 시나리오를 `PasswordResetScenarioTest`(HTTP+DB)에서 확인한다. 내부 포트의 호출 순서·호출 생략만 보던 단언은 옮기지 않는다.

@@ -214,7 +214,7 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
-  @DisplayName("#103-S3 같은 회원의 동시 요청은 남은 한 장만 받아들인다")
+  @DisplayName("#103-S3 [동시성] 같은 회원의 동시 요청은 남은 한 장만 받아들인다")
   void concurrentMemberLimit() throws Exception {
     long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
     request(a, pet, diarySource(diary)).andExpect(status().isAccepted());
@@ -227,7 +227,7 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
-  @DisplayName("#103-S3 전체 하루 상한에 닿으면 서로 다른 회원의 동시 요청 중 하나만 받아들인다")
+  @DisplayName("#103-S3 [동시성] 전체 하루 상한에 닿으면 서로 다른 회원의 동시 요청 중 하나만 받아들인다")
   void concurrentTotalLimit() throws Exception {
     long c = member(), d = member();
     long cPet = pet(c, "GARDEN"), dPet = pet(d, "GARDEN");
