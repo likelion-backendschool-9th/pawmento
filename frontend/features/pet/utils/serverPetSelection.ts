@@ -19,7 +19,9 @@ export type AccessRecheckState = { status: "idle" | "checking" | "failed" } | { 
 export function createServerPetSelection(accountId: string, get: (id: string) => Promise<ServerPet>,
   hint: ReturnType<typeof createPetSelectionHint>, onSessionLost: () => void, isSessionCurrent: () => boolean = () => true, now: () => number = Date.now,
   account?: AccountSelectionSource) {
-  let state: ServerPetState = { status: "unselected", pet: null, requestedId: null };
+  // 처음에는 아직 아무것도 확인하지 않은 상태다. unselected(목록을 확인했지만 고른 아이 없음)와 구분해,
+  // 확인이 끝나기 전에 일반 화면의 내용·요청이 시작되지 않게 한다(#626-S2, #694 리뷰)
+  let state: ServerPetState = { status: "loading", pet: null, requestedId: null };
   let save: SelectionSaveState = { status: "idle" };
   let saveRun = 0;
   let recheck: AccessRecheckState = { status: "idle" };

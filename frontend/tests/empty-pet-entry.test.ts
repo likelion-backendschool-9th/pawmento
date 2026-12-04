@@ -23,6 +23,8 @@ const idle = { status: "idle" } as const;
 
 test("#626-S2 소유·가족을 합친 목록이 0마리일 때만 첫 선택이고, 가족 아이 1마리는 홈으로 연결한다", async () => {
   const empty = selectionWith(async () => []).selection;
+  // 새 세션의 첫 렌더링은 목록을 확인하기 전이라 일반 화면의 내용·요청을 열지 않는다
+  for (const path of ["/home", "/community"]) assert.equal(emptyPetEntry(path, undefined, empty.getSnapshot(), idle), "checking", `확인 전 ${path}`);
   await empty.resolve(undefined, true);
   assert.equal(empty.getSnapshot().status, "empty");
   assert.equal(emptyPetEntry("/home", undefined, empty.getSnapshot(), idle), "welcome");
