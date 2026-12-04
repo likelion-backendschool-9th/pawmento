@@ -24,6 +24,7 @@ import { createDiaryLocationApi } from "../features/diary/api/diaryLocationApi.t
 import { createDiaryReadApi } from "../features/diary/api/diaryReadApi.ts";
 import { createPostcardApi } from "../features/postcard/api/postcardApi.ts";
 import { createAccessiblePetApi } from "../features/pet/api/accessiblePetApi.ts";
+import { createPetSelectionApi } from "../features/pet/api/petSelectionApi.ts";
 import { createPetApi } from "../features/pet/api/petApi.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
 import { createFamilyApi } from "../features/family/api/familyApi.ts";
@@ -104,6 +105,8 @@ export function createDependencies() {
     diaryWrite: createDiaryWriteApi(http),
     pets: createPetApi(http),
     accessiblePets: createAccessiblePetApi(http),
+    // 계정 공통 마지막 선택(#626). 서버 세션의 선택 복원·저장에만 쓴다
+    petSelection: createPetSelectionApi(http),
     petManagement: createPetManagementApi(http),
     family: createFamilyApi(http),
     // 커뮤니티 글 API. 데모 계정이면 화면이 selectCommunitySource로 life의 데모 글을 고른다(#104-S9)
