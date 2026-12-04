@@ -99,6 +99,7 @@ class FamilyInviteScenarioTest {
 	private DeletePetUseCase deletePet;
 
 	// 평소엔 진짜 저장소를 그대로 부르고, S19의 저장 실패 테스트에서만 한 번 실패시킨다
+	// FamilyPersistenceAdapter가 조회·저장 포트를 함께 구현해서, 공통 spy(LoadPetFamilyMemberPort)가 감싼 같은 빈을 받는다
 	@Autowired
 	private SavePetFamilyMemberPort saveFamily;
 
