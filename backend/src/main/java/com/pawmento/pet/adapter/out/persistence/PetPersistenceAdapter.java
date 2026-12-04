@@ -85,6 +85,7 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 	}
 
 	@Override
+	@org.springframework.transaction.annotation.Transactional
 	public void deleteById(Long petId) {
 		try {
 			petSelections.clearPet(petId);

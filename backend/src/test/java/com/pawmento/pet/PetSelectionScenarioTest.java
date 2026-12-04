@@ -42,6 +42,9 @@ class PetSelectionScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired SaveMemberPort members;
   @Autowired SavePetPort pets;
+  @Autowired com.pawmento.pet.application.port.out.DeletePetPort petStorage;
+  @Autowired com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase createDiary;
+  @Autowired com.pawmento.diary.application.port.in.DeleteDiaryEntryUseCase deleteDiary;
   @Autowired SavePetFamilyMemberPort families;
   @Autowired LeaveFamilyUseCase leave;
   @Autowired ChangePetSelectionUseCase change;
@@ -50,16 +53,35 @@ class PetSelectionScenarioTest {
   @Autowired HardDeleteMemberPort hardDelete;
   @Autowired TransactionTemplate tx;
   @Autowired JdbcTemplate jdbc;
+  private final List<Long> fixtureMembers = new ArrayList<>();
+  private final List<Long> fixturePets = new ArrayList<>();
+
+  @AfterEach
+  void removeOwnFixtures() {
+    // 공유 컨텍스트의 고정 회원 ID 테스트에 이 클래스의 실제 가입 회원/아이를 남기지 않는다.
+    // 전체 테이블을 비우거나 다른 테스트의 행을 변경하지 않는다.
+    tx.executeWithoutResult(s -> {
+      for (long petId : fixturePets) {
+        jdbc.update("delete from pet_family_members where pet_id=?", petId);
+        purge.delete(petId);
+      }
+      for (long memberId : fixtureMembers) hardDelete.hardDelete(memberId, Instant.now());
+    });
+  }
 
   private Member member() {
     var m = Member.register(UUID.randomUUID() + "@example.com", "hash",
         "선택" + UUID.randomUUID().toString().substring(0, 8), "1234", Instant.now());
     m.agreeConsent(ConsentPolicy.VERSION);
-    return members.save(m);
+    var saved = members.save(m);
+    fixtureMembers.add(saved.getId());
+    return saved;
   }
   private long pet(long owner) {
-    return pets.save(Pet.create(owner, "보리", "" + TAGS.incrementAndGet(),
+    long petId = pets.save(Pet.create(owner, "보리", "" + TAGS.incrementAndGet(),
         PetSpecies.DOG, null, java.time.LocalDate.now()));
+    fixturePets.add(petId);
+    return petId;
   }
   private void join(long pet, long member) {
     tx.executeWithoutResult(s -> families.save(PetFamilyMember.join(pet, member, Instant.now())));
@@ -180,6 +202,18 @@ class PetSelectionScenarioTest {
   void deletionCleanupPreservesVersion() throws Exception {
     long owner = member().getId(), a = pet(owner), b = pet(owner);
     putSelection(owner, a, 0).andExpect(status().isOk());
+    var diary = createDiary.create(new com.pawmento.diary.application.port.in.CreateDiaryEntryCommand(
+        owner, a, "기록이 있어 삭제되지 않는 아이", java.time.LocalDate.now(), "남겨 둔 하루"));
+    try {
+      // 바깥 트랜잭션 없는 저장소 직접 호출도 설정 정리/아이 삭제를 함께 롤백해야 한다.
+      assertThatThrownBy(() -> petStorage.deleteById(a))
+          .isInstanceOf(com.pawmento.pet.application.exception.PetHasRecordsException.class);
+      assertThat(read.get(owner).petId()).isEqualTo(a);
+      assertThat(read.get(owner).version()).isEqualTo(1);
+    } finally {
+      deleteDiary.delete(new com.pawmento.diary.application.port.in.DeleteDiaryEntryCommand(
+          owner, a, diary.diaryId(), diary.version()));
+    }
     assertThatThrownBy(() -> tx.executeWithoutResult(s -> {
       purge.delete(a);
       throw new IllegalStateException("downstream cleanup failed");
