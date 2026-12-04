@@ -1,9 +1,9 @@
 package com.pawmento.pet.adapter.out.persistence;
 
 import com.pawmento.pet.application.port.out.PetSelectionPort;
-import com.pawmento.pet.application.exception.PetSelectionConflictException;
 import com.pawmento.pet.domain.PetSelection;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -27,23 +27,17 @@ class PetSelectionPersistenceAdapter implements PetSelectionPort {
     var entity = em.find(PetSelectionJpaEntity.class, memberId);
     if (entity == null) return PetSelection.empty();
     // pet 삭제의 선택 정리와도 같은 행 잠금 경계를 유지한다.
-    em.refresh(entity, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    em.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
     return entity.toDomain();
   }
 
-  private void requireVersion(PetSelection selection, long expected) {
-    if (!selection.hasVersion(expected)) throw new PetSelectionConflictException();
-  }
-
   @Override
-  public PetSelection save(Long memberId, Long petId, long expectedVersion) {
+  public PetSelection save(Long memberId, Long petId) {
     var entity = em.find(PetSelectionJpaEntity.class, memberId);
     if (entity == null) {
-      requireVersion(PetSelection.empty(), expectedVersion);
       entity = PetSelectionJpaEntity.empty(memberId);
       em.persist(entity); em.flush();
     }
-    requireVersion(entity.toDomain(), expectedVersion);
     // 초기 빈 버전 0 → 첫 선택 1. 초기 GET의 0으로 첫 선택을 다시 덮지 못한다.
     entity.select(petId); em.flush();
     return entity.toDomain();

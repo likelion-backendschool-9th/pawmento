@@ -5,7 +5,6 @@ import com.pawmento.pet.application.exception.PetSelectionConflictException;
 import com.pawmento.pet.application.exception.PetNotFoundException;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.pet.application.port.out.*;
-import com.pawmento.pet.domain.Pet;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,7 +27,7 @@ public class PetSelectionService implements GetPetSelectionUseCase, ChangePetSel
     if (selection.petId() == null) return new PetSelectionResult(null, selection.version());
     var pet = pets.findById(selection.petId()).orElse(null);
     // 이탈한 가족의 과거 선택을 유효한 프로필로 반환하거나 GET에서 새 선택으로 저장하지 않는다.
-    return new PetSelectionResult(pet != null && accessible(pet, memberId) ? pet.getId() : null,
+    return new PetSelectionResult(pet != null && PetAccess.canAccess(pet, memberId, family) ? pet.getId() : null,
         selection.version());
   }
 
@@ -37,16 +36,12 @@ public class PetSelectionService implements GetPetSelectionUseCase, ChangePetSel
   public PetSelectionResult change(ChangePetSelectionCommand command) {
     members.requireActive(command.memberId());
     var pet = petLocks.lock(command.petId()).orElseThrow(PetNotFoundException::new);
-    if (!accessible(pet, command.memberId())) throw new PetAccessDeniedException();
+    if (!PetAccess.canAccess(pet, command.memberId(), family)) throw new PetAccessDeniedException();
     var current = selections.lock(command.memberId());
     if (!current.hasVersion(command.version())) throw new PetSelectionConflictException();
     if (Objects.equals(current.petId(), command.petId()))
       return new PetSelectionResult(current.petId(), current.version());
-    var saved = selections.save(command.memberId(), command.petId(), current.version());
+    var saved = selections.save(command.memberId(), command.petId());
     return new PetSelectionResult(saved.petId(), saved.version());
-  }
-
-  private boolean accessible(Pet pet, Long memberId) {
-    return Objects.equals(pet.getOwnerMemberId(), memberId) || family.exists(pet.getId(), memberId);
   }
 }

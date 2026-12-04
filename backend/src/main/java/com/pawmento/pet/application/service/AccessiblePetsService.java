@@ -46,7 +46,7 @@ public class AccessiblePetsService implements ListAccessiblePetsUseCase, GetAcce
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AccessiblePetResult get(GetAccessiblePetQuery query) {
         Pet pet = pets.findById(query.petId()).orElseThrow(PetNotFoundException::new);
-        if (!pet.getOwnerMemberId().equals(query.memberId()) && !family.exists(query.petId(), query.memberId())) {
+        if (!PetAccess.canAccess(pet, query.memberId(), family)) {
             throw new PetAccessDeniedException();
         }
         return AccessiblePetResult.from(pet, query.memberId(), PetDates.today(clock));
