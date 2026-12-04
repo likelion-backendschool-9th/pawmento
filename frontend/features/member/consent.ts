@@ -33,6 +33,11 @@ export function requiredAgreed(policy: ConsentPolicy, checked: ReadonlySet<strin
   return policy.items.every((item) => !item.required || checked.has(item.item));
 }
 
+// 위치정보 동의 요청에 보낼 버전. 묶음 버전이 아니라 정책의 LOCATION 항목 버전이다 (#506-S14). 정책에 없으면 null
+export function locationConsentVersion(policy: ConsentPolicy): number | null {
+  return policy.items.find((item) => item.item === "LOCATION")?.version ?? null;
+}
+
 export function allAgreed(policy: ConsentPolicy, checked: ReadonlySet<string>) {
   return policy.items.every((item) => checked.has(item.item));
 }

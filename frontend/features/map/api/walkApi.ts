@@ -6,6 +6,11 @@ type StartDto = { walkId: number | string; startedAt: string; status: WalkStatus
 type EndDto = { endedAt: string | null; status: WalkStatus };
 
 const conflict = (error: unknown) => error instanceof ApiError && error.status === 409;
+// 위치정보 이용약관에 동의하지 않았다(#506-S15). 화면은 이 코드를 보고 동의 시트를 띄운다
+const locationConsentRequired = (error: unknown) =>
+  error instanceof ApiError && error.code === "LOCATION_CONSENT_REQUIRED";
+const locationConsentError = () =>
+  new ApplicationError("LOCATION_CONSENT_REQUIRED", "위치정보 이용약관에 동의해야 산책을 기록할 수 있어요.");
 
 export function createWalkApi(http: ApiClient) {
   return {
@@ -15,6 +20,7 @@ export function createWalkApi(http: ApiClient) {
         const result = await http.post<StartDto>("/maps/walks", { petId: Number(petId) });
         return { walkId: String(result.walkId), petId, startedAt: result.startedAt };
       } catch (error) {
+        if (locationConsentRequired(error)) throw locationConsentError();
         if (conflict(error)) {
           throw new ApplicationError("CONFLICT", "이미 진행 중인 산책이 있어요. 잠시 뒤에 다시 시작해 주세요.");
         }
@@ -32,6 +38,8 @@ export function createWalkApi(http: ApiClient) {
           })),
         });
       } catch (error) {
+        // 산책 중에 동의를 철회했거나 약관이 바뀌었다. 좌표는 서버에 쌓이지 않는다
+        if (locationConsentRequired(error)) throw locationConsentError();
         // 끝났거나 5분 넘게 좌표가 없어 중단된 산책이거나 좌표가 5,000개를 넘은 경우다
         if (conflict(error)) {
           throw new ApplicationError("WALK_CLOSED", "산책이 이미 끝났거나 중단되어 더 기록할 수 없어요.");

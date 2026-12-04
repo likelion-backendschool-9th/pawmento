@@ -2,6 +2,7 @@
 import type { Ref } from "react";
 import { formatDistance, formatDuration, pathDistance } from "../utils/walk";
 import type { useWalkSession } from "../hooks/useWalkSession";
+import { WalkLocationConsentSheet } from "./WalkLocationConsentSheet";
 import styles from "./WalkWidget.module.css";
 
 type Props = { session: ReturnType<typeof useWalkSession>; actionRef?: Ref<HTMLButtonElement> };
@@ -39,6 +40,15 @@ export function WalkWidget({ session, actionRef }: Props) {
       {phase === "ended" && (outcome?.status === "INTERRUPTED" || outcome?.complete === false) && <p className={styles.warning}>서버에 도착한 길만 저장됐어요.</p>}
       {error && <p className={styles.warning} role="alert">{error}</p>}
       {error && active && <button className={styles.discard} type="button" onClick={() => void session.finish({ flush: false })}>저장하지 못한 길은 버리고 끝내기</button>}
+      {session.consentNeeded && (
+        <WalkLocationConsentSheet
+          walking={active}
+          busy={session.consentBusy}
+          error={session.consentError}
+          onAgree={() => void session.agreeLocationConsent()}
+          onDismiss={session.dismissLocationConsent}
+        />
+      )}
     </section>
   );
 }
