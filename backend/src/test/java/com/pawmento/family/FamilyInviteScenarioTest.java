@@ -61,6 +61,8 @@ import com.pawmento.family.application.service.InviteCodes;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.pet.application.port.in.DeletePetCommand;
+import com.pawmento.pet.application.port.in.DeletePetUseCase;
 import com.pawmento.pet.application.port.in.LockPetOwnerQuery;
 import com.pawmento.pet.application.port.in.LockPetOwnerUseCase;
 
@@ -142,6 +144,8 @@ class FamilyInviteScenarioTest {
 	private InviteCodes inviteCodes;
 
 	// 평소엔 진짜 저장소를 그대로 부르고, S19의 저장 실패 테스트에서만 한 번 실패시킨다
+	@Autowired DeletePetUseCase deletePet;
+
 	@MockitoSpyBean
 	private SavePetFamilyMemberPort saveFamily;
 
@@ -270,8 +274,8 @@ class FamilyInviteScenarioTest {
 		mvc.perform(delete("/api/v1/pets/{petId}", deletedPet)
 				.with(jwt().jwt(j -> j.subject("" + deletedPetOwner))))
 				.andExpect(status().isNoContent());
-		// 코드가 남아 있어야 가입 요청이 반려동물 조회까지 간다
-		assertThat(codeRows(deletedPet)).isEqualTo(1);
+		// #133-S22에서 프로필과 초대 코드를 같은 트랜잭션으로 정리한다.
+		assertThat(codeRows(deletedPet)).isZero();
 
 		joinCall(deletedPetJoiner, deletedPetCode)
 				.andExpect(status().isNotFound())
@@ -453,6 +457,37 @@ class FamilyInviteScenarioTest {
 		assertThat(memberships(pet, joiner)).isZero();
 		assertThat(memberships(otherPet, joiner)).isZero();
 		assertThat(codeRows(otherPet)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#133-S22 [동시성] 프로필 삭제를 기다리던 가입은 폐기된 코드로 가족이 될 수 없다")
+	void removalWinsOverJoinWaitingForPetLock() throws Exception {
+		long owner = uniqueMemberId();
+		long joiner = uniqueMemberId();
+		long pet = pet(owner);
+		String code = issue(owner, pet);
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			Future<?> removing = executor.submit(() -> transaction.executeWithoutResult(status -> {
+				lockPetOwners.lock(new LockPetOwnerQuery(pet));
+				locked.countDown();
+				awaitQuietly(release);
+				deletePet.delete(new DeletePetCommand(owner, pet));
+			}));
+			assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+			Future<?> joining = executor.submit(() -> join.join(new JoinFamilyCommand(joiner, code)));
+			try {
+				blockedOnPetsLock();
+			} finally {
+				release.countDown();
+			}
+			removing.get(10, TimeUnit.SECONDS);
+			assertThat(failureOf(joining)).isInstanceOf(InviteCodeNotFoundException.class);
+		}
+		assertThat(memberships(pet, joiner)).isZero();
+		assertThat(codeRows(pet)).isZero();
 	}
 
 	private long pet(long owner) {

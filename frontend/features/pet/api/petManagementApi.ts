@@ -77,6 +77,17 @@ export function createPetManagementApi(http: ApiClient) {
       }
     },
 
+    async remove(petId: string): Promise<void> {
+      if (!/^[1-9]\d*$/.test(petId)) {
+        throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
+      }
+      try {
+        await http.delete(`/pets/${petId}`);
+      } catch (cause) {
+        rethrowPetError(cause);
+      }
+    },
+
     async edit(petId: string, changes: Partial<RegisterPetInput>): Promise<void> {
       if (!/^[1-9]\d*$/.test(petId)) {
         throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");

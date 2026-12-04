@@ -10,6 +10,7 @@ import com.pawmento.family.application.port.out.SavePetInviteCodePort;
 import com.pawmento.family.application.port.out.ConsumePetInviteCodePort;
 import com.pawmento.family.application.port.out.DeleteExpiredPetInviteCodesPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
+import com.pawmento.family.application.port.out.DeletePetInviteCodesPort;
 import com.pawmento.family.domain.PetInviteCode;
 
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class InviteCodePersistenceAdapter implements SavePetInviteCodePort, LoadPetInviteCodePort,
-        ConsumePetInviteCodePort, DeleteExpiredPetInviteCodesPort, DeletePetInviteCodesByIssuerPort {
+        ConsumePetInviteCodePort, DeleteExpiredPetInviteCodesPort, DeletePetInviteCodesByIssuerPort, DeletePetInviteCodesPort {
 
     private final PetInviteCodeJpaRepository codeJpaRepository;
 
@@ -44,6 +45,11 @@ class InviteCodePersistenceAdapter implements SavePetInviteCodePort, LoadPetInvi
     @Override
     public int deleteByIssuer(Long petId, Long issuerMemberId) {
         return codeJpaRepository.deleteByIssuer(petId, issuerMemberId);
+    }
+
+    @Override
+    public void deleteAllForPet(Long petId) {
+        codeJpaRepository.deleteAllForPet(petId);
     }
 
 }

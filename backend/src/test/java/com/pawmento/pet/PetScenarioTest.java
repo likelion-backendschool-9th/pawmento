@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -59,6 +60,9 @@ class PetScenarioTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	@Autowired
 	private SignUpTokens signUpTokens;
@@ -429,6 +433,78 @@ class PetScenarioTest {
 
 		assertPetManagementForbidden(petId, family);
 		assertPetUnchanged(petId, owner);
+	}
+
+	@Test
+	@DisplayName("#133-S21 기록이 있어도 가장 먼저 가입한 가족이 승계하고 전 소유주 코드는 폐기한다")
+	void removeFromManagementHandsOverToEarliestFamily() throws Exception {
+		Cookie owner = loginAsNewMember();
+		Cookie first = loginAsNewMember();
+		Cookie later = loginAsNewMember();
+		long petId = createPetId(owner, "{\"name\":\"콩이\",\"species\":\"DOG\"}");
+		long otherPet = createPetId(first, "{\"name\":\"다른 친구\",\"species\":\"DOG\"}");
+		long firstId = memberId(first);
+		long laterId = memberId(later);
+		String oldTag = jdbc.queryForObject("select tag from pets where id = ?", String.class, petId);
+		jdbc.update("update pets set tag = ? where id = ?", oldTag, otherPet);
+		saveFamily.save(PetFamilyMember.join(petId, laterId, Instant.parse("2026-11-20T00:00:00Z")));
+		saveFamily.save(PetFamilyMember.join(petId, firstId, Instant.parse("2026-11-19T00:00:00Z")));
+		String formerOwnerCode = issueInvite(owner, petId);
+		issueInvite(later, petId);
+		hasPetRecordsPort.markHasRecords(petId);
+
+		mockMvc.perform(delete("/api/v1/pets/{petId}", petId).cookie(owner))
+			.andExpect(status().isNoContent());
+		mockMvc.perform(get("/api/v1/pets/{petId}", petId).cookie(owner)).andExpect(status().isForbidden());
+		var successor = mockMvc.perform(get("/api/v1/pets/{petId}", petId).cookie(first))
+			.andExpect(status().isOk()).andReturn();
+		assertThat((String) JsonPath.read(successor.getResponse().getContentAsString(), "$.tag"))
+			.isNotEqualTo(oldTag);
+		assertThat(checkPetAccess.check(new CheckPetAccessQuery(petId, firstId)).role()).isEqualTo("OWNER");
+		assertThat(checkPetAccess.check(new CheckPetAccessQuery(petId, laterId)).role()).isEqualTo("FAMILY");
+		assertThat(jdbc.queryForObject(
+			"select count(*) from pet_family_members where pet_id = ? and member_id = ?", Long.class, petId, firstId))
+			.isZero();
+		assertThat(jdbc.queryForObject("select count(*) from pet_invite_codes where pet_id = ?", Long.class, petId))
+			.isOne();
+		joinInvite(loginAsNewMember(), formerOwnerCode).andExpect(status().isNotFound());
+	}
+
+	@Test
+	@DisplayName("#133-S22 가족이 없으면 기록 확인 뒤에만 프로필과 초대 코드를 함께 지운다")
+	void removeWithoutFamilyClearsInvitesOnlyAfterRecordsCheck() throws Exception {
+		Cookie owner = loginAsNewMember();
+		Cookie guest = loginAsNewMember();
+		long empty = createPetId(owner, "{\"name\":\"빈 프로필\",\"species\":\"DOG\"}");
+		long withRecords = createPetId(owner, "{\"name\":\"기록 있는 프로필\",\"species\":\"DOG\"}");
+		String removedCode = issueInvite(owner, empty);
+		String preservedCode = issueInvite(owner, withRecords);
+		hasPetRecordsPort.markHasRecords(withRecords);
+
+		mockMvc.perform(delete("/api/v1/pets/{petId}", empty).cookie(owner)).andExpect(status().isNoContent());
+		assertThat(jdbc.queryForObject("select count(*) from pet_invite_codes where pet_id = ?", Long.class, empty))
+			.isZero();
+		joinInvite(guest, removedCode).andExpect(status().isNotFound());
+
+		mockMvc.perform(delete("/api/v1/pets/{petId}", withRecords).cookie(owner)).andExpect(status().isConflict());
+		joinInvite(guest, preservedCode).andExpect(status().isOk());
+	}
+
+	private long memberId(Cookie cookie) throws Exception {
+		return readLong(mockMvc.perform(get("/api/v1/members/me").cookie(cookie))
+			.andExpect(status().isOk()).andReturn(), "$.id");
+	}
+
+	private String issueInvite(Cookie cookie, long petId) throws Exception {
+		var result = mockMvc.perform(post("/api/v1/families/invite-codes").cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":" + petId + "}"))
+			.andExpect(status().isCreated()).andReturn();
+		return JsonPath.read(result.getResponse().getContentAsString(), "$.code");
+	}
+
+	private ResultActions joinInvite(Cookie cookie, String code) throws Exception {
+		return mockMvc.perform(post("/api/v1/families/members").cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"));
 	}
 
 	@Test
