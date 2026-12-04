@@ -22,10 +22,20 @@ function message(cause: unknown, fallback: string) {
 // 서버는 가입 여부와 상관없이 같은 202를 주므로, 화면도 "가입된 이메일이면"이라고만 안내한다 (#280 Q3)
 function PasswordReset() {
   const app = useApp();
-  const router = useRouter();
-  const [verification] = useState(() => app.dependencies.passwordResetVerification.createSession());
+  // 로그인 상태를 확인하는 동안 폼을 열면, 로그인한 사람이 다른 이메일로 인증번호를 받을 수 있다 (#618-S1, #635 리뷰)
+  if (!app.sessionReady) {
+    return <main className="route-loading" role="status">로그인 상태를 확인하고 있어요…</main>;
+  }
   // 로그인한 상태로 들어오면 비밀번호 찾기가 아니라 변경이다. 내 계정 이메일로만 바꾼다. 데모 세션은 서버 계정이 아니다 (#618)
   const signedInEmail = app.sessionSource === "http" ? app.account?.email ?? null : null;
+  // 계정 이메일이 바뀌면 key가 바뀌어 폼을 새로 만든다. 이전 이메일의 인증번호·타이머·인증 세션이 남지 않는다
+  return <PasswordResetForm key={signedInEmail ?? ""} signedInEmail={signedInEmail} />;
+}
+
+function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) {
+  const app = useApp();
+  const router = useRouter();
+  const [verification] = useState(() => app.dependencies.passwordResetVerification.createSession());
   const [typedEmail, setTypedEmail] = useState("");
   const email = signedInEmail ?? typedEmail;
   const [done, setDone] = useState(false);
