@@ -268,6 +268,13 @@ jobs:
             COMPOSE="docker compose -f compose.yaml -f compose.prod.yaml"
             $COMPOSE pull
             $COMPOSE up -d --no-build
+            # Compose can reuse nginx even when the mounted configuration changed.
+            $COMPOSE exec -T nginx cat /etc/nginx/conf.d/default.conf | cmp -s nginx/proxy.conf - || {
+              echo "Team nginx does not see the deployed proxy configuration."
+              exit 1
+            }
+            $COMPOSE exec -T nginx nginx -t
+            $COMPOSE exec -T nginx nginx -s reload
             # 다른 팀도 쓰는 서버라 우리 저장소에서 만든 이미지만 정리한다
             # -a: 태그가 남은 이전 버전(sha-...)도 지운다. 실행 중인 컨테이너의 이미지는 남는다
             # 되돌릴 때는 up -d가 GHCR에서 다시 받는다
