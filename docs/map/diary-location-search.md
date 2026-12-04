@@ -23,13 +23,13 @@
 
 ## 정리할 기존 코드
 
-#588·#592·#611로 머지된 검색 기반은 공개 API와 공급자 호출 없이 비활성이다. 쓰이지 않으므로 별도 Refactor 이슈에서 지운다.
+#588·#592·#611로 머지된 검색 기반은 공개 API와 공급자 호출 없이 비활성이었다. 쓰이지 않아 [#682](https://github.com/likelion-backendschool-9th/pawmento/issues/682)에서 지웠다.
 
 - 입력 검증과 가족 접근: `PrepareLocationSearch*`, `SearchLocationsQuery`, `InvalidLocationSearchRequestException`
 - 호출 예산: `LocationSearchBudget*`(JPA 엔티티·어댑터·저장소·정책), 예산 예약·설정·만료 삭제 포트, `CleanupLocationSearchBudgets*`, `SearchLocations*`, `SearchAddressPort`, `SearchNamedPlacesPort`, 검색 예외 3종
 - 회원 하드 삭제 연동: `PurgeLocationSearchBudgets*`, `DeleteMemberLocationSearchBudgetsPort`와 `MemberRecordsPurgeAdapter`의 호출
-- 프론트의 데모 예시 검색(`locationSearch.searchDemo`, `LocationPicker`의 `requireLiveMap`이 아닐 때 보이는 입력)은 남긴다. 데모 화면 자체의 유지 여부는 [#168](https://github.com/likelion-backendschool-9th/pawmento/issues/168)을 따른다.
-- `ddl-auto: update`라 엔티티를 지워도 기존 DB의 `map_location_search_budget` 테이블은 남는다. 테이블 삭제 방법은 Refactor 이슈에서 정한다.
+- 프론트의 데모 예시 검색(`locationSearch.searchDemo`, `LocationPicker`의 `requireLiveMap`이 아닐 때 보이는 입력)은 지우지 않고 남겼다. 데모 화면 자체의 유지 여부는 [#168](https://github.com/likelion-backendschool-9th/pawmento/issues/168)을 따른다.
+- `ddl-auto: update`라 엔티티를 지워도 기존 DB의 `map_location_search_budget` 테이블은 남는다. 그래서 `pets.breed` 제거와 같은 방식으로 기동 때 `db/map-location-search-budget-removal.sql`이 `DROP TABLE IF EXISTS`로 지운다. 카운터만 있던 테이블이라 보존할 데이터가 없다. (#682)
 
 공통 429/503 기본 예외([#573](../backend-exceptions.md#요청-제한과-외부-서비스-장애-573))는 검색 전용이 아니므로 남긴다.
 

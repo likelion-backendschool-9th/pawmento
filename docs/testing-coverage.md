@@ -865,3 +865,20 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | --- | --- | --- |
 | `MediaAssetTest.communityImageHasNoPet`(#361-S8) | `MediaUploadScenarioTest.communityImageWithoutPet`(#361-S8)가 `petId` 없이 만들기·올리기·READY·상태·미리보기·썸네일·삭제와 `pet_id` 없음을 보고, `communityImageRejections`(#361-S9)가 다른 회원 403과 `petId`를 붙인 업로더 403을 본다 | `requireOwner`를 직접 호출했을 때의 예외 타입 |
 | `MediaAssetTest.petRuleFollowsPurpose`(#361-S9) | `MediaUploadScenarioTest.communityImageRejections`(#361-S9)가 커뮤니티에 `petId` 400, 커뮤니티 음성 415, 답변 용도 `petId` 없음 400을 보고, `petHeaderCannotSupplyQuery`(#79-S1)가 다이어리 자산을 `petId` 없이 다루는 모든 API의 400을 본다 | 프로필 사진 용도에서 `petId`를 뺀 경우(같은 `belongsToPet` 규칙) |
+
+## 다이어리 위치 검색 기반 제거 (#682)
+
+다이어리 주소·장소명 검색을 중단해([결정](map/diary-location-search.md), #568) 검색 기반 코드와 그 테스트 8개를 지웠다. 확인하던 동작 자체가 없어져서 옮길 곳이 없다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `LocationSearchInputTest.validatesAndNormalizes`(#585-S1) | 없음. 검색 입력 검증 코드를 지웠다 | 없음 |
+| `LocationSearchAccessTest.currentFamilyAccess`(#585-S1) | 없음. 검색 전용 가족 접근 확인을 지웠다. 다이어리 위치의 가족 접근은 기존 다이어리 시나리오가 본다 | 없음 |
+| `LocationSearchAccessTest.remainsDisconnected`(#585-S4) | 없음. 공개 검색 API가 처음부터 없었고 기반도 지웠다 | 없음 |
+| `LocationSearchBudgetTest.concurrentReservations`·`boundariesAndIndependentCommit`(#585-S2) | 없음. 호출 예산 테이블과 예약 코드를 지웠다 | 없음 |
+| `LocationSearchBudgetTest.directCleanup`(#585-S3) | 없음. 예산 만료 정리를 지웠다 | 없음 |
+| `LocationSearchExecutionTest.rejectsBeforeSending`(#585-S1)·`commitsBeforeSendingAndKeepsFailedAttempt`(#585-S2) | 없음. 검색 실행 서비스를 지웠다 | 없음 |
+
+`HardDeleteWithdrawnMembersTest`의 #155-S14·#155-S20 테스트에서는 검색 카운터를 지우는지 보던 단언만 뺐다(#611). 회원·작성물 삭제와 롤백 확인은 그대로다.
+
+기존 DB에 남은 `map_location_search_budget` 테이블은 기동 때 `db/map-location-search-budget-removal.sql`이 지운다. 테이블이 있는 DB에서 지우고 다시 실행하면 건너뛰는 것은 PR에서 임시 PostgreSQL로 한 번 확인했다([명령]). 자동 테스트는 두지 않았다.
