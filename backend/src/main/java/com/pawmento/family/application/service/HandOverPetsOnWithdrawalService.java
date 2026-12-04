@@ -10,13 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.family.application.exception.InvalidPetHandOverException;
 import com.pawmento.family.application.port.in.HandOverPetsOnWithdrawalCommand;
 import com.pawmento.family.application.port.in.HandOverPetsOnWithdrawalUseCase;
+import com.pawmento.family.application.port.in.PreparePetSuccessionCommand;
+import com.pawmento.family.application.port.in.PreparePetSuccessionUseCase;
 import com.pawmento.family.application.port.out.ChangePetOwnerPort;
 import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.ListOwnedPetIdsPort;
-import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.family.application.port.out.LockPetOwnerPort;
-import com.pawmento.family.domain.PetFamilyMember;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,7 +29,7 @@ public class HandOverPetsOnWithdrawalService implements HandOverPetsOnWithdrawal
 
 	private final LockPetOwnerPort lockPetOwnerPort;
 
-	private final LoadPetFamilyMemberPort loadPetFamilyMemberPort;
+	private final PreparePetSuccessionUseCase succession;
 
 	private final DeletePetFamilyMemberPort deletePetFamilyMemberPort;
 
@@ -50,18 +50,22 @@ public class HandOverPetsOnWithdrawalService implements HandOverPetsOnWithdrawal
 			if (!memberId.equals(ownerId)) {
 				continue; // 잠금을 기다리는 사이 이미 다른 이전이 끝났다
 			}
-			// 넘기든 보관하든 탈퇴자가 발급한 코드는 더 쓸 수 없다
-			deletePetInviteCodesByIssuerPort.deleteByIssuer(petId, memberId);
-
-			Long heir = chosen.containsKey(petId) ? chosen.get(petId) : earliestFamily(petId);
+			Long heir = chosen.get(petId);
 			if (heir == null) {
-				continue; // 가족이 없으면 그대로 보관한다 (#155-S5)
+				var successor = succession.prepare(new PreparePetSuccessionCommand(petId, memberId));
+				if (successor.heirId() != null) {
+					changePetOwnerPort.changeOwner(petId, memberId, successor.heirId());
+				} else {
+					// 가족이 없어 그대로 보관할 때도 탈퇴자가 발급한 코드는 폐기한다 (#155-S5).
+					deletePetInviteCodesByIssuerPort.deleteByIssuer(petId, memberId);
+				}
+			} else {
+				deletePetInviteCodesByIssuerPort.deleteByIssuer(petId, memberId);
+				if (!deletePetFamilyMemberPort.delete(petId, heir)) {
+					throw new InvalidPetHandOverException();
+				}
+				changePetOwnerPort.changeOwner(petId, memberId, heir);
 			}
-			// 받는 사람은 소유주가 되므로 가족 줄을 지운다. 지운 줄이 없으면 가족이 아니다 (#155-S6)
-			if (!deletePetFamilyMemberPort.delete(petId, heir)) {
-				throw new InvalidPetHandOverException();
-			}
-			changePetOwnerPort.changeOwner(petId, memberId, heir);
 		}
 	}
 
@@ -81,9 +85,4 @@ public class HandOverPetsOnWithdrawalService implements HandOverPetsOnWithdrawal
 		return chosen;
 	}
 
-	// 가장 먼저 가족이 된 회원. #133 반려동물 삭제의 이어받기와 같은 규칙이다 (#155-S7)
-	private Long earliestFamily(Long petId) {
-		List<PetFamilyMember> family = loadPetFamilyMemberPort.loadByPetId(petId);
-		return family.isEmpty() ? null : family.get(0).getMemberId();
-	}
 }
