@@ -18,6 +18,7 @@
 | [#317](https://github.com/likelion-backendschool-9th/pawmento/issues/317) | 정보 지도: 지도 중심 화면과 주변 목록 시트          | [map-sheet.md](map-sheet.md)             |
 | [#239](https://github.com/likelion-backendschool-9th/pawmento/issues/239) | 정보 지도 장소 카드의 가려진 주소 보완              | [place-address.md](place-address.md)     |
 | [#560](https://github.com/likelion-backendschool-9th/pawmento/issues/560) | 다이어리 주소·장소명 검색 (#271) | [diary-location-search.md](diary-location-search.md) |
+| [#651](https://github.com/likelion-backendschool-9th/pawmento/issues/651) | 실제 검색 공급자 연결 준비·담당 확인표 | [공급자 연결 준비](diary-location-search.md#실제-공급자-연결-준비-651) |
 
 ## 정한 것
 
