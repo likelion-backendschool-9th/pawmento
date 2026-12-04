@@ -1,5 +1,4 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import { ApiError } from "../../../lib/http/apiClient.ts";
 
 type RemovalError = {
   status: "login-required" | "forbidden" | "missing" | "conflict" | "unconfirmed";
@@ -7,7 +6,7 @@ type RemovalError = {
 };
 
 export function petRemovalError(cause: unknown): RemovalError {
-  const error = cause instanceof ApplicationError && !(cause instanceof ApiError) ? cause : undefined;
+  const error = cause instanceof ApplicationError ? cause : undefined;
   switch (error?.code) {
     case "UNAUTHORIZED":
       return { status: "login-required", message: "프로필을 제거하려면 로그인해 주세요." };

@@ -59,6 +59,7 @@ function rethrowPetError(cause: unknown): never {
       case 403: throw new ApplicationError("FORBIDDEN", cause.message);
       case 404: throw new ApplicationError("NOT_FOUND", cause.message);
       case 409: throw new ApplicationError("CONFLICT", cause.message);
+      default: throw new ApplicationError("HTTP_ERROR", cause.message);
     }
   }
   throw cause;
