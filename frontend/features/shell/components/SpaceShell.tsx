@@ -1,10 +1,27 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
+import { useState } from "react";
+import { Photo } from "@/components/Photo";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
 import type { Pet } from "../../pet/types/Pet";
 import { activeNavigation, appNavigation } from "../utils/navigation";
 import s from "./SpaceShell.module.css";
+
+export type ShellPet = Pick<Pet, "id" | "mode"> & Partial<Pick<Pet, "name" | "photoUrl">> & {
+  profilePhoto?: { thumbnailUrl: string } | null;
+};
+
+function NavPortrait({ src }: { src?: string }) {
+  const [failed, setFailed] = useState<string>();
+  const reference = src?.startsWith("reference:") || src === "/images/bori.jpg";
+  return <span className={s.homePortrait} aria-hidden="true">
+    {reference ? <Photo src={src} alt="" /> : src && failed !== src
+      ? <Image key={src} src={src} alt="" fill sizes="60px" unoptimized onError={() => setFailed(src)} />
+      : <Icon name="heart" size={24} />}
+  </span>;
+}
 
 export function SpaceShell({
   children,
@@ -12,7 +29,7 @@ export function SpaceShell({
   route,
 }: {
   children: React.ReactNode;
-  pet?: Pick<Pet, "id" | "mode">;
+  pet?: ShellPet;
   route: string;
 }) {
   const garden = pet?.mode === "GARDEN";
@@ -53,7 +70,10 @@ export function SpaceShell({
             key={link.key}
             href={link.href}
             aria-current={active === link.key ? "page" : undefined}
+            className={link.key === "home" ? s.homeLink : undefined}
+            aria-label={link.key === "home" ? `${pet?.name ?? "우리 아이"}의 홈` : undefined}
           >
+            {link.key === "home" ? <NavPortrait key={pet?.id ?? "unselected"} src={pet?.profilePhoto?.thumbnailUrl ?? pet?.photoUrl} /> : <>
             {active === link.key && (
               <svg className={s.selectionMark} viewBox="0 0 40 40" width={garden ? 44 : 50} height={garden ? 44 : 50} aria-hidden="true" focusable="false" data-mark={garden ? "flower" : "clover"}>
                 {garden ? <>
@@ -69,6 +89,7 @@ export function SpaceShell({
               <span className={s.menuGlyph}><Icon name={link.icon} size={20} /></span>
             </span>
             <span>{link.label}</span>
+            </>}
           </Link>
         ))}
       </nav>

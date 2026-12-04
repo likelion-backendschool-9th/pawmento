@@ -125,3 +125,36 @@
 .bottomNav a:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
 .space[data-experience="garden"] { --nav-active-ink:#7e53a3; --nav-mark-fill:#e0cfee; }
 .space[data-immersive="true"] { --nav-active-ink:#e7d7ff; --nav-mark-fill:#bb9be4; }
+
+/* 가운데 홈은 선택한 아이의 프로필로 표시한다. 메뉴 높이와 safe area는 유지한다. */
+.bottomNav .homeLink { border-radius: 50%; }
+.bottomNav .homeLink > .homePortrait {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  transform: translateY(-10px);
+  border: 5px solid var(--surface-card);
+  border-radius: 50%;
+  background: var(--surface-subtle, #edf2e6);
+  color: var(--brand-primary);
+  box-shadow: 0 -3px 12px #283b1810, 0 3px 9px #283b1820;
+  transition: box-shadow .2s ease, border-color .2s ease;
+}
+.homePortrait :global(.photo) { width: 100%; height: 100%; aspect-ratio: 1; }
+.homePortrait img { object-fit: cover; }
+.bottomNav .homeLink[aria-current="page"] > .homePortrait {
+  box-shadow: 0 0 0 2px var(--nav-active-ink), 0 4px 12px #283b1826;
+}
+.space[data-experience="garden"] .homePortrait {
+  background: #eee5f5;
+  color: #7e53a3;
+}
+.space[data-immersive="true"] .bottomNav .homePortrait { border-color: #171e40; }
+.bottomNav .homeLink:focus-visible { outline: none; }
+.bottomNav .homeLink:focus-visible > .homePortrait { outline: 2px solid var(--nav-active-ink); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .homePortrait { transition: none; } }

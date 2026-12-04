@@ -1,14 +1,14 @@
 "use client";
-import type { Pet } from "../../pet/types/Pet";
+
 import styles from "./AppShell.module.css";
-import { SpaceShell } from "./SpaceShell";
+import { SpaceShell, type ShellPet } from "./SpaceShell";
 export function Shell({
   children,
   pet,
   route,
 }: {
   children: React.ReactNode;
-  pet?: Pick<Pet, "id" | "mode">;
+  pet?: ShellPet;
   route: string;
 }) {
   const garden = pet?.mode === "GARDEN";
