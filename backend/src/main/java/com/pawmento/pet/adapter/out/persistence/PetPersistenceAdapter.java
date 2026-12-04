@@ -25,6 +25,7 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 		LoadPetProfilePhotoReferencePort, LoadPetsByIdsPort {
 
 	private final PetJpaRepository petJpaRepository;
+	private final PetSelectionJpaRepository petSelections;
 
 	@Override
 	public List<Pet> findByIds(List<Long> petIds) {
@@ -86,6 +87,7 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 	@Override
 	public void deleteById(Long petId) {
 		try {
+			petSelections.clearPet(petId);
 			petJpaRepository.deleteById(petId);
 			petJpaRepository.flush();
 		}
