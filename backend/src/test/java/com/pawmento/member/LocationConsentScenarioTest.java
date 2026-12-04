@@ -27,6 +27,8 @@ import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
+import com.pawmento.member.application.port.in.GetLocationConsentQuery;
+import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -51,8 +53,11 @@ class LocationConsentScenarioTest {
 	@Autowired
 	private CheckLocationConsentUseCase checkLocationConsent;
 
+	@Autowired
+	private GetLocationConsentUseCase getLocationConsent;
+
 	@Test
-	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
+	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 동의 조회(#678)는 예외 없이 같은 판단과 지금 약관 버전을 돌려준다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
 	void locationConsentRequired() throws Exception {
 		String without = signUp(false);
 		String with = signUp(true);
@@ -62,12 +67,17 @@ class LocationConsentScenarioTest {
 		assertThatThrownBy(() -> checkLocationConsent.requireConsent(idOf(without)))
 			.isInstanceOf(LocationConsentRequiredException.class);
 		assertThatCode(() -> checkLocationConsent.requireConsent(idOf(with))).doesNotThrowAnyException();
+		// 업로드 세션처럼 값으로 고르는 곳은 막지 않고 같은 판단을 받는다 (#678)
+		assertThat(getLocationConsent.get(new GetLocationConsentQuery(idOf(without))).consented()).isFalse();
+		assertThat(getLocationConsent.get(new GetLocationConsentQuery(idOf(with))).consented()).isTrue();
+		assertThat(getLocationConsent.get(new GetLocationConsentQuery(idOf(with))).currentVersion()).isEqualTo(1);
 
 		// 위치정보 이용약관이 개정돼 옛 버전에 동의한 회원은 다시 동의해야 한다
 		jdbcTemplate.update("update member set location_consent_version = 0 where email = ?", with);
 		me(with).andExpect(jsonPath("$.locationConsentRequired").value(true));
 		assertThatThrownBy(() -> checkLocationConsent.requireConsent(idOf(with)))
 			.isInstanceOf(LocationConsentRequiredException.class);
+		assertThat(getLocationConsent.get(new GetLocationConsentQuery(idOf(with))).consented()).as("옛 버전 동의").isFalse();
 	}
 
 	@Test
