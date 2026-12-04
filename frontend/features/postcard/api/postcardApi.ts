@@ -111,8 +111,12 @@ export function mailboxLoginRequiredError() {
   return new ApiError(401, "UNKNOWN", "로그인이 필요합니다.");
 }
 
-export function isPostcardRequestConflict(cause: unknown) {
+export function isPostcardRequestConflict(cause: unknown): cause is ApiError & { status: 409 } {
   return cause instanceof ApiError && cause.status === 409;
+}
+
+export function isPostcardSourceNotFound(cause: unknown) {
+  return cause instanceof ApiError && cause.status === 404;
 }
 
 export function mailboxRequestFailure(cause: unknown, fallback: string) {
