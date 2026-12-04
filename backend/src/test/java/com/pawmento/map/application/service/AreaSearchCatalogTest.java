@@ -48,6 +48,15 @@ class AreaSearchCatalogTest {
 	}
 
 	@Test
+	void combinesSeoulStationLinesWithDistantEntrances() {
+		assertTransferLines("서울역", "1호선", "4호선", "인천국제공항선", "경의중앙선");
+		assertThat(catalog.search("서울역", Optional.empty()))
+			.filteredOn(area -> area.type().equals("STATION"))
+			.extracting(Area::name)
+			.containsExactly("서울역");
+	}
+
+	@Test
 	void findsBothDistinctSinchonStationsByCommonName() {
 		assertThat(catalog.search("신촌역", Optional.empty()))
 			.filteredOn(area -> area.name().equals("신촌역"))
