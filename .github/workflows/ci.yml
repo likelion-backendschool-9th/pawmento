@@ -57,7 +57,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      # ffmpeg 패키지(.deb, 약 70MB)를 캐시해 Ubuntu 미러를 거치지 않고 설치한다(#354). 미러가 느리면 설치에만
+      # ffmpeg 패키지(.deb, 약 70MB)를 캐시해 Ubuntu 미러에서 다시 받지 않는다(#354). 미러가 느리면 설치에만
       # 20분 넘게 걸려 job 시간 제한에 걸렸다. 러너 이미지가 바뀌면 설치된 패키지 버전도 바뀌므로 이미지 버전을 키에 넣는다.
       - name: Read runner image version
         id: runner-image
@@ -69,22 +69,16 @@ jobs:
           path: ~/media-debs
           key: media-debs-${{ steps.runner-image.outputs.key }}-ffmpeg-util-linux
       - name: Install media validation tools
-        # 캐시가 없을 때만 미러에서 받는다. 미러가 멈춰도 job 전체 시간을 다 쓰지 않게 따로 제한을 둔다
+        # 미러가 멈춰도 job 전체 시간을 다 쓰지 않게 따로 제한을 둔다
         timeout-minutes: 5
-        env:
-          CACHE_HIT: ${{ steps.media-debs.outputs.cache-hit }}
-        # apt의 받은 파일 폴더를 캐시 폴더로 지정해야 같은 버전을 미러에서 다시 받지 않는다(.deb 경로만 넘기면 다시 받는다).
-        # 캐시로 설치하다 실패하면(받을 파일이 더 필요하면) 미러에서 받는 방식으로 넘어간다
+        # apt의 받은 파일 폴더를 캐시 폴더로 지정해, 캐시에 없는 파일만 미러에서 받는다(.deb 경로만 넘기면 전부 다시 받는다).
+        # 패키지 목록(약 5MB)은 매번 갱신한다. 러너 이미지의 목록은 오래돼 캐시한 파일과 버전이 어긋난다
         run: |
           apt_debs() { sudo apt-get install -y --no-install-recommends -o Dir::Cache::archives="$HOME/media-debs" "$@" ffmpeg util-linux; }
           mkdir -p ~/media-debs/partial
-          if [ "$CACHE_HIT" = true ] && apt_debs --no-download; then
-            echo "캐시한 패키지로 설치했다"
-          else
-            sudo apt-get update
-            apt_debs --download-only
-            apt_debs --no-download
-          fi
+          sudo apt-get update
+          apt_debs --download-only
+          apt_debs --no-download
           # apt가 root로 만든 잠금 파일이 있으면 캐시 저장(러너 사용자 권한)이 실패하므로 지운다
           sudo rm -rf ~/media-debs/partial ~/media-debs/lock
           sudo chown -R "$(id -u):$(id -g)" ~/media-debs
