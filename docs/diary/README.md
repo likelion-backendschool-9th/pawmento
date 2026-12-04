@@ -21,6 +21,7 @@
 | 프론트 사진·음성 연결 계획 | [frontend-attachments.md](frontend-attachments.md), [#423](https://github.com/likelion-backendschool-9th/pawmento/issues/423) |
 | 프론트 위치 동의·자동·수동 위치 연결 계획 | [frontend-location.md](frontend-location.md), [#444](https://github.com/likelion-backendschool-9th/pawmento/issues/444) |
 | 가족 위치·추억 지도 공유 계획 | [frontend-location.md](frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448), [#448](https://github.com/likelion-backendschool-9th/pawmento/issues/448) |
+| 사진 위치 자동 연결·작성 화면 주소 표시 계획 | [photo-location-auto.md](photo-location-auto.md), [#678](https://github.com/likelion-backendschool-9th/pawmento/issues/678) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
 | 탈퇴한 작성자 표시(보관 중)와 30일 뒤 다이어리 지우기 | [withdrawn-author.md](withdrawn-author.md), [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
