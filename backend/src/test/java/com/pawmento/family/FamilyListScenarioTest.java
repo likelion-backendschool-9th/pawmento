@@ -14,13 +14,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
@@ -29,12 +26,12 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.MemberResult;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/family/membership.md의 #133-S6이다. 실제 회원·반려동물·가족 테이블로 목록 응답을 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class FamilyListScenarioTest {
 
