@@ -14,6 +14,7 @@
 | [#346](https://github.com/likelion-backendschool-9th/pawmento/issues/346) | 반려동물 출생 정보의 연·월 정밀도 | [birth-month.md](birth-month.md) |
 | [#72](https://github.com/likelion-backendschool-9th/pawmento/issues/72) | pet 예외의 공통 기본 예외 전환 계획 | [exception-migration.md](exception-migration.md) |
 | [#130](https://github.com/likelion-backendschool-9th/pawmento/issues/130) | 반려동물 프로필 사진 연결·조회·교체·제거 | [profile-photo.md](profile-photo.md) |
+| [#626](https://github.com/likelion-backendschool-9th/pawmento/issues/626) | 계정별 마지막 아이 복원·0마리 최초 설정·실제 홈 연결 계획 | [home-entry.md](home-entry.md) |
 
 ## 도메인 담당이 쓰는 방법
 
@@ -63,7 +64,7 @@
 ## 아직 정하지 않은 것
 
 - 태그 자동 생성 규칙(형식·유니크 범위: 전역 vs 소유자 단위) — 가정은 소유자+tag
-- 대표(선택) 아이를 서버에 둘지, 클라이언트만 둘지
+- 회원별 마지막 선택을 서버에 저장하고 기기 간 복원하는 방향은 사용자 확인. 정확한 선택 API·저장 담당·동시성 및 홈 집계 계약은 [#626 계획](home-entry.md)의 담당 리뷰에서 확정한다. 반려동물 전역 대표 지정과 다르다 (고침 #626: 기본 선택의 계정 공통 저장 방향 확정)
 - 가족 멤버십·역할 입력 포트의 최종 위치와 시그니처(question/diary #30 설계가 기대)
 - 기록이 있는 프로필의 보관·내보내기
 - pet 예외 전환의 공용 아키텍처 검사 변경 범위 — [#72 계획의 Q2](exception-migration.md#질문)에서 합의한다. 삭제 불가의 애플리케이션 분류와 기본 예외 4종 사용은 [확인된 결정](exception-migration.md#확인된-결정)을 따른다.
