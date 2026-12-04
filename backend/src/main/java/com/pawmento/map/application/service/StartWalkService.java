@@ -13,6 +13,7 @@ import com.pawmento.map.application.port.in.StartWalkResult;
 import com.pawmento.map.application.port.in.StartWalkUseCase;
 import com.pawmento.map.application.port.out.LoadWalkPort;
 import com.pawmento.map.application.port.out.LockPetWalksPort;
+import com.pawmento.map.application.port.out.RequireLocationConsentPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
 import com.pawmento.map.application.port.out.VerifyPetAccessPort;
 import com.pawmento.map.domain.Walk;
@@ -24,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 class StartWalkService implements StartWalkUseCase {
 
 	private final VerifyPetAccessPort verifyPetAccessPort;
+	private final RequireLocationConsentPort requireLocationConsentPort;
 	private final LockPetWalksPort lockPetWalksPort;
 	private final LoadWalkPort loadWalkPort;
 	private final SaveWalkPort saveWalkPort;
@@ -33,6 +35,9 @@ class StartWalkService implements StartWalkUseCase {
 	@Transactional
 	public StartWalkResult start(StartWalkCommand command) {
 		verifyPetAccessPort.requireAccess(command.memberId(), command.petId());
+		// 권한을 먼저 본 뒤 위치정보 동의를 확인한다. 회원 행을 잠그므로 반려동물 잠금보다 앞에 둔다(회원 → 반려동물 순서).
+		// 이 산책이 커밋될 때까지 철회가 기다렸다가 이 산책까지 지운다 (#506-S15·S16)
+		requireLocationConsentPort.requireConsent(command.memberId());
 		// 같은 반려동물의 산책 시작이 겹쳐도 진행 중인 산책이 둘이 되지 않도록 먼저 잠근다
 		lockPetWalksPort.lock(command.petId());
 		// DB가 마이크로초까지 저장하므로 처음부터 맞춘다. 응답의 시각과 나중에 읽은 시각이 같아진다
