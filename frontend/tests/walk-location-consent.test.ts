@@ -5,6 +5,9 @@ import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createMemberApi } from "../features/member/api/memberApi.ts";
 import { locationConsentVersion, type ConsentPolicy } from "../features/member/consent.ts";
 import { createWalkApi } from "../features/map/api/walkApi.ts";
+import type { Account } from "../features/member/types/account.ts";
+import { createSessionEntry } from "../features/member/utils/sessionEntry.ts";
+import { emptyWorkspace } from "../features/shell/types/workspace.ts";
 
 // 시나리오는 docs/member/signup-consent.md의 #506-S13·S14·S15(작업 순서 8-2)에 있다.
 // 산책 화면의 동의 시트 흐름은 [직접] 확인이라, 화면이 쓰는 API 요청·계정 변환·오류 코드만 여기서 확인한다
@@ -89,13 +92,33 @@ test("#506-S15 산책 시작과 좌표 보내기가 403 LOCATION_CONSENT_REQUIRE
     walks.addPoints("11", [{ latitude: 37.5, longitude: 127.0, recordedAt: "2026-12-04T01:00:00Z" }]),
     isConsentError,
   );
-});
 
-test("#506-S15 다른 403(권한 없음)은 동의 시트로 바꾸지 않는다", async () => {
-  const { http } = server(() => Response.json({ code: "FORBIDDEN", message: "접근 권한이 없어요." }, { status: 403 }));
-
+  // 다른 403(권한 없음)은 동의 시트로 바꾸지 않는다
+  const { http: forbidden } = server(() => Response.json({ code: "FORBIDDEN", message: "접근 권한이 없어요." }, { status: 403 }));
   await assert.rejects(
-    createWalkApi(http).start("3"),
+    createWalkApi(forbidden).start("3"),
     (error: unknown) => error instanceof ApiError && error.status === 403 && error.code === "FORBIDDEN",
   );
+});
+
+test("#506-S15 동의한 뒤 계정만 다시 읽고 세션을 다시 시작하지 않아, 산책 화면이 다시 마운트되지 않는다", async () => {
+  let current: Account = { id: "7", email: "a@example.com", nickname: "보리 보호자", locationConsentRequired: true };
+  const entry = createSessionEntry({
+    auth: { current: async () => current, sessionSource: () => "http", signOut: async () => {} },
+    life: { registerMember: async () => ({ status: "ACTIVE" }) },
+    workspace: { load: async () => emptyWorkspace() },
+  });
+  await entry.restore();
+  const before = entry.getSnapshot();
+  const published: boolean[] = [];
+  entry.subscribe(() => published.push(entry.getSnapshot().sessionReady));
+
+  current = { id: "7", email: "a@example.com", nickname: "보리 보호자" };
+  await entry.reloadAccount();
+
+  const after = entry.getSnapshot();
+  assert.equal(after.account?.locationConsentRequired, undefined);
+  // 세대가 그대로이고 로딩 상태(sessionReady: false)를 한 번도 게시하지 않는다. 그래서 보호 화면이 로딩으로 바뀌지 않는다 (#629 리뷰)
+  assert.equal(after.sessionGeneration, before.sessionGeneration);
+  assert.deepEqual(published, [true]);
 });
