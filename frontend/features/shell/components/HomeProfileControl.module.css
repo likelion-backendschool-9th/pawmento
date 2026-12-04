@@ -38,7 +38,13 @@
 
 .choice[data-peek="true"] { clip-path: inset(0 0 50%); opacity: .65; }
 .swipeHint { position: fixed; transform: translate(-50%,-100%); margin: 0; padding: 9px 14px; border-radius: 20px; background: #34412ce8; color: #fffdf7; box-shadow: 0 4px 16px #17251d18; font-size: 12px; white-space: nowrap; pointer-events: none; animation: hintToast 2.6s ease both; }
-:global(nav) > .switchOpener { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(7px + env(safe-area-inset-bottom)); width: 48px; height: 32px; min-height: 0; padding: 6px 4px; border-radius: 16px; }
-.switchOpener span { display: grid; place-items: center; width: 40px; height: 20px; border-radius: 10px; background: var(--nav-surface, #fffdf7); color: var(--nav-active-ink, #698655); border: 1px solid #b7c5a7; font-size: 10px; font-weight: 600; letter-spacing: .04em; box-shadow: 0 2px 6px #17251d18; }
 @keyframes hintToast { 0% { opacity: 0; translate: 0 4px; } 12%, 82% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -3px; } }
 @media (prefers-reduced-motion: reduce) { .swipeHint { animation: none; } }
+
+.guideOverlay { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; }
+.guideOverlay::backdrop { background: #17251d12; }
+.guideDismiss { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; cursor: pointer; }
+.guideDismiss:focus-visible { outline: none; }
+.guideBubble { position: fixed; left: 50%; bottom: calc(99px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 15px 19px; border-radius: 20px; background: #fffdf7; color: #4d6240; box-shadow: 0 5px 24px #17251d24; font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.guideBubble::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 16px; height: 16px; transform: translateX(-50%) rotate(45deg); border-radius: 0 0 4px; background: inherit; }
+.guideDismiss:focus-visible .guideBubble { outline: 2px solid #698655; outline-offset: 4px; }

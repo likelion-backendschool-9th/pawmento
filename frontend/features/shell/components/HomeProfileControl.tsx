@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon";
 import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { useOptionalSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { NavPetPortrait, type NavigationPet } from "./NavPetPortrait";
+import { HomeProfileGuide } from "./HomeProfileGuide";
 import { profileOrbit } from "../utils/profileOrbit";
 import shell from "./SpaceShell.module.css";
 import s from "./HomeProfileControl.module.css";
@@ -119,8 +120,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
       <NavPetPortrait pet={pet} className={shell.homePortrait} />
       <span id={hint} hidden>길게 누르거나 위쪽 화살표 키를 누르면 다른 아이를 선택할 수 있어요.</span>
     </button>
-    <button type="button" className={s.switchOpener} aria-label="반려동물 바꾸기" aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => void showPicker()}><span aria-hidden="true">전환</span></button>
+    <HomeProfileGuide active={active} petId={pet?.id} />
     <dialog ref={dialog} className={s.overlay} data-mode={pet?.mode ?? "ACTIVE"} aria-labelledby={title}
       onCancel={event => { event.preventDefault(); close(); }}
       onKeyDown={event => {
