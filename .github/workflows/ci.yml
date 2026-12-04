@@ -57,8 +57,38 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      # ffmpeg 패키지(.deb, 약 70MB)를 캐시해 Ubuntu 미러를 거치지 않고 설치한다(#354). 미러가 느리면 설치에만
+      # 20분 넘게 걸려 job 시간 제한에 걸렸다. 러너 이미지가 바뀌면 설치된 패키지 버전도 바뀌므로 이미지 버전을 키에 넣는다.
+      - name: Read runner image version
+        id: runner-image
+        run: echo "key=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+      - name: Restore media tool packages
+        id: media-debs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/media-debs
+          key: media-debs-${{ steps.runner-image.outputs.key }}-ffmpeg-util-linux
       - name: Install media validation tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg util-linux
+        # 캐시가 없을 때만 미러에서 받는다. 미러가 멈춰도 job 전체 시간을 다 쓰지 않게 따로 제한을 둔다
+        timeout-minutes: 5
+        env:
+          CACHE_HIT: ${{ steps.media-debs.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" != true ]; then
+            mkdir -p ~/media-debs/partial
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends --download-only -o Dir::Cache::archives="$HOME/media-debs" ffmpeg util-linux
+            sudo rm -rf ~/media-debs/partial ~/media-debs/lock
+            sudo chown -R "$(id -u):$(id -g)" ~/media-debs
+          fi
+          sudo apt-get install -y --no-install-recommends ~/media-debs/*.deb
+          ffmpeg -version | head -1
+      - name: Save media tool packages
+        if: steps.media-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/media-debs
+          key: ${{ steps.media-debs.outputs.cache-primary-key }}
       - run: ./gradlew test
       # 실패하면 어떤 테스트가 왜 실패했는지 HTML 리포트로 볼 수 있게 남긴다 (Actions 실행 화면의 Artifacts)
       - uses: actions/upload-artifact@v7
