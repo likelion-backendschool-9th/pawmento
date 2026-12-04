@@ -31,7 +31,6 @@ export function appNavigation(
 ) {
   const base = petId ? `/pets/${petId}` : null;
   const links = [
-    { key: "home", href: "/home", label: "홈", icon: "home" },
     {
       key: "diary",
       href: base ? `${base}/diary` : "/pets",
@@ -46,8 +45,9 @@ export function appNavigation(
           icon: "mail",
         }
       : { key: "places", href: "/places", label: "지도", icon: "map" },
+    { key: "home", href: "/home", label: "홈", icon: "home" },
     { key: "community", href: "/community", label: "커뮤니티", icon: "comment" },
-    { key: "mypage", href: "/me", label: "마이페이지", icon: "user" },
+    { key: "mypage", href: "/me", label: "피드", icon: "user" },
   ] as const;
   return mobileNavLinks<(typeof links)[number]>(links.slice(0, 4), links[4]);
 }

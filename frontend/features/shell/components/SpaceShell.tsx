@@ -2,9 +2,12 @@
 import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
-import type { Pet } from "../../pet/types/Pet";
+import { HomeProfileControl } from "./HomeProfileControl";
+import type { NavigationPet } from "./NavPetPortrait";
 import { activeNavigation, appNavigation } from "../utils/navigation";
 import s from "./SpaceShell.module.css";
+
+export type ShellPet = NavigationPet;
 
 export function SpaceShell({
   children,
@@ -12,7 +15,7 @@ export function SpaceShell({
   route,
 }: {
   children: React.ReactNode;
-  pet?: Pick<Pet, "id" | "mode">;
+  pet?: ShellPet;
   route: string;
 }) {
   const garden = pet?.mode === "GARDEN";
@@ -48,7 +51,8 @@ export function SpaceShell({
         </main>
       </div>
       <nav className={s.bottomNav} aria-label="주요 메뉴">
-        {appNavigation(pet?.id, pet?.mode).map((link) => (
+        {appNavigation(pet?.id, pet?.mode).map((link) => link.key === "home"
+          ? <HomeProfileControl key={link.key} pet={pet} active={active === "home"} /> : (
           <Link
             key={link.key}
             href={link.href}
