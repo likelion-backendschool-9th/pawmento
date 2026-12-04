@@ -57,7 +57,8 @@ import com.pawmento.support.SignUpTokens;
 // 제어할 수 있는 시계와 래치로 순서를 고정해 확인한다. UseCase를 직접 불러 두 트랜잭션이 실제로 겹치게 한다.
 // 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S15)도 같은 감시 포트를 써서 여기서 확인한다
 @Import({ TestcontainersConfiguration.class, WalkStartPointsRaceTest.ClockConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+		"pawmento.map.walk-location-consent.enabled=true" })
 class WalkStartPointsRaceTest {
 
 	private static final Instant L = Instant.parse("2026-11-17T01:00:00Z");
@@ -266,8 +267,11 @@ class WalkStartPointsRaceTest {
 
 		CountDownLatch consentChecked = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
-		// 동의 확인을 통과하고 반려동물 잠금을 잡으려는 순간에 멈춘다. 아직 산책 행은 없다
+		AtomicReference<Integer> startPid = new AtomicReference<>();
+		// 동의 확인을 통과하고 반려동물 잠금을 잡으려는 순간에 멈춘다. 아직 산책 행은 없다.
+		// 산책 시작 트랜잭션 안에서 불리므로 같은 DB 세션의 번호(PID)를 읽어 둔다
 		doAnswer(invocation -> {
+			startPid.set(jdbc.queryForObject("select pg_backend_pid()", Integer.class));
 			consentChecked.countDown();
 			assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
 			return invocation.callRealMethod();
@@ -281,7 +285,7 @@ class WalkStartPointsRaceTest {
 			// 동의 확인이 회원 행을 잡고 있으므로 철회는 기다려야 한다. 잠금 없이 확인했다면 철회가 바로 커밋되고,
 			// 그 뒤에 이전 동의로 산책이 저장된다
 			Future<?> revoke = pool.submit(() -> revokeLocationConsent.revoke(member));
-			waitUntilBlockedOnLockOrDone(revoke);
+			assertThat(waitUntilBlockedBy(startPid.get())).as("산책 시작 세션 때문에 기다리는 철회 세션").isTrue();
 			assertThat(revoke.isDone()).as("산책 시작이 커밋되기 전의 철회").isFalse();
 
 			release.countDown();
@@ -304,16 +308,21 @@ class WalkStartPointsRaceTest {
 		assertThat(walkCount(pet)).as("철회 뒤 산책").isEqualTo(1);
 	}
 
-	// 행 잠금을 기다리는 쪽이 보이거나 철회가 끝날 때까지 기다린다. 고치기 전에는 철회가 기다리지 않고 바로 끝난다
-	private void waitUntilBlockedOnLockOrDone(Future<?> revoke) throws InterruptedException {
+	// 산책 시작 세션(startPid) 때문에 잠금을 기다리는 다른 세션이 생길 때까지 5초 동안 본다.
+	// 이 테스트에서 그 세션을 기다릴 수 있는 것은 철회뿐이다. 다른 테스트의 대기나 아직 시작하지 않은 철회로는 통과하지 않는다
+	private boolean waitUntilBlockedBy(Integer startPid) throws InterruptedException {
+		assertThat(startPid).as("산책 시작 세션 번호").isNotNull();
 		long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-		while (System.nanoTime() < deadline && !revoke.isDone()) {
-			Integer waiting = jdbc.queryForObject("select count(*) from pg_locks where not granted", Integer.class);
-			if (waiting != null && waiting > 0) {
-				return;
+		while (System.nanoTime() < deadline) {
+			Integer blocked = jdbc.queryForObject(
+					"select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))", Integer.class,
+					startPid);
+			if (blocked != null && blocked > 0) {
+				return true;
 			}
 			Thread.sleep(20);
 		}
+		return false;
 	}
 
 	// 잠금을 기다리는 쪽이 보이거나 B가 끝날 때까지 기다린다. 고치기 전에는 B가 기다리지 않고 바로 끝난다

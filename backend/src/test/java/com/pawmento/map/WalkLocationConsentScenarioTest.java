@@ -34,7 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
 // 산책 API를 요청으로 불러 403 응답 코드와 저장되지 않은 것을 확인한다. 철회와 산책 시작이 겹치는 경우는 WalkStartPointsRaceTest가 본다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+// 산책 동의 확인 스위치를 켜고 확인한다. 기본(꺼짐)일 때는 WalkStartEndScenarioTest가 본다
+@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
+		"pawmento.map.walk-location-consent.enabled=true" })
 @AutoConfigureMockMvc
 class WalkLocationConsentScenarioTest {
 

@@ -81,6 +81,15 @@ class WalkStartEndScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#506-S15 산책 동의 확인 스위치가 꺼져 있으면(기본) 위치정보에 동의하지 않은 회원도 산책을 시작한다. 동의 화면(8-2)이 배포될 때까지 기존 회원의 산책을 막지 않는다")
+	void startWithoutConsentWhileSwitchIsOff() throws Exception {
+		Guardian me = signUpAndLogin();
+		jdbcTemplate.update("update member set location_consent_version = null where id = ?", me.id());
+
+		startWalk(me, createPet(me)).andExpect(status().isCreated());
+	}
+
+	@Test
 	@DisplayName("#73-S2 진행 중인 산책을 끝내면 200과 endedAt, ENDED를 받고, 다시 끝내도 같은 결과다")
 	void endWalk() throws Exception {
 		Guardian me = signUpAndLogin();
