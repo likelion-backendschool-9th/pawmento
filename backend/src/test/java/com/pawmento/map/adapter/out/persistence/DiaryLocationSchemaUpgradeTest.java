@@ -108,6 +108,13 @@ class DiaryLocationSchemaUpgradeTest {
 
 		runSchemaUpdate();
 
+		assertThat(jdbcTemplate.queryForList(
+				"select mutation_version from %s.diary_location order by diary_id".formatted(schema), Long.class))
+			.containsExactly(0L, 0L);
+		assertThat(jdbcTemplate.queryForObject(
+				"select is_nullable from information_schema.columns where table_schema=? and table_name='diary_location' and column_name='mutation_version'",
+				String.class, schema)).isEqualTo("NO");
+
 		List<Map<String, Object>> columns = sourceColumns();
 		assertThat(columns).extracting(column -> column.get("column_name"))
 			.containsExactly("source", "source_asset_id", "source_revision");
@@ -128,7 +135,7 @@ class DiaryLocationSchemaUpgradeTest {
 		assertThat(rows.get(1).get("place_name")).isNull();
 
 		// 스키마 업데이트를 다시 실행해도 오류가 없고, 그사이 바뀐 revision과 새로 넣은 행을 옛 값으로 덮지 않는다
-		jdbcTemplate.update("update %s.diary_location set source_revision = 7 where diary_id = 1".formatted(schema));
+		jdbcTemplate.update("update %s.diary_location set source_revision = 7, mutation_version = 4 where diary_id = 1".formatted(schema));
 		jdbcTemplate.update("""
 				insert into %s.diary_location (diary_id, pet_id, created_by, latitude, longitude, created_at, updated_at, source_revision)
 				values (3, 10, 100, 36.0, 128.0, now(), now(), 3)
@@ -143,6 +150,9 @@ class DiaryLocationSchemaUpgradeTest {
 		assertThat(((Number) revisions.get(2L)).longValue()).isZero();
 		assertThat(((Number) revisions.get(3L)).longValue()).isEqualTo(3L);
 		assertThat(sourceColumns()).hasSize(3);
+		assertThat(jdbcTemplate.queryForList(
+				"select mutation_version from %s.diary_location order by diary_id".formatted(schema), Long.class))
+			.containsExactly(4L, 0L, 0L);
 
 		// 새 열의 기본값이 남아 있어, 출처와 revision을 모르는 옛 방식의 삽입도 실패하지 않는다
 		jdbcTemplate.update("""

@@ -99,11 +99,8 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
-	public List<Post> findPageByAuthor(Long authorId, Long cursor, int limit) {
-		List<PostJpaEntity> found = cursor == null
-				? postJpaRepository.findByAuthorIdAndDeletedAtIsNullOrderByIdDesc(authorId, Limit.of(limit))
-				: postJpaRepository.findByAuthorIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(authorId, cursor,
-						Limit.of(limit));
+	public List<Post> findPageByAuthor(Long authorId, Boolean withImage, Long cursor, int limit) {
+		List<PostJpaEntity> found = findEntitiesByAuthor(authorId, withImage, cursor, limit);
 		// 카테고리가 섞여 있어 글마다 읽지 않고, 쓰인 카테고리를 한 번에 읽어 붙인다
 		Map<Long, PostCategory> categories = postCategoryJpaRepository
 			.findAllById(found.stream().map(PostJpaEntity::getCategoryId).collect(Collectors.toSet()))
@@ -112,9 +109,28 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 		return found.stream().map(entity -> entity.toDomain(categories.get(entity.getCategoryId()))).toList();
 	}
 
+	// 필터가 없으면 기존 쿼리를 그대로 쓴다. 필터가 있으면 첫 페이지도 "가장 큰 id보다 작은 글"로 같은 쿼리를 쓴다 (#361-S15)
+	private List<PostJpaEntity> findEntitiesByAuthor(Long authorId, Boolean withImage, Long cursor, int limit) {
+		if (withImage == null) {
+			return cursor == null
+					? postJpaRepository.findByAuthorIdAndDeletedAtIsNullOrderByIdDesc(authorId, Limit.of(limit))
+					: postJpaRepository.findByAuthorIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(authorId, cursor,
+							Limit.of(limit));
+		}
+		long before = cursor == null ? Long.MAX_VALUE : cursor;
+		return withImage
+				? postJpaRepository.findWithImageByAuthor(authorId, before, Limit.of(limit))
+				: postJpaRepository.findWithoutImageByAuthor(authorId, before, Limit.of(limit));
+	}
+
 	@Override
-	public long countByAuthor(Long authorId) {
-		return postJpaRepository.countByAuthorIdAndDeletedAtIsNull(authorId);
+	public long countByAuthor(Long authorId, Boolean withImage) {
+		if (withImage == null) {
+			return postJpaRepository.countByAuthorIdAndDeletedAtIsNull(authorId);
+		}
+		return withImage
+				? postJpaRepository.countWithImageByAuthor(authorId)
+				: postJpaRepository.countWithoutImageByAuthor(authorId);
 	}
 
 	@Override

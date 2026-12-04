@@ -14,6 +14,8 @@
 | [#346](https://github.com/likelion-backendschool-9th/pawmento/issues/346) | 반려동물 출생 정보의 연·월 정밀도 | [birth-month.md](birth-month.md) |
 | [#72](https://github.com/likelion-backendschool-9th/pawmento/issues/72) | pet 예외의 공통 기본 예외 전환 계획 | [exception-migration.md](exception-migration.md) |
 | [#130](https://github.com/likelion-backendschool-9th/pawmento/issues/130) | 반려동물 프로필 사진 연결·조회·교체·제거 | [profile-photo.md](profile-photo.md) |
+| [#627](https://github.com/likelion-backendschool-9th/pawmento/issues/627) | 반려동물 등록 시 프로필 사진 필수 및 등록 후 사진 유지 | [profile-photo.md](profile-photo.md#627-프로필-사진-필수-등록-및-유지) |
+| [#626](https://github.com/likelion-backendschool-9th/pawmento/issues/626) | 계정별 마지막 아이 복원·0마리 최초 설정·실제 홈 연결 계획 | [home-entry.md](home-entry.md) |
 
 ## 도메인 담당이 쓰는 방법
 
@@ -37,7 +39,7 @@
 - 이름이 같아도 가입할 수 있고, **태그로 구분**한다. (회의 2026-11-16) 태그 생성 규칙은 [manage.md](manage.md) 가정을 팀 확인 후 확정한다.
 - 기록이 있으면 삭제하지 않고 409 `CONFLICT`로 거절한다. 보관·내보내기는 미정. (#46)
 - 생일은 Asia/Seoul 기준 오늘보다 뒤면 거절한다. (#46)
-- 프로필 사진은 반려동물당 자산 ID 한 개를 연결한다. `PET_PROFILE`은 기존 IMAGE 정책을 적용하고 GPS 후보를 생성하지 않는다. [#130 계획](profile-photo.md#정한-것)
+- 신규 반려동물은 검증된 프로필 사진 한 장과 함께 등록하며, 등록 후 사진을 교체할 수 있다. 사진만 제거하는 기능은 종료한다. (고침 #627: 모든 서버 프로필에 사진 필수) `PET_PROFILE`은 기존 IMAGE 정책을 적용하고 GPS 후보를 생성하지 않는다. [#130 계획](profile-photo.md#정한-것)
 - 예외는 [공통 예외 문서](../backend-exceptions.md)의 기본 예외를 상속하고 `GlobalExceptionHandler`로 연결한다. pet 전환 범위와 작은 작업 단위는 [#72 계획](exception-migration.md)을 따른다. (고침 #72: #62로 결정된 처리 방식을 미정 항목에서 구분)
 
 ## 데이터 구조 요약
@@ -53,7 +55,7 @@
 | `species` | [동물 유형 목록](frontend-management.md#7-동물-종류-자동완성과-선택지-확대-85-r7)의 기본 코드 18개, 직접 입력을 위한 `CUSTOM`, 기존 `OTHER`. 등록·수정에서 기본 코드 18개와 `CUSTOM`을 지정할 수 있다. 기존 `OTHER`는 그대로 조회할 수 있다. (고침 #551: 종류 선택과 직접 입력의 쓰기 지원) |
 | `custom_species_name` | `CUSTOM`일 때 보관하는 한 줄의 동물 이름(최대 100자). 다른 코드에서는 NULL |
 | `birthday` | 생일(DATE). 비어 있을 수 있음 |
-| `photo_asset_id` | 프로필 사진 자산 ID. 연결된 사진이 없으면 NULL. [#130 계획](profile-photo.md#api와-데이터-계약안) |
+| `profile_photo_asset_id` | 프로필 사진 자산 ID. 출시 전 명시적인 스키마 변경으로 `NOT NULL`을 적용한다. (고침 #627: 사진 없는 프로필 저장 방지) |
 | `mode` | `ACTIVE` / `GARDEN` |
 | `created_at`, `updated_at` | 시각 |
 | `version` | 동시 수정 충돌용(낙관적 잠금). 이름 수정과 모드 변경이 겹치면 409 (#46, PR #48) |
@@ -63,7 +65,7 @@
 ## 아직 정하지 않은 것
 
 - 태그 자동 생성 규칙(형식·유니크 범위: 전역 vs 소유자 단위) — 가정은 소유자+tag
-- 대표(선택) 아이를 서버에 둘지, 클라이언트만 둘지
+- 회원별 마지막 선택을 서버에 저장하고 기기 간 복원하는 방향은 사용자 확인. 정확한 선택 API·저장 담당·동시성 및 홈 집계 계약은 [#626 계획](home-entry.md)의 담당 리뷰에서 확정한다. 반려동물 전역 대표 지정과 다르다 (고침 #626: 기본 선택의 계정 공통 저장 방향 확정)
 - 가족 멤버십·역할 입력 포트의 최종 위치와 시그니처(question/diary #30 설계가 기대)
 - 기록이 있는 프로필의 보관·내보내기
 - pet 예외 전환의 공용 아키텍처 검사 변경 범위 — [#72 계획의 Q2](exception-migration.md#질문)에서 합의한다. 삭제 불가의 애플리케이션 분류와 기본 예외 4종 사용은 [확인된 결정](exception-migration.md#확인된-결정)을 따른다.

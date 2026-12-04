@@ -13,10 +13,11 @@ public interface LoadPostPort {
 	// 카테고리의 글을 최신순(id 내림차순)으로 limit개까지 돌려준다. cursor가 있으면 id < cursor인 글만 고른다
 	List<Post> findPage(Long categoryId, Long cursor, int limit);
 
-	// 작성자의 글을 카테고리와 상관없이 같은 방식으로 돌려준다 (#361-S3)
-	List<Post> findPageByAuthor(Long authorId, Long cursor, int limit);
+	// 작성자의 글을 카테고리와 상관없이 같은 방식으로 돌려준다 (#361-S3).
+	// withImage가 true면 첨부가 있는 글만, false면 없는 글만, null이면 모두다 (#361-S15)
+	List<Post> findPageByAuthor(Long authorId, Boolean withImage, Long cursor, int limit);
 
-	// 작성자의 지우지 않은 글 수 (#361-S3)
-	long countByAuthor(Long authorId);
+	// 같은 조건의 지우지 않은 글 수 (#361-S3, S15)
+	long countByAuthor(Long authorId, Boolean withImage);
 
 }

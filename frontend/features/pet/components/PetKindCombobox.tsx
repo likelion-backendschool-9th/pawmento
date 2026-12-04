@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { serverPetSpeciesName, type PetKindChoice } from "../types/petSpecies";
-import type { PetKindField } from "../utils/petKindInput";
+import { isPetKindCompositionCommit, type PetKindField } from "../utils/petKindInput";
 import { petKindOptions } from "../utils/petKindSearch";
 import s from "./PetKindCombobox.module.css";
 
@@ -17,6 +17,7 @@ export function PetKindCombobox({ value, onChange, onPendingChange, legacyLabel 
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
+  const compositionEndedAt = useRef<number | null>(null);
   const ignoreBlurInput = useRef(false);
   const { options, noMatch } = petKindOptions(draft ?? "");
 
@@ -72,10 +73,15 @@ export function PetKindCombobox({ value, onChange, onPendingChange, legacyLabel 
         onCompositionStart={() => { composing.current = true; setPending(true); }}
         onCompositionEnd={(event) => {
           composing.current = false;
+          compositionEndedAt.current = event.timeStamp;
           if (!ignoreBlurInput.current) changeQuery(event.currentTarget.value);
         }}
         onKeyDown={(event) => {
           if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isPetKindCompositionCommit(event.key, event.timeStamp, compositionEndedAt.current)) {
+            event.preventDefault();
+            return;
+          }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             setOpen(true);

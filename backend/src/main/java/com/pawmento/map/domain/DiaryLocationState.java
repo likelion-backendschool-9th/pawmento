@@ -11,7 +11,8 @@ public record DiaryLocationState(
 		String placeName,
 		LocationSource source,
 		Long sourceAssetId,
-		long revision) {
+		long revision,
+    Long mutationVersion) {
 	public DiaryLocationState {
 		latitude = latitude == 0 ? 0 : latitude;
 		longitude = longitude == 0 ? 0 : longitude;

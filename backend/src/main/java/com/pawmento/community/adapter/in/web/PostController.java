@@ -58,7 +58,8 @@ public class PostController {
 	PostPageResponse list(@Valid ListPostsRequest request) {
 		if (request.authorId() != null) {
 			return PostPageResponse.from(listAuthorPostsUseCase
-				.list(new ListAuthorPostsQuery(request.authorId(), request.sizeOrDefault(), request.cursor())));
+				.list(new ListAuthorPostsQuery(request.authorId(), request.mediaFilter(), request.sizeOrDefault(),
+						request.cursor())));
 		}
 		return PostPageResponse.from(listPostsUseCase
 			.list(new ListPostsQuery(request.category(), request.sizeOrDefault(), request.cursor())));

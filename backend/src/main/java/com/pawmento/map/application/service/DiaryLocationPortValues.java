@@ -36,7 +36,7 @@ final class DiaryLocationPortValues {
 						snapshot.placeName(),
 						snapshot.source() == null ? null : LocationSource.valueOf(snapshot.source().name()),
 						snapshot.sourceAssetId(),
-						snapshot.revision());
+						snapshot.revision(), snapshot.mutationVersion());
 	}
 
 	static DiaryLocationSnapshot snapshot(DiaryLocationState state) {
@@ -50,6 +50,6 @@ final class DiaryLocationPortValues {
 				state.placeName(),
 				state.source() == null ? null : DiaryLocationSnapshot.Source.valueOf(state.source().name()),
 				state.sourceAssetId(),
-				state.revision());
+				state.revision(), state.mutationVersion());
 	}
 }

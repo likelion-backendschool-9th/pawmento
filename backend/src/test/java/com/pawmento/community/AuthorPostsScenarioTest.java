@@ -29,7 +29,7 @@ import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
-// 시나리오는 docs/mypage/feed.md의 2. 작성자별 글 목록(#361-R2)에 있다.
+// 시나리오는 docs/mypage/feed.md의 2. 작성자별 글 목록(#361-R2)과 7. 이미지 필터(#361-R7)에 있다.
 // 작성자마다 새 회원을 만들어 다른 테스트의 글과 섞이지 않게 한다.
 // #361-S18의 탈퇴·복구·하드 삭제는 회원 행만 바꿔 만든다. 그 흐름 자체는 member의 Withdrawal*ScenarioTest가 확인한다
 @Import(TestcontainersConfiguration.class)
@@ -84,7 +84,7 @@ class AuthorPostsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#361-S4 category와 authorId를 둘 다 주거나 둘 다 주지 않으면 400 VALIDATION이고, 카테고리 목록은 그대로다")
+	@DisplayName("#361-S4 category와 authorId를 둘 다 주거나 둘 다 주지 않거나, media를 authorId 없이 주거나 IMAGE·TEXT가 아닌 값·빈 값으로 주면 400 VALIDATION이고, 카테고리 목록은 그대로다")
 	void requiresExactlyOneCondition() throws Exception {
 		Member a = loginAsNewMember();
 
@@ -96,6 +96,21 @@ class AuthorPostsScenarioTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("카테고리를 선택해 주세요."));
+		// media는 작성자별 목록에서만 받는다 (#361-S15)
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", "IMAGE"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("media는 authorId와 함께만 보낼 수 있습니다."));
+		// 빈 값을 "필터 없음"으로 바꿔 받지 않는다. 전체 조회는 media를 생략할 때만이다 (#625 리뷰)
+		for (String media : new String[] { "VIDEO", "" }) {
+			mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", media))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION"))
+				.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
+		}
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", ""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
 		mockMvc.perform(get(POSTS).param("category", "CARE"))
 			.andExpect(status().isOk())
@@ -124,6 +139,50 @@ class AuthorPostsScenarioTest {
 		mockMvc.perform(get(POSTS + "/" + otherPost))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.authorNickname").value("보호자"));
+	}
+
+	@Test
+	@DisplayName("#361-S15 media=IMAGE면 첨부가 있는 글만, TEXT면 없는 글만 최신순으로 주고, 게시물 수와 다음 페이지도 같은 조건을 따르며, 생략하면 모두다")
+	void filtersByMedia() throws Exception {
+		Member a = loginAsNewMember();
+		Long text1 = createPostId(a.cookie(), "CARE", "글만 1", "본문");
+		Long image1 = createPostId(a.cookie(), "LIFE", "사진 1", "본문");
+		Long text2 = createPostId(a.cookie(), "LIFE", "글만 2", "본문");
+		Long image2 = createPostId(a.cookie(), "CARE", "사진 2", "본문");
+		// 첨부가 여러 장이어도 글은 한 번만 나온다
+		attachImages(image1, 2);
+		attachImages(image2, 1);
+		// 다른 회원의 사진 글은 섞이지 않는다
+		Member b = loginAsNewMember();
+		attachImages(createPostId(b.cookie(), "CARE", "다른 회원 사진", "본문"), 1);
+
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "IMAGE"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(image2.intValue(), image1.intValue())))
+			.andExpect(jsonPath("$.nextCursor").isEmpty())
+			.andExpect(jsonPath("$.totalCount").value(2));
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "TEXT"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(text2.intValue(), text1.intValue())))
+			.andExpect(jsonPath("$.totalCount").value(2));
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId")
+				.value(contains(image2.intValue(), text2.intValue(), image1.intValue(), text1.intValue())))
+			.andExpect(jsonPath("$.totalCount").value(4));
+
+		// 한 개씩 넘겨도 같은 조건으로 다음 페이지를 고르고, 다음 페이지에는 개수를 다시 세지 않는다
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "IMAGE").param("size", "1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(image2.intValue())))
+			.andExpect(jsonPath("$.nextCursor").value(image2))
+			.andExpect(jsonPath("$.totalCount").value(2));
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "IMAGE").param("size", "1")
+				.param("cursor", String.valueOf(image2)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(image1.intValue())))
+			.andExpect(jsonPath("$.nextCursor").isEmpty())
+			.andExpect(jsonPath("$.totalCount").isEmpty());
 	}
 
 	// 상세, 카테고리 목록, 작성자별 목록이 모두 같은 작성자 표시를 준다
@@ -174,6 +233,15 @@ class AuthorPostsScenarioTest {
 			.andExpect(status().isCreated())
 			.andReturn();
 		return readLong(created, "$.postId");
+	}
+
+	// 이미지 업로드 흐름은 PostAttachmentScenarioTest가 확인한다. 여기서는 글에 첨부 행만 붙여 이미지 글을 만든다.
+	// 목록은 첨부의 자산 id로 썸네일 주소만 만들고 media를 읽지 않아, 자산 행 없이 번호만 넣어도 된다
+	private void attachImages(Long postId, int count) {
+		for (int order = 0; order < count; order++) {
+			jdbcTemplate.update("insert into post_attachment (post_id, asset_id, sort_order) values (?, ?, ?)", postId,
+					postId * 10 + order, order);
+		}
 	}
 
 	private static Long readLong(MvcResult result, String path) throws Exception {
