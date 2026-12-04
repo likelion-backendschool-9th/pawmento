@@ -122,7 +122,8 @@ test("#506-S11 필수 3개를 모두 체크해야 가입할 수 있고, 전체 �
   checked = toggleAll(POLICY, checked);
   assert.equal(checked.size, 0);
 
-  // "보기"가 여는 본문 페이지(작업 순서 6)의 버전은 정책의 항목 버전과 같다. 본문만 고치고 버전을 안 올리면 실패
+  // "보기"가 여는 본문 페이지(작업 순서 6)의 주소와, 본문·데모 정책의 버전 번호가 같은지만 확인한다.
+  // 본문 내용이 바뀌었는지나 서버 ConsentPolicy의 버전은 보지 못한다. 본문을 고치면 서버·본문·데모 정책의 버전을 같은 PR에서 함께 올린다 (#637 리뷰)
   const bodies = [
     { item: "TERMS_OF_SERVICE", path: "/terms/service", doc: SERVICE_TERMS },
     { item: "PRIVACY", path: "/terms/privacy", doc: PRIVACY_CONSENT },

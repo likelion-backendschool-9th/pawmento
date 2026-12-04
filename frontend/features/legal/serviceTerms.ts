@@ -167,7 +167,7 @@ export const SERVICE_TERMS: LegalDocument = {
       blocks: [
         {
           kind: "paragraph",
-          text: "① 운영자는 회원이 요청한 AI 기능(예: 기록으로 만드는 엽서)을 제공하기 위해, 회원이 고른 자기 기록(직접 쓴 다이어리·질문 답변)의 사진과 글, 반려동물의 종류를 외부 AI 서비스에 보내 처리할 수 있습니다. 지금 이용하는 서비스는 Cloudflare Workers AI입니다.",
+          text: "① 운영자는 회원이 요청한 AI 기능(예: 기록으로 만드는 엽서)을 제공하기 위해, 회원이 고른 자기 기록(직접 쓴 다이어리·질문 답변)의 사진과 글, 회원이 덧붙인 추가 설명, 반려동물의 종류를 외부 AI 서비스에 보내 처리할 수 있습니다. 지금 이용하는 서비스는 Cloudflare Workers AI입니다.",
         },
         {
           kind: "paragraph",
