@@ -584,11 +584,6 @@ class ReportConcurrentCreateTest {
 		LoadReportTargetPort hookedLoadReportTargetPort(
 				@Qualifier("postReportTargetAdapter") LoadReportTargetPort delegate, Hooks hooks) {
 			return new LoadReportTargetPort() {
-				@Override
-				public Optional<List<Long>> loadAttachmentIds(TargetType type, Long targetId) {
-					return delegate.loadAttachmentIds(type, targetId);
-				}
-
 				// 작성자를 잡기 전의 첫 읽기(잠글 이미지를 찾는 읽기)에는 훅을 걸지 않는다.
 				// 훅은 작성자를 잡고 이미지를 잠근 뒤의 다시 읽기(스냅샷 읽기)에만 건다 (#583)
 				@Override
