@@ -1,7 +1,9 @@
 import { FILE_BYTES } from "../../media/utils/photoInput.ts";
 import type { PostAttachment } from "../types/post.ts";
 
-const MAX_PHOTOS = 5;
+export const MAX_PHOTOS = 5;
+export const PHOTO_LIMIT_NOTICE = "사진은 5장까지 첨부할 수 있어요";
+export const PHOTO_UPLOADING_NOTICE = "사진을 올리는 중이에요";
 const PHOTO_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 type PhotoFile = Readonly<{ name: string; type: string; size: number }>;
@@ -30,7 +32,7 @@ export async function selectPostPhotos<FileType extends PhotoFile>(
   const remaining = Math.max(0, MAX_PHOTOS - photos.length);
   const notices = new Set<string>();
   const added: Extract<NewPostPhoto<FileType>, { status: "prepared" }>[] = [];
-  if (selected.length > remaining) notices.add("사진은 5장까지 첨부할 수 있어요");
+  if (selected.length > remaining) notices.add(PHOTO_LIMIT_NOTICE);
 
   for (const { localId, file } of selected.slice(0, remaining)) {
     if (file.size <= 0 || file.size > FILE_BYTES) {
@@ -63,7 +65,7 @@ export function getPostPhotoSaveState(photos: readonly PostPhoto[]): SaveState {
   const attachmentIds: string[] = [];
   for (const photo of photos) {
     if (photo.kind === "new" && photo.status !== "ready") {
-      return { canSave: false, message: "사진을 올리는 중이에요" };
+      return { canSave: false, message: PHOTO_UPLOADING_NOTICE };
     }
     attachmentIds.push(photo.assetId);
   }
@@ -76,7 +78,7 @@ export function getPostPhotoCancellationIds(photos: readonly PostPhoto[]): strin
   );
 }
 
-function matchesPhoto(photo: PostPhoto, key: PostPhotoKey): boolean {
+export function matchesPhoto(photo: PostPhoto, key: PostPhotoKey): boolean {
   return photo.kind === "existing"
     ? key.kind === "existing" && photo.assetId === key.assetId
     : key.kind === "new" && photo.localId === key.localId;
