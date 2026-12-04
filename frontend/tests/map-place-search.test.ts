@@ -1,4 +1,4 @@
-import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../features/map/utils/placeSearchSession.ts";
+import { confirmedSearchAreas, confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../features/map/utils/placeSearchSession.ts";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -636,6 +636,15 @@ test("#388-S2 확정 결과는 꺼진 종류도 핀과 목록에 남기고 일�
   const sheet = confirmedSearchSheet({ status: "done", text: "서울숲", result, message: "" }, "서울숲");
   assert.equal(sheet.body.kind, "rows");
   assert.deepEqual(sheet.body.rows.map(({ place }) => place), [hit]);
+});
+
+test("확정 검색에서 장소가 없어도 역 후보를 유지한다", () => {
+  const station = { type: "STATION" as const, name: "화곡역", description: "5호선", latitude: 37.54, longitude: 126.84 };
+  const result = { ...found("화곡역"), places: [], areas: [station] };
+  const state = { status: "done" as const, text: "화곡역", result, message: "" };
+  assert.deepEqual(confirmedSearchAreas(state, "화곡역"), [station]);
+  assert.deepEqual(confirmedSearchAreas(state, "강남역"), []);
+  assert.match(confirmedSearchSheet(state, "화곡역").summary, /지역·역 1개/);
 });
 
 test("#388-S4 상세에서 돌아갈 때 누른 대상이 사라졌으면 손잡이로 보낸다", () => {

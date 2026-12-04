@@ -31,7 +31,8 @@ import { PlaceAddressResolver } from "../utils/placeAddress";
 import { PLACE_OVERVIEW_CENTER, placeRegionLevel, retainAreaPins, shouldRecenterOnGrow, type PlaceClusterSelection, type PlaceFocus } from "../utils/placeCanvas";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { usePlaceSearch } from "../hooks/usePlaceSearch";
-import { confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
+import { useRecentSearches } from "../hooks/useRecentSearches";
+import { confirmedSearchAreas, confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../utils/placeSearchSession";
 import { clusterCenter } from "../utils/placeCluster";
 import { useMyLocation } from "../hooks/useMyLocation";
 import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
@@ -228,7 +229,10 @@ export function PlacesScreen() {
   }
   // 지도의 마커·빈 곳을 눌러 선택이 바뀌면, 검색으로 고른 장소가 아닌 한 검색어를 지운다.
   // 아직 실행되지 않은 이동 요청(지도 SDK가 늦게 뜬 경우)도 함께 지워, 풀어 버린 장소로 지도가 가지 않게 한다
+  const { add: rememberAreaSearch } = useRecentSearches();
+
   function selectSearchArea(area: SearchArea) {
+    rememberAreaSearch(area.type === "REGION" ? area.description : area.name);
     clearSearch();
     searchBeforeEdit.current = null;
     setSearchArea(area);
@@ -792,6 +796,8 @@ export function PlacesScreen() {
               <NearbySheet
                 view={searchView}
                 searchQuery={confirmed}
+                searchAreas={confirmedSearchAreas(search.state, confirmed)}
+                onSearchAreaPick={selectSearchArea}
                 size={searchSize}
                 note={search.state.result?.sample ? "개발용 예시 장소예요. 실제 장소가 아니에요." : null}
                 onToggle={() => setSearchSize(searchSize === "small" ? "half" : searchSize === "half" ? "full" : "small")}

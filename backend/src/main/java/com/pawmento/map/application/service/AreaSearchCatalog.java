@@ -20,15 +20,19 @@ import com.pawmento.map.domain.PlaceSearch;
 @Component
 class AreaSearchCatalog {
 
-	private final List<Entry> entries = load();
+	private static final class Catalog {
+		private static final List<Entry> ENTRIES = load();
+	}
 
 	List<Area> search(String key, Optional<PlaceSearch.Center> center) {
+		var entries = Catalog.ENTRIES;
 		if (entries == null) {
 			return null;
 		}
 		return entries.stream()
-			.map(entry -> new Match(entry, entry.rank(key), center.map(entry::distance).orElse(0.0)))
+			.map(entry -> new Match(entry, entry.rank(key), 0.0))
 			.filter(match -> match.rank() != Integer.MAX_VALUE)
+			.map(match -> new Match(match.entry(), match.rank(), center.map(match.entry()::distance).orElse(0.0)))
 			.sorted(Comparator.comparingInt(Match::rank)
 				.thenComparingDouble(Match::distance)
 				.thenComparing(match -> match.entry().area().description())

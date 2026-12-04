@@ -34,6 +34,28 @@ class AreaSearchCatalogTest {
 	}
 
 	@Test
+	void combinesTransferLinesWithInconsistentSourceNames() {
+		assertTransferLines("홍대입구역", "2호선", "경의중앙선", "인천국제공항선");
+		assertTransferLines("강남구청역", "7호선", "분당선");
+	}
+
+	private void assertTransferLines(String name, String... lines) {
+		assertThat(catalog.search(name, Optional.empty()))
+			.filteredOn(area -> area.name().equals(name))
+			.singleElement()
+			.extracting(Area::description)
+			.asString().contains(lines);
+	}
+
+	@Test
+	void findsBothDistinctSinchonStationsByCommonName() {
+		assertThat(catalog.search("신촌역", Optional.empty()))
+			.filteredOn(area -> area.name().equals("신촌역"))
+			.extracting(Area::description)
+			.containsExactlyInAnyOrder("서울특별시 마포구 · 2호선", "서울특별시 서대문구 · 경의중앙선");
+	}
+
+	@Test
 	void recognizesShortAndFullRegionNames() {
 		for (String query : new String[] {"서울 강남구", "서울특별시 강남구"}) {
 			assertThat(catalog.search(PlaceSearch.normalize(query), Optional.empty()).getFirst().name())

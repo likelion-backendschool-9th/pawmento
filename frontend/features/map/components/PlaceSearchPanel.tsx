@@ -279,7 +279,6 @@ export function PlaceSearchPanel({
                     disabled={candidatesDisabled}
                     onClick={() => {
                       if (composing.current) return;
-                      recent.add(area.name);
                       onAreaSelect(area);
                     }}
                   >
