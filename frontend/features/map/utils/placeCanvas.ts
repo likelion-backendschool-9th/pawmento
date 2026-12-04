@@ -6,7 +6,7 @@ import { containsPoint } from "./mapBounds.ts";
 // 지도를 이 지점으로 옮겨 달라는 요청(검색 결과를 눌렀을 때, #195-S11). token이 바뀔 때마다 한 번씩 옮긴다(같은 지점을 다시 눌러도 옮긴다).
 // fitRadiusMeters가 있으면 그 반경이 보이게 확대 수준도 맞춘다(내 위치로 옮길 때, #226-S2). 없으면 확대 수준은 그대로다.
 // recenter가 true이면 확대 수준은 그대로 두고, 점이 검색창·칩 아래부터 시트·카드 위까지의 보이는 영역 가운데에 오도록 지도를 옮긴다(시트가 커졌을 때, #317-S4·S5).
-export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: number; resultBounds?: MapBounds; recenter?: boolean; regionZoom?: number };
+export type PlaceFocus = { point: MapPoint; token: number; fitRadiusMeters?: number; resultBounds?: MapBounds; recenter?: boolean; regionZoom?: number; placeZoom?: number };
 
 // 지도에 점과 정확도 원으로 보이는 내 위치(#226-S2). accuracy는 미터다.
 export type MyLocationMark = { point: MapPoint; accuracy: number };

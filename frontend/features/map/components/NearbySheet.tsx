@@ -299,11 +299,11 @@ export function NearbySheet({
                       <span className={styles.text}>
                         <span className={styles.name}>
                           <span>{renderSearchText(place.name, searchQuery)}</span>
+                          {distance && <span className={styles.distance}>{distance}</span>}
                         </span>
                         <span className={styles.meta}>
                           {searchQuery || filters ? (
                             <>
-                              {distance && <>{distance} · </>}
                               <span className="visually-hidden">{PLACE_STYLE[place.category].label} · </span>
                             </>
                           ) : <>{PLACE_STYLE[place.category].label} · </>}
@@ -314,9 +314,6 @@ export function NearbySheet({
                           <span className={styles.badge24}>{open24h}</span>
                         )}
                       </span>
-                      {distance && !searchQuery && !filters && (
-                        <span className={styles.distance}>{distance}</span>
-                      )}
                     </button>
                   </li>
                 );

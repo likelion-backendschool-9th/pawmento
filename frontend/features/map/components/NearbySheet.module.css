@@ -249,17 +249,16 @@
   min-width: 0;
 }
 .name {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
   gap: 8px;
   min-width: 0;
   font-size: 15px;
   font-weight: 650;
 }
 .name > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .badge24 {
   justify-self: start;
@@ -279,11 +278,8 @@
   white-space: nowrap;
 }
 .distance {
-  flex: none;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface-card));
-  color: var(--brand-primary);
+  color: var(--text-primary);
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

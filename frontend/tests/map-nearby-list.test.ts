@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { areaSheetView, sheetCount } from "../features/map/utils/nearbyView.ts";
+import { areaSheetView, nearbySheetResult, sheetCount } from "../features/map/utils/nearbyView.ts";
 import { myLocationReference } from "../features/map/utils/nearby.ts";
 import { EARTH_RADIUS_METERS, toDegrees } from "../features/map/utils/geo.ts";
-import type { Place } from "../features/map/types/Place.ts";
+import type { Place, PlaceCategory } from "../features/map/types/Place.ts";
 
 // 시나리오는 docs/map/map-sheet.md(#317)에 있다. "이 지역 장소" 시트에 보일 내용을 정하는 규칙을 확인한다.
 
@@ -46,7 +46,20 @@ test("#226-S5 거리의 기준을 알면 지도 영역의 장소에 거리가 �
   assert.equal(without.body.kind === "rows" && without.body.rows.map((row) => [row.place.id, row.distance]).join("|"), "far,|near,|mid,");
 });
 
-test("#317-S8 불러오는 중·오류·종류를 모두 끔·장소 없음이 각각 보이고, 이때 개수 문구를 0곳으로 잘못 보이지 않는다", () => {
+test("#317-S8 재조회 중 같은 종류의 장소 목록을 유지하고, 로딩·오류·빈 결과를 구분한다", () => {
+  const categories: PlaceCategory[] = ["HOSPITAL"];
+  const prior = { places: [place("old", "이전 병원", ME.latitude, ME.longitude)], truncated: false, dataAsOf: null, sample: false };
+  const input = { result: null, previous: { categories, result: prior }, categories, level: null, previousLevel: null, loading: true };
+  const retained = nearbySheetResult(input);
+  assert.equal(retained, prior);
+  assert.equal(view(retained?.places ?? [], { loading: true }).body.kind, "rows");
+  assert.equal(nearbySheetResult({ ...input, categories: ["GROOMING"] }), null);
+  assert.equal(nearbySheetResult({ ...input, level: "DISTRICT" }), null);
+  assert.equal(nearbySheetResult({ ...input, previousLevel: "PROVINCE" }), null);
+  assert.equal(nearbySheetResult({ ...input, loading: false }), null);
+  const fresh = { ...prior, places: [] };
+  assert.equal(nearbySheetResult({ ...input, result: fresh, loading: false }), fresh);
+
   const loading = view([], { loading: true });
   assert.equal(loading.body.kind, "loading");
   assert.equal(loading.summary, "찾는 중이에요");
