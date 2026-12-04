@@ -108,7 +108,7 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S4 생성·수동 위치·생략 유지·NONE 전환·AUTO 거부·삭제를 실제 API와 저장 원본에서 확인한다.")
+  @DisplayName("#44-S4 생성·수동 위치·생략 유지·NONE 전환·AUTO 거부·삭제를 실제 API와 저장 원본에서 확인한다")
   void flow() throws Exception {
     long p = pet();
     call(

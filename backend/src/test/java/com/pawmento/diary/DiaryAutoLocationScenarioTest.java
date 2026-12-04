@@ -226,7 +226,7 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S1 첫 유효 후보·미리보기·AUTO 핀·본문 수정·사진 순서 변경을 연결한다.")
+  @DisplayName("#44-S1 첫 유효 후보·미리보기·AUTO 핀·본문 수정·사진 순서 변경을 연결한다")
   void automaticWriteAndReorder() throws Exception {
     long a = photo(owner, true, true, 37.5), b = photo(owner, true, true, 38.5);
     mvc.perform(
