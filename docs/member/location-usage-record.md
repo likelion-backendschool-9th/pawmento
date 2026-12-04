@@ -62,7 +62,7 @@
 
 ## 3. 계층과 담당 (#510-R3)
 - 기록은 **member**가 가진다. 위치정보 동의를 가진 곳이 기록도 가지고, 철회·하드 삭제 때 함께 지우기 쉽다.
-- member에 입력 포트를 둘 둔다. 팀 규칙대로 유스케이스 하나에 서비스 하나, 입력은 Command 하나다(고침 #510: #667·#677 리뷰).
+- member에 입력 포트를 셋 둔다(기록 둘, 6개월 정리 하나). 팀 규칙대로 유스케이스 하나에 서비스 하나, 입력은 Command 하나다(고침 #510: #667·#677 리뷰).
   - `RecordLocationUsageUseCase.record(RecordLocationUsageCommand)` — `RecordLocationUsageService`. 저장과 같은 트랜잭션에서 남긴다(`MANDATORY`).
   - `RecordProvidedLocationUsageUseCase.recordProvided(RecordProvidedLocationUsageCommand)` — `RecordProvidedLocationUsageService`. 한 응답의 기록 목록(`usages`)을 한 트랜잭션으로 따로 커밋한다(`REQUIRES_NEW`). 두 요청이 같은 줄들을 반대 순서로 넣으면 교착이 나므로 고유 키 순서(주인 → 용도 → 취득경로 → 제공받는 자 → 받은 회원)로 정렬해 넣는다.
   - 6개월 정리는 `DeleteExpiredLocationUsageRecordsUseCase` — `DeleteExpiredLocationUsageRecordsService`. 서비스들이 함께 쓰는 변환(명령 → 도메인, 한국 날짜)은 `LocationUsages`에 둔다.
@@ -71,7 +71,7 @@
   - 그 트랜잭션이 끝난 뒤, 응답을 돌려주기 전에 출력 포트로 `recordProvided`를 부른다. 다이어리 상세의 가족 표시와 후보 조회의 주소 변환(#678)도 같은 방식이다.
   - 기록이 실패하면 응답도 실패한다. 보여 줄 위치의 기록 없이 응답이 나가지 않게 한다.
 - map·diary는 지금의 위치 동의 확인(`RequireLocationConsentPort` → `map/adapter/out/member/LocationConsentAdapter`)과 같은 방식으로, 자기 출력 포트와 `adapter/out/member` 어댑터를 거쳐 부른다. map·diary의 서비스는 member를 import하지 않는다(HexagonalArchitectureTest).
-- 6개월 정리는 member의 `DeleteExpiredLocationUsageRecordsUseCase`가, 철회·하드 삭제 때의 파기는 member 안에서 같은 트랜잭션으로 한다(R4).
+- 철회·하드 삭제 때의 파기는 member 안에서 같은 트랜잭션으로 한다(R4).
 
 ## 4. 보유기간과 파기 (#510-R4)
 - 기록한 날부터 6개월이 지나면 지운다. member에 스케줄러(`adapter/in/scheduling`)를 두고 하루 한 번 돈다. 설정으로 켜고 끄며 기본은 켜짐이다(`pawmento.member.location-usage-cleanup.enabled`).
