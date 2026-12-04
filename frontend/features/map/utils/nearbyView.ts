@@ -1,4 +1,4 @@
-import type { Place } from "../types/Place.ts";
+import type { Place, PlaceCategory, PlaceList, RegionLevel } from "../types/Place.ts";
 import { countHeading, placesByDistance, type NearbyReference } from "./nearby.ts";
 import { distanceLabel } from "./placeDistance.ts";
 
@@ -17,6 +17,22 @@ export type SheetBody =
 
 // countMore: 서버가 조회를 잘라서 개수가 "이상"인 경우
 export type SheetView = { title: string; summary: string; body: SheetBody; countMore?: boolean };
+
+// #317-S8: 기존 목록은 같은 종류의 일반 장소 조회가 진행 중일 때만 유지한다.
+export function nearbySheetResult({
+  result, previous, categories, level, previousLevel, loading,
+}: {
+  result: PlaceList | null;
+  previous: { categories: readonly PlaceCategory[]; result?: PlaceList } | null;
+  categories: readonly PlaceCategory[];
+  level: RegionLevel | null;
+  previousLevel: RegionLevel | null | undefined;
+  loading: boolean;
+}): PlaceList | null {
+  if (result) return result;
+  if (!loading || level !== null || previousLevel !== null || previous?.categories !== categories) return null;
+  return previous.result ?? null;
+}
 
 const NOTHING_CHOSEN = "보고 싶은 종류를 골라 주세요";
 

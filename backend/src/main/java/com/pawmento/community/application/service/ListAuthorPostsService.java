@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.community.application.port.in.ListAuthorPostsQuery;
 import com.pawmento.community.application.port.in.ListAuthorPostsUseCase;
+import com.pawmento.community.application.port.in.PostMediaFilter;
 import com.pawmento.community.application.port.in.PostPageResult;
 import com.pawmento.community.application.port.in.PostSummaryResult;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
@@ -30,15 +31,17 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 	@Transactional(readOnly = true)
 	public PostPageResult list(ListAuthorPostsQuery query) {
 		int size = query.size();
+		Boolean withImage = withImage(query.media());
 
 		// 하나 더 읽어서 다음 페이지가 있는지 본다
-		List<Post> found = loadPostPort.findPageByAuthor(query.authorId(), query.cursor(), size + 1);
+		List<Post> found = loadPostPort.findPageByAuthor(query.authorId(), withImage, query.cursor(), size + 1);
 		boolean hasNext = found.size() > size;
 		List<Post> page = hasNext ? found.subList(0, size) : found;
 		Long nextCursor = hasNext ? page.get(page.size() - 1).getId() : null;
 
-		// 개수는 첫 페이지에서만 센다. 다음 페이지마다 count 쿼리가 더 돌지 않게 한다
-		Long totalCount = query.cursor() == null ? loadPostPort.countByAuthor(query.authorId()) : null;
+		// 개수는 첫 페이지에서만 센다. 다음 페이지마다 count 쿼리가 더 돌지 않게 한다.
+		// 필터를 주면 같은 조건으로 센다. "이 목록의 전체 개수"라는 뜻이 탭마다 같다 (#361-S15)
+		Long totalCount = query.cursor() == null ? loadPostPort.countByAuthor(query.authorId(), withImage) : null;
 
 		// 작성자는 한 명이지만 목록과 같은 방식으로 읽는다. 탈퇴한 작성자면 피드에서도 "탈퇴한 회원입니다"다 (#361-S18)
 		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthors(page.stream().map(Post::getAuthorId).toList());
@@ -49,5 +52,13 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 							firstAttachments.get(post.getId())))
 					.toList(),
 				nextCursor, totalCount);
+	}
+
+	// 입력 조건을 저장소 조건으로 바꾼다. 저장소 어댑터가 입력 포트의 enum을 알지 않게 한다
+	private static Boolean withImage(PostMediaFilter media) {
+		if (media == null) {
+			return null;
+		}
+		return media == PostMediaFilter.IMAGE;
 	}
 }

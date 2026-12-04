@@ -36,7 +36,9 @@ import { confirmedSearchAreas, confirmedSearchPlaces, confirmedSearchSheet, sear
 import { clusterCenter } from "../utils/placeCluster";
 import { useMyLocation } from "../hooks/useMyLocation";
 import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
-import { areaSheetView, sheetCount } from "../utils/nearbyView";
+import { distanceLabel } from "../utils/placeDistance";
+import { distanceBetween } from "../utils/walk";
+import { areaSheetView, nearbySheetResult, sheetCount } from "../utils/nearbyView";
 import {
   firstSheetSize,
   preferenceAfterChange,
@@ -177,12 +179,12 @@ export function PlacesScreen() {
     setFocus({ point: fix.point, token: ++focusSequence.current, fitRadiusMeters: NEARBY_FIT_METERS });
   });
   // 목록의 장소를 누르면 지도가 그 장소로 옮겨 가고 마커가 선택되며 카드가 열린다. 거리의 기준은 그대로고, 목록은 옮겨 간 지도 영역의 장소로 다시 보인다(#226-S8)
-  function chooseNearby(place: Place, keepMapCenter = false) {
+  function chooseNearby(place: Place) {
     listReturn.current = place.id;
     setPinned(place);
     setSearchText("");
     setSelectedId(place.id);
-    setFocus(keepMapCenter ? null : { point: { latitude: place.latitude, longitude: place.longitude }, token: ++focusSequence.current });
+    setFocus({ point: place, token: ++focusSequence.current, placeZoom: 17, fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
   }
   // 검색 화면의 "내 위치 주변 보기": 검색 화면을 닫고 "내 위치" 동작(#226-S1)을 시작한다
   function startNearby() {
@@ -523,11 +525,12 @@ export function PlacesScreen() {
   const shownAddress = selected ? addresses.addressOf(selected) : null;
   const callHref = selected ? phoneHref(selected.phone) : null;
   const open24h = selected ? open24hLabel(selected) : null;
+  const selectedDistance = selected && reference?.kind === "me"
+    ? distanceLabel(Math.round(distanceBetween(reference.point, selected)))
+    : null;
   const opening = selected ? openingLine(selected) : null;
   const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
-  const mapNotice = limitedWidePins && !loading
-    ? "더 확대하면 이 지역의 장소를 볼 수 있어요."
-    : result?.sample ? sampleNote : null;
+  const mapNotice = result?.sample ? sampleNote : null;
   const sheetNote = mapNotice ?? dataAsOfLabel(result?.dataAsOf ?? null);
   const areaNote = previousResult?.sample ? sampleNote : sheetNote;
   const counts = countByCategory(places);
@@ -585,12 +588,14 @@ export function PlacesScreen() {
   useEffect(() => {
     const surface = dock.current?.lastElementChild as HTMLElement | null;
     if (!surface) return;
+    let recentered = false;
     const recenterIfGrown = () => {
       if (surface.hasAttribute("data-dragging")) return;
       const height = surface.offsetHeight;
       const grew = height - lastCovered.current > 8;
       lastCovered.current = height;
-      if (!confirmed && !cluster && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
+      if (!recentered && !cardOpen && !confirmed && !cluster && shouldRecenterOnGrow(grew, referencePoint, boundsRef.current) && referencePoint) {
+        recentered = true;
         setFocus({ point: referencePoint, token: ++focusSequence.current, recenter: true });
       }
     };
@@ -656,11 +661,12 @@ export function PlacesScreen() {
   };
   // 시트에 보일 내용. 지도 영역의 조회 결과 하나이고, 거리의 기준이 있으면 거리를 붙여 가까운 순으로 보인다(#317-S4).
   // 지도 가운데에 따로 띄우던 안내(장소 없음, 종류를 모두 끔)는 시트 안으로 옮겼다
+  const sheetResult = nearbySheetResult({ result, previous: areaResponse, categories, level, previousLevel, loading });
   const sheetView = areaSheetView({
-    places,
+    places: sheetResult?.places ?? places,
     loading,
     error,
-    truncated: Boolean(result?.truncated),
+    truncated: Boolean(sheetResult?.truncated),
     nothingChosen,
     reference: reference?.kind === "me" ? reference : null,
   });
@@ -815,7 +821,7 @@ export function PlacesScreen() {
                 onToggle={() => setClusterSize(clusterSize === "small" ? "half" : clusterSize === "half" ? "full" : "small")}
                 onResize={(next) => next === "hidden" ? closeCluster() : setClusterSize(next)}
                 onClose={closeCluster}
-                onPick={(place) => chooseNearby(place, true)}
+                onPick={chooseNearby}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
             ) : visibleRegions || waitingForRegions ? null : sheetSize === "hidden" ? (
@@ -912,9 +918,14 @@ export function PlacesScreen() {
                 />
                 {PLACE_STYLE[selected.category].label}
               </p>
-              {open24h && <span className={styles.badge24}>{open24h}</span>}
             </div>
-            <h2>{selected.name}</h2>
+            <div>
+              <div className={styles.cardTitleRow}>
+                <h2>{selected.name}</h2>
+                {open24h && <span className={styles.badge24}>{open24h}</span>}
+              </div>
+              {selectedDistance && <p className={styles.cardDistance}>내 위치에서 <strong>{selectedDistance}</strong></p>}
+            </div>
             <div className={styles.addressRow}>
               <p className={styles.address}>
                 <Icon name="pin" size={16} />

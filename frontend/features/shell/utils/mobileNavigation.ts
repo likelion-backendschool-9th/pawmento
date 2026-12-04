@@ -1,4 +1,4 @@
-// Five destinations: home, diary, mode-specific map/mailbox, community, and my page.
+// Five destinations: diary, mode-specific map/mailbox, profile home, community, and feed.
 export const MOBILE_NAV_LIMIT = 4;
 
 export function mobileNavLinks<T>(links: readonly T[], lastLink: T): T[] {

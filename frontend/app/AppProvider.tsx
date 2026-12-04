@@ -12,6 +12,7 @@ import {
   createDependencies,
   demoQuestionInputs,
   demoDiarySamples,
+  demoPetSamples,
   type Dependencies,
 } from "./composition";
 import { createSessionEntry } from "../features/member/utils/sessionEntry";
@@ -27,6 +28,8 @@ type Context = {
   sessionError: string;
   recoveryAction: "session" | "sign-out";
   retrySession: () => Promise<void>;
+  // 세션을 다시 시작하지 않고 계정만 다시 읽는다 (#629 리뷰)
+  reloadAccount: () => Promise<void>;
   invalidateSession: () => void;
   state: Workspace;
   loading: boolean;
@@ -70,6 +73,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           photoUrl: sample.photoUrl,
           authorName: current.nickname,
         });
+      }
+    }
+    if (!isCurrent()) return null;
+    // 기본 체험 계정에만 추가하고, 다시 들어와도 같은 샘플을 중복 생성하지 않는다.
+    if (current.id === "demo") {
+      const before = await dependencies.workspace.load(current.id);
+      const selected = before.selectedPetId;
+      try {
+        for (const sample of demoPetSamples) {
+          if (!isCurrent()) return null;
+          if (before.pets.some(p => p.name === sample.name && p.species === sample.species && p.birthday === sample.birthday && p.photoUrl === sample.photoUrl)) continue;
+          const { mode, ...input } = sample;
+          const added = await dependencies.workspace.savePet(current.id, input);
+          if (!isCurrent()) return null;
+          await dependencies.workspace.changeMode(current.id, added.id, mode);
+        }
+      } catch {
+        notify("일부 데모 친구를 추가하지 못했어요. 기존 기록은 그대로 열 수 있어요.");
+      } finally {
+        if (selected && isCurrent()) await dependencies.workspace.selectPet(current.id, selected);
       }
     }
     if (!isCurrent()) return null;
@@ -153,6 +176,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         sessionError,
         recoveryAction,
         retrySession: entry.restore,
+        reloadAccount: entry.reloadAccount,
         invalidateSession: entry.invalidateSession,
         state,
         loading,

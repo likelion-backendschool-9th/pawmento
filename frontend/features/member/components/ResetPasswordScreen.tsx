@@ -22,9 +22,23 @@ function message(cause: unknown, fallback: string) {
 // 서버는 가입 여부와 상관없이 같은 202를 주므로, 화면도 "가입된 이메일이면"이라고만 안내한다 (#280 Q3)
 function PasswordReset() {
   const app = useApp();
+  // 로그인 상태를 확인하는 동안 폼을 열면, 로그인한 사람이 다른 이메일로 인증번호를 받을 수 있다 (#618-S1, #635 리뷰)
+  if (!app.sessionReady) {
+    return <main className="route-loading" role="status">로그인 상태를 확인하고 있어요…</main>;
+  }
+  // 로그인한 상태로 들어오면 비밀번호 찾기가 아니라 변경이다. 내 계정 이메일로만 바꾼다. 데모 세션은 서버 계정이 아니다 (#618)
+  const signedInEmail = app.sessionSource === "http" ? app.account?.email ?? null : null;
+  // 계정 이메일이 바뀌면 key가 바뀌어 폼을 새로 만든다. 이전 이메일의 인증번호·타이머·인증 세션이 남지 않는다
+  return <PasswordResetForm key={signedInEmail ?? ""} signedInEmail={signedInEmail} />;
+}
+
+function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) {
+  const app = useApp();
   const router = useRouter();
   const [verification] = useState(() => app.dependencies.passwordResetVerification.createSession());
-  const [email, setEmail] = useState("");
+  const [typedEmail, setTypedEmail] = useState("");
+  const email = signedInEmail ?? typedEmail;
+  const [done, setDone] = useState(false);
   const [challenge, setChallenge] = useState<Awaited<ReturnType<typeof verification.send>> | null>(null);
   const [code, setCode] = useState("");
   const [verified, setVerified] = useState(false);
@@ -106,6 +120,11 @@ function PasswordReset() {
         // 확인한 이메일과 다르거나 토큰이 만료됐으면 null이고, 세션이 "이메일 인증을 먼저 완료해 주세요."를 던진다
         verificationToken: verification.token(email),
       });
+      // 로그인한 상태면 이 화면에서 끝났다고 알린다. 지금 로그인은 그대로다 (#618)
+      if (signedInEmail) {
+        setDone(true);
+        return;
+      }
       // 바꾼 뒤 로그인 상태로 만들지 않는다. 로그인 화면에서 새 비밀번호로 들어온다 (#280)
       router.replace("/sign-in?reset=1");
     } catch (cause) {
@@ -120,9 +139,15 @@ function PasswordReset() {
       <div className={styles.brand}><Brand /></div>
       <section className={styles.formContent}>
         <header className={styles.heading}>
-          <h1>비밀번호를 잊으셨나요?</h1>
-          <p>가입한 이메일로 인증번호를 보내 드려요.</p>
+          <h1>{signedInEmail ? "비밀번호 변경" : "비밀번호를 잊으셨나요?"}</h1>
+          <p>{signedInEmail ? "내 계정 이메일로 인증번호를 보내 드려요." : "가입한 이메일로 인증번호를 보내 드려요."}</p>
         </header>
+        {done ? (
+          <div className={styles.form}>
+            <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.</p>
+            <Link className={styles.primary} href="/settings">설정으로</Link>
+          </div>
+        ) : (
         <form
           onSubmit={submit}
           className={styles.form}
@@ -135,7 +160,7 @@ function PasswordReset() {
             <div className={styles.emailField}>
               <label htmlFor={emailId}>이메일</label>
               <div className={styles.emailRow}>
-                <input id={emailId} ref={emailRef} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="가입한 이메일 주소를 입력해 주세요" required readOnly={verified} value={email} onChange={(event) => { setEmail(event.target.value); resetVerification(); }} />
+                <input id={emailId} ref={emailRef} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="가입한 이메일 주소를 입력해 주세요" required readOnly={verified || signedInEmail !== null} value={email} onChange={(event) => { setTypedEmail(event.target.value); resetVerification(); }} />
                 {verified
                   ? <button type="button" className={styles.codeButton} onClick={() => { resetVerification(); emailRef.current?.focus(); }}>다시 인증</button>
                   : <button type="button" className={styles.codeButton} disabled={!email.trim() || resendRemaining > 0} onClick={sendCode}>{challenge ? resendRemaining > 0 ? `${resendRemaining}초 후 재전송` : "다시 받기" : "인증번호 받기"}</button>}
@@ -160,8 +185,10 @@ function PasswordReset() {
             {/* 두 비밀번호가 같아야 눌린다 (#280-S16) */}
             <button className={styles.primary} type="submit" disabled={busy || !verified || !matches}>{busy ? "잠시만 기다려 주세요…" : "비밀번호 바꾸기"}<Icon name="arrow" size={18} /></button>
           </fieldset>
-        </form>
-        <p className={styles.switch}>비밀번호가 기억났나요?<Link href="/sign-in">로그인</Link></p>
+                </form>
+        )}
+        {/* 로그인한 상태에서는 로그인으로 가는 안내를 보이지 않는다 (#618) */}
+        {!signedInEmail && <p className={styles.switch}>비밀번호가 기억났나요?<Link href="/sign-in">로그인</Link></p>}
       </section>
     </main>
   );

@@ -594,3 +594,76 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+.stationSearchMarker {
+  padding: 3px 8px;
+  border: 1px solid #284e73;
+  border-radius: 10px;
+  background: var(--surface-card);
+  color: #284e73;
+  box-shadow: 0 2px 5px rgb(40 78 115 / 16%);
+}
+
+.cardTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.cardTitleRow > h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cardTitleRow > .badge24 {
+  white-space: nowrap;
+}
+
+.cardDistance {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cardDistance strong {
+  color: var(--text-primary);
+}
+
+.selectedPinName {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(210px, 62vw);
+  padding: 3px 8px;
+  border: 1px solid var(--selected-pin-color, var(--brand-primary));
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.selectedPinName > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectedPinName::after {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--selected-pin-color, var(--brand-primary));
+  border-bottom: 1px solid var(--selected-pin-color, var(--brand-primary));
+  background: var(--surface-card);
+  transform: translateX(-50%) rotate(45deg);
+  content: "";
+}

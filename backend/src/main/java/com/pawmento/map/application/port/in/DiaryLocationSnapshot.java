@@ -11,7 +11,8 @@ public record DiaryLocationSnapshot(
 		String placeName,
 		Source source,
 		Long sourceAssetId,
-		long revision) {
+		long revision,
+    Long mutationVersion) {
 	public enum Source {
 		MANUAL,
 		PHOTO_EXIF
