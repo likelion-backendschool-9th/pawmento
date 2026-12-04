@@ -2,6 +2,19 @@
 // 누구나 보는 개인정보 처리방침(/privacy-policy)과는 다른 문서다. 서버 ConsentPolicy의 PRIVACY 버전과 version을 맞춘다
 import { LEGAL_EFFECTIVE_DATE, LEGAL_HOSTING_PROVIDER, LEGAL_OPERATOR, type LegalDocument } from "./legalDocument.ts";
 
+// 처리를 맡기거나 외부 서비스로 보내는 곳. 개인정보 처리방침(privacyPolicy.ts)도 같은 표를 쓴다
+export const PROCESSOR_ROWS: string[][] = [
+  ["Google(Gmail)", "이메일 주소", "이메일 인증·비밀번호 재설정 메일 보내기"],
+  ["Google, Kakao, NAVER", "로그인 요청", "소셜 로그인, 탈퇴 시 연결 끊기"],
+  ["NAVER Cloud Platform", "지도 영역, 다이어리 위치 좌표(위치정보에 동의한 경우)", "지도 표시, 좌표를 장소 이름으로 바꾸기"],
+  [
+    "Cloudflare(Workers AI)",
+    "AI 기능을 요청한 기록의 사진·글, 반려동물 종류",
+    "AI 엽서 그림 만들기. 받은 내용을 학습에 쓰지 않고 보관하지 않음(제공사 정책)",
+  ],
+  [LEGAL_HOSTING_PROVIDER, "서비스의 모든 데이터", "서버 운영"],
+];
+
 export const PRIVACY_CONSENT: LegalDocument = {
   title: "개인정보 수집·이용 동의 (필수)",
   version: 1,
@@ -87,17 +100,7 @@ export const PRIVACY_CONSENT: LegalDocument = {
         {
           kind: "table",
           head: ["받는 곳", "보내는 정보", "목적"],
-          rows: [
-            ["Google(Gmail)", "이메일 주소", "이메일 인증·비밀번호 재설정 메일 보내기"],
-            ["Google, Kakao, NAVER", "로그인 요청", "소셜 로그인, 탈퇴 시 연결 끊기"],
-            ["NAVER Cloud Platform", "지도 영역, 다이어리 위치 좌표(위치정보에 동의한 경우)", "지도 표시, 좌표를 장소 이름으로 바꾸기"],
-            [
-              "Cloudflare(Workers AI)",
-              "AI 기능을 요청한 기록의 사진·글, 반려동물 종류",
-              "AI 엽서 그림 만들기. 받은 내용을 학습에 쓰지 않고 보관하지 않음(제공사 정책)",
-            ],
-            [LEGAL_HOSTING_PROVIDER, "서비스의 모든 데이터", "서버 운영"],
-          ],
+          rows: PROCESSOR_ROWS,
         },
       ],
     },

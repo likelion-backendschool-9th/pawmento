@@ -86,16 +86,28 @@ export function SettingsScreen() {
         {app.sessionSource === "demo" && <DemoNotices />}
         <section className={s.panel}>
           <h2>내 계정과 활동</h2>
-          <Link className={s.sourceLink} href="/account">
-            <strong>내 정보 관리</strong>
-            <Icon name="chevron" size={16} />
-          </Link>
-          <Link className={s.sourceLink} href="/me/activity">
-            <strong>내가 쓴 글 · 댓글 · 북마크</strong>
-            <Icon name="chevron" size={16} />
-          </Link>
           <Link className={s.sourceLink} href="/reset-password">
             <strong>{app.sessionSource === "demo" ? "데모 비밀번호 변경" : "비밀번호 변경"}</strong>
+            <Icon name="chevron" size={16} />
+          </Link>
+        </section>
+        {/* 약관에 "설정 화면에 공개한다"고 적었다 (위치정보 제10조, 서비스 제3조, #506 작업 순서 6-4) */}
+        <section className={s.panel}>
+          <h2>약관과 정책</h2>
+          <Link className={s.sourceLink} href="/terms/service">
+            <strong>서비스 이용약관</strong>
+            <Icon name="chevron" size={16} />
+          </Link>
+          <Link className={s.sourceLink} href="/terms/privacy">
+            <strong>개인정보 수집·이용 동의</strong>
+            <Icon name="chevron" size={16} />
+          </Link>
+          <Link className={s.sourceLink} href="/terms/location">
+            <strong>위치정보 이용약관</strong>
+            <Icon name="chevron" size={16} />
+          </Link>
+          <Link className={s.sourceLink} href="/privacy-policy">
+            <strong>개인정보 처리방침</strong>
             <Icon name="chevron" size={16} />
           </Link>
         </section>
