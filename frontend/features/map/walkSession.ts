@@ -8,9 +8,10 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
     async start(
       owner: string,
       petId: string,
+      canRemember: () => boolean = () => true,
     ): Promise<{ walk: Walk; recorder: WalkRecorder }> {
       const walk = await api.start(petId);
-      store.save(owner, { walk, points: [], sentCount: 0 });
+      if (canRemember()) store.save(owner, { walk, points: [], sentCount: 0 });
       return { walk, recorder: new WalkRecorder(api, walk.walkId) };
     },
 
@@ -50,6 +51,7 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
       walk: Walk,
       recorder: WalkRecorder,
       options: { flush: boolean } = { flush: true },
+      isCurrent: () => boolean = () => true,
     ): Promise<WalkOutcome> {
       if (options.flush) {
         try {
@@ -58,8 +60,9 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
           if (!recorder.closed) throw cause;
         }
       }
+      if (!isCurrent()) throw Error("산책을 종료할 수 없는 상태예요.");
       const result = await api.end(walk.walkId);
-      store.clear(owner, walk.petId);
+      if (isCurrent()) store.clear(owner, walk.petId);
       return { ...result, complete: recorder.pendingCount === 0 };
     },
   };

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { observeWalk } from "../features/map/utils/observeWalk.ts";
 import { serverWalkMapRoute } from "../features/map/utils/serverWalkMapRoute.ts";
+import { createWalkSession } from "../features/map/walkSession.ts";
 import { WalkRecorder } from "../features/map/utils/WalkRecorder.ts";
 import { FLUSH_EVERY_POINTS } from "../features/map/utils/walk.ts";
 import type { WalkPoint } from "../features/map/types/Walk.ts";
@@ -90,4 +91,25 @@ test("#636-S2 위치 권한을 잃으면 마지막 위치를 다시 기록하지
   assert.deepEqual(locations, ["waiting", "ok", "denied"]);
   assert.equal(points.length, 1);
   assert.deepEqual(tracker.snapshot(), { registrations: 1, cleaned: [1], timerStops: 1 });
+});
+
+test("#636-S6 접근이 해제된 뒤 도착한 산책 시작 응답은 기기에 복원 정보를 남기지 않는다", async () => {
+  let allowed = true;
+  let resolveStart!: (walk: { walkId: string; petId: string; startedAt: string }) => void;
+  const response = new Promise<{ walkId: string; petId: string; startedAt: string }>((resolve) => { resolveStart = resolve; });
+  const saved: string[] = [];
+  const walks = createWalkSession({
+    start: () => response,
+    async addPoints() {},
+    async end() { return { status: "ENDED", endedAt: null }; },
+  }, {
+    load: () => null,
+    save: (_owner, active) => { saved.push(active.walk.walkId); },
+    clear() {},
+  });
+  const starting = walks.start("me", "10", () => allowed);
+  allowed = false;
+  resolveStart({ walkId: "11", petId: "10", startedAt: "2026-12-05T01:00:00Z" });
+  await starting;
+  assert.deepEqual(saved, []);
 });

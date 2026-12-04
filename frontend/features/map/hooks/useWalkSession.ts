@@ -11,6 +11,8 @@ import {
 } from "@/features/map/utils/walk";
 
 export type WalkPhase = "checking" | "idle" | "starting" | "walking" | "ending" | "ended";
+type CompletedWalk = { walk: Walk; points: WalkPoint[]; outcome: WalkOutcome };
+
 export type LocationState = "waiting" | "ok" | "denied" | "unsupported";
 
 // 산책 한 번의 흐름(시작 → 위치 모으기 → 서버로 보내기 → 끝내기)을 화면에 이어 주는 훅이다.
@@ -25,13 +27,14 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   const [error, setError] = useState("");
   const [unsent, setUnsent] = useState(false); // 서버로 못 보낸 좌표가 있다
   const [closed, setClosed] = useState(false); // 서버가 이미 닫은 산책이다(이후 좌표는 기록하지 않는다)
-  const [resultDismissed, setResultDismissed] = useState(false);
+  const [completed, setCompleted] = useState<Record<string, CompletedWalk>>({});
   const [outcome, setOutcome] = useState<WalkOutcome | null>(null);
   // 위치정보 이용약관 동의가 필요해 시트를 띄운다 (#506-S15)
   const [consentNeeded, setConsentNeeded] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
   const [consentError, setConsentError] = useState("");
   const operation = useRef(false);
+  const revision = useRef(0);
   const recorder = useRef<WalkRecorder | null>(null);
   const [loadedPet, setLoadedPet] = useState<string | null>(null);
   const access = useRef({ enabled, mounted: false });
@@ -61,7 +64,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       setWalk(null);
       setPoints([]);
       setOutcome(null);
-      setResultDismissed(false);
+      setConsentNeeded(false);
+      setConsentBusy(false);
+      setConsentError("");
       setError("");
       setClosed(false);
       setUnsent(false);
@@ -73,13 +78,40 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     return () => clearTimeout(timer);
   }, [walks, owner, petId, begin, enabled, loadedPet]);
 
+  const dismissResult = useCallback((id: string) => {
+    setCompleted((current) => {
+      if (!current[id]) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const revokePet = useCallback((id: string) => {
+    dismissResult(id);
+    if (id !== petId) return;
+    revision.current++;
+    operation.current = false;
+    recorder.current = null;
+    if (owner) walks.forget(owner, id);
+    setLoadedPet(null);
+    setPhase("checking");
+    setWalk(null);
+    setPoints([]);
+    setOutcome(null);
+    setConsentNeeded(false);
+    setConsentBusy(false);
+    setConsentError("");
+  }, [dismissResult, owner, petId, walks]);
+
   const send = useCallback(async () => {
     const active = recorder.current;
     if (!active || !access.current.enabled) return;
     try {
       await active.flush();
-      setUnsent(false);
+      if (recorder.current === active) setUnsent(false);
     } catch (cause) {
+      if (recorder.current !== active) return;
       setUnsent(true);
       if (cause instanceof Error && "code" in cause && cause.code === "WALK_CLOSED") setClosed(true);
       // 걷는 중에 동의를 철회했거나 약관이 바뀌었다. 동의하면 남은 좌표를 다시 보낸다 (#506-S15)
@@ -110,6 +142,13 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       },
     });
   }, [walking, walk, owner, walks, send]);
+
+  // 서버가 좌표 수신을 닫아도 사용자가 마무리할 때까지 경과 시간은 계속 표시한다.
+  useEffect(() => {
+    if (phase !== "walking" || !enabled || !closed) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [phase, enabled, closed]);
 
   // 걷는 동안 화면이 꺼지지 않게 한다(지원하는 브라우저에서만)
   useEffect(() => {
@@ -145,16 +184,19 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     consentDismissed.current = false;
     setError("");
     setOutcome(null);
-    setResultDismissed(false);
+    dismissResult(petId);
     setPhase("starting");
+    const current = revision.current;
+    const isCurrent = () => access.current.mounted && revision.current === current;
     try {
-      const started = await walks.start(owner, petId);
-      if (!access.current.mounted) return;
+      const started = await walks.start(owner, petId, isCurrent);
+      if (!isCurrent()) return;
       setClosed(false);
       setUnsent(false);
       setLocation("waiting");
       begin(started.walk, started.recorder);
     } catch (cause) {
+      if (!isCurrent()) return;
       setPhase("idle");
       if (cause instanceof Error && "code" in cause && cause.code === "LOCATION_CONSENT_REQUIRED") {
         setConsentNeeded(true);
@@ -162,9 +204,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       }
       setError(cause instanceof Error ? cause.message : "산책을 시작하지 못했어요.");
     } finally {
-      operation.current = false;
+      if (isCurrent()) operation.current = false;
     }
-  }, [walks, owner, petId, begin, loadedPet]);
+  }, [walks, owner, petId, begin, loadedPet, dismissResult]);
 
   // 산책 시작 버튼. 계정이 위치정보 동의가 필요하면 서버에 가지 않고 동의 시트부터 띄운다
   const start = useCallback(async () => {
@@ -178,22 +220,24 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   // 시트에서 동의하면 서버에 저장하고 계정을 다시 읽은 뒤 하던 일을 이어 간다.
   // 계정을 다시 읽는 동안 화면은 옛 계정을 보고 있어 start()가 아니라 startWalk()를 바로 부른다
   const agreeLocationConsent = useCallback(async () => {
+    const current = revision.current;
+    const isCurrent = () => access.current.enabled && revision.current === current;
     setConsentBusy(true);
     setConsentError("");
     try {
       await dependencies.member.agreeLocationConsent();
       // 세션을 다시 시작하면 이 화면이 다시 마운트돼 산책 상태를 잃는다. 계정만 다시 읽는다 (#629 리뷰)
-      if (!access.current.enabled) return;
+      if (!isCurrent()) return;
       await reloadAccount();
-      if (!access.current.enabled) return;
+      if (!isCurrent()) return;
       consentDismissed.current = false;
       setConsentNeeded(false);
       if (recorder.current && phase === "walking") void send();
       else await startWalk();
     } catch (cause) {
-      setConsentError(cause instanceof Error ? cause.message : "동의를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      if (isCurrent()) setConsentError(cause instanceof Error ? cause.message : "동의를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
-      setConsentBusy(false);
+      if (revision.current === current) setConsentBusy(false);
     }
   }, [dependencies.member, reloadAccount, phase, send, startWalk]);
 
@@ -210,17 +254,24 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       operation.current = true;
       setError("");
       setPhase("ending");
+      const active = recorder.current;
+      const current = revision.current;
+      const isCurrent = () => access.current.mounted && revision.current === current;
       try {
-        setOutcome(await walks.end(owner, walk, recorder.current, options));
+        const result = await walks.end(owner, walk, active, options, isCurrent);
+        if (!isCurrent()) return;
+        setOutcome(result);
+        setCompleted((previous) => ({ ...previous, [walk.petId]: { walk, points: [...active.points], outcome: result } }));
         setPhase("ended");
       } catch (cause) {
+        if (!isCurrent()) return;
         setUnsent(true);
         setError(
           cause instanceof Error ? cause.message : "산책을 끝내지 못했어요.",
         );
         setPhase("walking");
       } finally {
-        operation.current = false;
+        if (isCurrent()) operation.current = false;
       }
     },
     [walk, owner, walks],
@@ -243,8 +294,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     unsent,
     closed,
     outcome,
-    resultDismissed,
-    dismissResult: () => setResultDismissed(true),
+    completed,
+    dismissResult,
+    revokePet,
     start,
     finish,
     leave,
