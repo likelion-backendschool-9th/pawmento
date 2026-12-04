@@ -17,8 +17,7 @@
 | [#226](https://github.com/likelion-backendschool-9th/pawmento/issues/226) | 정보 지도 내 위치 주변 보기와 가까운 순 목록        | [near-me.md](near-me.md)                 |
 | [#317](https://github.com/likelion-backendschool-9th/pawmento/issues/317) | 정보 지도: 지도 중심 화면과 주변 목록 시트          | [map-sheet.md](map-sheet.md)             |
 | [#239](https://github.com/likelion-backendschool-9th/pawmento/issues/239) | 정보 지도 장소 카드의 가려진 주소 보완              | [place-address.md](place-address.md)     |
-| [#560](https://github.com/likelion-backendschool-9th/pawmento/issues/560) | 다이어리 주소·장소명 검색 (#271) | [diary-location-search.md](diary-location-search.md) |
-| [#651](https://github.com/likelion-backendschool-9th/pawmento/issues/651) | 실제 검색 공급자 연결 준비·담당 확인표 | [공급자 연결 준비](diary-location-search.md#실제-공급자-연결-준비-651) |
+| [#568](https://github.com/likelion-backendschool-9th/pawmento/issues/568) | 다이어리 주소·장소명 검색 중단 (#271, 이전 계획 #560·#585·#651) | [diary-location-search.md](diary-location-search.md) |
 
 ## 정한 것
 
@@ -89,7 +88,7 @@
 
 ## 아직 정하지 않은 것
 
-- **검색 공급자 계약**: 다이어리는 주소와 장소명 검색을 모두 포함한다(사용자 결정). [#560 계획](diary-location-search.md)의 Q1에서 장소명 검색 공급자의 이용·보관·출처·좌표 계약을 지도 담당과 확정한다. (고침 #560: 주소 전용에서 주소·장소명 모두로 범위 확정)
+- **다이어리 위치 검색**: 다이어리에는 주소·장소명 검색을 두지 않는다. 사진 GPS(AUTO/NONE), 지도에서 직접 고르는 수동 핀, 역지오코딩 주소 표시만 유지한다. 장소 찾기는 정보 지도 검색이 맡는다. [중단 결정](diary-location-search.md) (고침 #568: 다이어리 위치 검색 중단)
 - **네이버 지도 키를 발급할 계정**: 지도 담당(장준영)의 개인 계정으로 발급해 팀이 함께 쓰는 것을 제안한다. 팀 확인, 결제수단 등록 여부, 호출 한도(사용량이 발급 계정에 붙는다) 확인이 필요하다. 키는 git에 올리지 않고 환경변수로만 넣는다.
 - **개발 서버 도메인(HTTPS)을 네이버 앱의 웹 서비스 URL로 등록하는 시기**: 개발 서버 배포(#10)와 맞춘다.
 - **핀이 많을 때의 묶음 표시(클러스터)를 서버와 프론트엔드 중 어디서 할지**
