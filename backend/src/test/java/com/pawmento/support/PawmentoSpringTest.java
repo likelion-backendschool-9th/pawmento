@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
+import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetPort;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
@@ -41,6 +42,7 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 @MockitoSpyBean(types = {
 		CheckQuestionPetAccessPort.class,
 		GetMemberUseCase.class,
+		HasPetRecordsPort.class,
 		LoadPetPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
