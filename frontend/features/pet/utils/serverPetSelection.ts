@@ -13,6 +13,8 @@ export type AccountSelectionSource = {
 };
 /** 명시적으로 고른 아이를 계정 선택으로 저장하는 상태. 실패는 현재 화면을 유지한 채 다시 시도할 수 있게 알린다 */
 export type SelectionSaveState = { status: "idle" } | { status: "saving" | "failed"; petId: string };
+/** 저장이 403·404로 거절된 뒤 남은 아이를 다시 확인한 결과. 0마리면 최초 설정으로, 남았으면 관리에서 고르게 한다 */
+export type AccessRecheckState = { status: "idle" | "checking" | "failed" } | { status: "done"; remaining: number };
 /** 서버 확인 결과와 요청 수명만 보관한다. 선택은 업무 권한 검사를 대신하지 않는다. */
 export function createServerPetSelection(accountId: string, get: (id: string) => Promise<ServerPet>,
   hint: ReturnType<typeof createPetSelectionHint>, onSessionLost: () => void, isSessionCurrent: () => boolean = () => true, now: () => number = Date.now,
@@ -20,6 +22,8 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   let state: ServerPetState = { status: "unselected", pet: null, requestedId: null };
   let save: SelectionSaveState = { status: "idle" };
   let saveRun = 0;
+  let recheck: AccessRecheckState = { status: "idle" };
+  let recheckRun = 0;
   // 마지막으로 읽거나 저장한 계정 선택의 version. 모르면 저장 전에 다시 읽는다
   let accountVersion: number | null = null;
   let active = true, view = 0, session = 0;
@@ -43,9 +47,14 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     save = next;
     listeners.forEach((fn) => fn());
   }
+  function setRecheck(next: AccessRecheckState) {
+    recheck = next;
+    listeners.forEach((fn) => fn());
+  }
   function stopSaving() {
-    saveRun++;
+    saveRun++; recheckRun++;
     if (save.status !== "idle") setSave({ status: "idle" });
+    if (recheck.status !== "idle") setRecheck({ status: "idle" });
   }
   function expire() {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
@@ -57,6 +66,9 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   async function confirm(petId: string, explicit: boolean) {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return false;
     homeHandoff = null;
+    // 다른 확인이 시작되면 이전 접근 상실의 재조회 결과는 더 쓰지 않는다
+    recheckRun++;
+    if (recheck.status !== "idle") setRecheck({ status: "idle" });
     const request = ++view, epoch = session, generation = access.get(petId) ?? 0;
     publish({ status: "loading", pet: null, requestedId: petId });
     try {
@@ -89,6 +101,8 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   function revoke(petId: string, status: "forbidden" | "missing") {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
     access.set(petId, (access.get(petId) ?? 0) + 1);
+    recheckRun++;
+    if (recheck.status !== "idle") setRecheck({ status: "idle" });
     if (state.requestedId === petId) {
       view++; selected = null; homeHandoff = null; hint.clear(accountId);
       publish({ status, pet: null, requestedId: petId });
@@ -127,6 +141,21 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
       return false;
     }
   }
+  // 접근을 잃은 뒤 남은 아이가 있는지 다시 읽는다. 실패하면 차단한 채 다시 불러올 수 있게 한다. 늦은 결과는 다른 아이·세션에 쓰지 않는다(#626-S5)
+  async function recheckAccessible(source: AccountSelectionSource) {
+    if (!active || !isSessionCurrent() || state.status === "session-lost") return;
+    const run = ++recheckRun, epoch = session, revoked = state.requestedId;
+    const current = () => active && isSessionCurrent() && epoch === session && run === recheckRun && state.requestedId === revoked;
+    setRecheck({ status: "checking" });
+    try {
+      const pets = await source.list();
+      if (current()) setRecheck({ status: "done", remaining: pets.length });
+    } catch (cause) {
+      if (!current()) return;
+      if (cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") { expire(); return; }
+      setRecheck({ status: "failed" });
+    }
+  }
   // 명시적으로 고른 아이만 계정 선택으로 저장한다. 늦게 끝난 이전 저장은 새 계정·새 선택을 바꾸지 못한다(#626-S5)
   async function persist(source: AccountSelectionSource, petId: string) {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
@@ -151,6 +180,7 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
       if (code === "FORBIDDEN" || code === "NOT_FOUND") {
         setSave({ status: "idle" });
         revoke(petId, code === "FORBIDDEN" ? "forbidden" : "missing");
+        await recheckAccessible(source);
         return;
       }
       // 다른 기기가 먼저 바꿨다. 최신 version만 읽고 자동으로 다시 보내지 않는다
@@ -158,8 +188,11 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
         try {
           const latest = await source.get();
           if (current()) accountVersion = latest.version;
-        } catch {
-          if (current()) accountVersion = null;
+        } catch (reload) {
+          if (!current()) return;
+          // 다시 읽다가 세션이 끝났으면 저장 실패가 아니라 로그인 복구다
+          if (reload instanceof ApplicationError && reload.code === "UNAUTHORIZED") { expire(); return; }
+          accountVersion = null;
         }
         if (!current()) return;
       }
@@ -169,6 +202,10 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   return {
     getSnapshot: () => state,
     getSaveSnapshot: () => save,
+    getRecheckSnapshot: () => recheck,
+    retryRecheck() {
+      if (account && recheck.status === "failed") void recheckAccessible(account);
+    },
     expire,
     denyAccess(petId: string) { revoke(petId, "forbidden"); },
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },

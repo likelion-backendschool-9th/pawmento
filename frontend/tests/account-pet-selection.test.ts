@@ -82,14 +82,15 @@ test("#626-S1 기억한 아이가 없거나 접근을 잃으면 1마리만 연�
   assert.equal(retried.getSnapshot().pet?.id, "7");
 });
 
-test("#626-S5 저장 통신 실패는 화면을 유지하고 다시 시도를 알리며, 409는 최신 version만 읽고 자동 재전송하지 않고, 403·404는 접근 상실로 정리한다", async () => {
+test("#626-S5 저장 통신 실패는 화면을 유지하고 다시 시도를 알리며, 409는 최신 version만 읽고 자동 재전송하지 않고, 403·404는 접근 상실로 정리한 뒤 남은 아이를 다시 확인한다", async () => {
   const outcomes: (Error | null)[] = [];
   const puts: [string, number][] = [];
-  let version = 1;
+  let version = 1, lists = 0;
+  let listed: () => Promise<ServerPet[]> = async () => [];
   const account: AccountSelectionSource = {
     get: async () => ({ petId: "1", version }),
     put: async (petId, expected) => { puts.push([petId, expected]); const next = outcomes.shift(); if (next) throw next; return { petId, version: expected + 1 }; },
-    list: async () => [],
+    list: () => { lists++; return listed(); },
   };
   const lost: (string | null)[] = [];
   const selection = createServerPetSelection("a", async (id) => pet(id), hint(), () => assert.fail(), () => true, Date.now, account);
@@ -112,14 +113,35 @@ test("#626-S5 저장 통신 실패는 화면을 유지하고 다시 시도를 �
   selection.retrySave(); await settle();
   assert.deepEqual(puts.at(-1), ["2", 9], "다시 시도는 다시 읽은 최신 version으로");
 
-  for (const [code, status] of [["FORBIDDEN", "forbidden"], ["NOT_FOUND", "missing"]] as const) {
-    outcomes.push(error(code));
-    await selection.confirmForHome("3"); await settle();
-    assert.equal(selection.getSnapshot().status, status, `저장 ${code}는 그 아이의 화면을 정리`);
-    assert.equal(selection.getSnapshot().pet, null);
-    assert.deepEqual(selection.getSaveSnapshot(), { status: "idle" }, `${code}는 저장 재시도로 남기지 않음`);
-  }
+  outcomes.push(error("FORBIDDEN"));
+  await selection.confirmForHome("3"); await settle();
+  assert.equal(selection.getSnapshot().status, "forbidden", "저장 FORBIDDEN은 그 아이의 화면을 정리");
+  assert.equal(selection.getSnapshot().pet, null);
+  assert.deepEqual(selection.getSaveSnapshot(), { status: "idle" }, "접근 상실은 저장 재시도로 남기지 않음");
+  assert.equal(lists, 1, "거절 직후 접근 가능 목록을 다시 읽음");
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "done", remaining: 0 }, "0마리면 최초 설정으로 보낼 수 있게 알림");
+
+  listed = async () => { throw error("REQUEST_FAILED"); };
+  outcomes.push(error("NOT_FOUND"));
+  await selection.confirmForHome("3"); await settle();
+  assert.equal(selection.getSnapshot().status, "missing");
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "failed" }, "목록 재조회 실패는 차단한 채 다시 불러오기로 남김");
+  listed = async () => [pet("7")];
+  selection.retryRecheck(); await settle();
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "done", remaining: 1 });
+  assert.equal(selection.getSnapshot().status, "missing", "남은 아이로 몰래 바꾸지 않음");
   assert.deepEqual(lost, ["3", "3"]);
+
+  let expired = 0;
+  let reads = 0;
+  // 저장 전 version 읽기는 성공하고, 409 뒤 다시 읽을 때 세션이 끝난다
+  const reloadLost: AccountSelectionSource = { ...account, get: async () => { if (reads++ > 0) throw error("UNAUTHORIZED"); return { petId: null, version: 0 }; }, put: async () => { throw error("CONFLICT"); } };
+  const conflicted = createServerPetSelection("b", async (id) => pet(id), hint(), () => { expired++; }, () => true, Date.now, reloadLost);
+  await conflicted.confirmForHome("4"); await settle();
+  assert.equal(reads, 2, "PUT 409 뒤 version을 다시 읽음");
+  assert.equal(expired, 1, "409 뒤 version 재조회의 401은 로그인 복구");
+  assert.equal(conflicted.getSnapshot().status, "session-lost");
+  assert.deepEqual(conflicted.getSaveSnapshot(), { status: "idle" });
 });
 
 test("#626-S5 [동시성] 새 선택·세션 만료 뒤 늦게 끝난 이전 저장은 현재 상태를 바꾸지 못하고, 저장 중 401은 세션을 차단한다", async () => {
