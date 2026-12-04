@@ -2,9 +2,12 @@ import type { SearchArea } from "../types/Place";
 
 export function searchAreaDetails(area: SearchArea) {
   if (area.type === "REGION") return { locality: area.description, lines: [] };
-  const parts = area.description.split(" · ");
-  const locality = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청|전라|전북|전남|경상|제주)/.test(parts[0]) ? parts.shift() ?? "" : "";
-  return { locality, lines: parts.filter(Boolean) };
+  const [first = "", ...rest] = area.description.split(" · ");
+  // 역 카탈로그는 주소 뒤에 노선을 둔다. 주소가 없는 행은 노선명부터 시작한다.
+  const startsWithLine = /(?:선|철도|경전철|호선)$/.test(first) || first === "에버라인" || first === "의정부";
+  return startsWithLine
+    ? { locality: "", lines: [first, ...rest].filter(Boolean) }
+    : { locality: first, lines: rest.filter(Boolean) };
 }
 
 // 서울시 노선별 색상표의 RGB. 원본 카탈로그의 노선명 변형은 같은 색으로 표시한다.

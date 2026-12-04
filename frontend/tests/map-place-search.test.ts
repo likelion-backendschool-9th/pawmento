@@ -1,3 +1,4 @@
+import { searchAreaDetails, stationLineColors } from "../features/map/utils/searchAreaPresentation.ts";
 import { confirmedSearchAreas, confirmedSearchPlaces, confirmedSearchSheet, searchCanvasPlaces, searchFocusTarget } from "../features/map/utils/placeSearchSession.ts";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
@@ -661,4 +662,23 @@ test("#388-S5 확정한 검색어의 정상 결과만 지도와 목록에 쓴다
   assert.deepEqual(confirmedSearchPlaces({ status: "loading", text: "강남역", result, message: "" }, "강남역"), []);
   assert.deepEqual(confirmedSearchPlaces({ status: "error", text: "강남역", result: null, message: "" }, "강남역"), []);
   assert.deepEqual(confirmedSearchPlaces({ status: "done", text: "강남역", result: empty, message: "" }, "강남역"), []);
+});
+
+test("역 주소는 지역 머리말이 달라도 노선 배지와 분리한다", () => {
+  const area = { type: "STATION" as const, name: "역", latitude: 37.5, longitude: 127 };
+  for (const [locality, lines] of [
+    ["서울특별시 마포구", ["5호선", "6호선", "인천국제공항선", "경의중앙선"]],
+    ["수성구 달구벌대로", ["대구 도시철도 2호선"]],
+    ["충남 천안시", ["경부선"]],
+    ["수택동 870-3", ["8호선"]],
+  ] as const) {
+    assert.deepEqual(searchAreaDetails({ ...area, description: [locality, ...lines].join(" · ") }), { locality, lines });
+  }
+  assert.deepEqual(searchAreaDetails({ ...area, description: "에버라인" }), { locality: "", lines: ["에버라인"] });
+});
+
+test("같은 수도권 노선 이름에는 같은 색을 적용하고 타 권역 동명 노선과 구분한다", () => {
+  assert.deepEqual(stationLineColors("인천국제공항선"), stationLineColors("공항철도"));
+  assert.deepEqual(stationLineColors("수도권  도시철도 9호선"), stationLineColors("9호선"));
+  assert.equal(stationLineColors("대구 도시철도 2호선"), undefined);
 });
