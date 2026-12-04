@@ -36,6 +36,7 @@ import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Purpos
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Recipient;
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Source;
 import com.pawmento.member.application.port.in.RecordLocationUsageUseCase;
+import com.pawmento.member.application.port.in.RecordProvidedLocationUsageUseCase;
 import com.pawmento.member.application.port.out.HardDeleteMemberPort;
 import com.pawmento.support.SignUpTokens;
 
@@ -65,6 +66,9 @@ class LocationUsageRecordTest {
 
 	@Autowired
 	private RecordLocationUsageUseCase recordLocationUsage;
+
+	@Autowired
+	private RecordProvidedLocationUsageUseCase recordProvided;
 
 	@Autowired
 	private DeleteExpiredLocationUsageRecordsUseCase deleteExpired;
@@ -110,9 +114,12 @@ class LocationUsageRecordTest {
 			recordLocationUsage.record(operator(b));
 			recordLocationUsage.record(operator(other));
 		});
-		// 보여 주기 전 기록은 트랜잭션 밖에서도 따로 커밋된다. 같은 날 두 번 보여 줘도 한 줄이다 (#510-R1)
-		recordLocationUsage.recordBeforeProviding(familyView(other, b));
-		recordLocationUsage.recordBeforeProviding(familyView(other, b));
+		// 보여 주기 기록은 읽기 전용 조회 트랜잭션 안에서 불려도 따로 커밋된다(전파 속성이 REQUIRED면 쓰기가 거절된다).
+		// 같은 날 같은 내용을 두 번 넘겨도 한 줄이다 (#510-R1, #667 리뷰)
+		TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
+		readOnly.setReadOnly(true);
+		readOnly.executeWithoutResult(
+				status -> recordProvided.recordProvided(List.of(familyView(other, b), familyView(other, b))));
 
 		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie(aEmail)))
 			.andExpect(status().isNoContent());

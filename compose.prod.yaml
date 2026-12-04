@@ -59,6 +59,8 @@ services:
       # 앱은 한국 시간 자정, Cloudflare는 UTC 자정(한국 오전 9시)에 한도를 새로 세서 Cloudflare 하루에 최대 40장이 걸친다.
       # 40장은 워커가 밀리지 않고 처리할 때의 추정치다. 9b로 되돌리면 이 값도 3으로 함께 넣는다(docs/deploy.md)
       PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL: ${PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL:-20}
+      # 6개월 지난 위치정보 확인자료 정리(#510). 기본 켜짐
+      PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:-true}
 
   frontend:
     image: ghcr.io/${GITHUB_OWNER:?GITHUB_OWNER를 .env에 설정하세요}/pawmento-frontend:${IMAGE_TAG:?IMAGE_TAG를 설정하세요}

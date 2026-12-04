@@ -46,11 +46,11 @@ class MemberHardDeleteAdapter implements LoadExpiredWithdrawalsPort, LockMemberF
 	public void hardDelete(Long memberId, Instant now) {
 		// 그 회원이 위치의 주인인 확인자료는 지운다. 그 회원에게 보여 준 확인자료는 위치 주인이 확인할 근거라
 		// 줄을 남기고 받은 회원만 비운다 (#510-R4, #664 리뷰)
-		entityManager.createQuery("delete from LocationUsageRecordJpaEntity r where r.memberId = :memberId")
+		entityManager.createQuery("delete from LocationUsageJpaEntity r where r.memberId = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();
 		entityManager.createQuery("""
-				update LocationUsageRecordJpaEntity r set r.recipientMemberId = null
+				update LocationUsageJpaEntity r set r.recipientMemberId = null
 				where r.recipientMemberId = :memberId
 				""")
 			.setParameter("memberId", memberId)
