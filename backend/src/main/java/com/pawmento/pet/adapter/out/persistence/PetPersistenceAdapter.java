@@ -7,6 +7,7 @@ import org.postgresql.util.PSQLException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.pet.application.exception.PetConcurrentModificationException;
 import com.pawmento.pet.application.exception.PetHasRecordsException;
@@ -25,6 +26,7 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 		LoadPetProfilePhotoReferencePort, LoadPetsByIdsPort {
 
 	private final PetJpaRepository petJpaRepository;
+	private final PetSelectionJpaRepository petSelections;
 
 	@Override
 	public List<Pet> findByIds(List<Long> petIds) {
@@ -84,8 +86,10 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 	}
 
 	@Override
+	@Transactional
 	public void deleteById(Long petId) {
 		try {
+			petSelections.clearPet(petId);
 			petJpaRepository.deleteById(petId);
 			petJpaRepository.flush();
 		}
