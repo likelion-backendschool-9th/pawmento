@@ -4,6 +4,7 @@ import com.pawmento.diary.application.exception.*;
 import com.pawmento.diary.application.port.out.*;
 import com.pawmento.diary.domain.DiaryEntry;
 import com.pawmento.diary.domain.DiaryListFilter;
+import com.pawmento.diary.domain.DiaryLocationIntent;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,7 +32,8 @@ public class DiaryEntryPersistenceAdapter
         CountDiaryEntriesPort,
         LoadDiaryCalendarPort,
         DiaryAttachmentsPort,
-        DiaryPurgePort {
+        DiaryPurgePort,
+        DiaryLocationErasurePort {
   private final DiaryEntryJpaRepository rows;
   private final DiaryAttachmentJpaRepository attachmentRows;
   @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
@@ -80,6 +82,39 @@ public class DiaryEntryPersistenceAdapter
                       return new DiaryPurgePort.Target(
                           row.getId(), row.getPetId(), row.getCreatedBy(), row.getVersion());
                     }));
+  }
+
+  public List<Long> findIds(Long authorId, Long assetId, long afterId, int limit) {
+    return read(() -> rows.findLocationErasureIds(authorId, assetId, afterId,
+        org.springframework.data.domain.PageRequest.of(0, limit)));
+  }
+
+  public Optional<DiaryLocationErasurePort.Row> inspectForErasure(Long id) {
+    return read(() -> rows.findById(id).map(DiaryEntryPersistenceAdapter::erasureRow));
+  }
+
+  public Optional<DiaryLocationErasurePort.Row> lockForErasure(Long id) {
+    return read(() -> rows.findForUpdate(id).map(row -> {
+      entityManager.refresh(row, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+      return erasureRow(row);
+    }));
+  }
+
+  public void clear(Long id, Long version, java.time.Instant now) {
+    if (rows.clearLocation(id, version, now, DiaryLocationIntent.Mode.NONE) != 1)
+      throw new DiaryVersionConflictException();
+  }
+
+  private static DiaryLocationErasurePort.Row erasureRow(DiaryEntryJpaEntity row) {
+    boolean hasLocation = row.getLocationMode() != DiaryLocationIntent.Mode.NONE
+        || row.getLocationLatitude() != null || row.getLocationLongitude() != null
+        || row.getLocationPlaceName() != null || row.getLocationSourceAssetId() != null
+        || row.getLocationConsentRevision() != null;
+    return new DiaryLocationErasurePort.Row(row.getId(), row.getPetId(), row.getCreatedBy(), row.getVersion(), row.getLocationSourceAssetId(),
+        row.getLocationMode() == null && row.getLocationLatitude() == null
+            && row.getLocationLongitude() == null && row.getLocationPlaceName() == null
+            && row.getLocationSourceAssetId() == null && row.getLocationConsentRevision() == null,
+        hasLocation);
   }
 
   public boolean existsByPetId(Long petId) {

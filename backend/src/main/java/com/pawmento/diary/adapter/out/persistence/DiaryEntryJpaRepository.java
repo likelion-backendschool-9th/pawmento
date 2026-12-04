@@ -84,4 +84,18 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
 
   @Query("select e.id from DiaryEntryJpaEntity e where e.petId = :petId order by e.id")
   List<Long> findIdsByPetId(@Param("petId") Long petId);
+  @Query("select e.id from DiaryEntryJpaEntity e where e.id > :afterId and "
+      + "((:authorId is not null and e.createdBy=:authorId) or "
+      + "(:assetId is not null and e.locationSourceAssetId=:assetId)) order by e.id")
+  List<Long> findLocationErasureIds(@Param("authorId") Long authorId, @Param("assetId") Long assetId,
+      @Param("afterId") long afterId, org.springframework.data.domain.Pageable pageable);
+
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query("update DiaryEntryJpaEntity e set e.locationMode=:none, "
+      + "e.locationLatitude=null, e.locationLongitude=null, e.locationPlaceName=null, "
+      + "e.locationSourceAssetId=null, e.locationConsentRevision=null, e.updatedAt=:now, e.version=e.version+1 "
+      + "where e.id=:id and e.version=:version")
+  int clearLocation(@Param("id") Long id, @Param("version") Long version, @Param("now") Instant now,
+      @Param("none") com.pawmento.diary.domain.DiaryLocationIntent.Mode none);
+
 }

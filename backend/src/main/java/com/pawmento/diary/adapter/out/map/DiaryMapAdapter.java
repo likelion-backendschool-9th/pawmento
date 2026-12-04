@@ -8,6 +8,7 @@ import com.pawmento.map.application.port.in.ApplyDiaryLocationUseCase;
 import com.pawmento.map.application.port.in.DiaryLocationInput;
 import com.pawmento.map.application.port.in.DiaryLocationSnapshot;
 import com.pawmento.map.application.port.in.GetDiaryLocationUseCase;
+import com.pawmento.map.application.port.in.FindDiaryLocationErasureIdsUseCase;
 import com.pawmento.map.application.port.in.ReconcileDiaryLocationCommand;
 import com.pawmento.map.application.port.in.ReconcileDiaryLocationUseCase;
 import com.pawmento.map.application.port.in.ResolveLocationAddressUseCase;
@@ -19,9 +20,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DiaryMapAdapter implements DiaryMapPort {
   private final GetDiaryLocationUseCase read;
+  private final FindDiaryLocationErasureIdsUseCase erasure;
   private final ApplyDiaryLocationUseCase apply;
   private final ReconcileDiaryLocationUseCase reconcile;
   private final ResolveLocationAddressUseCase address;
+
+  public java.util.List<Long> erasureIds(Long authorId, Long assetId, long afterId, int limit) {
+    return erasure.find(authorId, assetId, afterId, limit);
+  }
 
   public Optional<DiaryMapSnapshot> find(Long id) {
     return read.get(id)

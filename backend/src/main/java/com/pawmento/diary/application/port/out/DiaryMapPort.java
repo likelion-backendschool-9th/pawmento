@@ -4,6 +4,8 @@ import com.pawmento.diary.domain.DiaryLocationIntent;
 import java.util.Optional;
 
 public interface DiaryMapPort {
+  java.util.List<Long> erasureIds(Long authorId, Long sourceAssetId, long afterDiaryId, int limit);
+
   enum Result {
     APPLIED,
     DUPLICATE,

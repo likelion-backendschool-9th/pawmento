@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.map.application.exception.DiaryLocationPersistenceUnavailableException;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
+import com.pawmento.map.application.port.out.FindDiaryLocationErasureIdsPort;
 import com.pawmento.map.application.port.out.LoadMapPinsPort;
 import com.pawmento.map.domain.DiaryLocation;
 import com.pawmento.map.domain.DiaryLocationState;
@@ -21,7 +22,7 @@ import jakarta.persistence.LockModeType;
 @Component
 class DiaryLocationPersistenceAdapter
 		implements LoadMapPinsPort,
-			DiaryLocationStorePort {
+			DiaryLocationStorePort, FindDiaryLocationErasureIdsPort {
 
 	private final DiaryLocationJpaRepository diaryLocationJpaRepository;
 
@@ -30,6 +31,12 @@ class DiaryLocationPersistenceAdapter
 	DiaryLocationPersistenceAdapter(DiaryLocationJpaRepository diaryLocationJpaRepository, EntityManager entityManager) {
 		this.diaryLocationJpaRepository = diaryLocationJpaRepository;
 		this.entityManager = entityManager;
+	}
+
+	@Override
+	public List<Long> findErasureIds(Long authorId, Long assetId, long afterId, int limit) {
+		return execute(() -> diaryLocationJpaRepository.findErasureIds(
+				authorId, assetId, afterId, PageRequest.of(0, limit)));
 	}
 
 	@Override
