@@ -89,11 +89,11 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
 
   const revokePet = useCallback((id: string) => {
     dismissResult(id);
+    if (owner) walks.revokeAccess(owner, id);
     if (id !== petId) return;
     revision.current++;
     operation.current = false;
     recorder.current = null;
-    if (owner) walks.forget(owner, id);
     setLoadedPet(null);
     setPhase("checking");
     setWalk(null);
@@ -187,10 +187,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     dismissResult(petId);
     setPhase("starting");
     const current = revision.current;
-    const canPersist = () => revision.current === current;
-    const isCurrent = () => access.current.mounted && canPersist();
+    const isCurrent = () => access.current.mounted && revision.current === current;
     try {
-      const started = await walks.start(owner, petId, canPersist);
+      const started = await walks.start(owner, petId);
       if (!isCurrent()) return;
       setClosed(false);
       setUnsent(false);
@@ -257,10 +256,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       setPhase("ending");
       const active = recorder.current;
       const current = revision.current;
-      const canPersist = () => revision.current === current;
-      const isCurrent = () => access.current.mounted && canPersist();
+      const isCurrent = () => access.current.mounted && revision.current === current;
       try {
-        const result = await walks.end(owner, walk, active, options, canPersist);
+        const result = await walks.end(owner, walk, active, options);
         if (!isCurrent()) return;
         setOutcome(result);
         setCompleted((previous) => ({ ...previous, [walk.petId]: { walk, points: [...active.points], outcome: result } }));
@@ -279,11 +277,6 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     [walk, owner, walks],
   );
 
-  // 서버가 이미 닫은 산책은 이어 갈 수 없으니 기록을 비운다
-  const leave = useCallback(() => {
-    if (owner && petId) walks.forget(owner, petId);
-  }, [walks, owner, petId]);
-
   const supported = typeof navigator === "undefined" || "geolocation" in navigator;
   const seconds = walk ? phase === "ended" && outcome ? walkSeconds({ ...walk, ...outcome, points }) : elapsedSeconds(walk.startedAt, now) : 0;
   return {
@@ -301,7 +294,6 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     revokePet,
     start,
     finish,
-    leave,
     consentNeeded,
     consentBusy,
     consentError,

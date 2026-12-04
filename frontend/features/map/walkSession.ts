@@ -3,16 +3,27 @@ import { WalkRecorder } from "./utils/WalkRecorder.ts";
 
 // owner는 로그인한 계정 id다. 진행 중인 산책을 계정별로 따로 남기려고 쓴다.
 export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
+  const pending = new Set<{ owner: string; petId: string; revoked: boolean }>();
+  function track(owner: string, petId: string) {
+    const request = { owner, petId, revoked: false };
+    pending.add(request);
+    return request;
+  }
+
   return {
     // 산책을 시작하고 이어 갈 수 있게 남겨 둔다
     async start(
       owner: string,
       petId: string,
-      canRemember: () => boolean = () => true,
     ): Promise<{ walk: Walk; recorder: WalkRecorder }> {
-      const walk = await api.start(petId);
-      if (canRemember()) store.save(owner, { walk, points: [], sentCount: 0 });
-      return { walk, recorder: new WalkRecorder(api, walk.walkId) };
+      const request = track(owner, petId);
+      try {
+        const walk = await api.start(petId);
+        if (!request.revoked) store.save(owner, { walk, points: [], sentCount: 0 });
+        return { walk, recorder: new WalkRecorder(api, walk.walkId) };
+      } finally {
+        pending.delete(request);
+      }
     },
 
     // 새로고침 전에 걷던 산책이 있으면 이어 간다
@@ -37,7 +48,10 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
       });
     },
 
-    forget(owner: string, petId: string): void {
+    revokeAccess(owner: string, petId: string): void {
+      for (const request of pending) {
+        if (request.owner === owner && request.petId === petId) request.revoked = true;
+      }
       store.clear(owner, petId);
     },
 
@@ -51,19 +65,25 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
       walk: Walk,
       recorder: WalkRecorder,
       options: { flush: boolean } = { flush: true },
-      canPersist: () => boolean = () => true,
     ): Promise<WalkOutcome> {
-      if (options.flush) {
-        try {
-          await recorder.flush();
-        } catch (cause) {
-          if (!recorder.closed) throw cause;
+      const request = track(owner, walk.petId);
+      try {
+        if (options.flush) {
+          try {
+            await recorder.flush();
+          } catch (cause) {
+            if (!recorder.closed) throw cause;
+          }
         }
+        if (request.revoked) throw Error("산책을 종료할 수 없는 상태예요.");
+        const result = await api.end(walk.walkId);
+        if (!request.revoked && store.load(owner, walk.petId)?.walk.walkId === walk.walkId) {
+          store.clear(owner, walk.petId);
+        }
+        return { ...result, complete: recorder.pendingCount === 0 };
+      } finally {
+        pending.delete(request);
       }
-      if (!canPersist()) throw Error("산책을 종료할 수 없는 상태예요.");
-      const result = await api.end(walk.walkId);
-      if (canPersist()) store.clear(owner, walk.petId);
-      return { ...result, complete: recorder.pendingCount === 0 };
     },
   };
 }

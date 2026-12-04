@@ -5,7 +5,7 @@ import { serverWalkMapRoute } from "../features/map/utils/serverWalkMapRoute.ts"
 import { createWalkSession } from "../features/map/walkSession.ts";
 import { WalkRecorder } from "../features/map/utils/WalkRecorder.ts";
 import { FLUSH_EVERY_POINTS } from "../features/map/utils/walk.ts";
-import type { Walk, WalkEnd, WalkPoint } from "../features/map/types/Walk.ts";
+import type { ActiveWalk, Walk, WalkEnd, WalkPoint } from "../features/map/types/Walk.ts";
 
 test("#636-S1 실계정 산책 경로에서 시작과 날짜별 기록을 구분한다", () => {
   assert.deepEqual(serverWalkMapRoute("/pets/10/map/walk"), { petId: "10", view: "outing", date: null });
@@ -93,41 +93,44 @@ test("#636-S2 위치 권한을 잃으면 마지막 위치를 다시 기록하지
   assert.deepEqual(tracker.snapshot(), { registrations: 1, cleaned: [1], timerStops: 1 });
 });
 
-test("#636-S2 늦게 도착한 시작·종료 응답은 접근을 해제했는지에 따라 복원 정보를 갱신한다", async () => {
-  for (const revoked of [true, false]) await assertLateResponses(revoked);
+test("#636-S5 계정별 산책 요청과 늦은 응답은 다른 계정의 복원 정보를 바꾸지 않는다", async () => {
+  for (const revoked of [true, false]) {
+    const started = Promise.withResolvers<Walk>();
+    const ended = Promise.withResolvers<WalkEnd>();
+    const endRequested = Promise.withResolvers<void>();
+    const records = new Map<string, ActiveWalk>();
+    const key = (owner: string, petId: string) => JSON.stringify([owner, petId]);
+    const walks = createWalkSession({
+      start: () => started.promise,
+      async addPoints() {},
+      end() {
+        endRequested.resolve();
+        return ended.promise;
+      },
+    }, {
+      load: (owner, petId) => records.get(key(owner, petId)) ?? null,
+      save: (owner, active) => { records.set(key(owner, active.walk.petId), active); },
+      clear: (owner, petId) => { records.delete(key(owner, petId)); },
+    });
+
+    const first = walks.start("A", "10");
+    const second = walks.start("B", "10");
+    if (revoked) walks.revokeAccess("A", "10");
+    started.resolve({ walkId: "11", petId: "10", startedAt: "2026-12-05T01:00:00Z" });
+    await first;
+    const { walk, recorder } = await second;
+    assert.equal(walks.resume("A", "10")?.walk.walkId, revoked ? undefined : "11");
+    assert.equal(walks.resume("B", "10")?.walk.walkId, "11");
+
+    const ending = walks.end("B", walk, recorder, { flush: false });
+    await endRequested.promise;
+    if (revoked) {
+      walks.revokeAccess("B", "10");
+      records.set(key("B", "10"), { walk: { ...walk, walkId: "12" }, points: [], sentCount: 0 });
+    }
+    ended.resolve({ status: "ENDED", endedAt: "2026-12-05T01:05:00Z" });
+    await ending;
+    assert.equal(walks.resume("B", "10")?.walk.walkId, revoked ? "12" : undefined);
+    assert.equal(walks.resume("A", "10")?.walk.walkId, revoked ? undefined : "11");
+  }
 });
-
-async function assertLateResponses(revoked: boolean) {
-  let canPersist = true;
-  const started = Promise.withResolvers<Walk>();
-  const ended = Promise.withResolvers<WalkEnd>();
-  const endRequested = Promise.withResolvers<void>();
-  const saved: string[] = [];
-  const cleared: string[] = [];
-  const walks = createWalkSession({
-    start: () => started.promise,
-    async addPoints() {},
-    end() {
-      endRequested.resolve();
-      return ended.promise;
-    },
-  }, {
-    load: () => null,
-    save: (_owner, active) => { saved.push(active.walk.walkId); },
-    clear: (_owner, petId) => { cleared.push(petId); },
-  });
-
-  const starting = walks.start("me", "10", () => canPersist);
-  canPersist = !revoked;
-  started.resolve({ walkId: "11", petId: "10", startedAt: "2026-12-05T01:00:00Z" });
-  const { walk, recorder } = await starting;
-  assert.deepEqual(saved, revoked ? [] : ["11"]);
-
-  canPersist = true;
-  const ending = walks.end("me", walk, recorder, { flush: false }, () => canPersist);
-  await endRequested.promise;
-  canPersist = !revoked;
-  ended.resolve({ status: "ENDED", endedAt: "2026-12-05T01:05:00Z" });
-  await ending;
-  assert.deepEqual(cleared, revoked ? [] : ["10"]);
-}
