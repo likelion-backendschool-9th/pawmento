@@ -24,4 +24,10 @@ interface DiaryLocationJpaRepository extends JpaRepository<DiaryLocationJpaEntit
 			@Param("minLatitude") double minLatitude, @Param("minLongitude") double minLongitude,
 			@Param("maxLatitude") double maxLatitude, @Param("maxLongitude") double maxLongitude, Pageable pageable);
 
+  @Query("select l.diaryId from DiaryLocationJpaEntity l where l.diaryId > :afterId and "
+      + "((:authorId is not null and l.createdBy=:authorId) or "
+      + "(:assetId is not null and l.sourceAssetId=:assetId)) order by l.diaryId")
+  List<Long> findErasureIds(@Param("authorId") Long authorId, @Param("assetId") Long assetId,
+      @Param("afterId") long afterId, Pageable pageable);
+
 }
