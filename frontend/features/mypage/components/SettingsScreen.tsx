@@ -86,6 +86,14 @@ export function SettingsScreen() {
         {app.sessionSource === "demo" && <DemoNotices />}
         <section className={s.panel}>
           <h2>내 계정과 활동</h2>
+          <Link className={s.sourceLink} href="/account">
+            <strong>내 정보 관리</strong>
+            <Icon name="chevron" size={16} />
+          </Link>
+          <Link className={s.sourceLink} href="/me/activity">
+            <strong>내가 쓴 글 · 댓글 · 북마크</strong>
+            <Icon name="chevron" size={16} />
+          </Link>
           <Link className={s.sourceLink} href="/reset-password">
             <strong>{app.sessionSource === "demo" ? "데모 비밀번호 변경" : "비밀번호 변경"}</strong>
             <Icon name="chevron" size={16} />
