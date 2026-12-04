@@ -268,9 +268,10 @@ jobs:
             COMPOSE="docker compose -f compose.yaml -f compose.prod.yaml"
             $COMPOSE pull
             $COMPOSE up -d --no-build
-            # Compose can reuse nginx even when the mounted configuration changed.
+            # scp가 같은 경로에 설정을 덮어쓰면 컨테이너에는 새 내용이 보이지만, 재사용된 nginx 프로세스는 설정을 다시 읽지 않는다.
             $COMPOSE exec -T nginx cat /etc/nginx/conf.d/default.conf | cmp -s nginx/proxy.conf - || {
-              echo "Team nginx does not see the deployed proxy configuration."
+              echo "서버와 팀 nginx 컨테이너의 설정 파일이 다릅니다."
+              echo "서버의 ~/pawmento에서 docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate nginx로 팀 nginx를 다시 만든 뒤 배포를 재실행해 주세요."
               exit 1
             }
             $COMPOSE exec -T nginx nginx -t
