@@ -44,3 +44,9 @@
 
 .mapState { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; background: var(--surface, #fafaf5); }
 .sheet > label:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+.locationOptions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.locationOptions button { display:inline-flex; align-items:center; gap:6px; min-height:44px; }
+
+.autoPreview > section { margin-top:0; padding:12px; border-radius:18px; }
+.autoPreview > section > div { aspect-ratio:1.6; }
