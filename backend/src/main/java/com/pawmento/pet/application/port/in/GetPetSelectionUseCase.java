@@ -1,5 +1,5 @@
 package com.pawmento.pet.application.port.in;
 
 public interface GetPetSelectionUseCase {
-  PetSelectionResult get(Long memberId);
+  GetPetSelectionResult get(GetPetSelectionQuery query);
 }

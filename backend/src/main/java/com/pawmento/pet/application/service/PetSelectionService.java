@@ -22,26 +22,27 @@ public class PetSelectionService implements GetPetSelectionUseCase, ChangePetSel
 
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public PetSelectionResult get(Long memberId) {
+  public GetPetSelectionResult get(GetPetSelectionQuery query) {
+    Long memberId = query.memberId();
     var selection = selections.find(memberId);
-    if (selection.petId() == null) return new PetSelectionResult(null, selection.version());
+    if (selection.petId() == null) return new GetPetSelectionResult(null, selection.version());
     var pet = pets.findById(selection.petId()).orElse(null);
     // 이탈한 가족의 과거 선택을 유효한 프로필로 반환하거나 GET에서 새 선택으로 저장하지 않는다.
-    return new PetSelectionResult(pet != null && PetAccess.canAccess(pet, memberId, family) ? pet.getId() : null,
+    return new GetPetSelectionResult(pet != null && PetAccess.canAccess(pet, memberId, family) ? pet.getId() : null,
         selection.version());
   }
 
   @Override
   @Transactional
-  public PetSelectionResult change(ChangePetSelectionCommand command) {
+  public GetPetSelectionResult change(ChangePetSelectionCommand command) {
     members.requireActive(command.memberId());
     var pet = petLocks.lock(command.petId()).orElseThrow(PetNotFoundException::new);
     if (!PetAccess.canAccess(pet, command.memberId(), family)) throw new PetAccessDeniedException();
     var current = selections.lock(command.memberId());
     if (!current.hasVersion(command.version())) throw new PetSelectionConflictException();
     if (Objects.equals(current.petId(), command.petId()))
-      return new PetSelectionResult(current.petId(), current.version());
+      return new GetPetSelectionResult(current.petId(), current.version());
     var saved = selections.save(command.memberId(), command.petId());
-    return new PetSelectionResult(saved.petId(), saved.version());
+    return new GetPetSelectionResult(saved.petId(), saved.version());
   }
 }

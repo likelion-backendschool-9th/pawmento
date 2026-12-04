@@ -128,8 +128,9 @@ class PetSelectionScenarioTest {
     putSelection(owner.getId(), Long.MAX_VALUE, 0).andExpect(status().isNotFound());
     for (String body : List.of("{}", "{\"petId\":1}", "{\"petId\":null,\"version\":0}",
         "{\"petId\":0,\"version\":0}", "{\"petId\":1,\"version\":-1}"))
-      mvc.perform(put(ROOT).with(jwt().jwt(j -> j.subject("" + owner.getId())))
-          .contentType("application/json").content(body)).andExpect(status().isBadRequest());
+      assertThat(mvc.perform(put(ROOT).with(jwt().jwt(j -> j.subject("" + owner.getId())))
+          .contentType("application/json").content(body)).andReturn().getResponse().getStatus())
+          .as("body=%s", body).isEqualTo(400);
     putSelection(family, shared, 0).andExpect(status().isOk());
     leave.leave(new LeaveFamilyCommand(family, shared));
     getSelection(family).andExpect(status().isOk()).andExpect(jsonPath("$.petId").value(nullValue()))
@@ -146,11 +147,11 @@ class PetSelectionScenarioTest {
     long member = member().getId();
     long a = pet(member), b = pet(member), c = pet(member);
     compete(member, a, b, 0);
-    var current = read.get(member);
+    var current = read.get(new GetPetSelectionQuery(member));
     assertThat(current.version()).isEqualTo(1);
     var others = List.of(a, b, c).stream().filter(id -> !id.equals(current.petId())).toList();
     compete(member, others.get(0), others.get(1), 1);
-    assertThat(read.get(member).version()).isEqualTo(2);
+    assertThat(read.get(new GetPetSelectionQuery(member)).version()).isEqualTo(2);
     assertThat(jdbc.queryForObject("select count(*) from pet_selection where member_id=?", Long.class, member)).isEqualTo(1);
   }
   private void compete(long member, long a, long b, long version) throws Exception {
@@ -191,8 +192,8 @@ class PetSelectionScenarioTest {
                 + " and query like '%from pets where id =%'", Long.class) > 0);
         release.countDown(); removal.get(10, TimeUnit.SECONDS);
         assertThat(selection.get(10, TimeUnit.SECONDS)).isEqualTo(403);
-        assertThat(read.get(family).petId()).isNull();
-        assertThat(read.get(family).version()).isZero();
+        assertThat(read.get(new GetPetSelectionQuery(family)).petId()).isNull();
+        assertThat(read.get(new GetPetSelectionQuery(family)).version()).isZero();
       } finally { release.countDown(); }
     }
   }
@@ -208,8 +209,8 @@ class PetSelectionScenarioTest {
       // 바깥 트랜잭션 없는 저장소 직접 호출도 설정 정리/아이 삭제를 함께 롤백해야 한다.
       assertThatThrownBy(() -> petStorage.deleteById(a))
           .isInstanceOf(com.pawmento.pet.application.exception.PetHasRecordsException.class);
-      assertThat(read.get(owner).petId()).isEqualTo(a);
-      assertThat(read.get(owner).version()).isEqualTo(1);
+      assertThat(read.get(new GetPetSelectionQuery(owner)).petId()).isEqualTo(a);
+      assertThat(read.get(new GetPetSelectionQuery(owner)).version()).isEqualTo(1);
     } finally {
       deleteDiary.delete(new com.pawmento.diary.application.port.in.DeleteDiaryEntryCommand(
           owner, a, diary.diaryId(), diary.version()));
@@ -218,8 +219,8 @@ class PetSelectionScenarioTest {
       purge.delete(a);
       throw new IllegalStateException("downstream cleanup failed");
     })).isInstanceOf(IllegalStateException.class);
-    assertThat(read.get(owner).petId()).isEqualTo(a);
-    assertThat(read.get(owner).version()).isEqualTo(1);
+    assertThat(read.get(new GetPetSelectionQuery(owner)).petId()).isEqualTo(a);
+    assertThat(read.get(new GetPetSelectionQuery(owner)).version()).isEqualTo(1);
     mvc.perform(delete("/api/v1/pets/" + a).with(jwt().jwt(j -> j.subject("" + owner))))
         .andExpect(status().isNoContent());
     getSelection(owner).andExpect(jsonPath("$.petId").value(nullValue())).andExpect(jsonPath("$.version").value(2));
@@ -229,10 +230,10 @@ class PetSelectionScenarioTest {
     String sql = new org.springframework.core.io.ClassPathResource("db/pet-selection-schema.sql")
         .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
     tx.executeWithoutResult(s -> { jdbc.execute(sql); jdbc.execute(sql); });
-    assertThat(read.get(owner).version()).isEqualTo(3);
+    assertThat(read.get(new GetPetSelectionQuery(owner)).version()).isEqualTo(3);
     tx.executeWithoutResult(s -> purge.delete(b));
-    assertThat(read.get(owner).petId()).isNull();
-    assertThat(read.get(owner).version()).isEqualTo(4);
+    assertThat(read.get(new GetPetSelectionQuery(owner)).petId()).isNull();
+    assertThat(read.get(new GetPetSelectionQuery(owner)).version()).isEqualTo(4);
     tx.executeWithoutResult(s -> hardDelete.hardDelete(owner, Instant.now()));
     assertThat(jdbc.queryForObject("select count(*) from pet_selection where member_id=?", Long.class, owner)).isZero();
   }
