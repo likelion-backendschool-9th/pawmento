@@ -174,7 +174,12 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
                   setRotation(value => Math.max(0, Math.min(others.length - 5, value - delta * 180 / Math.PI / 28)));
                 }}
                 onPointerUp={finishRotation} onPointerCancel={finishRotation}
-                onClickCapture={event => { if (dragged.current) { event.preventDefault(); event.stopPropagation(); } }}>
+                onClickCapture={event => {
+                  if (!dragged.current) return;
+                  dragged.current = false;
+                  // 드래그가 만든 포인터 click만 한 번 소비한다. 키보드·보조 기술의 click은 허용한다.
+                  if (event.detail > 0) { event.preventDefault(); event.stopPropagation(); }
+                }}>
                 {orbit.map(({ index, angle, visible, peek }) => {
                   const displayAngle = angle;
                   const item = others[index];
