@@ -73,7 +73,7 @@ test("#85-S25 권한 오류는 실패로 표시하고 바뀐 세션에 이전 �
     await flow.remove("콩이", actions);
     assert.deepEqual(effects, status === 404
       ? ["요청 중", "접근 무효화", failure, "요청 종료"]
-      : ["요청 중", failure, "요청 종료"]);
+      : ["요청 중", failure, "요청 종료"], `DELETE status=${status}`);
   }
 
   for (const status of [204, 404]) {
@@ -94,7 +94,7 @@ test("#85-S25 권한 오류는 실패로 표시하고 바뀐 세션에 이전 �
     sameSession = false;
     response.resolve(new Response(null, { status }));
     await removal;
-    assert.deepEqual(effects, ["요청 중"]);
+    assert.deepEqual(effects, ["요청 중"], `세션 변경 후 DELETE status=${status}`);
   }
 });
 
@@ -109,6 +109,7 @@ test("#85-S26 응답을 잃으면 삭제를 재전송하지 않고 조회 결과
   ];
 
   for (const { managed, accessible, expected } of cases) {
+    const input = `managed=${managed} accessible=${accessible}`;
     const { actions, effects, flow } = removalFixture();
     actions.deletePet = async () => {
       effects.push("DELETE");
@@ -124,9 +125,9 @@ test("#85-S26 응답을 잃으면 삭제를 재전송하지 않고 조회 결과
     };
 
     await flow.remove("콩이", actions);
-    assert.deepEqual(effects.splice(0), ["요청 중", "DELETE", "unconfirmed", "요청 종료"]);
+    assert.deepEqual(effects.splice(0), ["요청 중", "DELETE", "unconfirmed", "요청 종료"], input);
 
     await flow.checkLatest(actions);
-    assert.deepEqual(effects, ["요청 중", "관리 상세 조회", ...expected, "요청 종료"]);
+    assert.deepEqual(effects, ["요청 중", "관리 상세 조회", ...expected, "요청 종료"], input);
   }
 });
