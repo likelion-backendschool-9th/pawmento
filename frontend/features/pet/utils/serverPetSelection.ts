@@ -24,6 +24,8 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   let saveRun = 0;
   let recheck: AccessRecheckState = { status: "idle" };
   let recheckRun = 0;
+  // 재조회를 시작한 아이. 같은 아이를 다시 확인하는 동안(홈 전환·탭 복귀)은 그 결과를 이어 쓴다
+  let recheckPetId: string | null = null;
   // 마지막으로 읽거나 저장한 계정 선택의 version. 모르면 저장 전에 다시 읽는다
   let accountVersion: number | null = null;
   let active = true, view = 0, session = 0;
@@ -51,10 +53,14 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     recheck = next;
     listeners.forEach((fn) => fn());
   }
-  function stopSaving() {
-    saveRun++; recheckRun++;
-    if (save.status !== "idle") setSave({ status: "idle" });
+  function clearRecheck() {
+    recheckRun++; recheckPetId = null;
     if (recheck.status !== "idle") setRecheck({ status: "idle" });
+  }
+  function stopSaving() {
+    saveRun++;
+    if (save.status !== "idle") setSave({ status: "idle" });
+    clearRecheck();
   }
   function expire() {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
@@ -66,15 +72,17 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   async function confirm(petId: string, explicit: boolean) {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return false;
     homeHandoff = null;
-    // 다른 확인이 시작되면 이전 접근 상실의 재조회 결과는 더 쓰지 않는다
-    recheckRun++;
-    if (recheck.status !== "idle") setRecheck({ status: "idle" });
+    // 다른 아이의 확인이 시작되면 이전 접근 상실의 재조회 결과는 더 쓰지 않는다.
+    // 같은 아이를 다시 확인하는 동안은 진행 중이거나 끝난 재조회를 이어 쓴다
+    if (petId !== recheckPetId) clearRecheck();
     const request = ++view, epoch = session, generation = access.get(petId) ?? 0;
     publish({ status: "loading", pet: null, requestedId: petId });
     try {
       const pet = await get(petId);
       if (!active || !isSessionCurrent() || epoch !== session || request !== view) return false;
       access.set(petId, (access.get(petId) ?? 0) + 1);
+      // 접근이 다시 확인됐으면 접근 상실 재조회 결과는 더 쓰지 않는다
+      if (recheckPetId === petId) clearRecheck();
       selected = pet.id;
       hint.write(accountId, pet.id);
       publish({ status: "ready", pet, requestedId: pet.id });
@@ -101,8 +109,7 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   function revoke(petId: string, status: "forbidden" | "missing") {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
     access.set(petId, (access.get(petId) ?? 0) + 1);
-    recheckRun++;
-    if (recheck.status !== "idle") setRecheck({ status: "idle" });
+    clearRecheck();
     // 지금 보고 있지 않은 아이여도 이번 세션의 선택·홈 전환·힌트에서 뺀다(#681)
     if (selected === petId) selected = null;
     if (homeHandoff?.petId === petId) homeHandoff = null;
@@ -149,6 +156,7 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   async function recheckAccessible(source: AccountSelectionSource) {
     if (!active || !isSessionCurrent() || state.status === "session-lost") return;
     const run = ++recheckRun, epoch = session, revoked = state.requestedId;
+    recheckPetId = revoked;
     const current = () => active && isSessionCurrent() && epoch === session && run === recheckRun && state.requestedId === revoked;
     setRecheck({ status: "checking" });
     try {

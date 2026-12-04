@@ -93,7 +93,8 @@ test("#626-S5 저장 통신 실패는 화면을 유지하고 다시 시도를 �
     list: () => { lists++; return listed(); },
   };
   const lost: (string | null)[] = [];
-  const selection = createServerPetSelection("a", async (id) => pet(id), hint(), () => assert.fail(), () => true, Date.now, account);
+  const denied = new Set<string>();
+  const selection = createServerPetSelection("a", async (id) => { if (denied.has(id)) throw error("FORBIDDEN"); return pet(id); }, hint(), () => assert.fail(), () => true, Date.now, account);
   selection.subscribeAccess((type, petId) => { if (type === "pet-access-lost") lost.push(petId); });
   const settle = () => new Promise((done) => setImmediate(done));
 
@@ -131,6 +132,22 @@ test("#626-S5 저장 통신 실패는 화면을 유지하고 다시 시도를 �
   assert.deepEqual(selection.getRecheckSnapshot(), { status: "done", remaining: 1 });
   assert.equal(selection.getSnapshot().status, "missing", "남은 아이로 몰래 바꾸지 않음");
   assert.deepEqual(lost, ["3", "3"]);
+
+  // 홈 전환이 목록 응답보다 먼저 끝나 같은 아이를 다시 확인해도, 진행 중인 재조회를 버리지 않는다
+  const late = deferred<ServerPet[]>();
+  listed = () => late.promise;
+  outcomes.push(error("FORBIDDEN"));
+  await selection.confirmForHome("5"); await settle();
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "checking" });
+  denied.add("5");
+  await selection.resolve("5", true);
+  assert.equal(selection.getSnapshot().status, "forbidden");
+  late.resolve([]); await settle();
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "done", remaining: 0 }, "같은 아이 재확인 뒤 도착한 목록으로 0마리 안내");
+  await selection.resolve("5");
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "done", remaining: 0 }, "같은 탭 복귀로 같은 아이를 다시 확인해도 결과 유지");
+  await selection.resolve("1");
+  assert.deepEqual(selection.getRecheckSnapshot(), { status: "idle" }, "다른 아이로 바뀌면 이전 결과를 쓰지 않음");
 
   let expired = 0;
   let reads = 0;
