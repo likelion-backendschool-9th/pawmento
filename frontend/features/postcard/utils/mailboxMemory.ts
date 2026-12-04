@@ -5,6 +5,7 @@ import type { createMemberApi } from "../../member/api/memberApi.ts";
 import type { createQuestionReadApi } from "../../question/api/questionReadApi.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { isPostcardRequestConflict, isPostcardSourceNotFound, mailboxLoginRequiredError, type PostcardApi, type PostcardSource } from "../api/postcardApi.ts";
+import { canRetryPostcardRequest } from "./mailboxView.ts";
 
 export type MailboxMemoryApis = {
   member: Pick<ReturnType<typeof createMemberApi>, "current">;
@@ -135,18 +136,21 @@ export async function restoreMailboxMemory(
 export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Cloudflare Workers AI)로 보내져요.";
 export const postcardNoteLimit = 200;
 
-export function canRequestPostcard(source: PostcardSource | undefined, consent: boolean, note?: string): source is PostcardSource {
-  return source !== undefined && consent && (note === undefined || (note.length <= postcardNoteLimit && note.trim().length > 0));
+export function canRequestPostcard(
+  source: PostcardSource | undefined, consent: boolean, note?: string, remainingAfterConflict?: number,
+): source is PostcardSource {
+  return source !== undefined && consent && canRetryPostcardRequest(remainingAfterConflict)
+    && (!note || (note.length <= postcardNoteLimit && note.trim().length > 0));
 }
 
-type PostcardDraft = { source: PostcardSource | undefined; consent: boolean; note?: string };
+type PostcardDraft = { source: PostcardSource | undefined; consent: boolean; note?: string; remainingAfterConflict?: number };
 
 export function createPostcardSubmission(api: Pick<PostcardApi, "request">, petId: string) {
   let submitted = false;
-  return ({ source, consent, note }: PostcardDraft, refreshUsage?: () => void) => {
-    if (submitted || !canRequestPostcard(source, consent, note)) return;
+  return ({ source, consent, note, remainingAfterConflict }: PostcardDraft, refreshUsage?: () => void) => {
+    if (submitted || !canRequestPostcard(source, consent, note, remainingAfterConflict)) return;
     submitted = true;
-    return api.request(petId, { source, note, consent: true }).then(({ postcardId }) => {
+    return api.request(petId, { source, ...(note ? { note } : {}), consent: true }).then(({ postcardId }) => {
       if (!Number.isSafeInteger(postcardId) || postcardId < 1) {
         throw new ApplicationError("INVALID_RESPONSE", "요청한 엽서를 확인하지 못했어요.");
       }

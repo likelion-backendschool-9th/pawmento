@@ -15,7 +15,7 @@ import { useMailboxRequest } from "../hooks/useMailboxRequest";
 import { renderQuestion } from "../../question/utils/renderQuestion";
 import { postcardStatusLabel, retryPostcardParam } from "../utils/mailboxDetail";
 import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice, postcardNoteLimit, restoreMailboxMemory, type MailboxMemoryApis } from "../utils/mailboxMemory";
-import { appendMailboxPage, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox, showPostcardConflictActions } from "../utils/mailboxView";
+import { appendMailboxPage, canRetryPostcardRequest, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox } from "../utils/mailboxView";
 import { MailboxUsage, ServerMailboxDetail } from "./ServerMailboxDetail";
 
 type MailboxComposerProps = Omit<MailboxMemoryApis, "api" | "diaryRead"> & {
@@ -124,6 +124,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   }
 
   const source = memory?.kind === "memory" ? memory.source : undefined;
+  const canSubmit = canRequestPostcard(source, consent, note, remainingAfterConflict);
   const drawLabel = memory?.kind === "missing" ? memory.action : source ? "다시 뽑기" : "기억 뽑기";
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,7 +132,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     const controller = new AbortController();
     const scope = request(controller.signal);
     if (!scope.current()) return;
-    const pending = submit({ source, consent, note }, () => {
+    const pending = submit({ source, consent, note, remainingAfterConflict }, () => {
       if (!scope.current()) return;
       setRemainingAfterConflict(undefined);
       setUsageVersion((version) => version + 1);
@@ -197,12 +198,12 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
             <input type="checkbox" checked={consent} disabled={!source || submitting} onChange={(event) => setConsent(event.target.checked)} />
             <span>{postcardConsentNotice}</span>
           </label>
-          <button className="button primary full" type="submit" disabled={restoring || drawing || submitting || !canRequestPostcard(source, consent, note)}>
+          <button className="button primary full" type="submit" disabled={restoring || drawing || submitting || !canSubmit}>
             <Icon name="mail" size={17} />
             {submitting ? "요청하는 중…" : "이 기억으로 엽서 요청하기"}
           </button>
           <LifeStatus error={conflict?.message ?? error} />
-          {conflict && showPostcardConflictActions(remainingAfterConflict) && <div className={lifeStyles.inlineActions}>
+          {conflict && canRetryPostcardRequest(remainingAfterConflict) && <div className={lifeStyles.inlineActions}>
             <button className="button secondary" type="button" onClick={() => void draw()}>{conflict.redrawLabel}</button>
             <button className="button secondary" type="button" onClick={() => {
               if (noteInput.current) noteInput.current.focus();

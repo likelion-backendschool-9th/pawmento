@@ -7,7 +7,7 @@ import { createPostcardApi, getPostcardImage, mailboxRequestFailure, mailboxUsag
 import { postcardHtml } from "../features/postcard/utils/downloadPostcard.ts";
 import { mailboxDetailView, retryPostcardParam, watchPostcard, type MailboxDetailFailure } from "../features/postcard/utils/mailboxDetail.ts";
 import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice, restoreMailboxMemory } from "../features/postcard/utils/mailboxMemory.ts";
-import { appendMailboxPage, loadMailboxUsage, mailboxAccess, mailboxNextCursor, mailboxRoute, removeFromMailbox, showPostcardConflictActions } from "../features/postcard/utils/mailboxView.ts";
+import { appendMailboxPage, canRetryPostcardRequest, loadMailboxUsage, mailboxAccess, mailboxNextCursor, mailboxRoute, removeFromMailbox } from "../features/postcard/utils/mailboxView.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 
 const mailboxPath = "/pets/10/garden/mailbox";
@@ -274,8 +274,9 @@ test("#129-S6 재료 부족 안내에서 설명을 더해 같은 일기로 다�
   const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
     if (url === usagePath && init?.method === "GET") return Response.json(usage);
     assert.equal(`${init?.method} ${url}`, "POST /api/v1/postcards?petId=10");
-    bodies.push(JSON.parse(String(init?.body)));
-    if (bodies.length === 1) return Response.json({ code: "CONFLICT", message }, { status: 409 });
+    const body = JSON.parse(String(init?.body));
+    bodies.push(body);
+    if (body.note === undefined) return Response.json({ code: "CONFLICT", message }, { status: 409 });
     return Response.json({ postcardId: 2, status: "PROCESSING" }, { status: 202 });
   } }));
   const submit = createPostcardSubmission(api, owner.id);
@@ -286,15 +287,19 @@ test("#129-S6 재료 부족 안내에서 설명을 더해 같은 일기로 다�
   });
   assert.equal((await refreshedUsage)?.remainingLabel, "오늘 내 남은 횟수 2장");
 
-  for (const invalid of ["", " \n\t ", "낙".repeat(201)]) {
+  for (const invalid of [" \n\t ", "낙".repeat(201)]) {
     assert.equal(canRequestPostcard(draft.source, draft.consent, invalid), false, JSON.stringify(invalid));
     assert.equal(submit({ ...draft, note: invalid }), undefined);
   }
   assert.equal(canRequestPostcard(draft.source, draft.consent, "낙".repeat(200)), true);
   assert.deepEqual(bodies, [draft]);
 
-  await submit({ ...draft, note });
-  assert.deepEqual(bodies, [draft, { ...draft, note }]);
+  assert.equal(canRequestPostcard(draft.source, draft.consent, ""), true);
+  assert.equal((await submit({ ...draft, note: "" }))?.kind, "conflict");
+  assert.deepEqual(bodies, [draft, draft]);
+
+  assert.equal((await submit({ ...draft, note }))?.kind, "accepted");
+  assert.deepEqual(bodies, [draft, draft, { ...draft, note }]);
 });
 
 test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 남은 횟수를 보여 준다", async () => {
@@ -310,12 +315,14 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
     { message: "엽서 요청을 처리하지 못했어요.", remainingToday: null, showActions: true },
   ]) {
     let remaining: number | null = usage.remainingToday;
+    let posts = 0;
     const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
       if (url === usagePath && init?.method === "GET") {
         if (remaining === null) return new Response(null, { status: 503 });
         return Response.json({ ...usage, remainingToday: remaining, usedToday: usage.dailyLimit - remaining });
       }
       assert.equal(`${init?.method} ${url}`, "POST /api/v1/postcards?petId=10");
+      posts += 1;
       remaining = remainingToday;
       return Response.json({ code: "CONFLICT", message }, { status: 409 });
     } }));
@@ -323,7 +330,8 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
     assert.equal((await getUsage())?.remainingLabel, "오늘 내 남은 횟수 2장");
     const submit = createPostcardSubmission(api, owner.id);
     let refreshedUsage: ReturnType<typeof loadMailboxUsage>;
-    const result = await submit({ source: card.source, consent: true }, () => { refreshedUsage = getUsage(); });
+    const draft = { source: card.source, consent: true };
+    const result = await submit(draft, () => { refreshedUsage = getUsage(); });
     assert.equal(result?.kind, "conflict");
     assert.equal(result.message, message);
     assert.ok(refreshedUsage);
@@ -339,7 +347,12 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
         showBeta: true, remainingToday, remainingLabel: `오늘 내 남은 횟수 ${remainingToday}장`, limitNotice,
       }, message);
     }
-    assert.equal(showPostcardConflictActions(updatedUsage?.remainingToday), showActions, message);
+    const remainingAfterConflict = updatedUsage?.remainingToday;
+    assert.equal(canRetryPostcardRequest(remainingAfterConflict), showActions, message);
+    assert.equal(canRequestPostcard(draft.source, draft.consent, undefined, remainingAfterConflict), showActions, message);
+    const retry = await submit({ ...draft, remainingAfterConflict });
+    assert.equal(retry?.kind, showActions ? "conflict" : undefined, message);
+    assert.equal(posts, showActions ? 2 : 1, message);
   }
 });
 

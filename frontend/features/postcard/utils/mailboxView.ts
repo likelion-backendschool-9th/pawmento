@@ -31,7 +31,7 @@ export function mailboxUsageView(usage: PostcardUsage) {
   };
 }
 
-export function showPostcardConflictActions(remainingToday?: number) {
+export function canRetryPostcardRequest(remainingToday?: number) {
   return remainingToday !== 0;
 }
 
