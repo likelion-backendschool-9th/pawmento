@@ -19,6 +19,8 @@ import lombok.NoArgsConstructor;
 // 위치정보 이용·제공사실 확인자료. 좌표·장소 이름·위치를 가리키는 ID는 없다 (#510-R1).
 // 넣기와 지우기는 LocationUsagePersistenceAdapter가 SQL로 하고, 이 엔티티는 테이블 모양만 정한다.
 // 회원 FK를 걸지 않아 하드 삭제를 막지 않는다(신고와 같음). 인덱스는 db/location-usage-schema.sql이 만든다
+// Hibernate가 테이블을 처음 만들 때 문자열 enum 칸에 허용 값 검사(check 제약)를 만들 수 있다. ddl-auto update는 그 제약을 고치지 않으므로,
+// Purpose·Source·Recipient에 값을 더하는 PR에서는 제약을 SQL로 함께 고친다 (#671 리뷰)
 @Entity
 @Table(name = "location_usage_records")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

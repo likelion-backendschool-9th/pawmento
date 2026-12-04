@@ -425,6 +425,24 @@ class WalkStartPointsRaceTest {
 				Integer.class, petId, Timestamp.from(at.minus(Walk.INTERRUPTED_AFTER)));
 	}
 
+	@Test
+	@DisplayName("#510-S1 [경계] 하루 한 줄의 날짜는 한국 시간으로 자른다. 한국 자정 전(11/16 23:59)과 뒤(11/17 00:00)에 보낸 산책 기록은 UTC로는 같은 날이어도 두 줄이다")
+	void walkUsageDayFollowsKoreanMidnight() {
+		long pet = pets.create(new CreatePetCommand(member, "자정", "DOG", null)).petId();
+		Instant beforeMidnight = Instant.parse("2026-11-16T14:59:30Z");
+		clock.set(beforeMidnight);
+		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
+		clock.set(Instant.parse("2026-11-16T14:59:50Z"));
+		addPoints.add(new AddWalkPointsCommand(member, walk,
+				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, Instant.parse("2026-11-16T14:59:45Z")))));
+		clock.set(Instant.parse("2026-11-16T15:00:10Z"));
+		addPoints.add(new AddWalkPointsCommand(member, walk,
+				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, Instant.parse("2026-11-16T15:00:05Z")))));
+
+		assertThat(jdbc.queryForList("select used_on::text from location_usage_records where member_id = ? order by used_on",
+				String.class, member)).as("한국 날짜별 확인자료").containsExactly("2026-11-16", "2026-11-17");
+	}
+
 	private int usageCount(long memberId) {
 		return jdbc.queryForObject("select count(*) from location_usage_records where member_id = ?", Integer.class,
 				memberId);
