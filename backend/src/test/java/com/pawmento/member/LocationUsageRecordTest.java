@@ -98,7 +98,7 @@ class LocationUsageRecordTest {
 	}
 
 	@Test
-	@DisplayName("#510-S8 위치정보 동의를 철회하면 그 회원이 주인인 확인자료가 모두 지워지고 다른 회원의 기록은 남는다. 회원을 하드 삭제하면 그 회원이 주인인 기록과 그 회원에게 보여 준 기록이 함께 지워진다")
+	@DisplayName("#510-S8 위치정보 동의를 철회하면 그 회원이 주인인 확인자료가 모두 지워지고 다른 회원의 기록은 남는다. 회원을 하드 삭제하면 그 회원이 주인인 기록은 지워지고, 그 회원에게 보여 준 기록은 줄이 남고 받은 회원만 비워진다")
 	void erasedOnRevokeAndHardDelete() throws Exception {
 		String aEmail = signUp();
 		Long a = memberId(aEmail);
@@ -108,9 +108,11 @@ class LocationUsageRecordTest {
 			recordLocationUsage.record(operator(a));
 			recordLocationUsage.record(familyView(a, b));
 			recordLocationUsage.record(operator(b));
-			recordLocationUsage.record(familyView(other, b));
 			recordLocationUsage.record(operator(other));
 		});
+		// 보여 주기 전 기록은 트랜잭션 밖에서도 따로 커밋된다. 같은 날 두 번 보여 줘도 한 줄이다 (#510-R1)
+		recordLocationUsage.recordBeforeProviding(familyView(other, b));
+		recordLocationUsage.recordBeforeProviding(familyView(other, b));
 
 		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie(aEmail)))
 			.andExpect(status().isNoContent());
@@ -123,9 +125,13 @@ class LocationUsageRecordTest {
 		assertThat(ids(b)).as("하드 삭제한 B가 주인인 기록").isEmpty();
 		assertThat(jdbcTemplate.queryForObject(
 				"select count(*) from location_usage_records where recipient_member_id = ?", Long.class, b))
-			.as("B에게 보여 준 기록")
+			.as("B를 가리키는 기록")
 			.isZero();
-		assertThat(ids(other)).as("다른 회원의 운영자 기록").hasSize(1);
+		assertThat(jdbcTemplate.queryForObject("""
+				select count(*) from location_usage_records
+				where member_id = ? and recipient = 'FAMILY' and recipient_member_id is null
+				""", Long.class, other)).as("다른 회원의 위치를 B에게 보여 준 기록(받은 회원만 비움)").isEqualTo(1L);
+		assertThat(ids(other)).as("다른 회원의 운영자 기록과 가족 표시 기록").hasSize(2);
 	}
 
 	private static RecordLocationUsageCommand operator(Long memberId) {

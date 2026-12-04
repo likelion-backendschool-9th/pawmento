@@ -22,7 +22,7 @@ class LocationUsagePersistenceAdapter implements SaveLocationUsagePort, DeleteLo
 
 	private final JdbcTemplate jdbc;
 
-	// 가족 표시의 하루 한 줄은 부분 고유 인덱스가 지킨다. 이미 있으면 넣지 않아 두 요청이 동시에 와도 한 줄이다 (#510 Q2)
+	// 같은 날 같은 내용의 한 줄은 고유 인덱스(ux_location_usage_daily)가 지킨다. 이미 있으면 넣지 않아 두 요청이 동시에 와도 한 줄이다 (#510-R1)
 	@Override
 	public void save(LocationUsage usage, Instant usedAt, LocalDate usedOn) {
 		jdbc.update("""

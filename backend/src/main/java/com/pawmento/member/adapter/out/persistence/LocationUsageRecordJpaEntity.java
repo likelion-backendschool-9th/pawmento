@@ -44,8 +44,8 @@ class LocationUsageRecordJpaEntity {
 	@Column(nullable = false, length = 20, updatable = false)
 	private LocationUsage.Recipient recipient;
 
-	// 가족에게 보여 준 기록에만 있다
-	@Column(name = "recipient_member_id", updatable = false)
+	// 가족에게 보여 준 기록에만 있다. 그 회원이 하드 삭제되면 비운다 (#510-R4)
+	@Column(name = "recipient_member_id")
 	private Long recipientMemberId;
 
 	@Column(nullable = false, updatable = false)

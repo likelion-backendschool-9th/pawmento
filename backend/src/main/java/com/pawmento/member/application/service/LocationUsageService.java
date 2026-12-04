@@ -32,10 +32,22 @@ public class LocationUsageService implements RecordLocationUsageUseCase, DeleteE
 
 	private final Clock clock;
 
-	// 위치를 쓴 요청의 트랜잭션 안에서만 부를 수 있다. 저장이 롤백되면 기록도 남지 않고, 기록이 실패하면 저장도 롤백된다
+	// 위치를 저장하는 요청의 트랜잭션 안에서만 부를 수 있다. 저장이 롤백되면 기록도 남지 않고, 기록이 실패하면 저장도 롤백된다
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void record(RecordLocationUsageCommand command) {
+		save(command);
+	}
+
+	// 보여 주기·외부 전송 전에 따로 커밋한다. 조회는 읽기 전용 트랜잭션이라 그 안에서 쓸 수 없고(PostgreSQL),
+	// 보낸 뒤 실패해도 보내려 한 사실은 남는 편이 안전하다 (#510-R1, #664 리뷰)
+	@Override
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void recordBeforeProviding(RecordLocationUsageCommand command) {
+		save(command);
+	}
+
+	private void save(RecordLocationUsageCommand command) {
 		LocationUsage usage = new LocationUsage(command.memberId(),
 				LocationUsage.Purpose.valueOf(command.purpose().name()),
 				LocationUsage.Source.valueOf(command.source().name()),
