@@ -38,7 +38,7 @@ import { useMyLocation } from "../hooks/useMyLocation";
 import { myLocationReference, NEARBY_FIT_METERS, SEARCH_RESULT_FIT_METERS, type NearbyReference } from "../utils/nearby";
 import { distanceLabel } from "../utils/placeDistance";
 import { distanceBetween } from "../utils/walk";
-import { areaSheetView, sheetCount } from "../utils/nearbyView";
+import { areaSheetView, nearbySheetResult, sheetCount } from "../utils/nearbyView";
 import {
   firstSheetSize,
   preferenceAfterChange,
@@ -661,7 +661,7 @@ export function PlacesScreen() {
   };
   // 시트에 보일 내용. 지도 영역의 조회 결과 하나이고, 거리의 기준이 있으면 거리를 붙여 가까운 순으로 보인다(#317-S4).
   // 지도 가운데에 따로 띄우던 안내(장소 없음, 종류를 모두 끔)는 시트 안으로 옮겼다
-  const sheetResult = result ?? (level === null && previousLevel === null ? previousResult : null);
+  const sheetResult = nearbySheetResult({ result, previous: areaResponse, categories, level, previousLevel, loading });
   const sheetView = areaSheetView({
     places: sheetResult?.places ?? places,
     loading,

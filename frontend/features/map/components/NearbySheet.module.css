@@ -279,7 +279,6 @@
 }
 .distance {
   color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   font-size: 13px;
   font-weight: 700;
