@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { redirect, RedirectType, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
@@ -23,12 +23,19 @@ export function OnboardingScreen({ step }: { step: OnboardingStep }) {
   const app = useApp();
   if (!app.sessionReady) return <main className="route-loading" role="status">기록 공간을 준비하고 있어요…</main>;
   // 함께할 아이가 없는 실제 회원도 같은 두 선택에서 시작한다. 카드는 실제 등록·초대 참여로 이어지고 체험 안내는 보이지 않는다(#626)
-  if (app.account && !isDemoAccount(app.account) && step === "choose") return <ServerStartChoices />;
+  if (app.account && !isDemoAccount(app.account)) {
+    // 실제 계정의 등록·초대 단계는 일반 등록·참여 화면과 같은 기능을 쓴다(#626)
+    if (step === "register") redirect("/pets/new", RedirectType.replace);
+    if (step === "join") redirect("/family/join", RedirectType.replace);
+    return <ServerStartChoices />;
+  }
   if (!app.account || !isDemoAccount(app.account)) return <main className={s.screen}><Brand /><h1>첫 시작을 미리 만나보세요</h1><p>실제 계정과 구분되는 화면 체험이에요.</p><Link className={s.primary} href="/sign-in?preview=1">로그인 화면 체험하기</Link></main>;
   return <OnboardingBody key={`${app.account.id}:${step}`} step={step} />;
 }
 
 function ServerStartChoices() {
+  const app = useApp();
+  const router = useRouter();
   return <main id="main" className={s.screen} data-step="choose">
     <div className={s.brand}><Brand /></div>
     <section className={s.content}>
@@ -36,7 +43,10 @@ function ServerStartChoices() {
         <h1>어떻게 시작할까요?</h1>
         <p>처음 만드는 공간도, 함께 나누는 공간도 좋아요.</p>
       </header>
-      <StartChoices registerHref="/pets/new" joinHref="/family/join" />
+      <StartChoices registerHref="/pets/new" joinHref="/family/join">
+        {/* 함께하는 아이가 없어도 로그아웃은 할 수 있다(#626-S3) */}
+        <button type="button" className={s.continue} onClick={async () => { await app.signOut(); router.replace("/"); }}>다른 계정으로 로그인</button>
+      </StartChoices>
     </section>
   </main>;
 }

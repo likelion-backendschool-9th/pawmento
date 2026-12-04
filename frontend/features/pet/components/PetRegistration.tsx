@@ -20,6 +20,7 @@ import { PetForm } from "./PetScreens";
 import { PetIntroductionHeading } from "./PetIntroductionFields";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
+import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 
 const initial: PetKindDraft<RegisterPetInput> = {
   name: "", species: null, birthday: "",
@@ -43,7 +44,10 @@ export function PetRegistration() {
 
 function ServerRegistration({ accountId }: { accountId: string }) {
   const { dependencies, notify } = useApp();
+  const { confirmForHome } = useSelectedPetContext();
   const router = useRouter();
+  // 등록은 끝났지만 새 아이의 접근 확인이나 선택 연결을 하지 못했다. 등록을 다시 보내지 않고 연결만 다시 시도한다(#626-S4)
+  const [connectFailed, setConnectFailed] = useState<ManagedPet | null>(null);
   const photo = usePetProfilePhoto();
   const active = useRef(false);
   const photoPending = useRef(false);
@@ -79,7 +83,16 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   function finish(pet: ManagedPet) {
     leaving.current = true;
     notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
-    router.replace(`/home?petId=${encodeURIComponent(pet.id)}`);
+    void connect(pet);
+  }
+
+  // 서버에서 새 아이의 접근을 다시 확인하고 계정 선택으로 저장한 뒤 그 아이의 홈으로 간다(#626-S4)
+  async function connect(pet: ManagedPet) {
+    setConnectFailed(null);
+    const confirmed = await confirmForHome(pet.id);
+    if (!active.current) return;
+    if (confirmed) router.replace(`/home?petId=${encodeURIComponent(pet.id)}`);
+    else setConnectFailed(pet);
   }
 
   async function submitPhoto(pet: ManagedPet, file: File) {
@@ -151,6 +164,12 @@ function ServerRegistration({ accountId }: { accountId: string }) {
           {registered && (
             <p role="status">
               {photoBusy ? "반려동물을 등록했어요. 사진을 확인하고 있어요…" : "반려동물을 등록했어요."}
+            </p>
+          )}
+          {connectFailed && (
+            <p className="error" role="alert">
+              {connectFailed.name} 프로필은 등록했어요. 아이의 공간을 확인하지 못했어요.
+              <button type="button" className="text-link" onClick={() => void connect(connectFailed)}>다시 확인</button>
             </p>
           )}
           {(photo.selectionError || photoError) && (

@@ -143,7 +143,8 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
       if (stale()) return false;
       // 여러 마리면 첫 아이를 임의로 고르지 않고 관리에서 고르게 한다
       if (pets.length === 1) return confirm(pets[0].id, false);
-      publish({ status: "unselected", pet: null, requestedId: null });
+      // 목록을 확인한 결과가 0마리일 때만 첫 선택으로 보낸다. 조회 실패는 아래 error로 남긴다(#626-S2)
+      publish({ status: pets.length === 0 ? "empty" : "unselected", pet: null, requestedId: null });
       return false;
     } catch (cause) {
       if (stale()) return false;
@@ -218,6 +219,10 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     retryRecheck() {
       if (account && recheck.status === "failed") void recheckAccessible(account);
     },
+    // 주소로 연 아이에 접근할 수 없으면 남은 아이가 있는지 확인한다. 0마리면 첫 선택으로 보낸다(#626-S3)
+    checkRemaining() {
+      if (account && (state.status === "forbidden" || state.status === "missing") && recheck.status === "idle") void recheckAccessible(account);
+    },
     expire,
     denyAccess(petId: string) { revoke(petId, "forbidden"); },
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
@@ -261,6 +266,11 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
           now() < handoff.expiresAt && state.status === "ready" && state.pet?.id === explicitId) return Promise.resolve(true);
       // 계정 선택이 있으면 브라우저 힌트는 서버 선택을 덮지 않는다
       const id = explicitId ?? selected ?? (account ? null : hint.read(accountId));
+      // 이번 세션에 고른 아이의 접근이 사라졌으면 남은 아이를 다시 찾는다. 마지막 아이였으면 0마리로 이어진다(#626-S4)
+      if (id !== null && explicitId === undefined && account) {
+        const epoch = session;
+        return confirm(id, false).then((ok) => ok || !active || !isSessionCurrent() || epoch !== session || state.status !== "unselected" || state.requestedId !== id ? ok : restore(account));
+      }
       if (id !== null) return confirm(id, explicitId !== undefined);
       if (account) return restore(account);
       view++; publish({ status: "unselected", pet: null, requestedId: null });

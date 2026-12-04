@@ -5,7 +5,7 @@ import { questionWriteRoute } from "../../question/utils/questionWriteView";
 import { ServerQuestionWriter } from "../../question/components/ServerQuestionWriter";
 import { questionReadRoute } from "../../question/api/questionReadApi";
 import { ServerQuestionScreen } from "../../question/components/ServerQuestionScreen";
-import { redirect, usePathname, useSearchParams } from "next/navigation";
+import { redirect, RedirectType, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
@@ -28,6 +28,7 @@ import { mailboxRoute } from "../../postcard/utils/mailboxView";
 import { Shell } from "./AppShell";
 import { useCurrentPet } from "../../pet/hooks/PetContext";
 import { legacyPetModeId, petManagementModeHref } from "../../pet/utils/petManagementMode";
+import { emptyPetEntry } from "../../pet/utils/emptyPetEntry";
 
 export function AuthenticatedLayout({
   children,
@@ -86,9 +87,15 @@ export function AuthenticatedLayout({
 
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { dependencies } = useApp();
-  const { state } = useSelectedPetContext();
+  const { state, recheckState, explicitPetId } = useSelectedPetContext();
   const modePetId = legacyPetModeId(pathname);
   if (modePetId) redirect(petManagementModeHref(modePetId, "direct"));
+  // 함께하는 아이가 0마리면 일반 화면의 내용·요청을 열기 전에 첫 선택으로 바꾼다(#626-S3)
+  const entry = emptyPetEntry(pathname, explicitPetId, state, recheckState);
+  if (entry === "welcome") redirect("/welcome", RedirectType.replace);
+  if (entry !== "open") return <Shell pet={undefined} route={pathname}>
+    {entry === "failed" ? <ServerPetStatus /> : <p className="loading-bar" role="status">함께하는 친구를 확인하고 있어요…</p>}
+  </Shell>;
   const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
   const write = diaryWriteRoute(pathname);
   const memoryMap = serverMemoryMapRoute(pathname);

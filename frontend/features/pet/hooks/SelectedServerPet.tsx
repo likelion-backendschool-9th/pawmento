@@ -7,7 +7,7 @@ import { createServerPetSelection, type AccessRecheckState, type SelectionSaveSt
 import { legacyPetModeId } from "../utils/petManagementMode";
 import type { ServerPetState } from "../types/ServerPet";
 
-const Context = createContext<({ state: ServerPetState; saveState: SelectionSaveState; recheckState: AccessRecheckState } & ReturnType<typeof createServerPetSelection>) | null>(null);
+const Context = createContext<({ state: ServerPetState; saveState: SelectionSaveState; recheckState: AccessRecheckState; explicitPetId: string | undefined } & ReturnType<typeof createServerPetSelection>) | null>(null);
 export function SelectedServerPetProvider({ children }: { children: React.ReactNode }) {
   const { account, dependencies, invalidateSession, sessionGeneration, isHttpSessionCurrent } = useApp();
   const [selection] = useState(() => createServerPetSelection(account!.id, dependencies.accessiblePets.get,
@@ -42,7 +42,7 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   // URL 변경 직후 effect가 시작되기 전에도 이전 아이와 모드를 표시하지 않는다.
   const state: ServerPetState = explicit !== undefined && snapshot.requestedId !== explicit
     ? { status: "loading", pet: null, requestedId: explicit } : snapshot;
-  return <Context.Provider value={{ ...selection, state, saveState, recheckState }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...selection, state, saveState, recheckState, explicitPetId: explicit }}>{children}</Context.Provider>;
 }
 export function useOptionalSelectedPetContext() { return useContext(Context); }
 export function useSelectedPetContext() {
