@@ -34,7 +34,10 @@ test("#85-S14 빈 종류, 선택하지 않은 검색어, 기존 값을 바꾸는
   assert.deepEqual(confirmedPetKindInput({ species: "OTHER" }, false), { species: "OTHER" });
 });
 
-test("#614-S1 조합 종료 직후 다시 도착한 Enter는 후보 확정과 폼 제출에 사용하지 않는다", () => {
+test("#614-S1 한글 입력을 마치는 Enter가 다시 전달되면 후보 선택에 사용하지 않는다", () => {
+  // macOS Chrome에서는 뒤에 도착한 Enter가 조합 종료보다 이른 시각을 가질 수 있다.
+  assert.equal(isPetKindCompositionCommit("Enter", 91.1, 100), true);
+  assert.equal(isPetKindCompositionCommit("Enter", 100, 100), true);
   assert.equal(isPetKindCompositionCommit("Enter", 105, 100), true);
   assert.equal(isPetKindCompositionCommit("Enter", 150, 100), false);
   assert.equal(isPetKindCompositionCommit("Enter", 105, null), false);
