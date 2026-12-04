@@ -50,8 +50,7 @@ import com.pawmento.family.application.port.in.JoinFamilyUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -79,7 +78,7 @@ class WithdrawalScenarioTest {
 	private IssueTokenPort issueTokenPort;
 
 	@Autowired
-	private CreatePetUseCase createPet;
+	private PetRegistrationPhotos createPet;
 
 	@Autowired
 	private IssueInviteCodeUseCase issueInviteCode;
@@ -210,7 +209,7 @@ class WithdrawalScenarioTest {
 		Cookie cookie = login(email);
 		// 소유주 E는 회원 행 없이 id만 쓴다. 가족 테이블은 회원을 FK로 참조하지 않는다 (FamilyLeaveScenarioTest와 같다)
 		long owner = uniqueMemberId();
-		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null)).petId();
+		long pet = createPet.createReadyPet(owner, "하루", "DOG", null).petId();
 		joinFamily.join(new JoinFamilyCommand(memberId, issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code()));
 		String memberCode = issueInviteCode.issue(new IssueInviteCodeCommand(memberId, pet)).code();
 		String ownerCode = issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code();
@@ -231,7 +230,7 @@ class WithdrawalScenarioTest {
 	void joinDuringWithdrawalIsRejected() throws Exception {
 		Long memberId = signUp(uniqueEmail());
 		long owner = uniqueMemberId();
-		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null)).petId();
+		long pet = createPet.createReadyPet(owner, "하루", "DOG", null).petId();
 		String code = issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code();
 
 		// 탈퇴가 회원 행을 잠그고 탈퇴 대기로 바꾼 뒤 아직 커밋하지 않은 상태를 만든다
@@ -365,7 +364,7 @@ class WithdrawalScenarioTest {
 		joinAs(f, a, haneul);
 		// A가 다른 회원의 반려동물에 가족으로 있다 (#155-S21이 지울 줄)
 		long otherOwner = uniqueMemberId();
-		long other = createPet.create(new CreatePetCommand(otherOwner, "구름", "CAT", null)).petId();
+		long other = createPet.createReadyPet(otherOwner, "구름", "CAT", null).petId();
 		joinAs(a, otherOwner, other);
 
 		mockMvc.perform(withdraw(cookie, """
@@ -452,8 +451,8 @@ class WithdrawalScenarioTest {
 	}
 
 	private long ownedPet(Long ownerId) {
-		return createPet.create(new CreatePetCommand(ownerId, "보리" + UUID.randomUUID().toString().substring(0, 4),
-				"DOG", null)).petId();
+		return createPet.createReadyPet(ownerId, "보리" + UUID.randomUUID().toString().substring(0, 4),
+				"DOG", null).petId();
 	}
 
 	// 소유주가 발급한 코드로 가족이 된다. 먼저 부른 회원이 먼저 가족이 된다

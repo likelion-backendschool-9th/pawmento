@@ -11,6 +11,7 @@ import com.pawmento.map.application.port.out.LoadAddressPort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -30,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
 class DiaryLocationErasureScenarioTest {
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired ListDiaryLocationErasureTargetsUseCase targets;
   @Autowired EraseDiaryLocationUseCase erase;
@@ -270,7 +271,7 @@ class DiaryLocationErasureScenarioTest {
   }
 
   long pet(long owner) {
-    return pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(owner, "보리", "DOG", null).petId();
   }
 
   long diary(long member, long pet, Long... photos) {

@@ -18,6 +18,7 @@ import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.support.ExifFixtures;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.io.*;
 import java.nio.ByteOrder;
@@ -49,7 +50,7 @@ class DiaryAutoLocationScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
   @Autowired SignUpTokens tokens;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired SavePetFamilyMemberPort family;
   @Autowired LeaveFamilyUseCase leave;
   @Autowired CreateMediaUploadUseCase sessions;
@@ -76,7 +77,7 @@ class DiaryAutoLocationScenarioTest {
   void setup() {
     jobs.deleteAll();
     owner = member();
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     when(address.loadByCoordinates(anyDouble(), anyDouble())).thenReturn(Optional.of("정원"));
   }
 
@@ -196,6 +197,33 @@ class DiaryAutoLocationScenarioTest {
     assertThat(stored.granted()).isTrue();
     assertThat(stored.revision()).isEqualTo(1);
     assertThat(jdbc.queryForObject("select version from diary_entries where id=?", Long.class, automatic.diaryId())).isEqualTo(automatic.version());
+  }
+
+  @Test
+  @DisplayName("#510-S3 위치 없이 만든 일기는 위치정보 확인자료를 남기지 않고, 사진 위치(AUTO)로 저장하면 DIARY_LOCATION·PHOTO, 지도에서 고른 위치(MANUAL)로 저장하면 DIARY_LOCATION·MANUAL 한 줄씩 남긴다")
+  void diaryLocationUsage() throws Exception {
+    diaries.create(
+        new CreateDiaryEntryCommand(
+            owner, pet, "위치 없는 날", LocalDate.now(),
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.none()), "없음"));
+    assertThat(usages(owner)).as("위치 없는 일기의 확인자료").isEmpty();
+
+    diary(owner, List.of(photo(owner, true, true, 37.5)));
+    diaries.create(
+        new CreateDiaryEntryCommand(
+            owner, pet, "고른 곳", LocalDate.now(),
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
+
+    assertThat(usages(owner))
+        .as("사진 위치와 고른 위치의 확인자료")
+        .containsExactly("DIARY_LOCATION,PHOTO,OPERATOR", "DIARY_LOCATION,MANUAL,OPERATOR");
+  }
+
+  List<String> usages(long memberId) {
+    return jdbc.queryForList(
+        "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ? order by id",
+        String.class,
+        memberId);
   }
 
   @Test

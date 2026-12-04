@@ -12,6 +12,7 @@ import com.pawmento.diary.application.exception.DiaryVersionConflictException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.LoadDiaryEntryPort;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
@@ -36,7 +37,7 @@ class DiaryConcurrencyTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired TransactionTemplate tx;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired EditDiaryEntryUseCase edit;
   @Autowired DeleteDiaryEntryUseCase deletion;
@@ -44,7 +45,7 @@ class DiaryConcurrencyTest {
   @MockitoSpyBean com.pawmento.diary.application.port.out.SaveDiaryEntryPort save;
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(9001L, "보리", "DOG", null).petId();
   }
 
   String path(long pet, long id) {

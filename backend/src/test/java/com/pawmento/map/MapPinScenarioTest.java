@@ -23,8 +23,6 @@ import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.TestcontainersConfiguration;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.family.application.port.in.LeaveFamilyCommand;
 import com.pawmento.family.application.port.in.LeaveFamilyUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
@@ -33,6 +31,7 @@ import java.time.Instant;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.domain.DiaryLocationValue;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -69,7 +68,7 @@ class MapPinScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
-	@Autowired private CreatePetUseCase pets;
+	@Autowired private PetRegistrationPhotos pets;
 	@Autowired private SavePetFamilyMemberPort family;
 	@Autowired private LeaveFamilyUseCase leave;
 
@@ -87,7 +86,7 @@ class MapPinScenarioTest {
 		saveLocation(me, pet, 37.5, 128.1, null); // 경도 오른쪽
 		long onMin = saveLocation(me, pet, 37.0, 126.0, null); // 경계선 위(최솟값)
 		long onMax = saveLocation(me, pet, 38.0, 128.0, null); // 경계선 위(최댓값)
-		long anotherPet = pets.create(new CreatePetCommand(me.id(), "나비", "CAT", null)).petId();
+		long anotherPet = pets.createReadyPet(me.id(), "나비", "CAT", null).petId();
 		saveLocation(me, anotherPet, 37.5, 127.0, null); // 같은 영역의 다른 반려동물
 
 		mockMvc.perform(pins(me, pet, AREA))
@@ -244,7 +243,7 @@ class MapPinScenarioTest {
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)));
 		Cookie cookie = login.andExpect(status().isOk()).andReturn().getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
-		if (pet == 0) pet = pets.create(new CreatePetCommand(id, "보리", "DOG", null)).petId();
+		if (pet == 0) pet = pets.createReadyPet(id, "보리", "DOG", null).petId();
 		return new Guardian(id, new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
 	}
 

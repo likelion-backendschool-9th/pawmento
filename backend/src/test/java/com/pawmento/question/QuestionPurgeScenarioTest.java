@@ -7,6 +7,7 @@ import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
@@ -25,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class QuestionPurgeScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired SignUpMemberUseCase members;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired EnsureCurrentQuestionPromptUseCase prompts;
   @Autowired CreateQuestionAnswerUseCase answers;
   @Autowired PurgeQuestionRecordsUseCase purge;
@@ -111,7 +112,7 @@ class QuestionPurgeScenarioTest {
   }
 
   long pet(long owner, String name) {
-    return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
+    return pets.createReadyPet(owner, name, "DOG", null).petId();
   }
 
   // 지금 배정된 질문을 받는다

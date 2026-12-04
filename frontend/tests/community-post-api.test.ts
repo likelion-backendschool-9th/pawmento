@@ -35,6 +35,7 @@ function summaryDto(postId: number) {
     preview: `미리보기 ${postId}`,
     authorId: 3,
     createdAt: "2026-11-25T03:00:00Z",
+    thumbnailUrl: null,
   };
 }
 
@@ -47,6 +48,7 @@ const detailDto = {
   authorId: 3,
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
+  attachments: [],
 };
 
 const detail = {
@@ -58,6 +60,7 @@ const detail = {
   authorId: "3",
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
+  attachments: [],
 };
 
 test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 id와 커서를 문자열로 바꾼다", async () => {
@@ -79,6 +82,7 @@ test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 
     preview: "미리보기 50",
     authorId: "3",
     createdAt: "2026-11-25T03:00:00Z",
+    thumbnailUrl: null,
   });
   assert.equal(page.nextCursor, "31");
 });
@@ -119,6 +123,37 @@ test("#104-S5 작성은 카테고리·제목·본문을 보내고 새 글 id를 
   ]);
 });
 
+test("#605-S2 첨부한 사진 id는 숫자로 보내고 비어 있으면 생략하며 목록·상세의 사진 응답을 변환한다", async () => {
+  const { api, calls } = server(() => Response.json({ postId: 7 }, { status: 201 }));
+  const draft = { category: "CARE", title: "노견 관절", body: "3개월 먹였어요" };
+
+  await api.create({ ...draft, attachmentIds: ["11", "12"] });
+  await api.create({ ...draft, attachmentIds: [] });
+
+  assert.deepEqual(calls[0].body, { ...draft, attachmentIds: [11, 12] });
+  assert.deepEqual(calls[1].body, draft);
+
+  const thumbnailUrl = "/api/v1/posts/50/attachments/11/thumbnail";
+  const { api: listApi } = server(() =>
+    Response.json({ posts: [{ ...summaryDto(50), thumbnailUrl }, summaryDto(49)], nextCursor: null }),
+  );
+  const page = await listApi.list({ category: "LIFE" });
+  assert.equal(page.posts[0].thumbnailUrl, thumbnailUrl);
+  assert.equal(page.posts[1].thumbnailUrl, null);
+
+  const attachments = [12, 11].map((assetId) => ({
+    assetId,
+    contentUrl: `/api/v1/posts/7/attachments/${assetId}/content`,
+    thumbnailUrl: `/api/v1/posts/7/attachments/${assetId}/thumbnail`,
+  }));
+  const { api: detailApi } = server(() => Response.json({ ...detailDto, attachments }));
+  const post = await detailApi.get("7");
+  assert.deepEqual(post.attachments, attachments.map((attachment) => ({
+    ...attachment,
+    assetId: String(attachment.assetId),
+  })));
+});
+
 test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼다", async () => {
   const { api, calls } = server(() => Response.json(detailDto));
 
@@ -127,13 +162,14 @@ test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼�
   assert.equal(calls[0].method, "GET");
 });
 
-test("#104-S5 수정은 PUT으로 세 값을 보내고 서버가 돌려준 수정된 글을 돌려준다", async () => {
+test("#104-S5 수정은 PUT으로 수정값을 보내고 서버가 돌려준 수정된 글을 돌려준다", async () => {
   const { api, calls } = server(() => Response.json(detailDto));
 
   const updated = await api.update("7", {
     category: "MEMORIAL",
     title: "고친 제목",
     body: "고친 본문",
+    attachmentIds: [],
   });
 
   assert.deepEqual(updated, detail);
@@ -141,9 +177,23 @@ test("#104-S5 수정은 PUT으로 세 값을 보내고 서버가 돌려준 수�
     {
       url: "/api/v1/posts/7",
       method: "PUT",
-      body: { category: "MEMORIAL", title: "고친 제목", body: "고친 본문" },
+      body: { category: "MEMORIAL", title: "고친 제목", body: "고친 본문", attachmentIds: [] },
     },
   ]);
+});
+
+test("#605-S2 형식이 다른 사진 응답과 안전한 정수를 넘는 첨부 요청을 거절한다", async () => {
+  const list = server(() => Response.json({ posts: [{ ...summaryDto(7), thumbnailUrl: 11 }], nextCursor: null }));
+  await assert.rejects(list.api.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" });
+
+  for (const attachments of [null, [{ assetId: "11", contentUrl: "/content", thumbnailUrl: "/thumbnail" }], [{ assetId: 11, contentUrl: null, thumbnailUrl: "/thumbnail" }]]) {
+    const { api } = server(() => Response.json({ ...detailDto, attachments }));
+    await assert.rejects(api.get("7"), { code: "INVALID_RESPONSE" }, JSON.stringify(attachments));
+  }
+
+  const { api, calls } = server(() => Response.json({ postId: 7 }));
+  await assert.rejects(api.create({ category: "CARE", title: "제목", body: "본문", attachmentIds: ["9007199254740993"] }), { code: "VALIDATION" });
+  assert.deepEqual(calls, []);
 });
 
 test("#104-S5 삭제는 DELETE를 보내고 204를 받으면 오류 없이 끝난다", async () => {
@@ -252,6 +302,7 @@ function summaries(from: number, to: number) {
       preview: `미리보기 ${postId}`,
       authorId: "3",
       createdAt: "2026-11-25T03:00:00Z",
+      thumbnailUrl: null,
     });
   }
   return posts;

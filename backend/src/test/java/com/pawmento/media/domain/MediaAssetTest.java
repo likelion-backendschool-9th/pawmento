@@ -96,6 +96,7 @@ class MediaAssetTest {
                 null,
                 NOW,
                 asset.getReferenceCount(),
+                asset.isRegistrationUpload(),
                 asset.getLocationConsent()))
         .isInstanceOf(InvalidMediaStateException.class);
 

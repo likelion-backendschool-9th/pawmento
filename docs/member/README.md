@@ -83,7 +83,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | 401 | `UNAUTHORIZED` | 로그인하지 않음, 토큰 만료·위조, 이메일 또는 비밀번호가 틀림 |
 | 403 | `FORBIDDEN` | 로그인했지만 권한이 없음. 역할로 막는 경로는 아직 없다 |
 | 403 | `CONSENT_REQUIRED` | 로그인했지만 지금 버전 약관에 동의하지 않음. 설정 `pawmento.member.consent-gate.enabled`를 켰을 때만 나온다. 내 정보·동의하기·동의하지 않음·탈퇴는 막지 않는다 (#506-S5·S6) |
-| 403 | `LOCATION_CONSENT_REQUIRED` | 위치정보 이용약관에 동의하지 않았는데 위치 기능(산책·다이어리 위치·사진 위치)을 씀. 다른 도메인이 `CheckLocationConsentUseCase`로 묻는다. 지금은 산책 시작·좌표 보내기(`POST /maps/walks`, `/maps/walks/{walkId}/points`)에서 나온다. 산책은 설정 `pawmento.map.walk-location-consent.enabled`가 켜졌을 때만 막는다(기본 꺼짐). 화면은 위치정보 동의 시트를 띄운다 (#506-S15) |
+| 403 | `LOCATION_CONSENT_REQUIRED` | 위치정보 이용약관에 동의하지 않았는데 위치 기능(산책·다이어리 위치·사진 위치)을 씀. 다른 도메인이 `CheckLocationConsentUseCase`로 묻는다. 지금은 산책 시작·좌표 보내기(`POST /maps/walks`, `/maps/walks/{walkId}/points`)에서 나온다. 산책은 설정 `pawmento.location.consent-gate.enabled`(위치 기능 전체가 같이 읽음, 고침 #678: 이전 이름 `pawmento.map.walk-location-consent.enabled`)가 켜졌을 때만 막는다(기본 꺼짐). 화면은 위치정보 동의 시트를 띄운다 (#506-S15) |
 | 404 | `NOT_FOUND` | 회원을 찾을 수 없음 |
 | 409 | `CONFLICT` | 이미 가입된 이메일 |
 | 409 | `CONSENT_OUTDATED` | 가입·동의하기 때 보낸 동의 버전이 지금 묶음 버전과 다르거나, 위치정보 동의 때 보낸 버전이 지금 `LOCATION` 항목 버전과 다름. 화면은 정책을 다시 불러와 다시 동의받는다 (#506-S4·S14) |

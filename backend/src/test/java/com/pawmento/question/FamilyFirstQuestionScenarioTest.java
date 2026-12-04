@@ -10,6 +10,7 @@ import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 class FamilyFirstQuestionScenarioTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   @Autowired MockMvc mvc;
+  @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
   @Autowired QuestionProgressStorePort progress;
@@ -54,7 +56,8 @@ class FamilyFirstQuestionScenarioTest {
     var familyB = member("가족 B");
     long pet =
         number(
-            postJson("/api/v1/pets", owner, Map.of("name", "보리", "species", "DOG"), 201),
+            postJson("/api/v1/pets", owner, Map.of("name", "보리", "species", "DOG",
+                "profilePhotoAssetId", registrationPhotos.ready(owner.id())), 201),
             "$.petId");
     mvc.perform(
             patch("/api/v1/pets/" + pet + "/mode")

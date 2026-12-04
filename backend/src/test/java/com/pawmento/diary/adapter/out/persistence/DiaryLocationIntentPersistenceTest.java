@@ -6,8 +6,7 @@ import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.exception.DiaryLocationDataInvalidException;
 import com.pawmento.diary.domain.DiaryEntry;
 import com.pawmento.diary.domain.DiaryLocationIntent;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
@@ -29,13 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class DiaryLocationIntentPersistenceTest {
   @Autowired DiaryEntryPersistenceAdapter adapter;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired EntityManager em;
   @Autowired JdbcTemplate jdbc;
   private final Instant now = Instant.parse("2026-11-17T15:00:00Z");
 
   private DiaryEntry create() {
-    long pet = pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    long pet = pets.createReadyPet(9001L, "보리", "DOG", null).petId();
     return adapter.save(
         DiaryEntry.create(
             pet,

@@ -25,9 +25,9 @@ test("#315-S1 등록은 선택한 범위에 맞는 출생 필드만 보낸다", 
   }));
 
   for (const birthday of ["", "2021", "2021-04", "2021-04-12"]) {
-    await api.register({ ...input, birthday });
+    await api.register({ ...input, birthday }, 14);
   }
-  const profile = { name: "보리", species: "DOG" };
+  const profile = { name: "보리", species: "DOG", profilePhotoAssetId: 14 };
   assert.deepEqual(requests, [
     profile,
     { ...profile, birthYear: 2021 },
@@ -103,7 +103,7 @@ test("#315-S4 잘못된 값과 미래의 연·월·일은 저장 요청 전에 �
     async fetch() { requests++; return new Response(null, { status: 204 }); },
   }));
   for (const birthday of ["1899", "2021-13", "2023-02-29", "9999-01"]) {
-    await assert.rejects(api.register({ ...input, birthday }), { code: "VALIDATION" });
+    await assert.rejects(api.register({ ...input, birthday }, 14), { code: "VALIDATION" });
     await assert.rejects(api.edit(pet.id, { birthday }), { code: "VALIDATION" });
   }
   assert.equal(requests, 0);
