@@ -172,7 +172,7 @@
 8. 위치 기능에서 동의 확인 — S15, S16의 파기 부분(Q3). 다이어리·미디어 파기와 PROCESSING/완료 응답·조회 상태는 [#597](../diary/location-consent-revocation.md)에 맞춰 산책·확인자료 담당과 연결한다. 모든 담당 정리 전에 전체 완료 응답을 개방하지 않는다 (고침 #597: 전체 철회 연결 순서)
    - map(산책 시작·좌표), diary(위치 붙이기), media(사진 위치 사용 동의 전)가 `CheckLocationConsentUseCase`를 부른다. 도메인마다 PR을 나누고 각 담당에게 리뷰를 받는다
    - 화면: 위치 기능 진입 때 `locationConsentRequired`면 동의 시트, 403 `LOCATION_CONSENT_REQUIRED`도 같은 시트
-   - 8-1 산책 막기: map의 `RequireLocationConsentPort`가 산책 시작·좌표 보내기에서 묻는다(S15). 설정 `pawmento.map.walk-location-consent.enabled`(기본 false)가 켜졌을 때만 확인한다. 기존 회원 대부분이 아직 위치 동의가 없어, 8-2 화면(동의 시트·403 처리)이 개발 서버에 들어간 뒤 켠다. 동의 전 막기 설정과 같은 방식이다(#621 리뷰). 철회할 때의 산책 파기는 map의 `PurgeWalksUseCase`를 #597 공통 철회 작업에 연결할 때 한다. 확인: `./gradlew test --tests '*WalkStartPointsRaceTest' --tests '*WalkStartEndScenarioTest'` (고침 #506: 도메인별로 나눔)
+   - 8-1 산책 막기: map의 `RequireLocationConsentPort`가 산책 시작·좌표 보내기에서 묻는다(S15). 설정 `pawmento.location.consent-gate.enabled`(위치 기능 전체가 같이 읽음, 고침 #678: 이전 이름 `pawmento.map.walk-location-consent.enabled`)(기본 false)가 켜졌을 때만 확인한다. 기존 회원 대부분이 아직 위치 동의가 없어, 8-2 화면(동의 시트·403 처리)이 개발 서버에 들어간 뒤 켠다. 동의 전 막기 설정과 같은 방식이다(#621 리뷰). 철회할 때의 산책 파기는 map의 `PurgeWalksUseCase`를 #597 공통 철회 작업에 연결할 때 한다. 확인: `./gradlew test --tests '*WalkStartPointsRaceTest' --tests '*WalkStartEndScenarioTest'` (고침 #506: 도메인별로 나눔)
 
 ## 정한 것
 - 필수 동의는 서비스 이용약관, 개인정보 수집·이용, 만 14세 이상 확인 3개다. 위치정보 이용약관은 선택이고, 동의하지 않으면 위치 기능만 쓸 수 없다. 위치 기능을 처음 쓸 때 동의를 받는다. (12/3 결정, 고침 #506: 처음엔 위치정보도 필수였음)

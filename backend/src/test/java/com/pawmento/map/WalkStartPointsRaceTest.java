@@ -68,7 +68,7 @@ import jakarta.servlet.http.Cookie;
 // 산책 동의 확인 스위치를 켠 컨텍스트가 이 클래스 하나라, 동의 없을 때의 403 응답도 여기서 확인한다(컨텍스트를 늘리지 않으려고)
 @Import({ TestcontainersConfiguration.class, WalkStartPointsRaceTest.ClockConfig.class })
 @SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.map.walk-location-consent.enabled=true" })
+		"pawmento.location.consent-gate.enabled=true" })
 @AutoConfigureMockMvc
 class WalkStartPointsRaceTest {
 
