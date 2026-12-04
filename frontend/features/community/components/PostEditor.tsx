@@ -259,7 +259,7 @@ function ServerPostForm({
       releaseSubmitted();
       if (isLoginRequired(cause)) return toLogin();
       setError(cause instanceof ApplicationError && "status" in cause && cause.status === 409
-        ? "첨부 사진을 저장할 수 없어요. 사진을 다시 올린 뒤 저장해 주세요."
+        ? "사진을 다시 올려 주세요."
         : cause instanceof Error ? cause.message : "저장에 실패했어요.");
       return;
     } finally {
@@ -354,7 +354,7 @@ function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof usePos
   return (
     <section aria-label="글 사진 첨부">
       <RecordActionButton icon="image" disabled={pickDisabled} onClick={() => picker.current?.click()}>
-        사진 고르기
+        사진 추가
       </RecordActionButton>
       <input
         ref={picker}

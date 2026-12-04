@@ -142,7 +142,7 @@ export function usePostPhotos() {
       } catch (cause) {
         if (!stillListed()) continue;
         const message = cause instanceof ApplicationError && "status" in cause && cause.status === 403
-          ? "사진에 접근할 수 없어요. 커뮤니티 글에 사진을 올릴 권한을 확인해 주세요."
+          ? "사진에 접근할 수 없어요."
           : mediaFailure(cause).message;
         replacePhoto(editor, { ...photo, status: "failed", assetId, message });
       } finally {
