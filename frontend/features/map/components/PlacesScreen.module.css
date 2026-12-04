@@ -607,21 +607,25 @@
 .cardTitleRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
+  align-items: center;
+  gap: 4px 6px;
 }
 
-.cardTitleRow > h2 {
+.card .cardTitleRow > h2 {
   margin: 0;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .cardTitleRow > .badge24 {
+  padding-block: 3px;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
 .cardDistance {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
+  line-height: 1.4;
   color: var(--text-secondary);
   font-size: 12px;
   white-space: nowrap;

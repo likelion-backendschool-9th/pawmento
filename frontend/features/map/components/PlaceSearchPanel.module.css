@@ -248,6 +248,14 @@
   cursor: pointer;
 }
 
+.distanceHint {
+  margin: 0;
+  padding: 4px 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .guide {
   margin: 0;
   padding: 36px 24px;
