@@ -1,7 +1,8 @@
 import { createQuestionWriteApi } from "../features/question/api/questionWriteApi.ts";
 import { createQuestionReadApi } from "../features/question/api/questionReadApi.ts";
 import { createId } from "../lib/id.ts";
-import { createApiClient } from "../lib/http/apiClient.ts";
+import { createApiClient, type ApiError } from "../lib/http/apiClient.ts";
+import { consentPath } from "../features/member/consent.ts";
 import {
   assertDevelopmentMockAllowed,
   isDevelopmentMockRequested,
@@ -47,10 +48,18 @@ import { DemoWalkRepository } from "../mocks/handlers/DemoWalkRepository.ts";
 export { demoDiarySamples } from "../mocks/fixtures/demoDiaries.ts";
 export { demoQuestionInputs } from "../mocks/fixtures/demoQuestions.ts";
 
+// 어떤 API든 403 CONSENT_REQUIRED를 받으면 동의 화면으로 보낸다. 동의 화면에서는 다시 보내지 않는다 (#506-S12)
+function goToConsent(error: ApiError) {
+  if (error.code !== "CONSENT_REQUIRED" || typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (pathname === "/consent") return;
+  window.location.assign(consentPath(pathname + search));
+}
+
 export function createDependencies() {
   // 개발용 목업을 운영 빌드에서 켜면 거부한다. 반려동물 id·세션 분기와 데모로 시작하기는 그대로다.
   assertDevelopmentMockAllowed();
-  const http = createApiClient();
+  const http = createApiClient({ onError: goToConsent });
   const lifeRepository = new BrowserLifeRepository();
   // 데모 산책 기록과 날짜별 보기가 같은 메모리를 보도록 한 곳에서 만든다
   const demoWalks = new DemoWalkRepository();

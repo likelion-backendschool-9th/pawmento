@@ -31,9 +31,17 @@ type FetchLike = typeof fetch;
 export function createApiClient(options?: {
   baseUrl?: string;
   fetch?: FetchLike;
+  // 서버가 오류로 답하면 던지기 전에 알린다. 앱 전체에서 같은 오류를 한곳에서 처리할 때 쓴다(#506-S12의 동의 화면 이동)
+  onError?: (error: ApiError) => void;
 }): MultipartApiClient {
   const baseUrl = options?.baseUrl ?? "/api/v1";
   const fetchImpl = options?.fetch ?? fetch;
+
+  async function fail(response: Response): Promise<never> {
+    const error = await readApiError(response);
+    options?.onError?.(error);
+    throw error;
+  }
 
   async function request<T>(
     path: string,
@@ -55,11 +63,11 @@ export function createApiClient(options?: {
       throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
 
     if (response.status === 204 || empty) {
-      if (!response.ok) await throwApiError(response);
+      if (!response.ok) await fail(response);
       return undefined as T;
     }
 
-    if (!response.ok) await throwApiError(response);
+    if (!response.ok) await fail(response);
 
     if (response.status === 204) return undefined as T;
     const text = await response.text();
@@ -102,14 +110,14 @@ export function createApiClient(options?: {
   };
 }
 
-async function throwApiError(response: Response): Promise<never> {
+async function readApiError(response: Response): Promise<ApiError> {
   let body: ApiErrorBody = {};
   try {
     body = (await response.json()) as ApiErrorBody;
   } catch {
     /* ignore non-JSON */
   }
-  throw new ApiError(
+  return new ApiError(
     response.status,
     body.code ?? "UNKNOWN",
     body.message ?? defaultMessage(response.status),

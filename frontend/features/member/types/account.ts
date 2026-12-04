@@ -7,6 +7,8 @@ export type Account = {
   role?: "USER" | "ADMIN";
   // 탭 안에서만 쓰는 데모 세션이 만든 계정이다. 서버 로그인 계정에는 없다.
   demo?: true;
+  // 지금 버전 약관에 동의하지 않아 동의 화면을 거쳐야 한다. true일 때만 칸을 만든다 (#506-S5·S12, #446)
+  consentRequired?: true;
 };
 
 export type Credentials = { email: string; password: string };
