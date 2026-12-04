@@ -184,8 +184,8 @@ export function NaverPlaceCanvas({
     }
     if (wanted && handledFocus.current !== wanted.token) {
       handledFocus.current = wanted.token;
-      if (wanted.regionZoom !== undefined) {
-        const zoom = wanted.regionZoom;
+      if (wanted.regionZoom !== undefined || wanted.placeZoom !== undefined) {
+        const zoom = wanted.regionZoom ?? Math.max(current.getZoom(), wanted.placeZoom ?? current.getZoom());
         const projection = current.getProjection();
         const point = new maps.LatLng(wanted.point.latitude, wanted.point.longitude);
         const pixel = projection.fromCoordToOffset(point);
@@ -376,6 +376,17 @@ export function NaverPlaceCanvas({
           button.setAttribute("aria-pressed", String(isSelected));
           button.style.cssText = "display:block;padding:0;border:0;background:none;cursor:pointer";
           button.innerHTML = placeMarkup(place.category, isSelected);
+          if (isSelected) {
+            button.style.position = "relative";
+            const name = document.createElement("span");
+            name.className = placeStyles.selectedPinName;
+            const text = document.createElement("span");
+            text.textContent = place.name;
+            name.append(text);
+            name.setAttribute("aria-hidden", "true");
+            name.style.setProperty("--selected-pin-color", PLACE_STYLE[place.category].color);
+            button.append(name);
+          }
           button.addEventListener("click", (event) => {
             event.stopPropagation();
             latest.current.onSelect(id);
