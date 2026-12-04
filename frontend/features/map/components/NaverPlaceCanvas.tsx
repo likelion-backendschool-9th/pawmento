@@ -22,6 +22,7 @@ import {
   visibleCenterOffset,
   regionCenterOffset,
   regionPlaceCenterShift,
+  regionPlaceSheetInset,
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
@@ -49,6 +50,7 @@ export function NaverPlaceCanvas({
   onClusterOpen,
   onBoundsChange,
   coveredBottom,
+  placeSheetSize,
   focus,
   me,
   searchArea,
@@ -78,6 +80,7 @@ export function NaverPlaceCanvas({
     areaNote,
     areaLoading,
     coveredBottom,
+    placeSheetSize,
     selectedId,
     focus,
     me,
@@ -97,6 +100,7 @@ export function NaverPlaceCanvas({
       areaNote,
       areaLoading,
       coveredBottom,
+      placeSheetSize,
       selectedId,
       focus,
       me,
@@ -311,7 +315,7 @@ export function NaverPlaceCanvas({
               const shift = regionPlaceCenterShift({
                 x: width / 2 + (representative.x - label.x) * scale,
                 y: height / 2 + (representative.y - label.y + offset) * scale,
-              }, width, height, covered);
+              }, width, height, regionPlaceSheetInset(height, covered, latest.current.placeSheetSize ?? "hidden"));
               if (shift.x || shift.y) {
                 target = projection.fromOffsetToCoord(
                   new maps.Point(label.x + shift.x / scale, label.y + shift.y / scale),

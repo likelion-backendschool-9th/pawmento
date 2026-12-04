@@ -8,6 +8,7 @@ import {
   MAP_START_ZOOM,
   markerShiftToVisible,
   regionPlaceCenterShift,
+  regionPlaceSheetInset,
   fitMargin,
   searchFitMargin,
   staticSearchView,
@@ -163,4 +164,13 @@ test("#493-S1 keeps a district representative visible with the smallest center s
   assert.deepEqual(regionPlaceCenterShift({ x: 240, y: 180 }, 320, 600, 0), { x: 0, y: 0 });
   assert.deepEqual(regionPlaceCenterShift({ x: 356, y: 180 }, 320, 600, 0), { x: 56, y: 0 });
   assert.deepEqual(regionPlaceCenterShift({ x: 12, y: 420 }, 320, 600, 220), { x: -8, y: 40 });
+
+  const place = { x: 160, y: 520 };
+  const currentInset = regionPlaceSheetInset(600, 0, "hidden");
+  const restoredInset = regionPlaceSheetInset(600, 0, "small");
+  const hiddenShift = regionPlaceCenterShift(place, 320, 600, currentInset);
+  const restoredShift = regionPlaceCenterShift(place, 320, 600, restoredInset);
+  assert.ok(place.y - hiddenShift.y + 17 > 435);
+  assert.ok(place.y - restoredShift.y + 17 <= 435);
+  assert.ok(place.y - restoredShift.y + 17 <= 600 - (restoredInset - 18));
 });

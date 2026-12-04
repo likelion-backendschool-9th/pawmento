@@ -1,6 +1,8 @@
 import type { MapBounds, MapPoint } from "@/features/map/types/MapBounds";
 import type { Place, PlaceRegion, RegionLevel, SearchArea } from "@/features/map/types/Place";
 import { EARTH_RADIUS_METERS, toDegrees } from "./geo.ts";
+import { sheetDragHeights } from "./sheetDrag.ts";
+import type { SheetSize } from "./sheetState.ts";
 import { containsPoint } from "./mapBounds.ts";
 
 // 지도를 이 지점으로 옮겨 달라는 요청(검색 결과를 눌렀을 때, #195-S11). token이 바뀔 때마다 한 번씩 옮긴다(같은 지점을 다시 눌러도 옮긴다).
@@ -30,6 +32,7 @@ export type PlaceCanvasProps = {
   onBoundsChange: (bounds: MapBounds, zoom?: number) => void;
   // 카드가 지도 아래를 덮은 높이(px). 덮고 있지 않으면 0이다. 선택한 마커가 카드 뒤에 가려지지 않게 지도를 옮길 때 쓴다.
   coveredBottom?: () => number;
+  placeSheetSize?: SheetSize;
   // 지도를 옮겨 달라는 요청. 지도의 중심은 처음에만 center를 쓰고, 그 뒤의 이동은 이 요청으로만 한다
   focus?: PlaceFocus | null;
   // 내 위치. 있으면 점과 정확도 원을 그린다
@@ -59,6 +62,13 @@ export function placeRegionLevel(zoom: number): RegionLevel | null {
 // 목표 줌의 시트 여백을 현재 투영의 픽셀로 환산한다.
 export function regionCenterOffset(currentZoom: number, targetZoom: number, height: number, coveredBottom: number) {
   return visibleCenterOffset(height, coveredBottom) / 2 ** (targetZoom - currentZoom);
+}
+
+// The district layer hides the sheet during the click. Reserve its restored height
+// and the pin radius so the whole pin can be tapped after the zoom.
+export function regionPlaceSheetInset(height: number, covered: number, size: SheetSize) {
+  const restored = sheetDragHeights(height, Infinity)[size];
+  return Math.max(covered, restored ? restored + 18 : 0);
 }
 
 export function regionPlaceCenterShift(
