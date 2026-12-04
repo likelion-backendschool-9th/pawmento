@@ -155,6 +155,45 @@ class DiaryLocationErasureScenarioTest {
     // 새 관측값으로 명시적으로 다시 선택한 대상만 정리할 수 있다.
     assertThat(tx.<EraseDiaryLocationUseCase.Result>execute(s -> erase.erase(one(orphan))))
         .isEqualTo(EraseDiaryLocationUseCase.Result.ERASED);
+
+    // 후보 ID를 얻은 뒤 상세를 읽기 전에 소유/사진 범위가 바뀌는 순서를 두 조회 조건에서 확인한다.
+    for (boolean byPhoto : List.of(true, false)) {
+      long movedPet = pet(9001), nextPet = pet(9001);
+      long a = photo(movedPet, 9001), b = photo(movedPet, 9002);
+      long moved = orphanPin(movedPet, 9001), following = orphanPin(nextPet, 9001);
+      correctPhotoPin(moved, movedPet, 9001, a);
+      correctPhotoPin(following, nextPet, 9001, a);
+      var changed = new java.util.concurrent.atomic.AtomicBoolean();
+      var separate = new TransactionTemplate(tx.getTransactionManager());
+      separate.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+      doAnswer(inv -> {
+        if (changed.compareAndSet(false, true))
+          separate.executeWithoutResult(s -> correctPhotoPin(moved, movedPet, 9002, b));
+        return inv.callRealMethod();
+      }).when(mapStore).read(moved);
+      try {
+        var page = targets.list(new ListDiaryLocationErasureTargetsQuery(
+            byPhoto ? null : 9001L, byPhoto ? a : null, moved - 1, 1));
+        assertThat(changed.get()).isTrue();
+        assertThat(page.targets()).isEmpty();
+        assertThat(page.unresolved()).isEmpty();
+        assertThat(page.nextCursor()).isEqualTo(moved);
+        assertThat(page.hasMore()).isTrue();
+        var preserved = pin(moved);
+        var rest = targets.list(new ListDiaryLocationErasureTargetsQuery(
+            byPhoto ? null : 9001L, byPhoto ? a : null, page.nextCursor(), 1));
+        assertThat(rest.targets()).extracting(DiaryLocationErasureTarget::diaryId).containsExactly(following);
+        assertThat(rest.unresolved()).isEmpty();
+        assertThat(tx.<EraseDiaryLocationUseCase.Result>execute(s -> erase.erase(rest.targets().getFirst())))
+            .isEqualTo(EraseDiaryLocationUseCase.Result.ERASED);
+        assertThat(pinCount(following)).isZero();
+        assertThat(pin(moved)).isEqualTo(preserved);
+        assertThat(preserved.get("created_by")).isEqualTo(9002L);
+        assertThat(preserved.get("source_asset_id")).isEqualTo(b);
+      } finally {
+        doCallRealMethod().when(mapStore).read(moved);
+      }
+    }
   }
 
   @Test
@@ -238,6 +277,15 @@ class DiaryLocationErasureScenarioTest {
     return create.create(new CreateDiaryEntryCommand(member, pet, "보존할 본문",
         LocalDate.of(2026, 11, 17), new DiaryWriteFeatures(List.of(photos),
             DiaryLocationChange.manual(37.5, 127.0, "공원")), "보존할 제목")).diaryId();
+  }
+
+  void correctPhotoPin(long id, long pet, long member, long asset) {
+    var observed = readPin.get(id).orElseThrow();
+    tx.executeWithoutResult(s -> correctPin.reconcile(
+        new com.pawmento.map.application.port.in.ReconcileDiaryLocationCommand(
+            id, pet, member, observed.revision(), observed,
+            new com.pawmento.map.application.port.in.DiaryLocationInput(38, 128, "사진 " + asset,
+                com.pawmento.map.application.port.in.DiaryLocationSnapshot.Source.PHOTO_EXIF, asset))));
   }
 
   void automatic(long id, long photo) {

@@ -38,9 +38,14 @@ public class ListDiaryLocationErasureTargetsService implements ListDiaryLocation
     boolean originalMatches = row != null && (q.authorId() != null
         ? Objects.equals(q.authorId(), row.createdBy())
         : Objects.equals(q.sourceAssetId(), row.sourceAssetId()));
+    // 후보 ID 조회 후 핀이 다른 작성자/사진으로 정정됐을 수 있다. 최신 상세로 범위를 다시 확인한다.
+    boolean pinMatches = pin != null && (q.authorId() != null
+        ? Objects.equals(q.authorId(), pin.createdBy())
+        : Objects.equals(q.sourceAssetId(), pin.sourceAssetId()));
+    if (!originalMatches && !pinMatches) return;
     // 아직 원본이 이관되지 않은 사진 위치는 핀의 출처로 대상을 확인한다.
     boolean legacyPhoto = row != null && row.legacy() && q.sourceAssetId() != null
-        && pin != null && Objects.equals(q.sourceAssetId(), pin.sourceAssetId());
+        && pinMatches;
     if (row != null && row.hasLocation() && !originalMatches && !legacyPhoto) {
       unresolved.add(new DiaryLocationErasureConflict(id, DiaryLocationErasureConflict.Reason.SCOPE_CONFLICT));
       return;
