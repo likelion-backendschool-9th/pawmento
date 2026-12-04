@@ -46,7 +46,7 @@ Spring 컨텍스트가 필요한 테스트는 공통 어노테이션 하나로 �
 - When  ArchUnit 검사를 돌린다
 - Then  검사가 실패하고 그 클래스 이름을 보여 준다
 - Then  예외 목록(스키마 이관, 외부 실연동, `RANDOM_PORT`)에 있는 클래스는 통과한다
-- Then  worker를 켜는 변형을 쓰는 클래스가 `TestClock`을 필드로 가지면 검사가 실패한다
+- Then  worker를 켜는 변형을 쓰는 클래스가 `TestClock`을 필드로 가지면 검사가 실패한다. 이 경우는 `TestClock` 빈이 없어 주입에서 이미 실패하므로, 이 검사는 실패 이유를 읽기 쉽게 보여 주는 용도다
 
 ## 2. 시간 단축 (#353-R2)
 줄어든 컨텍스트만큼 백엔드 테스트 시간이 줄어든다.
@@ -71,7 +71,7 @@ Spring 컨텍스트가 필요한 테스트는 공통 어노테이션 하나로 �
 
 1. 공통 설정을 만들고 question을 옮긴다 (#654) — S2, S3
    - 공통 어노테이션 `@PawmentoSpringTest`: `@SpringBootTest`, `@Import(TestcontainersConfiguration.class, TestClockConfiguration.class)`, `@ExtendWith(TestClockResetExtension.class)`, 공통 properties를 한 곳에 둔다. properties는 `jwt-secret`과, `정한 것`대로 worker를 끄는 `pawmento.media.worker.enabled=false`, `pawmento.postcard.worker.enabled=false`다.
-   - 공통 Clock `TestClock`: 기본은 실제 시각을 따른다. 테스트가 `setInstant`로 바꾼 시각은 공통 어노테이션에 넣은 JUnit 확장 `TestClockResetExtension`이 `afterEach`에서 실제 시각으로 되돌린다. 확장은 `SpringExtension.getApplicationContext(context)`로 그 테스트의 컨텍스트에서 `TestClock`을 꺼낸다. 테스트가 직접 되돌리지 않아도 다음 테스트가 앞당겨진 시각을 이어받지 않는다. 지금 `member/MutableClock`과 클래스마다 있는 `TestClock`·`MovableClock`을 이것으로 바꾼다.
+   - 공통 Clock `TestClock`: 기본은 실제 시각을 따른다. 테스트가 `setInstant`로 바꾼 시각은 공통 어노테이션에 넣은 JUnit 확장 `TestClockResetExtension`이 `afterEach`에서 실제 시각으로 되돌린다. 확장은 `SpringExtension.getApplicationContext(context).getBeanProvider(TestClock.class).ifAvailable(TestClock::reset)`로 되돌린다. 그래서 `TestClock`이 없는 컨텍스트에 확장이 들어가도 아무것도 하지 않고 넘어간다. 테스트가 직접 되돌리지 않아도 다음 테스트가 앞당겨진 시각을 이어받지 않는다. 지금 `member/MutableClock`과 클래스마다 있는 `TestClock`·`MovableClock`을 이것으로 바꾼다.
    - 공통 spy 목록: 여러 테스트가 spy하는 포트를 공통 어노테이션에 타입 단위 `@MockitoSpyBean(types = …)`로 모은다. 도메인을 옮길 때마다 그 도메인의 spy 타입을 더한다. 공통 목록이 spy하는 타입은 어떤 테스트도 `@MockitoBean`으로 다시 바꾸지 않는다. 같은 빈을 두 번 바꾸면 어느 쪽이 적용될지 모호해지기 때문이다. 그런 테스트는 공통 spy에 `doReturn(…).when(port)…`로 필요한 응답만 정한다.
    - question은 Mockito Clock 6개와 spy 9개 파일이 몰려 있어 공통 설정의 모양을 가장 먼저 확인할 수 있다.
    - 파일: `backend/src/test/java/com/pawmento/support/` 아래 새 파일, `question/**/*Test.java`
@@ -93,6 +93,7 @@ member·map·diary를 뒤로 둔 것은 보류 중인 #472가 이 세 도메인�
 ## 정한 것
 - 공통 설정은 미디어·엽서 worker를 기본으로 끈다(`pawmento.media.worker.enabled=false`, `pawmento.postcard.worker.enabled=false`). 지금 `@SpringBootTest` 109개 중 미디어 worker를 끄는 파일이 54개, 끄지 않는 파일이 55개다. 끄지 않던 테스트 중 worker가 실제로 필요한 것만 worker를 켜는 공통 변형 하나를 쓴다. 이유: Clock을 앞당기는 테스트와 컨텍스트를 함께 쓰려면 worker가 꺼져 있어야 하고(아래 참고), worker가 필요한 테스트는 적을 것으로 본다.
 - worker를 켜는 변형에는 `TestClock`을 넣지 않고 실제 Clock을 쓴다. 같은 JVM의 컨텍스트들은 파일 경로(`PAWMENTO_MEDIA_ROOT`)를 함께 쓴다. 그리고 worker는 `Clock - 24시간`보다 오래되고 자기 DB에 없는 파일을 지운다. 그래서 worker가 켜진 컨텍스트에서 시각을 앞당기면, 다른 컨텍스트가 올린 파일까지 지울 수 있다. 시각을 되돌려도 지운 파일은 돌아오지 않고, 깨지는 쪽이 다른 클래스라 실행 순서에 따라 가끔만 드러난다. 그래서 이 변형에서는 시각을 바꿀 수 없게 막는다.
+- worker 변형은 `@PawmentoSpringTest`를 메타 어노테이션으로 쓰지 않는 별도 어노테이션 `@PawmentoWorkerSpringTest`로 만든다. 메타 어노테이션의 `@Import`는 뺄 수 없어서, 위에 쌓으면 `TestClock`이 그대로 들어오기 때문이다. 이 어노테이션에는 `@SpringBootTest`, `@Import(TestcontainersConfiguration.class)`, `jwt-secret`, worker를 켜는 properties만 둔다. Clock은 운영 `TimeConfig`의 빈을 쓰고, 공통 spy 목록과 되돌리기 확장은 넣지 않는다.
 - 새 테스트가 다시 갈라지지 않게 ArchUnit 검사를 더한다(#353-S5). 컨텍스트를 일부러 따로 쓰는 테스트는 예외 목록에 올린다.
 
 ## 가정
