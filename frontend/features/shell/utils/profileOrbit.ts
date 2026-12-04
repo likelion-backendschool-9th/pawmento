@@ -3,12 +3,10 @@ export function profileOrbit(count: number, rotation = 0) {
   if (count < 1) return [];
   const slots = Math.min(count, 5);
   const step = count > 5 ? 32.5 : count === 1 ? 0 : Math.min(130, (count - 1) * 45) / (count - 1);
-  const centre = (slots - 1) / 2 + (count > 5 ? rotation : 0);
+  const centre = (slots - 1) / 2 + Math.max(0, Math.min(count - slots, rotation));
   return Array.from({ length: count }, (_, index) => {
-    const offset = count > 5
-      ? (((index - centre + count / 2) % count) + count) % count - count / 2
-      : index - centre;
+    const offset = index - centre;
     const angle = offset * step;
-    return { index, angle, visible: Math.abs(angle) <= 65.001 };
+    return { index, angle, visible: Math.abs(angle) <= 65.001, peek: Math.abs(angle) > 65.001 && Math.abs(angle) <= 97.501 };
   });
 }

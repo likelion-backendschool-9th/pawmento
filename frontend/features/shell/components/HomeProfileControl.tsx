@@ -91,7 +91,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
     } finally { if (mounted.current && token === request.current) setBusy(false); }
   }
   function finishRotation() {
-    if (drag.current?.moved) setRotation(value => ((Math.round(value) % others.length) + others.length) % others.length);
+    if (drag.current?.moved) setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value))));
     drag.current = null; setDragging(false);
   }
   return <>
@@ -113,11 +113,13 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
       <NavPetPortrait pet={pet} className={shell.homePortrait} />
       <span id={hint} hidden>길게 누르거나 위쪽 화살표 키를 누르면 다른 아이를 선택할 수 있어요.</span>
     </button>
+    <button type="button" className={s.switchOpener} aria-label="반려동물 바꾸기" aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => void showPicker()}><span aria-hidden="true">↔</span></button>
     <dialog ref={dialog} className={s.overlay} data-mode={pet?.mode ?? "ACTIVE"} aria-labelledby={title}
       onCancel={event => { event.preventDefault(); close(); }}
       onKeyDown={event => {
         if (!candidate && others.length > 5 && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
-          event.preventDefault(); setRotation(value => Math.round(value) + (event.key === "ArrowRight" ? 1 : -1));
+          event.preventDefault(); setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + (event.key === "ArrowRight" ? 1 : -1))));
         }
       }}
       onPointerDown={() => { suppressClick.current = false; }}
@@ -143,6 +145,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
           <h2 id={title} className={s.srOnly}>어떤 아이와 함께할까요?</h2>
           {loading ? <p className={s.empty} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
             <div className={s.empty} role="alert"><p>{error}</p><button type="button" className={s.retry} onClick={() => void showPicker()}>다시 불러오기</button></div> : others.length ? <>
+              {others.length > 5 && <p className={s.swipeHint} style={{ left: anchor.x, top: anchor.y - anchor.radius - anchor.size / 2 - 32 }}>좌우로 밀어 다른 아이를 만나보세요</p>}
               <div className={s.wheel} data-dragging={dragging} aria-label="다른 반려동물 프로필"
                 style={{ left: anchor.x, top: anchor.y, width: anchor.radius * 2 + anchor.size + 16, height: anchor.radius + anchor.size / 2 + 12 }}
                 onPointerDown={event => {
@@ -161,16 +164,17 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
                   const angle = Math.atan2(event.clientX - anchor.x, anchor.y - event.clientY);
                   const delta = Math.atan2(Math.sin(angle - current.angle), Math.cos(angle - current.angle));
                   current.angle = angle; setDragging(true);
-                  setRotation(value => value - delta * 180 / Math.PI / 32.5);
+                  setRotation(value => Math.max(0, Math.min(others.length - 5, value - delta * 180 / Math.PI / 32.5)));
                 }}
                 onPointerUp={finishRotation} onPointerCancel={finishRotation}
                 onClickCapture={event => { if (dragged.current) { event.preventDefault(); event.stopPropagation(); } }}>
-                {orbit.map(({ index, angle, visible }) => {
+                {orbit.map(({ index, angle, visible, peek }) => {
+                  const displayAngle = peek ? Math.sign(angle) * 80 : angle;
                   const item = others[index];
-                  return <button type="button" key={item.id} className={s.choice} hidden={!visible}
+                  return <button type="button" key={item.id} className={s.choice} hidden={!visible && !peek} data-peek={peek}
                     style={{ width: anchor.size, height: anchor.size,
-                      transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-${anchor.radius}px) rotate(${-angle}deg)` }}
-                    aria-label={`${item.name} 선택`} title={item.name} onClick={() => { setCandidate(item); setError(""); }}>
+                      transform: `translate(-50%, -50%) rotate(${displayAngle}deg) translateY(-${anchor.radius + (peek ? 24 : 0)}px) rotate(${-displayAngle}deg) scale(${peek ? .65 : 1})` }}
+                    aria-label={peek ? (angle < 0 ? "이전 반려동물 보기" : "다음 반려동물 보기") : `${item.name} 선택`} title={item.name} onClick={() => { if (peek) { setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + Math.sign(angle)))); return; } setCandidate(item); setError(""); }}>
                     <NavPetPortrait pet={item} className={s.petPortrait} />
                   </button>;
                 })}
