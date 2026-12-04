@@ -133,10 +133,10 @@
 4. 내 이름에 태그 표시 — [#137-S9](account-tag.md) (PR #449)
 5. 닉네임 규칙 — [#450-S1~S6](account-tag.md) (PR #452)
 6. 소셜 계정 고르기 — #455-S1~S3
-8. 비밀번호 찾기 위치 — #620-S1~S2 (7번은 #618)
 7. 로그인한 상태의 비밀번호 변경 — #618-S1~S3
    - 파일: `frontend/features/member/components/ResetPasswordScreen.tsx`
    - 확인: `cd frontend && npx tsc --noEmit && npm test && npm run lint`, 직접 확인
+8. 비밀번호 찾기 위치 — #620-S1~S2
 
 ## 정한 것
 - 소셜 로그인 실패 문구는 주소(`?error=`)가 아니라 `sessionStorage`에 적는다. 주소에 두면 새로고침마다 다시 뜨고 문구가 주소창에 남는다. (#440)
