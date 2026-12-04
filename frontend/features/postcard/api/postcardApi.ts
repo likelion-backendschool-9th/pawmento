@@ -115,6 +115,10 @@ export function isPostcardRequestConflict(cause: unknown): cause is ApiError & {
   return cause instanceof ApiError && cause.status === 409;
 }
 
+export function isPostcardSourceNotFound(cause: unknown) {
+  return cause instanceof ApiError && cause.status === 404;
+}
+
 export function mailboxRequestFailure(cause: unknown, fallback: string) {
   if (cause instanceof ApiError && cause.status === 401) {
     return { kind: "session-lost" } as const;

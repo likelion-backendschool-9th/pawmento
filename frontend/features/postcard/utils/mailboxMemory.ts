@@ -4,8 +4,7 @@ import type { DiaryReadEntry } from "../../diary/types/DiaryRead.ts";
 import type { createMemberApi } from "../../member/api/memberApi.ts";
 import type { createQuestionReadApi } from "../../question/api/questionReadApi.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import { ApiError } from "../../../lib/http/apiClient.ts";
-import { isPostcardRequestConflict, mailboxLoginRequiredError, type PostcardApi, type PostcardSource } from "../api/postcardApi.ts";
+import { isPostcardRequestConflict, isPostcardSourceNotFound, mailboxLoginRequiredError, type PostcardApi, type PostcardSource } from "../api/postcardApi.ts";
 
 export type MailboxMemoryApis = {
   member: Pick<ReturnType<typeof createMemberApi>, "current">;
@@ -126,7 +125,7 @@ export async function restoreMailboxMemory(
       : answerMemory(await questionRead.answer(petId, sourceId, signal));
     return { kind: "restored", memory, note: card.note ?? undefined, consent: false } as const;
   } catch (cause) {
-    if (cause instanceof ApiError && cause.status === 404) {
+    if (isPostcardSourceNotFound(cause)) {
       return { kind: "missing", message: "원본 기록이 없어요.", action: "기억 뽑기" } as const;
     }
     throw cause;
