@@ -33,7 +33,7 @@ class DiaryWritePolicyTest {
             save,
             clock,
             mock(DiaryLocationManager.class),
-            mock(com.pawmento.diary.application.port.out.RecordDiaryLocationUsagePort.class));
+            mock(RecordDiaryLocationUsagePort.class));
     var editor =
         new EditDiaryEntryTransaction(
             access,
@@ -44,7 +44,7 @@ class DiaryWritePolicyTest {
             save,
             clock,
             mock(DiaryLocationManager.class),
-            mock(com.pawmento.diary.application.port.out.RecordDiaryLocationUsagePort.class));
+            mock(RecordDiaryLocationUsagePort.class));
     for (var features : unsupported) {
       assertThatThrownBy(
               () ->

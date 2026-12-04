@@ -199,7 +199,34 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S1 첫 유효 후보·미리보기·AUTO 핀·본문 수정·사진 순서 변경을 연결한다. AUTO로 저장하면 위치정보 확인자료 DIARY_LOCATION·PHOTO 한 줄을 남긴다(#510-S3)")
+  @DisplayName("#510-S3 위치 없이 만든 일기는 위치정보 확인자료를 남기지 않고, 사진 위치(AUTO)로 저장하면 DIARY_LOCATION·PHOTO, 지도에서 고른 위치(MANUAL)로 저장하면 DIARY_LOCATION·MANUAL 한 줄씩 남긴다")
+  void diaryLocationUsage() throws Exception {
+    diaries.create(
+        new CreateDiaryEntryCommand(
+            owner, pet, "위치 없는 날", LocalDate.now(),
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.none()), "없음"));
+    assertThat(usages(owner)).as("위치 없는 일기의 확인자료").isEmpty();
+
+    diary(owner, List.of(photo(owner, true, true, 37.5)));
+    diaries.create(
+        new CreateDiaryEntryCommand(
+            owner, pet, "고른 곳", LocalDate.now(),
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
+
+    assertThat(usages(owner))
+        .as("사진 위치와 고른 위치의 확인자료")
+        .containsExactly("DIARY_LOCATION,PHOTO,OPERATOR", "DIARY_LOCATION,MANUAL,OPERATOR");
+  }
+
+  List<String> usages(long memberId) {
+    return jdbc.queryForList(
+        "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ? order by id",
+        String.class,
+        memberId);
+  }
+
+  @Test
+  @DisplayName("#44-S1 첫 유효 후보·미리보기·AUTO 핀·본문 수정·사진 순서 변경을 연결한다.")
   void automaticWriteAndReorder() throws Exception {
     long a = photo(owner, true, true, 37.5), b = photo(owner, true, true, 38.5);
     mvc.perform(
@@ -213,13 +240,6 @@ class DiaryAutoLocationScenarioTest {
     verifyNoInteractions(address);
     var d = diary(owner, List.of(a, b));
     assertThat(d.location().mode()).isEqualTo("AUTO");
-    assertThat(
-            jdbc.queryForList(
-                "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ?",
-                String.class,
-                owner))
-        .as("사진 위치 일기의 확인자료")
-        .containsExactly("DIARY_LOCATION,PHOTO,OPERATOR");
     assertThat(
             jdbc.queryForMap(
                 "select source,source_asset_id,source_revision from diary_location where"
