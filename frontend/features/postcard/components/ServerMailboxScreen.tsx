@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useApp } from "@/app/AppProvider";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
@@ -9,20 +10,28 @@ import { RecordActionLink } from "@/components/RecordAction";
 import { registrationDate } from "@/lib/date";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { LifeEmpty, LifeStatus, lifeStyles } from "../../shell/components/LifeUi";
-import { isPostcardRequestConflict, mailboxRequestFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
+import { mailboxRequestFailure, type PostcardApi, type PostcardPage } from "../api/postcardApi";
 import { useMailboxRequest } from "../hooks/useMailboxRequest";
 import { renderQuestion } from "../../question/utils/renderQuestion";
-import { postcardStatusLabel } from "../utils/mailboxDetail";
-import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice, type MailboxMemoryApis } from "../utils/mailboxMemory";
-import { appendMailboxPage, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox } from "../utils/mailboxView";
+import { postcardStatusLabel, retryPostcardParam } from "../utils/mailboxDetail";
+import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice, postcardNoteLimit, restoreMailboxMemory, type MailboxMemoryApis } from "../utils/mailboxMemory";
+import { appendMailboxPage, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox, showPostcardConflictActions } from "../utils/mailboxView";
 import { MailboxUsage, ServerMailboxDetail } from "./ServerMailboxDetail";
 
-type MailboxComposerProps = Omit<MailboxMemoryApis, "api"> & { pet: ServerPet; api: PostcardApi };
+type MailboxComposerProps = Omit<MailboxMemoryApis, "api" | "diaryRead"> & {
+  pet: ServerPet;
+  api: PostcardApi;
+  diaryRead: MailboxMemoryApis["diaryRead"] & Parameters<typeof restoreMailboxMemory>[0]["diaryRead"];
+};
+type RestoredMemory = Awaited<ReturnType<typeof restoreMailboxMemory>>;
+type ComposerMemory = Awaited<ReturnType<typeof drawMailboxMemory>> | Extract<RestoredMemory, { kind: "missing" }>;
+type Submission = Awaited<ReturnType<ReturnType<typeof createPostcardSubmission>>>;
 
 export function ServerMailboxScreen({ pet, route, api, member, diaryRead }: {
   pet: ServerPet;
   route: NonNullable<ReturnType<typeof mailboxRoute>>;
 } & Omit<MailboxComposerProps, "pet">) {
+  const retryPostcardId = useSearchParams().get(retryPostcardParam);
   const access = mailboxAccess(pet);
   if (access.kind !== "mailbox") {
     return <CollectionHeading title="기억의 우체통" body={access.notice} />;
@@ -34,30 +43,64 @@ export function ServerMailboxScreen({ pet, route, api, member, diaryRead }: {
       <CollectionHeading title="엽서 만들기">
         <RecordActionLink icon="mail" href={`${garden}/mailbox`}>우체통으로</RecordActionLink>
       </CollectionHeading>
-      <MailboxComposer pet={pet} api={api} member={member} diaryRead={diaryRead} />
+      <MailboxComposer key={retryPostcardId === null ? "new" : `retry:${retryPostcardId}`}
+        pet={pet} api={api} member={member} diaryRead={diaryRead} retryPostcardId={retryPostcardId} />
     </>;
   }
 
   return <MailboxArchive pet={pet} api={api} mailboxPath={`${garden}/mailbox`} composePath={`${garden}/postcards/new`} />;
 }
 
-function MailboxComposer({ pet, api, member, diaryRead }: MailboxComposerProps) {
+function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: MailboxComposerProps & { retryPostcardId: string | null }) {
   const petId = pet.id;
+  const { dependencies: { questionRead } } = useApp();
   const router = useRouter();
   const request = useMailboxRequest(petId);
   const active = useRef<AbortController | null>(null);
+  const noteInput = useRef<HTMLTextAreaElement>(null);
   const [submit] = useState(() => createPostcardSubmission(api, petId));
-  const [memory, setMemory] = useState<Awaited<ReturnType<typeof drawMailboxMemory>>>();
+  const [memory, setMemory] = useState<ComposerMemory>();
+  const [note, setNote] = useState<string>();
   const [consent, setConsent] = useState(false);
+  const [restoring, setRestoring] = useState(retryPostcardId !== null);
   const [drawing, setDrawing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
+  const [conflict, setConflict] = useState<Extract<Submission, { kind: "conflict" }>>();
   const [usageVersion, setUsageVersion] = useState(0);
+  const [remainingAfterConflict, setRemainingAfterConflict] = useState<number>();
+  const hasNote = note !== undefined;
 
   useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    if (hasNote && conflict) noteInput.current?.focus();
+  }, [hasNote, conflict]);
+
+  useEffect(() => {
+    if (retryPostcardId === null) return;
+    const controller = new AbortController();
+    const scope = request(controller.signal);
+    if (!scope.current()) return;
+    void restoreMailboxMemory({ api, diaryRead, questionRead }, petId, retryPostcardId, controller.signal).then((result) => {
+      if (!scope.current()) return;
+      if (result.kind === "restored") {
+        setMemory(result.memory);
+        setNote(result.note);
+        setConsent(result.consent);
+      } else {
+        setMemory(result);
+      }
+      setRestoring(false);
+    }, (cause: unknown) => {
+      const message = scope.error(mailboxRequestFailure(cause, "다시 만들 원본 기록을 불러오지 못했어요."));
+      if (message !== undefined) setError(message);
+      if (scope.current()) setRestoring(false);
+    });
+    return () => controller.abort();
+  }, [api, diaryRead, petId, questionRead, request, retryPostcardId]);
 
   async function draw() {
-    if (active.current) return;
+    if (active.current || restoring) return;
     const controller = new AbortController();
     const scope = request(controller.signal);
     if (!scope.current()) return;
@@ -65,7 +108,9 @@ function MailboxComposer({ pet, api, member, diaryRead }: MailboxComposerProps) 
     setDrawing(true);
     setConsent(false);
     setMemory(undefined);
+    setNote(undefined);
     setError(undefined);
+    setConflict(undefined);
     try {
       const result = await drawMailboxMemory({ api, member, diaryRead }, petId, controller.signal);
       if (scope.current()) setMemory(result);
@@ -79,43 +124,53 @@ function MailboxComposer({ pet, api, member, diaryRead }: MailboxComposerProps) 
   }
 
   const source = memory?.kind === "memory" ? memory.source : undefined;
+  const drawLabel = memory?.kind === "missing" ? memory.action : source ? "다시 뽑기" : "기억 뽑기";
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current) return;
+    if (active.current || restoring) return;
     const controller = new AbortController();
     const scope = request(controller.signal);
     if (!scope.current()) return;
-    const pending = submit(source, consent);
+    const pending = submit({ source, consent, note }, () => {
+      if (!scope.current()) return;
+      setRemainingAfterConflict(undefined);
+      setUsageVersion((version) => version + 1);
+    });
     if (!pending) return;
     active.current = controller;
     setSubmitting(true);
     setError(undefined);
+    setConflict(undefined);
     try {
-      const href = await pending;
-      if (scope.current()) router.push(href);
+      const outcome = await pending;
+      if (scope.current()) {
+        if (outcome.kind === "accepted") {
+          router.push(outcome.href);
+          return;
+        }
+        setConflict(outcome);
+      }
     } catch (cause) {
       const message = scope.error(mailboxRequestFailure(cause, "엽서를 요청하지 못했어요."));
-      if (message !== undefined) {
-        setError(message);
-        setSubmitting(false);
-        if (isPostcardRequestConflict(cause)) setUsageVersion((version) => version + 1);
-      }
-      active.current = null;
+      if (message !== undefined) setError(message);
     }
+    active.current = null;
+    if (scope.current()) setSubmitting(false);
   }
 
   return <>
-    <MailboxUsage key={usageVersion} petId={petId} api={api} />
+    <MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? setRemainingAfterConflict : undefined} />
     <form onSubmit={generate}>
       <div className={lifeStyles.twoGrid}>
         <section className={lifeStyles.panel}>
           <h2>기억 뽑기</h2>
           <p>내가 쓴 다이어리와 질문 답변 중에서 하나를 뽑아요.</p>
-          <button className="button secondary full" type="button" disabled={drawing || submitting} onClick={() => void draw()}>
+          <button className="button secondary full" type="button" disabled={restoring || drawing || submitting} onClick={() => void draw()}>
             <Icon name="shuffle" size={18} />
-            {drawing ? "기억을 뽑는 중…" : memory?.kind === "memory" ? "다시 뽑기" : "기억 뽑기"}
+            {drawing ? "기억을 뽑는 중…" : drawLabel}
           </button>
           <div aria-live="polite">
+            <LifeStatus loading={restoring} error={memory?.kind === "missing" ? memory.message : undefined} />
             {memory?.kind === "empty" && <div className={lifeStyles.drawnMemory}>
               <p>{memory.title}</p>
               <div className={lifeStyles.inlineActions}>
@@ -134,15 +189,26 @@ function MailboxComposer({ pet, api, member, diaryRead }: MailboxComposerProps) 
         </section>
         <section className={lifeStyles.panel}>
           <h2>엽서 요청</h2>
+          {note !== undefined && <label>
+            추가 설명
+            <textarea ref={noteInput} value={note} maxLength={postcardNoteLimit} disabled={submitting} onChange={(event) => setNote(event.target.value)} />
+          </label>}
           <label className={lifeStyles.checkLabel}>
             <input type="checkbox" checked={consent} disabled={!source || submitting} onChange={(event) => setConsent(event.target.checked)} />
             <span>{postcardConsentNotice}</span>
           </label>
-          <button className="button primary full" type="submit" disabled={drawing || submitting || !canRequestPostcard(source, consent)}>
+          <button className="button primary full" type="submit" disabled={restoring || drawing || submitting || !canRequestPostcard(source, consent, note)}>
             <Icon name="mail" size={17} />
             {submitting ? "요청하는 중…" : "이 기억으로 엽서 요청하기"}
           </button>
-          <LifeStatus error={error} />
+          <LifeStatus error={conflict?.message ?? error} />
+          {conflict && showPostcardConflictActions(remainingAfterConflict) && <div className={lifeStyles.inlineActions}>
+            <button className="button secondary" type="button" onClick={() => void draw()}>{conflict.redrawLabel}</button>
+            <button className="button secondary" type="button" onClick={() => {
+              if (noteInput.current) noteInput.current.focus();
+              else setNote("");
+            }}>{conflict.noteLabel}</button>
+          </div>}
         </section>
       </div>
     </form>

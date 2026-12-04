@@ -23,9 +23,16 @@ export function mailboxAccess({ accessRole, mode }: Pick<ServerPet, "accessRole"
 export function mailboxUsageView(usage: PostcardUsage) {
   return {
     showBeta: usage.beta === true,
+    remainingToday: usage.remainingToday,
     remainingLabel: `오늘 내 남은 횟수 ${usage.remainingToday}장`,
-    limitNotice: "서비스 전체 한도가 차면 남은 횟수가 있어도 만들 수 없어요",
+    limitNotice: usage.remainingToday === 0
+      ? "오늘 내 한도를 모두 써서 더 만들 수 없어요"
+      : "서비스 전체 한도가 차면 남은 횟수가 있어도 만들 수 없어요",
   };
+}
+
+export function showPostcardConflictActions(remainingToday?: number) {
+  return remainingToday !== 0;
 }
 
 export function loadMailboxUsage(

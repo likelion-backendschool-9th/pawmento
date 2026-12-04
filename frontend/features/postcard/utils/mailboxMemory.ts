@@ -1,8 +1,11 @@
 import type { createDiaryReadApi } from "../../diary/api/diaryReadApi.ts";
 import { jsonId } from "../../diary/api/diaryRequestValues.ts";
+import type { DiaryReadEntry } from "../../diary/types/DiaryRead.ts";
 import type { createMemberApi } from "../../member/api/memberApi.ts";
+import type { createQuestionReadApi } from "../../question/api/questionReadApi.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import { mailboxLoginRequiredError, type PostcardApi, type PostcardSource } from "../api/postcardApi.ts";
+import { ApiError } from "../../../lib/http/apiClient.ts";
+import { isPostcardRequestConflict, mailboxLoginRequiredError, type PostcardApi, type PostcardSource } from "../api/postcardApi.ts";
 
 export type MailboxMemoryApis = {
   member: Pick<ReturnType<typeof createMemberApi>, "current">;
@@ -18,6 +21,25 @@ type MemoryAttachment = {
 
 function firstPhoto(attachments: MemoryAttachment[]) {
   return attachments.find((file) => file.type === "IMAGE" && file.available && file.thumbnailUrl)?.thumbnailUrl ?? null;
+}
+
+function diaryMemory(diary: DiaryReadEntry) {
+  return {
+    kind: "memory",
+    source: { kind: "DIARY", id: jsonId(diary.diaryId) },
+    content: diary.content,
+    photoUrl: firstPhoto(diary.attachments),
+  } as const;
+}
+
+function answerMemory(answer: { answerId: string | number; question: string; content: string; attachments: MemoryAttachment[] }) {
+  return {
+    kind: "memory",
+    source: { kind: "QUESTION_ANSWER", id: jsonId(String(answer.answerId)) },
+    question: answer.question,
+    content: answer.content,
+    photoUrl: firstPhoto(answer.attachments),
+  } as const;
 }
 
 function memoryUnavailable(): never {
@@ -58,12 +80,7 @@ export async function drawMailboxMemory(
   if (index < diaryCount) {
     const { items: [diary] } = await diaryRead.list({ ...filters, page: index, size: 1 }, signal);
     if (!diary || diary.author.memberId !== account.id) return memoryUnavailable();
-    return {
-      kind: "memory",
-      source: { kind: "DIARY", id: jsonId(diary.diaryId) },
-      content: diary.content,
-      photoUrl: firstPhoto(diary.attachments),
-    } as const;
+    return diaryMemory(diary);
   }
 
   const answersPage = await api.listAnswers({ ...filters, page: index - diaryCount }, signal);
@@ -73,34 +90,73 @@ export async function drawMailboxMemory(
     typeof answer.question !== "string" || typeof answer.content !== "string" ||
     !Array.isArray(answer.attachments)
   ) return memoryUnavailable();
-  return {
-    kind: "memory",
-    source: { kind: "QUESTION_ANSWER", id: jsonId(String(answer.answerId)) },
-    question: answer.question,
-    content: answer.content,
-    photoUrl: firstPhoto(answer.attachments),
-  } as const;
+  return answerMemory(answer);
+}
+
+type RetryMemoryApis = {
+  api: Pick<PostcardApi, "get">;
+  diaryRead: Pick<ReturnType<typeof createDiaryReadApi>, "get">;
+  questionRead: Pick<ReturnType<typeof createQuestionReadApi>, "answer">;
+};
+
+export async function restoreMailboxMemory(
+  { api, diaryRead, questionRead }: RetryMemoryApis,
+  petId: string,
+  postcardId: string,
+  signal: AbortSignal,
+) {
+  if (!/^[1-9]\d*$/.test(postcardId)) {
+    throw new ApplicationError("VALIDATION", "다시 만들 엽서의 주소를 확인해 주세요.");
+  }
+  const card = await api.get(petId, postcardId, signal);
+  signal.throwIfAborted();
+  if (card?.status !== "FAILED") {
+    throw new ApplicationError("INVALID_RESPONSE", "실패한 엽서만 다시 만들 수 있어요.");
+  }
+  const { source } = card;
+  if (
+    (source?.kind !== "DIARY" && source?.kind !== "QUESTION_ANSWER") ||
+    !Number.isSafeInteger(source.id) || source.id < 1
+  ) return memoryUnavailable();
+
+  const sourceId = String(source.id);
+  try {
+    const memory = source.kind === "DIARY"
+      ? diaryMemory(await diaryRead.get(petId, sourceId))
+      : answerMemory(await questionRead.answer(petId, sourceId, signal));
+    return { kind: "restored", memory, note: card.note ?? undefined, consent: false } as const;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) {
+      return { kind: "missing", message: "원본 기록이 없어요.", action: "기억 뽑기" } as const;
+    }
+    throw cause;
+  }
 }
 
 export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Cloudflare Workers AI)로 보내져요.";
+export const postcardNoteLimit = 200;
 
-export function canRequestPostcard(source: PostcardSource | undefined, consent: boolean): source is PostcardSource {
-  return source !== undefined && consent;
+export function canRequestPostcard(source: PostcardSource | undefined, consent: boolean, note?: string): source is PostcardSource {
+  return source !== undefined && consent && (note === undefined || (note.length <= postcardNoteLimit && note.trim().length > 0));
 }
+
+type PostcardDraft = { source: PostcardSource | undefined; consent: boolean; note?: string };
 
 export function createPostcardSubmission(api: Pick<PostcardApi, "request">, petId: string) {
   let submitted = false;
-  return (source: PostcardSource | undefined, consent: boolean) => {
-    if (submitted || !canRequestPostcard(source, consent)) return;
+  return ({ source, consent, note }: PostcardDraft, refreshUsage?: () => void) => {
+    if (submitted || !canRequestPostcard(source, consent, note)) return;
     submitted = true;
-    return api.request(petId, { source, consent: true }).then(({ postcardId }) => {
+    return api.request(petId, { source, note, consent: true }).then(({ postcardId }) => {
       if (!Number.isSafeInteger(postcardId) || postcardId < 1) {
         throw new ApplicationError("INVALID_RESPONSE", "요청한 엽서를 확인하지 못했어요.");
       }
-      return `/pets/${petId}/garden/mailbox/${postcardId}`;
+      return { kind: "accepted", href: `/pets/${petId}/garden/mailbox/${postcardId}` } as const;
     }).catch((cause: unknown) => {
       submitted = false;
-      throw cause;
+      if (!isPostcardRequestConflict(cause)) throw cause;
+      refreshUsage?.();
+      return { kind: "conflict", message: cause.message, redrawLabel: "다시 고르기", noteLabel: "설명 더하기" } as const;
     });
   };
 }
