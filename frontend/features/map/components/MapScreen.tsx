@@ -15,7 +15,8 @@ import { NaverMapCanvas } from "./NaverMapCanvas";
 import { StaticMapCanvas } from "./StaticMapCanvas";
 import { pinDetail } from "../utils/pinDetail";
 import { pinMarkup, type PinMode } from "../utils/pinMarkup";
-import { useWalkSession } from "../hooks/useWalkSession";
+import { usePetWalkSession } from "../hooks/WalkSessionProvider";
+import { ServerMapNavigation } from "./ServerMapNavigation";
 import { WalkWidget } from "./WalkWidget";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
 import { StaticWalkCanvas } from "./StaticWalkCanvas";
@@ -33,6 +34,7 @@ type Props = {
   initialView?: "outing" | "pins" | "walks";
   // 산책 길을 처음 열 날짜(YYYY-MM-DD)
   initialDate?: string | null;
+  server?: boolean;
 };
 
 const REQUEST_DELAY_MS = 250;
@@ -42,12 +44,13 @@ export function MapScreen({
   canOpenDiary,
   initialView = "outing",
   initialDate = null,
+  server = false,
 }: Props) {
   const { dependencies, account } = useApp();
   // 화면 확인용 예시 핀은 데모 계정에만 보여 준다
   const sample = isDemoAccount(account);
-  const session = useWalkSession(pet.id);
-  const walkCanvasProps = { points: session.points, current: session.points.at(-1) ?? null };
+  const { session, otherPetId } = usePetWalkSession(pet.id, !server || initialView === "outing");
+  const walkCanvasProps = { points: session?.phase === "checking" ? [] : session?.points ?? [], current: session?.phase === "checking" ? null : session?.points.at(-1) ?? null };
   const garden = pet.mode === "GARDEN";
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
@@ -61,10 +64,9 @@ export function MapScreen({
   const request = useRef(0);
   // 산책 세션은 탭을 바꿔도 유지하고, 각 탭의 표시 내용만 나눈다.
   const [view, setView] = useState<"outing" | "pins" | "walks">(initialView);
-  const [dismissedWalkId, setDismissedWalkId] = useState<string | null>(null);
   const [history, setHistory] = useState({ date: initialDate, walkId: null as string | null });
   // 종료 응답보다 먼저 기록 탭을 열었어도 새 결과의 시작일을 한 번 적용한다.
-  const endedWalk = session.phase === "ended" ? session.walk : null;
+  const endedWalk = session?.phase === "ended" ? session.walk : null;
   if (view === "walks" && endedWalk && history.walkId !== endedWalk.walkId) {
     setHistory({ date: seoulDate(endedWalk.startedAt), walkId: endedWalk.walkId });
   }
@@ -141,7 +143,7 @@ export function MapScreen({
         body="함께 걸은 길과 추억을 담아요."
       />
       <ArchiveNavigation petId={pet.id} active="map" />
-      {session.phase === "ended" && session.walk && session.outcome && dismissedWalkId !== session.walk.walkId && <WalkResultDialog
+      {(!server || view === "outing") && session?.phase === "ended" && session.walk && session.outcome && !session.resultDismissed && <WalkResultDialog
         key={session.walk.walkId}
         points={session.points}
         seconds={session.seconds}
@@ -151,7 +153,7 @@ export function MapScreen({
         mapUnavailable={naverFailed}
         onMapUnavailable={() => setNaverFailed(true)}
         onClose={() => {
-          setDismissedWalkId(session.walk!.walkId);
+          session.dismissResult();
           requestAnimationFrame(() => {
             const target = view === "outing" ? walkAction.current ?? outingSwitch.current
               : view === "walks" ? walksSwitch.current : pinsSwitch.current;
@@ -159,7 +161,7 @@ export function MapScreen({
           });
         }}
       />}
-      <div className={styles.switch} role="group" aria-label="지도 보기">
+      {server ? <ServerMapNavigation petId={pet.id} view={view} historyDate={endedWalk ? seoulDate(endedWalk.startedAt) : null} /> : <div className={styles.switch} role="group" aria-label="지도 보기">
         <button ref={outingSwitch} type="button" aria-pressed={view === "outing"} onClick={() => setView("outing")}>
           <Icon name="paw" size={16} />산책가기
         </button>
@@ -169,11 +171,16 @@ export function MapScreen({
         <button ref={pinsSwitch} type="button" aria-pressed={view === "pins"} onClick={() => setView("pins")}>
           <Icon name="pin" size={16} />기억핀
         </button>
-      </div>
+      </div>}
       {view === "outing" ? (
         <div className={styles.outing}>
           {/* 산책 시작·끝내기가 첫 화면에 보이도록 위젯을 지도보다 먼저 둔다 */}
-          <WalkWidget session={session} actionRef={walkAction} />
+          {session?.phase === "checking" ? <p role="status">산책을 확인하고 있어요…</p> : session ? <WalkWidget session={session} actionRef={walkAction} /> : otherPetId ? (
+            <div role="status">
+              <p>다른 반려동물과 산책 중이에요.</p>
+              <Link href={`/pets/${otherPetId}/map/walk`}>진행 중인 산책으로 돌아가기</Link>
+            </div>
+          ) : <p role="status">산책을 확인하고 있어요…</p>}
           <div className={styles.stage} data-mode={pet.mode}>
             {clientId && !naverFailed ? (
               <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
