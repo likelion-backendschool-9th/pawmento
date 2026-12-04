@@ -17,6 +17,7 @@ public class EditDiaryEntryTransaction {
   private final SaveDiaryEntryPort save;
   private final java.time.Clock clock;
   private final DiaryLocationManager location;
+  private final com.pawmento.diary.application.port.out.RecordDiaryLocationUsagePort usage;
 
   @Transactional
   public GetDiaryEntryResult edit(EditDiaryEntryCommand c) {
@@ -56,6 +57,10 @@ public class EditDiaryEntryTransaction {
     attachments.replace(entry.getId(), next);
     media.change(c.memberId(), c.petId(), previous, next);
     location.synchronize(saved, observed, explicit);
+    // 이번 요청이 위치를 바꿨고 좌표가 있으면 확인자료를 남긴다. 위치를 건드리지 않은 수정과 위치를 뗀 수정은 남기지 않는다 (#510-S3)
+    var intent = saved.getLocationIntent();
+    if ((explicit || c.features().expectedLocations() != null) && intent != null && intent.hasCoordinates())
+      usage.recordDiaryLocation(c.memberId(), intent.mode() == com.pawmento.diary.domain.DiaryLocationIntent.Mode.AUTO);
     return results.one(saved);
   }
 }

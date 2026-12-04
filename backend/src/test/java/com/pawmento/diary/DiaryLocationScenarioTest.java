@@ -108,9 +108,11 @@ class DiaryLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S4 생성·수동 위치·생략 유지·NONE 전환·AUTO 거부·삭제를 실제 API와 저장 원본에서 확인한다")
+  @DisplayName("#44-S4 생성·수동 위치·생략 유지·NONE 전환·AUTO 거부·삭제를 실제 API와 저장 원본에서 확인한다. 위치 없이 만든 일기는 위치정보 확인자료를 남기지 않고, 수동 위치를 붙이면 DIARY_LOCATION·MANUAL 한 줄을 남긴다(#510-S3)")
   void flow() throws Exception {
     long p = pet();
+    // 회원 9001은 다른 테스트와 같이 쓰므로, 이 테스트가 남기는 확인자료만 보도록 먼저 비운다 (#510-S3)
+    jdbc.update("delete from location_usage_records where member_id = 9001");
     call(
             9001,
             body(post(path(p)), """
@@ -118,8 +120,10 @@ class DiaryLocationScenarioTest {
                 """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.location.mode").value("NONE"));
+    assertThat(usages(9001)).as("위치 없이 만든 일기의 확인자료").isEmpty();
     long id = createManual(p);
     verifyNoInteractions(address);
+    assertThat(usages(9001)).as("수동 위치 일기의 확인자료").containsExactly("DIARY_LOCATION,MANUAL,OPERATOR");
     call(
             9001,
             get(
@@ -688,5 +692,12 @@ class DiaryLocationScenarioTest {
                     + " 요청\"}}"))
         .andExpect(status().is((parents == 0) ? 404 : 409));
     assertThat(pins(id)).isEqualTo(parents);
+  }
+
+  private java.util.List<String> usages(long memberId) {
+    return jdbc.queryForList(
+        "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ? order by id",
+        String.class,
+        memberId);
   }
 }

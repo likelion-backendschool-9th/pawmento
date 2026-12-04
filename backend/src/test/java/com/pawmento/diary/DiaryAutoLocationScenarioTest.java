@@ -199,7 +199,7 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#44-S1 첫 유효 후보·미리보기·AUTO 핀·본문 수정·사진 순서 변경을 연결한다")
+  @DisplayName("#44-S1 첫 유효 후보·미리보기·AUTO 핀·본문 수정·사진 순서 변경을 연결한다. AUTO로 저장하면 위치정보 확인자료 DIARY_LOCATION·PHOTO 한 줄을 남긴다(#510-S3)")
   void automaticWriteAndReorder() throws Exception {
     long a = photo(owner, true, true, 37.5), b = photo(owner, true, true, 38.5);
     mvc.perform(
@@ -213,6 +213,13 @@ class DiaryAutoLocationScenarioTest {
     verifyNoInteractions(address);
     var d = diary(owner, List.of(a, b));
     assertThat(d.location().mode()).isEqualTo("AUTO");
+    assertThat(
+            jdbc.queryForList(
+                "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ?",
+                String.class,
+                owner))
+        .as("사진 위치 일기의 확인자료")
+        .containsExactly("DIARY_LOCATION,PHOTO,OPERATOR");
     assertThat(
             jdbc.queryForMap(
                 "select source,source_asset_id,source_revision from diary_location where"

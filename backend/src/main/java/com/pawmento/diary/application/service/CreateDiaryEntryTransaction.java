@@ -18,6 +18,7 @@ public class CreateDiaryEntryTransaction {
   private final SaveDiaryEntryPort save;
   private final java.time.Clock clock;
   private final DiaryLocationManager location;
+  private final com.pawmento.diary.application.port.out.RecordDiaryLocationUsagePort usage;
 
   @Transactional
   public GetDiaryEntryResult create(CreateDiaryEntryCommand c) {
@@ -49,6 +50,10 @@ public class CreateDiaryEntryTransaction {
     attachments.replace(entry.getId(), ids);
     media.change(c.memberId(), c.petId(), java.util.List.of(), ids);
     location.created(entry);
+    // 위치를 붙여 저장했으면 같은 트랜잭션에서 확인자료를 남긴다. 사진 위치(AUTO)와 고른 위치(MANUAL)를 나눈다 (#510-S3)
+    var intent = entry.getLocationIntent();
+    if (intent != null && intent.hasCoordinates())
+      usage.recordDiaryLocation(c.memberId(), intent.mode() == com.pawmento.diary.domain.DiaryLocationIntent.Mode.AUTO);
     return results.one(entry);
   }
 }
