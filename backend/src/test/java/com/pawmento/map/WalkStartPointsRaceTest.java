@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -27,13 +30,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.exception.WalkAlreadyInProgressException;
 import com.pawmento.map.application.port.in.AddWalkPointsCommand;
 import com.pawmento.map.application.port.in.AddWalkPointsUseCase;
@@ -53,12 +60,16 @@ import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.support.LocationConsents;
 import com.pawmento.support.SignUpTokens;
 
+import jakarta.servlet.http.Cookie;
+
 // 산책 시작과 좌표 쌓기(활동 시각 갱신)가 중단 판정의 5분 경계에서 겹쳐도 같은 반려동물의 진행 중인 산책이 둘이 되지 않는지,
 // 제어할 수 있는 시계와 래치로 순서를 고정해 확인한다. UseCase를 직접 불러 두 트랜잭션이 실제로 겹치게 한다.
-// 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S15)도 같은 감시 포트를 써서 여기서 확인한다
+// 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S15)도 같은 감시 포트를 써서 여기서 확인한다.
+// 산책 동의 확인 스위치를 켠 컨텍스트가 이 클래스 하나라, 동의 없을 때의 403 응답도 여기서 확인한다(컨텍스트를 늘리지 않으려고)
 @Import({ TestcontainersConfiguration.class, WalkStartPointsRaceTest.ClockConfig.class })
 @SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
 		"pawmento.map.walk-location-consent.enabled=true" })
+@AutoConfigureMockMvc
 class WalkStartPointsRaceTest {
 
 	private static final Instant L = Instant.parse("2026-11-17T01:00:00Z");
@@ -136,6 +147,9 @@ class WalkStartPointsRaceTest {
 
 	@Autowired
 	private RevokeLocationConsentUseCase revokeLocationConsent;
+
+	@Autowired
+	private MockMvc mockMvc;
 
 	private long member;
 
@@ -306,6 +320,48 @@ class WalkStartPointsRaceTest {
 		assertThatThrownBy(() -> startWalk.start(new StartWalkCommand(member, pet)))
 			.isInstanceOf(LocationConsentRequiredException.class);
 		assertThat(walkCount(pet)).as("철회 뒤 산책").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#506-S15 위치정보에 동의하지 않은 회원의 산책 시작과, 약관이 바뀌어 옛 버전이 된 회원의 좌표 보내기는 403 LOCATION_CONSENT_REQUIRED이고 저장되지 않는다")
+	void blockedWithoutCurrentConsent() throws Exception {
+		clock.set(L);
+		String email = UUID.randomUUID() + "@test.example";
+		long without = members.signUp(signUpTokens.command(email, "Password123!", "동의 전 보호자")).id();
+		Cookie cookie = login(email, "Password123!");
+		long pet = pets.create(new CreatePetCommand(without, "보리", "DOG", null)).petId();
+
+		mockMvc.perform(post("/api/v1/maps/walks").cookie(cookie)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"petId\":" + pet + "}"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
+		assertThat(walkCount(pet)).as("동의 전 산책").isZero();
+
+		// 동의해 산책을 시작한 뒤, 약관이 개정된 것처럼 동의한 버전을 지금 버전보다 낮춘다
+		locationConsents.agree(without);
+		long walk = startWalk.start(new StartWalkCommand(without, pet)).walkId();
+		jdbc.update("update member set location_consent_version = 0 where id = ?", without);
+
+		mockMvc.perform(post("/api/v1/maps/walks/" + walk + "/points").cookie(cookie)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"points\":[{\"latitude\":37.5,\"longitude\":127.0,\"recordedAt\":\"" + L + "\"}]}"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
+		assertThat(jdbc.queryForObject("select count(*) from walk_points where walk_id = ?", Integer.class, walk))
+			.as("옛 버전 동의로 보낸 좌표").isZero();
+	}
+
+	private Cookie login(String email, String password) throws Exception {
+		Cookie cookie = mockMvc
+			.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password)))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getCookie(AccessTokenCookie.NAME);
+		assertThat(cookie).isNotNull();
+		return new Cookie(AccessTokenCookie.NAME, cookie.getValue());
 	}
 
 	// 산책 시작 세션(startPid) 때문에 잠금을 기다리는 다른 세션이 생길 때까지 5초 동안 본다.
