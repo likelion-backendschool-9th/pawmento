@@ -6,10 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.domain.QuestionMode;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -25,31 +26,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
-import com.pawmento.support.SignUpTokens;
 
 // 실제 회원가입/로그인 쿠키와 초대/가입 API를 사용한다. 테스트 바깥 트랜잭션 없이 요청마다 커밋한다.
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class FamilyFirstQuestionScenarioTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
-  @MockitoSpyBean QuestionProgressStorePort progress;
+  @Autowired QuestionProgressStorePort progress;
 
   record Actor(long id, Cookie cookie) {}
 
