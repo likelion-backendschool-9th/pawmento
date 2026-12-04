@@ -10,7 +10,7 @@ import { highlightParts } from "../utils/placeSearchView";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
-import searchStyles from "./PlaceSearchPanel.module.css";
+import { PlaceSearchHeading, SearchAreaResults } from "./SearchAreaResults";
 
 // 지도 아래쪽의 "이 지역 장소" 시트(#317-S3~S6). 작게·절반·전체를 오가고 ✕로 숨긴다.
 // 장소를 누르면 지도가 그 장소로 옮겨 가고 카드가 열린다. 숨은 상태의 버튼은 PlacesScreen이 그린다.
@@ -259,22 +259,8 @@ export function NearbySheet({
           </div>
         )}
 
-        {Boolean(searchAreas?.length) && onSearchAreaPick && (
-          <section className={searchStyles.recent} aria-label="지역·지하철역">
-            <h3>지역·지하철역</h3>
-            <ul className={searchStyles.results}>
-              {searchAreas?.map((area) => (
-                <li key={JSON.stringify([area.type, area.name, area.latitude, area.longitude])}>
-                  <button type="button" className={searchStyles.result} onClick={() => onSearchAreaPick(area)}>
-                    <span className={searchStyles.text}>
-                      <span className={searchStyles.name}>{area.name}</span>
-                      <span className={searchStyles.meta}>{area.description}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {searchAreas && onSearchAreaPick && (
+          <SearchAreaResults areas={searchAreas} onPick={onSearchAreaPick} inSheet />
         )}
 
         {body.kind === "none" && !searchAreas?.length && (
@@ -287,6 +273,8 @@ export function NearbySheet({
             )}
           </div>
         )}
+
+        {body.kind === "rows" && searchQuery && <PlaceSearchHeading inSheet />}
 
         {body.kind === "rows" && (
           <ul className={styles.rows} aria-label={view.title}>
