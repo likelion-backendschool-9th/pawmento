@@ -117,6 +117,8 @@ Docker volume은 컨테이너 교체와 별개로 데이터를 보존하지만 �
 
 `POST /pets`가 자산을 잠그고 업로더·용도·`READY`·미연결·`pet_id IS NULL`을 확인한다. 반려동물 생성과 같은 트랜잭션에서 자산의 `pet_id`를 한 번 채우고 참조를 등록한다. 소비 결과는 채워진 `pet_id`로 확인한다. 미귀속 자산은 업로더 미리보기·썸네일에만 사용할 수 있으며, 기존 프로필의 `PUT /pets/{petId}/profile-photo`에는 연결할 수 없다. 귀속 뒤 파일 제공은 기존 반려동물·용도 일치 검사를 적용한다. (고침 #627: 미귀속 자산의 등록·조회 경계)
 
+`petId`가 없는 사진(커뮤니티 글 사진, 반려동물에 귀속되기 전 `PET_PROFILE`)은 응답의 `contentPath`·`statusPath`·`previewPath`·`thumbnailPath`에도 `petId` 쿼리를 붙이지 않는다. (고침 #605: `?petId=null`이 붙어 그 경로를 다시 부르면 400이 났다)
+
 가족의 파일 열람 경로는 다음과 같은 후속 제안이며 각 부모 도메인 구현에서 최종 계약을 확정한다. 부모 도메인이 매 요청마다 현재 읽기 권한·실제 첨부 관계·READY를 확인하고 media 포트로 파일을 스트리밍한다.
 
 - `GET /diaries/{diaryId}/attachments/{assetId}/content?petId={petId}`

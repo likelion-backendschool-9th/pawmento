@@ -165,7 +165,7 @@
    - 이 단계가 개발 서버에 들어간 뒤 `pawmento.member.consent-gate.enabled`를 켠다(배포 설정)
 6. 약관 본문 페이지 — S11의 "보기"
    - 파일: `/terms/service`, `/terms/privacy`, `/terms/location` 정적 페이지(Q2). 내용은 1단계 초안을 팀이 확정한 것
-   - 서비스 이용약관 제10조③·제11조와 개인정보 동의 4항(탈퇴 30일 뒤 전체 삭제)은 [회원 탈퇴](withdrawal.md) 작업 순서 6의 3단계와 스케줄러가 켜진 뒤에 공개한다 (고침 #511: #518 리뷰)
+   - 서비스 이용약관 제10조③·제11조와 개인정보 동의 4항(탈퇴 30일 뒤 전체 삭제)은 [회원 탈퇴](withdrawal.md) 작업 순서 6의 3단계와 스케줄러가 켜진 뒤에 공개한다 (고침 #511: #518 리뷰) → 약관은 모든 기능을 갖춰 배포하는 12/10(발표일) 기준으로 쓰기로 해, 이 조항들을 #637에서 먼저 넣었다. 대신 스케줄러를 12/10 배포 전에 켜고, 늦어지면 공개 전에 본문에서 뺀다 (고침 #506: 12/4 결정, #637 리뷰)
    - 개인정보 처리방침(누구나 보는 공개 문서) 초안과 `/privacy-policy` 페이지도 이 단계에서 더한다
 7. 위치정보 동의 저장과 API — S13, S14, S16의 동의 부분
    - 파일: `member.location_consent_version` 컬럼, `MemberResponse`의 `locationConsentRequired`, 새 `AgreeLocationConsentUseCase`·`RevokeLocationConsentUseCase`, 다른 도메인이 묻는 입력 포트 `CheckLocationConsentUseCase`, `ErrorCode`에 `LOCATION_CONSENT_REQUIRED`

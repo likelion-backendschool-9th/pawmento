@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 class PetPurgePersistenceAdapter implements PurgePetPort {
 
 	private final EntityManager em;
+	private final PetSelectionJpaRepository petSelections;
 
 	@Override
 	public Optional<Target> lockForPurge(Long petId) {
@@ -32,6 +33,7 @@ class PetPurgePersistenceAdapter implements PurgePetPort {
 
 	@Override
 	public void delete(Long petId) {
+		petSelections.clearPet(petId);
 		em.createNativeQuery("delete from pets where id = :id")
 				.setParameter("id", petId)
 				.executeUpdate();

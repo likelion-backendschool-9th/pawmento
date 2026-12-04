@@ -10,6 +10,9 @@ import {
   toggleItem,
   type ConsentPolicy,
 } from "../features/member/consent.ts";
+import { LOCATION_TERMS } from "../features/legal/locationTerms.ts";
+import { PRIVACY_CONSENT } from "../features/legal/privacyConsent.ts";
+import { SERVICE_TERMS } from "../features/legal/serviceTerms.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 // 시나리오는 docs/member/signup-consent.md의 1. 동의 항목과 버전(#506-R1), 2. 이메일 가입 때 동의(#506-R2)에 있다.
@@ -118,4 +121,17 @@ test("#506-S11 필수 3개를 모두 체크해야 가입할 수 있고, 전체 �
   assert.deepEqual([...checked].sort(), ["AGE_14", "LOCATION", "PRIVACY", "TERMS_OF_SERVICE"]);
   checked = toggleAll(POLICY, checked);
   assert.equal(checked.size, 0);
+
+  // "보기"가 여는 본문 페이지(작업 순서 6)의 주소와, 본문·데모 정책의 버전 번호가 같은지만 확인한다.
+  // 본문 내용이 바뀌었는지나 서버 ConsentPolicy의 버전은 보지 못한다. 본문을 고치면 서버·본문·데모 정책의 버전을 같은 PR에서 함께 올린다 (#637 리뷰)
+  const bodies = [
+    { item: "TERMS_OF_SERVICE", path: "/terms/service", doc: SERVICE_TERMS },
+    { item: "PRIVACY", path: "/terms/privacy", doc: PRIVACY_CONSENT },
+    { item: "LOCATION", path: "/terms/location", doc: LOCATION_TERMS },
+  ];
+  for (const body of bodies) {
+    const item = DEMO_CONSENT_POLICY.items.find((candidate) => candidate.item === body.item);
+    assert.equal(item?.path, body.path);
+    assert.equal(body.doc.version, item?.version, `${body.item} 본문 버전`);
+  }
 });
