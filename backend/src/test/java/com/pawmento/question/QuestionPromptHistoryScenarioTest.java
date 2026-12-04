@@ -17,6 +17,7 @@ import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.*;
 import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.question.domain.exception.InvalidQuestionAnswerException;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
@@ -48,7 +49,7 @@ class QuestionPromptHistoryScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired SavePetFamilyMemberPort families;
   @Autowired EnsureCurrentQuestionPromptUseCase ensure;
@@ -71,7 +72,7 @@ class QuestionPromptHistoryScenarioTest {
     clock.setInstant(Instant.parse("2026-11-24T00:00:00Z"));
     owner = member("보호자");
     writer = member("함께하는 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     families.save(PetFamilyMember.join(pet, writer, clock.instant()));
   }
 
@@ -131,7 +132,7 @@ class QuestionPromptHistoryScenarioTest {
     assertThat(lists.list(query(owner, QuestionMode.ACTIVE, 0, 20)).items())
         .extracting(QuestionPromptHistoryItem::promptId)
         .containsExactly(second, first);
-    var differentPet = pets.create(new CreatePetCommand(owner, "다른 아이", "DOG", null)).petId();
+    var differentPet = pets.createReadyPet(owner, "다른 아이", "DOG", null).petId();
     ensure.ensure(new EnsureCurrentQuestionPromptCommand(owner, differentPet));
     read(owner, "?petId=" + pet + "&page=2147483647&size=100")
         .andExpect(status().isOk())
@@ -265,7 +266,7 @@ class QuestionPromptHistoryScenarioTest {
         .isInstanceOf(com.pawmento.global.exception.PermissionDeniedException.class);
     read(owner, "/" + Long.MAX_VALUE + "?petId=" + pet).andExpect(status().isNotFound());
     read(owner, "?petId=" + Long.MAX_VALUE).andExpect(status().isNotFound());
-    long different = pets.create(new CreatePetCommand(owner, "다른 아이", "DOG", null)).petId();
+    long different = pets.createReadyPet(owner, "다른 아이", "DOG", null).petId();
     long foreign =
         ensure
             .ensure(new EnsureCurrentQuestionPromptCommand(owner, different))

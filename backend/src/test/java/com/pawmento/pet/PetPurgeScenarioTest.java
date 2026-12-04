@@ -22,10 +22,9 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.in.PurgePetUseCase;
 import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S37, #511)에 있다.
@@ -40,7 +39,7 @@ class PetPurgeScenarioTest {
 
 	@Autowired SignUpTokens signUpTokens;
 	@Autowired SignUpMemberUseCase members;
-	@Autowired CreatePetUseCase pets;
+	@Autowired PetRegistrationPhotos pets;
 	@Autowired UpdatePetProfilePhotoUseCase photos;
 	@Autowired SaveMediaAssetPort assets;
 	@Autowired PurgePetUseCase purge;
@@ -93,7 +92,7 @@ class PetPurgeScenarioTest {
 	}
 
 	long pet(long owner, String name) {
-		return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
+		return pets.createReadyPet(owner, name, "DOG", null).petId();
 	}
 
 	// 검증을 마친 사진을 저장하고 반려동물 프로필 사진으로 연결한다

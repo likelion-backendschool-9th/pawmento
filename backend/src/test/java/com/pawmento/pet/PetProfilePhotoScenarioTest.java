@@ -68,6 +68,7 @@ import com.pawmento.pet.application.port.in.ChangePetOwnerCommand;
 import com.pawmento.pet.application.port.in.ChangePetOwnerUseCase;
 import com.pawmento.pet.application.port.out.LockPetPort;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -91,6 +92,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Autowired MockMvc mvc;
+	@Autowired PetRegistrationPhotos registrationPhotos;
 	@Autowired SignUpTokens signUpTokens;
 	@Autowired JdbcTemplate jdbc;
 	@Autowired ProcessMediaWorkUseCase worker;
@@ -106,7 +108,11 @@ class PetProfilePhotoScenarioTest {
 	@DisplayName("#130-S1 #130-S2 READY 사진 하나를 연결하고 목록·상세와 가공 파일로 조회한다")
 	void attachAndRead() throws Exception {
 		Owner owner = owner();
-		long withoutPhoto = createPet(owner.cookie());
+		// 사진 필수화 전에 저장된 기존 행을 조회하는 경우만 별도로 준비한다.
+		long withoutPhoto = jdbc.queryForObject("""
+				insert into pets (owner_member_id, name, tag, species, mode, version)
+				values (?, '기존 아이', 'legacy', 'DOG', 'ACTIVE', 0) returning id
+				""", Long.class, memberId(owner.cookie()));
 		byte[] original = fixture("oriented.jpg");
 		assertThat(new String(original, StandardCharsets.ISO_8859_1)).contains("Exif");
 		long asset = ready(owner, "image/jpeg", original);
@@ -146,8 +152,22 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S3 #130-S10 교체한 사진은 숨기고 제거 재시도 시 참조와 삭제 작업을 중복 갱신하지 않는다")
-	void replaceAndRemove() throws Exception {
+	@DisplayName("#130-S3 사진을 교체하면 새 사진을 연결하고 이전 사진은 정리 대상으로 넘긴다")
+	void replacePhoto() throws Exception {
+		Owner owner = owner();
+		long first = png(owner);
+		long second = png(owner);
+		attach(owner, first).andExpect(status().isOk());
+		attach(owner, second).andExpect(status().isOk());
+		assertAsset(first, "DELETING", 0, true);
+		assertAsset(second, "READY", 1, false);
+		mvc.perform(get(owner.petPath()).cookie(owner.cookie()))
+			.andExpect(jsonPath("$.profilePhoto.assetId").value(second));
+	}
+
+	@Test
+	@DisplayName("#130-S10 연결 전 사진은 업로더만 보고 교체한 이전 사진은 프로필에서 조회할 수 없다")
+	void readOnlyOwnUnlinkedPhotoAndCurrentAttachedPhoto() throws Exception {
 		Owner owner = owner();
 		Owner other = owner();
 		long first = png(owner);
@@ -156,29 +176,33 @@ class PetProfilePhotoScenarioTest {
 		mvc.perform(get(owner.mediaPath(first, "/preview")).cookie(other.cookie())).andExpect(status().isForbidden());
 		attach(owner, first).andExpect(status().isOk());
 		attach(owner, second).andExpect(status().isOk());
-		assertAsset(first, "DELETING", 0, true);
-		assertAsset(second, "READY", 1, false);
 		mvc.perform(get(owner.photoPath() + "/" + first + "/content").cookie(owner.cookie()))
 			.andExpect(status().isNotFound());
 		mvc.perform(get(owner.photoPath() + "/" + second + "/content").cookie(owner.cookie()))
 			.andExpect(status().isOk()).andExpect(content().contentType("image/png"));
-
-		mvc.perform(delete(owner.photoPath()).cookie(owner.cookie())).andExpect(status().isNoContent());
-		var deletion = jobs.findById(second).orElseThrow().getRequestedAt();
-		mvc.perform(delete(owner.photoPath()).cookie(owner.cookie())).andExpect(status().isNoContent());
-		assertAsset(second, "DELETING", 0, true);
-		assertThat(jobs.findById(second).orElseThrow().getRequestedAt()).isEqualTo(deletion);
-		mvc.perform(get(owner.petPath()).cookie(owner.cookie()))
-			.andExpect(jsonPath("$.profilePhoto").value(nullValue()));
-		mvc.perform(get(owner.photoPath() + "/" + second + "/thumbnail").cookie(owner.cookie()))
-			.andExpect(status().isNotFound());
 	}
 
-	enum InheritedPhotoAction { REPLACE, REMOVE, DELETE_PET }
+	@Test
+	@DisplayName("#627-S4 사진만 제거하는 요청은 409이고 프로필 연결과 참조는 유지된다")
+	void rejectsPhotoRemovalWithoutChangingReference() throws Exception {
+		Owner owner = owner();
+		long photo = png(owner);
+		attach(owner, photo).andExpect(status().isOk());
+
+		mvc.perform(delete(owner.photoPath()).cookie(owner.cookie()))
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+		mvc.perform(get(owner.petPath()).cookie(owner.cookie()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto.assetId").value(photo));
+		mvc.perform(get(owner.photoPath() + "/" + photo + "/thumbnail").cookie(owner.cookie()))
+			.andExpect(status().isOk());
+		assertAsset(photo, "READY", 1, false);
+	}
+
+	enum InheritedPhotoAction { REPLACE, REJECT_REMOVAL, DELETE_PET }
 
 	@ParameterizedTest(name = "{0}")
 	@EnumSource(InheritedPhotoAction.class)
-	@DisplayName("#133-S13 이전받은 소유주가 기존 프로필 사진을 교체·제거하거나 반려동물을 삭제한다")
+	@DisplayName("#133-S13 이전받은 소유주는 사진을 교체하거나 반려동물을 삭제할 수 있고 사진만 제거할 수 없다")
 	void manageInheritedPhoto(InheritedPhotoAction action) throws Exception {
 		Owner original = owner();
 		Owner recipient = new Owner(owner().cookie(), original.petId());
@@ -204,10 +228,12 @@ class PetProfilePhotoScenarioTest {
 					.andExpect(jsonPath("$.profilePhoto.assetId").value(replacement));
 				assertAsset(replacement, "READY", 1, false);
 			}
-			case REMOVE -> {
-				mvc.perform(delete(recipient.photoPath()).cookie(recipient.cookie())).andExpect(status().isNoContent());
+			case REJECT_REMOVAL -> {
+				mvc.perform(delete(recipient.photoPath()).cookie(recipient.cookie())).andExpect(status().isConflict());
 				mvc.perform(get(recipient.petPath()).cookie(recipient.cookie()))
-					.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto").value(nullValue()));
+					.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto.assetId").value(inherited));
+				assertAsset(inherited, "READY", 1, false);
+				return;
 			}
 			case DELETE_PET -> {
 				mvc.perform(delete(recipient.petPath()).cookie(recipient.cookie())).andExpect(status().isNoContent());
@@ -242,6 +268,8 @@ class PetProfilePhotoScenarioTest {
 	@DisplayName("#130-S5 프로필 사진은 지원 이미지와 기존 크기·픽셀 한도를 지킨다")
 	void validatesPhotoUploads() throws Exception {
 		Owner owner = owner();
+		long previousPhoto = jdbc.queryForObject(
+			"select profile_photo_asset_id from pets where id = ?", Long.class, owner.petId());
 		createUpload(owner, "PET_PROFILE", "audio/ogg", 3).andExpect(status().isUnsupportedMediaType());
 		createUpload(owner, "PET_PROFILE", "video/mp4", 3).andExpect(status().isUnsupportedMediaType());
 		createUpload(owner, "PET_PROFILE", "image/png", Math.toIntExact(MediaAsset.MAX_FILE_BYTES) + 1).andExpect(status().isPayloadTooLarge());
@@ -259,7 +287,7 @@ class PetProfilePhotoScenarioTest {
 		mvc.perform(get(owner.mediaPath(asset, "")).cookie(owner.cookie()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
 		mvc.perform(get(owner.petPath()).cookie(owner.cookie()))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto").value(nullValue()));
+			.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto.assetId").value(previousPhoto));
 	}
 
 	@Test
@@ -547,20 +575,26 @@ class PetProfilePhotoScenarioTest {
 			jdbc.execute("""
 					create temporary table media_assets (
 						purpose varchar(40) not null check (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT')),
-						pet_id bigint not null
+						pet_id bigint not null,
+						reference_count integer not null default 0
 					) on commit drop
 					""");
-			jdbc.update("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', 1)");
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('DIARY_ATTACHMENT', 1)");
 			jdbc.execute(schema);
 			jdbc.execute(schema);
-			jdbc.update("insert into pg_temp.media_assets values ('PET_PROFILE', 1)");
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('PET_PROFILE', 1)");
 			// 같은 스키마가 커뮤니티 용도(#361-S8)도 반려동물 없이 받게 바꾼다
-			jdbc.update("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', null)");
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('COMMUNITY_POST_ATTACHMENT', null)");
+			jdbc.update("""
+				insert into pg_temp.media_assets (purpose, pet_id, registration_upload)
+				values ('PET_PROFILE', null, true)
+				""");
 			assertThat(jdbc.queryForList("select purpose from pg_temp.media_assets", String.class))
-				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE", "COMMUNITY_POST_ATTACHMENT");
-			// 커뮤니티에 반려동물이 있거나, 반려동물 용도에 반려동물이 없으면 ck_media_assets_pet이 막는다
-			assertCheckViolation("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', 1)");
-			assertCheckViolation("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', null)");
+				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE", "PET_PROFILE", "COMMUNITY_POST_ATTACHMENT");
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('PET_PROFILE', null)");
+			// 일기·답변은 petId가 있어야 하고 커뮤니티는 없어야 한다.
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('COMMUNITY_POST_ATTACHMENT', 1)");
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('DIARY_ATTACHMENT', null)");
 		});
 	}
 
@@ -667,10 +701,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	private long createPet(Cookie cookie) throws Exception {
-		return number(mvc.perform(post("/api/v1/pets").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"보리\",\"species\":\"DOG\"}"))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.profilePhoto").value(nullValue())).andReturn(), "$.petId");
+		return registrationPhotos.createReadyPet(memberId(cookie), "보리", "DOG", null).petId();
 	}
 
 	private long memberId(Cookie cookie) throws Exception {

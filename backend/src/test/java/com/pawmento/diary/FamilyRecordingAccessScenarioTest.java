@@ -22,6 +22,7 @@ import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
@@ -56,7 +57,7 @@ class FamilyRecordingAccessScenarioTest {
   @Autowired SignUpMemberUseCase members;
   @Autowired IssueTokenPort tokens;
   @Autowired ChangeMemberNicknameUseCase nicknames;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired SavePetFamilyMemberPort family;
   @Autowired CreateDiaryEntryUseCase createDiary;
@@ -78,7 +79,7 @@ class FamilyRecordingAccessScenarioTest {
     owner = member("소유주");
     writer = member("작성 가족");
     other = member("다른 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     family.save(PetFamilyMember.join(pet, writer, Instant.now()));
     family.save(PetFamilyMember.join(pet, other, Instant.now()));
   }
@@ -256,7 +257,7 @@ class FamilyRecordingAccessScenarioTest {
         createAnswer.create(new CreateQuestionAnswerCommand(writer, pet, prompt(writer), "함께한 하루"))
             .answer()
             .answerId();
-    long otherPet = pets.create(new CreatePetCommand(owner, "다른 아이", "CAT", null)).petId();
+    long otherPet = pets.createReadyPet(owner, "다른 아이", "CAT", null).petId();
     var diaryQuery = new GetDiaryEntryQuery(writer, pet, id);
     var answerQuery = new GetQuestionAnswerQuery(writer, pet, answerId);
     var diaryBefore = getDiary.get(diaryQuery);

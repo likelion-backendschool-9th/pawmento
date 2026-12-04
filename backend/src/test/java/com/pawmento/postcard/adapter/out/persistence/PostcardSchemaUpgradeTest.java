@@ -6,8 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.pawmento.TestcontainersConfiguration;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     })
 class PostcardSchemaUpgradeTest {
   @Autowired MockMvc mvc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired PlatformTransactionManager transactions;
   @Autowired DataSource dataSource;
   @Autowired JdbcTemplate jdbc;
@@ -156,7 +155,7 @@ class PostcardSchemaUpgradeTest {
   @Test
   @DisplayName("#125-S5 질문 원문 열을 추가해도 완성된 일기 엽서의 상세와 목록 값이 보존된다")
   void preservesCompletedDiaryAfterQuestionColumnAdded() throws Exception {
-    long pet = pets.create(new CreatePetCommand(100L, "콩이", "DOG", null)).petId();
+    long pet = pets.createReadyPet(100L, "콩이", "DOG", null).petId();
     jdbc.execute("alter table " + schema + ".postcards drop column source_question");
     jdbc.update("""
         insert into %s.postcards (id, pet_id, owner_member_id, source_kind, source_id,

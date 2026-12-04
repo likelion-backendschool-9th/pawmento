@@ -11,6 +11,7 @@ import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.QuestionAttachmentsPort;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
@@ -34,7 +35,7 @@ class AttachmentJpaSchemaScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
   @Autowired TransactionTemplate tx;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired SignUpMemberUseCase members;
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired EnsureCurrentQuestionPromptUseCase prompts;
@@ -102,7 +103,7 @@ class AttachmentJpaSchemaScenarioTest {
                 signUpTokens.command(
                     UUID.randomUUID() + "@test.example", "Password123!", "보리 가족"))
             .id();
-    long pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
+    long pet = pets.createReadyPet(member, "보리", "DOG", null).petId();
     var diaryIds =
         List.of(asset(member, pet, "DIARY_ATTACHMENT"), asset(member, pet, "DIARY_ATTACHMENT"));
     var answerIds =

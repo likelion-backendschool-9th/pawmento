@@ -13,6 +13,7 @@ import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaCleanupTransactions;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.io.ByteArrayInputStream;
 import java.time.*;
 import java.util.*;
@@ -39,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class DiaryAttachmentScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @MockitoSpyBean SaveMediaAssetPort save;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired EditDiaryEntryUseCase edit;
@@ -53,7 +54,7 @@ class DiaryAttachmentScenarioTest {
   @Autowired Clock clock;
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(9001L, "보리", "DOG", null).petId();
   }
 
   long asset(long pet, boolean audio) {

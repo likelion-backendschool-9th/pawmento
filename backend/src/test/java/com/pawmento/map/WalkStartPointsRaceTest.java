@@ -55,8 +55,7 @@ import com.pawmento.map.domain.exception.WalkNotInProgressException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.LocationConsents;
 import com.pawmento.support.SignUpTokens;
 
@@ -120,7 +119,7 @@ class WalkStartPointsRaceTest {
 	private AddWalkPointsUseCase addPoints;
 
 	@Autowired
-	private CreatePetUseCase pets;
+	private PetRegistrationPhotos pets;
 
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -164,7 +163,7 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#73-S13 [동시성] 활동 시각을 갱신하는 좌표 요청이 커밋하기 전에 5분 경계를 넘어 새 산책을 시작해도, 같은 반려동물의 진행 중인 산책은 하나뿐이다")
 	void startAtBoundaryWhileActivityUpdateIsUncommitted() throws Exception {
-		long pet = pets.create(new CreatePetCommand(member, "콩이", "DOG", null)).petId();
+		long pet = pets.createReadyPet(member, "콩이", "DOG", null).petId();
 		clock.set(L);
 		long oldWalk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
@@ -210,7 +209,7 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#73-S2 [동시성] 좌표 요청이 소유자를 확인한 뒤 잠그기 전에 다른 요청이 산책을 끝내면, 좌표 요청은 409이고 끝낸 시각과 좌표가 그대로다")
 	void walkEndedBetweenOwnerCheckAndLock() throws Exception {
-		long pet = pets.create(new CreatePetCommand(member, "나비", "CAT", null)).petId();
+		long pet = pets.createReadyPet(member, "나비", "CAT", null).petId();
 		clock.set(L);
 		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
@@ -255,7 +254,7 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#73-S13 새 산책이 먼저 시작된 뒤에 온 좌표 요청은 중단된 이전 산책에 좌표를 쌓지 못하고 409다")
 	void pointsAfterNewWalkStartedAreRejected() {
-		long pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
+		long pet = pets.createReadyPet(member, "보리", "DOG", null).petId();
 		clock.set(L);
 		long oldWalk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
@@ -276,7 +275,7 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#506-S15 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어오면, 철회는 그 산책의 커밋을 기다리고 철회 뒤의 산책 시작은 403이다")
 	void revokeWaitsForWalkStartedAfterConsentCheck() throws Exception {
-		long pet = pets.create(new CreatePetCommand(member, "두부", "DOG", null)).petId();
+		long pet = pets.createReadyPet(member, "두부", "DOG", null).petId();
 		clock.set(L);
 
 		CountDownLatch consentChecked = new CountDownLatch(1);
@@ -329,7 +328,7 @@ class WalkStartPointsRaceTest {
 		String email = UUID.randomUUID() + "@test.example";
 		long without = members.signUp(signUpTokens.command(email, "Password123!", "동의 전 보호자")).id();
 		Cookie cookie = login(email, "Password123!");
-		long pet = pets.create(new CreatePetCommand(without, "보리", "DOG", null)).petId();
+		long pet = pets.createReadyPet(without, "보리", "DOG", null).petId();
 
 		mockMvc.perform(post("/api/v1/maps/walks").cookie(cookie)
 				.contentType(MediaType.APPLICATION_JSON)

@@ -16,6 +16,7 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
 import java.util.*;
@@ -45,7 +46,7 @@ class DiaryTitleScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired SavePetFamilyMemberPort families;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired GetDiaryEntryUseCase get;
@@ -87,7 +88,7 @@ class DiaryTitleScenarioTest {
     clock.now.set(Instant.parse("2026-11-20T00:00:00Z"));
     owner = member("소유주");
     writer = member("작성 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     families.save(PetFamilyMember.join(pet, writer, clock.instant()));
   }
 
