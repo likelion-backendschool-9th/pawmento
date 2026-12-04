@@ -18,6 +18,7 @@ import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.application.port.out.LockReportSnapshotMediaPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
+import com.pawmento.report.application.port.out.HoldReportTargetAuthorPort;
 import com.pawmento.report.domain.Report;
 import com.pawmento.report.domain.ReportTarget;
 import com.pawmento.report.domain.TargetType;
@@ -34,6 +35,7 @@ public class CreateReportService implements CreateReportUseCase {
 	private static final int MAX_SNAPSHOT_READS = 3;
 
 	private final LoadReportTargetPort loadReportTargetPort;
+	private final HoldReportTargetAuthorPort holdReportTargetAuthorPort;
 	private final LockReportSnapshotMediaPort lockReportSnapshotMediaPort;
 	private final LoadLatestReportPort loadLatestReportPort;
 	private final SaveReportPort saveReportPort;
@@ -44,8 +46,13 @@ public class CreateReportService implements CreateReportUseCase {
 	public Long create(CreateReportCommand command) {
 		TargetType type = TargetType.from(command.targetType());
 		Long targetId = command.targetId();
-		List<Long> unlockedIds = loadReportTargetPort.loadAttachmentIds(type, targetId)
-			.orElseThrow(ReportTargetNotFoundException::new);
+		// 작성자를 알려고 먼저 잠그지 않고 읽는다
+		ReportTarget first = loadReportTargetPort.load(type, targetId).orElseThrow(ReportTargetNotFoundException::new);
+		// 대상 작성자의 회원 행을 공유 잠금으로 먼저 잡는다. 하드 삭제가 먼저면 그 커밋을 기다린 뒤 아래에서 다시 읽어
+		// 대상 없음이 되고, 접수가 먼저면 하드 삭제가 이 신고의 커밋을 기다린 뒤 보관본까지 비운다.
+		// 글 행은 잠그지 않아 작성자의 수정·삭제는 기다리지 않는다(#112-S13). 잠금 순서는 회원 → 이미지다 (#583)
+		holdReportTargetAuthorPort.hold(first.authorId());
+		List<Long> unlockedIds = first.attachmentIds();
 		Set<Long> lockedIds = new HashSet<>();
 		for (int reads = 0; reads < MAX_SNAPSHOT_READS; reads++) {
 			for (Long assetId : unlockedIds.stream().distinct().sorted().toList()) {
