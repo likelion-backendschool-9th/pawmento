@@ -5,6 +5,38 @@ const multipleImages = () => Error("움직이는 사진이나 여러 이미지�
 const text = (b: Uint8Array, offset: number, size: number) => String.fromCharCode(...b.subarray(offset, offset + size));
 const crcTable = Array.from({ length: 256 }, (_, i) => { let n = i; for (let j = 0; j < 8; j++) n = (n & 1) ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 function crc(b: Uint8Array, start: number, end: number) { let n = 0xffffffff; for (let i = start; i < end; i++) n = crcTable[(n ^ b[i]) & 255] ^ (n >>> 8); return (n ^ 0xffffffff) >>> 0; }
+/** CIPA MP Index의 개수·엔트리와 실제 JPEG 범위가 모두 확인될 때만 다중 이미지로 안내한다.
+ * 어떤 MPF도 여기서 허용하지 않는다. 불완전한 메타데이터는 일반 구조 오류로 남긴다.
+ */
+function confirmedMpfImages(b: Uint8Array, v: DataView, segment: number, length: number) {
+  const base = segment + 6, end = segment + length;
+  if (base + 8 > end) return false;
+  const order = text(b, base, 2), little = order === "II";
+  if ((!little && order !== "MM") || v.getUint16(base + 2, little) !== 42) return false;
+  const ifdOffset = v.getUint32(base + 4, little), ifd = base + ifdOffset;
+  if (ifdOffset < 8 || ifd + 2 > end) return false;
+  const tags = v.getUint16(ifd, little);
+  if (ifd + 2 + tags * 12 + 4 > end) return false;
+  let images = 0, entryOffset = 0, entryBytes = 0, version = false;
+  for (let i = 0; i < tags; i++) {
+    const at = ifd + 2 + i * 12, tag = v.getUint16(at, little);
+    const type = v.getUint16(at + 2, little), count = v.getUint32(at + 4, little);
+    if (tag === 0xb000) { if (version || type !== 7 || count !== 4 || text(b, at + 8, 4) !== "0100") return false; version = true; }
+    if (tag === 0xb001) { if (images || type !== 4 || count !== 1) return false; images = v.getUint32(at + 8, little); }
+    if (tag === 0xb002) { if (entryBytes || type !== 7) return false; entryBytes = count; entryOffset = v.getUint32(at + 8, little); }
+  }
+  const entries = base + entryOffset;
+  if (!version || images < 2 || entryBytes !== images * 16 || entries < ifd + 2 + tags * 12 + 4 || entries + entryBytes > end) return false;
+  let previousEnd = 0;
+  for (let i = 0; i < images; i++) {
+    const at = entries + i * 16, size = v.getUint32(at + 4, little), offset = v.getUint32(at + 8, little);
+    const start = i === 0 ? 0 : base + offset, finish = start + size;
+    if ((i === 0 && offset !== 0) || size < 4 || start < previousEnd || finish > b.length
+        || b[start] !== 255 || b[start + 1] !== 216 || b[finish - 2] !== 255 || b[finish - 1] !== 217) return false;
+    previousEnd = finish;
+  }
+  return true;
+}
 /** 원본에서 다중 프레임을 평탄화하지 않도록 변환 전 컨테이너·크기를 검사한다. */
 export function inspectPhoto(bytes: ArrayBuffer) {
   const b = new Uint8Array(bytes), v = new DataView(bytes); let width = 0, height = 0, mime = "";
@@ -48,7 +80,7 @@ export function inspectPhoto(bytes: ArrayBuffer) {
       if (pos + 2 > b.length || marker === 0xd8 || marker === 0) throw invalid();
       const length = v.getUint16(pos); if (length < 2 || pos + length > b.length) throw invalid();
       if ([0xc0, 0xc1, 0xc2].includes(marker)) { if (width || length < 8) throw invalid(); height = v.getUint16(pos + 3); width = v.getUint16(pos + 5); }
-      if (marker === 0xe2 && text(b, pos + 2, 4) === "MPF\0") throw multipleImages();
+      if (marker === 0xe2 && text(b, pos + 2, 4) === "MPF\0") throw confirmedMpfImages(b, v, pos, length) ? multipleImages() : invalid();
       if (marker === 0xda) scan = true;
       pos += length;
     }

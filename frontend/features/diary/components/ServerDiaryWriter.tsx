@@ -132,7 +132,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
             <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
-          <ServerDiaryLocation auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
+          <ServerDiaryLocation attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
           <label htmlFor="server-diary-content">우리의 이야기</label>
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
           <span className={styles.characterCount}>{draft.content.length.toLocaleString()} / 3,000</span>

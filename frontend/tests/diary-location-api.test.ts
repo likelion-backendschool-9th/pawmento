@@ -1,3 +1,4 @@
+import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -116,4 +117,16 @@ test("#444-S4 철회는 본문 없는 POST·쿠키·중단 신호를 사용하�
   await createApiClient({ fetch: async () => new Response("ok", { status: 200 }) }).postEmpty("/auth/logout");
   assert.equal(diaryLocationFailure(new ApiError(403, "ERROR", "error")), "forbidden");
   assert.equal(diaryLocationFailure(new TypeError("network")), "unknown");
+});
+
+
+test("#444-S3 첨부 교체 후 후보 확인 전 이전 AUTO 위치를 지도 초기값에 재사용하지 않는다", () => {
+  assert.equal(diaryLocationPresentation(auto, undefined, undefined, true), null);
+  assert.equal(diaryLocationPresentation(auto, undefined, null, true), null);
+  assert.equal(diaryLocationPresentation(auto, { mode: "AUTO" }, undefined, false), null);
+  assert.equal(diaryLocationPresentation(auto, undefined, undefined, false)?.placeName, auto.placeName);
+  const changed = { sourceAssetId: "82", latitude: 37.5, longitude: 127 };
+  assert.deepEqual(diaryLocationPresentation(auto, undefined, changed, true), { latitude: 37.5, longitude: 127, placeName: null });
+  assert.equal(diaryLocationPresentation(auto, undefined, { sourceAssetId: auto.sourceAssetId, latitude: auto.latitude, longitude: auto.longitude }, true)?.placeName, auto.placeName);
+  assert.deepEqual(diaryLocationPresentation(auto, { mode: "MANUAL", latitude: 36, longitude: 128, placeName: "새 장소" }, undefined, true), { latitude: 36, longitude: 128, placeName: "새 장소" });
 });
