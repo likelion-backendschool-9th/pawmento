@@ -273,7 +273,7 @@ class WalkStartPointsRaceTest {
 	}
 
 	@Test
-	@DisplayName("#506-S15 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어오면, 철회는 그 산책의 커밋을 기다리고 철회 뒤의 산책 시작은 403이다")
+	@DisplayName("#506-S15 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어오면, 철회는 그 산책의 커밋을 기다리고 철회 뒤의 산책 시작은 403이다. 그 산책이 남긴 위치정보 확인자료는 철회가 지운다(#510-S8 [동시성])")
 	void revokeWaitsForWalkStartedAfterConsentCheck() throws Exception {
 		long pet = pets.createReadyPet(member, "두부", "DOG", null).petId();
 		clock.set(L);
@@ -313,6 +313,8 @@ class WalkStartPointsRaceTest {
 
 		// 철회보다 먼저 커밋된 산책은 남는다. 그 파기는 #597의 전체 철회 작업이 맡는다
 		assertThat(walkCount(pet)).as("철회 전에 커밋된 산책").isEqualTo(1);
+		// 산책과 함께 커밋된 확인자료는 철회가 기다렸다가 지운다. 잠금 없이 기록했다면 철회 뒤에 한 줄이 남는다
+		assertThat(usageCount(member)).as("철회 뒤 확인자료").isZero();
 		assertThat(jdbc.queryForObject("select location_consent_version from member where id = ?", Integer.class,
 				member)).as("철회 뒤 위치 동의 버전").isNull();
 		// 철회가 커밋된 뒤에는 이전 동의로 새 산책을 저장하지 못한다
@@ -322,7 +324,7 @@ class WalkStartPointsRaceTest {
 	}
 
 	@Test
-	@DisplayName("#506-S15 위치정보에 동의하지 않은 회원의 산책 시작과, 약관이 바뀌어 옛 버전이 된 회원의 좌표 보내기는 403 LOCATION_CONSENT_REQUIRED이고 저장되지 않는다")
+	@DisplayName("#506-S15 위치정보에 동의하지 않은 회원의 산책 시작과, 약관이 바뀌어 옛 버전이 된 회원의 좌표 보내기는 403 LOCATION_CONSENT_REQUIRED이고 저장되지 않는다. 거절된 요청은 위치정보 확인자료도 남기지 않는다(#510-S2)")
 	void blockedWithoutCurrentConsent() throws Exception {
 		clock.set(L);
 		String email = UUID.randomUUID() + "@test.example";
@@ -336,6 +338,7 @@ class WalkStartPointsRaceTest {
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
 		assertThat(walkCount(pet)).as("동의 전 산책").isZero();
+		assertThat(usageCount(without)).as("동의 전 산책의 확인자료").isZero();
 
 		// 동의해 산책을 시작한 뒤, 약관이 개정된 것처럼 동의한 버전을 지금 버전보다 낮춘다
 		locationConsents.agree(without);
@@ -349,6 +352,27 @@ class WalkStartPointsRaceTest {
 			.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
 		assertThat(jdbc.queryForObject("select count(*) from walk_points where walk_id = ?", Integer.class, walk))
 			.as("옛 버전 동의로 보낸 좌표").isZero();
+		assertThat(usageCount(without)).as("동의하고 시작한 산책의 확인자료만").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#510-S1 산책을 시작하고 같은 날 좌표를 세 번 보내도 위치정보 확인자료는 WALK_RECORD·DEVICE·OPERATOR 한 줄이고, 시각은 산책을 시작한 때다. 받은 회원 칸이 비어 있는 기록도 하루 한 줄로 묶인다")
+	void walkUsageIsOneRowPerDay() {
+		long pet = pets.createReadyPet(member, "콩이", "DOG", null).petId();
+		clock.set(L);
+		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
+		for (int i = 1; i <= 3; i++) {
+			clock.set(L.plusSeconds(i * 10L));
+			addPoints.add(new AddWalkPointsCommand(member, walk,
+					List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(i * 10L - 1)))));
+		}
+
+		assertThat(jdbc.queryForList("""
+				select purpose || ',' || source || ',' || recipient from location_usage_records
+				where member_id = ? and recipient_member_id is null
+				""", String.class, member)).as("확인자료").containsExactly("WALK_RECORD,DEVICE,OPERATOR");
+		assertThat(jdbc.queryForObject("select used_at from location_usage_records where member_id = ?",
+				Timestamp.class, member).toInstant()).as("그날 처음 쓴 시각").isEqualTo(L);
 	}
 
 	private Cookie login(String email, String password) throws Exception {
@@ -398,6 +422,29 @@ class WalkStartPointsRaceTest {
 		return jdbc.queryForObject(
 				"select count(*) from walks where pet_id = ? and ended_at is null and last_activity_at >= ?",
 				Integer.class, petId, Timestamp.from(at.minus(Walk.INTERRUPTED_AFTER)));
+	}
+
+	@Test
+	@DisplayName("#510-S1 [경계] 하루 한 줄의 날짜는 한국 시간으로 자른다. 한국 자정 전(11/16 23:59)과 뒤(11/17 00:00)에 보낸 산책 기록은 UTC로는 같은 날이어도 두 줄이다")
+	void walkUsageDayFollowsKoreanMidnight() {
+		long pet = pets.createReadyPet(member, "자정", "DOG", null).petId();
+		Instant beforeMidnight = Instant.parse("2026-11-16T14:59:30Z");
+		clock.set(beforeMidnight);
+		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
+		clock.set(Instant.parse("2026-11-16T14:59:50Z"));
+		addPoints.add(new AddWalkPointsCommand(member, walk,
+				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, Instant.parse("2026-11-16T14:59:45Z")))));
+		clock.set(Instant.parse("2026-11-16T15:00:10Z"));
+		addPoints.add(new AddWalkPointsCommand(member, walk,
+				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, Instant.parse("2026-11-16T15:00:05Z")))));
+
+		assertThat(jdbc.queryForList("select used_on::text from location_usage_records where member_id = ? order by used_on",
+				String.class, member)).as("한국 날짜별 확인자료").containsExactly("2026-11-16", "2026-11-17");
+	}
+
+	private int usageCount(long memberId) {
+		return jdbc.queryForObject("select count(*) from location_usage_records where member_id = ?", Integer.class,
+				memberId);
 	}
 
 	private int walkCount(long petId) {
