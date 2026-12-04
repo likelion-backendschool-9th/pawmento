@@ -214,7 +214,7 @@ export function NearbySheet({
         <p className={styles.sort}>내 위치 기준 · 가까운 순</p>
       )}
       {searchQuery && body.kind === "rows" && body.rows.some((row) => row.distance) && (
-        <p className={styles.sort}>거리는 검색을 시작할 때의 지도 중심 기준이에요.</p>
+        <p className={styles.sort}>거리 기준 · 검색 전 지도 중심</p>
       )}
       <div className={styles.body} aria-busy={body.kind === "loading"}>
         {areaFailure && (

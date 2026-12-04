@@ -14,7 +14,7 @@ import { clusterQueryBounds, containsPoint, coversBounds } from "../utils/mapBou
 import { placeRegionAnchorOverrides } from "../utils/placeRegionAnchorOverrides";
 import { regionAnchor } from "../utils/regionAnchors";
 import { startAreaRegionRequest } from "../utils/areaRegionRequest";
-import type { SearchArea, PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
+import type { PlaceHit, SearchArea, PlaceRegion, PlaceRegionList, RegionLevel } from "../types/Place";
 import { startAreaPlaceRequest, type AreaPlaceOutcome } from "../utils/areaPlaceRequest";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { withPinned } from "../utils/placeSearchSelection";
@@ -119,6 +119,7 @@ export function PlacesScreen() {
   // 검색 결과로 고른 장소와 그때의 검색어(#195-S11). 고른 장소는 영역 조회 결과에 없어도(영역 밖, 종류 칩이 꺼짐) 지도에 그리고 카드를 연다.
   // 선택을 풀거나(카드 닫기, 지도의 빈 곳, 다른 장소, ✕) 하면 함께 지운다.
   const [pinned, setPinned] = useState<Place | null>(null);
+  const [searchSelection, setSearchSelection] = useState<PlaceHit | null>(null);
   const [searchText, setSearchText] = useState("");
   const [searchArea, setSearchArea] = useState<SearchArea | null>(null);
   const [focus, setFocus] = useState<PlaceFocus | null>(null);
@@ -181,6 +182,7 @@ export function PlacesScreen() {
   // 목록의 장소를 누르면 지도가 그 장소로 옮겨 가고 마커가 선택되며 카드가 열린다. 거리의 기준은 그대로고, 목록은 옮겨 간 지도 영역의 장소로 다시 보인다(#226-S8)
   function chooseNearby(place: Place) {
     listReturn.current = place.id;
+    setSearchSelection(null);
     setPinned(place);
     setSearchText("");
     setSelectedId(place.id);
@@ -219,7 +221,8 @@ export function PlacesScreen() {
     setTimeout(() => searchBar.current?.focus(), 0);
   }
   // 결과를 누르면 검색 화면을 닫고, 그 장소로 지도를 옮기고, 마커를 고르고 카드를 연다. 검색창에는 검색어가 남는다(#195-S11)
-  function chooseResult(place: Place, text: string, source: "row" | "pin" | "input") {
+  function chooseResult(place: PlaceHit, text: string, source: "row" | "pin" | "input") {
+    setSearchSelection(place);
     searchReturn.current = { id: place.id, source };
     // 검색으로 장소를 바꾸면 이전에 목록에서 열었다는 기억은 버린다(이 카드를 닫을 때 이전 목록 행으로 초점이 가지 않게)
     listReturn.current = null;
@@ -242,7 +245,7 @@ export function PlacesScreen() {
     setFocus({ point: area, token: ++focusSequence.current, fitRadiusMeters: SEARCH_RESULT_FIT_METERS });
   }
 
-  function confirmSearch(text: string, place?: Place) {
+  function confirmSearch(text: string, place?: PlaceHit) {
     setSearchArea(null);
     searchBeforeEdit.current = null;
     framed.current = place ? text : null;
@@ -270,6 +273,7 @@ export function PlacesScreen() {
     }
     if (id !== null && id === pinned?.id) return;
     const place = canvasPlaces.find((item) => item.id === id) ?? null;
+    setSearchSelection(null);
     setPinned(place);
     setSearchText("");
     setFocus(null);
@@ -525,9 +529,12 @@ export function PlacesScreen() {
   const shownAddress = selected ? addresses.addressOf(selected) : null;
   const callHref = selected ? phoneHref(selected.phone) : null;
   const open24h = selected ? open24hLabel(selected) : null;
-  const selectedDistance = selected && reference?.kind === "me"
-    ? distanceLabel(Math.round(distanceBetween(reference.point, selected)))
-    : null;
+  const searchDistance = searchSelection && searchSelection === pinned && searchSelection.id === selected?.id
+    ? searchSelection.distanceMeters
+    : undefined;
+  const selectedDistanceMeters = searchDistance !== undefined
+    ? searchDistance
+    : selected && reference?.kind === "me" ? Math.round(distanceBetween(reference.point, selected)) : null;
   const opening = selected ? openingLine(selected) : null;
   const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
   const mapNotice = result?.sample ? sampleNote : null;
@@ -809,7 +816,10 @@ export function PlacesScreen() {
                 onToggle={() => setSearchSize(searchSize === "small" ? "half" : searchSize === "half" ? "full" : "small")}
                 onResize={(next) => next === "hidden" ? clearSearch() : setSearchSize(next)}
                 onClose={clearSearch}
-                onPick={(place) => chooseResult(place, confirmed, "row")}
+                onPick={(place) => {
+                  const hit = confirmedPlaces.find((result) => result.id === place.id);
+                  if (hit) chooseResult(hit, confirmed, "row");
+                }}
                 onRetry={search.retry}
               />
             ) : cluster && clusterView ? (
@@ -924,7 +934,12 @@ export function PlacesScreen() {
                 <h2>{selected.name}</h2>
                 {open24h && <span className={styles.badge24}>{open24h}</span>}
               </div>
-              {selectedDistance && <p className={styles.cardDistance}>내 위치에서 <strong>{selectedDistance}</strong></p>}
+              {selectedDistanceMeters !== null && (
+                <p className={styles.cardDistance}>
+                  {searchDistance === undefined ? "내 위치에서" : "검색 전 지도 중심에서"}{" "}
+                  <strong>{distanceLabel(selectedDistanceMeters)}</strong>
+                </p>
+              )}
             </div>
             <div className={styles.addressRow}>
               <p className={styles.address}>

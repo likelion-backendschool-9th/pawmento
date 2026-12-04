@@ -278,7 +278,7 @@ export function PlaceSearchPanel({
           <>
             <PlaceSearchHeading />
             {places.some((place) => place.distanceMeters !== null) && (
-              <p className={styles.guide}>거리는 검색을 시작할 때의 지도 중심 기준이에요.</p>
+              <p className={styles.guide}>거리 기준 · 검색 전 지도 중심</p>
             )}
             <ul
               className={`${styles.results} ${candidatesDisabled ? styles.stale : ""}`}
