@@ -65,9 +65,8 @@ const detail = {
 
 test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 id와 커서를 문자열로 바꾼다", async () => {
   const ids = Array.from({ length: 20 }, (_, index) => 50 - index);
-  const thumbnailUrl = "/api/v1/posts/50/attachments/11/thumbnail";
   const { api, calls } = server(() =>
-    Response.json({ posts: [{ ...summaryDto(50), thumbnailUrl }, ...ids.slice(1).map(summaryDto)], nextCursor: 31 }),
+    Response.json({ posts: ids.map(summaryDto), nextCursor: 31 }),
   );
 
   const page = await api.list({ category: "LIFE" });
@@ -83,9 +82,8 @@ test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 
     preview: "미리보기 50",
     authorId: "3",
     createdAt: "2026-11-25T03:00:00Z",
-    thumbnailUrl,
+    thumbnailUrl: null,
   });
-  assert.equal(page.posts[1].thumbnailUrl, null);
   assert.equal(page.nextCursor, "31");
 });
 
@@ -125,7 +123,7 @@ test("#104-S5 작성은 카테고리·제목·본문을 보내고 새 글 id를 
   ]);
 });
 
-test("#605-S2 첨부한 사진 id는 선택한 순서대로 숫자로 보내고 비어 있으면 생략한다", async () => {
+test("#605-S2 첨부한 사진 id는 숫자로 보내고 비어 있으면 생략하며 목록·상세의 사진 응답을 변환한다", async () => {
   const { api, calls } = server(() => Response.json({ postId: 7 }, { status: 201 }));
   const draft = { category: "CARE", title: "노견 관절", body: "3개월 먹였어요" };
 
@@ -134,20 +132,32 @@ test("#605-S2 첨부한 사진 id는 선택한 순서대로 숫자로 보내고 
 
   assert.deepEqual(calls[0].body, { ...draft, attachmentIds: [11, 12] });
   assert.deepEqual(calls[1].body, draft);
-});
 
-test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼다", async () => {
+  const thumbnailUrl = "/api/v1/posts/50/attachments/11/thumbnail";
+  const { api: listApi } = server(() =>
+    Response.json({ posts: [{ ...summaryDto(50), thumbnailUrl }, summaryDto(49)], nextCursor: null }),
+  );
+  const page = await listApi.list({ category: "LIFE" });
+  assert.equal(page.posts[0].thumbnailUrl, thumbnailUrl);
+  assert.equal(page.posts[1].thumbnailUrl, null);
+
   const attachments = [12, 11].map((assetId) => ({
     assetId,
     contentUrl: `/api/v1/posts/7/attachments/${assetId}/content`,
     thumbnailUrl: `/api/v1/posts/7/attachments/${assetId}/thumbnail`,
   }));
-  const { api, calls } = server(() => Response.json({ ...detailDto, attachments }));
+  const { api: detailApi } = server(() => Response.json({ ...detailDto, attachments }));
+  const post = await detailApi.get("7");
+  assert.deepEqual(post.attachments, attachments.map((attachment) => ({
+    ...attachment,
+    assetId: String(attachment.assetId),
+  })));
+});
 
-  assert.deepEqual(await api.get("7"), {
-    ...detail,
-    attachments: attachments.map((attachment) => ({ ...attachment, assetId: String(attachment.assetId) })),
-  });
+test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼다", async () => {
+  const { api, calls } = server(() => Response.json(detailDto));
+
+  assert.deepEqual(await api.get("7"), detail);
   assert.equal(calls[0].url, "/api/v1/posts/7");
   assert.equal(calls[0].method, "GET");
 });
