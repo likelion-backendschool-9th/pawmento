@@ -62,9 +62,6 @@ class PetScenarioTest {
 	private MockMvc mockMvc;
 
 	@Autowired
-	private JdbcTemplate jdbc;
-
-	@Autowired
 	private SignUpTokens signUpTokens;
 
 	@Autowired
@@ -75,6 +72,9 @@ class PetScenarioTest {
 
 	@Autowired
 	private CheckPetAccessUseCase checkPetAccess;
+
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	@TestConfiguration
 	static class PetTestConfig {
