@@ -1,7 +1,8 @@
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { SocialProvider } from "../oauth.ts";
 import type { Account, Credentials } from "../types/account.ts";
-import type { ConsentPolicy, SignUpConsent } from "../consent.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import { locationConsentVersion, type ConsentPolicy, type SignUpConsent } from "../consent.ts";
 
 type MemberDto = {
   id: number | string;
@@ -12,6 +13,8 @@ type MemberDto = {
   role?: "USER" | "ADMIN";
   // 지금 버전 약관에 동의하지 않았다. 막기가 꺼져 있으면 서버가 늘 false를 준다 (#506-S5)
   consentRequired?: boolean;
+  // 지금 버전 위치정보 이용약관에 동의하지 않았다. 막기 설정과 상관없이 준다 (#506-S13)
+  locationConsentRequired?: boolean;
 };
 
 export function createMemberApi(http: ApiClient) {
@@ -58,6 +61,12 @@ export function createMemberApi(http: ApiClient) {
     async declineConsent() {
       await http.postEmpty("/members/me/consents/decline");
     },
+    // 위치 기능을 쓰기 전에 위치정보 이용약관에 동의한다. 정책에서 LOCATION 항목 버전을 읽어 보낸다 (#506-S14)
+    async agreeLocationConsent() {
+      const version = locationConsentVersion(await http.get<ConsentPolicy>("/consents/policy"));
+      if (version === null) throw new ApplicationError("LOCATION_CONSENT_UNAVAILABLE", "위치정보 약관을 불러오지 못했어요.");
+      await http.post<void>("/members/me/consents/location", { version });
+    },
     signIn,
     // 제공자가 준 인가 코드로 로그인한다. 처음이면 가입도 함께 되고, 토큰은 응답 쿠키로만 온다 (#339)
     async signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
@@ -89,5 +98,7 @@ function toAccount(dto: MemberDto): Account {
     role: dto.role,
     // 동의가 필요할 때만 칸을 만든다. false면 계정을 통째로 비교하는 곳과 어긋나지 않게 칸을 두지 않는다 (#446)
     ...(dto.consentRequired ? { consentRequired: true as const } : {}),
+    ...(dto.locationConsentRequired ? { locationConsentRequired: true as const } : {}),
   };
+
 }

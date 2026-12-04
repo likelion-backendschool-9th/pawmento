@@ -9,6 +9,8 @@ export type Account = {
   demo?: true;
   // 지금 버전 약관에 동의하지 않아 동의 화면을 거쳐야 한다. true일 때만 칸을 만든다 (#506-S5·S12, #446)
   consentRequired?: true;
+  // 지금 버전 위치정보 이용약관에 동의하지 않았다. 산책 같은 위치 기능 전에 동의 시트를 띄운다. true일 때만 칸을 만든다 (#506-S13·S15)
+  locationConsentRequired?: true;
 };
 
 export type Credentials = { email: string; password: string };

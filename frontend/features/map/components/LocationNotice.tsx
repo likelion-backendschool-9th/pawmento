@@ -34,7 +34,7 @@ export function LocationNotice({
 }
 
 // 브라우저의 모달 dialog를 시트로 쓴다. 열려 있는 동안 Tab 이동이 안에서만 돌고 Esc로 닫는다. 닫으면 눌렀던 버튼으로 초점이 돌아간다.
-function Sheet({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) {
+export function Sheet({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -64,7 +64,7 @@ function Sheet({ label, onDismiss, children }: { label: string; onDismiss: () =>
 }
 
 // 잔잔히 퍼지는 원 위에 위치 핀을 둔 그림
-function Badge({ tone, variant }: { tone: "brand" | "warm"; variant: "paw" | "off" }) {
+export function Badge({ tone, variant }: { tone: "brand" | "warm"; variant: "paw" | "off" }) {
   return (
     <div className={styles.badge} data-tone={tone} aria-hidden="true">
       <PinGlyph variant={variant} size={46} />
