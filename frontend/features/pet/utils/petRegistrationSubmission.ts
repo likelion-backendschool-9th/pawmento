@@ -10,7 +10,10 @@ export type RegistrationState =
   | { status: "saving" | "saved" }
   | { status: "unconfirmed" | "login-required"; message: string };
 
-export function createPetRegistrationSubmission(getSession: () => RegistrationSession | null) {
+export function createPetRegistrationSubmission(
+  getSession: () => RegistrationSession | null,
+  { canRetryUnconfirmed = false } = {},
+) {
   let status: RegistrationState["status"] = "idle";
 
   return async (
@@ -20,7 +23,8 @@ export function createPetRegistrationSubmission(getSession: () => RegistrationSe
     onSaved: (pet: ManagedPet) => void,
   ) => {
     const started = getSession();
-    if (status !== "idle" || started?.source !== "http" || !started.accountId) return;
+    const canSubmit = status === "idle" || (canRetryUnconfirmed && status === "unconfirmed");
+    if (!canSubmit || started?.source !== "http" || !started.accountId) return;
     const accountId = started.accountId;
 
     function isCurrent() {

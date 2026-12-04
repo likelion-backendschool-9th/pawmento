@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.*;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(
@@ -1316,7 +1317,7 @@ class MediaUploadScenarioTest {
     long id = communitySession(a, "image/png", data.length);
     assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
         .isNull();
-    uploadCommunityImage(a, id, data);
+    uploadUnscopedImage(a, id, data);
     drain();
     mvc.perform(get("/api/v1/media/" + id).cookie(a.cookie()))
         .andExpect(status().isOk())
@@ -1332,14 +1333,7 @@ class MediaUploadScenarioTest {
   void profileImageBeforePetRegistration() throws Exception {
     Owner uploader = owner(), other = owner();
     byte[] image = fixture("sample.png");
-    long id = number(
-        mvc.perform(post("/api/v1/media/uploads")
-                .cookie(uploader.cookie())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body("image/png", image.length).replace("DIARY_ATTACHMENT", "PET_PROFILE")))
-            .andExpect(status().isCreated())
-            .andReturn(),
-        "$.assetId");
+    long id = registrationPhotoSession(uploader, image.length);
     String path = "/api/v1/media/" + id;
     assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
         .isNull();
@@ -1370,6 +1364,57 @@ class MediaUploadScenarioTest {
   }
 
   @Test
+  @DisplayName("#627-S1/S3 검증된 사진으로 등록하고 같은 자산으로 재시도하면 프로필 하나만 남긴다")
+  void profileImageRegistersOnePet() throws Exception {
+    Owner uploader = owner(), other = owner();
+    byte[] image = fixture("sample.png");
+    long assetId = registrationPhotoSession(uploader, image.length);
+    mvc.perform(registrationRequest(uploader, assetId, "등록할 아이")).andExpect(status().isConflict());
+    uploadUnscopedImage(uploader, assetId, image);
+    drain();
+    mvc.perform(registrationRequest(other, assetId, "다른 회원")).andExpect(status().isNotFound());
+
+    var result = mvc.perform(registrationRequest(uploader, assetId, "등록할 아이"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.profilePhoto.assetId").value(assetId))
+        .andReturn();
+    long petId = number(result, "$.petId");
+    mvc.perform(registrationRequest(uploader, assetId, "응답 유실 재시도"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.petId").value(petId))
+        .andExpect(jsonPath("$.name").value("등록할 아이"));
+    mvc.perform(get("/api/v1/pets/" + petId).cookie(uploader.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.profilePhoto.assetId").value(assetId));
+    mvc.perform(get("/api/v1/pets/" + petId + "/profile-photo/" + assetId + "/thumbnail")
+            .cookie(uploader.cookie()))
+        .andExpect(status().isOk());
+    assertThat(jdbc.queryForObject(
+        "select count(*) from pets where profile_photo_asset_id = ?", Long.class, assetId)).isEqualTo(1L);
+    var asset = assets.findById(assetId).orElseThrow();
+    assertThat(asset.getPetId()).isEqualTo(petId);
+    assertThat(asset.getReferenceCount()).isOne();
+  }
+
+  private long registrationPhotoSession(Owner owner, int bytes) throws Exception {
+    return number(
+        mvc.perform(post("/api/v1/media/uploads")
+                .cookie(owner.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("image/png", bytes).replace("DIARY_ATTACHMENT", "PET_PROFILE")))
+            .andExpect(status().isCreated())
+            .andReturn(),
+        "$.assetId");
+  }
+
+  private MockHttpServletRequestBuilder registrationRequest(Owner owner, long assetId, String name) {
+    return post("/api/v1/pets").cookie(owner.cookie()).contentType(MediaType.APPLICATION_JSON)
+        .content("""
+            {"name":"%s","species":"DOG","profilePhotoAssetId":%d}
+            """.formatted(name, assetId));
+  }
+
+  @Test
   @DisplayName("#498-S5 업로더에게는 신고로 파일을 보존한 자산도 지운 자산과 같은 응답을 돌려준다")
   void retainedFilesAreNotExposedToUploader() throws Exception {
     Owner uploader = owner();
@@ -1377,8 +1422,8 @@ class MediaUploadScenarioTest {
     byte[] data = fixture("sample.png");
     long retained = communitySession(uploader, "image/png", data.length);
     long removed = communitySession(uploader, "image/png", data.length);
-    uploadCommunityImage(uploader, retained, data);
-    uploadCommunityImage(uploader, removed, data);
+    uploadUnscopedImage(uploader, retained, data);
+    uploadUnscopedImage(uploader, removed, data);
     drain();
 
     var createdPost = mvc.perform(
@@ -1419,7 +1464,7 @@ class MediaUploadScenarioTest {
     }
   }
 
-  private void uploadCommunityImage(Owner owner, long id, byte[] data) throws Exception {
+  private void uploadUnscopedImage(Owner owner, long id, byte[] data) throws Exception {
     mvc.perform(
             multipart("/api/v1/media/" + id + "/content")
                 .file(new MockMultipartFile("file", "post.png", "image/png", data))

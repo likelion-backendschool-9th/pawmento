@@ -22,6 +22,9 @@ public class MediaAssetJpaEntity {
   // 커뮤니티 이미지와 등록 전 프로필 사진은 비어 있다 (#361-S8, #627-S2).
   private Long petId;
 
+  @Column(nullable = false, columnDefinition = "boolean default false")
+  private boolean registrationUpload;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 40)
   private MediaPurpose purpose;
@@ -84,6 +87,7 @@ public class MediaAssetJpaEntity {
     e.id = a.getId();
     e.uploaderMemberId = a.getUploaderMemberId();
     e.petId = a.getPetId();
+    e.registrationUpload = a.isRegistrationUpload();
     e.purpose = a.getPurpose();
     e.mediaType = a.getMediaType();
     e.originalFilename = a.getOriginalFilename();
@@ -135,6 +139,7 @@ public class MediaAssetJpaEntity {
         deletedAt,
         filesRetainedAt,
         referenceCount,
+        registrationUpload,
         locationConsent == null ? MediaLocationConsent.none() : locationConsent.toDomain());
   }
 }

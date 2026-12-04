@@ -196,6 +196,33 @@ test("#85-S3 같은 HTTP 세션의 401은 로그인 안내를 표시한다", asy
   assert.deepEqual(form.saved, []);
 });
 
+test("#627-S3 등록 응답을 놓치면 같은 사진 자산 ID로 재시도해 서버 프로필을 복구한다", async () => {
+  const bodies: unknown[] = [];
+  const api = createPetManagementApi(createApiClient({
+    async fetch(_url, options) {
+      bodies.push(JSON.parse(String(options?.body)));
+      if (bodies.length === 1) throw new TypeError("network timeout");
+      return Response.json({ petId: 85, name: "보리", tag: "b0ri", species: "DOG", mode: "ACTIVE" });
+    },
+  }));
+  const submit = createPetRegistrationSubmission(
+    () => ({ source: "http", accountId: "A" }), { canRetryUnconfirmed: true },
+  );
+  const statuses: string[] = [];
+  const saved: string[] = [];
+  const retry = () => submit(input, (values) => api.register(values, 14),
+    ({ status }) => statuses.push(status), (pet) => saved.push(pet.id));
+
+  await retry();
+  await retry();
+  assert.deepEqual(statuses, ["saving", "unconfirmed", "saving", "saved"]);
+  assert.deepEqual(bodies, [
+    { name: "보리", species: "DOG", profilePhotoAssetId: 14 },
+    { name: "보리", species: "DOG", profilePhotoAssetId: 14 },
+  ]);
+  assert.deepEqual(saved, ["85"]);
+});
+
 function registrationForm(register: (input: RegisterPetInput) => Promise<ManagedPet>) {
   type Session = ReturnType<Parameters<typeof createPetRegistrationSubmission>[0]>;
   let session: Session = { source: "http", accountId: "A" };

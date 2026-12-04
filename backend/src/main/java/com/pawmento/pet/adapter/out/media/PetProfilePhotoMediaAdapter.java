@@ -10,6 +10,7 @@ import com.pawmento.media.application.port.in.GetAttachedMediaQuery;
 import com.pawmento.media.application.port.in.GetAttachedMediaUseCase;
 import com.pawmento.media.application.port.in.LockMediaReferencesCommand;
 import com.pawmento.media.application.port.in.LockMediaReferencesUseCase;
+import com.pawmento.media.application.port.in.PetRegistrationMediaUseCase;
 import com.pawmento.pet.application.port.in.GetPetProfilePhotoUseCase.Photo;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
 
@@ -24,6 +25,17 @@ public class PetProfilePhotoMediaAdapter implements PetProfilePhotoMediaPort {
 	private final LockMediaReferencesUseCase lockReferences;
 	private final ChangeMediaReferencesUseCase changeReferences;
 	private final GetAttachedMediaUseCase attachedMedia;
+	private final PetRegistrationMediaUseCase registrationMedia;
+
+	@Override
+	public Long lockForRegistration(Long memberId, Long assetId) {
+		return registrationMedia.lockForRegistration(memberId, assetId);
+	}
+
+	@Override
+	public void attachToNewPet(Long memberId, Long assetId, Long petId) {
+		registrationMedia.attachToNewPet(memberId, assetId, petId);
+	}
 
 	@Override
 	public void lock(Long memberId, Long petId, List<Long> previous, List<Long> requested) {

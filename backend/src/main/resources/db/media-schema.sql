@@ -28,4 +28,14 @@ BEGIN
       OR (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT') AND pet_id IS NOT NULL)
     );
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conname = 'ck_media_assets_registration_upload' AND conrelid = 'media_assets'::regclass) THEN
+    ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS registration_upload boolean NOT NULL DEFAULT false;
+    UPDATE media_assets SET registration_upload = true
+      WHERE purpose = 'PET_PROFILE' AND pet_id IS NULL;
+    ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_registration_upload CHECK (
+      (NOT registration_upload OR purpose = 'PET_PROFILE')
+      AND (purpose <> 'PET_PROFILE' OR pet_id IS NOT NULL OR (registration_upload AND reference_count = 0))
+    );
+  END IF;
 END $$;

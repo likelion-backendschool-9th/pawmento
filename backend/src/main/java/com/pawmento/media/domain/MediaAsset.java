@@ -17,6 +17,7 @@ public class MediaAsset {
   private Long id;
   private Long uploaderMemberId;
   private Long petId;
+  private boolean registrationUpload;
   private MediaPurpose purpose;
   private MediaType mediaType;
   private String originalFilename;
@@ -101,6 +102,7 @@ public class MediaAsset {
     a.uploaderMemberId = memberId;
     a.petId = petId;
     a.purpose = target;
+    a.registrationUpload = target == MediaPurpose.PET_PROFILE && petId == null;
     a.mediaType = type;
     a.originalFilename = filename.strip();
     a.declaredMimeType = normalized;
@@ -138,6 +140,7 @@ public class MediaAsset {
       Instant deletedAt,
       Instant filesRetainedAt,
       int referenceCount,
+      boolean registrationUpload,
       MediaLocationConsent locationConsent) {
     MediaAsset a = new MediaAsset();
     a.id = id;
@@ -164,6 +167,7 @@ public class MediaAsset {
     a.deletedAt = deletedAt;
     a.filesRetainedAt = filesRetainedAt;
     a.referenceCount = referenceCount;
+    a.registrationUpload = registrationUpload;
     a.locationConsent = locationConsent;
     a.requireValidSnapshot();
     return a;
@@ -176,6 +180,9 @@ public class MediaAsset {
         || uploaderMemberId <= 0
         || purpose == null
         || !purpose.acceptsPetId(petId)
+        || (registrationUpload && purpose != MediaPurpose.PET_PROFILE)
+        || (purpose == MediaPurpose.PET_PROFILE && petId == null
+            && (!registrationUpload || referenceCount != 0))
         || ((purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT
                 || purpose == MediaPurpose.PET_PROFILE)
             && mediaType != MediaType.IMAGE)
@@ -275,6 +282,24 @@ public class MediaAsset {
         || status != MediaUploadStatus.READY)
       throw new MediaStateConflictException(
           MediaStateConflictException.Reason.ATTACHMENT_UNAVAILABLE);
+  }
+
+  public void requireAvailableForPetRegistration(Instant now) {
+    if (!registrationUpload
+        || petId != null
+        || status != MediaUploadStatus.READY
+        || referenceCount != 0
+        || !now.isBefore(unattachedExpiresAt))
+      throw new MediaStateConflictException(
+          MediaStateConflictException.Reason.ATTACHMENT_UNAVAILABLE);
+  }
+
+  public void attachToNewPet(Long newPetId, Instant now) {
+    requireAvailableForPetRegistration(now);
+    if (newPetId == null || newPetId <= 0)
+      throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
+    petId = newPetId;
+    acquireReference(now);
   }
 
   public void acquireReference(Instant now) {

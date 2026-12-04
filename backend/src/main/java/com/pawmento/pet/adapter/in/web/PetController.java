@@ -54,12 +54,18 @@ public class PetController {
 	private final GetPetProfilePhotoUseCase getPetProfilePhotoUseCase;
 
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
-	PetResponse create(@LoginMember Long memberId, @Valid @RequestBody CreatePetRequest request) {
+	ResponseEntity<PetResponse> create(@LoginMember Long memberId, @Valid @RequestBody CreatePetRequest request) {
 		PetBirthRequest birth = PetBirthRequest.parse(request.birthYear(), request.birthMonth(),
 				request.birthPrecision(), request.birthDay());
-		return PetResponse.from(createPetUseCase.create(new CreatePetCommand(memberId, request.name(), request.species(),
-				request.birthday(), birth.year(), birth.month(), birth.precision(), request.customSpeciesName())));
+		var command = new CreatePetCommand(memberId, request.name(), request.species(), request.birthday(),
+				birth.year(), birth.month(), birth.precision(), request.customSpeciesName());
+		if (request.profilePhotoAssetId() == null) {
+			return ResponseEntity.status(HttpStatus.CREATED).body(PetResponse.from(createPetUseCase.create(command)));
+		}
+
+		var registration = createPetUseCase.registerWithPhoto(command, request.profilePhotoAssetId());
+		return ResponseEntity.status(registration.created() ? HttpStatus.CREATED : HttpStatus.OK)
+				.body(PetResponse.from(registration.pet()));
 	}
 
 	@GetMapping
