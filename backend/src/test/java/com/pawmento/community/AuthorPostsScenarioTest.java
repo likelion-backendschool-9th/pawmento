@@ -84,7 +84,7 @@ class AuthorPostsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#361-S4 category와 authorId를 둘 다 주거나 둘 다 주지 않으면 400 VALIDATION이고, 카테고리 목록은 그대로다")
+	@DisplayName("#361-S4 category와 authorId를 둘 다 주거나 둘 다 주지 않거나, media를 authorId 없이 주거나 IMAGE·TEXT가 아닌 값·빈 값으로 주면 400 VALIDATION이고, 카테고리 목록은 그대로다")
 	void requiresExactlyOneCondition() throws Exception {
 		Member a = loginAsNewMember();
 
@@ -96,6 +96,21 @@ class AuthorPostsScenarioTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("카테고리를 선택해 주세요."));
+		// media는 작성자별 목록에서만 받는다 (#361-S15)
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", "IMAGE"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("media는 authorId와 함께만 보낼 수 있습니다."));
+		// 빈 값을 "필터 없음"으로 바꿔 받지 않는다. 전체 조회는 media를 생략할 때만이다 (#625 리뷰)
+		for (String media : new String[] { "VIDEO", "" }) {
+			mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", media))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION"))
+				.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
+		}
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", ""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
 		mockMvc.perform(get(POSTS).param("category", "CARE"))
 			.andExpect(status().isOk())
@@ -168,29 +183,6 @@ class AuthorPostsScenarioTest {
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(image1.intValue())))
 			.andExpect(jsonPath("$.nextCursor").isEmpty())
 			.andExpect(jsonPath("$.totalCount").isEmpty());
-	}
-
-	@Test
-	@DisplayName("#361-S4 media는 authorId와 함께일 때만 받고, IMAGE·TEXT가 아니거나 빈 값(media=)이면 400 VALIDATION이다. 전체 조회는 media를 생략할 때만이다")
-	void mediaNeedsAuthor() throws Exception {
-		Member a = loginAsNewMember();
-
-		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", "IMAGE"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("media는 authorId와 함께만 보낼 수 있습니다."));
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "VIDEO"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
-		// 빈 값을 "필터 없음"으로 바꿔 받지 않는다 (#625 리뷰)
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", ""))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
-		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", ""))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("VALIDATION"));
 	}
 
 	// 상세, 카테고리 목록, 작성자별 목록이 모두 같은 작성자 표시를 준다
