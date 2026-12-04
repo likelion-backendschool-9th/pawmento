@@ -238,7 +238,7 @@ export function AuthScreen({
             <button className={styles.primary} type="submit" disabled={busy || verificationBusy || (signUp && !emailVerified) || !consentReady}>{busy ? "잠시만 기다려 주세요…" : signUp ? "가입하고 계속하기" : "로그인"}<Icon name="arrow" size={18} /></button>
           </fieldset>
         </form>
-                {signUp ? (
+        {signUp ? (
           <p className={styles.switch}>이미 함께하고 있나요?<Link href={`/sign-in?returnTo=${encodeURIComponent(destination)}${previewQuery}`}>로그인</Link></p>
         ) : (
           // 비밀번호 찾기가 비밀번호 칸 아래에 작게 있어 잘 안 보였다. 회원가입과 한 줄에 둔다 (#620)
