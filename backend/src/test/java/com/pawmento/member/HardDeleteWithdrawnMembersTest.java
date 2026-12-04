@@ -3,6 +3,9 @@ package com.pawmento.member;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 import com.pawmento.support.PetRegistrationPhotos;
 import java.sql.Timestamp;
@@ -13,9 +16,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -23,6 +31,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
@@ -51,6 +60,7 @@ import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptComm
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptUseCase;
 import com.pawmento.report.application.port.in.CreateReportCommand;
 import com.pawmento.report.application.port.in.CreateReportUseCase;
+import com.pawmento.report.application.port.out.LoadLatestReportPort;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)에 있다.
 // 회원을 지우기 전에 그 회원의 작성물(S14)과 가족 없는 반려동물과 그 기록(S20)을 각 도메인의 정리 포트로 지우고,
@@ -100,6 +110,10 @@ class HardDeleteWithdrawnMembersTest {
 
 	@Autowired
 	private CreateReportUseCase createReport;
+
+	// 신고 저장소 어댑터. 평소엔 진짜를 부르고, #583 테스트에서만 접수가 보관본을 읽은 뒤 멈추게 한다
+	@MockitoSpyBean
+	private LoadLatestReportPort latestReports;
 
 	@Autowired
 	private SaveMemberPort saveMemberPort;
@@ -432,6 +446,49 @@ class HardDeleteWithdrawnMembersTest {
 	}
 
 	@Test
+	@DisplayName("#155-S29 [동시성] 신고 접수가 탈퇴 회원 글의 보관본을 읽은 뒤 하드 삭제가 끼어들면, 하드 삭제는 작성자 회원 행에서 접수 커밋을 기다린 뒤 그 신고의 보관본까지 비운다 (#583)")
+	void reportInProgressDoesNotKeepSnapshot() throws Exception {
+		Long a = member();
+		Long r = member();
+		long post = createPost.create(new CreatePostCommand(a, "CARE", "탈퇴 직전 글", "본문"));
+		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
+		CountDownLatch read = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		// 접수가 작성자를 잡고 보관본을 읽은 뒤, 저장 직전(재신고 확인)에서 멈춘다
+		Mockito.doAnswer(invocation -> {
+			Object result = invocation.callRealMethod();
+			read.countDown();
+			awaitQuietly(release);
+			return result;
+		}).when(latestReports).findLatest(any(), eq(post), eq(r));
+
+		long reportId;
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			Future<Long> reporting = executor.submit(() -> report(r, post));
+			assertThat(read.await(5, TimeUnit.SECONDS)).isTrue();
+
+			Future<Integer> deleting = executor.submit(() -> hardDelete.deleteExpired());
+			blockedOnMemberLock();
+			assertThat(deleting.isDone()).as("하드 삭제는 접수 커밋을 기다린다").isFalse();
+
+			release.countDown();
+			reportId = reporting.get(10, TimeUnit.SECONDS);
+			deleting.get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
+		assertThat(jdbcTemplate.queryForMap("""
+				select target_author_id, snapshot_title, snapshot_body, snapshot_cleared_at is not null as cleared
+				from reports where id = ?
+				""", reportId))
+			.as("끼어든 신고의 보관본")
+			.containsEntry("target_author_id", a)
+			.containsEntry("snapshot_title", null)
+			.containsEntry("snapshot_body", null)
+			.containsEntry("cleared", true);
+	}
+
+	@Test
 	@DisplayName("#155-S30 A가 올린 사진을 다른 회원의 기록도 참조하면 A의 다이어리 쪽 참조만 풀리고 사진은 READY로 남는다")
 	void sharedPhotoStaysReady() {
 		Long a = member();
@@ -589,6 +646,24 @@ class HardDeleteWithdrawnMembersTest {
 
 	private String statusOf(Long memberId) {
 		return jdbcTemplate.queryForObject("select status from member where id = ?", String.class, memberId);
+	}
+
+	// 하드 삭제가 회원 행의 배타 잠금을 기다리는 중인지 본다
+	private void blockedOnMemberLock() {
+		await().atMost(Duration.ofSeconds(8)).until(() -> jdbcTemplate.queryForObject(
+				"select count(*) from pg_stat_activity where pid <> pg_backend_pid()"
+						+ " and wait_event_type = 'Lock' and lower(query) like '%from member %for %'",
+				Long.class) > 0);
+	}
+
+	private static void awaitQuietly(CountDownLatch latch) {
+		try {
+			assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
+		}
 	}
 
 	private long count(String sql, Object id) {
