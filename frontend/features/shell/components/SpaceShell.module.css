@@ -64,7 +64,7 @@
   border-top: 1px solid var(--border-default);
   backdrop-filter: blur(16px);
 }
-.bottomNav a {
+.bottomNav > a, .bottomNav > button {
   position: relative;
   isolation: isolate;
   min-height: 48px;
@@ -78,7 +78,7 @@
   color: var(--text-secondary);
   border-radius: 12px;
 }
-.bottomNav a[aria-current="page"] {
+.bottomNav > a[aria-current="page"], .bottomNav > button[aria-current="page"] {
   color: var(--nav-active-ink);
   font-weight: 700;
 }
@@ -93,10 +93,10 @@
   background: #101634ed;
   border-color: #ffffff20;
 }
-.space[data-immersive="true"] .bottomNav a {
+.space[data-immersive="true"] .bottomNav > a, .space[data-immersive="true"] .bottomNav > button {
   color: #c9c9e5;
 }
-.space[data-immersive="true"] .bottomNav a[aria-current="page"] {
+.space[data-immersive="true"] .bottomNav > a[aria-current="page"], .space[data-immersive="true"] .bottomNav > button[aria-current="page"] {
   color: var(--nav-active-ink);
 }
 
@@ -120,9 +120,9 @@
 .navIcon { position:relative; display:grid; place-items:center; flex:none; width:44px; height:32px; }
 .selectionMark { position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); fill:var(--nav-mark-fill); z-index:0; pointer-events:none; }
 .menuGlyph { position:relative; display:grid; place-items:center; width:20px; height:20px; }
-.bottomNav a > span { position:relative; z-index:1; }
+.bottomNav > a > span, .bottomNav > button > span { position:relative; z-index:1; }
 .space[data-immersive="true"] .selectionMark { opacity:.35; }
-.bottomNav a:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
+.bottomNav > a:focus-visible, .bottomNav > button:focus-visible { outline:2px solid var(--nav-active-ink); outline-offset:-1px; }
 .space[data-experience="garden"] { --nav-active-ink:#7e53a3; --nav-mark-fill:#e0cfee; }
 .space[data-immersive="true"] { --nav-active-ink:#e7d7ff; --nav-mark-fill:#bb9be4; }
 
@@ -158,3 +158,6 @@
 .bottomNav .homeLink:focus-visible { outline: none; }
 .bottomNav .homeLink:focus-visible > .homePortrait { outline: 2px solid var(--nav-active-ink); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .homePortrait { transition: none; } }
+
+.bottomNav > button { border: 0; background: transparent; font-family: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
+.homePortrait img { pointer-events: none; }
