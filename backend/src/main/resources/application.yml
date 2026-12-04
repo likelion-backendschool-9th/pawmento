@@ -46,6 +46,11 @@ pawmento:
   location:
     # 정책 변경 안내 준비 후에만 가족 위치 공동 조회를 활성화한다.
     family-sharing-enabled: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:false}
+  member:
+    location-usage-cleanup:
+      # 6개월 지난 위치정보 확인자료 정리 (#510-R4). 끄려면 환경 변수를 false로 둔다
+      enabled: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:true}
+      cron: "0 10 4 * * *"
   media:
     root: ${PAWMENTO_MEDIA_ROOT:./.local/media}
     parser:

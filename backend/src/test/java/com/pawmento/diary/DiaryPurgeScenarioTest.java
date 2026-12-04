@@ -7,6 +7,7 @@ import com.pawmento.diary.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -31,7 +32,7 @@ class DiaryPurgeScenarioTest {
   static final long OTHER = 9002L;
 
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired PurgeDiariesUseCase purge;
   @Autowired SaveMediaAssetPort save;
@@ -91,7 +92,7 @@ class DiaryPurgeScenarioTest {
   }
 
   long pet(long owner, String name) {
-    return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
+    return pets.createReadyPet(owner, name, "DOG", null).petId();
   }
 
   // 위치(지도 핀)가 있는 다이어리를 만든다. 사진을 주면 첨부한다

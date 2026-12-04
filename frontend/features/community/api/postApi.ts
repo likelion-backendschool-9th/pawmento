@@ -1,5 +1,7 @@
 import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
+  PostAttachment,
   PostCategory,
   PostDetail,
   PostInput,
@@ -17,6 +19,7 @@ type PostSummaryDto = {
   preview: string;
   authorId: number;
   createdAt: string;
+  thumbnailUrl: unknown;
 };
 
 type PostDto = {
@@ -28,6 +31,7 @@ type PostDto = {
   authorId: number;
   createdAt: string;
   updatedAt: string;
+  attachments: unknown;
 };
 
 type PostPageDto = {
@@ -57,12 +61,12 @@ export function createPostApi(http: ApiClient) {
       return toDetail(await http.get<PostDto>(`/posts/${encodeURIComponent(postId)}`));
     },
     async create(input: PostInput): Promise<string> {
-      const created = await http.post<{ postId: number }>("/posts", toRequest(input));
+      const created = await http.post<{ postId: number }>("/posts", toRequest(input, "create"));
       return toId(created.postId, "글 id");
     },
     async update(postId: string, input: PostInput): Promise<PostDetail> {
       return toDetail(
-        await http.put<PostDto>(`/posts/${encodeURIComponent(postId)}`, toRequest(input)),
+        await http.put<PostDto>(`/posts/${encodeURIComponent(postId)}`, toRequest(input, "update")),
       );
     },
     async remove(postId: string): Promise<void> {
@@ -75,15 +79,41 @@ export type PostApi = ReturnType<typeof createPostApi>;
 
 // 서버의 Long id를 JSON 숫자로 받는다. JSON.parse는 2^53을 넘는 정수를 반올림하므로,
 // 안전한 정수가 아니면 다른 글을 가리키는 id로 다음 요청을 만들지 않고 멈춘다(#257 리뷰).
-function toId(value: number, label: string): string {
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw Error(`서버가 보낸 ${label}를 읽을 수 없어요.`);
+function toId(value: unknown, label: string): string {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+    throw new ApplicationError("INVALID_RESPONSE", `서버가 보낸 ${label}를 읽을 수 없어요.`);
   }
   return String(value);
 }
 
-function toRequest(input: PostInput) {
-  return { category: input.category, title: input.title, body: input.body };
+function toRequest({ category, title, body, attachmentIds }: PostInput, operation: "create" | "update") {
+  const fields = { category, title, body };
+  if (attachmentIds === undefined) return fields;
+  if (!Array.isArray(attachmentIds)) throw new ApplicationError("VALIDATION", "첨부 사진 정보를 확인해 주세요.");
+  const ids = Array.from(attachmentIds, (id) => {
+    const value = typeof id === "string" && /^[1-9]\d*$/.test(id) ? Number(id) : NaN;
+    if (!Number.isSafeInteger(value)) throw new ApplicationError("VALIDATION", "첨부 사진 정보를 확인해 주세요.");
+    return value;
+  });
+  return operation === "update" || ids.length > 0 ? { ...fields, attachmentIds: ids } : fields;
+}
+
+function toPhotoUrl(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 사진 경로를 읽을 수 없어요.");
+  }
+  return value;
+}
+
+function toAttachment(dto: unknown): PostAttachment {
+  if (typeof dto !== "object" || dto === null || !("assetId" in dto) || !("contentUrl" in dto) || !("thumbnailUrl" in dto)) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 첨부 사진을 읽을 수 없어요.");
+  }
+  return {
+    assetId: toId(dto.assetId, "사진 id"),
+    contentUrl: toPhotoUrl(dto.contentUrl),
+    thumbnailUrl: toPhotoUrl(dto.thumbnailUrl),
+  };
 }
 
 function toSummary(dto: PostSummaryDto): PostSummary {
@@ -95,10 +125,14 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     preview: dto.preview,
     authorId: toId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
+    thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
   };
 }
 
 function toDetail(dto: PostDto): PostDetail {
+  if (!Array.isArray(dto.attachments)) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 첨부 사진 목록을 읽을 수 없어요.");
+  }
   return {
     id: toId(dto.postId, "글 id"),
     category: dto.category,
@@ -108,5 +142,6 @@ function toDetail(dto: PostDto): PostDetail {
     authorId: toId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
+    attachments: dto.attachments.map(toAttachment),
   };
 }

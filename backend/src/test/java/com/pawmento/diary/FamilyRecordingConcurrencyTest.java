@@ -16,6 +16,7 @@ import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
 import java.util.List;
@@ -46,7 +47,7 @@ class FamilyRecordingConcurrencyTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired TransactionTemplate tx;
   @Autowired SignUpMemberUseCase members;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired SavePetFamilyMemberPort family;
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired EditDiaryEntryUseCase editDiary;
@@ -65,7 +66,7 @@ class FamilyRecordingConcurrencyTest {
   void setup() {
     owner = member();
     writer = member();
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     family.save(PetFamilyMember.join(pet, writer, Instant.now()));
     prompt =
         prompts
@@ -163,9 +164,9 @@ class FamilyRecordingConcurrencyTest {
             target.equals("ASSIGN")
                 ? 1
                 : mutation ? (writeFirst && target.endsWith("DELETE") ? 0 : 1) : writeFirst ? 1 : 0;
-        assertThat(
-                jdbc.queryForObject(
-                    "select count(*) from " + table + " where pet_id=?", Long.class, pet))
+        String filter = target.equals("UPLOAD") ? " and purpose='DIARY_ATTACHMENT'" : "";
+        assertThat(jdbc.queryForObject(
+                "select count(*) from " + table + " where pet_id=?" + filter, Long.class, pet))
             .isEqualTo(expected);
         if (mutation) verifyMutation(target, writeFirst);
       } finally {

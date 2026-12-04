@@ -57,13 +57,21 @@
 | 가족에게 위치 표시 | `ListMapPinsService`, 다이어리 상세 결과 | 조회 뒤 응답 전, 별도 트랜잭션 | `FAMILY_VIEW` · 위치의 출처 · `FAMILY` |
 | 정보 지도 내 위치(`nearMe=true`) | `ListPlacesService` | 보내기 전 별도 트랜잭션 | `NEAR_ME` · `DEVICE` · `OPERATOR` |
 
-- 같은 회원 본인이 자기 위치를 다시 보는 것(내 다이어리 상세, 내 산책 다시 보기)은 기록하지 않는다. 이미 저장할 때 남겼고, 새로 쓰거나 남에게 준 것이 아니다. 산책은 조회가 회원 번호로만 읽어 가족도 볼 수 없다(`ListWalksService`의 `loadStartedBetween(memberId, …)`).
+- 같은 회원 본인이 자기 위치를 다시 보는 것(내 다이어리 상세, 내 산책 다시 보기)은 기록하지 않는다. 이미 저장할 때 남겼고, 새로 쓰거나 남에게 준 것이 아니다. 산책은 조회가 회원 번호로만 읽어 가족도 볼 수 없다(`ListWalksService`의 `loadStartedBetween(memberId, …)`). 도메인(`LocationUsage`)도 주인과 받은 회원이 같은 기록을 거절한다(#667 리뷰).
 - 집 위치(산책 끝내기 제안)는 기기에만 있고 서버로 오지 않아 기록할 것이 없다.
 
 ## 3. 계층과 담당 (#510-R3)
 - 기록은 **member**가 가진다. 위치정보 동의를 가진 곳이 기록도 가지고, 철회·하드 삭제 때 함께 지우기 쉽다.
-- member의 입력 포트 `RecordLocationUsageUseCase`에 두 가지를 둔다. 저장과 함께 남기는 `record`(부르는 쪽 트랜잭션 필수)와 보내기 전에 따로 남기는 `recordBeforeProviding`(별도 트랜잭션)이다. map·diary는 지금의 위치 동의 확인(`RequireLocationConsentPort` → `map/adapter/out/member/LocationConsentAdapter`)과 같은 방식으로, 자기 출력 포트와 `adapter/out/member` 어댑터를 거쳐 부른다. map·diary의 서비스는 member를 import하지 않는다(HexagonalArchitectureTest).
-- 6개월 정리는 member의 `DeleteExpiredLocationUsageRecordsUseCase`가, 철회·하드 삭제 때의 파기는 member 안에서 같은 트랜잭션으로 한다(R4).
+- member에 입력 포트를 셋 둔다(기록 둘, 6개월 정리 하나). 팀 규칙대로 유스케이스 하나에 서비스 하나, 입력은 Command 하나다(고침 #510: #667·#677 리뷰).
+  - `RecordLocationUsageUseCase.record(RecordLocationUsageCommand)` — `RecordLocationUsageService`. 저장과 같은 트랜잭션에서 남긴다(`MANDATORY`).
+  - `RecordProvidedLocationUsageUseCase.recordProvided(RecordProvidedLocationUsageCommand)` — `RecordProvidedLocationUsageService`. 한 응답의 기록 목록(`usages`)을 한 트랜잭션으로 따로 커밋한다(`REQUIRES_NEW`). 두 요청이 같은 줄들을 반대 순서로 넣으면 교착이 나므로 고유 키 순서(주인 → 용도 → 취득경로 → 제공받는 자 → 받은 회원)로 정렬해 넣는다.
+  - 6개월 정리는 `DeleteExpiredLocationUsageRecordsUseCase` — `DeleteExpiredLocationUsageRecordsService`. 서비스들이 함께 쓰는 변환(명령 → 도메인, 한국 날짜)은 `LocationUsages`에 둔다.
+- **`recordProvided`는 조회 트랜잭션 밖에서 부른다.** 읽기 전용 트랜잭션 안에서 부르면 바깥 커넥션을 쥔 채 커넥션을 하나 더 가져가, 조회가 몰릴 때 커넥션 풀(기본 10개)을 서로 기다릴 수 있다. 지금 부를 곳인 `ListMapPinsService.list`(`readOnly`)와 `ListPlacesService.list`(`readOnly`, `REQUIRES_NEW`)는 메서드 전체가 읽기 전용 트랜잭션이라, 연결할 때(작업 순서 4) 이렇게 나눈다(#677 리뷰).
+  - 서비스 메서드의 `@Transactional`을 빼고, 조회는 읽기 전용 `TransactionTemplate`(또는 트랜잭션을 가진 별도 빈)으로 돌린다.
+  - 그 트랜잭션이 끝난 뒤, 응답을 돌려주기 전에 출력 포트로 `recordProvided`를 부른다. 다이어리 상세의 가족 표시와 후보 조회의 주소 변환(#678)도 같은 방식이다.
+  - 기록이 실패하면 응답도 실패한다. 보여 줄 위치의 기록 없이 응답이 나가지 않게 한다.
+- map·diary는 지금의 위치 동의 확인(`RequireLocationConsentPort` → `map/adapter/out/member/LocationConsentAdapter`)과 같은 방식으로, 자기 출력 포트와 `adapter/out/member` 어댑터를 거쳐 부른다. map·diary의 서비스는 member를 import하지 않는다(HexagonalArchitectureTest).
+- 철회·하드 삭제 때의 파기는 member 안에서 같은 트랜잭션으로 한다(R4).
 
 ## 4. 보유기간과 파기 (#510-R4)
 - 기록한 날부터 6개월이 지나면 지운다. member에 스케줄러(`adapter/in/scheduling`)를 두고 하루 한 번 돈다. 설정으로 켜고 끄며 기본은 켜짐이다(`pawmento.member.location-usage-cleanup.enabled`).

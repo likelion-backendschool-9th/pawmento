@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
+import com.pawmento.support.PetRegistrationPhotos;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,8 +53,6 @@ import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.UnlinkSocialAccountPort;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerCommand;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerUseCase;
@@ -86,7 +85,7 @@ class HardDeleteWithdrawnMembersTest {
 
 
 	@Autowired
-	private CreatePetUseCase createPet;
+	private PetRegistrationPhotos createPet;
 
 	@Autowired
 	private UpdatePetProfilePhotoUseCase profilePhotos;
@@ -158,7 +157,7 @@ class HardDeleteWithdrawnMembersTest {
 		Long a = member();
 		Long e = member();
 		String email = jdbcTemplate.queryForObject("select email from member where id = ?", String.class, a);
-		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
+		long haru = createPet.createReadyPet(e, "하루", "DOG", null).petId();
 		// A가 올린 하루의 프로필 사진. 소유자만 붙일 수 있어 E로 붙인 뒤 올린 사람을 A로 바꾼다
 		long profilePhoto = asset(e, haru, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(e, haru, profilePhoto));
@@ -291,7 +290,7 @@ class HardDeleteWithdrawnMembersTest {
 		// 탈퇴(#383)가 소유권 넘기기(#420)보다 먼저 머지된 사이에 탈퇴해 가족이 남은 소유자 (#571 리뷰)
 		Long c = member();
 		Long family = member();
-		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null, null)).petId();
+		long pet = createPet.createReadyPet(c, "콩이", "DOG", null).petId();
 		long ownerDiary = diary(c, pet);
 		long familyDiary = diary(c, pet);
 		writtenBy(familyDiary, family);
@@ -313,7 +312,7 @@ class HardDeleteWithdrawnMembersTest {
 		Long a = member();
 		Long formerFamily = member();
 		Long other = member();
-		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
+		long kongi = createPet.createReadyPet(a, "콩이", "DOG", null).petId();
 		long profilePhoto = asset(a, kongi, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
 		long diaryPhoto = asset(a, kongi, "DIARY_ATTACHMENT");
@@ -329,7 +328,7 @@ class HardDeleteWithdrawnMembersTest {
 		// 반려동물 행만 보지 않고 각 행을 직접 확인한다 (#564 리뷰)
 		long familyWalk = walk(kongi, formerFamily);
 		long familyPostcard = postcard(kongi, formerFamily);
-		long bori = createPet.create(new CreatePetCommand(other, "보리", "DOG", null, null)).petId();
+		long bori = createPet.createReadyPet(other, "보리", "DOG", null).petId();
 		long otherDiary = diary(other, bori);
 		long otherWalk = walk(bori, other);
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
@@ -360,7 +359,7 @@ class HardDeleteWithdrawnMembersTest {
 	@DisplayName("#155-S20 [장애] 반려동물 정리 중 하나가 실패하면 그 회원의 삭제 전체가 롤백되어 기록·사진 상태·참조 수·삭제 작업이 그대로이고, 다음 실행에서 지워진다")
 	void failedPetCleanupRollsBackWholeMember() {
 		Long a = member();
-		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
+		long kongi = createPet.createReadyPet(a, "콩이", "DOG", null).petId();
 		long profilePhoto = asset(a, kongi, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
 		long diaryPhoto = asset(a, kongi, "DIARY_ATTACHMENT");
@@ -494,7 +493,7 @@ class HardDeleteWithdrawnMembersTest {
 	void sharedPhotoStaysReady() {
 		Long a = member();
 		Long e = member();
-		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
+		long haru = createPet.createReadyPet(e, "하루", "DOG", null).petId();
 		long photo = asset(e, haru, "DIARY_ATTACHMENT");
 		long aDiary = diary(e, haru, photo);
 		writtenBy(aDiary, a);

@@ -17,6 +17,7 @@ public class MediaAsset {
   private Long id;
   private Long uploaderMemberId;
   private Long petId;
+  private boolean registrationUpload;
   private MediaPurpose purpose;
   private MediaType mediaType;
   private String originalFilename;
@@ -87,11 +88,11 @@ public class MediaAsset {
     } catch (RuntimeException e) {
       throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_PURPOSE);
     }
-    // 반려동물 용도는 petId가 필요하고, 커뮤니티 용도는 petId가 없어야 한다 (#361-S9)
-    if (target.belongsToPet() && (petId == null || petId <= 0))
-      throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
-    if (!target.belongsToPet() && petId != null)
-      throw new InvalidMediaException(InvalidMediaException.Reason.PET_NOT_ALLOWED);
+    if (!target.acceptsPetId(petId))
+      throw new InvalidMediaException(
+          target == MediaPurpose.COMMUNITY_POST_ATTACHMENT
+              ? InvalidMediaException.Reason.PET_NOT_ALLOWED
+              : InvalidMediaException.Reason.IDENTITY_REQUIRED);
     // 프로필 사진과 커뮤니티 글 이미지는 사진만 받는다 (#361-S9)
     if ((target == MediaPurpose.PET_PROFILE || target == MediaPurpose.COMMUNITY_POST_ATTACHMENT)
         && type != MediaType.IMAGE) throw new UnsupportedMediaFormatException();
@@ -101,6 +102,7 @@ public class MediaAsset {
     a.uploaderMemberId = memberId;
     a.petId = petId;
     a.purpose = target;
+    a.registrationUpload = target == MediaPurpose.PET_PROFILE && petId == null;
     a.mediaType = type;
     a.originalFilename = filename.strip();
     a.declaredMimeType = normalized;
@@ -138,6 +140,7 @@ public class MediaAsset {
       Instant deletedAt,
       Instant filesRetainedAt,
       int referenceCount,
+      boolean registrationUpload,
       MediaLocationConsent locationConsent) {
     MediaAsset a = new MediaAsset();
     a.id = id;
@@ -164,6 +167,7 @@ public class MediaAsset {
     a.deletedAt = deletedAt;
     a.filesRetainedAt = filesRetainedAt;
     a.referenceCount = referenceCount;
+    a.registrationUpload = registrationUpload;
     a.locationConsent = locationConsent;
     a.requireValidSnapshot();
     return a;
@@ -175,8 +179,13 @@ public class MediaAsset {
         || uploaderMemberId == null
         || uploaderMemberId <= 0
         || purpose == null
-        || (purpose.belongsToPet() ? petId == null || petId <= 0 : petId != null)
-        || (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT && mediaType != MediaType.IMAGE)
+        || !purpose.acceptsPetId(petId)
+        || (registrationUpload && purpose != MediaPurpose.PET_PROFILE)
+        || (purpose == MediaPurpose.PET_PROFILE && petId == null
+            && (!registrationUpload || referenceCount != 0))
+        || ((purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT
+                || purpose == MediaPurpose.PET_PROFILE)
+            && mediaType != MediaType.IMAGE)
         || mediaType == null
         || originalFilename == null
         || originalFilename.isBlank()
@@ -273,6 +282,24 @@ public class MediaAsset {
         || status != MediaUploadStatus.READY)
       throw new MediaStateConflictException(
           MediaStateConflictException.Reason.ATTACHMENT_UNAVAILABLE);
+  }
+
+  public void requireAvailableForPetRegistration(Instant now) {
+    if (!registrationUpload
+        || petId != null
+        || status != MediaUploadStatus.READY
+        || referenceCount != 0
+        || !now.isBefore(unattachedExpiresAt))
+      throw new MediaStateConflictException(
+          MediaStateConflictException.Reason.ATTACHMENT_UNAVAILABLE);
+  }
+
+  public void attachToNewPet(Long newPetId, Instant now) {
+    requireAvailableForPetRegistration(now);
+    if (newPetId == null || newPetId <= 0)
+      throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
+    petId = newPetId;
+    acquireReference(now);
   }
 
   public void acquireReference(Instant now) {

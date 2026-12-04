@@ -15,6 +15,7 @@ import com.pawmento.map.application.port.out.LoadWalkPort;
 import com.pawmento.map.application.port.out.LoadWalkPointsPort;
 import com.pawmento.map.application.port.out.LockPetWalksPort;
 import com.pawmento.map.application.port.out.RequireLocationConsentPort;
+import com.pawmento.map.application.port.out.RecordLocationUsagePort;
 import com.pawmento.map.application.port.out.SaveWalkPointsPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
 import com.pawmento.map.application.port.out.WalkOwnership;
@@ -29,6 +30,7 @@ class AddWalkPointsService implements AddWalkPointsUseCase {
 
 	private final LoadWalkPort loadWalkPort;
 	private final RequireLocationConsentPort requireLocationConsentPort;
+	private final RecordLocationUsagePort recordLocationUsagePort;
 	private final LockPetWalksPort lockPetWalksPort;
 	private final LoadWalkPointsPort loadWalkPointsPort;
 	private final SaveWalkPointsPort saveWalkPointsPort;
@@ -72,6 +74,8 @@ class AddWalkPointsService implements AddWalkPointsUseCase {
 
 		walk.markPointsReceived(now);
 		saveWalkPort.save(walk);
+		// 좌표를 받아 저장한 뒤 같은 트랜잭션에서 확인자료를 남긴다. 같은 날이면 산책 시작 때의 한 줄로 묶인다 (#510-S1)
+		recordLocationUsagePort.recordWalk(command.memberId());
 	}
 
 }

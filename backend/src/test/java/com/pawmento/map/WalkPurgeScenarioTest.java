@@ -22,8 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.application.port.in.PurgeWalksUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S33, #511)에 있다.
@@ -40,7 +39,7 @@ class WalkPurgeScenarioTest {
 	private SignUpMemberUseCase members;
 
 	@Autowired
-	private CreatePetUseCase pets;
+	private PetRegistrationPhotos pets;
 
 	@Autowired
 	private PurgeWalksUseCase purge;
@@ -131,7 +130,7 @@ class WalkPurgeScenarioTest {
 	}
 
 	private long pet(long owner, String name) {
-		return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
+		return pets.createReadyPet(owner, name, "DOG", null).petId();
 	}
 
 	// 산책 하나와 좌표 2개를 DB에 직접 넣는다. ended가 false면 진행 중인 산책이다

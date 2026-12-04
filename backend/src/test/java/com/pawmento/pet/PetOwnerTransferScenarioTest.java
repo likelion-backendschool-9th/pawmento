@@ -11,15 +11,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.postgresql.util.PSQLException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.exception.PetConcurrentModificationException;
 import com.pawmento.pet.application.port.in.ChangePetOwnerCommand;
 import com.pawmento.pet.application.port.in.ChangePetOwnerUseCase;
@@ -27,9 +23,9 @@ import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.PetSpecies;
+import com.pawmento.support.PawmentoSpringTest;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class PetOwnerTransferScenarioTest {
 
 	private static final AtomicLong NEXT_MEMBER_ID = new AtomicLong(133_500);
@@ -43,7 +39,7 @@ class PetOwnerTransferScenarioTest {
 	@Autowired
 	private SavePetPort savePet;
 
-	@MockitoSpyBean
+	@Autowired
 	private LoadPetPort loadPet;
 
 	@Autowired

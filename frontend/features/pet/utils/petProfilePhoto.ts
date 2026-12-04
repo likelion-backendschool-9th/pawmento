@@ -1,8 +1,7 @@
-type PhotoUpload = {
-  create: (petId: string, file: File) => Promise<{ assetId: number }>;
-  upload: (petId: string, assetId: number, file: File) => Promise<void>;
-  status: (petId: string, assetId: number) => Promise<{ status: string }>;
-  connect: (petId: string, assetId: number) => Promise<void>;
+type PhotoUpload<PetId extends string | null> = {
+  create: (petId: PetId, file: File) => Promise<{ assetId: number }>;
+  upload: (petId: PetId, assetId: number, file: File) => Promise<void>;
+  status: (petId: PetId, assetId: number) => Promise<{ status: string }>;
 };
 
 export const profilePhotoExtensions = {
@@ -23,8 +22,8 @@ export function validateProfilePhoto(file: File) {
   }
 }
 
-export type PhotoUploadSession = {
-  petId: string;
+export type PhotoUploadSession<PetId extends string | null = string | null> = {
+  petId: PetId;
   original: File;
   pending?: { assetId: number; file: File };
 };
@@ -47,12 +46,25 @@ function waitForProcessing(signal: AbortSignal) {
 const processingStatuses = new Set(["PENDING", "UPLOADING", "PROCESSING"]);
 
 export async function uploadPetProfilePhoto(
-  api: PhotoUpload,
-  session: PhotoUploadSession,
+  api: PhotoUpload<string> & { connect: (petId: string, assetId: number) => Promise<void> },
+  session: PhotoUploadSession<string>,
   prepare: (file: File) => Promise<File>,
   signal: AbortSignal,
   wait = waitForProcessing,
 ): Promise<void> {
+  const assetId = await preparePetProfilePhoto(api, session, prepare, signal, wait);
+  signal.throwIfAborted();
+  await api.connect(session.petId, assetId);
+  session.pending = undefined;
+}
+
+export async function preparePetProfilePhoto<PetId extends string | null>(
+  api: PhotoUpload<PetId>,
+  session: PhotoUploadSession<PetId>,
+  prepare: (file: File) => Promise<File>,
+  signal: AbortSignal,
+  wait = waitForProcessing,
+): Promise<number> {
   signal.throwIfAborted();
   const { petId, original } = session;
   let pending = session.pending;
@@ -79,11 +91,7 @@ export async function uploadPetProfilePhoto(
 
   for (let attempt = 0; attempt < 60; attempt++) {
     signal.throwIfAborted();
-    if (status === "READY") {
-      await api.connect(petId, pending.assetId);
-      session.pending = undefined;
-      return;
-    }
+    if (status === "READY") return pending.assetId;
     if (!processingStatuses.has(status)) {
       session.pending = undefined;
       throw new Error("사진 검증에 실패했어요. 다른 사진을 선택하거나 다시 시도해 주세요.");

@@ -13,6 +13,7 @@ import com.pawmento.map.application.port.in.StartWalkResult;
 import com.pawmento.map.application.port.in.StartWalkUseCase;
 import com.pawmento.map.application.port.out.LoadWalkPort;
 import com.pawmento.map.application.port.out.LockPetWalksPort;
+import com.pawmento.map.application.port.out.RecordLocationUsagePort;
 import com.pawmento.map.application.port.out.RequireLocationConsentPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
 import com.pawmento.map.application.port.out.VerifyPetAccessPort;
@@ -26,6 +27,7 @@ class StartWalkService implements StartWalkUseCase {
 
 	private final VerifyPetAccessPort verifyPetAccessPort;
 	private final RequireLocationConsentPort requireLocationConsentPort;
+	private final RecordLocationUsagePort recordLocationUsagePort;
 	private final LockPetWalksPort lockPetWalksPort;
 	private final LoadWalkPort loadWalkPort;
 	private final SaveWalkPort saveWalkPort;
@@ -47,6 +49,8 @@ class StartWalkService implements StartWalkUseCase {
 		}
 		Walk walk = Walk.start(command.petId(), command.memberId(), now);
 		Long walkId = saveWalkPort.save(walk);
+		// 위치정보 동의 확인 뒤, 산책 저장과 같은 트랜잭션에서 확인자료를 남긴다. 저장이 되돌아가면 기록도 없다 (#510-S1)
+		recordLocationUsagePort.recordWalk(command.memberId());
 		return new StartWalkResult(walkId, walk.getStartedAt(), walk.status(now).name());
 	}
 

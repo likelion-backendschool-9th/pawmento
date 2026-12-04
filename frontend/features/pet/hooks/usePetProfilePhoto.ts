@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPetProfilePhotoApi } from "../api/petProfilePhotoApi";
 import {
   maxProfilePhotoPixels,
+  preparePetProfilePhoto,
   profilePhotoExtensions,
   uploadPetProfilePhoto,
   validateProfilePhoto,
@@ -69,41 +70,46 @@ export function usePetProfilePhoto() {
     }
   }
 
-  async function run(operation: (api: ReturnType<typeof createPetProfilePhotoApi>, signal: AbortSignal) => Promise<void>) {
+  async function run<T>(operation: (api: ReturnType<typeof createPetProfilePhotoApi>, signal: AbortSignal) => Promise<T>) {
     const controller = new AbortController();
     activeRequest.current = controller;
     try {
-      await operation(createPetProfilePhotoApi(fetch, controller.signal), controller.signal);
-      return !controller.signal.aborted;
+      const result = await operation(createPetProfilePhotoApi(fetch, controller.signal), controller.signal);
+      return controller.signal.aborted ? undefined : result;
     } catch (cause) {
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return undefined;
       throw cause;
     } finally {
       activeRequest.current = null;
     }
   }
 
-  function save(petId: string, file: File, onConnecting?: () => void) {
-    if (uploadSession.current?.petId !== petId || uploadSession.current.original !== file) {
-      uploadSession.current = { petId, original: file };
+  function getSession<PetId extends string | null>(petId: PetId, file: File): PhotoUploadSession<PetId> {
+    const current = uploadSession.current;
+    if (current?.petId === petId && current.original === file) {
+      return current as PhotoUploadSession<PetId>;
     }
-    const session = uploadSession.current;
-    return run((api, signal) => uploadPetProfilePhoto({
-      ...api,
-      connect(id, assetId) {
-        onConnecting?.();
-        return api.connect(id, assetId);
-      },
-    }, session, photoWithoutLocation, signal));
+    const next = { petId, original: file };
+    uploadSession.current = next;
+    return next;
   }
 
-  function remove(petId: string) {
-    return run((api) => api.remove(petId));
+  function save(petId: string, file: File) {
+    const session = getSession(petId, file);
+    return run(async (api, signal) => {
+      await uploadPetProfilePhoto(api, session, photoWithoutLocation, signal);
+      return true;
+    });
+  }
+
+  function prepareRegistration(file: File) {
+    const session = getSession(null, file);
+    return run((api, signal) => preparePetProfilePhoto(api, session, photoWithoutLocation, signal));
   }
 
   function cancel() {
     activeRequest.current?.abort();
   }
 
-  return { selection, selectionError, select, save, remove, cancel };
+  return { selection, selectionError, select, save, prepareRegistration, cancel };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createPetProfilePhotoApi } from "../features/pet/api/petProfilePhotoApi.ts";
-import { uploadPetProfilePhoto } from "../features/pet/utils/petProfilePhoto.ts";
+import { preparePetProfilePhoto, uploadPetProfilePhoto } from "../features/pet/utils/petProfilePhoto.ts";
 
 const original = new File(["original location metadata"], "original.jpg", { type: "image/jpeg" });
 const cleaned = new File(["only encoded pixels"], "profile-photo.jpg", { type: "image/jpeg" });
@@ -153,4 +153,28 @@ test("#130-S11 [외부] 공통 multipart 요청이 업로드 거절 시 기존 �
       message: status === 401 ? "다시 로그인해 주세요." : "사진을 전송하지 못했어요. 다시 시도해 주세요.",
     });
   }
+});
+
+test("#627-S6 등록 전에는 반려동물 ID 없이 위치를 제거한 사진을 검증하고 자산 ID를 받는다", async () => {
+  const paths: string[] = [];
+  const api = createPetProfilePhotoApi(async (url, request) => {
+    const path = String(url);
+    paths.push(path);
+    if (path === "/api/v1/media/uploads") return Response.json({ assetId: 14 }, { status: 201 });
+    if (path === "/api/v1/media/14/content") {
+      assert.ok(request?.body instanceof FormData);
+      const file = request.body.get("file");
+      assert.ok(file instanceof File);
+      assert.equal(await file.text(), await cleaned.text());
+      return new Response(null, { status: 202 });
+    }
+    if (path === "/api/v1/media/14") return Response.json({ status: "READY" });
+    assert.fail(path);
+  });
+  const assetId = await preparePetProfilePhoto(
+    api, { petId: null, original }, async () => cleaned, new AbortController().signal, noWait,
+  );
+
+  assert.equal(assetId, 14);
+  assert.deepEqual(paths, ["/api/v1/media/uploads", "/api/v1/media/14/content", "/api/v1/media/14"]);
 });
