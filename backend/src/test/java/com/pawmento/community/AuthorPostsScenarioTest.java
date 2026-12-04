@@ -171,7 +171,7 @@ class AuthorPostsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#361-S4 media는 authorId와 함께일 때만 받고, IMAGE·TEXT가 아니면 400 VALIDATION이다")
+	@DisplayName("#361-S4 media는 authorId와 함께일 때만 받고, IMAGE·TEXT가 아니거나 빈 값(media=)이면 400 VALIDATION이다. 전체 조회는 media를 생략할 때만이다")
 	void mediaNeedsAuthor() throws Exception {
 		Member a = loginAsNewMember();
 
@@ -180,6 +180,15 @@ class AuthorPostsScenarioTest {
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("media는 authorId와 함께만 보낼 수 있습니다."));
 		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "VIDEO"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
+		// 빈 값을 "필터 없음"으로 바꿔 받지 않는다 (#625 리뷰)
+		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", ""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"))
+			.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
+		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", ""))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 	}
