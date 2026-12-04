@@ -100,5 +100,4 @@ function toAccount(dto: MemberDto): Account {
     ...(dto.consentRequired ? { consentRequired: true as const } : {}),
     ...(dto.locationConsentRequired ? { locationConsentRequired: true as const } : {}),
   };
-
 }

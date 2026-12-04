@@ -15,7 +15,7 @@ export type LocationState = "waiting" | "ok" | "denied" | "unsupported";
 
 // 산책 한 번의 흐름(시작 → 위치 모으기 → 서버로 보내기 → 끝내기)을 화면에 이어 주는 훅이다.
 export function useWalkSession(petId: string) {
-  const { dependencies, account, retrySession } = useApp();
+  const { dependencies, account, reloadAccount } = useApp();
   const walks = dependencies.walk;
   // 진행 중인 산책은 계정별로 따로 남긴다
   const owner = account?.id ?? null;
@@ -35,6 +35,8 @@ export function useWalkSession(petId: string) {
   const recorder = useRef<WalkRecorder | null>(null);
   const latest = useRef<{ latitude: number; longitude: number } | null>(null);
   const lastSampleAt = useRef(0);
+  // 걷는 중에 동의 시트를 닫았다. 이 산책에서는 좌표 보내기가 403이어도 시트를 다시 띄우지 않는다 (#629 리뷰)
+  const consentDismissed = useRef(false);
 
   const begin = useCallback((next: Walk, active: WalkRecorder) => {
     recorder.current = active;
@@ -67,7 +69,9 @@ export function useWalkSession(petId: string) {
       setUnsent(true);
       if (cause instanceof Error && "code" in cause && cause.code === "WALK_CLOSED") setClosed(true);
       // 걷는 중에 동의를 철회했거나 약관이 바뀌었다. 동의하면 남은 좌표를 다시 보낸다 (#506-S15)
-      if (cause instanceof Error && "code" in cause && cause.code === "LOCATION_CONSENT_REQUIRED") setConsentNeeded(true);
+      if (cause instanceof Error && "code" in cause && cause.code === "LOCATION_CONSENT_REQUIRED" && !consentDismissed.current) {
+        setConsentNeeded(true);
+      }
     }
   }, []);
 
@@ -140,6 +144,8 @@ export function useWalkSession(petId: string) {
   // 서버에 산책 시작을 보낸다. 서버가 위치정보 동의가 없다고 하면 시트를 띄운다 (#506-S15)
   const startWalk = useCallback(async () => {
     if (!owner) return;
+    // 새 산책에서는 다시 물어본다
+    consentDismissed.current = false;
     setError("");
     setOutcome(null);
     setPhase("starting");
@@ -176,7 +182,9 @@ export function useWalkSession(petId: string) {
     setConsentError("");
     try {
       await dependencies.member.agreeLocationConsent();
-      await retrySession();
+      // 세션을 다시 시작하면 이 화면이 다시 마운트돼 산책 상태를 잃는다. 계정만 다시 읽는다 (#629 리뷰)
+      await reloadAccount();
+      consentDismissed.current = false;
       setConsentNeeded(false);
       if (recorder.current && phase === "walking") void send();
       else await startWalk();
@@ -185,10 +193,11 @@ export function useWalkSession(petId: string) {
     } finally {
       setConsentBusy(false);
     }
-  }, [dependencies.member, retrySession, phase, send, startWalk]);
+  }, [dependencies.member, reloadAccount, phase, send, startWalk]);
 
   // 시트를 닫는다. 시작 전이면 산책을 하지 않고, 걷는 중이면 좌표는 보내지 못한 채 남는다
   const dismissLocationConsent = useCallback(() => {
+    consentDismissed.current = true;
     setConsentNeeded(false);
     setConsentError("");
   }, []);

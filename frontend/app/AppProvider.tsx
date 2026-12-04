@@ -27,6 +27,8 @@ type Context = {
   sessionError: string;
   recoveryAction: "session" | "sign-out";
   retrySession: () => Promise<void>;
+  // 세션을 다시 시작하지 않고 계정만 다시 읽는다 (#629 리뷰)
+  reloadAccount: () => Promise<void>;
   invalidateSession: () => void;
   state: Workspace;
   loading: boolean;
@@ -153,6 +155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         sessionError,
         recoveryAction,
         retrySession: entry.restore,
+        reloadAccount: entry.reloadAccount,
         invalidateSession: entry.invalidateSession,
         state,
         loading,
