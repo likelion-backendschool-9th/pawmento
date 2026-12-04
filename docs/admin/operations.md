@@ -164,7 +164,7 @@
 
 ### URL의 UTM을 이용한 유입 추적 (#645-R8)
 
-후속 범위에서는 공유 링크의 `utm_source`, `utm_medium`, `utm_campaign` 값을 사용한다. URL에 값을 붙이는 것은 무료다. 채널별 방문을 확인하려면 GA4 표준 또는 자체 수집을 연결해야 하며, 회원 데이터와 함께 보는 관리자 집계에는 방문과 가입 완료를 연결하는 작업이 필요하다. [UTM 가이드](https://support.google.com/analytics/answer/10917952) · [Google Analytics 안내](https://marketingplatform.google.com/about/analytics/)
+후속 범위에서는 공유 링크의 `utm_source`, `utm_medium`, `utm_campaign` 값을 사용한다. URL에 값을 붙이는 것은 무료다. 태그가 붙은 링크의 방문은 아래 GA4 도입 계획에서 수집한다. Pawmento의 회원 데이터와 함께 보는 가입 전환은 방문과 서버 가입 완료를 연결해 집계한다. [UTM 가이드](https://support.google.com/analytics/answer/10917952) · [Google Analytics 안내](https://marketingplatform.google.com/about/analytics/)
 
 1. 브라우저 진입에서 UTM 세 값을 읽고 첫 방문의 익명 ID·세션과 함께 저장한다. 소셜 인증 이동 전에 보관해 돌아올 때 URL에서 UTM이 빠져도 사용할 수 있게 한다. URL에는 이메일, 회원 ID, 인증 값 등을 추가하지 않는다.
 2. 테스트 공유 링크로 채널별 방문 집계가 구분되는지 먼저 확인한다. 이후 서버가 신규 가입 완료를 확인하면 그 가입을 보관된 방문 ID와 연결한다. 같은 방문과 연결된 재시도나 기존 계정 로그인은 가입으로 다시 세지 않는다.
@@ -174,3 +174,25 @@
 
 - Given 홍보 링크로 처음 방문한 사용자가 소셜 인증으로 이동했다 돌아오고, 별도의 기존 회원도 같은 링크로 방문한다.
 - Then 홍보 링크의 채널과 캠페인이 신규 가입에 연결된다. 기존 회원 로그인은 신규 가입에 포함하지 않는다. 연결된 방문이 없는 가입은 미확인 유입으로 집계한다.
+
+### Google Analytics 4 도입 (#645-R9)
+
+웹 유입과 제품 행동을 보는 도구로 **GA4 표준을 기본 도입안**으로 둔다. 아래 적용 순서는 UTM 후속 작업과 함께 진행한다. 현재 관리자 구현의 신고·회원 조회와 서버 기준 가입·첫 기록·운영 오류 집계는 각각의 기존 데이터로 제공한다.
+
+| 단계 | 적용 방법 | 운영자가 보는 곳 |
+| --- | --- | --- |
+| 1. 태그와 페이지뷰 | 운영 GA4 속성과 검증용 속성을 나누고 각각 웹 스트림을 만든다. Next.js 공통 레이아웃에서 GA 태그를 한 번 불러오고 운영과 검증의 측정 ID를 분리한다. 최초 진입과 실제 화면 이동을 한 번씩 기록한다. | 검증용 DebugView에서 첫 진입과 화면 이동의 `page_view`를 확인한다. |
+| 2. UTM과 가입 | 공유 링크의 UTM 세 값으로 유입을 수집한다. 신규 가입에 한해서 서버가 계정 생성 완료를 확인한 뒤 `sign_up` 이벤트를 한 번 보낸다. 이메일 가입과 소셜 가입을 검증하고 기존 회원 로그인과 인증 재시도는 가입으로 세지 않는다. | GA4의 **트래픽 획득**에서 세션별 출처·매체·캠페인, **사용자 획득**에서 최초 유입을 본다. 채널별 가입 집계는 #645-S9의 방문 연결 기준에 맞춰 별도로 비교한다. |
+| 3. 핵심 기능 이벤트 | 등록·첫 기록과 같은 서버 확인 결과를 `pet_registration_completed`, `first_record_saved` 등으로 추가한다. 필요하면 엽서 생성 시작·완료와 결과 열람을 추가하고, 기능·화면·단계처럼 허용한 분류값만 보낸다. | GA4 탐색에서 가입 → 반려동물 등록 → 첫 기록의 단계별 진행을 확인한다. Pawmento의 가입일 기준 D1·D7과 이용 시간 정의는 GA4 리포트와 대조한 뒤 표시한다. |
+| 4. 관리자 조회 연동 검토 | GA4 기본 리포트에서 수집과 지표를 먼저 검증한다. Pawmento 관리자 화면에도 유입 요약이 필요하면 서버에서 GA4 Data API의 날짜·채널 단위 집계를 읽고 캐시하는 안을 검토한다. | 관리자 화면에 데이터 출처와 갱신 시각을 표시한다. 조회 실패나 할당량 초과는 마지막 정상 값과 갱신 지연 상태로 구분한다. |
+
+- **페이지뷰 중복 방지.** 인증 콜백에는 페이지뷰를 보내지 않고, 동적 화면은 경로 패턴과 허용된 UTM 값으로 전송하도록 수동 `page_view`를 우선 검토한다. 수동을 선택하면 태그의 자동 페이지뷰와 향상된 측정의 브라우저 기록 기반 페이지뷰를 함께 끄고, 새로고침·앱 내 이동·뒤로가기를 검증한다. [Google 페이지뷰 가이드](https://developers.google.com/analytics/devguides/collection/ga4/views)
+- **전송 필드와 책임.** 페이지 주소·리퍼러·이벤트 매개변수는 허용 목록으로 관리한다. URL의 인증 코드·토큰, 이메일·닉네임, 회원·반려동물 내부 ID, 일기·답변 원문과 AI 프롬프트는 GA4 전송에서 제외한다. 이 설정은 자동 수집 이벤트에도 적용되는지 검증한다. 운영 속성 소유자·조회 권한·수집 활성 조건은 프론트·member·배포 담당이 확인한다. [Google Analytics 개인 식별 정보 안내](https://support.google.com/analytics/answer/6366371)
+- **수치의 출처.** GA4는 웹 유입과 도달·행동 분석에 사용한다. 서비스의 실제 가입·등록·기록 저장 건수, 오류 로그, AI 호출·토큰·비용은 서버 기록에서 집계한다. 관리자 화면 연동을 진행하면 Data API 조회 권한과 할당량을 확인하고 브라우저에는 API 자격 증명을 제공하지 않는다. [GA4 Data API 할당량](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas)
+
+참고 [GA4 SPA 측정](https://developers.google.com/analytics/devguides/collection/ga4/single-page-applications) · [GA4 추천 이벤트](https://developers.google.com/analytics/devguides/collection/ga4/reference/recommended-events) · [획득 리포트 기준](https://support.google.com/analytics/answer/14731736)
+
+#### #645-S10 GA4 태그·이벤트 검증 [직접]
+
+- 검증용 측정 ID로 UTM 링크에서 진입해 새로고침, 앱 내 화면 이동, 뒤로가기, 이메일·소셜 신규 가입과 기존 계정 로그인을 확인한다.
+- DebugView에서 최초 진입과 이동마다 `page_view`가 한 번씩 보이고, 신규 가입 완료에서만 `sign_up`이 한 번 보인다. 운영 측정 ID에 검증 이벤트가 섞이는지, 전송하는 경로와 이벤트 매개변수에 인증 값이나 개인정보가 포함되는지도 확인한다. 이후 획득 리포트에서 캠페인 값과 가입 흐름을 대조한다.
