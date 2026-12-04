@@ -26,6 +26,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
   const [choices, setChoices] = useState<Choice[]>([]), [candidate, setCandidate] = useState<Choice | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [rotation, setRotation] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [showSwipeHint, setShowSwipeHint] = useState(false);
   const [anchor, setAnchor] = useState({ x: 0, y: 0, radius: 125, size: 60 });
   const others = choices.filter(item => item.id !== pet?.id);
   const orbit = profileOrbit(others.length, rotation);
@@ -43,6 +44,11 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
     viewport?.addEventListener("resize", measureAnchor);
     return () => { window.removeEventListener("resize", measureAnchor); viewport?.removeEventListener("resize", measureAnchor); };
   }, [open, measureAnchor]);
+  useEffect(() => {
+    if (!open || !showSwipeHint) return;
+    const timeout = setTimeout(() => setShowSwipeHint(false), 2600);
+    return () => clearTimeout(timeout);
+  }, [open, showSwipeHint]);
   function stopPress() { if (timer.current) clearTimeout(timer.current); timer.current = null; press.current = null; }
   useEffect(() => {
     mounted.current = true;
@@ -53,7 +59,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
     if (!app.account || !currentSession()) return;
     stopPress();
     const token = ++request.current;
-    setOpen(true); setCandidate(null); setError(""); setRotation(0); measureAnchor(); setLoading(true); setChoices([]);
+    setOpen(true); setShowSwipeHint(true); setCandidate(null); setError(""); setRotation(0); measureAnchor(); setLoading(true); setChoices([]);
     if (!dialog.current?.open) dialog.current?.showModal();
     try {
       const pets = app.sessionSource === "http" ? await app.dependencies.accessiblePets.list() : app.state.pets;
@@ -114,7 +120,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
       <span id={hint} hidden>길게 누르거나 위쪽 화살표 키를 누르면 다른 아이를 선택할 수 있어요.</span>
     </button>
     <button type="button" className={s.switchOpener} aria-label="반려동물 바꾸기" aria-haspopup="dialog" aria-expanded={open}
-      onClick={() => void showPicker()}><span aria-hidden="true">↔</span></button>
+      onClick={() => void showPicker()}><span aria-hidden="true">전환</span></button>
     <dialog ref={dialog} className={s.overlay} data-mode={pet?.mode ?? "ACTIVE"} aria-labelledby={title}
       onCancel={event => { event.preventDefault(); close(); }}
       onKeyDown={event => {
@@ -145,7 +151,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
           <h2 id={title} className={s.srOnly}>어떤 아이와 함께할까요?</h2>
           {loading ? <p className={s.empty} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
             <div className={s.empty} role="alert"><p>{error}</p><button type="button" className={s.retry} onClick={() => void showPicker()}>다시 불러오기</button></div> : others.length ? <>
-              {others.length > 5 && <p className={s.swipeHint} style={{ left: anchor.x, top: anchor.y - anchor.radius - anchor.size / 2 - 32 }}>좌우로 밀어 다른 아이를 만나보세요</p>}
+              {others.length > 5 && showSwipeHint && <p role="status" className={s.swipeHint} style={{ left: anchor.x, top: anchor.y - anchor.radius - anchor.size / 2 - 32 }}>좌우로 밀어 다른 아이를 만나보세요</p>}
               <div className={s.wheel} data-dragging={dragging} aria-label="다른 반려동물 프로필"
                 style={{ left: anchor.x, top: anchor.y, width: anchor.radius * 2 + anchor.size + 16, height: anchor.radius + anchor.size / 2 + 12 }}
                 onPointerDown={event => {
