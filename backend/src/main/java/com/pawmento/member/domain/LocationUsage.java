@@ -23,6 +23,8 @@ public record LocationUsage(Long memberId, Purpose purpose, Source source, Recip
 		OPERATOR, NAVER, FAMILY
 	}
 
+	// 아래 검사는 회원이 보낸 값이 아니라 부르는 코드의 실수를 막는 것이라, 도메인 예외(4xx)가 아니라
+	// IllegalArgumentException(500)으로 둔다. 잘못 부르면 응답이 아니라 로그로 드러나야 한다 (#667 리뷰)
 	public LocationUsage {
 		if (memberId == null || purpose == null || source == null || recipient == null) {
 			throw new IllegalArgumentException("확인자료의 주인·용도·취득경로·제공받는 자는 비울 수 없습니다.");
@@ -34,6 +36,10 @@ public record LocationUsage(Long memberId, Purpose purpose, Source source, Recip
 		// 가족 표시는 가족에게만 가고, 가족에게 가는 것은 가족 표시뿐이다
 		if ((purpose == Purpose.FAMILY_VIEW) != (recipient == Recipient.FAMILY)) {
 			throw new IllegalArgumentException("가족 표시와 가족 제공은 함께 와야 합니다.");
+		}
+		// 본인이 자기 위치를 다시 보는 것은 기록하지 않는다. 부르는 쪽이 본인 핀을 거르지 못해도 여기서 막는다 (#510-R2, #667 리뷰)
+		if (memberId.equals(recipientMemberId)) {
+			throw new IllegalArgumentException("본인에게 보여 준 것은 확인자료로 남기지 않습니다.");
 		}
 	}
 }

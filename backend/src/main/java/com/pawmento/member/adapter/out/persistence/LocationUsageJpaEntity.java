@@ -22,14 +22,14 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(name = "location_usage_records")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class LocationUsageRecordJpaEntity {
+class LocationUsageJpaEntity {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
 	// 위치정보의 주인(개인위치정보주체)
-	@Column(name = "member_id", nullable = false, updatable = false)
+	@Column(nullable = false, updatable = false)
 	private Long memberId;
 
 	@Enumerated(EnumType.STRING)
@@ -45,7 +45,7 @@ class LocationUsageRecordJpaEntity {
 	private LocationUsage.Recipient recipient;
 
 	// 가족에게 보여 준 기록에만 있다. 그 회원이 하드 삭제되면 비운다 (#510-R4)
-	@Column(name = "recipient_member_id")
+	@Column
 	private Long recipientMemberId;
 
 	@Column(nullable = false, updatable = false)
