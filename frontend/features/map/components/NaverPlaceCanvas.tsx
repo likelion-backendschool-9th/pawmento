@@ -295,28 +295,9 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            if (province) {
-              latest.current.onRegionSelect?.({
-                ...region, latitude: position.lat(), longitude: position.lng(),
-              });
-              return;
-            }
-            // 구 단계에서는 확대 후 대표 장소에 접근할 수 있게 한다.
-            const zoom = current.getZoom();
-            const targetZoom = 13;
-            const scale = 2 ** (targetZoom - zoom);
-            const label = projection.fromCoordToOffset(position);
-            const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
-            const covered = latest.current.coveredBottom?.() ?? 0;
-            const inset = fitMargin(box.clientHeight, covered);
-            const offset = regionCenterOffset(zoom, targetZoom, box.clientHeight, covered);
-            const x = box.clientWidth / 2 + (place.x - label.x) * scale;
-            const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
-            const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
-              y >= inset.top && y <= box.clientHeight - inset.bottom;
-            latest.current.onRegionSelect?.(placeStaysVisible
-              ? { ...region, latitude: position.lat(), longitude: position.lng() }
-              : region);
+            latest.current.onRegionSelect?.({
+              ...region, latitude: position.lat(), longitude: position.lng(),
+            });
           };
           return new maps.Marker({
             map: current, position,
