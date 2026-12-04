@@ -21,6 +21,8 @@ import {
   placeRegionLevel,
   visibleCenterOffset,
   regionCenterOffset,
+  regionPlaceCenterShift,
+  regionPlaceSheetInset,
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
@@ -48,6 +50,7 @@ export function NaverPlaceCanvas({
   onClusterOpen,
   onBoundsChange,
   coveredBottom,
+  placeSheetSize,
   focus,
   me,
   searchArea,
@@ -77,6 +80,7 @@ export function NaverPlaceCanvas({
     areaNote,
     areaLoading,
     coveredBottom,
+    placeSheetSize,
     selectedId,
     focus,
     me,
@@ -96,6 +100,7 @@ export function NaverPlaceCanvas({
       areaNote,
       areaLoading,
       coveredBottom,
+      placeSheetSize,
       selectedId,
       focus,
       me,
@@ -295,28 +300,31 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
-            if (province) {
-              latest.current.onRegionSelect?.({
-                ...region, latitude: position.lat(), longitude: position.lng(),
-              });
-              return;
+            let target = position;
+            if (!province) {
+              const zoom = current.getZoom();
+              const targetZoom = 13;
+              const scale = 2 ** (targetZoom - zoom);
+              const label = projection.fromCoordToOffset(position);
+              const representative = projection.fromCoordToOffset(
+                new maps.LatLng(region.latitude, region.longitude),
+              );
+              const { clientWidth: width, clientHeight: height } = box;
+              const covered = latest.current.coveredBottom?.() ?? 0;
+              const offset = regionCenterOffset(zoom, targetZoom, height, covered);
+              const shift = regionPlaceCenterShift({
+                x: width / 2 + (representative.x - label.x) * scale,
+                y: height / 2 + (representative.y - label.y + offset) * scale,
+              }, width, height, regionPlaceSheetInset(height, covered, latest.current.placeSheetSize ?? "hidden"));
+              if (shift.x || shift.y) {
+                target = projection.fromOffsetToCoord(
+                  new maps.Point(label.x + shift.x / scale, label.y + shift.y / scale),
+                );
+              }
             }
-            // 구 단계에서는 확대 후 대표 장소에 접근할 수 있게 한다.
-            const zoom = current.getZoom();
-            const targetZoom = 13;
-            const scale = 2 ** (targetZoom - zoom);
-            const label = projection.fromCoordToOffset(position);
-            const place = projection.fromCoordToOffset(new maps.LatLng(region.latitude, region.longitude));
-            const covered = latest.current.coveredBottom?.() ?? 0;
-            const inset = fitMargin(box.clientHeight, covered);
-            const offset = regionCenterOffset(zoom, targetZoom, box.clientHeight, covered);
-            const x = box.clientWidth / 2 + (place.x - label.x) * scale;
-            const y = box.clientHeight / 2 + (place.y - label.y + offset) * scale;
-            const placeStaysVisible = x >= inset.left && x <= box.clientWidth - inset.right &&
-              y >= inset.top && y <= box.clientHeight - inset.bottom;
-            latest.current.onRegionSelect?.(placeStaysVisible
-              ? { ...region, latitude: position.lat(), longitude: position.lng() }
-              : region);
+            latest.current.onRegionSelect?.({
+              ...region, latitude: target.lat(), longitude: target.lng(),
+            });
           };
           return new maps.Marker({
             map: current, position,

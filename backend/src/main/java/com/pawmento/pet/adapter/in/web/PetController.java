@@ -58,8 +58,8 @@ public class PetController {
 		PetBirthRequest birth = PetBirthRequest.parse(request.birthYear(), request.birthMonth(),
 				request.birthPrecision(), request.birthDay());
 		var command = new CreatePetCommand(memberId, request.name(), request.species(), request.birthday(),
-				birth.year(), birth.month(), birth.precision(), request.customSpeciesName());
-		var registration = createPetUseCase.registerWithPhoto(command, request.profilePhotoAssetId());
+				birth.year(), birth.month(), birth.precision(), request.customSpeciesName(), request.profilePhotoAssetId());
+		var registration = createPetUseCase.create(command);
 		return ResponseEntity.status(registration.created() ? HttpStatus.CREATED : HttpStatus.OK)
 				.body(PetResponse.from(registration.pet()));
 	}

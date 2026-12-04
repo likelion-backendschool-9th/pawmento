@@ -1,11 +1,14 @@
 package com.pawmento.media;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.exception.StateConflictException;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
@@ -21,8 +24,7 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.MediaLocationConsent;
 import com.pawmento.media.domain.exception.InvalidMediaException;
 import com.pawmento.media.domain.exception.UnsupportedMediaFormatException;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
@@ -68,7 +70,8 @@ class MediaUploadScenarioTest {
   }
 
   @Autowired MockMvc mvc;
-  @Autowired CreatePetUseCase createPetUseCase;
+  @Autowired PetRegistrationPhotos registrationPhotos;
+  @Autowired SavePetFamilyMemberPort family;
   @Autowired SignUpTokens signUpTokens;
   @Autowired MediaValidationJobJpaRepository jobs;
   @Autowired CreateMediaUploadUseCase createUseCase;
@@ -228,7 +231,8 @@ class MediaUploadScenarioTest {
     }
     assertThat(
             jdbc.queryForObject(
-                "select count(*) from media_assets where pet_id=?", Long.class, a.petId()))
+                "select count(*) from media_assets where pet_id=? and purpose='DIARY_ATTACHMENT'",
+                Long.class, a.petId()))
         .isEqualTo(1);
     for (String consent :
         List.of("", ",\"locationConsent\":{\"granted\":false,\"policyVersion\":\"ignored\"}")) {
@@ -1336,10 +1340,15 @@ class MediaUploadScenarioTest {
   void profileImageBeforePetRegistration() throws Exception {
     Owner uploader = owner(), other = owner();
     byte[] image = fixture("sample.png");
+    mvc.perform(post("/api/v1/pets").cookie(uploader.cookie()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"사진 누락\",\"species\":\"DOG\"}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
     long id = registrationPhotoSession(uploader, image.length);
     String path = "/api/v1/media/" + id;
     assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
         .isNull();
+    mvc.perform(registrationRequest(uploader, id, "등록할 아이"))
+        .andExpect(status().isConflict());
 
     mvc.perform(multipart(path + "/content")
             .file(new MockMultipartFile("file", "profile.png", "image/png", image))
@@ -1347,59 +1356,99 @@ class MediaUploadScenarioTest {
             .header("Origin", "http://localhost")
             .header("X-Pawmento-Upload", "1"))
         .andExpect(status().isForbidden());
-    mvc.perform(multipart(path + "/content")
-            .file(new MockMultipartFile("file", "profile.png", "image/png", image))
-            .cookie(uploader.cookie())
-            .header("Origin", "http://localhost")
-            .header("X-Pawmento-Upload", "1"))
-        .andExpect(status().isAccepted());
+    uploadUnscopedImage(uploader, id, image);
     drain();
 
+    mvc.perform(registrationRequest(other, id, "다른 회원"))
+        .andExpect(status().isNotFound());
+    assertThat(petCount(uploader)).isOne();
+    assertThat(petCount(other)).isOne();
+    var unlinked = assets.findById(id).orElseThrow();
+    assertThat(unlinked.getPetId()).isNull();
+    assertThat(unlinked.getReferenceCount()).isZero();
     mvc.perform(get(path).cookie(uploader.cookie()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("READY"));
     for (String suffix : List.of("", "/preview", "/thumbnail")) {
-      mvc.perform(get(path + suffix).cookie(other.cookie())).andExpect(status().isForbidden());
-      mvc.perform(get(path + suffix).cookie(uploader.cookie())).andExpect(status().isOk());
+      var denied = mvc.perform(get(path + suffix).cookie(other.cookie())).andReturn();
+      var allowed = mvc.perform(get(path + suffix).cookie(uploader.cookie())).andReturn();
+      assertThat(denied.getResponse().getStatus()).as("suffix=%s other", suffix).isEqualTo(403);
+      assertThat(allowed.getResponse().getStatus()).as("suffix=%s uploader", suffix).isEqualTo(200);
     }
     mvc.perform(delete(path).cookie(other.cookie())).andExpect(status().isForbidden());
     mvc.perform(delete(path).cookie(uploader.cookie())).andExpect(status().isAccepted());
   }
 
   @Test
-  @DisplayName("#627-S1/S3 검증된 사진으로 등록하고 같은 자산으로 재시도하면 프로필 하나만 남긴다")
-  void profileImageRegistersOnePet() throws Exception {
-    Owner uploader = owner(), other = owner();
+  @DisplayName("#627-S1 검증된 사진으로 등록하면 목록·상세와 연결된 파일에서 같은 사진을 조회한다")
+  void registersWithVerifiedPhotoAndReadsIt() throws Exception {
+    Owner uploader = owner();
     byte[] image = fixture("sample.png");
-    mvc.perform(post("/api/v1/pets").cookie(uploader.cookie()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"name\":\"사진 누락\",\"species\":\"DOG\"}"))
-        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
     long assetId = registrationPhotoSession(uploader, image.length);
-    mvc.perform(registrationRequest(uploader, assetId, "등록할 아이")).andExpect(status().isConflict());
     uploadUnscopedImage(uploader, assetId, image);
     drain();
-    mvc.perform(registrationRequest(other, assetId, "다른 회원")).andExpect(status().isNotFound());
 
     var result = mvc.perform(registrationRequest(uploader, assetId, "등록할 아이"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.profilePhoto.assetId").value(assetId))
         .andReturn();
     long petId = number(result, "$.petId");
+    mvc.perform(get("/api/v1/pets/" + petId).cookie(uploader.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.profilePhoto.assetId").value(assetId));
+    mvc.perform(get("/api/v1/pets").cookie(uploader.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.petId == %s)].profilePhoto.assetId", petId).value(hasItem(Math.toIntExact(assetId))));
+    mvc.perform(get("/api/v1/pets/accessible").cookie(uploader.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.petId == %s)].profilePhoto.assetId", petId).value(hasItem(Math.toIntExact(assetId))));
+    String photo = "/api/v1/pets/" + petId + "/profile-photo/" + assetId;
+    mvc.perform(get(photo + "/content").cookie(uploader.cookie())).andExpect(status().isOk());
+    mvc.perform(get(photo + "/thumbnail").cookie(uploader.cookie())).andExpect(status().isOk());
+    var asset = assets.findById(assetId).orElseThrow();
+    assertThat(asset.getPetId()).isEqualTo(petId);
+    assertThat(asset.getReferenceCount()).isOne();
+  }
+
+  @Test
+  @DisplayName("#627-S3 같은 사진으로 재시도하면 같은 프로필을 돌려주고 승계·삭제 뒤에는 409로 거절한다")
+  void retryUsesOriginalPetUntilTransferredOrDeleted() throws Exception {
+    Owner uploader = owner(), heir = owner();
+    long assetId = registrationPhotos.ready(uploader.memberId());
+    long petId = number(mvc.perform(registrationRequest(uploader, assetId, "등록할 아이"))
+        .andExpect(status().isCreated()).andReturn(), "$.petId");
+
     mvc.perform(registrationRequest(uploader, assetId, "응답 유실 재시도"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.petId").value(petId))
         .andExpect(jsonPath("$.name").value("등록할 아이"));
-    mvc.perform(get("/api/v1/pets/" + petId).cookie(uploader.cookie()))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.profilePhoto.assetId").value(assetId));
-    mvc.perform(get("/api/v1/pets/" + petId + "/profile-photo/" + assetId + "/thumbnail")
-            .cookie(uploader.cookie()))
-        .andExpect(status().isOk());
-    assertThat(jdbc.queryForObject(
-        "select count(*) from pets where profile_photo_asset_id = ?", Long.class, assetId)).isEqualTo(1L);
-    var asset = assets.findById(assetId).orElseThrow();
-    assertThat(asset.getPetId()).isEqualTo(petId);
-    assertThat(asset.getReferenceCount()).isOne();
+    assertThat(petCount(uploader)).isEqualTo(2);
+    assertThat(assets.findById(assetId).orElseThrow().getReferenceCount()).isOne();
+
+    family.save(PetFamilyMember.join(petId, heir.memberId(), Instant.now()));
+    mvc.perform(delete("/api/v1/pets/" + petId).cookie(uploader.cookie()))
+        .andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/pets/" + petId).cookie(heir.cookie()))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto.assetId").value(assetId));
+    mvc.perform(registrationRequest(uploader, assetId, "승계 뒤 재시도"))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+    assertThat(petCount(uploader)).isOne();
+    assertThat(petCount(heir)).isEqualTo(2);
+    assertThat(assets.findById(assetId).orElseThrow().getReferenceCount()).isOne();
+
+    mvc.perform(delete("/api/v1/pets/" + petId).cookie(heir.cookie()))
+        .andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/pets/" + petId).cookie(heir.cookie()))
+        .andExpect(status().isNotFound());
+    mvc.perform(registrationRequest(uploader, assetId, "삭제 뒤 재시도"))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+    assertThat(petCount(uploader)).isOne();
+    assertThat(petCount(heir)).isOne();
+    assertThat(assets.findById(assetId).orElseThrow().getReferenceCount()).isZero();
+  }
+
+  private long petCount(Owner owner) {
+    return jdbc.queryForObject("select count(*) from pets where owner_member_id = ?", Long.class, owner.memberId());
   }
 
   @Test
@@ -1647,7 +1696,7 @@ class MediaUploadScenarioTest {
             .andReturn();
     Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
     long memberId = number(login, "$.id");
-    long petId = createPetUseCase.create(new CreatePetCommand(memberId, "보리", "DOG", null)).petId();
+    long petId = registrationPhotos.createReadyPet(memberId, "보리", "DOG", null).petId();
     return new Owner(cookie, memberId, petId);
   }
 

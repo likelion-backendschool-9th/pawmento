@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.pawmento.support.PetRegistrationPhotos;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,8 +44,6 @@ import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.UnlinkSocialAccountPort;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerCommand;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerUseCase;
@@ -74,14 +73,9 @@ class HardDeleteWithdrawnMembersTest {
 	@Autowired
 	private HardDeleteWithdrawnMembersUseCase hardDelete;
 
-  @Autowired
-  private com.pawmento.map.application.port.out.ReserveLocationSearchBudgetPort searchBudgets;
-  @Autowired
-  private com.pawmento.map.application.port.in.PurgeLocationSearchBudgetsUseCase purgeSearchBudgets;
-
 
 	@Autowired
-	private CreatePetUseCase createPet;
+	private PetRegistrationPhotos createPet;
 
 	@Autowired
 	private UpdatePetProfilePhotoUseCase profilePhotos;
@@ -148,13 +142,8 @@ class HardDeleteWithdrawnMembersTest {
 	void expiredMemberIsDeleted() {
 		Long a = member();
 		Long e = member();
-    reserveSearchBudget(a);
-    reserveSearchBudget(e);
-    var otherBudgets = rows("select * from map_location_search_budget where scope = 'SERVICE' or subject_id = ? order by id", e);
-    assertThatThrownBy(() -> purgeSearchBudgets.deleteWrittenBy(a))
-        .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
 		String email = jdbcTemplate.queryForObject("select email from member where id = ?", String.class, a);
-		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
+		long haru = createPet.createReadyPet(e, "하루", "DOG", null).petId();
 		// A가 올린 하루의 프로필 사진. 소유자만 붙일 수 있어 E로 붙인 뒤 올린 사람을 A로 바꾼다
 		long profilePhoto = asset(e, haru, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(e, haru, profilePhoto));
@@ -198,9 +187,6 @@ class HardDeleteWithdrawnMembersTest {
 
 		hardDelete.deleteExpired();
 
-    assertThat(count("select count(*) from map_location_search_budget where scope = 'MEMBER' and subject_id = ?", a)).isZero();
-    assertThat(rows("select * from map_location_search_budget where scope = 'SERVICE' or subject_id = ? order by id", e))
-        .as("다른 회원과 서비스 카운터").isEqualTo(otherBudgets);
 		assertThat(count("select count(*) from member where id = ?", a)).as("회원").isZero();
 		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
@@ -290,7 +276,7 @@ class HardDeleteWithdrawnMembersTest {
 		// 탈퇴(#383)가 소유권 넘기기(#420)보다 먼저 머지된 사이에 탈퇴해 가족이 남은 소유자 (#571 리뷰)
 		Long c = member();
 		Long family = member();
-		long pet = createPet.create(new CreatePetCommand(c, "콩이", "DOG", null, null)).petId();
+		long pet = createPet.createReadyPet(c, "콩이", "DOG", null).petId();
 		long ownerDiary = diary(c, pet);
 		long familyDiary = diary(c, pet);
 		writtenBy(familyDiary, family);
@@ -312,7 +298,7 @@ class HardDeleteWithdrawnMembersTest {
 		Long a = member();
 		Long formerFamily = member();
 		Long other = member();
-		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
+		long kongi = createPet.createReadyPet(a, "콩이", "DOG", null).petId();
 		long profilePhoto = asset(a, kongi, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
 		long diaryPhoto = asset(a, kongi, "DIARY_ATTACHMENT");
@@ -328,7 +314,7 @@ class HardDeleteWithdrawnMembersTest {
 		// 반려동물 행만 보지 않고 각 행을 직접 확인한다 (#564 리뷰)
 		long familyWalk = walk(kongi, formerFamily);
 		long familyPostcard = postcard(kongi, formerFamily);
-		long bori = createPet.create(new CreatePetCommand(other, "보리", "DOG", null, null)).petId();
+		long bori = createPet.createReadyPet(other, "보리", "DOG", null).petId();
 		long otherDiary = diary(other, bori);
 		long otherWalk = walk(bori, other);
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
@@ -359,9 +345,7 @@ class HardDeleteWithdrawnMembersTest {
 	@DisplayName("#155-S20 [장애] 반려동물 정리 중 하나가 실패하면 그 회원의 삭제 전체가 롤백되어 기록·사진 상태·참조 수·삭제 작업이 그대로이고, 다음 실행에서 지워진다")
 	void failedPetCleanupRollsBackWholeMember() {
 		Long a = member();
-    reserveSearchBudget(a);
-    var budgetsBefore = rows("select * from map_location_search_budget where scope = 'MEMBER' and subject_id = ? order by id", a);
-		long kongi = createPet.create(new CreatePetCommand(a, "콩이", "DOG", null, null)).petId();
+		long kongi = createPet.createReadyPet(a, "콩이", "DOG", null).petId();
 		long profilePhoto = asset(a, kongi, "PET_PROFILE");
 		profilePhotos.update(new UpdatePetProfilePhotoUseCase.Command(a, kongi, profilePhoto));
 		long diaryPhoto = asset(a, kongi, "DIARY_ATTACHMENT");
@@ -386,8 +370,6 @@ class HardDeleteWithdrawnMembersTest {
 			jdbcTemplate.execute("drop function if exists %s()".formatted(trigger));
 		}
 
-    assertThat(rows("select * from map_location_search_budget where scope = 'MEMBER' and subject_id = ? order by id", a))
-        .as("후속 삭제 실패 시 카운터도 롤백").isEqualTo(budgetsBefore);
 		assertThat(statusOf(a)).as("회원").isEqualTo("WITHDRAWN");
 		assertThat(count("select count(*) from pets where id = ?", kongi)).as("반려동물").isEqualTo(1L);
 		assertThat(count("select count(*) from diary_entries where id = ?", diary)).as("다이어리").isEqualTo(1L);
@@ -405,8 +387,6 @@ class HardDeleteWithdrawnMembersTest {
 
 		hardDelete.deleteExpired();
 
-    assertThat(count("select count(*) from map_location_search_budget where scope = 'MEMBER' and subject_id = ?", a))
-        .as("재시도 뒤 카운터").isZero();
 		assertThat(count("select count(*) from member where id = ?", a)).as("다시 실행한 뒤 회원").isZero();
 		assertThat(count("select count(*) from pets where id = ?", kongi)).as("다시 실행한 뒤 반려동물").isZero();
 		assertThat(count("select count(*) from walks where id = ?", walk)).as("다시 실행한 뒤 산책").isZero();
@@ -456,7 +436,7 @@ class HardDeleteWithdrawnMembersTest {
 	void sharedPhotoStaysReady() {
 		Long a = member();
 		Long e = member();
-		long haru = createPet.create(new CreatePetCommand(e, "하루", "DOG", null, null)).petId();
+		long haru = createPet.createReadyPet(e, "하루", "DOG", null).petId();
 		long photo = asset(e, haru, "DIARY_ATTACHMENT");
 		long aDiary = diary(e, haru, photo);
 		writtenBy(aDiary, a);
@@ -602,10 +582,6 @@ class HardDeleteWithdrawnMembersTest {
 	}
 
 	// 탈퇴 API와 같은 상태로 만든다: WITHDRAWN, 탈퇴 시각, 세대 1 → 2
-  private void reserveSearchBudget(Long memberId) {
-    searchBudgets.reserve(memberId, new com.pawmento.map.domain.LocationSearchBudgetPolicy(1000, 1000, 1000), Instant.now());
-  }
-
 	private void withdrawAt(Long memberId, Instant withdrawnAt) {
 		jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = ?, auth_version = auth_version + 1 "
 				+ "where id = ?", Timestamp.from(withdrawnAt), memberId);

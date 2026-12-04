@@ -14,6 +14,7 @@ import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.RecordConsentPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
@@ -36,6 +37,8 @@ public class LocationConsentService
 
 	private final RecordConsentPort recordConsentPort;
 
+	private final DeleteLocationUsagePort deleteLocationUsagePort;
+
 	private final Clock clock;
 
 	// #506-S14 버전이 없으면 400, 지금 버전이 아니면 409(S4와 같음). 동의 버전과 LOCATION 이력을 한 트랜잭션에 남긴다
@@ -56,13 +59,15 @@ public class LocationConsentService
 	}
 
 	// #506-S16 동의 버전만 지우고 동의 이력은 남긴다. 저장된 위치의 파기는 #597의 전체 철회 작업이 맡는다.
-	// 회원 행을 잠그므로, 동의 확인(for share)을 통과한 위치 저장이 있으면 그 커밋을 기다린다
+	// 회원 행을 잠그므로, 동의 확인(for share)을 통과한 위치 저장이 있으면 그 커밋을 기다린다.
+	// 확인자료는 같은 트랜잭션에서 지운다. #597 공통 철회 작업이 생기면 그 작업으로 옮긴다 (#510-R4, 위치정보법 제24조 제4항)
 	@Override
 	@Transactional
 	public void revoke(Long memberId) {
 		Member member = loadActive(memberId);
 		member.revokeLocationConsent();
 		saveMemberPort.save(member);
+		deleteLocationUsagePort.deleteOf(memberId);
 	}
 
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.

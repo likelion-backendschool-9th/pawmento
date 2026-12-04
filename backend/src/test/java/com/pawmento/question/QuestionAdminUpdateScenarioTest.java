@@ -7,7 +7,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.question.application.exception.*;
 import com.pawmento.question.application.port.in.*;
@@ -15,31 +14,26 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 import com.pawmento.question.domain.Question;
 import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.question.domain.exception.InvalidQuestionException;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.time.Instant;
 import java.time.temporal.ChronoField;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false"
-})
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class QuestionAdminUpdateScenarioTest {
   @Autowired MockMvc mvc;
@@ -51,8 +45,8 @@ class QuestionAdminUpdateScenarioTest {
   @Autowired UpdateAdminQuestionUseCase update;
   @Autowired GetAdminQuestionUseCase details;
   @Autowired PlatformTransactionManager transactions;
-  @MockitoSpyBean UpdateQuestionPort updates;
-  @MockitoSpyBean java.time.Clock clock;
+  @Autowired UpdateQuestionPort updates;
+  @Autowired TestClock clock;
   final JsonMapper json = JsonMapper.builder().build();
   final List<Long> questionIds = new ArrayList<>();
   long admin, user, id;
@@ -69,7 +63,7 @@ class QuestionAdminUpdateScenarioTest {
 
   @AfterEach
   void cleanup() {
-    reset(updates, clock);
+    reset(updates);
     for (long questionId : questionIds) jdbc.update("delete from question where id=?", questionId);
   }
 
@@ -144,7 +138,7 @@ class QuestionAdminUpdateScenarioTest {
   @DisplayName("#31-S25 [경계] Clock이 저장된 생성 시각보다 앞서도 동일 값은 시각과 버전을 유지한다")
   void noOpBeforeStoredCreationTime() throws Exception {
     var before = detail();
-    doReturn(before.createdAt().minusNanos(1)).when(clock).instant();
+    clock.setInstant(before.createdAt().minusNanos(1));
     patch(json.writeValueAsString(Map.of("content", " " + prefix + " ", "enabled", true, "version", 0)))
         .andExpect(status().isOk()).andExpect(jsonPath("version").value(0));
     assertThat(detail()).isEqualTo(before);
@@ -170,7 +164,7 @@ class QuestionAdminUpdateScenarioTest {
   }
 
   void assertUpdateReturnsStoredPrecision(long questionId) throws Exception {
-    doReturn(Instant.now().plusSeconds(1).with(ChronoField.NANO_OF_SECOND, 123456789)).when(clock).instant();
+    clock.setInstant(Instant.now().plusSeconds(1).with(ChronoField.NANO_OF_SECOND, 123456789));
     var response = patch(questionId, "{\"enabled\":false,\"version\":0}").andExpect(status().isOk())
         .andReturn().getResponse().getContentAsString();
     var actual = detail(questionId);

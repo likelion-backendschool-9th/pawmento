@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
@@ -49,8 +50,6 @@ import com.pawmento.family.application.port.out.SavePetInviteCodePort;
 import com.pawmento.family.application.service.InviteCodes;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.family.domain.PetInviteCode;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 
 // 시나리오는 docs/family/membership.md의 #133-S10·S11·S18이다. 실제 PostgreSQL로 HTTP·잠금 순서를 확인한다
 // 테스트 메서드에는 트랜잭션을 두지 않는다. 각 요청이 실제처럼 따로 커밋해야 잠금 대기를 볼 수 있다
@@ -66,7 +65,7 @@ class FamilyLeaveScenarioTest {
 	private JdbcTemplate jdbc;
 
 	@Autowired
-	private CreatePetUseCase createPet;
+	private PetRegistrationPhotos createPet;
 
 	@Autowired
 	private IssueInviteCodeUseCase issue;
@@ -320,7 +319,7 @@ class FamilyLeaveScenarioTest {
 	}
 
 	private long pet(long owner) {
-		return createPet.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+		return createPet.createReadyPet(owner, "보리", "DOG", null).petId();
 	}
 
 	private void saveFamily(long pet, long member) {

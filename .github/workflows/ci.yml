@@ -268,6 +268,14 @@ jobs:
             COMPOSE="docker compose -f compose.yaml -f compose.prod.yaml"
             $COMPOSE pull
             $COMPOSE up -d --no-build
+            # scp가 같은 경로에 설정을 덮어쓰면 컨테이너에는 새 내용이 보이지만, 재사용된 nginx 프로세스는 설정을 다시 읽지 않는다.
+            $COMPOSE exec -T nginx cat /etc/nginx/conf.d/default.conf | cmp -s nginx/proxy.conf - || {
+              echo "서버와 팀 nginx 컨테이너의 설정 파일이 다릅니다."
+              echo "서버의 ~/pawmento에서 docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate nginx로 팀 nginx를 다시 만든 뒤 배포를 재실행해 주세요."
+              exit 1
+            }
+            $COMPOSE exec -T nginx nginx -t
+            $COMPOSE exec -T nginx nginx -s reload
             # 다른 팀도 쓰는 서버라 우리 저장소에서 만든 이미지만 정리한다
             # -a: 태그가 남은 이전 버전(sha-...)도 지운다. 실행 중인 컨테이너의 이미지는 남는다
             # 되돌릴 때는 up -d가 GHCR에서 다시 받는다

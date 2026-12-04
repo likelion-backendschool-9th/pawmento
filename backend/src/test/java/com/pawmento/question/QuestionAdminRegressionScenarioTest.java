@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.exception.PermissionDeniedException;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -16,9 +15,10 @@ import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.domain.QuestionMode;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.io.ByteArrayInputStream;
 import java.time.*;
 import java.util.*;
@@ -28,29 +28,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.*;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 실제 관리자 HTTP 변경과 기존 사용자 API를 검증한다. 공유 질문 풀을 변경하므로 병렬 실행에서 격리한다. */
 @Isolated("공유 질문 풀의 비활성화·시드 재적용·복구")
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false",
-    "pawmento.postcard.worker.enabled=false"
-})
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class QuestionAdminRegressionScenarioTest {
   @Autowired MockMvc mvc;
-  @Autowired CreatePetUseCase createPetUseCase;
+  @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase signup;
@@ -64,8 +56,8 @@ class QuestionAdminRegressionScenarioTest {
   @Autowired DeleteQuestionAnswerUseCase deleteAnswer;
   @Autowired GetQuestionFileUseCase answerFiles;
   @Autowired @Qualifier("questionSeed") InitializingBean seed;
-  @MockitoSpyBean ReadMediaFilePort files;
-  @MockitoSpyBean Clock clock;
+  @Autowired ReadMediaFilePort files;
+  @Autowired TestClock clock;
   final JsonMapper json = JsonMapper.builder().build();
   final List<Long> createdQuestions = new ArrayList<>();
   final List<Long> createdPets = new ArrayList<>();
@@ -87,7 +79,7 @@ class QuestionAdminRegressionScenarioTest {
 
   @AfterEach
   void restoreFixtures() {
-    reset(files, clock);
+    reset(files);
     for (long pet : createdPets) {
       jdbc.update("delete from question_answer where pet_id=?", pet);
       jdbc.update("delete from question_progress where pet_id=?", pet);
@@ -137,14 +129,14 @@ class QuestionAdminRegressionScenarioTest {
   }
 
   void advanceTime() {
-    doReturn(clock.instant().plusSeconds(1)).when(clock).instant();
+    clock.setInstant(clock.instant().plusSeconds(1));
   }
 
   @ParameterizedTest
   @EnumSource(QuestionMode.class)
   @DisplayName("#31-S27 [경계] 답변 생성·수정 응답은 DB 시각과 같고 한국 자정 경계에서도 최초 답변 날짜를 보존한다")
   void answerTimestampsMatchStoredValuesAtMidnight(QuestionMode mode) throws Exception {
-    doReturn(Instant.parse("2026-11-23T14:59:59.999999999Z")).when(clock).instant();
+    clock.setInstant(Instant.parse("2026-11-23T14:59:59.999999999Z"));
     long question = question(mode, prefix + " 시각 경계 질문");
     long pet = pet(owner, mode);
     long prompt = number(prompt(assign(pet, 201)), "promptId");
@@ -160,7 +152,7 @@ class QuestionAdminRegressionScenarioTest {
     assertThat(jdbc.queryForObject("select completed_at from question_prompt where id=?", java.sql.Timestamp.class, prompt).toInstant())
         .isEqualTo(Instant.parse((String) created.get("answeredAt")));
 
-    doReturn(Instant.parse("2026-11-23T15:00:00.123456789Z")).when(clock).instant();
+    clock.setInstant(Instant.parse("2026-11-23T15:00:00.123456789Z"));
     var edited = value(as(owner, body(patch(answerPath(pet, id)), Map.of("content", "자정 뒤 수정", "version", 0)))
         .andExpect(status().isOk()));
     assertThat(edited.get("updatedAt")).isEqualTo("2026-11-23T15:00:00.123456Z");
@@ -170,7 +162,9 @@ class QuestionAdminRegressionScenarioTest {
   }
 
   long pet(long member, QuestionMode mode) throws Exception {
-    long id = createPetUseCase.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
+    long id = number(value(as(member, body(post("/api/v1/pets"), Map.of(
+        "name", "보리", "species", "DOG", "profilePhotoAssetId", registrationPhotos.ready(member))))
+        .andExpect(status().isCreated())), "petId");
     createdPets.add(id);
     if (mode == QuestionMode.GARDEN)
       as(member, body(patch("/api/v1/pets/" + id + "/mode"), Map.of("mode", "GARDEN")))
@@ -205,8 +199,8 @@ class QuestionAdminRegressionScenarioTest {
   @DisplayName("#31-S27 관리자 API 수정·비활성화는 기존 배정·답변을 보존하고 빈 풀에서도 미답변에 답할 수 있다")
   void preservesSnapshotsThroughAdminApi(QuestionMode mode) throws Exception {
     // PostgreSQL의 microsecond 반올림과 최초 배정 응답의 일치도 확정적으로 검사한다.
-    doReturn(Instant.now().plusSeconds(1).with(java.time.temporal.ChronoField.NANO_OF_SECOND, 123456789))
-        .when(clock).instant();
+    clock.setInstant(
+        Instant.now().plusSeconds(1).with(java.time.temporal.ChronoField.NANO_OF_SECOND, 123456789));
     long question = question(mode, prefix + " 원래 질문");
     long answeredPet = pet(owner, mode), pendingPet = pet(owner, mode), futurePet = pet(owner, mode);
     var answeredPrompt = prompt(assign(answeredPet, 201));

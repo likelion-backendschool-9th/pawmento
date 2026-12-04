@@ -5,6 +5,7 @@ import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts"
 import type { ManagedPet, RegisterPetInput } from "../features/pet/types/ManagedPet.ts";
 import {
   createPetRegistrationSubmission,
+  registerPetWithPreparedPhoto,
   type RegistrationState,
 } from "../features/pet/utils/petRegistrationSubmission.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
@@ -209,17 +210,55 @@ test("#627-S3 등록 응답을 놓치면 같은 사진 자산 ID로 재시도해
   );
   const statuses: string[] = [];
   const saved: string[] = [];
-  const retry = () => submit(input, (values) => api.register(values, 14),
-    ({ status }) => statuses.push(status), (pet) => saved.push(pet.id));
+  let uploads = 0;
+  const cache = { current: undefined as number | undefined };
+  const retry = () => submit(input, (values) => registerPetWithPreparedPhoto(
+    cache,
+    async () => { uploads++; return 14; },
+    (assetId) => api.register(values, assetId),
+  ), ({ status }) => statuses.push(status), (pet) => saved.push(pet.id));
 
   await retry();
   await retry();
   assert.deepEqual(statuses, ["saving", "unconfirmed", "saving", "saved"]);
+  assert.equal(uploads, 1);
   assert.deepEqual(bodies, [
     { name: "보리", species: "DOG", profilePhotoAssetId: 14 },
     { name: "보리", species: "DOG", profilePhotoAssetId: 14 },
   ]);
   assert.deepEqual(saved, ["85"]);
+});
+
+test("#627-S6 사진 자산이 404·409로 거절되면 다음 제출에서 같은 파일을 새로 업로드한다", async () => {
+  for (const status of [404, 409]) {
+    const assetIds: number[] = [];
+    const api = createPetManagementApi(createApiClient({
+      async fetch(_url, options) {
+        assetIds.push(JSON.parse(String(options?.body)).profilePhotoAssetId);
+        if (assetIds.length === 1) {
+          return Response.json({ message: "이 사진을 등록에 사용할 수 없어요." }, { status });
+        }
+        return Response.json({ petId: 85, name: "보리", tag: "b0ri", species: "DOG", mode: "ACTIVE" });
+      },
+    }));
+    const cache = { current: 14 as number | undefined };
+    let uploads = 0;
+    const form = registrationForm((values) => registerPetWithPreparedPhoto(
+      cache,
+      async () => { uploads++; return 15; },
+      (assetId) => api.register(values, assetId),
+    ));
+
+    await form.submit();
+    assert.equal(cache.current, undefined, `status=${status}`);
+    assert.deepEqual(form.states.at(-1), {
+      status: "idle", message: "이 사진을 등록에 사용할 수 없어요.",
+    }, `status=${status}`);
+    await form.submit();
+    assert.deepEqual(assetIds, [14, 15], `status=${status}`);
+    assert.equal(uploads, 1, `status=${status}`);
+    assert.equal(form.saved[0]?.id, "85", `status=${status}`);
+  }
 });
 
 function registrationForm(register: (input: RegisterPetInput) => Promise<ManagedPet>) {

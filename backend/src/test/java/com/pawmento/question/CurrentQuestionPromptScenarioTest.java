@@ -8,45 +8,38 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.application.port.out.SelectQuestionPort;
-import java.time.*;
+import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.TestClock;
+import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class CurrentQuestionPromptScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
-  @MockitoBean Clock clock;
+  @Autowired TestClock clock;
   @MockitoBean SelectQuestionPort selection;
-  @MockitoSpyBean QuestionProgressStorePort store;
+  @Autowired QuestionProgressStorePort store;
   private List<Map<String, Object>> originalQuestions;
 
   @BeforeEach
   void setup() {
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-20T14:59:00Z"));
-    when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
-    when(clock.withZone(any())).thenReturn(clock);
+    clock.setInstant(Instant.parse("2026-11-20T14:59:00Z"));
     when(selection.select(anyList())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).getFirst());
     originalQuestions = jdbc.queryForList("select id,content,enabled from question");
   }
@@ -62,7 +55,7 @@ class CurrentQuestionPromptScenarioTest {
   }
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(9001L, "보리", "DOG", null).petId();
   }
 
   String path(long pet) {
@@ -117,7 +110,7 @@ class CurrentQuestionPromptScenarioTest {
     long pet = pet();
     var first = ensure(pet, 201);
     jdbc.update("update question set content='다른 문구',enabled=false");
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-25T16:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-25T16:00:00Z"));
     assertThat(ensure(pet, 200)).isEqualTo(first);
     var read =
         call(9001, get(path(pet)))

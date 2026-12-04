@@ -3,9 +3,9 @@ package com.pawmento.question.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.question.domain.Question;
 import com.pawmento.question.domain.QuestionMode;
+import com.pawmento.support.PawmentoSpringTest;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerInitializedEvent;
 import org.springframework.context.ApplicationListener;
@@ -33,13 +33,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, QuestionSeedScenarioTest.StartupProbe.class})
+@PawmentoSpringTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@Import(QuestionSeedScenarioTest.StartupProbe.class)
 class QuestionSeedScenarioTest {
   private static final Resource V1 = new ClassPathResource("db/question-seed-v1.sql");
   @Autowired JdbcTemplate jdbc;

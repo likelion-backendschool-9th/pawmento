@@ -11,6 +11,7 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
 import java.util.*;
@@ -35,7 +36,7 @@ class FamilyLocationSharingDisabledScenarioTest {
   @Autowired Environment environment;
   @Autowired SignUpMemberUseCase members;
   @Autowired SignUpTokens tokens;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired SavePetFamilyMemberPort family;
   @Autowired CreateDiaryEntryUseCase diaries;
 
@@ -48,7 +49,7 @@ class FamilyLocationSharingDisabledScenarioTest {
   void defaultDeploymentKeepsLocationsPrivate() throws Exception {
     assertThat(environment.getProperty("pawmento.location.family-sharing-enabled", Boolean.class)).isFalse();
     long owner = member(), writer = member();
-    long pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    long pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     family.save(PetFamilyMember.join(pet, writer, Instant.now()));
     var written = new ArrayList<GetDiaryEntryResult>();
     for (long actor : new long[]{owner, writer}) {

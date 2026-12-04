@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { petRemovalError } from "../features/pet/utils/petManagementRemoval.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
@@ -33,4 +34,16 @@ test("#85-S6 상세 오류의 로그인·접근 불가·대상 없음은 구분�
 test("#85-S6 유효하지 않은 상세 ID는 서버 요청을 보내지 않는다", async () => {
   const http = createApiClient({ fetch: async () => assert.fail("예상하지 않은 서버 요청") });
   await assert.rejects(createPetManagementApi(http).get(".."), { code: "NOT_FOUND" });
+});
+
+test("#85-S24 삭제 충돌 안내를 보존하고 응답 유실과 구분한다", async () => {
+  const statuses = [409, 503];
+  const requests: string[] = [];
+  const api = createPetManagementApi(createApiClient({ fetch: async (url, options) => {
+    requests.push(`${options?.method} ${url}`);
+    return Response.json({ code: "CONFLICT", message: "기록이 남아 있어요." }, { status: statuses.shift() });
+  } }));
+  assert.deepEqual(await api.remove("42").catch(petRemovalError), { status: "conflict", message: "기록이 남아 있어요." });
+  assert.equal((await api.remove("42").catch(petRemovalError))?.status, "unconfirmed");
+  assert.deepEqual(requests, ["DELETE /api/v1/pets/42", "DELETE /api/v1/pets/42"]);
 });

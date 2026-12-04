@@ -8,12 +8,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.question.application.exception.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.LoadQuestionsPort;
 import com.pawmento.question.domain.QuestionFilter;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -22,23 +22,16 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false"
-})
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class QuestionAdminReadScenarioTest {
   @Autowired MockMvc mvc;
@@ -50,7 +43,7 @@ class QuestionAdminReadScenarioTest {
   @Autowired ListAdminQuestionsUseCase list;
   @Autowired GetAdminQuestionUseCase detail;
   @Autowired PlatformTransactionManager transactions;
-  @MockitoSpyBean LoadQuestionsPort questionRows;
+  @Autowired LoadQuestionsPort questionRows;
   long admin;
   long user;
   String prefix;

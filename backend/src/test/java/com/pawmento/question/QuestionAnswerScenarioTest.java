@@ -8,24 +8,24 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.exception.PetHasRecordsException;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.*;
 import com.pawmento.question.domain.QuestionMode;
+import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.net.URI;
-import java.time.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.*;
@@ -33,36 +33,29 @@ import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class QuestionAnswerScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired DeletePetUseCase deletePet;
   @Autowired com.pawmento.pet.application.port.out.DeletePetPort petStorage;
   @Autowired SignUpMemberUseCase members;
   @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-  @MockitoBean Clock clock;
+  @Autowired TestClock clock;
   @MockitoBean SelectQuestionPort selection;
-  @MockitoSpyBean QuestionProgressStorePort progress;
-  @MockitoSpyBean QuestionAnswerStorePort answers;
-  @MockitoSpyBean GetMemberUseCase memberDetails;
+  @Autowired QuestionProgressStorePort progress;
+  @Autowired QuestionAnswerStorePort answers;
+  @Autowired GetMemberUseCase memberDetails;
   long member, pet;
   List<Map<String, Object>> pool;
 
   @BeforeEach
   void setup() {
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-20T14:59:00Z"));
-    when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
-    when(clock.withZone(any())).thenReturn(clock);
+    clock.setInstant(Instant.parse("2026-11-20T14:59:00Z"));
     when(selection.select(anyList())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).getFirst());
     member =
         members
@@ -70,7 +63,7 @@ class QuestionAnswerScenarioTest {
                 signUpTokens.command(
                     UUID.randomUUID() + "@test.example", "Password123!", "보리 가족"))
             .id();
-    pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "보리", "DOG", null).petId();
     pool = jdbc.queryForList("select id,content,enabled from question");
   }
 
@@ -145,7 +138,7 @@ class QuestionAnswerScenarioTest {
         jdbc.queryForObject(
             "select question_snapshot from question_prompt where id=?", String.class, prompt);
     jdbc.update("update question set content='변경된 질문',enabled=false");
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-25T15:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-25T15:00:00Z"));
     var saved =
         create(prompt)
             .andExpect(status().isCreated())
@@ -173,7 +166,7 @@ class QuestionAnswerScenarioTest {
     assertThat(count("question_answer")).isEqualTo(1);
     assertThat(count("diary_entries")).isZero();
 
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-26T15:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-26T15:00:00Z"));
     call(patch(answerPath(id))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"version\":0,\"content\":\"새 답변\"}"))
@@ -216,7 +209,7 @@ class QuestionAnswerScenarioTest {
     long id = id(json(create(prompt).andExpect(status().isCreated())));
     create(prompt).andExpect(status().isConflict());
     long next = ensure();
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-23T16:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-23T16:00:00Z"));
     var original = json(call(get(answerPath(id))).andExpect(status().isOk()));
     for (String body : List.of("{\"version\":0}", "{\"version\":0,\"attachmentIds\":[]}")) {
       var response =
@@ -254,7 +247,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(jsonPath("$.nextAssignmentRequired").value(false));
     pending(next);
     long progressPet = pet;
-    pet = pets.create(new CreatePetCommand(member, "길이 아이", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "길이 아이", "DOG", null).petId();
     try {
       long lengthPrompt = ensure();
       String allowed = "가".repeat(3000);
@@ -315,7 +308,7 @@ class QuestionAnswerScenarioTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"답변\"}"))
         .andExpect(status().isForbidden());
-    long other = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null)).petId();
+    long other = pets.createReadyPet(member, "다른 아이", "DOG", null).petId();
     call(post(createPath(prompt).replace("petId=" + pet, "petId=" + other))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"content\":\"답변\"}"))
@@ -333,7 +326,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(status().isConflict());
     call(delete(answerPath(id) + "&version=0")).andExpect(status().isConflict());
     long keptPet = pet;
-    pet = pets.create(new CreatePetCommand(member, "삭제 아이", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "삭제 아이", "DOG", null).petId();
     try {
       long deletionPrompt = ensure();
       long deletionAnswer = id(json(create(deletionPrompt).andExpect(status().isCreated())));
@@ -375,7 +368,7 @@ class QuestionAnswerScenarioTest {
     long firstId = id(json(create(first).andExpect(status().isCreated())));
     long second = ensure();
     long secondId = id(json(create(second).andExpect(status().isCreated())));
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-20T15:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-20T15:00:00Z"));
     modes.changeMode(new ChangePetModeCommand(member, pet, "GARDEN"));
     long garden = ensure();
     create(garden).andExpect(status().isCreated());

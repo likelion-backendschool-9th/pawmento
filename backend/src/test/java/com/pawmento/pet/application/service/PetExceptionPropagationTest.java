@@ -20,7 +20,8 @@ import org.junit.jupiter.api.Test;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.EditPetCommand;
 import com.pawmento.pet.application.port.out.LoadPetPort;
-import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
+import com.pawmento.pet.application.port.out.AttachPetRegistrationPhotoPort;
+import com.pawmento.pet.application.port.out.LockPetRegistrationPhotoPort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.exception.InvalidPetProfileException;
@@ -46,7 +47,10 @@ class PetExceptionPropagationTest {
 		when(tags.nextTag(1L)).thenReturn("abcd");
 		var storageFailure = new IllegalStateException("storage unavailable");
 		when(save.save(any(Pet.class))).thenThrow(storageFailure);
-		assertThatThrownBy(() -> new CreatePetService(save, tags, clock, load, mock(PetProfilePhotoMediaPort.class))
-			.create(new CreatePetCommand(1L, "콩이", "DOG", null))).isSameAs(storageFailure);
+		var lockPhoto = mock(LockPetRegistrationPhotoPort.class);
+		when(lockPhoto.lockForRegistration(1L, 3L)).thenReturn(null);
+		assertThatThrownBy(() -> new CreatePetService(save, tags, clock, load, lockPhoto,
+			mock(AttachPetRegistrationPhotoPort.class))
+			.create(new CreatePetCommand(1L, "콩이", "DOG", null, null, null, null, null, 3L))).isSameAs(storageFailure);
 	}
 }

@@ -4,37 +4,43 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.pawmento.media.application.port.in.AttachPetRegistrationMediaCommand;
+import com.pawmento.media.application.port.in.AttachPetRegistrationMediaUseCase;
 import com.pawmento.media.application.port.in.ChangeMediaReferencesCommand;
 import com.pawmento.media.application.port.in.ChangeMediaReferencesUseCase;
 import com.pawmento.media.application.port.in.GetAttachedMediaQuery;
 import com.pawmento.media.application.port.in.GetAttachedMediaUseCase;
 import com.pawmento.media.application.port.in.LockMediaReferencesCommand;
 import com.pawmento.media.application.port.in.LockMediaReferencesUseCase;
-import com.pawmento.media.application.port.in.PetRegistrationMediaUseCase;
+import com.pawmento.media.application.port.in.LockPetRegistrationMediaCommand;
+import com.pawmento.media.application.port.in.LockPetRegistrationMediaUseCase;
 import com.pawmento.pet.application.port.in.GetPetProfilePhotoUseCase.Photo;
+import com.pawmento.pet.application.port.out.AttachPetRegistrationPhotoPort;
+import com.pawmento.pet.application.port.out.LockPetRegistrationPhotoPort;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
 
 import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
-public class PetProfilePhotoMediaAdapter implements PetProfilePhotoMediaPort {
+public class PetProfilePhotoMediaAdapter implements PetProfilePhotoMediaPort, LockPetRegistrationPhotoPort, AttachPetRegistrationPhotoPort {
 
 	private static final String PURPOSE = "PET_PROFILE";
 
 	private final LockMediaReferencesUseCase lockReferences;
 	private final ChangeMediaReferencesUseCase changeReferences;
 	private final GetAttachedMediaUseCase attachedMedia;
-	private final PetRegistrationMediaUseCase registrationMedia;
+	private final LockPetRegistrationMediaUseCase lockRegistrationMedia;
+	private final AttachPetRegistrationMediaUseCase attachRegistrationMedia;
 
 	@Override
 	public Long lockForRegistration(Long memberId, Long assetId) {
-		return registrationMedia.lockForRegistration(memberId, assetId);
+		return lockRegistrationMedia.lock(new LockPetRegistrationMediaCommand(memberId, assetId)).registeredPetId();
 	}
 
 	@Override
 	public void attachToNewPet(Long memberId, Long assetId, Long petId) {
-		registrationMedia.attachToNewPet(memberId, assetId, petId);
+		attachRegistrationMedia.attach(new AttachPetRegistrationMediaCommand(memberId, assetId, petId));
 	}
 
 	@Override

@@ -10,6 +10,25 @@ export type RegistrationState =
   | { status: "saving" | "saved" }
   | { status: "unconfirmed" | "login-required"; message: string };
 
+export async function registerPetWithPreparedPhoto(
+  cache: { current: number | undefined },
+  prepare: () => Promise<number | undefined>,
+  register: (assetId: number) => Promise<ManagedPet>,
+): Promise<ManagedPet> {
+  const assetId = cache.current ?? await prepare();
+  if (assetId === undefined) throw new Error("사진 요청이 취소됐어요.");
+  cache.current = assetId;
+
+  try {
+    return await register(assetId);
+  } catch (cause) {
+    if (cause instanceof ApplicationError && (cause.code === "NOT_FOUND" || cause.code === "CONFLICT")) {
+      cache.current = undefined;
+    }
+    throw cause;
+  }
+}
+
 export function createPetRegistrationSubmission(getSession: () => RegistrationSession | null) {
   let status: RegistrationState["status"] = "idle";
 

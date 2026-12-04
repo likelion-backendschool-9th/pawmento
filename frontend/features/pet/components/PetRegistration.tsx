@@ -14,6 +14,7 @@ import { birthSelectionError } from "../utils/birthDateSelection";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet";
 import {
   createPetRegistrationSubmission,
+  registerPetWithPreparedPhoto,
   type RegistrationState,
 } from "../utils/petRegistrationSubmission";
 import { PetForm } from "./PetScreens";
@@ -91,12 +92,11 @@ function ServerRegistration({ accountId }: { accountId: string }) {
       return;
     }
 
-    void submission.current?.(confirmedInput, async (draft) => {
-      const assetId = readyAssetId.current ?? await photo.prepareRegistration(file);
-      if (assetId === undefined) throw new Error("사진 요청이 취소됐어요.");
-      readyAssetId.current = assetId;
-      return dependencies.petManagement.register(draft, assetId);
-    }, setState, finish);
+    void submission.current?.(confirmedInput, (draft) => registerPetWithPreparedPhoto(
+      readyAssetId,
+      () => photo.prepareRegistration(file),
+      (assetId) => dependencies.petManagement.register(draft, assetId),
+    ), setState, finish);
   }
 
   return (

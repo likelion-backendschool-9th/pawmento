@@ -227,8 +227,6 @@ export function AuthScreen({
             </div>
             <PasswordField name="password" label="비밀번호" signUp={signUp} />
             {signUp && <PasswordField name="confirmation" label="비밀번호 확인" signUp />}
-            {/* 실제 계정은 메일 인증으로 비밀번호를 찾고(#280), 체험은 이 탭의 데모 계정만 바꾼다 */}
-            {!signUp && <Link className={styles.forgot} href={preview ? "/reset-password?preview=1" : "/reset-password"}>{preview ? "데모 비밀번호 변경" : "비밀번호 찾기"}</Link>}
             {signUp && shownPolicy && <ConsentChecklist policy={shownPolicy} checked={agreed} onChange={setAgreed} />}
             {signUp && policyError && (
               <p className={styles.error} role="alert">
@@ -240,7 +238,17 @@ export function AuthScreen({
             <button className={styles.primary} type="submit" disabled={busy || verificationBusy || (signUp && !emailVerified) || !consentReady}>{busy ? "잠시만 기다려 주세요…" : signUp ? "가입하고 계속하기" : "로그인"}<Icon name="arrow" size={18} /></button>
           </fieldset>
         </form>
-        <p className={styles.switch}>{signUp ? "이미 함께하고 있나요?" : "아직 계정이 없나요?"}<Link href={signUp ? `/sign-in?returnTo=${encodeURIComponent(destination)}${previewQuery}` : `/sign-up?returnTo=${encodeURIComponent(destination)}${previewQuery}`}>{signUp ? "로그인" : "회원가입"}</Link></p>
+        {signUp ? (
+          <p className={styles.switch}>이미 함께하고 있나요?<Link href={`/sign-in?returnTo=${encodeURIComponent(destination)}${previewQuery}`}>로그인</Link></p>
+        ) : (
+          // 비밀번호 찾기가 비밀번호 칸 아래에 작게 있어 잘 안 보였다. 회원가입과 한 줄에 둔다 (#620)
+          // 실제 계정은 메일 인증으로 비밀번호를 찾고(#280), 체험은 이 탭의 데모 계정만 바꾼다
+          <p className={styles.switch}>
+            <Link href={preview ? "/reset-password?preview=1" : "/reset-password"}>{preview ? "데모 비밀번호 변경" : "비밀번호 찾기"}</Link>
+            <span aria-hidden="true">|</span>
+            <Link href={`/sign-up?returnTo=${encodeURIComponent(destination)}${previewQuery}`}>회원가입</Link>
+          </p>
+        )}
         <div className={styles.separator}><span>간편하게 시작하기</span></div>
         <div className={styles.socialButtons}>
           {([["kakao", "카카오"], ["google", "Google"]] as const).map(([key, label]) => <button key={key} className={key === "kakao" ? styles.kakao : styles.google} aria-label={`${label}로 계속하기`} type="button" disabled={busy} onClick={async () => {

@@ -59,6 +59,7 @@ function rethrowPetError(cause: unknown): never {
       case 403: throw new ApplicationError("FORBIDDEN", cause.message);
       case 404: throw new ApplicationError("NOT_FOUND", cause.message);
       case 409: throw new ApplicationError("CONFLICT", cause.message);
+      default: throw new ApplicationError("HTTP_ERROR", cause.message);
     }
   }
   throw cause;
@@ -72,6 +73,17 @@ export function createPetManagementApi(http: ApiClient) {
       }
       try {
         return toManagedPet(await http.get<ManagedPetDto>(`/pets/${petId}`));
+      } catch (cause) {
+        rethrowPetError(cause);
+      }
+    },
+
+    async remove(petId: string): Promise<void> {
+      if (!/^[1-9]\d*$/.test(petId)) {
+        throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
+      }
+      try {
+        await http.delete(`/pets/${petId}`);
       } catch (cause) {
         rethrowPetError(cause);
       }
@@ -137,8 +149,8 @@ export function createPetManagementApi(http: ApiClient) {
         if (!pet?.petId || !pet.tag) throw new Error("반려동물 등록 응답이 비어 있습니다.");
         return toManagedPet(pet);
       } catch (cause) {
-        if (cause instanceof ApiError && cause.status === 401) {
-          throw new ApplicationError("UNAUTHORIZED", cause.message);
+        if (cause instanceof ApiError && [401, 404, 409].includes(cause.status)) {
+          rethrowPetError(cause);
         }
         if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408) {
           throw cause;
