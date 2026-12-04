@@ -11,6 +11,7 @@ import {
   type ConsentPolicy,
 } from "../features/member/consent.ts";
 import { LOCATION_TERMS } from "../features/legal/locationTerms.ts";
+import { SERVICE_TERMS } from "../features/legal/serviceTerms.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 // 시나리오는 docs/member/signup-consent.md의 1. 동의 항목과 버전(#506-R1), 2. 이메일 가입 때 동의(#506-R2)에 있다.
@@ -121,7 +122,13 @@ test("#506-S11 필수 3개를 모두 체크해야 가입할 수 있고, 전체 �
   assert.equal(checked.size, 0);
 
   // "보기"가 여는 본문 페이지(작업 순서 6)의 버전은 정책의 항목 버전과 같다. 본문만 고치고 버전을 안 올리면 실패
-  const location = DEMO_CONSENT_POLICY.items.find((item) => item.item === "LOCATION");
-  assert.equal(location?.path, "/terms/location");
-  assert.equal(LOCATION_TERMS.version, location?.version);
+  const bodies = [
+    { item: "TERMS_OF_SERVICE", path: "/terms/service", doc: SERVICE_TERMS },
+    { item: "LOCATION", path: "/terms/location", doc: LOCATION_TERMS },
+  ];
+  for (const body of bodies) {
+    const item = DEMO_CONSENT_POLICY.items.find((candidate) => candidate.item === body.item);
+    assert.equal(item?.path, body.path);
+    assert.equal(body.doc.version, item?.version, `${body.item} 본문 버전`);
+  }
 });
