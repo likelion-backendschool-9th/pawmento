@@ -17,11 +17,15 @@ BEGIN
       CHECK (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT', 'PET_PROFILE',
         'COMMUNITY_POST_ATTACHMENT'));
   END IF;
-  -- 커뮤니티 용도만 반려동물이 없고, 나머지 용도는 반려동물이 꼭 있다 (#361-S9)
+  -- 등록 전 프로필 사진은 저장할 반려동물이 생길 때까지 pet_id가 비어 있다 (#627-S2).
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
-      WHERE conname = 'ck_media_assets_pet' AND conrelid = 'media_assets'::regclass) THEN
+      WHERE conname = 'ck_media_assets_pet_v2' AND conrelid = 'media_assets'::regclass) THEN
     ALTER TABLE media_assets ALTER COLUMN pet_id DROP NOT NULL;
-    ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_pet
-      CHECK ((purpose = 'COMMUNITY_POST_ATTACHMENT') = (pet_id IS NULL));
+    ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_pet;
+    ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_pet_v2 CHECK (
+      purpose = 'PET_PROFILE'
+      OR (purpose = 'COMMUNITY_POST_ATTACHMENT' AND pet_id IS NULL)
+      OR (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT') AND pet_id IS NOT NULL)
+    );
   END IF;
 END $$;

@@ -19,7 +19,7 @@ public class MediaAssetJpaEntity {
   @Column(nullable = false)
   private Long uploaderMemberId;
 
-  // 커뮤니티 용도만 비어 있다. 규칙은 MediaAsset과 ck_media_assets_pet이 지킨다 (#361-S8)
+  // 커뮤니티 이미지와 등록 전 프로필 사진은 비어 있다 (#361-S8, #627-S2).
   private Long petId;
 
   @Enumerated(EnumType.STRING)

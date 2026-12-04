@@ -1328,6 +1328,48 @@ class MediaUploadScenarioTest {
   }
 
   @Test
+  @DisplayName("#627-S2 등록 전 프로필 사진은 반려동물 없이 올리고 업로더만 조회하거나 취소할 수 있다")
+  void profileImageBeforePetRegistration() throws Exception {
+    Owner uploader = owner(), other = owner();
+    byte[] image = fixture("sample.png");
+    long id = number(
+        mvc.perform(post("/api/v1/media/uploads")
+                .cookie(uploader.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("image/png", image.length).replace("DIARY_ATTACHMENT", "PET_PROFILE")))
+            .andExpect(status().isCreated())
+            .andReturn(),
+        "$.assetId");
+    String path = "/api/v1/media/" + id;
+    assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
+        .isNull();
+
+    mvc.perform(multipart(path + "/content")
+            .file(new MockMultipartFile("file", "profile.png", "image/png", image))
+            .cookie(other.cookie())
+            .header("Origin", "http://localhost")
+            .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isForbidden());
+    mvc.perform(multipart(path + "/content")
+            .file(new MockMultipartFile("file", "profile.png", "image/png", image))
+            .cookie(uploader.cookie())
+            .header("Origin", "http://localhost")
+            .header("X-Pawmento-Upload", "1"))
+        .andExpect(status().isAccepted());
+    drain();
+
+    mvc.perform(get(path).cookie(uploader.cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("READY"));
+    for (String suffix : List.of("", "/preview", "/thumbnail")) {
+      mvc.perform(get(path + suffix).cookie(other.cookie())).andExpect(status().isForbidden());
+      mvc.perform(get(path + suffix).cookie(uploader.cookie())).andExpect(status().isOk());
+    }
+    mvc.perform(delete(path).cookie(other.cookie())).andExpect(status().isForbidden());
+    mvc.perform(delete(path).cookie(uploader.cookie())).andExpect(status().isAccepted());
+  }
+
+  @Test
   @DisplayName("#498-S5 업로더에게는 신고로 파일을 보존한 자산도 지운 자산과 같은 응답을 돌려준다")
   void retainedFilesAreNotExposedToUploader() throws Exception {
     Owner uploader = owner();

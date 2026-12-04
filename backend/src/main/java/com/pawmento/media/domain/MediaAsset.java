@@ -87,11 +87,11 @@ public class MediaAsset {
     } catch (RuntimeException e) {
       throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_PURPOSE);
     }
-    // 반려동물 용도는 petId가 필요하고, 커뮤니티 용도는 petId가 없어야 한다 (#361-S9)
-    if (target.belongsToPet() && (petId == null || petId <= 0))
-      throw new InvalidMediaException(InvalidMediaException.Reason.IDENTITY_REQUIRED);
-    if (!target.belongsToPet() && petId != null)
-      throw new InvalidMediaException(InvalidMediaException.Reason.PET_NOT_ALLOWED);
+    if (!target.acceptsPetId(petId))
+      throw new InvalidMediaException(
+          target == MediaPurpose.COMMUNITY_POST_ATTACHMENT
+              ? InvalidMediaException.Reason.PET_NOT_ALLOWED
+              : InvalidMediaException.Reason.IDENTITY_REQUIRED);
     // 프로필 사진과 커뮤니티 글 이미지는 사진만 받는다 (#361-S9)
     if ((target == MediaPurpose.PET_PROFILE || target == MediaPurpose.COMMUNITY_POST_ATTACHMENT)
         && type != MediaType.IMAGE) throw new UnsupportedMediaFormatException();
@@ -175,8 +175,10 @@ public class MediaAsset {
         || uploaderMemberId == null
         || uploaderMemberId <= 0
         || purpose == null
-        || (purpose.belongsToPet() ? petId == null || petId <= 0 : petId != null)
-        || (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT && mediaType != MediaType.IMAGE)
+        || !purpose.acceptsPetId(petId)
+        || ((purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT
+                || purpose == MediaPurpose.PET_PROFILE)
+            && mediaType != MediaType.IMAGE)
         || mediaType == null
         || originalFilename == null
         || originalFilename.isBlank()

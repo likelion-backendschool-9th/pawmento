@@ -17,7 +17,7 @@ public record MediaPetRequest(Long petId) {
           if (value != null || pair.length != 2) throw new IllegalArgumentException();
           value = java.net.URLDecoder.decode(pair[1], java.nio.charset.StandardCharsets.UTF_8);
         }
-      // 없으면 반려동물 없는 요청이다. 커뮤니티 이미지만 이렇게 쓴다 (#361-S8)
+      // 커뮤니티 이미지와 등록 전 프로필 사진은 petId를 생략한다 (#361-S8, #627-S2).
       if (value == null) return new MediaPetRequest(null);
       long id = Long.parseLong(value);
       if (id <= 0) throw new IllegalArgumentException();
