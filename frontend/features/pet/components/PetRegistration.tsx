@@ -60,7 +60,6 @@ function ServerRegistration({ accountId }: { accountId: string }) {
     active.current = true;
     submission.current = createPetRegistrationSubmission(
       () => active.current ? { source: "http", accountId } : null,
-      { canRetryUnconfirmed: true },
     );
     return () => {
       active.current = false;

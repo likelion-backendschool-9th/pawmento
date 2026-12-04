@@ -116,10 +116,13 @@ export function createPetManagementApi(http: ApiClient) {
       return pets.map(toManagedPet);
     },
 
-    async register(input: RegisterPetInput, profilePhotoAssetId?: number): Promise<ManagedPet> {
+    async register(input: RegisterPetInput, profilePhotoAssetId: number): Promise<ManagedPet> {
       const { name, species, customSpeciesName, birthday } = input;
       if (!name.trim() || name.length > 20) {
         throw new ApplicationError("VALIDATION", "이름은 1~20자로 입력해 주세요.");
+      }
+      if (!Number.isSafeInteger(profilePhotoAssetId) || profilePhotoAssetId <= 0) {
+        throw new ApplicationError("VALIDATION", "프로필 사진을 선택해 주세요.");
       }
       const birth = birthRequest(birthday, false);
       const kind = requiredSpeciesRequest(species, customSpeciesName);
@@ -129,7 +132,7 @@ export function createPetManagementApi(http: ApiClient) {
           name: name.trim(),
           ...kind,
           ...birth,
-          ...(profilePhotoAssetId === undefined ? {} : { profilePhotoAssetId }),
+          profilePhotoAssetId,
         });
         if (!pet?.petId || !pet.tag) throw new Error("반려동물 등록 응답이 비어 있습니다.");
         return toManagedPet(pet);
@@ -142,9 +145,7 @@ export function createPetManagementApi(http: ApiClient) {
         }
         throw new ApplicationError(
           "PET_REGISTRATION_UNCONFIRMED",
-          profilePhotoAssetId === undefined
-            ? "등록 결과를 확인하지 못했어요. 다시 등록하기 전에 목록을 확인해 주세요."
-            : "등록 결과를 확인하지 못했어요. 같은 사진으로 다시 시도해 주세요.",
+          "등록 결과를 확인하지 못했어요. 같은 사진으로 다시 시도해 주세요.",
         );
       }
     },

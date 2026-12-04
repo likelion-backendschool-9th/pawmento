@@ -32,6 +32,7 @@ import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.application.port.out.LoadWalkPointsPort;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.LocationConsents;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -45,6 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 @AutoConfigureMockMvc
 class WalkListScenarioTest {
+
+	@Autowired PetRegistrationPhotos registrationPhotos;
 
 	private static final String PASSWORD = "correct-password";
 
@@ -364,7 +367,7 @@ class WalkListScenarioTest {
 		MvcResult created = mockMvc
 			.perform(post("/api/v1/pets").cookie(guardian.cookie())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"콩이\",\"species\":\"DOG\"}"))
+				.content(registrationPhotos.addTo("{\"name\":\"콩이\",\"species\":\"DOG\"}", guardian.id())))
 			.andExpect(status().isCreated())
 			.andReturn();
 		return readBody(created).get("petId").asLong();

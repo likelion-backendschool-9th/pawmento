@@ -59,10 +59,6 @@ public class PetController {
 				request.birthPrecision(), request.birthDay());
 		var command = new CreatePetCommand(memberId, request.name(), request.species(), request.birthday(),
 				birth.year(), birth.month(), birth.precision(), request.customSpeciesName());
-		if (request.profilePhotoAssetId() == null) {
-			return ResponseEntity.status(HttpStatus.CREATED).body(PetResponse.from(createPetUseCase.create(command)));
-		}
-
 		var registration = createPetUseCase.registerWithPhoto(command, request.profilePhotoAssetId());
 		return ResponseEntity.status(registration.created() ? HttpStatus.CREATED : HttpStatus.OK)
 				.body(PetResponse.from(registration.pet()));

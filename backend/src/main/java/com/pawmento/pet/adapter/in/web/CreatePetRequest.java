@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import tools.jackson.databind.JsonNode;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -23,5 +24,5 @@ public record CreatePetRequest(
 		JsonNode birthMonth,
 		JsonNode birthPrecision,
 		JsonNode birthDay,
-		@Positive Long profilePhotoAssetId) {
+		@NotNull(message = "프로필 사진을 선택해 주세요.") @Positive Long profilePhotoAssetId) {
 }

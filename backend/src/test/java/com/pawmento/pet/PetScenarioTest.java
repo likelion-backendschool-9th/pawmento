@@ -41,6 +41,7 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -59,6 +60,9 @@ class PetScenarioTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@Autowired
+	private PetRegistrationPhotos registrationPhotos;
 
 	@Autowired
 	private SignUpTokens signUpTokens;
@@ -578,7 +582,7 @@ class PetScenarioTest {
 	private ResultActions createPet(Cookie cookie, String body) throws Exception {
 		return mockMvc.perform(post("/api/v1/pets").cookie(cookie)
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(body));
+			.content(registrationPhotos.addTo(body, cookie)));
 	}
 
 	private Long createPetId(Cookie cookie, String body) throws Exception {

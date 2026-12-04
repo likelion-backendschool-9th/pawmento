@@ -21,6 +21,8 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.MediaLocationConsent;
 import com.pawmento.media.domain.exception.InvalidMediaException;
 import com.pawmento.media.domain.exception.UnsupportedMediaFormatException;
+import com.pawmento.pet.application.port.in.CreatePetCommand;
+import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
@@ -66,6 +68,7 @@ class MediaUploadScenarioTest {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired CreatePetUseCase createPetUseCase;
   @Autowired SignUpTokens signUpTokens;
   @Autowired MediaValidationJobJpaRepository jobs;
   @Autowired CreateMediaUploadUseCase createUseCase;
@@ -1368,6 +1371,9 @@ class MediaUploadScenarioTest {
   void profileImageRegistersOnePet() throws Exception {
     Owner uploader = owner(), other = owner();
     byte[] image = fixture("sample.png");
+    mvc.perform(post("/api/v1/pets").cookie(uploader.cookie()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"사진 누락\",\"species\":\"DOG\"}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
     long assetId = registrationPhotoSession(uploader, image.length);
     mvc.perform(registrationRequest(uploader, assetId, "등록할 아이")).andExpect(status().isConflict());
     uploadUnscopedImage(uploader, assetId, image);
@@ -1394,6 +1400,34 @@ class MediaUploadScenarioTest {
     var asset = assets.findById(assetId).orElseThrow();
     assertThat(asset.getPetId()).isEqualTo(petId);
     assertThat(asset.getReferenceCount()).isOne();
+  }
+
+  @Test
+  @DisplayName("#627-S3 [동시성] 두 등록 요청이 같은 사진 자산을 쓰면 한 건만 생성된다")
+  void concurrentRegistrationWithSamePhotoCreatesOnePet() throws Exception {
+    Owner uploader = owner();
+    byte[] image = fixture("sample.png");
+    long assetId = registrationPhotoSession(uploader, image.length);
+    uploadUnscopedImage(uploader, assetId, image);
+    drain();
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var start = new CountDownLatch(1);
+      Callable<MvcResult> register = () -> {
+        start.await();
+        return mvc.perform(registrationRequest(uploader, assetId, "함께 온 아이")).andReturn();
+      };
+      var first = executor.submit(register);
+      var second = executor.submit(register);
+      start.countDown();
+
+      var a = first.get(10, TimeUnit.SECONDS);
+      var b = second.get(10, TimeUnit.SECONDS);
+      assertThat(List.of(a.getResponse().getStatus(), b.getResponse().getStatus()))
+          .containsExactlyInAnyOrder(201, 200);
+      assertThat(number(a, "$.petId")).isEqualTo(number(b, "$.petId"));
+      assertThat(assets.findById(assetId).orElseThrow().getReferenceCount()).isOne();
+    }
   }
 
   private long registrationPhotoSession(Owner owner, int bytes) throws Exception {
@@ -1612,15 +1646,9 @@ class MediaUploadScenarioTest {
             .andExpect(status().isOk())
             .andReturn();
     Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
-    var pet =
-        mvc.perform(
-                post("/api/v1/pets")
-                    .cookie(cookie)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"보리\",\"species\":\"DOG\"}"))
-            .andExpect(status().isCreated())
-            .andReturn();
-    return new Owner(cookie, number(login, "$.id"), number(pet, "$.petId"));
+    long memberId = number(login, "$.id");
+    long petId = createPetUseCase.create(new CreatePetCommand(memberId, "보리", "DOG", null)).petId();
+    return new Owner(cookie, memberId, petId);
   }
 
   long number(MvcResult r, String path) throws Exception {

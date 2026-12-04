@@ -34,6 +34,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 실제 회원가입/로그인 쿠키와 초대/가입 API를 사용한다. 테스트 바깥 트랜잭션 없이 요청마다 커밋한다.
@@ -47,6 +48,7 @@ import com.pawmento.support.SignUpTokens;
 class FamilyFirstQuestionScenarioTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   @Autowired MockMvc mvc;
+  @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
   @MockitoSpyBean QuestionProgressStorePort progress;
@@ -62,7 +64,8 @@ class FamilyFirstQuestionScenarioTest {
     var familyB = member("가족 B");
     long pet =
         number(
-            postJson("/api/v1/pets", owner, Map.of("name", "보리", "species", "DOG"), 201),
+            postJson("/api/v1/pets", owner, Map.of("name", "보리", "species", "DOG",
+                "profilePhotoAssetId", registrationPhotos.ready(owner.id())), 201),
             "$.petId");
     mvc.perform(
             patch("/api/v1/pets/" + pet + "/mode")

@@ -58,6 +58,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.pet.application.port.in.CreatePetCommand;
+import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
 import com.pawmento.media.application.exception.MediaPersistenceUnavailableException;
@@ -91,6 +93,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Autowired MockMvc mvc;
+	@Autowired CreatePetUseCase createPetUseCase;
 	@Autowired SignUpTokens signUpTokens;
 	@Autowired JdbcTemplate jdbc;
 	@Autowired ProcessMediaWorkUseCase worker;
@@ -146,8 +149,8 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S3 #130-S10 교체한 사진은 숨기고 제거 재시도 시 참조와 삭제 작업을 중복 갱신하지 않는다")
-	void replaceAndRemove() throws Exception {
+	@DisplayName("#627-S4 #130-S3 #130-S10 교체한 이전 사진은 숨기고 단독 제거 요청에는 새 사진을 유지한다")
+	void replaceAndRejectRemoval() throws Exception {
 		Owner owner = owner();
 		Owner other = owner();
 		long first = png(owner);
@@ -163,22 +166,22 @@ class PetProfilePhotoScenarioTest {
 		mvc.perform(get(owner.photoPath() + "/" + second + "/content").cookie(owner.cookie()))
 			.andExpect(status().isOk()).andExpect(content().contentType("image/png"));
 
-		mvc.perform(delete(owner.photoPath()).cookie(owner.cookie())).andExpect(status().isNoContent());
-		var deletion = jobs.findById(second).orElseThrow().getRequestedAt();
-		mvc.perform(delete(owner.photoPath()).cookie(owner.cookie())).andExpect(status().isNoContent());
-		assertAsset(second, "DELETING", 0, true);
-		assertThat(jobs.findById(second).orElseThrow().getRequestedAt()).isEqualTo(deletion);
+		for (int attempt = 0; attempt < 2; attempt++) {
+			mvc.perform(delete(owner.photoPath()).cookie(owner.cookie()))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+		}
+		assertAsset(second, "READY", 1, false);
 		mvc.perform(get(owner.petPath()).cookie(owner.cookie()))
-			.andExpect(jsonPath("$.profilePhoto").value(nullValue()));
+			.andExpect(jsonPath("$.profilePhoto.assetId").value(second));
 		mvc.perform(get(owner.photoPath() + "/" + second + "/thumbnail").cookie(owner.cookie()))
-			.andExpect(status().isNotFound());
+			.andExpect(status().isOk());
 	}
 
-	enum InheritedPhotoAction { REPLACE, REMOVE, DELETE_PET }
+	enum InheritedPhotoAction { REPLACE, REJECT_REMOVAL, DELETE_PET }
 
 	@ParameterizedTest(name = "{0}")
 	@EnumSource(InheritedPhotoAction.class)
-	@DisplayName("#133-S13 이전받은 소유주가 기존 프로필 사진을 교체·제거하거나 반려동물을 삭제한다")
+	@DisplayName("#133-S13 이전받은 소유주는 사진을 교체하거나 반려동물을 삭제할 수 있고 사진만 제거할 수 없다")
 	void manageInheritedPhoto(InheritedPhotoAction action) throws Exception {
 		Owner original = owner();
 		Owner recipient = new Owner(owner().cookie(), original.petId());
@@ -204,10 +207,12 @@ class PetProfilePhotoScenarioTest {
 					.andExpect(jsonPath("$.profilePhoto.assetId").value(replacement));
 				assertAsset(replacement, "READY", 1, false);
 			}
-			case REMOVE -> {
-				mvc.perform(delete(recipient.photoPath()).cookie(recipient.cookie())).andExpect(status().isNoContent());
+			case REJECT_REMOVAL -> {
+				mvc.perform(delete(recipient.photoPath()).cookie(recipient.cookie())).andExpect(status().isConflict());
 				mvc.perform(get(recipient.petPath()).cookie(recipient.cookie()))
-					.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto").value(nullValue()));
+					.andExpect(status().isOk()).andExpect(jsonPath("$.profilePhoto.assetId").value(inherited));
+				assertAsset(inherited, "READY", 1, false);
+				return;
 			}
 			case DELETE_PET -> {
 				mvc.perform(delete(recipient.petPath()).cookie(recipient.cookie())).andExpect(status().isNoContent());
@@ -547,20 +552,26 @@ class PetProfilePhotoScenarioTest {
 			jdbc.execute("""
 					create temporary table media_assets (
 						purpose varchar(40) not null check (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT')),
-						pet_id bigint not null
+						pet_id bigint not null,
+						reference_count integer not null default 0
 					) on commit drop
 					""");
-			jdbc.update("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', 1)");
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('DIARY_ATTACHMENT', 1)");
 			jdbc.execute(schema);
 			jdbc.execute(schema);
-			jdbc.update("insert into pg_temp.media_assets values ('PET_PROFILE', 1)");
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('PET_PROFILE', 1)");
 			// 같은 스키마가 커뮤니티 용도(#361-S8)도 반려동물 없이 받게 바꾼다
-			jdbc.update("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', null)");
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('COMMUNITY_POST_ATTACHMENT', null)");
+			jdbc.update("""
+				insert into pg_temp.media_assets (purpose, pet_id, registration_upload)
+				values ('PET_PROFILE', null, true)
+				""");
 			assertThat(jdbc.queryForList("select purpose from pg_temp.media_assets", String.class))
-				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE", "COMMUNITY_POST_ATTACHMENT");
-			// 커뮤니티에 반려동물이 있거나, 반려동물 용도에 반려동물이 없으면 ck_media_assets_pet이 막는다
-			assertCheckViolation("insert into pg_temp.media_assets values ('COMMUNITY_POST_ATTACHMENT', 1)");
-			assertCheckViolation("insert into pg_temp.media_assets values ('DIARY_ATTACHMENT', null)");
+				.containsExactlyInAnyOrder("DIARY_ATTACHMENT", "PET_PROFILE", "PET_PROFILE", "COMMUNITY_POST_ATTACHMENT");
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('PET_PROFILE', null)");
+			// 일기·답변은 petId가 있어야 하고 커뮤니티는 없어야 한다.
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('COMMUNITY_POST_ATTACHMENT', 1)");
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('DIARY_ATTACHMENT', null)");
 		});
 	}
 
@@ -667,10 +678,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	private long createPet(Cookie cookie) throws Exception {
-		return number(mvc.perform(post("/api/v1/pets").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"name\":\"보리\",\"species\":\"DOG\"}"))
-			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.profilePhoto").value(nullValue())).andReturn(), "$.petId");
+		return createPetUseCase.create(new CreatePetCommand(memberId(cookie), "보리", "DOG", null)).petId();
 	}
 
 	private long memberId(Cookie cookie) throws Exception {

@@ -19,7 +19,7 @@ test("#85-S4 등록은 서버에 한 번 요청하고 응답의 ID·태그·모�
       assert.equal(url, "/api/v1/pets");
       assert.equal(options?.method, "POST");
       assert.equal(options?.credentials, "include");
-      assert.deepEqual(JSON.parse(String(options?.body)), { name: "보리", species: "DOG" });
+      assert.deepEqual(JSON.parse(String(options?.body)), { name: "보리", species: "DOG", profilePhotoAssetId: 14 });
       return Response.json({
         petId: 85, name: "보리", tag: "b0ri", species: "DOG",
         birthday: null, birthYear: null, birthMonth: null, birthPrecision: null, ageByYear: null, mode: "ACTIVE", profilePhoto: null,
@@ -27,7 +27,7 @@ test("#85-S4 등록은 서버에 한 번 요청하고 응답의 ID·태그·모�
     },
   });
 
-  const registered = await createPetManagementApi(http).register(input);
+  const registered = await createPetManagementApi(http).register(input, 14);
   assert.deepEqual([registered.id, registered.tag, registered.mode], ["85", "b0ri", "ACTIVE"]);
   assert.equal(calls, 1);
 });
@@ -42,7 +42,7 @@ test("#85-S14 등록에는 동물 종류가 필요하고 직접 입력은 확정
     { ...input, species: undefined },
     { ...input, species: "CUSTOM", customSpeciesName: " 저빌 " },
   ]) {
-    await assert.rejects(api.register(invalid as RegisterPetInput), { code: "VALIDATION" });
+    await assert.rejects(api.register(invalid as RegisterPetInput, 14), { code: "VALIDATION" });
   }
   assert.equal(calls, 0);
 });
@@ -58,7 +58,7 @@ test("#85-S5 빈 이름·21자 이름·미래 생일은 요청을 보내기 전�
   const api = createPetManagementApi(http);
 
   for (const invalid of [{ name: " " }, { name: "보".repeat(21) }, { birthday: "2999-01-01" }]) {
-    await assert.rejects(api.register({ ...input, ...invalid }), { code: "VALIDATION" });
+    await assert.rejects(api.register({ ...input, ...invalid }, 14), { code: "VALIDATION" });
   }
   assert.equal(calls, 0);
 });
@@ -67,7 +67,7 @@ test("#85-S5 서버 검증 오류를 안내에 사용할 수 있게 전달한다
   const http = createApiClient({
     fetch: async () => Response.json({ code: "VALIDATION", message: "서버 입력 오류" }, { status: 400 }),
   });
-  await assert.rejects(createPetManagementApi(http).register(input), {
+  await assert.rejects(createPetManagementApi(http).register(input, 14), {
     code: "VALIDATION", message: "서버 입력 오류",
   });
 });
@@ -81,7 +81,7 @@ test("#85-S5 응답을 못 받은 등록은 다시 전송하지 않는다", asyn
     },
   });
 
-  await assert.rejects(createPetManagementApi(http).register(input), { code: "PET_REGISTRATION_UNCONFIRMED" });
+  await assert.rejects(createPetManagementApi(http).register(input, 14), { code: "PET_REGISTRATION_UNCONFIRMED" });
   assert.equal(calls, 1);
 });
 
@@ -118,20 +118,20 @@ test("#85-S5 400이면 오류를 표시하고 같은 입력으로 다시 제출�
       return Response.json({ code: "VALIDATION", message: "서버 입력 오류" }, { status: 400 });
     },
   });
-  const form = registrationForm(createPetManagementApi(http).register);
+  const form = registrationForm((values) => createPetManagementApi(http).register(values, 14));
 
   await form.submit();
   assert.deepEqual(form.states, [{ status: "saving" }, { status: "idle", message: "서버 입력 오류" }]);
   assert.deepEqual(form.saved, []);
   await form.submit();
   assert.deepEqual(requested, [
-    { name: "보리", species: "DOG" },
-    { name: "보리", species: "DOG" },
+    { name: "보리", species: "DOG", profilePhotoAssetId: 14 },
+    { name: "보리", species: "DOG", profilePhotoAssetId: 14 },
   ]);
   assert.deepEqual(form.saved, []);
 });
 
-test("#85-S5 등록 결과가 불명확하면 목록 확인을 안내하고 재제출을 막는다", async () => {
+test("#85-S5 등록 결과가 불명확하면 같은 사진으로 다시 시도하라고 안내한다", async () => {
   let calls = 0;
   const http = createApiClient({
     async fetch() {
@@ -139,14 +139,13 @@ test("#85-S5 등록 결과가 불명확하면 목록 확인을 안내하고 재�
       throw new TypeError("network unavailable");
     },
   });
-  const form = registrationForm(createPetManagementApi(http).register);
+  const form = registrationForm((values) => createPetManagementApi(http).register(values, 14));
 
-  await form.submit();
   await form.submit();
   assert.equal(calls, 1);
   assert.deepEqual(form.states, [
     { status: "saving" },
-    { status: "unconfirmed", message: "등록 결과를 확인하지 못했어요. 다시 등록하기 전에 목록을 확인해 주세요." },
+    { status: "unconfirmed", message: "등록 결과를 확인하지 못했어요. 같은 사진으로 다시 시도해 주세요." },
   ]);
   assert.deepEqual(form.saved, []);
 });
@@ -186,7 +185,7 @@ test("#85-S3 같은 HTTP 세션의 401은 로그인 안내를 표시한다", asy
   const http = createApiClient({
     fetch: async () => Response.json({ code: "UNAUTHORIZED", message: "로그인이 필요해요." }, { status: 401 }),
   });
-  const form = registrationForm(createPetManagementApi(http).register);
+  const form = registrationForm((values) => createPetManagementApi(http).register(values, 14));
 
   await form.submit();
   assert.deepEqual(form.states, [
@@ -206,7 +205,7 @@ test("#627-S3 등록 응답을 놓치면 같은 사진 자산 ID로 재시도해
     },
   }));
   const submit = createPetRegistrationSubmission(
-    () => ({ source: "http", accountId: "A" }), { canRetryUnconfirmed: true },
+    () => ({ source: "http", accountId: "A" }),
   );
   const statuses: string[] = [];
   const saved: string[] = [];
