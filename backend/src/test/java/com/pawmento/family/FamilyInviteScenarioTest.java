@@ -14,11 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.pawmento.support.PetRegistrationPhotos;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -27,28 +24,20 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.exception.AlreadyFamilyException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.CheckPetAccessQuery;
@@ -64,53 +53,17 @@ import com.pawmento.pet.application.port.in.DeletePetCommand;
 import com.pawmento.pet.application.port.in.DeletePetUseCase;
 import com.pawmento.pet.application.port.in.LockPetOwnerQuery;
 import com.pawmento.pet.application.port.in.LockPetOwnerUseCase;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.TestClock;
 
 // 시나리오는 docs/family/membership.md의 #133-S2~S5, S19다. 실제 PostgreSQL로 HTTP·잠금·동시 요청을 확인한다
 // 테스트 메서드에는 트랜잭션을 두지 않는다. 각 요청이 실제처럼 따로 커밋해야 동시성을 볼 수 있다
-@Import({ TestcontainersConfiguration.class, FamilyInviteScenarioTest.Time.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class FamilyInviteScenarioTest {
 
 	// 2026-11-24 12:00 Asia/Seoul
 	private static final Instant NOW = Instant.parse("2026-11-24T03:00:00Z");
-
-	@TestConfiguration(proxyBeanMethods = false)
-	static class Time {
-		@Bean
-		@Primary
-		MovableClock familyClock() {
-			return new MovableClock(NOW);
-		}
-	}
-
-	// 테스트 중에 시각을 옮길 수 있는 시계. 여러 스레드가 같이 읽는다
-	static final class MovableClock extends Clock {
-		private final AtomicReference<Instant> now;
-
-		MovableClock(Instant now) {
-			this.now = new AtomicReference<>(now);
-		}
-
-		void set(Instant instant) {
-			now.set(instant);
-		}
-
-		@Override
-		public ZoneId getZone() {
-			return ZoneOffset.UTC;
-		}
-
-		@Override
-		public Clock withZone(ZoneId zone) {
-			return this;
-		}
-
-		@Override
-		public Instant instant() {
-			return now.get();
-		}
-	}
 
 	@Autowired
 	private MockMvc mvc;
@@ -122,7 +75,7 @@ class FamilyInviteScenarioTest {
 	private TransactionTemplate transaction;
 
 	@Autowired
-	private MovableClock clock;
+	private TestClock clock;
 
 	@Autowired
 	private PetRegistrationPhotos createPet;
@@ -146,12 +99,12 @@ class FamilyInviteScenarioTest {
 	private DeletePetUseCase deletePet;
 
 	// 평소엔 진짜 저장소를 그대로 부르고, S19의 저장 실패 테스트에서만 한 번 실패시킨다
-	@MockitoSpyBean
+	@Autowired
 	private SavePetFamilyMemberPort saveFamily;
 
 	@BeforeEach
 	void resetClock() {
-		clock.set(NOW);
+		clock.setInstant(NOW);
 	}
 
 	@Test
@@ -237,14 +190,14 @@ class FamilyInviteScenarioTest {
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
 		// 만료 시각 정각부터는 쓸 수 없다
-		clock.set(NOW.plus(Duration.ofHours(24)));
+		clock.setInstant(NOW.plus(Duration.ofHours(24)));
 		joinCall(joiner, code)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
 		assertThat(memberships(pet, joiner)).isZero();
 
-		clock.set(NOW);
+		clock.setInstant(NOW);
 		long otherOwner = uniqueMemberId();
 		long family = uniqueMemberId();
 		long otherPet = pet(otherOwner);
@@ -307,7 +260,7 @@ class FamilyInviteScenarioTest {
 			blockedOnPetsLock();
 
 			// 기다리는 사이 만료 시각이 지나고, 그다음에 잠금이 풀린다
-			clock.set(NOW.plus(Duration.ofHours(24)).plusSeconds(1));
+			clock.setInstant(NOW.plus(Duration.ofHours(24)).plusSeconds(1));
 			release.countDown();
 			holder.get(5, TimeUnit.SECONDS);
 
@@ -401,11 +354,11 @@ class FamilyInviteScenarioTest {
 		long otherPet = pet(otherOwner);
 		issue(owner, pet);                    // NOW 발급 → NOW+24h 만료
 		issue(otherOwner, otherPet);          // 다른 반려동물, 같이 만료됨
-		clock.set(NOW.plus(Duration.ofHours(1)));
+		clock.setInstant(NOW.plus(Duration.ofHours(1)));
 		String stillValid = issue(owner, pet); // NOW+25h 만료
 
 		// 첫 코드의 만료 시각 정각. 가입 기준(expires_at > now)으로는 이미 쓸 수 없는 코드다
-		clock.set(NOW.plus(Duration.ofHours(24)));
+		clock.setInstant(NOW.plus(Duration.ofHours(24)));
 		// 권한이 없거나 없는 반려동물이면 거절만 하고 만료된 코드를 정리하지 않는다
 		issueCall(uniqueMemberId(), pet).andExpect(status().isForbidden());
 		issueCall(owner, Long.MAX_VALUE).andExpect(status().isNotFound());

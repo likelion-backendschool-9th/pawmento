@@ -13,6 +13,8 @@ import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
+import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
@@ -41,8 +43,10 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 @ExtendWith(TestClockResetExtension.class)
 @MockitoSpyBean(types = {
 		CheckQuestionPetAccessPort.class,
+		DeletePetInviteCodesByIssuerPort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
+		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
