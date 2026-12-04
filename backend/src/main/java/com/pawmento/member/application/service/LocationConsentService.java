@@ -55,7 +55,8 @@ public class LocationConsentService
 		recordConsentPort.record(member.getId(), EnumSet.of(ConsentItem.LOCATION), Instant.now(clock));
 	}
 
-	// #506-S16 동의 버전만 지우고 동의 이력은 남긴다. 저장된 위치를 지우는 것은 Q3에 따라 작업 순서 8에서 한다
+	// #506-S16 동의 버전만 지우고 동의 이력은 남긴다. 저장된 위치의 파기는 #597의 전체 철회 작업이 맡는다.
+	// 회원 행을 잠그므로, 동의 확인(for share)을 통과한 위치 저장이 있으면 그 커밋을 기다린다
 	@Override
 	@Transactional
 	public void revoke(Long memberId) {
@@ -64,11 +65,14 @@ public class LocationConsentService
 		saveMemberPort.save(member);
 	}
 
-	// #506-S15 다른 도메인이 위치를 저장하기 전에 부른다
+	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.
+	// 회원 행을 공유 잠금(for share)으로 읽어 저장이 커밋될 때까지 철회(for update)가 기다리게 한다.
+	// 철회가 커밋된 뒤에 이전 동의로 위치가 저장되는 일을 막는다 (#595 리뷰, #597 경합 2·3).
+	// PostgreSQL은 읽기 전용 트랜잭션에서 for share를 거절하므로 readOnly를 두지 않는다
 	@Override
-	@Transactional(readOnly = true)
+	@Transactional
 	public void requireConsent(Long memberId) {
-		Member member = loadMemberPort.loadById(memberId).orElseThrow(MemberNotFoundException::new);
+		Member member = loadMemberPort.loadForShare(memberId).orElseThrow(MemberNotFoundException::new);
 		if (member.needsLocationConsent()) {
 			throw new LocationConsentRequiredException();
 		}
