@@ -6,9 +6,9 @@ import type { AccessRecheckState } from "./serverPetSelection.ts";
  * 화면 진입 UX일 뿐이며 서버 권한 검사를 대신하지 않는다 */
 export type EmptyPetEntry = "open" | "checking" | "failed" | "welcome";
 
-// 0마리여도 열 수 있는 곳: 새 아이 등록, 초대 코드 참여, 로그아웃·탈퇴가 있는 내 정보, 관리자 화면
+// 0마리여도 열 수 있는 곳: 새 아이 등록, 초대 코드 참여, 관리자 화면. 로그아웃은 첫 선택 화면의 계정 줄에서 한다
 export function isEmptyPetAllowedRoute(pathname: string) {
-  return pathname === "/pets/new" || pathname === "/family/join" || pathname === "/account" ||
+  return pathname === "/pets/new" || pathname === "/family/join" ||
     pathname === "/admin" || pathname.startsWith("/admin/");
 }
 

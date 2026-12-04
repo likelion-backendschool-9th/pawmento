@@ -7,7 +7,7 @@ import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { PhotoPicker } from "@/components/PhotoPicker";
-import { isDemoAccount } from "../types/account";
+import { displayName, isDemoAccount } from "../types/account";
 import type { Pet, PetInput } from "@/features/pet/types/Pet";
 import { usePetKindInput } from "@/features/pet/hooks/usePetKindInput";
 import type { PetKindDraft } from "@/features/pet/utils/petKindInput";
@@ -43,10 +43,12 @@ function ServerStartChoices() {
         <h1>어떻게 시작할까요?</h1>
         <p>처음 만드는 공간도, 함께 나누는 공간도 좋아요.</p>
       </header>
-      <StartChoices registerHref="/pets/new" joinHref="/family/join">
-        {/* 함께하는 아이가 없어도 로그아웃은 할 수 있다(#626-S3) */}
-        <button type="button" className={s.continue} onClick={async () => { await app.signOut(); router.replace("/"); }}>다른 계정으로 로그인</button>
-      </StartChoices>
+      <StartChoices registerHref="/pets/new" joinHref="/family/join" />
+      {/* 함께하는 아이가 없어도 이 화면에서 로그아웃할 수 있다. 회원 탈퇴는 #701에서 같은 줄에 더한다(#626-S3) */}
+      {app.account && <div className={s.accountRow}>
+        <p>{displayName(app.account)} 계정으로 로그인했어요</p>
+        <button type="button" onClick={async () => { await app.signOut(); router.replace("/"); }}>로그아웃</button>
+      </div>}
     </section>
   </main>;
 }

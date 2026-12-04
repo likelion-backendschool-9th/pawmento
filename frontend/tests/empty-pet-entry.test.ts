@@ -45,12 +45,12 @@ test("#626-S2 [외부] 목록 조회 실패·응답 유실은 0마리로 보지 
   assert.equal(selection.getSnapshot().status, "empty", "다시 시도해 목록을 확인한 뒤에만 첫 선택");
 });
 
-test("#626-S3 0마리면 일반 화면 직접 주소는 첫 선택으로 보내고, 등록·초대 참여·내 정보·관리자 화면은 연다", async () => {
+test("#626-S3 0마리면 일반 화면·내 정보 직접 주소는 첫 선택으로 보내고, 등록·초대 참여·관리자 화면은 연다", async () => {
   const empty: ServerPetState = { status: "empty", pet: null, requestedId: null };
-  for (const path of ["/home", "/community", "/community/new", "/places", "/more", "/me", "/me/activity", "/settings", "/pets", "/pets/manage/1", "/family/invite/1"]) {
+  for (const path of ["/home", "/community", "/community/new", "/places", "/more", "/me", "/me/activity", "/settings", "/account", "/pets", "/pets/manage/1", "/family/invite/1"]) {
     assert.equal(emptyPetEntry(path, undefined, empty, idle), "welcome", path);
   }
-  for (const path of ["/pets/new", "/family/join", "/account", "/admin/reports"]) assert.equal(emptyPetEntry(path, undefined, empty, idle), "open", path);
+  for (const path of ["/pets/new", "/family/join", "/admin/reports"]) assert.equal(emptyPetEntry(path, undefined, empty, idle), "open", path);
 
   // 주소로 연 아이에 접근할 수 없으면 남은 아이를 확인해 0마리면 첫 선택, 남았으면 기존 안내
   let remaining: ServerPet[] = [];
