@@ -17,8 +17,7 @@
 | [#226](https://github.com/likelion-backendschool-9th/pawmento/issues/226) | 정보 지도 내 위치 주변 보기와 가까운 순 목록        | [near-me.md](near-me.md)                 |
 | [#317](https://github.com/likelion-backendschool-9th/pawmento/issues/317) | 정보 지도: 지도 중심 화면과 주변 목록 시트          | [map-sheet.md](map-sheet.md)             |
 | [#239](https://github.com/likelion-backendschool-9th/pawmento/issues/239) | 정보 지도 장소 카드의 가려진 주소 보완              | [place-address.md](place-address.md)     |
-| [#560](https://github.com/likelion-backendschool-9th/pawmento/issues/560) | 다이어리 주소·장소명 검색 (#271) | [diary-location-search.md](diary-location-search.md) |
-| [#651](https://github.com/likelion-backendschool-9th/pawmento/issues/651) | 실제 검색 공급자 연결 준비·담당 확인표 | [공급자 연결 준비](diary-location-search.md#실제-공급자-연결-준비-651) |
+| [#568](https://github.com/likelion-backendschool-9th/pawmento/issues/568) | 다이어리 주소·장소명 검색 중단 (#271, 이전 계획 #560·#585·#651) | [diary-location-search.md](diary-location-search.md) |
 
 ## 정한 것
 
@@ -44,6 +43,7 @@
 - **작성 권한과 입력 계약**: diary가 작성자/아이 접근을 검사하고 map 입력 포트에 서버 결정 ID·작성자·revision·nullable 위치를 전달한다. map은 기록 작성자 역조회나 별도 위치 PUT/DELETE를 두지 않는다. 지도 조회의 인증·작성자 범위 검사는 유지한다. (고침 #53: 단일 쓰기 경로와 내부 포트 확정)
 - **주소 조회 실행 위치**: 서버 diary가 저장 트랜잭션 시작 전 map 주소 조회 입력 포트를 호출한다. apply는 DB 쓰기만 하고 외부 API를 부르지 않는다. 실패/타임아웃은 주소 없이 저장한다. (고침 #53: DB 트랜잭션의 외부 응답 대기 제거)
 - **기록 삭제**: diary가 부모 존재/권한·버전을 검사하고 같은 트랜잭션에서 null 위치를 전달해 map 행을 실제 삭제한다. 없으면 무시하며 map에는 tombstone을 두지 않는다. (고침 #53: 동기 저장과 부모 버전 검사로 보호)
+- **다이어리 위치 검색**: 다이어리에는 주소·장소명 검색을 두지 않는다. 사진 GPS(AUTO/NONE), 지도에서 직접 고르는 수동 핀, 역지오코딩 주소 표시만 유지한다. 장소 찾기는 정보 지도 검색이 맡는다. [중단 결정](diary-location-search.md) (고침 #568: 다이어리 위치 검색 중단)
 
 지도 입력은 인증된 HTTP 요청을 직접 받는 위치 쓰기 API가 아니라 diary가 호출하는 내부 포트다. diary가 기록 ID·아이·원 작성자·버전을 서버에서 결정하고, map은 `diaryId`, `petId`, `createdBy`, `revision`, nullable 위치를 같은 DB 트랜잭션에서 반영한다. 삭제된 record 접근 확인 포트는 사용하지 않는다. 지도 핀에서 전달하는 `diaryId` 역시 해당 diary 일기를 식별하며, 일기 상세는 diary API가 자체 권한 검사 후 제공한다. (고침 #80: 기록 소유권과 연동 방향 통일)
 
@@ -89,7 +89,6 @@
 
 ## 아직 정하지 않은 것
 
-- **검색 공급자 계약**: 다이어리는 주소와 장소명 검색을 모두 포함한다(사용자 결정). [#560 계획](diary-location-search.md)의 Q1에서 장소명 검색 공급자의 이용·보관·출처·좌표 계약을 지도 담당과 확정한다. (고침 #560: 주소 전용에서 주소·장소명 모두로 범위 확정)
 - **네이버 지도 키를 발급할 계정**: 지도 담당(장준영)의 개인 계정으로 발급해 팀이 함께 쓰는 것을 제안한다. 팀 확인, 결제수단 등록 여부, 호출 한도(사용량이 발급 계정에 붙는다) 확인이 필요하다. 키는 git에 올리지 않고 환경변수로만 넣는다.
 - **개발 서버 도메인(HTTPS)을 네이버 앱의 웹 서비스 URL로 등록하는 시기**: 개발 서버 배포(#10)와 맞춘다.
 - **핀이 많을 때의 묶음 표시(클러스터)를 서버와 프론트엔드 중 어디서 할지**
