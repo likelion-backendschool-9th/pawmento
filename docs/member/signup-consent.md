@@ -168,9 +168,9 @@
    - 서비스 이용약관 제10조③·제11조와 개인정보 동의 4항(탈퇴 30일 뒤 전체 삭제)은 [회원 탈퇴](withdrawal.md) 작업 순서 6의 3단계와 스케줄러가 켜진 뒤에 공개한다 (고침 #511: #518 리뷰) → 약관은 모든 기능을 갖춰 배포하는 12/10(발표일) 기준으로 쓰기로 해, 이 조항들을 #637에서 먼저 넣었다. 대신 스케줄러를 12/10 배포 전에 켜고, 늦어지면 공개 전에 본문에서 뺀다 (고침 #506: 12/4 결정, #637 리뷰)
    - 개인정보 처리방침(누구나 보는 공개 문서) 초안과 `/privacy-policy` 페이지도 이 단계에서 더한다
 7. 위치정보 동의 저장과 API — S13, S14, S16의 동의 부분
-   - 파일: `member.location_consent_version` 컬럼, `MemberResponse`의 `locationConsentRequired`, 새 `AgreeLocationConsentUseCase`·`RevokeLocationConsentUseCase`, 다른 도메인이 묻는 입력 포트 `CheckLocationConsentUseCase`, `ErrorCode`에 `LOCATION_CONSENT_REQUIRED`
+   - 파일: `member.location_consent_version` 컬럼, `MemberResponse`의 `locationConsentRequired`, 새 `AgreeLocationConsentUseCase`·`RevokeLocationConsentUseCase`, 다른 도메인이 묻는 입력 포트 `CheckLocationConsentUseCase`(막는 곳)·`GetLocationConsentUseCase`(값으로 고르는 곳, 고침 #678), `ErrorCode`에 `LOCATION_CONSENT_REQUIRED`
 8. 위치 기능에서 동의 확인 — S15, S16의 파기 부분(Q3). 다이어리·미디어 파기와 PROCESSING/완료 응답·조회 상태는 [#597](../diary/location-consent-revocation.md)에 맞춰 산책·확인자료 담당과 연결한다. 모든 담당 정리 전에 전체 완료 응답을 개방하지 않는다 (고침 #597: 전체 철회 연결 순서)
-   - map(산책 시작·좌표), diary(위치 붙이기), media(사진 위치 사용 동의 전)가 `CheckLocationConsentUseCase`를 부른다. 도메인마다 PR을 나누고 각 담당에게 리뷰를 받는다
+   - 저장을 막는 곳(map 산책 시작·좌표, diary 위치 붙이기)은 `CheckLocationConsentUseCase`(회원 행 공유 잠금, 미동의 403)를 부른다. 동의 여부로 처리 방식만 고르는 곳(media 업로드 세션의 사진 위치 후보)은 `GetLocationConsentUseCase`(잠그지 않음, 예외 없음, 결과 `GetLocationConsentResult`)를 부른다. 도메인마다 PR을 나누고 각 담당에게 리뷰를 받는다 (고침 #678: #689 리뷰 — 두 포트의 쓰임을 나눔)
    - 화면: 위치 기능 진입 때 `locationConsentRequired`면 동의 시트, 403 `LOCATION_CONSENT_REQUIRED`도 같은 시트
    - 8-1 산책 막기: map의 `RequireLocationConsentPort`가 산책 시작·좌표 보내기에서 묻는다(S15). 설정 `pawmento.location.consent-gate.enabled`(위치 기능 전체가 같이 읽음, 고침 #678: 이전 이름 `pawmento.map.walk-location-consent.enabled`)(기본 false)가 켜졌을 때만 확인한다. 기존 회원 대부분이 아직 위치 동의가 없어, 8-2 화면(동의 시트·403 처리)이 개발 서버에 들어간 뒤 켠다. 동의 전 막기 설정과 같은 방식이다(#621 리뷰). 철회할 때의 산책 파기는 map의 `PurgeWalksUseCase`를 #597 공통 철회 작업에 연결할 때 한다. 확인: `./gradlew test --tests '*WalkStartPointsRaceTest' --tests '*WalkStartEndScenarioTest'` (고침 #506: 도메인별로 나눔)
 
