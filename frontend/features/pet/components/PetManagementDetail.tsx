@@ -11,6 +11,7 @@ import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
+import { PetManagementRemoval } from "./PetManagementRemoval";
 import { PetManagementMode } from "./PetManagementMode";
 import { PetManagementEditor } from "./PetManagementEditor";
 import { modeEntry, petManagementModeHref } from "../utils/petManagementMode";
@@ -165,6 +166,7 @@ function ServerDetail({ session, api, href, entry }: {
             모드 변경
           </button>
         </div>
+        <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} />
       </section>
     </div>
   );

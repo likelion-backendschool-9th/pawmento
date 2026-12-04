@@ -277,6 +277,9 @@ export function PlaceSearchPanel({
         {view === "results" && places.length > 0 && (
           <>
             <PlaceSearchHeading />
+            {places.some((place) => place.distanceMeters !== null) && (
+              <p className={styles.distanceHint}>거리 기준 · 검색 전 지도 중심</p>
+            )}
             <ul
               className={`${styles.results} ${candidatesDisabled ? styles.stale : ""}`}
               aria-label="장소 이름"

@@ -8,25 +8,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionAdminDeniedException;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.SaveQuestionPort;
 import com.pawmento.question.domain.exception.InvalidQuestionException;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,11 +32,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false"
-})
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class QuestionAdminCreateScenarioTest {
   @Autowired MockMvc mvc;
@@ -49,8 +43,8 @@ class QuestionAdminCreateScenarioTest {
   @Autowired GetMemberUseCase members;
   @Autowired CreateAdminQuestionUseCase create;
   @Autowired PlatformTransactionManager transactions;
-  @MockitoSpyBean SaveQuestionPort questionRows;
-  @MockitoSpyBean java.time.Clock clock;
+  @Autowired SaveQuestionPort questionRows;
+  @Autowired TestClock clock;
   final JsonMapper json = JsonMapper.builder().build();
   long admin;
   long user;
@@ -112,11 +106,11 @@ class QuestionAdminCreateScenarioTest {
           .andExpect(status().isOk()).andExpect(jsonPath("totalElements").value(1))
           .andExpect(jsonPath("items[0].questionId").value(id));
     }
-    doReturn(Instant.parse("2026-11-23T00:00:00.123456789Z")).when(clock).instant();
+    clock.setInstant(Instant.parse("2026-11-23T00:00:00.123456789Z"));
     var created = response(as(admin, "ADMIN", post("/api/v1/admin/questions")
         .contentType(MediaType.APPLICATION_JSON).content(body("ACTIVE", prefix)))
         .andExpect(status().isCreated()));
-    reset(clock);
+    clock.reset();
     long id = ((Number) created.get("questionId")).longValue();
     var detail = response(as(admin, "ADMIN", get("/api/v1/admin/questions/" + id))
         .andExpect(status().isOk()));

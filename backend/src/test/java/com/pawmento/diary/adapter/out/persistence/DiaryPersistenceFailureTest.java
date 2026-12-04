@@ -56,7 +56,7 @@ class DiaryPersistenceFailureTest {
   @DisplayName("#32-S22 아이 삭제의 알려진 제약만 충돌로 변환하고 다른 아이·일기 제약 오류의 원인은 그대로 보존한다")
   void petConstraintCause() {
     var rows = mock(PetJpaRepository.class);
-    var adapter = new PetPersistenceAdapter(rows);
+    var adapter = new PetPersistenceAdapter(rows, mock(PetSelectionJpaRepository.class));
     for (String state : new String[] {"23001", "23503"}) {
       var error = failure("fk_diary_entries_pet", state);
       doThrow(error).when(rows).flush();

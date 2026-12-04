@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaCleanupTransactions;
 import com.pawmento.media.domain.*;
@@ -16,16 +15,17 @@ import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.io.ByteArrayInputStream;
-import java.time.*;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.*;
@@ -33,12 +33,7 @@ import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class QuestionAnswerAttachmentScenarioTest {
   @Autowired MockMvc mvc;
@@ -50,25 +45,23 @@ class QuestionAnswerAttachmentScenarioTest {
   @Autowired com.pawmento.pet.application.port.out.DeletePetPort petStorage;
   @Autowired SignUpMemberUseCase members;
   @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-  @MockitoBean Clock clock;
+  @Autowired TestClock clock;
   @MockitoBean SelectQuestionPort selection;
-  @MockitoSpyBean QuestionProgressStorePort progress;
-  @MockitoSpyBean QuestionAnswerStorePort answers;
-  @MockitoSpyBean GetMemberUseCase memberDetails;
+  @Autowired QuestionProgressStorePort progress;
+  @Autowired QuestionAnswerStorePort answers;
+  @Autowired GetMemberUseCase memberDetails;
   @Autowired SaveMediaAssetPort saveMedia;
   @Autowired com.pawmento.question.application.port.in.GetQuestionAnswerUseCase detail;
   @Autowired QuestionAttachmentsPort links;
   @Autowired MediaCleanupTransactions cleanup;
-  @MockitoSpyBean QuestionMediaPort media;
-  @MockitoSpyBean ReadMediaFilePort files;
+  @Autowired QuestionMediaPort media;
+  @Autowired ReadMediaFilePort files;
   long member, pet;
   List<Map<String, Object>> pool;
 
   @BeforeEach
   void setup() {
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-20T14:59:00Z"));
-    when(clock.getZone()).thenReturn(ZoneId.of("Asia/Seoul"));
-    when(clock.withZone(any())).thenReturn(clock);
+    clock.setInstant(Instant.parse("2026-11-20T14:59:00Z"));
     when(selection.select(anyList())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).getFirst());
     member =
         members
@@ -215,7 +208,7 @@ class QuestionAnswerAttachmentScenarioTest {
     assertThat(refs(image)).isEqualTo(1);
     assertThat(refs(audio)).isEqualTo(1);
     long next = ensure();
-    when(clock.instant()).thenReturn(Instant.parse("2026-11-23T16:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-23T16:00:00Z"));
     call(patch(answerPath(answer))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"version\":0,\"attachmentIds\":[" + audio + "," + image + "]}"))
