@@ -787,13 +787,12 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[장애]` `PetProfilePhotoScenarioTest.replacementRollsBackAfterUpdatingReferences`와 `PetProfilePhotoScenarioTest.petDeletionRollsBackAfterReleasingPhoto`(#130-S7)를 남겼다.
 - `[이관]` `PetBirthYearSchemaUpgradeTest.migrationPreservesRowsAndCanRepeat`와 `PetBirthYearSchemaUpgradeTest.constraintValidatesExistingRows`(#178-S3)를 남겼다.
 
-### postcard: 요청·생성·보관·정리 (52 → 47)
+### postcard: 요청·생성·보관·정리 (52 → 48)
 
 엽서 요청·생성·보관·정리 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#470). 백엔드 postcard 패키지의 테스트 메서드를 셌다. postcard 테스트가 다루는 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하다. 예외 이름은 `[동시성]` 3개, `[이관]` 1개, `[외부]` 1개, `[경계]` 2개를 붙였다.
 
 | 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
-| `PostcardScenarioTest.consentRequiredAtUseCase`(#103-S2) | `PostcardScenarioTest.rejectedRequests`(#103-S2)가 동의를 생략하거나 `false`로 보낸 HTTP 요청의 400 `VALIDATION`을 본다. 거절 요청을 모두 보낸 뒤 엽서가 없고 회원과 전체 사용 횟수, 복사 사진 수가 늘지 않는지 본다. | HTTP 요청은 유스케이스를 호출하기 전에 본문 검증에서 거절된다. 입력 포트를 직접 호출해 동의가 `false`일 때 `PostcardConsentRequiredException`이 발생하고 엽서와 회원·전체 횟수가 늘지 않는지 보는 검사가 빠진다. |
 | `PostcardSchemaUpgradeTest.reRunKeepsGenerators`(#103-S4) | `PostcardSchemaUpgradeTest.existingRowsGetFakeGenerator`(#103-S4)가 한 행의 생성기를 `cloudflare`로 바꾼 뒤 스키마 업데이트를 다시 실행할 수 있는지 본다. 두 행의 생성기 값이 각각 `cloudflare`와 `fake`로 남고, 확인 대상 열이 2개인지 본다. | 없음 |
 | `CloudflarePostcardImageAdapterTest.missingOrUnknownImageFails`(#103-S7) | `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)의 입력 목록에서 이미지가 없는 응답과 알 수 없는 바이트가 담긴 응답에 각각 `PostcardGenerationFailedException`이 발생하는지 본다. 예외 메시지에 각각 `no image`와 `format`이 들어가는지 본다. | 같은 어댑터와 모의 서버에서 이미지가 없는 응답과 알 수 없는 바이트 응답을 순서대로 받아 두 번 실패하는 검사가 빠진다. |
 | `CloudflarePostcardImageAdapterTest.brokenImageFails`(#103-S7) | `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)의 입력 목록에서 잘린 PNG, 잘린 JPEG, 중간이 깨진 PNG 각각에 `PostcardGenerationFailedException`이 발생하고 예외 메시지에 `broken`이 들어가는지 본다. 모의 서버가 각 요청을 받았는지도 본다. | 같은 어댑터와 모의 서버에서 잘린 PNG, 잘린 JPEG, 중간이 깨진 PNG 응답을 순서대로 받아 세 번 실패하는 검사가 빠진다. |
