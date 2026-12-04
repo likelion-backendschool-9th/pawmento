@@ -5,6 +5,7 @@ import { CollectionHeading } from "@/components/CollectionHeading";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Photo } from "@/components/Photo";
+import { AttachmentPhoto } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
 import { categories } from "@/features/community/utils/categories";
 import type { Category } from "@/features/community/types/community";
@@ -281,6 +282,9 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
                 key={post.id}
                 className={s.postCard}
               >
+                {post.thumbnailUrl && (
+                  <AttachmentPhoto src={post.thumbnailUrl} alt="" className={s.postPhoto} />
+                )}
                 <div>
                   <span className="badge">{post.categoryName}</span>
                   <h2>{post.title}</h2>

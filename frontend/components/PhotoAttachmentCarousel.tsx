@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Photo } from "./Photo";
@@ -16,7 +17,24 @@ export type PhotoSlide = {
   retry?: () => void;
 };
 
-export function PhotoAttachmentCarousel({ photos, disabled }: { photos: PhotoSlide[]; disabled: boolean }) {
+type CarouselProps =
+  | { photos: PhotoSlide[]; disabled: boolean; readOnly?: false }
+  | { photos: Pick<PhotoSlide, "id" | "src">[]; readOnly: true };
+
+export function AttachmentPhoto({ src, alt, className }: { src: string; alt: string; className: string }) {
+  const [failedSource, setFailedSource] = useState<string>();
+  return (
+    <span className={`photo ${className}`}>
+      {/* 인증 파일은 응답 경로를 브라우저의 이미지 요청에 그대로 쓴다. */}
+      {failedSource !== src && (
+        <Image key={src} src={src} overrideSrc={src} alt={alt} fill unoptimized onError={() => setFailedSource(src)} />
+      )}
+    </span>
+  );
+}
+
+export function PhotoAttachmentCarousel(props: CarouselProps) {
+  const { photos } = props;
   const track = useRef<HTMLDivElement>(null);
   const movedPhoto = useRef<string | null>(null);
   const [position, setPosition] = useState(0);
@@ -62,7 +80,12 @@ export function PhotoAttachmentCarousel({ photos, disabled }: { photos: PhotoSli
           const nearest = slides.reduce((best, slide, index) => Math.abs(slide.offsetLeft - node.scrollLeft) < Math.abs(slides[best].offsetLeft - node.scrollLeft) ? index : best, 0);
           setPosition(nearest);
         }}>
-        {photos.map((photo, index) => {
+        {props.readOnly ? props.photos.map((photo, index) => (
+          <div key={photo.id} className={s.slide} role="group" aria-roledescription="슬라이드" aria-label={`${index + 1} / ${photos.length}`}>
+            <AttachmentPhoto src={photo.src} alt={`${index + 1}번째 사진`} className={s.photo} />
+          </div>
+        )) : props.photos.map((photo, index) => {
+          const { disabled } = props;
           const { moveForward, moveBackward, status, retry } = photo;
           const hasActions = moveForward || moveBackward || retry;
           const hasDetails = hasActions || status;
