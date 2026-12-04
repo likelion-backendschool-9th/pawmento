@@ -391,7 +391,7 @@ class WalkPointsScenarioTest {
 			.andExpect(status().isCreated())
 			.andReturn();
 		long id = readBody(signUp).get("id").asLong();
-		// 산책은 위치정보 동의가 필요하다(#506-S15). 동의 없이 막히는 것은 WalkLocationConsentScenarioTest가 확인한다
+		// 산책은 위치정보 동의가 필요하다(#506-S15). 동의 없이 막히는 것은 WalkStartPointsRaceTest가 확인한다
 		locationConsents.agree(id);
 		ResultActions login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)));
