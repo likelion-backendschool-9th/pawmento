@@ -28,15 +28,16 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [rotation, setRotation] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [showSwipeHint, setShowSwipeHint] = useState(false);
-  const [anchor, setAnchor] = useState({ x: 0, y: 0, radius: 125, size: 60 });
+  const [anchor, setAnchor] = useState({ x: 0, y: 0, radius: 125, size: 58, bottomClip: 24 });
   const others = choices.filter(item => item.id !== pet?.id);
   const orbit = profileOrbit(others.length, rotation);
   const measureAnchor = useCallback(() => {
     const rect = opener.current?.querySelector("span")?.getBoundingClientRect();
     if (!rect) return;
-    const width = Math.min(window.innerWidth, 480), size = Math.max(54, Math.min(64, width * .16));
+    const width = Math.min(window.innerWidth, 480), size = Math.max(54, Math.min(58, width * .15));
     setAnchor({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
-      radius: Math.min(125, (width - size - 24) / 2), size });
+      radius: Math.min(125, (width - size - 24) / 2), size,
+      bottomClip: Math.max(0, rect.y + rect.height / 2 - (opener.current?.closest("nav")?.getBoundingClientRect().top ?? rect.y) + 4) });
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -153,7 +154,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
             <div className={s.empty} role="alert"><p>{error}</p><button type="button" className={s.retry} onClick={() => void showPicker()}>다시 불러오기</button></div> : others.length ? <>
               {others.length > 5 && showSwipeHint && <p role="status" className={s.swipeHint} style={{ left: anchor.x, top: anchor.y - anchor.radius - anchor.size / 2 - 32 }}>좌우로 밀어 다른 아이를 만나보세요</p>}
               <div className={s.wheel} data-dragging={dragging} aria-label="다른 반려동물 프로필"
-                style={{ left: anchor.x, top: anchor.y, width: anchor.radius * 2 + anchor.size + 16, height: anchor.radius + anchor.size / 2 + 12 }}
+                style={{ left: anchor.x, top: anchor.y, width: anchor.radius * 2 + anchor.size + 16, height: anchor.radius + anchor.size / 2 + 12, clipPath: `inset(-8px -8px ${anchor.bottomClip}px)` }}
                 onPointerDown={event => {
                   if (event.button !== 0 || !event.isPrimary) return;
                   dragged.current = false;
@@ -170,16 +171,16 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
                   const angle = Math.atan2(event.clientX - anchor.x, anchor.y - event.clientY);
                   const delta = Math.atan2(Math.sin(angle - current.angle), Math.cos(angle - current.angle));
                   current.angle = angle; setDragging(true);
-                  setRotation(value => Math.max(0, Math.min(others.length - 5, value - delta * 180 / Math.PI / 32.5)));
+                  setRotation(value => Math.max(0, Math.min(others.length - 5, value - delta * 180 / Math.PI / 28)));
                 }}
                 onPointerUp={finishRotation} onPointerCancel={finishRotation}
                 onClickCapture={event => { if (dragged.current) { event.preventDefault(); event.stopPropagation(); } }}>
                 {orbit.map(({ index, angle, visible, peek }) => {
-                  const displayAngle = peek ? Math.sign(angle) * 80 : angle;
+                  const displayAngle = angle;
                   const item = others[index];
                   return <button type="button" key={item.id} className={s.choice} hidden={!visible && !peek} data-peek={peek}
                     style={{ width: anchor.size, height: anchor.size,
-                      transform: `translate(-50%, -50%) rotate(${displayAngle}deg) translateY(-${anchor.radius + (peek ? 24 : 0)}px) rotate(${-displayAngle}deg) scale(${peek ? .65 : 1})` }}
+                      transform: `translate(-50%, -50%) rotate(${displayAngle}deg) translateY(-${anchor.radius}px) rotate(${-displayAngle}deg)` }}
                     aria-label={peek ? (angle < 0 ? "이전 반려동물 보기" : "다음 반려동물 보기") : `${item.name} 선택`} title={item.name} onClick={() => { if (peek) { setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + Math.sign(angle)))); return; } setCandidate(item); setError(""); }}>
                     <NavPetPortrait pet={item} className={s.petPortrait} />
                   </button>;

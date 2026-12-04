@@ -134,7 +134,7 @@ test("#233-S6 다른 기억은 직전 항목을 반복하지 않고 단일·빈 
 test("#633-S1 프로필은 홈 축의 위쪽 반원에만 배치하고 많은 아이는 원호를 따라 처음부터 끝까지만 이동한다", () => {
   assert.deepEqual(profileOrbit(0), []);
   assert.deepEqual(profileOrbit(1).map(x => x.angle), [0]);
-  assert.deepEqual(profileOrbit(5).map(x => x.angle), [-65, -32.5, 0, 32.5, 65]);
+  assert.deepEqual(profileOrbit(5).map(x => x.angle), [-56, -28, 0, 28, 56]);
   const visible = (rotation: number) => profileOrbit(8, rotation).filter(x => x.visible).map(x => x.index);
   assert.deepEqual(visible(0), [0, 1, 2, 3, 4]);
   assert.deepEqual(visible(1), [1, 2, 3, 4, 5]);
@@ -146,7 +146,7 @@ test("#633-S1 프로필은 홈 축의 위쪽 반원에만 배치하고 많은 �
   for (const rotation of [0, .25, 2, 7.5, -3]) {
     const items = profileOrbit(8, rotation).filter(x => x.visible);
     assert.ok(items.length > 0 && items.length <= 5);
-    assert.ok(items.every(x => x.angle >= -65 && x.angle <= 65));
+    assert.ok(items.every(x => x.angle >= -56 && x.angle <= 56));
     assert.equal(new Set(items.map(x => x.index)).size, items.length);
   }
 });
