@@ -274,3 +274,35 @@ test("#85-S22 화면 이탈로 모드 재조회가 취소되면 늦은 응답을
   await setImmediate();
   assert.equal(selection.getSnapshot().pet?.id, "2");
 });
+
+test("#85-S27 삭제한 대상의 늦은 응답을 버리고 다른 반려동물 선택을 유지한다", async () => {
+  const { hint } = hints();
+  const responses: ReturnType<typeof deferred<ServerPet>>[] = [];
+  const selection = createServerPetSelection("a", () => {
+    const response = deferred<ServerPet>();
+    responses.push(response);
+    return response.promise;
+  }, hint, () => assert.fail());
+
+  const first = selection.confirm("1");
+  responses[0].resolve(pet("1"));
+  await first;
+  const late = selection.confirm("1");
+  selection.denyAccess("1");
+  responses[1].resolve(pet("1"));
+  assert.equal(await late, false);
+  assert.equal(hint.read("a"), null);
+  assert.equal(selection.getSnapshot().status, "forbidden");
+
+  const oldSelection = selection.confirm("1");
+  responses[2].resolve(pet("1"));
+  await oldSelection;
+  const newSelection = selection.confirm("2");
+  selection.denyAccess("1");
+  assert.equal(hint.read("a"), null);
+  responses[3].resolve(pet("2"));
+  assert.equal(await newSelection, true);
+  selection.denyAccess("1");
+  assert.equal(hint.read("a"), "2");
+  assert.equal(selection.getSnapshot().pet?.id, "2");
+});

@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.family.application.port.in.LeaveFamilyCommand;
+import com.pawmento.family.application.port.in.LeaveFamilyUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import java.time.Instant;
@@ -69,6 +71,7 @@ class MapPinScenarioTest {
 	private JdbcTemplate jdbcTemplate;
 	@Autowired private CreatePetUseCase pets;
 	@Autowired private SavePetFamilyMemberPort family;
+	@Autowired private LeaveFamilyUseCase leave;
 
 	private record Guardian(long id, Cookie cookie) {
 	}
@@ -187,7 +190,7 @@ class MapPinScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#19-S7 같은 아이의 현재 가족 핀은 함께 조회하고 비가족은 거부한다 (고침 #453: 승인 #448 가족 공동 조회)")
+	@DisplayName("#19-S7 같은 아이의 현재 가족 핀은 함께 조회하고 비가족과 가족에서 나간 회원은 거부한다 (고침 #453: 승인 #448 가족 공동 조회)")
 	void currentFamilySharesPins() throws Exception {
 		Guardian me = signUpAndLogin();
 		Guardian other = signUpAndLogin();
@@ -209,6 +212,10 @@ class MapPinScenarioTest {
 		mockMvc.perform(post("/api/v1/maps/walks").cookie(other.cookie())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":" + pet + "}"))
 			.andExpect(status().isForbidden());
+		// 가족에서 나가면 함께 보던 핀도 실제 가족 접근 확인에서 거절된다(#682 리뷰: 지운 #585-S1의 이탈 확인)
+		leave.leave(new LeaveFamilyCommand(other.id(), pet));
+		mockMvc.perform(pins(other, pet, AREA)).andExpect(status().isForbidden());
+		mockMvc.perform(pins(me, pet, AREA)).andExpect(status().isOk());
 	}
 
 	private long saveLocation(Guardian guardian, long petId, double latitude, double longitude, String placeName) {

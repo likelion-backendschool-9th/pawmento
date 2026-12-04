@@ -2,19 +2,17 @@ package com.pawmento.question;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,12 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 // question이 맡는 부분(답변, 첨부 참조, 반려동물 기준일 때 배정·진행)만 확인한다.
 // 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다.
 // 가족이 남긴 답변은 가족 가입 없이 만들려고, 다른 회원으로 쓴 뒤 작성자를 DB에서 바꾼다
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 class QuestionPurgeScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired SignUpMemberUseCase members;

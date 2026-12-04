@@ -59,6 +59,7 @@ function rethrowPetError(cause: unknown): never {
       case 403: throw new ApplicationError("FORBIDDEN", cause.message);
       case 404: throw new ApplicationError("NOT_FOUND", cause.message);
       case 409: throw new ApplicationError("CONFLICT", cause.message);
+      default: throw new ApplicationError("HTTP_ERROR", cause.message);
     }
   }
   throw cause;
@@ -72,6 +73,17 @@ export function createPetManagementApi(http: ApiClient) {
       }
       try {
         return toManagedPet(await http.get<ManagedPetDto>(`/pets/${petId}`));
+      } catch (cause) {
+        rethrowPetError(cause);
+      }
+    },
+
+    async remove(petId: string): Promise<void> {
+      if (!/^[1-9]\d*$/.test(petId)) {
+        throw new ApplicationError("NOT_FOUND", "반려동물을 찾을 수 없어요.");
+      }
+      try {
+        await http.delete(`/pets/${petId}`);
       } catch (cause) {
         rethrowPetError(cause);
       }

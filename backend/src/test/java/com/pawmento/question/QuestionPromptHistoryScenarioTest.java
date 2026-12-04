@@ -7,7 +7,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -18,35 +17,31 @@ import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.*;
 import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.question.domain.exception.InvalidQuestionAnswerException;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import jakarta.persistence.EntityManagerFactory;
-import java.time.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.*;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.*;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false",
-      "spring.jpa.properties.hibernate.generate_statistics=true",
-      "logging.level.org.hibernate.stat=OFF",
-      "logging.level.org.hibernate.engine.internal.StatisticalLoggingSessionEventListener=OFF"
-    })
-@Import({TestcontainersConfiguration.class, QuestionPromptHistoryScenarioTest.Time.class})
+@PawmentoSpringTest
+@TestPropertySource(properties = {
+    "spring.jpa.properties.hibernate.generate_statistics=true",
+    "logging.level.org.hibernate.stat=OFF",
+    "logging.level.org.hibernate.engine.internal.StatisticalLoggingSessionEventListener=OFF"
+})
 @AutoConfigureMockMvc
 class QuestionPromptHistoryScenarioTest {
   @Autowired MockMvc mvc;
@@ -65,41 +60,15 @@ class QuestionPromptHistoryScenarioTest {
   @Autowired PlatformTransactionManager manager;
   @Autowired EntityManagerFactory emf;
   @Autowired TestClock clock;
-  @MockitoSpyBean LoadQuestionPromptHistoryPort history;
-  @MockitoSpyBean CheckQuestionPetAccessPort access;
-  @MockitoSpyBean QuestionAnswerStorePort answers;
-  @MockitoSpyBean QuestionMediaPort media;
+  @Autowired LoadQuestionPromptHistoryPort history;
+  @Autowired CheckQuestionPetAccessPort access;
+  @Autowired QuestionAnswerStorePort answers;
+  @Autowired QuestionMediaPort media;
   long owner, writer, pet;
-
-  @TestConfiguration
-  static class Time {
-    @Bean
-    @Primary
-    TestClock historyClock() {
-      return new TestClock();
-    }
-  }
-
-  static class TestClock extends Clock {
-    final AtomicReference<Instant> now =
-        new AtomicReference<>(Instant.parse("2026-11-24T00:00:00Z"));
-
-    public Instant instant() {
-      return now.get();
-    }
-
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    public Clock withZone(ZoneId zone) {
-      return Clock.fixed(instant(), zone);
-    }
-  }
 
   @BeforeEach
   void setup() {
-    clock.now.set(Instant.parse("2026-11-24T00:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-24T00:00:00Z"));
     owner = member("보호자");
     writer = member("함께하는 가족");
     pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
@@ -212,7 +181,7 @@ class QuestionPromptHistoryScenarioTest {
                 new CreateQuestionAnswerCommand(
                     writer, pet, prompt, "떠난 가족의 기억", List.of(photo, audio)))
             .answer();
-    clock.now.set(clock.instant().plusSeconds(10));
+    clock.setInstant(clock.instant().plusSeconds(10));
     var recent = answer(owner, prompt);
     jdbc.update("delete from pet_family_members where pet_id=? and member_id=?", pet, writer);
     var page = details.get(detail(owner, prompt, 1, 1));

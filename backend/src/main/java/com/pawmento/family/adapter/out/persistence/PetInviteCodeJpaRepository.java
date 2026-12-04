@@ -24,4 +24,8 @@ interface PetInviteCodeJpaRepository extends JpaRepository<PetInviteCodeJpaEntit
     @Query("delete from PetInviteCodeJpaEntity c where c.petId = :petId and c.issuerMemberId = :issuerMemberId")
     int deleteByIssuer(@Param("petId") Long petId, @Param("issuerMemberId") Long issuerMemberId);
 
+    @Modifying
+    @Query("delete from PetInviteCodeJpaEntity c where c.petId = :petId")
+    void deleteAllForPet(@Param("petId") Long petId);
+
 }

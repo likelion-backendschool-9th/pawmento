@@ -103,8 +103,12 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     access.set(petId, (access.get(petId) ?? 0) + 1);
     recheckRun++;
     if (recheck.status !== "idle") setRecheck({ status: "idle" });
+    // 지금 보고 있지 않은 아이여도 이번 세션의 선택·홈 전환·힌트에서 뺀다(#681)
+    if (selected === petId) selected = null;
+    if (homeHandoff?.petId === petId) homeHandoff = null;
+    if (hint.read(accountId) === petId) hint.clear(accountId);
     if (state.requestedId === petId) {
-      view++; selected = null; homeHandoff = null; hint.clear(accountId);
+      view++;
       publish({ status, pet: null, requestedId: petId });
     }
     event("pet-access-lost", petId);
