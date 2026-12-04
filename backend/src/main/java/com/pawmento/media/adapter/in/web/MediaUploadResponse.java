@@ -26,7 +26,7 @@ public record MediaUploadResponse(
     String thumbnailPath) {
   public static MediaUploadResponse from(GetMediaUploadResult r) {
     String path = ApiPaths.V1 + "/media/" + r.assetId();
-    String query = "?petId=" + r.petId();
+    String query = r.petId() == null ? "" : "?petId=" + r.petId();
     return new MediaUploadResponse(
         r.assetId(),
         r.petId(),

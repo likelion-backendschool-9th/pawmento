@@ -1309,7 +1309,7 @@ class MediaUploadScenarioTest {
 
   @Test
   @DisplayName(
-      "#361-S8 커뮤니티 이미지는 petId 없이 만들고 올려 READY가 되고, 상태·미리보기·썸네일·삭제도 petId 없이 업로더가 쓴다")
+      "#361-S8 커뮤니티 이미지는 petId 없이 올리고 업로더가 조회·삭제한다 (고침 #605: 응답 경로에서 petId=null 제거)")
   void communityImageWithoutPet() throws Exception {
     Owner a = owner();
     byte[] data = fixture("sample.png");
@@ -1318,13 +1318,17 @@ class MediaUploadScenarioTest {
         .isNull();
     uploadCommunityImage(a, id, data);
     drain();
-    mvc.perform(get("/api/v1/media/" + id).cookie(a.cookie()))
+    String path = "/api/v1/media/" + id;
+    mvc.perform(get(path).cookie(a.cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("READY"));
+        .andExpect(jsonPath("$.status").value("READY"))
+        .andExpect(jsonPath("$.contentPath").value(path + "/content"))
+        .andExpect(jsonPath("$.statusPath").value(path))
+        .andExpect(jsonPath("$.previewPath").value(path + "/preview"))
+        .andExpect(jsonPath("$.thumbnailPath").value(path + "/thumbnail"));
     for (String suffix : new String[] {"/preview", "/thumbnail"})
-      mvc.perform(get("/api/v1/media/" + id + suffix).cookie(a.cookie()))
-          .andExpect(status().isOk());
-    mvc.perform(delete("/api/v1/media/" + id).cookie(a.cookie())).andExpect(status().isAccepted());
+      mvc.perform(get(path + suffix).cookie(a.cookie())).andExpect(status().isOk());
+    mvc.perform(delete(path).cookie(a.cookie())).andExpect(status().isAccepted());
   }
 
   @Test
