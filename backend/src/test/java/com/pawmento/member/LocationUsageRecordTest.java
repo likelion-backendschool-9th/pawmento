@@ -36,6 +36,7 @@ import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Purpos
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Recipient;
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Source;
 import com.pawmento.member.application.port.in.RecordLocationUsageUseCase;
+import com.pawmento.member.application.port.in.RecordProvidedLocationUsageCommand;
 import com.pawmento.member.application.port.in.RecordProvidedLocationUsageUseCase;
 import com.pawmento.member.application.port.out.HardDeleteMemberPort;
 import com.pawmento.support.SignUpTokens;
@@ -102,7 +103,7 @@ class LocationUsageRecordTest {
 	}
 
 	@Test
-	@DisplayName("#510-S8 위치정보 동의를 철회하면 그 회원이 주인인 확인자료가 모두 지워지고 다른 회원의 기록은 남는다. 회원을 하드 삭제하면 그 회원이 주인인 기록은 지워지고, 그 회원에게 보여 준 기록은 줄이 남고 받은 회원만 비워진다")
+	@DisplayName("#510-S8 위치정보 동의를 철회하면 그 회원이 주인인 확인자료가 모두 지워지고 다른 회원의 기록은 남는다. 회원을 하드 삭제하면 그 회원이 주인인 기록은 지워지고, 그 회원에게 보여 준 기록은 줄이 남고 받은 회원만 비워진다. 본인에게 보여 준 기록은 만들어지지 않는다")
 	void erasedOnRevokeAndHardDelete() throws Exception {
 		String aEmail = signUp();
 		Long a = memberId(aEmail);
@@ -119,7 +120,12 @@ class LocationUsageRecordTest {
 		TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
 		readOnly.setReadOnly(true);
 		readOnly.executeWithoutResult(
-				status -> recordProvided.recordProvided(List.of(familyView(other, b), familyView(other, b))));
+				status -> recordProvided.recordProvided(
+						new RecordProvidedLocationUsageCommand(List.of(familyView(other, b), familyView(other, b)))));
+
+		// 본인이 자기 위치를 다시 보는 것은 기록하지 않는다. 부르는 쪽이 거르지 못해도 도메인이 막는다 (#510-R2, #667 리뷰)
+		assertThatThrownBy(() -> inTransaction(() -> recordLocationUsage.record(familyView(a, a))))
+			.isInstanceOf(IllegalArgumentException.class);
 
 		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie(aEmail)))
 			.andExpect(status().isNoContent());
