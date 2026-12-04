@@ -55,7 +55,7 @@ class DiaryLocationTest {
 		var value = new DiaryLocationValue(37, 127, "공원");
 		var current =
 				new DiaryLocationState(
-						10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 7);
+						10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 7, 0L);
 		assertThat(DiaryLocation.assess(null, 2L, 3L, 0, value))
 				.isEqualTo(DiaryLocation.ApplyDecision.APPLIED);
 		assertThat(DiaryLocation.assess(null, 2L, 3L, 0, null))
@@ -78,7 +78,7 @@ class DiaryLocationTest {
 				.isEqualTo(DiaryLocation.ApplyDecision.CONTRACT_VIOLATION);
 		var corrupt =
 				new DiaryLocationState(
-						10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, 99L, 7);
+						10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, 99L, 7, 0L);
 		assertThat(DiaryLocation.assess(corrupt, 2L, 3L, 7, value))
 				.isEqualTo(DiaryLocation.ApplyDecision.CONTRACT_VIOLATION);
 	}
@@ -87,9 +87,12 @@ class DiaryLocationTest {
 	@DisplayName("#44-S6 명시적 정정도 관측 이후 바뀐 행은 STALE이고 같은 관측값만 반영한다")
 	void decidesReconciliation() {
 		var value = new DiaryLocationValue(37, 127, "공원");
-		var observed = new DiaryLocationState(10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 7);
-		var changed = new DiaryLocationState(10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 8);
+		var observed = new DiaryLocationState(10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 7, 0L);
+		var changed = new DiaryLocationState(10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 8, 0L);
 		assertThat(DiaryLocation.assessReconciliation(changed, observed, value)).isEqualTo(DiaryLocation.ApplyDecision.STALE);
+		var correctedAtSameRevision = new DiaryLocationState(10L, 1L, 2L, 3L, 37, 127, "공원", LocationSource.MANUAL, null, 7, 1L);
+		assertThat(DiaryLocation.assessReconciliation(correctedAtSameRevision, observed, null))
+			.isEqualTo(DiaryLocation.ApplyDecision.STALE);
 		assertThat(DiaryLocation.assessReconciliation(null, observed, null)).isEqualTo(DiaryLocation.ApplyDecision.STALE);
 		assertThat(DiaryLocation.assessReconciliation(observed, observed, null)).isEqualTo(DiaryLocation.ApplyDecision.APPLIED);
 		assertThat(DiaryLocation.assessReconciliation(null, null, null)).isEqualTo(DiaryLocation.ApplyDecision.DUPLICATE);

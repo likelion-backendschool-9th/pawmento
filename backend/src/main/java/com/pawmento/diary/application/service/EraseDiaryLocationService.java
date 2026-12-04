@@ -26,7 +26,8 @@ public class EraseDiaryLocationService implements EraseDiaryLocationUseCase {
     if ((row == null || !row.hasLocation()) && pin == null) return Result.ALREADY_EMPTY;
     if (!Objects.equals(target.diaryVersion(), row == null ? null : row.version())
         || !Objects.equals(target.pinRowId(), pin == null ? null : pin.rowId())
-        || !Objects.equals(target.pinRevision(), pin == null ? null : pin.revision())) return Result.STALE;
+        || !Objects.equals(target.pinRevision(), pin == null ? null : pin.revision())
+        || !Objects.equals(target.pinMutationVersion(), pin == null ? null : pin.mutationVersion())) return Result.STALE;
     long nextVersion = row == null ? 0 : DiaryLocationManager.next(row.version());
     if (row != null) rows.clear(row.diaryId(), row.version(), clock.instant());
     // 핀이 없다고 관측한 경우도 지도 게이트 안에서 확인해 새 핀의 동시 삽입을 놓치지 않는다.

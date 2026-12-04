@@ -43,7 +43,7 @@ public class DiaryMapAdapter implements DiaryMapPort {
                     s.placeName(),
                     s.source() == null ? null : DiaryMapSnapshot.Source.valueOf(s.source().name()),
                     s.sourceAssetId(),
-                    s.revision()));
+                    s.revision(), s.mutationVersion()));
   }
 
   public Optional<String> resolveAddress(double lat, double lon) {
@@ -79,7 +79,7 @@ public class DiaryMapAdapter implements DiaryMapPort {
                     ? null
                     : DiaryLocationSnapshot.Source.valueOf(expected.source().name()),
                 expected.sourceAssetId(),
-                expected.revision());
+                expected.revision(), expected.mutationVersion());
     return Result.valueOf(
         reconcile
             .reconcile(

@@ -34,6 +34,8 @@ class DiaryLocationErasureScenarioTest {
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired ListDiaryLocationErasureTargetsUseCase targets;
   @Autowired EraseDiaryLocationUseCase erase;
+  @Autowired com.pawmento.map.application.port.in.GetDiaryLocationUseCase readPin;
+  @Autowired com.pawmento.map.application.port.in.ReconcileDiaryLocationUseCase correctPin;
   @Autowired SaveMediaAssetPort assets;
   @Autowired TransactionTemplate tx;
   @Autowired Clock clock;
@@ -67,12 +69,23 @@ class DiaryLocationErasureScenarioTest {
 
     // 손상된 핀의 작성자만 보고 다른 가족의 독립 원본까지 삭제하지 않는다.
     jdbc.update("update diary_location set created_by=9001 where diary_id=?", keptManual);
-    assertThatThrownBy(() -> all(9001L, null, 2)).isInstanceOf(
-        com.pawmento.diary.application.exception.DiaryLocationDataInvalidException.class);
+    var unresolved = new ArrayList<DiaryLocationErasureConflict>();
+    var mine = new ArrayList<DiaryLocationErasureTarget>();
+    long cursor = 0;
+    while (true) {
+      // 충돌 행만 든 페이지여도 다음 커서를 받아 뒤쪽 정상 위치를 계속 파기한다.
+      var page = targets.list(new ListDiaryLocationErasureTargetsQuery(9001L, null, cursor, 1));
+      unresolved.addAll(page.unresolved());
+      mine.addAll(page.targets());
+      if (!page.hasMore()) break;
+      assertThat(page.nextCursor()).isGreaterThan(cursor);
+      cursor = page.nextCursor();
+    }
+    assertThat(unresolved).containsExactly(new DiaryLocationErasureConflict(
+        keptManual, DiaryLocationErasureConflict.Reason.SCOPE_CONFLICT));
+    assertThat(mine).extracting(DiaryLocationErasureTarget::diaryId).doesNotContain(keptManual);
     assertThat(row(keptManual)).isEqualTo(keptManualRow);
-    jdbc.update("update diary_location set created_by=9002 where diary_id=?", keptManual);
-
-    var mine = all(9001L, null, 2);
+    var unresolvedPin = pin(keptManual);
     assertThat(mine).extracting(DiaryLocationErasureTarget::diaryId)
         .contains(written, formerFamily, legacy, orphan).doesNotHaveDuplicates();
     var usingPhoto = all(null, photo, 1);
@@ -97,6 +110,9 @@ class DiaryLocationErasureScenarioTest {
     assertThat(jdbc.queryForObject("select status from media_assets where id=?", String.class, photo)).isEqualTo("READY");
     assertThat(row(keptManual)).isEqualTo(keptManualRow);
     assertThat(row(keptAuto)).isEqualTo(keptAutoRow);
+    assertThat(pin(keptManual)).isEqualTo(unresolvedPin);
+    // 미해결 건은 그대로 남겨 완료로 처리하지 않는다. 독립된 다른 가족 데이터는 변하지 않았다.
+    jdbc.update("update diary_location set created_by=9002 where diary_id=?", keptManual);
     assertThat(pin(keptManual)).isEqualTo(keptManualPin);
     assertThat(pin(keptAuto)).isEqualTo(keptAutoPin);
     assertThat(tx.<EraseDiaryLocationUseCase.Result>execute(s -> erase.erase(mine.getFirst()))).isEqualTo(EraseDiaryLocationUseCase.Result.ALREADY_EMPTY);
@@ -120,6 +136,25 @@ class DiaryLocationErasureScenarioTest {
     assertThat(tx.<EraseDiaryLocationUseCase.Result>execute(s -> erase.erase(fresh))).isEqualTo(EraseDiaryLocationUseCase.Result.STALE);
     assertThat(row(id)).isEqualTo(next);
     assertThat(pinCount(id)).isOne();
+
+    long orphan = orphanPin(p, 9001);
+    var oldTarget = one(orphan);
+    var observed = readPin.get(orphan).orElseThrow();
+    tx.executeWithoutResult(s -> correctPin.reconcile(
+        new com.pawmento.map.application.port.in.ReconcileDiaryLocationCommand(
+            orphan, p, 9001L, observed.revision(), observed,
+            new com.pawmento.map.application.port.in.DiaryLocationInput(38, 128, "정정한 위치",
+                com.pawmento.map.application.port.in.DiaryLocationSnapshot.Source.MANUAL, null))));
+    var corrected = pin(orphan);
+    assertThat(corrected.get("id")).isEqualTo(oldTarget.pinRowId());
+    assertThat(corrected.get("source_revision")).isEqualTo(oldTarget.pinRevision());
+    assertThat((Long) corrected.get("mutation_version")).isGreaterThan(oldTarget.pinMutationVersion());
+    assertThat(tx.<EraseDiaryLocationUseCase.Result>execute(s -> erase.erase(oldTarget)))
+        .isEqualTo(EraseDiaryLocationUseCase.Result.STALE);
+    assertThat(pin(orphan)).isEqualTo(corrected);
+    // 새 관측값으로 명시적으로 다시 선택한 대상만 정리할 수 있다.
+    assertThat(tx.<EraseDiaryLocationUseCase.Result>execute(s -> erase.erase(one(orphan))))
+        .isEqualTo(EraseDiaryLocationUseCase.Result.ERASED);
   }
 
   @Test
@@ -182,6 +217,7 @@ class DiaryLocationErasureScenarioTest {
     long cursor = 0;
     while (true) {
       var page = targets.list(new ListDiaryLocationErasureTargetsQuery(author, asset, cursor, size));
+      assertThat(page.unresolved()).isEmpty();
       found.addAll(page.targets());
       assertThat(page.targets().size()).isLessThanOrEqualTo(size);
       if (!page.hasMore()) return found;
