@@ -143,9 +143,10 @@ class FamilyInviteScenarioTest {
 	@Autowired
 	private InviteCodes inviteCodes;
 
-	// 평소엔 진짜 저장소를 그대로 부르고, S19의 저장 실패 테스트에서만 한 번 실패시킨다
-	@Autowired DeletePetUseCase deletePet;
+	@Autowired
+	private DeletePetUseCase deletePet;
 
+	// 평소엔 진짜 저장소를 그대로 부르고, S19의 저장 실패 테스트에서만 한 번 실패시킨다
 	@MockitoSpyBean
 	private SavePetFamilyMemberPort saveFamily;
 

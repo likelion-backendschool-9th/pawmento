@@ -8,9 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.family.application.exception.InvalidPetHandOverException;
-import com.pawmento.family.application.port.in.HandOverPetUseCase;
 import com.pawmento.family.application.port.in.HandOverPetsOnWithdrawalCommand;
 import com.pawmento.family.application.port.in.HandOverPetsOnWithdrawalUseCase;
+import com.pawmento.family.application.port.in.PreparePetSuccessionCommand;
+import com.pawmento.family.application.port.in.PreparePetSuccessionUseCase;
 import com.pawmento.family.application.port.out.ChangePetOwnerPort;
 import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
@@ -28,7 +29,7 @@ public class HandOverPetsOnWithdrawalService implements HandOverPetsOnWithdrawal
 
 	private final LockPetOwnerPort lockPetOwnerPort;
 
-	private final HandOverPetUseCase handOverPet;
+	private final PreparePetSuccessionUseCase succession;
 
 	private final DeletePetFamilyMemberPort deletePetFamilyMemberPort;
 
@@ -51,9 +52,9 @@ public class HandOverPetsOnWithdrawalService implements HandOverPetsOnWithdrawal
 			}
 			Long heir = chosen.get(petId);
 			if (heir == null) {
-				var successor = handOverPet.prepareEarliestFamily(petId, memberId);
-				if (successor.isPresent()) {
-					changePetOwnerPort.changeOwner(petId, memberId, successor.orElseThrow());
+				var successor = succession.prepare(new PreparePetSuccessionCommand(petId, memberId));
+				if (successor.heirId() != null) {
+					changePetOwnerPort.changeOwner(petId, memberId, successor.heirId());
 				} else {
 					// 가족이 없어 그대로 보관할 때도 탈퇴자가 발급한 코드는 폐기한다 (#155-S5).
 					deletePetInviteCodesByIssuerPort.deleteByIssuer(petId, memberId);

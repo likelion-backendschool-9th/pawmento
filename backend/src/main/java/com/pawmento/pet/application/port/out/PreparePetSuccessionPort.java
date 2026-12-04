@@ -2,9 +2,7 @@ package com.pawmento.pet.application.port.out;
 
 import java.util.Optional;
 
-public interface PetFamilyRemovalPort {
+public interface PreparePetSuccessionPort {
 
 	Optional<Long> prepareSuccession(Long petId, Long ownerId);
-
-	void clearInvites(Long petId);
 }
