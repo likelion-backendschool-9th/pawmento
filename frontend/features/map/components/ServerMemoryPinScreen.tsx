@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { CollectionHeading } from "@/components/CollectionHeading";
-import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
+import { useConfirmedMapPet } from "../hooks/useConfirmedMapPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { NaverMapCanvas } from "./NaverMapCanvas";
@@ -17,15 +17,7 @@ import styles from "./MapScreen.module.css";
 import layout from "./ServerMemoryPin.module.css";
 
 export function ServerMemoryPinScreen({ petId }: { petId: string }) {
-  const { state, getSnapshot, subscribe } = useSelectedPetContext();
-  const [confirmed, setConfirmed] = useState(() => state.status === "ready" && state.pet?.id === petId ? state.pet : null);
-  useLayoutEffect(() => subscribe(() => {
-    const next = getSnapshot();
-    if (next.status === "ready" && next.pet?.id === petId) setConfirmed(next.pet);
-    else if (["forbidden", "missing", "session-lost"].includes(next.status) || (next.requestedId && next.requestedId !== petId)) setConfirmed(null);
-  }), [subscribe, getSnapshot, petId]);
-  const ready = state.status === "ready" && state.pet?.id === petId;
-  const pet = ready ? state.pet : confirmed;
+  const { pet, ready } = useConfirmedMapPet(petId);
   if (!pet) return <ServerPetStatus />;
   return <>{!ready && <ServerPetStatus />}<div inert={!ready}>
     <MemoryPins key={`${pet.id}:${pet.mode}`} pet={pet} ready={ready} />

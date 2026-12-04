@@ -192,7 +192,7 @@ export function MapScreen({
           {!isServerPetId(pet.id) && <p className={styles.note}>데모 산책은 이 브라우저에서만 연습으로 기록돼요.</p>}
         </div>
       ) : view === "walks" ? (
-        <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} initialDate={history.date} onDateChange={onHistoryDateChange} />
+        <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />
       ) : (
       <>
       <div className={styles.stage} data-mode={pet.mode} aria-busy={loading}>

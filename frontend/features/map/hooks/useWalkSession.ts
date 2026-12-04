@@ -187,9 +187,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     dismissResult(petId);
     setPhase("starting");
     const current = revision.current;
-    const isCurrent = () => access.current.mounted && revision.current === current;
+    const canPersist = () => revision.current === current;
+    const isCurrent = () => access.current.mounted && canPersist();
     try {
-      const started = await walks.start(owner, petId, isCurrent);
+      const started = await walks.start(owner, petId, canPersist);
       if (!isCurrent()) return;
       setClosed(false);
       setUnsent(false);
@@ -256,9 +257,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       setPhase("ending");
       const active = recorder.current;
       const current = revision.current;
-      const isCurrent = () => access.current.mounted && revision.current === current;
+      const canPersist = () => revision.current === current;
+      const isCurrent = () => access.current.mounted && canPersist();
       try {
-        const result = await walks.end(owner, walk, active, options, isCurrent);
+        const result = await walks.end(owner, walk, active, options, canPersist);
         if (!isCurrent()) return;
         setOutcome(result);
         setCompleted((previous) => ({ ...previous, [walk.petId]: { walk, points: [...active.points], outcome: result } }));
