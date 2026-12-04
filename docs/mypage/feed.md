@@ -87,6 +87,7 @@ media에 커뮤니티 글 이미지 용도를 더한다. 이 용도의 자산은
 - Given 로그인한 A
 - When  `POST /api/v1/media/uploads`에 `purpose: "COMMUNITY_POST_ATTACHMENT"`와 이미지 파일 정보를 `petId` 없이 보내고, `POST /api/v1/media/{assetId}/content`로 파일을 올린다
 - Then  검증 뒤 READY가 되고, 상태·미리보기·썸네일·삭제도 `petId` 없이 업로더 A만 쓸 수 있다
+- Then  응답의 `contentPath`·`statusPath`·`previewPath`·`thumbnailPath`에 `petId` 쿼리가 없다. 일기 사진의 경로에는 지금처럼 `?petId=`가 붙는다 (고침 #605: `?petId=null`이 붙어 그 경로를 다시 부르면 400이 났다)
 - 파일 수신 필터는 `petId`가 없으면 `assetId`로 자산을 읽어 업로더·용도를 확인한 뒤 multipart를 읽는다
 
 #361-S9 거절 [테스트]
@@ -131,7 +132,7 @@ media에 커뮤니티 글 이미지 용도를 더한다. 이 용도의 자산은
 #361-S16 이미지 탭 [직접]
 - When  피드의 이미지 탭을 누른다
 - Then  이미지가 있는 글의 첫 이미지 썸네일이 3열 격자로 보이고, 누르면 글 상세로 간다. 전체 탭에서는 글만 있는 글과 이미지가 있는 글이 최신순으로 섞여 보인다
-- 글쓰기·수정의 사진 선택과 커뮤니티 목록·상세의 사진 표시는 [커뮤니티 글 사진 첨부 화면](../community/post-photo-screen.md)(#605-S4~S13)이 맡는다 (고침 #605: 글쓰기 화면 부분을 옮김)
+- 글쓰기·수정의 사진 선택과 커뮤니티 목록·상세의 사진 표시는 [커뮤니티 글 사진 첨부 화면](../community/post-photo-screen.md)(#605-S3~S12)이 맡는다 (고침 #605: 글쓰기 화면 부분을 옮김)
 
 ## 8. 반려동물 태그 (#361-R8)
 글에 반려동물 한 마리를 태그한다. 태그는 글에 붙고 이미지 자산에는 붙지 않는다.
