@@ -662,6 +662,7 @@ export function PlacesScreen() {
     onClusterOpen: confirmed ? () => document.querySelector<HTMLElement>("[data-nearby-sheet] button[aria-expanded]")?.focus() : openCluster,
     onBoundsChange,
     coveredBottom,
+    placeSheetSize: sheetSize,
     focus,
     me: my.state.fix,
     searchArea: searchText === searchArea?.name ? searchArea : null,
