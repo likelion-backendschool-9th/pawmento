@@ -185,7 +185,7 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     assertThat(stateOf(two)).isEqualTo("COMPLETED");
 
     long usedBefore = used(a);
-    clock.set(NOW.plus(java.time.Duration.ofMinutes(11)));
+    clock.setInstant(NOW.plus(java.time.Duration.ofMinutes(11)));
     var outcomes =
         race(List.of(() -> "" + worker.processNext(), () -> "" + worker.processNext()));
 
@@ -348,7 +348,7 @@ class PostcardWorkScenarioTest extends QuestionAnswerPostcardScenarioSupport {
         broken,
         stale);
     breakRow(broken);
-    clock.set(NOW.plus(java.time.Duration.ofMinutes(11)));
+    clock.setInstant(NOW.plus(java.time.Duration.ofMinutes(11)));
 
     assertThat(worker.processNext()).isFalse();
     assertThat(worker.processNext()).isFalse();
