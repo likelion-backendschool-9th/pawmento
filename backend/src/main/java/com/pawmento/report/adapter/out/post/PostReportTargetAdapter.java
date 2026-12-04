@@ -1,6 +1,5 @@
 package com.pawmento.report.adapter.out.post;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,13 +28,6 @@ class PostReportTargetAdapter implements LoadReportTargetPort, FindTargetStatesP
 
 	private final GetPostForReportUseCase getPostForReportUseCase;
 	private final ListPostStatesUseCase listPostStatesUseCase;
-
-	@Override
-	public Optional<List<Long>> loadAttachmentIds(TargetType type, Long targetId) {
-		return switch (type) {
-			case POST -> getPostForReportUseCase.getAttachmentIds(new GetPostForReportQuery(targetId));
-		};
-	}
 
 	@Override
 	public Optional<ReportTarget> load(TargetType type, Long targetId) {

@@ -17,14 +17,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.in.CheckPetAccessQuery;
 import com.pawmento.family.application.port.in.CheckPetAccessUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
@@ -36,10 +33,10 @@ import com.pawmento.pet.application.port.in.GetPetOwnerResult;
 import com.pawmento.pet.application.port.in.GetPetOwnerUseCase;
 import com.pawmento.pet.application.port.in.LockPetOwnerQuery;
 import com.pawmento.pet.application.port.in.LockPetOwnerUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/family/membership.md에 있다. pet과 family의 실제 저장소로 역할 판정을 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class FamilyAccessScenarioTest {
 
 	@Autowired

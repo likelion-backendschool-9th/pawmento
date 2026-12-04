@@ -46,6 +46,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
@@ -72,6 +74,7 @@ import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
 import com.pawmento.report.application.port.in.ListReportsQuery;
 import com.pawmento.report.application.port.in.ListReportsUseCase;
 import com.pawmento.report.application.port.in.ReportStatus;
+import com.pawmento.report.application.port.out.HoldReportTargetAuthorPort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
@@ -306,7 +309,7 @@ class ReportConcurrentCreateTest {
 		var reporterPid = new AtomicReference<Integer>();
 		var workerPid = new AtomicReference<Integer>();
 		var reportId = new AtomicReference<Long>();
-		hooks.afterAttachmentIdsLoad.set(() -> {
+		hooks.afterFirstRead.set(() -> {
 			reporterPid.set(backendPid());
 			afterFirstRead.stop();
 		});
@@ -581,19 +584,29 @@ class ReportConcurrentCreateTest {
 		LoadReportTargetPort hookedLoadReportTargetPort(
 				@Qualifier("postReportTargetAdapter") LoadReportTargetPort delegate, Hooks hooks) {
 			return new LoadReportTargetPort() {
-				@Override
-				public Optional<List<Long>> loadAttachmentIds(TargetType type, Long targetId) {
-					var ids = delegate.loadAttachmentIds(type, targetId);
-					Hooks.run(hooks.afterAttachmentIdsLoad);
-					return ids;
-				}
-
+				// 작성자를 잡기 전의 첫 읽기(잠글 이미지를 찾는 읽기)에는 훅을 걸지 않는다.
+				// 훅은 작성자를 잡고 이미지를 잠근 뒤의 다시 읽기(스냅샷 읽기)에만 건다 (#583)
 				@Override
 				public Optional<ReportTarget> load(TargetType type, Long targetId) {
 					var found = delegate.load(type, targetId);
-					hooks.runAfterTargetLoad();
+					if (hooks.authorHeld()) {
+						hooks.runAfterTargetLoad();
+					}
 					return found;
 				}
+			};
+		}
+
+		// 첫 읽기가 끝나고 작성자를 잡기 직전에 afterFirstRead 훅을 실행한다. 이미지를 잠그기 전이라 예전의
+		// 첨부 목록 읽기 뒤와 같은 자리다. 잡은 뒤에는 트랜잭션이 끝날 때까지 스냅샷 읽기로 본다 (#583)
+		@Bean
+		@Primary
+		HoldReportTargetAuthorPort hookedHoldReportTargetAuthorPort(
+				@Qualifier("reportTargetAuthorAdapter") HoldReportTargetAuthorPort delegate, Hooks hooks) {
+			return authorId -> {
+				Hooks.run(hooks.afterFirstRead);
+				delegate.hold(authorId);
+				hooks.markAuthorHeld();
 			};
 		}
 
@@ -669,7 +682,9 @@ class ReportConcurrentCreateTest {
 	// 훅은 한 번만 실행한다. 훅이 시작한 별도 요청에는 같은 훅이 걸리지 않는다.
 	static final class Hooks {
 
-		private final AtomicReference<Runnable> afterAttachmentIdsLoad = new AtomicReference<>();
+		private final AtomicReference<Runnable> afterFirstRead = new AtomicReference<>();
+		// 이 스레드의 신고 트랜잭션이 작성자를 잡았는지. 트랜잭션이 끝나면 지운다
+		private final ThreadLocal<Boolean> authorHeld = new ThreadLocal<>();
 		private final AtomicReference<Runnable> afterTargetLoad = new AtomicReference<>();
 		private final AtomicReference<Runnable> afterLatestLoad = new AtomicReference<>();
 		private final AtomicReference<Runnable> afterSave = new AtomicReference<>();
@@ -681,6 +696,20 @@ class ReportConcurrentCreateTest {
 
 		void afterNextLatestLoad(Runnable action) {
 			afterLatestLoad.set(action);
+		}
+
+		void markAuthorHeld() {
+			authorHeld.set(true);
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCompletion(int status) {
+					authorHeld.remove();
+				}
+			});
+		}
+
+		boolean authorHeld() {
+			return Boolean.TRUE.equals(authorHeld.get());
 		}
 
 		void runAfterTargetLoad() {
