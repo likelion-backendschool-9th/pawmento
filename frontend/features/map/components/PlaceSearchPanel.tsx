@@ -12,6 +12,7 @@ import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import { highlightParts, SEARCH_SUGGESTIONS, searchView } from "../utils/placeSearchView";
 import { SEARCH_TEXT_MESSAGES, checkSearchText } from "../utils/placeSearchText";
+import { PlaceSearchHeading, SearchAreaResults } from "./SearchAreaResults";
 import styles from "./PlaceSearchPanel.module.css";
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -267,34 +268,15 @@ export function PlaceSearchPanel({
           <p className={styles.guide}>지역·지하철역을 불러오지 못했어요. 장소는 계속 검색할 수 있어요.</p>
         )}
 
-        {view === "results" && areas.length > 0 && (
-          <section className={styles.recent} aria-label="지역·지하철역">
-            <h2>지역·지하철역</h2>
-            <ul className={styles.results}>
-              {areas.map((area) => (
-                <li key={JSON.stringify([area.type, area.name, area.latitude, area.longitude])}>
-                  <button
-                    type="button"
-                    className={styles.result}
-                    disabled={candidatesDisabled}
-                    onClick={() => {
-                      if (composing.current) return;
-                      onAreaSelect(area);
-                    }}
-                  >
-                    <span className={styles.text}>
-                      <span className={styles.name}>{area.name}</span>
-                      <span className={styles.meta}>{area.description}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {view === "results" && (
+          <SearchAreaResults areas={areas} disabled={candidatesDisabled} onPick={(area) => {
+            if (!composing.current) onAreaSelect(area);
+          }} />
         )}
 
         {view === "results" && places.length > 0 && (
           <>
+            <PlaceSearchHeading />
             <ul
               className={`${styles.results} ${candidatesDisabled ? styles.stale : ""}`}
               aria-label="장소 이름"

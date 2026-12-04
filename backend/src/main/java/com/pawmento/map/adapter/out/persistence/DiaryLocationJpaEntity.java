@@ -23,6 +23,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 
 // 기록·반려동물·회원은 다른 도메인이므로 엔티티로 잇지 않고 id만 저장한다
 @Entity
@@ -75,6 +76,12 @@ class DiaryLocationJpaEntity {
 	@ColumnDefault("0")
 	private long sourceRevision;
 
+	// sourceRevision이 같은 명시적 정정에도 바뀌는 DB 행 변경 세대.
+	@Version
+	@Column(nullable = false)
+	@ColumnDefault("0")
+	private Long mutationVersion;
+
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -110,7 +117,7 @@ class DiaryLocationJpaEntity {
 				placeName,
 				source,
 				sourceAssetId,
-				sourceRevision);
+				sourceRevision, mutationVersion);
 	}
 
 	// 저장된 행이 도메인 규칙에 맞지 않으면 요청 입력 오류(400)가 아니라 저장 데이터 오류(500)다.

@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.support.LocationConsents;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -49,6 +50,9 @@ class WalkStartEndScenarioTest {
 
 	@Autowired
 	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private LocationConsents locationConsents;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -74,6 +78,15 @@ class WalkStartEndScenarioTest {
 		// 마지막 활동 시각은 시작 시각에서 시작한다(5분 중단 판단의 기준)
 		assertThat(jdbcTemplate.queryForObject("select last_activity_at = started_at from walks where id = ?", Boolean.class,
 				body.get("walkId").asLong())).isTrue();
+	}
+
+	@Test
+	@DisplayName("#506-S15 산책 동의 확인 스위치가 꺼져 있으면(기본) 위치정보에 동의하지 않은 회원도 산책을 시작한다. 동의 화면(8-2)이 배포될 때까지 기존 회원의 산책을 막지 않는다")
+	void startWithoutConsentWhileSwitchIsOff() throws Exception {
+		Guardian me = signUpAndLogin();
+		jdbcTemplate.update("update member set location_consent_version = null where id = ?", me.id());
+
+		startWalk(me, createPet(me)).andExpect(status().isCreated());
 	}
 
 	@Test
@@ -314,6 +327,8 @@ class WalkStartEndScenarioTest {
 			.andExpect(status().isCreated())
 			.andReturn();
 		long id = readBody(signUp).get("id").asLong();
+		// 산책은 위치정보 동의가 필요하다(#506-S15). 동의 없이 막히는 것은 WalkStartPointsRaceTest가 확인한다
+		locationConsents.agree(id);
 		ResultActions login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)));
 		Cookie cookie = login.andExpect(status().isOk()).andReturn().getResponse().getCookie(AccessTokenCookie.NAME);

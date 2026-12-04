@@ -525,9 +525,7 @@ export function PlacesScreen() {
   const open24h = selected ? open24hLabel(selected) : null;
   const opening = selected ? openingLine(selected) : null;
   const sampleNote = "개발용 예시 장소예요. 실제 장소가 아니에요.";
-  const mapNotice = limitedWidePins && !loading
-    ? "더 확대하면 이 지역의 장소를 볼 수 있어요."
-    : result?.sample ? sampleNote : null;
+  const mapNotice = result?.sample ? sampleNote : null;
   const sheetNote = mapNotice ?? dataAsOfLabel(result?.dataAsOf ?? null);
   const areaNote = previousResult?.sample ? sampleNote : sheetNote;
   const counts = countByCategory(places);

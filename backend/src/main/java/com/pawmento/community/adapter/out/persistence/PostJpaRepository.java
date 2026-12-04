@@ -65,6 +65,40 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	// #361-S3 내 피드의 게시물 수. 지운 글은 세지 않는다
 	long countByAuthorIdAndDeletedAtIsNull(Long authorId);
 
+	// #361-S15 첨부가 있는 글만. 첫 페이지는 before에 Long.MAX_VALUE를 넣어 같은 쿼리로 고른다
+	@Query("""
+			select p from PostJpaEntity p
+			where p.authorId = :authorId and p.deletedAt is null and p.id < :before
+				and exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
+			order by p.id desc
+			""")
+	List<PostJpaEntity> findWithImageByAuthor(@Param("authorId") Long authorId, @Param("before") Long before,
+			Limit limit);
+
+	// #361-S15 첨부가 없는 글만
+	@Query("""
+			select p from PostJpaEntity p
+			where p.authorId = :authorId and p.deletedAt is null and p.id < :before
+				and not exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
+			order by p.id desc
+			""")
+	List<PostJpaEntity> findWithoutImageByAuthor(@Param("authorId") Long authorId, @Param("before") Long before,
+			Limit limit);
+
+	@Query("""
+			select count(p) from PostJpaEntity p
+			where p.authorId = :authorId and p.deletedAt is null
+				and exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
+			""")
+	long countWithImageByAuthor(@Param("authorId") Long authorId);
+
+	@Query("""
+			select count(p) from PostJpaEntity p
+			where p.authorId = :authorId and p.deletedAt is null
+				and not exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
+			""")
+	long countWithoutImageByAuthor(@Param("authorId") Long authorId);
+
 	// 지운 글도 고른다. 본문은 읽지 않는다
 	@Query("select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostDeletion(p.id, p.deletedAt)"
 			+ " from PostJpaEntity p where p.id in :ids")

@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.support.LocationConsents;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -54,6 +55,9 @@ class WalkPointsScenarioTest {
 
 	@Autowired
 	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private LocationConsents locationConsents;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -387,6 +391,8 @@ class WalkPointsScenarioTest {
 			.andExpect(status().isCreated())
 			.andReturn();
 		long id = readBody(signUp).get("id").asLong();
+		// 산책은 위치정보 동의가 필요하다(#506-S15). 동의 없이 막히는 것은 WalkStartPointsRaceTest가 확인한다
+		locationConsents.agree(id);
 		ResultActions login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)));
 		Cookie cookie = login.andExpect(status().isOk()).andReturn().getResponse().getCookie(AccessTokenCookie.NAME);

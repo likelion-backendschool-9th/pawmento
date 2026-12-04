@@ -71,7 +71,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/members/me/consents/decline` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제. 막기가 켜진 뒤 소셜로 막 가입한 회원(`consent_version` 0)은 보관 없이 탈퇴되어 다음 하드 삭제에서 지워진다 (#506-S10) |
 | `GET /api/v1/consents/policy` | 없음 | 200, `version`과 `items`(`item`, `version`, `required`, `path`). 로그인 없이 부른다 (#506-S1) |
 | `POST /api/v1/members/me/consents/location` | `version`: 정책(`GET /consents/policy`)의 `LOCATION` **항목 버전**(묶음 `version`이 아님) | 204. 위치 동의 버전을 적고 `member_consent`에 `LOCATION` 이력을 남긴다. 옛 버전이면 409 `CONSENT_OUTDATED`, 버전이 없으면 400 (#506-S14) |
-| `DELETE /api/v1/members/me/consents/location` | 없음 | 204. 위치 동의 버전만 지우고 동의 이력은 남긴다. 저장된 위치를 지우는 것은 Q3에 따라 작업 순서 8에서 한다 (#506-S16) |
+| `DELETE /api/v1/members/me/consents/location` | 없음 | 204. 위치 동의 버전만 지우고 동의 이력은 남긴다. 그 뒤 위치 기능은 403이다. 저장된 위치의 파기와 202/204 완료 계약은 [#597](../diary/location-consent-revocation.md)에서 연결한다 (#506-S16) |
 
 회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "tag": "0001", "role": "USER", "consentRequired": false, "locationConsentRequired": true }`이다. `consentRequired`가 true면 화면은 동의 화면으로 보낸다. 막기(`pawmento.member.consent-gate.enabled`)가 꺼져 있으면 항상 false다 (#506-S5). `locationConsentRequired`는 지금 버전 위치정보 이용약관에 동의하지 않았으면(없음·옛 버전) true이고, 막기 설정과 상관없이 그대로 보낸다. 화면은 위치 기능에 들어갈 때 이 값으로 동의 시트를 띄운다 (#506-S13). 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
 
@@ -83,7 +83,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | 401 | `UNAUTHORIZED` | 로그인하지 않음, 토큰 만료·위조, 이메일 또는 비밀번호가 틀림 |
 | 403 | `FORBIDDEN` | 로그인했지만 권한이 없음. 역할로 막는 경로는 아직 없다 |
 | 403 | `CONSENT_REQUIRED` | 로그인했지만 지금 버전 약관에 동의하지 않음. 설정 `pawmento.member.consent-gate.enabled`를 켰을 때만 나온다. 내 정보·동의하기·동의하지 않음·탈퇴는 막지 않는다 (#506-S5·S6) |
-| 403 | `LOCATION_CONSENT_REQUIRED` | 위치정보 이용약관에 동의하지 않았는데 위치 기능(산책·다이어리 위치·사진 위치)을 씀. 다른 도메인이 `CheckLocationConsentUseCase`로 묻는다. 화면은 위치정보 동의 시트를 띄운다 (#506-S15, 작업 순서 8에서 연결) |
+| 403 | `LOCATION_CONSENT_REQUIRED` | 위치정보 이용약관에 동의하지 않았는데 위치 기능(산책·다이어리 위치·사진 위치)을 씀. 다른 도메인이 `CheckLocationConsentUseCase`로 묻는다. 지금은 산책 시작·좌표 보내기(`POST /maps/walks`, `/maps/walks/{walkId}/points`)에서 나온다. 산책은 설정 `pawmento.map.walk-location-consent.enabled`가 켜졌을 때만 막는다(기본 꺼짐). 화면은 위치정보 동의 시트를 띄운다 (#506-S15) |
 | 404 | `NOT_FOUND` | 회원을 찾을 수 없음 |
 | 409 | `CONFLICT` | 이미 가입된 이메일 |
 | 409 | `CONSENT_OUTDATED` | 가입·동의하기 때 보낸 동의 버전이 지금 묶음 버전과 다르거나, 위치정보 동의 때 보낸 버전이 지금 `LOCATION` 항목 버전과 다름. 화면은 정책을 다시 불러와 다시 동의받는다 (#506-S4·S14) |
