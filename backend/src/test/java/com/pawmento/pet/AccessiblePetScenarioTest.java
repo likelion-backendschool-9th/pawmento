@@ -16,14 +16,11 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
@@ -35,12 +32,9 @@ import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.PetMode;
 import com.pawmento.pet.domain.PetSpecies;
 import com.pawmento.postcard.application.port.out.LoadPostcardPetPort;
+import com.pawmento.support.PawmentoSpringTest;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false", "pawmento.postcard.worker.enabled=false"
-})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class AccessiblePetScenarioTest {
     private static final String ROOT = "/api/v1/pets/accessible";
