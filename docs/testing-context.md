@@ -45,7 +45,7 @@ Spring 컨텍스트가 필요한 테스트는 공통 어노테이션 하나로 �
 - Given 공통 어노테이션을 쓰지 않고 `@SpringBootTest`를 붙인 테스트 클래스가 있다
 - When  ArchUnit 검사를 돌린다
 - Then  검사가 실패하고 그 클래스 이름을 보여 준다
-- Then  예외 목록(스키마 이관, 외부 실연동, `RANDOM_PORT`)에 있는 클래스는 통과한다
+- Then  예외 목록(스키마 이관, 외부 실연동)에 있는 클래스는 통과한다
 - Then  worker를 켜는 변형을 쓰는 클래스가 `TestClock`을 필드로 가지면 검사가 실패한다. 이 경우는 `TestClock` 빈이 없어 주입에서 이미 실패하므로, 이 검사는 실패 이유를 읽기 쉽게 보여 주는 용도다
 
 ## 2. 시간 단축 (#353-R2)
@@ -94,12 +94,13 @@ member·map·diary를 뒤로 둔 것은 보류 중인 #472가 이 세 도메인�
 - 공통 설정은 미디어·엽서 worker를 기본으로 끈다(`pawmento.media.worker.enabled=false`, `pawmento.postcard.worker.enabled=false`). 지금 `@SpringBootTest` 109개 중 미디어 worker를 끄는 파일이 54개, 끄지 않는 파일이 55개다. 끄지 않던 테스트 중 worker가 실제로 필요한 것만 worker를 켜는 공통 변형 하나를 쓴다. 이유: Clock을 앞당기는 테스트와 컨텍스트를 함께 쓰려면 worker가 꺼져 있어야 하고(아래 참고), worker가 필요한 테스트는 적을 것으로 본다.
 - worker를 켜는 변형에는 `TestClock`을 넣지 않고 실제 Clock을 쓴다. 같은 JVM의 컨텍스트들은 파일 경로(`PAWMENTO_MEDIA_ROOT`)를 함께 쓴다. 그리고 worker는 `Clock - 24시간`보다 오래되고 자기 DB에 없는 파일을 지운다. 그래서 worker가 켜진 컨텍스트에서 시각을 앞당기면, 다른 컨텍스트가 올린 파일까지 지울 수 있다. 시각을 되돌려도 지운 파일은 돌아오지 않고, 깨지는 쪽이 다른 클래스라 실행 순서에 따라 가끔만 드러난다. 그래서 이 변형에서는 시각을 바꿀 수 없게 막는다.
 - worker 변형은 `@PawmentoSpringTest`를 메타 어노테이션으로 쓰지 않는 별도 어노테이션 `@PawmentoWorkerSpringTest`로 만든다. 메타 어노테이션의 `@Import`는 뺄 수 없어서, 위에 쌓으면 `TestClock`이 그대로 들어오기 때문이다. 이 어노테이션에는 `@SpringBootTest`, `@Import(TestcontainersConfiguration.class)`, `jwt-secret`, worker를 켜는 properties만 둔다. Clock은 운영 `TimeConfig`의 빈을 쓰고, 공통 spy 목록과 되돌리기 확장은 넣지 않는다.
+- 실제 포트를 여는 `RANDOM_PORT` 테스트도 공통 어노테이션을 쓰고 `@PawmentoSpringTest(webEnvironment = RANDOM_PORT)`로 웹 환경만 바꾼다. worker 변형 `@PawmentoWorkerSpringTest`도 같은 `webEnvironment` 속성을 둔다. 웹 환경이 달라 컨텍스트는 따로 뜨지만, 공통 properties·시계·spy를 함께 써서 설정 기준이 하나로 유지된다.
 - 새 테스트가 다시 갈라지지 않게 ArchUnit 검사를 더한다(#353-S5). 컨텍스트를 일부러 따로 쓰는 테스트는 예외 목록에 올린다.
 
 ## 가정
 - 아무 동작도 바꾸지 않은 spy는 실제 빈을 그대로 부른다. 그래서 어떤 테스트가 쓰지 않는 포트를 공통 spy 목록에 넣어도 그 테스트의 결과는 같다. `@MockitoSpyBean`은 기본으로 테스트가 끝날 때마다 spy를 초기화한다(`MockReset.AFTER`).
 - `@MockitoBean`(mock)은 실제 빈을 아무것도 하지 않는 가짜로 바꾸므로 공통 목록에 넣지 않는다. 외부 주소 조회·공공데이터·메일처럼 mock으로 바꾸는 포트는 도메인 단계에서 하나씩 본다. 테스트용 가짜 구현이 이미 있으면 그것을 쓰고, 없으면 spy로 바꾼 뒤 필요한 응답만 정한다. 그래도 바꿀 수 없으면 그 테스트는 따로 컨텍스트를 쓰고 PR 본문에 이유를 적는다.
-- 컨텍스트를 일부러 따로 쓰는 테스트는 그대로 둔다: 스키마 이관 테스트(`*SchemaUpgradeTest`), 외부 실연동(`PublicDataLiveSyncTest`), 실제 포트를 여는 `RANDOM_PORT` 테스트 3개.
+- 컨텍스트를 일부러 따로 쓰는 테스트는 그대로 둔다: 스키마 이관 테스트(`*SchemaUpgradeTest`), 외부 실연동(`PublicDataLiveSyncTest`).
 - 테스트를 줄이거나 옮기지 않으므로 `docs/testing-coverage.md`는 고치지 않는다. 옮기는 테스트가 생기면 그 PR에서 적는다.
 
 ## 참고

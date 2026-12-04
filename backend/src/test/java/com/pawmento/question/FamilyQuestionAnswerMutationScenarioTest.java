@@ -5,7 +5,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -13,29 +12,24 @@ import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
-import java.time.*;
+import com.pawmento.support.TestClock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.*;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 실제 가족 API 대신 멤버십 저장 포트로 구성한다. 소유주의 타인 삭제(Q2)는 별도 HTTP 시나리오에서 검증한다.
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, FamilyQuestionAnswerMutationScenarioTest.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class FamilyQuestionAnswerMutationScenarioTest {
   @Autowired MockMvc mvc;
@@ -53,35 +47,9 @@ class FamilyQuestionAnswerMutationScenarioTest {
   @Autowired TestClock clock;
   long owner, writer, other, pet;
 
-  @TestConfiguration
-  static class Time {
-    @Bean
-    @Primary
-    TestClock familyQuestionClock() {
-      return new TestClock();
-    }
-  }
-
-  static class TestClock extends Clock {
-    final AtomicReference<Instant> now =
-        new AtomicReference<>(Instant.parse("2026-11-20T14:59:00Z"));
-
-    public Instant instant() {
-      return now.get();
-    }
-
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    public Clock withZone(ZoneId zone) {
-      return Clock.fixed(instant(), zone);
-    }
-  }
-
   @BeforeEach
   void setup() {
-    clock.now.set(Instant.parse("2026-11-20T14:59:00Z"));
+    clock.setInstant(Instant.parse("2026-11-20T14:59:00Z"));
     owner = member("소유주");
     writer = member("작성 가족");
     other = member("다른 가족");
@@ -113,7 +81,7 @@ class FamilyQuestionAnswerMutationScenarioTest {
             .prompt()
             .promptId();
     // 며칠 지난 질문도 실제 답변 등록일을 사용한다.
-    clock.now.set(Instant.parse("2026-11-23T15:01:00Z"));
+    clock.setInstant(Instant.parse("2026-11-23T15:01:00Z"));
     long asset = attached ? asset() : 0L;
     var answer =
         answers
@@ -147,7 +115,7 @@ class FamilyQuestionAnswerMutationScenarioTest {
                   "select reference_count from media_assets where id=?", Long.class, asset))
           .isEqualTo(1L);
     nicknames.changeNickname(new ChangeMemberNicknameCommand(writer, "바뀐 이름"));
-    clock.now.set(Instant.parse("2026-11-25T03:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-25T03:00:00Z"));
     as(
             writer,
             patch(path)
