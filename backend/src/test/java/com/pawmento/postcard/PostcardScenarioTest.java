@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
+import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import com.pawmento.postcard.domain.PostcardPolicy;
+import com.pawmento.postcard.domain.exception.PostcardConsentRequiredException;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.util.List;
@@ -316,5 +318,21 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
             jdbc.queryForList(
                 "select source_pet_species from postcards where pet_id=?", String.class, pet))
         .containsOnly("DOG");
+  }
+
+  @Test
+  @DisplayName("#103-S2 입력 포트를 직접 불러도 동의가 없으면 거절하고 엽서·횟수가 늘지 않는다")
+  void consentRequiredAtUseCase() {
+    long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
+    long totalBefore = total();
+
+    assertThatThrownBy(
+            () ->
+                requestUseCase.request(
+                    new RequestPostcardCommand(a, pet, "DIARY", diary, null, false)))
+        .isInstanceOf(PostcardConsentRequiredException.class);
+    assertThat(rows(pet)).isZero();
+    assertThat(used(a)).isZero();
+    assertThat(total()).isEqualTo(totalBefore);
   }
 }
