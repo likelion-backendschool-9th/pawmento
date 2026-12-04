@@ -129,7 +129,7 @@ test("#129-S4 동의가 있어야 원본 종류와 ID를 한 번만 보내고 �
     return Response.json({ postcardId: body.source.kind === "DIARY" ? 61 : 1, status: "PROCESSING" }, { status: 202 });
   } }));
   const submitDiary = createPostcardSubmission(api, owner.id);
-  assert.equal(canRequestPostcard(card.source, false), false);
+  assert.equal(canRequestPostcard({ source: card.source, consent: false }), false);
   assert.equal(submitDiary({ source: card.source, consent: false }), undefined);
   assert.deepEqual(bodies, []);
   const request = submitDiary({ source: card.source, consent: true });
@@ -287,18 +287,21 @@ test("#129-S6 재료 부족 안내에서 설명을 더해 같은 일기로 다�
   });
   assert.equal((await refreshedUsage)?.remainingLabel, "오늘 내 남은 횟수 2장");
 
-  for (const invalid of [" \n\t ", "낙".repeat(201)]) {
-    assert.equal(canRequestPostcard(draft.source, draft.consent, invalid), false, JSON.stringify(invalid));
-    assert.equal(submit({ ...draft, note: invalid }), undefined);
+  const draftWithRequiredNote = { ...draft, noteRequired: true };
+  for (const invalid of ["", " \n\t ", "낙".repeat(201)]) {
+    const invalidDraft = { ...draftWithRequiredNote, note: invalid };
+    assert.equal(canRequestPostcard(invalidDraft), false, JSON.stringify(invalid));
+    assert.equal(submit(invalidDraft), undefined);
   }
-  assert.equal(canRequestPostcard(draft.source, draft.consent, "낙".repeat(200)), true);
+  assert.equal(canRequestPostcard({ ...draftWithRequiredNote, note: "낙".repeat(200) }), true);
   assert.deepEqual(bodies, [draft]);
 
-  assert.equal(canRequestPostcard(draft.source, draft.consent, ""), true);
-  assert.equal((await submit({ ...draft, note: "" }))?.kind, "conflict");
+  const restoredDraftWithoutNote = { ...draft, note: "", noteRequired: false };
+  assert.equal(canRequestPostcard(restoredDraftWithoutNote), true);
+  assert.equal((await submit(restoredDraftWithoutNote))?.kind, "conflict");
   assert.deepEqual(bodies, [draft, draft]);
 
-  assert.equal((await submit({ ...draft, note }))?.kind, "accepted");
+  assert.equal((await submit({ ...draftWithRequiredNote, note }))?.kind, "accepted");
   assert.deepEqual(bodies, [draft, draft, { ...draft, note }]);
 });
 
@@ -315,14 +318,15 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
     { message: "엽서 요청을 처리하지 못했어요.", remainingToday: null, showActions: true },
   ]) {
     let remaining: number | null = usage.remainingToday;
-    let posts = 0;
+    const bodies: unknown[] = [];
     const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {
       if (url === usagePath && init?.method === "GET") {
         if (remaining === null) return new Response(null, { status: 503 });
         return Response.json({ ...usage, remainingToday: remaining, usedToday: usage.dailyLimit - remaining });
       }
       assert.equal(`${init?.method} ${url}`, "POST /api/v1/postcards?petId=10");
-      posts += 1;
+      bodies.push(JSON.parse(String(init?.body)));
+      if (remaining === 1) return Response.json({ postcardId: 2, status: "PROCESSING" }, { status: 202 });
       remaining = remainingToday;
       return Response.json({ code: "CONFLICT", message }, { status: 409 });
     } }));
@@ -330,7 +334,7 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
     assert.equal((await getUsage())?.remainingLabel, "오늘 내 남은 횟수 2장");
     const submit = createPostcardSubmission(api, owner.id);
     let refreshedUsage: ReturnType<typeof loadMailboxUsage>;
-    const draft = { source: card.source, consent: true };
+    const draft = { source: card.source, consent: true, note: "낙엽" };
     const result = await submit(draft, () => { refreshedUsage = getUsage(); });
     assert.equal(result?.kind, "conflict");
     assert.equal(result.message, message);
@@ -349,10 +353,26 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
     }
     const remainingAfterConflict = updatedUsage?.remainingToday;
     assert.equal(canRetryPostcardRequest(remainingAfterConflict), showActions, message);
-    assert.equal(canRequestPostcard(draft.source, draft.consent, undefined, remainingAfterConflict), showActions, message);
-    const retry = await submit({ ...draft, remainingAfterConflict });
+    const retryDraft = { ...draft, remainingAfterConflict };
+    assert.equal(canRequestPostcard(retryDraft), showActions, message);
+    const retry = await submit(retryDraft);
     assert.equal(retry?.kind, showActions ? "conflict" : undefined, message);
-    assert.equal(posts, showActions ? 2 : 1, message);
+    assert.deepEqual(bodies, showActions ? [draft, draft] : [draft], message);
+
+    if (remainingToday === 0) {
+      const stillLimited = await getUsage();
+      assert.equal(stillLimited?.remainingToday, 0);
+      assert.equal(submit({ ...draft, remainingAfterConflict: stillLimited.remainingToday }), undefined);
+      assert.deepEqual(bodies, [draft]);
+
+      remaining = 1;
+      const recheckedUsage = await getUsage();
+      assert.equal(recheckedUsage?.remainingToday, 1);
+      const recheckedDraft = { ...draft, remainingAfterConflict: recheckedUsage.remainingToday };
+      assert.equal(canRequestPostcard(recheckedDraft), true);
+      assert.deepEqual(await submit(recheckedDraft), { kind: "accepted", href: `${mailboxPath}/2` });
+      assert.deepEqual(bodies, [draft, draft]);
+    }
   }
 });
 

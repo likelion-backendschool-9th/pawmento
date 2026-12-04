@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
@@ -60,7 +60,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const [submit] = useState(() => createPostcardSubmission(api, petId));
   const [memory, setMemory] = useState<ComposerMemory>();
-  const [note, setNote] = useState<string>();
+  const [explanation, setExplanation] = useState<{ text: string; required: boolean }>();
   const [consent, setConsent] = useState(false);
   const [restoring, setRestoring] = useState(retryPostcardId !== null);
   const [drawing, setDrawing] = useState(false);
@@ -69,7 +69,16 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   const [conflict, setConflict] = useState<Extract<Submission, { kind: "conflict" }>>();
   const [usageVersion, setUsageVersion] = useState(0);
   const [remainingAfterConflict, setRemainingAfterConflict] = useState<number>();
-  const hasNote = note !== undefined;
+  const [checkingUsage, setCheckingUsage] = useState(false);
+  const hasNote = explanation !== undefined;
+  const updateRemaining = useCallback((remaining: number | undefined) => {
+    setRemainingAfterConflict(remaining);
+    setCheckingUsage(false);
+  }, []);
+
+  function refreshUsage() {
+    setUsageVersion((version) => version + 1);
+  }
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
@@ -85,7 +94,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
       if (!scope.current()) return;
       if (result.kind === "restored") {
         setMemory(result.memory);
-        setNote(result.note);
+        setExplanation(result.note === undefined ? undefined : { text: result.note, required: false });
         setConsent(result.consent);
       } else {
         setMemory(result);
@@ -108,7 +117,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     setDrawing(true);
     setConsent(false);
     setMemory(undefined);
-    setNote(undefined);
+    setExplanation(undefined);
     setError(undefined);
     setConflict(undefined);
     try {
@@ -124,7 +133,9 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   }
 
   const source = memory?.kind === "memory" ? memory.source : undefined;
-  const canSubmit = canRequestPostcard(source, consent, note, remainingAfterConflict);
+  const draft = { source, consent, note: explanation?.text, noteRequired: explanation?.required, remainingAfterConflict };
+  const canSubmit = canRequestPostcard(draft);
+  const canRetry = canRetryPostcardRequest(remainingAfterConflict);
   const drawLabel = memory?.kind === "missing" ? memory.action : source ? "다시 뽑기" : "기억 뽑기";
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -132,10 +143,10 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     const controller = new AbortController();
     const scope = request(controller.signal);
     if (!scope.current()) return;
-    const pending = submit({ source, consent, note, remainingAfterConflict }, () => {
+    const pending = submit(draft, () => {
       if (!scope.current()) return;
       setRemainingAfterConflict(undefined);
-      setUsageVersion((version) => version + 1);
+      refreshUsage();
     });
     if (!pending) return;
     active.current = controller;
@@ -160,7 +171,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   }
 
   return <>
-    <MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? setRemainingAfterConflict : undefined} />
+    <MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? updateRemaining : undefined} />
     <form onSubmit={generate}>
       <div className={lifeStyles.twoGrid}>
         <section className={lifeStyles.panel}>
@@ -190,9 +201,10 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
         </section>
         <section className={lifeStyles.panel}>
           <h2>엽서 요청</h2>
-          {note !== undefined && <label>
+          {explanation && <label>
             추가 설명
-            <textarea ref={noteInput} value={note} maxLength={postcardNoteLimit} disabled={submitting} onChange={(event) => setNote(event.target.value)} />
+            <textarea ref={noteInput} value={explanation.text} maxLength={postcardNoteLimit} required={explanation.required} disabled={submitting}
+              onChange={(event) => setExplanation({ ...explanation, text: event.target.value })} />
           </label>}
           <label className={lifeStyles.checkLabel}>
             <input type="checkbox" checked={consent} disabled={!source || submitting} onChange={(event) => setConsent(event.target.checked)} />
@@ -203,11 +215,15 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
             {submitting ? "요청하는 중…" : "이 기억으로 엽서 요청하기"}
           </button>
           <LifeStatus error={conflict?.message ?? error} />
-          {conflict && canRetryPostcardRequest(remainingAfterConflict) && <div className={lifeStyles.inlineActions}>
+          {!canRetry && <button className="button secondary" type="button" disabled={checkingUsage} onClick={() => {
+            setCheckingUsage(true);
+            refreshUsage();
+          }}>남은 횟수 다시 확인</button>}
+          {conflict && canRetry && <div className={lifeStyles.inlineActions}>
             <button className="button secondary" type="button" onClick={() => void draw()}>{conflict.redrawLabel}</button>
             <button className="button secondary" type="button" onClick={() => {
-              if (noteInput.current) noteInput.current.focus();
-              else setNote("");
+              setExplanation((current) => ({ text: current?.text ?? "", required: true }));
+              noteInput.current?.focus();
             }}>{conflict.noteLabel}</button>
           </div>}
         </section>

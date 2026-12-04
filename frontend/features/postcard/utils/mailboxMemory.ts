@@ -136,19 +136,25 @@ export async function restoreMailboxMemory(
 export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Cloudflare Workers AI)로 보내져요.";
 export const postcardNoteLimit = 200;
 
-export function canRequestPostcard(
-  source: PostcardSource | undefined, consent: boolean, note?: string, remainingAfterConflict?: number,
-): source is PostcardSource {
-  return source !== undefined && consent && canRetryPostcardRequest(remainingAfterConflict)
-    && (!note || (note.length <= postcardNoteLimit && note.trim().length > 0));
-}
+type PostcardDraft = {
+  source: PostcardSource | undefined;
+  consent: boolean;
+  note?: string;
+  noteRequired?: boolean;
+  remainingAfterConflict?: number;
+};
 
-type PostcardDraft = { source: PostcardSource | undefined; consent: boolean; note?: string; remainingAfterConflict?: number };
+export function canRequestPostcard(draft: PostcardDraft): draft is PostcardDraft & { source: PostcardSource } {
+  const { source, consent, note, noteRequired, remainingAfterConflict } = draft;
+  return source !== undefined && consent && canRetryPostcardRequest(remainingAfterConflict)
+    && (note ? note.length <= postcardNoteLimit && note.trim().length > 0 : !noteRequired);
+}
 
 export function createPostcardSubmission(api: Pick<PostcardApi, "request">, petId: string) {
   let submitted = false;
-  return ({ source, consent, note, remainingAfterConflict }: PostcardDraft, refreshUsage?: () => void) => {
-    if (submitted || !canRequestPostcard(source, consent, note, remainingAfterConflict)) return;
+  return (draft: PostcardDraft, refreshUsage?: () => void) => {
+    if (submitted || !canRequestPostcard(draft)) return;
+    const { source, note } = draft;
     submitted = true;
     return api.request(petId, { source, ...(note ? { note } : {}), consent: true }).then(({ postcardId }) => {
       if (!Number.isSafeInteger(postcardId) || postcardId < 1) {
