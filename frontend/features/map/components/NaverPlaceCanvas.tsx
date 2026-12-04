@@ -113,6 +113,7 @@ export function NaverPlaceCanvas({
     const label = document.createElement("span");
     label.textContent = area.name;
     label.className = placeStyles.searchAreaMarker;
+    if (area.type === "STATION") label.classList.add(placeStyles.stationSearchMarker);
     areaMarker.current = new maps.Marker({
       map: current,
       position: new maps.LatLng(area.latitude, area.longitude),

@@ -594,3 +594,12 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+.stationSearchMarker {
+  padding: 3px 8px;
+  border: 1px solid #284e73;
+  border-radius: 10px;
+  background: var(--surface-card);
+  color: #284e73;
+  box-shadow: 0 2px 5px rgb(40 78 115 / 16%);
+}
