@@ -133,7 +133,7 @@ class PostConcurrentUpdateTest {
 	}
 
 	@Test
-	@DisplayName("#21-S14 수정이 글을 읽은 뒤 다른 요청이 글을 지우면 수정은 409 CONFLICT이고 지운 글은 되살아나지 않는다")
+	@DisplayName("#21-S14 [동시성] 수정이 글을 읽은 뒤 다른 요청이 글을 지우면 수정은 409 CONFLICT이고 지운 글은 되살아나지 않는다")
 	void editAfterDeleteIsRejected() throws Exception {
 		Member a = loginAsNewMember();
 		Long postId = createPostUseCase.create(new CreatePostCommand(a.id(), "CARE", "원래 제목", "원래 본문"));
@@ -151,7 +151,7 @@ class PostConcurrentUpdateTest {
 	}
 
 	@Test
-	@DisplayName("#21-S14 두 수정이 겹치면 나중에 저장되는 쪽이 409 CONFLICT이고 먼저 저장된 값이 남는다")
+	@DisplayName("#21-S14 [동시성] 두 수정이 겹치면 나중에 저장되는 쪽이 409 CONFLICT이고 먼저 저장된 값이 남는다")
 	void laterEditIsRejected() throws Exception {
 		Member a = loginAsNewMember();
 		Long postId = createPostUseCase.create(new CreatePostCommand(a.id(), "CARE", "원래 제목", "원래 본문"));

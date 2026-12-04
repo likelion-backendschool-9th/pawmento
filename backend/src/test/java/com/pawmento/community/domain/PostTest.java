@@ -3,13 +3,21 @@ package com.pawmento.community.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.pawmento.community.adapter.in.web.CreatePostRequest;
 import com.pawmento.community.domain.exception.InvalidPostException;
 import com.pawmento.community.domain.exception.NotPostAuthorException;
 import com.pawmento.global.exception.PermissionDeniedException;
 import com.pawmento.global.exception.RuleViolationException;
+
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 
 class PostTest {
 
@@ -36,8 +44,8 @@ class PostTest {
 	}
 
 	@Test
-	@DisplayName("#21-S2 빈 제목·본문과 길이를 넘는 제목·본문을 거부한다")
-	void createRejectsInvalidText() {
+	@DisplayName("#21-S2 글 생성 입력을 검사하고 요청 검증과 제목의 공백 판단이 일치한다")
+	void validatesCreateInputs() {
 		String title100 = "가".repeat(100);
 		String body5000 = "가".repeat(5000);
 
@@ -50,49 +58,51 @@ class PostTest {
 		assertThatThrownBy(() -> Post.create(AUTHOR, CARE, "제목", " ")).isInstanceOf(InvalidPostException.class);
 		assertThatThrownBy(() -> Post.create(AUTHOR, CARE, "제목", body5000 + "가"))
 			.isInstanceOf(InvalidPostException.class);
-	}
 
-	@Test
-	@DisplayName("#21-S2 줄바꿈 없는 공백(U+00A0)과 BOM도 프론트엔드 trim()처럼 공백으로 본다")
-	void nonBreakingSpaceIsBlank() {
 		assertThatThrownBy(() -> Post.create(AUTHOR, CARE, "\u00A0\u00A0", "본문"))
 			.isInstanceOf(InvalidPostException.class);
 		assertThatThrownBy(() -> Post.create(AUTHOR, CARE, "제목", "\uFEFF\u202F")).isInstanceOf(InvalidPostException.class);
 
-		Post post = Post.create(AUTHOR, CARE, "\u00A0제목\u3000", "본문");
-		assertThat(post.getTitle()).isEqualTo("제목");
-	}
+		Post trimmedPost = Post.create(AUTHOR, CARE, "\u00A0제목\u3000", "본문");
+		assertThat(trimmedPost.getTitle()).isEqualTo("제목");
 
-	@Test
-	@DisplayName("#21-S2 프론트엔드 trim()이 남기는 제어 문자(U+001C~U+001F)는 지우지 않는다")
-	void separatorControlCharsAreNotSpace() {
-		Post post = Post.create(AUTHOR, CARE, "\u001C제목\u001F", "\u001D");
-		assertThat(post.getTitle()).isEqualTo("\u001C제목\u001F");
-		assertThat(post.getBody()).isEqualTo("\u001D");
-	}
+		Post postWithSeparators = Post.create(AUTHOR, CARE, "\u001C제목\u001F", "\u001D");
+		assertThat(postWithSeparators.getTitle()).isEqualTo("\u001C제목\u001F");
+		assertThat(postWithSeparators.getBody()).isEqualTo("\u001D");
 
-	@Test
-	@DisplayName("#21-S2 작성자나 카테고리가 없으면 거부한다")
-	void createRequiresAuthorAndCategory() {
 		assertThatThrownBy(() -> Post.create(null, CARE, "제목", "본문")).isInstanceOf(InvalidPostException.class);
 		assertThatThrownBy(() -> Post.create(AUTHOR, null, "제목", "본문")).isInstanceOf(InvalidPostException.class);
+
+		// 웹 어댑터가 도메인 클래스를 가져올 수 없어 공백 판단은 요청 검증(TextLength)과 도메인(Post)에 각각 있다.
+		// U+0000~U+FFFF에서 한 글자 제목을 받는지 비교해 두 공백 판단이 어긋나는 문자를 찾는다.
+		try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+			Validator validator = factory.getValidator();
+			List<String> mismatches = new ArrayList<>();
+			for (int c = 0; c <= 0xFFFF; c++) {
+				String title = String.valueOf((char) c);
+				CreatePostRequest request = new CreatePostRequest("CARE", title, "본문", null);
+				boolean requestAccepts = validator.validateProperty(request, "title").isEmpty();
+				if (requestAccepts != domainAccepts(title)) {
+					mismatches.add(String.format("U+%04X", c));
+				}
+			}
+			assertThat(mismatches).isEmpty();
+		}
+	}
+
+	private static boolean domainAccepts(String title) {
+		try {
+			Post.create(AUTHOR, CARE, title, "본문");
+			return true;
+		}
+		catch (InvalidPostException e) {
+			return false;
+		}
 	}
 
 	@Test
-	@DisplayName("#21-S8 작성자는 카테고리·제목·본문을 모두 고친다")
-	void authorEdits() {
-		Post post = post();
-
-		post.edit(AUTHOR, MEMORIAL, " 고친 제목 ", "고친 본문");
-
-		assertThat(post.getCategory()).isEqualTo(MEMORIAL);
-		assertThat(post.getTitle()).isEqualTo("고친 제목");
-		assertThat(post.getBody()).isEqualTo("고친 본문");
-	}
-
-	@Test
-	@DisplayName("#21-S8 규칙에 맞지 않는 수정은 아무것도 바꾸지 않는다")
-	void invalidEditKeepsState() {
+	@DisplayName("#21-S8 거절된 수정은 글을 그대로 두고 유효한 수정은 카테고리·제목·본문을 바꾼다")
+	void editsOnlyWithValidText() {
 		Post post = post();
 
 		assertThatThrownBy(() -> post.edit(AUTHOR, MEMORIAL, "고친 제목", " ")).isInstanceOf(InvalidPostException.class);
@@ -100,16 +110,12 @@ class PostTest {
 		assertThat(post.getCategory()).isEqualTo(CARE);
 		assertThat(post.getTitle()).isEqualTo("노견 관절 영양제 후기");
 		assertThat(post.getBody()).isEqualTo("3개월 먹였어요");
-	}
 
-	@Test
-	@DisplayName("#21-S9 작성자가 지우면 지운 글이 된다")
-	void authorDeletes() {
-		Post post = post();
+		post.edit(AUTHOR, MEMORIAL, " 고친 제목 ", "고친 본문");
 
-		post.delete(AUTHOR);
-
-		assertThat(post.isDeleted()).isTrue();
+		assertThat(post.getCategory()).isEqualTo(MEMORIAL);
+		assertThat(post.getTitle()).isEqualTo("고친 제목");
+		assertThat(post.getBody()).isEqualTo("고친 본문");
 	}
 
 	@Test
