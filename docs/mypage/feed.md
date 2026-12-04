@@ -127,6 +127,9 @@ media에 커뮤니티 글 이미지 용도를 더한다. 이 용도의 자산은
 #361-S15 필터 [테스트]
 - When  `GET /api/v1/posts?authorId=7&media=IMAGE`(또는 `TEXT`)를 부른다
 - Then  이미지가 있는 글만(또는 없는 글만) 받는다. 생략하면 전체다
+- 글에 첨부(`post_attachment`)가 하나라도 있으면 이미지 글이다. 첨부가 여러 장이어도 한 번만 나온다
+- `totalCount`와 다음 페이지(`cursor`)도 같은 조건을 따른다. 첫 페이지에만 `totalCount`를 주는 것은 S3와 같다. 피드 맨 위의 게시물 수는 조건 없는 첫 페이지의 값을 쓴다 (고침 #361: 7단계)
+- `media`가 `IMAGE`·`TEXT`가 아니거나 빈 값(`media=`)이면 400 `VALIDATION`이다. 전체 조회는 `media`를 생략할 때만이다 (고침 #361: #625 리뷰)
 
 #361-S16 이미지 탭 [직접]
 - When  피드의 이미지 탭을 누른다
@@ -172,6 +175,8 @@ media에 커뮤니티 글 이미지 용도를 더한다. 이 용도의 자산은
    - 파일: `community/domain/Post.java`, `post_attachment` 저장, `PostController`(`/attachments/{assetId}/content`·`/thumbnail`), media 참조 포트
    - 6단계는 #501로 먼저 들어갔다. #498이 끝나기 전까지 신고된 글을 지우면 이미지도 지워진다. 신고 접수 때 이미지를 확보하는 계약과 #112-S13처럼 글의 수정·삭제가 먼저 커밋되는 순서의 검증은 [#498](../report/snapshot-media.md)(S3, S6~S9)이 맡는다 (고침 #361: #497 리뷰)
 7. 이미지 필터 — S15
+   - 파일: `community/application/port/in/PostMediaFilter.java`, `ListPostsRequest.java`(`media`), `ListAuthorPostsQuery`, `ListAuthorPostsService`, `LoadPostPort`(`Boolean withImage`), `PostJpaRepository`(`exists`/`not exists`), `PostPersistenceAdapter`
+   - 확인: `./gradlew test --tests '*AuthorPostsScenarioTest' --tests '*PostConcurrentUpdateTest'`
 8. 이미지 화면 — S16
    - 파일: 커뮤니티 글쓰기·상세, `FeedScreen.tsx` 이미지 탭
 9. 반려동물 태그 — S17
