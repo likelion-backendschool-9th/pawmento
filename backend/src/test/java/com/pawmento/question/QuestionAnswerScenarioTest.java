@@ -14,6 +14,7 @@ import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.*;
 import com.pawmento.question.domain.QuestionMode;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
@@ -38,7 +39,7 @@ class QuestionAnswerScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired DeletePetUseCase deletePet;
   @Autowired com.pawmento.pet.application.port.out.DeletePetPort petStorage;
@@ -62,7 +63,7 @@ class QuestionAnswerScenarioTest {
                 signUpTokens.command(
                     UUID.randomUUID() + "@test.example", "Password123!", "보리 가족"))
             .id();
-    pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "보리", "DOG", null).petId();
     pool = jdbc.queryForList("select id,content,enabled from question");
   }
 
@@ -246,7 +247,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(jsonPath("$.nextAssignmentRequired").value(false));
     pending(next);
     long progressPet = pet;
-    pet = pets.create(new CreatePetCommand(member, "길이 아이", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "길이 아이", "DOG", null).petId();
     try {
       long lengthPrompt = ensure();
       String allowed = "가".repeat(3000);
@@ -307,7 +308,7 @@ class QuestionAnswerScenarioTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"content\":\"답변\"}"))
         .andExpect(status().isForbidden());
-    long other = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null)).petId();
+    long other = pets.createReadyPet(member, "다른 아이", "DOG", null).petId();
     call(post(createPath(prompt).replace("petId=" + pet, "petId=" + other))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"content\":\"답변\"}"))
@@ -325,7 +326,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(status().isConflict());
     call(delete(answerPath(id) + "&version=0")).andExpect(status().isConflict());
     long keptPet = pet;
-    pet = pets.create(new CreatePetCommand(member, "삭제 아이", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "삭제 아이", "DOG", null).petId();
     try {
       long deletionPrompt = ensure();
       long deletionAnswer = id(json(create(deletionPrompt).andExpect(status().isCreated())));

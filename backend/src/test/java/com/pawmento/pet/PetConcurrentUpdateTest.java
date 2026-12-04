@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.LocalDate;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -17,24 +18,19 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.exception.PetConcurrentModificationException;
 import com.pawmento.pet.application.port.in.ChangePetModeCommand;
 import com.pawmento.pet.application.port.in.ChangePetModeUseCase;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
 import com.pawmento.pet.domain.PetMode;
+import com.pawmento.support.PawmentoSpringTest;
 
 // #46 이름 수정과 모드 변경이 겹칠 때 완료된 모드가 덮이지 않는지 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class PetConcurrentUpdateTest {
 
@@ -42,12 +38,12 @@ class PetConcurrentUpdateTest {
 	private org.springframework.test.web.servlet.MockMvc mvc;
 
 	@Autowired
-	private CreatePetUseCase createPetUseCase;
+	private PetRegistrationPhotos createPetUseCase;
 
 	@Autowired
 	private ChangePetModeUseCase changePetModeUseCase;
 
-	@org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+	@Autowired
 	private LoadPetPort loadPetPort;
 
 	@Autowired
@@ -61,7 +57,7 @@ class PetConcurrentUpdateTest {
 	void editDoesNotClobberCommittedModeChange() throws Exception {
 		Long memberId = 9001L;
 		Long petId = createPetUseCase
-			.create(new CreatePetCommand(memberId, "콩이", "DOG", LocalDate.of(2015, 3, 2)))
+			.createReadyPet(memberId, "콩이", "DOG", LocalDate.of(2015, 3, 2))
 			.petId();
 
 		CountDownLatch editLoaded = new CountDownLatch(1);
@@ -116,7 +112,7 @@ class PetConcurrentUpdateTest {
 	@DisplayName("#72-S5 오래된 DB 버전의 HTTP 수정은 409·CONFLICT·기존 문구이며 완료된 모드를 보존한다")
 	void staleHttpEditReturnsConflict() throws Exception {
 		Long memberId = 9003L;
-		Long petId = createPetUseCase.create(new CreatePetCommand(memberId, "콩이", "DOG", null)).petId();
+		Long petId = createPetUseCase.createReadyPet(memberId, "콩이", "DOG", null).petId();
 		Pet stale = loadPetPort.findById(petId).orElseThrow();
 		changePetModeUseCase.changeMode(new ChangePetModeCommand(memberId, petId, "GARDEN"));
 		// 먼저 읽은 스냅샷을 서비스에 제공한다. 저장·flush·DB 버전 검사·웹 예외 처리는 실제 경로다.

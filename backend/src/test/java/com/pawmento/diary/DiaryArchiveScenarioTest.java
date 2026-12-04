@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.List;
@@ -29,7 +30,7 @@ import org.springframework.test.web.servlet.*;
 @AutoConfigureMockMvc
 class DiaryArchiveScenarioTest {
   @Autowired MockMvc mvc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired JdbcTemplate jdbc;
 
   @Test
@@ -53,7 +54,7 @@ class DiaryArchiveScenarioTest {
   }
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(9001L, "보리", "DOG", null).petId();
   }
 
   long seed(long pet, long author, String date) {

@@ -12,6 +12,7 @@ import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.application.port.out.SelectQuestionPort;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.TestClock;
 import java.time.Instant;
@@ -29,7 +30,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class CurrentQuestionPromptScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired TestClock clock;
   @MockitoBean SelectQuestionPort selection;
@@ -54,7 +55,7 @@ class CurrentQuestionPromptScenarioTest {
   }
 
   long pet() {
-    return pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(9001L, "보리", "DOG", null).petId();
   }
 
   String path(long pet) {

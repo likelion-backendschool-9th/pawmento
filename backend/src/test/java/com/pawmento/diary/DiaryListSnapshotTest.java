@@ -9,6 +9,7 @@ import com.pawmento.diary.adapter.out.persistence.DiaryEntryPersistenceAdapter;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.CheckDiaryPetAccessPort;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -29,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
 class DiaryListSnapshotTest {
   @Autowired ListDiaryEntriesUseCase lists;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired JdbcTemplate jdbc;
   @Autowired PlatformTransactionManager manager;
   @MockitoSpyBean CheckDiaryPetAccessPort access;
@@ -81,7 +82,7 @@ class DiaryListSnapshotTest {
   }
 
   void verifySnapshot(boolean nested, boolean delete) throws Exception {
-    long pet = pets.create(new CreatePetCommand(9001L, "보리", "DOG", null)).petId();
+    long pet = pets.createReadyPet(9001L, "보리", "DOG", null).petId();
     long original = seed(pet, "원본");
     var pageRead = new CountDownLatch(1);
     var committed = new CountDownLatch(1);

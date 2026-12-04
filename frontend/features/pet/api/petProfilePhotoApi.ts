@@ -12,7 +12,7 @@ export function createPetProfilePhotoApi(
   timeoutMs = 30_000,
 ) {
   const photoPath = (petId: string) => `/pets/${encodeURIComponent(petId)}/profile-photo`;
-  const mediaQuery = (petId: string) => `?petId=${encodeURIComponent(petId)}`;
+  const mediaQuery = (petId: string | null) => petId === null ? "" : `?petId=${encodeURIComponent(petId)}`;
 
   async function request<T>(operation: (fetchWithSignal: typeof fetch) => Promise<T>): Promise<T> {
     signal?.throwIfAborted();
@@ -37,7 +37,7 @@ export function createPetProfilePhotoApi(
   }
 
   return {
-    create(petId: string, file: File) {
+    create(petId: string | null, file: File) {
       return request((fetch) => createApiClient({ fetch }).post<UploadStatus>(`/media/uploads${mediaQuery(petId)}`, {
         purpose: "PET_PROFILE",
         filename: file.name,
@@ -47,7 +47,7 @@ export function createPetProfilePhotoApi(
       }));
     },
 
-    upload(petId: string, assetId: number, file: File) {
+    upload(petId: string | null, assetId: number, file: File) {
       return request(async (fetch) => {
         const body = new FormData();
         body.append("file", file);
@@ -61,7 +61,7 @@ export function createPetProfilePhotoApi(
       });
     },
 
-    async status(petId: string, assetId: number) {
+    async status(petId: string | null, assetId: number) {
       try {
         return await request((fetch) => createApiClient({ fetch }).get<UploadStatus>(`/media/${assetId}${mediaQuery(petId)}`));
       } catch (cause) {

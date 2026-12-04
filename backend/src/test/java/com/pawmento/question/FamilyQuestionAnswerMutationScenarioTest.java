@@ -12,6 +12,7 @@ import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
@@ -37,7 +38,7 @@ class FamilyQuestionAnswerMutationScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
   @Autowired ChangeMemberNicknameUseCase nicknames;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired SavePetFamilyMemberPort families;
   @Autowired EnsureCurrentQuestionPromptUseCase prompts;
@@ -53,7 +54,7 @@ class FamilyQuestionAnswerMutationScenarioTest {
     owner = member("소유주");
     writer = member("작성 가족");
     other = member("다른 가족");
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     families.save(PetFamilyMember.join(pet, writer, clock.instant()));
     families.save(PetFamilyMember.join(pet, other, clock.instant()));
   }

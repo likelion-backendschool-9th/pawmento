@@ -18,6 +18,7 @@ import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.support.ExifFixtures;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.io.*;
 import java.nio.ByteOrder;
@@ -49,7 +50,7 @@ class DiaryAutoLocationScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
   @Autowired SignUpTokens tokens;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired SavePetFamilyMemberPort family;
   @Autowired LeaveFamilyUseCase leave;
   @Autowired CreateMediaUploadUseCase sessions;
@@ -76,7 +77,7 @@ class DiaryAutoLocationScenarioTest {
   void setup() {
     jobs.deleteAll();
     owner = member();
-    pet = pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
     when(address.loadByCoordinates(anyDouble(), anyDouble())).thenReturn(Optional.of("정원"));
   }
 

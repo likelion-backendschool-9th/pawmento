@@ -4,9 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.postcard.application.port.in.PurgePostcardsUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -28,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PostcardPurgeScenarioTest {
   @Autowired SignUpTokens signUpTokens;
   @Autowired SignUpMemberUseCase members;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired PurgePostcardsUseCase purge;
   @Autowired TransactionTemplate tx;
   @Autowired JdbcTemplate jdbc;
@@ -93,7 +92,7 @@ class PostcardPurgeScenarioTest {
   }
 
   long pet(long owner, String name) {
-    return pets.create(new CreatePetCommand(owner, name, "DOG", null)).petId();
+    return pets.createReadyPet(owner, name, "DOG", null).petId();
   }
 
   // 완성된 엽서 행을 넣는다

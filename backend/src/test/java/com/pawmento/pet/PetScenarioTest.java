@@ -2,6 +2,7 @@ package com.pawmento.pet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -10,23 +11,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,37 +28,37 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.in.CheckPetAccessQuery;
 import com.pawmento.family.application.port.in.CheckPetAccessUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/pet/manage.md 에 있다
-@Import({ TestcontainersConfiguration.class, PetScenarioTest.PetTestConfig.class })
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"spring.main.allow-bean-definition-overriding=true"
-})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class PetScenarioTest {
 
 	private static final String PASSWORD = "correct-password";
-	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
 	@Autowired
 	private MockMvc mockMvc;
 
 	@Autowired
+	private PetRegistrationPhotos registrationPhotos;
+
+	@Autowired
 	private SignUpTokens signUpTokens;
 
 	@Autowired
-	private StubHasPetRecordsPort hasPetRecordsPort;
+	private HasPetRecordsPort hasPetRecords;
 
 	@Autowired
 	private SavePetFamilyMemberPort saveFamily;
@@ -76,38 +69,13 @@ class PetScenarioTest {
 	@Autowired
 	private JdbcTemplate jdbc;
 
-	@TestConfiguration
-	static class PetTestConfig {
+	@Autowired
+	private TestClock clock;
 
-		@Bean
-		@Primary
-		Clock clock() {
-			// #46-S2 Given: 오늘(Asia/Seoul)이 2026-11-17
-			return Clock.fixed(Instant.parse("2026-11-16T15:00:00Z"), SEOUL);
-		}
-
-		@Bean
-		@Primary
-		StubHasPetRecordsPort hasPetRecordsPort() {
-			// 기록 존재만 흉내 낸다. diary 등이 붙으면 그 어댑터로 교체한다
-			return new StubHasPetRecordsPort();
-		}
-
-	}
-
-	static final class StubHasPetRecordsPort implements HasPetRecordsPort {
-
-		private final Set<Long> petIdsWithRecords = ConcurrentHashMap.newKeySet();
-
-		void markHasRecords(Long petId) {
-			petIdsWithRecords.add(petId);
-		}
-
-		@Override
-		public boolean existsByPetId(Long petId) {
-			return petIdsWithRecords.contains(petId);
-		}
-
+	@BeforeEach
+	void setUpClock() {
+		// #46-S2 Given: 오늘(Asia/Seoul)이 2026-11-17
+		clock.setInstant(Instant.parse("2026-11-16T15:00:00Z"));
 	}
 
 	@Test
@@ -451,7 +419,7 @@ class PetScenarioTest {
 		saveFamily.save(PetFamilyMember.join(petId, firstId, Instant.parse("2026-11-19T00:00:00Z")));
 		String formerOwnerCode = issueInvite(owner, petId);
 		issueInvite(later, petId);
-		hasPetRecordsPort.markHasRecords(petId);
+		doReturn(true).when(hasPetRecords).existsByPetId(petId);
 
 		mockMvc.perform(delete("/api/v1/pets/{petId}", petId).cookie(owner))
 			.andExpect(status().isNoContent());
@@ -479,7 +447,7 @@ class PetScenarioTest {
 		long withRecords = createPetId(owner, "{\"name\":\"기록 있는 프로필\",\"species\":\"DOG\"}");
 		String removedCode = issueInvite(owner, empty);
 		String preservedCode = issueInvite(owner, withRecords);
-		hasPetRecordsPort.markHasRecords(withRecords);
+		doReturn(true).when(hasPetRecords).existsByPetId(withRecords);
 
 		mockMvc.perform(delete("/api/v1/pets/{petId}", empty).cookie(owner)).andExpect(status().isNoContent());
 		assertThat(jdbc.queryForObject("select count(*) from pet_invite_codes where pet_id = ?", Long.class, empty))
@@ -517,7 +485,7 @@ class PetScenarioTest {
 		Long withRecords = createPetId(cookie, """
 				{"name":"보리","species":"DOG"}
 				""");
-		hasPetRecordsPort.markHasRecords(withRecords);
+		doReturn(true).when(hasPetRecords).existsByPetId(withRecords);
 
 		mockMvc.perform(delete("/api/v1/pets/{petId}", withoutRecords).cookie(cookie))
 			.andExpect(status().isNoContent());
@@ -654,7 +622,7 @@ class PetScenarioTest {
 	private ResultActions createPet(Cookie cookie, String body) throws Exception {
 		return mockMvc.perform(post("/api/v1/pets").cookie(cookie)
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(body));
+			.content(registrationPhotos.addTo(body, cookie)));
 	}
 
 	private Long createPetId(Cookie cookie, String body) throws Exception {

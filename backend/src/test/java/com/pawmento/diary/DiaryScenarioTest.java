@@ -9,6 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -30,7 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class DiaryScenarioTest {
   @Autowired MockMvc mvc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired JdbcTemplate jdbc;
 
   @TestConfiguration
@@ -58,7 +59,7 @@ class DiaryScenarioTest {
   }
 
   long pet(long owner) {
-    return pets.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+    return pets.createReadyPet(owner, "보리", "DOG", null).petId();
   }
 
   String url(long pet, long id) {

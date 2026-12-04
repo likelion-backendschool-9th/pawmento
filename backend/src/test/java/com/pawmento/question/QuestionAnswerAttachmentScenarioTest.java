@@ -15,6 +15,7 @@ import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.exception.QuestionPersistenceUnavailableException;
 import com.pawmento.question.application.port.out.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
@@ -39,7 +40,7 @@ class QuestionAnswerAttachmentScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired DeletePetUseCase deletePet;
   @Autowired com.pawmento.pet.application.port.out.DeletePetPort petStorage;
@@ -69,7 +70,7 @@ class QuestionAnswerAttachmentScenarioTest {
                 signUpTokens.command(
                     UUID.randomUUID() + "@test.example", "Password123!", "보리 가족"))
             .id();
-    pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "보리", "DOG", null).petId();
     pool = jdbc.queryForList("select id,content,enabled from question");
   }
 
@@ -264,7 +265,7 @@ class QuestionAnswerAttachmentScenarioTest {
   @DisplayName("#31-S16 타인·다른 아이·다이어리 용도·없는 파일은 404이고 미완료·만료 파일은 409로 거부한다")
   void scopeAndState() throws Exception {
     long prompt = ensure(),
-        other = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null)).petId();
+        other = pets.createReadyPet(member, "다른 아이", "DOG", null).petId();
     for (long id :
         List.of(
             Long.MAX_VALUE,
@@ -459,7 +460,7 @@ class QuestionAnswerAttachmentScenarioTest {
         .andExpect(status().isBadRequest());
 
     // 쿼리 검사와 파일 접근 검사는 서로 다른 아이의 진행과 답변을 사용한다.
-    pet = pets.create(new CreatePetCommand(member, "다른 아이", "DOG", null)).petId();
+    pet = pets.createReadyPet(member, "다른 아이", "DOG", null).petId();
     assertPrivateFileAccess();
   }
 

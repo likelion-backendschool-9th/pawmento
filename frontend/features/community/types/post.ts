@@ -13,6 +13,13 @@ export type PostSummary = {
   preview: string;
   authorId: string;
   createdAt: string;
+  thumbnailUrl: string | null;
+};
+
+export type PostAttachment = {
+  assetId: string;
+  contentUrl: string;
+  thumbnailUrl: string;
 };
 
 export type PostDetail = {
@@ -24,6 +31,7 @@ export type PostDetail = {
   authorId: string;
   createdAt: string;
   updatedAt: string;
+  attachments: PostAttachment[];
 };
 
 export type PostPage = {
@@ -35,4 +43,5 @@ export type PostInput = {
   category: string;
   title: string;
   body: string;
+  attachmentIds?: readonly string[];
 };

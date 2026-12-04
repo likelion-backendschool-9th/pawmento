@@ -38,12 +38,11 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   const [latest, setLatest] = useState<ManagedPet | null>(null);
   const photo = usePetProfilePhoto();
   const [photoUrl, setPhotoUrl] = useState(pet.profilePhotoUrl);
-  const [removePhoto, setRemovePhoto] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const savedProfile = useRef(false);
   const active = useRef(false);
   const pending = useRef(false);
-  const dirty = kindPending || Boolean(photo.selection) || removePhoto || JSON.stringify(input) !== JSON.stringify(original);
+  const dirty = kindPending || Boolean(photo.selection) || JSON.stringify(input) !== JSON.stringify(original);
   useUnsavedChanges(dirty);
 
   useLayoutEffect(() => {
@@ -85,11 +84,9 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
         setInput(saved);
       }
       if (!active.current) return;
-      if (photo.selection || removePhoto) {
+      if (photo.selection) {
         setPhotoBusy(true);
-        const saved = photo.selection
-          ? await photo.save(pet.id, photo.selection.file)
-          : await photo.remove(pet.id);
+        const saved = await photo.save(pet.id, photo.selection.file);
         if (!saved) return;
       }
       if (active.current) onSaved();
@@ -136,19 +133,13 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             birthdayError={birthdayError}
             disabled={busy || blocked}
             photo={<PetProfilePhotoPicker
-              preview={photo.selection?.preview ?? (removePhoto ? undefined : photoUrl ?? undefined)}
+              preview={photo.selection?.preview ?? photoUrl ?? undefined}
               alt={`${pet.name} 프로필`}
               useDefaultPhoto
               disabled={busy || blocked}
-              onSelect={(file) => {
-                setRemovePhoto(false);
-                photo.select(file);
-              }}
-              onClear={photo.selection || photo.selectionError || photoUrl ? () => {
-                if (photo.selection || photo.selectionError) photo.select(null);
-                else setRemovePhoto(!removePhoto);
-              } : undefined}
-              clearLabel={photo.selection || photo.selectionError ? "사진 선택 취소" : removePhoto ? "사진 제거 취소" : "사진 제거"}
+              onSelect={photo.select}
+              onClear={photo.selection || photo.selectionError ? () => photo.select(null) : undefined}
+              clearLabel="사진 선택 취소"
             />}
           />
           {photo.selectionError && <p className="error" role="alert">{photo.selectionError}</p>}
@@ -186,7 +177,6 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
                   setOriginal(current);
                   kindField.onPendingChange(false);
                   setPhotoUrl(latest.profilePhotoUrl);
-                  if (!latest.profilePhotoUrl) setRemovePhoto(false);
                   setLatest(null);
                   setConflict(false);
                 }}

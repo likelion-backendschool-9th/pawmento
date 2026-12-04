@@ -16,6 +16,7 @@ import com.pawmento.member.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.domain.QuestionMode;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
 import java.io.ByteArrayInputStream;
@@ -41,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 class QuestionAdminRegressionScenarioTest {
   @Autowired MockMvc mvc;
+  @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired SignUpTokens signUpTokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase signup;
@@ -160,7 +162,8 @@ class QuestionAdminRegressionScenarioTest {
   }
 
   long pet(long member, QuestionMode mode) throws Exception {
-    long id = number(value(as(member, body(post("/api/v1/pets"), Map.of("name", "보리", "species", "DOG")))
+    long id = number(value(as(member, body(post("/api/v1/pets"), Map.of(
+        "name", "보리", "species", "DOG", "profilePhotoAssetId", registrationPhotos.ready(member))))
         .andExpect(status().isCreated())), "petId");
     createdPets.add(id);
     if (mode == QuestionMode.GARDEN)
