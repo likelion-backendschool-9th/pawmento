@@ -24,6 +24,7 @@ type Props = {
   pet: { id: string; name: string; mode: string };
   // 처음 열 날짜(YYYY-MM-DD). 없으면 오늘이다.
   initialDate?: string | null;
+  refreshKey?: string;
   onDateChange?: (date: string) => void;
 };
 
@@ -41,10 +42,10 @@ function summary(walk: WalkRecord): string {
 }
 
 // "산책기록" 보기: 날짜를 고르면 그날의 산책 경로를 지도에 그리고 아래에 목록으로 보여 준다.
-export function WalkHistory({ pet, initialDate, onDateChange }: Props) {
+export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Props) {
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
   const [naverFailed, setNaverFailed] = useState(false);
-  const history = useWalkHistory(pet.id, initialDate);
+  const history = useWalkHistory(pet.id, initialDate, refreshKey);
   const { walks, selected } = history;
   useEffect(() => { onDateChange?.(selected); }, [selected, onDateChange]);
   const [pickedId, setPickedId] = useState<string | null>(null);

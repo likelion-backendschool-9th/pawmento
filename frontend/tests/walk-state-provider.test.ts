@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { observeWalk } from "../features/map/utils/observeWalk.ts";
+import { serverWalkMapRoute } from "../features/map/utils/serverWalkMapRoute.ts";
+import { createWalkSession } from "../features/map/walkSession.ts";
+import { WalkRecorder } from "../features/map/utils/WalkRecorder.ts";
+import { FLUSH_EVERY_POINTS } from "../features/map/utils/walk.ts";
+import type { ActiveWalk, Walk, WalkEnd, WalkPoint } from "../features/map/types/Walk.ts";
+
+test("#636-S1 실계정 산책 경로에서 시작과 날짜별 기록을 구분한다", () => {
+  assert.deepEqual(serverWalkMapRoute("/pets/10/map/walk"), { petId: "10", view: "outing", date: null });
+  assert.deepEqual(serverWalkMapRoute("/pets/10/map/walks"), { petId: "10", view: "walks", date: null });
+  assert.deepEqual(serverWalkMapRoute("/pets/10/map/walks/2026-12-05"), { petId: "10", view: "walks", date: "2026-12-05" });
+  for (const path of ["/pets/10/map", "/pets/demo/map/walk", "/pets/10/map/walk/2026-12-05", "/places"]) {
+    assert.equal(serverWalkMapRoute(path), null);
+  }
+});
+
+function fakeTracking() {
+  let time = 0;
+  let tick: () => void = () => assert.fail("산책 타이머가 등록되지 않았어요.");
+  let receive: PositionCallback = () => assert.fail("위치 감시가 등록되지 않았어요.");
+  let reject: PositionErrorCallback | null | undefined;
+  const cleaned: number[] = [];
+  let registrations = 0;
+  let timerStops = 0;
+  return {
+    now: () => time,
+    interval(update: () => void) {
+      tick = update;
+      return () => { timerStops += 1; };
+    },
+    geolocation: {
+      watchPosition(success: PositionCallback, error?: PositionErrorCallback | null) {
+        registrations += 1;
+        receive = success;
+        reject = error;
+        return registrations;
+      },
+      clearWatch(id: number) { cleaned.push(id); },
+    },
+    step(seconds: number) { time += seconds * 1000; tick(); },
+    position() { receive({ coords: { latitude: 37.5, longitude: 127 } } as GeolocationPosition); },
+    denied() { reject?.({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError); },
+    snapshot: () => ({ registrations, cleaned, timerStops }),
+  };
+}
+
+test("#636-S1 단일 위치 감시에서 15초마다 같은 산책에 좌표를 모아 4개를 전송한다", async () => {
+  const tracker = fakeTracking();
+  const sent: Array<{ id: string; points: readonly WalkPoint[] }> = [];
+  const recorder = new WalkRecorder({
+    async start() { throw new Error("이미 시작된 산책을 사용해요."); },
+    async addPoints(id, points) { sent.push({ id, points }); },
+    async end() { throw new Error("이 테스트에서는 산책을 종료하지 않아요."); },
+  }, "walk-10");
+  let pending: Promise<void> | undefined;
+  const elapsed: number[] = [];
+  const stop = observeWalk({
+    ...tracker,
+    onTick: (time) => elapsed.push(time),
+    onLocation() {},
+    onPoint(point) {
+      recorder.record(point);
+      if (recorder.pendingCount >= FLUSH_EVERY_POINTS) pending = recorder.flush();
+    },
+  });
+
+  tracker.position();
+  for (let i = 0; i < 46; i += 1) tracker.step(1);
+  await pending;
+  assert.deepEqual(recorder.points.map((point) => Date.parse(point.recordedAt)), [1000, 16000, 31000, 46000]);
+  assert.equal(elapsed.at(-1), 46000);
+  assert.deepEqual(sent.map(({ id, points }) => [id, points.length]), [["walk-10", 4]]);
+  assert.equal(tracker.snapshot().registrations, 1);
+  stop();
+});
+
+test("#636-S2 위치 권한을 잃으면 마지막 위치를 다시 기록하지 않고 종료하면 감시와 타이머를 정리한다", () => {
+  const tracker = fakeTracking();
+  const locations: string[] = [];
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation: (state) => locations.push(state), onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.denied();
+  tracker.step(15);
+  stop();
+  tracker.position();
+  tracker.step(15);
+  assert.deepEqual(locations, ["waiting", "ok", "denied"]);
+  assert.equal(points.length, 1);
+  assert.deepEqual(tracker.snapshot(), { registrations: 1, cleaned: [1], timerStops: 1 });
+});
+
+test("#636-S5 계정별 산책 요청과 늦은 응답은 다른 계정의 복원 정보를 바꾸지 않는다", async () => {
+  for (const revoked of [true, false]) {
+    const started = Promise.withResolvers<Walk>();
+    const ended = Promise.withResolvers<WalkEnd>();
+    const endRequested = Promise.withResolvers<void>();
+    const records = new Map<string, ActiveWalk>();
+    const key = (owner: string, petId: string) => JSON.stringify([owner, petId]);
+    const walks = createWalkSession({
+      start: () => started.promise,
+      async addPoints() {},
+      end() {
+        endRequested.resolve();
+        return ended.promise;
+      },
+    }, {
+      load: (owner, petId) => records.get(key(owner, petId)) ?? null,
+      save: (owner, active) => { records.set(key(owner, active.walk.petId), active); },
+      clear: (owner, petId) => { records.delete(key(owner, petId)); },
+    });
+
+    const first = walks.start("A", "10");
+    const second = walks.start("B", "10");
+    if (revoked) walks.revokeAccess("A", "10");
+    started.resolve({ walkId: "11", petId: "10", startedAt: "2026-12-05T01:00:00Z" });
+    await first;
+    const { walk, recorder } = await second;
+    assert.equal(walks.resume("A", "10")?.walk.walkId, revoked ? undefined : "11");
+    assert.equal(walks.resume("B", "10")?.walk.walkId, "11");
+
+    const ending = walks.end("B", walk, recorder, { flush: false });
+    await endRequested.promise;
+    if (revoked) {
+      walks.revokeAccess("B", "10");
+      records.set(key("B", "10"), { walk: { ...walk, walkId: "12" }, points: [], sentCount: 0 });
+    }
+    ended.resolve({ status: "ENDED", endedAt: "2026-12-05T01:05:00Z" });
+    await ending;
+    assert.equal(walks.resume("B", "10")?.walk.walkId, revoked ? "12" : undefined);
+    assert.equal(walks.resume("A", "10")?.walk.walkId, revoked ? undefined : "11");
+  }
+});

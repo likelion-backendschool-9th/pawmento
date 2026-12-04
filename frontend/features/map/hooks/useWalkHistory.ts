@@ -15,7 +15,7 @@ import {
 const WEEK = 7;
 
 // 한 주(7일)의 산책을 읽어 주간 막대와 선택한 날의 목록에 쓴다.
-export function useWalkHistory(petId: string, initialDate?: string | null) {
+export function useWalkHistory(petId: string, initialDate?: string | null, refreshKey?: string) {
   const { dependencies, account } = useApp();
   // 화면 확인용 예시 산책은 데모 계정에만 보여 준다
   const sample = isDemoAccount(account);
@@ -80,7 +80,7 @@ export function useWalkHistory(petId: string, initialDate?: string | null) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [dependencies, petId, dates, sample, attempt]);
+  }, [dependencies, petId, dates, sample, attempt, refreshKey]);
 
   const moveWeek = useCallback((direction: -1 | 1) => {
     setNavigation((current) => {

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { WalkSessionProvider } from "@/features/map/hooks/WalkSessionProvider";
 import { AuthenticatedLayout } from "@/features/shell/components/AuthenticatedLayout";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -9,7 +10,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
       }
     >
-      <AuthenticatedLayout>{children}</AuthenticatedLayout>
+      <WalkSessionProvider><AuthenticatedLayout>{children}</AuthenticatedLayout></WalkSessionProvider>
     </Suspense>
   );
 }
