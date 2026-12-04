@@ -61,6 +61,19 @@ export function regionCenterOffset(currentZoom: number, targetZoom: number, heig
   return visibleCenterOffset(height, coveredBottom) / 2 ** (targetZoom - currentZoom);
 }
 
+export function regionPlaceCenterShift(
+  place: { x: number; y: number },
+  width: number,
+  height: number,
+  covered: number,
+) {
+  const inset = fitMargin(height, covered);
+  const horizontalInset = Math.min(inset.left, Math.max(0, (width - 1) / 2));
+  const x = Math.min(Math.max(place.x, horizontalInset), width - horizontalInset);
+  const y = Math.min(Math.max(place.y, inset.top), height - inset.bottom);
+  return { x: place.x - x, y: place.y - y };
+}
+
 // #460-S1: 요청이 바뀌는 동안에도 같은 종류의 화면 안 핀은 유지한다.
 export function retainAreaPins<T extends MapPoint>(
   previous: readonly T[],

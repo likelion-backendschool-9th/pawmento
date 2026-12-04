@@ -7,6 +7,7 @@ import {
   MAP_MIN_ZOOM,
   MAP_START_ZOOM,
   markerShiftToVisible,
+  regionPlaceCenterShift,
   fitMargin,
   searchFitMargin,
   staticSearchView,
@@ -156,4 +157,10 @@ test("#195-S11 검색 결과를 확대할 때 카드 위에 반경이 들어오�
   assert.ok(short.top + short.bottom <= 210);
   const generic = fitMargin(274, 250);
   assert.ok(generic.top + generic.bottom < 274);
+});
+
+test("#493-S1 keeps a district representative visible with the smallest center shift", () => {
+  assert.deepEqual(regionPlaceCenterShift({ x: 240, y: 180 }, 320, 600, 0), { x: 0, y: 0 });
+  assert.deepEqual(regionPlaceCenterShift({ x: 356, y: 180 }, 320, 600, 0), { x: 56, y: 0 });
+  assert.deepEqual(regionPlaceCenterShift({ x: 12, y: 420 }, 320, 600, 220), { x: -8, y: 40 });
 });

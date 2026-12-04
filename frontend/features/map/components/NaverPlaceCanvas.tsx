@@ -21,6 +21,7 @@ import {
   placeRegionLevel,
   visibleCenterOffset,
   regionCenterOffset,
+  regionPlaceCenterShift,
   type ClusterZoomFocus,
   type PlaceCanvasProps,
 } from "../utils/placeCanvas";
@@ -295,8 +296,30 @@ export function NaverPlaceCanvas({
           button.append(name);
           button.onclick = (event) => {
             event.stopPropagation();
+            let target = position;
+            if (!province) {
+              const zoom = current.getZoom();
+              const targetZoom = 13;
+              const scale = 2 ** (targetZoom - zoom);
+              const label = projection.fromCoordToOffset(position);
+              const representative = projection.fromCoordToOffset(
+                new maps.LatLng(region.latitude, region.longitude),
+              );
+              const { clientWidth: width, clientHeight: height } = box;
+              const covered = latest.current.coveredBottom?.() ?? 0;
+              const offset = regionCenterOffset(zoom, targetZoom, height, covered);
+              const shift = regionPlaceCenterShift({
+                x: width / 2 + (representative.x - label.x) * scale,
+                y: height / 2 + (representative.y - label.y + offset) * scale,
+              }, width, height, covered);
+              if (shift.x || shift.y) {
+                target = projection.fromOffsetToCoord(
+                  new maps.Point(label.x + shift.x / scale, label.y + shift.y / scale),
+                );
+              }
+            }
             latest.current.onRegionSelect?.({
-              ...region, latitude: position.lat(), longitude: position.lng(),
+              ...region, latitude: target.lat(), longitude: target.lng(),
             });
           };
           return new maps.Marker({
