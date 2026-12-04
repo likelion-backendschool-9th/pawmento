@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon";
 import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { useOptionalSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { NavPetPortrait, type NavigationPet } from "./NavPetPortrait";
+import { profileOrbit } from "../utils/profileOrbit";
 import shell from "./SpaceShell.module.css";
 import s from "./HomeProfileControl.module.css";
 
@@ -15,15 +16,33 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
   const app = useApp(), selection = useOptionalSelectedPetContext(), router = useRouter();
   const confirmNavigation = useConfirmNavigation();
   const opener = useRef<HTMLButtonElement>(null), dialog = useRef<HTMLDialogElement>(null);
-  const track = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null), suppressClick = useRef(false);
   const request = useRef(0), mounted = useRef(false);
+  const drag = useRef<{ x: number; y: number; angle: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
   const title = useId(), hint = `${title}-hint`;
   const [open, setOpen] = useState(false), [loading, setLoading] = useState(false);
   const [choices, setChoices] = useState<Choice[]>([]), [candidate, setCandidate] = useState<Choice | null>(null);
-  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [page, setPage] = useState(0);
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [rotation, setRotation] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [anchor, setAnchor] = useState({ x: 0, y: 0, radius: 130, size: 60 });
   const others = choices.filter(item => item.id !== pet?.id);
-  const pages = Math.ceil(others.length / 6);
+  const orbit = profileOrbit(others.length, rotation);
+  const measureAnchor = useCallback(() => {
+    const rect = opener.current?.querySelector("span")?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(window.innerWidth, 480), size = Math.max(54, Math.min(64, width * .16));
+    setAnchor({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+      radius: Math.min(150, (width - size - 24) / 2), size });
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("resize", measureAnchor);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", measureAnchor);
+    return () => { window.removeEventListener("resize", measureAnchor); viewport?.removeEventListener("resize", measureAnchor); };
+  }, [open, measureAnchor]);
   function stopPress() { if (timer.current) clearTimeout(timer.current); timer.current = null; press.current = null; }
   useEffect(() => {
     mounted.current = true;
@@ -34,7 +53,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
     if (!app.account || !currentSession()) return;
     stopPress();
     const token = ++request.current;
-    setOpen(true); setCandidate(null); setError(""); setPage(0); setLoading(true); setChoices([]);
+    setOpen(true); setCandidate(null); setError(""); setRotation(0); measureAnchor(); setLoading(true); setChoices([]);
     if (!dialog.current?.open) dialog.current?.showModal();
     try {
       const pets = app.sessionSource === "http" ? await app.dependencies.accessiblePets.list() : app.state.pets;
@@ -71,7 +90,10 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
       if (mounted.current && token === request.current) setError(cause instanceof Error ? cause.message : "아이를 변경하지 못했어요. 다시 시도해 주세요.");
     } finally { if (mounted.current && token === request.current) setBusy(false); }
   }
-  function goToPage(index: number) { track.current?.scrollTo({ left: index * track.current.clientWidth, behavior: "smooth" }); }
+  function finishRotation() {
+    if (drag.current?.moved) setRotation(value => ((Math.round(value) % others.length) + others.length) % others.length);
+    drag.current = null; setDragging(false);
+  }
   return <>
     <button ref={opener} type="button" className={shell.homeLink} aria-current={active ? "page" : undefined}
       aria-label={`${pet?.name ?? "우리 아이"}의 홈`} aria-describedby={hint}
@@ -94,14 +116,19 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
     <dialog ref={dialog} className={s.overlay} data-mode={pet?.mode ?? "ACTIVE"} aria-labelledby={title}
       onCancel={event => { event.preventDefault(); close(); }}
       onKeyDown={event => {
-        if (!candidate && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
-          event.preventDefault(); goToPage(Math.max(0, Math.min(pages - 1, page + (event.key === "ArrowRight" ? 1 : -1))));
+        if (!candidate && others.length > 5 && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+          event.preventDefault(); setRotation(value => Math.round(value) + (event.key === "ArrowRight" ? 1 : -1));
         }
       }}
       onPointerDown={() => { suppressClick.current = false; }}
       onClick={event => { if (suppressClick.current) { suppressClick.current = false; return; } if (event.target === event.currentTarget) close(); }}>
       <section className={s.panel} data-confirm={Boolean(candidate)}>
-        <button type="button" className={s.close} aria-label="반려동물 선택 닫기" disabled={busy} onClick={close}><Icon name="close" size={20} /></button>
+        <button type="button" className={candidate ? s.close : s.anchorClose}
+          style={candidate ? undefined : { left: anchor.x, top: anchor.y }}
+          aria-label="반려동물 선택 닫기" disabled={busy}
+          onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } close(); }}>
+          {candidate ? <Icon name="close" size={20} /> : <NavPetPortrait pet={pet} className={s.anchorPortrait} />}
+        </button>
         {candidate ? <>
           <NavPetPortrait pet={candidate} className={s.confirmPortrait} />
           <h2 id={title} className={s.confirmTitle}><span>{candidate.name}</span>의 공간으로 바꿀까요?</h2>
@@ -116,19 +143,36 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
           <h2 id={title} className={s.srOnly}>어떤 아이와 함께할까요?</h2>
           {loading ? <p className={s.empty} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
             <div className={s.empty} role="alert"><p>{error}</p><button type="button" className={s.retry} onClick={() => void showPicker()}>다시 불러오기</button></div> : others.length ? <>
-              <div ref={track} className={s.track} onScroll={event => setPage(Math.round(event.currentTarget.scrollLeft / event.currentTarget.clientWidth))} aria-label="다른 반려동물 프로필">
-                {Array.from({ length: pages }, (_, index) => {
-                  const group = others.slice(index * 6, index * 6 + 6);
-                  return <div className={s.group} key={index}>
-                    {group.map((item, i) => {
-                      const angle = i * 2 * Math.PI / group.length;
-                      return <button type="button" key={item.id} className={s.choice}
-                        style={{ left: `${50 + 36 * Math.sin(angle)}%`, top: `${50 - 36 * Math.cos(angle)}%` }}
-                        aria-label={`${item.name} 선택`} title={item.name} onClick={() => { setCandidate(item); setError(""); }}>
-                        <NavPetPortrait pet={item} className={s.petPortrait} />
-                      </button>;
-                    })}
-                  </div>;
+              <div className={s.wheel} data-dragging={dragging} aria-label="다른 반려동물 프로필"
+                style={{ left: anchor.x, top: anchor.y, width: anchor.radius * 2 + anchor.size + 16, height: anchor.radius + anchor.size / 2 + 12 }}
+                onPointerDown={event => {
+                  if (event.button !== 0 || !event.isPrimary) return;
+                  dragged.current = false;
+                  drag.current = { x: event.clientX, y: event.clientY,
+                    angle: Math.atan2(event.clientX - anchor.x, anchor.y - event.clientY), moved: false };
+                }}
+                onPointerMove={event => {
+                  const current = drag.current;
+                  if (!current) return;
+                  if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6) return;
+                  current.moved = true; dragged.current = true;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  if (others.length <= 5) return;
+                  const angle = Math.atan2(event.clientX - anchor.x, anchor.y - event.clientY);
+                  const delta = Math.atan2(Math.sin(angle - current.angle), Math.cos(angle - current.angle));
+                  current.angle = angle; setDragging(true);
+                  setRotation(value => value - delta * 180 / Math.PI / 32.5);
+                }}
+                onPointerUp={finishRotation} onPointerCancel={finishRotation}
+                onClickCapture={event => { if (dragged.current) { event.preventDefault(); event.stopPropagation(); } }}>
+                {orbit.map(({ index, angle, visible }) => {
+                  const item = others[index];
+                  return <button type="button" key={item.id} className={s.choice} hidden={!visible}
+                    style={{ width: anchor.size, height: anchor.size,
+                      transform: `translate(-50%, -50%) rotate(${angle}deg) translateY(-${anchor.radius}px) rotate(${-angle}deg)` }}
+                    aria-label={`${item.name} 선택`} title={item.name} onClick={() => { setCandidate(item); setError(""); }}>
+                    <NavPetPortrait pet={item} className={s.petPortrait} />
+                  </button>;
                 })}
               </div>
             </> : <p className={s.empty}>아직 함께하는 다른 아이가 없어요.</p>}
