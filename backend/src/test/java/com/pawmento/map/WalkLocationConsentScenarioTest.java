@@ -30,7 +30,7 @@ import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// 시나리오는 docs/member/signup-consent.md의 #506-S15(동의 없이 위치 기능), #506-S16(철회)에 있다.
+// 시나리오는 docs/member/signup-consent.md의 #506-S15(동의 없이 위치 기능)에 있다.
 // 산책 API를 요청으로 불러 403 응답 코드와 저장되지 않은 것을 확인한다. 철회와 산책 시작이 겹치는 경우는 WalkStartPointsRaceTest가 본다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
 @Import(TestcontainersConfiguration.class)
@@ -84,25 +84,23 @@ class WalkLocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#506-S16 위치정보 동의를 철회하면 204이고 그 회원의 산책과 좌표가 지워지며 다른 회원의 산책은 남고, 그 뒤 산책을 시작하면 403이다")
-	void revokeDeletesOwnWalks() throws Exception {
+	@DisplayName("#506-S15 위치정보 동의를 철회하면 그 뒤의 산책 시작과 진행 중인 산책의 좌표 보내기가 403 LOCATION_CONSENT_REQUIRED이고 새로 저장되지 않는다")
+	void blockedAfterRevoke() throws Exception {
 		Guardian me = signUpAndLogin(true);
 		long pet = createPet(me);
-		long mine = startedWalk(me, pet);
-		addPoint(me, mine).andExpect(status().isNoContent());
-		Guardian other = signUpAndLogin(true);
-		long others = startedWalk(other, createPet(other));
-		addPoint(other, others).andExpect(status().isNoContent());
+		long walk = startedWalk(me, pet);
+		addPoint(me, walk).andExpect(status().isNoContent());
 
 		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(me.cookie()))
 			.andExpect(status().isNoContent());
 
-		assertThat(walkCountOf(me)).as("철회한 회원의 산책").isZero();
-		assertThat(pointCount(mine)).as("철회한 회원의 좌표").isZero();
-		assertThat(walkCountOf(other)).as("다른 회원의 산책").isEqualTo(1);
-		assertThat(pointCount(others)).as("다른 회원의 좌표").isEqualTo(1);
-		startWalk(me, pet).andExpect(status().isForbidden())
+		addPoint(me, walk).andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
+		startWalk(me, createPet(me)).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("LOCATION_CONSENT_REQUIRED"));
+		// 철회 전에 남긴 산책·좌표의 파기는 #597의 전체 철회 작업이 맡는다. 여기서는 새로 쌓이지 않는 것만 본다
+		assertThat(pointCount(walk)).as("철회 뒤 좌표").isEqualTo(1);
+		assertThat(walkCountOf(me)).as("철회 뒤 산책").isEqualTo(1);
 	}
 
 	private Guardian signUpAndLogin(boolean locationConsent) throws Exception {

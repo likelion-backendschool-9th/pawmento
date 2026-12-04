@@ -45,6 +45,7 @@ import com.pawmento.map.application.port.out.LockPetWalksPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
+import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
@@ -54,7 +55,7 @@ import com.pawmento.support.SignUpTokens;
 
 // 산책 시작과 좌표 쌓기(활동 시각 갱신)가 중단 판정의 5분 경계에서 겹쳐도 같은 반려동물의 진행 중인 산책이 둘이 되지 않는지,
 // 제어할 수 있는 시계와 래치로 순서를 고정해 확인한다. UseCase를 직접 불러 두 트랜잭션이 실제로 겹치게 한다.
-// 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S16)도 같은 감시 포트를 써서 여기서 확인한다
+// 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S15)도 같은 감시 포트를 써서 여기서 확인한다
 @Import({ TestcontainersConfiguration.class, WalkStartPointsRaceTest.ClockConfig.class })
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 class WalkStartPointsRaceTest {
@@ -258,7 +259,7 @@ class WalkStartPointsRaceTest {
 	}
 
 	@Test
-	@DisplayName("#506-S16 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어와도, 철회는 그 산책의 커밋을 기다렸다가 함께 지워 산책이 남지 않는다")
+	@DisplayName("#506-S15 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어오면, 철회는 그 산책의 커밋을 기다리고 철회 뒤의 산책 시작은 403이다")
 	void revokeWaitsForWalkStartedAfterConsentCheck() throws Exception {
 		long pet = pets.create(new CreatePetCommand(member, "두부", "DOG", null)).petId();
 		clock.set(L);
@@ -277,8 +278,8 @@ class WalkStartPointsRaceTest {
 			Future<?> start = pool.submit(() -> startWalk.start(new StartWalkCommand(member, pet)));
 			assertThat(consentChecked.await(10, TimeUnit.SECONDS)).isTrue();
 
-			// 동의 확인이 회원 행을 잡고 있으므로 철회는 기다려야 한다. 잠금 없이 확인했다면 지울 산책 없이 바로 끝나고,
-			// 그 뒤 산책 시작이 산책을 저장해 철회한 회원의 산책이 남는다
+			// 동의 확인이 회원 행을 잡고 있으므로 철회는 기다려야 한다. 잠금 없이 확인했다면 철회가 바로 커밋되고,
+			// 그 뒤에 이전 동의로 산책이 저장된다
 			Future<?> revoke = pool.submit(() -> revokeLocationConsent.revoke(member));
 			waitUntilBlockedOnLockOrDone(revoke);
 			assertThat(revoke.isDone()).as("산책 시작이 커밋되기 전의 철회").isFalse();
@@ -293,9 +294,14 @@ class WalkStartPointsRaceTest {
 			reset(lockPetWalksPort);
 		}
 
-		assertThat(walkCount(pet)).as("철회 뒤 남은 산책").isZero();
+		// 철회보다 먼저 커밋된 산책은 남는다. 그 파기는 #597의 전체 철회 작업이 맡는다
+		assertThat(walkCount(pet)).as("철회 전에 커밋된 산책").isEqualTo(1);
 		assertThat(jdbc.queryForObject("select location_consent_version from member where id = ?", Integer.class,
 				member)).as("철회 뒤 위치 동의 버전").isNull();
+		// 철회가 커밋된 뒤에는 이전 동의로 새 산책을 저장하지 못한다
+		assertThatThrownBy(() -> startWalk.start(new StartWalkCommand(member, pet)))
+			.isInstanceOf(LocationConsentRequiredException.class);
+		assertThat(walkCount(pet)).as("철회 뒤 산책").isEqualTo(1);
 	}
 
 	// 행 잠금을 기다리는 쪽이 보이거나 철회가 끝날 때까지 기다린다. 고치기 전에는 철회가 기다리지 않고 바로 끝난다
