@@ -42,6 +42,7 @@ type PlacesDto = {
 type PlaceDto = PlacesDto["places"][number];
 
 type PlaceSearchDto = {
+  areas?: PlaceSearchResult["areas"];
   places: (PlaceDto & { distanceMeters?: number | null })[];
   truncated: boolean;
   dataAsOf?: string | null;
@@ -210,6 +211,7 @@ export function createPlaceApi(http: ApiClient): PlaceRepository {
       }
       const result = await http.get<PlaceSearchDto>(`/maps/places/search?${params.join("&")}`);
       return {
+        areas: result.areas ?? null,
         places: result.places.map(
           (place): PlaceHit => ({
             ...toPlace(place),

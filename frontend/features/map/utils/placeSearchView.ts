@@ -23,7 +23,7 @@ export function searchView(state: PlaceSearchState, hasRecent: boolean): SearchV
     case "loading":
       return state.result ? "results" : "searching";
     case "done":
-      return state.result && state.result.places.length > 0 ? "results" : "empty";
+      return state.result && (state.result.places.length > 0 || Boolean(state.result.areas?.length)) ? "results" : "empty";
     case "error":
       return "error";
   }

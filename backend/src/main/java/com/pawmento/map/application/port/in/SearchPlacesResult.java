@@ -10,7 +10,11 @@ import java.util.List;
  * @param truncated 겹침을 지운 뒤에도 20곳보다 많아서 잘렸으면 true
  * @param dataAsOf 이번 결과에 든 장소의 종류(없으면 요청한 종류) 중 가장 오래된 "마지막으로 가져온 시각". 모르면 null(#172-S21)
  */
-public record SearchPlacesResult(List<Item> places, boolean truncated, Instant dataAsOf) {
+public record SearchPlacesResult(List<Item> places, boolean truncated, Instant dataAsOf, List<Area> areas) {
+
+	public record Area(String type, String name, String description, double latitude, double longitude) {
+	}
+
 
 	/**
 	 * 장소 하나. 영역 조회의 장소와 같은 필드에 지도 중심까지의 거리를 더했다.

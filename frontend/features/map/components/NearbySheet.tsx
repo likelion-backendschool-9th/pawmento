@@ -3,13 +3,14 @@ import { useCallback, useRef, type PointerEvent } from "react";
 import { SHEET_DRAG_THRESHOLD, sheetDragHeights, snapSheetSize } from "../utils/sheetDrag";
 import type { SheetSize } from "../utils/sheetState";
 import { Icon } from "@/components/Icon";
-import { PLACE_CATEGORIES, type Place, type PlaceCategory } from "../types/Place";
+import { PLACE_CATEGORIES, type Place, type PlaceCategory, type SearchArea } from "../types/Place";
 import type { SheetView } from "../utils/nearbyView";
 import { displayAddress } from "../utils/placeAddress";
 import { highlightParts } from "../utils/placeSearchView";
 import { open24hLabel } from "../utils/placeCard";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import styles from "./NearbySheet.module.css";
+import searchStyles from "./PlaceSearchPanel.module.css";
 
 // 지도 아래쪽의 "이 지역 장소" 시트(#317-S3~S6). 작게·절반·전체를 오가고 ✕로 숨긴다.
 // 장소를 누르면 지도가 그 장소로 옮겨 가고 카드가 열린다. 숨은 상태의 버튼은 PlacesScreen이 그린다.
@@ -25,6 +26,8 @@ export function NearbySheet({
   onRetry,
   areaFailure,
   searchQuery,
+  searchAreas,
+  onSearchAreaPick,
   filters,
 }: {
   view: SheetView;
@@ -40,6 +43,8 @@ export function NearbySheet({
   onRetry: () => void;
   areaFailure?: { message: string; retrying: boolean };
   searchQuery?: string;
+  searchAreas?: SearchArea[];
+  onSearchAreaPick?: (area: SearchArea) => void;
   filters?: {
     categories: readonly PlaceCategory[];
     onPick: (category: PlaceCategory | "all") => void;
@@ -254,7 +259,25 @@ export function NearbySheet({
           </div>
         )}
 
-        {body.kind === "none" && (
+        {Boolean(searchAreas?.length) && onSearchAreaPick && (
+          <section className={searchStyles.recent} aria-label="지역·지하철역">
+            <h3>지역·지하철역</h3>
+            <ul className={searchStyles.results}>
+              {searchAreas?.map((area) => (
+                <li key={JSON.stringify([area.type, area.name, area.latitude, area.longitude])}>
+                  <button type="button" className={searchStyles.result} onClick={() => onSearchAreaPick(area)}>
+                    <span className={searchStyles.text}>
+                      <span className={searchStyles.name}>{area.name}</span>
+                      <span className={searchStyles.meta}>{area.description}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {body.kind === "none" && !searchAreas?.length && (
           <div className={styles.message}>
             <strong>{body.text}</strong>
             {filters && filters.categories.length < PLACE_CATEGORIES.length && (

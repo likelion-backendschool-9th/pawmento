@@ -33,6 +33,8 @@ class SearchPlacesService implements SearchPlacesUseCase {
 
 	private final LoadPlaceDataAsOfPort loadPlaceDataAsOfPort;
 
+	private final AreaSearchCatalog areaSearchCatalog;
+
 	/**
 	 * 장소 목록과 가져온 시각을 같은 읽기 스냅샷(REPEATABLE READ)에서 읽는다. 장소 목록 조회(ListPlacesService)와 같은 이유다:
 	 * 두 조회 사이에 가져오기가 커밋되면 이전 장소에 새 가져온 시각이 붙어 데이터가 실제보다 새것처럼 보인다.
@@ -55,7 +57,7 @@ class SearchPlacesService implements SearchPlacesUseCase {
 		List<SearchPlacesResult.Item> items = selected.hits().stream().map(SearchPlacesService::toItem).toList();
 		Instant dataAsOf = PlaceDataAsOf.of(loadPlaceDataAsOfPort,
 				selected.hits().stream().map(PlaceSearch.Hit::place).toList(), categories);
-		return new SearchPlacesResult(items, selected.truncated(), dataAsOf);
+		return new SearchPlacesResult(items, selected.truncated(), dataAsOf, areaSearchCatalog.search(key, center));
 	}
 
 	// 웹 어댑터가 이름을 검사한 뒤에 오므로 모르는 이름은 호출한 쪽의 버그다(IllegalArgumentException)

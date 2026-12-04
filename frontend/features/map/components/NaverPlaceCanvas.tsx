@@ -50,11 +50,13 @@ export function NaverPlaceCanvas({
   coveredBottom,
   focus,
   me,
+  searchArea,
 }: PlaceCanvasProps & { clientId: string; sessionGeneration: number; onUnavailable: () => void }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<NaverMapsApi | null>(null);
   const map = useRef<NaverMap | null>(null);
   const markers = useRef<NaverMarker[]>([]);
+  const areaMarker = useRef<NaverMarker | null>(null);
   // 내 위치의 점과 정확도 원(#226-S2)
   const meLayers = useRef<{ marker: NaverMarker; circle: NaverCircle } | null>(
     null,
@@ -78,6 +80,7 @@ export function NaverPlaceCanvas({
     selectedId,
     focus,
     me,
+    searchArea,
   });
   useEffect(() => {
     latest.current = {
@@ -96,8 +99,28 @@ export function NaverPlaceCanvas({
       selectedId,
       focus,
       me,
+      searchArea,
     };
   });
+
+  const drawArea = () => {
+    areaMarker.current?.setMap(null);
+    areaMarker.current = null;
+    const maps = api.current;
+    const current = map.current;
+    const area = latest.current.searchArea;
+    if (!maps || !current || !area) return;
+    const label = document.createElement("span");
+    label.textContent = area.name;
+    label.className = placeStyles.searchAreaMarker;
+    areaMarker.current = new maps.Marker({
+      map: current,
+      position: new maps.LatLng(area.latitude, area.longitude),
+      clickable: false,
+      zIndex: 100,
+      icon: { content: label.outerHTML, anchor: new maps.Point(0, 12) },
+    });
+  };
 
   // 내 위치의 점과 정확도 원을 그린다. 지도 SDK가 늦게 떠도 지도를 만든 직후 같은 함수로 그린다
   const drawMe = () => {
@@ -455,6 +478,7 @@ export function NaverPlaceCanvas({
         // 지도가 뜨기 전에 들어온 이동 요청이 있으면 지금 적용한다(이 효과는 한 번만 돈다)
         settleView();
         drawMe();
+        drawArea();
         let settledZoom: number | undefined;
         const emitBounds = () => {
           const cameraCenter = created.getCenter();
@@ -502,6 +526,8 @@ export function NaverPlaceCanvas({
       meLayers.current?.marker.setMap(null);
       meLayers.current?.circle.setMap(null);
       meLayers.current = null;
+      areaMarker.current?.setMap(null);
+      areaMarker.current = null;
       map.current?.destroy();
       map.current = null;
     };
@@ -524,6 +550,10 @@ export function NaverPlaceCanvas({
   useEffect(() => {
     drawMe();
   }, [me]);
+
+  useEffect(() => {
+    drawArea();
+  }, [searchArea]);
 
   return (
     <div

@@ -1,10 +1,16 @@
-import type { Place, PlaceCategory, PlaceHit } from "../types/Place.ts";
+import type { Place, PlaceCategory, PlaceHit, SearchArea } from "../types/Place.ts";
 import type { SheetView } from "./nearbyView.ts";
 import type { PlaceSearchState } from "./placeSearchController.ts";
 import { distanceLabel } from "./placeDistance.ts";
 import { withPinned } from "./placeSearchSelection.ts";
 
 const NO_PLACES: PlaceHit[] = [];
+const NO_AREAS: SearchArea[] = [];
+
+export function confirmedSearchAreas(state: PlaceSearchState, query: string): SearchArea[] {
+  if (state.status !== "done" || state.text.trim() !== query) return NO_AREAS;
+  return state.result?.areas ?? NO_AREAS;
+}
 
 export function confirmedSearchPlaces(state: PlaceSearchState, query: string | null): PlaceHit[] {
   if (!query || state.status !== "done" || state.text.trim() !== query) return NO_PLACES;
@@ -27,7 +33,9 @@ export function confirmedSearchSheet(state: PlaceSearchState, query: string): Sh
   }
   const truncated = state.result?.truncated;
   const note = truncated ? "더 있어요. 더 자세히 입력해 보세요" : null;
-  const summary = places.length + "곳" + (truncated ? " 이상" : "");
+  const areaCount = confirmedSearchAreas(state, query).length;
+  const placeCount = places.length + "곳" + (truncated ? " 이상" : "");
+  const summary = areaCount ? `지역·역 ${areaCount}개 · 장소 ${placeCount}` : placeCount;
   if (!places.length) return { title, summary, body: { kind: "none", text: "‘" + query + "’에 맞는 장소가 없어요. 이름이나 주소의 일부로 다시 검색해 보세요.", note } };
   return { title, summary, body: { kind: "rows", note, rows: places.map((place) => ({
     place, distance: place.distanceMeters === null ? "" : distanceLabel(place.distanceMeters),

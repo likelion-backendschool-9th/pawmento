@@ -1,5 +1,5 @@
 import type { MapBounds, MapPoint } from "@/features/map/types/MapBounds";
-import type { Place, PlaceRegion, RegionLevel } from "@/features/map/types/Place";
+import type { Place, PlaceRegion, RegionLevel, SearchArea } from "@/features/map/types/Place";
 import { EARTH_RADIUS_METERS, toDegrees } from "./geo.ts";
 import { containsPoint } from "./mapBounds.ts";
 
@@ -34,6 +34,7 @@ export type PlaceCanvasProps = {
   focus?: PlaceFocus | null;
   // 내 위치. 있으면 점과 정확도 원을 그린다
   me?: MyLocationMark | null;
+  searchArea?: SearchArea | null;
 };
 
 export type ClusterZoomFocus = { ids: string[]; sawLoading: boolean };
