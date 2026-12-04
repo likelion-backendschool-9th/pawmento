@@ -26,7 +26,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
   const [choices, setChoices] = useState<Choice[]>([]), [candidate, setCandidate] = useState<Choice | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [rotation, setRotation] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const [anchor, setAnchor] = useState({ x: 0, y: 0, radius: 130, size: 60 });
+  const [anchor, setAnchor] = useState({ x: 0, y: 0, radius: 125, size: 60 });
   const others = choices.filter(item => item.id !== pet?.id);
   const orbit = profileOrbit(others.length, rotation);
   const measureAnchor = useCallback(() => {
@@ -34,7 +34,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
     if (!rect) return;
     const width = Math.min(window.innerWidth, 480), size = Math.max(54, Math.min(64, width * .16));
     setAnchor({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
-      radius: Math.min(150, (width - size - 24) / 2), size });
+      radius: Math.min(125, (width - size - 24) / 2), size });
   }, []);
   useEffect(() => {
     if (!open) return;
