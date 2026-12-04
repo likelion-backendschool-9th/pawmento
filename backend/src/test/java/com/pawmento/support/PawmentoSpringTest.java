@@ -21,6 +21,9 @@ import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetPort;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
+import com.pawmento.postcard.application.port.out.GeneratePostcardImagePort;
+import com.pawmento.postcard.application.port.out.LoadPostcardPolicyPort;
+import com.pawmento.postcard.application.port.out.SavePostcardPort;
 import com.pawmento.question.application.port.out.CheckQuestionPetAccessPort;
 import com.pawmento.question.application.port.out.LoadQuestionPromptHistoryPort;
 import com.pawmento.question.application.port.out.LoadQuestionsPort;
@@ -44,10 +47,12 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 @MockitoSpyBean(types = {
 		CheckQuestionPetAccessPort.class,
 		DeletePetInviteCodesByIssuerPort.class,
+		GeneratePostcardImagePort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
 		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
+		LoadPostcardPolicyPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
 		LockPetPort.class,
@@ -56,6 +61,7 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 		QuestionMediaPort.class,
 		QuestionProgressStorePort.class,
 		ReadMediaFilePort.class,
+		SavePostcardPort.class,
 		SaveQuestionPort.class,
 		UpdateQuestionPort.class
 })
