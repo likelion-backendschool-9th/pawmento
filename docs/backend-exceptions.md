@@ -199,3 +199,8 @@ public void edit(Long requesterId, String name, ...) {
 ### HTTP 입력 경계 허용 제안 (#33, PR #64)
 
 아래 웹 경계 처리는 기존의 “웹은 예외를 잡지 않는다” 규칙에 대한 이번 PR의 제한된 허용 제안이다. 채택 여부와 다른 도메인 적용 범위를 공통 구조 문서와 함께 검토한다. 웹 전용 예외는 `media/adapter/in/web/exception`에 두며 application에 HTTP 파트·Origin·헤더 규칙을 넣지 않는다. 필터 단계의 catch는 전역 응답 처리 위임이고, 입력 스트림 보조 객체의 catch는 웹 I/O 실패 변환이다. 이 범위는 도메인/애플리케이션 업무 예외를 웹에서 다시 매핑하는 것을 허용하지 않는다. 저장소 내부 키·variant 같은 서버 계약 오류는 일시 저장소 장애로 포장하지 않으며 작업은 원본을 보존한 FAILED로 남긴다. 기술 장애는 원인 throwable과 작업 문맥을 ERROR로 기록하고 재시도한다.
+
+
+### 위치 동의 철회의 HTTP 조건부 요청 (#597)
+
+전체 철회 DELETE의 If-Match 조건 실패는 기존 409 업무 충돌과 구분하여 웹 계층이 412 `PRECONDITION_FAILED`로 변환한다. 회원 애플리케이션은 잠금/게이트 안의 원자적 세대 비교 결과 `STALE_CONSENT_REVISION`을 반환하며 HTTP 헤더·상태를 참조하지 않는다. 새 공통 기본 예외나 도메인별 advice를 추가하지 않고 기존 StateConflictException의 409 매핑도 바꾸지 않는다. 고정 본문과 재시도·구 API 전환 범위는 [전체 위치 철회 계약](diary/location-consent-revocation.md#공통-회원-동의와-api-경계)을 따른다. 동일한 멱등 키를 다른 세대에 쓰는 요청은 409이고, 이미 처리한 같은 요청은 기존 결과를 재현할 수 있다. (고침 #597: If-Match 조건 실패 응답을 RFC 9110에 맞춤)

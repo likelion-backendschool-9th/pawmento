@@ -51,6 +51,33 @@ test("#423-S2 원본 컨테이너·단일 프레임·픽셀 수를 검사하고 
   assert.throws(() => inspectPhoto(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>').buffer));
   const trailing = new Uint8Array(load("sample.png").byteLength + 1); trailing.set(new Uint8Array(load("sample.png"))); assert.throws(() => inspectPhoto(trailing.buffer));
   assert.throws(() => inspectPhoto(new ArrayBuffer(FILE_BYTES + 1)));
+  const jpeg = new Uint8Array(load("sample.jpg"));
+  const mpf = new Uint8Array(jpeg.length + 8);
+  mpf.set(jpeg.subarray(0, 2)); mpf.set([255, 226, 0, 6, 77, 80, 70, 0], 2); mpf.set(jpeg.subarray(2), 10);
+  assert.throws(() => inspectPhoto(mpf.buffer), /파일의 구조/);
+  // 실제 두 JPEG를 인덱스에 연결한 MPF와, 이미지 수만 위조한 경우를 구분한다.
+  for (const little of [true, false]) {
+    const app = new Uint8Array(90), index = new DataView(app.buffer), base = 8;
+    app.set([255,226,0,88,77,80,70,0]); app.set(little ? [73,73] : [77,77], base);
+    index.setUint16(base + 2, 42, little); index.setUint32(base + 4, 8, little);
+    index.setUint16(base + 8, 3, little);
+    const tag = (at: number, id: number, type: number, count: number, value: number) => {
+      index.setUint16(at,id,little); index.setUint16(at+2,type,little);
+      index.setUint32(at+4,count,little); index.setUint32(at+8,value,little);
+    };
+    tag(18,0xb000,7,4,0); app.set([48,49,48,48],26);
+    tag(30,0xb001,4,1,2); tag(42,0xb002,7,32,50);
+    const primarySize = jpeg.length + app.length;
+    index.setUint32(62, primarySize, little);
+    index.setUint32(78, jpeg.length, little);
+    index.setUint32(82, primarySize - (2 + base), little);
+    const multi = new Uint8Array(primarySize + jpeg.length);
+    multi.set(jpeg.subarray(0,2)); multi.set(app,2); multi.set(jpeg.subarray(2),92); multi.set(jpeg,primarySize);
+    assert.throws(() => inspectPhoto(multi.buffer), /여러 이미지/);
+    assert.throws(() => inspectPhoto(multi.slice(0,primarySize).buffer), /파일의 구조/);
+  }
+  assert.throws(() => inspectPhoto(jpeg.slice(0, -2).buffer), /파일의 구조/);
+  assert.throws(() => inspectPhoto(new TextEncoder().encode("unsupported image format").buffer), /HEIC·GIF/);
 });
 
 test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 제거를 구분한다", async () => {
