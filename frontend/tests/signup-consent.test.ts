@@ -11,6 +11,7 @@ import {
   type ConsentPolicy,
 } from "../features/member/consent.ts";
 import { LOCATION_TERMS } from "../features/legal/locationTerms.ts";
+import { PRIVACY_CONSENT } from "../features/legal/privacyConsent.ts";
 import { SERVICE_TERMS } from "../features/legal/serviceTerms.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
@@ -124,6 +125,7 @@ test("#506-S11 필수 3개를 모두 체크해야 가입할 수 있고, 전체 �
   // "보기"가 여는 본문 페이지(작업 순서 6)의 버전은 정책의 항목 버전과 같다. 본문만 고치고 버전을 안 올리면 실패
   const bodies = [
     { item: "TERMS_OF_SERVICE", path: "/terms/service", doc: SERVICE_TERMS },
+    { item: "PRIVACY", path: "/terms/privacy", doc: PRIVACY_CONSENT },
     { item: "LOCATION", path: "/terms/location", doc: LOCATION_TERMS },
   ];
   for (const body of bodies) {

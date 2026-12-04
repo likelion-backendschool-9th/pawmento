@@ -20,5 +20,7 @@ export type LegalDocument = {
 export const LEGAL_OPERATOR = "PawMento 팀";
 export const LEGAL_CONTACT_EMAIL = "pawmentoteam@gmail.com";
 export const LOCATION_INFO_MANAGER = { name: "장준영", email: "jangabc1@gmail.com" };
+// 서버 호스팅 업체가 정해지면 이 값만 바꾼다(개인정보 처리 위탁으로 밝혀야 함)
+export const LEGAL_HOSTING_PROVIDER = "서버 호스팅 업체(배포 전 확정)";
 // 모든 기능을 갖춰 배포하는 날(발표일)로 맞춘다. 본문도 그날 기준으로 쓴다
 export const LEGAL_EFFECTIVE_DATE = "2026-12-10";
