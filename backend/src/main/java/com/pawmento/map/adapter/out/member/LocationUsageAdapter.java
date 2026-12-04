@@ -1,0 +1,31 @@
+package com.pawmento.map.adapter.out.member;
+
+import org.springframework.stereotype.Component;
+
+import com.pawmento.map.application.port.out.RecordLocationUsagePort;
+import com.pawmento.member.application.port.in.RecordLocationUsageCommand;
+import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Purpose;
+import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Recipient;
+import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Source;
+import com.pawmento.member.application.port.in.RecordLocationUsageUseCase;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 지도의 위치 이용을 member의 확인자료로 남긴다. member의 입력 포트만 부른다 (#510-R3).
+ * 산책은 기기 위치를 운영자 서버 안에서만 쓰므로 WALK_RECORD·DEVICE·OPERATOR다.
+ * 위치정보 동의 확인 스위치(walk-location-consent)와 상관없이 늘 남긴다. 법이 정한 기록이라 끌 수 없어야 한다
+ */
+@Component
+@RequiredArgsConstructor
+class LocationUsageAdapter implements RecordLocationUsagePort {
+
+	private final RecordLocationUsageUseCase recordLocationUsageUseCase;
+
+	@Override
+	public void recordWalk(Long memberId) {
+		recordLocationUsageUseCase.record(
+				new RecordLocationUsageCommand(memberId, Purpose.WALK_RECORD, Source.DEVICE, Recipient.OPERATOR, null));
+	}
+
+}
