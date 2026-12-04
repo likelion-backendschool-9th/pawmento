@@ -29,12 +29,11 @@ import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerCommand;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerUseCase;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptCommand;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptUseCase;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 7. 작성자 표시(#155-R7)와 docs/diary/withdrawn-author.md 1장에 있다.
@@ -61,7 +60,7 @@ class WithdrawalDisplayScenarioTest {
 	private SignUpMemberUseCase signUpMember;
 
 	@Autowired
-	private CreatePetUseCase createPet;
+	private PetRegistrationPhotos createPet;
 
 	@Autowired
 	private SavePetFamilyMemberPort families;
@@ -83,7 +82,7 @@ class WithdrawalDisplayScenarioTest {
 	void withdrawnAuthor() throws Exception {
 		long owner = member("하루보호자");
 		long writer = member("작성가족");
-		long pet = createPet.create(new CreatePetCommand(owner, "하루", "DOG", null)).petId();
+		long pet = createPet.createReadyPet(owner, "하루", "DOG", null).petId();
 		families.save(PetFamilyMember.join(pet, writer, Instant.now()));
 		long written = diary(writer, pet, "탈퇴할 가족의 일기");
 		long kept = diary(owner, pet, "남은 회원의 일기");

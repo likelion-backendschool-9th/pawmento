@@ -22,7 +22,7 @@ public class CreateMediaUploadService implements CreateMediaUploadUseCase {
   @Override
   @Transactional
   public GetMediaUploadResult create(CreateMediaUploadCommand c) {
-    // 커뮤니티 이미지는 반려동물이 없어 가족 확인을 하지 않는다. petId가 필요한 용도인지는 MediaAsset.create가 본다 (#361-S8)
+    // 대상이 있는 업로드만 반려동물 권한을 확인한다. petId 조건은 MediaAsset에서 검증한다.
     if (c.petId() != null) access.requireLockedWriteAccess(c.memberId(), c.petId());
     if (c.petId() != null && MediaPurpose.PET_PROFILE.name().equals(c.purpose()))
       access.requireProfileOwner(c.memberId(), c.petId());

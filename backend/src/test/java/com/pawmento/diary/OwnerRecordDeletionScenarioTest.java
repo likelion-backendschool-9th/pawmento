@@ -19,6 +19,7 @@ import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.pet.application.port.in.LockPetOwnerUseCase;
 import com.pawmento.question.application.port.out.QuestionAnswerStorePort;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -76,6 +77,7 @@ class OwnerRecordDeletionScenarioTest {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final byte[] CONTENT = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
   @Autowired MockMvc mvc;
+  @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
   @Autowired SaveMediaAssetPort saveAssets;
@@ -520,7 +522,8 @@ class OwnerRecordDeletionScenarioTest {
     var other = member("함께 가족");
     long pet =
         number(
-            postJson("/api/v1/pets", owner, Map.of("name", "보리", "species", "DOG"), 201),
+            postJson("/api/v1/pets", owner, Map.of("name", "보리", "species", "DOG",
+                "profilePhotoAssetId", registrationPhotos.ready(owner.id())), 201),
             "$.petId");
     mvc.perform(
             patch("/api/v1/pets/" + pet + "/mode")

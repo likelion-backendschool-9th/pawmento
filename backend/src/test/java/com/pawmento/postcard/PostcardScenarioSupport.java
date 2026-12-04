@@ -15,6 +15,7 @@ import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.postcard.application.port.in.*;
 import com.pawmento.postcard.application.port.out.*;
+import com.pawmento.support.PetRegistrationPhotos;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -103,7 +104,7 @@ abstract class PostcardScenarioSupport {
 
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
-  @Autowired CreatePetUseCase pets;
+  @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired SaveMediaAssetPort assets;
@@ -136,7 +137,7 @@ abstract class PostcardScenarioSupport {
   }
 
   long pet(long owner, String mode) {
-    long id = pets.create(new CreatePetCommand(owner, "콩이", "DOG", null)).petId();
+    long id = pets.createReadyPet(owner, "콩이", "DOG", null).petId();
     if (!"ACTIVE".equals(mode)) modes.changeMode(new ChangePetModeCommand(owner, id, mode));
     return id;
   }

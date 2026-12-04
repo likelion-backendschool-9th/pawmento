@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.pawmento.support.PetRegistrationPhotos;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -59,8 +60,6 @@ import com.pawmento.family.application.port.in.JoinFamilyUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.application.service.InviteCodes;
 import com.pawmento.family.domain.PetFamilyMember;
-import com.pawmento.pet.application.port.in.CreatePetCommand;
-import com.pawmento.pet.application.port.in.CreatePetUseCase;
 import com.pawmento.pet.application.port.in.DeletePetCommand;
 import com.pawmento.pet.application.port.in.DeletePetUseCase;
 import com.pawmento.pet.application.port.in.LockPetOwnerQuery;
@@ -126,7 +125,7 @@ class FamilyInviteScenarioTest {
 	private MovableClock clock;
 
 	@Autowired
-	private CreatePetUseCase createPet;
+	private PetRegistrationPhotos createPet;
 
 	@Autowired
 	private LockPetOwnerUseCase lockPetOwners;
@@ -492,7 +491,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	private long pet(long owner) {
-		return createPet.create(new CreatePetCommand(owner, "보리", "DOG", null)).petId();
+		return createPet.createReadyPet(owner, "보리", "DOG", null).petId();
 	}
 
 	private String issue(long member, long pet) {

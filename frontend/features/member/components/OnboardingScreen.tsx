@@ -22,8 +22,38 @@ export type OnboardingStep = "choose" | "register" | "join";
 export function OnboardingScreen({ step }: { step: OnboardingStep }) {
   const app = useApp();
   if (!app.sessionReady) return <main className="route-loading" role="status">기록 공간을 준비하고 있어요…</main>;
+  // 함께할 아이가 없는 실제 회원도 같은 두 선택에서 시작한다. 카드는 실제 등록·초대 참여로 이어지고 체험 안내는 보이지 않는다(#626)
+  if (app.account && !isDemoAccount(app.account) && step === "choose") return <ServerStartChoices />;
   if (!app.account || !isDemoAccount(app.account)) return <main className={s.screen}><Brand /><h1>첫 시작을 미리 만나보세요</h1><p>실제 계정과 구분되는 화면 체험이에요.</p><Link className={s.primary} href="/sign-in?preview=1">로그인 화면 체험하기</Link></main>;
   return <OnboardingBody key={`${app.account.id}:${step}`} step={step} />;
+}
+
+function ServerStartChoices() {
+  return <main id="main" className={s.screen} data-step="choose">
+    <div className={s.brand}><Brand /></div>
+    <section className={s.content}>
+      <header className={s.heading}>
+        <h1>어떻게 시작할까요?</h1>
+        <p>처음 만드는 공간도, 함께 나누는 공간도 좋아요.</p>
+      </header>
+      <StartChoices registerHref="/pets/new" joinHref="/family/join" />
+    </section>
+  </main>;
+}
+
+function StartChoices({ registerHref, joinHref, children }: { registerHref: string; joinHref: string; children?: React.ReactNode }) {
+  return <div className={s.choices}>
+    <Link className={s.choice} href={registerHref}>
+      <span className={s.profilePreview} aria-hidden="true"><Photo src="reference:portrait" alt="" /><span><Icon name="paw" size={14} /></span></span>
+      <span><strong>처음 기록해요</strong><span className={s.choiceAction}>아이 소개하기 <Icon name="arrow" size={14} /></span></span>
+    </Link>
+    <Link className={`${s.choice} ${s.inviteChoice}`} href={joinHref}>
+      <span className={s.invitationPreview} aria-hidden="true"><span className={s.invitationPhoto}><Photo src="reference:running" alt="" /></span><span className={s.invitationMail}><Icon name="mail" size={33} /><Icon name="paw" size={12} /></span></span>
+      <span><strong>초대받았어요</strong><span className={s.choiceAction}>초대 코드로 함께하기 <Icon name="arrow" size={14} /></span></span>
+    </Link>
+    <p className={s.choiceNote}>어떤 방식으로 시작해도 괜찮아요.<br />나중에 다른 아이를 등록하거나 초대에 참여할 수 있어요.</p>
+    {children}
+  </div>;
 }
 
 function OnboardingBody({ step }: { step: OnboardingStep }) {
@@ -78,18 +108,9 @@ function OnboardingBody({ step }: { step: OnboardingStep }) {
         <h1>{choosingMode ? "어떤 공간에서 시작할까요?" : step === "choose" ? "어떻게 시작할까요?" : "함께할 초대가 도착했어요"}</h1>
         <p>{choosingMode ? "함께하는 오늘도, 오래 간직할 기억도 소중하니까요." : step === "choose" ? "처음 만드는 공간도, 함께 나누는 공간도 좋아요." : "초대한 분에게 받은 코드를 입력해 주세요."}</p>
       </header>}
-      {step === "choose" ? <div className={s.choices}>
-        <Link className={s.choice} href="/welcome/register">
-          <span className={s.profilePreview} aria-hidden="true"><Photo src="reference:portrait" alt="" /><span><Icon name="paw" size={14} /></span></span>
-          <span><strong>처음 기록해요</strong><span className={s.choiceAction}>아이 소개하기 <Icon name="arrow" size={14} /></span></span>
-        </Link>
-        <Link className={`${s.choice} ${s.inviteChoice}`} href="/welcome/join">
-          <span className={s.invitationPreview} aria-hidden="true"><span className={s.invitationPhoto}><Photo src="reference:running" alt="" /></span><span className={s.invitationMail}><Icon name="mail" size={33} /><Icon name="paw" size={12} /></span></span>
-          <span><strong>초대받았어요</strong><span className={s.choiceAction}>초대 코드로 함께하기 <Icon name="arrow" size={14} /></span></span>
-        </Link>
-        <p className={s.choiceNote}>어떤 방식으로 시작해도 괜찮아요.<br />나중에 다른 아이를 등록하거나 초대에 참여할 수 있어요.</p>
+      {step === "choose" ? <StartChoices registerHref="/welcome/register" joinHref="/welcome/join">
         {memberPets > 0 && <Link className={s.continue} href="/home">이미 함께하는 아이의 홈으로 →</Link>}
-      </div> : <form onSubmit={submit} className={s.form}>
+      </StartChoices> : <form onSubmit={submit} className={s.form}>
         <fieldset disabled={busy}>
           {choosingMode ? <>
             <div className={s.modeChoices} role="radiogroup" aria-label="시작할 공간">

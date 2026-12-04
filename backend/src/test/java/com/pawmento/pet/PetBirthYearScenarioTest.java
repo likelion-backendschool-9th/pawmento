@@ -18,14 +18,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.TestClock;
 
 @PawmentoSpringTest
 @AutoConfigureMockMvc
 class PetBirthYearScenarioTest {
 	@Autowired MockMvc mvc;
+	@Autowired PetRegistrationPhotos registrationPhotos;
 	@Autowired JdbcTemplate jdbc;
-	@Autowired com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase photos;
 	@Autowired TestClock clock;
 	private static final long OWNER = 17801L;
 
@@ -45,9 +46,6 @@ class PetBirthYearScenarioTest {
 			.contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"GARDEN\"}"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.birthYear").value(2020))
 			.andExpect(jsonPath("$.ageByYear").value(6));
-		var photoResult = photos.update(new com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase.Command(OWNER, id, null));
-		assertThat(photoResult.birthYear()).isEqualTo(2020);
-		assertThat(photoResult.ageByYear()).isEqualTo(6);
 		assertThat(jdbc.queryForObject("select birth_year from pets where id = ?", Integer.class, id)).isEqualTo(2020);
 	}
 
@@ -126,7 +124,7 @@ class PetBirthYearScenarioTest {
 			"\"birthday\":\"2020-05-12\",\"birthYear\":2021"));
 		for (String field : fields) {
 			mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
-				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"거절\",\"species\":\"DOG\"," + field + "}"))
+				.contentType(MediaType.APPLICATION_JSON).content(registrationPhotos.addTo("{\"name\":\"거절\",\"species\":\"DOG\"," + field + "}", OWNER)))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 			change(id, "{\"name\":\"덮어쓰기\",\"species\":\"CAT\"," + field + "}")
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
@@ -210,7 +208,7 @@ class PetBirthYearScenarioTest {
 				"\"birthday\":\"2021-04-12\",\"birthYear\":2021,\"birthMonth\":4")) {
 			var rejectedCreate = mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
 					.contentType(MediaType.APPLICATION_JSON)
-					.content("{\"name\":\"거절\",\"species\":\"DOG\"," + fields + "}"))
+					.content(registrationPhotos.addTo("{\"name\":\"거절\",\"species\":\"DOG\"," + fields + "}", OWNER)))
 					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
 			var rejectedEdit = change(id, "{\"name\":\"덮어쓰기\"," + fields + "}")
 					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
@@ -271,7 +269,7 @@ class PetBirthYearScenarioTest {
 
 	private long create(String fields, BirthAssertion verify) throws Exception {
 		var result = mvc.perform(post("/api/v1/pets").with(jwt().jwt(t -> t.subject("" + OWNER)))
-			.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"보리\",\"species\":\"DOG\"," + fields + "}"))
+			.contentType(MediaType.APPLICATION_JSON).content(registrationPhotos.addTo("{\"name\":\"보리\",\"species\":\"DOG\"," + fields + "}", OWNER)))
 			.andExpect(status().isCreated());
 		verify.check(result);
 		return ((Number) JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.petId")).longValue();

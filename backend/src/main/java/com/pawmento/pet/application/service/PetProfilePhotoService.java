@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.pet.application.exception.PetProfilePhotoNotFoundException;
+import com.pawmento.pet.application.exception.PetProfilePhotoRequiredException;
 import com.pawmento.pet.application.port.in.GetPetProfilePhotoUseCase;
 import com.pawmento.pet.application.port.in.PetResult;
 import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
@@ -37,12 +38,15 @@ public class PetProfilePhotoService implements GetPetProfilePhotoUseCase, Update
 		LocalDate today = PetDates.today(clock);
 		Long current = pet.getProfilePhotoAssetId();
 		Long requested = command.assetId();
+		if (requested == null) {
+			throw new PetProfilePhotoRequiredException();
+		}
 		if (Objects.equals(current, requested)) {
 			return PetResult.from(pet, today);
 		}
 
 		List<Long> previous = current == null ? List.of() : List.of(current);
-		List<Long> next = requested == null ? List.of() : List.of(requested);
+		List<Long> next = List.of(requested);
 		media.lock(command.memberId(), command.petId(), previous, next);
 		pet.changeProfilePhoto(requested);
 		savePet.save(pet);
