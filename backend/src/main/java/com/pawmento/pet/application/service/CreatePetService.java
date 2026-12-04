@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.pawmento.pet.application.exception.InvalidPetException;
 import com.pawmento.pet.application.exception.PetRegistrationConflictException;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetResult;
@@ -36,9 +35,6 @@ public class CreatePetService implements CreatePetUseCase {
 	@Transactional
 	public CreatePetResult create(CreatePetCommand command) {
 		Long assetId = command.profilePhotoAssetId();
-		if (assetId == null || assetId <= 0) {
-			throw InvalidPetException.missingProfilePhoto();
-		}
 		Long registeredPetId = lockPhoto.lockForRegistration(command.memberId(), assetId);
 		LocalDate today = PetDates.today(clock);
 		if (registeredPetId != null) {

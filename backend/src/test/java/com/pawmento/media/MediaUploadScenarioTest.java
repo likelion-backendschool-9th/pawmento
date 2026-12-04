@@ -1340,9 +1340,16 @@ class MediaUploadScenarioTest {
   void profileImageBeforePetRegistration() throws Exception {
     Owner uploader = owner(), other = owner();
     byte[] image = fixture("sample.png");
-    mvc.perform(post("/api/v1/pets").cookie(uploader.cookie()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"name\":\"사진 누락\",\"species\":\"DOG\"}"))
-        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+    for (String field : List.of("", ",\"profilePhotoAssetId\":null",
+        ",\"profilePhotoAssetId\":0", ",\"profilePhotoAssetId\":-1")) {
+      String request = "{\"name\":\"등록할 아이\",\"species\":\"DOG\"" + field + "}";
+      var response = mvc.perform(post("/api/v1/pets")
+              .cookie(uploader.cookie()).contentType(MediaType.APPLICATION_JSON).content(request))
+          .andReturn().getResponse();
+      assertThat(response.getStatus()).as("request=%s", request).isEqualTo(400);
+      assertThat(JsonPath.<String>read(response.getContentAsString(), "$.code"))
+          .as("request=%s", request).isEqualTo("VALIDATION");
+    }
     long id = registrationPhotoSession(uploader, image.length);
     String path = "/api/v1/media/" + id;
     assertThat(jdbc.queryForObject("select pet_id from media_assets where id=?", Long.class, id))
