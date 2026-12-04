@@ -14,7 +14,6 @@ import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
-import com.pawmento.member.application.port.out.DeleteLocationRecordsPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.RecordConsentPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
@@ -37,8 +36,6 @@ public class LocationConsentService
 
 	private final RecordConsentPort recordConsentPort;
 
-	private final DeleteLocationRecordsPort deleteLocationRecordsPort;
-
 	private final Clock clock;
 
 	// #506-S14 버전이 없으면 400, 지금 버전이 아니면 409(S4와 같음). 동의 버전과 LOCATION 이력을 한 트랜잭션에 남긴다
@@ -58,20 +55,19 @@ public class LocationConsentService
 		recordConsentPort.record(member.getId(), EnumSet.of(ConsentItem.LOCATION), Instant.now(clock));
 	}
 
-	// #506-S16 동의 버전을 지우고(동의 이력은 남긴다) 그 회원이 한 산책과 좌표를 같은 트랜잭션에서 지운다 (Q3).
-	// 회원 행을 잠근 뒤 지우므로, 동의 확인(for share)을 통과한 산책 저장이 있으면 그 커밋을 기다렸다가 함께 지운다
+	// #506-S16 동의 버전만 지우고 동의 이력은 남긴다. 저장된 위치의 파기는 #597의 전체 철회 작업이 맡는다.
+	// 회원 행을 잠그므로, 동의 확인(for share)을 통과한 위치 저장이 있으면 그 커밋을 기다린다
 	@Override
 	@Transactional
 	public void revoke(Long memberId) {
 		Member member = loadActive(memberId);
 		member.revokeLocationConsent();
 		saveMemberPort.save(member);
-		deleteLocationRecordsPort.deleteWrittenBy(member.getId());
 	}
 
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.
 	// 회원 행을 공유 잠금(for share)으로 읽어 저장이 커밋될 때까지 철회(for update)가 기다리게 한다.
-	// 확인을 통과한 저장이 철회보다 늦게 커밋돼 위치가 남는 일을 막는다 (#595 리뷰).
+	// 철회가 커밋된 뒤에 이전 동의로 위치가 저장되는 일을 막는다 (#595 리뷰, #597 경합 2·3).
 	// PostgreSQL은 읽기 전용 트랜잭션에서 for share를 거절하므로 readOnly를 두지 않는다
 	@Override
 	@Transactional

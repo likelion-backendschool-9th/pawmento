@@ -36,7 +36,7 @@ class StartWalkService implements StartWalkUseCase {
 	public StartWalkResult start(StartWalkCommand command) {
 		verifyPetAccessPort.requireAccess(command.memberId(), command.petId());
 		// 권한을 먼저 본 뒤 위치정보 동의를 확인한다. 회원 행을 잠그므로 반려동물 잠금보다 앞에 둔다(회원 → 반려동물 순서).
-		// 이 산책이 커밋될 때까지 철회가 기다렸다가 이 산책까지 지운다 (#506-S15·S16)
+		// 이 산책이 커밋될 때까지 철회가 기다린다. 철회가 먼저 커밋됐으면 여기서 403이다 (#506-S15, #597 경합 2)
 		requireLocationConsentPort.requireConsent(command.memberId());
 		// 같은 반려동물의 산책 시작이 겹쳐도 진행 중인 산책이 둘이 되지 않도록 먼저 잠근다
 		lockPetWalksPort.lock(command.petId());
