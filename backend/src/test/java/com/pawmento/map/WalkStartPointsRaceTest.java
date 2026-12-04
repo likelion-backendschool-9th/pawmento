@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -20,6 +21,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,16 +45,19 @@ import com.pawmento.map.application.port.out.LockPetWalksPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
+import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.CreatePetCommand;
 import com.pawmento.pet.application.port.in.CreatePetUseCase;
+import com.pawmento.support.LocationConsents;
+import com.pawmento.support.SignUpTokens;
 
 // 산책 시작과 좌표 쌓기(활동 시각 갱신)가 중단 판정의 5분 경계에서 겹쳐도 같은 반려동물의 진행 중인 산책이 둘이 되지 않는지,
-// 제어할 수 있는 시계와 래치로 순서를 고정해 확인한다. UseCase를 직접 불러 두 트랜잭션이 실제로 겹치게 한다
+// 제어할 수 있는 시계와 래치로 순서를 고정해 확인한다. UseCase를 직접 불러 두 트랜잭션이 실제로 겹치게 한다.
+// 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S16)도 같은 감시 포트를 써서 여기서 확인한다
 @Import({ TestcontainersConfiguration.class, WalkStartPointsRaceTest.ClockConfig.class })
 @SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
 class WalkStartPointsRaceTest {
-
-	private static final long MEMBER = 9101L;
 
 	private static final Instant L = Instant.parse("2026-11-17T01:00:00Z");
 
@@ -118,12 +123,34 @@ class WalkStartPointsRaceTest {
 	@Autowired
 	private EndWalkUseCase endWalk;
 
+	@Autowired
+	private SignUpMemberUseCase members;
+
+	@Autowired
+	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private LocationConsents locationConsents;
+
+	@Autowired
+	private RevokeLocationConsentUseCase revokeLocationConsent;
+
+	private long member;
+
+	// 산책은 위치정보 동의를 확인하고(#506-S15), 확인하려면 회원 행이 있어야 한다. 테스트마다 동의한 회원을 새로 만든다
+	@BeforeEach
+	void signUpMemberWithLocationConsent() {
+		member = members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "산책 보호자"))
+			.id();
+		locationConsents.agree(member);
+	}
+
 	@Test
 	@DisplayName("#73-S13 [동시성] 활동 시각을 갱신하는 좌표 요청이 커밋하기 전에 5분 경계를 넘어 새 산책을 시작해도, 같은 반려동물의 진행 중인 산책은 하나뿐이다")
 	void startAtBoundaryWhileActivityUpdateIsUncommitted() throws Exception {
-		long pet = pets.create(new CreatePetCommand(MEMBER, "콩이", "DOG", null)).petId();
+		long pet = pets.create(new CreatePetCommand(member, "콩이", "DOG", null)).petId();
 		clock.set(L);
-		long oldWalk = startWalk.start(new StartWalkCommand(MEMBER, pet)).walkId();
+		long oldWalk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
 		CountDownLatch activitySaved = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -139,13 +166,13 @@ class WalkStartPointsRaceTest {
 		try {
 			// A: L+4분59.9초에 좌표를 받아 활동 시각을 L+4:59.9로 갱신하지만 커밋은 아직 하지 않는다
 			clock.set(L.plusSeconds(299).plusMillis(900));
-			Future<?> a = pool.submit(() -> addPoints.add(new AddWalkPointsCommand(MEMBER, oldWalk,
+			Future<?> a = pool.submit(() -> addPoints.add(new AddWalkPointsCommand(member, oldWalk,
 					List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(299))))));
 			assertThat(activitySaved.await(10, TimeUnit.SECONDS)).isTrue();
 
 			// B: L+5분0.1초에 같은 반려동물의 새 산책을 시작한다. A의 커밋 전 값(L)만 보면 기존 산책이 중단된 것으로 보인다
 			clock.set(L.plusSeconds(300).plusMillis(100));
-			Future<?> b = pool.submit(() -> startWalk.start(new StartWalkCommand(MEMBER, pet)));
+			Future<?> b = pool.submit(() -> startWalk.start(new StartWalkCommand(member, pet)));
 			waitUntilBlockedOnAdvisoryLockOrDone(b);
 
 			release.countDown();
@@ -167,9 +194,9 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#73-S2 [동시성] 좌표 요청이 소유자를 확인한 뒤 잠그기 전에 다른 요청이 산책을 끝내면, 좌표 요청은 409이고 끝낸 시각과 좌표가 그대로다")
 	void walkEndedBetweenOwnerCheckAndLock() throws Exception {
-		long pet = pets.create(new CreatePetCommand(MEMBER, "나비", "CAT", null)).petId();
+		long pet = pets.create(new CreatePetCommand(member, "나비", "CAT", null)).petId();
 		clock.set(L);
-		long walk = startWalk.start(new StartWalkCommand(MEMBER, pet)).walkId();
+		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
 		CountDownLatch ownerChecked = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -183,13 +210,13 @@ class WalkStartPointsRaceTest {
 		ExecutorService pool = Executors.newSingleThreadExecutor();
 		try {
 			clock.set(L.plusSeconds(30));
-			Future<?> a = pool.submit(() -> addPoints.add(new AddWalkPointsCommand(MEMBER, walk,
+			Future<?> a = pool.submit(() -> addPoints.add(new AddWalkPointsCommand(member, walk,
 					List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(29))))));
 			assertThat(ownerChecked.await(10, TimeUnit.SECONDS)).isTrue();
 
 			// 다른 요청이 산책을 끝내고 커밋한다(끝내기는 반려동물 잠금을 잡지 않아 막히지 않는다)
 			reset(lockPetWalksPort);
-			endWalk.end(new EndWalkCommand(MEMBER, walk));
+			endWalk.end(new EndWalkCommand(member, walk));
 			Instant endedAt = jdbc.queryForObject("select ended_at from walks where id = ?", Timestamp.class, walk)
 				.toInstant();
 			release.countDown();
@@ -212,22 +239,75 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#73-S13 새 산책이 먼저 시작된 뒤에 온 좌표 요청은 중단된 이전 산책에 좌표를 쌓지 못하고 409다")
 	void pointsAfterNewWalkStartedAreRejected() {
-		long pet = pets.create(new CreatePetCommand(MEMBER, "보리", "DOG", null)).petId();
+		long pet = pets.create(new CreatePetCommand(member, "보리", "DOG", null)).petId();
 		clock.set(L);
-		long oldWalk = startWalk.start(new StartWalkCommand(MEMBER, pet)).walkId();
+		long oldWalk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
 		// 마지막 활동으로부터 5분이 지나 이전 산책은 중단이고, 새 산책을 시작한다
 		clock.set(L.plusSeconds(300).plusMillis(100));
-		startWalk.start(new StartWalkCommand(MEMBER, pet));
+		startWalk.start(new StartWalkCommand(member, pet));
 		clock.set(L.plusSeconds(300).plusMillis(300));
 
-		assertThatThrownBy(() -> addPoints.add(new AddWalkPointsCommand(MEMBER, oldWalk,
+		assertThatThrownBy(() -> addPoints.add(new AddWalkPointsCommand(member, oldWalk,
 				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(301))))))
 			.isInstanceOf(WalkNotInProgressException.class);
 
 		assertThat(activeWalkCount(pet, L.plusSeconds(300).plusMillis(400))).isEqualTo(1);
 		assertThat(jdbc.queryForObject("select count(*) from walk_points where walk_id = ?", Integer.class, oldWalk))
 			.isZero();
+	}
+
+	@Test
+	@DisplayName("#506-S16 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어와도, 철회는 그 산책의 커밋을 기다렸다가 함께 지워 산책이 남지 않는다")
+	void revokeWaitsForWalkStartedAfterConsentCheck() throws Exception {
+		long pet = pets.create(new CreatePetCommand(member, "두부", "DOG", null)).petId();
+		clock.set(L);
+
+		CountDownLatch consentChecked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		// 동의 확인을 통과하고 반려동물 잠금을 잡으려는 순간에 멈춘다. 아직 산책 행은 없다
+		doAnswer(invocation -> {
+			consentChecked.countDown();
+			assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+			return invocation.callRealMethod();
+		}).when(lockPetWalksPort).lock(pet);
+
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> start = pool.submit(() -> startWalk.start(new StartWalkCommand(member, pet)));
+			assertThat(consentChecked.await(10, TimeUnit.SECONDS)).isTrue();
+
+			// 동의 확인이 회원 행을 잡고 있으므로 철회는 기다려야 한다. 잠금 없이 확인했다면 지울 산책 없이 바로 끝나고,
+			// 그 뒤 산책 시작이 산책을 저장해 철회한 회원의 산책이 남는다
+			Future<?> revoke = pool.submit(() -> revokeLocationConsent.revoke(member));
+			waitUntilBlockedOnLockOrDone(revoke);
+			assertThat(revoke.isDone()).as("산책 시작이 커밋되기 전의 철회").isFalse();
+
+			release.countDown();
+			start.get(15, TimeUnit.SECONDS);
+			revoke.get(15, TimeUnit.SECONDS);
+		}
+		finally {
+			release.countDown();
+			pool.shutdownNow();
+			reset(lockPetWalksPort);
+		}
+
+		assertThat(walkCount(pet)).as("철회 뒤 남은 산책").isZero();
+		assertThat(jdbc.queryForObject("select location_consent_version from member where id = ?", Integer.class,
+				member)).as("철회 뒤 위치 동의 버전").isNull();
+	}
+
+	// 행 잠금을 기다리는 쪽이 보이거나 철회가 끝날 때까지 기다린다. 고치기 전에는 철회가 기다리지 않고 바로 끝난다
+	private void waitUntilBlockedOnLockOrDone(Future<?> revoke) throws InterruptedException {
+		long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+		while (System.nanoTime() < deadline && !revoke.isDone()) {
+			Integer waiting = jdbc.queryForObject("select count(*) from pg_locks where not granted", Integer.class);
+			if (waiting != null && waiting > 0) {
+				return;
+			}
+			Thread.sleep(20);
+		}
 	}
 
 	// 잠금을 기다리는 쪽이 보이거나 B가 끝날 때까지 기다린다. 고치기 전에는 B가 기다리지 않고 바로 끝난다
