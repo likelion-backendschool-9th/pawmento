@@ -873,7 +873,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
 | `LocationSearchInputTest.validatesAndNormalizes`(#585-S1) | 없음. 검색 입력 검증 코드를 지웠다 | 없음 |
-| `LocationSearchAccessTest.currentFamilyAccess`(#585-S1) | 없음. 검색 전용 가족 접근 확인을 지웠다. 다이어리 위치의 가족 접근은 기존 다이어리 시나리오가 본다 | 없음 |
+| `LocationSearchAccessTest.currentFamilyAccess`(#585-S1) | 검색 전용 서비스는 지웠지만, 같은 가족 접근 확인(`FamilyMapPinReadAccessAdapter`)을 쓰는 지도 핀 조회로 옮겼다. `MapPinScenarioTest.currentFamilySharesPins`(#19-S7)가 소유주·현재 가족 허용, 비가족 403, 가족에서 나간 뒤 403, 없는 아이 404를 본다. 탈퇴하면 가족에서 빠지는 것은 `WithdrawalScenarioTest`(#155-S21)가 본다 | 탈퇴한 회원의 토큰으로 핀을 조회하는 경로(탈퇴 전 토큰은 401로 막혀 가족 접근 확인까지 오지 않는다. `WithdrawalScenarioTest` #155-S2), `null` 입력의 검색 전용 400 |
 | `LocationSearchAccessTest.remainsDisconnected`(#585-S4) | 없음. 공개 검색 API가 처음부터 없었고 기반도 지웠다 | 없음 |
 | `LocationSearchBudgetTest.concurrentReservations`·`boundariesAndIndependentCommit`(#585-S2) | 없음. 호출 예산 테이블과 예약 코드를 지웠다 | 없음 |
 | `LocationSearchBudgetTest.directCleanup`(#585-S3) | 없음. 예산 만료 정리를 지웠다 | 없음 |
@@ -881,4 +881,4 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 
 `HardDeleteWithdrawnMembersTest`의 #155-S14·#155-S20 테스트에서는 검색 카운터를 지우는지 보던 단언만 뺐다(#611). 회원·작성물 삭제와 롤백 확인은 그대로다.
 
-기존 DB에 남은 `map_location_search_budget` 테이블은 기동 때 `db/map-location-search-budget-removal.sql`이 지운다. 테이블이 있는 DB에서 지우고 다시 실행하면 건너뛰는 것은 PR에서 임시 PostgreSQL로 한 번 확인했다([명령]). 자동 테스트는 두지 않았다.
+기존 DB에 남은 `map_location_search_budget` 테이블은 기동 때 `db/map-location-search-budget-removal.sql`이 지운다. `LocationSearchBudgetRemovalTest`(#682-S1 [이관])가 테이블과 행을 미리 만든 DB에서 기동 설정을 두 번 실행해, 첫 실행에 예산 테이블만 지우고 다시 실행해도 다른 테이블과 행이 그대로인지 본다(#683 리뷰).
