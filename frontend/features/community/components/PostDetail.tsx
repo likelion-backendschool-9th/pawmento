@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Photo } from "@/components/Photo";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
 import { useApp } from "@/app/AppProvider";
 import { categories } from "@/features/community/utils/categories";
@@ -20,6 +21,7 @@ import {
   LifeStatus,
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
+import styles from "./PostDetail.module.css";
 export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
   const router = useRouter();
@@ -274,7 +276,7 @@ export function PostNotFound() {
 }
 
 // 가입·로그인한 회원의 상세(#104-S4). 수정·삭제는 작성자에게만 보인다.
-// 좋아요·북마크·신고·댓글·사진은 서버 API가 없어 그리지 않는다(#104-S10).
+// 좋아요·북마크·신고·댓글은 서버 API가 없어 그리지 않는다(#104-S10).
 export function ServerPostDetail({
   posts: api,
   postId,
@@ -340,6 +342,15 @@ export function ServerPostDetail({
             </span>
           )}
         </div>
+        {post.attachments.length > 0 && (
+          <div className={styles.attachments}>
+            <PhotoAttachmentCarousel
+              key={post.id}
+              photos={post.attachments.map(({ assetId, contentUrl }) => ({ id: assetId, src: contentUrl }))}
+              readOnly
+            />
+          </div>
+        )}
         <p className={s.articleBody}>{post.body}</p>
       </article>
       <LifeStatus error={error} />

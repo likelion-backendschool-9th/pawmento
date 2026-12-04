@@ -1,14 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { PhotoAttachmentCarousel, type PhotoSlide } from "@/components/PhotoAttachmentCarousel";
 import { PhotoPicker } from "@/components/PhotoPicker";
+import { RecordActionButton } from "@/components/RecordAction";
 import { useApp } from "@/app/AppProvider";
+import { ApplicationError } from "@/lib/application/ApplicationError";
 import { categories } from "@/features/community/utils/categories";
 import { pickCategory } from "@/features/community/utils/postList";
+import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE } from "@/features/community/utils/postPhotos";
 import type { Post, Category } from "@/features/community/types/community";
 import type { PostApi } from "@/features/community/api/postApi";
 import type { PostDetail } from "@/features/community/types/post";
+import { usePostPhotos } from "@/features/community/hooks/usePostPhotos";
 import {
   isLoginRequired,
   useLoginRedirect,
@@ -24,6 +29,7 @@ import {
   LifeEmpty,
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
+import styles from "./PostEditor.module.css";
 export function PostEditor({ post }: { post?: Post }) {
   const search = useSearchParams();
   const requestedCategory = search.get("category");
@@ -128,7 +134,6 @@ export function PostEditor({ post }: { post?: Post }) {
 }
 
 // 가입·로그인한 회원의 글쓰기·수정(#104-S6, S7, S8). postId가 있으면 그 글을 고친다.
-// 사진은 서버 API가 없어 고르지 않는다(#104-S10).
 export function ServerPostEditor({
   posts: api,
   postId,
@@ -216,37 +221,57 @@ function ServerPostForm({
   const search = useSearchParams();
   const toLogin = useLoginRedirect();
   const actions = usePostActions(api);
+  const uploads = usePostPhotos();
+  const { initialize, saveState, markSubmitted, releaseSubmitted } = uploads;
+  const savedAttachments = useRef(post?.attachments ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const initialCategory =
     post?.category ?? pickCategory(categories, search.get("category"));
+  useLayoutEffect(() => initialize(savedAttachments.current), [initialize]);
+
   // 실패하면 폼을 그대로 두어 입력한 제목·본문·카테고리를 지우지 않는다(#104-S8).
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !saveState.canSave) return;
     const form = event.currentTarget;
     const data = new FormData(form);
+    const { attachmentIds } = saveState;
     const input = {
       category: String(data.get("category")),
       title: String(data.get("title")),
       body: String(data.get("body")),
+      ...(post || attachmentIds.length > 0 ? { attachmentIds } : {}),
     };
     setBusy(true);
     setError("");
+    let savedId: string;
     try {
-      const savedId = post
-        ? (await actions.update(post.id, input)).id
-        : await actions.create(input);
-      // 숨겨 둔 글쓰기 화면에 돌아왔을 때 지난 입력이 남지 않게 한다.
-      if (!post) form.reset();
-      app.notify("이야기를 저장했어요.");
-      router.push(`/community/${savedId}`);
+      markSubmitted();
+      if (post) {
+        const updated = await actions.update(post.id, input);
+        savedId = updated.id;
+        savedAttachments.current = updated.attachments;
+      } else {
+        savedId = await actions.create(input);
+      }
     } catch (cause) {
+      releaseSubmitted();
       if (isLoginRequired(cause)) return toLogin();
-      setError(cause instanceof Error ? cause.message : "저장에 실패했어요.");
+      setError(cause instanceof ApplicationError && "status" in cause && cause.status === 409
+        ? "사진을 다시 올려 주세요."
+        : cause instanceof Error ? cause.message : "저장에 실패했어요.");
+      return;
     } finally {
       setBusy(false);
     }
+    // 숨겨 둔 글쓰기 화면에 돌아왔을 때 지난 입력이 남지 않게 한다.
+    if (!post) {
+      form.reset();
+      initialize([]);
+    }
+    app.notify("이야기를 저장했어요.");
+    router.push(`/community/${savedId}`);
   }
   return (
     <>
@@ -294,12 +319,59 @@ function ServerPostForm({
               placeholder="반려동물과 함께한 경험을 들려주세요."
             />
           </label>
+        </div>
+        <ServerPostPhotos uploads={uploads} busy={busy} />
+        <div className="form-stack">
           <LifeStatus error={error} />
-          <button className="button primary" disabled={busy}>
+          {!saveState.canSave && <p className={styles.notice} role="status">{saveState.message}</p>}
+          <button className="button primary" type="submit" disabled={busy || !saveState.canSave}>
             {busy ? "저장 중…" : "이야기 저장하기"}
           </button>
         </div>
       </form>
     </>
+  );
+}
+
+function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof usePostPhotos>; busy: boolean }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const pickDisabled = busy || uploads.photos.length >= MAX_PHOTOS;
+  const slides = uploads.photos.map((photo): PhotoSlide => {
+    const existing = photo.kind === "existing";
+    const slide: PhotoSlide = {
+      id: existing ? `existing-${photo.assetId}` : `new-${photo.localId}`,
+      src: existing ? photo.thumbnailUrl || photo.contentUrl : uploads.previewUrls.get(photo.localId) ?? "",
+      label: existing ? "기존 사진" : photo.file.name,
+      remove: () => uploads.remove(photo),
+      moveForward: () => uploads.move(photo, "forward"),
+      moveBackward: () => uploads.move(photo, "backward"),
+    };
+    if (existing) return slide;
+    if (photo.status === "failed") return { ...slide, status: photo.message, retry: () => void uploads.retry(photo) };
+    return { ...slide, status: photo.status === "ready" ? "첨부 준비 완료" : PHOTO_UPLOADING_NOTICE };
+  });
+
+  return (
+    <section aria-label="글 사진 첨부">
+      <RecordActionButton icon="image" disabled={pickDisabled} onClick={() => picker.current?.click()}>
+        사진 추가
+      </RecordActionButton>
+      <input
+        ref={picker}
+        type="file"
+        aria-label="사진 파일 선택"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        hidden
+        disabled={pickDisabled}
+        onChange={({ currentTarget }) => {
+          const files = Array.from(currentTarget.files ?? []);
+          currentTarget.value = "";
+          if (!pickDisabled && files.length > 0) void uploads.add(files);
+        }}
+      />
+      {uploads.notices.map((notice) => <p key={notice} className={styles.notice} role="status">{notice}</p>)}
+      {slides.length > 0 && <PhotoAttachmentCarousel photos={slides} disabled={busy} />}
+    </section>
   );
 }

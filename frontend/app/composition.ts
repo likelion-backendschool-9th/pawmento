@@ -102,6 +102,7 @@ export function createDependencies() {
     diaryLocation: createDiaryLocationApi(http),
     mediaUpload: createMediaUploadApi(http),
     questionMediaUpload: createMediaUploadApi(http, "QUESTION_ANSWER_ATTACHMENT"),
+    postMediaUpload: createMediaUploadApi(http, "COMMUNITY_POST_ATTACHMENT"),
     diaryWrite: createDiaryWriteApi(http),
     pets: createPetApi(http),
     accessiblePets: createAccessiblePetApi(http),
