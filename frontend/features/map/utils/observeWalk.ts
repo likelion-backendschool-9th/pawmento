@@ -4,6 +4,7 @@ import { distanceBetween, isValidWalkPoint, SAMPLE_INTERVAL_MS } from "./walk.ts
 
 const MAX_ACCURACY_METERS = 35;
 const MAX_SAMPLE_AGE_MS = 15_000;
+const BREAK_AFTER_MS = 45_000;
 const MAX_SPEED_METERS_PER_SECOND = 8;
 
 type Sample = MapPoint & { accuracy: number; timestamp: number };
@@ -11,6 +12,7 @@ type LocationStatus = "waiting" | "ok" | "denied";
 
 type Options = {
   geolocation?: Pick<Geolocation, "watchPosition" | "clearWatch">;
+  previousPoint?: WalkPoint;
   now: () => number;
   interval: (tick: () => void) => () => void;
   onTick: (time: number) => void;
@@ -18,11 +20,12 @@ type Options = {
   onPoint: (point: WalkPoint) => void;
 };
 
-export function observeWalk({ geolocation, now, interval, onTick, onLocation, onPoint }: Options) {
+export function observeWalk({ geolocation, previousPoint, now, interval, onTick, onLocation, onPoint }: Options) {
   let latest: Sample | null = null;
   let anchor: Sample | null = null;
   let lastSampleAt: number | null = null;
-  let lastFixAt: number | null = null;
+  let lastFixAt = previousPoint ? Date.parse(previousPoint.recordedAt) : null;
+  let pendingBreak = Boolean(previousPoint);
   let stopped = false;
   let location: LocationStatus = "waiting";
   onLocation("waiting");
@@ -41,6 +44,7 @@ export function observeWalk({ geolocation, now, interval, onTick, onLocation, on
     (error) => {
       if (stopped) return;
       latest = null;
+      if (error.code === error.PERMISSION_DENIED && lastFixAt !== null) pendingBreak = true;
       reportLocation(error.code === error.PERMISSION_DENIED ? "denied" : "waiting");
     },
     { enableHighAccuracy: true, maximumAge: 5000 },
@@ -71,7 +75,8 @@ export function observeWalk({ geolocation, now, interval, onTick, onLocation, on
       if (location === "ok") reportLocation("waiting");
       return;
     }
-    if (anchor && lastFixAt !== null) {
+    const startsSegment = pendingBreak || (lastFixAt !== null && sample.timestamp - lastFixAt >= BREAK_AFTER_MS);
+    if (!startsSegment && anchor && lastFixAt !== null) {
       const distance = distanceBetween(anchor, sample);
       const jitter = Math.max(5, Math.min(12, (anchor.accuracy + sample.accuracy) / 2));
       const elapsedSeconds = (sample.timestamp - lastFixAt) / 1000;
@@ -83,10 +88,13 @@ export function observeWalk({ geolocation, now, interval, onTick, onLocation, on
     } else {
       anchor = sample;
     }
+    pendingBreak = false;
     lastFixAt = sample.timestamp;
     lastSampleAt = time;
     reportLocation("ok");
-    onPoint({ latitude: anchor.latitude, longitude: anchor.longitude, recordedAt });
+    onPoint({ latitude: anchor.latitude, longitude: anchor.longitude, recordedAt,
+      ...(startsSegment ? { breakBefore: true } : {}),
+    });
   });
   return () => {
     stopped = true;

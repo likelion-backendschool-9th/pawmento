@@ -13,7 +13,7 @@ import java.util.List;
 public record GetCurrentWalkResult(Long walkId, Instant startedAt, Instant endedAt, String status,
 		List<Point> points) {
 
-	public record Point(double latitude, double longitude, Instant recordedAt) {
+	public record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
 	}
 
 }

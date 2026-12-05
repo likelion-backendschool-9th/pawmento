@@ -24,9 +24,10 @@ export function distanceBetween(from: MapPoint, to: MapPoint): number {
 }
 
 // 걸은 거리(점들을 이은 선의 길이, 미터)
-export function pathDistance(points: readonly MapPoint[]): number {
+export function pathDistance(points: readonly (MapPoint & Pick<WalkPoint, "breakBefore">)[]): number {
   let total = 0;
   for (let i = 1; i < points.length; i += 1) {
+    if (points[i].breakBefore) continue;
     total += distanceBetween(points[i - 1], points[i]);
   }
   return total;
@@ -60,6 +61,7 @@ export function isValidWalkPoint(point: WalkPoint): boolean {
     Number.isFinite(point.longitude) &&
     Math.abs(point.latitude) <= 90 &&
     Math.abs(point.longitude) <= 180 &&
+    (point.breakBefore === undefined || typeof point.breakBefore === "boolean") &&
     Number.isFinite(Date.parse(point.recordedAt))
   );
 }

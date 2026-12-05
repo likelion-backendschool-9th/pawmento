@@ -16,7 +16,7 @@ record CurrentWalkResponse(Long walkId, Instant startedAt, Instant endedAt, Stri
 		return new CurrentWalkResponse(result.walkId(), result.startedAt(), result.endedAt(), result.status(),
 				result.points()
 					.stream()
-					.map(point -> new WalksResponse.Point(point.latitude(), point.longitude(), point.recordedAt()))
+					.map(point -> new WalksResponse.Point(point.latitude(), point.longitude(), point.recordedAt(), point.breakBefore()))
 					.toList());
 	}
 

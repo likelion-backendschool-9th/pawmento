@@ -11,7 +11,11 @@ import java.util.List;
 public record AddWalkPointsCommand(Long memberId, Long walkId, List<Point> points) {
 
 	// 기기에서 좌표를 얻은 시각(recordedAt)과 위치
-	public record Point(double latitude, double longitude, Instant recordedAt) {
+	public record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
+		public Point(double latitude, double longitude, Instant recordedAt) {
+			this(latitude, longitude, recordedAt, false);
+		}
+
 	}
 
 }

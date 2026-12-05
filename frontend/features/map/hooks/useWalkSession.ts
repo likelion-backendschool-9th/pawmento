@@ -140,14 +140,21 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   const walking = phase === "walking" && enabled && !closed && !atLimit;
   useEffect(() => {
     if (!walking || !walk || !owner) return;
-    return observeWalk({
+    let denied = false;
+    let disposed = false;
+    let permission: PermissionStatus | undefined;
+    const observe = () => observeWalk({
       geolocation: navigator.geolocation,
+      previousPoint: recorder.current?.points.at(-1),
       now: Date.now,
       interval: (tick) => {
         const timer = setInterval(tick, 1000);
         return () => clearInterval(timer);
       },
-      onLocation: setLocation,
+      onLocation: (state) => {
+        denied = state === "denied";
+        setLocation(state);
+      },
       onTick: setNow,
       onPoint: (point) => {
         const active = recorder.current;
@@ -157,6 +164,30 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         if (active.pendingCount >= FLUSH_EVERY_POINTS) void send();
       },
     });
+    let stop = observe();
+    const retry = () => {
+      if (!denied || disposed) return;
+      stop();
+      stop = observe();
+    };
+    const onPermissionChange = () => {
+      if (permission?.state === "granted") retry();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && permission?.state !== "denied") retry();
+    };
+    void navigator.permissions?.query({ name: "geolocation" }).then((status) => {
+      if (disposed) return;
+      permission = status;
+      status.addEventListener("change", onPermissionChange);
+    }).catch(() => {});
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      disposed = true;
+      stop();
+      permission?.removeEventListener("change", onPermissionChange);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [walking, walk, owner, walks, send]);
 
   // 서버가 좌표 수신을 닫아도 사용자가 마무리할 때까지 경과 시간은 계속 표시한다.
@@ -278,8 +309,12 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         const result = await walks.end(owner, walk, active, options);
         if (!isCurrent()) return;
         setPendingCount(0);
+        const resultPoints = result.status === "INTERRUPTED"
+          ? active.points.slice(0, active.sentCount)
+          : [...active.points];
+        setPoints(resultPoints);
         setOutcome(result);
-        setCompleted((previous) => ({ ...previous, [walk.petId]: { walk, points: [...active.points], outcome: result } }));
+        setCompleted((previous) => ({ ...previous, [walk.petId]: { walk, points: resultPoints, outcome: result } }));
         setPhase("ended");
       } catch (cause) {
         if (!isCurrent()) return;

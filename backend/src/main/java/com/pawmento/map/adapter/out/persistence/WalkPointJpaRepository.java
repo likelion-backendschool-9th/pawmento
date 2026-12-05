@@ -23,11 +23,12 @@ interface WalkPointJpaRepository extends JpaRepository<WalkPointJpaEntity, Long>
 	@Modifying
 	@Transactional
 	@Query(value = """
-			insert into walk_points (walk_id, latitude, longitude, recorded_at)
-			values (:walkId, :latitude, :longitude, :recordedAt)
+			insert into walk_points (walk_id, latitude, longitude, recorded_at, break_before)
+			values (:walkId, :latitude, :longitude, :recordedAt, :breakBefore)
 			on conflict (walk_id, recorded_at) do nothing
 			""", nativeQuery = true)
 	int insertIfAbsent(@Param("walkId") Long walkId, @Param("latitude") double latitude,
-			@Param("longitude") double longitude, @Param("recordedAt") Instant recordedAt);
+			@Param("longitude") double longitude, @Param("recordedAt") Instant recordedAt,
+			@Param("breakBefore") boolean breakBefore);
 
 }

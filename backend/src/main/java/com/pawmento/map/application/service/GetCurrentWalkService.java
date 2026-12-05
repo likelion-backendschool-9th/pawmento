@@ -55,7 +55,7 @@ class GetCurrentWalkService implements GetCurrentWalkUseCase {
 		return Optional.of(new GetCurrentWalkResult(walk.getId(), walk.getStartedAt(), walk.getEndedAt(),
 				WalkStatus.IN_PROGRESS.name(), points.stream()
 					.map(point -> new GetCurrentWalkResult.Point(point.getLatitude(), point.getLongitude(),
-							point.getRecordedAt()))
+							point.getRecordedAt(), point.isBreakBefore()))
 					.toList()));
 	}
 

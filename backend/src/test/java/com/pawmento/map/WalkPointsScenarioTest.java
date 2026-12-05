@@ -1,11 +1,13 @@
 package com.pawmento.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -310,6 +312,31 @@ class WalkPointsScenarioTest {
 	}
 
 	// ---- 도우미
+
+	@Test
+	@DisplayName("#733-S3 좌표 경계는 재전송 뒤에도 진행 중·날짜별 조회에 남으며 생략하면 false다")
+	void persistsRouteBreak() throws Exception {
+		Guardian me = signUpAndLogin();
+		long pet = createPet(me);
+		long walk = startedWalk(me, pet);
+		String first = point(37.5, 127.0, 1);
+		String second = point(37.6, 127.1, 2);
+		String boundary = second.substring(0, second.length() - 1) + ",\"breakBefore\":true}";
+		addPoints(me, walk, first, boundary).andExpect(status().isNoContent());
+		addPoints(me, walk, second).andExpect(status().isNoContent());
+
+		MvcResult current = mockMvc.perform(get("/api/v1/maps/walks/current?petId=" + pet).cookie(me.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.points.length()").value(2))
+			.andExpect(jsonPath("$.points[0].breakBefore").value(false))
+			.andExpect(jsonPath("$.points[1].breakBefore").value(true))
+			.andReturn();
+		String start = jsonMapper.readTree(current.getResponse().getContentAsString()).get("startedAt").asString();
+		String date = Instant.parse(start).atZone(ZoneId.of("Asia/Seoul")).toLocalDate().toString();
+		mockMvc.perform(get("/api/v1/maps/walks?petId=" + pet + "&date=" + date).cookie(me.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.walks[0].points[1].breakBefore").value(true));
+	}
 
 	private static String point(double latitude, double longitude, int second) {
 		return "{\"latitude\":%s,\"longitude\":%s,\"recordedAt\":\"%s\"}".formatted(latitude, longitude,

@@ -66,7 +66,7 @@ class AddWalkPointsService implements AddWalkPointsUseCase {
 		List<WalkPoint> points = command.points()
 			.stream()
 			.map(point -> WalkPoint.of(walk.getId(), point.latitude(), point.longitude(),
-					point.recordedAt().truncatedTo(ChronoUnit.MICROS)))
+					point.recordedAt().truncatedTo(ChronoUnit.MICROS), point.breakBefore()))
 			.toList();
 		long before = loadWalkPointsPort.countByWalkId(walk.getId());
 		int inserted = saveWalkPointsPort.insertIfAbsent(points);

@@ -45,11 +45,14 @@ class WalkPointJpaEntity {
 	@Column(name = "recorded_at", nullable = false)
 	private Instant recordedAt;
 
+	@Column(name = "break_before")
+	private Boolean breakBefore;
+
 	// 저장된 좌표가 도메인 규칙에 맞지 않으면 요청 입력 오류(400)가 아니라 저장 데이터 오류(500)다.
 	// 원인은 cause로 보존한다(DiaryLocationJpaEntity.toDomain() 참고)
 	WalkPoint toDomain() {
 		try {
-			return WalkPoint.of(walkId, latitude, longitude, recordedAt);
+			return WalkPoint.of(walkId, latitude, longitude, recordedAt, Boolean.TRUE.equals(breakBefore));
 		}
 		catch (RuleViolationException e) {
 			throw new StoredLocationInvalidException("저장된 산책 좌표가 도메인 규칙에 맞지 않습니다. id=" + id, e);

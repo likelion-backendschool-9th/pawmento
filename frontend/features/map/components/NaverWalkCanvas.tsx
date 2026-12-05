@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadNaverMaps, subscribeNaverAuthFailure, type NaverMap, type NaverMapsApi, type NaverPolyline, type NaverMarker } from "../utils/naverMaps";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import type { WalkCanvasProps } from "../utils/walkCanvas";
+import { routeSegments } from "../utils/walkRoutes";
 import styles from "./WalkCanvas.module.css";
 
 const HERE = `<span class="${styles.hereMarker}"></span>`;
@@ -18,7 +19,7 @@ export function NaverWalkCanvas({
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<NaverMapsApi | null>(null);
   const map = useRef<NaverMap | null>(null);
-  const line = useRef<NaverPolyline | null>(null);
+  const lines = useRef<NaverPolyline[]>([]);
   const marker = useRef<NaverMarker | null>(null);
   const startMarker = useRef<NaverMarker | null>(null);
   // 지도가 만들어진 뒤에만 길을 그릴 수 있다. 준비되면 그동안 쌓인(또는 복원된) 좌표를 다시 적용한다.
@@ -43,15 +44,6 @@ export function NaverWalkCanvas({
           scaleControl: false,
           mapDataControl: false,
         });
-        line.current = new maps.Polyline({
-          map: map.current,
-          path: [],
-          strokeColor: "#688647",
-          strokeWeight: 5,
-          strokeOpacity: 0.95,
-          strokeLineCap: "round",
-          strokeLineJoin: "round",
-        });
         marker.current = new maps.Marker({
           map: map.current,
           position: new maps.LatLng(start.latitude, start.longitude),
@@ -70,7 +62,8 @@ export function NaverWalkCanvas({
       cancelled = true;
       unsubscribe();
       setReady(false);
-      line.current?.setMap(null);
+      lines.current.forEach((line) => line.setMap(null));
+      lines.current = [];
       marker.current?.setMap(null);
       startMarker.current?.setMap(null);
       map.current?.destroy();
@@ -82,8 +75,27 @@ export function NaverWalkCanvas({
 
   useEffect(() => {
     const maps = api.current;
-    if (!maps || !map.current || !line.current || !marker.current) return;
-    line.current.setPath(points.map((p) => new maps.LatLng(p.latitude, p.longitude)));
+    if (!maps || !map.current || !marker.current) return;
+    const segments = routeSegments(points);
+    segments.forEach(({ points: segment, gap }, index) => {
+      const path = segment.map((p) => new maps.LatLng(p.latitude, p.longitude));
+      const existing = lines.current[index];
+      if (existing) {
+        existing.setPath(path);
+        return;
+      }
+      lines.current[index] = new maps.Polyline({
+        map: map.current,
+        path,
+        strokeColor: "#688647",
+        strokeWeight: 5,
+        strokeOpacity: 0.95,
+        strokeStyle: gap ? "shortdot" : "solid",
+        strokeLineCap: "round",
+        strokeLineJoin: "round",
+      });
+    });
+    lines.current.splice(segments.length).forEach((line) => line.setMap(null));
     // 출발점: 첫 점을 받은 뒤부터 그 자리에 보인다
     if (startMarker.current) {
       if (points.length > 0) {

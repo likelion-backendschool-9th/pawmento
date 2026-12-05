@@ -4,7 +4,8 @@ import { observeWalk } from "../features/map/utils/observeWalk.ts";
 import { serverWalkMapRoute } from "../features/map/utils/serverWalkMapRoute.ts";
 import { createWalkSession } from "../features/map/walkSession.ts";
 import { WalkRecorder } from "../features/map/utils/WalkRecorder.ts";
-import { FLUSH_EVERY_POINTS } from "../features/map/utils/walk.ts";
+import { FLUSH_EVERY_POINTS, pathDistance } from "../features/map/utils/walk.ts";
+import { routeSegments } from "../features/map/utils/walkRoutes.ts";
 import type { ActiveWalk, Walk, WalkEnd, WalkPoint } from "../features/map/types/Walk.ts";
 
 test("#636-S1 실계정 산책 경로에서 시작과 날짜별 기록을 구분한다", () => {
@@ -114,6 +115,44 @@ test("#733-S2 신선한 정지 표본은 같은 좌표를 쓰고 작은 이동�
   assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
     [[127, 0], [127, 1000], [127.00008, 16_000]]);
   stop();
+});
+
+test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공백은 거리에서 제외한다", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.step(44);
+  tracker.position({ longitude: 127.1 });
+  tracker.step(1);
+  tracker.denied();
+  tracker.step(14);
+  tracker.position({ longitude: 127.2 });
+  tracker.step(1);
+  tracker.step(14);
+  tracker.position({ longitude: 127.2002 });
+  tracker.step(1);
+  assert.deepEqual(points.map((point) => point.breakBefore ?? false), [false, true, true, false]);
+  assert.deepEqual(routeSegments(points).filter(({ gap }) => gap).map(({ points }) =>
+    points.map(({ longitude }) => longitude)), [[127, 127.1], [127.1, 127.2]]);
+  assert.equal(pathDistance(points), pathDistance(points.slice(2)));
+  assert.ok(pathDistance(points) > 0);
+  stop();
+});
+
+test("#733-S3 45초 미만에 복원해도 이전 저장점이 있을 때만 첫 위치를 새 구간으로 기록한다", () => {
+  for (const previousPoint of [undefined, { latitude: 37.5, longitude: 127, recordedAt: new Date(0).toISOString() }]) {
+    const tracker = fakeTracking();
+    const points: WalkPoint[] = [];
+    const stop = observeWalk({ ...tracker, previousPoint, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+    tracker.step(5);
+    tracker.position({ longitude: 127.1 });
+    tracker.step(1);
+    assert.equal(points.length, 1);
+    assert.equal(points[0].breakBefore ?? false, Boolean(previousPoint));
+    stop();
+  }
 });
 
 test("#636-S2 위치 권한을 잃으면 마지막 위치를 다시 기록하지 않고 종료하면 감시와 타이머를 정리한다", () => {

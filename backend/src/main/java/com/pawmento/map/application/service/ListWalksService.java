@@ -56,7 +56,7 @@ class ListWalksService implements ListWalksUseCase {
 					pointsByWalk.getOrDefault(walk.getId(), List.of())
 						.stream()
 						.map(point -> new ListWalksResult.Point(point.getLatitude(), point.getLongitude(),
-								point.getRecordedAt()))
+								point.getRecordedAt(), point.isBreakBefore()))
 						.toList()))
 			.toList();
 		return new ListWalksResult(result);

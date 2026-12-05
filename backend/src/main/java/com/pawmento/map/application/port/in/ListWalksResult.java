@@ -18,7 +18,7 @@ public record ListWalksResult(List<Walk> walks) {
 	public record Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points) {
 	}
 
-	public record Point(double latitude, double longitude, Instant recordedAt) {
+	public record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
 	}
 
 }

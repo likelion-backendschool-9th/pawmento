@@ -111,7 +111,7 @@ class WalkPersistenceAdapter
 			int inserted = 0;
 			for (WalkPoint point : points) {
 				inserted += walkPointJpaRepository.insertIfAbsent(point.getWalkId(), point.getLatitude(),
-						point.getLongitude(), point.getRecordedAt());
+						point.getLongitude(), point.getRecordedAt(), point.isBreakBefore());
 			}
 			return inserted;
 		});

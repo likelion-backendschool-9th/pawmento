@@ -25,7 +25,7 @@ class CoordinateRangeTest {
 	private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
 	private Set<ConstraintViolation<PointRequest>> validate(double latitude, double longitude) {
-		return validator.validate(new PointRequest(latitude, longitude, AT));
+		return validator.validate(new PointRequest(latitude, longitude, AT, null));
 	}
 
 	@Test

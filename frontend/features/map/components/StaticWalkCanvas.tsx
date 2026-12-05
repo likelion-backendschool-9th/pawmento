@@ -1,6 +1,6 @@
 "use client";
 import type { WalkCanvasProps } from "../utils/walkCanvas";
-import { fitPoints } from "@/features/map/utils/walkRoutes";
+import { fitPoints, routeSegments } from "@/features/map/utils/walkRoutes";
 import { StaticMapBackdrop } from "./StaticMapBackdrop";
 import styles from "./WalkCanvas.module.css";
 
@@ -9,15 +9,21 @@ export function StaticWalkCanvas({ points }: WalkCanvasProps) {
   // 걸은 길 전체(출발점~지금 위치)가 한 화면에 보이도록 맞춘다
   const view = fitPoints(points);
   const dots = view.slice(-1)[0];
-  const line = view.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ");
   return (
     <div className={styles.canvas + " " + styles.staticMap} role="img" aria-label="지나온 길을 그린 예시 지도">
       <StaticMapBackdrop />
       <svg className={styles.routes} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
         {view.length > 1 && (
           <>
-            <polyline points={line} className={styles.casing} />
-            <polyline points={line} className={styles.route} />
+            {routeSegments(view).map(({ points: segment, gap }, index) => {
+              const line = segment.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ");
+              return (
+                <g key={index}>
+                  {!gap && <polyline points={line} className={styles.casing} />}
+                  <polyline points={line} className={styles.route} strokeDasharray={gap ? "1 2" : undefined} />
+                </g>
+              );
+            })}
             <circle cx={view[0].x} cy={view[0].y} r="1.8" className={styles.startDot} />
           </>
         )}

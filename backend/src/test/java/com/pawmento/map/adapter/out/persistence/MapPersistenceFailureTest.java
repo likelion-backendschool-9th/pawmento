@@ -2,6 +2,7 @@ package com.pawmento.map.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -80,7 +81,7 @@ class MapPersistenceFailureTest {
 			when(walks.findStartedBetween(anyLong(), anyLong(), any(), any())).thenThrow(dbDown);
 			when(walks.existsByPetIdAndEndedAtIsNullAndLastActivityAtGreaterThanEqual(anyLong(), any()))
 				.thenThrow(dbDown);
-			when(points.insertIfAbsent(anyLong(), anyDouble(), anyDouble(), any())).thenThrow(dbDown);
+			when(points.insertIfAbsent(anyLong(), anyDouble(), anyDouble(), any(), anyBoolean())).thenThrow(dbDown);
 			when(points.findByWalkIdOrderByRecordedAtAsc(anyLong())).thenThrow(dbDown);
 			when(points.countByWalkId(anyLong())).thenThrow(dbDown);
 
