@@ -23,6 +23,7 @@
 | 가족 위치·추억 지도 공유 계획 | [frontend-location.md](frontend-location.md#가족-공동-조회-정책과-백엔드-계획-448), [#448](https://github.com/likelion-backendschool-9th/pawmento/issues/448) |
 | 사진 위치 자동 연결·작성 화면 주소 표시 계획 | [photo-location-auto.md](photo-location-auto.md), [#678](https://github.com/likelion-backendschool-9th/pawmento/issues/678) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
+| 일상 홈 다이어리 요약 API | [home-data.md](../garden/home-data.md#1-일상-홈의-다이어리-요약-692-r1), [#692](https://github.com/likelion-backendschool-9th/pawmento/issues/692), [#719](https://github.com/likelion-backendschool-9th/pawmento/issues/719) |
 | 탈퇴한 작성자 표시(보관 중)와 30일 뒤 다이어리 지우기 | [withdrawn-author.md](withdrawn-author.md), [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
@@ -104,6 +105,7 @@
 | `POST /diaries?petId={petId}` | `content`, `recordedDate`, `attachmentIds`, 선택 `location` | 201, 자유 기록 상세 |
 | `GET /diaries?petId={petId}` | `date` 또는 `from/to`, `page`, `size` | 200, 자유 기록 목록 |
 | `GET /diaries/calendar?petId={petId}` | `month=YYYY-MM` | 200, 해당 월 날짜별 건수 |
+| `GET /diaries/summary?petId={petId}` | 없음 | 200, 일상 홈 요약(오늘 날짜·건수·사진 있는 최근 기록 3개·지난 오늘 3개). [계약](../garden/home-data.md#1-일상-홈의-다이어리-요약-692-r1) (#692) |
 | `GET /diaries/{diaryId}?petId={petId}` | 없음 | 200, 자유 기록 상세 |
 | `PATCH /diaries/{diaryId}?petId={petId}` | `content`, `recordedDate`, `attachmentIds`, `location`, `version` | 200, 변경 상세 |
 | `DELETE /diaries/{diaryId}?petId={petId}&version={version}` | 필수 쿼리 `version` | 204 |
