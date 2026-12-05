@@ -262,28 +262,16 @@
 }
 .photos {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 13px;
-  padding: 0 2px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
 }
 .photos button {
   min-width: 0;
-  padding: 7px 7px 12px;
-  border: 1px solid #eee9dc;
-  background: var(--surface-card);
-  border-radius: 3px;
-  box-shadow: 0 3px 9px #54482c09;
-}
-.albumCaption {
-  display: block;
-  margin-top: 10px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-primary);
-  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
+  background: var(--surface-subtle);
 }
 .gridPhoto {
   display: block;

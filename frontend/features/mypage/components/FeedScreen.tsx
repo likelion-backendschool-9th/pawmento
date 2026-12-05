@@ -200,7 +200,6 @@ function FeedProfile({
                   alt={post.title}
                   className={s.gridPhoto}
                 />
-                <span className={s.albumCaption}>{post.title}</span>
               </button>
             ))}
           </div>
