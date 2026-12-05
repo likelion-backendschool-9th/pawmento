@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { locationPickStep, type LocationPickPurpose, hasPhotoWithoutLocation, recomputesAutoWithoutConsent, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, type LocationPickPurpose, hasPhotoWithoutLocation, photoCandidateLookup, recomputesAutoWithoutConsent, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -66,7 +66,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const autoDefault = photoAutoDefault({ creating: !diaryId, value: location, consented: !locationConsentRequired, hasLocationPhoto: uploads.hasConsentedPhoto });
   const eligibleWithoutCandidate = uploads.hasConsentedPhoto || uploads.items.some(item => !item.removed && item.type === "IMAGE" && !!item.existing);
   const autoLocation = useDiaryAutoLocation({ petId, mode: (state.pet ?? confirmedPet)?.mode ?? "", diaryId, version: record?.version,
-    ids: uploads.ids, enabled: checkAuto || autoDefault, explicitAuto: location?.mode === "AUTO", blocked: !ready || uploads.blocked || consentBlocked || conflictReview.busy,
+    ids: uploads.ids, enabled: photoCandidateLookup({ checkAuto, autoDefault, consentRequired: locationConsentRequired }), explicitAuto: location?.mode === "AUTO", blocked: !ready || uploads.blocked || consentBlocked || conflictReview.busy,
     eligibleWithoutCandidate, attachmentRevision: uploads.compositionRevision, selectionRevision: locationRevision });
   // 이 첨부 조합에서 확인한 사진 위치. ✕ 뒤에도 지도 선택 창을 사진 위치에서 시작하는 데 쓴다(#678-S5)
   const [photoMemory, setPhotoMemory] = useState<PhotoCandidateMemory>(null);

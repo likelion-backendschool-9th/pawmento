@@ -4,7 +4,7 @@ import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createDiaryLocationApi, diaryLocationFailure } from "../features/diary/api/diaryLocationApi.ts";
 import { diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
-import { locationPickStep, hasPhotoWithoutLocation, recomputesAutoWithoutConsent, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
+import { locationPickStep, hasPhotoWithoutLocation, photoCandidateLookup, recomputesAutoWithoutConsent, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
 import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 
 // 시나리오는 docs/diary/photo-location-auto.md(#678)의 작성 화면에 있다. 이슈 #704
@@ -74,6 +74,10 @@ test("#678-S6 미동의 회원은 위치를 붙이거나 사진 위치를 쓸 �
   assert.equal(recomputesAutoWithoutConsent({ ...recompute, consentRequired: false }), false, "동의 회원");
   assert.equal(recomputesAutoWithoutConsent({ ...recompute, attachmentsChanged: false }), false, "첨부를 바꾸지 않으면 저장된 위치를 그대로 둠");
   assert.equal(recomputesAutoWithoutConsent({ ...recompute, savedMode: "MANUAL" }), false, "고른 위치는 다시 고르지 않음");
+  // 첨부를 바꿔도 동의 전에는 사진 위치 후보를 묻지 않고, 동의하면 지금 첨부 조합으로 묻는다(#716 리뷰)
+  assert.equal(photoCandidateLookup({ checkAuto: true, autoDefault: false, consentRequired: true }), false, "동의 전 후보 요청 없음");
+  assert.equal(photoCandidateLookup({ checkAuto: true, autoDefault: false, consentRequired: false }), true, "동의 뒤 후보 요청");
+  assert.equal(photoCandidateLookup({ checkAuto: false, autoDefault: false, consentRequired: false }), false, "위치를 빼면 묻지 않음");
   const required = new ApiError(403, "LOCATION_CONSENT_REQUIRED", "위치정보 동의가 필요해요.");
   assert.equal(diaryWriteFailure(required, "create"), "location-consent");
   assert.equal(diaryLocationFailure(required), "location-consent");
