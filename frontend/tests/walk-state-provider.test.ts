@@ -40,7 +40,9 @@ function fakeTracking() {
       clearWatch(id: number) { cleaned.push(id); },
     },
     step(seconds: number) { time += seconds * 1000; tick(); },
-    position() { receive({ coords: { latitude: 37.5, longitude: 127 } } as GeolocationPosition); },
+    position({ longitude = 127, accuracy = 5, timestamp = time } = {}) {
+      receive({ timestamp, coords: { latitude: 37.5, longitude, accuracy } } as GeolocationPosition);
+    },
     denied() { reject?.({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError); },
     snapshot: () => ({ registrations, cleaned, timerStops }),
   };
@@ -67,12 +69,50 @@ test("#636-S1 단일 위치 감시에서 15초마다 같은 산책에 좌표를 
   });
 
   tracker.position();
-  for (let i = 0; i < 46; i += 1) tracker.step(1);
+  for (let i = 0; i < 46; i += 1) {
+    tracker.position();
+    tracker.step(1);
+  }
   await pending;
-  assert.deepEqual(recorder.points.map((point) => Date.parse(point.recordedAt)), [1000, 16000, 31000, 46000]);
+  assert.deepEqual(recorder.points.map((point) => Date.parse(point.recordedAt)), [0, 15000, 30000, 45000]);
   assert.equal(elapsed.at(-1), 46000);
   assert.deepEqual(sent.map(({ id, points }) => [id, points.length]), [["walk-10", 4]]);
   assert.equal(tracker.snapshot().registrations, 1);
+  stop();
+});
+
+test("#733-S1 오래되거나 부정확한 위치와 순간 이동을 건너뛰고 정상 좌표를 다시 기록한다", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.step(15);
+  tracker.position({ timestamp: 0 });
+  tracker.step(1);
+  tracker.position({ accuracy: 36 });
+  tracker.step(1);
+  tracker.position({ longitude: 127.01 });
+  tracker.step(1);
+  tracker.position({ longitude: 127.0002 });
+  tracker.step(1);
+  assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
+    [[127, 0], [127.0002, 19_000]]);
+  stop();
+});
+
+test("#733-S2 신선한 정지 표본은 같은 좌표를 쓰고 작은 이동은 누적해 기록한다", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.position({ longitude: 127.00004 });
+  tracker.step(15);
+  tracker.position({ longitude: 127.00008 });
+  tracker.step(15);
+  assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
+    [[127, 0], [127, 1000], [127.00008, 16_000]]);
   stop();
 });
 

@@ -1,31 +1,47 @@
 import type { MapPoint } from "../types/MapBounds.ts";
 import type { WalkPoint } from "../types/Walk.ts";
-import { SAMPLE_INTERVAL_MS } from "./walk.ts";
+import { distanceBetween, isValidWalkPoint, SAMPLE_INTERVAL_MS } from "./walk.ts";
+
+const MAX_ACCURACY_METERS = 35;
+const MAX_SAMPLE_AGE_MS = 15_000;
+const MAX_SPEED_METERS_PER_SECOND = 8;
+
+type Sample = MapPoint & { accuracy: number; timestamp: number };
+type LocationStatus = "waiting" | "ok" | "denied";
 
 type Options = {
   geolocation?: Pick<Geolocation, "watchPosition" | "clearWatch">;
   now: () => number;
   interval: (tick: () => void) => () => void;
   onTick: (time: number) => void;
-  onLocation: (state: "waiting" | "ok" | "denied") => void;
+  onLocation: (state: LocationStatus) => void;
   onPoint: (point: WalkPoint) => void;
 };
 
 export function observeWalk({ geolocation, now, interval, onTick, onLocation, onPoint }: Options) {
-  let latest: MapPoint | null = null;
+  let latest: Sample | null = null;
+  let anchor: Sample | null = null;
   let lastSampleAt: number | null = null;
+  let lastFixAt: number | null = null;
   let stopped = false;
+  let location: LocationStatus = "waiting";
   onLocation("waiting");
+  const reportLocation = (state: LocationStatus) => {
+    if (location === state) return;
+    location = state;
+    onLocation(state);
+  };
   const watch = geolocation?.watchPosition(
-    ({ coords: { latitude, longitude } }) => {
+    ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
       if (stopped) return;
-      latest = { latitude, longitude };
-      onLocation("ok");
+      if (!Number.isFinite(timestamp) || timestamp < 0 || timestamp > now()) return;
+      if (latest && timestamp <= latest.timestamp) return;
+      latest = { latitude, longitude, accuracy, timestamp };
     },
     (error) => {
       if (stopped) return;
       latest = null;
-      onLocation(error.code === error.PERMISSION_DENIED ? "denied" : "waiting");
+      reportLocation(error.code === error.PERMISSION_DENIED ? "denied" : "waiting");
     },
     { enableHighAccuracy: true, maximumAge: 5000 },
   );
@@ -33,9 +49,44 @@ export function observeWalk({ geolocation, now, interval, onTick, onLocation, on
     if (stopped) return;
     const time = now();
     onTick(time);
-    if (!latest || (lastSampleAt !== null && time - lastSampleAt < SAMPLE_INTERVAL_MS)) return;
+    if (!latest) {
+      if (lastFixAt !== null && time - lastFixAt > MAX_SAMPLE_AGE_MS && location === "ok") {
+        reportLocation("waiting");
+      }
+      return;
+    }
+    if (time - latest.timestamp > MAX_SAMPLE_AGE_MS) {
+      latest = null;
+      if (location === "ok") reportLocation("waiting");
+      return;
+    }
+    if (lastSampleAt !== null && time - lastSampleAt < SAMPLE_INTERVAL_MS) return;
+    const sample = latest;
+    latest = null;
+    if (lastFixAt !== null && sample.timestamp <= lastFixAt) return;
+    const recordedAt = new Date(sample.timestamp).toISOString();
+    if (!isValidWalkPoint({ ...sample, recordedAt }) ||
+        !Number.isFinite(sample.accuracy) || sample.accuracy < 0 ||
+        sample.accuracy > MAX_ACCURACY_METERS) {
+      if (location === "ok") reportLocation("waiting");
+      return;
+    }
+    if (anchor && lastFixAt !== null) {
+      const distance = distanceBetween(anchor, sample);
+      const jitter = Math.max(5, Math.min(12, (anchor.accuracy + sample.accuracy) / 2));
+      const elapsedSeconds = (sample.timestamp - lastFixAt) / 1000;
+      if (distance > jitter && distance / elapsedSeconds > MAX_SPEED_METERS_PER_SECOND) {
+        if (location === "ok") reportLocation("waiting");
+        return;
+      }
+      if (distance > jitter) anchor = sample;
+    } else {
+      anchor = sample;
+    }
+    lastFixAt = sample.timestamp;
     lastSampleAt = time;
-    onPoint({ ...latest, recordedAt: new Date(time).toISOString() });
+    reportLocation("ok");
+    onPoint({ latitude: anchor.latitude, longitude: anchor.longitude, recordedAt });
   });
   return () => {
     stopped = true;
