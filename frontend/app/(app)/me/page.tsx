@@ -1,3 +1,4 @@
+import { FeedScreen } from "@/features/mypage/components/FeedScreen";
 export default function Page() {
-  return <section aria-label="마이페이지" />;
+  return <FeedScreen />;
 }
