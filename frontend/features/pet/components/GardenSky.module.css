@@ -250,7 +250,8 @@
   .star { opacity: 0.4; }
 }
 
-.guide {
+/* 공용 시트(GardenSheet.module.css의 .sheet)의 padding을 덮는다. 요소 선택자를 더해 CSS가 놓이는 순서와 관계없이 이긴다(#740 리뷰) */
+dialog.guide {
   text-align: center;
   padding: 32px 24px 24px;
 }
