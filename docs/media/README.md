@@ -86,7 +86,7 @@ Docker volume은 컨테이너 교체와 별개로 데이터를 보존하지만 �
 | `mime_type`, `size_bytes`, `duration_ms`, `width`, `height` | 실제 파싱한 값. 해당하지 않는 항목은 null |
 | `temporary_storage_key`, `storage_key`, `checksum` | volume 루트 기준 서버 생성 상대 키와 검증 바이트 해시. 절대 경로·클라이언트 경로·URL 저장 안 함 |
 | `status`, `failure_reason`, `version` | 상태·사용자 안내 가능한 실패 사유·조건부 갱신 버전 |
-| 위치 사용 동의 | `asset_id`, `granted`, `policy_version`, `member_id`, 서버 기록 시각. 세션 발급 시 묶고 생략/false는 미동의 |
+| 위치 사용 동의 | `asset_id`, `granted`, `policy_version`, `member_id`, 서버 기록 시각. 세션 발급 시 묶는다. false는 미동의다. 생략하면 다이어리 이미지는 회원의 위치정보 동의로 정해 `member-location-v{약관 버전}`으로 기록하고, 그 밖의 자산은 미동의다 (고침 #678: 생략 시 회원 위치 동의로 판단, #702) |
 | 비공개 `media_asset_location` | `asset_id`, `latitude`, `longitude`, `source=EXIF`, `consent_revision`, `place_name`(후보 조회 때 한 번 찾은 대표 좌표의 주소, 없으면 null). 위치 사용에 동의한 다이어리 사진만 추출하고 일반 자산 응답에서 제외 (고침 #678: 주소 열 추가, #702) |
 | `reference_count` | 일기/답변 첨부 연결 수. 0일 때만 미사용 정리 가능 |
 | `created_at`, `upload_expires_at`, `ready_at`, `unattached_expires_at` | 세션·미연결 파일 수명 |
