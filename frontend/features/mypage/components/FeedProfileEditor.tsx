@@ -158,21 +158,21 @@ export function FeedProfileEditor({
                 }}
               />
             </label>
-            <label className={`${s.field} ${s.nicknameField}`}>
-              닉네임
-              <input
-                value={draft.nickname}
-                required
-                maxLength={20}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    nickname: event.target.value,
-                  }))
-                }
-              />
-            </label>
           </div>
+          <label className={s.field}>
+            닉네임
+            <input
+              value={draft.nickname}
+              required
+              maxLength={20}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  nickname: event.target.value,
+                }))
+              }
+            />
+          </label>
           {!demo && (
             <p className={s.editorNote}>
               사진·헤더·내 소개는 연결 준비 중이에요. 지금은 닉네임을 수정할 수
