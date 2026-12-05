@@ -257,6 +257,10 @@ class DiaryAutoLocationScenarioTest {
                 new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
     var readViewer = jwt().jwt(j -> j.subject("" + viewer));
 
+    // 목록만 먼저 불러, 상세가 남긴 줄에 가려지지 않고 목록 경로도 기록하는지 본다
+    mvc.perform(get("/api/v1/diaries?petId=" + pet).with(readViewer)).andExpect(status().isOk());
+    assertThat(usages(owner, "FAMILY_VIEW")).as("목록으로 본 가족 위치").containsExactly("FAMILY_VIEW,MANUAL,FAMILY");
+
     for (int call = 0; call < 3; call++) {
       mvc.perform(get("/api/v1/diaries/" + manual.diaryId() + "?petId=" + pet).with(readViewer))
           .andExpect(status().isOk())
