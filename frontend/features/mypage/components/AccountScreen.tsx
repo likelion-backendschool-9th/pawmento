@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { displayName, isDemoAccount } from "@/features/member/types/account";
-import { ApplicationError } from "@/lib/application/ApplicationError";
+import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import styles from "../../shell/components/Workspace.module.css";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -16,7 +16,6 @@ export function AccountScreen() {
   const router = useRouter();
   const account = app.account!;
   const demo = isDemoAccount(account);
-  const [nickname, setNickname] = useState(account.nickname);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [serverFriendCount, setServerFriendCount] = useState<number | null>(
@@ -40,32 +39,9 @@ export function AccountScreen() {
     };
   }, [app.dependencies.pets, demo]);
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const next = await app.dependencies.auth.update(nickname);
-      await app.authenticate(next);
-      setNickname(next.nickname);
-      app.notify("닉네임을 변경했어요.");
-    } catch (cause) {
-      if (cause instanceof ApplicationError && cause.code === "CONFLICT") {
-        setError("닉네임은 한 달에 한 번만 바꿀 수 있어요.");
-      } else {
-        setError(messageOf(cause));
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <>
-      <PageHeading
-        title="내 정보 관리"
-        body="닉네임과 계정 정보를 확인하고 관리해요."
-      />
+      <PageHeading title="내 정보 관리" body="계정 정보를 확인하고 관리해요." />
       <div className={styles.accountGrid}>
         <section className={styles.accountCard}>
           <span className={styles.largeAvatar}>
@@ -73,25 +49,14 @@ export function AccountScreen() {
           </span>
           <h2>{displayName(account)}</h2>
           <p className="muted">{account.email}</p>
-          <form onSubmit={save} className="form-stack">
-            <label>
-              닉네임
-              <input
-                value={nickname}
-                onChange={(event) => setNickname(event.target.value)}
-                required
-                maxLength={20}
-              />
-            </label>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="button primary" disabled={busy}>
-              {busy ? "저장 중…" : "내 정보 저장"}
-            </button>
-          </form>
+          <Link href="/me" className="button secondary">
+            피드에서 프로필 수정
+          </Link>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <button
             className={styles.logout}
             onClick={async () => {

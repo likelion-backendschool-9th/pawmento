@@ -112,12 +112,18 @@ export function createSessionEntry(dependencies: EntryDependencies) {
     // 세션을 다시 시작하지 않고 지금 계정만 다시 읽는다. 위치정보 동의처럼 계정 표시만 바뀔 때 쓴다.
     // begin()을 부르지 않아 보호 화면이 로딩으로 바뀌지 않고, 보던 화면이 다시 마운트되지 않는다 (#629 리뷰)
     async reloadAccount() {
-      if (snapshot.sessionSource !== "http" || !snapshot.account) return;
+      if (!snapshot.sessionSource || !snapshot.account) return;
       const token = revision;
       const accountId = snapshot.account.id;
-      const account = await dependencies.auth.current(() => current(token));
-      // 그 사이 로그인·로그아웃으로 세대가 바뀌었거나 다른 계정이면 게시하지 않는다
-      if (current(token) && account && account.id === accountId) publish({ account });
+      const source = snapshot.sessionSource;
+      const stillCurrent = () => current(token) && snapshot.account?.id === accountId && snapshot.sessionSource === source && dependencies.auth.sessionSource() === source;
+      const account = await dependencies.auth.current(stillCurrent);
+      if (!stillCurrent() || !account || account.id !== accountId) return;
+      if (source === "demo") {
+        await dependencies.life.registerMember({ id: account.id, name: account.nickname, isAdmin: account.role === "ADMIN" });
+      }
+      // 갱신 중 로그인·로그아웃 또는 계정 전환이 있었다면 이전 이름을 게시하지 않는다.
+      if (stillCurrent()) publish({ account });
     },
     // 이전 effect·계정의 응답이 다음 진입 상태를 게시하지 못하게 한다.
     cancel() { revision += 1; workspaceRevision += 1; },

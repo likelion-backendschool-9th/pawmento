@@ -1,0 +1,649 @@
+.feed {
+  min-width: 0;
+  margin: -8px 0 0;
+}
+.profileCard {
+  position: relative;
+  overflow: hidden;
+}
+.cover {
+  height: 148px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px 22px 0 0;
+  background: var(--surface-subtle);
+  mask-image: linear-gradient(#000 45%, #000c 67%, transparent 100%);
+}
+.coverArt {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(105deg, #f7f8ed8c, #f8f3e326),
+    url("/images/watercolor-garden.png") center 43% / cover;
+}
+.coverPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+.profile {
+  position: relative;
+  margin-top: -54px;
+  padding: 0 4px 20px;
+}
+.profileTop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 550;
+}
+.avatarLarge {
+  width: 74px;
+  height: 74px;
+  background: color-mix(
+    in srgb,
+    var(--surface-subtle) 75%,
+    var(--surface-card)
+  );
+  border: 4px solid var(--surface-page);
+  box-shadow: 0 2px 9px #54633a0a;
+  font-size: 25px;
+}
+.avatarPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.identity {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px 7px;
+  flex-wrap: wrap;
+}
+.identity h1 {
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  min-width: 0;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.tag {
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.bio {
+  margin: 13px 0 0;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.profileActions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+}
+.edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 0 11px;
+  min-height: 36px;
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--surface-card) 88%, transparent);
+  background: color-mix(in srgb, var(--surface-card) 78%, transparent);
+  backdrop-filter: blur(6px);
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: 23px;
+}
+.tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  min-height: 49px;
+  padding: 10px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--brand-primary);
+  font-weight: 650;
+}
+.tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  width: 24px;
+  border-radius: 2px;
+  background: var(--brand-primary);
+}
+.panel {
+  min-height: 230px;
+}
+.post {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 9px;
+  padding: 0 0 23px;
+  margin-bottom: 23px;
+  border-bottom: 1px solid var(--border-default);
+}
+.avatarLink {
+  grid-column: 1;
+  grid-row: 1;
+}
+.postContent {
+  display: contents;
+}
+.byline {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.byline a {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: 2px;
+}
+.postAuthorName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.postAuthorTag {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.byline time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.postOpen {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  color: inherit;
+}
+.postOpen h2 {
+  margin: 13px 0 5px;
+  font-size: 16px;
+  line-height: 1.6;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.postOpen p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.postPhoto {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.3;
+  border-radius: 13px;
+  margin-top: 13px;
+}
+.postMeta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  margin-top: 15px;
+}
+.postMeta .bookmarkCount {
+  margin-left: auto;
+}
+.postMeta :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.postMeta button[aria-pressed="true"] {
+  color: var(--brand-primary);
+}
+.postMeta button[aria-pressed="true"] svg {
+  fill: color-mix(in srgb, var(--brand-primary) 22%, transparent);
+}
+.postMeta :is(button, a):hover {
+  background: var(--surface-subtle);
+}
+.postMeta button:disabled {
+  opacity: 0.5;
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+.photos button {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+.gridPhoto {
+  display: block;
+  aspect-ratio: 1;
+  width: 100%;
+}
+.empty,
+.unavailable {
+  text-align: center;
+  padding: 54px 24px;
+  color: var(--text-secondary);
+}
+.empty > svg,
+.unavailable > svg {
+  opacity: 0.65;
+}
+.empty h2,
+.unavailable h1 {
+  color: var(--text-primary);
+  margin: 18px 0 8px;
+  font-size: 17px;
+}
+.empty p,
+.unavailable p {
+  font-size: 13px;
+  line-height: 1.8;
+}
+.unavailable a {
+  display: inline-block;
+  margin-top: 16px;
+  font-size: 14px;
+  text-decoration: underline;
+}
+.previewNote {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 24px;
+  margin: 0;
+}
+.dialog {
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  width: min(400px, calc(100vw - 32px));
+  max-height: 85svh;
+  color: var(--text-primary);
+  background: var(--surface-card);
+}
+.dialog::backdrop {
+  background: #26302680;
+  backdrop-filter: blur(4px);
+}
+.dialog > div {
+  padding: 20px;
+}
+.dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 14px;
+}
+.dialog header button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  background: var(--surface-subtle);
+  border-radius: 50%;
+}
+.detailPhoto {
+  display: block;
+  aspect-ratio: 1.2;
+  border-radius: 12px;
+}
+.dialog h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.dialog p {
+  font-size: 15px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.dialog footer {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 24px;
+}
+@media (max-width: 350px) {
+  .tabs button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .tabs svg {
+    width: 15px;
+  }
+  .profile {
+    padding-inline: 0;
+  }
+  .profileTop {
+    gap: 8px;
+  }
+  .identity h1 {
+    font-size: 21px;
+  }
+}
+.editor {
+  width: min(360px, calc(100vw - 28px));
+  max-height: min(86svh, 640px);
+  padding: 0;
+  border-radius: 24px;
+  background: var(--surface-card);
+  box-shadow: 0 18px 70px #2630261a;
+}
+.editor form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86svh, 640px);
+}
+.editor header {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 18px 20px 14px;
+  gap: 12px;
+  align-items: flex-start;
+}
+.editor header h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.6px;
+}
+.editor header button {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  border: 1px solid var(--border-default);
+}
+.editorFields {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  margin: 0;
+  padding: 0 20px 4px;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.coverPicker {
+  display: block;
+  position: relative;
+  height: 130px;
+  border-radius: 18px 18px 0 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.coverPicker > .coverArt,
+.coverPicker > .coverPhoto {
+  mask-image: linear-gradient(#000 45%, #000c 67%, transparent 100%);
+}
+.editorIdentity {
+  position: relative;
+  width: 74px;
+  margin: -54px 0 0;
+}
+.photoLabel {
+  position: absolute;
+  bottom: 28px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(30 44 24 / 0.38);
+  color: white;
+  pointer-events: none;
+}
+.coverPicker input,
+.avatarPicker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.coverPicker:focus-within,
+.avatarPicker:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.avatarPicker {
+  position: relative;
+  display: block;
+  width: 74px;
+  height: 74px;
+  margin: 0;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.avatarPreview {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  flex-shrink: 0;
+  border: 4px solid var(--surface-card);
+  background: var(--surface-subtle);
+  border-radius: 50%;
+  font-size: 24px;
+  color: var(--brand-primary);
+}
+.editAvatarPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.cameraBadge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgb(30 44 24 / 0.38);
+  color: white;
+  pointer-events: none;
+}
+.editorFooter {
+  flex-shrink: 0;
+  padding: 12px 20px 18px;
+  background: var(--surface-card);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.field input,
+.bioBox {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+.bioBox:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.field .bioBox textarea {
+  display: block;
+  height: 84px;
+  min-height: 84px;
+  padding: 11px 12px 4px;
+  border: 0;
+  border-radius: 0;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  line-height: 1.65;
+}
+.field .bioBox textarea::-webkit-scrollbar {
+  display: none;
+}
+.field .bioBox textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+.bioBox small {
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin: 3px 12px 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.editorNote {
+  font-size: 11px !important;
+  line-height: 1.7 !important;
+  color: var(--text-secondary);
+  margin: 0 0 10px !important;
+}
+.saveProfile {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0;
+  border: 0;
+  border-radius: 99px;
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.editor [aria-disabled="true"] {
+  cursor: default;
+}
+.editor :disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+:global([data-mode="GARDEN"]) .cover {
+  background: #efebf0;
+}
+:global([data-mode="GARDEN"]) .coverArt {
+  background:
+    linear-gradient(90deg, #e9e4f16e, #faf2e652),
+    url("/images/watercolor-garden.png") center 54% / cover;
+}
+
+@media (max-height: 620px) {
+  .editor header {
+    padding-block: 16px;
+  }
+  .editorFooter {
+    padding-bottom: 14px;
+  }
+}
+
+.field input {
+  padding: 12px 13px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-primary);
+  min-width: 0;
+  width: 100%;
+}
+
+.feed[data-view="photos"] .tabs {
+  margin-bottom: 0;
+}
