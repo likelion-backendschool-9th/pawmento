@@ -51,7 +51,7 @@
 
 ## 2. 제거에 성공한 뒤 최신 반려동물 목록으로 이동 경로를 정한다 (#708-R2)
 
-- 기존 제거 요청이 204로 성공하면 대상 접근을 무효화하고 `accessiblePets.list()`로 서버의 접근 가능 목록을 다시 확인한다. 결과가 0마리면 `router.replace("/welcome")`으로 바로 이동한다. 아이가 남아 있으면 `router.replace("/pets")`로 관리 목록에 돌아간다.
+- 기존 제거 요청이 204로 성공하면 대상 접근을 무효화하고 `accessiblePets.list()`로 서버의 접근 가능 목록을 다시 확인한다. 결과가 0마리면 `router.replace("/welcome")`으로 바로 이동한다. 아이가 남아 있으면 `router.replace("/pets")`로 관리 목록에 돌아간다. 마지막 반려동물 제거와 일반 제거 모두 목록 확인 후 `/welcome` 또는 `/pets`로 이동할 때 기존 “내 관리 목록에서 제거했어요.” 알림을 한 번 표시한다.
 - 목록을 재조회하지 못하면 제거 완료를 유지하면서 별도의 **제거 완료 · 목록 확인 실패** 상태를 표시한다. “프로필은 제거했어요. 남은 반려동물 목록을 확인하지 못했어요.”라고 안내하고 ‘목록 다시 확인’ 버튼을 제공한다. 이 상태에서 제거 버튼은 다시 사용할 수 없다.
 - ‘목록 다시 확인’은 `accessiblePets.list()`만 호출한다. 제거 요청을 다시 보내거나, 기존 제거 실패의 ‘최신 프로필 확인’처럼 제거한 대상의 `getManagedPet`을 호출하지 않는다. 재시도 결과에 같은 이동 기준을 적용한다.
 
@@ -61,6 +61,7 @@
 - Then 관리 목록을 거치지 않고 `/welcome`으로 바로 이동한다.
 - When 최신 결과에 다른 아이가 있다.
 - Then `/pets`로 돌아간다.
+- Then 두 경로 모두 “내 관리 목록에서 제거했어요.” 완료 알림이 한 번 표시된다.
 
 #708-S7 제거 성공 후 목록 재조회 실패와 재시도 [테스트]
 - Given 제거에 성공했지만 접근 가능 목록 재조회가 실패했다.
@@ -76,10 +77,14 @@
 
 구현은 #85 아래 별도 구현 서브 이슈에서 진행한다. 구현 이슈가 달라도 테스트 이름에는 이 계획의 `#708-S*` 번호를 사용한다.
 
-| 단계 | 구현 범위와 파일 | 통과 기준과 확인 방법 |
-| --- | --- | --- |
-| 1. 제거 전 확인 분기 | [petManagementRemoval.ts](../../frontend/features/pet/utils/petManagementRemoval.ts)의 동기 확인 콜백을 비동기 결과를 기다리는 흐름으로 바꾸고, 마지막 여부와 삭제·가족 승계 분기를 [PetManagementRemoval.tsx](../../frontend/features/pet/components/PetManagementRemoval.tsx)에 전달한다. 일반 분기는 기존 확인창을 사용한다. 새 모달은 [ServerFamilyScreen.tsx](../../frontend/features/family/components/ServerFamilyScreen.tsx)와 [ServerDiaryActions.tsx](../../frontend/features/diary/components/ServerDiaryActions.tsx)의 `dialog` 사용 방식을 참고한다. [제거 흐름 테스트](../../frontend/tests/pet-management-removal.test.ts)에 분기와 확인 실패를 추가한다. | #708-S1~S4는 `cd frontend && node --experimental-strip-types --test tests/pet-management-removal.test.ts`로 확인한다. #708-S5는 Chrome에서 모바일 320·390px과 데스크톱으로 두 모달의 문구, 취소 초점, Esc 후 초점 복귀와 제거 요청 미전송을 직접 확인한다. |
-| 2. 제거 성공 뒤 목록 재조회와 이동 | `petManagementRemoval.ts`에 제거 성공 후 목록 조회와 조회 전용 재시도를 추가한다. `PetManagementRemoval.tsx`의 즉시 `/pets` 이동을 최신 목록에 따른 이동과 별도 실패 상태로 바꾼다. `pet-management-removal.test.ts`에서 두 이동 경로와 조회만 재시도하는 동작을 확인한다. | #708-S6~S7은 `cd frontend && node --experimental-strip-types --test tests/pet-management-removal.test.ts`로 확인한다. |
+1. 제거 전 확인 분기 — #708-S1~S5
+   - 파일: [petManagementRemoval.ts](../../frontend/features/pet/utils/petManagementRemoval.ts), [PetManagementRemoval.tsx](../../frontend/features/pet/components/PetManagementRemoval.tsx), [pet-management-removal.test.ts](../../frontend/tests/pet-management-removal.test.ts).
+   - 구현: 확인 결과를 비동기로 기다리고 마지막 여부와 삭제·가족 승계 분기를 화면에 전달한다. 일반 제거는 기존 확인창을 사용한다. 새 모달은 [ServerFamilyScreen.tsx](../../frontend/features/family/components/ServerFamilyScreen.tsx)와 [ServerDiaryActions.tsx](../../frontend/features/diary/components/ServerDiaryActions.tsx)의 `dialog` 사용 방식을 참고한다.
+   - 확인: #708-S1~S4는 `cd frontend && node --experimental-strip-types --test tests/pet-management-removal.test.ts`로 확인한다. #708-S5는 Chrome에서 모바일 320·390px과 데스크톱으로 두 모달의 문구, 취소 초점, Esc 후 초점 복귀와 제거 요청 미전송을 직접 확인한다.
+2. 제거 성공 뒤 목록 재조회와 이동 — #708-S6~S7
+   - 파일: `petManagementRemoval.ts`, `PetManagementRemoval.tsx`, `pet-management-removal.test.ts`.
+   - 구현: 제거 성공 뒤 목록을 확인하고 결과에 따라 이동한다. 두 이동 경로에서 기존 완료 알림을 유지하고, 목록 확인 실패는 별도 상태에서 조회만 다시 시도할 수 있게 한다.
+   - 확인: `cd frontend && node --experimental-strip-types --test tests/pet-management-removal.test.ts`에서 두 이동 경로와 완료 알림, 목록만 재시도하는 동작을 확인한다.
 
 ## 정한 것
 
