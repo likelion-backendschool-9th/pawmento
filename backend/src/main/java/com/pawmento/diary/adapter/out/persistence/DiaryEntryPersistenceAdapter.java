@@ -32,7 +32,6 @@ public class DiaryEntryPersistenceAdapter
         CountDiaryEntriesPort,
         LoadDiaryCalendarPort,
         LoadAttachedDiaryEntriesPort,
-        LoadPastDiaryEntriesPort,
         LoadDiaryEntryIdsPort,
         DiaryAttachmentsPort,
         DiaryPurgePort,
@@ -213,18 +212,6 @@ public class DiaryEntryPersistenceAdapter
     return read(
         () ->
             rows.findAttached(petId, beforeDate, beforeId, limit).stream()
-                .map(DiaryEntryJpaEntity::toDomain)
-                .toList());
-  }
-
-  @Override
-  public List<DiaryEntry> onThisDay(Long petId, LocalDate today, int limit) {
-    return read(
-        () ->
-            rows
-                .findOnThisDay(
-                    petId, today.getYear(), today.getMonthValue(), today.getDayOfMonth(), limit)
-                .stream()
                 .map(DiaryEntryJpaEntity::toDomain)
                 .toList());
   }
