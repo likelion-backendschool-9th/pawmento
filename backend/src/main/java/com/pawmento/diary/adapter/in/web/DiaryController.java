@@ -18,6 +18,7 @@ public class DiaryController {
   private final DeleteDiaryEntryUseCase deletion;
   private final ListDiaryEntriesUseCase list;
   private final GetDiaryCalendarUseCase calendar;
+  private final GetDiarySummaryUseCase summary;
   private final GetDiaryLocationCandidateUseCase candidates;
   private final RevokeDiaryLocationConsentUseCase consents;
 
@@ -90,6 +91,12 @@ public class DiaryController {
     var query = DiaryQueryParameters.parse(http.getQueryString(), "petId", "month");
     return DiaryCalendarResponse.from(
         calendar.get(new GetDiaryCalendarQuery(memberId, query.petId(), query.month())));
+  }
+
+  @GetMapping("/summary")
+  DiarySummaryResponse summary(@LoginMember Long memberId, HttpServletRequest http) {
+    Long pet = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
+    return DiarySummaryResponse.from(summary.get(new GetDiarySummaryQuery(memberId, pet)));
   }
 
   @PostMapping
