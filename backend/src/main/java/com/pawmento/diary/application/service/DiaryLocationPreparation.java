@@ -16,6 +16,7 @@ public class DiaryLocationPreparation {
   private final java.time.Clock clock;
   private final DiaryMediaPort media;
   private final LocationDisclosureGatePort gate;
+  private final RecordDiaryLocationUsagePort addressLookup;
 
   boolean needsDisclosure(EditDiaryEntryCommand c) {
     if (c.features().location().kind() == DiaryLocationChange.Kind.AUTO) return true;
@@ -93,7 +94,7 @@ public class DiaryLocationPreparation {
             com.pawmento.diary.domain.DiaryLocationIntent.automatic(
                 value.latitude(),
                 value.longitude(),
-                address(value.latitude(), value.longitude()),
+                address(member, value.latitude(), value.longitude()),
                 value.sourceAssetId(),
                 value.consentRevision());
       return new DiaryWriteFeatures(
@@ -103,15 +104,21 @@ public class DiaryLocationPreparation {
     if (change.kind() != DiaryLocationChange.Kind.MANUAL || change.intent().placeName() != null)
       return f;
     var v = change.intent();
-    var name = map.resolveAddress(v.latitude(), v.longitude()).orElse(null);
+    var name = lookup(member, false, v.latitude(), v.longitude());
     return new DiaryWriteFeatures(
         f.attachmentIds(), DiaryLocationChange.manual(v.latitude(), v.longitude(), name));
   }
 
-  private String address(double latitude, double longitude) {
+  private String address(Long member, double latitude, double longitude) {
     gate.requireHealthy();
-    var value = map.resolveAddress(latitude, longitude).orElse(null);
+    var value = lookup(member, true, latitude, longitude);
     gate.requireHealthy();
     return value;
+  }
+
+  // 네이버에 좌표를 보내기 전에 확인자료를 남긴다. 사진 위치와 고른 위치가 같은 순서를 지킨다 (#510-S4)
+  private String lookup(Long member, boolean photo, double latitude, double longitude) {
+    addressLookup.recordAddressLookup(member, photo);
+    return map.resolveAddress(latitude, longitude).orElse(null);
   }
 }

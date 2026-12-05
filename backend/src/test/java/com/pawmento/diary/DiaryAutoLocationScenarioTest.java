@@ -214,9 +214,40 @@ class DiaryAutoLocationScenarioTest {
             owner, pet, "고른 곳", LocalDate.now(),
             new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
 
-    assertThat(usages(owner))
+    // 사진 위치는 장소 이름을 네이버로 확인하며 ADDRESS_LOOKUP도 남기므로(#510-S4) 저장 기록만 본다
+    assertThat(usages(owner, "DIARY_LOCATION"))
         .as("사진 위치와 고른 위치의 확인자료")
         .containsExactly("DIARY_LOCATION,PHOTO,OPERATOR", "DIARY_LOCATION,MANUAL,OPERATOR");
+  }
+
+  @Test
+  @DisplayName("#510-S4 장소 이름을 네이버로 확인하기 전에 ADDRESS_LOOKUP·NAVER 확인자료가 따로 커밋되고, 네이버 호출이 실패해도 기록은 남는다")
+  void addressLookupUsage() throws Exception {
+    // 네이버를 부르는 순간, 다른 커넥션(jdbc)에서 이미 기록이 보여야 커밋된 것이다
+    doAnswer(call -> {
+          assertThat(usages(owner, "ADDRESS_LOOKUP"))
+              .as("네이버를 부르기 전의 확인자료")
+              .containsExactly("ADDRESS_LOOKUP,PHOTO,NAVER");
+          return Optional.of("정원");
+        })
+        .when(address)
+        .loadByCoordinates(anyDouble(), anyDouble());
+    diary(owner, List.of(photo(owner, true, true, 37.5)));
+
+    // 이름 없이 고른 위치는 네이버로 이름을 찾는다. 호출이 실패해 저장이 실패해도 보내려 한 사실은 남는다
+    doThrow(new IllegalStateException("네이버 실패(테스트)"))
+        .when(address)
+        .loadByCoordinates(anyDouble(), anyDouble());
+    catchThrowable(
+        () ->
+            diaries.create(
+                new CreateDiaryEntryCommand(
+                    owner, pet, "이름 없는 곳", LocalDate.now(),
+                    new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, null)), "고름")));
+
+    assertThat(usages(owner, "ADDRESS_LOOKUP"))
+        .as("네이버가 실패해도 남은 확인자료")
+        .containsExactly("ADDRESS_LOOKUP,PHOTO,NAVER", "ADDRESS_LOOKUP,MANUAL,NAVER");
   }
 
   List<String> usages(long memberId) {
@@ -224,6 +255,15 @@ class DiaryAutoLocationScenarioTest {
         "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ? order by id",
         String.class,
         memberId);
+  }
+
+  List<String> usages(long memberId, String purpose) {
+    return jdbc.queryForList(
+        "select purpose || ',' || source || ',' || recipient from location_usage_records"
+            + " where member_id = ? and purpose = ? order by id",
+        String.class,
+        memberId,
+        purpose);
   }
 
   @Test
