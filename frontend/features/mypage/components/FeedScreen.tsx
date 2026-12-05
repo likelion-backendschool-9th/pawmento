@@ -83,7 +83,6 @@ function FeedProfile({
   const [opened, setOpened] = useState<FeedPost | null>(null);
   const uid = useId();
   const available = own ? tabs : [{ ...tabs[0], label: "게시글" }, tabs[1]];
-  const authored = posts?.filter((post) => post.authorId === authorId);
   const shown = posts?.filter((post) =>
     tab === "likes"
       ? post.liked
@@ -107,6 +106,22 @@ function FeedProfile({
             <div className={s.coverArt} />
           )}
         </div>
+        <div className={s.profileActions}>
+          {own ? (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className={s.edit}
+            >
+              <Icon name="edit" size={14} />
+              프로필 수정
+            </button>
+          ) : (
+            <Link href="/community" className={s.edit}>
+              커뮤니티로
+            </Link>
+          )}
+        </div>
         <div className={s.profile}>
           <div className={s.profileTop}>
             <Avatar name={shownName} photo={appearance.avatar} large />
@@ -116,31 +131,6 @@ function FeedProfile({
             </div>
           </div>
           {appearance.bio && <p className={s.bio}>{appearance.bio}</p>}
-          <div className={s.profileBottom}>
-            <div className={s.meta}>
-              {authored ? (
-                <span>
-                  <strong>{authored.length}</strong>개의 이야기
-                </span>
-              ) : (
-                <span>나의 이야기가 모이는 곳</span>
-              )}
-            </div>
-            {own ? (
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className={s.edit}
-              >
-                <Icon name="edit" size={14} />
-                프로필 수정
-              </button>
-            ) : (
-              <Link href="/community" className={s.edit}>
-                커뮤니티로
-              </Link>
-            )}
-          </div>
         </div>
       </div>
       <div className={s.tabs} role="tablist" aria-label="피드 보기">
@@ -235,10 +225,15 @@ function FeedProfile({
                 <div className={s.postContent}>
                   <div className={s.byline}>
                     <Link href={href(post)}>
-                      {post.handle === "me" && own ? shownName : post.author}
+                      <span className={s.postAuthorName}>
+                        {post.handle === "me" && own ? shownName : post.author}
+                      </span>
+                      <span className={s.postAuthorTag}>
+                        #{post.handle === "me" && own ? tag : post.authorTag}
+                      </span>
                     </Link>
                     <time dateTime={post.date.replaceAll(".", "-")}>
-                      {post.date.slice(5)}
+                      {post.date}
                     </time>
                   </div>
                   <button
@@ -256,11 +251,21 @@ function FeedProfile({
                     )}
                   </button>
                   <div className={s.postMeta}>
-                    <span>
-                      <Icon name="heart" size={16} />
-                      {post.liked ? "좋아한 이야기" : "소중한 일상"}
+                    <span aria-label={`좋아요 ${post.likeCount}개`}>
+                      <Icon name="heart" size={17} />
+                      {post.likeCount}
                     </span>
-                    {post.bookmarked && <Icon name="bookmark" size={16} />}
+                    <span aria-label={`댓글 ${post.commentCount}개`}>
+                      <Icon name="comment" size={17} />
+                      {post.commentCount}
+                    </span>
+                    <span
+                      className={s.bookmarkCount}
+                      aria-label={`북마크 ${post.bookmarkCount}개`}
+                    >
+                      <Icon name="bookmark" size={17} />
+                      {post.bookmarkCount}
+                    </span>
                   </div>
                 </div>
               </article>
@@ -349,7 +354,7 @@ function PostPreview({
         <h2 id={titleId}>{post.title}</h2>
         <p>{post.body}</p>
         <footer>
-          {post.author} · {post.date}
+          {post.author}#{post.authorTag} · {post.date}
         </footer>
       </div>
     </dialog>
