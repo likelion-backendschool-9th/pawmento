@@ -1,3 +1,11 @@
+/* Gowun Dodum · SIL OFL 1.1, /fonts/GowunDodum-OFL.txt */
+@font-face {
+  font-family: "PawMento Gowun Dodum";
+  src: url("/fonts/GowunDodum-Regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
 .feed {
   min-width: 0;
   margin: -8px 0 0;
@@ -75,12 +83,14 @@
   flex-wrap: wrap;
 }
 .identity h1 {
+  font-family: "PawMento Gowun Dodum", var(--font-sans);
+  font-synthesis: none;
   min-width: 0;
   margin: 0;
-  font-size: 25px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.7px;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.3px;
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
@@ -192,8 +202,9 @@
   min-width: 0;
 }
 .byline a {
-  font-size: 13px;
-  font-weight: 650;
+  font-family: "PawMento Gowun Dodum", var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -468,11 +479,12 @@
   border-radius: 0;
   background: transparent;
   color: var(--text-primary);
-  font: inherit;
+  font-family: "PawMento Gowun Dodum", var(--font-sans);
+  font-synthesis: none;
   font-size: 20px;
   line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: -0.5px;
+  font-weight: 400;
+  letter-spacing: -0.2px;
   box-shadow: none;
 }
 .editorNameLine .editorName:focus {
