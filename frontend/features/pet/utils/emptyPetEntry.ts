@@ -8,19 +8,40 @@ export type EmptyPetEntry = "open" | "checking" | "failed" | "welcome";
 
 // 0마리여도 열 수 있는 곳: 새 아이 등록, 초대 코드 참여, 관리자 화면. 로그아웃은 첫 선택 화면의 계정 줄에서 한다
 export function isEmptyPetAllowedRoute(pathname: string) {
-  return pathname === "/pets/new" || pathname === "/family/join" ||
-    pathname === "/admin" || pathname.startsWith("/admin/");
+  return isFirstSetupRoute(pathname) || pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
-export function emptyPetEntry(pathname: string, explicitPetId: string | undefined, state: ServerPetState, recheck: AccessRecheckState): EmptyPetEntry {
+// 첫 선택에서 이어지는 최초 설정 단계
+function isFirstSetupRoute(pathname: string) {
+  return pathname === "/pets/new" || pathname === "/family/join";
+}
+
+function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
+  return state.status === "empty" ||
+    ((state.status === "forbidden" || state.status === "missing") && recheck.status === "done" && recheck.remaining === 0);
+}
+
+/** entryPending: 이번 화면 진입(주소 변경)의 확인이 아직 끝나지 않았다. 이전 화면에서 확인한 아이가 남아 있어도
+ * 그 사이 다른 기기에서 접근을 잃었을 수 있으므로, 대상 없는 일반 화면은 확인이 끝날 때까지 열지 않는다(#694 리뷰) */
+export function emptyPetEntry(pathname: string, explicitPetId: string | undefined, state: ServerPetState, recheck: AccessRecheckState, entryPending = false): EmptyPetEntry {
   if (isEmptyPetAllowedRoute(pathname)) return "open";
-  if (state.status === "empty") return "welcome";
-  if ((state.status === "forbidden" || state.status === "missing") && recheck.status === "done" && recheck.remaining === 0) return "welcome";
+  if (hasNoPet(state, recheck)) return "welcome";
   // 주소로 아이를 연 화면은 그 아이의 확인 결과를 기존 상태 화면이 보여 준다
   if (explicitPetId !== undefined) return "open";
+  if (entryPending) return "checking";
   if (state.status === "ready" || state.status === "unselected") return "open";
-  // 아이 하나를 확인하는 중이거나 그 확인만 실패했으면 함께하는 아이가 있던 회원이다
+  // 진입 확인을 마친 뒤 포커스 재확인 등으로 아이 하나를 다시 확인하는 중이거나 그 확인만 실패했으면 연 화면을 유지한다
   if ((state.status === "loading" || state.status === "error") && state.requestedId !== null) return "open";
   if (state.status === "error") return "failed";
   return "checking";
+}
+
+/** 0마리 회원의 최초 설정에서는 일반 메뉴(더보기·하단 메뉴)를 보이지 않는다(#626 최초 설정 경계, #694 리뷰).
+ * 확인 중인 화면도 아직 함께하는 아이를 모르므로 숨긴다 */
+export function hidesAppMenu(pathname: string, entry: EmptyPetEntry, state: ServerPetState, recheck: AccessRecheckState) {
+  if (entry !== "open") return true;
+  if (!isFirstSetupRoute(pathname)) return false;
+  if (hasNoPet(state, recheck)) return true;
+  // 여러 마리라 고르지 않았거나, 확인한(또는 확인 중인) 아이가 있으면 함께하는 아이가 있는 회원이다
+  return state.status !== "unselected" && state.requestedId === null;
 }

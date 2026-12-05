@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createPetSelectionHint } from "../features/pet/utils/petSelectionHint.ts";
 import { createServerPetSelection, type AccountSelectionSource } from "../features/pet/utils/serverPetSelection.ts";
-import { emptyPetEntry } from "../features/pet/utils/emptyPetEntry.ts";
+import { emptyPetEntry, hidesAppMenu } from "../features/pet/utils/emptyPetEntry.ts";
 import type { ServerPet, ServerPetState } from "../features/pet/types/ServerPet.ts";
 
 // 시나리오는 docs/pet/home-entry.md(#626)의 0마리 최초 설정 경계에 있다. 이슈 #691
@@ -14,12 +14,13 @@ function hint() {
   const values = new Map<string, string>();
   return createPetSelectionHint(() => ({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => { values.delete(key); } }));
 }
-function selectionWith(list: () => Promise<ServerPet[]>, get: (id: string) => Promise<ServerPet> = async (id) => pet(id)) {
+function selectionWith(list: () => Promise<ServerPet[]>, get: (id: string) => Promise<ServerPet> = async (id) => pet(id), save: () => Promise<void> = async () => undefined) {
   const puts: string[] = [];
-  const account: AccountSelectionSource = { get: async () => ({ petId: null, version: 0 }), put: async (petId, version) => { puts.push(petId); return { petId, version: version + 1 }; }, list };
+  const account: AccountSelectionSource = { get: async () => ({ petId: null, version: 0 }), put: async (petId, version) => { puts.push(petId); await save(); return { petId, version: version + 1 }; }, list };
   return { selection: createServerPetSelection("a", get, hint(), () => undefined, () => true, Date.now, account), puts };
 }
 const idle = { status: "idle" } as const;
+const settle = () => new Promise((done) => setImmediate(done));
 
 test("#626-S2 소유·가족을 합친 목록이 0마리일 때만 첫 선택이고, 가족 아이 1마리는 홈으로 연결한다", async () => {
   const empty = selectionWith(async () => []).selection;
@@ -53,6 +54,28 @@ test("#626-S3 0마리면 일반 화면·내 정보 직접 주소는 첫 선택�
     assert.equal(emptyPetEntry(path, undefined, empty, idle), "welcome", path);
   }
   for (const path of ["/pets/new", "/family/join", "/admin/reports"]) assert.equal(emptyPetEntry(path, undefined, empty, idle), "open", path);
+  // 최초 설정 단계와 확인 중인 화면에는 일반 메뉴가 없다. 함께하는 아이가 있는 회원의 등록 화면에는 있다
+  assert.equal(hidesAppMenu("/pets/new", "open", empty, idle), true);
+  assert.equal(hidesAppMenu("/family/join", "open", { status: "loading", pet: null, requestedId: null }, idle), true);
+  assert.equal(hidesAppMenu("/community", "checking", { status: "loading", pet: null, requestedId: "1" }, idle), true);
+  assert.equal(hidesAppMenu("/pets/new", "open", { status: "ready", pet: pet("1"), requestedId: "1" }, idle), false);
+  assert.equal(hidesAppMenu("/community", "open", { status: "ready", pet: pet("1"), requestedId: "1" }, idle), false);
+
+  // 이번 세션에 확인한 아이의 가족 관계가 다른 기기에서 해제된 뒤 다른 일반 화면으로 이동하면, 확인이 끝날 때까지 열지 않는다
+  let family = [pet("3")];
+  let lost = false;
+  let release = () => {};
+  const moved = selectionWith(async () => family, (id) => new Promise((done, fail) => { release = () => lost ? fail(error("FORBIDDEN")) : done(pet(id)); })).selection;
+  const entering = moved.enter("/home|", undefined, true);
+  await settle(); release(); await entering;
+  assert.equal(emptyPetEntry("/home", undefined, moved.getSnapshot(), idle, moved.getEntrySnapshot().pending), "open");
+  family = []; lost = true;
+  const pendingFor = (key: string) => moved.getEntrySnapshot().key !== key || moved.getEntrySnapshot().pending;
+  assert.equal(emptyPetEntry("/community", undefined, moved.getSnapshot(), idle, pendingFor("/community|")), "checking", "주소가 바뀐 첫 렌더링");
+  const toCommunity = moved.enter("/community|");
+  assert.equal(emptyPetEntry("/community", undefined, moved.getSnapshot(), idle, pendingFor("/community|")), "checking", "이전 아이를 다시 확인하는 중");
+  release(); await toCommunity;
+  assert.equal(emptyPetEntry("/community", undefined, moved.getSnapshot(), idle, pendingFor("/community|")), "welcome");
 
   // 주소로 연 아이에 접근할 수 없으면 남은 아이를 확인해 0마리면 첫 선택, 남았으면 기존 안내
   let remaining: ServerPet[] = [];
@@ -73,9 +96,24 @@ test("#626-S4 등록·참여한 아이는 접근을 확인하고 선택을 저�
   let pets = [pet("5")];
   let reachable = true;
   const { selection, puts } = selectionWith(async () => pets, async (id) => { if (!reachable) throw error("FORBIDDEN"); return pet(id); });
-  assert.equal(await selection.confirmForHome("5"), true);
-  await new Promise((done) => setImmediate(done));
+  assert.equal(await selection.completeSetup("5"), "saved");
   assert.deepEqual(puts, ["5"], "완료한 아이만 계정 선택으로 저장");
+
+  // 선택 저장이 끝나기 전에는 홈으로 가지 않고, 저장만 실패하면 접근 확인 없이 저장만 다시 시도한다
+  let saving: { finish: () => void; fail: () => void } | null = null;
+  let gets = 0;
+  const slow = selectionWith(async () => [pet("7")], async (id) => { gets++; return pet(id); },
+    () => new Promise((finish, reject) => { saving = { finish: () => finish(), fail: () => reject(error("REQUEST_FAILED")) }; }));
+  let result: string | null = null;
+  void slow.selection.completeSetup("7").then((value) => { result = value; });
+  await settle();
+  assert.equal(result, null, "저장 응답 전에는 결과를 내지 않음");
+  saving!.fail(); await settle();
+  assert.equal(result, "unsaved");
+  void slow.selection.retrySetupSave("7").then((value) => { result = value; });
+  await settle(); saving!.finish(); await settle();
+  assert.equal(result, "saved");
+  assert.deepEqual([gets, slow.puts], [1, ["7", "7"]], "등록·참여와 접근 확인은 다시 보내지 않음");
 
   // 삭제 화면이 접근 상실을 알린 경우
   pets = []; reachable = false;

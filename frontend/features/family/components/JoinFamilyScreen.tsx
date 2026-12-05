@@ -57,8 +57,8 @@ function JoinBody() {
           body="이제 함께 기록을 보고 쓸 수 있어요."
         />
         {state.pet.id && selection ? (
-          // 참여한 아이의 접근을 확인하고 계정 선택으로 저장한 뒤 홈으로 간다(#626-S4)
-          <ServerPetSelectButton petId={state.pet.id} />
+          // 참여한 아이의 접근을 확인하고 계정 선택 저장이 성공한 뒤 홈으로 간다(#626-S4)
+          <ServerPetSelectButton petId={state.pet.id} setup />
         ) : state.pet.id ? (
           <Link className="button primary" href={`/home?petId=${encodeURIComponent(state.pet.id)}`}>
             이 친구와 기록하기

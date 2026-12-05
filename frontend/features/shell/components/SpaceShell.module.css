@@ -7,6 +7,8 @@
   --app-nav-height: calc(60px + env(safe-area-inset-bottom));
   padding-bottom: var(--app-nav-height);
 }
+/* 최초 설정·확인 중 화면은 하단 메뉴가 없으니 그 높이만큼 비우지 않는다(#626) */
+.space[data-bare="true"] { --app-nav-height: env(safe-area-inset-bottom); }
 /* 반응형 본문만 컨테이너로 삼고, fixed 메뉴는 밖에 두어 뷰포트를 기준으로 고정한다. */
 .contentFrame {
   container: app / inline-size;
