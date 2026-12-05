@@ -1,0 +1,20 @@
+.reasons {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.reasonLabel {
+  flex-direction: row;
+  align-items: center;
+  padding-block: 6px;
+}
+
+.reasonRadio[type="radio"] {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--brand-primary);
+}

@@ -1,4 +1,5 @@
 "use client";
+import { useApp } from "@/app/AppProvider";
 import {
   ActivityView,
   ServerActivityNotice,
@@ -23,6 +24,7 @@ export function CommunityScreen({
   activity?: boolean;
 }) {
   const source = useCommunitySource();
+  const { dependencies } = useApp();
   // 가입·로그인한 회원은 서버 글을 쓴다. 서버에 없는 기능은 그리지 않는다(#104-S10).
   if (source.kind === "server") {
     if (activity) return <ServerActivityNotice />;
@@ -36,7 +38,14 @@ export function CommunityScreen({
         />
       );
     if (segments[0])
-      return <ServerPostDetail key={segments[0]} posts={source.posts} postId={segments[0]} />;
+      return (
+        <ServerPostDetail
+          key={segments[0]}
+          posts={source.posts}
+          postId={segments[0]}
+          reports={dependencies.reports}
+        />
+      );
     return <ServerPostList posts={source.posts} />;
   }
   return <DemoCommunityScreen segments={segments} activity={activity} />;
