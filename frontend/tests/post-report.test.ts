@@ -21,29 +21,39 @@ function server(respond: () => Response = () => Response.json({ reportId: 1 }, {
   return { api: createReportApi(http), calls };
 }
 
-test("#600-S2 글 id는 숫자로 보내고 기타 사유의 설명만 공백을 지워 보낸다", async () => {
+test("#600-S2 글 id는 숫자로 보내고 상세 사유는 공백을 지워 값이 있을 때 보낸다", async () => {
   const { api, calls } = server();
 
   await api.reportPost("7", { reasonType: "SPAM" });
   await api.reportPost("7", { reasonType: "OTHER", reasonDetail: "  사진 속 차량 번호가 보여요  " });
-  await api.reportPost("7", { reasonType: "SPAM", reasonDetail: "광고예요" });
+  await api.reportPost("7", { reasonType: "SPAM", reasonDetail: "  광고 링크만 반복돼요  " });
+  await api.reportPost("7", { reasonType: "SPAM", reasonDetail: "   " });
+  await api.reportPost("7", { reasonType: "SPAM", reasonDetail: " \n\t " });
 
   const spamBody = { targetType: "POST", targetId: 7, reasonType: "SPAM" };
   const request = { url: "/api/v1/reports", method: "POST" };
   assert.deepEqual(calls, [
     { ...request, body: spamBody },
     { ...request, body: { ...spamBody, reasonType: "OTHER", reasonDetail: "사진 속 차량 번호가 보여요" } },
+    { ...request, body: { ...spamBody, reasonDetail: "광고 링크만 반복돼요" } },
+    { ...request, body: spamBody },
     { ...request, body: spamBody },
   ]);
 });
 
-test("#600-S2 기타 설명은 공백을 지운 뒤 1자와 200자를 보내고 범위를 벗어나면 요청하지 않는다", async () => {
+test("#600-S2 공백을 지운 설명이 201자이거나 기타 설명이 비면 요청하지 않는다", async () => {
   const { api, calls } = server();
   const longest = "가".repeat(200);
+  const tooLong = ` ${longest}나 `;
 
-  for (const reasonDetail of [undefined, " \n\t ", ` ${longest}나 `]) {
-    const input = `기타 설명 ${JSON.stringify(reasonDetail)}`;
-    await assert.rejects(api.reportPost("7", { reasonType: "OTHER", reasonDetail }), { code: "VALIDATION" }, input);
+  for (const [reasonType, reasonDetail] of [
+    ["OTHER", undefined],
+    ["OTHER", " \n\t "],
+    ["OTHER", tooLong],
+    ["SPAM", tooLong],
+  ] as const) {
+    const input = `${reasonType} 설명 ${JSON.stringify(reasonDetail)}`;
+    await assert.rejects(api.reportPost("7", { reasonType, reasonDetail }), { code: "VALIDATION" }, input);
     assert.deepEqual(calls, [], input);
   }
 

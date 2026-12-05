@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type RefObject } from "react";
 import {
+  REPORT_REASON_DETAIL_MAX_LENGTH,
   REPORT_REASON_LABELS,
   type ReportApi,
   type ReportReasonType,
@@ -27,7 +28,8 @@ export function PostReportDialog({
   const [reasonDetail, setReasonDetail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const cannotSubmit = submitting || !reasonType || (reasonType === "OTHER" && !reasonDetail.trim());
+  const requiresDetail = reasonType === "OTHER";
+  const cannotSubmit = submitting || !reasonType || (requiresDetail && !reasonDetail.trim());
 
   function reset() {
     setReasonType(null);
@@ -90,19 +92,17 @@ export function PostReportDialog({
             </label>
           ))}
         </fieldset>
-        {reasonType === "OTHER" && (
-          <label>
-            신고 사유 설명
-            <textarea
-              required
-              maxLength={200}
-              rows={4}
-              value={reasonDetail}
-              disabled={submitting}
-              onChange={(event) => setReasonDetail(event.target.value)}
-            />
-          </label>
-        )}
+        <label>
+          <span>상세 사유 {requiresDetail ? "(필수)" : "(선택)"}</span>
+          <textarea
+            required={requiresDetail}
+            maxLength={REPORT_REASON_DETAIL_MAX_LENGTH}
+            rows={4}
+            value={reasonDetail}
+            disabled={submitting}
+            onChange={(event) => setReasonDetail(event.target.value)}
+          />
+        </label>
         {error && <p role="alert" className="error">{error}</p>}
         <div className="dialog-actions">
           <button

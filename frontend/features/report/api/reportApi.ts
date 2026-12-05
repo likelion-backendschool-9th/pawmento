@@ -11,6 +11,7 @@ export const REPORT_REASON_LABELS = {
 };
 
 export type ReportReasonType = keyof typeof REPORT_REASON_LABELS;
+export const REPORT_REASON_DETAIL_MAX_LENGTH = 200;
 
 type PostReportInput = {
   reasonType: ReportReasonType;
@@ -25,16 +26,16 @@ export function createReportApi(http: ApiClient) {
         throw new ApplicationError("VALIDATION", "신고할 글 정보를 확인해 주세요.");
       }
 
-      const fields = { targetType: "POST", targetId, reasonType };
-      let body: typeof fields & { reasonDetail?: string } = fields;
-      if (reasonType === "OTHER") {
-        const detail = reasonDetail?.trim();
-        if (!detail || detail.length > 200) {
-          throw new ApplicationError("VALIDATION", "신고 사유를 1~200자로 적어 주세요.");
-        }
-        body = { ...fields, reasonDetail: detail };
+      const detail = reasonDetail?.trim() ?? "";
+      const requiresDetail = reasonType === "OTHER";
+      if ((requiresDetail && !detail) || detail.length > REPORT_REASON_DETAIL_MAX_LENGTH) {
+        const message = requiresDetail
+          ? `신고 사유를 1~${REPORT_REASON_DETAIL_MAX_LENGTH}자로 적어 주세요.`
+          : `신고 설명은 ${REPORT_REASON_DETAIL_MAX_LENGTH}자까지 입력해 주세요.`;
+        throw new ApplicationError("VALIDATION", message);
       }
 
+      const body = { targetType: "POST", targetId, reasonType, ...(detail ? { reasonDetail: detail } : {}) };
       const response = await http.post<unknown>("/reports", body);
       if (
         typeof response !== "object" || response === null || !("reportId" in response) ||
