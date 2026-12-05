@@ -1,9 +1,9 @@
 # 반려동물 관리 목록
 
-관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](frontend-management.md)를 따른다.
+관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](management-screen-contract.md)를 따른다.
 
 ## 서버 목록 (#85-R1)
-보호자는 서버의 내 반려동물만 보며 로딩·빈 목록·실패를 구분한다.
+서버의 내 반려동물 목록을 보여 주고 로딩·빈 목록·실패를 구분한다. 목록과 상세 화면에는 [공통 디자인 기준](management-screen-contract.md#디자인-준수)을 적용한다.
 
 #85-S1 정상·빈 목록 [테스트]
 - Given 로그인한 A의 서버 목록에 콩이와 보리가 있고, 로컬 데모에는 다른 친구가 있다
@@ -30,29 +30,30 @@
 - Given 활성 출처 http에서 A의 목록/상세/쓰기 요청이 진행 중일 때 demo로 전환했다
 - When A의 응답이 뒤늦게 도착한다
 - Then demo 화면에 HTTP A의 데이터를 넣거나 캐시를 현재 세션 결과로 갱신하지 않고, 저장 성공 알림·홈/정원 이동도 수행하지 않는다
-- Then 이미 전송된 쓰기는 서버에 커밋됐을 수 있으므로 응답 폐기를 서버 취소/롤백으로 간주하지 않는다. 자동 재전송하지 않고, 해당 HTTP 계정으로 명시적으로 복귀한 뒤 서버 재조회로 확인하는 흐름은 [공통 세션 계약](frontend-management.md#세션과-데이터-경계)을 따른다
+- Then 이미 전송된 쓰기는 서버에 커밋됐을 수 있으므로 응답 폐기를 서버 취소/롤백으로 간주하지 않는다. 자동 재전송하지 않고, 해당 HTTP 계정으로 명시적으로 복귀한 뒤 서버 재조회로 확인하는 흐름은 [공통 세션 계약](management-screen-contract.md#세션과-데이터-경계)을 따른다
 - Given A 요청 뒤 로그아웃·B 로그인 또는 대상 전환이 일어났다
 - Then 늦은 A/이전 대상 응답은 B/현재 대상을 덮지 않는다
 - 합의된 공개 세션 출처·전환 계약을 테스트의 가짜 포트로 제어해 두 혼합 사례의 요청 미호출/늦은 응답 폐기를 검증하고, 실제 전환·쓰기 안내는 S12에서 직접 확인한다. API를 항상401로 만드는 mock만으로 혼합 출처를 검증했다고 하지 않는다
 - `sessionSource()`의 구체 구현 접근·쿠키 삭제·서버 강제 로그아웃·새 auth 흐름을 이 pet 작업에서 임의로 구현하지 않는다. (고침 #85: 리뷰의 혼합 세션과 공개 계약 조건 반영)
 
-## 범위 밖
+## 상세 조회 (#85-R3)
+관리 대상은 서버 상세로 확인하며 목록 캐시나 로컬 데모의 존재만으로 접근을 허용하지 않는다.
 
-- 가족 참여 목록과 마지막 선택 복원은 [가족 계약](../family/membership.md)과 [홈 진입](home-entry.md)에서 다룬다.
-
-## 작업 순서
-
-1. 공개 세션 출처와 관리 전용 조회 계약을 확인한다.
-2. 서버 목록을 카드에 연결하고 빈 목록·실패·세션 전환을 확인한다.
+#85-S6 상세·접근 실패 [테스트]
+- When 관리 상세 경로로 직접 진입하거나 새로고침한다
+- Then GET `/api/v1/pets/{petId}`로 상세를 조회하고 로딩 완료 전 수정 폼을 오래된 데이터로 채우지 않는다
+- When 403 또는 404를 받는다
+- Then 각각 접근 불가·대상 없음으로 안내하고 수정·모드 저장을 허용하지 않는다
+- Then 로컬에 같은 ID/이름이 있어도 서버 실패를 우회하지 않는다
+- 다른 petId의 늦은 응답으로 현재 상세를 덮지 않는다.
 
 ## 정한 것
 
-- 관리 목록은 자체 조회 모델을 쓴다. 마이페이지의 `listMine()`과 `PetSummary`는 [공통 계약](frontend-management.md#세션과-데이터-경계)을 따른다.
-
-## 가정
-
-- 화면 표현은 [공통 디자인 기준](frontend-management.md#디자인-준수)을 따른다.
+- 관리 목록은 전용 조회 모델을 쓴다. 관리 카드에는 태그·종류·출생 정보·모드가 필요하지만, 마이페이지도 쓰는 `listMine()`과 `PetSummary`는 ID·이름 중심의 목록 계약이다. 이 계약을 확장하면 마이페이지에도 관리 필드가 필요해져, 필요한 필드는 관리 화면 모델에 둔다.
+- 관리 상세는 `/pets/manage/[managedPetId]`에서 서버 상세를 읽는다. 관리 주소를 따로 두면 기존 다이어리·질문·가족 하위 화면의 접근 경계를 변경하지 않고도 서버 ID로 직접 열거나 새로고침할 수 있다.
+- 목록 카드의 기존 아이콘 자리를 상세 진입점으로 쓰고 접근성 이름은 ‘프로필 보기’로 둔다. 카드 배치를 유지하면서 키보드나 화면 읽기 도구로도 조회 버튼의 목적을 알 수 있게 한다.
 
 ## 참고
 
-- [목록 연결 PR #208](https://github.com/likelion-backendschool-9th/pawmento/pull/208) · [출생 정보 표시](birth-year-display.md)
+- [목록 연결 PR #208](https://github.com/likelion-backendschool-9th/pawmento/pull/208) · [상세 연결 PR #211](https://github.com/likelion-backendschool-9th/pawmento/pull/211) · [인증 담당 합의](https://github.com/likelion-backendschool-9th/pawmento/issues/85#issuecomment-7014735021)
+- [출생 정보 표시](birth-year-display.md) · [가족과 함께하는 반려동물](../family/membership.md) · [홈 진입과 선택 복원](home-entry.md)

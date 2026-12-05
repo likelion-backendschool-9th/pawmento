@@ -1,9 +1,9 @@
 # 반려동물 모드 변경
 
-관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](frontend-management.md)를 따른다.
+관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](management-screen-contract.md)를 따른다.
 
 ## 모드 변경 (#85-R5)
-소유자는 반려동물 관리에서만 ACTIVE/GARDEN을 바꾸며 서버 성공 이후 결과를 반영한다.
+소유자는 반려동물 관리에서만 모드를 바꾼다. `PATCH /api/v1/pets/{petId}/mode`는 `ACTIVE` 또는 `GARDEN`을 받으며 화면은 서버 성공 이후 결과를 반영한다.
 
 #85-S9 정상 변경·취소 [테스트]
 - Given 서버의 콩이는 ACTIVE다
@@ -54,24 +54,11 @@
 - When 조회나 저장 응답을 기다리는 중 계정 또는 세션 출처가 바뀐다.
 - Then 이전 세션의 응답으로 현재 화면이나 선택 정보를 갱신하지 않는다.
 
-## 범위 밖
-
-- 계정 간 선택 저장·복원은 [홈 진입](home-entry.md)을 따른다.
-
-## 작업 순서
-
-1. 상세에서 서버 모드 저장을 연결한다.
-2. 목록과 기존 설정 주소에서 같은 흐름을 열고 선택된 반려동물의 모드 재조회까지 연결한다.
-
 ## 정한 것
 
-- 상세의 ‘프로필 수정’ 옆에 기존 보조 버튼 스타일의 ‘모드 변경’을 두고, 기존 선택 카드와 확인 패널을 재사용한다.
-- URL의 관리 대상 조회와 공통 선택을 분리한다. 주소로 다른 아이를 관리해도 선택과 선택 힌트는 그 동작만으로 바뀌지 않는다.
-
-## 가정
-
-- `PATCH /api/v1/pets/{petId}/mode`는 `ACTIVE` 또는 `GARDEN`을 받는다. 권한 판단은 서버의 소유 계약을 따른다.
+- 상세의 ‘프로필 수정’ 옆에 기존 보조 버튼 스타일의 ‘모드 변경’을 두고, 기존 선택 카드와 확인 패널을 재사용한다. 목록·상세·설정 주소에서 같은 확인 절차를 거쳐 저장 전에 대상과 변경 모드를 알 수 있게 한다.
+- URL의 관리 대상 조회와 공통 선택을 분리한다. 다른 아이의 모드를 직접 주소로 바꾸는 동작이 홈과 기록에서 보고 있던 아이나 다음 로그인 때 복원할 선택을 바꾸지 않도록 한다. 현재 선택된 아이의 모드를 바꾼 경우에만 그 아이의 공통 정보를 다시 읽는다.
 
 ## 참고
 
-- [상세 모드 PR #246](https://github.com/likelion-backendschool-9th/pawmento/pull/246) · [직접 진입 PR #500](https://github.com/likelion-backendschool-9th/pawmento/pull/500)
+- [상세 모드 PR #246](https://github.com/likelion-backendschool-9th/pawmento/pull/246) · [직접 진입 PR #500](https://github.com/likelion-backendschool-9th/pawmento/pull/500) · [계정 간 선택 저장·복원](home-entry.md)

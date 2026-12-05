@@ -20,7 +20,7 @@
 | Q3 프로필 사진 | 반려동물 담당 `@D-Gyun103`, 미디어 담당 `@LuvZian` | **기존 소유자 전용 사진 정책을 우선 유지**하는 안. 소유자에게만 현재 인증 사진 URL을 제공하고 가족 응답은 `profilePhoto: null`로 기본 이미지를 사용. 가족 사진 열람을 허용하려면 부모 사진 스트리밍·권한 회수까지 별도 합의 |
 | Q4 소비 화면 연결 | 공통 화면·다이어리 담당 `@LuvZian`, 해당 화면 담당 | 공개 타입·훅, 미연동 업무의 진입 분리, #374 요청 상태에 이벤트를 전달하는 방식. 기존 인증·pet 관리·지도·커뮤니티 회귀 범위 |
 
-Q1~Q4의 담당·수정 가능 파일·제공 PR·회귀 범위를 이 계획 PR에서 확인한다. 관리 화면의 과거 합의([#85 계획](../pet/frontend-management.md))는 공통 provider·홈·가족 조회 확장까지 승인한 것이 아니다. 이번 문서의 새 합의를 별도로 받는다. 가족 사진 열람이나 업무 API 연결이 이미 제공됐다고 표시하지 않는다.
+Q1~Q4의 담당·수정 가능 파일·제공 PR·회귀 범위를 이 계획 PR에서 확인한다. 관리 화면의 과거 합의([#85 계획](../pet/management-screen-contract.md))는 공통 provider·홈·가족 조회 확장까지 승인한 것이 아니다. 이번 문서의 새 합의를 별도로 받는다. 가족 사진 열람이나 업무 API 연결이 이미 제공됐다고 표시하지 않는다.
 
 ## 요구사항
 
@@ -63,7 +63,7 @@ Q1~Q4의 담당·수정 가능 파일·제공 PR·회귀 범위를 이 계획 PR
 | 필드 | 의미 |
 | --- | --- |
 | `petId` | 기존 API와 같은 JSON 숫자(Long). 프론트 API 경계에서 양의 안전 정수인지 검사한 뒤 문자열 ID로 변환한다. 안전 정수 범위를 벗어나면 응답 오류로 처리하고 반올림된 ID로 요청하지 않는다 (고침 #385: 기존 ID 응답 형식과 통일) |
-| `name`, `tag`, `species`, `mode` | `species`는 [동물 유형 목록](../pet/frontend-management.md#7-동물-종류-자동완성과-선택지-확대-85-r7)의 기본 코드 18개, 직접 입력용 `CUSTOM`, 기존 `OTHER` 중 하나를 읽는다. `mode`는 `ACTIVE`·`GARDEN`이다. (고침 #543: 기존 프로필과 새 유형을 함께 읽기) |
+| `name`, `tag`, `species`, `mode` | `species`는 [동물 유형 목록](../pet/species-selection.md#프론트-데모와-선택지)의 기본 코드 18개, 직접 입력용 `CUSTOM`, 기존 `OTHER` 중 하나를 읽는다. `mode`는 `ACTIVE`·`GARDEN`이다. (고침 #543: 기존 프로필과 새 유형을 함께 읽기) |
 | `customSpeciesName` | `species`가 `CUSTOM`일 때 내려오는 표시 이름. 다른 코드에는 생략한다. |
 | `accessRole` | 인증 회원 기준 OWNER/FAMILY. EDITOR/VIEWER 데모 역할로 변환하지 않음 |
 | `birthday`, `birthYear`, `ageByYear` | 기존 서버 계약의 날짜/연도 기준 나이, 모르면 null. 출생 정밀도 확장 #346과 별개이며 임의 월·일이나 프론트 계산값을 채우지 않음 |
@@ -161,5 +161,5 @@ pet의 공개 `types`·`hooks`에서 서버 선택 상태를 제공하는 방향
 ## 참고
 
 - [프론트 책임과 폴더](README.md), [백엔드 헥사고날/JPA](../backend-architecture.md).
-- [반려동물 관리 화면](../pet/frontend-management.md), [가족 멤버십](../family/membership.md), [프로필 사진](../pet/profile-photo.md).
+- [반려동물 관리 화면](../pet/management-screen-contract.md), [가족 멤버십](../family/membership.md), [프로필 사진](../pet/profile-photo.md).
 - [다이어리 조회 계획](../diary/frontend-read.md).

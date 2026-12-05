@@ -1,6 +1,6 @@
 # 관리 화면의 반려동물 프로필 제거
 
-관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](frontend-management.md)를 따른다.
+관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](management-screen-contract.md)를 따른다.
 
 ## 서버 프로필 제거 (#85-R8)
 
@@ -60,24 +60,12 @@
 
 서버에서는 [#133-S21·S22](../family/membership.md#7-반려동물-삭제-133-r7)로 승계, 기록 보존, 초대 코드 정리와 경합을 검증한다.
 
-## 범위 밖
-
-- 가족을 직접 선택하는 소유주 이전은 [가족 계약](../family/membership.md#6-소유주-이전-133-r6)을 따른다. 최초 설정의 화면 접근은 [홈 진입](home-entry.md#0마리-최초-설정-경계)을 따른다.
-
-## 작업 순서
-
-1. 가족 승계·초대 코드 정리 서버 계약을 확인한다.
-2. 관리 상세의 확인·제거·오류 안내와 선택 접근 무효화를 연결한다.
-
 ## 정한 것
 
-- 확인 전에 조회한 가족 상태는 안내에 사용한다. 실제 삭제·승계와 권한은 서버가 판정한다.
-- 완료 후 현재 세션에서 제거 대상만 무효화한다. 다른 반려동물의 선택과 진행 중인 요청은 유지한다.
-
-## 가정
-
-- 기록 존재와 삭제 경합의 서버 검증은 [일기와 pet 삭제 보호](../diary/basic-crud.md#반려동물-삭제와-첫-일기-생성의-경합)와 [가족 삭제 계약](../family/membership.md#7-반려동물-삭제-133-r7)을 따른다.
+- 확인 전에 조회한 가족 상태는 삭제·승계 결과를 설명하는 데 쓰인다. 조회가 끝난 뒤에도 가입이나 권한이 바뀔 수 있으므로, 서버가 반려동물 행을 잠근 트랜잭션에서 가족 상태를 다시 판단해 삭제·승계를 결정한다.
+- 완료 뒤 현재 세션에서 제거한 아이의 접근과 선택만 정리한다. 다른 아이의 선택과 진행 중인 조회는 유지한다. 그래야 제거된 아이의 늦은 응답으로 현재 선택이 되돌아가거나 다른 아이의 조회가 끊기지 않는다.
 
 ## 참고
 
-- [제거·가족 승계 PR #681](https://github.com/likelion-backendschool-9th/pawmento/pull/681)
+- [제거·가족 승계 PR #681](https://github.com/likelion-backendschool-9th/pawmento/pull/681) · [일기와 pet 삭제 보호](../diary/basic-crud.md#반려동물-삭제와-첫-일기-생성의-경합) · [가족을 직접 지정하는 소유주 이전](../family/membership.md#6-소유주-이전-133-r6)
+- 마지막 반려동물의 경고와 완료 후 이동은 [별도 계획 PR #724](https://github.com/likelion-backendschool-9th/pawmento/pull/724)에서 다룬다.

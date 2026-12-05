@@ -7,7 +7,8 @@
 | 이슈 | 내용 | 문서 |
 | --- | --- | --- |
 | [#45](https://github.com/likelion-backendschool-9th/pawmento/issues/45) | 설계 문서 작업(반려동물 본문 + 마이·관리자 골격) | 이 README, [manage.md](manage.md), [admin](../admin/README.md), [mypage](../mypage/README.md) |
-| [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85) | 반려동물 관리 화면과 공통 계약 | [화면별 관리 문서](frontend-management.md) |
+| [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85) | 반려동물 관리 화면 | [공통 계약](management-screen-contract.md) · [목록·상세](management-screen-list.md) · [등록·수정](management-screen-form.md) · [모드 변경](management-screen-mode.md) · [프로필 제거](management-screen-removal.md) |
+| [#516](https://github.com/likelion-backendschool-9th/pawmento/issues/516) | 동물 종류 선택·직접 입력과 품종 제거 | [동물 종류 선택](species-selection.md) |
 | [#46](https://github.com/likelion-backendschool-9th/pawmento/issues/46) | 반려동물 등록·관리(MVP, **백엔드 API**) | [manage.md](manage.md) |
 | [#178](https://github.com/likelion-backendschool-9th/pawmento/issues/178) | 반려동물 출생 연도 입력·연도 기준 나이 조회 | [birth-year-and-age.md](birth-year-and-age.md) |
 | [#253](https://github.com/likelion-backendschool-9th/pawmento/issues/253) | 반려동물 관리 목록·상세의 출생 연도와 나이 표시 | [birth-year-display.md](birth-year-display.md) |

@@ -1,9 +1,9 @@
 # 반려동물 등록과 프로필 수정
 
-관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](frontend-management.md)를 따른다.
+관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](management-screen-contract.md)를 따른다.
 
 ## 등록 (#85-R2)
-이름, 자동완성에서 선택하거나 직접 입력한 동물 종류, 선택 입력인 출생 정보를 서버에 저장하고 반환된 서버 ID와 태그를 사용한다. (고침 #516: 품종 입력을 제거하고 목록에 없는 동물 종류의 직접 입력 허용)
+이름, 자동완성에서 선택하거나 직접 입력한 동물 종류, 선택 입력인 출생 정보를 서버에 저장하고 반환된 서버 ID와 태그를 사용한다. 이름은 앞뒤를 정리한 뒤 1~20자다. 정확한 생일은 한국 시간 기준 오늘 또는 과거를 허용하며, 날짜 입력을 UTC로 변환해 하루씩 밀리지 않게 한다. (고침 #516: 품종 입력을 제거하고 목록에 없는 동물 종류의 직접 입력 허용)
 
 #85-S4 정상 등록 [테스트]
 - Given A가 이름 `콩이`와 생일 `2015-03-02`를 입력하고, 종류 입력에 `토`를 입력해 `토끼`를 선택했다 (고침 #516: 동물 종류 자동완성)
@@ -40,24 +40,12 @@
 - Then 기존 이탈 확인을 유지하고 취소하면 편집을 계속한다
 - 서버가 동일 필드를 이미 변경한 값을 다음 저장이 덮어쓰는 모든 경우를 방지한다고 주장하지 않는다. 현재 PATCH 계약에는 화면의 기대 버전 입력이 없으며 버전 계약 확장은 별도 백엔드 합의다.
 
-## 범위 밖
-
-- 모드 변경과 삭제는 [모드 변경](mode-management.md), [프로필 제거](profile-removal.md)를 따른다.
-
-## 작업 순서
-
-1. 서버 등록과 저장 결과 확인을 연결한다.
-2. 서버 상세를 편집 초기값으로 사용해 부분 수정을 연결한다.
-
 ## 정한 것
 
-- 사진 필수 등록·사진 교체는 [프로필 사진](profile-photo.md#627-프로필-사진-필수-등록-및-유지)을 따른다. 종류는 [동물 종류 선택](species-selection.md)을 따른다.
-- 출생 정보 선택이 비어 있으면 저장된 값을 유지한다고 안내한다. 신규 입력의 정밀도와 요청 규칙은 [출생 정보](birth-month.md)를 따른다.
-
-## 가정
-
-- 이름은 정리한 뒤 1~20자다. 정확한 생일은 한국 시간 기준 오늘 또는 과거만 허용하고 UTC 날짜 변환으로 바꾸지 않는다.
+- 출생 정보 선택이 비어 있거나 바뀌지 않았으면 해당 필드를 PATCH에서 생략하고 저장된 값이 유지된다고 안내한다. 이름만 고치거나 선택을 취소한 사람이 기존 출생 정보가 지워졌다고 오인하지 않게 한다. 정밀도와 필드 계약은 [출생 정보](birth-month.md)를 따른다.
+- 등록 완료는 서버 응답으로 판단한다. 이름은 중복될 수 있어 통신이 끊겼을 때 같은 이름의 아이가 있다는 이유로 성공을 확정하거나 자동으로 등록 요청을 반복하지 않는다.
 
 ## 참고
 
-- [등록 PR #209](https://github.com/likelion-backendschool-9th/pawmento/pull/209) · [수정 PR #238](https://github.com/likelion-backendschool-9th/pawmento/pull/238) · [상세 조회](management-detail.md)
+- [등록 PR #209](https://github.com/likelion-backendschool-9th/pawmento/pull/209) · [수정 PR #238](https://github.com/likelion-backendschool-9th/pawmento/pull/238)
+- [검증된 사진으로 등록·사진 교체](profile-photo.md#627-프로필-사진-필수-등록-및-유지) · [동물 종류 선택](species-selection.md) · [관리 상세 조회](management-screen-list.md#상세-조회-85-r3)
