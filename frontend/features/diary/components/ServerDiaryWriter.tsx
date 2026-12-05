@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { asksLocationConsent, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { asksLocationConsent, hasPhotoWithoutLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -79,6 +79,9 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [consentError, setConsentError] = useState("");
   const [pickRequest, setPickRequest] = useState(0);
   const [consentForSave, setConsentForSave] = useState(false);
+  // 이 작성 화면에서 동의했으면, 그 전에 올린 사진은 위치가 지워져 있다고 알린다(#716 리뷰)
+  const [agreedHere, setAgreedHere] = useState(false);
+  const strippedPhotoNotice = agreedHere && hasPhotoWithoutLocation(uploads.items);
   // 서버가 저장·후보 조회에서 동의가 필요하다고 하면 입력을 지키고 시트를 띄운다
   const consentFailure = mutation.failure === "location-consent" || autoLocation.error === "location-consent";
   const [shownConsentFailure, setShownConsentFailure] = useState(false);
@@ -126,7 +129,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
     const sent = submittedLocation(location, autoDefault, autoLocation.candidate);
-    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: sent ? { ...sent } : undefined };
+    const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: sent ? { ...sent } : undefined, automaticCandidate: submissionAutomaticCandidate(sent, checkAuto, autoLocation.candidate) };
     await mutation.run(() => {
       uploads.markSubmitted();
       return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent);
@@ -145,7 +148,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     try {
       await app.dependencies.member.agreeLocationConsent();
       await app.reloadAccount();
-      setConsentSheet(false);
+      setConsentSheet(false); setAgreedHere(true);
       // 저장이나 사진 위치 확인이 막혔던 경우는 입력을 그대로 두고 다시 시도하게 한다. 위치 붙이기에서 띄웠으면 지도를 연다
       if (consentForSave) autoLocation.retry(); else setPickRequest(n => n + 1);
     } catch (cause) {
@@ -172,6 +175,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
           <ServerDiaryLocation autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
+          {strippedPhotoNotice && <p role="status">동의 전에 올린 사진은 위치가 지워져 있어요. 다시 추가하면 촬영 위치를 쓸 수 있어요.</p>}
           <label htmlFor="server-diary-content">우리의 이야기</label>
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
           <span className={styles.characterCount}>{draft.content.length.toLocaleString()} / 3,000</span>

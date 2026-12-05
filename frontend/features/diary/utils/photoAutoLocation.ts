@@ -14,6 +14,17 @@ export function submittedLocation(value: DiaryLocationInput | undefined, autoDef
   return autoDefault && candidate ? { mode: "AUTO" } : undefined;
 }
 
+/** 저장 응답이 유실됐을 때 결과를 맞춰 볼 사진 후보. AUTO로 보냈거나, 수정 화면에서 첨부가 바뀌어 서버가 AUTO 위치를 다시 계산하면
+ * 이 후보와 저장된 위치를 비교한다. 담지 않으면 실제로 저장됐어도 일치하는 기록을 찾지 못해 다시 저장하면 일기가 중복될 수 있다(#716 리뷰) */
+export function submissionAutomaticCandidate(sent: DiaryLocationInput | undefined, recomputesAuto: boolean, candidate: DiaryLocationCandidate | undefined) {
+  return sent?.mode === "AUTO" || (!sent && recomputesAuto) ? candidate : undefined;
+}
+
+/** 위치정보에 동의하기 전에 올려 위치가 지워진 사진이 남아 있는지. 동의한 뒤에도 그 사진으로는 위치를 쓸 수 없어 다시 추가하라고 안내한다(#716 리뷰) */
+export function hasPhotoWithoutLocation(items: { type: string; removed?: boolean; existing?: unknown; useLocation?: boolean }[]) {
+  return items.some(item => !item.removed && item.type === "IMAGE" && !item.existing && item.useLocation !== true);
+}
+
 /** 마지막으로 확인한 사진 후보. 첨부 조합이 같을 때만 쓴다. 늦은 응답이나 다른 조합의 후보로 지도를 시작하지 않는다(#678-S5) */
 export type PhotoCandidateMemory = { ids: string; candidate: NonNullable<DiaryLocationCandidate> } | null;
 export function rememberPhotoCandidate(memory: PhotoCandidateMemory, ids: string[], candidate: DiaryLocationCandidate | undefined): PhotoCandidateMemory {

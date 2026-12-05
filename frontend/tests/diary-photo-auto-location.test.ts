@@ -4,7 +4,8 @@ import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createDiaryLocationApi, diaryLocationFailure } from "../features/diary/api/diaryLocationApi.ts";
 import { diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
-import { asksLocationConsent, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
+import { asksLocationConsent, hasPhotoWithoutLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
+import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 
 // 시나리오는 docs/diary/photo-location-auto.md(#678)의 작성 화면에 있다. 이슈 #704
 
@@ -16,6 +17,13 @@ test("#678-S4 동의 회원의 새 일기는 사진 위치를 주소와 함께 A
   assert.deepEqual(submittedLocation(undefined, true, candidate), { mode: "AUTO" });
   assert.equal(submittedLocation(undefined, true, null), undefined, "GPS 없는 사진은 위치를 생략");
   assert.equal(submittedLocation(undefined, true, undefined), undefined, "확인 전에는 AUTO로 보내지 않음");
+  // 저장 응답이 유실돼도 자동 AUTO로 저장된 일기를 찾아 다시 저장하지 않는다(#716 리뷰)
+  const sent = submittedLocation(undefined, true, candidate);
+  const submitted = { petId: "7", accountId: "1", draft: { title: "산책", content: "", recordedDate: "2026-12-05" }, ids: ["81"], knownDiaryIds: [], location: sent, automaticCandidate: submissionAutomaticCandidate(sent, false, candidate) };
+  const saved = { diaryId: "9", petId: "7", createdBy: "1", title: "산책", content: "", recordedDate: "2026-12-05", attachments: [{ assetId: "81" }], location: { mode: "AUTO", latitude: 37.5666, longitude: 126.9784, placeName: "서울 중구 태평로1가", sourceAssetId: "81" } };
+  assert.equal(matchesSubmission(saved as never, submitted), true, "응답 유실 뒤 저장된 AUTO 일기와 일치");
+  assert.equal(submissionAutomaticCandidate({ mode: "NONE" }, true, candidate), undefined, "AUTO가 아니면 후보를 담지 않음");
+  assert.equal(submissionAutomaticCandidate(undefined, true, candidate), candidate, "수정 화면에서 서버가 AUTO를 다시 계산하는 경우");
   assert.deepEqual(diaryLocationPresentation(undefined, { mode: "AUTO" }, candidate, true), { latitude: 37.5666, longitude: 126.9784, placeName: "서울 중구 태평로1가" });
   assert.equal(diaryLocationPresentation(undefined, { mode: "AUTO" }, { ...candidate, placeName: null }, true)?.placeName, null, "주소가 없으면 화면이 '사진의 촬영 위치'로 보임");
 
@@ -56,6 +64,9 @@ test("#678-S6 미동의 회원은 위치를 붙일 때만 동의 시트를 보�
   assert.equal(asksLocationConsent(true, false), true);
   assert.equal(asksLocationConsent(true, true), false, "같은 작성 화면에서 다시 띄우지 않음");
   assert.equal(asksLocationConsent(false, false), false, "동의 회원");
+  // 동의 전에 올린 사진은 위치가 지워져 있어 안내한다. 수정 화면의 기존 사진과 지운 사진은 세지 않는다
+  assert.equal(hasPhotoWithoutLocation([{ type: "IMAGE", useLocation: false }]), true);
+  assert.equal(hasPhotoWithoutLocation([{ type: "IMAGE", useLocation: true }, { type: "IMAGE", existing: {} }, { type: "IMAGE", removed: true }, { type: "AUDIO" }]), false);
   const required = new ApiError(403, "LOCATION_CONSENT_REQUIRED", "위치정보 동의가 필요해요.");
   assert.equal(diaryWriteFailure(required, "create"), "location-consent");
   assert.equal(diaryLocationFailure(required), "location-consent");
