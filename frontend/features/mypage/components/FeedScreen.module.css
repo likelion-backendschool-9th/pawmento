@@ -461,15 +461,14 @@
   position: absolute;
   bottom: 28px;
   right: 10px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 9px;
-  background: #fffefaeb;
-  border: 1px solid #ffffff80;
-  border-radius: 99px;
-  color: #4b5c3b;
-  font-size: 11px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(30 44 24 / 0.38);
+  color: white;
+  pointer-events: none;
 }
 .coverPicker input,
 .avatarPicker input {

@@ -114,9 +114,8 @@ export function FeedProfileEditor({
             ) : (
               <span className={s.coverArt} />
             )}
-            <span className={s.photoLabel}>
-              <Icon name="camera" size={16} />
-              헤더 사진 바꾸기
+            <span className={s.photoLabel} aria-hidden="true">
+              <Icon name="camera" size={18} />
             </span>
             <input
               type="file"
