@@ -11,12 +11,13 @@ import {
   type FeedPost,
 } from "@/mocks/demoFeed";
 import s from "./FeedScreen.module.css";
+import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
 type Tab = "posts" | "likes" | "bookmarks" | "photos";
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "posts", label: "내 글", icon: "book" },
+  { id: "photos", label: "앨범", icon: "camera" },
   { id: "likes", label: "좋아요", icon: "heart" },
   { id: "bookmarks", label: "북마크", icon: "bookmark" },
-  { id: "photos", label: "사진", icon: "camera" },
 ];
 export function FeedScreen({ handle }: { handle?: string }) {
   const { account } = useApp();
@@ -44,7 +45,7 @@ export function FeedScreen({ handle }: { handle?: string }) {
       own={own}
       demo={demo}
       nickname={profile.nickname}
-      tag={profile.tag}
+      tag={profile.tag ?? (demo ? "0724" : undefined)}
       authorId={profile.id}
       posts={demo ? demoFeedPosts(account.id, account.nickname) : null}
     />
@@ -65,10 +66,23 @@ function FeedProfile({
   authorId: string;
   posts: FeedPost[] | null;
 }) {
+  const app = useApp();
+  const [editing, setEditing] = useState(false);
+  const [appearance, setAppearance] = useState<FeedAppearance>({
+    nickname,
+    avatar: "",
+    cover: "",
+    bio: demo
+      ? own
+        ? "함께한 날들의 작은 발견을 남겨요."
+        : "느린 산책과 포근한 오후를 좋아해요."
+      : "",
+  });
+  const shownName = appearance.nickname;
   const [tab, setTab] = useState<Tab>("posts");
   const [opened, setOpened] = useState<FeedPost | null>(null);
   const uid = useId();
-  const available = own ? tabs : [{ ...tabs[0], label: "게시글" }, tabs[3]];
+  const available = own ? tabs : [{ ...tabs[0], label: "게시글" }, tabs[1]];
   const authored = posts?.filter((post) => post.authorId === authorId);
   const shown = posts?.filter((post) =>
     tab === "likes"
@@ -83,46 +97,57 @@ function FeedProfile({
   return (
     <section
       className={s.feed}
-      aria-label={own ? "내 피드" : `${nickname}님의 피드`}
+      aria-label={own ? "내 피드" : `${shownName}님의 피드`}
     >
-      <div className={s.cover} aria-hidden="true">
-        <span />
-        <span />
-        <span />
-        <Icon name="sun" size={36} />
-        <div className={s.coverLine} />
-      </div>
-      <div className={s.profile}>
-        <div className={s.profileTop}>
-          <Avatar name={nickname} large />
-          {own ? (
-            <Link href="/account" className={s.edit}>
-              내 정보 수정
-            </Link>
+      <div className={s.profileCard}>
+        <div className={s.cover} aria-hidden="true">
+          {appearance.cover ? (
+            <Photo src={appearance.cover} alt="" className={s.coverPhoto} />
           ) : (
-            <Link href="/community" className={s.edit}>
-              커뮤니티로
-            </Link>
+            <>
+              <div className={s.coverArt}>
+                <Icon name="leaf" size={45} />
+                <span />
+                <span />
+              </div>
+              <p>차곡차곡, 우리의 이야기</p>
+            </>
           )}
         </div>
-        <h1>{nickname}</h1>
-        {tag && <p className={s.tag}>#{tag}</p>}
-        {demo && (
-          <p className={s.bio}>
-            {own
-              ? "함께한 날들의 작은 발견을 남겨요."
-              : "느린 산책과 포근한 오후를 좋아해요."}
-          </p>
-        )}
-        <div className={s.meta}>
-          {authored ? (
-            <span>
-              <strong>{authored.length}</strong>개의 이야기
-            </span>
-          ) : (
-            <span>나의 이야기가 모이는 곳</span>
-          )}
-          {demo && <span className={s.demo}>디자인 미리보기</span>}
+        <div className={s.profile}>
+          <div className={s.profileTop}>
+            <Avatar name={shownName} photo={appearance.avatar} large />
+            {own ? (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className={s.edit}
+              >
+                <Icon name="edit" size={14} />
+                프로필 수정
+              </button>
+            ) : (
+              <Link href="/community" className={s.edit}>
+                커뮤니티로
+              </Link>
+            )}
+          </div>
+          <div className={s.identity}>
+            <h1>{shownName}</h1>
+            {tag && <span className={s.tag}>#{tag}</span>}
+          </div>
+          {appearance.bio && <p className={s.bio}>{appearance.bio}</p>}
+          <div className={s.meta}>
+            {authored ? (
+              <span>
+                <Icon name="book" size={14} />
+                <strong>{authored.length}</strong>개의 이야기
+              </span>
+            ) : (
+              <span>나의 이야기가 모이는 곳</span>
+            )}
+            {demo && <span className={s.demo}>디자인 미리보기</span>}
+          </div>
         </div>
       </div>
       <div className={s.tabs} role="tablist" aria-label="피드 보기">
@@ -204,11 +229,20 @@ function FeedProfile({
                   className={s.avatarLink}
                   aria-label={`${post.author}님의 피드`}
                 >
-                  <Avatar name={post.author} />
+                  <Avatar
+                    name={post.handle === "me" && own ? shownName : post.author}
+                    photo={
+                      post.handle === "me" && own
+                        ? appearance.avatar
+                        : undefined
+                    }
+                  />
                 </Link>
                 <div className={s.postContent}>
                   <div className={s.byline}>
-                    <Link href={href(post)}>{post.author}</Link>
+                    <Link href={href(post)}>
+                      {post.handle === "me" && own ? shownName : post.author}
+                    </Link>
                     <time dateTime={post.date.replaceAll(".", "-")}>
                       {post.date.slice(5)}
                     </time>
@@ -243,17 +277,47 @@ function FeedProfile({
       {demo && (
         <p className={s.previewNote}>피드 디자인을 위한 예시 글이에요.</p>
       )}
+      {editing && (
+        <FeedProfileEditor
+          value={appearance}
+          tag={tag}
+          demo={demo}
+          onClose={() => setEditing(false)}
+          onSave={async (next) => {
+            if (!demo && next.nickname !== nickname) {
+              await app.dependencies.auth.update(next.nickname);
+              await app.reloadAccount();
+            }
+            setAppearance(next);
+            app.notify(
+              demo ? "프로필 미리보기를 바꿨어요." : "프로필을 수정했어요.",
+            );
+          }}
+        />
+      )}
       {opened && <PostPreview post={opened} onClose={() => setOpened(null)} />}
     </section>
   );
 }
-function Avatar({ name, large = false }: { name: string; large?: boolean }) {
+function Avatar({
+  name,
+  photo,
+  large = false,
+}: {
+  name: string;
+  photo?: string;
+  large?: boolean;
+}) {
   return (
     <span
       className={`${s.avatar} ${large ? s.avatarLarge : ""}`}
       aria-hidden="true"
     >
-      {Array.from(name)[0]}
+      {photo ? (
+        <Photo src={photo} alt="" className={s.avatarPhoto} />
+      ) : (
+        Array.from(name)[0]
+      )}
     </span>
   );
 }

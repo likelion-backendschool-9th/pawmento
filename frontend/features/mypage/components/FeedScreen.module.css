@@ -1,143 +1,180 @@
 .feed {
-  margin: -24px -18px;
-  min-height: calc(100svh - 116px);
+  margin: -10px -4px;
+  min-width: 0;
+}
+.profileCard {
   background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 5px 22px #69764c08;
 }
 .cover {
-  height: 148px;
-  overflow: hidden;
+  height: 135px;
   position: relative;
-  background: linear-gradient(120deg, #e4eadc, #eff0df 60%, #f7e6d4);
+  overflow: hidden;
+  background: linear-gradient(115deg, #edf0df, #f6ecdc);
 }
-.cover > span {
+.cover > p {
   position: absolute;
-  width: 190px;
-  height: 190px;
-  border-radius: 65% 35% 70% 30%;
-  background: #9bad8f24;
-  transform: rotate(-28deg);
-  bottom: -130px;
-  left: -15px;
+  left: 22px;
+  top: 13px;
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.8px;
+  color: #6b7956;
 }
-.cover > span:nth-child(2) {
-  left: auto;
-  right: -38px;
-  bottom: -95px;
-  width: 240px;
-  height: 200px;
-  background: #c6a77b22;
-  transform: rotate(25deg);
-}
-.cover > span:nth-child(3) {
-  left: 45%;
-  bottom: -150px;
-  background: #ffffff60;
-  width: 260px;
-}
-.cover > svg {
+.coverArt {
   position: absolute;
-  right: 42px;
-  top: 32px;
-  color: #ae925d;
-  opacity: 0.65;
-  stroke-width: 1;
+  inset: 0;
+  background:
+    linear-gradient(100deg, #f1f3e5ed 15%, #f4f0e3a0),
+    url("/images/watercolor-garden.png") center 55% / cover;
 }
-.coverLine {
-  width: 160px;
-  height: 100px;
-  border: 1px solid #fff9;
+.coverArt > svg {
   position: absolute;
-  border-radius: 50%;
-  right: -20px;
-  top: -35px;
-  transform: rotate(-30deg);
+  right: 33px;
+  top: 28px;
+  color: #839569;
+  transform: rotate(-20deg);
+  opacity: 0.7;
+  stroke-width: 1.1;
+}
+.coverArt > span {
+  position: absolute;
+  width: 70px;
+  height: 130px;
+  border: 1px solid #ffffffad;
+  border-radius: 80% 0;
+  right: 15px;
+  top: 10px;
+  transform: rotate(22deg);
+}
+.coverArt > span:last-child {
+  right: 85px;
+  top: 56px;
+  width: 34px;
+  height: 85px;
+  transform: rotate(-25deg);
+}
+.coverPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: relative;
 }
 .profile {
   position: relative;
-  padding: 0 22px 22px;
+  padding: 0 20px 21px;
 }
 .profileTop {
   display: flex;
-  justify-content: space-between;
   align-items: flex-end;
+  justify-content: space-between;
   gap: 12px;
-  margin-top: -35px;
-  margin-bottom: 15px;
+  margin-top: -33px;
+  margin-bottom: 13px;
 }
 .avatar {
+  position: relative;
   width: 37px;
   height: 37px;
-  border-radius: 50%;
-  background: var(--surface-subtle);
-  color: var(--brand-primary);
+  border-radius: 38% 42% 40% 42%;
   display: grid;
   place-items: center;
-  font-size: 16px;
-  font-weight: 650;
   flex-shrink: 0;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+  font-size: 16px;
+  font-weight: 600;
 }
 .avatarLarge {
-  width: 82px;
-  height: 82px;
+  width: 80px;
+  height: 80px;
   border: 5px solid var(--surface-card);
-  background: #d6e1c9;
-  font-size: 31px;
-  color: #4b6242;
+  border-radius: 35% 40% 38% 36%;
+  background: #dce5ce;
+  color: #576e40;
+  font-size: 30px;
+  transform: rotate(-3deg);
+}
+.avatarPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .edit {
-  min-height: 38px;
   display: inline-flex;
   align-items: center;
-  padding: 0 15px;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
   border: 1px solid var(--border-default);
-  background: var(--surface-card);
-  border-radius: 99px;
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 3px;
-  white-space: nowrap;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  padding: 0 11px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 550;
+  margin-bottom: 4px;
 }
-.profile h1 {
-  font-size: 25px;
-  line-height: 1.35;
-  letter-spacing: -0.7px;
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 7px;
+}
+.identity h1 {
+  min-width: 0;
   margin: 0;
-  overflow-wrap: anywhere;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.6px;
   word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .tag {
-  color: var(--text-secondary);
   font-size: 13px;
-  margin: 3px 0 0;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 .bio {
-  margin: 15px 0 0;
+  margin: 9px 0 0;
   font-size: 14px;
   line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .meta {
   display: flex;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 10px;
   align-items: center;
+  margin-top: 15px;
+  font-size: 11px;
   color: var(--text-secondary);
-  font-size: 12px;
-  margin-top: 13px;
+}
+.meta > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .meta strong {
   color: var(--text-primary);
-  font-weight: 650;
+  font-weight: 600;
 }
 .demo {
   font-size: 10px;
-  padding: 3px 7px;
-  background: var(--surface-subtle);
+  padding: 3px 6px;
+  border: 1px solid var(--border-default);
   border-radius: 5px;
 }
 .tabs {
   display: flex;
-  border-bottom: 1px solid var(--border-default);
-  padding: 0 8px;
+  gap: 4px;
+  padding: 20px 0 14px;
 }
 .tabs button {
   position: relative;
@@ -147,10 +184,10 @@
   gap: 5px;
   flex: 1;
   min-width: 0;
-  min-height: 52px;
+  min-height: 44px;
   padding: 8px 2px;
   border: 0;
-  border-radius: 0;
+  border-radius: 14px;
   color: var(--text-secondary);
   background: transparent;
   font-size: 13px;
@@ -158,16 +195,8 @@
 }
 .tabs button[aria-selected="true"] {
   color: var(--brand-primary);
-  font-weight: 700;
-}
-.tabs button[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  width: 30px;
-  height: 3px;
-  bottom: 0;
-  border-radius: 3px;
-  background: var(--brand-primary);
+  font-weight: 650;
+  background: var(--surface-subtle);
 }
 .panel {
   min-height: 230px;
@@ -175,7 +204,11 @@
 .post {
   display: flex;
   gap: 10px;
-  padding: 20px 18px 16px;
+  padding: 18px 15px 16px;
+  margin-bottom: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 19px;
   border-bottom: 1px solid
     color-mix(in srgb, var(--border-default) 65%, transparent);
 }
@@ -251,14 +284,15 @@
 .photos {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-  padding-top: 3px;
+  gap: 9px;
+  padding-top: 1px;
 }
 .photos button {
   min-width: 0;
   border: 0;
   padding: 0;
-  border-radius: 0;
+  border-radius: 12px;
+  overflow: hidden;
   background: var(--surface-subtle);
 }
 .gridPhoto {
@@ -365,4 +399,169 @@
     padding-inline: 14px;
     gap: 8px;
   }
+}
+.editor {
+  width: min(420px, calc(100vw - 28px));
+  padding: 0;
+}
+.editor form {
+  padding: 22px;
+}
+.editor header {
+  margin-bottom: 20px;
+}
+.editor header h2 {
+  margin: 5px 0 0;
+  font-size: 23px;
+  color: var(--text-primary);
+}
+.eyebrow {
+  font-size: 11px;
+  color: var(--text-secondary);
+  letter-spacing: 0.7px;
+}
+.editorFields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.coverPicker {
+  display: block;
+  position: relative;
+  height: 125px;
+  border-radius: 17px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.photoLabel {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  background: #fffefaeb;
+  border-radius: 9px;
+  color: #4b5c3b;
+  font-size: 11px;
+}
+.coverPicker input,
+.avatarPicker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.coverPicker:focus-within,
+.avatarPicker:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.avatarPicker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  margin: -25px 0 22px 15px;
+  border: 4px solid var(--surface-card);
+  background: var(--surface-subtle);
+  border-radius: 28px;
+  font-size: 26px;
+  color: var(--brand-primary);
+  cursor: pointer;
+}
+.editAvatarPhoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.cameraBadge {
+  position: absolute;
+  bottom: -5px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 21px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.field input,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  border-radius: 13px;
+  padding: 13px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+}
+.field textarea {
+  resize: vertical;
+  min-height: 100px;
+}
+.field small {
+  align-self: flex-end;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+}
+.tagHint {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+}
+.editorNote {
+  font-size: 12px !important;
+  line-height: 1.7 !important;
+  color: var(--text-secondary);
+  margin: 15px 0 !important;
+}
+.saveProfile {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--brand-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.editor [aria-disabled="true"] {
+  cursor: default;
+}
+.editor :disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+:global([data-mode="GARDEN"]) .cover {
+  background: #efebf0;
+}
+:global([data-mode="GARDEN"]) .coverArt {
+  background:
+    linear-gradient(100deg, #f0edf4eb, #f4efe7b3),
+    url("/images/watercolor-garden.png") center / cover;
 }
