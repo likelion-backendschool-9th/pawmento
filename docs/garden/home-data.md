@@ -1,6 +1,6 @@
 # 일상 홈 집계와 정원 나비 기억
 
-관련 이슈: [#692](https://github.com/likelion-backendschool-9th/pawmento/issues/692) (상위 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85)). 홈 진입과 화면 범위는 [로그인 후 반려동물 복원과 홈 연결](pet/home-entry.md#실제-홈-데이터와-디자인)(#626)을 따르고, 이 문서는 그 계획의 "홈 집계의 API 공백과 제안"을 확정하는 계약이다. 이 문서는 #626-S6·S7을 아래 시나리오로 나눠 확인한다.
+관련 이슈: [#692](https://github.com/likelion-backendschool-9th/pawmento/issues/692) (상위 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85)). 홈 진입과 화면 범위는 [로그인 후 반려동물 복원과 홈 연결](../pet/home-entry.md#실제-홈-데이터와-디자인)(#626)을 따르고, 이 문서는 그 계획의 "홈 집계의 API 공백과 제안"을 확정하는 계약이다. 이 문서는 #626-S6·S7을 아래 시나리오로 나눠 확인한다.
 
 ## 한눈에
 - 끝나면: 일상 홈은 서버가 계산한 다이어리 건수·대표 사진 3개·지난 오늘 3개와 현재 질문·내 답변을 카드별로 보여 준다. 정원 나비를 누르면 그 아이의 다이어리나 질문 답변 하나를 무작위로 꺼내 보여 준다.
@@ -41,11 +41,13 @@
 - 오류는 다이어리 목록과 같다. 로그인하지 않으면 401, 현재 가족이 아니면 다이어리 목록과 같은 거절(403·404), 쿼리 형식이 틀리면 400 `VALIDATION`이다.
 
 #692-S1 정상 [테스트]
-- Given 아이 P에 OWNER A의 다이어리 4개(사진 있음 3개, 음성만 1개)와 FAMILY B의 다이어리 2개(사진 있음 1개)가 있다. 오늘은 2026-12-05이고 2024-12-05·2025-12-05에 쓴 다이어리가 하나씩 있다
+- Given 오늘은 2026-12-05다. 아이 P의 다이어리는 아래 6개뿐이다
+  - OWNER A: 2026-12-01(사진), 2026-11-20(사진), 2025-12-05(사진), 2024-12-05(음성만)
+  - FAMILY B: 2026-12-03(사진), 2026-10-01(첨부 없음)
 - When  B가 `GET /api/v1/diaries/summary?petId=P`
 - Then  200, `today: "2026-12-05"`, `count: 6`이다
-- Then  `photos`는 사진 있는 다이어리 중 최신 3개이고 각 썸네일은 첫 사용 가능 이미지다
-- Then  `onThisDay`는 2025-12-05, 2024-12-05 순서이고 `yearsAgo`가 1, 2다
+- Then  `photos`는 2026-12-03, 2026-12-01, 2026-11-20 순서이고 각 썸네일은 첫 사용 가능 이미지다. 사진이 있는 2025-12-05는 넷째라 빠진다
+- Then  `onThisDay`는 2025-12-05, 2024-12-05 순서이고 `yearsAgo`가 1, 2다. 2025-12-05는 썸네일이 있고 음성만 있는 2024-12-05는 `thumbnailUrl: null`이다
 - Then  응답 어디에도 `latitude`·`longitude`·`placeName`·`content`가 없다
 
 #692-S2 0건과 거절 [테스트]
@@ -154,6 +156,10 @@
 
 ## 소유와 호출 경계
 - 다이어리 요약은 diary가 끝까지 처리한다. 새 입력 포트 `GetDiarySummaryUseCase`(`GetDiarySummaryQuery(memberId, petId)` → `GetDiarySummaryResult`)와 컨트롤러 메서드 하나를 둔다. 가족 확인은 지금 다이어리 목록과 같은 접근 확인을 쓴다.
+- 대표 사진과 지난 오늘의 썸네일은 diary의 첨부 표만으로 정할 수 없다. diary는 첨부를 `(diaryId, assetId, sortOrder)`로만 저장하고, 이미지인지·사용 가능한지는 기존 출력 포트 `DiaryMediaPort.metadata(petId, assetIds)`(→ `diary/adapter/out/media/DiaryMediaAdapter` → media `LoadMediaAttachmentsUseCase`)로 안다. 그래서 이렇게 고른다. (#714 리뷰)
+  - `photos`: 첨부가 있는 다이어리를 `recordedDate DESC, diaryId DESC`로 20개씩 읽고, 그 묶음의 모든 첨부 ID로 `metadata()`를 한 번 부른다. 다이어리마다 첨부 순서에서 처음 나오는 사용 가능한 이미지를 대표로 삼고, 3개가 차면 멈춘다. 차지 않으면 다음 20개로 넘어간다. 아이 하나의 첨부를 한 번에 모두 읽지 않는다.
+  - `onThisDay`: 고른 다이어리 최대 3개의 첨부로 `metadata()`를 한 번 부른다.
+  - media에 새 입력 포트를 만들지 않는다.
 - 정원 무작위 기억은 `garden`의 조정 서비스가 자기 출력 포트와 `garden/adapter/out/diary`·`garden/adapter/out/question` 어댑터를 거쳐 아래 입력 포트만 부른다. diary·question의 JPA 엔티티·리포지토리를 직접 읽지 않는다. 각 포트는 요청 회원의 가족 접근을 스스로 확인한다.
   - diary: `ListDiaryMemoryIdsUseCase`(`ListDiaryMemoryIdsQuery(memberId, petId)` → 후보 다이어리 ID 목록), `GetDiaryMemoryUseCase`(`GetDiaryMemoryQuery(memberId, petId, diaryId)` → 미리보기 결과, 없으면 비어 있음)
   - question: `ListQuestionAnswerMemoryIdsUseCase`, `GetQuestionAnswerMemoryUseCase`(같은 모양, 모든 모드의 답변)
@@ -170,20 +176,20 @@
 ## 작업 순서
 1. 이 계약 문서 리뷰. 승인되면 아래 단계를 서브 이슈로 나누고 서브 이슈 하나에 PR 하나를 올린다.
 2. 다이어리 요약 API — S1, S2, S3
-   - 파일: `diary/application/port/in/GetDiarySummary*`, `diary/application/service/GetDiarySummaryService`, 다이어리 출력 포트·영속성 어댑터의 집계 쿼리, `DiaryController`
+   - 파일: `diary/application/port/in/GetDiarySummary*`, `diary/application/service/GetDiarySummaryService`, 다이어리 출력 포트·영속성 어댑터의 건수·첨부 있는 다이어리 묶음·지난 오늘 쿼리, `diary/adapter/out/media/DiaryMediaAdapter`(기존 `metadata()` 재사용), `DiaryController`
    - 확인: `./gradlew test --tests '*DiarySummaryScenarioTest'`
 3. 정원 무작위 기억 API — S6, S7, S8
-   - 파일: diary·question의 `*MemoryIds*`·`*Memory*` 입력 포트와 서비스, `garden`의 `application/port/in`·`application/port/out`·`application/service`·`adapter/out/diary`·`adapter/out/question`·`adapter/in/web`. [문서 규칙](README.md#도메인-폴더)의 도메인 목록에 `garden`을 더하고, `HexagonalArchitectureTest`가 새 패키지에도 같은 계층 규칙을 적용하는지 확인한다
+   - 파일: diary·question의 `*MemoryIds*`·`*Memory*` 입력 포트와 서비스, `garden`의 `application/port/in`·`application/port/out`·`application/service`·`adapter/out/diary`·`adapter/out/question`·`adapter/in/web`. `HexagonalArchitectureTest`는 정한 도메인 목록(`List.of("member", "pet", "postcard", "family")`)만 검사하므로 그 목록에도 `garden`을 더한다 (#714 리뷰)
    - 확인: `./gradlew test --tests '*GardenMemoryScenarioTest'`
 4. 프론트 연결 — S4, S5, S9
    - 파일: `features/pet` 일상 홈의 요약·질문 카드(GET 전용 현재 질문 함수 포함), 정원 나비 모달
    - 확인: `cd frontend && node --experimental-strip-types --test tests/<홈·정원 테스트>.test.ts`
 
 ## 정한 것
-- 정원 무작위 기억은 새 패키지 `com.pawmento.garden`이 소유한다. 다이어리와 질문 답변을 함께 고르므로 두 도메인을 부르는 조정 계층이 필요하고, 한쪽 도메인 안에 두면 diary가 question의 기록을 고르는 모양이 된다. `garden`은 저장소를 두지 않고 diary·question의 입력 포트만 부른다. 이름이 `memory`가 아닌 이유는 PR #64에서 지운 샘플 `com.pawmento.memory`·`/memories`와 섞이지 않게 하기 위해서다([다이어리](diary/README.md)). (#692)
+- 정원 무작위 기억은 새 패키지 `com.pawmento.garden`이 소유한다. 다이어리와 질문 답변을 함께 고르므로 두 도메인을 부르는 조정 계층이 필요하고, 한쪽 도메인 안에 두면 diary가 question의 기록을 고르는 모양이 된다. `garden`은 저장소를 두지 않고 diary·question의 입력 포트만 부른다. 이름이 `memory`가 아닌 이유는 PR #64에서 지운 샘플 `com.pawmento.memory`·`/memories`와 섞이지 않게 하기 위해서다([다이어리](../diary/README.md)). (#692)
 
 ## 가정
-- 홈 집계를 `GET /pets/{petId}/home` 하나로 모으지 않고 카드의 출처별로 나눈다. 하나로 모으면 카드 하나의 실패를 응답 안에서 따로 표시해야 하는데, 서비스가 예외를 잡아 바꾸지 않는 규칙([백엔드 구조](backend-architecture.md))과 맞지 않는다. 나누면 실패가 요청 단위로 갈려 카드별 상태(#692-R3)가 그대로 나온다. 질문 카드는 기존 GET API로 충분하다.
+- 홈 집계를 `GET /pets/{petId}/home` 하나로 모으지 않고 카드의 출처별로 나눈다. 하나로 모으면 카드 하나의 실패를 응답 안에서 따로 표시해야 하는데, 서비스가 예외를 잡아 바꾸지 않는 규칙([백엔드 구조](../backend-architecture.md))과 맞지 않는다. 나누면 실패가 요청 단위로 갈려 카드별 상태(#692-R3)가 그대로 나온다. 질문 카드는 기존 GET API로 충분하다.
 - 경로는 기존 다이어리·질문 API처럼 `petId`를 쿼리로 받는다(`/diaries/summary?petId=`). `/pets/{petId}/…` 아래에 두면 pet이 다른 도메인 데이터를 소유하는 모양이 된다.
 - 정원 무작위의 후보에는 두 모드의 질문 답변을 모두 넣는다. 정원은 지난 일상을 돌아보는 곳이라 ACTIVE 때 답변도 기억이고, 화면은 `mode`로 일상 질문·회상 질문을 구분한다.
 - 무작위 후보 고르기는 기록 하나하나를 같은 확률로 한다. 다이어리와 답변 비율을 따로 맞추지 않는다.
@@ -191,6 +197,7 @@
 - 2월 29일 기록은 2월 29일에만 지난 오늘에 나온다.
 
 ## 참고
-- 다이어리 목록 정렬은 `recordedDate DESC, diaryId DESC`이고 인덱스 후보가 `(pet_id, recorded_date DESC, id DESC)`다([다이어리](diary/README.md)). 지난 오늘은 월·일 조건이라 이 인덱스로 범위를 좁히지 못하고 아이 하나의 다이어리를 훑는다. 아이 하나의 기록 수는 많지 않아 구현에서 실행 계획만 확인한다.
+- 다이어리 목록 정렬은 `recordedDate DESC, diaryId DESC`이고 인덱스 후보가 `(pet_id, recorded_date DESC, id DESC)`다([다이어리](../diary/README.md)). 지난 오늘은 월·일 조건이라 이 인덱스로 범위를 좁히지 못하고 아이 하나의 다이어리를 훑는다. 아이 하나의 기록 수는 많지 않아 구현에서 실행 계획만 확인한다.
+- diary 첨부 표에는 첨부의 종류·상태가 없다. 다이어리 상세·목록도 `DiaryMediaPort.metadata()`로 media에서 종류·사용 가능 여부·썸네일 여부를 받아 붙인다. 이 포트는 여러 다이어리의 첨부 ID를 한 번에 받는다.
 - 다이어리 상세 응답의 첨부 경로는 `available && thumbnail`일 때 `/api/v1/diaries/{diaryId}/attachments/{assetId}/thumbnail?petId=`다(`DiaryEntryResponse`). 질문 답변도 같은 조건에서 `/api/v1/questions/answers/{answerId}/attachments/{assetId}/thumbnail?petId=`다(`QuestionAnswerResponse`).
-- 질문 답변의 작성자 이름은 가족 나가기 뒤에도 스냅샷으로 남고, 탈퇴 대기 작성자는 "탈퇴한 회원입니다"로 보인다([질문](question/README.md)).
+- 질문 답변의 작성자 이름은 가족 나가기 뒤에도 스냅샷으로 남고, 탈퇴 대기 작성자는 "탈퇴한 회원입니다"로 보인다([질문](../question/README.md)).

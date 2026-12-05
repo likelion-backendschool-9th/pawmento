@@ -96,7 +96,7 @@
 
 ### 홈 집계의 API 공백과 제안
 
-> 아래 제안은 [일상 홈 집계와 정원 나비 기억](../home.md)(#692)에서 계약으로 정했다. 일상 홈은 `GET /pets/{petId}/home` 하나 대신 다이어리 요약 `GET /diaries/summary?petId=`과 기존 질문 GET API로 카드별로 읽고, 정원 나비는 `GET /garden/memories/random?petId=`를 쓴다. 다른 점이 있으면 그 문서를 따른다. (고침 #692: 카드별 실패를 요청 단위로 나누고 기존 API처럼 petId를 쿼리로 받음)
+> 아래 제안은 [일상 홈 집계와 정원 나비 기억](../garden/home-data.md)(#692)에서 계약으로 정했다. 일상 홈은 `GET /pets/{petId}/home` 하나 대신 다이어리 요약 `GET /diaries/summary?petId=`과 기존 질문 GET API로 카드별로 읽고, 정원 나비는 `GET /garden/memories/random?petId=`를 쓴다. 다른 점이 있으면 그 문서를 따른다. (고침 #692: 카드별 실패를 요청 단위로 나누고 기존 API처럼 petId를 쿼리로 받음)
 
 기존 API로 접근 프로필, 페이지 단위 다이어리, 현재 질문 GET/회차/본인 답변은 조회할 수 있다. 하지만 최근 페이지를 전체 사진·지난 오늘·전체 무작위 기억인 것처럼 표시하거나, 전체 이력을 프론트로 가져와 집계/권한 판단하지 않는다.
 
