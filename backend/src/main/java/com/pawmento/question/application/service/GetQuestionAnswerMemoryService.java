@@ -23,14 +23,6 @@ public class GetQuestionAnswerMemoryService implements GetQuestionAnswerMemoryUs
 
   // 작성자 이름은 상세와 같이 탈퇴한 작성자를 가린 값을 쓴다
   private static GetQuestionAnswerMemoryResult memory(QuestionAnswerResult answer) {
-    var usable =
-        answer.attachments().stream().filter(QuestionAnswerResult.Attachment::available).toList();
-    Long thumbnail =
-        usable.stream()
-            .filter(a -> "IMAGE".equals(a.type()) && a.thumbnail())
-            .map(QuestionAnswerResult.Attachment::assetId)
-            .findFirst()
-            .orElse(null);
     return new GetQuestionAnswerMemoryResult(
         answer.answerId(),
         answer.mode(),
@@ -38,7 +30,12 @@ public class GetQuestionAnswerMemoryService implements GetQuestionAnswerMemoryUs
         answer.content(),
         answer.author().displayName(),
         answer.answeredDate(),
-        thumbnail,
-        usable.stream().anyMatch(a -> "AUDIO".equals(a.type())));
+        answer.attachments().stream()
+            .filter(QuestionAnswerResult.Attachment::available)
+            .map(
+                a ->
+                    new GetQuestionAnswerMemoryResult.Attachment(
+                        a.assetId(), a.type(), a.thumbnail()))
+            .toList());
   }
 }

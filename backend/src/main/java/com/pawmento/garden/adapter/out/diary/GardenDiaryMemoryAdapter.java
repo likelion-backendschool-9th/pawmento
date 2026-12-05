@@ -7,6 +7,7 @@ import com.pawmento.diary.application.port.in.ListDiaryMemoryIdsUseCase;
 import com.pawmento.garden.application.port.out.LoadDiaryMemoryIdsPort;
 import com.pawmento.garden.application.port.out.LoadDiaryMemoryPort;
 import com.pawmento.garden.domain.GardenMemory;
+import com.pawmento.garden.domain.GardenMemoryAttachment;
 import com.pawmento.garden.domain.GardenMemoryType;
 import java.util.List;
 import java.util.Optional;
@@ -39,7 +40,10 @@ class GardenDiaryMemoryAdapter implements LoadDiaryMemoryIdsPort, LoadDiaryMemor
                     d.content(),
                     d.authorName(),
                     d.recordedDate(),
-                    d.thumbnailAssetId(),
-                    d.hasAudio()));
+                    d.attachments().stream()
+                        .map(
+                            m ->
+                                new GardenMemoryAttachment(m.assetId(), m.type(), m.thumbnail()))
+                        .toList()));
   }
 }

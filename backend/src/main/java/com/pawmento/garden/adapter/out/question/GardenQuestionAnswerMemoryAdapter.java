@@ -3,6 +3,7 @@ package com.pawmento.garden.adapter.out.question;
 import com.pawmento.garden.application.port.out.LoadQuestionAnswerMemoryIdsPort;
 import com.pawmento.garden.application.port.out.LoadQuestionAnswerMemoryPort;
 import com.pawmento.garden.domain.GardenMemory;
+import com.pawmento.garden.domain.GardenMemoryAttachment;
 import com.pawmento.garden.domain.GardenMemoryType;
 import com.pawmento.question.application.port.in.GetQuestionAnswerMemoryQuery;
 import com.pawmento.question.application.port.in.GetQuestionAnswerMemoryUseCase;
@@ -40,7 +41,10 @@ class GardenQuestionAnswerMemoryAdapter
                     a.content(),
                     a.authorName(),
                     a.answeredDate(),
-                    a.thumbnailAssetId(),
-                    a.hasAudio()));
+                    a.attachments().stream()
+                        .map(
+                            m ->
+                                new GardenMemoryAttachment(m.assetId(), m.type(), m.thumbnail()))
+                        .toList()));
   }
 }

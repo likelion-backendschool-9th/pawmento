@@ -78,12 +78,16 @@ class GardenMemoryScenarioTest {
 
   // 검증을 마친 다이어리 첨부를 만든다. 이미지는 썸네일이 있다
   long asset(long owner, long pet, boolean audio) {
+    return asset(owner, pet, audio, "DIARY_ATTACHMENT");
+  }
+
+  long asset(long owner, long pet, boolean audio, String purpose) {
     var now = clock.instant().minusSeconds(60);
     var asset =
         MediaAsset.create(
             owner,
             pet,
-            "DIARY_ATTACHMENT",
+            purpose,
             "file",
             audio ? "audio/webm" : "image/png",
             10,
@@ -119,12 +123,12 @@ class GardenMemoryScenarioTest {
   }
 
   // 아이의 모드를 바꾸고 그 모드의 현재 질문에 답한다
-  long answer(long owner, long author, long pet, String mode, String content) {
+  long answer(long owner, long author, long pet, String mode, String content, Long... attachments) {
     modes.changeMode(new ChangePetModeCommand(owner, pet, mode));
     long prompt =
         prompts.ensure(new EnsureCurrentQuestionPromptCommand(author, pet)).current().prompt().promptId();
     return answers
-        .create(new CreateQuestionAnswerCommand(author, pet, prompt, content, List.of()))
+        .create(new CreateQuestionAnswerCommand(author, pet, prompt, content, List.of(attachments)))
         .answer()
         .answerId();
   }
@@ -156,7 +160,8 @@ class GardenMemoryScenarioTest {
     long withMedia =
         diary(owner, pet, "2026-11-20", longText, asset(owner, pet, true), photo);
     answer(owner, owner, pet, "ACTIVE", "공을 좋아해요");
-    long gardenAnswer = answer(owner, guardian, pet, "GARDEN", "산책길이 그리워요");
+    long answerPhoto = asset(guardian, pet, false, "QUESTION_ANSWER_ATTACHMENT");
+    long gardenAnswer = answer(owner, guardian, pet, "GARDEN", "산책길이 그리워요", answerPhoto);
 
     doReturn(1).when(random).pick(4);
     var diary = ok(guardian, "petId=" + pet);
@@ -184,7 +189,24 @@ class GardenMemoryScenarioTest {
     assertThat(answer.get("excerpt").asString()).isEqualTo("산책길이 그리워요");
     assertThat(answer.get("authorName").asString()).isEqualTo("보리 언니");
     assertThat(answer.get("date").asString()).isEqualTo("2026-12-05");
-    assertThat(answer.get("thumbnailUrl").isNull()).isTrue();
+    // 손으로 이은 경로가 답변 상세의 첨부 썸네일 경로와 같은지 본다
+    var detail =
+        json.readTree(
+            mvc.perform(
+                    get("/api/v1/questions/answers/" + gardenAnswer + "?petId=" + pet)
+                        .with(jwt().jwt(j -> j.subject("" + guardian))))
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+    assertThat(answer.get("thumbnailUrl").asString())
+        .isEqualTo(detail.get("attachments").get(0).get("thumbnailUrl").asString())
+        .isEqualTo(
+            "/api/v1/questions/answers/"
+                + gardenAnswer
+                + "/attachments/"
+                + answerPhoto
+                + "/thumbnail?petId="
+                + pet);
     assertThat(answer.get("hasAudio").asBoolean()).isFalse();
   }
 
