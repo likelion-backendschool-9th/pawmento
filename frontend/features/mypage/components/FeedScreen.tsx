@@ -71,6 +71,13 @@ function DemoFeedProfile(props: {
   return (
     <FeedProfile
       {...props}
+      busy={life.busy}
+      actionError={life.error}
+      onToggle={async (postId, kind) => {
+        await life.run(() =>
+          life.app.dependencies.life.togglePost(life.actor, postId, kind),
+        );
+      }}
       posts={demoCommunityFeed(
         life.state,
         life.actor.id,
@@ -88,6 +95,9 @@ function FeedProfile({
   tag,
   authorId,
   posts,
+  busy = false,
+  actionError,
+  onToggle,
 }: {
   own: boolean;
   demo: boolean;
@@ -95,6 +105,9 @@ function FeedProfile({
   tag?: string;
   authorId: string;
   posts: FeedPost[] | null;
+  busy?: boolean;
+  actionError?: string;
+  onToggle?: (postId: string, kind: "likes" | "bookmarks") => Promise<void>;
 }) {
   const app = useApp();
   const [editing, setEditing] = useState(false);
@@ -196,6 +209,7 @@ function FeedProfile({
           </button>
         ))}
       </div>
+      {actionError && <LifeStatus error={actionError} />}
       <div
         role="tabpanel"
         id={`${uid}-panel`}
@@ -283,21 +297,34 @@ function FeedProfile({
                     )}
                   </Link>
                   <div className={s.postMeta}>
-                    <span aria-label={`좋아요 ${post.likeCount}개`}>
+                    <button
+                      type="button"
+                      aria-label={`좋아요 ${post.likeCount}개`}
+                      aria-pressed={post.liked}
+                      disabled={busy || !onToggle}
+                      onClick={() => void onToggle?.(post.id, "likes")}
+                    >
                       <Icon name="heart" size={17} />
                       {post.likeCount}
-                    </span>
-                    <span aria-label={`댓글 ${post.commentCount}개`}>
+                    </button>
+                    <Link
+                      href={`/community/${encodeURIComponent(post.id)}#comments`}
+                      aria-label={`댓글 ${post.commentCount}개 보기`}
+                    >
                       <Icon name="comment" size={17} />
                       {post.commentCount}
-                    </span>
-                    <span
+                    </Link>
+                    <button
+                      type="button"
                       className={s.bookmarkCount}
                       aria-label={`북마크 ${post.bookmarkCount}개`}
+                      aria-pressed={post.bookmarked}
+                      disabled={busy || !onToggle}
+                      onClick={() => void onToggle?.(post.id, "bookmarks")}
                     >
                       <Icon name="bookmark" size={17} />
                       {post.bookmarkCount}
-                    </span>
+                    </button>
                   </div>
                 </div>
               </article>

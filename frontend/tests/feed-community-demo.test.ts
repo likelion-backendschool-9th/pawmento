@@ -40,6 +40,8 @@ test("#727-S1 피드에서 연결하는 글은 커뮤니티 원문과 같고 수
     post.id,
   );
   await life.togglePost(actor, post.id, "likes");
+  await life.togglePost(actor, post.id, "bookmarks");
+  await life.saveComment(actor, post.id, "피드에서 남긴 댓글");
   const state = await life.load();
   const entry = demoCommunityFeed(state, actor.id, actor.name, "0724").find(
     (item) => item.id === post.id,
@@ -51,6 +53,9 @@ test("#727-S1 피드에서 연결하는 글은 커뮤니티 원문과 같고 수
     state.posts.find((item) => item.id === entry.id)!.likes.length,
   );
   assert.equal(entry.liked, false);
+  assert.equal(entry.bookmarked, true);
+  assert.equal(entry.bookmarkCount, post.bookmarks.length + 1);
+  assert.equal(entry.commentCount, 4);
 });
 test("#727-S2 지운 데모 원문은 다시 진입해도 피드에 복원되지 않는다", async () => {
   const life = setup();

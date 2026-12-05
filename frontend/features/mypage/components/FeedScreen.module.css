@@ -255,10 +255,31 @@
 .postMeta .bookmarkCount {
   margin-left: auto;
 }
-.postMeta span {
-  display: flex;
+.postMeta :is(button, a) {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.postMeta button[aria-pressed="true"] {
+  color: var(--brand-primary);
+}
+.postMeta button[aria-pressed="true"] svg {
+  fill: color-mix(in srgb, var(--brand-primary) 22%, transparent);
+}
+.postMeta :is(button, a):hover {
+  background: var(--surface-subtle);
+}
+.postMeta button:disabled {
+  opacity: 0.5;
 }
 .photos {
   display: grid;
