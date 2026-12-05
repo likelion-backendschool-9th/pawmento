@@ -26,6 +26,7 @@ public class MediaPersistenceAdapter
         MediaWorkQueuePort,
         StoreMediaLocationPort,
         LoadMediaLocationPort,
+        SaveMediaLocationAddressPort,
         ClassifyMediaPersistenceFailurePort {
   private final MediaAssetJpaRepository repository;
   private final EntityManager entityManager;
@@ -51,6 +52,12 @@ public class MediaPersistenceAdapter
             locations.flush();
           }
         });
+  }
+
+  @Override
+  public boolean saveAddress(Long assetId, long consentRevision, String placeName) {
+    return MediaPersistenceOperations.execute(
+        () -> locations.savePlaceName(assetId, consentRevision, placeName) == 1);
   }
 
   @Override
