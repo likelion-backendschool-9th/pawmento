@@ -13,12 +13,17 @@ import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
+import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetPort;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
+import com.pawmento.postcard.application.port.out.GeneratePostcardImagePort;
+import com.pawmento.postcard.application.port.out.LoadPostcardPolicyPort;
+import com.pawmento.postcard.application.port.out.SavePostcardPort;
 import com.pawmento.question.application.port.out.CheckQuestionPetAccessPort;
 import com.pawmento.question.application.port.out.LoadQuestionPromptHistoryPort;
 import com.pawmento.question.application.port.out.LoadQuestionsPort;
@@ -41,9 +46,13 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 @ExtendWith(TestClockResetExtension.class)
 @MockitoSpyBean(types = {
 		CheckQuestionPetAccessPort.class,
+		DeletePetInviteCodesByIssuerPort.class,
+		GeneratePostcardImagePort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
+		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
+		LoadPostcardPolicyPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
 		LockPetPort.class,
@@ -52,6 +61,7 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 		QuestionMediaPort.class,
 		QuestionProgressStorePort.class,
 		ReadMediaFilePort.class,
+		SavePostcardPort.class,
 		SaveQuestionPort.class,
 		UpdateQuestionPort.class
 })

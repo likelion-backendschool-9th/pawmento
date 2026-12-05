@@ -14,9 +14,16 @@ import { PostcardPaperLayout } from "./PostcardPaper";
 
 const imageError = "엽서 그림을 불러오지 못했어요.";
 
-export function MailboxUsage({ petId, api }: { petId: string; api: PostcardApi }) {
+export function MailboxUsage({ petId, api, onRemaining }: {
+  petId: string;
+  api: PostcardApi;
+  onRemaining?: (remainingToday: number | undefined) => void;
+}) {
   const load = useCallback((signal: AbortSignal) => loadMailboxUsage("mailbox", petId, api, signal), [api, petId]);
   const result = useMailboxQuery(petId, load, mailboxUsageFailure);
+  useEffect(() => {
+    if (result) onRemaining?.("data" in result ? result.data.remainingToday : undefined);
+  }, [onRemaining, result]);
   if (!result || "error" in result) return <LifeStatus loading={!result} error={result?.error} />;
 
   const { showBeta, remainingLabel, limitNotice } = result.data;

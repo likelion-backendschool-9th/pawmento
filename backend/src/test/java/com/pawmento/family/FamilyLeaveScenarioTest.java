@@ -24,16 +24,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.exception.FamilyAccessDeniedException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
@@ -50,11 +46,11 @@ import com.pawmento.family.application.port.out.SavePetInviteCodePort;
 import com.pawmento.family.application.service.InviteCodes;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.family.domain.PetInviteCode;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/family/membership.md의 #133-S10·S11·S18이다. 실제 PostgreSQL로 HTTP·잠금 순서를 확인한다
 // 테스트 메서드에는 트랜잭션을 두지 않는다. 각 요청이 실제처럼 따로 커밋해야 잠금 대기를 볼 수 있다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class FamilyLeaveScenarioTest {
 
@@ -83,11 +79,11 @@ class FamilyLeaveScenarioTest {
 	private InviteCodes codes;
 
 	// 가족 저장소 어댑터 하나가 조회·저장·삭제 포트를 함께 구현한다. 평소엔 진짜를 부르고, S18에서만 특정 지점에서 멈춘다
-	@MockitoSpyBean
+	@Autowired
 	private LoadPetFamilyMemberPort families;
 
 	// 초대 코드 저장소 어댑터. 평소엔 진짜를 부르고, 롤백 테스트에서만 발급자 기준 삭제를 실패시킨다
-	@MockitoSpyBean
+	@Autowired
 	private DeletePetInviteCodesByIssuerPort inviteCodes;
 
 	@Test

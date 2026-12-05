@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { CollectionHeading } from "@/components/CollectionHeading";
-import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
+import { useConfirmedMapPet } from "../hooks/useConfirmedMapPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { NaverMapCanvas } from "./NaverMapCanvas";
@@ -12,19 +12,12 @@ import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { clampBounds, isValidBounds } from "../utils/mapBounds";
 import type { MapBounds } from "../types/MapBounds";
 import { pinMarkup } from "../utils/pinMarkup";
+import { ServerMapNavigation } from "./ServerMapNavigation";
 import styles from "./MapScreen.module.css";
 import layout from "./ServerMemoryPin.module.css";
 
 export function ServerMemoryPinScreen({ petId }: { petId: string }) {
-  const { state, getSnapshot, subscribe } = useSelectedPetContext();
-  const [confirmed, setConfirmed] = useState(() => state.status === "ready" && state.pet?.id === petId ? state.pet : null);
-  useLayoutEffect(() => subscribe(() => {
-    const next = getSnapshot();
-    if (next.status === "ready" && next.pet?.id === petId) setConfirmed(next.pet);
-    else if (["forbidden", "missing", "session-lost"].includes(next.status) || (next.requestedId && next.requestedId !== petId)) setConfirmed(null);
-  }), [subscribe, getSnapshot, petId]);
-  const ready = state.status === "ready" && state.pet?.id === petId;
-  const pet = ready ? state.pet : confirmed;
+  const { pet, ready } = useConfirmedMapPet(petId);
   if (!pet) return <ServerPetStatus />;
   return <>{!ready && <ServerPetStatus />}<div inert={!ready}>
     <MemoryPins key={`${pet.id}:${pet.mode}`} pet={pet} ready={ready} />
@@ -53,6 +46,7 @@ function MemoryPins({ pet, ready }: { pet: ServerPet; ready: boolean }) {
   return <div className={layout.screen}>
     <CollectionHeading title="추억 지도" body="소중한 순간을 장소마다 다시 만나요." />
     <ArchiveNavigation petId={pet.id} active="map" />
+    <ServerMapNavigation petId={pet.id} view="pins" />
     <div className={styles.stage} data-mode={pet.mode} aria-busy={!unavailable && !query.data && !query.error}>
       {!unavailable && <NaverMapCanvas key={attempt} clientId={clientId} center={DEFAULT_MAP_CENTER} mode={pet.mode} pins={pins} selectedId={selectedId} onSelect={choose} onBoundsChange={changeBounds} onUnavailable={() => setFailed(true)} />}
       {unavailable ? <div className={styles.message} role="alert"><strong>지도를 불러오지 못했어요</strong><p>지도 연결을 확인한 뒤 다시 시도해 주세요.</p><button type="button" className="button secondary" onClick={() => { setFailed(false); setBounds(null); setAttempt(n => n + 1); query.retry(); }}>지도 다시 보기</button></div>

@@ -231,7 +231,9 @@
   background: var(--mode-card);
   box-shadow: var(--shadow-card);
 }
-.switch button {
+.switch button,
+.switch a {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -250,11 +252,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.switch button[aria-pressed="true"] {
+.switch button[aria-pressed="true"],
+.switch a[aria-current="page"] {
   background: var(--brand-primary);
   color: var(--color-white);
 }
-.switch button:focus-visible {
+.switch button:focus-visible,
+.switch a:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

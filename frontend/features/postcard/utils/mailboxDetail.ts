@@ -1,6 +1,7 @@
 import { mailboxRequestFailure, type ServerPostcard } from "../api/postcardApi.ts";
 
 const pollInterval = 3000;
+export const retryPostcardParam = "retryPostcardId";
 
 export const postcardStatusLabel = { PROCESSING: "만드는 중", COMPLETED: "완성", FAILED: "생성 실패" };
 
@@ -16,7 +17,7 @@ export function mailboxDetailView(card: ServerPostcard, composePath: string) {
         kind: card.status,
         label,
         message: card.errorMessage ?? "엽서를 만들지 못했어요.",
-        recreate: { href: composePath, label: "다시 만들기" },
+        recreate: { href: `${composePath}?${retryPostcardParam}=${card.postcardId}`, label: "다시 만들기" },
       } as const;
   }
 }

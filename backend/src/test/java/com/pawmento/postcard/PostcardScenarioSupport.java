@@ -1,49 +1,40 @@
 package com.pawmento.postcard;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.postcard.application.port.in.*;
 import com.pawmento.postcard.application.port.out.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.time.*;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false",
-      "pawmento.postcard.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, PostcardScenarioSupport.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 abstract class PostcardScenarioSupport {
   static final LocalDate TODAY = LocalDate.of(2026, 11, 21);
@@ -66,60 +57,24 @@ abstract class PostcardScenarioSupport {
   // 2026-11-21 12:00 Asia/Seoul
   static final Instant NOW = Instant.parse("2026-11-21T03:00:00Z");
 
-  @TestConfiguration(proxyBeanMethods = false)
-  static class Time {
-    @Bean
-    @Primary
-    MovableClock postcardClock() {
-      return new MovableClock(NOW);
-    }
-  }
-
-  static final class MovableClock extends Clock {
-    private final java.util.concurrent.atomic.AtomicReference<Instant> now;
-
-    MovableClock(Instant now) {
-      this.now = new java.util.concurrent.atomic.AtomicReference<>(now);
-    }
-
-    void set(Instant instant) {
-      now.set(instant);
-    }
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now.get();
-    }
-  }
-
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired PetRegistrationPhotos pets;
   @Autowired ChangePetModeUseCase modes;
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired SaveMediaAssetPort assets;
-  @MockitoSpyBean ReadMediaFilePort mediaFiles;
-  @MockitoSpyBean LoadPostcardPolicyPort policies;
-  @MockitoSpyBean GeneratePostcardImagePort generator;
-  @MockitoSpyBean SavePostcardPort savePostcards;
-  @MockitoSpyBean com.pawmento.pet.application.port.out.HasPetRecordsPort petRecords;
+  @Autowired ReadMediaFilePort mediaFiles;
+  @Autowired LoadPostcardPolicyPort policies;
+  @Autowired GeneratePostcardImagePort generator;
+  @Autowired SavePostcardPort savePostcards;
+  @Autowired HasPetRecordsPort petRecords;
   @Autowired RequestPostcardUseCase requestUseCase;
   @Autowired ProcessPostcardWorkUseCase worker;
-  @Autowired MovableClock clock;
+  @Autowired TestClock clock;
 
   @BeforeEach
   void thumbnails() {
-    clock.set(NOW);
+    clock.setInstant(NOW);
     // 앞 테스트가 남긴 만드는 중 엽서를 이번 테스트의 작업이 집어 가지 않게 한다.
     jdbc.update(
         "update postcards set status='FAILED', error_message='test reset' where"
