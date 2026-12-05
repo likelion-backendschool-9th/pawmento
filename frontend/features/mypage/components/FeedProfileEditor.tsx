@@ -129,54 +129,56 @@ export function FeedProfileEditor({
               }}
             />
           </label>
-          <label className={s.avatarPicker} aria-disabled={!demo}>
-            <span className={s.avatarPreview}>
-              {draft.avatar ? (
-                <Photo
-                  src={draft.avatar}
-                  alt="선택한 프로필"
-                  className={s.editAvatarPhoto}
-                />
-              ) : (
-                <span>
-                  {Array.from(draft.nickname)[0] || <Icon name="user" />}
+          <div className={s.editorIdentity}>
+            <label className={s.avatarPicker} aria-disabled={!demo}>
+              <span className={s.avatarPreview}>
+                {draft.avatar ? (
+                  <Photo
+                    src={draft.avatar}
+                    alt="선택한 프로필"
+                    className={s.editAvatarPhoto}
+                  />
+                ) : (
+                  <span>
+                    {Array.from(draft.nickname)[0] || <Icon name="user" />}
+                  </span>
+                )}
+                <span className={s.cameraBadge}>
+                  <Icon name="camera" size={18} />
                 </span>
-              )}
-              <span className={s.cameraBadge}>
-                <Icon name="camera" size={15} />
               </span>
-            </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="프로필 사진"
-              disabled={!demo}
-              onChange={(event) => {
-                void selectPhoto(event.target.files?.[0], "avatar");
-                event.target.value = "";
-              }}
-            />
-          </label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="프로필 사진"
+                disabled={!demo}
+                onChange={(event) => {
+                  void selectPhoto(event.target.files?.[0], "avatar");
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            <label className={`${s.field} ${s.nicknameField}`}>
+              닉네임
+              <input
+                value={draft.nickname}
+                required
+                maxLength={20}
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    nickname: event.target.value,
+                  }))
+                }
+              />
+            </label>
+          </div>
           {!demo && (
             <p className={s.editorNote}>
               사진·헤더·내 소개는 연결 준비 중이에요. 지금은 닉네임을 수정할 수
               있어요.
             </p>
           )}
-          <label className={s.field}>
-            닉네임
-            <input
-              value={draft.nickname}
-              required
-              maxLength={20}
-              onChange={(event) =>
-                setDraft((current) => ({
-                  ...current,
-                  nickname: event.target.value,
-                }))
-              }
-            />
-          </label>
           <label className={s.field}>
             내 소개
             <span className={s.bioBox}>

@@ -434,14 +434,37 @@
 .coverPicker {
   display: block;
   position: relative;
-  height: 98px;
-  border-radius: 16px;
+  height: 130px;
+  border-radius: 18px 18px 0 0;
   overflow: hidden;
   cursor: pointer;
 }
+.coverPicker > .coverArt,
+.coverPicker > .coverPhoto {
+  mask-image: linear-gradient(#000 45%, #000c 67%, transparent 100%);
+}
+.editorIdentity {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+  position: relative;
+  margin-top: -29px;
+}
+.editorIdentity .nicknameField {
+  min-width: 0;
+  margin: 0;
+  gap: 5px;
+  font-size: 12px;
+}
+.nicknameField input {
+  min-width: 0;
+  padding: 10px 11px;
+  font-size: 14px;
+}
 .photoLabel {
   position: absolute;
-  bottom: 10px;
+  top: 10px;
   right: 10px;
   display: flex;
   align-items: center;
@@ -470,9 +493,9 @@
 .avatarPicker {
   position: relative;
   display: block;
-  width: 62px;
-  height: 62px;
-  margin: 12px 0 16px;
+  width: 74px;
+  height: 74px;
+  margin: 0;
   cursor: pointer;
   border-radius: 50%;
 }
@@ -481,10 +504,10 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
+  width: 74px;
+  height: 74px;
   flex-shrink: 0;
-  border: 1px solid var(--border-default);
+  border: 4px solid var(--surface-card);
   background: var(--surface-subtle);
   border-radius: 50%;
   font-size: 24px;
@@ -499,13 +522,15 @@
 }
 .cameraBadge {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 25px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgb(30 44 24 / 0.4);
+  background: rgb(30 44 24 / 0.38);
   color: white;
   pointer-events: none;
 }
