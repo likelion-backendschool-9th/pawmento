@@ -8,7 +8,7 @@ import {
 import {
   anotherMemory,
   gardenMemories,
-} from "../features/pet/utils/gardenMemories.ts";
+} from "../features/garden/utils/gardenMemories.ts";
 import { journalItems } from "../features/diary/utils/journalItems.ts";
 
 const items = journalItems({

@@ -1,0 +1,27 @@
+/* 정원의 시트 모양. 정원 첫 안내(GardenSky)와 나비 기억 모달(GardenMemoryDialog)이 함께 쓴다(#740 리뷰) */
+.sheet {
+  position: fixed;
+  inset: 0;
+  width: calc(min(100vw, 480px) - 36px);
+  max-width: 444px;
+  max-height: 80dvh;
+  margin: auto;
+  padding: 22px;
+  border: 1px solid #e0dbea;
+  border-radius: 26px;
+  background: #fcf9f5;
+  color: #494255;
+  box-shadow: 0 20px 80px #02021d40;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet::backdrop {
+  background: #03041d9c;
+  backdrop-filter: blur(6px);
+}
+.sheet h2 {
+  font-size: 22px;
+  letter-spacing: -0.7px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}

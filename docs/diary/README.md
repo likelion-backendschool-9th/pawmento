@@ -105,7 +105,7 @@
 | `POST /diaries?petId={petId}` | `content`, `recordedDate`, `attachmentIds`, 선택 `location` | 201, 자유 기록 상세 |
 | `GET /diaries?petId={petId}` | `date` 또는 `from/to`, `page`, `size` | 200, 자유 기록 목록 |
 | `GET /diaries/calendar?petId={petId}` | `month=YYYY-MM` | 200, 해당 월 날짜별 건수 |
-| `GET /diaries/summary?petId={petId}` | 없음 | 200, 일상 홈 요약(오늘 날짜·건수·사진 있는 최근 기록 3개·지난 오늘 3개). [계약](../garden/home-data.md#1-일상-홈의-다이어리-요약-692-r1) (#692) |
+| `GET /diaries/summary?petId={petId}` | 없음 | 200, 일상 홈 요약(건수·사진 있는 최근 기록 3개). 지난 오늘은 #721에서 없앴다. [계약](../garden/home-data.md#1-일상-홈의-다이어리-요약-692-r1) (#692) |
 | `GET /diaries/{diaryId}?petId={petId}` | 없음 | 200, 자유 기록 상세 |
 | `PATCH /diaries/{diaryId}?petId={petId}` | `content`, `recordedDate`, `attachmentIds`, `location`, `version` | 200, 변경 상세 |
 | `DELETE /diaries/{diaryId}?petId={petId}&version={version}` | 필수 쿼리 `version` | 204 |
