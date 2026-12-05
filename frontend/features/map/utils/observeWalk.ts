@@ -8,7 +8,7 @@ const BREAK_AFTER_MS = 45_000;
 const MAX_SPEED_METERS_PER_SECOND = 8;
 
 type Sample = MapPoint & { accuracy: number; timestamp: number };
-type LocationStatus = "waiting" | "ok" | "denied";
+type LocationStatus = "waiting" | "weak" | "ok" | "denied";
 
 type Options = {
   geolocation?: Pick<Geolocation, "watchPosition" | "clearWatch">;
@@ -45,7 +45,7 @@ export function observeWalk({ geolocation, previousPoint, now, interval, onTick,
       if (stopped) return;
       latest = null;
       if (error.code === error.PERMISSION_DENIED && lastFixAt !== null) pendingBreak = true;
-      reportLocation(error.code === error.PERMISSION_DENIED ? "denied" : "waiting");
+      reportLocation(error.code === error.PERMISSION_DENIED ? "denied" : "weak");
     },
     { enableHighAccuracy: true, maximumAge: 5000 },
   );
@@ -55,13 +55,13 @@ export function observeWalk({ geolocation, previousPoint, now, interval, onTick,
     onTick(time);
     if (!latest) {
       if (lastFixAt !== null && time - lastFixAt > MAX_SAMPLE_AGE_MS && location === "ok") {
-        reportLocation("waiting");
+        reportLocation("weak");
       }
       return;
     }
     if (time - latest.timestamp > MAX_SAMPLE_AGE_MS) {
       latest = null;
-      if (location === "ok") reportLocation("waiting");
+      if (location !== "denied") reportLocation("weak");
       return;
     }
     if (lastSampleAt !== null && time - lastSampleAt < SAMPLE_INTERVAL_MS) return;
@@ -72,7 +72,7 @@ export function observeWalk({ geolocation, previousPoint, now, interval, onTick,
     if (!isValidWalkPoint({ ...sample, recordedAt }) ||
         !Number.isFinite(sample.accuracy) || sample.accuracy < 0 ||
         sample.accuracy > MAX_ACCURACY_METERS) {
-      if (location === "ok") reportLocation("waiting");
+      if (location !== "denied") reportLocation("weak");
       return;
     }
     const startsSegment = pendingBreak || (lastFixAt !== null && sample.timestamp - lastFixAt >= BREAK_AFTER_MS);
@@ -81,7 +81,7 @@ export function observeWalk({ geolocation, previousPoint, now, interval, onTick,
       const jitter = Math.max(5, Math.min(12, (anchor.accuracy + sample.accuracy) / 2));
       const elapsedSeconds = (sample.timestamp - lastFixAt) / 1000;
       if (distance > jitter && distance / elapsedSeconds > MAX_SPEED_METERS_PER_SECOND) {
-        if (location === "ok") reportLocation("waiting");
+        if (location !== "denied") reportLocation("weak");
         return;
       }
       if (distance > jitter) anchor = sample;

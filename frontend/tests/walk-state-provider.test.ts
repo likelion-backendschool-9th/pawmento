@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { observeWalk } from "../features/map/utils/observeWalk.ts";
+import { keepWalkScreenAwake } from "../features/map/utils/keepWalkScreenAwake.ts";
 import { serverWalkMapRoute } from "../features/map/utils/serverWalkMapRoute.ts";
 import { createWalkSession } from "../features/map/walkSession.ts";
 import { WalkRecorder } from "../features/map/utils/WalkRecorder.ts";
@@ -153,6 +154,57 @@ test("#733-S3 45초 미만에 복원해도 이전 저장점이 있을 때만 첫
     assert.equal(points[0].breakBefore ?? false, Boolean(previousPoint));
     stop();
   }
+});
+
+test("#733-S4 위치 대기, 약한 신호, 기록 중, 권한 없음 상태를 구분한다", () => {
+  const tracker = fakeTracking();
+  const states: string[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation: (state) => states.push(state), onPoint() {} });
+  tracker.position({ accuracy: 50 });
+  tracker.step(1);
+  tracker.position();
+  tracker.step(1);
+  tracker.step(16);
+  tracker.denied();
+  assert.deepEqual(states, ["waiting", "weak", "ok", "weak", "denied"]);
+  stop();
+});
+
+test("#733-S4 실제 화면 잠금 획득·해제와 화면 복귀를 상태에 반영한다", async () => {
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+  class MockWakeLock extends EventTarget {
+    released = false;
+    type = "screen" as const;
+    onrelease = null;
+    async release() {
+      this.released = true;
+      this.dispatchEvent(new Event("release"));
+    }
+  }
+  const first = Promise.withResolvers<WakeLockSentinel>();
+  const second = Promise.withResolvers<WakeLockSentinel>();
+  const requests = [first, second];
+  const states: boolean[] = [];
+  const stop = keepWalkScreenAwake(page, { request: () => requests.shift()!.promise }, (held) => states.push(held));
+  assert.deepEqual(states, []);
+  const lock = new MockWakeLock();
+  first.resolve(lock);
+  await first.promise;
+  await new Promise(setImmediate);
+  assert.equal(states.at(-1), true);
+  page.visibilityState = "hidden";
+  page.dispatchEvent(new Event("visibilitychange"));
+  await lock.release();
+  assert.equal(states.at(-1), false);
+  page.visibilityState = "visible";
+  page.dispatchEvent(new Event("visibilitychange"));
+  const renewed = new MockWakeLock();
+  second.resolve(renewed);
+  await second.promise;
+  assert.equal(states.at(-1), true);
+  stop();
+  assert.equal(states.at(-1), false);
+  assert.equal(renewed.released, true);
 });
 
 test("#636-S2 위치 권한을 잃으면 마지막 위치를 다시 기록하지 않고 종료하면 감시와 타이머를 정리한다", () => {
