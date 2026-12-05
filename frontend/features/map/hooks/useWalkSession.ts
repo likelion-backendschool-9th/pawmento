@@ -138,6 +138,17 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     }
   }, []);
 
+  useEffect(() => {
+    if (phase !== "walking" || !enabled || !walk || !isServerPetId(walk.petId) || closed || consentNeeded) return;
+    const onOnline = () => {
+      const active = recorder.current;
+      if (operation.current || !active || active.closed || active.pendingCount === 0) return;
+      void send();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [phase, enabled, walk, closed, consentNeeded, send]);
+
   const atLimit = points.length >= MAX_POINTS_PER_WALK;
   const walking = phase === "walking" && enabled && !closed && !atLimit;
   useEffect(() => {
