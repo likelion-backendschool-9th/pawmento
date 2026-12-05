@@ -15,11 +15,17 @@ export type AccountSelectionSource = {
 export type SelectionSaveState = { status: "idle" } | { status: "saving" | "failed"; petId: string };
 /** 저장이 403·404로 거절된 뒤 남은 아이를 다시 확인한 결과. 0마리면 최초 설정으로, 남았으면 관리에서 고르게 한다 */
 export type AccessRecheckState = { status: "idle" | "checking" | "failed" } | { status: "done"; remaining: number };
+/** 화면 진입(주소 변경)마다 시작한 확인. pending인 동안 대상 없는 일반 화면은 내용·요청을 열지 않는다(#626-S3) */
+export type EntryCheckState = { key: string | null; pending: boolean };
+/** 등록·참여 완료 뒤 연결 결과(#626-S4). unsaved는 아이 접근은 확인했지만 계정 선택을 저장하지 못한 상태다 */
+export type SetupResult = "saved" | "unconfirmed" | "unsaved";
 /** 서버 확인 결과와 요청 수명만 보관한다. 선택은 업무 권한 검사를 대신하지 않는다. */
 export function createServerPetSelection(accountId: string, get: (id: string) => Promise<ServerPet>,
   hint: ReturnType<typeof createPetSelectionHint>, onSessionLost: () => void, isSessionCurrent: () => boolean = () => true, now: () => number = Date.now,
   account?: AccountSelectionSource) {
-  let state: ServerPetState = { status: "unselected", pet: null, requestedId: null };
+  // 처음에는 아직 아무것도 확인하지 않은 상태다. unselected(목록을 확인했지만 고른 아이 없음)와 구분해,
+  // 확인이 끝나기 전에 일반 화면의 내용·요청이 시작되지 않게 한다(#626-S2, #694 리뷰)
+  let state: ServerPetState = { status: "loading", pet: null, requestedId: null };
   let save: SelectionSaveState = { status: "idle" };
   let saveRun = 0;
   let recheck: AccessRecheckState = { status: "idle" };
@@ -28,6 +34,10 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   let recheckPetId: string | null = null;
   // 마지막으로 읽거나 저장한 계정 선택의 version. 모르면 저장 전에 다시 읽는다
   let accountVersion: number | null = null;
+  let entry: EntryCheckState = { key: null, pending: false };
+  let entryRun = 0;
+  // 진입 확인은 끝났지만 그 뒤 시작된 확인(포커스 등)이 아직 진행 중이다. 그 결과가 나오면 진입 확인을 끝낸다
+  let entryWaiting = false;
   let active = true, view = 0, session = 0;
   let selected: string | null = null;
   let homeHandoff: { petId: string; session: number; generation: number; expiresAt: number } | null = null;
@@ -37,6 +47,7 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
   const refreshWaiters = new Set<(cancelled?: boolean) => void>();
   function publish(next: ServerPetState) {
     state = next;
+    if (entryWaiting && next.status !== "loading") { entryWaiting = false; entry = { key: entry.key, pending: false }; }
     listeners.forEach((fn) => fn());
     refreshWaiters.forEach((check) => check());
   }
@@ -143,7 +154,8 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
       if (stale()) return false;
       // 여러 마리면 첫 아이를 임의로 고르지 않고 관리에서 고르게 한다
       if (pets.length === 1) return confirm(pets[0].id, false);
-      publish({ status: "unselected", pet: null, requestedId: null });
+      // 목록을 확인한 결과가 0마리일 때만 첫 선택으로 보낸다. 조회 실패는 아래 error로 남긴다(#626-S2)
+      publish({ status: pets.length === 0 ? "empty" : "unselected", pet: null, requestedId: null });
       return false;
     } catch (cause) {
       if (stale()) return false;
@@ -169,31 +181,32 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     }
   }
   // 명시적으로 고른 아이만 계정 선택으로 저장한다. 늦게 끝난 이전 저장은 새 계정·새 선택을 바꾸지 못한다(#626-S5)
-  async function persist(source: AccountSelectionSource, petId: string) {
-    if (!active || !isSessionCurrent() || state.status === "session-lost") return;
+  async function persist(source: AccountSelectionSource, petId: string): Promise<boolean> {
+    if (!active || !isSessionCurrent() || state.status === "session-lost") return false;
     const run = ++saveRun, epoch = session;
     const current = () => active && isSessionCurrent() && epoch === session && run === saveRun;
     setSave({ status: "saving", petId });
     try {
       if (accountVersion === null) {
         const latest = await source.get();
-        if (!current()) return;
+        if (!current()) return false;
         accountVersion = latest.version;
       }
       const saved = await source.put(petId, accountVersion);
-      if (!current()) return;
+      if (!current()) return false;
       accountVersion = saved.version;
       setSave({ status: "idle" });
+      return true;
     } catch (cause) {
-      if (!current()) return;
+      if (!current()) return false;
       const code = cause instanceof ApplicationError ? cause.code : null;
-      if (code === "UNAUTHORIZED") { expire(); return; }
+      if (code === "UNAUTHORIZED") { expire(); return false; }
       // 접근 회수·없는 아이는 저장 실패가 아니라 접근 상실이다. 그 아이의 화면을 정리하고 관리에서 다시 고르게 한다
       if (code === "FORBIDDEN" || code === "NOT_FOUND") {
         setSave({ status: "idle" });
         revoke(petId, code === "FORBIDDEN" ? "forbidden" : "missing");
         await recheckAccessible(source);
-        return;
+        return false;
       }
       // 다른 기기가 먼저 바꿨다. 최신 version만 읽고 자동으로 다시 보내지 않는다
       if (code === "CONFLICT") {
@@ -201,22 +214,64 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
           const latest = await source.get();
           if (current()) accountVersion = latest.version;
         } catch (reload) {
-          if (!current()) return;
+          if (!current()) return false;
           // 다시 읽다가 세션이 끝났으면 저장 실패가 아니라 로그인 복구다
-          if (reload instanceof ApplicationError && reload.code === "UNAUTHORIZED") { expire(); return; }
+          if (reload instanceof ApplicationError && reload.code === "UNAUTHORIZED") { expire(); return false; }
           accountVersion = null;
         }
-        if (!current()) return;
+        if (!current()) return false;
       }
       setSave({ status: "failed", petId });
+      return false;
     }
+  }
+  // 선택 버튼 직후의 홈 전환 한 번만 확인 결과를 이어 쓰게 표시한다
+  function handOffHome(id: string) {
+    if (!active || !isSessionCurrent() || state.status !== "ready" || state.pet?.id !== id) return false;
+    homeHandoff = { petId: id, session, generation: access.get(id)!, expiresAt: now() + 5000 };
+    return true;
+  }
+  // 등록·참여 완료는 선택 저장이 성공한 뒤에 홈으로 간다. 저장만 실패하면 확인한 아이를 둔 채 저장만 다시 시도하게 한다(#626-S4)
+  async function finishSetup(id: string): Promise<SetupResult> {
+    if (!active || !isSessionCurrent() || state.status !== "ready" || state.pet?.id !== id) return "unconfirmed";
+    if (account && !await persist(account, id))
+      return active && isSessionCurrent() && state.status === "ready" && state.pet?.id === id ? "unsaved" : "unconfirmed";
+    return handOffHome(id) ? "saved" : "unconfirmed";
+  }
+  function resolve(explicitId?: string, enteringHomeFromSelection = false): Promise<boolean> {
+    const handoff = homeHandoff;
+    homeHandoff = null;
+    // 선택 버튼 직후의 홈 전환 한 번만 이어 쓴다. 포커스·직접 링크·재진입은 재조회한다.
+    if (enteringHomeFromSelection && explicitId !== undefined && handoff?.petId === explicitId &&
+        active && isSessionCurrent() && handoff.session === session && handoff.generation === access.get(explicitId) &&
+        now() < handoff.expiresAt && state.status === "ready" && state.pet?.id === explicitId) return Promise.resolve(true);
+    // 계정 선택이 있으면 브라우저 힌트는 서버 선택을 덮지 않는다
+    const id = explicitId ?? selected ?? (account ? null : hint.read(accountId));
+    // 이번 세션에 고른 아이의 접근이 사라졌으면 남은 아이를 다시 찾는다. 마지막 아이였으면 0마리로 이어진다(#626-S4)
+    if (id !== null && explicitId === undefined && account) {
+      const epoch = session;
+      return confirm(id, false).then((ok) => ok || !active || !isSessionCurrent() || epoch !== session || state.status !== "unselected" || state.requestedId !== id ? ok : restore(account));
+    }
+    if (id !== null) return confirm(id, explicitId !== undefined);
+    if (account) return restore(account);
+    view++; publish({ status: "unselected", pet: null, requestedId: null });
+    return Promise.resolve(false);
+  }
+  function setEntry(next: EntryCheckState) {
+    entry = next;
+    listeners.forEach((fn) => fn());
   }
   return {
     getSnapshot: () => state,
     getSaveSnapshot: () => save,
     getRecheckSnapshot: () => recheck,
+    getEntrySnapshot: () => entry,
     retryRecheck() {
       if (account && recheck.status === "failed") void recheckAccessible(account);
+    },
+    // 주소로 연 아이에 접근할 수 없으면 남은 아이가 있는지 확인한다. 0마리면 첫 선택으로 보낸다(#626-S3)
+    checkRemaining() {
+      if (account && (state.status === "forbidden" || state.status === "missing") && recheck.status === "idle") void recheckAccessible(account);
     },
     expire,
     denyAccess(petId: string) { revoke(petId, "forbidden"); },
@@ -244,28 +299,29 @@ export function createServerPetSelection(accountId: string, get: (id: string) =>
     },
     async confirmForHome(id: string) {
       const confirmed = await confirm(id, true);
-      if (!confirmed || !active || !isSessionCurrent() || state.status !== "ready" || state.pet?.id !== id) return false;
-      homeHandoff = { petId: id, session, generation: access.get(id)!, expiresAt: now() + 5000 };
+      if (!confirmed || !handOffHome(id)) return false;
       if (account) void persist(account, id);
       return true;
     },
+    async completeSetup(id: string): Promise<SetupResult> {
+      return await confirm(id, true) ? finishSetup(id) : "unconfirmed";
+    },
+    retrySetupSave: finishSetup,
     retrySave() {
       if (account && save.status === "failed") void persist(account, save.petId);
     },
-    resolve(explicitId?: string, enteringHomeFromSelection = false) {
-      const handoff = homeHandoff;
-      homeHandoff = null;
-      // 선택 버튼 직후의 홈 전환 한 번만 이어 쓴다. 포커스·직접 링크·재진입은 재조회한다.
-      if (enteringHomeFromSelection && explicitId !== undefined && handoff?.petId === explicitId &&
-          active && isSessionCurrent() && handoff.session === session && handoff.generation === access.get(explicitId) &&
-          now() < handoff.expiresAt && state.status === "ready" && state.pet?.id === explicitId) return Promise.resolve(true);
-      // 계정 선택이 있으면 브라우저 힌트는 서버 선택을 덮지 않는다
-      const id = explicitId ?? selected ?? (account ? null : hint.read(accountId));
-      if (id !== null) return confirm(id, explicitId !== undefined);
-      if (account) return restore(account);
-      view++; publish({ status: "unselected", pet: null, requestedId: null });
-      return Promise.resolve(false);
+    // 주소가 바뀔 때마다 부른다. 그 진입의 확인이 끝날 때까지 entry.pending을 유지한다(#626-S3, #694 리뷰)
+    enter(key: string, explicitId?: string, enteringHomeFromSelection = false) {
+      const run = ++entryRun;
+      entryWaiting = false;
+      setEntry({ key, pending: true });
+      return resolve(explicitId, enteringHomeFromSelection).finally(() => {
+        if (run !== entryRun) return;
+        if (state.status === "loading") entryWaiting = true;
+        else setEntry({ key, pending: false });
+      });
     },
+    resolve,
     activate() { active = true; },
     cancel,
     dispose(clearHint = true) {

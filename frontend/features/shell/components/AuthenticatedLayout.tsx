@@ -8,7 +8,7 @@ import { questionWriteRoute } from "../../question/utils/questionWriteView";
 import { ServerQuestionWriter } from "../../question/components/ServerQuestionWriter";
 import { questionReadRoute } from "../../question/api/questionReadApi";
 import { ServerQuestionScreen } from "../../question/components/ServerQuestionScreen";
-import { redirect, usePathname, useSearchParams } from "next/navigation";
+import { redirect, RedirectType, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
@@ -31,6 +31,7 @@ import { mailboxRoute } from "../../postcard/utils/mailboxView";
 import { Shell } from "./AppShell";
 import { useCurrentPet } from "../../pet/hooks/PetContext";
 import { legacyPetModeId, petManagementModeHref } from "../../pet/utils/petManagementMode";
+import { emptyPetEntry, hidesAppMenu } from "../../pet/utils/emptyPetEntry";
 
 export function AuthenticatedLayout({
   children,
@@ -90,9 +91,17 @@ export function AuthenticatedLayout({
 
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { dependencies } = useApp();
-  const { state } = useSelectedPetContext();
+  const { state, recheckState, explicitPetId, entryPending } = useSelectedPetContext();
   const modePetId = legacyPetModeId(pathname);
   if (modePetId) redirect(petManagementModeHref(modePetId, "direct"));
+  // 함께하는 아이가 0마리면 일반 화면의 내용·요청을 열기 전에 첫 선택으로 바꾼다(#626-S3)
+  const entry = emptyPetEntry(pathname, explicitPetId, state, recheckState, entryPending);
+  if (entry === "welcome") redirect("/welcome", RedirectType.replace);
+  // 0마리 최초 설정과 확인 중인 화면에는 일반 메뉴를 두지 않는다(#626 최초 설정 경계)
+  const bare = hidesAppMenu(pathname, entry, state, recheckState);
+  if (entry !== "open") return <Shell pet={undefined} route={pathname} bare>
+    {entry === "failed" ? <ServerPetStatus /> : <p className="loading-bar" role="status">함께하는 친구를 확인하고 있어요…</p>}
+  </Shell>;
   const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
   const write = diaryWriteRoute(pathname);
   const memoryMap = serverMemoryMapRoute(pathname);
@@ -102,7 +111,7 @@ function HttpExperience({ pathname, children }: { pathname: string; children: Re
   const mailbox = pet ? mailboxRoute(pathname, pet.id) : null;
   const question = pet ? questionReadRoute(pathname, pet.id) : null;
   const home = pathname === "/home" || /^\/pets\/[1-9]\d*(?:\/garden)?$/.test(pathname);
-  return <Shell pet={pet} route={pathname}>
+  return <Shell pet={pet} route={pathname} bare={bare}>
     {walkMap ? <ServerWalkScreen key={pathname} route={walkMap} /> : isHttpEntryRoute(pathname) ? children : memoryMap ? <ServerMemoryPinScreen key={memoryMap.petId} petId={memoryMap.petId} /> : questionWrite ? <ServerQuestionWriter key={`${questionWrite.petId}:${pathname}`} route={questionWrite} /> : write ? <ServerDiaryWriter key={`${write.petId}:${pathname}`} petId={write.petId} diaryId={write.diaryId} /> : diary && pet ? <ServerDiaryScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={diary} /> :
       question && pet ? <ServerQuestionScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={question} /> :
       mailbox && pet ? <ServerMailboxScreen key={`${pet.id}:${pet.mode}:${pet.accessRole}:${pathname}`} pet={pet} route={mailbox} api={dependencies.postcards} member={dependencies.member} diaryRead={dependencies.diaryRead} /> : home ? <ServerHomeScreen /> :
