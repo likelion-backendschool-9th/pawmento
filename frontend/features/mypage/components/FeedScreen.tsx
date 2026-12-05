@@ -104,19 +104,28 @@ function FeedProfile({
           {appearance.cover ? (
             <Photo src={appearance.cover} alt="" className={s.coverPhoto} />
           ) : (
-            <>
-              <div className={s.coverArt}>
-                <Icon name="leaf" size={45} />
-                <span />
-                <span />
-              </div>
-              <p>차곡차곡, 우리의 이야기</p>
-            </>
+            <div className={s.coverArt} />
           )}
         </div>
         <div className={s.profile}>
           <div className={s.profileTop}>
             <Avatar name={shownName} photo={appearance.avatar} large />
+            <div className={s.identity}>
+              <h1>{shownName}</h1>
+              {tag && <span className={s.tag}>#{tag}</span>}
+            </div>
+          </div>
+          {appearance.bio && <p className={s.bio}>{appearance.bio}</p>}
+          <div className={s.profileBottom}>
+            <div className={s.meta}>
+              {authored ? (
+                <span>
+                  <strong>{authored.length}</strong>개의 이야기
+                </span>
+              ) : (
+                <span>나의 이야기가 모이는 곳</span>
+              )}
+            </div>
             {own ? (
               <button
                 type="button"
@@ -131,22 +140,6 @@ function FeedProfile({
                 커뮤니티로
               </Link>
             )}
-          </div>
-          <div className={s.identity}>
-            <h1>{shownName}</h1>
-            {tag && <span className={s.tag}>#{tag}</span>}
-          </div>
-          {appearance.bio && <p className={s.bio}>{appearance.bio}</p>}
-          <div className={s.meta}>
-            {authored ? (
-              <span>
-                <Icon name="book" size={14} />
-                <strong>{authored.length}</strong>개의 이야기
-              </span>
-            ) : (
-              <span>나의 이야기가 모이는 곳</span>
-            )}
-            {demo && <span className={s.demo}>디자인 미리보기</span>}
           </div>
         </div>
       </div>
@@ -217,6 +210,7 @@ function FeedProfile({
                   alt={post.title}
                   className={s.gridPhoto}
                 />
+                <span className={s.albumCaption}>{post.title}</span>
               </button>
             ))}
           </div>
@@ -275,7 +269,7 @@ function FeedProfile({
         )}
       </div>
       {demo && (
-        <p className={s.previewNote}>피드 디자인을 위한 예시 글이에요.</p>
+        <p className={s.previewNote}>디자인 미리보기 · 예시 글이에요.</p>
       )}
       {editing && (
         <FeedProfileEditor

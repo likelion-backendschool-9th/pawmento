@@ -115,9 +115,7 @@ export function FeedProfileEditor({
                 className={s.coverPhoto}
               />
             ) : (
-              <span className={s.coverArt}>
-                <Icon name="leaf" size={40} />
-              </span>
+              <span className={s.coverArt} />
             )}
             <span className={s.photoLabel}>
               <Icon name="camera" size={16} />

@@ -1,61 +1,23 @@
 .feed {
-  margin: -10px -4px;
   min-width: 0;
+  margin: -8px 0 0;
 }
 .profileCard {
-  background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 26px;
   overflow: hidden;
-  box-shadow: 0 5px 22px #69764c08;
 }
 .cover {
-  height: 135px;
+  height: 126px;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(115deg, #edf0df, #f6ecdc);
-}
-.cover > p {
-  position: absolute;
-  left: 22px;
-  top: 13px;
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.8px;
-  color: #6b7956;
+  border-radius: 20px 20px 5px 5px;
+  background: var(--surface-subtle);
 }
 .coverArt {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(100deg, #f1f3e5ed 15%, #f4f0e3a0),
-    url("/images/watercolor-garden.png") center 55% / cover;
-}
-.coverArt > svg {
-  position: absolute;
-  right: 33px;
-  top: 28px;
-  color: #839569;
-  transform: rotate(-20deg);
-  opacity: 0.7;
-  stroke-width: 1.1;
-}
-.coverArt > span {
-  position: absolute;
-  width: 70px;
-  height: 130px;
-  border: 1px solid #ffffffad;
-  border-radius: 80% 0;
-  right: 15px;
-  top: 10px;
-  transform: rotate(22deg);
-}
-.coverArt > span:last-child {
-  right: 85px;
-  top: 56px;
-  width: 34px;
-  height: 85px;
-  transform: rotate(-25deg);
+    linear-gradient(90deg, #f7f8ed55, #f8f3e333),
+    url("/images/watercolor-garden.png") center 54% / cover;
 }
 .coverPhoto {
   display: block;
@@ -64,163 +26,162 @@
   position: relative;
 }
 .profile {
-  position: relative;
-  padding: 0 20px 21px;
+  padding: 20px 3px 0;
 }
 .profileTop {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: -33px;
-  margin-bottom: 13px;
+  align-items: center;
+  gap: 15px;
 }
 .avatar {
   position: relative;
-  width: 37px;
-  height: 37px;
-  border-radius: 38% 42% 40% 42%;
   display: grid;
   place-items: center;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  overflow: hidden;
+  border-radius: 50%;
   background: var(--surface-subtle);
   color: var(--brand-primary);
-  font-size: 16px;
-  font-weight: 600;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 550;
 }
 .avatarLarge {
-  width: 80px;
-  height: 80px;
-  border: 5px solid var(--surface-card);
-  border-radius: 35% 40% 38% 36%;
-  background: #dce5ce;
-  color: #576e40;
-  font-size: 30px;
-  transform: rotate(-3deg);
+  width: 66px;
+  height: 66px;
+  background: color-mix(
+    in srgb,
+    var(--surface-subtle) 75%,
+    var(--surface-card)
+  );
+  border: 1px solid var(--border-default);
+  font-size: 25px;
 }
 .avatarPhoto {
   display: block;
   width: 100%;
   height: 100%;
 }
-.edit {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 38px;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  background: var(--surface-subtle);
-  padding: 0 11px;
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 550;
-  margin-bottom: 4px;
-}
 .identity {
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 5px 7px;
+  flex-wrap: wrap;
 }
 .identity h1 {
   min-width: 0;
   margin: 0;
-  font-size: 24px;
-  font-weight: 650;
+  font-size: 25px;
+  font-weight: 600;
   line-height: 1.4;
-  letter-spacing: -0.6px;
-  word-break: keep-all;
+  letter-spacing: -0.7px;
   overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 .tag {
-  font-size: 13px;
   color: var(--text-secondary);
+  font-size: 12px;
   white-space: nowrap;
 }
 .bio {
-  margin: 9px 0 0;
+  margin: 17px 0 0;
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  margin-top: 15px;
-  font-size: 11px;
   color: var(--text-secondary);
 }
-.meta > span:first-child {
+.profileBottom {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 13px 0 20px;
+}
+.meta {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 .meta strong {
   color: var(--text-primary);
   font-weight: 600;
+  margin-right: 3px;
 }
-.demo {
-  font-size: 10px;
-  padding: 3px 6px;
+.edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 0 11px;
+  min-height: 36px;
+  color: var(--text-secondary);
   border: 1px solid var(--border-default);
-  border-radius: 5px;
+  background: var(--surface-card);
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 500;
 }
 .tabs {
   display: flex;
-  gap: 4px;
-  padding: 20px 0 14px;
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: 23px;
 }
 .tabs button {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
-  min-height: 44px;
-  padding: 8px 2px;
+  min-height: 49px;
+  padding: 10px 2px;
   border: 0;
-  border-radius: 14px;
-  color: var(--text-secondary);
+  border-radius: 0;
   background: transparent;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
 }
 .tabs button[aria-selected="true"] {
   color: var(--brand-primary);
   font-weight: 650;
-  background: var(--surface-subtle);
+}
+.tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  width: 24px;
+  border-radius: 2px;
+  background: var(--brand-primary);
 }
 .panel {
   min-height: 230px;
 }
 .post {
-  display: flex;
-  gap: 10px;
-  padding: 18px 15px 16px;
-  margin-bottom: 12px;
-  background: var(--surface-card);
-  border: 1px solid var(--border-default);
-  border-radius: 19px;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--border-default) 65%, transparent);
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 9px;
+  padding: 0 0 23px;
+  margin-bottom: 23px;
+  border-bottom: 1px solid var(--border-default);
 }
 .avatarLink {
-  flex-shrink: 0;
-  align-self: flex-start;
+  grid-column: 1;
+  grid-row: 1;
 }
 .postContent {
-  min-width: 0;
-  flex: 1;
+  display: contents;
 }
 .byline {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -239,7 +200,10 @@
   color: var(--text-secondary);
 }
 .postOpen {
-  display: block;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   width: 100%;
   padding: 0;
   background: none;
@@ -249,8 +213,8 @@
   color: inherit;
 }
 .postOpen h2 {
-  margin: 9px 0 6px;
-  font-size: 15px;
+  margin: 13px 0 5px;
+  font-size: 16px;
   line-height: 1.6;
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -264,11 +228,13 @@
 .postPhoto {
   display: block;
   width: 100%;
-  aspect-ratio: 1.35;
+  order: -1;
+  aspect-ratio: 1.3;
   border-radius: 13px;
   margin-top: 13px;
 }
 .postMeta {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -283,17 +249,28 @@
 }
 .photos {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  padding-top: 1px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 13px;
+  padding: 0 2px;
 }
 .photos button {
   min-width: 0;
-  border: 0;
-  padding: 0;
-  border-radius: 12px;
+  padding: 7px 7px 12px;
+  border: 1px solid #eee9dc;
+  background: var(--surface-card);
+  border-radius: 3px;
+  box-shadow: 0 3px 9px #54482c09;
+}
+.albumCaption {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
   overflow: hidden;
-  background: var(--surface-subtle);
+  text-overflow: ellipsis;
+  text-align: center;
 }
 .gridPhoto {
   display: block;
@@ -395,9 +372,14 @@
   .tabs svg {
     width: 15px;
   }
-  .post {
-    padding-inline: 14px;
-    gap: 8px;
+  .profile {
+    padding-inline: 0;
+  }
+  .profileTop {
+    gap: 12px;
+  }
+  .identity h1 {
+    font-size: 23px;
   }
 }
 .editor {
@@ -470,7 +452,7 @@
   margin: -25px 0 22px 15px;
   border: 4px solid var(--surface-card);
   background: var(--surface-subtle);
-  border-radius: 28px;
+  border-radius: 50%;
   font-size: 26px;
   color: var(--brand-primary);
   cursor: pointer;
@@ -479,7 +461,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 24px;
+  border-radius: 50%;
   overflow: hidden;
 }
 .cameraBadge {
@@ -562,6 +544,6 @@
 }
 :global([data-mode="GARDEN"]) .coverArt {
   background:
-    linear-gradient(100deg, #f0edf4eb, #f4efe7b3),
-    url("/images/watercolor-garden.png") center / cover;
+    linear-gradient(90deg, #e9e4f16e, #faf2e652),
+    url("/images/watercolor-garden.png") center 54% / cover;
 }
