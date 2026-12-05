@@ -12,13 +12,11 @@ export type FeedAppearance = {
 };
 export function FeedProfileEditor({
   value,
-  tag,
   demo,
   onSave,
   onClose,
 }: {
   value: FeedAppearance;
-  tag?: string;
   demo: boolean;
   onSave: (next: FeedAppearance) => Promise<void>;
   onClose: () => void;
@@ -160,10 +158,6 @@ export function FeedProfileEditor({
                 }}
               />
             </label>
-            <div className={s.editorNameLine}>
-              <span className={s.editorName}>{draft.nickname}</span>
-              {tag && <span className={s.editorTag}>#{tag}</span>}
-            </div>
           </div>
           {!demo && (
             <p className={s.editorNote}>
