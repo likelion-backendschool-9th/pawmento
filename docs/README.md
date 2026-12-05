@@ -20,7 +20,7 @@
 | 여러 도메인 공통이고 한 파일로 길어 나눈 것 | `docs/<이름>/README.md`와 나눈 파일 | `docs/frontend-structure/` |
 
 ## 도메인 폴더
-도메인 이름은 문서 폴더, 백엔드 패키지, 프론트엔드 경로에서 같게 쓴다: `member`, `pet`, `diary`, `question`, `media`, `map`, `admin`, `mypage`, `community`, `family`, `postcard`, `report`. 도메인은 미리 정하지 않고, 그 도메인을 시작할 때 이 목록에 더한다.
+도메인 이름은 문서 폴더, 백엔드 패키지, 프론트엔드 경로에서 같게 쓴다: `member`, `pet`, `diary`, `question`, `media`, `map`, `admin`, `mypage`, `community`, `family`, `postcard`, `report`, `garden`. 도메인은 미리 정하지 않고, 그 도메인을 시작할 때 이 목록에 더한다.
 
 - 도메인 `README.md`는 여러 이슈에 걸친 것을 모은다: 이슈와 문서 표(이슈 링크, 내용, 문서 링크), 정한 것(항목 끝에 이슈 번호), 데이터 구조 요약, 아직 정하지 않은 것.
 - `<기능>.md`는 이슈 하나의 계획이다: 요구사항과 시나리오, 범위 밖, 작업 순서, 정한 것, 가정, 참고.
@@ -41,6 +41,8 @@
 - [공통 HTTP 진입과 서버 반려동물 선택](frontend-structure/server-entry.md) — #385, 운영 API 전환 #200과 다이어리 조회 #366의 선행 계약안.
 
 - [로그인 후 기본 반려동물과 홈 연결](pet/home-entry.md) — #626, 계정 공통 마지막 선택 복원·0마리 온보딩 제한·실제 홈 디자인/데이터 연결 계획.
+
+- [일상 홈 집계와 정원 나비 기억](garden/home-data.md) — #692, 다이어리 요약·질문 카드·정원 무작위 기억 API 계약.
 
 ## 질문·다이어리·파일 개발 설계
 
