@@ -52,17 +52,19 @@ export function locationPickStep(consentRequired: boolean, dismissed: boolean): 
   return dismissed ? "blocked" : "ask";
 }
 
-/** 저장된 AUTO 일기에서 위치는 그대로 두고 첨부만 바꾸면 서버가 남은 사진으로 대표 위치를 다시 고른다. 미동의 회원이면 이 저장도
- * 위치를 새로 고르는 것과 같아, 동의를 받거나 위치를 빼야 저장한다. 서버 동의 확인이 꺼진 동안 다른 사진의 좌표가 저장되지 않게
- * 한다(#716 리뷰) */
 /** 사진 위치 후보를 서버에 물을지. 미동의 회원은 묻지 않는다. 서버 동의 확인이 꺼진 동안에도 다른 사진의 좌표가 미리보기에 오지 않게 하고,
  * 동의하면(계정을 다시 불러오면) 그때의 첨부 조합으로 묻는다. 새 일기의 사진 위치 기본값(autoDefault)은 이미 동의 회원만이다(#716 리뷰) */
 export function photoCandidateLookup({ checkAuto, autoDefault, consentRequired }: { checkAuto: boolean; autoDefault: boolean; consentRequired: boolean }) {
   return !consentRequired && (checkAuto || autoDefault);
 }
 
-export function recomputesAutoWithoutConsent({ consentRequired, savedMode, value, attachmentsChanged }: {
-  consentRequired: boolean; savedMode: string | undefined; value: DiaryLocationInput | undefined; attachmentsChanged: boolean;
+/** 이 저장이 위치를 새로 저장하거나 서버가 다시 계산하게 하는지. AUTO·MANUAL을 보내거나, 위치는 그대로 두고 저장된 AUTO 일기의
+ * 첨부만 바꿔 서버가 남은 사진으로 대표 위치를 다시 고르면 true다. NONE이나, 위치와 첨부를 그대로 둔 저장은 false다.
+ * 작성 화면은 true인 저장을 보내기 직전에 서버의 지금 동의 상태를 다시 읽고, 미동의면 동의를 받거나 위치를 빼야 저장한다.
+ * 위치를 고른 뒤 다른 기기에서 철회했어도 서버 동의 확인이 꺼진 동안 위치가 저장되지 않게 한다(#716 리뷰) */
+export function savesLocation({ sent, savedMode, attachmentsChanged }: {
+  sent: DiaryLocationInput | undefined; savedMode: string | undefined; attachmentsChanged: boolean;
 }) {
-  return consentRequired && savedMode === "AUTO" && value === undefined && attachmentsChanged;
+  if (sent) return sent.mode !== "NONE";
+  return savedMode === "AUTO" && attachmentsChanged;
 }

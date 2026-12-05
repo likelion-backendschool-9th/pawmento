@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { today } from "@/lib/date";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { locationPickStep, type LocationPickPurpose, hasPhotoWithoutLocation, photoCandidateLookup, recomputesAutoWithoutConsent, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, type LocationPickPurpose, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -84,9 +84,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [consentNotice, setConsentNotice] = useState(false);
   // 이 작성 화면에서 동의했으면, 그 전에 올린 사진은 위치가 지워져 있다고 알린다(#716 리뷰)
   const [agreedHere, setAgreedHere] = useState(false);
-  // 미동의 회원이 저장된 AUTO 일기의 첨부만 바꾸면 서버가 대표 위치를 다시 고르므로, 동의하거나 위치를 빼야 저장한다(#716 리뷰)
-  const recomputeBlocked = recomputesAutoWithoutConsent({ consentRequired: locationConsentRequired, savedMode: record?.location?.mode, value: location, attachmentsChanged: uploads.changed });
-  const [recomputeNotice, setRecomputeNotice] = useState(false);
+  // 위치를 저장하거나 서버가 다시 계산하는 저장은 미동의면 동의하거나 위치를 빼야 보낸다. 보내기 직전에 서버의 동의 상태를 다시 읽는다(#716 리뷰)
+  const outgoingLocation = submittedLocation(location, autoDefault, autoLocation.candidate);
+  const withLocation = savesLocation({ sent: outgoingLocation, savedMode: record?.location?.mode, attachmentsChanged: uploads.changed });
+  const recomputesOnly = withLocation && !outgoingLocation;
+  const [locationSaveNotice, setLocationSaveNotice] = useState(false);
+  const checkingConsent = useRef(false);
   const strippedPhotoNotice = agreedHere && hasPhotoWithoutLocation(uploads.items);
   // 서버가 저장·후보 조회에서 동의가 필요하다고 하면 입력을 지키고 시트를 띄운다
   const consentFailure = mutation.failure === "location-consent" || autoLocation.error === "location-consent";
@@ -134,12 +137,20 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     if ((checkAuto || autoDefault) && (document.hidden || !navigator.onLine)) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
-    if (recomputeBlocked) {
-      setRecomputeNotice(true); setConsentFor("save");
-      if (!consentDismissed) openConsentSheet();
-      return;
+    const sent = outgoingLocation;
+    if (withLocation) {
+      if (checkingConsent.current) return;
+      checkingConsent.current = true;
+      let consented: boolean;
+      try { consented = await locationConsentNow(); }
+      catch { setValidation("위치정보 동의 상태를 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요."); return; }
+      finally { checkingConsent.current = false; }
+      if (!consented) {
+        setLocationSaveNotice(true); setConsentFor("save");
+        if (!consentDismissed) openConsentSheet();
+        return;
+      }
     }
-    const sent = submittedLocation(location, autoDefault, autoLocation.candidate);
     const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: sent ? { ...sent } : undefined, automaticCandidate: submissionAutomaticCandidate(sent, checkAuto, autoLocation.candidate) };
     await mutation.run(() => {
       uploads.markSubmitted();
@@ -148,6 +159,14 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       remember(null); setSaved(true); setBaseline(draft);
       router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
     }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids));
+  }
+  // 위치를 저장하는 요청을 보내기 직전에 서버의 지금 동의 상태를 읽는다. 다른 기기에서 철회했으면 화면의 계정도 갱신한다(#716 리뷰)
+  async function locationConsentNow() {
+    if (locationConsentRequired) return false;
+    const current = await app.dependencies.member.current();
+    if (!current?.locationConsentRequired) return true;
+    void app.reloadAccount().catch(() => undefined);
+    return false;
   }
   // 지도 선택과 "사진 위치 사용"은 같은 동의 단계를 거친다(#678-S6)
   function beforePick(purpose: LocationPickPurpose) {
@@ -165,7 +184,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     try {
       await app.dependencies.member.agreeLocationConsent();
       await app.reloadAccount();
-      setConsentSheet(false); setConsentNotice(false); setAgreedHere(true);
+      setConsentSheet(false); setConsentNotice(false); setLocationSaveNotice(false); setAgreedHere(true);
       // 저장이나 사진 위치 확인이 막혔던 경우는 입력을 그대로 두고 다시 시도하게 한다. 위치 붙이기에서 띄웠으면 지도를 열고,
       // "사진 위치 사용"에서 띄웠으면 사진 위치로 바꾼다
       if (consentFor === "save") autoLocation.retry();
@@ -195,7 +214,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
           <ServerDiaryLocation autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={changeLocation} />
-          {recomputeNotice && recomputeBlocked && <p role="status">사진을 바꾸면 일기 위치를 남은 사진에서 다시 골라요. 위치정보 이용에 동의하거나 위치를 빼고 저장해 주세요. <button type="button" className="text-link" onClick={() => { setConsentFor("save"); openConsentSheet(); }}>동의하기</button> <button type="button" className="text-link" onClick={() => changeLocation({ mode: "NONE" })}>위치 빼기</button></p>}
+          {locationSaveNotice && withLocation && <p role="status">{recomputesOnly ? "사진을 바꾸면 일기 위치를 남은 사진에서 다시 골라요. " : ""}위치를 저장하려면 위치정보 이용에 동의해야 해요. 동의하거나 위치를 빼고 저장해 주세요. <button type="button" className="text-link" onClick={() => { setConsentFor("save"); openConsentSheet(); }}>동의하기</button> <button type="button" className="text-link" onClick={() => changeLocation({ mode: "NONE" })}>위치 빼기</button></p>}
           {consentNotice && locationConsentRequired && <p role="status">위치정보 이용에 동의해야 위치를 붙일 수 있어요. 위치 없이도 기록할 수 있어요. <button type="button" className="text-link" onClick={openConsentSheet}>동의하기</button></p>}
           {strippedPhotoNotice && <p role="status">동의 전에 올린 사진은 위치가 지워져 있어요. 다시 추가하면 촬영 위치를 쓸 수 있어요.</p>}
           <label htmlFor="server-diary-content">우리의 이야기</label>
