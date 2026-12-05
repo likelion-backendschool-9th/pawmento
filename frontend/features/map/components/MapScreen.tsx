@@ -15,7 +15,7 @@ import { NaverMapCanvas } from "./NaverMapCanvas";
 import { StaticMapCanvas } from "./StaticMapCanvas";
 import { pinDetail } from "../utils/pinDetail";
 import { pinMarkup, type PinMode } from "../utils/pinMarkup";
-import { usePetWalkSession } from "../hooks/WalkSessionProvider";
+import { usePetWalkSession, useWalkMapView } from "../hooks/WalkSessionProvider";
 import { ServerMapNavigation } from "./ServerMapNavigation";
 import { WalkWidget } from "./WalkWidget";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
@@ -52,7 +52,7 @@ export function MapScreen({
   // 화면 확인용 예시 핀은 데모 계정에만 보여 준다
   const sample = isDemoAccount(account);
   const { session, otherPetId, completed, dismissResult } = usePetWalkSession(
-    pet.id, ready && (!server || initialView === "outing"),
+    pet.id, pet.name, ready && (!server || initialView === "outing"),
   );
   const walkCanvasProps = { points: session?.points ?? [], current: session?.points.at(-1) ?? null };
   const garden = pet.mode === "GARDEN";
@@ -68,6 +68,8 @@ export function MapScreen({
   const request = useRef(0);
   // 산책 세션은 탭을 바꿔도 유지하고, 각 탭의 표시 내용만 나눈다.
   const [view, setView] = useState<"outing" | "pins" | "walks">(initialView);
+  const openOuting = useCallback(() => setView("outing"), []);
+  useWalkMapView(pet.id, view === "outing", openOuting);
   const [history, setHistory] = useState({ date: initialDate, walkId: completed?.walk.walkId ?? null });
   // 이미 열린 데모 화면에서 새로 끝난 산책만 날짜 선택에 반영한다.
   if (!server && initialDate === null && completed && history.walkId !== completed.walk.walkId) {
@@ -165,7 +167,7 @@ export function MapScreen({
         }}
       />}
       {server ? <ServerMapNavigation petId={pet.id} view={view} historyDate={view === "outing" && session?.phase === "ended" && session.walk ? seoulDate(session.walk.startedAt) : null} /> : <div className={styles.switch} role="group" aria-label="지도 보기">
-        <button ref={outingSwitch} type="button" aria-pressed={view === "outing"} onClick={() => setView("outing")}>
+        <button ref={outingSwitch} type="button" aria-pressed={view === "outing"} onClick={openOuting}>
           <Icon name="paw" size={16} />산책가기
         </button>
         <button ref={walksSwitch} type="button" aria-pressed={view === "walks"} onClick={openWalks}>

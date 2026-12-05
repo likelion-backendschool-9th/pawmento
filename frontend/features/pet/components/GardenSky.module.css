@@ -1,7 +1,7 @@
 .sky {
   position: relative;
   margin: 0 -18px;
-  height: calc(100dvh - var(--app-header-height) - var(--app-nav-height));
+  height: calc(100dvh - var(--app-header-height) - var(--app-nav-height) - var(--walk-return-space, 0px));
   min-height: 480px;
   overflow: hidden;
   background: #030530;

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
+import { WalkReturnBar } from "@/features/map/components/WalkReturnBar";
 import { HomeProfileControl } from "./HomeProfileControl";
 import type { NavigationPet } from "./NavPetPortrait";
 import { activeNavigation, appNavigation } from "../utils/navigation";
@@ -50,6 +51,7 @@ export function SpaceShell({
           {children}
         </main>
       </div>
+      <WalkReturnBar pathname={route} />
       <nav className={s.bottomNav} aria-label="주요 메뉴">
         {appNavigation(pet?.id, pet?.mode).map((link) => link.key === "home"
           ? <HomeProfileControl key={link.key} pet={pet} active={active === "home"} /> : (
