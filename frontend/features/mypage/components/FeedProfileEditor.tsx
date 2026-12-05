@@ -94,8 +94,8 @@ export function FeedProfileEditor({
       >
         <header>
           <div>
-            <span className={s.eyebrow}>나를 담는 공간</span>
-            <h2 id={`${uid}-title`}>프로필 다듬기</h2>
+            <h2 id={`${uid}-title`}>프로필 수정</h2>
+            <p>사진과 짧은 소개로 나를 담아보세요.</p>
           </div>
           <button
             type="button"
@@ -133,19 +133,25 @@ export function FeedProfileEditor({
             />
           </label>
           <label className={s.avatarPicker} aria-disabled={!demo}>
-            {draft.avatar ? (
-              <Photo
-                src={draft.avatar}
-                alt="선택한 프로필"
-                className={s.editAvatarPhoto}
-              />
-            ) : (
-              <span>
-                {Array.from(draft.nickname)[0] || <Icon name="user" />}
+            <span className={s.avatarPreview}>
+              {draft.avatar ? (
+                <Photo
+                  src={draft.avatar}
+                  alt="선택한 프로필"
+                  className={s.editAvatarPhoto}
+                />
+              ) : (
+                <span>
+                  {Array.from(draft.nickname)[0] || <Icon name="user" />}
+                </span>
+              )}
+              <span className={s.cameraBadge}>
+                <Icon name="camera" size={15} />
               </span>
-            )}
-            <span className={s.cameraBadge}>
-              <Icon name="camera" size={16} />
+            </span>
+            <span className={s.photoCopy}>
+              <strong>프로필 사진</strong>
+              <small>사진을 눌러 바꿀 수 있어요</small>
             </span>
             <input
               type="file"
@@ -170,6 +176,7 @@ export function FeedProfileEditor({
               value={draft.nickname}
               required
               maxLength={20}
+              aria-describedby={`${uid}-tag`}
               onChange={(event) =>
                 setDraft((current) => ({
                   ...current,
@@ -178,10 +185,10 @@ export function FeedProfileEditor({
               }
             />
           </label>
-          <div className={s.tagHint}>
+          <div className={s.tagHint} id={`${uid}-tag`}>
             <Icon name="shield" size={14} />
             <span>
-              계정 태그 {tag ? `#${tag}` : "미발급"} · 변경할 수 없어요
+              {tag ? `#${tag}` : "태그 미발급"} · 태그는 변경할 수 없어요
             </span>
           </div>
           <label className={s.field}>
@@ -200,19 +207,21 @@ export function FeedProfileEditor({
             <small>{draft.bio.length} / 160</small>
           </label>
         </fieldset>
-        {demo && (
-          <p className={s.editorNote}>
-            실제 계정에 저장되지 않는 디자인 미리보기예요.
-          </p>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className={s.saveProfile} disabled={busy}>
-          {busy ? "저장 중…" : "프로필 저장"}
-        </button>
+        <div className={s.editorFooter}>
+          {demo && (
+            <p className={s.editorNote}>
+              실제 계정에 저장되지 않는 디자인 미리보기예요.
+            </p>
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="submit" className={s.saveProfile} disabled={busy}>
+            {busy ? "저장 중…" : "프로필 저장"}
+          </button>
+        </div>
       </form>
     </dialog>
   );

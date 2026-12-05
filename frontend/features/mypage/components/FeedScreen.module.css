@@ -388,35 +388,60 @@
 }
 .editor {
   width: min(420px, calc(100vw - 28px));
+  max-height: min(90svh, 780px);
   padding: 0;
+  border-radius: 24px;
+  background: var(--surface-card);
+  box-shadow: 0 18px 70px #2630261a;
 }
 .editor form {
-  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(90svh, 780px);
 }
 .editor header {
-  margin-bottom: 20px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 23px 22px 19px;
+  gap: 12px;
+  align-items: flex-start;
 }
 .editor header h2 {
-  margin: 5px 0 0;
-  font-size: 23px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
   color: var(--text-primary);
+  letter-spacing: -0.6px;
 }
-.eyebrow {
-  font-size: 11px;
+.editor header p {
+  margin: 7px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
   color: var(--text-secondary);
-  letter-spacing: 0.7px;
+}
+.editor header button {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  border: 1px solid var(--border-default);
 }
 .editorFields {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0;
   margin: 0;
-  padding: 0;
+  padding: 0 22px 8px;
   min-width: 0;
+  scrollbar-width: thin;
 }
 .coverPicker {
   display: block;
   position: relative;
-  height: 125px;
-  border-radius: 17px;
+  height: 119px;
+  border-radius: 16px;
   overflow: hidden;
   cursor: pointer;
 }
@@ -429,7 +454,8 @@
   gap: 5px;
   padding: 7px 9px;
   background: #fffefaeb;
-  border-radius: 9px;
+  border: 1px solid #ffffff80;
+  border-radius: 99px;
   color: #4b5c3b;
   font-size: 11px;
 }
@@ -449,17 +475,25 @@
 }
 .avatarPicker {
   position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 13px;
+  margin: 15px 0 25px;
+  cursor: pointer;
+}
+.avatarPreview {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 78px;
-  height: 78px;
-  margin: -25px 0 22px 15px;
-  border: 4px solid var(--surface-card);
+  width: 62px;
+  height: 62px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-default);
   background: var(--surface-subtle);
   border-radius: 50%;
-  font-size: 26px;
+  font-size: 24px;
   color: var(--brand-primary);
-  cursor: pointer;
 }
 .editAvatarPhoto {
   display: block;
@@ -470,23 +504,43 @@
 }
 .cameraBadge {
   position: absolute;
-  bottom: -5px;
-  right: -6px;
+  bottom: -1px;
+  right: -3px;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 10px;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
   background: var(--surface-card);
   border: 1px solid var(--border-default);
+}
+.photoCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.photoCopy strong {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+.photoCopy small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.editorFooter {
+  flex-shrink: 0;
+  padding: 12px 22px 20px;
+  background: var(--surface-card);
 }
 .field {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  margin-top: 21px;
+  margin-top: 20px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 550;
 }
 .field input,
 .field textarea {
@@ -495,8 +549,8 @@
   border: 1px solid var(--border-default);
   background: var(--surface-card);
   color: var(--text-primary);
-  border-radius: 13px;
-  padding: 13px;
+  border-radius: 12px;
+  padding: 12px 13px;
   font: inherit;
   font-size: 15px;
   font-weight: 400;
@@ -520,15 +574,15 @@
   color: var(--text-secondary);
 }
 .editorNote {
-  font-size: 12px !important;
+  font-size: 11px !important;
   line-height: 1.7 !important;
   color: var(--text-secondary);
-  margin: 15px 0 !important;
+  margin: 0 0 10px !important;
 }
 .saveProfile {
   width: 100%;
   min-height: 48px;
-  margin-top: 16px;
+  margin-top: 0;
   border: 0;
   border-radius: 99px;
   background: var(--brand-primary);
@@ -550,4 +604,13 @@
   background:
     linear-gradient(90deg, #e9e4f16e, #faf2e652),
     url("/images/watercolor-garden.png") center 54% / cover;
+}
+
+@media (max-height: 620px) {
+  .editor header {
+    padding-block: 16px;
+  }
+  .editorFooter {
+    padding-bottom: 14px;
+  }
 }
