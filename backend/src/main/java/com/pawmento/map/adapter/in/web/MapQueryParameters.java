@@ -219,4 +219,14 @@ final class MapQueryParameters {
 		}
 	}
 
+	// 켜는 표시. 보내지 않으면 false, "true"면 true다. 그 밖의 값(false, 1, TRUE)은 잘못 보낸 것으로 보고 거절한다
+	boolean flag(String name) {
+		if (!values.containsKey(name)) {
+			return false;
+		}
+		if ("true".equals(values.get(name))) {
+			return true;
+		}
+		throw InvalidMapRequestException.invalidFlag(name);
+	}
 }

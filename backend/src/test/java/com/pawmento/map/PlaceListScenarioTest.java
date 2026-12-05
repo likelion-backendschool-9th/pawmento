@@ -3,6 +3,7 @@ package com.pawmento.map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
@@ -374,6 +375,31 @@ class PlaceListScenarioTest {
 				values (?, ?, ?, '서울 종로구 대학로 1', ?, ?, ?, ?, ?, ?, ?, ?, now(), now()) returning id
 				""", Long.class, category, prefix + sourceId, name, phone, latitude, longitude, open24h, open24hBasis,
 				openingHours, closedDays, Timestamp.from(Instant.parse("2026-11-21T12:00:00Z")));
+	}
+
+	@Test
+	@DisplayName("#510-S5 nearMe=true로 장소를 부르면 내 위치 확인자료(NEAR_ME·DEVICE·OPERATOR)가 같은 날 한 줄만 남고, 표시 없이 부르면 남지 않으며, true가 아닌 값은 400이다")
+	void nearMeUsage() throws Exception {
+		Guardian me = signUpAndLogin();
+		Guardian other = signUpAndLogin();
+
+		list(me, "&nearMe=true").andExpect(status().isOk());
+		list(me, "&nearMe=true").andExpect(status().isOk());
+		// 지도를 손으로 움직여 부른 목록은 표시가 없다
+		list(other, "").andExpect(status().isOk());
+		list(other, "&nearMe=false")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+
+		assertThat(nearMeUsages(me.id())).as("같은 날 두 번 눌러도 한 줄").containsExactly("NEAR_ME,DEVICE,OPERATOR");
+		assertThat(nearMeUsages(other.id())).as("표시 없이 부른 회원").isEmpty();
+	}
+
+	private List<String> nearMeUsages(long memberId) {
+		return jdbcTemplate.queryForList("""
+				select purpose || ',' || source || ',' || recipient from location_usage_records
+				where member_id = ? and purpose = 'NEAR_ME' order by id
+				""", String.class, memberId);
 	}
 
 	private Guardian signUpAndLogin() throws Exception {

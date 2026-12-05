@@ -1,6 +1,7 @@
 package com.pawmento.map.adapter.out.member;
 
 import java.util.Collection;
+import java.util.List;
 
 import org.springframework.stereotype.Component;
 
@@ -42,4 +43,10 @@ class LocationUsageAdapter implements RecordLocationUsagePort {
 			.toList()));
 	}
 
+	// 기기 위치로 만든 영역을 운영자 서버 안에서만 쓴다. 하루 한 줄은 member가 맞춘다 (#510-S5)
+	@Override
+	public void recordNearMe(Long memberId) {
+		recordProvidedLocationUsageUseCase.recordProvided(new RecordProvidedLocationUsageCommand(List.of(
+				new RecordLocationUsageCommand(memberId, Purpose.NEAR_ME, Source.DEVICE, Recipient.OPERATOR, null))));
+	}
 }

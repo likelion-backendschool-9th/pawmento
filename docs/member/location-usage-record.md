@@ -67,7 +67,7 @@
   - `RecordProvidedLocationUsageUseCase.recordProvided(RecordProvidedLocationUsageCommand)` — `RecordProvidedLocationUsageService`. 한 응답의 기록 목록(`usages`)을 한 트랜잭션으로 따로 커밋한다(`REQUIRES_NEW`). 두 요청이 같은 줄들을 반대 순서로 넣으면 교착이 나므로 고유 키 순서(주인 → 용도 → 취득경로 → 제공받는 자 → 받은 회원)로 정렬해 넣는다.
   - 6개월 정리는 `DeleteExpiredLocationUsageRecordsUseCase` — `DeleteExpiredLocationUsageRecordsService`. 서비스들이 함께 쓰는 변환(명령 → 도메인, 한국 날짜)은 `LocationUsages`에 둔다.
 - **`recordProvided`는 조회 트랜잭션 밖에서 부른다.** 읽기 전용 트랜잭션 안에서 부르면 바깥 커넥션을 쥔 채 커넥션을 하나 더 가져가, 조회가 몰릴 때 커넥션 풀(기본 10개)을 서로 기다릴 수 있다. 지금 부를 곳인 `ListMapPinsService.list`(`readOnly`)와 `ListPlacesService.list`(`readOnly`, `REQUIRES_NEW`)는 메서드 전체가 읽기 전용 트랜잭션이라, 연결할 때(작업 순서 4) 이렇게 나눈다(#677 리뷰).
-  - 서비스 메서드의 `@Transactional`을 빼고, 조회는 읽기 전용 `TransactionTemplate`(또는 트랜잭션을 가진 별도 빈)으로 돌린다.
+  - 서비스 메서드의 `@Transactional`을 빼고, 조회는 트랜잭션을 가진 Reader 컴포넌트(`@Component`·`@RequiredArgsConstructor`, 읽기 메서드에 `@Transactional`)로 뺀다. 서비스에 직접 쓴 생성자와 `TransactionTemplate`은 쓰지 않는다(backend-architecture.md 롬복 규칙). 지도 핀 `MapPinReader`, 장소 `PlaceListReader`, 다이어리 `DiaryEntryReader`·`DiaryLocationCandidateReader` (고침 #510: #737 리뷰)
   - 그 트랜잭션이 끝난 뒤, 응답을 돌려주기 전에 출력 포트로 `recordProvided`를 부른다. 다이어리 상세의 가족 표시와 후보 조회의 주소 변환(#678)도 같은 방식이다.
   - 기록이 실패하면 응답도 실패한다. 보여 줄 위치의 기록 없이 응답이 나가지 않게 한다.
 - map·diary는 지금의 위치 동의 확인(`RequireLocationConsentPort` → `map/adapter/out/member/LocationConsentAdapter`)과 같은 방식으로, 자기 출력 포트와 `adapter/out/member` 어댑터를 거쳐 부른다. map·diary의 서비스는 member를 import하지 않는다(HexagonalArchitectureTest).
