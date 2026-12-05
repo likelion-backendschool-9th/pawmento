@@ -69,14 +69,19 @@ export function savesLocation({ sent, savedMode, attachmentsChanged }: {
   return savedMode === "AUTO" && attachmentsChanged;
 }
 
-/** 위치를 저장하는 제출의 동의 확인. 확인을 기다리는 동안 입력(본문·첨부·위치)이 바뀌면 처음 누른 값으로 보내지 않고 버린다.
- * 작성 화면은 이 동안 편집과 다시 저장도 잠근다. inputKey는 지금 입력을 읽는다(#716 리뷰) */
-export async function checkLocationBeforeSave({ withLocation, consentNow, inputKey }: {
-  withLocation: boolean; consentNow: () => Promise<boolean>; inputKey: () => string;
-}): Promise<"send" | "consent" | "changed"> {
-  if (!withLocation) return "send";
-  const before = inputKey();
-  const consented = await consentNow();
-  if (inputKey() !== before) return "changed";
-  return consented ? "send" : "consent";
+/** 위치를 저장하는 제출. 위치가 실리면 보내기 직전에 동의를 확인하고, 그 확인을 기다리는 동안 작성 화면을 떠났거나(active가 false)
+ * 입력(본문·첨부·위치)이 바뀌었으면 처음 누른 값으로 보내지 않고 버린다. 작성 화면은 이 동안 편집과 다시 저장도 잠근다.
+ * save는 "sent"일 때만 부른다. inputKey와 active는 지금 상태를 읽는다(#716 리뷰) */
+export async function saveAfterLocationCheck<T>({ withLocation, consentNow, inputKey, active, save }: {
+  withLocation: boolean; consentNow: () => Promise<boolean>; inputKey: () => string; active: () => boolean; save: () => Promise<T>;
+}): Promise<"sent" | "consent" | "changed" | "cancelled"> {
+  if (withLocation) {
+    const before = inputKey();
+    const consented = await consentNow();
+    if (!active()) return "cancelled";
+    if (inputKey() !== before) return "changed";
+    if (!consented) return "consent";
+  }
+  await save();
+  return "sent";
 }

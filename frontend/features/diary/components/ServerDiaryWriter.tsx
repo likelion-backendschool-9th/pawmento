@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { locationPickStep, type LocationPickPurpose, checkLocationBeforeSave, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -93,9 +93,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [checkingConsent, setCheckingConsent] = useState(false);
   const checking = useRef(false);
   const submitting = mutation.busy || checkingConsent;
-  const inputKey = JSON.stringify({ draft, ids: uploads.ids, changed: uploads.changed, location, outgoingLocation });
+  // 반려동물·계정·일기가 바뀌어도 입력이 바뀐 것으로 본다. 화면을 떠나면(언마운트) 대기 중인 제출은 저장을 보내지 않는다
+  const inputKey = JSON.stringify({ petId, accountId: app.account?.id, diaryId, draft, ids: uploads.ids, changed: uploads.changed, location, outgoingLocation });
   const latestInput = useRef(inputKey);
   useEffect(() => { latestInput.current = inputKey; }, [inputKey]);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const strippedPhotoNotice = agreedHere && hasPhotoWithoutLocation(uploads.items);
   // 서버가 저장·후보 조회에서 동의가 필요하다고 하면 입력을 지키고 시트를 띄운다
   const consentFailure = mutation.failure === "location-consent" || autoLocation.error === "location-consent";
@@ -144,27 +147,30 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
     const sent = outgoingLocation;
-    if (withLocation) {
-      checking.current = true; setCheckingConsent(true);
-      let step: Awaited<ReturnType<typeof checkLocationBeforeSave>>;
-      try { step = await checkLocationBeforeSave({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current }); }
-      catch { setValidation("위치정보 동의 상태를 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요."); return; }
-      finally { checking.current = false; setCheckingConsent(false); }
-      if (step === "changed") { setValidation("동의 상태를 확인하는 동안 내용이 바뀌었어요. 다시 저장해 주세요."); return; }
-      if (step === "consent") {
-        setLocationSaveNotice(true); setConsentFor("save");
-        if (!consentDismissed) openConsentSheet();
-        return;
-      }
-    }
     const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: sent ? { ...sent } : undefined, automaticCandidate: submissionAutomaticCandidate(sent, checkAuto, autoLocation.candidate) };
-    await mutation.run(() => {
-      uploads.markSubmitted();
-      return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent);
-    }, (entry) => {
-      remember(null); setSaved(true); setBaseline(draft);
-      router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
-    }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids));
+    if (withLocation) { checking.current = true; setCheckingConsent(true); }
+    let step: Awaited<ReturnType<typeof saveAfterLocationCheck>>;
+    try {
+      step = await saveAfterLocationCheck({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current, active: () => mounted.current, save: () =>
+      mutation.run(() => {
+        uploads.markSubmitted();
+        return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent);
+      }, (entry) => {
+        remember(null); setSaved(true); setBaseline(draft);
+        router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
+      }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids)) });
+    } catch {
+      if (mounted.current) setValidation("위치정보 동의 상태를 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요.");
+      return;
+    } finally {
+      checking.current = false;
+      if (mounted.current) setCheckingConsent(false);
+    }
+    if (step === "changed") setValidation("동의 상태를 확인하는 동안 내용이 바뀌었어요. 다시 저장해 주세요.");
+    if (step === "consent") {
+      setLocationSaveNotice(true); setConsentFor("save");
+      if (!consentDismissed) openConsentSheet();
+    }
   }
   // 위치를 저장하는 요청을 보내기 직전에 서버의 지금 동의 상태를 읽는다. 다른 기기에서 철회했으면 화면의 계정도 갱신한다(#716 리뷰)
   async function locationConsentNow() {
