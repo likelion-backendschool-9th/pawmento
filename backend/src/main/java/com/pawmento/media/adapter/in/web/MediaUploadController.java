@@ -28,8 +28,8 @@ public class MediaUploadController {
       HttpServletRequest request,
       @Valid @RequestBody CreateMediaUploadRequest r) {
     Long petId = MediaPetRequest.fromQuery(request.getQueryString()).petId();
-    boolean consent =
-        r.locationConsent() != null && Boolean.TRUE.equals(r.locationConsent().granted());
+    // 사진별 동의를 보내지 않으면 null로 넘겨 서버가 회원 동의로 정하게 한다 (#678-R1)
+    Boolean consent = r.locationConsent() == null ? null : r.locationConsent().granted();
     return MediaUploadResponse.from(
         create.create(
             new CreateMediaUploadCommand(

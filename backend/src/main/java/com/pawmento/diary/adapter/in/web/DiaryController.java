@@ -38,7 +38,7 @@ public class DiaryController {
       tools.jackson.databind.JsonNode version) {}
 
   @PostMapping("/location-candidates")
-  DiaryLocationCandidateResult candidates(
+  DiaryLocationCandidateResponse candidates(
       @LoginMember Long memberId, HttpServletRequest http, @RequestBody CandidateRequest r) {
     Long pet = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
     Long diary = null;
@@ -50,13 +50,14 @@ public class DiaryController {
       diary = r.diaryId().asLong();
     }
     Long version = r.version() == null ? null : DiaryRequestValues.version(r.version());
-    return candidates.get(
-        new GetDiaryLocationCandidateQuery(
-            memberId,
-            pet,
-            DiaryRequestValues.features(r.attachmentIds(), null).attachmentIds(),
-            diary,
-            version));
+    return DiaryLocationCandidateResponse.from(
+        candidates.get(
+            new GetDiaryLocationCandidateQuery(
+                memberId,
+                pet,
+                DiaryRequestValues.features(r.attachmentIds(), null).attachmentIds(),
+                diary,
+                version)));
   }
 
   @GetMapping
