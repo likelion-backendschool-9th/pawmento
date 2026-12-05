@@ -1,4 +1,9 @@
 import test from "node:test";
+import { createSessionEntry } from "../features/member/utils/sessionEntry.ts";
+import { createMemberSession } from "../features/member/session.ts";
+import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
+import { createApiClient } from "../lib/http/apiClient.ts";
+import { emptyWorkspace } from "../features/shell/types/workspace.ts";
 import assert from "node:assert/strict";
 import { initialLifeState } from "../mocks/handlers/BrowserLifeRepository.ts";
 import { createLifeUseCases } from "../mocks/handlers/lifeUseCases.ts";
@@ -86,4 +91,53 @@ test("#727-S3 새 데모 계정에는 다른 계정의 예시 글을 본인 글�
     (await life.load()).posts.some((post) => post.authorId === "fresh-demo"),
     false,
   );
+});
+
+test("#727-S4 데모 닉네임은 계정·새 글 작성자·재진입에 유지되고 미리보기 세션을 다시 열지 않는다", async () => {
+  const life = setup();
+  const auth = createMemberSession(
+    createApiClient({
+      fetch: async () => {
+        assert.fail("데모 닉네임 변경은 HTTP를 호출하지 않는다");
+      },
+    }),
+    new DemoAuthRepository(),
+  );
+  const original = await auth.startDemo();
+  const workspace = emptyWorkspace();
+  const entry = createSessionEntry({
+    auth,
+    life,
+    workspace: { load: async () => workspace },
+  });
+  await entry.authenticate(original);
+  const generation = entry.getSnapshot().sessionGeneration;
+  await auth.update("새로운 보리네");
+  await entry.reloadAccount();
+  const changed = entry.getSnapshot();
+  assert.equal(changed.account?.nickname, "새로운 보리네");
+  assert.equal(changed.account?.tag, original.tag);
+  assert.equal(changed.sessionGeneration, generation);
+  assert.equal(changed.state, workspace);
+  assert.equal(
+    (await life.load()).members.find((member) => member.id === original.id)
+      ?.name,
+    "새로운 보리네",
+  );
+  const post = await life.savePost(
+    {
+      id: changed.account!.id,
+      name: changed.account!.nickname,
+      isAdmin: false,
+    },
+    {
+      category: "LIFE",
+      title: "변경 후 작성",
+      body: "새 이름으로 남겨요",
+      photoUrl: "",
+    },
+  );
+  assert.equal(post.author, "새로운 보리네");
+  await entry.restore();
+  assert.equal(entry.getSnapshot().account?.nickname, "새로운 보리네");
 });

@@ -338,7 +338,7 @@ function FeedProfile({
           demo={demo}
           onClose={() => setEditing(false)}
           onSave={async (next) => {
-            if (!demo && next.nickname !== nickname) {
+            if (next.nickname !== nickname) {
               await app.dependencies.auth.update(next.nickname);
               await app.reloadAccount();
             }
