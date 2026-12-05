@@ -446,11 +446,11 @@
 .editorIdentity {
   position: relative;
   width: 74px;
-  margin-top: -29px;
+  margin: -24px auto 0;
 }
 .photoLabel {
   position: absolute;
-  bottom: 10px;
+  bottom: 28px;
   right: 10px;
   display: flex;
   align-items: center;
