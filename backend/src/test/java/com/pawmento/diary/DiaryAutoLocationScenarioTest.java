@@ -6,7 +6,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.family.application.port.in.*;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
@@ -18,6 +17,7 @@ import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.support.ExifFixtures;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.io.*;
@@ -27,22 +27,17 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.bean.override.mockito.*;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.location.family-sharing-enabled=true",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.location.family-sharing-enabled=true")
+@MockitoSpyBean(types = LoadAddressPort.class)
 @AutoConfigureMockMvc
 class DiaryAutoLocationScenarioTest {
   @Autowired MockMvc mvc;
@@ -66,11 +61,11 @@ class DiaryAutoLocationScenarioTest {
   com.pawmento.diary.application.service.RevokeDiaryLocationConsentTransaction revokeWriter;
 
   @Autowired com.pawmento.diary.application.port.out.DiaryMediaPort diaryMedia;
-  @MockitoSpyBean com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
-  @MockitoSpyBean com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
+  @Autowired com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
+  @Autowired com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
   @Autowired com.pawmento.media.adapter.out.storage.MediaStorageProperties storageProperties;
-  @MockitoBean LoadAddressPort address;
-  @MockitoSpyBean DiaryLocationStorePort pins;
+  @Autowired LoadAddressPort address;
+  @Autowired DiaryLocationStorePort pins;
   long owner, pet;
 
   @BeforeEach
@@ -78,7 +73,7 @@ class DiaryAutoLocationScenarioTest {
     jobs.deleteAll();
     owner = member();
     pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
-    when(address.loadByCoordinates(anyDouble(), anyDouble())).thenReturn(Optional.of("정원"));
+    doReturn(Optional.of("정원")).when(address).loadByCoordinates(anyDouble(), anyDouble());
   }
 
   long member() {
@@ -401,8 +396,7 @@ class DiaryAutoLocationScenarioTest {
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     var revoking = new CountDownLatch(1);
-    when(address.loadByCoordinates(anyDouble(), anyDouble()))
-        .thenAnswer(
+    doAnswer(
             inv -> {
               assertThat(
                       org.springframework.transaction.support.TransactionSynchronizationManager
@@ -411,7 +405,9 @@ class DiaryAutoLocationScenarioTest {
               entered.countDown();
               assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
               return Optional.of("공원");
-            });
+            })
+        .when(address)
+        .loadByCoordinates(anyDouble(), anyDouble());
     var pool = Executors.newFixedThreadPool(2);
     try {
       var writing = pool.submit(() -> diary(owner, List.of(a)));

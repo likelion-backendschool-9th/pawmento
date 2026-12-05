@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.out.DiaryMapPort;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
@@ -19,6 +18,7 @@ import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.pet.application.port.in.LockPetOwnerUseCase;
 import com.pawmento.question.application.port.out.QuestionAnswerStorePort;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
@@ -48,14 +48,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -63,13 +61,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 가족 관계는 저장소 fixture가 아니라 실제 초대·가입·회수 API로 만든다.
 // 파일은 READY fixture이며 업로드/코덱 검증을 대신하지 않는다. 읽기·참조·실제 파일 삭제는 실제 어댑터다.
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.location.family-sharing-enabled=true",
-      "pawmento.media.worker.enabled=false"
-    })
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.location.family-sharing-enabled=true")
 @AutoConfigureMockMvc
 class OwnerRecordDeletionScenarioTest {
   private static final Path ROOT =
@@ -83,10 +76,10 @@ class OwnerRecordDeletionScenarioTest {
   @Autowired SaveMediaAssetPort saveAssets;
   @Autowired LoadMediaAssetPort loadAssets;
   @Autowired ProcessMediaWorkUseCase worker;
-  @MockitoSpyBean LockPetOwnerUseCase petLocks;
-  @MockitoSpyBean DiaryMapPort map;
-  @MockitoSpyBean MediaWorkQueuePort jobs;
-  @MockitoSpyBean QuestionAnswerStorePort answerStore;
+  @Autowired LockPetOwnerUseCase petLocks;
+  @Autowired DiaryMapPort map;
+  @Autowired MediaWorkQueuePort jobs;
+  @Autowired QuestionAnswerStorePort answerStore;
 
   @AfterEach
   void resetSpies() {

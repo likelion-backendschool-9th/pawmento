@@ -6,56 +6,32 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
-import java.time.*;
+import com.pawmento.support.TestClock;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.*;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiaryScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired PetRegistrationPhotos pets;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TestClock clock;
 
-  @TestConfiguration
-  static class Time {
-    @Bean
-    org.springframework.beans.factory.InitializingBean diaryMemberFixtures(
-        jakarta.persistence.EntityManagerFactory entityManagerFactory, JdbcTemplate jdbc) {
-      return () -> {
-        for (long id : new long[] {9001, 9002})
-          jdbc.update(
-              "insert into member(id,email,nickname,tag,role,created_at)"
-                  + " values(?,?,?,?, 'USER', now()) on conflict(id) do nothing",
-              id,
-              "diary-fixture-" + id + "@test.example",
-              "일기 작성자",
-              Long.toString(id));
-      };
-    }
-
-    @Bean
-    @Primary
-    Clock diaryClock() {
-      return Clock.fixed(Instant.parse("2026-11-17T15:00:00Z"), ZoneOffset.UTC);
-    }
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
   }
 
   long pet(long owner) {

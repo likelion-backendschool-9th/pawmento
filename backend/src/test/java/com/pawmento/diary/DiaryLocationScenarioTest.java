@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.exception.DiaryLocationDataInvalidException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.map.application.exception.*;
@@ -18,29 +17,25 @@ import com.pawmento.map.application.port.out.*;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.*;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.*;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.location.family-sharing-enabled=true",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.location.family-sharing-enabled=true")
 @AutoConfigureMockMvc
 class DiaryLocationScenarioTest {
   @Autowired MockMvc mvc;
@@ -49,15 +44,21 @@ class DiaryLocationScenarioTest {
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired EditDiaryEntryUseCase edit;
   @Autowired DeleteDiaryEntryUseCase deleteDiary;
-  @MockitoSpyBean com.pawmento.diary.application.port.out.LoadDiaryEntryPort load;
+  @Autowired com.pawmento.diary.application.port.out.LoadDiaryEntryPort load;
   @Autowired TransactionTemplate tx;
   @Autowired ApplyDiaryLocationUseCase apply;
   @Autowired ReconcileDiaryLocationUseCase reconcile;
   @Autowired GetDiaryLocationUseCase read;
   @Autowired SaveMediaAssetPort assets;
   @MockitoBean LoadAddressPort address;
-  @MockitoSpyBean DiaryLocationStorePort store;
-  @Autowired Clock clock;
+  @Autowired DiaryLocationStorePort store;
+  @Autowired TestClock clock;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+  }
 
   @BeforeEach
   void addressDefault() {

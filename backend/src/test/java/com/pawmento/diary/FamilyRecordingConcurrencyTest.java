@@ -5,7 +5,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
@@ -16,6 +15,7 @@ import com.pawmento.media.domain.*;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
@@ -28,20 +28,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 가족 변경 API가 사용하는 pet 행 잠금 순서를 실제 DB 트랜잭션으로 재현한다.
 // 초대·내보내기 API 자체의 통합 검사는 가족 담당 후속 구현 이후에 수행한다.
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 class FamilyRecordingConcurrencyTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
@@ -58,7 +50,7 @@ class FamilyRecordingConcurrencyTest {
   @Autowired CreateQuestionAnswerUseCase answers;
   @Autowired EnsureCurrentQuestionPromptUseCase prompts;
   @Autowired CreateMediaUploadUseCase uploads;
-  @MockitoSpyBean LockPetOwnerUseCase locks;
+  @Autowired LockPetOwnerUseCase locks;
   long owner, writer, pet, prompt, recordId, assetId, replacementId;
   Map<String, Object> original;
 
