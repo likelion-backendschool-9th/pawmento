@@ -28,10 +28,12 @@ export function createDiaryWriteApi(http: ApiClient) {
     },
   };
 }
-export type DiaryWriteFailure = "unauthorized" | "forbidden" | "missing" | "conflict" | "invalid" | "unknown" | "failed";
+export type DiaryWriteFailure = "unauthorized" | "forbidden" | "location-consent" | "missing" | "conflict" | "invalid" | "unknown" | "failed";
 export function diaryWriteFailure(cause: unknown, operation: "create" | "edit" | "delete"): DiaryWriteFailure {
   if (cause instanceof ApiError) {
     if (cause.status === 401) return "unauthorized";
+    // 위치를 붙여 저장하려는데 회원의 위치정보 동의가 없다. 입력을 지키고 동의 시트를 띄운다(#678-S6)
+    if (cause.code === "LOCATION_CONSENT_REQUIRED") return "location-consent";
     if (cause.status === 403) return "forbidden";
     if (cause.status === 404) return "missing";
     if (cause.status === 409) return "conflict";

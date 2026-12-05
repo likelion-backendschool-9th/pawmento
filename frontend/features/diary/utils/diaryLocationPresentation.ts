@@ -11,7 +11,8 @@ export function diaryLocationPresentation(previous: DiaryLocation | null | undef
     (value === undefined && !attachmentsChanged && candidate === undefined) ||
     (candidate && candidate.sourceAssetId === previous.sourceAssetId &&
       candidate.latitude === previous.latitude && candidate.longitude === previous.longitude));
-  if (candidate) return { latitude: candidate.latitude, longitude: candidate.longitude, placeName: unchanged ? previous?.placeName ?? null : null };
+  // 새 후보에는 서버가 보관한 사진 주소를 쓴다(#678-R3). 저장된 AUTO와 같은 사진이면 저장된 이름을 그대로 쓴다
+  if (candidate) return { latitude: candidate.latitude, longitude: candidate.longitude, placeName: unchanged ? previous?.placeName ?? null : candidate.placeName ?? null };
   if (unchanged && previous?.latitude != null && previous.longitude != null)
     return { latitude: previous.latitude, longitude: previous.longitude, placeName: previous.placeName };
   return null;

@@ -1,0 +1,37 @@
+import type { DiaryLocationCandidate, DiaryLocationInput } from "../types/DiaryLocation.ts";
+
+/** 작성 화면의 사진 위치 자동 연결(#678-R4·R5). 화면 진입 판단만 하며 서버의 동의·권한 검사를 대신하지 않는다 */
+
+/** 새 일기에서 장소를 아직 고르지 않았고, 위치정보에 동의한 회원이 위치가 남은 사진을 올렸으면 사진 위치를 기본으로 쓴다.
+ * ✕(NONE)나 지도 선택(MANUAL)을 한 뒤에는 value가 있으므로 사진을 더 올려도 자동으로 켜지지 않는다. 수정 화면은 저장된 위치를 따른다 */
+export function photoAutoDefault(input: { creating: boolean; value: DiaryLocationInput | undefined; consented: boolean; hasLocationPhoto: boolean }) {
+  return input.creating && input.value === undefined && input.consented && input.hasLocationPhoto;
+}
+
+/** 저장 요청에 담을 위치. 자동 연결은 서버가 확인한 후보가 있을 때만 AUTO로 보낸다. 후보가 없으면(GPS 없는 사진) 위치를 생략한다 */
+export function submittedLocation(value: DiaryLocationInput | undefined, autoDefault: boolean, candidate: DiaryLocationCandidate | undefined): DiaryLocationInput | undefined {
+  if (value) return value;
+  return autoDefault && candidate ? { mode: "AUTO" } : undefined;
+}
+
+/** 마지막으로 확인한 사진 후보. 첨부 조합이 같을 때만 쓴다. 늦은 응답이나 다른 조합의 후보로 지도를 시작하지 않는다(#678-S5) */
+export type PhotoCandidateMemory = { ids: string; candidate: NonNullable<DiaryLocationCandidate> } | null;
+export function rememberPhotoCandidate(memory: PhotoCandidateMemory, ids: string[], candidate: DiaryLocationCandidate | undefined): PhotoCandidateMemory {
+  if (!candidate) return memory;
+  const key = JSON.stringify(ids);
+  return memory?.ids === key && memory.candidate === candidate ? memory : { ids: key, candidate };
+}
+export function photoCandidateFor(memory: PhotoCandidateMemory, ids: string[]) {
+  return memory?.ids === JSON.stringify(ids) ? memory.candidate : null;
+}
+
+/** 지도 선택 창의 시작점. 고른 위치가 있으면 그곳, 없으면 이 첨부 조합의 사진 위치, 둘 다 없으면 지도의 기본 위치(null)다 */
+export function locationPickerStart(point: { latitude: number; longitude: number; placeName: string | null } | null, photo: NonNullable<DiaryLocationCandidate> | null) {
+  if (point) return point;
+  return photo ? { latitude: photo.latitude, longitude: photo.longitude, placeName: photo.placeName } : null;
+}
+
+/** "지도에서 위치 붙이기"를 누를 때 동의 시트를 먼저 띄울지. "다음에 할게요"를 누른 작성 화면에서는 다시 띄우지 않는다(#678-S6) */
+export function asksLocationConsent(consentRequired: boolean, dismissed: boolean) {
+  return consentRequired && !dismissed;
+}
