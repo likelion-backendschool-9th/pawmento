@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { asksLocationConsent, hasPhotoWithoutLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, hasPhotoWithoutLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -79,6 +79,8 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [consentError, setConsentError] = useState("");
   const [pickRequest, setPickRequest] = useState(0);
   const [consentForSave, setConsentForSave] = useState(false);
+  // "다음에 할게요" 뒤에 위치 붙이기를 누르면 지도 대신 동의가 필요하다는 안내를 보인다. 동의하면 사라진다
+  const [consentNotice, setConsentNotice] = useState(false);
   // 이 작성 화면에서 동의했으면, 그 전에 올린 사진은 위치가 지워져 있다고 알린다(#716 리뷰)
   const [agreedHere, setAgreedHere] = useState(false);
   const strippedPhotoNotice = agreedHere && hasPhotoWithoutLocation(uploads.items);
@@ -139,16 +141,19 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids));
   }
   function beforePick() {
-    if (!asksLocationConsent(locationConsentRequired, consentDismissed)) return false;
-    setConsentForSave(false); setConsentError(""); setConsentSheet(true);
+    const step = locationPickStep(locationConsentRequired, consentDismissed);
+    if (step === "open") return false;
+    if (step === "blocked") { setConsentNotice(true); return true; }
+    openConsentSheet();
     return true;
   }
+  function openConsentSheet() { setConsentForSave(false); setConsentError(""); setConsentSheet(true); }
   async function agreeLocation() {
     setConsentBusy(true); setConsentError("");
     try {
       await app.dependencies.member.agreeLocationConsent();
       await app.reloadAccount();
-      setConsentSheet(false); setAgreedHere(true);
+      setConsentSheet(false); setConsentNotice(false); setAgreedHere(true);
       // 저장이나 사진 위치 확인이 막혔던 경우는 입력을 그대로 두고 다시 시도하게 한다. 위치 붙이기에서 띄웠으면 지도를 연다
       if (consentForSave) autoLocation.retry(); else setPickRequest(n => n + 1);
     } catch (cause) {
@@ -175,6 +180,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
           <ServerDiaryLocation autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={value => { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }} />
+          {consentNotice && locationConsentRequired && <p role="status">위치정보 이용에 동의해야 위치를 붙일 수 있어요. 위치 없이도 기록할 수 있어요. <button type="button" className="text-link" onClick={openConsentSheet}>동의하기</button></p>}
           {strippedPhotoNotice && <p role="status">동의 전에 올린 사진은 위치가 지워져 있어요. 다시 추가하면 촬영 위치를 쓸 수 있어요.</p>}
           <label htmlFor="server-diary-content">우리의 이야기</label>
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
