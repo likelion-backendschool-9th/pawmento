@@ -18,15 +18,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.application.port.in.CleanupMediaUseCase;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -35,16 +33,13 @@ import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.report.application.port.in.ClearReportSnapshotsUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S35, #511)에 있다.
 // 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다.
 // 신고는 대상과 회원을 FK로 묶지 않아(db/report-schema.sql) 신고 행을 DB에 직접 넣는다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.report.snapshot-images.enabled=true",
-		"pawmento.media.worker.enabled=false"
-})
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.report.snapshot-images.enabled=true")
 class ReportSnapshotPurgeScenarioTest {
 
 	@TempDir

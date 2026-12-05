@@ -11,18 +11,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.FindReportPagePort.Criteria;
 import com.pawmento.report.application.port.out.FindReportPagePort.Item;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 운영 목록의 페이지는 신고 테이블만으로 정한다. 실제 PostgreSQL에서 상태 필터, id 내림차순, 커서, hasMore를 본다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@PawmentoSpringTest
 class ReportPagePersistenceTest {
 
 	private static final Instant BASE = Instant.parse("2026-11-01T00:00:00Z");

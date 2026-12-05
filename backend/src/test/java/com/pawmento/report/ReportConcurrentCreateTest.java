@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,13 +14,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -31,27 +30,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
@@ -78,15 +71,13 @@ import com.pawmento.report.application.port.out.HoldReportTargetAuthorPort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
-import com.pawmento.report.domain.PreviousReport;
-import com.pawmento.report.domain.ReportTarget;
 import com.pawmento.report.domain.TargetType;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.TestClock;
 
 // 훅과 별도 스레드로 신고·작성자·삭제 작업의 트랜잭션 순서를 정한다. 부분 고유 인덱스와 권고 잠금은 실제 PostgreSQL로 확인한다.
 // 시계를 고정하므로 파일 정리 작업을 끈다. 실파일을 다루는 시나리오는 별도 임시 미디어 경로를 쓴다(TestcontainersConfiguration 참고).
-@Import({ TestcontainersConfiguration.class, ReportConcurrentCreateTest.HookConfig.class })
-@SpringBootTest(properties = { "pawmento.media.worker.enabled=false", "pawmento.postcard.worker.enabled=false",
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij" })
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class ReportConcurrentCreateTest {
@@ -105,11 +96,27 @@ class ReportConcurrentCreateTest {
 		registry.add("pawmento.media.root", storage::toString);
 	}
 
-	@Autowired
-	private Hooks hooks;
+	private final Hooks hooks = new Hooks();
 
 	@Autowired
 	private TestClock clock;
+
+	@Autowired
+	private LoadReportTargetPort loadReportTargetPort;
+
+	@Autowired
+	private HoldReportTargetAuthorPort holdReportTargetAuthorPort;
+
+	@Autowired
+	private LoadLatestReportPort loadLatestReportPort;
+
+	// LoadLatestReportPort로 등록한 reportPersistenceAdapter의 spy를 함께 쓴다.
+	@Autowired
+	private SaveReportPort saveReportPort;
+
+	// ReadMediaFilePort로 등록한 volumeMediaUploadAdapter의 spy를 함께 쓴다.
+	@Autowired
+	private DeleteMediaFilesPort deleteMediaFilesPort;
 
 	@Autowired
 	private CreateReportUseCase createReportUseCase;
@@ -145,8 +152,44 @@ class ReportConcurrentCreateTest {
 	private TransactionTemplate transactionTemplate;
 
 	@BeforeEach
-	void resetClock() {
-		clock.set(CAPTURED_AT);
+	void setUp() {
+		clock.setInstant(CAPTURED_AT);
+
+		// 작성자를 잡고 이미지를 잠근 뒤의 스냅샷 읽기에만 훅을 건다 (#583).
+		doAnswer(invocation -> {
+			var found = invocation.callRealMethod();
+			if (hooks.authorHeld()) {
+				hooks.runAfterTargetLoad();
+			}
+			return found;
+		}).when(loadReportTargetPort).load(any(), any());
+
+		// 첫 읽기 뒤 작성자를 잡기 직전에 훅을 건다. 잡은 뒤에는 트랜잭션이 끝날 때까지 스냅샷 읽기로 본다 (#583).
+		doAnswer(invocation -> {
+			Hooks.run(hooks.afterFirstRead);
+			invocation.callRealMethod();
+			hooks.markAuthorHeld();
+			return null;
+		}).when(holdReportTargetAuthorPort).hold(any());
+
+		doAnswer(invocation -> {
+			var found = invocation.callRealMethod();
+			hooks.runAfterLatestLoad();
+			return found;
+		}).when(loadLatestReportPort).findLatest(any(), any(), any());
+
+		// save는 호출자 트랜잭션이 필요하므로 스텁은 프록시 안의 spy에 직접 등록한다.
+		SaveReportPort saveReportSpy = AopTestUtils.getUltimateTargetObject(saveReportPort);
+		doAnswer(invocation -> {
+			var id = invocation.callRealMethod();
+			Hooks.run(hooks.afterSave);
+			return id;
+		}).when(saveReportSpy).save(any(), any());
+
+		doAnswer(invocation -> {
+			Hooks.run(hooks.beforeFileDeletion);
+			return invocation.callRealMethod();
+		}).when(deleteMediaFilesPort).deleteAll(any(), any());
 	}
 
 	@Test
@@ -172,7 +215,7 @@ class ReportConcurrentCreateTest {
 		Long postId = createPost();
 		Long version = postVersion(postId);
 		hooks.afterNextTargetLoad(() -> {
-			clock.set(CAPTURED_AT.plusSeconds(1));
+			clock.setInstant(CAPTURED_AT.plusSeconds(1));
 			inOtherThread(
 					() -> editPostUseCase.edit(new EditPostCommand(AUTHOR, postId, "CARE", "수정한 글", "고친 본문")));
 		});
@@ -191,7 +234,7 @@ class ReportConcurrentCreateTest {
 		Long postId = createPost();
 		Long version = postVersion(postId);
 		hooks.afterNextTargetLoad(() -> {
-			clock.set(CAPTURED_AT.plusSeconds(1));
+			clock.setInstant(CAPTURED_AT.plusSeconds(1));
 			inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(AUTHOR, postId)));
 		});
 
@@ -209,7 +252,7 @@ class ReportConcurrentCreateTest {
 	void editDefersDeletionUntilReportCommits(CapturedOutput output) throws Exception {
 		var post = createPostWithImages();
 		hooks.afterNextTargetLoad(() -> {
-			clock.set(CAPTURED_AT.plusSeconds(1));
+			clock.setInstant(CAPTURED_AT.plusSeconds(1));
 			inOtherThread(() -> removeFirstImage(post));
 			assertThat(postVersion(post.id())).isGreaterThan(post.version());
 			assertDeferredDeletion(post.first());
@@ -220,7 +263,7 @@ class ReportConcurrentCreateTest {
 		assertOriginalSnapshot(reportId, post.version());
 		assertSnapshotImages(reportId, post.first().id(), post.second().id());
 		assertThat(output.getAll()).doesNotContain("Media work failed:");
-		clock.set(clock.instant().plusSeconds(5));
+		clock.setInstant(clock.instant().plusSeconds(5));
 		assertThat(worker.processNext()).isTrue();
 		assertRetained(post.first());
 	}
@@ -230,7 +273,7 @@ class ReportConcurrentCreateTest {
 	void deleteDefersDeletionUntilReportCommits(CapturedOutput output) throws Exception {
 		var post = createPostWithImages();
 		hooks.afterNextTargetLoad(() -> {
-			clock.set(CAPTURED_AT.plusSeconds(1));
+			clock.setInstant(CAPTURED_AT.plusSeconds(1));
 			inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(AUTHOR, post.id())));
 			assertThat(jdbcTemplate.queryForObject("SELECT deleted_at FROM posts WHERE id = ?", Object.class, post.id()))
 				.isNotNull();
@@ -242,7 +285,7 @@ class ReportConcurrentCreateTest {
 		assertOriginalSnapshot(reportId, post.version());
 		assertSnapshotImages(reportId, post.first().id(), post.second().id());
 		assertThat(output.getAll()).doesNotContain("Media work failed:");
-		clock.set(clock.instant().plusSeconds(5));
+		clock.setInstant(clock.instant().plusSeconds(5));
 		assertThat(worker.processNext()).isTrue();
 		assertThat(worker.processNext()).isTrue();
 		assertRetained(post.first());
@@ -265,7 +308,7 @@ class ReportConcurrentCreateTest {
 
 		assertThatThrownBy(() -> report(post.id())).isSameAs(failure);
 
-		clock.set(clock.instant().plusSeconds(5));
+		clock.setInstant(clock.instant().plusSeconds(5));
 		assertThat(worker.processNext()).isTrue();
 		assertRemoved(post.first());
 		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM reports WHERE target_id = ?", Long.class, post.id()))
@@ -317,12 +360,12 @@ class ReportConcurrentCreateTest {
 			workerPid.set(backendPid());
 			beforeFileDeletion.stop();
 		});
-		hooks.afterNextTargetLoad(() -> clock.set(CAPTURED_AT.plusSeconds(3)));
+		hooks.afterNextTargetLoad(() -> clock.setInstant(CAPTURED_AT.plusSeconds(3)));
 
 		var reporter = startOtherThread("report-request", () -> reportId.set(reportViaHttp(post.id())));
 		try {
 			afterFirstRead.awaitStopped();
-			clock.set(CAPTURED_AT.plusSeconds(1));
+			clock.setInstant(CAPTURED_AT.plusSeconds(1));
 			inOtherThread(() -> removeFirstImage(post));
 			var deletion = startOtherThread("media-deletion", () -> assertThat(worker.processNext()).isTrue());
 			try {
@@ -336,7 +379,7 @@ class ReportConcurrentCreateTest {
 					  AND ? = ANY (pg_blocking_pids(pid)))
 					""", Boolean.class, reporterPid.get(), workerPid.get()));
 				assertThat(reportId.get()).isNull();
-				clock.set(CAPTURED_AT.plusSeconds(2));
+				clock.setInstant(CAPTURED_AT.plusSeconds(2));
 			} finally {
 				beforeFileDeletion.resume();
 				deletion.awaitCompletion();
@@ -565,122 +608,8 @@ class ReportConcurrentCreateTest {
 		}
 	}
 
-	@TestConfiguration
-	static class HookConfig {
-
-		@Bean
-		Hooks hooks() {
-			return new Hooks();
-		}
-
-		@Bean
-		@Primary
-		TestClock testClock() {
-			return new TestClock();
-		}
-
-		@Bean
-		@Primary
-		LoadReportTargetPort hookedLoadReportTargetPort(
-				@Qualifier("postReportTargetAdapter") LoadReportTargetPort delegate, Hooks hooks) {
-			return new LoadReportTargetPort() {
-				// 작성자를 잡기 전의 첫 읽기(잠글 이미지를 찾는 읽기)에는 훅을 걸지 않는다.
-				// 훅은 작성자를 잡고 이미지를 잠근 뒤의 다시 읽기(스냅샷 읽기)에만 건다 (#583)
-				@Override
-				public Optional<ReportTarget> load(TargetType type, Long targetId) {
-					var found = delegate.load(type, targetId);
-					if (hooks.authorHeld()) {
-						hooks.runAfterTargetLoad();
-					}
-					return found;
-				}
-			};
-		}
-
-		// 첫 읽기가 끝나고 작성자를 잡기 직전에 afterFirstRead 훅을 실행한다. 이미지를 잠그기 전이라 예전의
-		// 첨부 목록 읽기 뒤와 같은 자리다. 잡은 뒤에는 트랜잭션이 끝날 때까지 스냅샷 읽기로 본다 (#583)
-		@Bean
-		@Primary
-		HoldReportTargetAuthorPort hookedHoldReportTargetAuthorPort(
-				@Qualifier("reportTargetAuthorAdapter") HoldReportTargetAuthorPort delegate, Hooks hooks) {
-			return authorId -> {
-				Hooks.run(hooks.afterFirstRead);
-				delegate.hold(authorId);
-				hooks.markAuthorHeld();
-			};
-		}
-
-		@Bean
-		@Primary
-		LoadLatestReportPort hookedLoadLatestReportPort(
-				@Qualifier("reportPersistenceAdapter") LoadLatestReportPort delegate, Hooks hooks) {
-			return (targetType, targetId, reporterId) -> {
-				Optional<PreviousReport> found = delegate.findLatest(targetType, targetId, reporterId);
-				hooks.runAfterLatestLoad();
-				return found;
-			};
-		}
-
-		@Bean
-		@Primary
-		SaveReportPort hookedSaveReportPort(@Qualifier("reportPersistenceAdapter") SaveReportPort delegate, Hooks hooks) {
-			return (report, capturedAt) -> {
-				Long id = delegate.save(report, capturedAt);
-				Hooks.run(hooks.afterSave);
-				return id;
-			};
-		}
-
-		@Bean
-		@Primary
-		DeleteMediaFilesPort hookedDeleteMediaFilesPort(
-				@Qualifier("volumeMediaUploadAdapter") DeleteMediaFilesPort delegate, Hooks hooks) {
-			return (temporaryKey, storageKey) -> {
-				Hooks.run(hooks.beforeFileDeletion);
-				delegate.deleteAll(temporaryKey, storageKey);
-			};
-		}
-
-	}
-
-	// 테스트가 정한 시각을 돌려준다. 끼어든 요청의 스레드도 같은 값을 본다
-	static final class TestClock extends Clock {
-
-		private final AtomicReference<Instant> now;
-		private final ZoneId zone;
-
-		TestClock() {
-			this(new AtomicReference<>(CAPTURED_AT), ZoneId.of("Asia/Seoul"));
-		}
-
-		private TestClock(AtomicReference<Instant> now, ZoneId zone) {
-			this.now = now;
-			this.zone = zone;
-		}
-
-		void set(Instant instant) {
-			now.set(instant);
-		}
-
-		@Override
-		public ZoneId getZone() {
-			return zone;
-		}
-
-		@Override
-		public Clock withZone(ZoneId zone) {
-			return new TestClock(now, zone);
-		}
-
-		@Override
-		public Instant instant() {
-			return now.get();
-		}
-
-	}
-
 	// 훅은 한 번만 실행한다. 훅이 시작한 별도 요청에는 같은 훅이 걸리지 않는다.
-	static final class Hooks {
+	private static final class Hooks {
 
 		private final AtomicReference<Runnable> afterFirstRead = new AtomicReference<>();
 		// 이 스레드의 신고 트랜잭션이 작성자를 잡았는지. 트랜잭션이 끝나면 지운다

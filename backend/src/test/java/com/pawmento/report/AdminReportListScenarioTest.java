@@ -16,24 +16,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
+import com.pawmento.support.PawmentoSpringTest;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.ServletException;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@PawmentoSpringTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
 class AdminReportListScenarioTest {
 
 	private static final String REPORTS = "/api/v1/admin/reports";

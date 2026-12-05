@@ -32,6 +32,9 @@ import com.pawmento.question.application.port.out.QuestionMediaPort;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.application.port.out.SaveQuestionPort;
 import com.pawmento.question.application.port.out.UpdateQuestionPort;
+import com.pawmento.report.application.port.out.HoldReportTargetAuthorPort;
+import com.pawmento.report.application.port.out.LoadLatestReportPort;
+import com.pawmento.report.application.port.out.LoadReportTargetPort;
 
 /** 테스트용 데이터베이스와 시계, 공통 spy 빈을 사용하는 Spring 통합 테스트 설정이다. */
 @Target(ElementType.TYPE)
@@ -50,11 +53,14 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 		GeneratePostcardImagePort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
+		HoldReportTargetAuthorPort.class,
+		LoadLatestReportPort.class,
 		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
 		LoadPostcardPolicyPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
+		LoadReportTargetPort.class,
 		LockPetPort.class,
 		PetProfilePhotoMediaPort.class,
 		QuestionAnswerStorePort.class,
