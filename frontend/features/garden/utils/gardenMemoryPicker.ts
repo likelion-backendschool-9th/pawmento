@@ -3,7 +3,8 @@ import type { GardenMemoryExclude, GardenMemoryResult, ServerGardenMemory } from
 /** 서버 세션의 정원 나비 기억 고르기(#692-S9). 나비를 누를 때만 한 번 부르고, 방금 받은 기억을 다음 요청의 exclude로 보낸다.
  * 아이·계정이 바뀌거나 모달을 떠난 뒤 늦게 온 응답은 쓰지 않는다 */
 export type GardenMemoryState =
-  | { status: "idle" } | { status: "loading" } | { status: "failed" } | { status: "empty" }
+  // "다른 기억"을 불러오는 동안은 같은 아이의 직전 기억을 그대로 보인다(#740 리뷰)
+  | { status: "idle" } | { status: "loading"; memory?: ServerGardenMemory } | { status: "failed" } | { status: "empty" }
   | { status: "ready"; memory: ServerGardenMemory };
 export type GardenMemorySource = {
   random(petId: string, exclude?: GardenMemoryExclude | null, signal?: AbortSignal): Promise<GardenMemoryResult>;
@@ -22,11 +23,12 @@ export function createGardenMemoryPicker(source: GardenMemorySource) {
     /** 이 계정·아이의 기억 하나를 고른다. 다른 계정·아이로 바뀌었으면 직전 기억을 잊는다 */
     reveal(accountId: string, petId: string) {
       const next = `${accountId}:${petId}`;
+      const shown = key === next && (state.status === "ready" || state.status === "loading") ? state.memory : undefined;
       if (key !== next) { key = next; previous = null; }
       stop();
       const controller = new AbortController();
       running = controller;
-      set({ status: "loading" });
+      set(shown ? { status: "loading", memory: shown } : { status: "loading" });
       void source.random(petId, previous, controller.signal).then((result) => {
         if (running !== controller || key !== next) return;
         running = null;

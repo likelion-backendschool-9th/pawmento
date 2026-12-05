@@ -43,12 +43,11 @@ export function mapEntry(dto: EntryDto, petId: string, diaryId?: string): DiaryR
   return result;
 }
 
-type SummaryDto = { petId: Id; today: unknown; count: unknown; photos: unknown; onThisDay: unknown };
-type SummaryItemDto = { diaryId: Id; title: unknown; recordedDate: unknown; yearsAgo?: unknown; thumbnailUrl: unknown };
+type SummaryDto = { petId: Id; count: unknown; photos: unknown };
+type SummaryItemDto = { diaryId: Id; title: unknown; recordedDate: unknown; thumbnailUrl: unknown };
 
 // 썸네일은 다이어리 상세의 첨부와 같은 인증 경로만 받는다
-function summaryThumbnail(value: unknown, petId: string, diaryId: string, required: boolean): string | null {
-  if (value === null && !required) return null;
+function summaryThumbnail(value: unknown, petId: string, diaryId: string): string {
   if (typeof value !== "string" || !new RegExp(`^/api/v1/diaries/${diaryId}/attachments/[1-9]\\d*/thumbnail\\?petId=${petId}$`).test(value)) return invalidResponse();
   return value;
 }
@@ -59,18 +58,13 @@ function summaryItem(value: unknown) {
 }
 export function mapDiarySummary(value: unknown, petId: string): DiarySummary {
   const dto = value as SummaryDto | null;
-  if (!dto || typeof dto !== "object" || responseId(dto.petId) !== petId || typeof dto.today !== "string" || !isCalendarDate(dto.today)
-    || !Number.isSafeInteger(dto.count) || (dto.count as number) < 0 || !Array.isArray(dto.photos) || dto.photos.length > 3 || !Array.isArray(dto.onThisDay) || dto.onThisDay.length > 3) return invalidResponse();
+  if (!dto || typeof dto !== "object" || responseId(dto.petId) !== petId
+    || !Number.isSafeInteger(dto.count) || (dto.count as number) < 0 || !Array.isArray(dto.photos) || dto.photos.length > 3) return invalidResponse();
   return {
-    petId, today: dto.today, count: dto.count as number,
+    petId, count: dto.count as number,
     photos: dto.photos.map((value) => {
       const { raw, ...item } = summaryItem(value);
-      return { ...item, thumbnailUrl: summaryThumbnail(raw.thumbnailUrl, petId, item.diaryId, true) as string };
-    }),
-    onThisDay: dto.onThisDay.map((value) => {
-      const { raw, ...item } = summaryItem(value);
-      if (!Number.isSafeInteger(raw.yearsAgo) || (raw.yearsAgo as number) < 1) return invalidResponse();
-      return { ...item, yearsAgo: raw.yearsAgo as number, thumbnailUrl: summaryThumbnail(raw.thumbnailUrl, petId, item.diaryId, false) };
+      return { ...item, thumbnailUrl: summaryThumbnail(raw.thumbnailUrl, petId, item.diaryId) };
     }),
   };
 }

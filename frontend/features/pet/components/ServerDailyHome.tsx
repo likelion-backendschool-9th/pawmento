@@ -11,7 +11,7 @@ import { createDailyHomeCards } from "../utils/dailyHomeCards";
 import type { ServerPet } from "../types/ServerPet";
 import g from "./HomeScreen.module.css";
 
-/** 서버 세션 일상 홈의 다이어리 요약·질문 카드(#692-R1~R3). 카드마다 불러오기·빈 상태·실패를 따로 보인다.
+/** 서버 세션 일상 홈의 다이어리 요약·질문 카드(#692-R1~R3). "지난 오늘"과 "문득 꺼내보는 기억"은 두지 않는다(#721 사용자 결정). 카드마다 불러오기·빈 상태·실패를 따로 보인다.
  * 카드 배치·말줄임·빈 상태 문구는 홈 디자인 연결(#626-S8)에서 정한다 */
 export function ServerDailyHome({ pet, accountId }: { pet: ServerPet; accountId: string }) {
   const app = useApp();
@@ -54,16 +54,6 @@ export function ServerDailyHome({ pet, accountId }: { pet: ServerPet; accountId:
           <div><AttachmentPhoto src={photo.thumbnailUrl} alt={`${photo.recordedDate}의 추억 사진`} className="" /></div>
           <time dateTime={photo.recordedDate}>{photo.recordedDate.replaceAll("-", ". ")}</time>
           <p>{photo.title || "제목 없는 일기"}</p>
-        </Link>)}
-      </div>
-    </section>}
-    {summary.status === "ready" && summary.value.onThisDay.length > 0 && <section className={s.section}>
-      <h2>지난 오늘, 우리가 남긴 순간</h2>
-      <div className={s.threeGrid}>
-        {summary.value.onThisDay.map((day) => <Link className={g.photoPrint} key={day.diaryId} href={`/pets/${pet.id}/diary/${day.diaryId}`}>
-          {day.thumbnailUrl && <div><AttachmentPhoto src={day.thumbnailUrl} alt={`${day.recordedDate}의 추억 사진`} className="" /></div>}
-          <time dateTime={day.recordedDate}>{day.yearsAgo}년 전 오늘</time>
-          <p>{day.title || "제목 없는 일기"}</p>
         </Link>)}
       </div>
     </section>}

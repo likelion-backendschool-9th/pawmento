@@ -11,9 +11,8 @@ import { createGardenMemoryPicker } from "../features/garden/utils/gardenMemoryP
 
 const assignedAt = "2026-12-05T00:00:00Z";
 const prompt = { promptId: 2, questionId: 3, question: "오늘 가장 즐거웠던 순간은?", sequence: 4, assignedAt };
-const summary = (petId: number, count = 1) => ({ petId, today: "2026-12-05", count,
-  photos: count ? [{ diaryId: 31, title: "첫 눈", recordedDate: "2026-12-01", thumbnailUrl: `/api/v1/diaries/31/attachments/88/thumbnail?petId=${petId}` }] : [],
-  onThisDay: [] });
+const summary = (petId: number, count = 1) => ({ petId, count,
+  photos: count ? [{ diaryId: 31, title: "첫 눈", recordedDate: "2026-12-01", thumbnailUrl: `/api/v1/diaries/31/attachments/88/thumbnail?petId=${petId}` }] : [] });
 const settle = () => new Promise((done) => setImmediate(done));
 
 // 홈은 실제 API 함수로 카드를 만든다. 요청 경로·메서드를 남기고, reply가 돌려준 값이나 오류로 답한다
@@ -54,7 +53,7 @@ test("#692-S4 질문 카드는 현재 질문을 GET으로만 읽어 배정하지
 test("#692-S5 요약 실패는 0건이 아니라 실패로 남고 질문 카드는 정상이며, 아이가 바뀐 뒤 늦게 온 응답은 새 아이에 쓰지 않는다", async () => {
   const late: Record<string, (value: unknown) => void> = {};
   let failSummary = true;
-  const { cards, requests } = home((path) => {
+  const { cards } = home((path) => {
     if (path.includes("/prompts/current")) return { petId: Number(new URL(path, "http://x").searchParams.get("petId")), mode: "ACTIVE", prompt: null };
     if (path.includes("petId=2")) return new Promise((done) => { late["2"] = done; });
     if (failSummary) return new Response(JSON.stringify({ code: "UNAVAILABLE", message: "잠시 뒤" }), { status: 503 });
@@ -64,7 +63,7 @@ test("#692-S5 요약 실패는 0건이 아니라 실패로 남고 질문 카드�
   assert.deepEqual(cards.getSnapshot().summary, { status: "failed" }, "실패를 0건으로 보지 않음");
   assert.equal(cards.getSnapshot().question.status, "ready", "다른 카드는 정상");
   failSummary = false; cards.retry("summary"); await settle();
-  assert.deepEqual(cards.getSnapshot().summary, { status: "ready", value: { petId: "1", today: "2026-12-05", count: 0, photos: [], onThisDay: [] } });
+  assert.deepEqual(cards.getSnapshot().summary, { status: "ready", value: { petId: "1", count: 0, photos: [] } });
 
   // 아이 2의 요약이 늦는 사이 아이 3으로 옮긴다. 늦게 온 아이 2의 응답은 쓰지 않는다
   cards.open("7", "2"); await settle();
@@ -73,8 +72,6 @@ test("#692-S5 요약 실패는 0건이 아니라 실패로 남고 질문 카드�
   assert.equal(cards.getSnapshot().key, "7:3");
   const moved = cards.getSnapshot().summary;
   assert.equal(moved.status === "ready" ? moved.value.petId : moved.status, "3", "아이 3의 요약만");
-  // 일상 홈은 정원 무작위 기억 API를 부르지 않는다(#692-S9)
-  assert.equal(requests.some((r) => r.path.includes("/garden/")), false);
 });
 
 test("#692-S9 나비를 누를 때마다 한 번 부르고 방금 받은 기억을 제외로 보내며, 빈 기억·실패·늦은 응답을 구분한다", async () => {
@@ -92,6 +89,7 @@ test("#692-S9 나비를 누를 때마다 한 번 부르고 방금 받은 기억�
   answer({ candidates: 2, memory }); await settle();
   assert.deepEqual(picker.getSnapshot(), { status: "ready", memory: { ...memory, id: "31" } });
   picker.reveal("7", "1"); await settle();
+  assert.deepEqual(picker.getSnapshot(), { status: "loading", memory: { ...memory, id: "31" } }, "다른 기억을 불러오는 동안 직전 기억을 둠");
   assert.deepEqual(requests, ["/api/v1/garden/memories/random?petId=1", "/api/v1/garden/memories/random?petId=1&excludeType=DIARY&excludeId=31"]);
   answer({ candidates: 0, memory: null }); await settle();
   assert.deepEqual(picker.getSnapshot(), { status: "empty" });

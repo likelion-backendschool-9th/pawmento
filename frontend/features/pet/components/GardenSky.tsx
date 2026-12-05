@@ -6,6 +6,7 @@ import { Photo } from "@/components/Photo";
 import { GardenMemoryDialog, type GardenMemoryDialogHandle } from "@/features/garden/components/GardenMemoryDialog";
 import type { Pet } from "../types/Pet";
 import s from "./GardenSky.module.css";
+import sheet from "@/features/garden/components/GardenSheet.module.css";
 import { gardenGuide } from "../hooks/gardenGuidePreference";
 
 // Spread targets through the sky between the introduction and the garden.
@@ -136,7 +137,7 @@ export function GardenSky({ pet }: { pet: Pick<Pet, "id" | "name" | "photoUrl"> 
       </section>
       <dialog
         ref={guide}
-        className={`${s.memoryDialog} ${s.guide}`}
+        className={`${sheet.sheet} ${s.guide}`}
         aria-labelledby="garden-guide-title"
         onClose={() => gardenGuide.finish()}
         onCancel={() => gardenGuide.finish()}

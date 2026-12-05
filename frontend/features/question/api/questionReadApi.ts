@@ -54,21 +54,27 @@ export function questionReadRoute(path: string, petId: string) {
   const match = /^(prompts|answers)\/([1-9]\d*)$/.exec(rest);
   return match ? { kind: match[1] === "prompts" ? "prompt" as const : "answer" as const, id: match[2] } : null;
 }
+// 현재 질문 응답 검사. 홈의 GET 전용 조회와 질문 화면의 배정(POST)이 같은 규칙을 쓴다
+function currentPrompt(value: unknown, petId: string, expectedMode: QuestionMode): CurrentPrompt {
+  const r = object(value);
+  if (id(r.petId) !== petId || mode(r.mode) !== expectedMode) return invalid();
+  return { petId, mode: expectedMode, prompt: r.prompt === null ? null : prompt(r.prompt) };
+}
 export function createQuestionReadApi(http: ApiClient) {
+  /** 일상 홈의 질문 카드용. 배정 전이면 prompt가 null이고, 배정(POST)은 하지 않는다(#692-R2) */
+  async function currentOnly(pet: string, expectedMode: QuestionMode, signal?: AbortSignal): Promise<CurrentPrompt> {
+    const petId = id(pet);
+    return currentPrompt(await http.get(`/questions/prompts/current?petId=${petId}`, signal), petId, expectedMode);
+  }
   return {
+    // 질문 화면용. 배정 전이면 배정(POST)한다
     async current(pet: string, expectedMode: QuestionMode, signal?: AbortSignal): Promise<CurrentPrompt> {
-      const petId = id(pet), path = `/questions/prompts/current?petId=${petId}`;
-      const map = (value: unknown): CurrentPrompt => { const r = object(value); if (id(r.petId) !== petId || mode(r.mode) !== expectedMode) return invalid(); return { petId, mode: expectedMode, prompt: r.prompt === null ? null : prompt(r.prompt) }; };
-      let result = map(await http.get(path, signal));
-      if (!result.prompt) { signal?.throwIfAborted(); result = map(await http.post(path, undefined, signal)); }
-      return result;
+      const result = await currentOnly(pet, expectedMode, signal);
+      if (result.prompt) return result;
+      signal?.throwIfAborted();
+      return currentPrompt(await http.post(`/questions/prompts/current?petId=${result.petId}`, undefined, signal), result.petId, expectedMode);
     },
-    /** 일상 홈의 질문 카드용. 배정 전이면 prompt가 null이고, 배정(POST)은 하지 않는다(#692-R2) */
-    async currentOnly(pet: string, expectedMode: QuestionMode, signal?: AbortSignal): Promise<CurrentPrompt> {
-      const petId = id(pet), r = object(await http.get(`/questions/prompts/current?petId=${petId}`, signal));
-      if (id(r.petId) !== petId || mode(r.mode) !== expectedMode) return invalid();
-      return { petId, mode: expectedMode, prompt: r.prompt === null ? null : prompt(r.prompt) };
-    },
+    currentOnly,
     /** 그 질문에 요청한 회원이 남긴 답변 하나. 가족의 답변은 홈에 넣지 않는다(#692-R2) */
     async myAnswer(pet: string, promptId: string, memberId: string, signal?: AbortSignal): Promise<ServerAnswer | null> {
       const petId = id(pet), pid = id(promptId), author = id(memberId);
