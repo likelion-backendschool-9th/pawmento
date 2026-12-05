@@ -63,6 +63,21 @@ export function createQuestionReadApi(http: ApiClient) {
       if (!result.prompt) { signal?.throwIfAborted(); result = map(await http.post(path, undefined, signal)); }
       return result;
     },
+    /** 일상 홈의 질문 카드용. 배정 전이면 prompt가 null이고, 배정(POST)은 하지 않는다(#692-R2) */
+    async currentOnly(pet: string, expectedMode: QuestionMode, signal?: AbortSignal): Promise<CurrentPrompt> {
+      const petId = id(pet), r = object(await http.get(`/questions/prompts/current?petId=${petId}`, signal));
+      if (id(r.petId) !== petId || mode(r.mode) !== expectedMode) return invalid();
+      return { petId, mode: expectedMode, prompt: r.prompt === null ? null : prompt(r.prompt) };
+    },
+    /** 그 질문에 요청한 회원이 남긴 답변 하나. 가족의 답변은 홈에 넣지 않는다(#692-R2) */
+    async myAnswer(pet: string, promptId: string, memberId: string, signal?: AbortSignal): Promise<ServerAnswer | null> {
+      const petId = id(pet), pid = id(promptId), author = id(memberId);
+      const p = object(await http.get(`/questions/answers?petId=${petId}&promptId=${pid}&authorMemberId=${author}&page=0&size=1`, signal));
+      if (!Array.isArray(p.items) || p.items.length > 1 || p.page !== 0 || p.size !== 1) return invalid();
+      const answer = p.items.length ? mapQuestionAnswer(p.items[0], petId) : null;
+      if (answer && (answer.promptId !== pid || answer.author.memberId !== author)) return invalid();
+      return answer;
+    },
     async prompts(pet: string, expectedMode: QuestionMode, index = 0, signal?: AbortSignal) {
       const petId = id(pet);
       return page(await http.get(`/questions/prompts?${pageQuery(petId, index)}&mode=${expectedMode}`, signal), index, v => summary(v, petId, expectedMode));

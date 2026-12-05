@@ -1,6 +1,7 @@
 import { demoCommunityFeed, demoFeedVisitor } from "../mocks/demoFeed.ts";
 import { createQuestionWriteApi } from "../features/question/api/questionWriteApi.ts";
 import { createQuestionReadApi } from "../features/question/api/questionReadApi.ts";
+import { createGardenMemoryApi } from "../features/garden/api/gardenMemoryApi.ts";
 import { createId } from "../lib/id.ts";
 import { createApiClient, type ApiError } from "../lib/http/apiClient.ts";
 import { consentPath } from "../features/member/consent.ts";
@@ -99,6 +100,8 @@ export function createDependencies() {
     memoryPins,
     postcards: createPostcardApi(http),
     questionRead: createQuestionReadApi(http),
+    // 정원 나비 무작위 기억(#692-R4). 서버 세션의 정원에서 나비를 누를 때만 부른다
+    gardenMemory: createGardenMemoryApi(http),
     questionWrite: createQuestionWriteApi(http),
     diaryLocation: createDiaryLocationApi(http),
     mediaUpload: createMediaUploadApi(http),

@@ -2,6 +2,7 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { isCalendarDate, isCalendarMonth } from "../../../lib/calendar.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { DiaryReadCalendar, DiaryReadEntry, DiaryReadFailure, DiaryReadPage } from "../types/DiaryRead.ts";
+import type { DiarySummary } from "../types/DiarySummary.ts";
 
 import { inputId } from "./diaryRequestValues.ts";
 export { inputId } from "./diaryRequestValues.ts";
@@ -42,9 +43,46 @@ export function mapEntry(dto: EntryDto, petId: string, diaryId?: string): DiaryR
   return result;
 }
 
+type SummaryDto = { petId: Id; today: unknown; count: unknown; photos: unknown; onThisDay: unknown };
+type SummaryItemDto = { diaryId: Id; title: unknown; recordedDate: unknown; yearsAgo?: unknown; thumbnailUrl: unknown };
+
+// 썸네일은 다이어리 상세의 첨부와 같은 인증 경로만 받는다
+function summaryThumbnail(value: unknown, petId: string, diaryId: string, required: boolean): string | null {
+  if (value === null && !required) return null;
+  if (typeof value !== "string" || !new RegExp(`^/api/v1/diaries/${diaryId}/attachments/[1-9]\\d*/thumbnail\\?petId=${petId}$`).test(value)) return invalidResponse();
+  return value;
+}
+function summaryItem(value: unknown) {
+  const item = value as SummaryItemDto | null;
+  if (!item || typeof item !== "object" || (item.title !== null && typeof item.title !== "string") || typeof item.recordedDate !== "string" || !isCalendarDate(item.recordedDate)) return invalidResponse();
+  return { diaryId: responseId(item.diaryId), title: item.title as string | null, recordedDate: item.recordedDate, raw: item };
+}
+export function mapDiarySummary(value: unknown, petId: string): DiarySummary {
+  const dto = value as SummaryDto | null;
+  if (!dto || typeof dto !== "object" || responseId(dto.petId) !== petId || typeof dto.today !== "string" || !isCalendarDate(dto.today)
+    || !Number.isSafeInteger(dto.count) || (dto.count as number) < 0 || !Array.isArray(dto.photos) || dto.photos.length > 3 || !Array.isArray(dto.onThisDay) || dto.onThisDay.length > 3) return invalidResponse();
+  return {
+    petId, today: dto.today, count: dto.count as number,
+    photos: dto.photos.map((value) => {
+      const { raw, ...item } = summaryItem(value);
+      return { ...item, thumbnailUrl: summaryThumbnail(raw.thumbnailUrl, petId, item.diaryId, true) as string };
+    }),
+    onThisDay: dto.onThisDay.map((value) => {
+      const { raw, ...item } = summaryItem(value);
+      if (!Number.isSafeInteger(raw.yearsAgo) || (raw.yearsAgo as number) < 1) return invalidResponse();
+      return { ...item, yearsAgo: raw.yearsAgo as number, thumbnailUrl: summaryThumbnail(raw.thumbnailUrl, petId, item.diaryId, false) };
+    }),
+  };
+}
+
 /** 공통 서버 아이 경계 제공 후 화면에 연결한다. 인증·저장·데모 fallback은 하지 않는다. */
 export function createDiaryReadApi(http: ApiClient) {
   return {
+    /** 일상 홈의 다이어리 요약(#692-R1). 0건도 200이라 실패와 헷갈리지 않는다 */
+    async summary(pet: string, signal?: AbortSignal): Promise<DiarySummary> {
+      const petId = inputId(pet);
+      return mapDiarySummary(await http.get(`/diaries/summary?petId=${petId}`, signal), petId);
+    },
     async list(input: { petId: string; date?: string; page?: number; size?: number; authorMemberId?: string }, signal?: AbortSignal): Promise<DiaryReadPage> {
       const petId = inputId(input.petId), page = input.page ?? 0, size = input.size ?? 9;
       if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 100 || (input.date !== undefined && !isCalendarDate(input.date)))

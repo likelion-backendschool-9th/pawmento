@@ -2,11 +2,14 @@
 import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 import { ServerPetStatus } from "./ServerPetStatus";
 import { GardenSky } from "./GardenSky";
+import { ServerDailyHome } from "./ServerDailyHome";
+import { useApp } from "@/app/AppProvider";
 import { Photo } from "@/components/Photo";
 import styles from "./HomeScreen.module.css";
 
 export function ServerHomeScreen() {
   const { state, saveState, retrySave } = useSelectedPetContext();
+  const { account } = useApp();
   if (state.status !== "ready" || !state.pet) return <ServerPetStatus />;
   const pet = state.pet;
   // 선택 저장에 실패해도 확인된 홈은 그대로 두고, 다른 기기에서 이어지지 않는다는 것만 알린다(#626-S5)
@@ -31,6 +34,6 @@ export function ServerHomeScreen() {
         </div>
       </div>
     </section>
-    <p className="muted" role="status">기록과 오늘의 질문을 연결하고 있어요.</p>
+    {account && <ServerDailyHome pet={pet} accountId={account.id} />}
   </>;
 }

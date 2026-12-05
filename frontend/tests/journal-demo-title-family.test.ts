@@ -6,7 +6,7 @@ import { demoQuestionInputs } from "../mocks/fixtures/demoQuestions.ts";
 import { demoDiarySamples } from "../mocks/fixtures/demoDiaries.ts";
 import { myAnswer } from "../features/question/utils/myAnswer.ts";
 import { readWorkspaceSnapshot } from "../mocks/handlers/workspaceStorage.ts";
-import { gardenMemories } from "../features/pet/utils/gardenMemories.ts";
+import { gardenMemories } from "../features/garden/utils/gardenMemories.ts";
 import { journalItems } from "../features/diary/utils/journalItems.ts";
 
 function setup() {
