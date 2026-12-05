@@ -19,7 +19,7 @@ public class Report {
 	private final Long targetAuthorId;
 	private final Long reporterId;
 	private final ReportReason reason;
-	// 기타(OTHER)일 때만 값이 있다. 앞뒤 공백을 지운 값이다
+	// 앞뒤 공백을 지운 설명이다. 기타(OTHER) 이외의 유형에서 설명이 비면 null이다
 	private final String reasonDetail;
 	private final String snapshotTitle;
 	private final String snapshotBody;
@@ -53,24 +53,18 @@ public class Report {
 			throw new OwnTargetReportException();
 		}
 		ReportReason reason = ReportReason.from(reasonType);
-		return new Report(target, reporterId, reason, requireDetail(reason, reasonDetail));
+		return new Report(target, reporterId, reason, normalizeDetail(reason, reasonDetail));
 	}
 
-	// 기타는 설명이 필수이고, 다른 유형은 설명을 보내면 거절한다(빈 문자열도 보낸 것으로 본다)
-	private static String requireDetail(ReportReason reason, String detail) {
-		if (!reason.takesDetail()) {
-			if (detail != null) {
-				throw new InvalidReportException("기타 유형만 설명을 적을 수 있어요.");
-			}
+	private static String normalizeDetail(ReportReason reason, String detail) {
+		String stripped = detail == null ? "" : TextTrim.strip(detail);
+		if (stripped.isEmpty() && !reason.requiresDetail()) {
 			return null;
 		}
-		String message = "기타 사유는 1~" + DETAIL_MAX_LENGTH + "자로 입력해 주세요.";
-		if (detail == null) {
-			throw new InvalidReportException(message);
-		}
-		String stripped = TextTrim.strip(detail);
 		if (stripped.isEmpty() || stripped.length() > DETAIL_MAX_LENGTH) {
-			throw new InvalidReportException(message);
+			throw new InvalidReportException(reason.requiresDetail()
+				? "기타 사유는 1~" + DETAIL_MAX_LENGTH + "자로 입력해 주세요."
+				: "신고 설명은 " + DETAIL_MAX_LENGTH + "자까지 입력해 주세요.");
 		}
 		// PostgreSQL 문자열은 NUL(U+0000)을 저장하지 못한다. 저장에서 500이 나기 전에 400으로 거절한다.
 		// 짝이 없는 서로게이트는 PostgreSQL 드라이버가 '?'로 바꿔 저장하므로 설명이 바뀌기 전에 거절한다

@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 import com.pawmento.report.domain.exception.InvalidReportException;
 
-// 신고 유형. 기타(OTHER)만 설명을 받는다
+// 신고 유형. 설명은 모든 유형에서 받을 수 있고 기타(OTHER)에서는 필수다
 public enum ReportReason {
 	SPAM,     // 광고·홍보
 	ABUSE,    // 욕설·비방
@@ -21,7 +21,7 @@ public enum ReportReason {
 			.orElseThrow(() -> new InvalidReportException("신고 유형을 선택해 주세요."));
 	}
 
-	public boolean takesDetail() {
+	public boolean requiresDetail() {
 		return this == OTHER;
 	}
 }
