@@ -13,23 +13,20 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.application.port.in.PurgeWalksUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S33, #511)에 있다.
 // map이 맡는 산책·좌표 삭제만 확인한다. 다이어리 위치(지도 핀)는 diary의 삭제가 지운다.
 // 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class WalkPurgeScenarioTest {
 
 	@Autowired

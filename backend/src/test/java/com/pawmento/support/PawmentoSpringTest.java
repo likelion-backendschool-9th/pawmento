@@ -17,6 +17,11 @@ import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
+import com.pawmento.map.application.port.out.LoadLocalDataPort;
+import com.pawmento.map.application.port.out.LoadPlaceDataAsOfPort;
+import com.pawmento.map.application.port.out.LoadRoadAddressPort;
+import com.pawmento.map.application.port.out.LoadShelterDataPort;
+import com.pawmento.map.application.port.out.LoadWalkPointsPort;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.media.application.port.out.StoreMediaLocationPort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
@@ -65,14 +70,19 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		HoldReportTargetAuthorPort.class,
 		JavaMailSender.class,
 		LoadLatestReportPort.class,
+		LoadLocalDataPort.class,
 		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
+		LoadPlaceDataAsOfPort.class,
 		LoadPostPort.class,
 		LoadPostcardPolicyPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
 		LoadReportTargetPort.class,
+		LoadRoadAddressPort.class,
+		LoadShelterDataPort.class,
 		LoadSocialProfilePort.class,
+		LoadWalkPointsPort.class,
 		LockPetPort.class,
 		MemberTagGenerator.class,
 		PetProfilePhotoMediaPort.class,

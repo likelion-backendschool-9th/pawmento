@@ -10,23 +10,18 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
-import com.pawmento.media.adapter.out.storage.VolumeMediaUploadAdapter;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.map.regions.boundary-version=test-202607" })
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.map.regions.boundary-version=test-202607")
 @AutoConfigureMockMvc
 class PlaceRegionScenarioTest {
 
@@ -40,10 +35,6 @@ class PlaceRegionScenarioTest {
 
 	@Autowired
 	private SignUpTokens signUpTokens;
-
-	// 지도 API 시나리오는 Linux 미디어 볼륨 없이 실제 PostgreSQL만 사용한다.
-	@MockitoBean
-	private VolumeMediaUploadAdapter mediaStorage;
 
 	@Test
 	@DisplayName("#492-S1 현재 버전 지역명과 누락 시 503을 확인한다. #427-S1 핀 제한 전 집계와 페이지도 확인한다")

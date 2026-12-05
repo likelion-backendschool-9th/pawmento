@@ -15,21 +15,19 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.pawmento.map.application.exception.PlaceSyncLockLostException;
 import com.pawmento.map.application.port.out.PlaceSyncLockPort;
 import com.pawmento.map.domain.PlaceCategory;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/map/animal-places.md(#172-S22)에 있다. 가져오기를 한 종류에 하나씩만 돌리는 잠금(PostgreSQL 어드바이저리 락)을 진짜 DB로 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false", "pawmento.map.public-data.sync.enabled=false" })
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.map.public-data.sync.enabled=false")
 class PlaceSyncLockAdapterTest {
 
 	@Autowired

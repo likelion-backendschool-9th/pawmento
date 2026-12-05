@@ -17,21 +17,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.application.port.in.ListPlacesQuery;
 import com.pawmento.map.application.port.in.ListPlacesResult;
 import com.pawmento.map.application.port.in.ListPlacesUseCase;
 import com.pawmento.map.application.port.out.LoadPlaceDataAsOfPort;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/map/animal-places.md(#172-S21)에 있다. 장소 목록과 가져온 시각을 같은 읽기 스냅샷에서 읽는지 진짜 PostgreSQL로 확인한다.
 // 두 조회 사이에 가져오기가 커밋되는 상황은 가져온 시각을 읽기 직전에 다른 연결로 값을 바꿔 만든다. 이 테스트가 만든 행은 끝나면 지운다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class PlaceListSnapshotTest {
 
 	private static final Instant OLD = Instant.parse("2026-11-21T13:00:00Z");
@@ -46,7 +42,7 @@ class PlaceListSnapshotTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@MockitoSpyBean
+	@Autowired
 	private LoadPlaceDataAsOfPort dataAsOfPort;
 
 	@BeforeEach
