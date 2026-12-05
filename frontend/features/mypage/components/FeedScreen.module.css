@@ -28,14 +28,13 @@
 }
 .profile {
   position: relative;
-  margin-top: -29px;
+  margin-top: -44px;
   padding: 0 4px;
 }
 .profileTop {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 13px;
 }
 .avatar {
   position: relative;
@@ -69,6 +68,7 @@
   height: 100%;
 }
 .identity {
+  padding-top: 44px;
   min-width: 0;
   display: flex;
   align-items: baseline;
@@ -450,40 +450,28 @@
 .editorIdentity {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  margin: -24px 0 0;
+  gap: 13px;
+  margin: -44px 0 0;
 }
 .editorNameLine {
   display: flex;
-  width: 100%;
+  flex: 1;
+  padding-top: 44px;
   min-width: 0;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 2px 6px;
 }
-.editorNameLine .editorName {
+.editorName {
   min-width: 0;
-  max-width: 100%;
-  min-height: 36px;
-  padding: 3px 0;
-  border: 0;
-  border-bottom: 1px solid var(--border-default);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-primary);
   font-family: var(--font-sans);
-  font-synthesis: none;
   font-size: 18px;
-  line-height: 1.4;
   font-weight: 400;
+  line-height: 1.5;
   letter-spacing: -0.2px;
-  box-shadow: none;
-}
-.editorNameLine .editorName:focus {
-  outline: 0;
-  border-bottom: 2px solid var(--focus-ring);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 .editorTag {
   flex-shrink: 0;
@@ -661,4 +649,14 @@
   .editorFooter {
     padding-bottom: 14px;
   }
+}
+
+.field input {
+  padding: 12px 13px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-primary);
+  min-width: 0;
+  width: 100%;
 }

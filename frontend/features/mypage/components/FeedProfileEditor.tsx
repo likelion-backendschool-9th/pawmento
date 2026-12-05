@@ -161,31 +161,7 @@ export function FeedProfileEditor({
               />
             </label>
             <div className={s.editorNameLine}>
-              <input
-                className={s.editorName}
-                aria-label="닉네임"
-                value={draft.nickname}
-                required
-                maxLength={20}
-                style={{
-                  width: `${
-                    Math.max(
-                      4,
-                      Array.from(draft.nickname).reduce(
-                        (width, character) =>
-                          width + (character.charCodeAt(0) > 127 ? 2 : 1),
-                        0,
-                      ),
-                    ) + 1
-                  }ch`,
-                }}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    nickname: event.target.value,
-                  }))
-                }
-              />
+              <span className={s.editorName}>{draft.nickname}</span>
               {tag && <span className={s.editorTag}>#{tag}</span>}
             </div>
           </div>
@@ -195,6 +171,20 @@ export function FeedProfileEditor({
               있어요.
             </p>
           )}
+          <label className={s.field}>
+            닉네임
+            <input
+              value={draft.nickname}
+              required
+              maxLength={20}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  nickname: event.target.value,
+                }))
+              }
+            />
+          </label>
           <label className={s.field}>
             내 소개
             <span className={s.bioBox}>
