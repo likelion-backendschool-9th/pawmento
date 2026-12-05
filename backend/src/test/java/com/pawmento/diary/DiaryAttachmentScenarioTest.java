@@ -6,52 +6,51 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaCleanupTransactions;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.io.ByteArrayInputStream;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiaryAttachmentScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired PetRegistrationPhotos pets;
-  @MockitoSpyBean SaveMediaAssetPort save;
+  @Autowired SaveMediaAssetPort save;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired EditDiaryEntryUseCase edit;
   @Autowired DeleteDiaryEntryUseCase deleteDiary;
   @Autowired GetDiaryEntryUseCase get;
   @Autowired MediaCleanupTransactions cleanup;
   @Autowired TransactionTemplate tx;
-  @MockitoSpyBean ReadMediaFilePort files;
-  @MockitoSpyBean DiaryAttachmentsPort links;
-  @MockitoSpyBean DiaryMediaPort diaryMedia;
-  @Autowired Clock clock;
+  @Autowired ReadMediaFilePort files;
+  @Autowired DiaryAttachmentsPort links;
+  @Autowired DiaryMediaPort diaryMedia;
+  @Autowired TestClock clock;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+  }
 
   long pet() {
     return pets.createReadyPet(9001L, "보리", "DOG", null).petId();

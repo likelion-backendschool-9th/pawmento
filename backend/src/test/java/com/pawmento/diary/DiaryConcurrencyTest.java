@@ -7,42 +7,42 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.exception.DiaryVersionConflictException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.LoadDiaryEntryPort;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.time.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiaryConcurrencyTest {
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TestClock clock;
   @Autowired TransactionTemplate tx;
   @Autowired PetRegistrationPhotos pets;
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired EditDiaryEntryUseCase edit;
   @Autowired DeleteDiaryEntryUseCase deletion;
-  @MockitoSpyBean LoadDiaryEntryPort load;
-  @MockitoSpyBean com.pawmento.diary.application.port.out.SaveDiaryEntryPort save;
+  @Autowired LoadDiaryEntryPort load;
+  @Autowired com.pawmento.diary.application.port.out.SaveDiaryEntryPort save;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+  }
 
   long pet() {
     return pets.createReadyPet(9001L, "보리", "DOG", null).petId();

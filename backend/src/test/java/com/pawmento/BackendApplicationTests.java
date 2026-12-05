@@ -1,11 +1,10 @@
 package com.pawmento;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+import com.pawmento.support.PawmentoSpringTest;
+
+@PawmentoSpringTest
 class BackendApplicationTests {
 
 	@Test

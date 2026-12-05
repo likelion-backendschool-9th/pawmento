@@ -2,10 +2,10 @@ package com.pawmento.diary.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.exception.DiaryLocationDataInvalidException;
 import com.pawmento.diary.domain.DiaryEntry;
 import com.pawmento.diary.domain.DiaryLocationIntent;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
@@ -13,18 +13,11 @@ import java.time.*;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @Transactional
 class DiaryLocationIntentPersistenceTest {
   @Autowired DiaryEntryPersistenceAdapter adapter;
