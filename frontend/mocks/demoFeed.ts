@@ -1,21 +1,6 @@
 import type { Actor, LifeState } from "../features/shell/types/life.ts";
 // 디자인 체험용 데이터. 서버 계정에는 표시하지 않는다.
-export type FeedPost = {
-  id: string;
-  authorId: string;
-  author: string;
-  authorTag?: string;
-  likeCount: number;
-  commentCount: number;
-  bookmarkCount: number;
-  handle: string;
-  title: string;
-  body: string;
-  photo: string;
-  date: string;
-  liked: boolean;
-  bookmarked: boolean;
-};
+import type { FeedPost } from "../features/mypage/types/feed.ts";
 export const demoFeedVisitor = {
   id: "feed-coco",
   nickname: "코코네",

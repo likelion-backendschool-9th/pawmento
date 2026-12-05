@@ -7,11 +7,7 @@ import { Photo } from "@/components/Photo";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
 import { isDemoAccount } from "@/features/member/types/account";
-import {
-  demoCommunityFeed,
-  demoFeedVisitor,
-  type FeedPost,
-} from "@/mocks/demoFeed";
+import type { FeedPost } from "../types/feed";
 import s from "./FeedScreen.module.css";
 import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
 type Tab = "posts" | "likes" | "bookmarks" | "photos";
@@ -22,7 +18,7 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "bookmarks", label: "북마크", icon: "bookmark" },
 ];
 export function FeedScreen({ handle }: { handle?: string }) {
-  const { account } = useApp();
+  const { account, dependencies } = useApp();
   if (!account) return null;
   try {
     if (handle) handle = decodeURIComponent(handle);
@@ -31,7 +27,8 @@ export function FeedScreen({ handle }: { handle?: string }) {
   }
   const own = !handle || handle === `${account.nickname}-${account.tag}`;
   const demo = isDemoAccount(account);
-  if (!own && !(demo && handle === "코코네-0412"))
+  const visitor = dependencies.feedPreview.visitor;
+  if (!own && !(demo && handle === `${visitor.nickname}-${visitor.tag}`))
     return (
       <section className={s.unavailable}>
         <Icon name="user" size={32} />
@@ -40,7 +37,7 @@ export function FeedScreen({ handle }: { handle?: string }) {
         <Link href="/community">커뮤니티로 돌아가기</Link>
       </section>
     );
-  const profile = own ? account : demoFeedVisitor;
+  const profile = own ? account : visitor;
   const props = {
     own,
     demo,
@@ -78,7 +75,7 @@ function DemoFeedProfile(props: {
           life.app.dependencies.life.togglePost(life.actor, postId, kind),
         );
       }}
-      posts={demoCommunityFeed(
+      posts={life.app.dependencies.feedPreview.list(
         life.state,
         life.actor.id,
         life.actor.name,

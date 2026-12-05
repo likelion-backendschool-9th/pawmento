@@ -1,3 +1,4 @@
+import { demoCommunityFeed, demoFeedVisitor } from "../mocks/demoFeed.ts";
 import { createQuestionWriteApi } from "../features/question/api/questionWriteApi.ts";
 import { createQuestionReadApi } from "../features/question/api/questionReadApi.ts";
 import { createId } from "../lib/id.ts";
@@ -112,6 +113,7 @@ export function createDependencies() {
     family: createFamilyApi(http),
     // 커뮤니티 글 API. 데모 계정이면 화면이 selectCommunitySource로 life의 데모 글을 고른다(#104-S9)
     posts: createPostApi(http),
+    feedPreview: { visitor: demoFeedVisitor, list: demoCommunityFeed },
     walk: createWalkSession(mapSource.walk, new LocalActiveWalkStore()),
     walkHistory: mapSource.walkHistory,
     map: mapSource.map,
