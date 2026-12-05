@@ -445,8 +445,17 @@
 }
 .editorIdentity {
   position: relative;
-  width: 74px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin: -24px 0 0;
+}
+.editorTag {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
 }
 .photoLabel {
   position: absolute;
