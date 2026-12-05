@@ -14,21 +14,19 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
 import com.pawmento.member.application.port.in.GetLocationConsentQuery;
 import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -36,8 +34,7 @@ import jakarta.servlet.http.Cookie;
 // 시나리오는 docs/member/signup-consent.md의 위치정보 동의(#506-S13·S14·S16의 동의 부분)에 있다.
 // 위치 기능(산책·다이어리 위치·사진 위치)에서 막는 것(S15)과 철회 때 저장된 위치를 지우는 것(S16의 파기, Q3)은 작업 순서 8단계다.
 // 다른 도메인은 CheckLocationConsentUseCase로 묻는다. 여기서는 입력 포트를 직접 불러 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class LocationConsentScenarioTest {
 

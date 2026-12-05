@@ -1,6 +1,10 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,31 +12,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.SocialLoginFailedException;
 import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
 import com.pawmento.member.application.port.out.LoadSocialProfilePort;
 import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.domain.AuthProvider;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -40,9 +39,8 @@ import jakarta.servlet.http.Cookie;
 // 시나리오는 docs/member/signup-consent.md의 3. 동의 전에는 막기(#506-R3)와 4. 동의하기(#506-R4)에 있다.
 // 막기는 기본으로 꺼져 있어 이 테스트만 켠다. 카카오 제공자만 가짜로 바꾸고 HTTP·보안·DB는 실제로 확인한다.
 // 막히는 API의 예로 반려동물 목록(GET /api/v1/pets)을 부른다
-@Import({ TestcontainersConfiguration.class, ConsentGateScenarioTest.FakeSocialConfig.class })
-@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.member.consent-gate.enabled=true" })
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.member.consent-gate.enabled=true")
 @AutoConfigureMockMvc
 class ConsentGateScenarioTest {
 
@@ -56,7 +54,7 @@ class ConsentGateScenarioTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
-	private FakeSocialProfiles socialProfiles;
+	private LoadSocialProfilePort socialProfiles;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -64,35 +62,10 @@ class ConsentGateScenarioTest {
 	@Autowired
 	private HardDeleteWithdrawnMembersUseCase hardDelete;
 
-	@TestConfiguration
-	static class FakeSocialConfig {
-
-		@Bean
-		@Primary
-		FakeSocialProfiles fakeSocialProfiles() {
-			return new FakeSocialProfiles();
-		}
-
-	}
-
-	// code마다 돌려줄 프로필을 미리 정해 둔다. 정해 두지 않은 code는 제공자가 거절한 것으로 본다
-	static class FakeSocialProfiles implements LoadSocialProfilePort {
-
-		private final Map<String, SocialProfile> byCode = new ConcurrentHashMap<>();
-
-		void willReturn(String code, SocialProfile profile) {
-			byCode.put(code, profile);
-		}
-
-		@Override
-		public SocialProfile load(AuthProvider provider, String code, String state, String redirectUri) {
-			SocialProfile profile = byCode.get(code);
-			if (profile == null) {
-				throw new SocialLoginFailedException("카카오 로그인에 실패했습니다. 다시 시도해 주세요.");
-			}
-			return profile;
-		}
-
+	@BeforeEach
+	void rejectUnknownSocialCodes() {
+		doThrow(new SocialLoginFailedException("카카오 로그인에 실패했습니다. 다시 시도해 주세요."))
+			.when(socialProfiles).load(any(), any(), any(), any());
 	}
 
 	@Test
@@ -249,7 +222,8 @@ class ConsentGateScenarioTest {
 	private org.springframework.test.web.servlet.ResultActions kakaoLogin(String kakaoId, String email)
 			throws Exception {
 		String code = "code-" + UUID.randomUUID();
-		socialProfiles.willReturn(code, new SocialProfile(AuthProvider.KAKAO, kakaoId, email, "보호자"));
+		doReturn(new SocialProfile(AuthProvider.KAKAO, kakaoId, email, "보호자"))
+			.when(socialProfiles).load(any(), eq(code), any(), any());
 		return mockMvc.perform(post("/api/v1/auth/oauth/kakao").contentType(MediaType.APPLICATION_JSON)
 			.content("{\"code\":\"%s\",\"redirectUri\":\"http://localhost:3000/auth/callback/kakao\"}".formatted(code)));
 	}

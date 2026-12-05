@@ -22,20 +22,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.exception.EmailVerificationConflictException;
 import com.pawmento.member.domain.EmailVerification;
 import com.pawmento.member.domain.VerificationPurpose;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/member/email-verification.md에 있다. 저장 모양, 이메일·용도 유일 제약, 다시 받기·지우기의 조건을
 // 진짜 PostgreSQL로 확인한다. 어댑터가 문장마다 트랜잭션을 열기 때문에 테스트에는 트랜잭션을 두지 않고, 끝나면 직접 지운다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class EmailVerificationPersistenceAdapterTest {
 
 	// DB는 마이크로초까지 저장하므로 비교하기 쉽게 초 단위로 둔다
