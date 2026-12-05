@@ -68,7 +68,7 @@ export function useActiveWalk() {
   const { pet, session, mapView } = context;
   const outingVisible = mapView ? mapView.petId === pet.id && mapView.outing : undefined;
   return {
-    pet, outingVisible, phase: session.phase, points: session.points, seconds: session.seconds,
+    pet, outingVisible, phase: session.phase, closed: session.closed, points: session.points, seconds: session.seconds,
     openOuting: mapView?.petId === pet.id ? mapView.openOuting : undefined,
   };
 }
