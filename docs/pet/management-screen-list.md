@@ -1,4 +1,4 @@
-# 반려동물 관리 목록
+# 반려동물 관리 목록과 상세
 
 관련 이슈 [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85). 화면 공통 계약은 [반려동물 관리](management-screen-contract.md)를 따른다.
 
