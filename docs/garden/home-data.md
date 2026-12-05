@@ -156,7 +156,7 @@
 
 ## 소유와 호출 경계
 - 다이어리 요약은 diary가 끝까지 처리한다. 새 입력 포트 `GetDiarySummaryUseCase`(`GetDiarySummaryQuery(memberId, petId)` → `GetDiarySummaryResult`)와 컨트롤러 메서드 하나를 둔다. 가족 확인은 지금 다이어리 목록과 같은 접근 확인을 쓴다.
-- 대표 사진과 지난 오늘의 썸네일은 diary의 첨부 표만으로 정할 수 없다. diary는 첨부를 `(diaryId, assetId, sortOrder)`로만 저장하고, 이미지인지·사용 가능한지는 기존 출력 포트 `DiaryMediaPort.metadata(petId, assetIds)`(→ `diary/adapter/out/media/DiaryMediaAdapter` → media `LoadMediaAttachmentsUseCase`)로 안다. 그래서 이렇게 고른다. (#714 리뷰)
+- 대표 사진과 지난 오늘의 썸네일은 diary의 첨부 표만으로 정할 수 없다. diary는 첨부를 `(diaryId, assetId, sortOrder)`로만 저장하고, 이미지인지·사용 가능한지는 기존 출력 포트 `DiaryMediaPort.metadata(petId, assetIds)`(→ `diary/adapter/out/media/DiaryMediaAdapter` → media `LoadMediaAttachmentsUseCase`)로 안다. 그래서 이렇게 고른다.
   - `photos`: 첨부가 있는 다이어리를 `recordedDate DESC, diaryId DESC`로 20개씩 읽고, 그 묶음의 모든 첨부 ID로 `metadata()`를 한 번 부른다. 다이어리마다 첨부 순서에서 처음 나오는 사용 가능한 이미지를 대표로 삼고, 3개가 차면 멈춘다. 차지 않으면 다음 20개로 넘어간다. 아이 하나의 첨부를 한 번에 모두 읽지 않는다.
   - `onThisDay`: 고른 다이어리 최대 3개의 첨부로 `metadata()`를 한 번 부른다.
   - media에 새 입력 포트를 만들지 않는다.
@@ -179,14 +179,15 @@
    - 파일: `diary/application/port/in/GetDiarySummary*`, `diary/application/service/GetDiarySummaryService`, 다이어리 출력 포트·영속성 어댑터의 건수·첨부 있는 다이어리 묶음·지난 오늘 쿼리, `diary/adapter/out/media/DiaryMediaAdapter`(기존 `metadata()` 재사용), `DiaryController`
    - 확인: `./gradlew test --tests '*DiarySummaryScenarioTest'`
 3. 정원 무작위 기억 API — S6, S7, S8
-   - 파일: diary·question의 `*MemoryIds*`·`*Memory*` 입력 포트와 서비스, `garden`의 `application/port/in`·`application/port/out`·`application/service`·`adapter/out/diary`·`adapter/out/question`·`adapter/in/web`. `HexagonalArchitectureTest`는 정한 도메인 목록(`List.of("member", "pet", "postcard", "family")`)만 검사하므로 그 목록에도 `garden`을 더한다 (#714 리뷰)
+   - 파일: diary·question의 `*MemoryIds*`·`*Memory*` 입력 포트와 서비스, `garden`의 `application/port/in`·`application/port/out`·`application/service`·`adapter/out/diary`·`adapter/out/question`·`adapter/in/web`. `HexagonalArchitectureTest`는 정한 도메인 목록(`List.of("member", "pet", "postcard", "family")`)만 검사하므로 그 목록에도 `garden`을 더한다
    - 확인: `./gradlew test --tests '*GardenMemoryScenarioTest'`
 4. 프론트 연결 — S4, S5, S9
-   - 파일: `features/pet` 일상 홈의 요약·질문 카드(GET 전용 현재 질문 함수 포함), 정원 나비 모달
+   - 파일: `features/pet` 일상 홈의 요약·질문 카드(GET 전용 현재 질문 함수 포함), `features/garden`의 정원 나비 모달·무작위 기억 조회 함수, `features/pet/components/GardenSky.tsx`(나비를 누르면 그 모달을 연다)
    - 확인: `cd frontend && node --experimental-strip-types --test tests/<홈·정원 테스트>.test.ts`
 
 ## 정한 것
 - 정원 무작위 기억은 새 패키지 `com.pawmento.garden`이 소유한다. 다이어리와 질문 답변을 함께 고르므로 두 도메인을 부르는 조정 계층이 필요하고, 한쪽 도메인 안에 두면 diary가 question의 기록을 고르는 모양이 된다. `garden`은 저장소를 두지 않고 diary·question의 입력 포트만 부른다. 이름이 `memory`가 아닌 이유는 PR #64에서 지운 샘플 `com.pawmento.memory`·`/memories`와 섞이지 않게 하기 위해서다([다이어리](../diary/README.md)). (#692)
+- 정원 나비 모달과 무작위 기억 조회 함수는 프론트 `features/garden`에 둔다. 도메인 이름을 문서 폴더·백엔드 패키지·프론트 경로에서 같게 쓰는 [도메인 목록](../README.md#도메인-폴더) 규칙을 따른다. `GardenSky.tsx`는 `features/pet`에 그대로 둔다. 홈 화면(`HomeScreen`·`ServerHomeScreen`)이 아이의 모드로 일상 홈과 정원을 갈라 그리는 화면이라 pet 홈의 일부이고, 하늘·나비 배치만 맡고 기억 조회는 하지 않는다. 나비를 누르면 `features/garden`의 모달을 연다. (#692)
 
 ## 가정
 - 홈 집계를 `GET /pets/{petId}/home` 하나로 모으지 않고 카드의 출처별로 나눈다. 하나로 모으면 카드 하나의 실패를 응답 안에서 따로 표시해야 하는데, 서비스가 예외를 잡아 바꾸지 않는 규칙([백엔드 구조](../backend-architecture.md))과 맞지 않는다. 나누면 실패가 요청 단위로 갈려 카드별 상태(#692-R3)가 그대로 나온다. 질문 카드는 기존 GET API로 충분하다.
