@@ -33,6 +33,7 @@ public class DiaryEntryPersistenceAdapter
         LoadDiaryCalendarPort,
         LoadAttachedDiaryEntriesPort,
         LoadPastDiaryEntriesPort,
+        LoadDiaryEntryIdsPort,
         DiaryAttachmentsPort,
         DiaryPurgePort,
         DiaryLocationErasurePort {
@@ -71,6 +72,11 @@ public class DiaryEntryPersistenceAdapter
 
   public List<Long> idsOfPet(Long petId) {
     return rows.findIdsByPetId(petId);
+  }
+
+  @Override
+  public List<Long> entryIds(Long petId) {
+    return read(() -> rows.findIdsByPetId(petId));
   }
 
   // 도메인으로 복원하지 않고 잠근 행에서 삭제에 필요한 값만 읽는다. 위치·제목이 어긋난 옛 데이터도 지울 수 있다 (#540 리뷰)

@@ -1,13 +1,14 @@
 # admin
 
-운영자(관리자) 화면·API에서 정할 것과 담당 경계를 모은다. **지금은 골격만** 둔다. 본문 계획·시나리오·API 표는 후속 이슈에서 연다.
+운영자 화면·API의 담당 경계와 기능별 계획을 모은다.
 
 ## 이슈와 문서
 
 | 이슈 | 내용 | 문서 |
 | --- | --- | --- |
 | [#45](https://github.com/likelion-backendschool-9th/pawmento/issues/45) | 설계 골격(이 README) | 이 문서 |
-| (후속) | 관리자 기능 본문·구현 | `docs/admin/<기능>.md` — 아직 없음 |
+| [#92](https://github.com/likelion-backendschool-9th/pawmento/issues/92) | 신고 목록·상세·처리 계약 | [신고 관리 계획](report-management.md) |
+| [#645](https://github.com/likelion-backendschool-9th/pawmento/issues/645) | 관리자 페이지 운영 조회와 가입·활성 현황 | [관리자 운영 계획](operations.md) |
 
 ## 담당과 경계
 
@@ -24,15 +25,12 @@
 
 인증: 로그인·`ADMIN` 역할 검사는 member/security와 맞춘다. 관리자 전용 경로 테스트는 #14-S8이 예고한 대로 경로가 생길 때 요청 전체로 확인한다.
 
-## MVP에서 다룰 후보 (미착수)
+## 관리자 페이지 단계
 
-- 신고 목록·처리 상태 변경
-- 엽서 판매(또는 생성물) 운영 조회 — 우체통/AI 본기능 일정과 맞춤
-- (데모에 있는) 공지·회원 상태 등은 범위에 넣을지 후속 이슈에서 정함
+- 신고 관리·회원 조회 → 가입·첫 기록 집계 → 반려동물 등록·프로필 사진 오류 수집 및 조회 순서로 진행한다. (#645)
+- 엽서 판매 운영 조회는 우체통·판매 일정에 맞춘 별도 범위다.
 
 ## 아직 정하지 않은 것
 
 - 엽서 판매의 데이터 소유 도메인(postcard / admin 패키지 여부). 신고는 `report` 도메인이 맡는다([report README](../report/README.md#정한-것)). (고침 #112)
 - 관리자 계정·역할 부여 API의 방식은 member 담당과 별도로 정한다.
-- 본문 요구사항·시나리오([plan-template](../plan-template.md) 적용)
-- 개발 Feat 이슈 번호

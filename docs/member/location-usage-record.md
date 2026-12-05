@@ -53,7 +53,7 @@
 | 산책 좌표 저장 | `AddWalkPointsService` | 저장과 같은 트랜잭션 | `WALK_RECORD` · `DEVICE` · `OPERATOR` |
 | 다이어리 위치 저장(사진 위치) | 다이어리 위치를 저장하는 서비스 | 저장과 같은 트랜잭션 | `DIARY_LOCATION` · `PHOTO` · `OPERATOR` |
 | 다이어리 위치 저장(직접 고름) | 같음 | 저장과 같은 트랜잭션 | `DIARY_LOCATION` · `MANUAL` · `OPERATOR` |
-| 좌표를 장소 이름으로 바꾸기 | 주소 변환을 부르는 다이어리 쪽(`DiaryMapAdapter` → map `ResolveLocationAddressUseCase`). map의 변환 서비스는 회원을 모르므로 부르는 쪽이 남긴다 | 보내기 전 별도 트랜잭션 | `ADDRESS_LOOKUP` · 위치의 출처 · `NAVER` |
+| 좌표를 장소 이름으로 바꾸기 | 주소 변환을 부르는 다이어리 쪽(`DiaryMapAdapter` → map `ResolveLocationAddressUseCase`). map의 변환 서비스는 회원을 모르므로 부르는 쪽이 남긴다. 후보 조회(`GetDiaryLocationCandidateService`, #678)와 저장 때 이름이 없는 위치(`DiaryLocationPreparation`의 사진 위치·고른 위치) 두 곳이 같은 `RecordDiaryLocationUsagePort.recordAddressLookup`을 부른다 (고침 #510: 작업 순서 4) | 보내기 전 별도 트랜잭션 | `ADDRESS_LOOKUP` · 위치의 출처 · `NAVER` |
 | 가족에게 위치 표시 | `ListMapPinsService`(지도 핀), 다이어리 상세·목록 결과(`GetDiaryEntryService`, `ListDiaryEntriesService`가 함께 쓰는 `DiaryResults`). 지도 핀이 먼저 연결됐고 다이어리는 다음 PR에서 한다 (고침 #510: 작업 순서 4 — 목록도 가족 위치를 담음) | 조회 뒤 응답 전, 별도 트랜잭션 | `FAMILY_VIEW` · 위치의 출처 · `FAMILY` |
 | 정보 지도 내 위치(`nearMe=true`) | `ListPlacesService` | 보내기 전 별도 트랜잭션 | `NEAR_ME` · `DEVICE` · `OPERATOR` |
 

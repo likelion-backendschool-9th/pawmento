@@ -132,4 +132,4 @@
 
 가입/소셜 로그인·토큰 방식 변경, 최초 서비스 소개 슬라이드 재설계, 강제 모드 전환, 가족 가입 규칙 변경, 가족 사진 공개 확대, 실제 데이터의 브라우저 저장, 오프라인 업무 캐시, 위치 철회/주소 검색 구현은 포함하지 않는다.
 
-기준: [프론트 책임](../frontend-structure/README.md), [반려동물 관리](frontend-management.md), [출생 정보](birth-month.md), [가족 멤버십](../family/membership.md), [질문 읽기](../question/README.md), [다이어리](../diary/README.md), [공통 진입](../frontend-structure/server-entry.md).
+기준: [프론트 책임](../frontend-structure/README.md), [반려동물 관리](management-screen-contract.md), [출생 정보](birth-month.md), [가족 멤버십](../family/membership.md), [질문 읽기](../question/README.md), [다이어리](../diary/README.md), [공통 진입](../frontend-structure/server-entry.md).

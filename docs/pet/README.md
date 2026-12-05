@@ -7,6 +7,8 @@
 | 이슈 | 내용 | 문서 |
 | --- | --- | --- |
 | [#45](https://github.com/likelion-backendschool-9th/pawmento/issues/45) | 설계 문서 작업(반려동물 본문 + 마이·관리자 골격) | 이 README, [manage.md](manage.md), [admin](../admin/README.md), [mypage](../mypage/README.md) |
+| [#85](https://github.com/likelion-backendschool-9th/pawmento/issues/85) | 반려동물 관리 화면 | [공통 계약](management-screen-contract.md) · [목록·상세](management-screen-list.md) · [등록·수정](management-screen-form.md) · [모드 변경](management-screen-mode.md) · [프로필 제거](management-screen-removal.md) |
+| [#516](https://github.com/likelion-backendschool-9th/pawmento/issues/516) | 동물 종류 선택·직접 입력과 품종 제거 | [동물 종류 선택](species-selection.md) |
 | [#46](https://github.com/likelion-backendschool-9th/pawmento/issues/46) | 반려동물 등록·관리(MVP, **백엔드 API**) | [manage.md](manage.md) |
 | [#178](https://github.com/likelion-backendschool-9th/pawmento/issues/178) | 반려동물 출생 연도 입력·연도 기준 나이 조회 | [birth-year-and-age.md](birth-year-and-age.md) |
 | [#253](https://github.com/likelion-backendschool-9th/pawmento/issues/253) | 반려동물 관리 목록·상세의 출생 연도와 나이 표시 | [birth-year-display.md](birth-year-display.md) |
@@ -53,7 +55,7 @@
 | `owner_member_id` | 소유자 회원 id |
 | `name` | 이름 1~20자 |
 | `tag` | 이름 중복 구분용 태그 |
-| `species` | [동물 유형 목록](frontend-management.md#7-동물-종류-자동완성과-선택지-확대-85-r7)의 기본 코드 18개, 직접 입력을 위한 `CUSTOM`, 기존 `OTHER`. 등록·수정에서 기본 코드 18개와 `CUSTOM`을 지정할 수 있다. 기존 `OTHER`는 그대로 조회할 수 있다. (고침 #551: 종류 선택과 직접 입력의 쓰기 지원) |
+| `species` | [동물 유형 목록](species-selection.md#프론트-데모와-선택지)의 기본 코드 18개, 직접 입력을 위한 `CUSTOM`, 기존 `OTHER`. 등록·수정에서 기본 코드 18개와 `CUSTOM`을 지정할 수 있다. 기존 `OTHER`는 그대로 조회할 수 있다. (고침 #551: 종류 선택과 직접 입력의 쓰기 지원) |
 | `custom_species_name` | `CUSTOM`일 때 보관하는 한 줄의 동물 이름(최대 100자). 다른 코드에서는 NULL |
 | `birthday` | 생일(DATE). 비어 있을 수 있음 |
 | `profile_photo_asset_id` | 프로필 사진 자산 ID. 출시 전 명시적인 스키마 변경으로 `NOT NULL`을 적용한다. (고침 #627: 사진 없는 프로필 저장 방지) |

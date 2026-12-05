@@ -22,6 +22,7 @@ import com.pawmento.diary.application.port.out.LoadDiaryEntryPort;
 import com.pawmento.diary.application.port.out.LocationDisclosureGatePort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
+import com.pawmento.garden.application.port.out.PickRandomIndexPort;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.application.port.out.LoadLocalDataPort;
 import com.pawmento.map.application.port.out.LoadPlaceDataAsOfPort;
@@ -100,6 +101,7 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		LockPetPort.class,
 		MemberTagGenerator.class,
 		PetProfilePhotoMediaPort.class,
+		PickRandomIndexPort.class,
 		QuestionAnswerStorePort.class,
 		QuestionMediaPort.class,
 		QuestionProgressStorePort.class,
