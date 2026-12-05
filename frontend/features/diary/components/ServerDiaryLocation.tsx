@@ -8,19 +8,19 @@ import { LocationPicker } from "@/features/map/components/LocationPicker";
 import { useSelectedPetContext } from "@/features/pet/hooks/SelectedServerPet";
 import type { PinMode } from "@/features/map/utils/pinMarkup";
 import type { DiaryLocation, DiaryLocationCandidate, DiaryLocationInput } from "../types/DiaryLocation";
-import { locationPickerStart } from "../utils/photoAutoLocation";
+import { locationPickerStart, type LocationPickPurpose } from "../utils/photoAutoLocation";
 import styles from "@/features/map/components/LocationPicker.module.css";
 
 /** 확정한 선택만 작성 화면에 전달한다. 지도에서 취소한 변경은 저장하지 않는다.
  * autoDefault: 새 일기에서 사진 위치를 기본으로 쓰는 중이다(#678-R4). 후보가 있을 때만 AUTO로 보인다.
  * photo: 이 첨부 조합에서 확인한 사진 위치. 지도 선택 창의 시작점으로 쓴다(#678-S5).
- * beforePick: 지도를 열기 전에 부른다. 동의 시트를 띄웠으면 true를 돌려주고 지도를 열지 않는다(#678-S6) */
+ * beforePick: 지도를 열거나 사진 위치로 바꾸기 전에 부른다. 동의 시트나 안내를 띄웠으면 true를 돌려주고 진행하지 않는다(#678-S6) */
 export function ServerDiaryLocation({ petId, mode, previous, value, disabled, onChange, auto, canUsePhotoLocation, attachmentsChanged, autoDefault = false, photo = null, beforePick, openRequest = 0 }: {
   auto: ReturnType<typeof useDiaryAutoLocation>; canUsePhotoLocation: boolean; attachmentsChanged: boolean;
   petId: string; mode: PinMode; previous: DiaryLocation | null | undefined;
   value: DiaryLocationInput | undefined; disabled: boolean;
   onChange: (value: DiaryLocationInput | undefined) => void;
-  autoDefault?: boolean; photo?: NonNullable<DiaryLocationCandidate> | null; beforePick?: () => boolean; openRequest?: number;
+  autoDefault?: boolean; photo?: NonNullable<DiaryLocationCandidate> | null; beforePick?: (purpose: LocationPickPurpose) => boolean; openRequest?: number;
 }) {
   const selection = useSelectedPetContext();
   const [open, setOpen] = useState(false);
@@ -39,7 +39,8 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
   const [handledRequest, setHandledRequest] = useState(openRequest);
   if (openRequest !== handledRequest) { setHandledRequest(openRequest); if (!disabled) setOpen(true); }
   function close() { setOpen(false); }
-  function pick() { if (!beforePick?.()) setOpen(true); }
+  function pick() { if (!beforePick?.("pick")) setOpen(true); }
+  function choosePhotoLocation() { if (!beforePick?.("auto")) onChange({ mode: "AUTO" }); }
   return <section className={styles.field} aria-label="다이어리 위치">
     <span className={styles.fieldLabel}>장소 (선택)</span>
     {effective && effective.mode !== "NONE" ? <div className={styles.picked}>
@@ -51,7 +52,7 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
       <button type="button" className="text-link" aria-label="위치 빼기" disabled={disabled} onClick={() => onChange({ mode: "NONE" })}>✕</button>
     </div> : <button ref={opener} type="button" className={styles.attach} disabled={disabled} onClick={pick}><Icon name="pin" size={18} />{autoDefault && auto.loading ? "사진 위치를 확인하고 있어요" : "지도에서 위치 붙이기"}</button>}
     <div className={styles.locationOptions}>
-      <button type="button" className="text-link" disabled={disabled || !canUsePhotoLocation || effective?.mode === "AUTO"} onClick={() => onChange({ mode: "AUTO" })}><Icon name="camera" size={16} />사진 위치 사용</button>
+      <button type="button" className="text-link" disabled={disabled || !canUsePhotoLocation || effective?.mode === "AUTO"} onClick={choosePhotoLocation}><Icon name="camera" size={16} />사진 위치 사용</button>
       {value && <button type="button" className="text-link" disabled={disabled} onClick={() => onChange(undefined)}>변경 취소</button>}
     </div>
     {autoDefault && !value && auto.error && <div role="alert"><p>{auto.error === "location-consent" ? "위치정보 동의가 필요해요. 지도에서 위치를 붙이거나 위치 없이 기록할 수 있어요." : "사진 위치를 확인하지 못했어요. 다시 확인하거나 ✕로 위치 없이 기록할 수 있어요."}</p><button type="button" disabled={disabled} onClick={auto.retry}>사진 위치 다시 확인</button><button type="button" className="text-link" disabled={disabled} onClick={() => onChange({ mode: "NONE" })}>위치 없이 기록</button></div>}

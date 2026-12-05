@@ -60,7 +60,7 @@ test("#678-S5 지도 선택 창은 같은 첨부 조합의 사진 위치에서 �
   assert.equal(photoCandidateFor(memory, ["81"]), null);
 });
 
-test("#678-S6 미동의 회원은 위치를 붙일 때만 동의 시트를 보고, 다음에 할게요 뒤에는 다시 보지 않으며 지도도 열지 않고, 서버의 동의 필요 응답은 입력을 지킨 채 시트로 이어진다", () => {
+test("#678-S6 미동의 회원은 위치를 붙이거나 사진 위치를 쓸 때만 동의 시트를 보고, 다음에 할게요 뒤에는 다시 보지 않으며 지도·사진 위치도 열지 않고, 서버의 동의 필요 응답은 입력을 지킨 채 시트로 이어진다", () => {
   assert.equal(locationPickStep(true, false), "ask");
   assert.equal(locationPickStep(true, true), "blocked", "같은 작성 화면에서 시트를 다시 띄우지 않고 동의 없이 지도를 열지 않음");
   assert.equal(locationPickStep(false, true), "open", "동의 회원");

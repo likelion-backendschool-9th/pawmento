@@ -42,10 +42,11 @@ export function locationPickerStart(point: { latitude: number; longitude: number
   return photo ? { latitude: photo.latitude, longitude: photo.longitude, placeName: photo.placeName } : null;
 }
 
-/** "지도에서 위치 붙이기"를 누를 때 할 일(#678-S6). 동의 회원은 지도를 연다. 미동의 회원은 동의 시트를 먼저 띄우고,
- * "다음에 할게요"를 누른 작성 화면에서는 시트를 다시 띄우지 않지만 지도도 열지 않는다. 동의 없이 MANUAL 위치를 고르면 서버 동의
- * 확인이 꺼진 동안 그대로 저장될 수 있기 때문이다. 위치 없이 기록하는 것은 막지 않는다 */
+/** "지도에서 위치 붙이기"나 "사진 위치 사용"을 누를 때 할 일(#678-S6). 동의 회원은 지도를 연다. 미동의 회원은 동의 시트를 먼저 띄우고,
+ * "다음에 할게요"를 누른 작성 화면에서는 시트를 다시 띄우지 않지만 지도도 열지 않는다. 동의 없이 MANUAL·AUTO 위치를 고르면 서버
+ * 동의 확인이 꺼진 동안 그대로 저장될 수 있기 때문이다. 위치 없이 기록하는 것은 막지 않는다 */
 export type LocationPickStep = "open" | "ask" | "blocked";
+export type LocationPickPurpose = "pick" | "auto";
 export function locationPickStep(consentRequired: boolean, dismissed: boolean): LocationPickStep {
   if (!consentRequired) return "open";
   return dismissed ? "blocked" : "ask";
