@@ -103,7 +103,7 @@
 3. 엽서 그림 재료에서 품종 빼기 — [#512](https://github.com/likelion-backendschool-9th/pawmento/issues/512)의 시나리오 1~4
    - 파일: `RequestPostcardService`, `PostcardPet`, `Postcard`(`sourcePetBreed`), `PostcardImageRequest`, `ProcessPostcardWorkService`, `CloudflarePostcardImageAdapter`, `FakePostcardImageAdapter`와 각 테스트, `docs/postcard/generate.md`(#103-S4·S15, 데이터 구조, 정한 것의 생성기 재료·동의·아이 모습 문장)
    - 파일: `PetPostcardAdapter`(pet에서 품종을 읽지 않는다), `PostcardJpaEntity`(`sourcePetBreed` 필드), `docs/legal/service-terms.md`의 외부 AI 서비스 조항 본문과 근거의 AI 기능 항목("종류·품종"·"종·품종"을 종만으로), `docs/legal/privacy-consent.md`의 AI 기능 수집 항목과 Cloudflare 제공 항목(PR #566 리뷰 반영)
-   - `postcards.source_pet_breed` 열은 이번에 지우지 않는다. 코드에서 읽고 쓰는 곳만 없애고, 새 엽서에는 `null`로 남는다. `ddl-auto: update`는 열을 지우지 않으므로 [#516](../pet/frontend-management.md)의 `pets.breed` 삭제 때 함께 지운다. (2026-12-03 담당자 결정)
+   - `postcards.source_pet_breed` 열은 이번에 지우지 않는다. 코드에서 읽고 쓰는 곳만 없애고, 새 엽서에는 `null`로 남는다. `ddl-auto: update`는 열을 지우지 않으므로 [#516](../pet/species-selection.md)의 `pets.breed` 삭제 때 함께 지운다. (2026-12-03 담당자 결정)
    - 시나리오. 테스트 이름은 이 번호로 시작한다. 바뀐 #103 시나리오는 번호를 그대로 두고 `(고침 #512: 엽서 재료에서 품종 제외)`를 붙인다
      - #512-S1 [테스트] Given 콩이는 종 `DOG`, 품종 `말티즈`가 서버에 남아 있다. When 엽서를 요청하고 생성 작업이 돈다. Then 생성기는 종 `DOG`만 받고, Cloudflare 프롬프트에 품종이 없다
      - #512-S2 [테스트] Given 사진이 없는 원본이다. When Cloudflare 어댑터가 프롬프트를 만든다. Then 아이 모습을 종으로만 적는다(`cat`, `(breed: …)` 없음)

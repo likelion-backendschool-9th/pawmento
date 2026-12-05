@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -29,6 +30,7 @@ import java.time.Instant;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.domain.DiaryLocationValue;
+import com.pawmento.map.domain.LocationSource;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
@@ -214,6 +216,40 @@ class MapPinScenarioTest {
 		leave.leave(new LeaveFamilyCommand(other.id(), pet));
 		mockMvc.perform(pins(other, pet, AREA)).andExpect(status().isForbidden());
 		mockMvc.perform(pins(me, pet, AREA)).andExpect(status().isOk());
+	}
+
+	@Test
+	@DisplayName("#510-S6 가족의 핀을 받으면 조회 뒤 그 가족의 위치를 보여 준 확인자료가 출처(사진·고른 위치)마다 같은 날 한 줄만 남고, 내 핀에는 남지 않는다")
+	void familyViewUsage() throws Exception {
+		Guardian owner = signUpAndLogin();
+		Guardian viewer = signUpAndLogin();
+		family.save(PetFamilyMember.join(pet, viewer.id(), Instant.now()));
+		saveLocation(owner, pet, 37.5, 127.0, "공원");
+		saveLocation(owner, pet, 37.55, 127.05, "공원 입구");
+		// 사진 위치 핀은 출처 자산이 필요하다. 검증을 마친 사진 하나를 만들어 쓴다
+		long diaryId = RECORD_IDS.incrementAndGet();
+		diaryLocationStore.lock(diaryId);
+		diaryLocationStore.write(diaryId, pet, owner.id(), 0,
+				new DiaryLocationValue(37.6, 127.1, "카페", LocationSource.PHOTO_EXIF, pets.ready(owner.id())));
+		saveLocation(viewer, pet, 37.7, 127.2, "산책로");
+
+		for (int call = 0; call < 3; call++) {
+			mockMvc.perform(pins(viewer, pet, AREA))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.pins.length()").value(4));
+		}
+
+		assertThat(familyViews(owner.id()))
+			.as("주인의 고른 위치 핀 둘과 사진 위치 핀 하나를 세 번 받아도 출처마다 하루 한 줄")
+			.containsExactlyInAnyOrder("FAMILY_VIEW,MANUAL,FAMILY," + viewer.id(), "FAMILY_VIEW,PHOTO,FAMILY," + viewer.id());
+		assertThat(familyViews(viewer.id())).as("본인 핀은 남기지 않는다").isEmpty();
+	}
+
+	private List<String> familyViews(long ownerId) {
+		return jdbcTemplate.queryForList("""
+				select purpose || ',' || source || ',' || recipient || ',' || recipient_member_id
+				from location_usage_records where member_id = ? and purpose = 'FAMILY_VIEW' order by id
+				""", String.class, ownerId);
 	}
 
 	private long saveLocation(Guardian guardian, long petId, double latitude, double longitude, String placeName) {

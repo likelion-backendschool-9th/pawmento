@@ -6,32 +6,33 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.*;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiaryArchiveScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired PetRegistrationPhotos pets;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TestClock clock;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+  }
 
   @Test
   @DisplayName("#32-S7 [이관] 스키마 재초기화는 기존 일기를 보존하며 중복 인덱스만 제거한다")

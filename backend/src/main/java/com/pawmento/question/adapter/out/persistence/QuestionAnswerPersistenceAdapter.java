@@ -1,5 +1,6 @@
 package com.pawmento.question.adapter.out.persistence;
 
+import com.pawmento.question.application.port.out.LoadQuestionAnswerIdsPort;
 import com.pawmento.question.application.port.out.QuestionAnswerStorePort;
 import com.pawmento.question.application.port.out.QuestionAttachmentsPort;
 import com.pawmento.question.domain.*;
@@ -15,10 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-class QuestionAnswerPersistenceAdapter implements QuestionAnswerStorePort, QuestionAttachmentsPort {
+class QuestionAnswerPersistenceAdapter implements QuestionAnswerStorePort, QuestionAttachmentsPort, LoadQuestionAnswerIdsPort {
   private final QuestionAnswerJpaRepository answers;
   private final QuestionAttachmentJpaRepository attachmentRows;
   private final EntityManager em;
+
+  public List<Long> answerIds(Long pet) {
+    return run(() -> answers.findIdsByPetId(pet));
+  }
 
   public Optional<QuestionAnswer> find(Long pet, Long id) {
     return run(() -> answers.findByIdAndPetId(id, pet).map(QuestionAnswerJpaEntity::toDomain));

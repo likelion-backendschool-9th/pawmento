@@ -6,7 +6,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.family.application.port.in.*;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
@@ -18,6 +17,7 @@ import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.support.ExifFixtures;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.io.*;
@@ -27,22 +27,17 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.bean.override.mockito.*;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.*;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.location.family-sharing-enabled=true",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.location.family-sharing-enabled=true")
+@MockitoSpyBean(types = LoadAddressPort.class)
 @AutoConfigureMockMvc
 class DiaryAutoLocationScenarioTest {
   @Autowired MockMvc mvc;
@@ -66,11 +61,11 @@ class DiaryAutoLocationScenarioTest {
   com.pawmento.diary.application.service.RevokeDiaryLocationConsentTransaction revokeWriter;
 
   @Autowired com.pawmento.diary.application.port.out.DiaryMediaPort diaryMedia;
-  @MockitoSpyBean com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
-  @MockitoSpyBean com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
+  @Autowired com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
+  @Autowired com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
   @Autowired com.pawmento.media.adapter.out.storage.MediaStorageProperties storageProperties;
-  @MockitoBean LoadAddressPort address;
-  @MockitoSpyBean DiaryLocationStorePort pins;
+  @Autowired LoadAddressPort address;
+  @Autowired DiaryLocationStorePort pins;
   long owner, pet;
 
   @BeforeEach
@@ -78,7 +73,7 @@ class DiaryAutoLocationScenarioTest {
     jobs.deleteAll();
     owner = member();
     pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
-    when(address.loadByCoordinates(anyDouble(), anyDouble())).thenReturn(Optional.of("정원"));
+    doReturn(Optional.of("정원")).when(address).loadByCoordinates(anyDouble(), anyDouble());
   }
 
   long member() {
@@ -214,9 +209,40 @@ class DiaryAutoLocationScenarioTest {
             owner, pet, "고른 곳", LocalDate.now(),
             new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
 
-    assertThat(usages(owner))
+    // 사진 위치는 장소 이름을 네이버로 확인하며 ADDRESS_LOOKUP도 남기므로(#510-S4) 저장 기록만 본다
+    assertThat(usages(owner, "DIARY_LOCATION"))
         .as("사진 위치와 고른 위치의 확인자료")
         .containsExactly("DIARY_LOCATION,PHOTO,OPERATOR", "DIARY_LOCATION,MANUAL,OPERATOR");
+  }
+
+  @Test
+  @DisplayName("#510-S4 장소 이름을 네이버로 확인하기 전에 ADDRESS_LOOKUP·NAVER 확인자료가 따로 커밋되고, 네이버 호출이 실패해도 기록은 남는다")
+  void addressLookupUsage() throws Exception {
+    // 네이버를 부르는 순간, 다른 커넥션(jdbc)에서 이미 기록이 보여야 커밋된 것이다
+    doAnswer(call -> {
+          assertThat(usages(owner, "ADDRESS_LOOKUP"))
+              .as("네이버를 부르기 전의 확인자료")
+              .containsExactly("ADDRESS_LOOKUP,PHOTO,NAVER");
+          return Optional.of("정원");
+        })
+        .when(address)
+        .loadByCoordinates(anyDouble(), anyDouble());
+    diary(owner, List.of(photo(owner, true, true, 37.5)));
+
+    // 이름 없이 고른 위치는 네이버로 이름을 찾는다. 호출이 실패해 저장이 실패해도 보내려 한 사실은 남는다
+    doThrow(new IllegalStateException("네이버 실패(테스트)"))
+        .when(address)
+        .loadByCoordinates(anyDouble(), anyDouble());
+    catchThrowable(
+        () ->
+            diaries.create(
+                new CreateDiaryEntryCommand(
+                    owner, pet, "이름 없는 곳", LocalDate.now(),
+                    new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, null)), "고름")));
+
+    assertThat(usages(owner, "ADDRESS_LOOKUP"))
+        .as("네이버가 실패해도 남은 확인자료")
+        .containsExactly("ADDRESS_LOOKUP,PHOTO,NAVER", "ADDRESS_LOOKUP,MANUAL,NAVER");
   }
 
   List<String> usages(long memberId) {
@@ -224,6 +250,15 @@ class DiaryAutoLocationScenarioTest {
         "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ? order by id",
         String.class,
         memberId);
+  }
+
+  List<String> usages(long memberId, String purpose) {
+    return jdbc.queryForList(
+        "select purpose || ',' || source || ',' || recipient from location_usage_records"
+            + " where member_id = ? and purpose = ? order by id",
+        String.class,
+        memberId,
+        purpose);
   }
 
   @Test
@@ -401,8 +436,7 @@ class DiaryAutoLocationScenarioTest {
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     var revoking = new CountDownLatch(1);
-    when(address.loadByCoordinates(anyDouble(), anyDouble()))
-        .thenAnswer(
+    doAnswer(
             inv -> {
               assertThat(
                       org.springframework.transaction.support.TransactionSynchronizationManager
@@ -411,7 +445,9 @@ class DiaryAutoLocationScenarioTest {
               entered.countDown();
               assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
               return Optional.of("공원");
-            });
+            })
+        .when(address)
+        .loadByCoordinates(anyDouble(), anyDouble());
     var pool = Executors.newFixedThreadPool(2);
     try {
       var writing = pool.submit(() -> diary(owner, List.of(a)));

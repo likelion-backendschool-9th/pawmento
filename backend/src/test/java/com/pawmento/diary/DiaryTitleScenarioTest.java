@@ -7,7 +7,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.exception.StoredDiaryTitleInvalidException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.DiaryMapPort;
@@ -16,30 +15,23 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.time.*;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.*;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.*;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryTitleScenarioTest.Time.class})
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiaryTitleScenarioTest {
   @Autowired MockMvc mvc;
@@ -51,41 +43,15 @@ class DiaryTitleScenarioTest {
   @Autowired CreateDiaryEntryUseCase create;
   @Autowired GetDiaryEntryUseCase get;
   @Autowired TestClock clock;
-  @MockitoSpyBean DiaryMapPort map;
-  @MockitoSpyBean com.pawmento.diary.application.port.out.DiaryMediaPort attachments;
+  @Autowired DiaryMapPort map;
+  @Autowired com.pawmento.diary.application.port.out.DiaryMediaPort attachments;
   @Autowired com.pawmento.media.application.port.out.SaveMediaAssetPort assets;
   final JsonMapper json = JsonMapper.builder().build();
   long owner, writer, pet;
 
-  @TestConfiguration
-  static class Time {
-    @Bean
-    @Primary
-    TestClock titleClock() {
-      return new TestClock();
-    }
-  }
-
-  static class TestClock extends Clock {
-    final AtomicReference<Instant> now =
-        new AtomicReference<>(Instant.parse("2026-11-20T00:00:00Z"));
-
-    public Instant instant() {
-      return now.get();
-    }
-
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    public Clock withZone(ZoneId zone) {
-      return Clock.fixed(instant(), zone);
-    }
-  }
-
   @BeforeEach
   void setup() {
-    clock.now.set(Instant.parse("2026-11-20T00:00:00Z"));
+    clock.setInstant(Instant.parse("2026-11-20T00:00:00Z"));
     owner = member("소유주");
     writer = member("작성 가족");
     pet = pets.createReadyPet(owner, "보리", "DOG", null).petId();
@@ -175,7 +141,7 @@ class DiaryTitleScenarioTest {
     var before = get.get(new GetDiaryEntryQuery(writer, pet, entry.diaryId()));
     var originalPin =
         jdbc.queryForMap("select * from diary_location where diary_id=?", entry.diaryId());
-    clock.now.set(clock.instant().plusSeconds(30));
+    clock.setInstant(clock.instant().plusSeconds(30));
     change(writer, entry.diaryId(), Map.of("title", "새 제목", "version", 0))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.title").value("새 제목"))

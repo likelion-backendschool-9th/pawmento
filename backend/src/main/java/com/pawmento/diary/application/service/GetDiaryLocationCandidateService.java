@@ -36,7 +36,7 @@ public class GetDiaryLocationCandidateService implements GetDiaryLocationCandida
   // 빈 값·길이 초과는 map의 주소 조회가 거르고, 보관 한도는 media가 확인한다
   private String address(Long memberId, DiaryLocationIntent value) {
     if (!lookup.consented(memberId)) return null;
-    usage.recordPhotoAddressLookup(memberId);
+    usage.recordAddressLookup(memberId, true);
     var name = map.resolveAddress(value.latitude(), value.longitude()).orElse(null);
     gate.requireHealthy();
     if (name == null) return null;

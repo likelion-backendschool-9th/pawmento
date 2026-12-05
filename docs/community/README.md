@@ -10,6 +10,7 @@
 | [#104](https://github.com/likelion-backendschool-9th/pawmento/issues/104) | 커뮤니티 화면을 글 API에 연결 | [post-screen.md](post-screen.md) |
 | [#605](https://github.com/likelion-backendschool-9th/pawmento/issues/605) | 글쓰기 사진 첨부와 목록·상세 사진 표시 | [post-photo-screen.md](post-photo-screen.md) |
 | [#112](https://github.com/likelion-backendschool-9th/pawmento/issues/112) | 게시글 신고 접수와 운영 목록 | [report/post-report.md](../report/post-report.md) |
+| [#600](https://github.com/likelion-backendschool-9th/pawmento/issues/600) | 글 상세에서 게시글 신고하기 | [post-report-screen.md](post-report-screen.md) |
 
 ## 정한 것
 

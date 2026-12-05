@@ -1,5 +1,7 @@
 package com.pawmento.map.adapter.out.member;
 
+import java.util.Collection;
+
 import org.springframework.stereotype.Component;
 
 import com.pawmento.map.application.port.out.RecordLocationUsagePort;
@@ -8,6 +10,8 @@ import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Purpos
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Recipient;
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand.Source;
 import com.pawmento.member.application.port.in.RecordLocationUsageUseCase;
+import com.pawmento.member.application.port.in.RecordProvidedLocationUsageCommand;
+import com.pawmento.member.application.port.in.RecordProvidedLocationUsageUseCase;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,11 +25,21 @@ import lombok.RequiredArgsConstructor;
 class LocationUsageAdapter implements RecordLocationUsagePort {
 
 	private final RecordLocationUsageUseCase recordLocationUsageUseCase;
+	private final RecordProvidedLocationUsageUseCase recordProvidedLocationUsageUseCase;
 
 	@Override
 	public void recordWalk(Long memberId) {
 		recordLocationUsageUseCase.record(
 				new RecordLocationUsageCommand(memberId, Purpose.WALK_RECORD, Source.DEVICE, Recipient.OPERATOR, null));
+	}
+
+	// 핀 주인마다 가족 표시 한 줄을 남긴다. 한 응답의 기록을 한 번에 따로 커밋하고, 하루 한 줄은 member가 맞춘다 (#510-S6)
+	@Override
+	public void recordFamilyView(Long viewerId, Collection<ViewedPin> pins) {
+		recordProvidedLocationUsageUseCase.recordProvided(new RecordProvidedLocationUsageCommand(pins.stream()
+			.map(pin -> new RecordLocationUsageCommand(pin.ownerId(), Purpose.FAMILY_VIEW,
+					pin.photo() ? Source.PHOTO : Source.MANUAL, Recipient.FAMILY, viewerId))
+			.toList()));
 	}
 
 }

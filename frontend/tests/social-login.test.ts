@@ -122,8 +122,8 @@ test("#440-S2 콜백에서 적어 둔 실패 문구는 로그인 화면이 한 �
   assert.deepEqual(consumeSocialLogin({ provider: "kakao", state: "s-1", storage }), { returnTo: "/home" });
 });
 
-test("#442-S1 소셜 로그인 뒤 볼 수 있는 반려동물이 없으면 반려동물 등록 화면으로 보낸다", async () => {
-  assert.equal(await destinationAfterSocialLogin(async () => [], "/home"), "/pets/new");
+test("#442-S1 소셜 로그인 뒤 볼 수 있는 반려동물이 없으면 등록 화면이 아니라 첫 선택으로 보낸다 (고침 #626: 두 선택에서 시작)", async () => {
+  assert.equal(await destinationAfterSocialLogin(async () => [], "/home"), "/welcome");
 });
 
 test("#442-S2 소유했거나 가족으로 참여한 반려동물이 있으면 원래 가려던 곳으로 보낸다", async () => {

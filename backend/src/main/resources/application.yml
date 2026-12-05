@@ -47,6 +47,9 @@ pawmento:
     # 정책 변경 안내 준비 후에만 가족 위치 공동 조회를 활성화한다.
     family-sharing-enabled: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:false}
   member:
+    hard-delete:
+      # 탈퇴한 지 30일 지난 회원과 작성물 하드 삭제 (#155). 켜기 전 확인 항목은 docs/member/withdrawal.md 작업 순서 6
+      enabled: ${PAWMENTO_MEMBER_HARD_DELETE_ENABLED:false}
     location-usage-cleanup:
       # 6개월 지난 위치정보 확인자료 정리 (#510-R4). 끄려면 환경 변수를 false로 둔다
       enabled: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:true}

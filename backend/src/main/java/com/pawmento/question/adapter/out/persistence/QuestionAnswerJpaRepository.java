@@ -14,6 +14,9 @@ interface QuestionAnswerJpaRepository extends JpaRepository<QuestionAnswerJpaEnt
 
   boolean existsByPetId(Long petId);
 
+  @Query("select a.id from QuestionAnswerJpaEntity a where a.petId = :petId order by a.id")
+  List<Long> findIdsByPetId(@Param("petId") Long petId);
+
   // PostgreSQL OFFSET accepts long offsets, including valid pages beyond JPA's int limit.
   String FILTER =
       " where pet_id=:petId"

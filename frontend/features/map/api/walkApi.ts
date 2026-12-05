@@ -1,6 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
-import type { Walk, WalkEnd, WalkPoint, WalkStatus } from "../types/Walk.ts";
+import { isServerPetId, isValidWalkPoint, MAX_POINTS_PER_WALK } from "../utils/walk.ts";
+import type { ActiveWalk, Walk, WalkEnd, WalkPoint, WalkStatus } from "../types/Walk.ts";
 
 type StartDto = { walkId: number | string; startedAt: string; status: WalkStatus };
 type EndDto = { endedAt: string | null; status: WalkStatus };
@@ -14,6 +15,24 @@ const locationConsentError = () =>
 
 export function createWalkApi(http: ApiClient) {
   return {
+    async current(petId: string, signal?: AbortSignal): Promise<ActiveWalk | null> {
+      if (!isServerPetId(petId)) return null;
+      const result = await http.get<StartDto & { endedAt: string | null; points: WalkPoint[] } | undefined>(
+        `/maps/walks/current?petId=${encodeURIComponent(petId)}`, signal,
+      );
+      if (result === undefined) return null;
+      if (!result || result.status !== "IN_PROGRESS" || result.endedAt !== null ||
+          !isServerPetId(String(result.walkId)) || !Number.isFinite(Date.parse(result.startedAt)) ||
+          !Array.isArray(result.points) || result.points.length > MAX_POINTS_PER_WALK ||
+          !result.points.every(point => point && isValidWalkPoint(point))) {
+        throw new ApplicationError("INVALID_RESPONSE", "산책 상태를 확인하지 못했어요.");
+      }
+      return {
+        walk: { walkId: String(result.walkId), petId, startedAt: result.startedAt },
+        points: result.points,
+        sentCount: result.points.length,
+      };
+    },
     async start(petId: string): Promise<Walk> {
       try {
         // 서버는 petId를 정수로만 받는다
