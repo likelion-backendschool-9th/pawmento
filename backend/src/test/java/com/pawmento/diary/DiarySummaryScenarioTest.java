@@ -172,6 +172,22 @@ class DiarySummaryScenarioTest {
   }
 
   @Test
+  @DisplayName("#692-S1 [경계] 최신 첨부 기록 20개가 음성뿐이면 다음 묶음에서 계속 찾아, 같은 날짜로 묶음 경계에 걸린 사진 기록도 빠뜨리지 않는다")
+  void photosContinueToNextBatch() throws Exception {
+    long owner = member("묶음 보호자");
+    long pet = pets.createReadyPet(owner, "묶음", "DOG", null).petId();
+    // 같은 날짜에서는 id가 작을수록 뒤라, 가장 먼저 만든 사진 기록이 두 번째 묶음에 들어간다
+    long sameDay = asset(owner, pet, false);
+    long sameDayDiary = diary(owner, pet, "2026-11-01", sameDay);
+    long older = asset(owner, pet, false);
+    long olderDiary = diary(owner, pet, "2026-10-01", older);
+    for (int i = 0; i < 21; i++) diary(owner, pet, "2026-11-01", asset(owner, pet, true));
+
+    assertThat(field(ok(owner, pet).get("photos"), "thumbnailUrl"))
+        .containsExactly(thumbnail(pet, sameDayDiary, sameDay), thumbnail(pet, olderDiary, older));
+  }
+
+  @Test
   @DisplayName("#692-S2 기록이 없으면 0건과 빈 목록이고, 가족이 아닌 회원은 다이어리 목록과 같은 거절을 받아 건수·제목을 보지 못한다")
   void emptyAndRejected() throws Exception {
     long owner = member("두부 아빠");

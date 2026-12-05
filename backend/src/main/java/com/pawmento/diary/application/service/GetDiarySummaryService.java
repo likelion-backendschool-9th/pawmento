@@ -39,8 +39,13 @@ public class GetDiarySummaryService implements GetDiarySummaryUseCase {
   // 첨부가 있는 다이어리를 묶음으로 읽고, 묶음마다 미디어 정보를 한 번만 물어 사진 있는 기록 3개를 고른다
   private List<GetDiarySummaryResult.Photo> photos(Long pet) {
     var result = new ArrayList<GetDiarySummaryResult.Photo>();
-    for (long offset = 0; result.size() < LIMIT; offset += BATCH) {
-      var batch = attached.attached(pet, offset, BATCH);
+    DiaryEntry last = null;
+    while (result.size() < LIMIT) {
+      // 지나온 후보를 다시 읽지 않도록 직전 묶음의 마지막 (recordedDate, id) 뒤부터 읽는다
+      var batch =
+          last == null
+              ? attached.attached(pet, null, null, BATCH)
+              : attached.attached(pet, last.getRecordedDate(), last.getId(), BATCH);
       var thumbnails = thumbnails(pet, batch);
       for (var entry : batch) {
         var asset = thumbnails.get(entry.getId());
@@ -51,6 +56,7 @@ public class GetDiarySummaryService implements GetDiarySummaryUseCase {
         if (result.size() == LIMIT) break;
       }
       if (batch.size() < BATCH) break;
+      last = batch.getLast();
     }
     return result;
   }

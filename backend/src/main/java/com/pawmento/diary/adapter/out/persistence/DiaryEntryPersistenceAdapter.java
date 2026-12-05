@@ -203,10 +203,10 @@ public class DiaryEntryPersistenceAdapter
   }
 
   @Override
-  public List<DiaryEntry> attached(Long petId, long offset, int limit) {
+  public List<DiaryEntry> attached(Long petId, LocalDate beforeDate, Long beforeId, int limit) {
     return read(
         () ->
-            rows.findAttached(petId, offset, limit).stream()
+            rows.findAttached(petId, beforeDate, beforeId, limit).stream()
                 .map(DiaryEntryJpaEntity::toDomain)
                 .toList());
   }
