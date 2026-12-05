@@ -17,18 +17,16 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.LocationConsents;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
@@ -39,8 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 // 시나리오는 docs/map/walk-route.md에 있다. 좌표 쌓기 API를 요청으로 확인한다.
 // 좌표를 읽는 API(날짜별 조회)는 다음 단계라서, 저장된 좌표는 DB를 직접 읽어 확인한다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class WalkPointsScenarioTest {
 

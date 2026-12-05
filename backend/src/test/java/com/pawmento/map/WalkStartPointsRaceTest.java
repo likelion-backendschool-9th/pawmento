@@ -10,10 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -28,18 +26,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.exception.WalkAlreadyInProgressException;
 import com.pawmento.map.application.port.in.AddWalkPointsCommand;
@@ -55,9 +47,11 @@ import com.pawmento.map.domain.exception.WalkNotInProgressException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
-import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.LocationConsents;
+import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 
 import jakarta.servlet.http.Cookie;
 
@@ -65,49 +59,12 @@ import jakarta.servlet.http.Cookie;
 // 제어할 수 있는 시계와 래치로 순서를 고정해 확인한다. UseCase를 직접 불러 두 트랜잭션이 실제로 겹치게 한다.
 // 위치정보 동의 철회와 산책 시작이 겹치는 경우(#506-S15)도 같은 감시 포트를 써서 여기서 확인한다.
 // 산책 동의 확인 스위치를 켠 컨텍스트가 이 클래스 하나라, 동의 없을 때의 403 응답도 여기서 확인한다(컨텍스트를 늘리지 않으려고)
-@Import({ TestcontainersConfiguration.class, WalkStartPointsRaceTest.ClockConfig.class })
-@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.location.consent-gate.enabled=true" })
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.location.consent-gate.enabled=true")
 @AutoConfigureMockMvc
 class WalkStartPointsRaceTest {
 
 	private static final Instant L = Instant.parse("2026-11-17T01:00:00Z");
-
-	@TestConfiguration
-	static class ClockConfig {
-
-		@Bean
-		@Primary
-		TestClock raceClock() {
-			return new TestClock();
-		}
-
-	}
-
-	static final class TestClock extends Clock {
-
-		private final AtomicReference<Instant> now = new AtomicReference<>(L);
-
-		void set(Instant instant) {
-			now.set(instant);
-		}
-
-		@Override
-		public ZoneId getZone() {
-			return ZoneId.of("Asia/Seoul");
-		}
-
-		@Override
-		public Clock withZone(ZoneId zone) {
-			return this;
-		}
-
-		@Override
-		public Instant instant() {
-			return now.get();
-		}
-
-	}
 
 	@Autowired
 	private TestClock clock;
@@ -124,12 +81,13 @@ class WalkStartPointsRaceTest {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	// 저장과 잠금 포트는 LoadWalkPointsPort로 등록한 산책 저장소 spy를 함께 쓴다.
 	// 좌표를 쌓는 요청이 활동 시각을 저장한 직후(아직 커밋 전)에 멈추게 하려고 저장 포트를 감시한다
-	@MockitoSpyBean
+	@Autowired
 	private SaveWalkPort saveWalkPort;
 
 	// 소유자 확인 뒤 반려동물 잠금을 잡기 직전에 멈추게 하려고 잠금 포트도 감시한다
-	@MockitoSpyBean
+	@Autowired
 	private LockPetWalksPort lockPetWalksPort;
 
 	@Autowired
@@ -155,6 +113,7 @@ class WalkStartPointsRaceTest {
 	// 산책은 위치정보 동의를 확인하고(#506-S15), 확인하려면 회원 행이 있어야 한다. 테스트마다 동의한 회원을 새로 만든다
 	@BeforeEach
 	void signUpMemberWithLocationConsent() {
+		clock.setInstant(L);
 		member = members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "산책 보호자"))
 			.id();
 		locationConsents.agree(member);
@@ -164,7 +123,6 @@ class WalkStartPointsRaceTest {
 	@DisplayName("#73-S13 [동시성] 활동 시각을 갱신하는 좌표 요청이 커밋하기 전에 5분 경계를 넘어 새 산책을 시작해도, 같은 반려동물의 진행 중인 산책은 하나뿐이다")
 	void startAtBoundaryWhileActivityUpdateIsUncommitted() throws Exception {
 		long pet = pets.createReadyPet(member, "콩이", "DOG", null).petId();
-		clock.set(L);
 		long oldWalk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
 		CountDownLatch activitySaved = new CountDownLatch(1);
@@ -180,13 +138,13 @@ class WalkStartPointsRaceTest {
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		try {
 			// A: L+4분59.9초에 좌표를 받아 활동 시각을 L+4:59.9로 갱신하지만 커밋은 아직 하지 않는다
-			clock.set(L.plusSeconds(299).plusMillis(900));
+			clock.setInstant(L.plusSeconds(299).plusMillis(900));
 			Future<?> a = pool.submit(() -> addPoints.add(new AddWalkPointsCommand(member, oldWalk,
 					List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(299))))));
 			assertThat(activitySaved.await(10, TimeUnit.SECONDS)).isTrue();
 
 			// B: L+5분0.1초에 같은 반려동물의 새 산책을 시작한다. A의 커밋 전 값(L)만 보면 기존 산책이 중단된 것으로 보인다
-			clock.set(L.plusSeconds(300).plusMillis(100));
+			clock.setInstant(L.plusSeconds(300).plusMillis(100));
 			Future<?> b = pool.submit(() -> startWalk.start(new StartWalkCommand(member, pet)));
 			waitUntilBlockedOnAdvisoryLockOrDone(b);
 
@@ -210,7 +168,6 @@ class WalkStartPointsRaceTest {
 	@DisplayName("#73-S2 [동시성] 좌표 요청이 소유자를 확인한 뒤 잠그기 전에 다른 요청이 산책을 끝내면, 좌표 요청은 409이고 끝낸 시각과 좌표가 그대로다")
 	void walkEndedBetweenOwnerCheckAndLock() throws Exception {
 		long pet = pets.createReadyPet(member, "나비", "CAT", null).petId();
-		clock.set(L);
 		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
 		CountDownLatch ownerChecked = new CountDownLatch(1);
@@ -224,7 +181,7 @@ class WalkStartPointsRaceTest {
 
 		ExecutorService pool = Executors.newSingleThreadExecutor();
 		try {
-			clock.set(L.plusSeconds(30));
+			clock.setInstant(L.plusSeconds(30));
 			Future<?> a = pool.submit(() -> addPoints.add(new AddWalkPointsCommand(member, walk,
 					List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(29))))));
 			assertThat(ownerChecked.await(10, TimeUnit.SECONDS)).isTrue();
@@ -255,13 +212,12 @@ class WalkStartPointsRaceTest {
 	@DisplayName("#73-S13 새 산책이 먼저 시작된 뒤에 온 좌표 요청은 중단된 이전 산책에 좌표를 쌓지 못하고 409다")
 	void pointsAfterNewWalkStartedAreRejected() {
 		long pet = pets.createReadyPet(member, "보리", "DOG", null).petId();
-		clock.set(L);
 		long oldWalk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 
 		// 마지막 활동으로부터 5분이 지나 이전 산책은 중단이고, 새 산책을 시작한다
-		clock.set(L.plusSeconds(300).plusMillis(100));
+		clock.setInstant(L.plusSeconds(300).plusMillis(100));
 		startWalk.start(new StartWalkCommand(member, pet));
-		clock.set(L.plusSeconds(300).plusMillis(300));
+		clock.setInstant(L.plusSeconds(300).plusMillis(300));
 
 		assertThatThrownBy(() -> addPoints.add(new AddWalkPointsCommand(member, oldWalk,
 				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(301))))))
@@ -276,7 +232,6 @@ class WalkStartPointsRaceTest {
 	@DisplayName("#506-S15 [동시성] 산책 시작이 위치정보 동의를 확인한 뒤 저장하기 전에 철회가 들어오면, 철회는 그 산책의 커밋을 기다리고 철회 뒤의 산책 시작은 403이다. 그 산책이 남긴 위치정보 확인자료는 철회가 지운다(#510-S8 [동시성])")
 	void revokeWaitsForWalkStartedAfterConsentCheck() throws Exception {
 		long pet = pets.createReadyPet(member, "두부", "DOG", null).petId();
-		clock.set(L);
 
 		CountDownLatch consentChecked = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -326,7 +281,6 @@ class WalkStartPointsRaceTest {
 	@Test
 	@DisplayName("#506-S15 위치정보에 동의하지 않은 회원의 산책 시작과, 약관이 바뀌어 옛 버전이 된 회원의 좌표 보내기는 403 LOCATION_CONSENT_REQUIRED이고 저장되지 않는다. 거절된 요청은 위치정보 확인자료도 남기지 않는다(#510-S2)")
 	void blockedWithoutCurrentConsent() throws Exception {
-		clock.set(L);
 		String email = UUID.randomUUID() + "@test.example";
 		long without = members.signUp(signUpTokens.command(email, "Password123!", "동의 전 보호자")).id();
 		Cookie cookie = login(email, "Password123!");
@@ -359,10 +313,9 @@ class WalkStartPointsRaceTest {
 	@DisplayName("#510-S1 산책을 시작하고 같은 날 좌표를 세 번 보내도 위치정보 확인자료는 WALK_RECORD·DEVICE·OPERATOR 한 줄이고, 시각은 산책을 시작한 때다. 받은 회원 칸이 비어 있는 기록도 하루 한 줄로 묶인다")
 	void walkUsageIsOneRowPerDay() {
 		long pet = pets.createReadyPet(member, "콩이", "DOG", null).petId();
-		clock.set(L);
 		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
 		for (int i = 1; i <= 3; i++) {
-			clock.set(L.plusSeconds(i * 10L));
+			clock.setInstant(L.plusSeconds(i * 10L));
 			addPoints.add(new AddWalkPointsCommand(member, walk,
 					List.of(new AddWalkPointsCommand.Point(37.5, 127.0, L.plusSeconds(i * 10L - 1)))));
 		}
@@ -429,12 +382,12 @@ class WalkStartPointsRaceTest {
 	void walkUsageDayFollowsKoreanMidnight() {
 		long pet = pets.createReadyPet(member, "자정", "DOG", null).petId();
 		Instant beforeMidnight = Instant.parse("2026-11-16T14:59:30Z");
-		clock.set(beforeMidnight);
+		clock.setInstant(beforeMidnight);
 		long walk = startWalk.start(new StartWalkCommand(member, pet)).walkId();
-		clock.set(Instant.parse("2026-11-16T14:59:50Z"));
+		clock.setInstant(Instant.parse("2026-11-16T14:59:50Z"));
 		addPoints.add(new AddWalkPointsCommand(member, walk,
 				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, Instant.parse("2026-11-16T14:59:45Z")))));
-		clock.set(Instant.parse("2026-11-16T15:00:10Z"));
+		clock.setInstant(Instant.parse("2026-11-16T15:00:10Z"));
 		addPoints.add(new AddWalkPointsCommand(member, walk,
 				List.of(new AddWalkPointsCommand.Point(37.5, 127.0, Instant.parse("2026-11-16T15:00:05Z")))));
 

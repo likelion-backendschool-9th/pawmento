@@ -3,10 +3,11 @@ package com.pawmento.map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,12 +22,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,7 +33,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.application.exception.PublicDataSyncFailedException;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesCommand;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesUseCase;
@@ -47,16 +45,16 @@ import com.pawmento.map.domain.LocalDataRecord;
 import com.pawmento.map.domain.PlaceCategory;
 import com.pawmento.map.domain.ShelterRecord;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 // 시나리오는 docs/map/animal-places.md(#172-S1, S4, S5, S8, S22)에 있다. 관리자 수동 가져오기 API(POST·GET /api/v1/admin/places/sync)를 요청으로 확인한다.
-// 정부 서버는 가짜 포트로 대신한다. 이 테스트가 만든 places 행은 끝나면 지운다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false", "pawmento.map.public-data.sync.enabled=false" })
+// 정부 서버의 응답은 테스트에서 정한다. 이 테스트가 만든 places 행은 끝나면 지운다
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.map.public-data.sync.enabled=false")
 @AutoConfigureMockMvc
 class PlaceSyncAdminScenarioTest {
 
@@ -87,10 +85,10 @@ class PlaceSyncAdminScenarioTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
-	@MockitoBean
+	@Autowired
 	private LoadLocalDataPort loader;
 
-	@MockitoBean
+	@Autowired
 	private LoadShelterDataPort shelterLoader;
 
 	private long admin;
@@ -99,17 +97,19 @@ class PlaceSyncAdminScenarioTest {
 
 	@BeforeEach
 	void setUp() {
-		reset(loader, shelterLoader);
+		// 보호센터 응답을 지정하지 않은 테스트에서도 실제 HTTP 호출을 막는다.
+		doReturn(null).when(shelterLoader).load();
 		jdbc.update("delete from places");
 		String prefix = "sync-" + UUID.randomUUID();
 		admin = signUp.signUp(signUpTokens.command(prefix + "-a@example.com", "password123", "관리 담당")).id();
 		user = signUp.signUp(signUpTokens.command(prefix + "-u@example.com", "password123", "회원")).id();
 		jdbc.update("update member set role='ADMIN' where id=?", admin);
 		// 영업/정상 1곳, 폐업 1곳, 좌표 없음 1곳
-		when(loader.load(any())).thenReturn(new LocalDataSnapshot(3, 3,
+		doReturn(new LocalDataSnapshot(3, 3,
 				List.of(new LocalDataRecord("m1", "영업/정상", "대학로동물병원", "서울특별시 종로구 대학로 1", null, "0222733233", X, Y, null),
 						new LocalDataRecord("m2", "폐업", "폐업병원", "주소", null, null, X, Y, null),
-						new LocalDataRecord("m3", "영업/정상", "좌표없는병원", "주소", null, null, "", "", null))));
+						new LocalDataRecord("m3", "영업/정상", "좌표없는병원", "주소", null, null, "", "", null))))
+			.when(loader).load(any());
 	}
 
 	@AfterEach
@@ -227,10 +227,11 @@ class PlaceSyncAdminScenarioTest {
 				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
 				values ('HOSPITAL', 'h1', '그대로 있어야 하는 병원', 37.5, 127.0, false, now(), now())
 				""");
-		when(shelterLoader.load()).thenReturn(new ShelterSnapshot(500,
+		doReturn(new ShelterSnapshot(500,
 				List.of(new ShelterRecord("c1", "서울 센터", "서울특별시 종로구 1", "02-733-9006", "37.57", "126.98", "00:00",
 						"24:00", "토요일+일요일", "2026-01-02"),
-						new ShelterRecord("c2", "좌표 없는 센터", "주소", null, "", "", null, null, null, null))));
+						new ShelterRecord("c2", "좌표 없는 센터", "주소", null, "", "", null, null, null, null))))
+			.when(shelterLoader).load();
 
 		assertThat(asAdmin("?category=SHELTER").andReturn().getResponse().getStatus()).isEqualTo(202);
 		JsonNode status = awaitFinished("SHELTER");
@@ -280,12 +281,13 @@ class PlaceSyncAdminScenarioTest {
 				""");
 		// 이번 응답에는 새 병원 두 곳(m4, m5)이 더 있다. 추가·갱신·삭제가 서로 다른 값(2, 1, 3)이 되게 한다.
 		// 저장할 3곳이 기존 4곳의 절반 이상이라 절반 규칙(#172-S5)에는 걸리지 않는다
-		when(loader.load(any())).thenReturn(new LocalDataSnapshot(5, 5,
+		doReturn(new LocalDataSnapshot(5, 5,
 				List.of(new LocalDataRecord("m1", "영업/정상", "대학로동물병원", "서울특별시 종로구 대학로 1", null, "0222733233", X, Y, null),
 						new LocalDataRecord("m2", "폐업", "폐업병원", "주소", null, null, X, Y, null),
 						new LocalDataRecord("m3", "영업/정상", "좌표없는병원", "주소", null, null, "", "", null),
 						new LocalDataRecord("m4", "영업/정상", "새 병원 4", "주소", null, null, X, Y, null),
-						new LocalDataRecord("m5", "영업/정상", "새 병원 5", "주소", null, null, X, Y, null))));
+						new LocalDataRecord("m5", "영업/정상", "새 병원 5", "주소", null, null, X, Y, null))))
+			.when(loader).load(any());
 
 		asAdmin("?category=HOSPITAL");
 		JsonNode second = awaitFinished("HOSPITAL").get("result");
@@ -319,7 +321,7 @@ class PlaceSyncAdminScenarioTest {
 				insert into places (category, source_id, name, latitude, longitude, open24h, created_at, updated_at)
 				values ('HOSPITAL', 'keep', '그대로 있어야 하는 병원', 37.5, 127.0, false, now(), now())
 				""");
-		when(loader.load(any())).thenThrow(PublicDataSyncFailedException.fetchFailed(new RuntimeException("시간 초과")));
+		doThrow(PublicDataSyncFailedException.fetchFailed(new RuntimeException("시간 초과"))).when(loader).load(any());
 
 		assertThat(asAdmin("?category=HOSPITAL").andReturn().getResponse().getStatus()).isEqualTo(202);
 		JsonNode status = awaitFinished("HOSPITAL");
@@ -340,11 +342,11 @@ class PlaceSyncAdminScenarioTest {
 	void rejectsSecondStartWhileRunning() throws Exception {
 		CountDownLatch inLoader = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
-		when(loader.load(any())).thenAnswer(invocation -> {
+		doAnswer(invocation -> {
 			inLoader.countDown();
 			release.await(20, TimeUnit.SECONDS);
 			return new LocalDataSnapshot(0, 0, List.of());
-		});
+		}).when(loader).load(any());
 
 		assertThat(asAdmin("?category=HOSPITAL").andReturn().getResponse().getStatus()).isEqualTo(202);
 		assertThat(inLoader.await(10, TimeUnit.SECONDS)).isTrue();

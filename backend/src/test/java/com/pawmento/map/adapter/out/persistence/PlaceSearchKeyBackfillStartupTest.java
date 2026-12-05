@@ -9,21 +9,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.domain.PlaceCategory;
 import com.pawmento.map.domain.PlaceDraft;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/map/place-search.md(#195-S19)에 있다. 서버가 시작할 때와 같은 조건으로 확인한다: 장소는 먼저 커밋해 두고, 테스트의
 // 트랜잭션 없이 run()을 불러 저장 결과를 다시 읽는다(@Transactional 테스트에서는 채우기의 UPDATE가 테스트 트랜잭션에 참여해 조건이 달라진다).
 // 이 테스트가 만든 행은 source_id의 접두사로 찾아 끝날 때 지운다. 같은 종류의 다른 장소를 지우거나 가져온 시각을 남기지 않도록
 // adapter.replace 대신 한 장소의 갱신만 커밋한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class PlaceSearchKeyBackfillStartupTest {
 
 	private final String prefix = "startup-" + UUID.randomUUID() + "-";

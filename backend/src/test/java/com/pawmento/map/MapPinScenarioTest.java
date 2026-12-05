@@ -12,17 +12,15 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.in.LeaveFamilyCommand;
 import com.pawmento.family.application.port.in.LeaveFamilyUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
@@ -31,6 +29,7 @@ import java.time.Instant;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.domain.DiaryLocationValue;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
@@ -41,8 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
 // 시나리오는 docs/map/memory-location.md에 있다.
 // 위치 저장·부모 권한은 diary 시나리오가 확인한다. 여기서는 영역 경계/상한/핀 접근을 확인한다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij", "pawmento.location.family-sharing-enabled=true"})
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.location.family-sharing-enabled=true")
 @AutoConfigureMockMvc
 class MapPinScenarioTest {
 

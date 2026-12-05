@@ -7,15 +7,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.domain.DiaryLocationState;
 import com.pawmento.map.domain.DiaryLocationValue;
+import com.pawmento.support.PawmentoSpringTest;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -24,8 +22,7 @@ import jakarta.persistence.PersistenceContext;
 // 핀 삭제는 DiaryLocationScenarioTest가, 출처·revision 열의 기본값은 DiaryLocationSchemaUpgradeTest가 확인한다.
 // 여기에는 저장소가 지키는 규칙(저장·재저장, 유일 제약, 삭제, 잠금 뒤 다시 읽기)만 남긴다.
 // 진짜 PostgreSQL에서 확인하고, 각 테스트가 끝나면 되돌린다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @Transactional
 class DiaryLocationPersistenceAdapterTest {
 
