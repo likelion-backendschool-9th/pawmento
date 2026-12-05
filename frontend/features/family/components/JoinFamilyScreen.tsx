@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { lifeStyles as s } from "../../shell/components/LifeUi";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
+import { useOptionalSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
+import { ServerPetSelectButton } from "../../pet/components/ServerPetSelectButton";
 import {
   joinScreen,
   submitJoin,
@@ -20,6 +22,7 @@ export function JoinFamilyScreen() {
 
 function JoinBody() {
   const { account, sessionReady, sessionSource, dependencies } = useApp();
+  const selection = useOptionalSelectedPetContext();
   const session: JoinSession = { ready: sessionReady, source: sessionSource, accountId: account?.id ?? null };
   const [code, setCode] = useState("");
   const [state, setState] = useState<JoinState>({ status: "idle" });
@@ -53,7 +56,10 @@ function JoinBody() {
           title={`${state.pet.name}의 가족이 됐어요`}
           body="이제 함께 기록을 보고 쓸 수 있어요."
         />
-        {state.pet.id ? (
+        {state.pet.id && selection ? (
+          // 참여한 아이의 접근을 확인하고 계정 선택 저장이 성공한 뒤 홈으로 간다(#626-S4)
+          <ServerPetSelectButton petId={state.pet.id} setup />
+        ) : state.pet.id ? (
           <Link className="button primary" href={`/home?petId=${encodeURIComponent(state.pet.id)}`}>
             이 친구와 기록하기
           </Link>

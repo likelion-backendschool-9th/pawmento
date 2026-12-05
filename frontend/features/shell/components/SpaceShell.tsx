@@ -14,10 +14,12 @@ export function SpaceShell({
   children,
   pet,
   route,
+  bare = false,
 }: {
   children: React.ReactNode;
   pet?: ShellPet;
   route: string;
+  bare?: boolean;
 }) {
   const garden = pet?.mode === "GARDEN";
   const petalAngles = garden ? [0, 72, 144, 216, 288] : [45, 135, 225, 315];
@@ -31,6 +33,7 @@ export function SpaceShell({
       data-experience={garden ? "garden" : "daily"}
       data-immersive={immersive}
       data-fill-map={fillMap}
+      data-bare={bare}
     >
       <div className={s.contentFrame}>
         <a className="skip-link" href="#main">
@@ -38,21 +41,22 @@ export function SpaceShell({
         </a>
         <header className={s.header}>
           <Brand href="/home" />
-          <Link
+          {!bare && <Link
             href="/more"
             className={s.moreButton}
             aria-label="더보기"
             aria-current={route === "/more" ? "page" : undefined}
           >
             <Icon name="menu" size={22} />
-          </Link>
+          </Link>}
         </header>
         <main id="main" className={s.main}>
           {children}
         </main>
       </div>
-      <WalkReturnBar pathname={route} />
-      <nav className={s.bottomNav} aria-label="주요 메뉴">
+      {/* 최초 설정·확인 중(bare)에는 일반 메뉴처럼 산책 돌아가기 표시도 열지 않는다(#626-S3) */}
+      {!bare && <WalkReturnBar pathname={route} />}
+      {!bare && <nav className={s.bottomNav} aria-label="주요 메뉴">
         {appNavigation(pet?.id, pet?.mode).map((link) => link.key === "home"
           ? <HomeProfileControl key={link.key} pet={pet} active={active === "home"} /> : (
           <Link
@@ -77,7 +81,7 @@ export function SpaceShell({
             <span>{link.label}</span>
           </Link>
         ))}
-      </nav>
+      </nav>}
     </div>
   );
 }

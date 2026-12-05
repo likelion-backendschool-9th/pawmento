@@ -14,7 +14,8 @@ export type ServerPet = {
   profilePhoto: null | { assetId: string; contentUrl: string; thumbnailUrl: string };
 };
 export type ServerPetState = {
-  status: "unselected" | "loading" | "ready" | "forbidden" | "missing" | "error" | "session-lost";
+  /** empty: 소유·가족을 합쳐 함께하는 아이가 0마리라 첫 선택(/welcome)으로 가야 한다(#626-S2) */
+  status: "unselected" | "empty" | "loading" | "ready" | "forbidden" | "missing" | "error" | "session-lost";
   pet: ServerPet | null;
   requestedId: string | null;
 };
