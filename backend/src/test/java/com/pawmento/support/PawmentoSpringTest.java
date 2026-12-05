@@ -13,9 +13,11 @@ import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
+import com.pawmento.media.application.port.out.StoreMediaLocationPort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
@@ -57,6 +59,7 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		LoadLatestReportPort.class,
 		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
+		LoadPostPort.class,
 		LoadPostcardPolicyPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
@@ -69,6 +72,7 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		ReadMediaFilePort.class,
 		SavePostcardPort.class,
 		SaveQuestionPort.class,
+		StoreMediaLocationPort.class,
 		UpdateQuestionPort.class
 })
 public @interface PawmentoSpringTest {

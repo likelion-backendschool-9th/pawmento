@@ -14,17 +14,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -32,8 +30,7 @@ import jakarta.servlet.http.Cookie;
 // 시나리오는 docs/mypage/feed.md의 2. 작성자별 글 목록(#361-R2)과 7. 이미지 필터(#361-R7)에 있다.
 // 작성자마다 새 회원을 만들어 다른 테스트의 글과 섞이지 않게 한다.
 // #361-S18의 탈퇴·복구·하드 삭제는 회원 행만 바꿔 만든다. 그 흐름 자체는 member의 Withdrawal*ScenarioTest가 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class AuthorPostsScenarioTest {
 

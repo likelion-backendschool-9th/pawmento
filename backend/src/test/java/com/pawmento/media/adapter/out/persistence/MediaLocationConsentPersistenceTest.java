@@ -2,8 +2,8 @@ package com.pawmento.media.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.domain.*;
+import com.pawmento.support.PawmentoSpringTest;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -11,19 +11,12 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @Transactional
 class MediaLocationConsentPersistenceTest {
   @Autowired MediaPersistenceAdapter adapter;
