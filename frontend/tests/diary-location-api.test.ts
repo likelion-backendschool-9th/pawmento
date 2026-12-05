@@ -42,7 +42,7 @@ test("#444-S2 응답 유실 뒤 위치가 다르거나 유지/자동 후보가 �
   assert(!matchesSubmission({ ...entry, location: null }, { ...base, location: { mode: "NONE" } }));
   assert(matchesSubmission({ ...entry, location: manual }, { ...base, location: { mode: "MANUAL", latitude: 0, longitude: -73.5, placeName: " 공원 " } }));
   assert(!matchesSubmission({ ...entry, location: manual }, { ...base, location: { mode: "MANUAL", latitude: 0, longitude: -73.5 } }), "서버가 보완한 이름은 확정하지 않음");
-  const candidate = { sourceAssetId: "81", latitude: 0, longitude: -73.5 };
+  const candidate = { sourceAssetId: "81", latitude: 0, longitude: -73.5, placeName: null };
   const explicitAuto = { ...base, location: { mode: "AUTO" as const } };
   assert(!matchesSubmission({ ...entry, location: auto }, explicitAuto), "후보 미확인과 후보 없음을 구분");
   assert(matchesSubmission({ ...entry, location: auto }, { ...explicitAuto, automaticCandidate: candidate }));
@@ -62,9 +62,9 @@ test("#444-S3 후보의 쿠키·단일 petId·원래 version과 좌표/ID 검증
     assert.equal(init?.credentials, "include"); assert.equal(init?.signal, controller.signal);
     calls.push({ url: String(url), body: JSON.parse(String(init?.body)) }); return Response.json(dto);
   } }));
-  assert.deepEqual(await api.candidate({ petId: "7", attachmentIds: ["81"] }, controller.signal), { sourceAssetId: "81", latitude: 0, longitude: -73.5 });
+  assert.deepEqual(await api.candidate({ petId: "7", attachmentIds: ["81"] }, controller.signal), { sourceAssetId: "81", latitude: 0, longitude: -73.5, placeName: null });
   dto = { sourceAssetId: 81, latitude: -90, longitude: 180 };
-  assert.deepEqual(await api.candidate({ petId: "7", attachmentIds: ["81"] }, controller.signal), { sourceAssetId: "81", latitude: -90, longitude: 180 });
+  assert.deepEqual(await api.candidate({ petId: "7", attachmentIds: ["81"] }, controller.signal), { sourceAssetId: "81", latitude: -90, longitude: 180, placeName: null });
   dto = { sourceAssetId: null, latitude: null, longitude: null };
   assert.equal(await api.candidate({ petId: "7", attachmentIds: [], diaryId: "51", version: 0 }, controller.signal), null);
   assert.deepEqual(calls, [{ url: "/api/v1/diaries/location-candidates?petId=7", body: { attachmentIds: [81] } }, { url: "/api/v1/diaries/location-candidates?petId=7", body: { attachmentIds: [81] } }, { url: "/api/v1/diaries/location-candidates?petId=7", body: { attachmentIds: [], diaryId: 51, version: 0 } }]);
@@ -125,8 +125,8 @@ test("#444-S3 첨부 교체 후 후보 확인 전 이전 AUTO 위치를 지도 �
   assert.equal(diaryLocationPresentation(auto, undefined, null, true), null);
   assert.equal(diaryLocationPresentation(auto, { mode: "AUTO" }, undefined, false), null);
   assert.equal(diaryLocationPresentation(auto, undefined, undefined, false)?.placeName, auto.placeName);
-  const changed = { sourceAssetId: "82", latitude: 37.5, longitude: 127 };
+  const changed = { sourceAssetId: "82", latitude: 37.5, longitude: 127, placeName: null };
   assert.deepEqual(diaryLocationPresentation(auto, undefined, changed, true), { latitude: 37.5, longitude: 127, placeName: null });
-  assert.equal(diaryLocationPresentation(auto, undefined, { sourceAssetId: auto.sourceAssetId, latitude: auto.latitude, longitude: auto.longitude }, true)?.placeName, auto.placeName);
+  assert.equal(diaryLocationPresentation(auto, undefined, { sourceAssetId: auto.sourceAssetId, latitude: auto.latitude, longitude: auto.longitude, placeName: null }, true)?.placeName, auto.placeName);
   assert.deepEqual(diaryLocationPresentation(auto, { mode: "MANUAL", latitude: 36, longitude: 128, placeName: "새 장소" }, undefined, true), { latitude: 36, longitude: 128, placeName: "새 장소" });
 });

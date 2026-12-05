@@ -18,17 +18,21 @@ export function createDiaryLocationApi(http: ApiClient) {
       let sourceAssetId: string;
       try { sourceAssetId = inputId(d.sourceAssetId); } catch { return invalidLocationResponse(); }
       if (!attachmentIds.some(id => String(id) === sourceAssetId)) return invalidLocationResponse();
-      return { sourceAssetId, latitude: d.latitude, longitude: d.longitude };
+      // 주소 조회 스위치가 꺼져 있으면 placeName이 없다. 있으면 문자열이나 null만 받는다(#678-R3)
+      if (d.placeName !== undefined && d.placeName !== null && (typeof d.placeName !== "string" || !d.placeName.trim() || d.placeName.length > 255)) return invalidLocationResponse();
+      return { sourceAssetId, latitude: d.latitude, longitude: d.longitude, placeName: typeof d.placeName === "string" ? d.placeName.trim() : null };
     },
     async revoke(petId: string, assetId: string, signal?: AbortSignal) {
       return http.postEmpty(`/diaries/location-consents/${inputId(assetId)}/revoke?petId=${inputId(petId)}`, { signal, omitBody: true, expectedStatus: 204 });
     },
   };
 }
-export type DiaryLocationFailure = "unauthorized" | "forbidden" | "missing" | "conflict" | "invalid" | "unknown";
-/** 403은 개별 위치 요청 실패다. 아이 전체 접근 상실로 단정하지 않는다. */
+export type DiaryLocationFailure = "unauthorized" | "forbidden" | "location-consent" | "missing" | "conflict" | "invalid" | "unknown";
+/** 403은 개별 위치 요청 실패다. 아이 전체 접근 상실로 단정하지 않는다.
+ * 회원의 위치정보 동의가 없다는 403(LOCATION_CONSENT_REQUIRED)은 동의 시트를 띄우도록 따로 구분한다(#678-S6) */
 export function diaryLocationFailure(cause: unknown): DiaryLocationFailure {
   if (cause instanceof ApiError) {
+    if (cause.code === "LOCATION_CONSENT_REQUIRED") return "location-consent";
     const failures = { 400: "invalid", 401: "unauthorized", 403: "forbidden", 404: "missing", 409: "conflict" } as const;
     return failures[cause.status as keyof typeof failures] ?? "unknown";
   }

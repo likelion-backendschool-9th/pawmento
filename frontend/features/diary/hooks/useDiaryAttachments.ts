@@ -18,6 +18,9 @@ export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = 
   const app = useApp(), selection = useSelectedPetContext();
   const api = purpose === "DIARY_ATTACHMENT" ? app.dependencies.mediaUpload : app.dependencies.questionMediaUpload;
   const accountId = app.account!.id, generation = app.sessionGeneration;
+  // 위치정보에 동의한 회원의 다이어리 사진은 위치를 남긴 원본을, 아니면 위치를 지운 사본을 보낸다(#678-S1·S6)
+  const keepLocation = purpose === "DIARY_ATTACHMENT" && app.account?.locationConsentRequired !== true;
+  const { reloadAccount } = app;
   const [baseline, setBaseline] = useState<string[]>([]);
   const { isHttpSessionCurrent } = app;
   const { expire } = selection;
@@ -73,13 +76,13 @@ export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = 
     setBaseline(files.map(file => file.assetId));
     publish(files.map(file => ({ key: `existing-${file.assetId}`, name: file.type === "IMAGE" ? "기존 사진" : "기존 목소리", type: file.type, stage: "ready", existing: file })));
   }, [publish]);
-  async function add(files: File[], type: "IMAGE" | "AUDIO", locationChoices: boolean[] = []) {
+  async function add(files: File[], type: "IMAGE" | "AUDIO") {
     // 파일 선택 창 복귀의 같은 아이 재확인 중에도 선택은 메모리에 보존한다. 전송은 ready 이후다.
     if (!valid(epoch.current)) return;
     setNotice("");
     if (latest.current.filter(i => !i.removed).length + files.length > 5) { setNotice("사진과 목소리를 합쳐 5개까지 추가할 수 있어요."); return; }
     const token = epoch.current;
-    const reserved = files.map((original, index) => ({ key: `new-${++serial.current}`, original, useLocation: purpose === "DIARY_ATTACHMENT" && type === "IMAGE" && locationChoices[index] === true }));
+    const reserved = files.map(original => ({ key: `new-${++serial.current}`, original, useLocation: keepLocation && type === "IMAGE" }));
     publish([...latest.current, ...reserved.map(({ key, original }) => ({ key, name: original.name, type, stage: "preparing" as const }))]);
     for (const { key, original, useLocation } of reserved) {
       if (!valid(token)) return;
@@ -101,8 +104,13 @@ export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = 
     }
     else if (["UPLOADING", "PROCESSING"].includes(asset.status)) update(key, { asset, stage: "checking", message: asset.status === "UPLOADING" ? "서버에서 파일 전송을 확인하고 있어요…" : undefined, ...(manual ? { started: Date.now(), polls: 0 } : {}) });
     else if (asset.status === "PENDING") update(key, { asset, stage: "waiting", message: "전송 상태를 확인했어요. 다시 전송할 수 있어요." });
+    else if (asset.failureReason === "LOCATION_METADATA_NOT_ALLOWED") {
+      // 다른 기기에서 위치정보 동의를 철회해 원본을 받지 않았다. 계정을 다시 읽어 다음 사진부터 위치를 지운 사본을 보낸다
+      update(key, { asset, stage: "failed", message: "위치정보 동의 상태가 바뀌었어요. 이 사진을 지우고 다시 추가해 주세요." });
+      void reloadAccount().catch(() => undefined);
+    }
     else update(key, { asset, stage: "failed", message: asset.status === "REJECTED" ? "파일 검증을 통과하지 못했어요. 다른 파일을 선택해 주세요." : "이 파일을 이용할 수 없어요. 다시 추가해 주세요." });
-  }, [update]);
+  }, [update, reloadAccount]);
   const check = useCallback(async (item: AttachmentInput, manual = false) => {
     const current = latest.current.find(i => i.key === item.key);
     if (!active.current || document.hidden || !navigator.onLine || !ready() || !current?.asset || !["checking", "unknown"].includes(current.stage) || checks.current.has(item.key)) return;

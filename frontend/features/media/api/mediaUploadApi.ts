@@ -1,4 +1,3 @@
-import { PHOTO_LOCATION_POLICY_VERSION } from "../types/PhotoLocationConsent.ts";
 import { ApiError, type MultipartApiClient } from "../../../lib/http/apiClient.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { mediaStatuses, type MediaUpload, type AttachmentPurpose } from "../types/MediaUpload.ts";
@@ -43,18 +42,13 @@ function map(dto: unknown, petId: string | null, assetId?: string, expectedType?
 }
 export function createMediaUploadApi(http: MultipartApiClient, purpose: AttachmentPurpose = "DIARY_ATTACHMENT") {
   return {
-    async create(pet: string | null, file: File, signal?: AbortSignal, useLocation = false) {
+    // keepLocation: 위치를 지우지 않은 원본을 보낸다. 다이어리 사진만 가능하다.
+    // 사진별 동의(locationConsent)는 보내지 않고, 서버가 회원의 위치정보 동의로 정한다(#678-S1·S6)
+    async create(pet: string | null, file: File, signal?: AbortSignal, keepLocation = false) {
       const petId = requestPetId(pet, purpose);
       const isImage = file.type.startsWith("image/");
-      const isDiaryPhoto = purpose === "DIARY_ATTACHMENT" && isImage;
-      if (useLocation && !isDiaryPhoto) throw new ApplicationError("VALIDATION", "위치 사용은 다이어리 사진에서만 선택할 수 있어요.");
-      const body = {
-        purpose,
-        filename: file.name,
-        mimeType: file.type,
-        sizeBytes: file.size,
-        ...(isDiaryPhoto ? { locationConsent: useLocation ? { granted: true, policyVersion: PHOTO_LOCATION_POLICY_VERSION } : { granted: false } } : {}),
-      };
+      if (keepLocation && !(purpose === "DIARY_ATTACHMENT" && isImage)) throw new ApplicationError("VALIDATION", "위치 사용은 다이어리 사진에서만 선택할 수 있어요.");
+      const body = { purpose, filename: file.name, mimeType: file.type, sizeBytes: file.size };
       const response = await http.post(`/media/uploads${petQuery(petId)}`, body, signal);
       return map(response, petId, undefined, isImage ? "IMAGE" : "AUDIO", purpose);
     },

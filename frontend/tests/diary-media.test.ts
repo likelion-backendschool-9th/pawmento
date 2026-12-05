@@ -14,7 +14,7 @@ const media = (status = "PENDING") => ({ assetId: 81, petId: 7, purpose: "DIARY_
 const draft = { title: "같은 제목", content: "본문", recordedDate: "2026-12-01" };
 const entry: DiaryReadEntry = { ...draft, diaryId: "51", petId: "7", createdBy: "7", author: { memberId: "7", displayName: "이름" }, version: 4, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", location: { mode: "NONE", latitude: null, longitude: null, placeName: null, sourceAssetId: null }, attachments: [{ assetId: "81", type: "IMAGE", available: false, mimeType: "image/png", sizeBytes: 1, durationMs: null, width: 1, height: 1, contentUrl: null, thumbnailUrl: null }] };
 
-test("#423-S1 JSON·단일 multipart·쿠키 계약을 유지하고 READY에 발급 만료를 적용하지 않는다", async () => {
+test("#423-S1 JSON·단일 multipart·쿠키 계약을 유지하고 READY에 발급 만료를 적용하지 않는다 (고침 #678: 업로드 요청에서 사진별 동의 제거)", async () => {
   for (const status of [413, 415]) assert.equal(mediaFailure(new ApiError(status, "ERROR", "error")).uncertain, false);
   const calls: string[] = [];
   const http = createApiClient({ fetch: async (url, init) => {
@@ -29,7 +29,7 @@ test("#423-S1 JSON·단일 multipart·쿠키 계약을 유지하고 READY에 발
     }
     if (init?.method === "POST") {
       assert.equal(headers.get("Content-Type"), "application/json");
-      assert.deepEqual(JSON.parse(String(init.body)), { purpose: "DIARY_ATTACHMENT", filename: "photo.png", mimeType: "image/png", sizeBytes: 3, locationConsent: { granted: false } });
+      assert.deepEqual(JSON.parse(String(init.body)), { purpose: "DIARY_ATTACHMENT", filename: "photo.png", mimeType: "image/png", sizeBytes: 3 });
       return Response.json(media(), { status: 201 });
     }
     return init?.method === "DELETE" ? new Response(null, { status: 202 }) : Response.json(media("READY"));

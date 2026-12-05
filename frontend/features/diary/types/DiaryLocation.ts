@@ -9,8 +9,9 @@ export type DiaryLocation = {
 export type DiaryLocationInput = { mode: "NONE" } | { mode: "AUTO" } | {
   mode: "MANUAL"; latitude: number; longitude: number; placeName?: string | null;
 };
-/** null은 서버가 확인한 후보 없음, undefined는 아직 확인하지 못함이다. */
-export type DiaryLocationCandidate = { sourceAssetId: string; latitude: number; longitude: number } | null;
+/** null은 서버가 확인한 후보 없음, undefined는 아직 확인하지 못함이다.
+ * placeName은 서버가 보관한 대표 좌표의 주소다. 주소 조회가 꺼져 있거나 찾지 못했으면 null이다(#678-R3) */
+export type DiaryLocationCandidate = { sourceAssetId: string; latitude: number; longitude: number; placeName: string | null } | null;
 export type DiaryLocationCandidateQuery = {
   petId: string; attachmentIds: string[]; diaryId?: string; version?: number;
 };
