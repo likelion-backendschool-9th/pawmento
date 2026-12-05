@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -20,33 +19,25 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
-import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.application.service.MemberTagGenerator;
 import com.pawmento.member.application.service.VerificationCodes;
-import com.pawmento.member.domain.VerificationPurpose;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/member/email-verification.md #279-S8~S10. 보내기 → 확인 → 가입을 실제 API로 잇는다.
 // 가입은 트랜잭션 안에서 토큰을 쓰고, 테스트 메서드에는 트랜잭션을 두지 않아 커밋된 결과를 본다
-@Import({ TestcontainersConfiguration.class, EmailVerificationSignUpScenarioTest.FakeMailConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class EmailVerificationSignUpScenarioTest {
 
@@ -58,8 +49,10 @@ class EmailVerificationSignUpScenarioTest {
 	@Autowired
 	private MockMvc mockMvc;
 
+	private final VerificationMailbox mailbox = new VerificationMailbox();
+
 	@Autowired
-	private FakeMailbox mailbox;
+	private SendVerificationMailPort verificationMail;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -67,35 +60,12 @@ class EmailVerificationSignUpScenarioTest {
 	@Autowired
 	private VerificationCodes codes;
 
-	@MockitoSpyBean
+	@Autowired
 	private MemberTagGenerator tags;
 
-	@TestConfiguration
-	static class FakeMailConfig {
-
-		@Bean
-		@Primary
-		FakeMailbox fakeMailbox() {
-			return new FakeMailbox();
-		}
-
-	}
-
-	static class FakeMailbox implements SendVerificationMailPort {
-
-		private final List<String[]> sent = new CopyOnWriteArrayList<>();
-
-		@Override
-		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
-				MailRequestOrigin origin) {
-			sent.add(new String[] { email, code });
-		}
-
-		String lastCodeTo(String email) {
-			return sent.stream().filter(mail -> mail[0].equals(email)).reduce((first, second) -> second)
-					.map(mail -> mail[1]).orElseThrow();
-		}
-
+	@BeforeEach
+	void captureVerificationMail() {
+		mailbox.capture(verificationMail);
 	}
 
 	@AfterEach

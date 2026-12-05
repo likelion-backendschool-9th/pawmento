@@ -2,6 +2,10 @@ package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,38 +23,39 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.adapter.in.web.RestoreCookie;
+import com.pawmento.member.application.exception.SocialLoginFailedException;
 import com.pawmento.member.application.port.out.EncryptSocialTokenPort;
+import com.pawmento.member.application.port.out.LoadSocialProfilePort;
 import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.application.service.RestoreTokens;
 import com.pawmento.member.domain.AuthProvider;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/member/withdrawal.md의 3. 보관 중 로그인 → 복구 안내(#155-R3), 4. 복구(#155-R4), 5. 보관 중 가입 막기(#155-R5, S28 포함)에 있다.
 // 탈퇴 시각을 DB에서 직접 정해 보관 기간의 어디쯤인지 만든다. 탈퇴 요청 자체는 WithdrawalScenarioTest가 본다
-@Import({ TestcontainersConfiguration.class, SocialLoginScenarioTest.FakeSocialConfig.class })
-@SpringBootTest(properties = { "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.oauth.token-key=test-only-social-token-key" })
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.oauth.token-key=test-only-social-token-key")
 @AutoConfigureMockMvc
 class WithdrawalRestoreScenarioTest {
 
@@ -68,7 +73,7 @@ class WithdrawalRestoreScenarioTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
-	private SocialLoginScenarioTest.FakeSocialProfiles socialProfiles;
+	private LoadSocialProfilePort socialProfiles;
 
 	@Autowired
 	private RestoreTokens restoreTokens;
@@ -78,6 +83,12 @@ class WithdrawalRestoreScenarioTest {
 
 	@Autowired
 	private EncryptSocialTokenPort socialTokenCipher;
+
+	@BeforeEach
+	void rejectUnknownSocialCodes() {
+		doThrow(new SocialLoginFailedException("구글 로그인에 실패했습니다. 다시 시도해 주세요."))
+			.when(socialProfiles).load(any(), any(), any(), any());
+	}
 
 	@Test
 	@DisplayName("#155-S8 탈퇴한 지 10일 된 회원이 맞는 비밀번호로 로그인하면 409 WITHDRAWAL_PENDING과 복구 쿠키를 받고 ACCESS_TOKEN은 없다. 마감 5분 전이면 쿠키도 5분 안에 끝난다")
@@ -330,7 +341,8 @@ class WithdrawalRestoreScenarioTest {
 		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
 
 		String kakao = "code-" + UUID.randomUUID();
-		socialProfiles.willReturn(kakao, new SocialProfile(AuthProvider.KAKAO, "kakao-" + UUID.randomUUID(), email, "보호자"));
+		doReturn(new SocialProfile(AuthProvider.KAKAO, "kakao-" + UUID.randomUUID(), email, "보호자"))
+			.when(socialProfiles).load(any(), eq(kakao), any(), any());
 		mockMvc.perform(post("/api/v1/auth/oauth/kakao").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"code\":\"%s\",\"redirectUri\":\"%s\"}".formatted(kakao, REDIRECT_URI)))
 			.andExpect(status().isConflict())
@@ -349,7 +361,8 @@ class WithdrawalRestoreScenarioTest {
 		String email = uniqueEmail();
 		String sub = uniqueSub();
 		String first = "code-" + UUID.randomUUID();
-		socialProfiles.willReturn(first, new SocialProfile(AuthProvider.GOOGLE, sub, email, "보호자", "refresh-token-1"));
+		doReturn(new SocialProfile(AuthProvider.GOOGLE, sub, email, "보호자", "refresh-token-1"))
+			.when(socialProfiles).load(any(), eq(first), any(), any());
 		socialLogin(first).andExpect(status().isOk());
 
 		String stored = storedRefreshToken(sub);
@@ -458,7 +471,8 @@ class WithdrawalRestoreScenarioTest {
 	// code 하나에 구글 프로필 하나를 정해 두고 그 code를 돌려준다. 같은 code로 다시 로그인하면 같은 구글 계정이다
 	private String google(String sub, String email) {
 		String code = "code-" + UUID.randomUUID();
-		socialProfiles.willReturn(code, new SocialProfile(AuthProvider.GOOGLE, sub, email, "보호자"));
+		doReturn(new SocialProfile(AuthProvider.GOOGLE, sub, email, "보호자"))
+			.when(socialProfiles).load(any(), eq(code), any(), any());
 		return code;
 	}
 

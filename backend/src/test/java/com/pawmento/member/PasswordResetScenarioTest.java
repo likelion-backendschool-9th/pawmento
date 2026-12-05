@@ -1,6 +1,10 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.answerVoid;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,25 +22,20 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.exception.VerificationMailUnavailableException;
 import com.pawmento.member.application.port.out.BackgroundTaskPort;
 import com.pawmento.member.application.port.out.MailRequestOrigin;
@@ -46,11 +45,11 @@ import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.VerificationPurpose;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 // #280-R8 비밀번호 찾기 전체 흐름: 보내기 → 메일의 번호로 확인 → 토큰으로 바꾸기 → 새 비밀번호로 로그인
-@Import({ TestcontainersConfiguration.class, PasswordResetScenarioTest.FakeMailConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class PasswordResetScenarioTest {
@@ -72,27 +71,24 @@ class PasswordResetScenarioTest {
 	@Autowired
 	private SaveMemberPort saveMemberPort;
 
-	@Autowired
-	private FakeMailbox mailbox;
+	private final FakeMailbox mailbox = new FakeMailbox();
+	private final SwitchableBackgroundTasks backgroundTasks = new SwitchableBackgroundTasks();
 
 	@Autowired
-	private SwitchableBackgroundTasks backgroundTasks;
+	private SendVerificationMailPort verificationMail;
 
-	@TestConfiguration
-	static class FakeMailConfig {
+	// 인증번호 메일과 변경 알림은 같은 SMTP 어댑터가 처리한다.
+	@Autowired
+	private SendPasswordChangeMailPort passwordChangeMail;
 
-		@Bean
-		@Primary
-		FakeMailbox fakeMailbox() {
-			return new FakeMailbox();
-		}
+	@Autowired
+	private BackgroundTaskPort backgroundTaskPort;
 
-		@Bean
-		@Primary
-		SwitchableBackgroundTasks switchableBackgroundTasks() {
-			return new SwitchableBackgroundTasks();
-		}
-
+	@BeforeEach
+	void captureMail() {
+		doAnswer(answerVoid(mailbox::captureCode)).when(verificationMail).send(any(), any(), any(), any(), any());
+		doAnswer(answerVoid(mailbox::captureChange)).when(passwordChangeMail).send(any(), anyBoolean(), any());
+		doAnswer(answerVoid(backgroundTasks::run)).when(backgroundTaskPort).run(any());
 	}
 
 	// 맡긴 일을 그 자리에서 실행해, 응답이 오면 메일까지 끝나 있게 한다.
@@ -116,7 +112,7 @@ class PasswordResetScenarioTest {
 	record ChangedMail(String email, boolean firstTime, MailRequestOrigin origin) {
 	}
 
-	static class FakeMailbox implements SendVerificationMailPort, SendPasswordChangeMailPort {
+	static class FakeMailbox {
 
 		final List<CodeMail> codes = new CopyOnWriteArrayList<>();
 
@@ -125,14 +121,12 @@ class PasswordResetScenarioTest {
 		// 켜 두면 변경 알림 메일이 메일 서버 오류로 실패한다 (#280-S15)
 		volatile boolean changedMailDown;
 
-		@Override
-		public void send(String email, VerificationPurpose purpose, String code, Instant expiresAt,
+		void captureCode(String email, VerificationPurpose purpose, String code, Instant expiresAt,
 				MailRequestOrigin origin) {
 			codes.add(new CodeMail(email, purpose, code));
 		}
 
-		@Override
-		public void send(String email, boolean firstTime, MailRequestOrigin origin) {
+		void captureChange(String email, boolean firstTime, MailRequestOrigin origin) {
 			if (changedMailDown) {
 				throw new VerificationMailUnavailableException(new IllegalStateException("smtp down"));
 			}
@@ -155,8 +149,6 @@ class PasswordResetScenarioTest {
 
 	@AfterEach
 	void cleanUp() {
-		mailbox.changedMailDown = false;
-		backgroundTasks.full = false;
 		for (String email : emails) {
 			jdbcTemplate.update("delete from email_verification where email = ?", email);
 			jdbcTemplate.update("delete from social_account where member_id in (select id from member where email = ?)",

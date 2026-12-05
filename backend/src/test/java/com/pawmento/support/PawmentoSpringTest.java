@@ -10,6 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.AliasFor;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
@@ -19,6 +20,11 @@ import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.media.application.port.out.StoreMediaLocationPort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
+import com.pawmento.member.application.port.out.BackgroundTaskPort;
+import com.pawmento.member.application.port.out.LoadSocialProfilePort;
+import com.pawmento.member.application.port.out.SendVerificationMailPort;
+import com.pawmento.member.application.service.MemberTagGenerator;
+import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetPort;
@@ -50,12 +56,14 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 @Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
 @ExtendWith(TestClockResetExtension.class)
 @MockitoSpyBean(types = {
+		BackgroundTaskPort.class,
 		CheckQuestionPetAccessPort.class,
 		DeletePetInviteCodesByIssuerPort.class,
 		GeneratePostcardImagePort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
 		HoldReportTargetAuthorPort.class,
+		JavaMailSender.class,
 		LoadLatestReportPort.class,
 		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
@@ -64,7 +72,9 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
 		LoadReportTargetPort.class,
+		LoadSocialProfilePort.class,
 		LockPetPort.class,
+		MemberTagGenerator.class,
 		PetProfilePhotoMediaPort.class,
 		QuestionAnswerStorePort.class,
 		QuestionMediaPort.class,
@@ -72,8 +82,10 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		ReadMediaFilePort.class,
 		SavePostcardPort.class,
 		SaveQuestionPort.class,
+		SendVerificationMailPort.class,
 		StoreMediaLocationPort.class,
-		UpdateQuestionPort.class
+		UpdateQuestionPort.class,
+		VerificationCodes.class
 })
 public @interface PawmentoSpringTest {
 
