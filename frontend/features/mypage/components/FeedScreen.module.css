@@ -304,7 +304,7 @@
 }
 .unavailable a {
   display: inline-block;
-  margin-top: 20px;
+  margin-top: 16px;
   font-size: 14px;
   text-decoration: underline;
 }
@@ -387,8 +387,8 @@
   }
 }
 .editor {
-  width: min(420px, calc(100vw - 28px));
-  max-height: min(90svh, 780px);
+  width: min(360px, calc(100vw - 28px));
+  max-height: min(86svh, 640px);
   padding: 0;
   border-radius: 24px;
   background: var(--surface-card);
@@ -397,12 +397,12 @@
 .editor form {
   display: flex;
   flex-direction: column;
-  max-height: min(90svh, 780px);
+  max-height: min(86svh, 640px);
 }
 .editor header {
   flex-shrink: 0;
   margin: 0;
-  padding: 23px 22px 19px;
+  padding: 18px 20px 14px;
   gap: 12px;
   align-items: flex-start;
 }
@@ -412,12 +412,6 @@
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: -0.6px;
-}
-.editor header p {
-  margin: 7px 0 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--text-secondary);
 }
 .editor header button {
   flex-shrink: 0;
@@ -433,14 +427,14 @@
   overscroll-behavior: contain;
   border: 0;
   margin: 0;
-  padding: 0 22px 8px;
+  padding: 0 20px 4px;
   min-width: 0;
   scrollbar-width: thin;
 }
 .coverPicker {
   display: block;
   position: relative;
-  height: 119px;
+  height: 98px;
   border-radius: 16px;
   overflow: hidden;
   cursor: pointer;
@@ -475,15 +469,16 @@
 }
 .avatarPicker {
   position: relative;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 13px;
-  margin: 15px 0 25px;
+  display: block;
+  width: 62px;
+  height: 62px;
+  margin: 12px 0 16px;
   cursor: pointer;
+  border-radius: 50%;
 }
 .avatarPreview {
   position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   width: 62px;
@@ -504,74 +499,70 @@
 }
 .cameraBadge {
   position: absolute;
-  bottom: -1px;
-  right: -3px;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 25px;
   display: grid;
   place-items: center;
-  width: 25px;
-  height: 25px;
-  border-radius: 50%;
-  background: var(--surface-card);
-  border: 1px solid var(--border-default);
-}
-.photoCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.photoCopy strong {
-  font-size: 13px;
-  font-weight: 550;
-  color: var(--text-primary);
-}
-.photoCopy small {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--text-secondary);
+  background: rgb(30 44 24 / 0.4);
+  color: white;
+  pointer-events: none;
 }
 .editorFooter {
   flex-shrink: 0;
-  padding: 12px 22px 20px;
+  padding: 12px 20px 18px;
   background: var(--surface-card);
 }
 .field {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  margin-top: 20px;
+  margin-top: 16px;
   font-size: 14px;
   font-weight: 550;
 }
 .field input,
-.field textarea {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
-  color: var(--text-primary);
-  border-radius: 12px;
-  padding: 12px 13px;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 400;
-}
-.field textarea {
-  resize: vertical;
-  min-height: 100px;
-}
-.field small {
-  align-self: flex-end;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 400;
-}
-.tagHint {
+.bioBox {
   display: flex;
-  gap: 5px;
-  align-items: center;
-  font-size: 11px;
-  margin-top: 10px;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+.bioBox:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.field .bioBox textarea {
+  display: block;
+  height: 84px;
+  min-height: 84px;
+  padding: 11px 12px 4px;
+  border: 0;
+  border-radius: 0;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  line-height: 1.65;
+}
+.field .bioBox textarea::-webkit-scrollbar {
+  display: none;
+}
+.field .bioBox textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+.bioBox small {
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin: 3px 12px 9px;
   color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 400;
 }
 .editorNote {
   font-size: 11px !important;

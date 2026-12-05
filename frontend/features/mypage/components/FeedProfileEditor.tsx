@@ -12,13 +12,11 @@ export type FeedAppearance = {
 };
 export function FeedProfileEditor({
   value,
-  tag,
   demo,
   onSave,
   onClose,
 }: {
   value: FeedAppearance;
-  tag?: string;
   demo: boolean;
   onSave: (next: FeedAppearance) => Promise<void>;
   onClose: () => void;
@@ -95,7 +93,6 @@ export function FeedProfileEditor({
         <header>
           <div>
             <h2 id={`${uid}-title`}>프로필 수정</h2>
-            <p>사진과 짧은 소개로 나를 담아보세요.</p>
           </div>
           <button
             type="button"
@@ -149,10 +146,6 @@ export function FeedProfileEditor({
                 <Icon name="camera" size={15} />
               </span>
             </span>
-            <span className={s.photoCopy}>
-              <strong>프로필 사진</strong>
-              <small>사진을 눌러 바꿀 수 있어요</small>
-            </span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -166,7 +159,7 @@ export function FeedProfileEditor({
           </label>
           {!demo && (
             <p className={s.editorNote}>
-              사진·헤더·바이오는 연결 준비 중이에요. 지금은 닉네임을 수정할 수
+              사진·헤더·내 소개는 연결 준비 중이에요. 지금은 닉네임을 수정할 수
               있어요.
             </p>
           )}
@@ -176,7 +169,6 @@ export function FeedProfileEditor({
               value={draft.nickname}
               required
               maxLength={20}
-              aria-describedby={`${uid}-tag`}
               onChange={(event) =>
                 setDraft((current) => ({
                   ...current,
@@ -185,26 +177,25 @@ export function FeedProfileEditor({
               }
             />
           </label>
-          <div className={s.tagHint} id={`${uid}-tag`}>
-            <Icon name="shield" size={14} />
-            <span>
-              {tag ? `#${tag}` : "태그 미발급"} · 태그는 변경할 수 없어요
-            </span>
-          </div>
           <label className={s.field}>
-            바이오
-            <textarea
-              aria-label="바이오"
-              value={draft.bio}
-              disabled={!demo}
-              maxLength={160}
-              rows={3}
-              placeholder="나와 우리 아이의 이야기를 짧게 소개해 주세요."
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, bio: event.target.value }))
-              }
-            />
-            <small>{draft.bio.length} / 160</small>
+            내 소개
+            <span className={s.bioBox}>
+              <textarea
+                aria-label="내 소개"
+                value={draft.bio}
+                disabled={!demo}
+                maxLength={160}
+                rows={3}
+                placeholder="나와 우리 아이의 이야기를 짧게 소개해 주세요."
+                onChange={(event) =>
+                  setDraft((current) => ({
+                    ...current,
+                    bio: event.target.value,
+                  }))
+                }
+              />
+              <small aria-hidden="true">{draft.bio.length} / 160</small>
+            </span>
           </label>
         </fieldset>
         <div className={s.editorFooter}>

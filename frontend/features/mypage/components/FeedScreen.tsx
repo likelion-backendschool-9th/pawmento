@@ -274,7 +274,6 @@ function FeedProfile({
       {editing && (
         <FeedProfileEditor
           value={appearance}
-          tag={tag}
           demo={demo}
           onClose={() => setEditing(false)}
           onSave={async (next) => {
