@@ -245,6 +245,42 @@ class DiaryAutoLocationScenarioTest {
         .containsExactly("ADDRESS_LOOKUP,PHOTO,NAVER", "ADDRESS_LOOKUP,MANUAL,NAVER");
   }
 
+  @Test
+  @DisplayName("#510-S6 가족이 다이어리 상세·목록으로 다른 가족의 위치를 받으면 조회 뒤 그 위치를 보여 준 확인자료가 같은 날 한 줄만 남고, 내 일기에는 남지 않는다")
+  void diaryFamilyViewUsage() throws Exception {
+    long viewer = member();
+    family.save(PetFamilyMember.join(pet, viewer, Instant.now()));
+    var manual =
+        diaries.create(
+            new CreateDiaryEntryCommand(
+                owner, pet, "고른 곳", LocalDate.now(),
+                new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
+    var readViewer = jwt().jwt(j -> j.subject("" + viewer));
+
+    for (int call = 0; call < 3; call++) {
+      mvc.perform(get("/api/v1/diaries/" + manual.diaryId() + "?petId=" + pet).with(readViewer))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.location.latitude").value(36.5));
+      mvc.perform(get("/api/v1/diaries?petId=" + pet).with(readViewer)).andExpect(status().isOk());
+    }
+    mvc.perform(
+            get("/api/v1/diaries/" + manual.diaryId() + "?petId=" + pet)
+                .with(jwt().jwt(j -> j.subject("" + owner))))
+        .andExpect(status().isOk());
+
+    assertThat(usages(owner, "FAMILY_VIEW"))
+        .as("상세·목록을 세 번씩 받아도 하루 한 줄이고, 주인이 자기 일기를 본 것은 남지 않는다")
+        .containsExactly("FAMILY_VIEW,MANUAL,FAMILY");
+    assertThat(
+            jdbc.queryForObject(
+                "select recipient_member_id from location_usage_records where member_id = ? and purpose = 'FAMILY_VIEW'",
+                Long.class,
+                owner))
+        .as("받은 회원")
+        .isEqualTo(viewer);
+    assertThat(usages(viewer, "FAMILY_VIEW")).as("본 가족의 확인자료").isEmpty();
+  }
+
   List<String> usages(long memberId) {
     return jdbc.queryForList(
         "select purpose || ',' || source || ',' || recipient from location_usage_records where member_id = ? order by id",
