@@ -1,4 +1,4 @@
-.page { position:relative; isolation:isolate; display:flex; flex-direction:column; min-width:0; padding-inline:6px; min-height:calc(100dvh - var(--app-header-height,76px) - var(--app-nav-height,82px) - 48px); }
+.page { position:relative; isolation:isolate; display:flex; flex-direction:column; min-width:0; padding-inline:6px; min-height:calc(100dvh - var(--app-header-height,76px) - var(--app-nav-height,82px) - var(--walk-return-space, 0px) - 48px); }
 .page::before { content:""; position:absolute; z-index:-1; inset:0 -18px 0; pointer-events:none; background:linear-gradient(110deg,var(--surface-page) 22%,#f6f7f2b3 85%),url('/images/watercolor-garden.png') right top / auto 260px no-repeat,var(--surface-page); }
 .form { display:flex; flex-direction:column; flex:1; min-width:0; margin:0; }
 .fields { display:flex; flex-direction:column; flex:1; gap:22px; min-width:0; }
