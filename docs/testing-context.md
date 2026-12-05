@@ -43,10 +43,10 @@ Spring 컨텍스트가 필요한 테스트는 공통 어노테이션 하나로 �
 
 #353-S5 다시 갈라지지 않음 [테스트]
 - Given 공통 어노테이션을 쓰지 않고 `@SpringBootTest`를 붙인 테스트 클래스가 있다
-- When  ArchUnit 검사를 돌린다
+- When  재발 방지 검사를 돌린다 (고침 #661: ArchUnit 라이브러리 대신 클래스패스 스캔으로 만들었다. 이유는 `정한 것`에 있다)
 - Then  검사가 실패하고 그 클래스 이름을 보여 준다
 - Then  예외 목록(스키마 이관, 외부 실연동)에 있는 클래스는 통과한다
-- Then  worker를 켜는 변형을 쓰는 클래스가 `TestClock`을 필드로 가지면 검사가 실패한다. 이 경우는 `TestClock` 빈이 없어 주입에서 이미 실패하므로, 이 검사는 실패 이유를 읽기 쉽게 보여 주는 용도다
+- Then  worker를 켜는 변형을 만들면, 그 변형을 쓰는 클래스가 `TestClock`을 필드로 가질 때 검사가 실패하게 한다. 이 경우는 `TestClock` 빈이 없어 주입에서 이미 실패하므로, 이 검사는 실패 이유를 읽기 쉽게 보여 주는 용도다 (고침 #661: worker 변형을 만들지 않아 검사할 대상이 없다. 변형을 만드는 PR에서 이 검사를 더한다)
 
 ## 2. 시간 단축 (#353-R2)
 줄어든 컨텍스트만큼 백엔드 테스트 시간이 줄어든다.
@@ -84,18 +84,18 @@ Spring 컨텍스트가 필요한 테스트는 공통 어노테이션 하나로 �
 7. map (#660) — S2, S3
 8. diary와 재발 방지 검사 (#661) — S1, S2, S3, S4, S5
    - diary가 마지막이므로 이 PR에서 전체 측정(S1, S4)을 한다.
-   - 모든 도메인을 옮긴 뒤라야 통과하므로 ArchUnit 검사(S5)도 이 단계에서 더한다.
+   - 모든 도메인을 옮긴 뒤라야 통과하므로 재발 방지 검사(S5)도 이 단계에서 더한다.
 
 각 단계의 확인은 `./gradlew test --tests 'com.pawmento.<도메인>.*'`로 한다. Docker가 필요하므로 원격에서 바꾼 테스트 클래스만 돌린다. 원격 Docker 전체 테스트는 S1·S4를 잴 때만 돌리고, 돌리기 전에 원격 `docker ps`로 다른 pawmento 테스트 컨테이너(#472의 커버리지 측정 등)가 없는지 본다.
 
-member·map·diary를 뒤로 둔 것은 보류 중인 #472가 이 세 도메인의 테스트 파일을 고치기 때문이다. #472가 고칠 시나리오가 있는 `@SpringBootTest` 파일은 `HardDeleteWithdrawnMembersTest`(#155-S14), `MapPinScenarioTest`(#19-S5), `DiaryLocationPersistenceAdapterTest`·`DiaryLocationScenarioTest`(#44-S6), `DiaryAttachmentScenarioTest`(#32-S9·S10·S11), `AttachmentJpaSchemaScenarioTest`(#32-S9), `FamilyRecordingAccessScenarioTest`·`FamilyRecordingConcurrencyTest`·`OwnerRecordDeletionScenarioTest`(#33-S20)다. 이 계획은 대부분 클래스 머리의 어노테이션과 필드만 바꾸고 #472는 테스트 메서드를 고친다. 다만 Clock을 바꾸던 파일은 이 계획도 메서드 본문을 고친다. 위 파일 중에서는 `DiaryScenarioTest.Time`의 고정 시각을 쓰는 `DiaryLocationScenarioTest`·`DiaryAttachmentScenarioTest`에 `@BeforeEach`가 더해진다. 그래서 나중에 병합하는 쪽은 머리와 함께 이 메서드도 맞춰야 한다.
+member·map·diary를 뒤로 둔 것은 보류 중인 #472가 이 세 도메인의 테스트 파일을 고치기 때문이다. #472가 고칠 시나리오가 있는 `@SpringBootTest` 파일은 `HardDeleteWithdrawnMembersTest`(#155-S14), `MapPinScenarioTest`(#19-S5), `DiaryLocationPersistenceAdapterTest`·`DiaryLocationScenarioTest`(#44-S6), `DiaryAttachmentScenarioTest`(#32-S9·S10·S11), `AttachmentJpaSchemaScenarioTest`(#32-S9), `FamilyRecordingAccessScenarioTest`·`FamilyRecordingConcurrencyTest`·`OwnerRecordDeletionScenarioTest`(#33-S20)다. 이 계획은 대부분 클래스 머리의 어노테이션과 필드만 바꾸고 #472는 테스트 메서드를 고친다. 다만 Clock을 바꾸던 파일은 이 계획도 메서드 본문을 고친다. 위 파일 중에서는 `DiaryScenarioTest.Time`의 고정 시각을 쓰는 `DiaryLocationScenarioTest`·`DiaryAttachmentScenarioTest`에 `@BeforeEach`가 더해진다. 그래서 나중에 병합하는 쪽은 머리와 함께 이 메서드도 맞춰야 한다. `DiaryLocationPersistenceAdapterTest`에도 `diary_location`을 비우는 `@BeforeEach`가 더해진다 (고침 #661: 이 테스트는 `diary_location` 전체 행 수를 단언하는데, diary 테스트와 컨텍스트를 함께 쓰면서 그 테스트들이 남긴 행까지 세어졌다. 클래스가 `@Transactional`이라 지운 행은 롤백된다).
 
 ## 정한 것
-- 공통 설정은 미디어·엽서 worker를 기본으로 끈다(`pawmento.media.worker.enabled=false`, `pawmento.postcard.worker.enabled=false`). 지금 `@SpringBootTest` 109개 중 미디어 worker를 끄는 파일이 54개, 끄지 않는 파일이 55개다. 끄지 않던 테스트 중 worker가 실제로 필요한 것만 worker를 켜는 공통 변형 하나를 쓴다. 이유: Clock을 앞당기는 테스트와 컨텍스트를 함께 쓰려면 worker가 꺼져 있어야 하고(아래 참고), worker가 필요한 테스트는 적을 것으로 본다.
+- 공통 설정은 미디어·엽서 worker를 기본으로 끈다(`pawmento.media.worker.enabled=false`, `pawmento.postcard.worker.enabled=false`). 지금 `@SpringBootTest` 109개 중 미디어 worker를 끄는 파일이 54개, 끄지 않는 파일이 55개다. 끄지 않던 테스트 중 worker가 실제로 필요한 것만 worker를 켜는 공통 변형 하나를 쓴다. 이유: Clock을 앞당기는 테스트와 컨텍스트를 함께 쓰려면 worker가 꺼져 있어야 하고(아래 참고), worker가 필요한 테스트는 적을 것으로 본다. (고침 #661: 모든 도메인을 옮기는 동안 worker가 꼭 필요한 테스트가 없어 변형을 만들지 않았다. 미디어 작업이 필요한 테스트는 예약 worker를 켜지 않고 `processNext()`를 직접 부른다. worker가 필요한 테스트가 생기면 아래 항목대로 변형을 만든다)
 - worker를 켜는 변형에는 `TestClock`을 넣지 않고 실제 Clock을 쓴다. 같은 JVM의 컨텍스트들은 파일 경로(`PAWMENTO_MEDIA_ROOT`)를 함께 쓴다. 그리고 worker는 `Clock - 24시간`보다 오래되고 자기 DB에 없는 파일을 지운다. 그래서 worker가 켜진 컨텍스트에서 시각을 앞당기면, 다른 컨텍스트가 올린 파일까지 지울 수 있다. 시각을 되돌려도 지운 파일은 돌아오지 않고, 깨지는 쪽이 다른 클래스라 실행 순서에 따라 가끔만 드러난다. 그래서 이 변형에서는 시각을 바꿀 수 없게 막는다.
 - worker 변형은 `@PawmentoSpringTest`를 메타 어노테이션으로 쓰지 않는 별도 어노테이션 `@PawmentoWorkerSpringTest`로 만든다. 메타 어노테이션의 `@Import`는 뺄 수 없어서, 위에 쌓으면 `TestClock`이 그대로 들어오기 때문이다. 이 어노테이션에는 `@SpringBootTest`, `@Import(TestcontainersConfiguration.class)`, `jwt-secret`, worker를 켜는 properties만 둔다. Clock은 운영 `TimeConfig`의 빈을 쓰고, 공통 spy 목록과 되돌리기 확장은 넣지 않는다.
 - 실제 포트를 여는 `RANDOM_PORT` 테스트도 공통 어노테이션을 쓰고 `@PawmentoSpringTest(webEnvironment = RANDOM_PORT)`로 웹 환경만 바꾼다. worker 변형 `@PawmentoWorkerSpringTest`도 같은 `webEnvironment` 속성을 둔다. 웹 환경이 달라 컨텍스트는 따로 뜨지만, 공통 properties·시계·spy를 함께 써서 설정 기준이 하나로 유지된다.
-- 새 테스트가 다시 갈라지지 않게 ArchUnit 검사를 더한다(#353-S5). 컨텍스트를 일부러 따로 쓰는 테스트는 예외 목록에 올린다.
+- 새 테스트가 다시 갈라지지 않게 재발 방지 검사를 더한다(#353-S5). 컨텍스트를 일부러 따로 쓰는 테스트는 예외 목록에 올린다. (고침 #661: ArchUnit 라이브러리를 더하지 않고, 기존 `architecture/` 검사처럼 Spring 클래스패스 스캔과 reflection으로 `SharedSpringTestContextArchitectureTest`를 만들었다. 새 의존성 없이 직접·메타 `@SpringBootTest`를 모두 찾을 수 있기 때문이다)
 
 ## 가정
 - 아무 동작도 바꾸지 않은 spy는 실제 빈을 그대로 부른다. 그래서 어떤 테스트가 쓰지 않는 포트를 공통 spy 목록에 넣어도 그 테스트의 결과는 같다. `@MockitoSpyBean`은 기본으로 테스트가 끝날 때마다 spy를 초기화한다(`MockReset.AFTER`).
