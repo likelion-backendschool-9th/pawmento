@@ -45,12 +45,12 @@ export function WalkWidget({ session, actionRef }: Props) {
         <button className="button secondary" type="button" onClick={session.retryRestore}>다시 불러오기</button>
       </div>}
       {active && session.atLimit && <p className={styles.warning} role="status">기록할 수 있는 좌표 한도에 도달했어요.</p>}
-      {session.pendingCount > 0 && <p className={styles.warning} role="status">
-        아직 전송하지 않은 좌표가 {session.pendingCount}개 있어요. 새로고침하거나 탭을 닫으면 사라질 수 있어요.
+      {session.pendingCount > 0 && !unsent && !closed && <p className={styles.note}>
+        방금 걸은 길을 모아 저장하고 있어요. 새로고침하거나 탭을 닫으면 최근 기록이 사라질 수 있어요.
       </p>}
       {phase === "walking" && !stopped && <p className={styles.note}>{session.screenAwake ? "화면 켜짐 유지 중" : "경로를 기록하려면 화면을 켜 두어 주세요."}</p>}
       {active && (location === "denied" || location === "unsupported" || closed) && <p className={styles.warning} role="alert">{closed ? "서버가 산책을 닫았어요. 끝내기를 눌러 마무리해 주세요." : location === "denied" ? "위치 권한을 허용해야 길을 기록할 수 있어요." : "이 브라우저에서는 위치를 기록할 수 없어요."}</p>}
-      {unsent && !closed && <p className={styles.warning} role="status">아직 저장되지 않은 길이 있어요. 연결되면 다시 보낼게요.</p>}
+      {unsent && !closed && <p className={styles.warning} role="status">최근에 걸은 길을 아직 저장하지 못했어요. 기록을 잃지 않도록 이 화면을 새로고침하거나 탭을 닫지 말아 주세요.</p>}
       {phase === "ended" && (outcome?.status === "INTERRUPTED" || outcome?.complete === false) && <p className={styles.warning}>서버에 도착한 길만 저장됐어요.</p>}
       {error && <p className={styles.warning} role="alert">{error}</p>}
       {error && active && <button className={styles.discard} type="button" onClick={() => void session.finish({ flush: false })}>저장하지 못한 길은 버리고 끝내기</button>}
