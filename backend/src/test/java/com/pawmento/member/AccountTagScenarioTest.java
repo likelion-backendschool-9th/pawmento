@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -22,42 +24,35 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.DuplicateMemberTagException;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
 import com.pawmento.member.application.port.in.MemberResult;
-import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.service.MemberTagGenerator;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.exception.MemberNicknameLimitException;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/member/account-tag.md에 있다.
-// 태그 생성기만 "정해 둔 태그를 겹침 확인 없이 주는" 가짜로 바꿔, 실제 PostgreSQL의 유니크 제약 위반과 재시도를 일부러 만든다.
-// 정해 둔 태그가 없으면 진짜 생성기처럼 동작한다. 테스트 메서드에는 트랜잭션을 두지 않는다(롤백을 확인해야 하므로)
-@Import({ TestcontainersConfiguration.class, AccountTagScenarioTest.ScriptedTagConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+// 태그 생성기에 정해 둔 태그를 그대로 돌려주게 해 실제 PostgreSQL의 유니크 제약 위반과 재시도를 확인한다.
+// 롤백 결과를 확인하도록 테스트 메서드에는 트랜잭션을 두지 않는다.
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class AccountTagScenarioTest {
 
@@ -70,8 +65,10 @@ class AccountTagScenarioTest {
 	@Autowired
 	private SignUpTokens signUpTokens;
 
+	private final ScriptedTags tags = new ScriptedTags();
+
 	@Autowired
-	private ScriptedTags tags;
+	private MemberTagGenerator tagGenerator;
 
 	@Autowired
 	private SaveMemberPort saveMemberPort;
@@ -82,20 +79,12 @@ class AccountTagScenarioTest {
 	@Autowired
 	private ChangeMemberNicknameUseCase changeNickname;
 
-	@TestConfiguration
-	static class ScriptedTagConfig {
-
-		@Bean
-		@Primary
-		ScriptedTags scriptedTags(ExistsMemberPort existsMemberPort) {
-			return new ScriptedTags(existsMemberPort);
-		}
-
-	}
-
-	@AfterEach
-	void resetTags() {
-		tags.reset();
+	@BeforeEach
+	void scriptTagGenerator() {
+		doAnswer(call -> {
+			String scripted = tags.next();
+			return scripted != null ? scripted : call.callRealMethod();
+		}).when(tagGenerator).next(any(), any());
 	}
 
 	@Test
@@ -255,17 +244,13 @@ class AccountTagScenarioTest {
 		return base + UUID.randomUUID().toString().substring(0, 6);
 	}
 
-	// 정해 둔 태그를 겹침 확인 없이 차례로 준다. 다 쓰면 진짜 생성기처럼 동작한다.
+	// 정해 둔 태그를 겹침 확인 없이 차례로 준다.
 	// meetFirst(n)이면 처음 n번의 호출이 서로 만날 때까지 기다린 뒤 태그를 받는다
-	static class ScriptedTags extends MemberTagGenerator {
+	private static final class ScriptedTags {
 
 		private final Queue<String> script = new ConcurrentLinkedQueue<>();
 		private final AtomicInteger waiting = new AtomicInteger();
 		private volatile CyclicBarrier barrier;
-
-		ScriptedTags(ExistsMemberPort existsMemberPort) {
-			super(existsMemberPort);
-		}
 
 		void script(String... next) {
 			script.clear();
@@ -283,8 +268,7 @@ class AccountTagScenarioTest {
 			waiting.set(0);
 		}
 
-		@Override
-		public String next(String nickname, String previousTag) {
+		String next() {
 			CyclicBarrier current = barrier;
 			if (current != null && waiting.getAndDecrement() > 0) {
 				try {
@@ -294,8 +278,7 @@ class AccountTagScenarioTest {
 					throw new IllegalStateException("두 요청이 만나지 못했습니다.", e);
 				}
 			}
-			String scripted = script.poll();
-			return scripted != null ? scripted : super.next(nickname, previousTag);
+			return script.poll();
 		}
 
 	}

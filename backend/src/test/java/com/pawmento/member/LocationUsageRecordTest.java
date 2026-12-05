@@ -17,9 +17,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,7 +26,6 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.in.DeleteExpiredLocationUsageRecordsUseCase;
 import com.pawmento.member.application.port.in.RecordLocationUsageCommand;
@@ -39,6 +36,7 @@ import com.pawmento.member.application.port.in.RecordLocationUsageUseCase;
 import com.pawmento.member.application.port.in.RecordProvidedLocationUsageCommand;
 import com.pawmento.member.application.port.in.RecordProvidedLocationUsageUseCase;
 import com.pawmento.member.application.port.out.HardDeleteMemberPort;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -46,8 +44,7 @@ import jakarta.servlet.http.Cookie;
 // 시나리오는 docs/member/location-usage-record.md의 #510-S7·S8에 있다(작업 순서 2: member 쪽 기록·정리·삭제).
 // 산책·다이어리·주소 변환·가족 표시·내 위치에서 남기는 것(S1~S6)은 작업 순서 3·4에서 각 시나리오 테스트로 확인한다.
 // LocationConsentScenarioTest와 같은 설정이라 스프링 컨텍스트를 함께 쓴다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class LocationUsageRecordTest {
 

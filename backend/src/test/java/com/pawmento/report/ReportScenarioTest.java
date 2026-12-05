@@ -16,18 +16,16 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
@@ -35,6 +33,7 @@ import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -42,11 +41,8 @@ import jakarta.servlet.http.Cookie;
 // 시나리오는 docs/report/post-report.md에 있다. 여기서는 길이와 유형에 따른 HTTP 응답 및 저장 결과를 확인하고,
 // 공백 문자의 종류와 조합은 TextTrimTest가 확인한다.
 // 테스트마다 새 회원과 새 글을 쓰고 그 글의 신고만 세므로 다른 테스트의 데이터를 지우지 않는다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.report.snapshot-images.enabled=true"
-})
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.report.snapshot-images.enabled=true")
 @AutoConfigureMockMvc
 class ReportScenarioTest {
 

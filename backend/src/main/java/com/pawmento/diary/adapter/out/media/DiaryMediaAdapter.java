@@ -32,7 +32,12 @@ public class DiaryMediaAdapter implements DiaryMediaPort {
         .map(
             p ->
                 new DiaryPhotoLocation(
-                    p.assetId(), p.consentedImage(), p.revision(), p.latitude(), p.longitude()))
+                    p.assetId(),
+                    p.consentedImage(),
+                    p.revision(),
+                    p.latitude(),
+                    p.longitude(),
+                    p.placeName()))
         .toList();
   }
 

@@ -14,21 +14,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.application.port.out.AppliedPlaces;
 import com.pawmento.map.domain.Open24hBasis;
 import com.pawmento.map.domain.PlaceCategory;
 import com.pawmento.map.domain.PlaceDraft;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/map/animal-places.md(#172-S4, S5)에 있다. 한 종류를 통째로 바꾸는 반영(추가·갱신·삭제)이 한 트랜잭션으로 이루어지는지
 // 진짜 PostgreSQL로 확인한다. 트랜잭션이 끝나야 확인할 수 있어서 테스트 자체는 트랜잭션으로 감싸지 않고, 이 테스트가 시작·끝날 때
 // places를 비운다(다른 테스트가 같은 DB를 써도 순서대로 실행되므로 안전하다)
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class PlaceSyncPersistenceTest {
 
 	@Autowired

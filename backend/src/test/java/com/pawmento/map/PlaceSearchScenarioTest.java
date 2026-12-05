@@ -18,19 +18,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.domain.Place;
 import com.pawmento.map.domain.PlaceCategory;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -41,8 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 // 장소는 DB에 직접 넣는다. 같은 DB를 쓰는 다른 테스트의 장소가 섞이지 않게, 이 테스트의 장소 이름과 검색어에는 테스트마다 다른
 // 영문 표지(token)를 넣는다. 이 테스트가 만든 행은 source_id의 접두사로 찾아 끝날 때 지운다.
 // 서명 키는 테스트 전용 값이다. 실제 환경의 키로 쓰지 않는다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class PlaceSearchScenarioTest {
 

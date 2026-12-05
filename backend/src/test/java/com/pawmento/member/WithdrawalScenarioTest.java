@@ -26,9 +26,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -40,7 +38,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.exception.FamilyAccessDeniedException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
@@ -50,14 +47,14 @@ import com.pawmento.family.application.port.in.JoinFamilyUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/member/withdrawal.md의 1. 탈퇴 요청(#155-R1)과 2. 반려동물 소유권 넘기기(#155-R2)에 있다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class WithdrawalScenarioTest {
 

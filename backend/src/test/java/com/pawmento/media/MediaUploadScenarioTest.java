@@ -2,11 +2,11 @@ package com.pawmento.media;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.exception.StateConflictException;
@@ -24,6 +24,7 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.MediaLocationConsent;
 import com.pawmento.media.domain.exception.InvalidMediaException;
 import com.pawmento.media.domain.exception.UnsupportedMediaFormatException;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import jakarta.servlet.http.Cookie;
@@ -39,25 +40,18 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false",
-      "pawmento.report.snapshot-images.enabled=true"
-    })
+@PawmentoSpringTest(webEnvironment = RANDOM_PORT)
+@TestPropertySource(properties = "pawmento.report.snapshot-images.enabled=true")
 @AutoConfigureMockMvc
 class MediaUploadScenarioTest {
   private static final Path ROOT =

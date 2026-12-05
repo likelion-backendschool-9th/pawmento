@@ -15,13 +15,10 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
@@ -34,16 +31,13 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S34, #511)에 있다.
 // 글은 반려동물에 딸리지 않아 작성자 기준만 있다. 회원 삭제와 묶는 것은 member의 마지막 PR이 한다.
 // 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false"
-})
+@PawmentoSpringTest
 class PostPurgeScenarioTest {
 
 	private static final String SHA = "a".repeat(64);

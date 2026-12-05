@@ -14,10 +14,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
 import com.pawmento.member.application.port.out.LoadMemberPort;
@@ -27,9 +24,9 @@ import com.pawmento.member.domain.exception.MemberNicknameLimitException;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.application.service.MemberTagGenerator;
+import com.pawmento.support.PawmentoSpringTest;
 
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 class MemberPersistenceTest {
 	@Autowired
 	private SaveMemberPort saveMemberPort;

@@ -48,6 +48,7 @@ import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
 import com.pawmento.member.domain.MemberStatus;
 import com.pawmento.member.domain.VerificationPurpose;
+import com.pawmento.support.TestClock;
 
 class SendEmailVerificationServiceTest {
 	private static final Instant NOW = Instant.parse("2026-11-26T09:00:00Z");
@@ -142,7 +143,8 @@ class SendEmailVerificationServiceTest {
 	@DisplayName("#279-S12 발송이 끝난 시각 기준으로 남은 초를 계산하고 다시 받기까지의 남은 초는 0 미만이 되지 않는다")
 	void secondsLeftCountFromAfterMailIsSent() {
 		{
-			MovingClock clock = new MovingClock(NOW);
+			TestClock clock = new TestClock();
+			clock.setInstant(NOW);
 			codes = new VerificationCodes("test-secret", scripted(123_456));
 			SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
 					releasePort, mailPort, loadMemberPort, backgroundTasks, codes, clock);
@@ -150,7 +152,7 @@ class SendEmailVerificationServiceTest {
 			when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 			when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 			doAnswer(call -> {
-				clock.advance(Duration.ofSeconds(5));
+				clock.setInstant(clock.instant().plus(Duration.ofSeconds(5)));
 				return null;
 			}).when(mailPort).send(anyString(), any(), anyString(), any(), any());
 
@@ -164,14 +166,15 @@ class SendEmailVerificationServiceTest {
 		}
 
 		{
-			MovingClock clock = new MovingClock(NOW);
+			TestClock clock = new TestClock();
+			clock.setInstant(NOW);
 			codes = new VerificationCodes("test-secret", scripted(123_456));
 			SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
 					releasePort, mailPort, loadMemberPort, backgroundTasks, codes, clock);
 			when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 			when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 			doAnswer(call -> {
-				clock.advance(Duration.ofSeconds(70));
+				clock.setInstant(clock.instant().plus(Duration.ofSeconds(70)));
 				return null;
 			}).when(mailPort).send(anyString(), any(), anyString(), any(), any());
 
@@ -185,7 +188,8 @@ class SendEmailVerificationServiceTest {
 	@Test
 	@DisplayName("#279-S12 [경계] 남은 시간이 초로 딱 떨어지지 않으면 만료는 버리고 다시 받기는 올려, 버튼이 서버보다 일찍 열리지 않는다")
 	void resendWaitRoundsUpAndExpiryRoundsDown() {
-		MovingClock clock = new MovingClock(NOW);
+		TestClock clock = new TestClock();
+		clock.setInstant(NOW);
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
 				releasePort, mailPort, loadMemberPort, backgroundTasks, codes, clock);
@@ -193,7 +197,7 @@ class SendEmailVerificationServiceTest {
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.empty());
 		when(savePort.save(any())).thenAnswer(call -> call.getArgument(0));
 		doAnswer(call -> {
-			clock.advance(Duration.ofMillis(200));
+			clock.setInstant(clock.instant().plus(Duration.ofMillis(200)));
 			return null;
 		}).when(mailPort).send(anyString(), any(), anyString(), any(), any());
 
@@ -410,7 +414,8 @@ class SendEmailVerificationServiceTest {
 	@Test
 	@DisplayName("#280 Q3 맡긴 일이 줄에서 6분 기다렸다 실행되면 번호 만료는 실행 시각 기준이고, 메일의 요청 시각은 요청을 받은 시각이다 (고침 #280: 리뷰)")
 	void passwordResetUsesRunTimeForCode() {
-		MovingClock clock = new MovingClock(NOW);
+		TestClock clock = new TestClock();
+		clock.setInstant(NOW);
 		backgroundTasks = queued::add;
 		codes = new VerificationCodes("test-secret", scripted(123_456));
 		SendEmailVerificationService service = new SendEmailVerificationService(members, loadPort, savePort, resendPort,
@@ -421,7 +426,7 @@ class SendEmailVerificationServiceTest {
 
 		assertSameResetResult(service.send(passwordReset(EMAIL)));
 		Instant runAt = NOW.plus(Duration.ofMinutes(6));
-		clock.advance(Duration.ofMinutes(6));
+		clock.setInstant(clock.instant().plus(Duration.ofMinutes(6)));
 		queued.get(0).run();
 
 		ArgumentCaptor<EmailVerification> saved = ArgumentCaptor.forClass(EmailVerification.class);

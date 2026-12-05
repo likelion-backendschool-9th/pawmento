@@ -51,6 +51,33 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
       @Param("start") LocalDate start,
       @Param("before") LocalDate before);
 
+  @Query(
+      value =
+          "select * from diary_entries e where e.pet_id = :petId and exists (select 1 from"
+              + " diary_attachments a where a.diary_id = e.id) and (cast(:beforeDate as date) is"
+              + " null or (e.recorded_date, e.id) < (cast(:beforeDate as date), cast(:beforeId as"
+              + " bigint))) order by e.recorded_date desc, e.id desc limit :pageSize",
+      nativeQuery = true)
+  List<DiaryEntryJpaEntity> findAttached(
+      @Param("petId") Long petId,
+      @Param("beforeDate") LocalDate beforeDate,
+      @Param("beforeId") Long beforeId,
+      @Param("pageSize") int size);
+
+  // 월·일 조건이라 (pet_id, recorded_date) 인덱스로 범위를 좁히지 못하고 아이 하나의 기록을 훑는다 (#692)
+  @Query(
+      value =
+          "select * from diary_entries where pet_id = :petId and extract(month from recorded_date)"
+              + " = :month and extract(day from recorded_date) = :day and extract(year from"
+              + " recorded_date) < :year order by recorded_date desc, id desc limit :pageSize",
+      nativeQuery = true)
+  List<DiaryEntryJpaEntity> findOnThisDay(
+      @Param("petId") Long petId,
+      @Param("year") int year,
+      @Param("month") int month,
+      @Param("day") int day,
+      @Param("pageSize") int size);
+
   boolean existsByPetId(Long petId);
 
   @Modifying(clearAutomatically = true, flushAutomatically = true)

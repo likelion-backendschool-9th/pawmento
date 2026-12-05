@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -25,15 +26,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
@@ -70,12 +68,8 @@ import com.pawmento.report.application.port.out.LoadLatestReportPort;
 // 가족이 남긴 기록은 가족 가입 없이 만들려고, 소유자로 쓴 뒤 작성자를 DB에서 바꾼다.
 // 스케줄러는 기본으로 꺼져 있어 서비스를 직접 부른다. 제공자 연결 끊기는 받은 값을 적어 두는 가짜 포트로 대신한다.
 // 파일 삭제는 보지 않으려고 media·엽서 작업자를 끈다
-@Import({ TestcontainersConfiguration.class, HardDeleteWithdrawnMembersTest.FakeUnlinkConfig.class })
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false",
-		"pawmento.postcard.worker.enabled=false"
-})
+@Import(HardDeleteWithdrawnMembersTest.FakeUnlinkConfig.class)
+@PawmentoSpringTest
 class HardDeleteWithdrawnMembersTest {
 
 	private static final String SHA = "a".repeat(64);
@@ -112,7 +106,7 @@ class HardDeleteWithdrawnMembersTest {
 	private CreateReportUseCase createReport;
 
 	// 신고 저장소 어댑터. 평소엔 진짜를 부르고, #583 테스트에서만 접수가 보관본을 읽은 뒤 멈추게 한다
-	@MockitoSpyBean
+	@Autowired
 	private LoadLatestReportPort latestReports;
 
 	@Autowired

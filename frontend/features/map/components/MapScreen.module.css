@@ -183,7 +183,7 @@
 .sheet {
   margin-top: 12px;
   /* 핀을 골라 카드로 스크롤할 때 하단 메뉴에 가리지 않게 한다 */
-  scroll-margin-bottom: calc(var(--app-nav-height, 0px) + 12px);
+  scroll-margin-bottom: calc(var(--app-nav-height, 0px) + var(--walk-return-space, 0px) + 12px);
   padding: 10px 20px 20px;
   border: 1px solid var(--mode-border);
   border-radius: 24px 24px 20px 20px;

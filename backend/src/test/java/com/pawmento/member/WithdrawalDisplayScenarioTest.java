@@ -16,14 +16,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
 import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
@@ -33,15 +30,13 @@ import com.pawmento.question.application.port.in.CreateQuestionAnswerCommand;
 import com.pawmento.question.application.port.in.CreateQuestionAnswerUseCase;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptCommand;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 7. 작성자 표시(#155-R7)와 docs/diary/withdrawn-author.md 1장에 있다.
 // 탈퇴·복구·하드 삭제는 회원 행만 바꿔 만든다. 그 흐름 자체는 Withdrawal*ScenarioTest와 HardDeleteWithdrawnMembersTest가 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.media.worker.enabled=false" })
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class WithdrawalDisplayScenarioTest {
 

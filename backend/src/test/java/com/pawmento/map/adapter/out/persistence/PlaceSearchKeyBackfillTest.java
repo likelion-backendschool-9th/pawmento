@@ -10,21 +10,18 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.map.domain.Place;
 import com.pawmento.map.domain.PlaceCategory;
 import com.pawmento.map.domain.PlaceDraft;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 시나리오는 docs/map/place-search.md(#195-S8, S19)에 있다. 채운 뒤의 검색, 가져오기에서 열이 유지되는 부분, 검색어를 LIKE 특수문자 없이
 // 글자 그대로 찾는 부분을 진짜 Postgres로 확인한다. 각 테스트가 끝나면 되돌린다.
 // 서버가 시작할 때와 같은 조건(커밋된 행, 트랜잭션 밖)과 경쟁 상황은 PlaceSearchKeyBackfillStartupTest에서 확인한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @Transactional
 class PlaceSearchKeyBackfillTest {
 

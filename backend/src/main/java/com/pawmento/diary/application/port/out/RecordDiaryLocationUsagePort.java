@@ -5,4 +5,7 @@ public interface RecordDiaryLocationUsagePort {
 
   // 위치를 저장한 트랜잭션 안에서 부른다. photo가 true면 사진 촬영 위치, false면 회원이 지도에서 고른 위치다
   void recordDiaryLocation(Long memberId, boolean photo);
+
+  // 사진의 대표 촬영 위치를 주소로 바꾸려고 네이버에 보내기 직전, 조회 트랜잭션 밖에서 부른다. 별도 트랜잭션으로 커밋한다 (#678-S2)
+  void recordPhotoAddressLookup(Long memberId);
 }

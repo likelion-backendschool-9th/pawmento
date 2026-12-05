@@ -31,6 +31,7 @@ import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
 import com.pawmento.member.domain.MemberStatus;
 import com.pawmento.member.domain.VerificationPurpose;
+import com.pawmento.support.TestClock;
 
 class ConfirmEmailVerificationServiceTest {
 	private static final Instant SENT_AT = Instant.parse("2026-11-26T09:00:00Z");
@@ -70,13 +71,14 @@ class ConfirmEmailVerificationServiceTest {
 	@Test
 	@DisplayName("#279-S12 확인 저장에 5초가 걸리면 토큰의 남은 초는 저장이 끝난 시각 기준으로 1795초다")
 	void tokenSecondsLeftCountFromAfterStore() {
-		MovingClock clock = new MovingClock(NOW);
+		TestClock clock = new TestClock();
+		clock.setInstant(NOW);
 		ConfirmEmailVerificationService service = new ConfirmEmailVerificationService(loadPort, failurePort,
 				confirmPort, loadMemberPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(stored("123456", 0)));
 		when(confirmPort.confirm(any())).thenAnswer(call -> {
 			// 줄 잠금을 기다리는 동안 5초가 흐른다
-			clock.advance(Duration.ofSeconds(5));
+			clock.setInstant(clock.instant().plus(Duration.ofSeconds(5)));
 			return true;
 		});
 

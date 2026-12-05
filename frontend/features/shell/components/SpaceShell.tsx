@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
+import { WalkReturnBar } from "@/features/map/components/WalkReturnBar";
 import { HomeProfileControl } from "./HomeProfileControl";
 import type { NavigationPet } from "./NavPetPortrait";
 import { activeNavigation, appNavigation } from "../utils/navigation";
@@ -53,6 +54,8 @@ export function SpaceShell({
           {children}
         </main>
       </div>
+      {/* 최초 설정·확인 중(bare)에는 일반 메뉴처럼 산책 돌아가기 표시도 열지 않는다(#626-S3) */}
+      {!bare && <WalkReturnBar pathname={route} />}
       {!bare && <nav className={s.bottomNav} aria-label="주요 메뉴">
         {appNavigation(pet?.id, pet?.mode).map((link) => link.key === "home"
           ? <HomeProfileControl key={link.key} pet={pet} active={active === "home"} /> : (

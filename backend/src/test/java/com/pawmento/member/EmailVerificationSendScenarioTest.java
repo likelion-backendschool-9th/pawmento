@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,9 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -27,31 +30,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMailMessage;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.member.application.port.out.BackgroundTaskPort;
 import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
-import com.pawmento.member.application.service.VerificationCodeRandomTestConfiguration;
-import com.pawmento.member.application.service.VerificationCodeRandomTestConfiguration.VerificationCodeRandom;
 import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.member.domain.VerificationPurpose;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.mail.Message;
@@ -61,12 +57,8 @@ import jakarta.mail.internet.MimeMessage;
 
 // 시나리오는 docs/member/email-verification.md #279-S1~S4. SMTP 어댑터가 만든 메일을 모의 발송기에서 읽는다.
 // 서비스는 트랜잭션 없이 문장마다 저장하므로 테스트에도 트랜잭션을 두지 않고, 끝나면 테스트 이메일을 지운다
-@Import({ TestcontainersConfiguration.class, EmailVerificationSendScenarioTest.MailTestConfig.class,
-		VerificationCodeRandomTestConfiguration.class })
-@SpringBootTest(properties = {
-		"pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-		"pawmento.mail.from=team@pawmento.dev"
-})
+@PawmentoSpringTest
+@TestPropertySource(properties = "pawmento.mail.from=team@pawmento.dev")
 @AutoConfigureMockMvc
 class EmailVerificationSendScenarioTest {
 
@@ -93,29 +85,20 @@ class EmailVerificationSendScenarioTest {
 	private VerificationCodes verificationCodes;
 
 	@Autowired
-	private VerificationCodeRandom verificationCodeRandom;
-
-	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@MockitoBean(enforceOverride = true)
+	@Autowired
 	private JavaMailSender mailSender;
 
-	@TestConfiguration
-	static class MailTestConfig {
-
-		// 맡긴 일을 그 자리에서 실행한다. 응답이 오면 뒤에서 할 일까지 끝나 있어 DB와 메일함을 바로 볼 수 있다.
-		// 실제로 기다리지 않는지는 VirtualBackgroundTaskAdapterTest가 확인한다 (#280 리뷰)
-		@Bean
-		@Primary
-		BackgroundTaskPort immediateBackgroundTasks() {
-			return Runnable::run;
-		}
-
-	}
+	@Autowired
+	private BackgroundTaskPort backgroundTasks;
 
 	@BeforeEach
 	void captureMail() {
+		// 응답을 받으면 백그라운드 작업까지 끝나 있어 DB와 메일함을 바로 볼 수 있다.
+		// 실제 실행기의 비동기 동작은 VirtualBackgroundTaskAdapterTest에서 확인한다.
+		doAnswer(answerVoid(Runnable::run)).when(backgroundTasks).run(any());
+
 		Session session = Session.getInstance(new Properties());
 		doAnswer(call -> {
 			SimpleMailMessage mail = call.getArgument(0);
@@ -216,35 +199,32 @@ class EmailVerificationSendScenarioTest {
 	@Test
 	@DisplayName("#279-S3 60초 안에 다시 요청하면 409이고, 60초가 지나면 새 번호가 가며 저장된 해시가 바뀐다")
 	void resendAfterInterval() throws Exception {
-		verificationCodeRandom.useSequence(123_456, 123_456, 654_321);
-		try {
-			send(email, "SIGNUP").andExpect(status().isAccepted());
-			String firstHash = storedHash();
+		var codeNumbers = new ArrayDeque<>(List.of(123_456, 123_456, 654_321));
+		doAnswer(call -> String.format(Locale.ROOT, "%06d", codeNumbers.remove())).when(verificationCodes).newCode();
 
-			send(email, "SIGNUP")
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("CONFLICT"))
-				.andExpect(jsonPath("$.message").value("잠시 후 다시 요청해 주세요."));
-			assertThat(mailTo(email)).hasSize(1);
-			assertThat(storedHash()).as("다시 받기 입력=%s", "60초 안").isEqualTo(firstHash);
+		send(email, "SIGNUP").andExpect(status().isAccepted());
+		String firstHash = storedHash();
 
-			// 시계를 돌리는 대신 저장된 보낸 시각을 61초 앞으로 옮긴다
-			jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
-					email);
-			send(email, "SIGNUP").andExpect(status().isAccepted());
+		send(email, "SIGNUP")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(jsonPath("$.message").value("잠시 후 다시 요청해 주세요."));
+		assertThat(mailTo(email)).hasSize(1);
+		assertThat(storedHash()).as("다시 받기 입력=%s", "60초 안").isEqualTo(firstHash);
 
-			List<MimeMessage> mails = mailTo(email);
-			assertThat(mails).hasSize(2);
-			assertThat(codeFrom((String) mails.get(0).getContent())).isEqualTo("123456");
-			String newCode = codeFrom((String) mails.get(1).getContent());
-			assertThat(newCode).isEqualTo("654321");
-			assertThat(storedHash()).as("다시 받기 입력=%s", "60초 경과")
-					.isNotEqualTo(firstHash).isEqualTo(verificationCodes.hash(newCode));
-			assertThat(verificationCodeRandom.remaining()).isZero();
-		}
-		finally {
-			verificationCodeRandom.clearSequence();
-		}
+		// 시계를 돌리는 대신 저장된 보낸 시각을 61초 앞으로 옮긴다
+		jdbcTemplate.update("update email_verification set sent_at = sent_at - interval '61 seconds' where email = ?",
+				email);
+		send(email, "SIGNUP").andExpect(status().isAccepted());
+
+		List<MimeMessage> mails = mailTo(email);
+		assertThat(mails).hasSize(2);
+		assertThat(codeFrom((String) mails.get(0).getContent())).isEqualTo("123456");
+		String newCode = codeFrom((String) mails.get(1).getContent());
+		assertThat(newCode).isEqualTo("654321");
+		assertThat(storedHash()).as("다시 받기 입력=%s", "60초 경과")
+				.isNotEqualTo(firstHash).isEqualTo(verificationCodes.hash(newCode));
+		assertThat(codeNumbers.size()).isZero();
 	}
 
 	@Test

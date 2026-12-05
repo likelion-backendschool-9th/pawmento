@@ -1,0 +1,74 @@
+.bar {
+  position: fixed;
+  z-index: 35;
+  inset-inline-start: 50%;
+  inset-block-end: calc(var(--app-nav-height) + var(--walk-return-gap));
+  transform: translateX(-50%);
+  inline-size: calc(min(100%, 480px) - 24px);
+  min-block-size: var(--walk-return-height);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 22px;
+  background: var(--focus-ring);
+  color: var(--color-white);
+  box-shadow: var(--shadow-card);
+}
+
+.illustration {
+  inline-size: 42px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: var(--surface-subtle) url("/images/walk/corgi-watercolor-sprites.webp") no-repeat 0 0 / 200% 200%;
+}
+
+.details { min-inline-size: 0; }
+
+.name {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  font-size: .8125rem;
+  white-space: nowrap;
+}
+
+.name > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  align-items: baseline;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  background: var(--color-white);
+  color: var(--focus-ring);
+  font-size: .8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--color-white);
+  outline-offset: 3px;
+}

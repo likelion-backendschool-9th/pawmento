@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -12,25 +16,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.DuplicateEmailException;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
@@ -42,14 +39,14 @@ import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.application.service.MemberTagGenerator;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
 // 시나리오는 docs/member/social-login.md에 있다.
 // 제공자(구글·카카오·네이버)만 가짜로 바꾸고 HTTP·보안·DB는 실제로 확인한다. 진짜 구글 호출(S14)은 넣지 않는다
-@Import({ TestcontainersConfiguration.class, SocialLoginScenarioTest.FakeSocialConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class SocialLoginScenarioTest {
 
@@ -62,7 +59,7 @@ class SocialLoginScenarioTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
-	private FakeSocialProfiles socialProfiles;
+	private LoadSocialProfilePort socialProfiles;
 
 	@Autowired
 	private LoadMemberPort loadMemberPort;
@@ -73,35 +70,10 @@ class SocialLoginScenarioTest {
 	@Autowired
     private MemberTagGenerator tags;
 
-	@TestConfiguration
-	static class FakeSocialConfig {
-
-		@Bean
-		@Primary
-		FakeSocialProfiles fakeSocialProfiles() {
-			return new FakeSocialProfiles();
-		}
-
-	}
-
-	// code마다 돌려줄 프로필을 미리 정해 둔다. 정해 두지 않은 code는 제공자가 거절한 것으로 본다
-	static class FakeSocialProfiles implements LoadSocialProfilePort {
-
-		private final Map<String, SocialProfile> byCode = new ConcurrentHashMap<>();
-
-		void willReturn(String code, SocialProfile profile) {
-			byCode.put(code, profile);
-		}
-
-		@Override
-		public SocialProfile load(AuthProvider provider, String code, String state, String redirectUri) {
-			SocialProfile profile = byCode.get(code);
-			if (profile == null) {
-				throw new SocialLoginFailedException("구글 로그인에 실패했습니다. 다시 시도해 주세요.");
-			}
-			return profile;
-		}
-
+	@BeforeEach
+	void rejectUnknownSocialCodes() {
+		doThrow(new SocialLoginFailedException("구글 로그인에 실패했습니다. 다시 시도해 주세요."))
+			.when(socialProfiles).load(any(), any(), any(), any());
 	}
 
 	@Test
@@ -224,7 +196,8 @@ class SocialLoginScenarioTest {
 	// code 하나에 구글 프로필 하나를 정해 두고 그 code를 돌려준다
 	private String google(String sub, String email, String name) {
 		String code = "code-" + UUID.randomUUID();
-		socialProfiles.willReturn(code, new SocialProfile(AuthProvider.GOOGLE, sub, email, name));
+		doReturn(new SocialProfile(AuthProvider.GOOGLE, sub, email, name))
+			.when(socialProfiles).load(any(), eq(code), any(), any());
 		return code;
 	}
 
