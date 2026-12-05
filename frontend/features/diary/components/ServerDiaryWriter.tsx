@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { locationPickStep, type LocationPickPurpose, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, type LocationPickPurpose, checkLocationBeforeSave, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -89,7 +89,13 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const withLocation = savesLocation({ sent: outgoingLocation, savedMode: record?.location?.mode, attachmentsChanged: uploads.changed });
   const recomputesOnly = withLocation && !outgoingLocation;
   const [locationSaveNotice, setLocationSaveNotice] = useState(false);
-  const checkingConsent = useRef(false);
+  // 동의 확인부터 저장까지 한 번의 제출이다. 확인하는 동안 편집과 다시 저장을 잠그고, 그래도 입력이 바뀌면 그 제출을 버린다(#716 리뷰)
+  const [checkingConsent, setCheckingConsent] = useState(false);
+  const checking = useRef(false);
+  const submitting = mutation.busy || checkingConsent;
+  const inputKey = JSON.stringify({ draft, ids: uploads.ids, changed: uploads.changed, location, outgoingLocation });
+  const latestInput = useRef(inputKey);
+  useEffect(() => { latestInput.current = inputKey; }, [inputKey]);
   const strippedPhotoNotice = agreedHere && hasPhotoWithoutLocation(uploads.items);
   // 서버가 저장·후보 조회에서 동의가 필요하다고 하면 입력을 지키고 시트를 띄운다
   const consentFailure = mutation.failure === "location-consent" || autoLocation.error === "location-consent";
@@ -133,19 +139,19 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (checking.current || consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || voice.clip) return;
     if ((checkAuto || autoDefault) && (document.hidden || !navigator.onLine)) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
     const sent = outgoingLocation;
     if (withLocation) {
-      if (checkingConsent.current) return;
-      checkingConsent.current = true;
-      let consented: boolean;
-      try { consented = await locationConsentNow(); }
+      checking.current = true; setCheckingConsent(true);
+      let step: Awaited<ReturnType<typeof checkLocationBeforeSave>>;
+      try { step = await checkLocationBeforeSave({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current }); }
       catch { setValidation("위치정보 동의 상태를 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요."); return; }
-      finally { checkingConsent.current = false; }
-      if (!consented) {
+      finally { checking.current = false; setCheckingConsent(false); }
+      if (step === "changed") { setValidation("동의 상태를 확인하는 동안 내용이 바뀌었어요. 다시 저장해 주세요."); return; }
+      if (step === "consent") {
         setLocationSaveNotice(true); setConsentFor("save");
         if (!consentDismissed) openConsentSheet();
         return;
@@ -208,12 +214,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     <PageHeading title={diaryId ? "우리의 이야기 다듬기" : "다이어리 쓰기"} body="완벽한 문장보다 지금의 마음이면 충분해요." />
     <form onSubmit={submit} className={`${styles.editor} ${styles.diaryEditor} ${editorStyles.form}`}>
       <section className={styles.editorFields}>
-        <fieldset disabled={!ready || conflictReview.busy || mutation.busy || confirming} className={editorStyles.serverFields}>
+        <fieldset disabled={!ready || conflictReview.busy || submitting || confirming} className={editorStyles.serverFields}>
           <div className={editorStyles.titleField}><label htmlFor="server-diary-title"><span>제목 <span className={editorStyles.required}>(필수)</span></span>
             <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
-          <ServerDiaryLocation autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || mutation.busy || confirming} onChange={changeLocation} />
+          <ServerDiaryLocation autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || submitting || confirming} onChange={changeLocation} />
           {locationSaveNotice && withLocation && <p role="status">{recomputesOnly ? "사진을 바꾸면 일기 위치를 남은 사진에서 다시 골라요. " : ""}위치를 저장하려면 위치정보 이용에 동의해야 해요. 동의하거나 위치를 빼고 저장해 주세요. <button type="button" className="text-link" onClick={() => { setConsentFor("save"); openConsentSheet(); }}>동의하기</button> <button type="button" className="text-link" onClick={() => changeLocation({ mode: "NONE" })}>위치 빼기</button></p>}
           {consentNotice && locationConsentRequired && <p role="status">위치정보 이용에 동의해야 위치를 붙일 수 있어요. 위치 없이도 기록할 수 있어요. <button type="button" className="text-link" onClick={openConsentSheet}>동의하기</button></p>}
           {strippedPhotoNotice && <p role="status">동의 전에 올린 사진은 위치가 지워져 있어요. 다시 추가하면 촬영 위치를 쓸 수 있어요.</p>}
@@ -221,7 +227,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={8} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
           <span className={styles.characterCount}>{draft.content.length.toLocaleString()} / 3,000</span>
         </fieldset>
-        <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || conflictReview.busy || mutation.busy || confirming} acceptSelection={!conflictReview.busy && !mutation.busy && !confirming} />
+        <ServerDiaryAttachments uploads={uploads} voice={voice} disabled={!ready || conflictReview.busy || submitting || confirming} acceptSelection={!conflictReview.busy && !submitting && !confirming} />
 
         {validation && <p className="error" role="alert">{validation}</p>}
         {conflictReview.message && <p role="status">{conflictReview.message}</p>}
@@ -229,7 +235,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         {confirming && !mutation.failure && <div className="error" role="status">저장 결과 확인이 필요해요.<button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button></div>}
         <div className={styles.editorActions}>
           <Link className="button secondary" href={`/pets/${petId}/diary${diaryId ? `/${diaryId}` : ""}`}>취소</Link>
-        <button className="button primary" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || mutation.busy || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit"><Icon name="check" size={17} />{mutation.busy ? "저장하는 중…" : diaryId ? "수정한 이야기 저장" : "이 순간 저장하기"}</button>
+        <button className="button primary" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || submitting || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit"><Icon name="check" size={17} />{submitting ? "저장하는 중…" : diaryId ? "수정한 이야기 저장" : "이 순간 저장하기"}</button>
         </div>
       </section>
     </form>
