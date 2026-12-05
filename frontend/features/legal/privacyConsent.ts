@@ -6,7 +6,7 @@ import { LEGAL_EFFECTIVE_DATE, LEGAL_HOSTING_PROVIDER, LEGAL_OPERATOR, type Lega
 export const PROCESSOR_ROWS: string[][] = [
   ["Google(Gmail)", "이메일 주소", "이메일 인증·비밀번호 재설정 메일 보내기"],
   ["Google, Kakao, NAVER", "로그인 요청", "소셜 로그인, 탈퇴 시 연결 끊기"],
-  ["NAVER Cloud Platform", "지도 영역, 다이어리 위치 좌표(위치정보에 동의한 경우)", "지도 표시, 좌표를 장소 이름으로 바꾸기"],
+  ["NAVER Cloud Platform", "지도 영역, 다이어리 사진의 대표 촬영 위치와 지도에서 고른 좌표(위치정보에 동의한 경우)", "지도 표시, 좌표를 장소 이름으로 바꾸기"],
   [
     "Cloudflare(Workers AI)",
     "AI 기능을 요청한 기록의 사진·글, 회원이 덧붙인 추가 설명, 반려동물 종류",
@@ -79,7 +79,7 @@ export const PRIVACY_CONSENT: LegalDocument = {
           kind: "list",
           items: [
             "위치정보 이용약관 동의(선택): 가입 화면에서 고르거나, 내 위치·산책 기록·다이어리 위치 기능을 처음 쓸 때 받습니다. 처리 항목과 보유기간은 위치정보 이용약관 제5조에 따릅니다. 동의하지 않아도 가입과 다른 기능은 쓸 수 있습니다.",
-            "사진별 위치 사용 동의: 사진의 촬영 위치는 위 동의와 별도로 사진을 올릴 때마다 물어보고, 동의한 사진의 위치만 씁니다. 동의하지 않으면 위치를 지운 사진으로 저장합니다.",
+            "사진의 촬영 위치: 위 위치정보 이용약관에 동의한 경우에만 씁니다. 동의하지 않으면 위치를 지운 사진으로 저장합니다.",
           ],
         },
       ],
