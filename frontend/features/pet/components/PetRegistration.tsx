@@ -21,6 +21,7 @@ import { PetForm } from "./PetScreens";
 import { PetIntroductionHeading } from "./PetIntroductionFields";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
+import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 
 const initial: PetKindDraft<RegisterPetInput> = {
   name: "", species: null, birthday: "",
@@ -44,7 +45,10 @@ export function PetRegistration() {
 
 function ServerRegistration({ accountId }: { accountId: string }) {
   const { dependencies, notify } = useApp();
+  const { completeSetup, retrySetupSave } = useSelectedPetContext();
   const router = useRouter();
+  // 등록은 끝났지만 새 아이의 접근 확인이나 선택 저장을 하지 못했다. 등록을 다시 보내지 않고 연결만 다시 시도한다(#626-S4)
+  const [connectFailed, setConnectFailed] = useState<{ pet: ManagedPet; step: "unconfirmed" | "unsaved" } | null>(null);
   const photo = usePetProfilePhoto();
   const active = useRef(false);
   const readyAssetId = useRef<number | undefined>(undefined);
@@ -74,7 +78,17 @@ function ServerRegistration({ accountId }: { accountId: string }) {
 
   function finish(pet: ManagedPet) {
     notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
-    router.replace(`/home?petId=${encodeURIComponent(pet.id)}`);
+    void connect(pet);
+  }
+
+  // 서버에서 새 아이의 접근을 다시 확인하고, 계정 선택 저장이 성공한 뒤에 그 아이의 홈으로 간다(#626-S4)
+  // 저장만 실패했으면 접근 확인은 다시 하지 않고 저장만 다시 시도한다(#694 리뷰)
+  async function connect(pet: ManagedPet, saveOnly = false) {
+    setConnectFailed(null);
+    const result = saveOnly ? await retrySetupSave(pet.id) : await completeSetup(pet.id);
+    if (!active.current) return;
+    if (result === "saved") router.replace(`/home?petId=${encodeURIComponent(pet.id)}`);
+    else setConnectFailed({ pet, step: result });
   }
 
   function selectPhoto(file: File | null) {
@@ -121,6 +135,16 @@ function ServerRegistration({ accountId }: { accountId: string }) {
             />}
           />
           {!photo.selection && !photoError && <p>반려동물 프로필 사진은 필수예요.</p>}
+          {connectFailed && (
+            <p className="error" role="alert">
+              {connectFailed.step === "unsaved"
+                ? `${connectFailed.pet.name} 프로필은 등록했어요. 다음에 이어볼 아이로 저장하지 못했어요.`
+                : `${connectFailed.pet.name} 프로필은 등록했어요. 아이의 공간을 확인하지 못했어요.`}
+              <button type="button" className="text-link" onClick={() => void connect(connectFailed.pet, connectFailed.step === "unsaved")}>
+                {connectFailed.step === "unsaved" ? "다시 저장" : "다시 확인"}
+              </button>
+            </p>
+          )}
           {(photo.selectionError || photoError) && (
             <p className="error" role="alert">{photo.selectionError || photoError}</p>
           )}

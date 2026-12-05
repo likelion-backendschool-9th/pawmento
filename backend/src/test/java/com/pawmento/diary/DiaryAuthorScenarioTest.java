@@ -6,7 +6,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.exception.*;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.LoadDiaryAuthorNameForBackfillPort;
@@ -14,29 +13,22 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiaryAuthorScenarioTest {
   @Autowired MockMvc mvc;
@@ -49,7 +41,7 @@ class DiaryAuthorScenarioTest {
   @Autowired LoadDiaryAuthorNameForBackfillPort authors;
   @Autowired JdbcTemplate jdbc;
   @Autowired TransactionTemplate tx;
-  @MockitoSpyBean GetMemberUseCase memberDetails;
+  @Autowired GetMemberUseCase memberDetails;
   long owner, writer, pet;
 
   @BeforeEach

@@ -1,8 +1,8 @@
-import type { ActiveWalkStore, Walk, WalkOutcome, WalkRepository } from "./types/Walk.ts";
+import type { ActiveWalk, ActiveWalkStore, Walk, WalkOutcome, WalkRepository } from "./types/Walk.ts";
 import { WalkRecorder } from "./utils/WalkRecorder.ts";
 
 // owner는 로그인한 계정 id다. 진행 중인 산책을 계정별로 따로 남기려고 쓴다.
-export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
+export function createWalkSession(api: WalkRepository, store?: ActiveWalkStore) {
   const pending = new Set<{ owner: string; petId: string; revoked: boolean }>();
   function track(owner: string, petId: string) {
     const request = { owner, petId, revoked: false };
@@ -19,11 +19,21 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
       const request = track(owner, petId);
       try {
         const walk = await api.start(petId);
-        if (!request.revoked) store.save(owner, { walk, points: [], sentCount: 0 });
+        if (!request.revoked) store?.save(owner, { walk, points: [], sentCount: 0 });
         return { walk, recorder: new WalkRecorder(api, walk.walkId) };
       } finally {
         pending.delete(request);
       }
+    },
+
+    async restore(
+      petId: string,
+      load: (petId: string, signal?: AbortSignal) => Promise<ActiveWalk | null>,
+      signal?: AbortSignal,
+    ) {
+      const active = await load(petId, signal);
+      if (!active) return null;
+      return { walk: active.walk, recorder: new WalkRecorder(api, active.walk.walkId, active) };
     },
 
     // 새로고침 전에 걷던 산책이 있으면 이어 간다
@@ -31,7 +41,7 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
       owner: string,
       petId: string,
     ): { walk: Walk; recorder: WalkRecorder } | null {
-      const active = store.load(owner, petId);
+      const active = store?.load(owner, petId);
       if (!active) return null;
       return {
         walk: active.walk,
@@ -41,7 +51,7 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
 
     // 지금까지 모은 점과 보낸 개수를 남겨 둔다
     remember(owner: string, walk: Walk, recorder: WalkRecorder): void {
-      store.save(owner, {
+      store?.save(owner, {
         walk,
         points: [...recorder.points],
         sentCount: recorder.sentCount,
@@ -52,7 +62,7 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
       for (const request of pending) {
         if (request.owner === owner && request.petId === petId) request.revoked = true;
       }
-      store.clear(owner, petId);
+      store?.clear(owner, petId);
     },
 
     // 남은 좌표를 모두 보낸 뒤 산책을 끝낸다.
@@ -77,8 +87,8 @@ export function createWalkSession(api: WalkRepository, store: ActiveWalkStore) {
         }
         if (request.revoked) throw Error("산책을 종료할 수 없는 상태예요.");
         const result = await api.end(walk.walkId);
-        if (!request.revoked && store.load(owner, walk.petId)?.walk.walkId === walk.walkId) {
-          store.clear(owner, walk.petId);
+        if (!request.revoked && store?.load(owner, walk.petId)?.walk.walkId === walk.walkId) {
+          store?.clear(owner, walk.petId);
         }
         return { ...result, complete: recorder.pendingCount === 0 };
       } finally {

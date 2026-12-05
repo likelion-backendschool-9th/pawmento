@@ -4,37 +4,36 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.adapter.out.persistence.DiaryEntryPersistenceAdapter;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.CheckDiaryPetAccessPort;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
-import java.time.*;
+import com.pawmento.support.TestClock;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
 class DiaryListSnapshotTest {
   @Autowired ListDiaryEntriesUseCase lists;
   @Autowired PetRegistrationPhotos pets;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TestClock clock;
   @Autowired PlatformTransactionManager manager;
-  @MockitoSpyBean CheckDiaryPetAccessPort access;
-  @MockitoSpyBean DiaryEntryPersistenceAdapter persistence;
+  @Autowired CheckDiaryPetAccessPort access;
+  @Autowired DiaryEntryPersistenceAdapter persistence;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+  }
 
   record Snapshot(int connection, String isolation, boolean readOnly) {}
 

@@ -2,18 +2,17 @@ package com.pawmento.diary;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,12 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S31, #511)에 있다.
 // 회원 삭제와 묶는 것은 member의 마지막 PR이 한다. 하드 삭제 트랜잭션 안에서만 부르는 포트라 TransactionTemplate 안에서 부른다.
 // 가족이 남긴 다이어리는 가족 가입 없이 만들려고, 다른 회원으로 쓴 뒤 작성자(다이어리와 지도 핀)를 DB에서 바꾼다
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
 class DiaryPurgeScenarioTest {
   static final long WRITER = 9001L;
   static final long OTHER = 9002L;
@@ -37,7 +31,13 @@ class DiaryPurgeScenarioTest {
   @Autowired PurgeDiariesUseCase purge;
   @Autowired SaveMediaAssetPort save;
   @Autowired TransactionTemplate tx;
-  @Autowired Clock clock;
+  @Autowired TestClock clock;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+  }
 
   @Test
   @DisplayName(

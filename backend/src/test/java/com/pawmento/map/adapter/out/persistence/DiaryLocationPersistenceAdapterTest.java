@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,12 @@ class DiaryLocationPersistenceAdapterTest {
 
 	@PersistenceContext
 	private EntityManager entityManager;
+
+	// 공통 컨텍스트의 다른 테스트가 남긴 위치 행을 비운다. 클래스가 @Transactional이라 테스트가 끝나면 롤백된다
+	@BeforeEach
+	void clearDiaryLocations() {
+		jdbcTemplate.update("delete from diary_location");
+	}
 
 	// 같은 트랜잭션의 영속성 컨텍스트에서 읽으면 DB가 아니라 메모리에 있는 엔티티가 돌아온다.
 	// 저장한 뒤에는 DB에 반영하고 컨텍스트를 비워서, 다음 조회가 실제 행을 읽게 한다

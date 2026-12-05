@@ -79,13 +79,13 @@ export function usePetWalkSession(petId: string, petName: string, canResume: boo
   const { pet, session, select } = context;
   const selected = pet?.id ?? null;
   const occupied = selected !== null &&
-    (session.phase === "checking" || session.phase === "starting" || session.phase === "walking" || session.phase === "ending" || session.consentBusy);
+    ((session.phase === "checking" && !session.restoreFailed) || session.phase === "starting" || session.phase === "walking" || session.phase === "ending" || session.consentBusy);
   useEffect(() => {
     if (!canResume) return;
     if (selected === petId ? pet?.name !== petName : !occupied) select({ id: petId, name: petName });
   }, [canResume, selected, pet?.name, petId, petName, occupied, select]);
   return {
-    session: selected === petId && session.phase !== "checking" ? session : null,
+    session: selected === petId ? session : null,
     completed: session.completed[petId],
     dismissResult: () => session.dismissResult(petId),
     otherPetId: occupied && selected !== petId ? selected : null,

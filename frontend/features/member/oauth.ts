@@ -90,11 +90,11 @@ export function takeSocialLoginError(storage: KeyValueStorage): string | null {
 // 로그인 화면에 돌아갈 곳을 따로 주지 않았을 때 가는 곳 (AuthScreen의 returnTo 기본값)
 const DEFAULT_RETURN_TO = "/home";
 
-// 소셜 로그인 뒤 갈 곳. 볼 수 있는 반려동물(소유 + 가족으로 참여)이 하나도 없으면 등록 화면으로 보낸다.
+// 소셜 로그인 뒤 갈 곳. 볼 수 있는 반려동물(소유 + 가족으로 참여)이 하나도 없으면 첫 선택(/welcome)으로 보낸다 (고침 #626: 등록 직행 대신 두 선택).
 // 소셜은 같은 버튼으로 가입과 로그인을 함께 해서 새 회원인지 알 수 없으므로 반려동물 유무로 정한다.
 // 가족 초대(/family/join)처럼 특정 화면에서 로그인하러 왔으면 반려동물이 없어도 그 화면으로 돌려보낸다.
 // 초대받은 새 회원은 아직 반려동물이 없어서, 등록 화면으로 보내면 초대 흐름이 끊긴다 (#442, #443 리뷰)
-// 목록을 확인하지 못해도 로그인은 이미 끝났으므로 오류로 막지 않고 원래 가려던 곳으로 보낸다 (#442)
+// 목록을 확인하지 못해도 로그인은 이미 끝났으므로 오류로 막지 않고 원래 가려던 곳으로 보낸다. 그곳의 공통 진입이 다시 확인한다 (#442, #626-S2)
 export async function destinationAfterSocialLogin(
   listAccessiblePets: () => Promise<unknown[]>,
   returnTo: string,
@@ -102,7 +102,7 @@ export async function destinationAfterSocialLogin(
   if (returnTo !== DEFAULT_RETURN_TO) return returnTo;
   try {
     const pets = await listAccessiblePets();
-    return pets.length === 0 ? "/pets/new" : returnTo;
+    return pets.length === 0 ? "/welcome" : returnTo;
   } catch {
     return returnTo;
   }

@@ -3,7 +3,6 @@ package com.pawmento.diary;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.map.application.exception.DiaryLocationPersistenceUnavailableException;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
@@ -11,24 +10,21 @@ import com.pawmento.map.application.port.out.LoadAddressPort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.*;
 import com.pawmento.pet.application.port.in.*;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.*;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false", "pawmento.postcard.worker.enabled=false"
-})
-@Import({TestcontainersConfiguration.class, DiaryScenarioTest.Time.class})
+@PawmentoSpringTest
+@MockitoSpyBean(types = LoadAddressPort.class)
 class DiaryLocationErasureScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired PetRegistrationPhotos pets;
@@ -39,9 +35,16 @@ class DiaryLocationErasureScenarioTest {
   @Autowired com.pawmento.map.application.port.in.ReconcileDiaryLocationUseCase correctPin;
   @Autowired SaveMediaAssetPort assets;
   @Autowired TransactionTemplate tx;
-  @Autowired Clock clock;
-  @MockitoSpyBean DiaryLocationStorePort mapStore;
-  @MockitoBean LoadAddressPort address;
+  @Autowired TestClock clock;
+  @Autowired DiaryLocationStorePort mapStore;
+  @Autowired LoadAddressPort address;
+
+  @BeforeEach
+  void setUpFixedTime() {
+    clock.setInstant(DiaryFixtures.FIXED_INSTANT);
+    DiaryFixtures.insertMembers(jdbc);
+    doReturn(Optional.empty()).when(address).loadByCoordinates(anyDouble(), anyDouble());
+  }
 
   @Test
   @DisplayName("#597-S1 작성자·사진 기준 커서 파기로 가족 이탈/레거시/고아 핀까지 제거하고 사진·본문과 다른 가족 위치는 보존한다")

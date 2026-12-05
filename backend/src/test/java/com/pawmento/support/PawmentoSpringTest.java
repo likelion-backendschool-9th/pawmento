@@ -15,9 +15,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.diary.application.port.out.CheckDiaryPetAccessPort;
+import com.pawmento.diary.application.port.out.DiaryMapPort;
+import com.pawmento.diary.application.port.out.DiaryMediaPort;
+import com.pawmento.diary.application.port.out.LoadDiaryEntryPort;
+import com.pawmento.diary.application.port.out.LocationDisclosureGatePort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.garden.application.port.out.PickRandomIndexPort;
+import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.application.port.out.LoadLocalDataPort;
 import com.pawmento.map.application.port.out.LoadPlaceDataAsOfPort;
 import com.pawmento.map.application.port.out.LoadRoadAddressPort;
@@ -31,6 +37,7 @@ import com.pawmento.member.application.port.out.LoadSocialProfilePort;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
 import com.pawmento.member.application.service.MemberTagGenerator;
 import com.pawmento.member.application.service.VerificationCodes;
+import com.pawmento.pet.application.port.in.LockPetOwnerUseCase;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetPort;
@@ -63,13 +70,18 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 @ExtendWith(TestClockResetExtension.class)
 @MockitoSpyBean(types = {
 		BackgroundTaskPort.class,
+		CheckDiaryPetAccessPort.class,
 		CheckQuestionPetAccessPort.class,
 		DeletePetInviteCodesByIssuerPort.class,
+		DiaryLocationStorePort.class,
+		DiaryMapPort.class,
+		DiaryMediaPort.class,
 		GeneratePostcardImagePort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
 		HoldReportTargetAuthorPort.class,
 		JavaMailSender.class,
+		LoadDiaryEntryPort.class,
 		LoadLatestReportPort.class,
 		LoadLocalDataPort.class,
 		LoadPetFamilyMemberPort.class,
@@ -84,6 +96,8 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 		LoadShelterDataPort.class,
 		LoadSocialProfilePort.class,
 		LoadWalkPointsPort.class,
+		LocationDisclosureGatePort.class,
+		LockPetOwnerUseCase.class,
 		LockPetPort.class,
 		MemberTagGenerator.class,
 		PetProfilePhotoMediaPort.class,
