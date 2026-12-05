@@ -378,7 +378,7 @@ class PlaceListScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#510-S5 nearMe=true로 장소를 부르면 내 위치 확인자료(NEAR_ME·DEVICE·OPERATOR)가 같은 날 한 줄만 남고, 표시 없이 부르면 남지 않으며, true가 아닌 값은 400이다")
+	@DisplayName("#510-S5 nearMe=true로 장소를 부르면 내 위치 확인자료(NEAR_ME·DEVICE·OPERATOR)가 같은 날 한 줄만 남고, 표시 없이 부르면 남지 않으며, true가 아닌 값과 잘못된 영역은 기록 없이 400이다")
 	void nearMeUsage() throws Exception {
 		Guardian me = signUpAndLogin();
 		Guardian other = signUpAndLogin();
@@ -388,6 +388,11 @@ class PlaceListScenarioTest {
 		// 지도를 손으로 움직여 부른 목록은 표시가 없다
 		list(other, "").andExpect(status().isOk());
 		list(other, "&nearMe=false")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+		// 잘못된 영역(최솟값이 최댓값보다 큼)은 nearMe=true여도 기록하기 전에 거절한다
+		mockMvc.perform(get("/api/v1/maps/places?minLatitude=%s&minLongitude=%s&maxLatitude=%s&maxLongitude=%s&nearMe=true"
+				.formatted(MAX_LAT, MIN_LNG, MIN_LAT, MAX_LNG)).cookie(other.cookie()))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
