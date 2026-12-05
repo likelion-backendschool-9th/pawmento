@@ -10,11 +10,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
@@ -26,11 +23,11 @@ import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
 import com.pawmento.report.application.port.in.ListReportsQuery;
 import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.report.application.port.in.ListReportsUseCase;
+import com.pawmento.support.PawmentoSpringTest;
 
 // 운영 목록이 신고 페이지에 community의 현재 글 상태를 붙이는지 실제 빈과 PostgreSQL로 본다.
 // HTTP 경로와 관리자 보안은 #92에서 컨트롤러를 등록할 때 검증한다
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@PawmentoSpringTest
 class ReportListScenarioTest {
 
 	private static final Long REPORTER = 1L;

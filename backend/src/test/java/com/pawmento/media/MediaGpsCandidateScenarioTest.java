@@ -12,6 +12,7 @@ import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaWorkTransactions;
 import com.pawmento.media.domain.*;
 import com.pawmento.media.support.ExifFixtures;
+import com.pawmento.support.PawmentoSpringTest;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -20,19 +21,12 @@ import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false",
-      "spring.datasource.hikari.connection-init-sql=SET lock_timeout='250ms'"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
+@TestPropertySource(properties = "spring.datasource.hikari.connection-init-sql=SET lock_timeout='250ms'")
 @org.junit.jupiter.api.extension.ExtendWith(
     org.springframework.boot.test.system.OutputCaptureExtension.class)
 class MediaGpsCandidateScenarioTest {
@@ -51,7 +45,7 @@ class MediaGpsCandidateScenarioTest {
   @Autowired JsonMapper json;
   @Autowired javax.sql.DataSource dataSource;
   @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
-  @MockitoSpyBean StoreMediaLocationPort locations;
+  @Autowired StoreMediaLocationPort locations;
 
   @BeforeEach
   void isolateJobs() {

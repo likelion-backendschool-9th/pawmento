@@ -13,9 +13,11 @@ import org.springframework.core.annotation.AliasFor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.pawmento.TestcontainersConfiguration;
+import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.media.application.port.out.ReadMediaFilePort;
+import com.pawmento.media.application.port.out.StoreMediaLocationPort;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
@@ -32,6 +34,9 @@ import com.pawmento.question.application.port.out.QuestionMediaPort;
 import com.pawmento.question.application.port.out.QuestionProgressStorePort;
 import com.pawmento.question.application.port.out.SaveQuestionPort;
 import com.pawmento.question.application.port.out.UpdateQuestionPort;
+import com.pawmento.report.application.port.out.HoldReportTargetAuthorPort;
+import com.pawmento.report.application.port.out.LoadLatestReportPort;
+import com.pawmento.report.application.port.out.LoadReportTargetPort;
 
 /** 테스트용 데이터베이스와 시계, 공통 spy 빈을 사용하는 Spring 통합 테스트 설정이다. */
 @Target(ElementType.TYPE)
@@ -50,11 +55,15 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 		GeneratePostcardImagePort.class,
 		GetMemberUseCase.class,
 		HasPetRecordsPort.class,
+		HoldReportTargetAuthorPort.class,
+		LoadLatestReportPort.class,
 		LoadPetFamilyMemberPort.class,
 		LoadPetPort.class,
+		LoadPostPort.class,
 		LoadPostcardPolicyPort.class,
 		LoadQuestionPromptHistoryPort.class,
 		LoadQuestionsPort.class,
+		LoadReportTargetPort.class,
 		LockPetPort.class,
 		PetProfilePhotoMediaPort.class,
 		QuestionAnswerStorePort.class,
@@ -63,6 +72,7 @@ import com.pawmento.question.application.port.out.UpdateQuestionPort;
 		ReadMediaFilePort.class,
 		SavePostcardPort.class,
 		SaveQuestionPort.class,
+		StoreMediaLocationPort.class,
 		UpdateQuestionPort.class
 })
 public @interface PawmentoSpringTest {

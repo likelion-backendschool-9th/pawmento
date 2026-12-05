@@ -3,7 +3,6 @@ package com.pawmento.media;
 import static org.assertj.core.api.Assertions.*;
 import static com.pawmento.media.application.port.in.EraseMediaLocationUseCase.Result.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.media.adapter.out.storage.MediaStorageProperties;
 import com.pawmento.media.application.port.in.*;
 import com.pawmento.media.application.port.in.ListMediaLocationErasureTargetsUseCase.*;
@@ -11,25 +10,32 @@ import com.pawmento.media.application.port.out.*;
 import com.pawmento.media.application.service.MediaWorkTransactions;
 import com.pawmento.media.domain.*;
 import com.pawmento.media.support.ExifFixtures;
+import com.pawmento.support.PawmentoSpringTest;
 import java.io.*;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = {
-    "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-    "pawmento.media.worker.enabled=false"
-})
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 class MediaLocationErasureScenarioTest {
+  @TempDir static Path storageRoot;
+
+  // 전역 검증 큐에서 이 테스트의 작업만 가져오도록 임시 저장 경로와 별도 DB를 쓴다.
+  @DynamicPropertySource
+  static void storageProperties(DynamicPropertyRegistry registry) {
+    registry.add("pawmento.media.root", storageRoot::toString);
+  }
+
   @Autowired ListMediaLocationErasureTargetsUseCase targets;
   @Autowired EraseMediaLocationUseCase erasure;
   @Autowired SaveMediaAssetPort save;

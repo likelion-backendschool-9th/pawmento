@@ -2,7 +2,6 @@ package com.pawmento.architecture;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.DiaryAttachmentsPort;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -11,26 +10,21 @@ import com.pawmento.member.application.port.in.*;
 import com.pawmento.pet.application.port.in.*;
 import com.pawmento.question.application.port.in.*;
 import com.pawmento.question.application.port.out.QuestionAttachmentsPort;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import java.nio.charset.StandardCharsets;
-import java.time.*;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.function.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(
-    properties = {
-      "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij",
-      "pawmento.media.worker.enabled=false"
-    })
-@Import(TestcontainersConfiguration.class)
+@PawmentoSpringTest
 class AttachmentJpaSchemaScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
@@ -43,7 +37,7 @@ class AttachmentJpaSchemaScenarioTest {
   @Autowired DiaryAttachmentsPort diaryLinks;
   @Autowired QuestionAttachmentsPort answerLinks;
   @Autowired SaveMediaAssetPort media;
-  @Autowired Clock clock;
+  @Autowired TestClock clock;
 
   @Test
   @DisplayName("#31-S16/#32-S9 [이관] JPA가 먼저 만든 첨부 테이블에도 복합키·FK·순서 유니크·비음수 제약이 남는다")

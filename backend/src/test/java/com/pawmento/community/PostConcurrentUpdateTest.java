@@ -2,27 +2,22 @@ package com.pawmento.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,7 +26,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.TestcontainersConfiguration;
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
@@ -43,14 +37,14 @@ import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
 
 // #21-S14 작성자의 요청 두 개가 겹치면 나중에 저장되는 요청이 덮어쓰지 않고 409 CONFLICT를 받는지 HTTP로 확인한다.
 // 수정 요청(PUT)이 글을 읽은 직후에 끼어들 수 있게 LoadPostPort를 감싼다. 끼어든 요청은 다른 스레드에서 커밋까지 끝낸다
-@Import({ TestcontainersConfiguration.class, PostConcurrentUpdateTest.HookConfig.class })
-@SpringBootTest(properties = "pawmento.auth.jwt-secret=test-only-jwt-secret-0123456789-abcdefghij")
+@PawmentoSpringTest
 @AutoConfigureMockMvc
 class PostConcurrentUpdateTest {
 
@@ -63,7 +57,9 @@ class PostConcurrentUpdateTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
-	private HookedLoadPostPort hookedLoadPostPort;
+	private LoadPostPort loadPostPort;
+
+	private final AtomicReference<Runnable> afterNextLoad = new AtomicReference<>();
 
 	@Autowired
 	private CreatePostUseCase createPostUseCase;
@@ -80,56 +76,17 @@ class PostConcurrentUpdateTest {
 	@Autowired
 	private UpdatePostPort updatePostPort;
 
-	@TestConfiguration
-	static class HookConfig {
-
-		@Bean
-		@Primary
-		HookedLoadPostPort hookedLoadPostPort(@Qualifier("postPersistenceAdapter") LoadPostPort delegate) {
-			return new HookedLoadPostPort(delegate);
-		}
-
-	}
-
-	// 다음 한 번의 글 읽기 직후에 정해 둔 작업을 끼워 넣는다
-	static final class HookedLoadPostPort implements LoadPostPort {
-
-		private final LoadPostPort delegate;
-		private final AtomicReference<Runnable> afterNextLoad = new AtomicReference<>();
-
-		HookedLoadPostPort(LoadPostPort delegate) {
-			this.delegate = delegate;
-		}
-
-		void runAfterNextLoad(Runnable action) {
-			afterNextLoad.set(action);
-		}
-
-		@Override
-		public Optional<Post> findById(Long postId) {
-			Optional<Post> found = delegate.findById(postId);
+	@BeforeEach
+	void installLoadHook() {
+		// 끼어든 요청이 다시 글을 읽기 전에 훅을 비워 한 번만 실행한다.
+		doAnswer(invocation -> {
+			var found = invocation.callRealMethod();
 			Runnable action = afterNextLoad.getAndSet(null);
 			if (action != null) {
 				action.run();
 			}
 			return found;
-		}
-
-		@Override
-		public List<Post> findPage(Long categoryId, Long cursor, int limit) {
-			return delegate.findPage(categoryId, cursor, limit);
-		}
-
-		@Override
-		public List<Post> findPageByAuthor(Long authorId, Boolean withImage, Long cursor, int limit) {
-			return delegate.findPageByAuthor(authorId, withImage, cursor, limit);
-		}
-
-		@Override
-		public long countByAuthor(Long authorId, Boolean withImage) {
-			return delegate.countByAuthor(authorId, withImage);
-		}
-
+		}).when(loadPostPort).findById(any());
 	}
 
 	@Test
@@ -137,8 +94,8 @@ class PostConcurrentUpdateTest {
 	void editAfterDeleteIsRejected() throws Exception {
 		Member a = loginAsNewMember();
 		Long postId = createPostUseCase.create(new CreatePostCommand(a.id(), "CARE", "원래 제목", "원래 본문"));
-		hookedLoadPostPort
-			.runAfterNextLoad(() -> inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(a.id(), postId))));
+		afterNextLoad
+			.set(() -> inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(a.id(), postId))));
 
 		editPost(a.cookie(), postId, "늦은 수정", "늦은 본문").andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"));
@@ -155,7 +112,7 @@ class PostConcurrentUpdateTest {
 	void laterEditIsRejected() throws Exception {
 		Member a = loginAsNewMember();
 		Long postId = createPostUseCase.create(new CreatePostCommand(a.id(), "CARE", "원래 제목", "원래 본문"));
-		hookedLoadPostPort.runAfterNextLoad(() -> inOtherThread(() -> editPostUseCase
+		afterNextLoad.set(() -> inOtherThread(() -> editPostUseCase
 			.edit(new EditPostCommand(a.id(), postId, "CARE", "먼저 고친 제목", "먼저 고친 본문"))));
 
 		editPost(a.cookie(), postId, "늦게 고친 제목", "늦게 고친 본문").andExpect(status().isConflict())
@@ -172,7 +129,7 @@ class PostConcurrentUpdateTest {
 	@DisplayName("#21-S14 버전 충돌을 409 예외로 바꿀 때 저장소의 충돌 예외를 cause로 남긴다")
 	void conflictKeepsCause() {
 		Long postId = createPostUseCase.create(new CreatePostCommand(1L, "CARE", "원래 제목", "원래 본문"));
-		Post stale = hookedLoadPostPort.findById(postId).orElseThrow();
+		Post stale = loadPostPort.findById(postId).orElseThrow();
 		editPostUseCase.edit(new EditPostCommand(1L, postId, "CARE", "먼저 고친 제목", "먼저 고친 본문"));
 
 		stale.edit(1L, stale.getCategory(), "늦게 고친 제목", "늦게 고친 본문");
