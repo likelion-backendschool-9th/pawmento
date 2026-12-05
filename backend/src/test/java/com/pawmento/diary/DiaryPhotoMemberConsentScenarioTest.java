@@ -168,6 +168,10 @@ class DiaryPhotoMemberConsentScenarioTest {
     verify(address, times(1)).loadByCoordinates(anyDouble(), anyDouble());
     assertThat(storedAddress(photo.getId())).isEqualTo("서울 중구 태평로1가");
     assertThat(usages(owner)).containsExactly("ADDRESS_LOOKUP,PHOTO,NAVER");
+
+    // 지금 위치 동의가 없으면 보관한 주소도 돌려주지 않는다
+    doReturn(false).when(lookup).consented(owner);
+    assertThat(candidates(owner, photo.getId())).contains("\"placeName\":null");
   }
 
   @Test
