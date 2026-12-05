@@ -4,7 +4,7 @@ import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createDiaryLocationApi, diaryLocationFailure } from "../features/diary/api/diaryLocationApi.ts";
 import { diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
-import { locationPickStep, hasPhotoWithoutLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
+import { locationPickStep, hasPhotoWithoutLocation, recomputesAutoWithoutConsent, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
 import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 
 // 시나리오는 docs/diary/photo-location-auto.md(#678)의 작성 화면에 있다. 이슈 #704
@@ -67,6 +67,13 @@ test("#678-S6 미동의 회원은 위치를 붙이거나 사진 위치를 쓸 �
   // 동의 전에 올린 사진은 위치가 지워져 있어 안내한다. 수정 화면의 기존 사진과 지운 사진은 세지 않는다
   assert.equal(hasPhotoWithoutLocation([{ type: "IMAGE", useLocation: false }]), true);
   assert.equal(hasPhotoWithoutLocation([{ type: "IMAGE", useLocation: true }, { type: "IMAGE", existing: {} }, { type: "IMAGE", removed: true }, { type: "AUDIO" }]), false);
+  // 저장된 AUTO 일기의 첨부만 바꾸면 서버가 대표 위치를 다시 고르므로 미동의 회원은 동의하거나 위치를 빼야 저장한다(#716 리뷰)
+  const recompute = { consentRequired: true, savedMode: "AUTO", value: undefined, attachmentsChanged: true };
+  assert.equal(recomputesAutoWithoutConsent(recompute), true);
+  assert.equal(recomputesAutoWithoutConsent({ ...recompute, value: { mode: "NONE" } }), false, "위치를 빼면 그대로 저장");
+  assert.equal(recomputesAutoWithoutConsent({ ...recompute, consentRequired: false }), false, "동의 회원");
+  assert.equal(recomputesAutoWithoutConsent({ ...recompute, attachmentsChanged: false }), false, "첨부를 바꾸지 않으면 저장된 위치를 그대로 둠");
+  assert.equal(recomputesAutoWithoutConsent({ ...recompute, savedMode: "MANUAL" }), false, "고른 위치는 다시 고르지 않음");
   const required = new ApiError(403, "LOCATION_CONSENT_REQUIRED", "위치정보 동의가 필요해요.");
   assert.equal(diaryWriteFailure(required, "create"), "location-consent");
   assert.equal(diaryLocationFailure(required), "location-consent");

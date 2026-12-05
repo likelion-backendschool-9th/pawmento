@@ -51,3 +51,12 @@ export function locationPickStep(consentRequired: boolean, dismissed: boolean): 
   if (!consentRequired) return "open";
   return dismissed ? "blocked" : "ask";
 }
+
+/** 저장된 AUTO 일기에서 위치는 그대로 두고 첨부만 바꾸면 서버가 남은 사진으로 대표 위치를 다시 고른다. 미동의 회원이면 이 저장도
+ * 위치를 새로 고르는 것과 같아, 동의를 받거나 위치를 빼야 저장한다. 서버 동의 확인이 꺼진 동안 다른 사진의 좌표가 저장되지 않게
+ * 한다(#716 리뷰) */
+export function recomputesAutoWithoutConsent({ consentRequired, savedMode, value, attachmentsChanged }: {
+  consentRequired: boolean; savedMode: string | undefined; value: DiaryLocationInput | undefined; attachmentsChanged: boolean;
+}) {
+  return consentRequired && savedMode === "AUTO" && value === undefined && attachmentsChanged;
+}
