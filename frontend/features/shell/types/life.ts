@@ -5,6 +5,7 @@ import type { Postcard } from "../../postcard/types/Postcard.ts";
 import type { PoolQuestion } from "../../question/types/PoolQuestion.ts";
 export type Actor = { id: string; name: string; isAdmin: boolean };
 export type LifeState = {
+  feedExamplesSeeded?: boolean;
   posts: Post[];
   comments: Comment[];
   reports: Report[];

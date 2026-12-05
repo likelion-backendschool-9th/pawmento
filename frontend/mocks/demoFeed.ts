@@ -1,9 +1,10 @@
+import type { Actor, LifeState } from "../features/shell/types/life.ts";
 // 디자인 체험용 데이터. 서버 계정에는 표시하지 않는다.
 export type FeedPost = {
   id: string;
   authorId: string;
   author: string;
-  authorTag: string;
+  authorTag?: string;
   likeCount: number;
   commentCount: number;
   bookmarkCount: number;
@@ -103,4 +104,87 @@ export function demoFeedPosts(accountId: string, nickname: string): FeedPost[] {
       bookmarked: true,
     },
   ];
+}
+
+// 기본 체험 계정에 한 번만 추가한다. 피드와 커뮤니티가 같은 원문을 사용한다.
+export function seedDemoCommunityFeed(state: LifeState, actor: Actor) {
+  if (actor.id !== "demo" || actor.isAdmin || state.feedExamplesSeeded) return;
+  for (const sample of demoFeedPosts(actor.id, actor.name)) {
+    if (state.posts.some((post) => post.id === sample.id)) continue;
+    const reactions = (count: number, selected: boolean, prefix: string) => [
+      ...Array.from(
+        { length: Math.max(0, count - Number(selected)) },
+        (_, index) => `${prefix}-${index}`,
+      ),
+      ...(selected ? [actor.id] : []),
+    ];
+    const createdAt = `${sample.date.replaceAll(".", "-")}T09:00:00.000Z`;
+    state.posts.push({
+      id: sample.id,
+      authorId: sample.authorId,
+      author: sample.author,
+      category: "LIFE",
+      title: sample.title,
+      body: sample.body,
+      photoUrl: sample.photo,
+      createdAt,
+      updatedAt: createdAt,
+      likes: reactions(sample.likeCount, sample.liked, "feed-like"),
+      bookmarks: reactions(
+        sample.bookmarkCount,
+        sample.bookmarked,
+        "feed-bookmark",
+      ),
+      hidden: false,
+    });
+    for (let index = 0; index < sample.commentCount; index++)
+      state.comments.push({
+        id: `${sample.id}-comment-${index}`,
+        postId: sample.id,
+        authorId: "sample-haru",
+        author: "하루네",
+        body: [
+          "따뜻한 순간을 나눠주셔서 고마워요.",
+          "사진에서도 행복한 마음이 느껴져요.",
+          "평범한 하루가 가장 소중한 것 같아요.",
+        ][index % 3],
+        createdAt,
+      });
+  }
+  state.feedExamplesSeeded = true;
+}
+
+export function demoCommunityFeed(
+  state: LifeState,
+  accountId: string,
+  nickname: string,
+  tag?: string,
+): FeedPost[] {
+  return state.posts
+    .filter((post) => !post.hidden)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((post) => {
+      const own = post.authorId === accountId;
+      const known = demoFeedPosts(accountId, nickname).find(
+        (sample) => sample.authorId === post.authorId,
+      );
+      return {
+        id: post.id,
+        authorId: post.authorId,
+        author: own ? nickname : post.author,
+        authorTag: own ? tag : known?.authorTag,
+        handle: own ? "me" : `${post.author}-${known?.authorTag ?? ""}`,
+        title: post.title,
+        body: post.body,
+        photo: post.photoUrl,
+        date: post.createdAt.slice(0, 10).replaceAll("-", "."),
+        liked: post.likes.includes(accountId),
+        bookmarked: post.bookmarks.includes(accountId),
+        likeCount: post.likes.length,
+        commentCount: state.comments.filter(
+          (comment) => comment.postId === post.id,
+        ).length,
+        bookmarkCount: post.bookmarks.length,
+      };
+    });
 }

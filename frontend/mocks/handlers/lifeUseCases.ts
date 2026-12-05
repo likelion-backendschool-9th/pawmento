@@ -1,3 +1,4 @@
+import { seedDemoCommunityFeed } from "../demoFeed.ts";
 import type { Category } from "../../features/community/types/community.ts";
 import { categories } from "../../features/community/utils/categories.ts";
 import type { JournalItem } from "../../features/diary/types/JournalItem.ts";
@@ -70,6 +71,7 @@ export function createLifeUseCases(
     load: () => repository.load(),
     registerMember: (actor: Actor) =>
       mutate((state) => {
+        seedDemoCommunityFeed(state, actor);
         const member = state.members.find((item) => item.id === actor.id);
         if (member) {
           member.name = actor.name;

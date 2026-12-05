@@ -4,9 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
+import { useLife } from "@/features/shell/hooks/useLife";
+import { LifeStatus } from "@/features/shell/components/LifeUi";
 import { isDemoAccount } from "@/features/member/types/account";
 import {
-  demoFeedPosts,
+  demoCommunityFeed,
   demoFeedVisitor,
   type FeedPost,
 } from "@/mocks/demoFeed";
@@ -39,18 +41,46 @@ export function FeedScreen({ handle }: { handle?: string }) {
       </section>
     );
   const profile = own ? account : demoFeedVisitor;
-  return (
+  const props = {
+    own,
+    demo,
+    nickname: profile.nickname,
+    tag: profile.tag ?? (demo ? "0724" : undefined),
+    authorId: profile.id,
+  };
+  return demo ? (
+    <DemoFeedProfile key={`${account.id}:${own ? "me" : handle}`} {...props} />
+  ) : (
     <FeedProfile
       key={`${account.id}:${own ? "me" : handle}`}
-      own={own}
-      demo={demo}
-      nickname={profile.nickname}
-      tag={profile.tag ?? (demo ? "0724" : undefined)}
-      authorId={profile.id}
-      posts={demo ? demoFeedPosts(account.id, account.nickname) : null}
+      {...props}
+      posts={null}
     />
   );
 }
+function DemoFeedProfile(props: {
+  own: boolean;
+  demo: boolean;
+  nickname: string;
+  tag?: string;
+  authorId: string;
+}) {
+  const life = useLife();
+  if (!life.state)
+    return <LifeStatus loading={!life.error} error={life.error} />;
+  return (
+    <FeedProfile
+      {...props}
+      posts={demoCommunityFeed(
+        life.state,
+        life.actor.id,
+        life.actor.name,
+        life.app.account?.tag ?? "0724",
+      )}
+    />
+  );
+}
+
 function FeedProfile({
   own,
   demo,
@@ -96,6 +126,7 @@ function FeedProfile({
   return (
     <section
       className={s.feed}
+      data-view={tab}
       aria-label={own ? "내 피드" : `${shownName}님의 피드`}
     >
       <div className={s.profileCard}>
@@ -227,17 +258,19 @@ function FeedProfile({
                       <span className={s.postAuthorName}>
                         {post.handle === "me" && own ? shownName : post.author}
                       </span>
-                      <span className={s.postAuthorTag}>
-                        #{post.handle === "me" && own ? tag : post.authorTag}
-                      </span>
+                      {(post.handle === "me" && own ? tag : post.authorTag) && (
+                        <span className={s.postAuthorTag}>
+                          #{post.handle === "me" && own ? tag : post.authorTag}
+                        </span>
+                      )}
                     </Link>
                     <time dateTime={post.date.replaceAll(".", "-")}>
                       {post.date}
                     </time>
                   </div>
-                  <button
+                  <Link
                     className={s.postOpen}
-                    onClick={() => setOpened(post)}
+                    href={`/community/${encodeURIComponent(post.id)}`}
                   >
                     <h2>{post.title}</h2>
                     <p>{post.body}</p>
@@ -248,7 +281,7 @@ function FeedProfile({
                         className={s.postPhoto}
                       />
                     )}
-                  </button>
+                  </Link>
                   <div className={s.postMeta}>
                     <span aria-label={`좋아요 ${post.likeCount}개`}>
                       <Icon name="heart" size={17} />
@@ -353,7 +386,8 @@ function PostPreview({
         <h2 id={titleId}>{post.title}</h2>
         <p>{post.body}</p>
         <footer>
-          {post.author}#{post.authorTag} · {post.date}
+          {post.author}
+          {post.authorTag ? `#${post.authorTag}` : ""} · {post.date}
         </footer>
       </div>
     </dialog>

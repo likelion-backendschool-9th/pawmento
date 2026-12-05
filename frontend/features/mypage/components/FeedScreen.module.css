@@ -622,3 +622,7 @@
   min-width: 0;
   width: 100%;
 }
+
+.feed[data-view="photos"] .tabs {
+  margin-bottom: 0;
+}
