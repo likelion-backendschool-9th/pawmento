@@ -882,3 +882,15 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 `HardDeleteWithdrawnMembersTest`의 #155-S14·#155-S20 테스트에서는 검색 카운터를 지우는지 보던 단언만 뺐다(#611). 회원·작성물 삭제와 롤백 확인은 그대로다.
 
 기존 DB에 남은 `map_location_search_budget` 테이블은 기동 때 `db/map-location-search-budget-removal.sql`이 지운다. `LocationSearchBudgetRemovalTest`(#682-S1 [이관])가 테이블과 행을 미리 만든 DB에서 기동 설정을 두 번 실행해, 첫 실행에 예산 테이블만 지우고 다시 실행해도 다른 테이블과 행이 그대로인지 본다(#683 리뷰).
+
+## 일상 홈의 "지난 오늘" 삭제 (#721)
+
+사용자 결정으로 "지난 오늘"(같은 월·일의 지난 기록) 기능을 없앴다. 데모·서버 홈의 카드, 요약 API의 `onThisDay`·`today`와 함께 이를 확인하던 테스트도 지웠다. 기능이 없어져 옮긴 검사는 없다.
+
+| 기존 기준 | 새 확인 위치 | 남는 확인 범위 |
+| --- | --- | --- |
+| #692-S1: `today`·`onThisDay`의 순서·`yearsAgo`·썸네일 (`DiarySummaryScenarioTest.familyReadsSummary`) | 같은 테스트가 응답에 `onThisDay`·`today`가 없는지 확인 | 없음 |
+| #692-S2: 0건이면 `onThisDay: []` | 없음(필드가 없어짐) | 없음 |
+| #692-S3 [경계]: 한국 날짜 `today`와 2월 29일의 지난 오늘 (`koreanDateAndLeapDay`) | 시나리오와 테스트를 지움 | 없음 |
+
+설계 문서: [일상 홈 집계와 정원 나비 기억](garden/home-data.md)
