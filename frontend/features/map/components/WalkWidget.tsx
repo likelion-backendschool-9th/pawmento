@@ -10,9 +10,9 @@ type Props = { session: ReturnType<typeof useWalkSession>; actionRef?: Ref<HTMLB
 export function WalkWidget({ session, actionRef }: Props) {
   const { phase, location, closed, points, seconds, error, unsent, outcome } = session;
   const active = phase === "walking" || phase === "ending";
-  const moving = phase === "walking" && location === "ok" && !closed;
+  const moving = phase === "walking" && location === "ok" && !closed && !session.atLimit;
   // 위치 권한이 꺼졌거나 위치를 쓸 수 없거나 서버가 닫은 산책은 기록이 멈춘 상태다
-  const stopped = closed || location === "denied" || location === "unsupported";
+  const stopped = closed || session.atLimit || location === "denied" || location === "unsupported";
   const status = phase === "ended" ? "산책을 마쳤어요" : !active ? "산책을 떠나 볼까요?" : stopped ? "기록이 멈췄어요" : location === "ok" ? "함께 걷는 중" : "위치를 기다리고 있어요";
   const distance = formatDistance(pathDistance(points));
   return (
@@ -33,6 +33,14 @@ export function WalkWidget({ session, actionRef }: Props) {
         <span aria-hidden="true">{active ? "□" : "↗"}</span>
         {phase === "checking" ? "산책 확인 중…" : phase === "starting" ? "시작하는 중…" : phase === "ending" ? "끝내는 중…" : active ? "산책 끝내기" : "산책 시작"}
       </button>
+      {session.restoreFailed && <div className={styles.warning} role="alert">
+        <p>산책 상태를 불러오지 못했어요.</p>
+        <button className="button secondary" type="button" onClick={session.retryRestore}>다시 불러오기</button>
+      </div>}
+      {active && session.atLimit && <p className={styles.warning} role="status">기록할 수 있는 좌표 한도에 도달했어요.</p>}
+      {session.pendingCount > 0 && <p className={styles.warning} role="status">
+        아직 전송하지 않은 좌표가 {session.pendingCount}개 있어요. 새로고침하거나 탭을 닫으면 사라질 수 있어요.
+      </p>}
       {active && <p className={styles.note}>앱 안에서는 다른 화면으로 이동해도 산책이 이어져요. 화면을 켜 두어 주세요.</p>}
       {active && (location === "denied" || location === "unsupported" || closed) && <p className={styles.warning} role="alert">{closed ? "서버가 산책을 닫았어요. 끝내기를 눌러 마무리해 주세요." : location === "denied" ? "위치 권한을 허용해야 길을 기록할 수 있어요." : "이 브라우저에서는 위치를 기록할 수 없어요."}</p>}
       {unsent && !closed && <p className={styles.warning} role="status">아직 저장되지 않은 길이 있어요. 연결되면 다시 보낼게요.</p>}

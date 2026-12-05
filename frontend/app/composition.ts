@@ -34,7 +34,6 @@ import { createPlaceApi } from "../features/map/api/placeApi.ts";
 import { selectPlaceRepository } from "../features/map/placeSource.ts";
 import { createWalkApi } from "../features/map/api/walkApi.ts";
 import { createWalkHistoryApi } from "../features/map/api/walkHistoryApi.ts";
-import { LocalActiveWalkStore } from "../features/map/LocalActiveWalkStore.ts";
 import { createMapSource } from "../features/map/source.ts";
 import { createWalkSession } from "../features/map/walkSession.ts";
 import { DemoMapPinRepository } from "../mocks/handlers/DemoMapPinRepository.ts";
@@ -66,9 +65,10 @@ export function createDependencies() {
   // 데모 산책 기록과 날짜별 보기가 같은 메모리를 보도록 한 곳에서 만든다
   const demoWalks = new DemoWalkRepository();
   const memoryPins = createMapPinApi(http);
+  const walkApi = createWalkApi(http);
   const mapSource = createMapSource({
     pins: memoryPins,
-    walks: createWalkApi(http),
+    walks: walkApi,
     history: createWalkHistoryApi(http),
     demoPins: new DemoMapPinRepository(),
     demoWalks,
@@ -112,7 +112,7 @@ export function createDependencies() {
     family: createFamilyApi(http),
     // 커뮤니티 글 API. 데모 계정이면 화면이 selectCommunitySource로 life의 데모 글을 고른다(#104-S9)
     posts: createPostApi(http),
-    walk: createWalkSession(mapSource.walk, new LocalActiveWalkStore()),
+    walk: { ...createWalkSession(mapSource.walk), current: walkApi.current },
     walkHistory: mapSource.walkHistory,
     map: mapSource.map,
     // 위치 선택의 예시 검색도 이곳에서만 연결한다. 서버 계정에서는 화면이 호출하지 않는다.

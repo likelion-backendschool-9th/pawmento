@@ -8,6 +8,8 @@ import type { WalkRecorder } from "@/features/map/utils/WalkRecorder";
 import {
   elapsedSeconds,
   FLUSH_EVERY_POINTS,
+  MAX_POINTS_PER_WALK,
+  isServerPetId,
 } from "@/features/map/utils/walk";
 
 export type WalkPhase = "checking" | "idle" | "starting" | "walking" | "ending" | "ended";
@@ -36,6 +38,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   const operation = useRef(false);
   const revision = useRef(0);
   const recorder = useRef<WalkRecorder | null>(null);
+  const [restoreFailure, setRestoreFailure] = useState<string | null>(null);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
   const [loadedPet, setLoadedPet] = useState<string | null>(null);
   const access = useRef({ enabled, mounted: false });
   useLayoutEffect(() => {
@@ -53,30 +58,34 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     setPhase("walking");
   }, []);
 
-  // 새로고침 전에 걷던 산책이 있으면 이어 간다
   useEffect(() => {
-    // 브라우저 저장소는 화면이 뜬 뒤에만 읽을 수 있어, 한 박자 뒤에 읽는다.
-    if (!owner || !petId || !enabled) return;
-    const timer = setTimeout(() => {
-      if (loadedPet === petId) return;
-      setLoadedPet(petId);
+    if (!owner || !petId || !enabled || loadedPet === petId) return;
+    const abort = new AbortController();
+    const current = revision.current;
+    const isCurrent = () => !abort.signal.aborted && revision.current === current;
+    void walks.restore(petId, walks.current, abort.signal).then((restored) => {
+      if (!isCurrent()) return;
       recorder.current = null;
       setWalk(null);
       setPoints([]);
       setOutcome(null);
-      setConsentNeeded(false);
-      setConsentBusy(false);
-      setConsentError("");
       setError("");
       setClosed(false);
       setUnsent(false);
+      setPendingCount(0);
       setLocation("waiting");
-      const resumed = walks.resume(owner, petId);
-      if (resumed) begin(resumed.walk, resumed.recorder);
+      setConsentNeeded(false);
+      setConsentBusy(false);
+      setConsentError("");
+      setRestoreFailure(null);
+      setLoadedPet(petId);
+      if (restored) begin(restored.walk, restored.recorder);
       else setPhase("idle");
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [walks, owner, petId, begin, enabled, loadedPet]);
+    }).catch(() => {
+      if (isCurrent()) setRestoreFailure(petId);
+    });
+    return () => abort.abort();
+  }, [walks, owner, petId, begin, enabled, loadedPet, restoreAttempt]);
 
   const dismissResult = useCallback((id: string) => {
     setCompleted((current) => {
@@ -95,6 +104,8 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     operation.current = false;
     recorder.current = null;
     setLoadedPet(null);
+    setRestoreFailure(null);
+    setPendingCount(0);
     setPhase("checking");
     setWalk(null);
     setPoints([]);
@@ -109,9 +120,13 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     if (!active || !access.current.enabled) return;
     try {
       await active.flush();
-      if (recorder.current === active) setUnsent(false);
+      if (recorder.current === active) {
+        setPendingCount(active.pendingCount);
+        setUnsent(false);
+      }
     } catch (cause) {
       if (recorder.current !== active) return;
+      setPendingCount(active.pendingCount);
       setUnsent(true);
       if (cause instanceof Error && "code" in cause && cause.code === "WALK_CLOSED") setClosed(true);
       // 걷는 중에 동의를 철회했거나 약관이 바뀌었다. 동의하면 남은 좌표를 다시 보낸다 (#506-S15)
@@ -121,7 +136,8 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     }
   }, []);
 
-  const walking = phase === "walking" && enabled && !closed;
+  const atLimit = points.length >= MAX_POINTS_PER_WALK;
+  const walking = phase === "walking" && enabled && !closed && !atLimit;
   useEffect(() => {
     if (!walking || !walk || !owner) return;
     return observeWalk({
@@ -137,7 +153,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         const active = recorder.current;
         if (!access.current.enabled || !active?.record(point)) return;
         setPoints([...active.points]);
-        walks.remember(owner, walk, active);
+        setPendingCount(active.pendingCount);
         if (active.pendingCount >= FLUSH_EVERY_POINTS) void send();
       },
     });
@@ -145,10 +161,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
 
   // 서버가 좌표 수신을 닫아도 사용자가 마무리할 때까지 경과 시간은 계속 표시한다.
   useEffect(() => {
-    if (phase !== "walking" || !enabled || !closed) return;
+    if (phase !== "walking" || !enabled || (!closed && !atLimit)) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [phase, enabled, closed]);
+  }, [phase, enabled, closed, atLimit]);
 
   // 걷는 동안 화면이 꺼지지 않게 한다(지원하는 브라우저에서만)
   useEffect(() => {
@@ -193,6 +209,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       if (!isCurrent()) return;
       setClosed(false);
       setUnsent(false);
+      setPendingCount(0);
       setLocation("waiting");
       begin(started.walk, started.recorder);
     } catch (cause) {
@@ -260,11 +277,13 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       try {
         const result = await walks.end(owner, walk, active, options);
         if (!isCurrent()) return;
+        setPendingCount(0);
         setOutcome(result);
         setCompleted((previous) => ({ ...previous, [walk.petId]: { walk, points: [...active.points], outcome: result } }));
         setPhase("ended");
       } catch (cause) {
         if (!isCurrent()) return;
+        setPendingCount(active.pendingCount);
         setUnsent(true);
         setError(
           cause instanceof Error ? cause.message : "산책을 끝내지 못했어요.",
@@ -277,12 +296,28 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     [walk, owner, walks],
   );
 
+  const warnUnsent = Boolean(enabled && petId && isServerPetId(petId) &&
+    (phase === "walking" || phase === "ending") && pendingCount > 0);
+  useEffect(() => {
+    if (!warnUnsent) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [warnUnsent]);
+
   const supported = typeof navigator === "undefined" || "geolocation" in navigator;
   const seconds = walk ? phase === "ended" && outcome ? walkSeconds({ ...walk, ...outcome, points }) : elapsedSeconds(walk.startedAt, now) : 0;
   return {
     phase: loadedPet === petId ? phase : "checking" as const,
     walk,
-    points,
+    points: loadedPet === petId ? points : [],
+    restoreFailed: petId !== null && restoreFailure === petId,
+    retryRestore: () => { setRestoreFailure(null); setRestoreAttempt((attempt) => attempt + 1); },
+    pendingCount: warnUnsent ? pendingCount : 0,
+    atLimit,
     seconds,
     location: supported ? location : ("unsupported" as LocationState),
     error,
