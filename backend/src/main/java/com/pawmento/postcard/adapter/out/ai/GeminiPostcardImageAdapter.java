@@ -102,15 +102,17 @@ public class GeminiPostcardImageAdapter implements GeneratePostcardImagePort {
   }
 
   private static GeneratedPostcardImage toImage(JsonNode body) {
+    JsonNode lastImage = null;
     if (body != null && body.path("steps").isArray()) {
       for (JsonNode step : body.path("steps")) {
         JsonNode content = step.path("content");
         if (!content.isArray()) continue;
         for (JsonNode block : content)
-          if ("image".equals(block.path("type").stringValue(""))) return decodeImage(block);
+          if ("image".equals(block.path("type").stringValue(""))) lastImage = block;
       }
     }
-    throw failed("gemini response has no image");
+    if (lastImage == null) throw failed("gemini response has no image");
+    return decodeImage(lastImage);
   }
 
   private static GeneratedPostcardImage decodeImage(JsonNode image) {
@@ -126,10 +128,8 @@ public class GeminiPostcardImageAdapter implements GeneratePostcardImagePort {
 
     String contentType = contentType(bytes);
     if (contentType == null) throw failed("gemini image format is unknown");
-    String mimeType = image.path("mime_type").stringValue("");
-    if (!contentType.equals(mimeType)) throw failed("gemini image mime type does not match its format");
     if (!complete(bytes, contentType)) throw failed("gemini image is broken");
-    return new GeneratedPostcardImage(bytes, mimeType);
+    return new GeneratedPostcardImage(bytes, contentType);
   }
 
   // 고정 문구와 상태 코드만 남긴다. 외부 예외에는 응답 본문이 들어갈 수 있다.

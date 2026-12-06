@@ -42,7 +42,7 @@ class GeminiPostcardImageAdapterTest {
   private static final byte[] JPEG = encode("jpg", 12, 8);
 
   @Test
-  @DisplayName("#797-S1 글과 선택한 사진을 1K 가로 그림으로 요청하고 받은 그림을 그대로 돌려준다")
+  @DisplayName("#797-S1 글과 선택한 사진으로 1K 가로 그림을 요청하고 마지막 그림과 실제 형식을 돌려준다")
   void sendsInputsAndReturnsImage() {
     var builder = RestClient.builder();
     var server = MockRestServiceServer.bindTo(builder).build();
@@ -50,6 +50,17 @@ class GeminiPostcardImageAdapterTest {
     byte[] photo = encode("jpg", 512, 384);
     byte[] png = encode("png", 12, 8);
     String diary = "바닷가에서 노을을 보며 산책했다";
+    String responseWithDrafts = """
+        {"steps":[
+          {"type":"model_thought","content":[{"type":"image","mime_type":"image/png","data":"%1$s"}]},
+          {"content":[
+            {"type":"image","mime_type":"image/png","data":"%1$s"},
+            {"type":"image","mime_type":"image/jpg","data":"%2$s"},
+            {"type":"text","text":"%3$s"}
+          ]}
+        ]}
+        """.formatted(
+            Base64.getEncoder().encodeToString(png), Base64.getEncoder().encodeToString(JPEG), EXTERNAL_TEXT);
 
     server.expect(requestTo(URL))
         .andExpect(method(HttpMethod.POST))
@@ -72,7 +83,7 @@ class GeminiPostcardImageAdapterTest {
         .andExpect(jsonPath("$.input[1].type").value("image"))
         .andExpect(jsonPath("$.input[1].mime_type").value("image/jpeg"))
         .andExpect(jsonPath("$.input[1].data").value(Base64.getEncoder().encodeToString(photo)))
-        .andRespond(withSuccess(imageJson("image/jpeg", JPEG), MediaType.APPLICATION_JSON));
+        .andRespond(withSuccess(responseWithDrafts, MediaType.APPLICATION_JSON));
     server.expect(requestTo(URL))
         .andExpect(method(HttpMethod.POST))
         .andExpect(jsonPath("$.input.length()").value(1))
