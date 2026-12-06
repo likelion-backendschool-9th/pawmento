@@ -9,6 +9,7 @@
 | [#45](https://github.com/likelion-backendschool-9th/pawmento/issues/45) | 설계 골격(이 README) | 이 문서 |
 | [#92](https://github.com/likelion-backendschool-9th/pawmento/issues/92) | 신고 목록·상세·처리 계약 | [신고 관리 계획](report-management.md) |
 | [#645](https://github.com/likelion-backendschool-9th/pawmento/issues/645) | 관리자 페이지 운영 조회와 가입·활성 현황 | [관리자 대시보드](dashboard.md) |
+| [#751](https://github.com/likelion-backendschool-9th/pawmento/issues/751) | 가입·첫 기록 일별 집계 API | [가입·첫 기록 집계 계획](activation-metrics.md) |
 | [#794](https://github.com/likelion-backendschool-9th/pawmento/issues/794) | 회원 조회 데모 | [회원 조회 계획](members.md) |
 
 ## 구현 작업과 의존 관계
@@ -17,7 +18,7 @@
 
 | 페이지 | 기능 문서 | 이슈 | 구현 순서와 선행 계약 |
 | --- | --- | --- | --- |
-| 운영 현황 `/admin` | [dashboard.md](dashboard.md) | [#744 공통 진입·데모](https://github.com/likelion-backendschool-9th/pawmento/issues/744) · [#747 신고 상태 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/747) · [#751 가입·첫 기록 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/751) · [#752 현황 연결](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 요약 카드는 각 집계 준비 후 연결한다. 최근 신고는 #666, 오류 요약은 #754를 사용한다. |
+| 운영 현황 `/admin` | [대시보드](dashboard.md) · [가입·첫 기록 집계](activation-metrics.md) | [#744 공통 진입·데모](https://github.com/likelion-backendschool-9th/pawmento/issues/744) · [#747 신고 상태 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/747) · [#751 가입·첫 기록 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/751) · [#752 현황 연결](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 요약 카드는 각 집계 준비 후 연결한다. 최근 신고는 #666, 오류 요약은 #754를 사용한다. |
 | 신고 관리 `/admin/reports` | [report-management.md](report-management.md#관리자-신고-화면-연동) · [합의 기준](#645-r1-신고-관리) | [#92 신고 계약](https://github.com/likelion-backendschool-9th/pawmento/issues/92) · [#666 목록](https://github.com/likelion-backendschool-9th/pawmento/issues/666) · [#745 상세](https://github.com/likelion-backendschool-9th/pawmento/issues/745) · [#746 처리·기각](https://github.com/likelion-backendschool-9th/pawmento/issues/746) | 상세와 처리는 #92의 해당 API가 연결되는 배포부터 연다. |
 | 회원 조회 `/admin/members` | [members.md](members.md) · [합의 기준](#645-r2-회원-조회) | [#665 기본 API](https://github.com/likelion-backendschool-9th/pawmento/issues/665) · [#748 소유 수·관련 신고](https://github.com/likelion-backendschool-9th/pawmento/issues/748) · [#749 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/749) | [#794 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/794)에서 검색과 이력 동선을 확인한다. 실제 화면은 기본 조회부터 연결하고 추가 API에 따라 소유 수와 신고·조치 이력을 연다. |
 | 질문 관리 `/admin/questions` | `questions.md` · [#31 계약](../question/question-flow.md#권한과-도메인-경계-31-r1) | [#750 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/750) | 기존 #31 API로 목록·상세·검색·필터와 등록·수정·활성 전환을 연결한다. |
