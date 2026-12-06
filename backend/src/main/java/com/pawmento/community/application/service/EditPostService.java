@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class EditPostService implements EditPostUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostPort loadPostPort;
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final UpdatePostPort updatePostPort;
@@ -32,6 +33,7 @@ public class EditPostService implements EditPostUseCase {
 	@Override
 	@Transactional
 	public PostResult edit(EditPostCommand command) {
+		communityAccess.requireAccess(command.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, command.postId());
 		// 남의 글이면 보낸 카테고리가 없거나 숨겨져 있어도 403이 먼저다
 		post.requireWrittenBy(command.memberId());

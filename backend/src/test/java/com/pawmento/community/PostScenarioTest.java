@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,11 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -33,6 +27,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -55,10 +50,10 @@ class PostScenarioTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
-	private JdbcTemplate jdbcTemplate;
+	private PetRegistrationPhotos registrationPhotos;
 
 	@Autowired
-	private JwtEncoder jwtEncoder;
+	private JdbcTemplate jdbcTemplate;
 
 	@BeforeEach
 	void clearPosts() {
@@ -76,7 +71,7 @@ class PostScenarioTest {
 			.andReturn();
 		Long postId = readLong(created, "$.postId");
 
-		mockMvc.perform(get(POSTS + "/" + postId))
+		mockMvc.perform(get(POSTS + "/" + postId).cookie(a.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.postId").value(postId))
 			.andExpect(jsonPath("$.category").value("CARE"))
@@ -136,7 +131,7 @@ class PostScenarioTest {
 		}
 
 		// size를 보내지 않으면 20개씩 준다
-		MvcResult first = mockMvc.perform(get(POSTS).param("category", "LIFE"))
+		MvcResult first = mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts.length()").value(20))
 			.andExpect(jsonPath("$.posts[0].title").value("글 25"))
@@ -146,7 +141,8 @@ class PostScenarioTest {
 		Long nextCursor = readLong(first, "$.nextCursor");
 
 		mockMvc
-			.perform(get(POSTS).param("category", "LIFE").param("size", "20").param("cursor", nextCursor.toString()))
+			.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE").param("size", "20")
+				.param("cursor", nextCursor.toString()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts.length()").value(5))
 			.andExpect(jsonPath("$.posts[0].title").value("글 5"))
@@ -166,7 +162,7 @@ class PostScenarioTest {
 		}
 		createPostId(a.cookie(), "MEMORIAL", "추모", "본문");
 
-		MvcResult result = mockMvc.perform(get(POSTS).param("category", "CARE"))
+		MvcResult result = mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "CARE"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts.length()").value(3))
 			.andReturn();
@@ -177,11 +173,13 @@ class PostScenarioTest {
 	@Test
 	@DisplayName("#21-S6 없는 카테고리로 목록을 부르거나 카테고리 없이 부르면 400 VALIDATION이다")
 	void listWithInvalidCategory() throws Exception {
-		mockMvc.perform(get(POSTS).param("category", "NOPE"))
+		Member a = loginAsNewMember();
+
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "NOPE"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
-		mockMvc.perform(get(POSTS))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("카테고리를 선택해 주세요."));
@@ -190,40 +188,28 @@ class PostScenarioTest {
 	@Test
 	@DisplayName("#21-S13 size=0, size=51, cursor=0, size=abc이면 400 VALIDATION이다")
 	void listOutOfRange() throws Exception {
-		mockMvc.perform(get(POSTS).param("category", "LIFE").param("size", "0"))
+		Member a = loginAsNewMember();
+
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE").param("size", "0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("size는 1~50 사이로 보내 주세요."));
-		mockMvc.perform(get(POSTS).param("category", "LIFE").param("size", "51"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE").param("size", "51"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("size는 1~50 사이로 보내 주세요."));
-		mockMvc.perform(get(POSTS).param("category", "LIFE").param("cursor", "0"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE").param("cursor", "0"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("cursor는 1 이상으로 보내 주세요."));
-		mockMvc.perform(get(POSTS).param("category", "LIFE").param("size", "abc"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE").param("size", "abc"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("size 값의 형식이 올바르지 않습니다."));
 	}
 
 	@Test
-	@DisplayName("#21-S7 목록과 상세는 쿠키 없이도, 만료된 토큰 쿠키가 남아 있어도 200이다")
-	void readWithoutLogin() throws Exception {
-		Member a = loginAsNewMember();
-		Long postId = createPostId(a.cookie(), "CARE", "제목", "본문");
-		Cookie expired = new Cookie(AccessTokenCookie.NAME, expiredToken());
-
-		mockMvc.perform(get(POSTS).param("category", "CARE")).andExpect(status().isOk());
-		mockMvc.perform(get(POSTS + "/" + postId)).andExpect(status().isOk());
-
-		mockMvc.perform(get(POSTS).param("category", "CARE").cookie(expired)).andExpect(status().isOk());
-		mockMvc.perform(get(POSTS + "/" + postId).cookie(expired)).andExpect(status().isOk());
-	}
-
-	@Test
-	@DisplayName("#21-S7 공개 경로는 목록·카테고리 목록·숫자 id 상세뿐이라 /posts/me 같은 다른 GET은 쿠키 없이 401이다")
+	@DisplayName("#21-S7 /posts/me와 /posts/1/comments는 쿠키 없이 401이다")
 	void otherGetPathsNeedLogin() throws Exception {
 		mockMvc.perform(get(POSTS + "/me")).andExpect(status().isUnauthorized());
 		mockMvc.perform(get(POSTS + "/1/comments")).andExpect(status().isUnauthorized());
@@ -239,7 +225,7 @@ class PostScenarioTest {
 			.andExpect(jsonPath("$.category").value("MEMORIAL"))
 			.andExpect(jsonPath("$.title").value("고친 제목"));
 
-		MvcResult detail = mockMvc.perform(get(POSTS + "/" + postId))
+		MvcResult detail = mockMvc.perform(get(POSTS + "/" + postId).cookie(a.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.category").value("MEMORIAL"))
 			.andExpect(jsonPath("$.categoryName").value("추모 방식"))
@@ -250,8 +236,8 @@ class PostScenarioTest {
 		Instant updatedAt = readInstant(detail, "$.updatedAt");
 		assertThat(updatedAt).isAfter(createdAt);
 
-		assertThat(listedIds("MEMORIAL")).contains(postId);
-		assertThat(listedIds("CARE")).doesNotContain(postId);
+		assertThat(listedIds(a.cookie(), "MEMORIAL")).contains(postId);
+		assertThat(listedIds(a.cookie(), "CARE")).doesNotContain(postId);
 	}
 
 	@Test
@@ -262,10 +248,10 @@ class PostScenarioTest {
 
 		mockMvc.perform(delete(POSTS + "/" + postId).cookie(a.cookie())).andExpect(status().isNoContent());
 
-		mockMvc.perform(get(POSTS + "/" + postId))
+		mockMvc.perform(get(POSTS + "/" + postId).cookie(a.cookie()))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("NOT_FOUND"));
-		assertThat(listedIds("CARE")).doesNotContain(postId);
+		assertThat(listedIds(a.cookie(), "CARE")).doesNotContain(postId);
 		Instant deletedAt = jdbcTemplate.queryForObject("SELECT deleted_at FROM posts WHERE id = ?", Instant.class,
 				postId);
 		assertThat(deletedAt).isNotNull();
@@ -293,11 +279,11 @@ class PostScenarioTest {
 		editPost(b.cookie(), postId, HIDDEN, "남이 고친 제목", "남이 고친 본문").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-		mockMvc.perform(get(POSTS + "/" + postId))
+		mockMvc.perform(get(POSTS + "/" + postId).cookie(a.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.title").value("제목"))
 			.andExpect(jsonPath("$.body").value("본문"));
-		assertThat(listedIds("CARE")).contains(postId);
+		assertThat(listedIds(a.cookie(), "CARE")).contains(postId);
 	}
 
 	@Test
@@ -311,9 +297,11 @@ class PostScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#21-S12 쿠키 없이 카테고리 목록을 부르면 처음 카테고리 5개를 순서대로 code와 name으로 받는다")
+	@DisplayName("#21-S12 반려동물이 있는 회원이 카테고리 목록을 부르면 처음 카테고리 5개를 순서대로 code와 name으로 받는다")
 	void listCategories() throws Exception {
-		mockMvc.perform(get(POSTS + "/categories"))
+		Member a = loginAsNewMember();
+
+		mockMvc.perform(get(POSTS + "/categories").cookie(a.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.length()").value(5))
 			.andExpect(jsonPath("$[*].code").value(contains("LIFE", "CARE", "FUNERAL", "MEMORIAL",
@@ -342,7 +330,9 @@ class PostScenarioTest {
 			.andReturn();
 		Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
-		return new Member(readLong(login, "$.id"), new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
+		long id = readLong(login, "$.id");
+		registrationPhotos.createReadyPet(id, "콩이", "DOG", null);
+		return new Member(id, new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
 	}
 
 	private ResultActions createPost(Cookie cookie, String category, String title, String body) throws Exception {
@@ -369,8 +359,8 @@ class PostScenarioTest {
 				""".formatted(category, title, body);
 	}
 
-	private List<Long> listedIds(String category) throws Exception {
-		MvcResult result = mockMvc.perform(get(POSTS).param("category", category).param("size", "50"))
+	private List<Long> listedIds(Cookie cookie, String category) throws Exception {
+		MvcResult result = mockMvc.perform(get(POSTS).cookie(cookie).param("category", category).param("size", "50"))
 			.andExpect(status().isOk())
 			.andReturn();
 		List<Number> ids = JsonPath.read(result.getResponse().getContentAsString(), "$.posts[*].postId");
@@ -387,19 +377,6 @@ class PostScenarioTest {
 				SELECT ?, '숨긴 카테고리', 99, false
 				WHERE NOT EXISTS (SELECT 1 FROM post_categories WHERE code = ?)
 				""", HIDDEN, HIDDEN);
-	}
-
-	// 서명은 맞지만 유효 시간이 지난 토큰. 검증의 허용 오차(60초)보다 충분히 이전으로 둔다
-	private String expiredToken() {
-		Instant issuedAt = Instant.now().minus(2, ChronoUnit.HOURS);
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.subject("1")
-			.issuedAt(issuedAt)
-			.expiresAt(issuedAt.plus(1, ChronoUnit.HOURS))
-			.claim("role", "USER")
-			.build();
-		return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
-			.getTokenValue();
 	}
 
 	private static Long readLong(MvcResult result, String path) throws Exception {

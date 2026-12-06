@@ -40,7 +40,8 @@ class ListPostsServiceTest {
 	private final LoadPostPort posts = mock(LoadPostPort.class);
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
-	private final ListPostsService service = new ListPostsService(categories, posts, authors, attachments);
+	private final ListPostsService service = new ListPostsService(mock(CommunityAccess.class), categories, posts,
+			authors, attachments);
 
 	@Test
 	@DisplayName("#21-S4 목록은 본문 앞 100자만 준다")
@@ -51,7 +52,7 @@ class ListPostsServiceTest {
 		when(posts.findPage(1L, null, 21)).thenReturn(List.of(post));
 		when(authors.loadAuthors(List.of(7L))).thenReturn(Map.of(7L, new PostAuthor("초코", "1234")));
 
-		String preview = service.list(new ListPostsQuery("LIFE", 20, null)).posts().get(0).preview();
+		String preview = service.list(new ListPostsQuery(7L, "LIFE", 20, null)).posts().get(0).preview();
 
 		assertThat(preview).isEqualTo("가".repeat(99) + "🐶");
 	}
@@ -62,9 +63,9 @@ class ListPostsServiceTest {
 		when(categories.findByCode("NOPE")).thenReturn(Optional.empty());
 		when(categories.findByCode("HIDDEN")).thenReturn(Optional.of(HIDDEN));
 
-		assertThatThrownBy(() -> service.list(new ListPostsQuery("NOPE", 20, null)))
+		assertThatThrownBy(() -> service.list(new ListPostsQuery(7L, "NOPE", 20, null)))
 			.isInstanceOf(InvalidPostCategoryException.class);
-		assertThatThrownBy(() -> service.list(new ListPostsQuery("HIDDEN", 20, null)))
+		assertThatThrownBy(() -> service.list(new ListPostsQuery(7L, "HIDDEN", 20, null)))
 			.isInstanceOf(InactivePostCategoryException.class);
 		verify(posts, never()).findPage(any(), any(), anyInt());
 	}

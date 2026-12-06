@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class GetPostService implements GetPostUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostPort loadPostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
@@ -27,6 +28,7 @@ public class GetPostService implements GetPostUseCase {
 	@Override
 	@Transactional(readOnly = true)
 	public PostResult get(GetPostQuery query) {
+		communityAccess.requireAccess(query.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, query.postId());
 		return PostResult.from(post,
 				loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId()),

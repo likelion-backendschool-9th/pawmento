@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CreatePostService implements CreatePostUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final SavePostPort savePostPort;
 	private final PostAttachmentService attachments;
@@ -25,6 +26,7 @@ public class CreatePostService implements CreatePostUseCase {
 	@Override
 	@Transactional
 	public Long create(CreatePostCommand command) {
+		communityAccess.requireAccess(command.memberId());
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, command.category());
 		Post post = Post.create(command.memberId(), category, command.title(), command.body());
 		Long postId = savePostPort.save(post);

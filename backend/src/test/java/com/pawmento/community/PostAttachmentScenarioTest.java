@@ -1,5 +1,6 @@
 package com.pawmento.community;
 
+import static com.pawmento.community.PostAttachmentFixtures.copyFixture;
 import static com.pawmento.media.domain.MediaUploadStatus.DELETED;
 import static com.pawmento.media.domain.MediaUploadStatus.DELETING;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
+import com.pawmento.community.PostAttachmentFixtures.Image;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.in.CleanupMediaUseCase;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
@@ -46,9 +48,8 @@ import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.application.port.out.ValidateMediaFilePort;
 import com.pawmento.media.application.service.MediaWorkTransactions;
 import com.pawmento.media.domain.MediaAsset;
-import com.pawmento.media.domain.StoredUpload;
-import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -62,7 +63,6 @@ class PostAttachmentScenarioTest {
 	private static final String POSTS = "/api/v1/posts";
 	private static final String MEDIA = "/api/v1/media";
 	private static final String PURPOSE = "COMMUNITY_POST_ATTACHMENT";
-	private static final String SHA = "a".repeat(64);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	@TempDir
@@ -75,6 +75,7 @@ class PostAttachmentScenarioTest {
 
 	@Autowired MockMvc mvc;
 	@Autowired SignUpTokens signUpTokens;
+	@Autowired PetRegistrationPhotos registrationPhotos;
 	@Autowired SaveMediaAssetPort saveAssets;
 	@Autowired LoadMediaAssetPort loadAssets;
 	@Autowired ProcessMediaWorkUseCase worker;
@@ -86,7 +87,7 @@ class PostAttachmentScenarioTest {
 	@Test
 	@DisplayName("#361-S10 실제로 업로드한 이미지를 글에 붙이면 상세에 순서대로 나오고 두 목록에는 첫 썸네일이 나온다")
 	void createPostWithOrderedImages() throws Exception {
-		Member author = login();
+		Member author = loginWithPet();
 		long first = upload(author);
 		long second = upload(author);
 		drainWork();
@@ -97,7 +98,7 @@ class PostAttachmentScenarioTest {
 		}
 		long postId = create(author, List.of(second, first));
 
-		mvc.perform(get(POSTS + "/" + postId))
+		mvc.perform(get(POSTS + "/" + postId).cookie(author.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.attachments.length()").value(2))
 			.andExpect(jsonPath("$.attachments[0].assetId").value(second))
@@ -105,7 +106,7 @@ class PostAttachmentScenarioTest {
 			.andExpect(jsonPath("$.attachments[0].contentUrl").value(path(postId, second, "content")));
 		String thumbnail = path(postId, second, "thumbnail");
 		for (String filter : List.of("category=CARE", "authorId=" + author.id())) {
-			mvc.perform(get(POSTS + "?" + filter))
+			mvc.perform(get(POSTS + "?" + filter).cookie(author.cookie()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.posts[0].thumbnailUrl").value(thumbnail));
 		}
@@ -117,8 +118,8 @@ class PostAttachmentScenarioTest {
 	@Test
 	@DisplayName("#361-S11 로그인한 다른 회원은 연결된 파일만 보고 로그인하지 않으면 401이다")
 	void readImagesThroughTheirPost() throws Exception {
-		Member author = login();
-		Member reader = login();
+		Member author = loginWithPet();
+		Member reader = loginWithPet();
 		var image = ready(author, null, PURPOSE);
 		var unrelated = ready(author, null, PURPOSE);
 		long postId = create(author, List.of(image.id()));
@@ -152,7 +153,7 @@ class PostAttachmentScenarioTest {
 	@Test
 	@DisplayName("#361-S12 잘못된 첨부는 글과 참조를 저장하지 않는다")
 	void rejectInvalidAttachmentsAtomically() throws Exception {
-		Member author = login();
+		Member author = loginWithPet();
 		Member other = login();
 		var valid = ready(author, null, PURPOSE);
 		var foreign = ready(other, null, PURPOSE);
@@ -174,7 +175,7 @@ class PostAttachmentScenarioTest {
 	@Test
 	@DisplayName("#361-S13 첨부를 생략하면 유지하고 교체하거나 비우면 빠진 참조를 해제한다")
 	void keepReplaceAndClear() throws Exception {
-		Member author = login();
+		Member author = loginWithPet();
 		var a = ready(author, null, PURPOSE);
 		var b = ready(author, null, PURPOSE);
 		long postId = create(author, List.of(a.id()));
@@ -193,7 +194,7 @@ class PostAttachmentScenarioTest {
 	@Test
 	@DisplayName("#498-S1 신고 후 글에서 뺀 이미지는 DELETED가 되고 원본과 썸네일은 보존된다")
 	void editRetainsReportedImage() throws Exception {
-		Member author = login();
+		Member author = loginWithPet();
 		Member reporter = login();
 		long first = upload(author);
 		long second = upload(author);
@@ -214,7 +215,7 @@ class PostAttachmentScenarioTest {
 	@Test
 	@DisplayName("#498-S3 #498-S4 글을 지우면 신고된 이미지만 파일을 보존한다 (고침 #361-S14)")
 	void deleteRetainsOnlyReportedImages() throws Exception {
-		Member author = login();
+		Member author = loginWithPet();
 		Member reporter = login();
 		var removable = ready(author, null, PURPOSE);
 		var second = ready(author, null, PURPOSE);
@@ -344,25 +345,13 @@ class PostAttachmentScenarioTest {
 	}
 
 	private Image ready(Member author, Long petId, String purpose) throws Exception {
-		String key = UUID.randomUUID().toString();
-		Path files = Files.createDirectories(storage.resolve("files"));
-		Path original = copyFixture("sample.png", files.resolve(key + ".media"));
-		Path thumbnail = copyFixture("sample.jpg", files.resolve(key + ".thumb"));
-		long size = Files.size(original);
-		Instant now = Instant.now();
-		var asset = asset(author, petId, purpose, size, now);
-		asset.begin(now);
-		asset.received(new StoredUpload(size, SHA), now);
-		asset.validated(new VerifiedMedia(key, "image/png", size, SHA, null, 1, 1, Files.size(thumbnail)), now);
-		asset.temporaryRemoved(now);
-		return new Image(saveAssets.save(asset).getId(), original, thumbnail);
+		return PostAttachmentFixtures.ready(storage, saveAssets, author.id(), petId, purpose);
 	}
 
-	private Path copyFixture(String name, Path path) throws Exception {
-		try (var fixture = getClass().getResourceAsStream("/media/" + name)) {
-			Files.copy(fixture, path);
-		}
-		return path;
+	private Member loginWithPet() throws Exception {
+		Member member = login();
+		registrationPhotos.createReadyPet(member.id(), "콩이", "DOG", null);
+		return member;
 	}
 
 	private Member login() throws Exception {
@@ -384,6 +373,4 @@ class PostAttachmentScenarioTest {
 	private record Member(long id, Cookie cookie) {
 	}
 
-	private record Image(long id, Path original, Path thumbnail) {
-	}
 }
