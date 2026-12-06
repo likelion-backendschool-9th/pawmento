@@ -1,45 +1,176 @@
-.account {
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(
+    100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px) -
+      var(--walk-return-space, 0px) - 24px
+  );
+  margin-bottom: -24px;
+}
+.petCard {
+  flex-shrink: 0;
+  padding: 17px 18px 12px;
+  margin-bottom: 20px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 23px;
+}
+.cardHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 32px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.petContent {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 22px 18px;
-  margin-bottom: 24px;
-  border: 1px solid var(--border-default);
-  border-radius: 22px;
-  background: var(--surface-card);
+  gap: 17px;
+  min-width: 0;
+  padding: 15px 0 12px;
 }
-.avatar {
-  width: 48px;
-  height: 48px;
+.petPortrait {
+  position: relative;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  width: 82px;
+  height: 82px;
   flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
   background: var(--surface-subtle);
   color: var(--brand-primary);
-  font-size: 18px;
+  border: 3px solid var(--surface-card);
+  box-shadow: 0 0 0 1px var(--border-default);
 }
-.account strong {
+.petPortrait :global(.photo) {
   display: block;
-  font-size: 17px;
+  width: 100%;
+  height: 100%;
+}
+.petInfo {
+  min-width: 0;
+  flex: 1;
+}
+.petInfo h2 {
+  margin: 0 0 5px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.6px;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.account small {
-  display: block;
-  margin-top: 4px;
+.petFacts {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.petBirth {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 0;
   color: var(--text-secondary);
   font-size: 11px;
+  line-height: 1.6;
 }
-.account > svg {
-  margin-left: auto;
+.petMode {
+  display: inline-block;
+  margin-top: 9px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--brand-primary);
+  background: var(--surface-subtle);
+  font-size: 10px;
+  line-height: 1.5;
 }
-
+.petControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid
+    color-mix(in srgb, var(--border-default) 60%, transparent);
+}
+.petPosition {
+  font-size: 12px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.petPosition > span {
+  color: var(--text-secondary);
+}
+.petControls > div {
+  display: flex;
+  gap: 5px;
+}
+.petControls button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+  border-radius: 50%;
+}
+.petControls button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.previous {
+  display: grid;
+  transform: rotate(180deg);
+}
+.cardStatus {
+  padding: 16px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+.cardStatus p {
+  margin: 0 0 10px;
+}
+.cardStatus :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  border: 1px solid var(--border-default);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+}
 .developers {
-  margin: 32px 0 16px;
+  margin-top: auto;
+  padding-top: 24px;
 }
 .developerLineup {
   display: block;
   width: 100%;
   height: auto;
   object-fit: contain;
+}
+@container app (max-width:359px) {
+  .petCard {
+    padding-inline: 15px;
+  }
+  .petContent {
+    gap: 13px;
+  }
+  .petPortrait {
+    width: 70px;
+    height: 70px;
+  }
+  .petInfo h2 {
+    font-size: 21px;
+  }
 }
