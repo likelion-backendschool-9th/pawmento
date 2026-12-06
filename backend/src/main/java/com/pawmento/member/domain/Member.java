@@ -65,6 +65,13 @@ public class Member {
 	// 위치를 쓰는 쪽이 저장 직전에 세대가 그대로인지 확인해, 중간에 철회·재동의가 끼면 이전 세대 저장을 막는다 (#597, #774)
 	private long locationConsentRevision;
 
+	// 가입 완료 집계 (#815, #751-R1). 새 회원은 가입할 때 COMPLETED나 PENDING으로 정한다.
+	// 기본값 UNKNOWN은 이 값이 생기기 전 회원이고, 집계에서 뺀다
+	private SignupCompletion signupCompletion = SignupCompletion.UNKNOWN;
+
+	// 가입을 마친 시각. COMPLETED일 때만 있다. 재로그인·재동의로 바뀌지 않는다
+	private Instant signupCompletedAt;
+
 	private Member(String email, String passwordHash, String nickname, String tag, MemberRole role, Instant createdAt) {
 		this.email = email;
 		this.passwordHash = passwordHash;
@@ -93,7 +100,8 @@ public class Member {
 
 	public static Member restore(Long id, String email, String passwordHash, String nickname, String tag, MemberRole role,
 			Instant createdAt, Instant nicknameChangedAt, MemberStatus status, Instant withdrawnAt, int authVersion,
-			Integer consentVersion, Integer locationConsentVersion, long locationConsentRevision) {
+			Integer consentVersion, Integer locationConsentVersion, long locationConsentRevision,
+			SignupCompletion signupCompletion, Instant signupCompletedAt) {
 		Member member = new Member(email, passwordHash, nickname, tag, role, createdAt);
 		member.id = id;
 		member.nicknameChangedAt = nicknameChangedAt;
@@ -103,6 +111,8 @@ public class Member {
 		member.consentVersion = consentVersion;
 		member.locationConsentVersion = locationConsentVersion;
 		member.locationConsentRevision = locationConsentRevision;
+		member.signupCompletion = signupCompletion;
+		member.signupCompletedAt = signupCompletedAt;
 		return member;
 	}
 
@@ -176,6 +186,28 @@ public class Member {
 	// 위치정보 이용약관 동의를 철회한다 (#506-S16)
 	public void revokeLocationConsent() {
 		this.locationConsentVersion = null;
+	}
+
+	// 가입을 마쳤다. 이미 마쳤으면 처음 시각을 지킨다 (#751-R1)
+	public void completeSignup(Instant at) {
+		if (signupCompletion != SignupCompletion.COMPLETED) {
+			this.signupCompletion = SignupCompletion.COMPLETED;
+			this.signupCompletedAt = at;
+		}
+	}
+
+	// 동의가 가입 조건이라 첫 필수 동의를 마칠 때까지 가입 완료로 세지 않는다 (#751-R1)
+	public void awaitSignupCompletion() {
+		this.signupCompletion = SignupCompletion.PENDING;
+		this.signupCompletedAt = null;
+	}
+
+	// 동의를 기다리던 회원이 처음 필수 동의를 마쳤다. 이미 마쳤거나 판별할 수 없는 회원(UNKNOWN)은 그대로 둔다 (#751-R1)
+	public void completePendingSignup(Instant at) {
+		if (signupCompletion == SignupCompletion.PENDING) {
+			this.signupCompletion = SignupCompletion.COMPLETED;
+			this.signupCompletedAt = at;
+		}
 	}
 
 	// 막기가 켜진 뒤 소셜로 막 가입해, 앱을 쓰기 전에 동의 화면을 거쳐야 한다. 이메일 가입에는 쓰지 않는다 (#506-S5, #519 리뷰)

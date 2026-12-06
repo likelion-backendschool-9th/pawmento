@@ -15,11 +15,14 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(
     name = "question",
     uniqueConstraints = @UniqueConstraint(name = "uk_question_seed_key", columnNames = "seed_key"))
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class QuestionJpaEntity {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -47,8 +50,6 @@ class QuestionJpaEntity {
   @Version
   @Column(nullable = false)
   private long version;
-
-  protected QuestionJpaEntity() {}
 
   static QuestionJpaEntity fromNew(Question question) {
     if (question.getId() != null) throw new IllegalArgumentException("신규 질문만 등록할 수 있습니다.");

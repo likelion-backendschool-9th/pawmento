@@ -38,7 +38,8 @@ public class MediaLocationErasureService
     var rows = targets.find(query.uploaderMemberId(), query.afterAssetId(),
         query.throughAssetId(), query.limit() + 1);
     boolean more = rows.size() > query.limit();
-    var page = rows.stream().limit(query.limit()).toList();
+    var page = rows.stream().limit(query.limit())
+        .map(row -> new Target(row.assetId(), row.uploaderMemberId(), row.version())).toList();
     return new Page(page, page.isEmpty() ? query.afterAssetId() : page.getLast().assetId(), more);
   }
 

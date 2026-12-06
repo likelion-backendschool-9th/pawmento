@@ -165,7 +165,7 @@ abstract class PostcardScenarioSupport {
   }
 
   static String diarySource(long diary) {
-    return "{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "},\"consent\":true}";
+    return "{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "},\"consent\":true,\"adultConfirmed\":true}";
   }
 
   static String withNote(long diary, String note) {
@@ -173,7 +173,7 @@ abstract class PostcardScenarioSupport {
         + diary
         + "},\"note\":\""
         + note
-        + "\",\"consent\":true}";
+        + "\",\"consent\":true,\"adultConfirmed\":true}";
   }
 
   long created(ResultActions result) throws Exception {
@@ -215,7 +215,7 @@ abstract class PostcardScenarioSupport {
   }
 
   String command(long member, long pet, long diary) {
-    requestUseCase.request(new RequestPostcardCommand(member, pet, "DIARY", diary, null, true));
+    requestUseCase.request(new RequestPostcardCommand(member, pet, "DIARY", diary, null, true, true));
     return "accepted";
   }
 

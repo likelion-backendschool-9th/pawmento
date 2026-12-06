@@ -122,7 +122,7 @@
 - When  글 1의 하드 삭제와 다른 회원의 댓글 등록이 동시에 들어온다
 - Then  하드 삭제가 먼저 끝나면 댓글 등록은 404이고 `comments`에 행이 남지 않는다
 - Then  댓글 등록이 먼저 끝나면 그 댓글도 글과 함께 지워진다
-- 어느 쪽이든 글 없는 댓글 행이 남지 않는다. `post_id`에 FK가 없으므로 댓글 등록은 글 행을 잠그고 공개 상태를 확인한 뒤 저장한다. 파기도 `PostPurgePort.lock(postId)`로 같은 글 행을 잠가 둘이 순서대로 처리된다
+- 어느 쪽이든 글 없는 댓글 행이 남지 않는다. `post_id`에 FK가 없으므로 댓글 등록은 글 행에 공유 잠금(`for share`)을 걸고 공개 상태를 확인한 뒤 저장한다. 파기는 `PostPurgePort.lock(postId)`로 같은 글 행에 배타 잠금(`for update`)을 걸어 둘이 순서대로 처리된다. 공유 잠금이라 댓글 등록끼리는 기다리지 않는다
 
 ## 7. 글 화면 연결 (#365-R7)
 서버 세션의 글 상세에서 댓글을 쓰고, 보고, 고치고, 지우고, 글 카드의 댓글 수를 본다.
@@ -183,7 +183,7 @@
 2. 포트와 서비스: 댓글 쓰기·목록·고치기·지우기 유스케이스, Command·Query·Result, 출력 포트, 서비스 — S1, S3(없는 글), S7, S8, S9의 서비스 흐름. 서비스 단위 테스트는 쓰지 않고 5단계 시나리오 테스트가 본다
    - 파일: `community/application/port/in/*Comment*`, `port/out/{Save,Load,Update}CommentPort.java`, `application/service/*Comment*Service.java`, `application/exception/{CommentNotFoundException,CommentConcurrentModificationException}.java`
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
-3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제(`author_id`·`post_id` 두 경로), 댓글 등록 때 글 행 잠금 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
+3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제(`author_id`·`post_id` 두 경로), 댓글 등록 때 글 행 공유 잠금 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
    - 파일: `community/adapter/out/persistence/{CommentJpaEntity,CommentJpaRepository}.java`, `PostPersistenceAdapter`(댓글 저장·조회·댓글 수), `PurgeMemberPostsService`(댓글 삭제 연결), 닉네임 읽기는 `adapter/out/member/PostAuthorAdapter` 재사용
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
 4. 웹 어댑터: `PostController`의 댓글 메서드, Request·Response, 목록 조건(`size` 1~50·기본 20, `cursor` 1 이상), `PostResponse`·목록 항목에 `commentCount`. 댓글 서비스는 글 서비스와 같이 먼저 `CommunityAccess`를 부른다([access.md](access.md) 1단계). `PublicEndpoints`에는 더하지 않는다 (고침 #790: 공개 읽기 경로에 더하던 것) — S2·S3·S4의 웹 검증, #790-S6
@@ -217,6 +217,7 @@
 - 댓글 작성은 글 하나에 횟수 제한을 두지 않는다. 도배는 신고·관리 기능이 생길 때 다룬다.
 - 같은 댓글을 두 번 보내는 연타는 막지 않는다. 두 번 쓰면 두 개가 생긴다. 글쓰기(#21)와 같다.
 - 수정 요청은 `PUT`으로 `body`만 보낸다. 지운 댓글과 글 번호가 다른 댓글은 404다.
+- 댓글을 고치거나 지울 때 글이 보이는지는 댓글을 읽을 때만 본다. 읽은 직후 작성자가 글을 지우면 그 요청은 200·204로 끝나지만, 지운 글의 댓글은 목록·댓글 수·고치기·지우기에서 모두 404라 보이는 결과는 같다. 그래서 글 행을 잠그지 않는다(#784)
 - 시나리오 테스트는 같은 Spring 컨텍스트를 쓰는 테스트와 DB를 같이 쓰므로(#219), 테스트마다 `comments`와 `posts`를 지운다.
 - 구현 계획에 쓴 파일 이름과 클래스 이름은 현재 코드(`community/` 아래 `PostController`, `LoadPostPort`, `PostAuthorAdapter`, `PurgeMemberPostsService`)를 읽고 정했고, 구현 때 어긋나면 이 문서를 고친다.
 

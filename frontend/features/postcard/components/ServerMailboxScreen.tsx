@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
@@ -62,6 +62,8 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   const [memory, setMemory] = useState<ComposerMemory>();
   const [explanation, setExplanation] = useState<{ text: string; required: boolean }>();
   const [consent, setConsent] = useState(false);
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const adultConfirmationNoticeId = useId();
   const [restoring, setRestoring] = useState(retryPostcardId !== null);
   const [drawing, setDrawing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -96,6 +98,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
         setMemory(result.memory);
         setExplanation(result.note === undefined ? undefined : { text: result.note, required: false });
         setConsent(result.consent);
+        setAdultConfirmed(result.adultConfirmed);
       } else {
         setMemory(result);
       }
@@ -116,6 +119,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     active.current = controller;
     setDrawing(true);
     setConsent(false);
+    setAdultConfirmed(false);
     setMemory(undefined);
     setExplanation(undefined);
     setError(undefined);
@@ -133,7 +137,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   }
 
   const source = memory?.kind === "memory" ? memory.source : undefined;
-  const draft = { source, consent, note: explanation?.text, noteRequired: explanation?.required, remainingAfterConflict };
+  const draft = { source, consent, adultConfirmed, note: explanation?.text, noteRequired: explanation?.required, remainingAfterConflict };
   const canSubmit = canRequestPostcard(draft);
   const canRetry = canRetryPostcardRequest(remainingAfterConflict);
   const drawLabel = memory?.kind === "missing" ? memory.action : source ? "다시 뽑기" : "기억 뽑기";
@@ -210,6 +214,12 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
             <input type="checkbox" checked={consent} disabled={!source || submitting} onChange={(event) => setConsent(event.target.checked)} />
             <span>{postcardConsentNotice}</span>
           </label>
+          <label className={lifeStyles.checkLabel}>
+            <input type="checkbox" checked={adultConfirmed} disabled={!source || submitting}
+              aria-describedby={adultConfirmationNoticeId} onChange={(event) => setAdultConfirmed(event.target.checked)} />
+            <span>만 18세 이상이에요</span>
+          </label>
+          <p id={adultConfirmationNoticeId}>AI 엽서는 만 18세 이상만 만들 수 있어요</p>
           <button className="button primary full" type="submit" disabled={restoring || drawing || submitting || !canSubmit}>
             <Icon name="mail" size={17} />
             {submitting ? "요청하는 중…" : "이 기억으로 엽서 요청하기"}

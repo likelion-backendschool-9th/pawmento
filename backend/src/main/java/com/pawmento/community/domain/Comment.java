@@ -3,6 +3,7 @@ package com.pawmento.community.domain;
 import java.time.Instant;
 
 import com.pawmento.community.domain.exception.InvalidCommentException;
+import com.pawmento.community.domain.exception.NotCommentAuthorException;
 
 import lombok.Getter;
 
@@ -14,10 +15,12 @@ public class Comment {
 	private Long id;
 	private final Long postId;
 	private final Long authorId;
-	private final String body;
+	private String body;
 	private Instant createdAt;
 	private Instant editedAt;
 	private Instant deletedAt;
+	// 지우면 true가 되고, 영속성 어댑터가 deleted_at을 채운다
+	private boolean deleted;
 	private Long version;
 
 	private Comment(Long postId, Long authorId, String body) {
@@ -44,8 +47,26 @@ public class Comment {
 		comment.createdAt = createdAt;
 		comment.editedAt = editedAt;
 		comment.deletedAt = deletedAt;
+		comment.deleted = deletedAt != null;
 		comment.version = version;
 		return comment;
+	}
+
+	// 본문이 같아도 수정 요청은 저장하고, 고친 시각은 영속성 어댑터가 채운다
+	public void edit(Long memberId, String body) {
+		requireWrittenBy(memberId);
+		this.body = requireBody(body);
+	}
+
+	public void delete(Long memberId) {
+		requireWrittenBy(memberId);
+		this.deleted = true;
+	}
+
+	public void requireWrittenBy(Long memberId) {
+		if (!authorId.equals(memberId)) {
+			throw new NotCommentAuthorException();
+		}
 	}
 
 	private static String requireBody(String body) {

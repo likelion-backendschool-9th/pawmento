@@ -8,6 +8,7 @@ import { questionWriteRoute } from "../../question/utils/questionWriteView";
 import { ServerQuestionWriter } from "../../question/components/ServerQuestionWriter";
 import { questionReadRoute } from "../../question/api/questionReadApi";
 import { ServerQuestionScreen } from "../../question/components/ServerQuestionScreen";
+import { useSyncExternalStore } from "react";
 import { redirect, RedirectType, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
@@ -18,6 +19,7 @@ import { isAdminPath, isHttpEntryRoute } from "../utils/httpEntryRoute";
 import { AdminWorkspace } from "@/features/admin/components/AdminWorkspace";
 import { EmptyState } from "./WorkspaceUi";
 import { SelectedServerPetProvider, useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
+import { petRemovalHold } from "../../pet/utils/petRemovalHold";
 import { ServerHomeScreen } from "../../pet/components/ServerHomeScreen";
 import { DiaryConsentBoundary } from "../../diary/hooks/DiaryConsentContext";
 import { DiarySubmissionBoundary } from "../../diary/hooks/DiarySubmissionContext";
@@ -110,10 +112,11 @@ export function AuthenticatedLayout({
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { dependencies } = useApp();
   const { state, recheckState, explicitPetId, entryPending } = useSelectedPetContext();
+  const removalHeldPetId = useSyncExternalStore(petRemovalHold.subscribe, petRemovalHold.get, () => null);
   const modePetId = legacyPetModeId(pathname);
   if (modePetId) redirect(petManagementModeHref(modePetId, "direct"));
   // 함께하는 아이가 0마리면 일반 화면의 내용·요청을 열기 전에 첫 선택으로 바꾼다(#626-S3)
-  const entry = emptyPetEntry(pathname, explicitPetId, state, recheckState, entryPending);
+  const entry = emptyPetEntry(pathname, explicitPetId, state, recheckState, entryPending, removalHeldPetId);
   if (entry === "welcome") redirect("/welcome", RedirectType.replace);
   // 0마리 최초 설정과 확인 중인 화면에는 일반 메뉴를 두지 않는다(#626 최초 설정 경계)
   const bare = hidesAppMenu(pathname, entry, state, recheckState);

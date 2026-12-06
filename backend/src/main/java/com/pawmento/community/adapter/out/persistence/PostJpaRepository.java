@@ -112,6 +112,10 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	@Query(value = "select id from posts where id = :id for update", nativeQuery = true)
 	Optional<Long> lockForPurge(@Param("id") Long id);
 
+	// #365-S15 공유 잠금은 댓글 등록끼리 기다리지 않게 하고, 파기의 배타 잠금과는 순서대로 처리된다
+	@Query(value = "select id from posts where id = :id for share", nativeQuery = true)
+	Optional<Long> lockForCommentCreation(@Param("id") Long id);
+
 	@Modifying
 	@Query("delete from PostJpaEntity p where p.id = :id")
 	int deleteRow(@Param("id") Long id);

@@ -16,7 +16,6 @@ import { managedPetBirthInfo } from "../utils/managedPetBirthInfo";
 import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
 import { PetManagementTabs } from "./PetManagementTabs";
 import { Icon } from "@/components/Icon";
-import { PetManagementRemoval } from "./PetManagementRemoval";
 import { initialPetManagementTab, petManagementModeHref } from "../utils/petManagementMode";
 import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import { PetList } from "./PetScreens";
@@ -86,7 +85,7 @@ function ServerList({ session, listMine }: {
         (state.pets.length ? (
           <div className={listStyles.cards}>
             {state.pets.filter((pet) => pet.mode === mode).map((pet) => (
-              <ManagedPetCard key={pet.id} pet={pet} onReload={() => setAttempt((value) => value + 1)} />
+              <ManagedPetCard key={pet.id} pet={pet} />
             ))}
           </div>
         ) : null)}
@@ -116,16 +115,14 @@ function LoginRequired() {
   );
 }
 
-function ManagedPetCard({ pet, onReload }: { pet: ManagedPet; onReload: () => void }) {
+function ManagedPetCard({ pet }: { pet: ManagedPet }) {
   const birth = managedPetBirthInfo(pet);
   return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
     mode={pet.mode} role="OWNER"
     birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
     profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
-    managementActions={<>
-      <Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
-      <PetManagementRemoval pet={pet} href="/pets" onReload={onReload} />
-    </>}>
+    // 삭제는 관리 상세(#814 흐름)에 있다. 카드의 삭제 버튼은 연동 이슈에서 연다
+    managementActions={<Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>}>
     <ServerPetSelectButton petId={pet.id} indicateCurrent />
   </PetManagementCard>;
 }

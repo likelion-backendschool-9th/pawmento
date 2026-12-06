@@ -11,7 +11,13 @@ public interface PostPurgePort {
 	// 글 행을 잠근다. 이미 인증을 통과한 작성자의 수정·삭제가 끝나기를 기다린다. 그 사이 행이 없어졌으면 false다
 	boolean lock(Long postId);
 
-	// 첨부 연결을 먼저 지운 뒤 부른다
+	// 이미 지운 댓글도 행까지 지운다
+	void deleteCommentsByAuthor(Long authorId);
+
+	// 글 행을 잠근 뒤 부른다. 이미 지운 댓글도 행까지 지운다
+	void deleteCommentsByPost(Long postId);
+
+	// 첨부 연결과 댓글을 먼저 지운 뒤 부른다
 	void delete(Long postId);
 
 }

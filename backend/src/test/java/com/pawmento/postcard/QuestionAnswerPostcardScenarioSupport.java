@@ -40,6 +40,8 @@ abstract class QuestionAnswerPostcardScenarioSupport extends PostcardScenarioSup
   }
 
   static String answerSource(long id) {
-    return "{\"source\":{\"kind\":\"QUESTION_ANSWER\",\"id\":" + id + "},\"consent\":true}";
+    return "{\"source\":{\"kind\":\"QUESTION_ANSWER\",\"id\":"
+        + id
+        + "},\"consent\":true,\"adultConfirmed\":true}";
   }
 }

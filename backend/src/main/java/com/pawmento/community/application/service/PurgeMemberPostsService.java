@@ -33,8 +33,10 @@ public class PurgeMemberPostsService implements PurgeMemberPostsUseCase {
 				continue;
 			}
 			attachments.replace(memberId, postId, postAttachmentsPort.findIds(postId), List.of());
+			postPurgePort.deleteCommentsByPost(postId);
 			postPurgePort.delete(postId);
 		}
+		postPurgePort.deleteCommentsByAuthor(memberId);
 	}
 
 }

@@ -51,8 +51,11 @@ public class AgreeConsentService implements AgreeConsentUseCase {
 				&& loadLocationRevocationPort.latestStatus(member.getId()) == LocationRevocationStatus.PROCESSING) {
 			throw new LocationRevocationInProgressException();
 		}
+		Instant now = Instant.now(clock);
 		ConsentAgreement.apply(member, agreed);
+		// 동의를 기다리던 회원은 처음 필수 동의를 마친 이 시각에 가입을 마친다. 재동의는 처음 시각을 바꾸지 않는다 (#751-R1, #815)
+		member.completePendingSignup(now);
 		saveMemberPort.save(member);
-		recordConsentPort.record(member.getId(), agreed, Instant.now(clock));
+		recordConsentPort.record(member.getId(), agreed, now);
 	}
 }

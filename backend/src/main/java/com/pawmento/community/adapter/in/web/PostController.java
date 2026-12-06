@@ -17,8 +17,12 @@ import com.pawmento.community.application.port.in.CreateCommentCommand;
 import com.pawmento.community.application.port.in.CreateCommentUseCase;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
+import com.pawmento.community.application.port.in.DeleteCommentCommand;
+import com.pawmento.community.application.port.in.DeleteCommentUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
 import com.pawmento.community.application.port.in.DeletePostUseCase;
+import com.pawmento.community.application.port.in.EditCommentCommand;
+import com.pawmento.community.application.port.in.EditCommentUseCase;
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.GetPostQuery;
@@ -50,6 +54,8 @@ public class PostController {
 	private final ListPostCategoriesUseCase listPostCategoriesUseCase;
 	private final CreateCommentUseCase createCommentUseCase;
 	private final ListCommentsUseCase listCommentsUseCase;
+	private final EditCommentUseCase editCommentUseCase;
+	private final DeleteCommentUseCase deleteCommentUseCase;
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -110,6 +116,19 @@ public class PostController {
 			@Valid ListCommentsRequest request) {
 		return CommentPageResponse.from(listCommentsUseCase
 			.list(new ListCommentsQuery(memberId, postId, request.sizeOrDefault(), request.cursor())));
+	}
+
+	@PutMapping("/{postId}/comments/{commentId}")
+	CommentResponse editComment(@LoginMember Long memberId, @PathVariable Long postId, @PathVariable Long commentId,
+			@Valid @RequestBody EditCommentRequest request) {
+		return CommentResponse.from(editCommentUseCase
+			.edit(new EditCommentCommand(memberId, postId, commentId, request.body())));
+	}
+
+	@DeleteMapping("/{postId}/comments/{commentId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void deleteComment(@LoginMember Long memberId, @PathVariable Long postId, @PathVariable Long commentId) {
+		deleteCommentUseCase.delete(new DeleteCommentCommand(memberId, postId, commentId));
 	}
 
 }

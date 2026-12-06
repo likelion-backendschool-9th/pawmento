@@ -2,6 +2,11 @@ import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/re
 import type {
   AdminReportListQuery, AdminReportListSource, AdminReportPage, AdminReportRow, AdminReportStatus, AdminReportTargetState,
 } from "../types/adminReport.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import type {
+  AdminQuestionRow, AdminQuestionSource, QuestionListFilter, QuestionMode,
+} from "../types/adminQuestion.ts";
+import { normalizeQuestionInput } from "./questionListState.ts";
 export type ReportStatus = "대기" | "처리 완료" | "기각";
 export type ReportResolution = Exclude<ReportStatus, "대기">;
 
@@ -19,17 +24,11 @@ export type PreviewReport = {
   memo?: string;
 };
 
-export type QuestionMode = "일상" | "정원";
+export type { QuestionListFilter, QuestionMode } from "../types/adminQuestion.ts";
+export { questionModeFilters, questionStatusFilters } from "../types/adminQuestion.ts";
+export { parseQuestionSearch } from "./questionListState.ts";
 
-export type PreviewQuestion = {
-  id: number;
-  text: string;
-  mode: QuestionMode;
-  enabled: boolean;
-  createdAt: string;
-  updatedAt: string;
-  version: number;
-};
+export type PreviewQuestion = AdminQuestionRow;
 
 // 예시 신고 ID는 API의 reportId처럼 숫자이고, 커서 이동을 확인하도록 내림차순으로 둔다 (#666 화면과 데이터 흐름)
 const reportRows: Omit<PreviewReport, "reason">[] = [
@@ -178,27 +177,6 @@ const questions: PreviewQuestion[] = questionRows.map(([id, mode, enabled, text,
   id, mode, enabled, text, createdAt: at, updatedAt: at, version: 0,
 }));
 
-export const questionModeFilters = ["전체", "일상", "정원"] as const;
-export const questionStatusFilters = ["전체", "활성", "비활성"] as const;
-export type QuestionListFilter = {
-  q: string;
-  mode: typeof questionModeFilters[number];
-  status: typeof questionStatusFilters[number];
-};
-
-const questionTextLimit = 300;
-
-// 실제 질문 API의 strip 후 1~300자 기준을 따르고, 저장할 수 없는 널 문자는 거절한다.
-function normalizeQuestionInput(input: string) {
-  const text = input.trim();
-  return text.length <= questionTextLimit && !text.includes("\u0000") ? text : null;
-}
-
-export function parseQuestionSearch(input: string) {
-  const q = normalizeQuestionInput(input);
-  return q === null ? { status: "invalid" } as const : { status: "valid", q } as const;
-}
-
 export function getPreviewQuestionPage(items: PreviewQuestion[], filter: QuestionListFilter, requestedPage: number) {
   const q = filter.q.toLowerCase();
   const filtered = items
@@ -250,6 +228,34 @@ export function applyOtherAdminQuestionEdit(items: PreviewQuestion[], id: number
   if (!current) return items;
   const result = updatePreviewQuestion(items, id, current.version, { text: `${current.text} (다른 관리자 수정)` });
   return result.status === "saved" ? result.questions : items;
+}
+
+// 예시 질문을 실제 화면과 같은 출처로 감싼다. 변경은 이 출처 안에만 남고 초기화하면 새 출처를 만든다 (#750 화면과 데이터 흐름)
+export function createPreviewQuestionSource(initial: PreviewQuestion[] = questions): AdminQuestionSource {
+  let items = initial;
+  const fail = (code: string, message: string): never => { throw new ApplicationError(code, message); };
+  const find = (id: number) => items.find((item) => item.id === id) ?? fail("NOT_FOUND", "해당 질문을 찾을 수 없어요.");
+  return {
+    list: async (filter, page) => getPreviewQuestionPage(items, filter, page),
+    get: async (id) => find(id),
+    async create(mode, text) {
+      const result = createPreviewQuestion(items, mode, text);
+      if (result.status === "invalid") return fail("VALIDATION", "질문 문구를 확인해 주세요.");
+      items = result.questions;
+      return result.question;
+    },
+    async update(id, version, change) {
+      const result = updatePreviewQuestion(items, id, version, change);
+      if (result.status === "missing") return fail("NOT_FOUND", "해당 질문을 찾을 수 없어요.");
+      if (result.status === "invalid") return fail("VALIDATION", "질문 문구를 확인해 주세요.");
+      if (result.status === "conflict") return fail("CONFLICT", "다른 관리자가 먼저 이 질문을 바꿨어요.");
+      items = result.questions;
+      return result.question;
+    },
+    async simulateOtherEdit(id) {
+      items = applyOtherAdminQuestionEdit(items, id);
+    },
+  };
 }
 
 export function createAdminPreview(): { reports: PreviewReport[]; questions: PreviewQuestion[] } {

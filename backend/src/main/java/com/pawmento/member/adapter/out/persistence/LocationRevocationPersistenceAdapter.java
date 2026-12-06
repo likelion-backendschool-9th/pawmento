@@ -40,9 +40,11 @@ class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort
 
 	// 바로 flush해 유니크 제약 위반이 이 트랜잭션 안에서 드러나게 한다
 	@Override
-	public LocationRevocationJob create(Long memberId, UUID idempotencyKey, long expectedRevision, Instant now) {
+	public LocationRevocationJob create(Long memberId, UUID idempotencyKey, long expectedRevision,
+			long mediaUpperAssetId, Instant now) {
 		return jpaRepository
-				.saveAndFlush(LocationRevocationJpaEntity.processing(memberId, idempotencyKey, expectedRevision, now))
+				.saveAndFlush(LocationRevocationJpaEntity.processing(memberId, idempotencyKey, expectedRevision,
+						mediaUpperAssetId, now))
 				.toJob();
 	}
 }
