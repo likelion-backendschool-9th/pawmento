@@ -59,13 +59,9 @@ export function MorePetsCard() {
   const pet = selected ? cardPet(selected) : null;
   return (
     <section className={s.petCard} aria-label="현재 반려동물 관리">
-      <Link href="/pets" className={s.cardHeading}>
-        <span>반려동물 관리</span>
-        <Icon name="chevron" size={16} />
-      </Link>
       {pet ? (
         <>
-          <div className={s.petContent}>
+          <Link href="/pets" className={s.petContent} aria-label={`${pet.name} 반려동물 관리`}>
             <NavPetPortrait pet={pet} className={s.petPortrait} />
             <div className={s.petInfo}>
               <h2>{pet.name}</h2>
@@ -82,7 +78,8 @@ export function MorePetsCard() {
                 {pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 일상"}
               </span>
             </div>
-          </div>
+            <Icon name="chevron" size={20} />
+          </Link>
           <Link
             className={s.familyLink}
             href={
@@ -97,9 +94,10 @@ export function MorePetsCard() {
           </Link>
         </>
       ) : (
-        <p className={s.cardStatus}>
-          반려동물 관리에서 함께하는 아이를 확인해 주세요.
-        </p>
+        <Link href="/pets" className={s.cardStatus}>
+          <span>함께하는 아이를 확인해 주세요.</span>
+          <Icon name="chevron" size={20} />
+        </Link>
       )}
     </section>
   );
