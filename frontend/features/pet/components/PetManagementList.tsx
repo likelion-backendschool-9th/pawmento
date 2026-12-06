@@ -3,7 +3,6 @@
 import { useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/app/AppProvider";
-import { serverPetSpeciesName } from "../types/petSpecies";
 import { ServerPetSelectButton } from "./ServerPetSelectButton";
 import { MyFamilyPets } from "../../family/components/MyFamilyPets";
 import type { ManagedPet } from "../types/ManagedPet";
@@ -110,10 +109,9 @@ function LoginRequired() {
 function ManagedPetCard({ pet }: { pet: ManagedPet }) {
   const birth = managedPetBirthInfo(pet);
   return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
-    kind={serverPetSpeciesName(pet) ?? ""} mode={pet.mode} role="OWNER"
+    mode={pet.mode} role="OWNER"
     birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
-    profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
-    familyHref={`/pets/manage/${encodeURIComponent(pet.id)}/family`}>
-    <ServerPetSelectButton petId={pet.id} />
+    profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}>
+    <ServerPetSelectButton petId={pet.id} indicateCurrent />
   </PetManagementCard>;
 }

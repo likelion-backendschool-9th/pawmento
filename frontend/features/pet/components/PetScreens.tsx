@@ -1,7 +1,6 @@
 "use client";
 import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
 import listStyles from "./PetManagementList.module.css";
-import { petSpeciesName } from "../../shell/utils/presentation";
 import { birthSelectionLabel } from "../utils/birthDateSelection";
 
 import Link from "next/link";
@@ -65,9 +64,9 @@ export function PetList() {
             const owner = !pet.accessRole || pet.accessRole === "OWNER";
             const familyHref = `/pets/${pet.id}/family`;
             return <PetManagementCard key={pet.id} name={pet.name} photo={pet.photoUrl}
-              kind={petSpeciesName(pet) ?? ""} mode={pet.mode} role={owner ? "OWNER" : "FAMILY"}
+              mode={pet.mode} role={owner ? "OWNER" : "FAMILY"}
               birth={pet.birthday ? pet.birthday.replaceAll("-", ".") : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "생일 미등록"}
-              profileHref={owner ? `/pets/${pet.id}` : familyHref} familyHref={familyHref}>
+              profileHref={owner ? `/pets/${pet.id}` : familyHref}>
               <button className="button secondary full" disabled={busy || app.state.selectedPetId === pet.id}
                 aria-pressed={app.state.selectedPetId === pet.id}
                 aria-label={`${pet.name}${app.state.selectedPetId === pet.id ? " · 현재 기록 중인 아이" : "와 기록하기"}`}
