@@ -1,5 +1,5 @@
 export type ReportStatus = "대기" | "처리 완료" | "기각";
-type ReportResolution = Exclude<ReportStatus, "대기">;
+export type ReportResolution = Exclude<ReportStatus, "대기">;
 
 export type PreviewReport = {
   id: string;
@@ -7,8 +7,9 @@ export type PreviewReport = {
   reason: string;
   received: string;
   status: ReportStatus;
+  targetStatus: "공개" | "숨김" | "삭제됨";
+  snapshot: { title: string; body: string } | null;
   memo?: string;
-  expired?: boolean;
 };
 
 export type PreviewQuestion = {
@@ -19,10 +20,40 @@ export type PreviewQuestion = {
 };
 
 const reports: PreviewReport[] = [
-  { id: "보고-001", title: "반복 광고 게시글", reason: "스팸·광고", received: "12.05 14:02", status: "대기" },
-  { id: "보고-002", title: "비방성 표현이 포함된 게시글", reason: "욕설·비방", received: "12.05 13:41", status: "대기" },
-  { id: "보고-003", title: "부적절한 내용이 포함된 게시글", reason: "부적절한 내용", received: "12.05 12:58", status: "처리 완료", expired: true },
+  {
+    id: "보고-001", title: "반복 광고 게시글", reason: "스팸·광고", received: "12.05 14:02", status: "대기",
+    targetStatus: "공개",
+    snapshot: { title: "반복 광고 게시글", body: "반려동물 용품을 할인 중입니다. 구매 문의는 홍보 계정에 남겨 주세요." },
+  },
+  {
+    id: "보고-002", title: "비방성 표현이 포함된 게시글", reason: "욕설·비방", received: "12.05 13:41", status: "대기",
+    targetStatus: "공개",
+    snapshot: { title: "비방성 표현이 포함된 게시글", body: "이 사진을 올린 보호자는 배려가 없네요. 다음 모임에는 부르지 마세요." },
+  },
+  {
+    id: "보고-003", title: "보관 기간이 지난 신고", reason: "부적절한 내용", received: "12.05 12:58", status: "대기",
+    targetStatus: "삭제됨", snapshot: null,
+  },
+  {
+    id: "보고-004", title: "커뮤니티 이용 수칙을 위반한 게시글", reason: "스팸·광고", received: "12.05 11:20", status: "처리 완료",
+    targetStatus: "숨김",
+    snapshot: { title: "커뮤니티 이용 수칙을 위반한 게시글", body: "동물용품 공동구매 안내를 다시 올립니다." },
+    memo: "반복 광고 게시글을 숨김 처리했어요.",
+  },
 ];
+
+export const reportFilters = ["전체", "대기", "처리 완료", "기각"] as const;
+export type ReportFilter = typeof reportFilters[number];
+
+export function getPreviewReportPage(reports: PreviewReport[], filter: ReportFilter, requestedPage: number) {
+  const pageSize = 2;
+  const filtered = filter === "전체" ? reports : reports.filter((report) => report.status === filter);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const page = Number.isSafeInteger(requestedPage) ? Math.min(Math.max(1, requestedPage), pageCount) : 1;
+  const start = (page - 1) * pageSize;
+
+  return { page, pageCount, items: filtered.slice(start, start + pageSize) };
+}
 
 export function createAdminPreview(): { reports: PreviewReport[]; questions: PreviewQuestion[] } {
   return {
@@ -36,7 +67,12 @@ export function createAdminPreview(): { reports: PreviewReport[]; questions: Pre
 
 export function resolvePreviewReport(reports: PreviewReport[], id: string, status: ReportResolution, memo: string) {
   return reports.map((report) => report.id === id && report.status === "대기"
-    ? { ...report, status, memo }
+    ? {
+      ...report,
+      status,
+      memo,
+      targetStatus: status === "처리 완료" && report.targetStatus === "공개" ? "숨김" : report.targetStatus,
+    }
     : report);
 }
 

@@ -1,18 +1,19 @@
 "use client";
 
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
-import { createAdminPreview, previewErrors, resolvePreviewReport, type PreviewQuestion, type PreviewReport, type ReportStatus } from "../utils/adminPreviewData";
+import { createAdminPreview, previewErrors, resolvePreviewReport, type PreviewQuestion, type PreviewReport } from "../utils/adminPreviewData";
 import { AdminOverview, ErrorTable, ReportTable } from "./AdminOverview";
-import { AdminWorkspace, previewHref, previewSection } from "./AdminWorkspace";
+import { AdminReportPreview } from "./AdminReportPreview";
+import { AdminWorkspace, previewReportHref, previewSection } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type ViewState = "ready" | "empty" | "loading" | "error" | "unauthorized" | "forbidden" | "uncollected";
 
 export function AdminPreview() {
   const search = useSearchParams();
+  const router = useRouter();
   const section = previewSection(search.get("view"));
   const [data, setData] = useState(createAdminPreview);
   const [revision, setRevision] = useState(0);
@@ -26,6 +27,7 @@ export function AdminPreview() {
     setRevision((value) => value + 1);
     setViewState("ready");
     setPeriod(7);
+    if (section === "reports") router.replace(previewReportHref(), { scroll: false });
   }
 
   return <AdminWorkspace preview section={section} actions={
@@ -47,7 +49,7 @@ export function AdminPreview() {
     {viewState !== "ready" ? <PreviewState state={viewState} retry={() => setViewState("ready")} />
       : <div key={revision}>
         {section === "overview" && <AdminOverview reports={data.reports} period={period} />}
-        {section === "reports" && <ReportPreview reports={data.reports} selectedId={search.get("report")} resolve={(id, status, memo) => {
+        {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
         }} />}
         {section === "questions" && <QuestionPreview questions={data.questions} save={(question) => setData((current) => ({
@@ -76,44 +78,6 @@ function PreviewState({ state, retry }: { state: Exclude<ViewState, "ready">; re
     <p role={state === "error" || state === "forbidden" ? "alert" : "status"}>{messages[state]}</p>
     {state === "error" && <button className="button primary" type="button" onClick={retry}>다시 시도</button>}
   </section>;
-}
-
-function ReportPreview({ reports, selectedId, resolve }: {
-  reports: PreviewReport[];
-  selectedId: string | null;
-  resolve: (id: string, status: "처리 완료" | "기각", memo: string) => void;
-}) {
-  const [filter, setFilter] = useState<ReportStatus | "전체">("전체");
-  const selected = selectedId && reports.find(({ id }) => id === selectedId);
-
-  return <div className={styles.dashboardGrid}>
-    <section className={styles.panel}>
-      <div className={styles.panelHeading}><h2>접수된 신고</h2>
-        <label>상태 <select value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
-          <option>전체</option><option>대기</option><option>처리 완료</option><option>기각</option>
-        </select></label>
-      </div>
-      <ReportTable reports={reports.filter((report) => filter === "전체" || report.status === filter)} details />
-    </section>
-    {selectedId && <section className={styles.panel}>
-      <div className={styles.panelHeading}><h2>신고 상세</h2><Link href={previewHref("reports")}>닫기</Link></div>
-      {selected ? <div key={selected.id}>
-        <h3>{selected.title}</h3>
-        <p>{selected.reason} · {selected.received} · {selected.status}</p>
-        <p>{selected.expired ? "접수 당시 내용의 보관 기간이 지났어요." : "접수 시 저장된 예시 게시글입니다."}</p>
-        {selected.status === "대기" ? <form className={styles.form} onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          const memo = String(form.get("memo") ?? "").trim();
-          if (memo) resolve(selected.id, form.get("status") === "기각" ? "기각" : "처리 완료", memo);
-        }}>
-          <label>처리 결과<select name="status"><option value="처리 완료">게시글 숨김</option><option>기각</option></select></label>
-          <label>처리 사유<textarea name="memo" required maxLength={300} rows={3} /></label>
-          <button className="button primary" type="submit">처리 결과 저장</button>
-        </form> : selected.memo && <p role="status">처리 사유 · {selected.memo}</p>}
-      </div> : <p>해당 신고를 찾을 수 없어요.</p>}
-    </section>}
-  </div>;
 }
 
 function QuestionPreview({ questions, save }: { questions: PreviewQuestion[]; save: (input: PreviewQuestion) => void }) {
@@ -183,7 +147,7 @@ function MemberPreview({ reports }: { reports: PreviewReport[] }) {
     {member ? <>
       <dl className={styles.detailList}><div><dt>회원</dt><dd>예시회원#0101</dd></div><div><dt>가입 시각</dt><dd>2026.12.01 09:10</dd></div>
         <div><dt>계정 상태</dt><dd>정상</dd></div><div><dt>소유 반려동물</dt><dd>1마리</dd></div></dl>
-      <h3>관련 신고와 조치</h3><ReportTable reports={reports.slice(0, 1)} details />
+      <h3>관련 신고와 조치</h3><ReportTable reports={reports.slice(0, 1)} reportHref={(reportId) => previewReportHref({ reportId })} />
     </> : searched !== null && <p role="status">일치하는 회원을 찾을 수 없어요.</p>}
   </section>;
 }
