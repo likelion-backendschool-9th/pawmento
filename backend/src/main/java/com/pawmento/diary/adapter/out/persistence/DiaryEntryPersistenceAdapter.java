@@ -5,6 +5,7 @@ import com.pawmento.diary.application.port.out.*;
 import com.pawmento.diary.domain.DiaryEntry;
 import com.pawmento.diary.domain.DiaryListFilter;
 import com.pawmento.diary.domain.DiaryLocationIntent;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,6 +34,8 @@ public class DiaryEntryPersistenceAdapter
         LoadDiaryCalendarPort,
         LoadAttachedDiaryEntriesPort,
         LoadDiaryEntryIdsPort,
+        LoadDiaryAuthorsPort,
+        LoadFirstDiaryTimesPort,
         DiaryAttachmentsPort,
         DiaryPurgePort,
         DiaryLocationErasurePort {
@@ -76,6 +79,20 @@ public class DiaryEntryPersistenceAdapter
   @Override
   public List<Long> entryIds(Long petId) {
     return read(() -> rows.findIdsByPetId(petId));
+  }
+
+  public List<Long> authorsCreatedBetween(Instant from, Instant toExclusive) {
+    return read(() -> rows.findAuthorsCreatedBetween(from, toExclusive));
+  }
+
+  public Map<Long, Instant> firstCreatedAt(List<Long> memberIds) {
+    return read(
+        () -> {
+          var times = new HashMap<Long, Instant>();
+          for (var row : rows.findFirstSaves(memberIds))
+            times.put(row.getMemberId(), row.getFirstSavedAt());
+          return times;
+        });
   }
 
   // 도메인으로 복원하지 않고 잠근 행에서 삭제에 필요한 값만 읽는다. 위치·제목이 어긋난 옛 데이터도 지울 수 있다 (#540 리뷰)

@@ -24,6 +24,7 @@
 | 사진 위치 자동 연결·작성 화면 주소 표시 계획 | [photo-location-auto.md](photo-location-auto.md), [#678](https://github.com/likelion-backendschool-9th/pawmento/issues/678) |
 | 제목 입력·표시 계획 | [title.md](title.md), #32-R7 |
 | 일상 홈 다이어리 요약 API | [home-data.md](../garden/home-data.md#1-일상-홈의-다이어리-요약-692-r1), [#692](https://github.com/likelion-backendschool-9th/pawmento/issues/692), [#719](https://github.com/likelion-backendschool-9th/pawmento/issues/719) |
+| 관리자 첫 기록 집계용 작성자·최초 저장 시각 조회 | [activation-metrics.md](../admin/activation-metrics.md#담당-도메인과-확인할-계약), [#802](https://github.com/likelion-backendschool-9th/pawmento/issues/802) |
 | 탈퇴한 작성자 표시(보관 중)와 30일 뒤 다이어리 지우기 | [withdrawn-author.md](withdrawn-author.md), [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) |
 | 개발 이슈 | [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
@@ -62,6 +63,12 @@
 
 `diaryId`는 **실제 diary 일기의 서버 발급 ID**다. diary 응답·Command/Query·첨부 관계·지도 핀과 내부 위치 포트에서 같은 이름을 사용한다. 위치 모델은 `DiaryLocation`, 저장소는 `diary_location.diary_id`다. 질문 답변은 독립된 `answerId`를 사용한다. 프론트 저장 모델도 자유 일기 `DiaryEntry`, 질문 답변 `QuestionAnswer`로 분리한다. 기존 DB 이름은 [이름 정리](naming-cleanup.md)의 이관 규칙을 따른다. (고침 #32: ID·저장 모델 이름 통일)
 
+관리자 첫 기록 집계(#751)에는 입력 포트 두 개로 일기 정보를 준다 (#802, 12/6 D-Gyun103님과 합의).
+- `ListDiaryAuthorsUseCase`: 저장 시각(`created_at`)이 `[from, toExclusive)`인 일기의 작성자 id. 수정 시각은 보지 않는다.
+- `FindFirstDiaryTimesUseCase`: 받은 작성자마다 남아 있는 일기 중 가장 이른 저장 시각. 기간 이전 일기도 보고, 일기가 없는 작성자는 뺀다.
+- 일기 삭제는 행을 지우는 하드 삭제라, 지우면 남은 일기로 다시 계산한다. 탈퇴 보관 중인 회원의 일기도 30일 뒤 하드 삭제 전까지는 포함한다.
+- 두 포트는 권한을 검사하지 않는다. 회원 id와 시각만 돌려주고, 관리자 쪽이 부르기 전에 현재 ADMIN 역할을 확인한다([#645-R5](../admin/dashboard.md#645-r5-관리자-권한과-응답)). 한국 시간 날짜를 시각 경계로 바꾸는 것과 작성자 목록을 1,000개씩 나누는 것도 관리자 쪽이 한다.
+
 도메인 간 연결은 애플리케이션 포트로 한다. diary가 현재 회원의 아이 접근·작성/수정/삭제 권한과 부모 버전을 검사한 뒤 map 입력 포트로 `diaryId`, `petId`, 원 작성자 `createdBy`, `revision`, nullable 위치를 전달한다. map은 같은 DB 트랜잭션에 참여하며 diary를 역호출해 작성자를 확인하지 않는다. 다른 도메인의 JPA 엔티티·리포지토리를 직접 참조하지 않는다. 상세한 위치 반영 계약은 [위치 연동](../map/photo-location.md)을 따른다.
 
 ## 데이터 구조 제안
@@ -83,6 +90,7 @@
 - 질문의 답변 등록일은 실제 저장 날짜로 고정한다. 자유 일기의 `recorded_date`는 회상한 사건의 날짜로 별도 유지하고 `created_at`은 실제 작성 시각으로 표시하는 안을 제안한다. 질문 날짜와 혼용하지 않는다.
 - 미래 기록 날짜는 첫 범위에서 거부하는 안을 제안한다. 과거 날짜는 허용한다. ‘오늘’은 서버 Asia/Seoul 기준이다.
 - 목록 인덱스 후보는 `(pet_id, recorded_date DESC, id DESC)`다. 가족 멤버십을 먼저 검사한 뒤 아이 단위로 조회하고 달력도 이 조건으로 집계한다. 작성자 필터가 있으면 추가 인덱스를 검토한다. 실제 데이터로 실행 계획을 확인한다.
+- 관리자 첫 기록 집계는 아이 범위가 아니라 전체 일기를 저장 시각으로 본다. 그래서 `(created_at, created_by)`와 `(created_by, created_at)` 인덱스를 둔다 (#802)
 - 폐기된 record·memory 샘플 데이터는 diary의 이관 원본으로 간주하지 않는다. 실제 데이터 이관이 필요하면 별도 이관안에서 출처·아이·작성자를 검증하며, 작성자를 추측해 채우지 않는다. (고침 #80: 샘플 데이터 백필 전제 제거)
 
 ### 첨부 계약
