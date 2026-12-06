@@ -13,6 +13,7 @@ import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
+import com.pawmento.member.application.port.out.LoadMediaUpperAssetIdPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.LocationRevocationJob;
 import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
@@ -37,6 +38,8 @@ class LocationRevocationAcceptor {
 	private final LoadLocationRevocationPort loadLocationRevocationPort;
 
 	private final SaveLocationRevocationPort saveLocationRevocationPort;
+
+	private final LoadMediaUpperAssetIdPort loadMediaUpperAssetIdPort;
 
 	private final Clock clock;
 
@@ -65,8 +68,13 @@ class LocationRevocationAcceptor {
 		member.revokeLocationConsent();
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(member.getId());
+		// 그 회원이 올린 다이어리 사진 id의 최댓값을 상한으로 둔다. 재동의 뒤 올린 사진은 이보다 커서 이 작업이 지우지 않고,
+		// 같은 키 재시도와 같은 세대 철회는 위에서 원래 작업을 돌려주므로 상한이 바뀌지 않는다 (#775).
+		// 사진 업로드는 아직 회원 위치 게이트를 거치지 않아, 수락 전에 동의를 읽은 업로드가 상한보다 큰 id로 늦게 저장될 수 있다.
+		// 이 쓰기 직렬화는 #776에서 업로드를 게이트 안 세대 재검사로 옮길 때 연결한다
+		long mediaUpperAssetId = loadMediaUpperAssetIdPort.upperAssetId(member.getId());
 		LocationRevocationJob job = saveLocationRevocationPort.create(member.getId(), command.idempotencyKey(),
-				command.expectedRevision(), Instant.now(clock));
+				command.expectedRevision(), mediaUpperAssetId, Instant.now(clock));
 		return accepted(job);
 	}
 

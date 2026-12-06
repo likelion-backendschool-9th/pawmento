@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -31,6 +32,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.media.application.port.out.SaveMediaAssetPort;
+import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.member.application.exception.LocationConsentChangedException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
@@ -77,6 +80,9 @@ class LocationConsentScenarioTest {
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+
+	@Autowired
+	private SaveMediaAssetPort saveMedia;
 
 	@Test
 	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 동의 조회(#678)는 예외 없이 같은 판단과 지금 약관 버전을 돌려준다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
@@ -219,7 +225,7 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다 (#774)")
+	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다 (#774, #775)")
 	void duplicateRevokeAll() throws Exception {
 		String email = signUp(true);
 		Long id = idOf(email);
@@ -227,9 +233,12 @@ class LocationConsentScenarioTest {
 				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
 				values (?, 'WALK_RECORD', 'DEVICE', 'OPERATOR', now(), current_date)
 				""", id);
+		long photoIdBeforeRevoke = diaryPhoto(id);
 		UUID key = UUID.randomUUID();
 
 		RevokeAllLocationConsentResult first = revokeAll(id, key, 1);
+		// 수락 뒤에 올라온 사진은 이 작업의 파기 대상이 아니다. 재시도해도 상한을 다시 읽지 않는다 (#775)
+		long photoIdAfterRevoke = diaryPhoto(id);
 		RevokeAllLocationConsentResult retried = revokeAll(id, key, 1);
 		RevokeAllLocationConsentResult otherDevice = revokeAll(id, UUID.randomUUID(), 1);
 
@@ -241,6 +250,9 @@ class LocationConsentScenarioTest {
 		assertThat(revisionOf(email)).as("철회는 세대를 올리지 않는다").isEqualTo(1);
 		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
 				Long.class, id)).as("확인자료").isZero();
+		assertThat(photoIdAfterRevoke).isGreaterThan(photoIdBeforeRevoke);
+		assertThat(jdbcTemplate.queryForObject("select media_upper_asset_id from location_revocation where id = ?",
+				Long.class, first.revocationId())).as("사진 파기 상한").isEqualTo(photoIdBeforeRevoke);
 	}
 
 	@Test
@@ -353,6 +365,14 @@ class LocationConsentScenarioTest {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException(e);
 		}
+	}
+
+	// 회원이 올린 다이어리 사진 하나를 만들고 id를 돌려준다. 상한은 업로드 상태와 상관없이 그 회원의 다이어리 이미지 id 최댓값이다.
+	// media_assets는 반려동물을 외래 키로 가리키지 않고 상한도 반려동물을 보지 않아, petId는 회원마다 겹치지 않는 임의의 값(memberId + 1000)을 쓴다
+	private long diaryPhoto(Long memberId) {
+		MediaAsset asset = MediaAsset.create(memberId, memberId + 1000, "DIARY_ATTACHMENT", "photo.jpg", "image/jpeg",
+				1024, UUID.randomUUID().toString(), Instant.now());
+		return saveMedia.save(asset).getId();
 	}
 
 	private RevokeAllLocationConsentResult revokeAll(Long memberId, UUID key, long expectedRevision) {
