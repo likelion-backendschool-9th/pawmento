@@ -1,8 +1,11 @@
 package com.pawmento.admin;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
@@ -20,6 +23,7 @@ import com.pawmento.question.application.port.in.DeleteQuestionAnswerUseCase;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptCommand;
 import com.pawmento.question.application.port.in.EnsureCurrentQuestionPromptUseCase;
 import com.pawmento.question.application.port.in.QuestionAnswerResult;
+import com.pawmento.question.application.port.out.LoadQuestionAnswerAuthorsPort;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
@@ -29,6 +33,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,6 +64,8 @@ class AdminActivationMetricsScenarioTest {
   @Autowired CreateQuestionAnswerUseCase answers;
   @Autowired DeleteQuestionAnswerUseCase answerDeletes;
   @Autowired TestClock clock;
+  // 공통 테스트 설정이 QuestionAnswerStorePort로 spy한 질문 답변 저장 어댑터와 같은 빈이다
+  @Autowired LoadQuestionAnswerAuthorsPort questionAuthors;
 
   @AfterEach
   void resetClock() {
@@ -107,6 +114,27 @@ class AdminActivationMetricsScenarioTest {
   }
 
   @Test
+  @DisplayName("#751-S2 [동시성] 집계 도중 다른 트랜잭션이 기록을 하드 삭제하고 커밋해도 집계를 시작한 시점의 기록으로 센다")
+  void firstRecordsFromOneSnapshot() throws Exception {
+    clock.setInstant(kst(2040, 3, 1, 9));
+    long admin = admin();
+    long author = member("C");
+    var diary = diaryAt(author, pet(author), kst(2040, 3, 3, 10));
+    // 질문 답변 작성자를 모으는 사이 다른 트랜잭션이 일기를 지우고 커밋한다. 일기 쪽 조회가 이 앞이든 뒤든
+    // READ COMMITTED라면 후보나 최초 시각 중 하나를 놓쳐 0명이 된다
+    doAnswer(call -> {
+      CompletableFuture.runAsync(() -> jdbc.update("delete from diary_entries where id=?", diary.diaryId())).join();
+      return call.callRealMethod();
+    }).when(questionAuthors).authorsAnsweredBetween(any(), any());
+
+    activation(admin, "2040-03-03", "2040-03-03").andExpect(status().isOk())
+        .andExpect(content().json(firstRecords("2040-03-03", 1), true));
+    // 삭제는 커밋됐으므로 다음 집계부터 0명이다
+    activation(admin, "2040-03-03", "2040-03-03")
+        .andExpect(content().json(firstRecords("2040-03-03", 0), true));
+  }
+
+  @Test
   @DisplayName("#751-S3 시작일 자정은 포함하고 종료일 다음 날 자정은 빼며, 비로그인 401·일반 회원과 권한 회수 세션 403이다")
   void periodBoundaryAndAdminAccess() throws Exception {
     clock.setInstant(kst(2038, 2, 1, 9));
@@ -124,6 +152,9 @@ class AdminActivationMetricsScenarioTest {
     // 시작일이 종료일보다 늦거나 날짜 형식이 아니면 400이다
     activation(admin, "2038-02-05", "2038-02-03").andExpect(status().isBadRequest());
     activation(admin, "2038-2-3", "2038-02-05").andExpect(status().isBadRequest());
+    // 네 자리 연도만 받는다. 확장 연도는 기간 계산에서 날짜 범위를 넘으므로 입력 단계에서 거절한다
+    activation(admin, "+999999999-12-31", "+999999999-12-31").andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION"));
 
     jdbc.update("update member set role='USER' where id=?", admin);
     activation(admin, "2038-02-03", "2038-02-05").andExpect(status().isForbidden());

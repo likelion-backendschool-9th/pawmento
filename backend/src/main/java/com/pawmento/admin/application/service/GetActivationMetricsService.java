@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -32,8 +33,11 @@ public class GetActivationMetricsService implements GetActivationMetricsUseCase 
   private final List<LoadRecordSourcePort> recordSources;
   private final LoadSignupCompletionsPort signupCompletions;
 
+  // 권한 확인부터 가입·후보·최초 시각 조회까지 한 스냅샷에서 읽는다. READ COMMITTED에서는 조회 사이에 커밋된
+  // 하드 삭제가 일부 조회에만 보여, 삭제 전과 후 어느 쪽과도 다른 수가 나올 수 있다 (#751-R2).
+  // 기록·회원 도메인의 조회 서비스는 기본 전파라 이 트랜잭션에 참여한다
   @Override
-  @Transactional(readOnly = true)
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ActivationMetricsResult get(GetActivationMetricsQuery query) {
     access.requireAdmin(query.memberId());
     LocalDate from = query.from(), to = query.to();
