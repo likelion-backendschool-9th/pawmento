@@ -348,6 +348,8 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     for (String body : List.of(
         source + "\"consent\":true}",
         source + "\"consent\":true,\"adultConfirmed\":false}",
+        source + "\"consent\":true,\"adultConfirmed\":\"true\"}",
+        source + "\"consent\":true,\"adultConfirmed\":1}",
         source + "\"consent\":false,\"adultConfirmed\":true}")) {
       assertDoesNotThrow(() -> {
         request(a, pet, body)

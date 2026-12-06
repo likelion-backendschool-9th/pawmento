@@ -2,6 +2,7 @@ package com.pawmento.postcard.adapter.in.web;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 // 요청마다 외부 전송 동의와 만 18세 이상 확인을 받는다.
 record RequestPostcardRequest(
@@ -12,6 +13,7 @@ record RequestPostcardRequest(
         Boolean consent,
     @NotNull(message = "만 18세 이상인지 확인해 주세요.")
         @AssertTrue(message = "만 18세 이상인지 확인해 주세요.")
+        @JsonDeserialize(using = JsonBooleanOnly.class)
         Boolean adultConfirmed) {
   record Source(
       @NotNull(message = "엽서로 만들 수 없는 원본이에요.")
