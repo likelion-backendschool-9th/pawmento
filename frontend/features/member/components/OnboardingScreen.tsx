@@ -9,6 +9,7 @@ import { Photo } from "@/components/Photo";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { displayName, isDemoAccount } from "../types/account";
 import { SessionRecovery } from "./SessionRecovery";
+import { WithdrawalDialog } from "./WithdrawalDialog";
 import type { Pet, PetInput } from "@/features/pet/types/Pet";
 import { usePetKindInput } from "@/features/pet/hooks/usePetKindInput";
 import type { PetKindDraft } from "@/features/pet/utils/petKindInput";
@@ -57,10 +58,14 @@ function ServerStartChoices({ onSignOut }: { onSignOut: () => void }) {
         <p>처음 만드는 공간도, 함께 나누는 공간도 좋아요.</p>
       </header>
       <StartChoices registerHref="/pets/new" joinHref="/family/join" />
-      {/* 함께하는 아이가 없어도 이 화면에서 로그아웃할 수 있다. 회원 탈퇴는 #701에서 같은 줄에 더한다(#626-S3) */}
+      {/* 함께하는 아이가 없어도 이 화면에서 로그아웃하거나 탈퇴할 수 있다(#626-S3, #701-S1) */}
       {app.account && <div className={s.accountRow}>
         <p>{displayName(app.account)} 계정으로 로그인했어요</p>
-        <button type="button" onClick={onSignOut}>로그아웃</button>
+        <div className={s.accountActions}>
+          <button type="button" onClick={onSignOut}>로그아웃</button>
+          <span aria-hidden="true">·</span>
+          <WithdrawalDialog />
+        </div>
       </div>}
     </section>
   </main>;

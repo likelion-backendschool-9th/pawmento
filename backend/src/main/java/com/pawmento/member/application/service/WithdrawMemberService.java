@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.exception.WithdrawalConfirmationFailedException;
+import com.pawmento.member.application.exception.WithdrawalMemberMismatchException;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 import com.pawmento.member.application.port.out.HandOverOwnedPetsPort;
@@ -37,6 +38,8 @@ public class WithdrawMemberService implements WithdrawMemberUseCase {
 	@Override
 	@Transactional
 	public void withdraw(WithdrawMemberCommand command) {
+		// 다른 탭에서 계정이 바뀌어 창에서 확인한 회원이 아니면, 잠금·상태 변경 전에 거절한다 (#155-S27, #798 리뷰)
+		if (!command.memberId().equals(command.confirmedMemberId())) throw new WithdrawalMemberMismatchException();
 		// 탈퇴끼리 겹치지 않게 차례를 기다린다. 회원·반려동물 행을 잠그기 전에 잡아야 순서가 엇갈리지 않는다 (#155-S7, #155-S19)
 		serializeWithdrawalsPort.waitForTurn();
         // 회원 행을 잠그고 읽어, 그 사이 커밋된 비밀번호·닉네임 변경을 탈퇴 저장이 옛 값으로 덮지 않게 한다

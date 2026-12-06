@@ -72,9 +72,9 @@ class MemberController {
 	// 본인을 한 번 더 확인하고 탈퇴 대기로 바꾼 뒤 쿠키를 지운다. 행은 30일 보관한다 (#155-S1, #155-S27).
 	// 로그아웃처럼 Content-Type: application/json을 요구해, 다른 사이트의 폼으로 강제 탈퇴시키는 요청을 415로 막는다 (#155-S3)
 	@DeleteMapping(path = "/me", consumes = MediaType.APPLICATION_JSON_VALUE)
-	ResponseEntity<Void> withdraw(@LoginMember Long memberId, @RequestBody WithdrawMemberRequest request,
+	ResponseEntity<Void> withdraw(@LoginMember Long memberId, @Valid @RequestBody WithdrawMemberRequest request,
 			HttpServletRequest httpRequest) {
-		withdrawMemberUseCase.withdraw(new WithdrawMemberCommand(memberId, request.password(), request.email(),
+		withdrawMemberUseCase.withdraw(new WithdrawMemberCommand(memberId, request.memberId(), request.password(), request.email(),
 				request.transfers() == null ? null : request.transfers().stream()
 						.map(t -> t == null ? null : new WithdrawMemberCommand.PetTransfer(t.petId(), t.toMemberId()))
 						.toList()));
