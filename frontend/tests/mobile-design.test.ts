@@ -5,6 +5,7 @@ import {
   activeNavigation,
   appNavigation,
 } from "../features/shell/utils/navigation.ts";
+import { moreMenus } from "../features/mypage/utils/moreMenus.ts";
 import {
   anotherMemory,
   gardenMemories,
@@ -69,7 +70,7 @@ test("#233-S2 (고침 #233: 오늘의 질문을 다이어리 탭으로) 일기·
   assert.equal(activeNavigation("/pets/bori/diary-other", "bori"), null);
   assert.equal(activeNavigation("/pets/coco/diary", "bori"), null);
 });
-test("#233-S2 (고침 #633: 중앙 프로필 홈) 다이어리·지도/우체통·홈·커뮤니티·피드 순서를 유지한다", () => {
+test("#233-S2 (고침 #633: 중앙 프로필 홈, 고침 #819: 더보기 메뉴 정리) 다이어리·지도/우체통·홈·커뮤니티·피드 순서를 유지하고 정원 모드는 더보기에서 정보 지도로 들어간다", () => {
   assert.deepEqual(
     appNavigation("bori").map((x) => x.label),
     ["다이어리", "지도", "홈", "커뮤니티", "피드"],
@@ -100,6 +101,15 @@ test("#233-S2 (고침 #633: 중앙 프로필 홈) 다이어리·지도/우체통
   assert.equal(activeNavigation("/places"), "places");
   assert.equal(activeNavigation("/me"), "mypage");
   assert.equal(activeNavigation("/pets/bori/garden", "bori"), "home");
+  assert.deepEqual(
+    moreMenus({ admin: false, mode: "ACTIVE" }).map((x) => x.href),
+    ["/account", "/policies", "/notices", "/inquiry", "/settings"],
+  );
+  assert.deepEqual(
+    moreMenus({ admin: true, mode: "GARDEN" }).map((x) => x.href),
+    ["/account", "/policies", "/notices", "/inquiry", "/places", "/settings", "/admin/reports"],
+    "정원 모드는 하단에 지도가 없어 더보기가 정보 지도의 유일한 입구다",
+  );
 });
 test("#233-S6 나비는 선택한 아이의 데모 일기/답변을 모으되 종류별 동일 ID를 구분한다", () => {
   const candidates = gardenMemories("demo", "bori", items);
