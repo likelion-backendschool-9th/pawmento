@@ -3,7 +3,9 @@ package com.pawmento.report.adapter.out.persistence;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -16,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.ClearReportSnapshotsPort;
+import com.pawmento.report.application.port.out.CountReportsByStatusPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportSnapshotAttachmentPort;
@@ -30,7 +33,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
-		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort {
+		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -86,6 +89,13 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 		boolean hasMore = found.size() > criteria.size();
 		List<Item> items = found.stream().limit(criteria.size()).map(ReportJpaEntity::toPageItem).toList();
 		return new Match(items, hasMore);
+	}
+
+	@Override
+	public Map<String, Long> countByStatus() {
+		return reportJpaRepository.countByStatus().stream()
+				.collect(Collectors.toMap(ReportJpaRepository.StatusCount::getStatus,
+						ReportJpaRepository.StatusCount::getReportCount));
 	}
 
 	private static boolean isViolation(DataIntegrityViolationException e, String constraintName) {
