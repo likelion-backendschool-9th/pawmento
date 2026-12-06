@@ -99,7 +99,7 @@ export const PRIVACY_POLICY: LegalDocument = {
           kind: "list",
           items: [
             "닉네임 등 내 정보 확인과 수정, 탈퇴: 앱의 더보기 > 내 정보 관리",
-            "위치정보 이용 동의 철회: 앱의 설정 화면",
+            `위치정보 이용 동의 철회와 저장된 위치 삭제 요청: 제9조의 문의처(${LEGAL_CONTACT_EMAIL})`,
             `그 밖의 요구: 제9조의 문의처(${LEGAL_CONTACT_EMAIL})`,
           ],
         },
