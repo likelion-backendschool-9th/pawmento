@@ -14,6 +14,7 @@ export function MoreScreen() {
     { href: "/account", label: "내 계정 설정", icon: "user" },
     { href: "/policies", label: "약관·정책", icon: "shield" },
     { href: "/notices", label: "공지사항", icon: "book" },
+    { href: "/inquiry", label: "문의하기", icon: "mail" },
     { href: "/settings", label: "앱 설치 안내", icon: "download" },
     ...(account.role === "ADMIN"
       ? [{ href: "/admin/reports", label: "운영 관리", icon: "shield" }]

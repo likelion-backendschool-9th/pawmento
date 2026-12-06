@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
+import { LEGAL_CONTACT_EMAIL } from "@/features/legal/legalDocument";
 import s from "./SettingsPages.module.css";
 
 export function SettingsPage({
@@ -85,5 +86,80 @@ function DemoNotices() {
     </div>
   ) : (
     <p className={s.empty}>등록된 공지가 없어요.</p>
+  );
+}
+
+export function InquiryScreen() {
+  const [category, setCategory] = useState("서비스 이용");
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  return (
+    <SettingsPage
+      title="문의하기"
+      body="궁금한 점이나 불편했던 점을 들려주세요."
+    >
+      <form
+        className={s.inquiryForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!title.trim() || !message.trim()) return;
+          const subject = encodeURIComponent(
+            `[PawMento · ${category}] ${title.trim()}`,
+          );
+          window.location.assign(
+            `mailto:${LEGAL_CONTACT_EMAIL}?subject=${subject}&body=${encodeURIComponent(message.trim())}`,
+          );
+        }}
+      >
+        <label>
+          문의 유형
+          <select
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            {["서비스 이용", "오류 제보", "계정·로그인", "기타"].map((item) => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          제목
+          <input
+            value={title}
+            maxLength={100}
+            required
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="문의 제목을 입력해 주세요."
+          />
+        </label>
+        <label>
+          문의 내용
+          <textarea
+            value={message}
+            maxLength={2000}
+            required
+            rows={6}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder="어떤 도움이 필요하신가요?"
+          />
+          <small>{message.length} / 2,000</small>
+        </label>
+        <p className={s.inquiryRecipient}>
+          <Icon name="mail" size={14} />
+          {LEGAL_CONTACT_EMAIL}
+        </p>
+        <button
+          className={s.inquirySubmit}
+          type="submit"
+          disabled={!title.trim() || !message.trim()}
+        >
+          <Icon name="mail" size={18} />
+          메일 앱으로 문의하기
+        </button>
+        <p className={s.inquiryHint}>
+          메일 앱이 열리면 내용을 확인하고 전송해 주세요.
+        </p>
+      </form>
+    </SettingsPage>
   );
 }
