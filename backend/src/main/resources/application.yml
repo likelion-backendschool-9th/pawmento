@@ -46,6 +46,9 @@ pawmento:
   location:
     # 정책 변경 안내 준비 후에만 가족 위치 공동 조회를 활성화한다.
     family-sharing-enabled: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:false}
+    consent-gate:
+      # 위치 기능이 저장·이용 전에 회원의 위치정보 동의를 확인한다 (#678, #730). 켜기 전 확인 항목은 docs/diary/photo-location-auto.md 작업 순서 6
+      enabled: ${PAWMENTO_LOCATION_CONSENT_GATE_ENABLED:false}
   member:
     hard-delete:
       # 탈퇴한 지 30일 지난 회원과 작성물 하드 삭제 (#155). 켜기 전 확인 항목은 docs/member/withdrawal.md 작업 순서 6
