@@ -23,7 +23,8 @@ export type ApiClient = {
   post: <T>(path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
   patch: <T>(path: string, body?: unknown) => Promise<T>;
   put: <T>(path: string, body?: unknown) => Promise<T>;
-  delete: (path: string) => Promise<void>;
+  // 본문은 회원 탈퇴의 본인 확인처럼 서버가 JSON 본문을 받는 DELETE에만 보낸다 (#701-S2)
+  delete: (path: string, body?: unknown) => Promise<void>;
   postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) => Promise<void>;
 };
 
@@ -97,8 +98,8 @@ export function createApiClient(options?: {
         method: "PUT",
         body: JSON.stringify(body ?? {}),
       }),
-    delete: (path: string) =>
-      request<void>(path, { method: "DELETE" }, true),
+    delete: (path: string, body?: unknown) =>
+      request<void>(path, { method: "DELETE", ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, true),
     postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) =>
       request<void>(
         path,

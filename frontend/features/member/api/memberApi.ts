@@ -1,6 +1,6 @@
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { SocialProvider } from "../oauth.ts";
-import type { Account, Credentials } from "../types/account.ts";
+import type { Account, Credentials, WithdrawalConfirmation } from "../types/account.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { locationConsentVersion, type ConsentPolicy, type SignUpConsent } from "../consent.ts";
 
@@ -15,6 +15,8 @@ type MemberDto = {
   consentRequired?: boolean;
   // 지금 버전 위치정보 이용약관에 동의하지 않았다. 막기 설정과 상관없이 준다 (#506-S13)
   locationConsentRequired?: boolean;
+  // 비밀번호로 로그인할 수 있는지. 탈퇴의 본인 확인 칸을 고른다 (#701-S3, #769)
+  hasPassword?: boolean;
 };
 
 // 탈퇴 대기 계정의 로그인(409 WITHDRAWAL_PENDING)이면 본문의 복구 키를 오류에 붙인다. 복구 창이 이 키를 복구 요청에 실어,
@@ -110,8 +112,16 @@ export function createMemberApi(http: ApiClient) {
     async resetPassword(input: { email: string; verificationToken: string; newPassword: string }) {
       await http.post<void>("/auth/password-reset", input);
     },
-    async withdraw(): Promise<void> {
-      throw Error("회원 탈퇴는 아직 서버에 연결되지 않았어요.");
+    // 본인 확인 값(비밀번호, 소셜로만 가입했으면 가입 이메일)으로 탈퇴한다. 204면 서버가 로그인 쿠키를 이미 지웠다 (#155-S1·S27, #701-S2·S3).
+    // 400·409는 서버가 탈퇴를 거절한 것이라 WITHDRAWAL_REJECTED로 알린다. 그 밖의 실패(네트워크·401·5xx)는 탈퇴됐는지 알 수 없어 그대로 던진다 (#701-S4·S5)
+    async withdraw(confirmation: WithdrawalConfirmation): Promise<void> {
+      try {
+        await http.delete("/members/me", confirmation);
+      } catch (cause) {
+        if (cause instanceof ApiError && (cause.status === 400 || cause.status === 409))
+          throw new ApplicationError("WITHDRAWAL_REJECTED", cause.message);
+        throw cause;
+      }
     },
   };
 }
@@ -127,5 +137,6 @@ function toAccount(dto: MemberDto): Account {
     // 동의가 필요할 때만 칸을 만든다. false면 계정을 통째로 비교하는 곳과 어긋나지 않게 칸을 두지 않는다 (#446)
     ...(dto.consentRequired ? { consentRequired: true as const } : {}),
     ...(dto.locationConsentRequired ? { locationConsentRequired: true as const } : {}),
+    ...(dto.hasPassword === false ? { hasPassword: false as const } : {}),
   };
 }
