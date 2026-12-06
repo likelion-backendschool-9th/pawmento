@@ -5,6 +5,8 @@ import com.pawmento.question.domain.*;
 import com.pawmento.question.domain.exception.InvalidQuestionAnswerException;
 import jakarta.persistence.*;
 import java.time.*;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(
@@ -23,6 +25,7 @@ import java.time.*;
           name = "idx_question_answer_author_answered_at",
           columnList = "author_member_id,answered_at")
     })
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class QuestionAnswerJpaEntity {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -61,8 +64,6 @@ class QuestionAnswerJpaEntity {
   private Instant updatedAt;
 
   @Version private long version;
-
-  protected QuestionAnswerJpaEntity() {}
 
   static QuestionAnswerJpaEntity from(QuestionAnswer answer, QuestionPromptJpaEntity prompt) {
     var entity = new QuestionAnswerJpaEntity();
