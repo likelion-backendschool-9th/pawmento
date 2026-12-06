@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
@@ -31,9 +32,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 
 import com.pawmento.family.application.exception.AlreadyFamilyException;
 import com.pawmento.family.application.exception.FamilyAccessDeniedException;
+import com.pawmento.family.application.exception.InvalidPetHandOverException;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
@@ -47,7 +52,7 @@ import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 
-// 시나리오는 docs/family/membership.md의 #133-S13·S14·S16·S17·S20이다. 실제 PostgreSQL로 HTTP·잠금 순서를 확인한다
+// 시나리오는 docs/family/membership.md의 #133-S13·S14·S16·S17·S20·S26이다. 실제 PostgreSQL로 HTTP·잠금 순서를 확인한다
 // S15(넘겨받는 쪽에 같은 태그)는 pet 포트의 동작이라 PetOwnerTransferScenarioTest가 맡는다
 // 테스트 메서드에는 트랜잭션을 두지 않는다. 각 요청이 실제처럼 따로 커밋해야 롤백과 잠금 대기를 볼 수 있다
 @PawmentoSpringTest
@@ -71,6 +76,9 @@ class FamilyOwnerTransferScenarioTest {
 
 	@Autowired
 	private JoinFamilyUseCase join;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	// 가족 저장소 어댑터 하나가 조회·저장·삭제 포트를 함께 구현한다(공통 spy). 평소엔 진짜를 부르고, 장애·동시성 테스트에서만 끼어든다
 	@Autowired
@@ -209,6 +217,76 @@ class FamilyOwnerTransferScenarioTest {
 				"select count(*) from pet_family_members m join pets p on p.id = m.pet_id"
 						+ " where m.pet_id = ? and m.member_id = p.owner_member_id",
 				Long.class, pet)).isZero();
+	}
+
+	@Test
+	@DisplayName("#133-S26 [동시성] 받는 회원의 탈퇴가 회원 행을 잠근 사이 온 이전은 탈퇴 커밋을 기다렸다가 400이고 소유주는 그대로다")
+	void transferWaitsForRecipientWithdrawal() throws Exception {
+		long owner = member();
+		long family = member();
+		long pet = pet(owner);
+		saveFamily(pet, family);
+
+		assertThat(failureWhileWithdrawing(family, owner, pet, family)).isInstanceOf(InvalidPetHandOverException.class);
+
+		assertThat(ownerOf(pet)).isEqualTo(owner);
+		assertThat(memberships(pet, family)).isEqualTo(1);
+		assertThat(memberships(pet, owner)).isZero();
+	}
+
+	@Test
+	@DisplayName("#133-S26 [동시성] 요청한 소유주의 탈퇴가 회원 행을 잠근 사이 온 이전은 기다렸다가 403이고, 탈퇴한 소유주가 가족으로 남지 않는다")
+	void transferWaitsForRequesterWithdrawal() throws Exception {
+		long owner = member();
+		long family = member();
+		long pet = pet(owner);
+		saveFamily(pet, family);
+
+		assertThat(failureWhileWithdrawing(owner, owner, pet, family)).isInstanceOf(FamilyAccessDeniedException.class);
+
+		assertThat(ownerOf(pet)).isEqualTo(owner);
+		assertThat(memberships(pet, owner)).isZero();
+		assertThat(memberships(pet, family)).isEqualTo(1);
+	}
+
+	// 탈퇴가 회원 행을 잠그고 탈퇴 대기로 바꾼 뒤 아직 커밋하지 않은 상태에서 이전을 보낸다 (WithdrawalScenarioTest #155-S21과 같은 방식).
+	// 이전이 그 회원 행에서 기다리는 것을 확인한 뒤 탈퇴를 커밋하고, 이전의 실패를 돌려준다
+	private Throwable failureWhileWithdrawing(long withdrawing, long requester, long pet, long target) throws Exception {
+		TransactionStatus withdrawal = transactionManager.getTransaction(TransactionDefinition.withDefaults());
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			jdbc.update("update member set status = 'WITHDRAWN', withdrawn_at = now(), auth_version = auth_version + 1"
+					+ " where id = ?", withdrawing);
+			Future<?> transferring = executor.submit(
+					() -> transfer.transfer(new TransferPetOwnerCommand(requester, pet, target)));
+			blockedOnMemberLock();
+			assertThat(transferring.isDone()).isFalse();
+
+			transactionManager.commit(withdrawal);
+			return failureOf(transferring);
+		}
+		finally {
+			if (!withdrawal.isCompleted()) {
+				transactionManager.rollback(withdrawal);
+			}
+			executor.shutdownNow();
+		}
+	}
+
+	// 회원 행 잠금을 보려면 실제 회원 행이 있어야 한다. 다른 테스트는 회원 행 없이 아무 id를 쓴다
+	private long member() {
+		long id = uniqueMemberId();
+		jdbc.update("insert into member(id,email,nickname,tag,role,created_at) values(?,?,?,?,'USER',now())",
+				id, "transfer-" + id + "@test.example", "이전 가족", String.format("%04d", id % 10000));
+		return id;
+	}
+
+	// PostgreSQL에서 다른 연결이 회원 행 잠금(for share)을 기다리고 있는지 본다
+	private void blockedOnMemberLock() {
+		await().atMost(Duration.ofSeconds(8)).until(() -> jdbc.queryForObject(
+				"select count(*) from pg_stat_activity where pid <> pg_backend_pid()"
+						+ " and wait_event_type = 'Lock' and lower(query) like '%from member %for share%'",
+				Long.class) > 0);
 	}
 
 	private void pauseAfterDelete(long pet, long member, CountDownLatch deleted, CountDownLatch release) {
