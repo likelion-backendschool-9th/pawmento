@@ -21,24 +21,36 @@ public class GetDiaryLocationCandidateService implements GetDiaryLocationCandida
   private final RecordDiaryLocationUsagePort usage;
   private final SaveDiaryPhotoAddressPort addresses;
   private final RequireDiaryLocationConsentPort consent;
+  private final LockDiaryMemberLocationPort memberGate;
 
   @Override
   @Transactional(propagation = Propagation.NEVER)
   public DiaryLocationCandidateResult get(GetDiaryLocationCandidateQuery q) {
     // 동의 확인 스위치가 켜져 있으면 미동의 회원은 후보를 읽기 전에 403이다. 외부 요청도 없다 (#678-S2)
-    consent.requireConsent(q.memberId());
+    consent.requireConsent(q.memberId(), consent.revision(q.memberId()));
     var value = reader.select(q);
     if (!lookup.enabled()) return result(value, false, null);
     if (!value.hasCoordinates()) return result(value, true, value.placeName());
     if (value.placeName() != null)
       return result(value, true, lookup.consented(q.memberId()) ? value.placeName() : null);
-    return result(value, true, gate.execute(q.petId(), () -> address(q.memberId(), value)));
+    // 네이버에 보내고 주소를 보관하는 경로만 회원 위치 게이트 → 반려동물 게이트 순서로 잡는다 (#597 경합 6, #776)
+    return result(
+        value,
+        true,
+        memberGate.execute(
+            q.memberId(),
+            () -> {
+              long revision = consent.revision(q.memberId());
+              return gate.execute(q.petId(), () -> address(q.memberId(), revision, value));
+            }));
   }
 
   // 저장 때 주소 조회와 같은 게이트 안에서 동의를 다시 확인한 뒤 보낸다. 확인자료는 보내기 전에 따로 커밋한다.
+  // 게이트 안에서 읽은 세대가 그대로인지도 보내기 직전에 본다. 철회가 먼저 수락됐으면 네이버 요청 0회다 (#597 경합 7, #776)
   // 빈 값·길이 초과는 map의 주소 조회가 거르고, 보관 한도는 media가 확인한다
-  private String address(Long memberId, DiaryLocationIntent value) {
+  private String address(Long memberId, long revision, DiaryLocationIntent value) {
     if (!lookup.consented(memberId)) return null;
+    consent.requireConsent(memberId, revision);
     usage.recordAddressLookup(memberId, true);
     var name = map.resolveAddress(value.latitude(), value.longitude()).orElse(null);
     gate.requireHealthy();

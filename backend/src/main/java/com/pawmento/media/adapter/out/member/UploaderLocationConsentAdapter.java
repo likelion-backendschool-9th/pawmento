@@ -16,6 +16,7 @@ class UploaderLocationConsentAdapter implements LoadUploaderLocationConsentPort 
   @Override
   public UploaderLocationConsent load(Long memberId) {
     var result = getLocationConsentUseCase.get(new GetLocationConsentQuery(memberId));
-    return new UploaderLocationConsent(result.consented(), result.currentVersion());
+    return new UploaderLocationConsent(
+        result.consented(), result.currentVersion(), result.revision());
   }
 }

@@ -16,6 +16,7 @@ public class DiaryResults {
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
   private final LoadWithdrawnDiaryAuthorsPort withdrawnAuthors;
+  private final LoadRevokingDiaryAuthorsPort revokingAuthors;
 
   @Value("${pawmento.location.family-sharing-enabled:false}")
   private boolean familySharingEnabled;
@@ -39,6 +40,13 @@ public class DiaryResults {
     // 작성자 중 탈퇴한 사람을 한 번에 묻는다. 저장된 이름은 그대로 두고 보여 줄 때만 가린다 (#155-R7)
     Set<Long> withdrawn =
         withdrawnAuthors.findWithdrawn(entries.stream().map(DiaryEntry::getCreatedBy).toList());
+    // 위치가 있는 기록의 작성자만 전체 철회 상태를 묻는다 (#776)
+    Set<Long> revoking =
+        revokingAuthors.findRevoking(
+            entries.stream()
+                .filter(e -> e.getLocationIntent() != null)
+                .map(DiaryEntry::getCreatedBy)
+                .toList());
     return entries.stream()
         .map(
             e ->
@@ -47,7 +55,8 @@ public class DiaryResults {
                     links.getOrDefault(e.getId(), List.of()).stream().map(meta::get).toList(),
                     requester,
                     familySharingEnabled,
-                    withdrawn.contains(e.getCreatedBy())))
+                    withdrawn.contains(e.getCreatedBy()),
+                    revoking.contains(e.getCreatedBy())))
         .toList();
   }
 }
