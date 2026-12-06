@@ -13,6 +13,7 @@
 | [#751](https://github.com/likelion-backendschool-9th/pawmento/issues/751) | 가입·첫 기록 일별 집계 API | [가입·첫 기록 집계 계획](activation-metrics.md) |
 | [#794](https://github.com/likelion-backendschool-9th/pawmento/issues/794) | 회원 조회 데모 | [회원 조회 계획](members.md) |
 | [#800](https://github.com/likelion-backendschool-9th/pawmento/issues/800) | 질문 관리 데모 | [질문 관리 계획](questions.md) |
+| [#824](https://github.com/likelion-backendschool-9th/pawmento/issues/824) | 관리자 화면에서 일반 홈으로 가기 | [홈 이동 계획](home-link.md) |
 
 ## 구현 작업과 의존 관계
 
