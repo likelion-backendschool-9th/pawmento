@@ -74,7 +74,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/members/me/consents/location` | `version`: 정책(`GET /consents/policy`)의 `LOCATION` **항목 버전**(묶음 `version`이 아님) | 204. 위치 동의 버전을 적고 `member_consent`에 `LOCATION` 이력을 남긴다. 옛 버전이면 409 `CONSENT_OUTDATED`, 버전이 없으면 400 (#506-S14) |
 | `DELETE /api/v1/members/me/consents/location` | 없음 | 204. 위치 동의 버전만 지우고 동의 이력은 남긴다. 그 뒤 위치 기능은 403이다. 저장된 위치의 파기와 202/204 완료 계약은 [#597](../diary/location-consent-revocation.md)에서 연결한다 (#506-S16) |
 
-회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "tag": "0001", "role": "USER", "consentRequired": false, "locationConsentRequired": true }`이다. `consentRequired`가 true면 화면은 동의 화면으로 보낸다. 막기(`pawmento.member.consent-gate.enabled`)가 꺼져 있으면 항상 false다 (#506-S5). `locationConsentRequired`는 지금 버전 위치정보 이용약관에 동의하지 않았으면(없음·옛 버전) true이고, 막기 설정과 상관없이 그대로 보낸다. 화면은 위치 기능에 들어갈 때 이 값으로 동의 시트를 띄운다 (#506-S13). 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
+회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "tag": "0001", "role": "USER", "consentRequired": false, "locationConsentRequired": true, "hasPassword": true }`이다. `consentRequired`가 true면 화면은 동의 화면으로 보낸다. 막기(`pawmento.member.consent-gate.enabled`)가 꺼져 있으면 항상 false다 (#506-S5). `locationConsentRequired`는 지금 버전 위치정보 이용약관에 동의하지 않았으면(없음·옛 버전) true이고, 막기 설정과 상관없이 그대로 보낸다. 화면은 위치 기능에 들어갈 때 이 값으로 동의 시트를 띄운다 (#506-S13). `hasPassword`는 비밀번호가 있으면 true, 소셜로만 가입했으면 false다. 탈퇴 창은 이 값으로 비밀번호와 가입 이메일 중 어느 칸으로 본인을 확인할지 고른다 ([회원 탈퇴 화면](withdrawal-screen.md), #701-S3). 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
 
 에러 응답은 `{ "code": "…", "message": "…" }`이다.
 
