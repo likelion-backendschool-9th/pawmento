@@ -57,11 +57,7 @@ export function AccountScreen() {
           <Icon name="map" size={20} />
           <div className={s.rowCopy}>
             <strong>GPS</strong>
-            <small>
-              {demo
-                ? "디자인 미리보기로 설정을 바꿔볼 수 있어요."
-                : "GPS 설정 연결을 준비하고 있어요."}
-            </small>
+            {!demo && <small>GPS 설정 연결을 준비하고 있어요.</small>}
           </div>
           <button
             type="button"
