@@ -10,6 +10,7 @@ import com.pawmento.community.application.port.in.ListPostsQuery;
 import com.pawmento.community.application.port.in.ListPostsUseCase;
 import com.pawmento.community.application.port.in.PostPageResult;
 import com.pawmento.community.application.port.in.PostSummaryResult;
+import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
@@ -29,6 +30,7 @@ public class ListPostsService implements ListPostsUseCase {
 	private final LoadPostPort loadPostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
+	private final CountPostCommentsPort countPostCommentsPort;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -45,11 +47,13 @@ public class ListPostsService implements ListPostsUseCase {
 
 		// 한 페이지의 작성자를 한 번에 읽는다 (#361-S3, #361-S18)
 		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthors(page.stream().map(Post::getAuthorId).toList());
-		Map<Long, Long> firstAttachments = postAttachmentsPort.findFirstIds(page.stream().map(Post::getId).toList());
+		List<Long> postIds = page.stream().map(Post::getId).toList();
+		Map<Long, Long> firstAttachments = postAttachmentsPort.findFirstIds(postIds);
+		Map<Long, Long> commentCounts = countPostCommentsPort.countByPostIds(postIds);
 		return new PostPageResult(
 				page.stream()
 					.map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()),
-							firstAttachments.get(post.getId())))
+							firstAttachments.get(post.getId()), commentCounts.get(post.getId())))
 					.toList(),
 				nextCursor);
 	}
