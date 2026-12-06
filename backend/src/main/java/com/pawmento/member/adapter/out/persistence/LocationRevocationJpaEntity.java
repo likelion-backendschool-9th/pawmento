@@ -3,6 +3,8 @@ package com.pawmento.member.adapter.out.persistence;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.hibernate.annotations.ColumnDefault;
+
 import com.pawmento.member.application.port.out.LocationRevocationJob;
 import com.pawmento.member.domain.LocationRevocationStatus;
 
@@ -61,18 +63,24 @@ class LocationRevocationJpaEntity {
 	@Column
 	private Instant completedAt;
 
+	// 수락할 때 정한 사진 파기 상한. 이 id까지의 다이어리 사진만 지우고, 재동의 뒤 올린 사진은 건드리지 않는다 (#775)
+	@ColumnDefault("0")
+	@Column(name = "media_upper_asset_id", nullable = false, updatable = false)
+	private long mediaUpperAssetId;
+
 	static LocationRevocationJpaEntity processing(Long memberId, UUID idempotencyKey, long expectedRevision,
-			Instant now) {
+			long mediaUpperAssetId, Instant now) {
 		LocationRevocationJpaEntity entity = new LocationRevocationJpaEntity();
 		entity.memberId = memberId;
 		entity.idempotencyKey = idempotencyKey;
 		entity.expectedRevision = expectedRevision;
+		entity.mediaUpperAssetId = mediaUpperAssetId;
 		entity.status = LocationRevocationStatus.PROCESSING;
 		entity.createdAt = now;
 		return entity;
 	}
 
 	LocationRevocationJob toJob() {
-		return new LocationRevocationJob(id, expectedRevision, status);
+		return new LocationRevocationJob(id, expectedRevision, status, mediaUpperAssetId);
 	}
 }

@@ -13,6 +13,7 @@ import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
+import com.pawmento.member.application.port.out.LoadMediaUpperAssetIdPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.LocationRevocationJob;
 import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
@@ -37,6 +38,8 @@ class LocationRevocationAcceptor {
 	private final LoadLocationRevocationPort loadLocationRevocationPort;
 
 	private final SaveLocationRevocationPort saveLocationRevocationPort;
+
+	private final LoadMediaUpperAssetIdPort loadMediaUpperAssetIdPort;
 
 	private final Clock clock;
 
@@ -65,8 +68,11 @@ class LocationRevocationAcceptor {
 		member.revokeLocationConsent();
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(member.getId());
+		// 회원 위치 게이트 안이라 진행 중이던 사진 쓰기가 끝난 뒤의 최댓값이다. 재동의 뒤 올린 사진은 이보다 커서
+		// 이 작업이 지우지 않는다. 같은 키 재시도와 같은 세대 철회는 위에서 원래 작업을 돌려주므로 상한이 바뀌지 않는다 (#775)
+		long mediaUpperAssetId = loadMediaUpperAssetIdPort.upperAssetId(member.getId());
 		LocationRevocationJob job = saveLocationRevocationPort.create(member.getId(), command.idempotencyKey(),
-				command.expectedRevision(), Instant.now(clock));
+				command.expectedRevision(), mediaUpperAssetId, Instant.now(clock));
 		return accepted(job);
 	}
 

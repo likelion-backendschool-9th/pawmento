@@ -181,6 +181,8 @@
 1. 이 문서와 #506 Q3·#596에서 전체 범위 및 202/상태 조회·완료 판정을 함께 리뷰한다. 공통 회원 API의 단독 선행 활성화는 하지 않는다.
 2. member의 위치 동의 세대/작업 상태·공개 입력 포트와 미동의/PROCESSING 차단을 먼저 맞춘다. 다이어리 담당은 공통 member 저장소를 직접 수정하는 별도 철회 경로를 만들지 않는다. 공통 계약 전에는 독립 가능한 파기 대상 조회·단위 JPA 파기·지도 원자성부터 분리할 수 있다.
 3. diary/media/map 파기와 세대/쓰기 직렬화·원본 정리 완료 확인을 구현한다. #510 확인자료와 산책 파기 입력 포트를 공통 작업에 연결한다. 회원 하드 삭제 자체의 #571 구현을 전체 위치 철회의 선행 조건으로 삼지 않는다.
+   - 진행 [#775](https://github.com/likelion-backendschool-9th/pawmento/issues/775) 1단계(member): 철회 작업 `location_revocation`에 사진 파기 상한 `media_upper_asset_id`(기본 0, 바꾸지 않음)를 더했다. 수락 트랜잭션(`LocationRevocationAcceptor`, 회원 위치 게이트 안)이 media의 `ListMediaLocationErasureTargetsUseCase.upperAssetId`로 그 회원이 올린 다이어리 사진 id의 최댓값을 읽어 넣는다. 처리기는 이 id까지만 사진 위치를 지우므로 재동의 뒤 올린 사진은 건드리지 않는다. 같은 키 재시도와 같은 세대 철회는 원래 작업을 돌려줘 상한을 다시 읽지 않는다. member는 출력 포트 `LoadMediaUpperAssetIdPort`와 어댑터 `member/adapter/out/media`로 media 입력 포트를 부른다. 확인: `LocationConsentScenarioTest`의 #597-S4
+   - 다음(#775 2단계): 처리기 뼈대. PROCESSING 작업을 골라 다이어리(작성자 기준) → 사진(상한까지) → 산책 → 확인자료 순서로 돌리고, 하나라도 끝나지 않으면 COMPLETED로 바꾸지 않는다([#775 계획 댓글](https://github.com/likelion-backendschool-9th/pawmento/issues/775))
 4. 모든 담당의 완료 판정이 연결된 뒤 기존 DELETE와 상태 조회 응답을 개방한다. 프론트 설정의 전체 철회·202/204·위치 초안/캐시/재동의를 연결한다.
 5. 관련 자동 검사와 팀 QA·운영 원본/백업 정책을 확인한 뒤 활성화한다. 계획 문서만으로 법적 적합성 검토나 실제 파기 완료를 표시하지 않는다.
 
