@@ -26,8 +26,7 @@ public class DiaryLocationPreparation {
     var e = DiaryEntryAccess.load(load, c.petId(), c.diaryId());
     e.requireAuthor(c.memberId());
     DiaryEntryAccess.version(e, c.version());
-    return e.getLocationIntent() != null
-        && e.getLocationIntent().mode() == com.pawmento.diary.domain.DiaryLocationIntent.Mode.AUTO;
+    return DiaryWritePolicy.keepsSavedAuto(c.features().location().kind(), e.getLocationIntent());
   }
 
   DiaryWriteFeatures create(CreateDiaryEntryCommand c) {
@@ -83,9 +82,7 @@ public class DiaryLocationPreparation {
       com.pawmento.diary.domain.DiaryLocationIntent original,
       DiaryWriteFeatures f) {
     if (f.location().kind() == DiaryLocationChange.Kind.AUTO
-        || (f.location().kind() == DiaryLocationChange.Kind.KEEP
-            && original != null
-            && original.mode() == com.pawmento.diary.domain.DiaryLocationIntent.Mode.AUTO)) {
+        || DiaryWritePolicy.keepsSavedAuto(f.location().kind(), original)) {
       var snapshots = media.locations(member, pet, previous, ids);
       var value =
           DiaryAutomaticLocations.select(
