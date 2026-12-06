@@ -149,7 +149,7 @@ export function InquiryScreen() {
           {LEGAL_CONTACT_EMAIL}
         </p>
         <button
-          className={s.inquirySubmit}
+          className={s.primaryButton}
           type="submit"
           disabled={!title.trim() || !message.trim()}
         >
