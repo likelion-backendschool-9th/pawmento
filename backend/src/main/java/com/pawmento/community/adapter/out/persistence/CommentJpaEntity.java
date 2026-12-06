@@ -1,6 +1,7 @@
 package com.pawmento.community.adapter.out.persistence;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import com.pawmento.community.domain.Comment;
 
@@ -53,6 +54,27 @@ class CommentJpaEntity {
 		entity.authorId = comment.getAuthorId();
 		entity.body = comment.getBody();
 		entity.createdAt = now;
+		return entity;
+	}
+
+	static CommentJpaEntity changed(Comment comment, Instant now) {
+		CommentJpaEntity entity = new CommentJpaEntity();
+		entity.id = comment.getId();
+		entity.postId = comment.getPostId();
+		entity.authorId = comment.getAuthorId();
+		entity.body = comment.getBody();
+		entity.createdAt = comment.getCreatedAt();
+		entity.version = comment.getVersion();
+		if (comment.isDeleted()) {
+			// 지울 때는 고친 시각을 바꾸지 않는다
+			entity.editedAt = comment.getEditedAt();
+			entity.deletedAt = now;
+		}
+		else {
+			// 내용이 그대로인 수정도 같은 마이크로초 안에서 버전을 올린다.
+			Instant editedAt = comment.getEditedAt();
+			entity.editedAt = editedAt == null || now.isAfter(editedAt) ? now : editedAt.plus(1, ChronoUnit.MICROS);
+		}
 		return entity;
 	}
 
