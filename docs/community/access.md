@@ -15,6 +15,8 @@
 - Given 회원 B는 자기 반려동물이 없고, A의 콩이 가족에 참여했다
 - When  A와 B가 각각 `GET /api/v1/posts?category=CARE`, `GET /api/v1/posts/1`, `POST /api/v1/posts`를 부른다
 - Then  둘 다 목록·상세는 200, 쓰기는 201을 받는다
+- When  A와 B가 글 1의 사진 10을 `GET`·`HEAD /api/v1/posts/1/attachments/10/content`와 `/thumbnail`로 부른다
+- Then  네 요청 모두 200을 받는다
 
 ## 2. 로그인하지 않으면 401 (#790-R2)
 로그인하지 않은 요청은 커뮤니티 글 API 전부에서 401이다.
@@ -34,6 +36,10 @@
 - When  C가 `GET /api/v1/posts/categories`, `GET /api/v1/posts?category=CARE`, `GET /api/v1/posts?authorId=1`, `GET /api/v1/posts/1`, `POST /api/v1/posts`를 부른다
 - Then  다섯 경로 모두 403과 `code: "PET_REQUIRED"`를 받는다
 - Then  `POST`로 보낸 글은 `posts`에 저장되지 않는다
+- When  C가 글 1의 사진 10을 `GET /api/v1/posts/1/attachments/10/content`와 `/thumbnail`로 부른다
+- Then  둘 다 403과 `code: "PET_REQUIRED"`를 받고 파일 내용은 오지 않는다
+- When  같은 두 경로를 `HEAD`로 부른다
+- Then  둘 다 403을 받는다. HEAD 응답에는 본문이 없어 상태 코드만 본다
 
 ## 4. 접근을 잃으면 그다음 요청부터 403 (#790-R4)
 반려동물 접근을 잃은 회원은 그 뒤 요청부터 403이다. 서버는 요청마다 다시 확인하고 결과를 기억하지 않는다.
@@ -55,7 +61,7 @@
 - Then  둘 다 200을 받는다
 
 ## 6. 댓글도 같은 조건을 따른다 (#790-R6)
-댓글 조회·쓰기·수정·삭제(#365)도 R2~R5와 같은 조건을 따른다. 댓글 서버 코드는 아직 없다. 그래서 이 이슈에서는 [댓글 계획](post-comment.md)의 공개 조회 결정과 시나리오를 고치고, 테스트는 #365 구현 때 같은 조건으로 쓴다.
+댓글 조회·쓰기·수정·삭제(#365)도 R2~R5와 같은 조건을 따른다. 댓글 서버 코드는 아직 없다. 그래서 이 계획 PR에서 [댓글 계획](post-comment.md)의 공개 조회 결정·#365-S4·공개 경로 지시를 함께 고치고, 테스트는 #365 구현 때 같은 조건으로 쓴다. 두 계획이 따로 병합돼 옛 공개 규칙으로 구현되는 일을 막기 위해서다.
 
 #790-S6 댓글 [테스트: #365 구현의 `PostCommentScenarioTest`]
 - Given 회원 C는 반려동물이 없고, 글 1에 댓글이 있다
@@ -70,7 +76,7 @@
 #790-S7 API 거절 [테스트]
 - Given HTTP 세션으로 `/community`를 보고 있고, 선택된 아이는 콩이다
 - Given 그사이 다른 기기에서 콩이를 삭제해 접근 가능한 아이가 0마리가 됐다
-- When  커뮤니티 목록·상세·카테고리·더 불러오기·저장·삭제 중 하나가 403 `{"code":"PET_REQUIRED"}`를 받는다
+- When  커뮤니티 목록·상세·카테고리·더 불러오기·저장(`PostEditor`)·삭제(`PostDetail`) 중 하나가 403 `{"code":"PET_REQUIRED"}`를 받는다
 - Then  화면은 오류 문구를 보이지 않고 반려동물 선택을 다시 확인한다(`selection.resolve()`)
 - Then  콩이 확인이 403이고 남은 목록이 0마리라 선택 상태가 `empty`가 되고, 진입 가드가 `/welcome`으로 replace한다
 - 오류 판단(`PET_REQUIRED`·`UNAUTHORIZED`·그 밖)은 새 테스트로, `resolve()` 뒤 0마리면 `empty`가 되는 흐름은 기존 `empty-pet-entry.test.ts`의 #626-S4가 확인한다
@@ -90,7 +96,7 @@
 1. 접근 규칙과 403 응답 — S3·S5의 서비스 흐름
    - community 출력 포트 2개를 둔다. `CheckAccessiblePetPort`는 `community/adapter/out/pet/CommunityPetAccessAdapter`가 pet의 `ListAccessiblePetsUseCase`를 불러 구현한다. `CheckCommunityAdminPort`는 `community/adapter/out/member/CommunityAdminAdapter`가 member의 `GetMemberUseCase`를 불러 구현한다. 두 어댑터는 기존 `PostAuthorAdapter`·`PetOwnershipAdapter`처럼 상대 도메인의 `port/in`만 import한다.
    - `community/application/service/CommunityAccess`가 "관리자이거나 접근 가능한 반려동물이 1마리 이상"을 확인하고, 아니면 `PetRequiredException`을 던진다. 이 예외는 `community/application/exception`에 두고 `PermissionDeniedException`을 상속한다.
-   - 카테고리 목록·글 목록·작성자 목록·상세·쓰기·수정·삭제·첨부 서비스가 먼저 `CommunityAccess`를 부른다. 글 목록·상세·작성자 목록 Query에 `memberId`를 더한다. 카테고리 목록은 지금 입력 없는 `list()`라서 `ListPostCategoriesQuery(memberId)`를 새로 만든다. 컨트롤러는 `@LoginMember`로 받아 담는다.
+   - 카테고리 목록·글 목록·작성자 목록·상세·쓰기·수정·삭제·첨부 파일 서비스가 먼저 `CommunityAccess`를 부른다. 첨부 파일은 지금 `GetPostAttachmentUseCase.get(postId, assetId, thumbnail)`가 요청 회원을 받지 않는다. `GetPostAttachmentQuery(memberId, postId, assetId, thumbnail)`로 바꾸고, `PostAttachmentController`의 원본·썸네일 메서드가 이미 받는 `@LoginMember`를 담아 넘긴다. HEAD는 같은 GET 메서드가 처리하므로 같은 확인을 지난다. 글 목록·상세·작성자 목록 Query에 `memberId`를 더한다. 카테고리 목록은 지금 입력 없는 `list()`라서 `ListPostCategoriesQuery(memberId)`를 새로 만든다. 컨트롤러는 `@LoginMember`로 받아 담는다.
    - `ErrorCode.PET_REQUIRED`를 더한다. `community/adapter/in/web/CommunityExceptionHandler`가 `PetRequiredException`을 403 `PET_REQUIRED`로 바꾼다. member의 `LocationConsentRequiredException` → `LOCATION_CONSENT_REQUIRED`와 같은 방식이다.
    - 파일: `community/application/{port/out,service,exception}/*`, `community/adapter/out/{pet,member}/*`, `community/adapter/in/web/{PostController,PostAttachmentController,CommunityExceptionHandler}.java`, `global/error/ErrorCode.java`
    - 확인: `./gradlew -q compileJava compileTestJava --offline`
@@ -98,19 +104,21 @@
    - `PublicEndpoints.PUBLIC_READ`에서 카테고리 목록을 포함한 커뮤니티 GET을 모두 빼고, `CookieBearerTokenResolver`가 그 경로에서 토큰을 건너뛰던 분기를 지운다.
    - 파일: `global/security/{PublicEndpoints,CookieBearerTokenResolver}.java`, `docs/member/README.md`(공개 경로 표에서 커뮤니티 줄을 빼고, 에러 코드 표에 403 `PET_REQUIRED`를 더한다)
    - 확인: `./gradlew -q compileJava --offline`
-3. 시나리오 테스트 — S1~S5
-   - 새 `community/CommunityAccessScenarioTest`에 `@DisplayName("#790-S1 …")`부터 S5까지 쓴다.
+3. 시나리오 테스트 — S1~S5 (S6은 #365 구현의 댓글 시나리오 테스트)
+   - 새 `community/CommunityAccessScenarioTest`에 `@DisplayName("#790-S1 …")`부터 S5까지 쓴다. S1·S3의 첨부 원본·썸네일 GET·HEAD도 여기서 본다.
    - 기존 `PostScenarioTest`, `AuthorPostsScenarioTest`, `PostAttachmentScenarioTest`가 쿠키 없이 부르던 목록·상세는, 반려동물이 있는 회원으로 로그인해 부르게 바꾼다. #21-S7의 비로그인 200 단언은 지우고 S2가 대신한다.
    - 확인: `./gradlew test --tests 'com.pawmento.community.*ScenarioTest'` (Docker가 필요하면 원격 도커에서 바꾼 클래스만)
 4. 화면의 403 처리 — S7
-   - `usePosts.ts`에 지금 401을 가르는 `isLoginRequired` 옆에 `isPetRequired`(`ApplicationError.code === "PET_REQUIRED"`)를 둔다. 카테고리·목록·더 불러오기·상세·저장·삭제의 `catch`가 이 경우 오류 문구를 두지 않고 `useOptionalSelectedPetContext()?.resolve()`를 부른다. 데모 세션에는 선택 컨텍스트가 없고 서버도 부르지 않으므로 그대로다.
+   - 오류를 가르는 함수 `communityFailure(cause, { toLogin, recheckPet, showError })`를 `usePosts.ts`에 둔다. `UNAUTHORIZED`면 `toLogin`, `PET_REQUIRED`면 `recheckPet`만 부르고 오류 문구를 두지 않는다. 그 밖이면 `showError`를 부른다.
+   - 이 함수를 쓰는 곳은 `catch`가 있는 모든 호출부다. 목록·카테고리·더 불러오기·상세는 `usePosts.ts`의 훅에 있다. 저장은 `PostEditor.tsx`, 삭제는 `PostDetail.tsx`의 `remove`에 있다. `usePostActions`에는 `catch`가 없어 고치지 않는다. 409 등 기존 화면 문구는 `showError` 안에 그대로 둔다.
+   - `recheckPet`은 `useOptionalSelectedPetContext()?.resolve()`다. 데모 세션에는 선택 컨텍스트가 없고 서버도 부르지 않으므로 그대로다.
    - 공통 `onError`(`composition.ts`)는 고치지 않는다. `PET_REQUIRED`는 커뮤니티 API만 돌려준다.
-   - 파일: `frontend/features/community/hooks/usePosts.ts`, 테스트 `frontend/tests/community-access.test.ts`(`test("#790-S7 …")`)
+   - 파일: `frontend/features/community/hooks/usePosts.ts`, `frontend/features/community/components/{PostEditor,PostDetail}.tsx`, 테스트 `frontend/tests/community-access.test.ts`(`test("#790-S7 …")`: 세 갈래 각각 맞는 콜백만 불리는지)
+   - 저장·삭제가 이 함수를 거치는지는 `grep -n "communityFailure" frontend/features/community`로 호출부 6곳(목록·카테고리·더 불러오기·상세·저장·삭제)을 확인한다
    - 확인: `cd frontend && npx tsc --noEmit && npm run lint && node --experimental-strip-types --test tests/community-access.test.ts tests/empty-pet-entry.test.ts`
-5. 문서 고침 — S6
+5. 문서 고침
    - [post.md](post.md)의 #21-S7·#21-S12와 "누구나"로 쓴 목록·상세·카테고리 목록 설명 끝에 `(고침 #790: 반려동물 보유 회원만)`을 붙인다.
    - [post-screen.md](post-screen.md) 범위 밖의 "백엔드 GET은 공개지만" 줄에 `(고침 #790: 백엔드도 로그인과 반려동물을 요구)`를 붙인다.
-   - [post-comment.md](post-comment.md)의 #365-R2·#365-S4(쿠키 없이 200)와 작업 4단계의 `PublicEndpoints` 추가를 고치고 S6의 조건을 더한다. 댓글 화면(작업 7단계)도 `PET_REQUIRED`를 받으면 이 문서 4단계와 같은 `isPetRequired`·`resolve()`를 쓴다고 적는다.
    - 확인: 고친 문서의 경로·코드 이름이 1~4단계의 코드와 맞는지 `grep`으로 대조한다.
 
 ## 정한 것
