@@ -3,10 +3,6 @@
 import { useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/app/AppProvider";
-import { Icon } from "@/components/Icon";
-import { Photo } from "@/components/Photo";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
-import styles from "../../shell/components/Workspace.module.css";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import { ServerPetSelectButton } from "./ServerPetSelectButton";
 import { MyFamilyPets } from "../../family/components/MyFamilyPets";
@@ -17,8 +13,8 @@ import {
   type PetListSession,
   type PetListState,
 } from "../utils/petManagementList";
-import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
-import { petManagementModeHref } from "../utils/petManagementMode";
+import { managedPetBirthInfo } from "../utils/managedPetBirthInfo";
+import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
 import { PetList } from "./PetScreens";
 import listStyles from "./PetManagementList.module.css";
 
@@ -64,21 +60,7 @@ function ServerList({ session, listMine }: {
 
   return (
     <>
-      <PageHeading
-        eyebrow="OUR LITTLE FAMILY"
-        title="함께하는 친구들"
-        body="등록된 친구들의 프로필과 일상·정원 모드를 확인해요."
-      >
-        <div className={listStyles.headingActions}>
-          <Link className="button primary" href="/pets/new">
-            <Icon name="plus" size={17} />
-            반려동물 등록
-          </Link>
-          <Link className="button secondary" href="/family/join">
-            초대 코드로 참여
-          </Link>
-        </div>
-      </PageHeading>
+      <PetManagementHeading familyJoin />
       {state.status === "loading" && <ListLoading />}
       {state.status === "error" && (
         <div className="error" role="alert">
@@ -94,14 +76,12 @@ function ServerList({ session, listMine }: {
       )}
       {state.status === "ready" &&
         (state.pets.length ? (
-          <div className={styles.petList}>
+          <div className={listStyles.cards}>
             {state.pets.map((pet) => (
               <ManagedPetCard key={pet.id} pet={pet} />
             ))}
           </div>
-        ) : (
-          <EmptyServerList />
-        ))}
+        ) : null)}
       {/* 가족 반려동물은 내 목록 조회의 성공 여부와 따로 불러온다 */}
       <MyFamilyPets />
     </>
@@ -127,71 +107,13 @@ function LoginRequired() {
   );
 }
 
-function EmptyServerList() {
-  return (
-    <section className={styles.empty}>
-      <span>
-        <Icon name="leaf" size={30} />
-      </span>
-      <h2>첫 친구를 소개해 주세요</h2>
-      <p>함께하는 친구만의 기록 공간을 만들어드릴게요.</p>
-      <Link className="button primary" href="/pets/new">
-        등록하기
-        <Icon name="arrow" size={16} />
-      </Link>
-    </section>
-  );
-}
-
 function ManagedPetCard({ pet }: { pet: ManagedPet }) {
-  return (
-    <article>
-      <section className={styles.petSummary}>
-        <Link
-          className={styles.petEdit}
-          href={`/pets/manage/${encodeURIComponent(pet.id)}`}
-          aria-label={`${pet.name} 프로필 보기`}
-        >
-          <Icon name="search" size={17} />
-        </Link>
-        <Photo
-          src={pet.profilePhotoUrl ?? undefined}
-          alt={`${pet.name} 프로필`}
-          className={styles.petAvatar}
-        />
-        <h2>
-          <strong>{pet.name}</strong>
-          <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
-        </h2>
-        <p>
-          {serverPetSpeciesName(pet)}
-        </p>
-        <div className={styles.petStats}>
-          <div>
-            <strong>—</strong>
-            <span>쌓인 이야기</span>
-          </div>
-          <ManagedPetBirthInfo pet={pet} compactDate />
-        </div>
-      </section>
-      <div className={styles.petActions}>
-        <Link
-          className="button secondary full"
-          href={`/pets/manage/${encodeURIComponent(pet.id)}/family`}
-        >
-          <Icon name="user" size={16} />
-          가족
-        </Link>
-        <ServerPetSelectButton petId={pet.id} />
-        <Link
-          className="button secondary full"
-          href={petManagementModeHref(pet.id)}
-          aria-label={`${pet.name} 모드 변경`}
-        >
-          <Icon name="settings" size={16} />
-          모드 변경
-        </Link>
-      </div>
-    </article>
-  );
+  const birth = managedPetBirthInfo(pet);
+  return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
+    kind={serverPetSpeciesName(pet) ?? ""} mode={pet.mode} role="OWNER"
+    birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
+    profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
+    familyHref={`/pets/manage/${encodeURIComponent(pet.id)}/family`}>
+    <ServerPetSelectButton petId={pet.id} />
+  </PetManagementCard>;
 }

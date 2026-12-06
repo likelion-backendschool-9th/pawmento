@@ -1,5 +1,8 @@
 "use client";
-import { journalItems } from "@/features/diary/utils/journalItems";
+import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
+import listStyles from "./PetManagementList.module.css";
+import { petSpeciesName } from "../../shell/utils/presentation";
+import { birthSelectionLabel } from "../utils/birthDateSelection";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,8 +17,7 @@ import type { Pet } from "../types/Pet";
 import { usePetKindInput } from "../hooks/usePetKindInput";
 import type { PetKindDraft } from "../utils/petKindInput";
 import type { PetInput } from "../types/Pet";
-import styles from "../../shell/components/Workspace.module.css";
-import { PetSummary, EmptyState, PageHeading } from "../../shell/components/WorkspaceUi";
+import { EmptyState } from "../../shell/components/WorkspaceUi";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetIntroductionHeading } from "./PetIntroductionFields";
 import profileStyles from "./PetProfileForm.module.css";
@@ -51,61 +53,30 @@ export function PetList() {
   const { busy, error, select } = useSelectWorkspacePet();
   return (
     <>
-      <PageHeading
-        eyebrow="OUR LITTLE FAMILY"
-        title="함께하는 친구들"
-        body="아이를 선택해 공간을 전환하고, 프로필과 일상·정원 모드를 관리해요."
-      >
-        <Link className="button primary" href="/pets/new">
-          <Icon name="plus" size={17} />
-          반려동물 등록
-        </Link>
-      </PageHeading>
+      <PetManagementHeading />
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {app.state.pets.length ? (
-        <div className={styles.petList}>
-          {app.state.pets.map((pet) => (
-            <article key={pet.id}>
-              <PetSummary
-                pet={pet}
-                count={
-                  journalItems(app.state).filter(
-                    (record) => record.petId === pet.id,
-                  ).length
-                }
-              />
-              <div className={styles.petActions}>
-                <button
-                  className="button secondary full"
-                  disabled={busy || app.state.selectedPetId === pet.id}
-                  aria-pressed={app.state.selectedPetId === pet.id}
-                  aria-label={`${pet.name}${app.state.selectedPetId === pet.id ? " · 현재 보고 있는 아이" : "의 공간으로 전환"}`}
-                  onClick={() => void select(pet)}
-                >
-                  {app.state.selectedPetId === pet.id
-                    ? "현재 보고 있는 아이"
-                    : "이 아이의 공간으로"}
-                  <Icon name="arrow" size={17} />
-                </button>
-                {!pet.accessRole || pet.accessRole === "OWNER" ? (
-                  <Link
-                    className="button secondary full"
-                    href={`/pets/${pet.id}/settings/mode`}
-                    aria-label={`${pet.name} 모드 설정`}
-                  >
-                    <Icon name="settings" size={16} />
-                    모드 변경
-                  </Link>
-                ) : (
-                  <p className="muted">모드는 소유자가 변경할 수 있어요.</p>
-                )}
-              </div>
-            </article>
-          ))}
+        <div className={listStyles.cards}>
+          {app.state.pets.map((pet) => {
+            const owner = !pet.accessRole || pet.accessRole === "OWNER";
+            const familyHref = `/pets/${pet.id}/family`;
+            return <PetManagementCard key={pet.id} name={pet.name} photo={pet.photoUrl}
+              kind={petSpeciesName(pet) ?? ""} mode={pet.mode} role={owner ? "OWNER" : "FAMILY"}
+              birth={pet.birthday ? pet.birthday.replaceAll("-", ".") : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "생일 미등록"}
+              profileHref={owner ? `/pets/${pet.id}` : familyHref} familyHref={familyHref}>
+              <button className="button secondary full" disabled={busy || app.state.selectedPetId === pet.id}
+                aria-pressed={app.state.selectedPetId === pet.id}
+                aria-label={`${pet.name}${app.state.selectedPetId === pet.id ? " · 현재 기록 중인 아이" : "와 기록하기"}`}
+                onClick={() => void select(pet)}>
+                {app.state.selectedPetId === pet.id ? "현재 기록 중인 아이" : "이 아이와 기록하기"}
+                <Icon name="arrow" size={17} />
+              </button>
+            </PetManagementCard>;
+          })}
         </div>
       ) : (
         <EmptyState
@@ -200,6 +171,8 @@ export function PetForm({ pet }: { pet?: Pet }) {
               <Link className="text-link" href={`/pets/${pet.id}/family`}>
                 가족 공동 기록 설정
               </Link>
+              <br />
+              <Link className="text-link" href={`/pets/${pet.id}/settings/mode`}>일상·정원 모드 변경</Link>
               <br />
               <button
                 type="button"

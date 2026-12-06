@@ -19,7 +19,7 @@ export function ServerPetSelectButton({ petId, setup = false }: { petId: string;
         : saveOnly ? await selection.retrySetupSave(petId) : await selection.completeSetup(petId);
       if (result === "saved") router.push(`/home?petId=${petId}`);
       else { setFailed(result); setPending(false); }
-    }}>{pending ? "확인 중…" : saveOnly ? "다시 저장하기" : "이 친구와 기록하기"}<Icon name="arrow" size={17} /></button>
+    }}>{pending ? "확인 중…" : saveOnly ? "다시 저장하기" : "이 아이와 기록하기"}<Icon name="arrow" size={17} /></button>
     {failed === "unconfirmed" && <p className="error" role="alert">선택을 확인하지 못했어요. 다시 시도해 주세요.</p>}
     {failed === "unsaved" && <p className="error" role="alert">다음에 이어볼 아이로 저장하지 못했어요. 다시 저장해 주세요.</p>}
   </>;
