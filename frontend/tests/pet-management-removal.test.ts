@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
 import { createPetRemovalFlow } from "../features/pet/utils/petManagementRemoval.ts";
+import { emptyPetEntry } from "../features/pet/utils/emptyPetEntry.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
@@ -20,6 +21,7 @@ function removalFixture() {
     getManagedPet: async () => { effects.push("관리 상세 조회"); },
     getAccessiblePet: async () => { effects.push("공통 조회"); },
     denyAccess: () => { effects.push("접근 무효화"); },
+    closeDetail: () => { effects.push("상세 닫기"); },
     onRemoved: (destination) => { effects.push(destination === "/pets" ? "목록으로 이동" : "첫 시작 화면으로 이동"); },
     onReload: () => { effects.push("상세 새로고침"); },
     setBusy: (busy) => { effects.push(busy ? "요청 중" : "요청 종료"); },
@@ -61,7 +63,7 @@ test("#85-S23 확인을 취소하면 삭제하지 않고 확정한 요청은 한
 
   response.resolve();
   await removal;
-  assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", "목록으로 이동", "요청 종료"]);
+  assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", "상세 닫기", "목록으로 이동", "요청 종료"]);
 });
 
 test("#85-S25 권한 오류는 실패로 표시하고 바뀐 세션에 이전 응답을 적용하지 않는다", async () => {
@@ -192,20 +194,32 @@ test("#708-S6 제거 뒤 최신 목록이 0마리면 첫 시작 화면, 남아 �
     actions.confirm = () => true;
     actions.confirmLast = async () => true;
     await flow.remove(pet, actions);
-    assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", expected, "요청 종료"], `after=${after}`);
+    assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", "상세 닫기", expected, "요청 종료"], `after=${after}`);
   }
 });
 
-test("#708-S7 제거 뒤 목록 확인에 실패하면 제거 완료로 두고 목록만 다시 확인한다", async () => {
+test("#708-S7 제거 뒤 목록 확인에 실패해도 접근을 정리하고 상세를 닫은 채 목록만 다시 확인한다", async () => {
   const { actions, effects, flow, pet } = removalFixture();
   actions.listAccessiblePetIds = listSequence(["42"], new Error("연결 끊김"), new Error("연결 끊김"), []);
 
   await flow.remove(pet, actions);
-  assert.deepEqual(effects.splice(0), ["요청 중", "마지막 확인창 delete", "DELETE", "list-unconfirmed", "요청 종료"]);
+  assert.deepEqual(effects.splice(0), ["요청 중", "마지막 확인창 delete", "DELETE", "접근 무효화", "상세 닫기", "list-unconfirmed", "요청 종료"]);
 
   await flow.recheckList(actions);
   assert.deepEqual(effects.splice(0), ["요청 중", "list-unconfirmed", "요청 종료"], "다시 실패하면 알림 없이 같은 상태");
 
   await flow.recheckList(actions);
-  assert.deepEqual(effects, ["요청 중", "접근 무효화", "첫 시작 화면으로 이동", "요청 종료"], "제거 요청과 상세 조회 없이 이동");
+  assert.deepEqual(effects, ["요청 중", "첫 시작 화면으로 이동", "요청 종료"], "제거 요청과 상세 조회 없이 이동");
+});
+
+test("#708-S7 보고 있던 아이를 제거해 접근을 잃어도 관리 상세는 열린 채 목록 확인 결과를 보여 준다", () => {
+  const idle = { status: "idle" } as const;
+  for (const status of ["forbidden", "missing"] as const) {
+    const lost = { status, pet: null, requestedId: "42" };
+    assert.equal(emptyPetEntry("/pets/manage/42", undefined, lost, idle), "open", `관리 상세 ${status}`);
+    // 다른 일반 화면과 남은 아이 0마리 확인 결과는 기존 판단을 그대로 따른다
+    assert.equal(emptyPetEntry("/community", undefined, lost, idle), "checking", `일반 화면 ${status}`);
+    assert.equal(emptyPetEntry("/pets/manage/42", undefined, lost, { status: "done", remaining: 0 }), "welcome", `0마리 ${status}`);
+    assert.equal(emptyPetEntry("/pets/manage/42", undefined, lost, idle, true), "checking", `주소 진입 확인 중 ${status}`);
+  }
 });

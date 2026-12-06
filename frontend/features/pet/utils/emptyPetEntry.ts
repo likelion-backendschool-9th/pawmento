@@ -16,6 +16,8 @@ function isFirstSetupRoute(pathname: string) {
   return pathname === "/pets/new" || pathname === "/family/join";
 }
 
+const petManagementDetailRoute = /^\/pets\/manage\/[^/]+\/?$/;
+
 function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
   return state.status === "empty" ||
     ((state.status === "forbidden" || state.status === "missing") && recheck.status === "done" && recheck.remaining === 0);
@@ -29,6 +31,8 @@ export function emptyPetEntry(pathname: string, explicitPetId: string | undefine
   // 주소로 아이를 연 화면은 그 아이의 확인 결과를 기존 상태 화면이 보여 준다
   if (explicitPetId !== undefined) return "open";
   if (entryPending) return "checking";
+  // 관리 상세에서 보고 있던 아이를 제거해 접근을 잃어도 그 화면을 연 채 둔다. 화면이 남은 목록을 확인해 다음 길을 정한다(#708-S7)
+  if (petManagementDetailRoute.test(pathname) && (state.status === "forbidden" || state.status === "missing")) return "open";
   if (state.status === "ready" || state.status === "unselected") return "open";
   // 진입 확인을 마친 뒤 포커스 재확인 등으로 아이 하나를 다시 확인하는 중이거나 그 확인만 실패했으면 연 화면을 유지한다
   if ((state.status === "loading" || state.status === "error") && state.requestedId !== null) return "open";

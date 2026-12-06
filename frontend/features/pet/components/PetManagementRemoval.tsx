@@ -26,10 +26,11 @@ const lastPetCopy: Record<LastPetRemoval, { title: string; body: string[]; actio
   },
 };
 
-export function PetManagementRemoval({ pet, href, onReload }: {
+export function PetManagementRemoval({ pet, href, onReload, onRemoved }: {
   pet: ManagedPet;
   href: string;
   onReload: () => void;
+  onRemoved: () => void;
 }) {
   const app = useApp();
   const router = useRouter();
@@ -43,6 +44,7 @@ export function PetManagementRemoval({ pet, href, onReload }: {
   const [failure, setFailure] = useState<PetRemovalError>();
   const [previewError, setPreviewError] = useState("");
   const [lastPet, setLastPet] = useState<LastPetRemoval>();
+  const [removed, setRemoved] = useState(false);
 
   useLayoutEffect(() => {
     active.current = true;
@@ -79,6 +81,10 @@ export function PetManagementRemoval({ pet, href, onReload }: {
     getManagedPet: () => app.dependencies.petManagement.get(pet.id),
     getAccessiblePet: () => app.dependencies.accessiblePets.get(pet.id),
     denyAccess: () => selection?.denyAccess(pet.id),
+    closeDetail: () => {
+      setRemoved(true);
+      onRemoved();
+    },
     onRemoved: (destination: "/welcome" | "/pets") => {
       app.notify("내 관리 목록에서 제거했어요.");
       router.replace(destination);
@@ -90,10 +96,11 @@ export function PetManagementRemoval({ pet, href, onReload }: {
   };
 
   return <div>
-    <button ref={removeButton} className="text-link danger" type="button" disabled={busy || Boolean(failure)}
+    {removed && busy && <p className="loading-bar" role="status">남은 반려동물 목록을 확인하고 있어요…</p>}
+    {!removed && <button ref={removeButton} className="text-link danger" type="button" disabled={busy || Boolean(failure)}
       onClick={() => void flow.remove(pet, actions)}>
       {busy ? "프로필을 확인하고 있어요…" : "관리 목록에서 프로필 제거"}
-    </button>
+    </button>}
     {previewError && <p className="error" role="alert">{previewError}</p>}
     {failure && <div className="error" role="alert">
       <p>{failure.message}</p>
