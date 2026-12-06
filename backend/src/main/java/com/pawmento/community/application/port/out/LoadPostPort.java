@@ -10,7 +10,7 @@ public interface LoadPostPort {
 
 	Optional<Post> findById(Long postId);
 
-	// 글 행을 잠근 뒤 공개 상태를 읽는다. 잠금은 호출자의 트랜잭션이 끝날 때까지 유지한다
+	// 글 행에 공유 잠금을 건 뒤 공개 상태를 읽는다. 잠금은 호출자의 트랜잭션이 끝날 때까지 유지한다
 	Optional<Post> findByIdForCommentCreation(Long postId);
 
 	// 카테고리의 글을 최신순(id 내림차순)으로 limit개까지 돌려준다. cursor가 있으면 id < cursor인 글만 고른다

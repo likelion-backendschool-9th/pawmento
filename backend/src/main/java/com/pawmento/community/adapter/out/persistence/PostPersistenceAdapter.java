@@ -121,7 +121,7 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 
 	@Override
 	public Optional<Post> findByIdForCommentCreation(Long postId) {
-		return postJpaRepository.lockForPurge(postId).flatMap(this::findById);
+		return postJpaRepository.lockForCommentCreation(postId).flatMap(this::findById);
 	}
 
 	@Override
