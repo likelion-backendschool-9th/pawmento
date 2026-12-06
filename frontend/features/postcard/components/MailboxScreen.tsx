@@ -5,7 +5,7 @@ import { journalItems } from "@/features/diary/utils/journalItems";
 import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { QuestionAnswer } from "@/components/QuestionAnswer";
@@ -154,10 +154,13 @@ function PostcardComposer({ pet }: { pet: Pet }) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState("");
   const [consent, setConsent] = useState(false);
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const adultConfirmationNoticeId = useId();
   const records = journalItems(life.app.state).filter(
     (record) => record.petId === pet.id,
   );
   const selected = records.find((record) => record.id === selectedId);
+  const canGenerate = !life.busy && selected !== undefined && consent && adultConfirmed;
   const referencePhoto = pet.photoUrl || selected?.photoUrl;
   function draw() {
     const pool =
@@ -168,7 +171,7 @@ function PostcardComposer({ pet }: { pet: Pet }) {
   }
   async function generate(event: React.FormEvent) {
     event.preventDefault();
-    if (!selected) return;
+    if (!canGenerate) return;
     const result = await life.run(() =>
       life.app.dependencies.life.requestPostcard(
         life.actor,
@@ -180,9 +183,10 @@ function PostcardComposer({ pet }: { pet: Pet }) {
         pet.photoUrl,
       ),
     );
+    setConsent(false);
+    setAdultConfirmed(false);
     if (result) {
       setSelectedId("");
-      setConsent(false);
       router.push(`/pets/${pet.id}/garden/mailbox/${result.id}`);
     }
   }
@@ -296,13 +300,25 @@ function PostcardComposer({ pet }: { pet: Pet }) {
               />
               <span>샘플 그림으로 보여주는 데모임을 확인했어요.</span>
             </label>
+            <label className={s.checkLabel}>
+              <input
+                type="checkbox"
+                checked={adultConfirmed}
+                onChange={(event) => setAdultConfirmed(event.target.checked)}
+                aria-describedby={adultConfirmationNoticeId}
+                required
+                disabled={life.busy}
+              />
+              <span>만 18세 이상이에요</span>
+            </label>
+            <p id={adultConfirmationNoticeId}>AI 엽서는 만 18세 이상만 만들 수 있어요</p>
             <p className={s.meta}>
               기억 한 장 · 수채화 엽서 한 장 · 하루 최대 5장
             </p>
             <LifeStatus error={life.error} />
             <button
               className="button primary full"
-              disabled={life.busy || !selected || !consent}
+              disabled={!canGenerate}
             >
               <Icon name="mail" size={17} />
               {life.busy

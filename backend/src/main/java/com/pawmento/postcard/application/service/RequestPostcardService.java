@@ -28,6 +28,7 @@ public class RequestPostcardService implements RequestPostcardUseCase {
   @Override
   @Transactional(propagation = Propagation.NEVER)
   public RequestPostcardResult request(RequestPostcardCommand c) {
+    Postcard.requireConsent(c.consent(), c.adultConfirmed());
     pets.loadOwned(c.memberId(), c.petId());
     // 형식은 웹 요청이 확인한다.
     var kind = PostcardSourceKind.valueOf(c.sourceKind());
@@ -57,6 +58,7 @@ public class RequestPostcardService implements RequestPostcardUseCase {
             pet.garden(),
             photo != null,
             c.consent(),
+            c.adultConfirmed(),
             generator.name(),
             clock.instant());
     var today = postcard.getRequestedOn();

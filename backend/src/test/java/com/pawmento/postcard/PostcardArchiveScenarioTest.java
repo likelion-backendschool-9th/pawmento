@@ -100,7 +100,9 @@ class PostcardArchiveScenarioTest extends PostcardScenarioSupport {
     var ids = new ArrayList<Long>();
     for (int i = 0; i < 25; i++)
       ids.add(
-          requestUseCase.request(new RequestPostcardCommand(a, pet, "DIARY", diary, null, true)).postcardId());
+          requestUseCase
+              .request(new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, true))
+              .postcardId());
     for (int i = 0; i < 5; i++) worker.processNext();
     for (long id : ids.subList(5, 10))
       jdbc.update("update postcards set status='FAILED', error_message='실패' where id=?", id);
