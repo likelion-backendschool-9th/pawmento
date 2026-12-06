@@ -3,28 +3,26 @@ package com.pawmento.member.application.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
-import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.exception.ConsentOutdatedException;
+import com.pawmento.member.application.exception.LocationConsentChangedException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.exception.LocationRevocationInProgressException;
-import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
 import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
+import com.pawmento.member.application.port.in.MemberLocationGateUseCase;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
-import com.pawmento.member.application.port.out.LocationRevocationJob;
 import com.pawmento.member.application.port.out.RecordConsentPort;
-import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.ConsentItem;
 import com.pawmento.member.domain.ConsentPolicy;
@@ -50,7 +48,9 @@ public class LocationConsentService
 
 	private final LoadLocationRevocationPort loadLocationRevocationPort;
 
-	private final SaveLocationRevocationPort saveLocationRevocationPort;
+	private final MemberLocationGateUseCase memberLocationGate;
+
+	private final LocationRevocationAcceptor locationRevocationAcceptor;
 
 	private final Clock clock;
 
@@ -87,42 +87,11 @@ public class LocationConsentService
 		deleteLocationUsagePort.deleteOf(memberId);
 	}
 
-
-	// 전체 철회를 받아들인다 (#597 공통 회원 동의와 API 경계, #774).
-	// 회원 행을 잠그고 시작하므로 같은 회원의 동의·철회·전체 철회는 줄을 선다
+	// 전체 철회는 회원 위치 게이트를 먼저 잡고, 수락 트랜잭션을 커밋한 뒤 게이트를 놓는다.
+	// 게이트 안에서 진행 중인 외부 위치 전송이 끝난 뒤에 수락되고, 수락 뒤 온 이전 세대 요청은 게이트 안 재검사에서 걸러진다 (#597 경합 7)
 	@Override
-	@Transactional
 	public RevokeAllLocationConsentResult revokeAll(RevokeAllLocationConsentCommand command) {
-		Member member = loadActive(command.memberId());
-		// 같은 키의 재시도는 지금 세대를 보기 전에 원래 작업에 연결한다. 같은 키를 다른 세대에 쓰면 409
-		Optional<LocationRevocationJob> sameKey =
-				loadLocationRevocationPort.findByKey(member.getId(), command.idempotencyKey());
-		if (sameKey.isPresent()) {
-			if (sameKey.get().expectedRevision() != command.expectedRevision()) {
-				throw new LocationRevocationKeyConflictException();
-			}
-			return accepted(sameKey.get());
-		}
-		// 회원이 확인한 세대가 아니면 아무것도 바꾸지 않는다. 다른 기기의 새 동의를 지우지 않는다
-		if (member.getLocationConsentRevision() != command.expectedRevision()) {
-			return RevokeAllLocationConsentResult.stale();
-		}
-		// 다른 기기가 같은 세대를 이미 철회했으면 그 작업을 돌려준다. 세대 하나에 작업은 하나다
-		Optional<LocationRevocationJob> sameRevision =
-				loadLocationRevocationPort.findByRevision(member.getId(), command.expectedRevision());
-		if (sameRevision.isPresent()) {
-			return accepted(sameRevision.get());
-		}
-		member.revokeLocationConsent();
-		saveMemberPort.save(member);
-		deleteLocationUsagePort.deleteOf(member.getId());
-		LocationRevocationJob job = saveLocationRevocationPort.create(member.getId(), command.idempotencyKey(),
-				command.expectedRevision(), Instant.now(clock));
-		return accepted(job);
-	}
-
-	private static RevokeAllLocationConsentResult accepted(LocationRevocationJob job) {
-		return RevokeAllLocationConsentResult.accepted(job.id(), job.status());
+		return memberLocationGate.execute(command.memberId(), () -> locationRevocationAcceptor.accept(command));
 	}
 
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.
@@ -135,6 +104,19 @@ public class LocationConsentService
 		Member member = loadMemberPort.loadForShare(memberId).orElseThrow(MemberNotFoundException::new);
 		if (member.needsLocationConsent()) {
 			throw new LocationConsentRequiredException();
+		}
+	}
+
+	// 게이트 안 재검사. 위 확인에 더해 처음 읽은 세대와 지금 세대가 같은지 본다 (#597 경합 1·3, #774)
+	@Override
+	@Transactional
+	public void requireConsent(Long memberId, long expectedRevision) {
+		Member member = loadMemberPort.loadForShare(memberId).orElseThrow(MemberNotFoundException::new);
+		if (member.needsLocationConsent()) {
+			throw new LocationConsentRequiredException();
+		}
+		if (member.getLocationConsentRevision() != expectedRevision) {
+			throw new LocationConsentChangedException();
 		}
 	}
 

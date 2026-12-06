@@ -2,9 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
+import { AdminQuestionScreen } from "./AdminQuestionScreen";
 import { AdminReportScreen } from "./AdminReportScreen";
 import type { AdminReportListQuery } from "../types/adminReport";
-import { toApiReportStatus, type QuestionListFilter, type ReportStatus } from "../utils/adminPreviewData";
+import type { QuestionListFilter } from "../types/adminQuestion";
+import { toApiReportStatus, type ReportStatus } from "../utils/adminPreviewData";
+import { questionSearch } from "../utils/questionListState";
 import { reportListSearch } from "../utils/reportListState";
 import styles from "./AdminWorkspace.module.css";
 
@@ -40,13 +43,7 @@ export function previewQuestionHref({ filter, page, questionId }: {
   page?: number;
   questionId?: number | "new";
 } = {}) {
-  const query = new URLSearchParams();
-  if (filter?.q) query.set("q", filter.q);
-  if (filter && filter.mode !== "전체") query.set("mode", filter.mode);
-  if (filter && filter.status !== "전체") query.set("status", filter.status);
-  if (page && page > 1) query.set("page", String(page));
-  if (questionId) query.set("question", String(questionId));
-  const suffix = query.toString();
+  const suffix = questionSearch({ filter, page, questionId }).toString();
   return previewHref("questions") + (suffix ? `&${suffix}` : "");
 }
 
@@ -68,10 +65,13 @@ export function PreviewPagination({ page, pageCount, label, onChange }: {
   </nav>;
 }
 
-const realSections: Partial<Record<string, AdminSection>> = { "/admin": "overview", "/admin/reports": "reports" };
+const realSections: Partial<Record<string, AdminSection>> = {
+  "/admin": "overview", "/admin/reports": "reports", "/admin/questions": "questions",
+};
+const realSectionIds = new Set(Object.values(realSections));
 
 function realHref(section: AdminSection) {
-  return section === "reports" ? "/admin/reports" : "/admin";
+  return section === "reports" ? "/admin/reports" : section === "questions" ? "/admin/questions" : "/admin";
 }
 
 type WorkspaceProps =
@@ -79,8 +79,8 @@ type WorkspaceProps =
   | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode; controls?: ReactNode };
 
 export function AdminWorkspace(props: WorkspaceProps) {
-  // 실제 화면은 서버와 연결된 운영 현황과 신고 관리만 메뉴에 보인다 (#666-R1)
-  const visible = props.preview ? sections : sections.slice(0, 2);
+  // 실제 화면은 서버와 연결된 운영 현황·신고 관리·질문 관리만 메뉴에 보인다 (#666-R1, #750-R3)
+  const visible = props.preview ? sections : sections.filter(({ id }) => realSectionIds.has(id));
   const realSection = props.preview ? undefined : realSections[props.pathname.replace(/\/$/, "")];
   const current = visible.find(({ id }) => id === (props.preview ? props.section : realSection));
   const href = props.preview ? previewHref : realHref;
@@ -132,7 +132,8 @@ export function AdminWorkspace(props: WorkspaceProps) {
           <h1>{title}</h1>
           {props.preview && props.controls}
         </div>
-        {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen /> : <section className={styles.panel}>
+        {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen />
+          : realSection === "questions" ? <AdminQuestionScreen /> : <section className={styles.panel}>
           <p>{unavailable ? "업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요." : "연결된 운영 기능이 없어요."}</p>
           {unavailable && <Link className="button primary" href="/admin">운영 현황으로</Link>}
         </section>}

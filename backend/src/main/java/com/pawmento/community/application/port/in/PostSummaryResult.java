@@ -16,14 +16,15 @@ public record PostSummaryResult(
 		String authorNickname,
 		String authorTag,
 		Instant createdAt,
-		Long firstAttachmentId) {
+		Long firstAttachmentId,
+		long commentCount) {
 
 	public static final int PREVIEW_LENGTH = 100;
 
-	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId) {
+	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId, long commentCount) {
 		return new PostSummaryResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), preview(post.getBody()), post.getAuthorId(), author.nickname(), author.tag(),
-				post.getCreatedAt(), firstAttachmentId);
+				post.getCreatedAt(), firstAttachmentId, commentCount);
 	}
 
 	// 이모지처럼 두 칸을 쓰는 글자가 반으로 잘리지 않게 코드 포인트 기준으로 자른다

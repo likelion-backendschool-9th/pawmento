@@ -175,6 +175,8 @@
 ## 작업 순서
 [백엔드 구조 문서](../backend-architecture.md)의 "안쪽부터" 순서를 따른다. 백엔드 명령은 `backend/`, 프론트엔드 명령은 `frontend/`에서 실행하고, 검사는 바꾼 범위만 고른다([테스트 문서](../testing.md#검사-선택과-재실행)). 1단계는 DB와 웹 없이 단위 테스트로 확인한다. 코드는 이 계획 문서 PR이 승인된 뒤 시작하고, 단계마다 보고하고 허락받은 뒤 다음 단계로 간다.
 
+#787(댓글 화면)은 #785(회원 하드 삭제 때 댓글 정리) 뒤에 머지한다. #785 전에는 하드 삭제된 회원이 남의 글에 단 댓글이 목록과 댓글 수에 남아, 30일 뒤 커뮤니티 글까지 지운다는 탈퇴 안내와 어긋난다.
+
 1. 도메인: `Comment`, 도메인 예외 — S2(길이 경계)
    - 파일: `community/domain/Comment.java`, `community/domain/exception/{InvalidCommentException,NotCommentAuthorException}.java`, 테스트 `community/domain/CommentTest.java`
    - 확인: `./gradlew test --tests '*CommentTest'`
