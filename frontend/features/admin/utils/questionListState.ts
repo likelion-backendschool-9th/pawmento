@@ -58,3 +58,8 @@ export function parseQuestionId(value: string | null) {
   const id = Number(value);
   return Number.isSafeInteger(id) ? id : null;
 }
+
+// 문구 저장이 성공하면 입력칸을 저장된 문구로 맞춘다. 응답을 기다리는 동안 더 고쳤으면 고친 문구를 남긴다 (#750-R2, #830 리뷰)
+export function draftAfterSave(current: string, submitted: string, saved: string) {
+  return current === submitted ? saved : current;
+}

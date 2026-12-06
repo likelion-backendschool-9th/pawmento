@@ -6,7 +6,7 @@ import {
   questionModeFilters, questionStatusFilters, type AdminQuestionChange, type AdminQuestionListResult, type AdminQuestionRow,
   type AdminQuestionSource, type QuestionListFilter, type QuestionMode,
 } from "../types/adminQuestion";
-import { normalizeQuestionInput, parseQuestionId, parseQuestionSearch, readQuestionSearch } from "../utils/questionListState";
+import { draftAfterSave, normalizeQuestionInput, parseQuestionId, parseQuestionSearch, readQuestionSearch } from "../utils/questionListState";
 import { PreviewPagination } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
@@ -113,9 +113,11 @@ export function AdminQuestionManager({ source, href, loginHref }: {
         <h2 id="admin-question-detail">{creating ? "질문 등록" : "질문 상세"}</h2>
         <Link href={link()} scroll={false}>질문 목록으로</Link>
       </div>
-      {creating ? <QuestionCreateForm source={source} onDenied={setDenied} onCreated={(question) => {
-        setCreatedId(question.id);
+      {creating ? <QuestionCreateForm source={source} onDenied={setDenied} onCreated={(question, stillOpen) => {
+        // 등록 화면을 닫았어도 목록은 다시 읽고, 등록한 상세로 옮기는 것은 등록 화면에 머물러 있을 때만 한다 (#750-R2, #830 리뷰)
         reloadList();
+        if (!stillOpen) return;
+        setCreatedId(question.id);
         router.push(link(question.id), { scroll: false });
       }} /> : selectedId ? <QuestionDetailLoader key={selectedId} id={selectedId} source={source} onDenied={setDenied}
         onChanged={reloadList} initialMessage={createdId === selectedId ? "질문을 등록했어요." : ""}
@@ -168,7 +170,7 @@ function useMounted() {
 
 function QuestionCreateForm({ source, onCreated, onDenied }: {
   source: AdminQuestionSource;
-  onCreated: (question: AdminQuestionRow) => void;
+  onCreated: (question: AdminQuestionRow, stillOpen: boolean) => void;
   onDenied: (code: Denied) => void;
 }) {
   const mounted = useMounted();
@@ -182,14 +184,13 @@ function QuestionCreateForm({ source, onCreated, onDenied }: {
     const text = normalizeQuestionInput(String(form.get("text") ?? ""));
     if (!text) return setError(textError);
     setPending(true);
-    source.create(mode, text).then((question) => {
-      if (mounted.current) onCreated(question);
-    }, (cause) => {
-      if (!mounted.current) return;
-      setPending(false);
+    source.create(mode, text).then((question) => onCreated(question, mounted.current), (cause) => {
       const code = errorCode(cause);
       const block = deniedCode(code);
+      // 권한 거절은 등록 화면을 닫았어도 상위 화면에서 처리해 데이터를 비운다 (#750-R3, #830 리뷰)
       if (block) return onDenied(block);
+      if (!mounted.current) return;
+      setPending(false);
       // 입력 오류와 일시 오류 모두 입력을 지우지 않는다 (#750-R2)
       setError(code === "VALIDATION" ? textError : "일시적으로 질문을 등록하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     });
@@ -266,11 +267,12 @@ function QuestionDetail({ question, source, onDenied, onChanged, initialMessage,
 
   // 실패한 변경은 자동으로 다시 보내지 않는다. 오류 종류에 맞게 안내만 바꾼다 (#750-R3)
   function fail(cause: unknown, fallback: string) {
-    if (!mounted.current) return;
-    setPending(false);
     const code = errorCode(cause);
     const block = deniedCode(code);
+    // 권한 거절은 상세를 닫았어도 상위 화면에서 처리해 데이터를 비운다. 상세의 안내는 열려 있을 때만 바꾼다 (#750-R3, #830 리뷰)
     if (block) return onDenied(block);
+    if (!mounted.current) return;
+    setPending(false);
     if (code === "VALIDATION") return setError(textError);
     if (code === "CONFLICT") return setConflict(true);
     setMessage(code === "NOT_FOUND" ? notFound : fallback);
@@ -280,6 +282,8 @@ function QuestionDetail({ question, source, onDenied, onChanged, initialMessage,
     if (pending) return;
     setMessage("");
     let sent = change;
+    // 저장 응답을 기다리는 동안 문구를 더 고쳤는지 비교하려고 보낼 때의 입력을 둔다 (#830 리뷰)
+    const submitted = "text" in change ? change.text : null;
     if ("text" in change) {
       const text = normalizeQuestionInput(change.text);
       if (!text) return setError(textError);
@@ -288,17 +292,18 @@ function QuestionDetail({ question, source, onDenied, onChanged, initialMessage,
     setError("");
     setPending(true);
     source.update(loaded.id, loaded.version, sent).then((saved) => {
+      // 목록 재조회는 상세를 닫았어도 한다. 필터에서 빠진 질문이 목록에 남지 않게 하기 위해서다 (#750-R2, #830 리뷰)
+      onChanged();
       if (!mounted.current) return;
       setPending(false);
       setLoaded(saved);
-      // 활성 전환은 입력칸을 건드리지 않는다. 운영자가 고쳐 둔 문구를 지우지 않기 위해서다.
-      if ("text" in sent) setDraft(saved.text);
+      // 활성 전환은 입력칸을 건드리지 않는다. 문구 저장도 응답 전에 더 고친 문구는 덮지 않는다 (#830 리뷰)
+      if (submitted !== null) setDraft((current) => draftAfterSave(current, submitted, saved.text));
       setConflict(false);
       setLatestShown(false);
       // 같은 값으로 저장해 버전이 그대로여도 성공으로 안내한다 (#750-R2)
       setMessage("text" in sent ? "질문 문구를 수정했어요."
         : saved.enabled ? "질문을 다시 활성화했어요." : "질문을 비활성화했어요.");
-      onChanged();
     }, (cause) => fail(cause, "일시적으로 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."));
   }
 
@@ -354,8 +359,8 @@ function QuestionDetail({ question, source, onDenied, onChanged, initialMessage,
     {simulate && <p className={styles.muted}>
       <button className={styles.control} type="button" disabled={pending} onClick={() => {
         void simulate(loaded.id).then(() => {
-          if (!mounted.current) return;
           onChanged();
+          if (!mounted.current) return;
           setMessage("예시로 다른 관리자가 이 질문을 먼저 수정했어요.");
         });
       }}>다른 관리자 변경 재현</button> 저장 충돌을 확인하는 예시 동작이에요.
