@@ -1,5 +1,6 @@
 package com.pawmento.member.application.port.out;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,4 +15,7 @@ public interface LoadLocationRevocationPort {
 
 	// 가장 최근 작업의 상태. 작업이 없으면 NONE
 	LocationRevocationStatus latestStatus(Long memberId);
+
+	// 처리기용. afterId보다 큰 PROCESSING 작업을 id 오름차순으로 limit개까지 읽는다. 회원 행을 잠그지 않는다 (#775)
+	List<LocationRevocationJob> findProcessingAfter(long afterId, int limit);
 }

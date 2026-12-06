@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,9 +42,11 @@ import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
 import com.pawmento.member.application.port.in.GetLocationConsentQuery;
 import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
 import com.pawmento.member.application.port.in.MemberLocationGateUseCase;
+import com.pawmento.member.application.port.in.ProcessLocationRevocationsUseCase;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 import com.pawmento.member.domain.LocationRevocationStatus;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
@@ -83,6 +86,12 @@ class LocationConsentScenarioTest {
 
 	@Autowired
 	private SaveMediaAssetPort saveMedia;
+
+	@Autowired
+	private ProcessLocationRevocationsUseCase processLocationRevocations;
+
+	@Autowired
+	private SaveLocationRevocationPort saveLocationRevocationPort;
 
 	@Test
 	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 동의 조회(#678)는 예외 없이 같은 판단과 지금 약관 버전을 돌려준다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
@@ -256,6 +265,34 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#597-S4 처리기는 다이어리·사진·산책 파기가 하나라도 끝나지 않으면(지금은 연결 전이라 NOT_READY) 작업을 PROCESSING으로 두고, 수락 뒤 늦게 남은 위치 확인자료는 지운다. 완료 표시는 PROCESSING일 때만 한 번 바뀐다 (#775)")
+	void processorKeepsUnfinishedJob() throws Exception {
+		String email = signUp(true);
+		Long id = idOf(email);
+		RevokeAllLocationConsentResult accepted = revokeAll(id, UUID.randomUUID(), 1);
+		// 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 수락 뒤에 남은 상황 (#510 약관 대조)
+		jdbcTemplate.update("""
+				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
+				values (?, 'NEAR_ME', 'DEVICE', 'OPERATOR', now(), current_date)
+				""", id);
+
+		assertThat(processLocationRevocations.processPending()).as("연결 전에는 끝나는 작업이 없다").isZero();
+
+		assertThat(revocationStatusOf(accepted.revocationId())).isEqualTo("PROCESSING");
+		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
+				Long.class, id)).as("늦게 남은 확인자료").isZero();
+		assertThat(locationConsentVersionOf(email)).as("처리 뒤에도 동의는 무효").isNull();
+
+		// 모든 담당이 끝났을 때 처리기가 부르는 완료 표시. 두 번 불려도 처음 완료 시각을 바꾸지 않는다
+		saveLocationRevocationPort.complete(accepted.revocationId(), Instant.parse("2026-12-07T00:00:00Z"));
+		saveLocationRevocationPort.complete(accepted.revocationId(), Instant.parse("2026-12-08T00:00:00Z"));
+		assertThat(revocationStatusOf(accepted.revocationId())).isEqualTo("COMPLETED");
+		assertThat(jdbcTemplate.queryForObject("select completed_at from location_revocation where id = ?",
+				Timestamp.class, accepted.revocationId()).toInstant())
+			.isEqualTo(Instant.parse("2026-12-07T00:00:00Z"));
+	}
+
+	@Test
 	@DisplayName("#597-S3 [동시성] 위치 쓰기가 회원 위치 게이트를 쥔 동안 전체 철회는 게이트에서 기다렸다가 쓰기가 끝난 뒤 수락된다. 수락 뒤 이전 세대로 온 쓰기는 게이트 안 재검사에서 막힌다 (#774)")
 	void revokeAllWaitsForMemberGate() throws Exception {
 		String email = signUp(true);
@@ -377,6 +414,11 @@ class LocationConsentScenarioTest {
 
 	private RevokeAllLocationConsentResult revokeAll(Long memberId, UUID key, long expectedRevision) {
 		return revokeLocationConsent.revokeAll(new RevokeAllLocationConsentCommand(memberId, key, expectedRevision));
+	}
+
+	private String revocationStatusOf(Long revocationId) {
+		return jdbcTemplate.queryForObject("select status from location_revocation where id = ?", String.class,
+				revocationId);
 	}
 
 	private long revocations(Long memberId) {

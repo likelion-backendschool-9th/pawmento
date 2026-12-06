@@ -57,6 +57,10 @@ pawmento:
       # 6개월 지난 위치정보 확인자료 정리 (#510-R4). 끄려면 환경 변수를 false로 둔다
       enabled: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:true}
       cron: "0 10 4 * * *"
+    location-revocation:
+      # 위치 동의 전체 철회 작업 처리기 (#775). 다이어리·사진·산책 파기가 모두 연결되고 QA를 마친 뒤 켠다
+      enabled: ${PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED:false}
+      cron: "0 */10 * * * *"
   media:
     root: ${PAWMENTO_MEDIA_ROOT:./.local/media}
     parser:
