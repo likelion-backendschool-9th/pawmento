@@ -97,11 +97,13 @@ test("#733-S1 오래되거나 부정확한 위치와 순간 이동을 건너뛰�
   tracker.position({ longitude: 127.01 });
   tracker.step(1);
   tracker.position({ longitude: 127.0002, accuracy: 10, timestamp: 18_900 });
-  tracker.position({ accuracy: 50, timestamp: 18_950 });
-  tracker.position({ longitude: 181 });
+  tracker.position({ accuracy: 50, timestamp: 18_925 });
+  tracker.position({ longitude: 181, timestamp: 18_950 });
+  tracker.position({ longitude: 127.01, accuracy: 10 });
   tracker.step(1);
   assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
     [[127, 0], [127.0002, 18_900]]);
+  assert.ok(pathDistance(points) > 0);
   stop();
 });
 

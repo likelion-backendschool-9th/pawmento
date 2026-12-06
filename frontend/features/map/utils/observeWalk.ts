@@ -35,6 +35,10 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
     location = state;
     onLocation(state);
   };
+  const startsNewSegment = (timestamp: number) =>
+    pendingBreak || (lastFixAt !== null && timestamp - lastFixAt >= BREAK_AFTER_MS);
+  const jitterThreshold = (sample: Sample) =>
+    Math.max(5, Math.min(12, ((anchor?.accuracy ?? sample.accuracy) + sample.accuracy) / 2));
   const watch = geolocation?.watchPosition(
     ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
       if (stopped) return;
@@ -45,7 +49,17 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
         return;
       }
       if (latest && timestamp <= latest.timestamp) return;
-      latest = { latitude, longitude, accuracy, timestamp };
+      if (lastFixAt !== null && timestamp <= lastFixAt) return;
+      const sample = { latitude, longitude, accuracy, timestamp };
+      if (anchor && lastFixAt !== null && !startsNewSegment(timestamp)) {
+        const distance = distanceBetween(anchor, sample);
+        const elapsedSeconds = (timestamp - lastFixAt) / 1000;
+        if (distance > jitterThreshold(sample) && distance / elapsedSeconds > MAX_SPEED_METERS_PER_SECOND) {
+          if (!latest && location !== "denied") reportLocation("weak");
+          return;
+        }
+      }
+      latest = sample;
     },
     (error) => {
       if (stopped) return;
@@ -79,17 +93,8 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
     latest = null;
     if (lastFixAt !== null && sample.timestamp <= lastFixAt) return;
     const recordedAt = new Date(sample.timestamp).toISOString();
-    const startsSegment = pendingBreak || (lastFixAt !== null && sample.timestamp - lastFixAt >= BREAK_AFTER_MS);
-    if (!startsSegment && anchor && lastFixAt !== null) {
-      const distance = distanceBetween(anchor, sample);
-      const jitter = Math.max(5, Math.min(12, ((anchor.accuracy ?? sample.accuracy) + sample.accuracy) / 2));
-      const elapsedSeconds = (sample.timestamp - lastFixAt) / 1000;
-      if (distance > jitter && distance / elapsedSeconds > MAX_SPEED_METERS_PER_SECOND) {
-        if (location !== "denied") reportLocation("weak");
-        return;
-      }
-      if (distance > jitter) anchor = sample;
-    } else {
+    const startsSegment = startsNewSegment(sample.timestamp);
+    if (startsSegment || !anchor || distanceBetween(anchor, sample) > jitterThreshold(sample)) {
       anchor = sample;
     }
     pendingBreak = false;
