@@ -115,6 +115,10 @@ export function AdminWorkspace(props: WorkspaceProps) {
           </div>;
         })}
       </nav>
+      {/* 실제 관리자 화면에서만 일반 회원과 같은 홈으로 간다. 업무 메뉴와 나눠 사이드바 맨 아래에 둔다 (#824-R1) */}
+      {!props.preview && <div className={styles.sidebarFooter}>
+        <Link href="/home" aria-label="홈으로"><Icon name="home" size={18} /><span>홈으로</span></Link>
+      </div>}
     </aside>
     <div className={styles.body}>
       <header className={styles.top}>

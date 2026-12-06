@@ -15,9 +15,42 @@
   font-size: 14px;
 }
 
+/* 사이드바를 화면 높이에 고정해 본문이 길어도 맨 아래 홈 링크가 보이게 한다. 메뉴가 화면보다 길면 사이드바 안에서 스크롤한다 (#824-R1) */
 .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
   background: var(--surface-card);
   border-inline-end: 1px solid var(--border-default);
+}
+
+.sidebar > * { flex-shrink: 0; }
+
+.sidebarFooter {
+  margin-top: auto;
+  padding: 12px;
+  border-block-start: 1px solid var(--border-default);
+}
+
+.sidebarFooter a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  color: var(--admin-muted);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.sidebarFooter a:hover {
+  background: var(--surface-subtle);
+  color: var(--admin-accent);
 }
 
 .brand {
@@ -393,8 +426,9 @@
 @media (max-width: 850px) {
   .workspace { grid-template-columns: 62px minmax(0, 1fr); }
   .brand { justify-content: center; min-height: 64px; padding: 8px; }
-  .brand span, .navGroup p, .navGroup a span { display: none; }
-  .navGroup a { justify-content: center; padding: 6px; }
+  .brand span, .navGroup p, .navGroup a span, .sidebarFooter a span { display: none; }
+  .navGroup a, .sidebarFooter a { justify-content: center; padding: 6px; }
+  .sidebarFooter { padding-inline: 7px; }
   .navGroup { margin-inline: 7px; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboardGrid { grid-template-columns: 1fr; }
