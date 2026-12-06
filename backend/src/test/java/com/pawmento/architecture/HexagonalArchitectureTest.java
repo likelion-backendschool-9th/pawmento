@@ -11,15 +11,15 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-// 현재 수정 범위 member/pet/postcard/family의 import 경계를 고정한다. 동작 테스트를 대체하지 않는다.
+// member/pet/postcard/family/garden/media/diary/question의 import 경계를 고정한다. 동작 테스트를 대체하지 않는다.
 class HexagonalArchitectureTest {
 	private static final Path ROOT = Path.of("src/main/java/com/pawmento");
 	private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s+(?:static\\s+)?([^;]+);");
 
 	@Test
-	@DisplayName("#52-S9 member/pet/postcard/family/garden의 핵심은 JPA·웹·어댑터에 의존하지 않는다")
+	@DisplayName("#52-S9 member/pet/postcard/family/garden/media/diary/question의 핵심은 JPA·웹·어댑터에 의존하지 않는다")
 	void coreDoesNotDependOnTechnology() throws IOException {
-		for (String domain : List.of("member", "pet", "postcard", "family", "garden")) {
+		for (String domain : List.of("member", "pet", "postcard", "family", "garden", "media", "diary", "question")) {
 			try (var paths = Files.walk(ROOT.resolve(domain))) {
 				for (Path path : paths.filter(p -> p.toString().endsWith(".java")).toList()) {
 					String relative = ROOT.relativize(path).toString();
@@ -36,6 +36,17 @@ class HexagonalArchitectureTest {
 							}
 							if (domain.equals("member")) {
 								allowed += "|com\\.pawmento\\.global\\.exception\\.(RuleViolationException|StateConflictException)";
+							}
+							if (domain.equals("media")) {
+								allowed += "|com\\.pawmento\\.global\\.exception\\.(RuleViolationException|StateConflictException"
+										+ "|PermissionDeniedException|ContentLimitExceededException|UnsupportedFormatException)";
+							}
+							if (domain.equals("diary")) {
+								allowed += "|com\\.pawmento\\.global\\.exception\\.(RuleViolationException|PermissionDeniedException)";
+							}
+							if (domain.equals("question")) {
+								allowed += "|com\\.pawmento\\.global\\.exception\\.(RuleViolationException|StateConflictException"
+										+ "|PermissionDeniedException|ResourceNotFoundException|StoredDataInvalidException)";
 							}
 							assertThat(dependency).as("%s -> %s", relative, dependency).matches(allowed);
 						} else if (relative.contains("/application/")) {

@@ -8,9 +8,12 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "question_progress")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class QuestionProgressJpaEntity {
   @EmbeddedId QuestionProgressId id;
   private Long currentPromptId;
@@ -19,8 +22,6 @@ class QuestionProgressJpaEntity {
   private long nextSequence;
 
   @Version private long version;
-
-  protected QuestionProgressJpaEntity() {}
 
   static QuestionProgressJpaEntity from(QuestionProgress progress) {
     var entity = new QuestionProgressJpaEntity();
