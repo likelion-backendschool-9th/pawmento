@@ -1,5 +1,8 @@
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, React.ReactNode> = {
+    grid: <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />,
+    chart: <path d="M3 3v18h18M7 15l4-4 4 2 5-6" />,
+    alert: <><circle cx="12" cy="12" r="10" /><path d="M12 7v6m0 4h.01" /></>,
     menu: <path d="M4 6h16M4 12h16M4 18h16" />,
     search: (
       <>

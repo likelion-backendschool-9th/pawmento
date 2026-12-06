@@ -4,12 +4,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { startSocialLogin, takeSocialLoginError, takeSocialRestore } from "../oauth";
+import type { Account } from "../types/account";
+import { adminLoginDestination } from "../utils/adminLoginDestination";
 import { restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
 import { ConsentChecklist } from "./ConsentChecklist";
-import { DEMO_CONSENT_POLICY, requiredAgreed, toSignUpConsent, type ConsentPolicy } from "../consent";
+import { consentPath, DEMO_CONSENT_POLICY, requiredAgreed, toSignUpConsent, type ConsentPolicy } from "../consent";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Brand } from "@/components/Brand";
 
@@ -21,6 +23,12 @@ const SOCIAL_CLIENT_IDS = {
   kakao: process.env.NEXT_PUBLIC_KAKAO_CLIENT_ID ?? "",
   google: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
 };
+
+function destinationAfterAuthentication(account: Account, fallback: string) {
+  const adminDestination = adminLoginDestination(account, fallback);
+  if (!adminDestination) return fallback;
+  return account.consentRequired ? consentPath(adminDestination) : adminDestination;
+}
 
 export function AuthScreen({
   signUp = false,
@@ -195,8 +203,8 @@ export function AuthScreen({
           })
         : await app.dependencies.auth.signIn(input);
       await app.authenticate(account);
-      // 새 회원은 함께하는 아이가 없으니 등록 화면으로 바로 보내지 않고 두 선택에서 시작한다. 초대처럼 출발한 단계가 있으면 그리로 돌아간다(#626-S2)
-      router.push(signUp && destination === "/home" ? "/welcome" : destination);
+      // 새 일반 회원은 첫 선택에서 시작한다. 초대로 시작했다면 그 단계로 돌아간다 (#626-S2).
+      router.push(destinationAfterAuthentication(account, signUp && destination === "/home" ? "/welcome" : destination));
     } catch (cause) {
       // 탈퇴를 신청한 계정이면 실패 문구 대신 복구를 묻는다. 서버가 409와 함께 복구 쿠키를 줬다 (#701-S7)
       const key = signUp ? null : restoreKeyOf(cause);
@@ -226,7 +234,7 @@ export function AuthScreen({
       const account = await app.dependencies.auth.restore(key);
       restoreDialog.current?.close();
       await app.authenticate(account);
-      router.push(destination);
+      router.push(destinationAfterAuthentication(account, destination));
     } catch (cause) {
       const failure = restoreFailure(cause);
       if (failure.retry) setRestoreError(failure.message);

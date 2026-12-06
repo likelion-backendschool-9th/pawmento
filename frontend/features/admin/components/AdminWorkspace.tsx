@@ -1,0 +1,90 @@
+import Image from "next/image";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Icon } from "@/components/Icon";
+import styles from "./AdminWorkspace.module.css";
+
+const sections = [
+  { id: "overview", label: "운영 현황", icon: "grid", group: "운영" },
+  { id: "reports", label: "신고 관리", icon: "shield", group: "운영" },
+  { id: "members", label: "회원 조회", icon: "users", group: "운영" },
+  { id: "questions", label: "질문 관리", icon: "question", group: "운영" },
+  { id: "activity", label: "유입·활성", icon: "chart", group: "분석" },
+  { id: "errors", label: "서비스 오류", icon: "alert", group: "분석" },
+  { id: "ai-postcards", label: "AI·엽서", icon: "mail", group: "분석" },
+] as const;
+
+export type AdminSection = typeof sections[number]["id"];
+
+export function previewHref(section: AdminSection) {
+  return section === "overview" ? "/admin-preview" : `/admin-preview?view=${section}`;
+}
+
+export function previewSection(value: string | null) {
+  return sections.find(({ id }) => id === value)?.id ?? "overview";
+}
+
+type WorkspaceProps =
+  | { pathname: string; allowed?: boolean; onSignOut?: () => void; preview?: false }
+  | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode; controls?: ReactNode };
+
+export function AdminWorkspace(props: WorkspaceProps) {
+  const visible = props.preview ? sections : sections.slice(0, 1);
+  const current = visible.find(({ id }) => id === (props.preview ? props.section : "overview"));
+  const href = props.preview ? previewHref : () => "/admin";
+  const denied = !props.preview && props.allowed === false;
+  const unavailable = !props.preview && props.pathname.replace(/\/$/, "") !== "/admin";
+  const title = denied ? "관리자 권한이 필요해요" : unavailable ? "아직 연결되지 않은 화면이에요" : current?.label;
+
+  if (denied) {
+    return <main id="main" className={styles.access}>
+      <h1>{title}</h1>
+      <p>관리자 계정만 운영 화면을 열 수 있어요.</p>
+      <Link className="button primary" href="/home">홈으로 돌아가기</Link>
+    </main>;
+  }
+
+  return <div className={styles.workspace}>
+    <aside className={styles.sidebar}>
+      <Link href={href("overview")} className={styles.brand} aria-label="PawMento 운영 현황">
+        <Image src="/images/4abce15e-8aa3-43d2-97ca-0b3435fecf61.png" alt="" width={38} height={38} unoptimized />
+        <span>PawMento<small>관리자</small></span>
+      </Link>
+      <nav aria-label="관리자 메뉴">
+        {(["운영", "분석"] as const).map((group) => {
+          const items = visible.filter((entry) => entry.group === group);
+          if (!items.length) return null;
+          return <div className={styles.navGroup} key={group}>
+            <p>{group}</p>
+            {items.map(({ id, label, icon }) => <Link key={id} href={href(id)}
+              aria-label={label} aria-current={!unavailable && current?.id === id ? "page" : undefined}>
+              <Icon name={icon} size={18} /><span>{label}</span>
+            </Link>)}
+          </div>;
+        })}
+      </nav>
+    </aside>
+    <div className={styles.body}>
+      <header className={styles.top}>
+        <div className={styles.breadcrumb}><span>관리자</span><Icon name="chevron" size={14} /><strong>{unavailable ? "미연동" : title}</strong></div>
+        <div className={styles.topActions}>
+          {props.preview && <><span className={styles.sample}>예시 데이터</span>{props.actions}</>}
+          <span className={styles.identity}><Icon name="user" size={17} /> 관리자</span>
+          {!props.preview && props.onSignOut && (
+            <button className={styles.control} type="button" onClick={props.onSignOut}>로그아웃</button>
+          )}
+        </div>
+      </header>
+      <main className={styles.main} id="main">
+        <div className={styles.heading}>
+          <h1>{title}</h1>
+          {props.preview && props.controls}
+        </div>
+        {props.preview ? props.children : <section className={styles.panel}>
+          <p>{unavailable ? "업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요." : "연결된 운영 기능이 없어요."}</p>
+          {unavailable && <Link className="button primary" href="/admin">운영 현황으로</Link>}
+        </section>}
+      </main>
+    </div>
+  </div>;
+}
