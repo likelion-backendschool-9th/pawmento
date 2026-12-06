@@ -175,7 +175,7 @@
    - 8-1 산책 막기: map의 `RequireLocationConsentPort`가 산책 시작·좌표 보내기에서 묻는다(S15). 설정 `pawmento.location.consent-gate.enabled`(위치 기능 전체가 같이 읽음, 고침 #678: 이전 이름 `pawmento.map.walk-location-consent.enabled`)(기본 false)가 켜졌을 때만 확인한다. 기존 회원 대부분이 아직 위치 동의가 없어, 8-2 화면(동의 시트·403 처리)이 개발 서버에 들어간 뒤 켠다. 동의 전 막기 설정과 같은 방식이다(#621 리뷰). 철회할 때의 산책 파기는 map의 `PurgeWalksUseCase`를 #597 공통 철회 작업에 연결할 때 한다. 확인: `./gradlew test --tests '*WalkStartPointsRaceTest' --tests '*WalkStartEndScenarioTest'` (고침 #506: 도메인별로 나눔)
 
 9. 위치 동의 세대와 전체 철회 기반 — [#774](https://github.com/likelion-backendschool-9th/pawmento/issues/774) ([#597 계획](../diary/location-consent-revocation.md)의 개발 순서 2). 공개 `DELETE`의 응답 계약은 바꾸지 않는다
-   - 9-1 동의 세대(#597-S5 일부): `member.location_consent_revision`(기본 0). 동의할 때마다 1 오르고 철회해도 내려가지 않는다. 동의 조회 `GetLocationConsentUseCase`의 결과에 `revision`을 더해 diary·media가 기존 포트 그대로 받는다. 확인: `LocationConsentScenarioTest`의 #597-S5
+   - 9-1 동의 세대(#597-S5 일부): `member.location_consent_revision`(기본 0). 동의할 때마다 1 오르고 철회해도 내려가지 않는다. 동의 조회 `GetLocationConsentUseCase`의 결과에 `revision`을 더해 diary·media가 기존 포트 그대로 받는다. 이미 동의한 상태에서 다시 동의해도(동의 시트를 두 번 누름) 세대가 오른다. 그래서 다른 기기가 들고 있던 옛 세대의 철회는 412, 저장 전 확인은 STALE로 안전하게 실패한다. 9-2·9-3을 쓰는 화면은 이를 "다른 곳에서 위치 동의 상태가 바뀌었어요. 다시 확인해 주세요"로 안내하고 회원 상태를 다시 읽는다 (고침 #774: #789 리뷰) 확인: `LocationConsentScenarioTest`의 #597-S5
    - 9-2 철회 작업과 내부 철회 명령: (회원, 멱등 키, 예상 세대)로 동의 무효화와 작업 생성을 한 트랜잭션에 저장한다. 같은 키 재시도는 같은 작업, 같은 키를 다른 세대에 쓰면 충돌, 세대가 다르면 `STALE_CONSENT_REVISION`이다. 처리 중 재동의는 409
    - 9-3 회원 위치 게이트(#597-S3 일부): 회원 단위 advisory lock(별도 풀, 획득 제한 시간, 실패 503, 잠금 순서 회원 → pet), 게이트 안 세대 재검사, 철회 수락도 같은 게이트에서 한다
 ## 정한 것

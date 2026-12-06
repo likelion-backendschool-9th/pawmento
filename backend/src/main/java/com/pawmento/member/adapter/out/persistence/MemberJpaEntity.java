@@ -105,6 +105,8 @@ class MemberJpaEntity {
 	}
 
 	Member toDomain() {
-				return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion, consentVersion, locationConsentVersion, locationConsentRevision);
+		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt,
+				nicknameChangedAt, status, withdrawnAt, authVersion,
+				consentVersion, locationConsentVersion, locationConsentRevision);
 	}
 }
