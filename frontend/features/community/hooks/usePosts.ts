@@ -31,24 +31,28 @@ export function isLoginRequired(cause: unknown) {
   return cause instanceof ApplicationError && cause.code === "UNAUTHORIZED";
 }
 
-export function communityFailure(
+export async function communityFailure(
   cause: unknown,
   { toLogin, recheckPet, showError }: {
     toLogin: () => void;
-    recheckPet: () => void;
+    recheckPet: () => Promise<boolean>;
     showError: () => void;
   },
 ) {
   if (isLoginRequired(cause)) return toLogin();
-  if (cause instanceof ApplicationError && cause.code === "PET_REQUIRED") return recheckPet();
+  if (cause instanceof ApplicationError && cause.code === "PET_REQUIRED") {
+    try {
+      if (!(await recheckPet())) return;
+    } catch {
+      return showError();
+    }
+  }
   showError();
 }
 
 export function useCommunityPetRecheck() {
   const resolve = useOptionalSelectedPetContext()?.resolve;
-  return useCallback(() => {
-    void resolve?.();
-  }, [resolve]);
+  return useCallback(() => resolve?.() ?? Promise.resolve(true), [resolve]);
 }
 
 function isNotFound(cause: unknown) {
@@ -115,10 +119,13 @@ export function usePostCategories(api: PostApi) {
       })
       .catch((cause) => {
         if (cancelled) return;
-        communityFailure(cause, {
+        return communityFailure(cause, {
           toLogin,
           recheckPet,
-          showError: () => setError(message(cause, "카테고리를 불러오지 못했어요.")),
+          showError: () => {
+            if (cancelled) return;
+            setError(message(cause, "카테고리를 불러오지 못했어요."));
+          },
         });
       });
     return () => {
@@ -168,10 +175,13 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
       })
       .catch((cause) => {
         if (cancelled) return;
-        communityFailure(cause, {
+        return communityFailure(cause, {
           toLogin,
           recheckPet,
-          showError: () => setPageError({ category, message: message(cause, "글을 불러오지 못했어요.") }),
+          showError: () => {
+            if (cancelled) return;
+            setPageError({ category, message: message(cause, "글을 불러오지 못했어요.") });
+          },
         });
       });
     return () => {
@@ -201,7 +211,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
           : latest,
       );
     } catch (cause) {
-      communityFailure(cause, {
+      await communityFailure(cause, {
         toLogin,
         recheckPet,
         showError: () => setMoreError({
@@ -261,10 +271,11 @@ export function usePost(api: PostApi, postId: string) {
       })
       .catch((cause) => {
         if (cancelled) return;
-        communityFailure(cause, {
+        return communityFailure(cause, {
           toLogin,
           recheckPet,
           showError: () => {
+            if (cancelled) return;
             if (isNotFound(cause)) {
               setResult({ postId, kind: "missing" });
             } else {

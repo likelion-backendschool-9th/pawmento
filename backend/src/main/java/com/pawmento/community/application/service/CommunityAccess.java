@@ -16,7 +16,7 @@ class CommunityAccess {
 	private final CheckAccessiblePetPort pets;
 
 	void requireAccess(Long memberId) {
-		if (!admins.isAdmin(memberId) && !pets.hasAccessiblePet(memberId)) {
+		if (!pets.hasAccessiblePet(memberId) && !admins.isAdmin(memberId)) {
 			throw new PetRequiredException();
 		}
 	}
