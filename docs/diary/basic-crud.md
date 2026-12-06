@@ -1,6 +1,6 @@
 # 다이어리 텍스트 CRUD
 
-관련 이슈: [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32). 상위 설계는 [다이어리](README.md), 예외 규칙은 [공통 예외](../backend-exceptions.md)와 [#72](https://github.com/likelion-backendschool-9th/pawmento/issues/72)를 따른다.
+관련 이슈: [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32). 상위 설계는 [다이어리](family-diary.md), 예외 규칙은 [공통 예외](../backend-exceptions.md)와 [#72](https://github.com/likelion-backendschool-9th/pawmento/issues/72)를 따른다.
 
 첫 구현 단위는 서버에 텍스트 일기를 생성·상세 조회·수정·삭제하는 기능이다. #32 전체 완료를 뜻하지 않는다. 목록·달력, 첨부, 가족 공유, 위치와 프론트 API 연결은 후속 단위다.
 
@@ -86,7 +86,7 @@ CREATE INDEX ix_diary_entries_pet_id ON diary_entries(pet_id);
 
 ## 확인 시나리오
 
-기존 #32-S1~S19의 번호와 전체 범위는 [상위 시나리오](README.md#확인할-시나리오-초안)를 유지한다. 아래는 첫 단위가 담당할 부분과 새로 구체화한 경합 검증이다. 가족·첨부·지도 부분까지 통과한 것으로 표시하지 않는다.
+기존 #32-S1~S19의 번호와 전체 범위는 [상위 시나리오](family-diary.md#확인할-시나리오-초안)를 유지한다. 아래는 첫 단위가 담당할 부분과 새로 구체화한 경합 검증이다. 가족·첨부·지도 부분까지 통과한 것으로 표시하지 않는다.
 
 | 번호 | 방법 | 이번 단위의 확인 |
 | --- | --- | --- |
