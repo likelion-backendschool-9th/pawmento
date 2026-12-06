@@ -49,13 +49,17 @@ function cardPet(pet: Pet | ServerPet): CardPet {
           : "",
   };
 }
-export function MorePetsCard() {
+// 더보기에서 지금 기록 중인 아이. 서버 세션은 선택한 서버 아이, 데모는 선택한 데모 아이다
+export function useMoreSelectedPet(): Pet | ServerPet | undefined {
   const app = useApp();
   const selection = useOptionalSelectedPetContext();
-  const selected =
-    app.sessionSource === "http"
-      ? selection?.state.pet
-      : app.state.pets.find((pet) => pet.id === app.state.selectedPetId);
+  return app.sessionSource === "http"
+    ? (selection?.state.pet ?? undefined)
+    : app.state.pets.find((pet) => pet.id === app.state.selectedPetId);
+}
+export function MorePetsCard() {
+  const app = useApp();
+  const selected = useMoreSelectedPet();
   const pet = selected ? cardPet(selected) : null;
   return (
     <section className={s.petCard} aria-label="현재 반려동물 관리">

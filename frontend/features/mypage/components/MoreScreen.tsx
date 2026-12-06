@@ -4,22 +4,15 @@ import Image from "next/image";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { PageHeading } from "@/features/shell/components/WorkspaceUi";
-import { MorePetsCard } from "./MorePetsCard";
+import { MorePetsCard, useMoreSelectedPet } from "./MorePetsCard";
+import { moreMenus } from "../utils/moreMenus";
 import s from "./MoreScreen.module.css";
 
 export function MoreScreen() {
   const app = useApp();
   const account = app.account!;
-  const menus = [
-    { href: "/account", label: "내 계정 설정", icon: "user" },
-    { href: "/policies", label: "약관·정책", icon: "shield" },
-    { href: "/notices", label: "공지사항", icon: "book" },
-    { href: "/inquiry", label: "문의하기", icon: "mail" },
-    { href: "/settings", label: "앱 설치 안내", icon: "download" },
-    ...(account.role === "ADMIN"
-      ? [{ href: "/admin/reports", label: "운영 관리", icon: "shield" }]
-      : []),
-  ];
+  const pet = useMoreSelectedPet();
+  const menus = moreMenus({ admin: account.role === "ADMIN", mode: pet?.mode });
   return (
     <div className={s.page}>
       <PageHeading
