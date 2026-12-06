@@ -1,0 +1,85 @@
+package com.pawmento.member.application.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
+import com.pawmento.member.application.exception.MemberNotFoundException;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
+import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
+import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
+import com.pawmento.member.application.port.out.LoadMemberPort;
+import com.pawmento.member.application.port.out.LocationRevocationJob;
+import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
+import com.pawmento.member.application.port.out.SaveMemberPort;
+import com.pawmento.member.domain.Member;
+
+import lombok.RequiredArgsConstructor;
+
+// 전체 철회의 수락 트랜잭션 (#597 공통 회원 동의와 API 경계, #774).
+// LocationConsentService가 회원 위치 게이트를 잡은 뒤 부르고, 이 트랜잭션이 커밋된 뒤 게이트를 놓는다.
+// 회원 행을 잠그고 시작하므로 같은 회원의 동의·철회·전체 철회는 줄을 선다
+@Component
+@RequiredArgsConstructor
+class LocationRevocationAcceptor {
+
+	private final LoadMemberPort loadMemberPort;
+
+	private final SaveMemberPort saveMemberPort;
+
+	private final DeleteLocationUsagePort deleteLocationUsagePort;
+
+	private final LoadLocationRevocationPort loadLocationRevocationPort;
+
+	private final SaveLocationRevocationPort saveLocationRevocationPort;
+
+	private final Clock clock;
+
+	@Transactional
+	public RevokeAllLocationConsentResult accept(RevokeAllLocationConsentCommand command) {
+		Member member = loadActive(command.memberId());
+		// 같은 키의 재시도는 지금 세대를 보기 전에 원래 작업에 연결한다. 같은 키를 다른 세대에 쓰면 409
+		Optional<LocationRevocationJob> sameKey =
+				loadLocationRevocationPort.findByKey(member.getId(), command.idempotencyKey());
+		if (sameKey.isPresent()) {
+			if (sameKey.get().expectedRevision() != command.expectedRevision()) {
+				throw new LocationRevocationKeyConflictException();
+			}
+			return accepted(sameKey.get());
+		}
+		// 회원이 확인한 세대가 아니면 아무것도 바꾸지 않는다. 다른 기기의 새 동의를 지우지 않는다
+		if (member.getLocationConsentRevision() != command.expectedRevision()) {
+			return RevokeAllLocationConsentResult.stale();
+		}
+		// 다른 기기가 같은 세대를 이미 철회했으면 그 작업을 돌려준다. 세대 하나에 작업은 하나다
+		Optional<LocationRevocationJob> sameRevision =
+				loadLocationRevocationPort.findByRevision(member.getId(), command.expectedRevision());
+		if (sameRevision.isPresent()) {
+			return accepted(sameRevision.get());
+		}
+		member.revokeLocationConsent();
+		saveMemberPort.save(member);
+		deleteLocationUsagePort.deleteOf(member.getId());
+		LocationRevocationJob job = saveLocationRevocationPort.create(member.getId(), command.idempotencyKey(),
+				command.expectedRevision(), Instant.now(clock));
+		return accepted(job);
+	}
+
+	// 잠그고 읽어 그 사이 커밋된 탈퇴를 덮지 않는다. 탈퇴했으면 저장하지 않는다 (LocationConsentService와 같음)
+	private Member loadActive(Long memberId) {
+		Member member = loadMemberPort.loadForConsent(memberId).orElseThrow(MemberNotFoundException::new);
+		if (member.isWithdrawn()) {
+			throw new MemberNotFoundException();
+		}
+		return member;
+	}
+
+	private static RevokeAllLocationConsentResult accepted(LocationRevocationJob job) {
+		return RevokeAllLocationConsentResult.accepted(job.id(), job.status());
+	}
+}

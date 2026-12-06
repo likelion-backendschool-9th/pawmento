@@ -180,6 +180,11 @@
      - 구현: 새 테이블 `location_revocation`(회원, `idempotency_key`, `expected_revision`, `status` PROCESSING·COMPLETED, 생성·완료 시각. 유니크 (회원, 키)·(회원, 세대), 회원 외래 키). `RevokeLocationConsentUseCase.revokeAll`이 회원 행을 잠그고 ① 같은 키면 원래 작업(세대가 다르면 409) ② 세대가 다르면 STALE ③ 같은 세대의 작업이 있으면 그 작업 ④ 아니면 동의 무효화·확인자료 삭제·작업 생성 순서로 판단한다. 동의 조회 결과에 `revocationStatus`(가장 최근 작업, 없으면 NONE)를 더한다. 하드 삭제는 회원보다 먼저 작업 행을 지운다. 위치는 넣지 않는다(#597-R9). 공개 DELETE(#595)의 동작은 그대로다
      - 확인: `LocationConsentScenarioTest`의 #597-S5(처리 중 재동의 409, 같은 키 다른 세대 409, STALE, 같은 키 재시도), #597-S4(중복·다른 기기 같은 세대는 작업 하나), `HardDeleteWithdrawnMembersTest`의 #155-S14
    - 9-3 회원 위치 게이트(#597-S3 일부): 회원 단위 advisory lock(별도 풀, 획득 제한 시간, 실패 503, 잠금 순서 회원 → pet), 게이트 안 세대 재검사, 철회 수락도 같은 게이트에서 한다
+     - 구현: 입력 포트 `MemberLocationGateUseCase.execute(memberId, action)`. 회원 단위 PostgreSQL 세션 advisory lock(`hashtextextended('member-location:' || id)`)을 게이트 전용 풀(`member-location-gate`, 4개)의 연결이 쥐어 외부 요청 동안에도 유지한다. 5초 안에 못 잡거나 일을 마친 뒤 게이트 연결이 끊겼으면 `MemberLocationGateUnavailableException`(503). 트랜잭션 안에서 부르면 `IllegalStateException`, 같은 스레드에서 겹쳐 잡지 않는다. 잠금을 확실히 풀지 못하면 물리 연결을 버려 세션 종료로 풀리게 한다
+     - 게이트 안 재검사: `CheckLocationConsentUseCase.requireConsent(memberId, expectedRevision)`. 동의가 없으면 403, 세대가 다르면 `LocationConsentChangedException`(409). 세대 없는 기존 `requireConsent(memberId)`는 #776에서 호출처를 옮길 때까지 남긴다
+     - 전체 철회 `revokeAll`은 게이트를 먼저 잡고 수락 트랜잭션(`LocationRevocationAcceptor`)을 커밋한 뒤 게이트를 놓는다. 그래서 게이트 안에서 진행 중인 쓰기·외부 전송이 끝난 뒤에 수락되고, 수락 뒤 온 이전 세대 쓰기는 재검사에서 막힌다
+     - diary·media·네이버 주소 조회에 게이트를 거는 것은 [#776](https://github.com/likelion-backendschool-9th/pawmento/issues/776)이다. 다이어리 반려동물 게이트와 같이 쓸 때는 회원 게이트 → 반려동물 게이트 순서로 잡는다
+     - 확인: `LocationConsentScenarioTest`의 #597-S3 두 개(게이트에서 기다리는 철회, 재검사와 트랜잭션 안 거절)
 ## 정한 것
 - 필수 동의는 서비스 이용약관, 개인정보 수집·이용, 만 14세 이상 확인 3개다. 위치정보 이용약관은 선택이고, 동의하지 않으면 위치 기능만 쓸 수 없다. 위치 기능을 처음 쓸 때 동의를 받는다. (12/3 결정, 고침 #506: 처음엔 위치정보도 필수였음)
 - 위치정보 동의는 묶음 버전(`consent_version`)과 따로 `member.location_consent_version`에 둔다. 선택 항목이라 동의 전 막기(R3)에 쓰지 않고, 위치 기능만 이 값으로 막는다. 위치정보 이용약관이 바뀌면 이 값이 옛 버전인 회원은 위치 기능을 쓸 때 다시 동의한다.
