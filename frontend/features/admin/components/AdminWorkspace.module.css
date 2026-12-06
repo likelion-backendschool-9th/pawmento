@@ -377,19 +377,8 @@
 .form { display: grid; gap: 10px; }
 .form button { justify-self: start; }
 
-.questionList { margin: 0; padding: 0; list-style: none; }
-.questionList li {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-block: 8px;
-  border-bottom: 1px solid var(--border-default);
-}
-
-.questionList li > div { flex: 1 1 165px; }
-.questionList small { display: block; color: var(--admin-muted); }
 .muted { color: var(--admin-muted); }
+.nowrap { white-space: nowrap; }
 .access { padding: 40px 24px; max-width: 720px; margin-inline: auto; }
 
 @media (max-width: 1100px) {

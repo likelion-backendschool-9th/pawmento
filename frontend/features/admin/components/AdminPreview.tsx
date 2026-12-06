@@ -3,11 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
-import { createAdminPreview, previewErrors, resolvePreviewReport, type PreviewQuestion } from "../utils/adminPreviewData";
+import { createAdminPreview, previewErrors, resolvePreviewReport } from "../utils/adminPreviewData";
 import { AdminOverview, ErrorTable } from "./AdminOverview";
 import { AdminMemberPreview } from "./AdminMemberPreview";
+import { AdminQuestionPreview } from "./AdminQuestionPreview";
 import { AdminReportPreview } from "./AdminReportPreview";
-import { AdminWorkspace, previewReportHref, previewSection } from "./AdminWorkspace";
+import { AdminWorkspace, previewQuestionHref, previewReportHref, previewSection } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type ViewState = "ready" | "empty" | "loading" | "error" | "unauthorized" | "forbidden" | "uncollected";
@@ -31,6 +32,7 @@ export function AdminPreview() {
     setPeriod(7);
     setMemberQuery(null);
     if (section === "reports") router.replace(previewReportHref(), { scroll: false });
+    if (section === "questions") router.replace(previewQuestionHref(), { scroll: false });
   }
 
   return <AdminWorkspace preview section={section} actions={
@@ -55,11 +57,8 @@ export function AdminPreview() {
         {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
         }} />}
-        {section === "questions" && <QuestionPreview questions={data.questions} save={(question) => setData((current) => ({
-          ...current, questions: current.questions.some(({ id }) => id === question.id)
-            ? current.questions.map((item) => item.id === question.id ? question : item)
-            : [...current.questions, question],
-        }))} />}
+        {section === "questions" && <AdminQuestionPreview questions={data.questions}
+          onChange={(questions) => setData((current) => ({ ...current, questions }))} />}
         {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
         {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {dateRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}
@@ -81,58 +80,6 @@ function PreviewState({ state, retry }: { state: Exclude<ViewState, "ready">; re
     <p role={state === "error" || state === "forbidden" ? "alert" : "status"}>{messages[state]}</p>
     {state === "error" && <button className="button primary" type="button" onClick={retry}>다시 시도</button>}
   </section>;
-}
-
-function QuestionPreview({ questions, save }: { questions: PreviewQuestion[]; save: (input: PreviewQuestion) => void }) {
-  const [query, setQuery] = useState("");
-  const [mode, setMode] = useState("전체");
-  const [status, setStatus] = useState("전체");
-  const [selectedId, setSelectedId] = useState("");
-  const [message, setMessage] = useState("");
-  const selected = questions.find(({ id }) => id === selectedId);
-  const visible = questions.filter((item) => item.text.includes(query.trim())
-    && (mode === "전체" || item.mode === mode)
-    && (status === "전체" || item.enabled === (status === "활성")));
-
-  return <div className={styles.dashboardGrid}>
-    <section className={styles.panel}>
-      <h2>질문 목록</h2>
-      <div className={styles.filters}>
-        <label>문구 <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        <label>모드 <select value={mode} onChange={(event) => setMode(event.target.value)}><option>전체</option><option>일상</option><option>정원</option></select></label>
-        <label>상태 <select value={status} onChange={(event) => setStatus(event.target.value)}><option>전체</option><option>활성</option><option>비활성</option></select></label>
-      </div>
-      {visible.length ? <ul className={styles.questionList}>{visible.map((item) => <li key={item.id}>
-        <div><strong>{item.text}</strong><small>{item.mode} · {item.enabled ? "활성" : "비활성"}</small></div>
-        <button className={styles.control} onClick={() => setSelectedId(item.id)}>수정</button>
-        <button className={styles.control} onClick={() => {
-          save({ ...item, enabled: !item.enabled });
-          setMessage(item.enabled ? "질문을 비활성화했어요." : "질문을 활성화했어요.");
-        }}>{item.enabled ? "비활성화" : "활성화"}</button>
-      </li>)}</ul> : <p>조건에 맞는 질문이 없어요.</p>}
-      {message && <p role="status">{message}</p>}
-    </section>
-    <section className={styles.panel}>
-      <div className={styles.panelHeading}><h2>{selected ? "질문 수정" : "질문 등록"}</h2>
-        {selected && <button className={styles.control} onClick={() => setSelectedId("")}>새 질문</button>}
-      </div>
-      <form key={selected?.id ?? "new"} className={styles.form} onSubmit={(event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        const text = String(form.get("text") ?? "").trim();
-        if (!text) return;
-        save({ id: selected?.id ?? `질문-${questions.length + 1}`, text,
-          mode: form.get("mode") === "정원" ? "정원" : "일상", enabled: selected?.enabled ?? true });
-        setMessage(selected ? "질문 문구를 수정했어요." : "질문을 등록했어요.");
-        event.currentTarget.reset();
-        setSelectedId("");
-      }}>
-        <label>질문 모드<select defaultValue={selected?.mode} name="mode"><option>일상</option><option>정원</option></select></label>
-        <label>질문 문구<textarea defaultValue={selected?.text} name="text" rows={4} required maxLength={300} /></label>
-        <button className="button primary">질문 저장</button>
-      </form>
-    </section>
-  </div>;
 }
 
 function ActivityPreview() {
