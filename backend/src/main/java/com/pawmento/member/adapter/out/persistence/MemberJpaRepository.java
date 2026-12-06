@@ -1,5 +1,7 @@
 package com.pawmento.member.adapter.out.persistence;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -50,4 +52,13 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update MemberJpaEntity m set m.passwordHash = :passwordHash where m.id = :id")
 	int updatePasswordHash(@Param("id") Long id, @Param("passwordHash") String passwordHash);
+
+	// #815 관리자 가입 집계. 가입을 마친 회원의 완료 시각만 범위로 읽는다
+	@Query("""
+			select m.signupCompletedAt from MemberJpaEntity m
+			where m.signupCompletion = com.pawmento.member.domain.SignupCompletion.COMPLETED
+			  and m.signupCompletedAt >= :from and m.signupCompletedAt < :toExclusive
+			order by m.signupCompletedAt
+			""")
+	List<Instant> findSignupCompletedAtBetween(@Param("from") Instant from, @Param("toExclusive") Instant toExclusive);
 }

@@ -1,5 +1,6 @@
 package com.pawmento.member.adapter.out.persistence;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import com.pawmento.member.application.exception.DuplicateSocialAccountException
 import com.pawmento.member.application.port.out.ChangePasswordPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
+import com.pawmento.member.application.port.out.LoadSignupCompletionsPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.SaveSocialRefreshTokenPort;
 import com.pawmento.member.domain.AuthProvider;
@@ -27,13 +29,18 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort,
-		SaveSocialRefreshTokenPort {
+		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort {
 
 	private final MemberJpaRepository jpaRepository;
 
 	private final SocialAccountJpaRepository socialAccountRepository;
 
 	private final SocialUnlinkRetryJpaRepository socialUnlinkRetryRepository;
+
+	@Override
+	public List<Instant> loadCompletedBetween(Instant from, Instant toExclusive) {
+		return jpaRepository.findSignupCompletedAtBetween(from, toExclusive);
+	}
 
 	@Override
 	public Member save(Member member) {
