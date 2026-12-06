@@ -134,7 +134,7 @@ class PostCommentConcurrentUpdateTest {
 	}
 
 	private Member loginAsNewMember() throws Exception {
-		String email = "community-comment-concurrent-" + UUID.randomUUID() + "@example.com";
+		String email = "comment-concurrent-" + UUID.randomUUID() + "@example.com";
 		mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"email":"%s","password":"%s","nickname":"보호자","verificationToken":"%s"}
