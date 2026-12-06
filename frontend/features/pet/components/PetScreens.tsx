@@ -166,8 +166,8 @@ export function PetForm({ pet }: { pet?: Pet }) {
     }
   }
   return (
-    <div className={profileStyles.page}>
-      <Link href="/pets" className="text-link">← 반려동물 관리</Link>
+    <div className={`${profileStyles.page} ${pet ? profileStyles.editPage : ""}`}>
+      <Link href="/pets" className={profileStyles.back}><span><Icon name="chevron" size={16} /></span>반려동물 관리</Link>
       <PetIntroductionHeading variant={pet ? "edit" : "create"} />
       <form onSubmit={save} className={profileStyles.form}>
         <section className={profileStyles.fields}>

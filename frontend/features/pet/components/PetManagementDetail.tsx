@@ -33,8 +33,8 @@ export function PetManagementDetail() {
     : `/pets/manage/${encodeURIComponent(petId)}`;
 
   return (
-    <>
-      <Link href="/pets" className="text-link">← 반려동물 관리</Link>
+    <div className={profileStyles.entry}>
+      <Link href="/pets" className={profileStyles.back}><span><Icon name="chevron" size={16} /></span>반려동물 관리</Link>
       {screen === "loading" ? (
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (
@@ -48,7 +48,7 @@ export function PetManagementDetail() {
       ) : (
         <DetailLoginRequired href={href} message="서버에 등록된 프로필을 보려면 로그인해 주세요." />
       )}
-    </>
+    </div>
   );
 }
 

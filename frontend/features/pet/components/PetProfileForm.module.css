@@ -16,3 +16,13 @@
 .settingsPanel > * + * { border-top:1px solid var(--border-default); }
 .settingsRow:disabled { opacity:.5; cursor:default; }
 .settingsRow:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-3px; }
+
+.entry { position:relative; isolation:isolate; min-width:0; padding-inline:6px; }
+.entry::before { content:""; position:absolute; z-index:-1; inset:-24px -18px 0; pointer-events:none; background:linear-gradient(110deg,var(--surface-page) 22%,#f6f7f2b3 85%),url('/images/watercolor-garden.png') right top / auto 260px no-repeat,var(--surface-page); }
+.entry .page { padding-inline:0; }
+.entry .page::before { display:none; }
+.editPage::before { top:-24px; }
+.back { display:inline-flex; align-items:center; gap:4px; min-height:44px; margin:-20px 0 -8px; align-self:flex-start; color:var(--text-secondary); font-size:13px; }
+.back > span { display:grid; transform:rotate(180deg); }
+.editPage > header, .entry .page > header { margin:4px 0 22px; }
+@container app (max-width:359px) { .entry { padding-inline:0; } .entry::before { inset-inline:-16px; } }
