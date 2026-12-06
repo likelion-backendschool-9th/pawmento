@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.community.application.port.in.GetPostQuery;
 import com.pawmento.community.application.port.in.GetPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
+import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
@@ -23,6 +24,7 @@ public class GetPostService implements GetPostUseCase {
 	private final LoadPostPort loadPostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
+	private final CountPostCommentsPort countPostCommentsPort;
 
 	// 사용하지 않는 카테고리의 글도 상세는 그대로 보여 준다
 	@Override
@@ -30,9 +32,10 @@ public class GetPostService implements GetPostUseCase {
 	public PostResult get(GetPostQuery query) {
 		communityAccess.requireAccess(query.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, query.postId());
+		long commentCount = countPostCommentsPort.countByPostIds(List.of(post.getId())).getOrDefault(post.getId(), 0L);
 		return PostResult.from(post,
 				loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId()),
-				postAttachmentsPort.findIds(post.getId()));
+				postAttachmentsPort.findIds(post.getId()), commentCount);
 	}
 
 }

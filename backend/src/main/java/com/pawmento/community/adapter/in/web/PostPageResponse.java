@@ -20,13 +20,15 @@ public record PostPageResponse(List<Item> posts, Long nextCursor, Long totalCoun
 			String authorNickname,
 			String authorTag,
 			Instant createdAt,
-			String thumbnailUrl) {
+			String thumbnailUrl,
+			long commentCount) {
 
 		static Item from(PostSummaryResult result) {
 			return new Item(result.postId(), result.category(), result.categoryName(), result.title(),
 					result.preview(), result.authorId(), result.authorNickname(), result.authorTag(),
 					result.createdAt(), result.firstAttachmentId() == null ? null
-							: PostResponse.Attachment.from(result.postId(), result.firstAttachmentId()).thumbnailUrl());
+							: PostResponse.Attachment.from(result.postId(), result.firstAttachmentId()).thumbnailUrl(),
+					result.commentCount());
 		}
 
 	}

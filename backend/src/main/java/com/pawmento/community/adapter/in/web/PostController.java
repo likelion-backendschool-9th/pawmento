@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.pawmento.community.application.port.in.CreateCommentCommand;
+import com.pawmento.community.application.port.in.CreateCommentUseCase;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
@@ -23,6 +25,8 @@ import com.pawmento.community.application.port.in.GetPostQuery;
 import com.pawmento.community.application.port.in.GetPostUseCase;
 import com.pawmento.community.application.port.in.ListAuthorPostsQuery;
 import com.pawmento.community.application.port.in.ListAuthorPostsUseCase;
+import com.pawmento.community.application.port.in.ListCommentsQuery;
+import com.pawmento.community.application.port.in.ListCommentsUseCase;
 import com.pawmento.community.application.port.in.ListPostCategoriesQuery;
 import com.pawmento.community.application.port.in.ListPostCategoriesUseCase;
 import com.pawmento.community.application.port.in.ListPostsQuery;
@@ -44,6 +48,8 @@ public class PostController {
 	private final EditPostUseCase editPostUseCase;
 	private final DeletePostUseCase deletePostUseCase;
 	private final ListPostCategoriesUseCase listPostCategoriesUseCase;
+	private final CreateCommentUseCase createCommentUseCase;
+	private final ListCommentsUseCase listCommentsUseCase;
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
@@ -89,6 +95,21 @@ public class PostController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void delete(@LoginMember Long memberId, @PathVariable Long postId) {
 		deletePostUseCase.delete(new DeletePostCommand(memberId, postId));
+	}
+
+	@PostMapping("/{postId}/comments")
+	@ResponseStatus(HttpStatus.CREATED)
+	CreateCommentResponse createComment(@LoginMember Long memberId, @PathVariable Long postId,
+			@Valid @RequestBody CreateCommentRequest request) {
+		return new CreateCommentResponse(createCommentUseCase
+			.create(new CreateCommentCommand(memberId, postId, request.body())));
+	}
+
+	@GetMapping("/{postId}/comments")
+	CommentPageResponse listComments(@LoginMember Long memberId, @PathVariable Long postId,
+			@Valid ListCommentsRequest request) {
+		return CommentPageResponse.from(listCommentsUseCase
+			.list(new ListCommentsQuery(memberId, postId, request.sizeOrDefault(), request.cursor())));
 	}
 
 }
