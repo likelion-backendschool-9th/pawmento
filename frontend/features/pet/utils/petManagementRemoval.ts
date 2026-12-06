@@ -42,6 +42,8 @@ type RemovalActions = {
   getManagedPet: () => Promise<unknown>;
   getAccessiblePet: () => Promise<unknown>;
   denyAccess: () => void;
+  // 남은 목록을 확인해 이동할 때까지 관리 상세를 열어 둔다 (#708-S7)
+  holdDetail: () => void;
   closeDetail: () => void;
   onRemoved: (destination: "/welcome" | "/pets") => void;
   onReload: () => void;
@@ -128,7 +130,9 @@ export function createPetRemovalFlow() {
           return;
         }
         if (!actions.isCurrent()) return;
-        // 204면 목록 확인 전에 대상 접근·선택을 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2)
+        // 204면 목록 확인 전에 대상 접근·선택을 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2).
+        // 목록 확인을 기다리는 동안 탭 복귀 재조회가 이 화면을 내리지 않게 먼저 붙잡아 둔다 (#708-S7, #814 재리뷰)
+        actions.holdDetail();
         closeLostPet(actions);
         await moveAfterRemoval(actions);
       });

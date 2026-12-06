@@ -8,6 +8,7 @@ import { useApp } from "@/app/AppProvider";
 import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import type { ManagedPet } from "../types/ManagedPet";
 import { createPetRemovalFlow, type LastPetRemoval, type PetRemovalError } from "../utils/petManagementRemoval";
+import { petRemovalHold } from "../utils/petRemovalHold";
 import styles from "./PetManagementRemoval.module.css";
 
 const limitNotice = "함께하는 반려동물이 없으면 커뮤니티와 기록 같은 일반 기능을 이용할 수 없어요. 등록하거나 초대로 참여할 수 있어요.";
@@ -51,8 +52,10 @@ export function PetManagementRemoval({ pet, href, onReload, onRemoved }: {
     return () => {
       active.current = false;
       answer.current?.(false);
+      // 이동했거나 다른 화면으로 나가 관리 상세가 닫히면 붙잡아 둔 것을 푼다
+      petRemovalHold.release(pet.id);
     };
-  }, []);
+  }, [pet.id]);
 
   // 확인창을 닫으면 요청 중 표시가 풀린 뒤 제거 버튼으로 초점을 돌려준다 (#708-S5)
   useEffect(() => {
@@ -81,6 +84,7 @@ export function PetManagementRemoval({ pet, href, onReload, onRemoved }: {
     getManagedPet: () => app.dependencies.petManagement.get(pet.id),
     getAccessiblePet: () => app.dependencies.accessiblePets.get(pet.id),
     denyAccess: () => selection?.denyAccess(pet.id),
+    holdDetail: () => petRemovalHold.hold(pet.id),
     closeDetail: () => {
       setRemoved(true);
       onRemoved();

@@ -16,7 +16,7 @@ function isFirstSetupRoute(pathname: string) {
   return pathname === "/pets/new" || pathname === "/family/join";
 }
 
-const petManagementDetailRoute = /^\/pets\/manage\/[^/]+\/?$/;
+const petManagementDetailRoute = /^\/pets\/manage\/([^/]+)\/?$/;
 
 export function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
   return state.status === "empty" ||
@@ -25,8 +25,13 @@ export function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
 
 /** entryPending: 이번 화면 진입(주소 변경)의 확인이 아직 끝나지 않았다. 이전 화면에서 확인한 아이가 남아 있어도
  * 그 사이 다른 기기에서 접근을 잃었을 수 있으므로, 대상 없는 일반 화면은 확인이 끝날 때까지 열지 않는다(#694 리뷰) */
-export function emptyPetEntry(pathname: string, explicitPetId: string | undefined, state: ServerPetState, recheck: AccessRecheckState, entryPending = false): EmptyPetEntry {
+/** removalHeldPetId: 제거를 마치고 남은 목록을 확인하기 전인 관리 상세의 아이(petRemovalHold) */
+export function emptyPetEntry(pathname: string, explicitPetId: string | undefined, state: ServerPetState, recheck: AccessRecheckState, entryPending = false, removalHeldPetId: string | null = null): EmptyPetEntry {
   if (isEmptyPetAllowedRoute(pathname)) return "open";
+  // 그 관리 상세는 탭 복귀 재조회 결과(확인 중·실패·0마리)와 관계없이 연 채 둔다. 이동은 화면이 목록을 확인해 정한다(#708-S7, #814 재리뷰).
+  // 세션을 잃었으면 기존 판단대로 로그인 복구에 맡긴다
+  if (removalHeldPetId !== null && state.status !== "session-lost" &&
+    petManagementDetailRoute.exec(pathname)?.[1] === removalHeldPetId) return "open";
   if (hasNoPet(state, recheck)) return "welcome";
   // 주소로 아이를 연 화면은 그 아이의 확인 결과를 기존 상태 화면이 보여 준다
   if (explicitPetId !== undefined) return "open";

@@ -21,6 +21,7 @@ function removalFixture() {
     getManagedPet: async () => { effects.push("관리 상세 조회"); },
     getAccessiblePet: async () => { effects.push("공통 조회"); },
     denyAccess: () => { effects.push("접근 무효화"); },
+    holdDetail: () => { effects.push("목록 확인 대기"); },
     closeDetail: () => { effects.push("상세 닫기"); },
     onRemoved: (destination) => { effects.push(destination === "/pets" ? "목록으로 이동" : "첫 시작 화면으로 이동"); },
     onReload: () => { effects.push("상세 새로고침"); },
@@ -63,7 +64,7 @@ test("#85-S23 확인을 취소하면 삭제하지 않고 확정한 요청은 한
 
   response.resolve();
   await removal;
-  assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", "상세 닫기", "목록으로 이동", "요청 종료"]);
+  assert.deepEqual(effects, ["요청 중", "DELETE", "목록 확인 대기", "접근 무효화", "상세 닫기", "목록으로 이동", "요청 종료"]);
 });
 
 test("#85-S25 권한 오류는 실패로 표시하고, 대상 없음(404)이면 이전 상세를 닫으며, 바뀐 세션에 이전 응답을 적용하지 않는다", async () => {
@@ -194,7 +195,7 @@ test("#708-S6 제거 뒤 최신 목록이 0마리면 첫 시작 화면, 남아 �
     actions.confirm = () => true;
     actions.confirmLast = async () => true;
     await flow.remove(pet, actions);
-    assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", "상세 닫기", expected, "요청 종료"], `after=${after}`);
+    assert.deepEqual(effects, ["요청 중", "DELETE", "목록 확인 대기", "접근 무효화", "상세 닫기", expected, "요청 종료"], `after=${after}`);
   }
 });
 
@@ -203,7 +204,7 @@ test("#708-S7 제거 뒤 목록 확인에 실패해도 접근을 정리하고 �
   actions.listAccessiblePetIds = listSequence(["42"], new Error("연결 끊김"), new Error("연결 끊김"), []);
 
   await flow.remove(pet, actions);
-  assert.deepEqual(effects.splice(0), ["요청 중", "마지막 확인창 delete", "DELETE", "접근 무효화", "상세 닫기", "list-unconfirmed", "요청 종료"]);
+  assert.deepEqual(effects.splice(0), ["요청 중", "마지막 확인창 delete", "DELETE", "목록 확인 대기", "접근 무효화", "상세 닫기", "list-unconfirmed", "요청 종료"]);
 
   await flow.recheckList(actions);
   assert.deepEqual(effects.splice(0), ["요청 중", "list-unconfirmed", "요청 종료"], "다시 실패하면 알림 없이 같은 상태");
@@ -212,7 +213,7 @@ test("#708-S7 제거 뒤 목록 확인에 실패해도 접근을 정리하고 �
   assert.deepEqual(effects, ["요청 중", "첫 시작 화면으로 이동", "요청 종료"], "제거 요청과 상세 조회 없이 이동");
 });
 
-test("#708-S7 보고 있던 아이를 제거해 접근을 잃어도 관리 상세는 열린 채 목록 확인 결과를 보여 준다", () => {
+test("#708-S7 보고 있던 아이를 제거해 접근을 잃거나, 목록 확인을 기다리는 동안 탭 복귀 재조회가 일어나도 관리 상세는 열린 채 목록 확인 결과를 보여 준다", () => {
   const idle = { status: "idle" } as const;
   for (const status of ["forbidden", "missing"] as const) {
     const lost = { status, pet: null, requestedId: "42" };
@@ -222,4 +223,19 @@ test("#708-S7 보고 있던 아이를 제거해 접근을 잃어도 관리 상�
     assert.equal(emptyPetEntry("/pets/manage/42", undefined, lost, { status: "done", remaining: 0 }), "welcome", `0마리 ${status}`);
     assert.equal(emptyPetEntry("/pets/manage/42", undefined, lost, idle, true), "checking", `주소 진입 확인 중 ${status}`);
   }
+  // 탭 복귀 재조회는 계정 선택을 다시 읽어(확인 중) 실패하거나 0마리로 끝날 수 있다. 제거한 아이의 관리 상세는 그 동안 열어 둔다 (#814 재리뷰)
+  const refocused = [
+    [{ status: "loading", pet: null, requestedId: null }, "checking"],
+    [{ status: "error", pet: null, requestedId: null }, "failed"],
+    [{ status: "empty", pet: null, requestedId: null }, "welcome"],
+  ] as const;
+  for (const [state, before] of refocused) {
+    assert.equal(emptyPetEntry("/pets/manage/42", undefined, state, idle, false, "42"), "open", `목록 확인 대기 ${state.status}`);
+    // 붙잡지 않았거나, 다른 아이의 관리 상세·다른 화면이면 기존 판단 그대로다
+    assert.equal(emptyPetEntry("/pets/manage/42", undefined, state, idle), before, `대기 없음 ${state.status}`);
+    assert.equal(emptyPetEntry("/pets/manage/7", undefined, state, idle, false, "42"), before, `다른 아이 ${state.status}`);
+    assert.equal(emptyPetEntry("/community", undefined, state, idle, false, "42"), before, `일반 화면 ${state.status}`);
+  }
+  assert.equal(emptyPetEntry("/pets/manage/42", undefined, { status: "session-lost", pet: null, requestedId: null }, idle, false, "42"),
+    "checking", "세션을 잃으면 로그인 복구에 맡긴다");
 });
