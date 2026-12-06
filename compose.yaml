@@ -94,6 +94,13 @@ services:
     depends_on:
       - frontend
       - backend
+    # 오류 로그에도 IP·접속 시각·요청 줄이 남는다. Docker 기본 로그는 제한이 없어 크기로 묶는다(10MB 파일 3개까지, 넘으면 오래된 것부터 지움).
+    # 기간이 아니라 크기 기준이고, 컨테이너를 다시 만들면 함께 지워진다 (#672)
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   db-data:
