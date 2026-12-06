@@ -12,12 +12,13 @@
 | [#112](https://github.com/likelion-backendschool-9th/pawmento/issues/112) | 게시글 신고 접수와 운영 목록 | [report/post-report.md](../report/post-report.md) |
 | [#600](https://github.com/likelion-backendschool-9th/pawmento/issues/600) | 글 상세에서 게시글 신고하기 | [post-report-screen.md](post-report-screen.md) |
 | [#365](https://github.com/likelion-backendschool-9th/pawmento/issues/365) | 글 댓글 작성·조회·수정·삭제 | [post-comment.md](post-comment.md) |
+| [#790](https://github.com/likelion-backendschool-9th/pawmento/issues/790) | 글·댓글 접근을 로그인과 반려동물 보유 회원으로 제한 | [access.md](access.md) |
 
 ## 정한 것
 
 - 카테고리는 코드가 아니라 테이블(`post_categories`)로 관리한다. 업체 후기처럼 카테고리를 더하거나 이름·순서를 바꾸거나 숨길 때 배포 없이 행만 바꾸고, 프론트엔드도 카테고리 목록 API로 탭을 만든다. 처음 카테고리는 프론트엔드 데모(#12)의 5개다: `LIFE`(반려 생활), `CARE`(건강·돌봄), `FUNERAL`(장례 정보), `MEMORIAL`(추모 방식), `MEMORY`(기억 나누기). (#21)
 - 목록은 카테고리 하나를 골라서 본다. 전체 목록은 없다. 프론트엔드 설계([전체 데모](../app-demo/full-demo.md) #12-R7)와 맞추고, 추모 글이 다른 글 사이에 섞여 나오지 않게 하기 위해서다. (#21)
-- 목록과 상세는 로그인 없이 볼 수 있다. 쓰기·고치기·지우기는 로그인이 필요하다. 프론트엔드 청사진의 인증 필요 경로(`/community/new`, 작성·수정)와 맞춘다. (#21)
+- 글·댓글의 모든 API는 로그인하고 접근 가능한 반려동물(소유 또는 가족 참여)이 1마리 이상인 회원만 쓴다. 관리자는 반려동물이 없어도 쓴다. 로그인하지 않으면 401, 반려동물이 없으면 403 `PET_REQUIRED`다. 커뮤니티는 반려동물을 등록한 회원의 공간이고, 프론트 진입 가드와 같은 규칙을 서버도 지킨다. ([access.md](access.md)) (고침 #790: #21은 목록과 상세를 로그인 없이 열었다)
 - 글은 soft delete한다(`deleted_at`). 댓글이 붙은 뒤에도 댓글이 가리키는 글이 사라지지 않고, 신고 처리 때 지운 글을 확인할 수 있다. 지운 글은 목록·상세에서 404처럼 보인다. (#21)
 - 고치기·지우기는 작성자만 한다. 작성자 확인은 도메인 객체(`Post`)가 하고, 아니면 403이다. (#21)
 - 목록은 커서 기반이다(`cursor` = 마지막 글 id). 프론트엔드의 더 불러오기와 맞고, 글이 새로 올라와도 다음 페이지가 밀리지 않는다. (#21)

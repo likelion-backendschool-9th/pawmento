@@ -335,6 +335,34 @@
 .tableWrap thead { background: var(--admin-wash); color: var(--admin-muted); }
 .tableWrap tr + tr { border-top: 1px solid var(--border-default); }
 
+.expired {
+  display: block;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.reportPagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+
+.reportPagination span { color: var(--admin-muted); }
+.reportPagination button:disabled { cursor: default; }
+
+.reportSnapshot {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--admin-wash);
+  overflow-wrap: anywhere;
+}
+
+.reportSnapshot p { margin: 4px 0 0; white-space: pre-wrap; }
+
 .filters {
   display: flex;
   align-items: end;

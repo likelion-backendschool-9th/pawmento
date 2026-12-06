@@ -30,11 +30,11 @@
 - Then  404와 `code: "NOT_FOUND"`를 받고 행이 늘지 않는다. 글이 지워진 뒤의 조회는 S5·S11이 본다
 
 ## 2. 댓글 보기 (#365-R2)
-누구나(로그인 없이도) 글의 댓글을 오래된 순으로 보고 더 불러온다.
+로그인하고 접근 가능한 반려동물이 있는 회원(관리자는 반려동물 없이도)이 글의 댓글을 오래된 순으로 보고 더 불러온다. 로그인·반려동물 조건(401, 403 `PET_REQUIRED`)은 [#790-S6](access.md#6-댓글도-같은-조건을-따른다-790-r6)이 정하고, 같은 댓글 시나리오 테스트에서 확인한다. (고침 #790: 누구나 로그인 없이 보던 것을 커뮤니티 접근 조건으로)
 
 #365-S4 정상 [테스트]
 - Given 글 1에 댓글 25개가 있다. 작성자는 닉네임 `초코#1234`인 회원이다
-- When  쿠키 없이 `GET /api/v1/posts/1/comments?size=20`을 부른다
+- When  반려동물이 있는 회원 A로 로그인해 `GET /api/v1/posts/1/comments?size=20`을 부른다 (고침 #790: 쿠키 없이 부르던 것)
 - Then  200과 가장 먼저 쓴 댓글부터 20개와 `nextCursor`를 받는다
 - Then  각 댓글에 `commentId`, `authorId`, `authorNickname`, `authorTag`, `body`, `createdAt`, `edited`가 있다
 - When  `GET /api/v1/posts/1/comments?size=20&cursor=<nextCursor>`를 부른다
@@ -153,20 +153,20 @@
 - Then  댓글 영역으로 스크롤되고 입력란에 포커스가 간다([feed.md](../mypage/feed.md#정한-것)). 데모 `PostDetail`의 `#comments` 처리와 같은 동작을 서버 상세(`ServerPostDetail`)에 붙인다
 - Given 데모로 시작한 계정으로 같은 화면을 연다
 - Then  댓글은 지금처럼 브라우저 저장소로 동작하고 댓글 API는 불리지 않는다
-- 로그인하지 않은 사람은 앱 레이아웃이 로그인으로 안내한다([#104 범위 밖](post-screen.md#범위-밖)). 로그인 없이 댓글을 읽는 화면은 이번에 만들지 않고 API만 공개한다
+- 로그인하지 않은 사람은 앱 레이아웃이 로그인으로 안내한다([#104 범위 밖](post-screen.md#범위-밖)). 로그인 없이 댓글을 읽는 화면은 만들지 않는다. API도 로그인과 반려동물을 요구한다(고침 #790). 댓글 화면이 403 `PET_REQUIRED`를 받으면 [#790 4단계](access.md#작업-순서)의 글 화면과 같이 반려동물 선택을 다시 확인한다
 
 ## 글 API·글 화면·신고와의 관계
-- **글 API(#21, [post.md](post.md))**: 댓글은 `/posts/{postId}/comments`로 글 아래에 붙인다(post.md 정한 것). 컨트롤러는 글과 같은 `PostController`에 메서드를 더한다(구조 문서의 "일반 사용자 컨트롤러는 도메인에 하나"). 글 삭제는 soft delete, 작성자 확인은 도메인 객체, 동시 수정은 `@Version`과 flush로 글과 같은 방식이다. 글 응답(`PostResponse`, 목록 항목)에 `commentCount`가 새로 생긴다. 공개 읽기 경로에 `GET /posts/{postId:\d+}/comments`를 더한다.
+- **글 API(#21, [post.md](post.md))**: 댓글은 `/posts/{postId}/comments`로 글 아래에 붙인다(post.md 정한 것). 컨트롤러는 글과 같은 `PostController`에 메서드를 더한다(구조 문서의 "일반 사용자 컨트롤러는 도메인에 하나"). 글 삭제는 soft delete, 작성자 확인은 도메인 객체, 동시 수정은 `@Version`과 flush로 글과 같은 방식이다. 글 응답(`PostResponse`, 목록 항목)에 `commentCount`가 새로 생긴다. 댓글 경로는 공개 읽기 경로에 더하지 않고, 글과 같은 커뮤니티 접근 조건을 따른다([access.md](access.md)). (고침 #790: 공개 읽기 경로에 더하던 것)
 - **글 화면의 S10([post-screen.md](post-screen.md) #104-S10)**: 서버 세션에서 댓글을 숨기던 것을 이 이슈가 푼다. 구현 때 S10의 "댓글이 보이지 않는다"에 `(고침 #365: 댓글 API가 생겨 서버 세션에서도 보임)`을 붙이고, 범위 밖의 "댓글 …" 줄에서 댓글 부분을 고친다. `/me/activity`의 준비 중 안내는 이번에 바꾸지 않는다.
 - **신고(#112)와 숨김(#92)**: 이번에 댓글 신고는 하지 않는다(이슈 범위 밖). 그래서 `reports.target_type`에 `COMMENT`를 더하지 않는다. 댓글을 soft delete해 두면 나중에 댓글 신고를 붙일 때 지운 댓글도 확인할 수 있다([report README](../report/README.md#아직-정하지-않은-것)의 댓글 신고 항목). 글이 숨겨질 때(#92) 그 글의 댓글도 목록·댓글 수에서 빠져야 하므로, 글의 공개 상태 판정을 댓글 쿼리 한 곳에만 둔다. 숨김 상태가 community에 들어오는 PR이 이 판정에 조건을 더하고 숨긴 글 시나리오를 함께 추가한다. 글의 상태를 돌려주는 `PostStateResult`는 지금 `VISIBLE`·`DELETED`만 있고, 숨김은 #92에서 `HIDDEN`으로 더한다고 주석에 적혀 있다.
 - **내 피드(#361·#727, [feed.md](../mypage/feed.md))**: 댓글 수 표시와 글 카드에서 댓글 영역으로 가는 이동은 이 이슈의 글 상세 화면이 받는다(feed.md 정한 것의 "댓글은 커뮤니티 원문의 댓글 영역으로 이동해 입력란에 포커스한다"). 좋아요·북마크 수는 #364가 맡는다.
 
-- **개인정보 안내**: 비로그인 조회로 댓글 본문과 작성자 닉네임·태그가 공개되고, 직접 지운 댓글의 본문은 하드 삭제 때까지 서버에 남는다. 기능을 공개하기 전에 개인정보 수집·이용 동의와 처리방침이 안내하는 항목(지금은 글과 이미지)에 댓글의 공개 항목과 보관·파기 시점을 맞춘다. 7단계 뒤의 8단계가 맡는다.
+- **개인정보 안내**: 댓글 본문과 작성자 닉네임·태그가 커뮤니티를 쓰는 회원(로그인하고 반려동물이 있는 회원과 관리자)에게 보이고(고침 #790: 비로그인 공개를 막음), 직접 지운 댓글의 본문은 하드 삭제 때까지 서버에 남는다. 기능을 공개하기 전에 개인정보 수집·이용 동의와 처리방침이 안내하는 항목(지금은 글과 이미지)에 댓글의 공개 항목과 보관·파기 시점을 맞춘다. 7단계 뒤의 8단계가 맡는다.
 - **작성자 표시와 #607**: 댓글 작성자의 `닉네임#태그` 표시와 피드 링크는 #365 7단계에서 먼저 만든다. #607은 글 목록·상세의 작성자를 고칠 때 그 표시를 재사용한다. 둘 다 `PostDetail.tsx`를 고치므로 나중에 하는 쪽이 충돌을 푼다.
 
 ## 범위 밖
 - 대댓글, 댓글 좋아요, 댓글 신고, 댓글 알림, 댓글에 사진 첨부 (이슈)
-- 로그인하지 않은 사람이 보는 글·댓글 화면: API는 공개이지만 앱 레이아웃이 로그인을 요구한다(#104 범위 밖)
+- 로그인하지 않은 사람이 보는 글·댓글 화면: 앱 레이아웃과 API가 모두 로그인을 요구한다(#104 범위 밖, 고침 #790: API는 공개였다)
 - 관리자가 남의 댓글을 지우거나 숨기는 기능
 - 숨긴 글의 댓글 처리 구현과 숨김 시나리오: #92가 숨김 상태를 community에 넣을 때 한다
 - 내가 쓴 댓글 모아 보기(`/me/activity`의 댓글 목록, 이슈 시나리오 6): 기획에서 뺐다. 내 댓글 목록 API도 만들지 않는다
@@ -184,8 +184,8 @@
 3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제(`author_id`·`post_id` 두 경로), 댓글 등록 때 글 행 잠금 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
    - 파일: `community/adapter/out/persistence/{CommentJpaEntity,CommentJpaRepository}.java`, `PostPersistenceAdapter`(댓글 저장·조회·댓글 수), `PurgeMemberPostsService`(댓글 삭제 연결), 닉네임 읽기는 `adapter/out/member/PostAuthorAdapter` 재사용
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
-4. 웹 어댑터와 공개 경로: `PostController`의 댓글 메서드, Request·Response, 목록 조건(`size` 1~50·기본 20, `cursor` 1 이상), `PostResponse`·목록 항목에 `commentCount`, `PublicEndpoints`에 `GET ApiPaths.V1 + "/posts/{postId:\\d+}/comments"` 추가. 공개 읽기 경로 묶음에 더하면 `CookieBearerTokenResolver`도 이 경로에서 토큰을 건너뛰므로 만료 쿠키가 있어도 401이 나지 않는다([post.md 가정](post.md#가정)) — S2·S3·S4의 웹 검증
-   - 파일: `community/adapter/in/web/{PostController,*Comment*Request,*Comment*Response}.java`, `PostResponse.java`, `PostPageResponse.java`, `global/security/PublicEndpoints.java`, `docs/member/README.md`(공개 경로 표)
+4. 웹 어댑터: `PostController`의 댓글 메서드, Request·Response, 목록 조건(`size` 1~50·기본 20, `cursor` 1 이상), `PostResponse`·목록 항목에 `commentCount`. 댓글 서비스는 글 서비스와 같이 먼저 `CommunityAccess`를 부른다([access.md](access.md) 1단계). `PublicEndpoints`에는 더하지 않는다 (고침 #790: 공개 읽기 경로에 더하던 것) — S2·S3·S4의 웹 검증, #790-S6
+   - 파일: `community/adapter/in/web/{PostController,*Comment*Request,*Comment*Response}.java`, `PostResponse.java`, `PostPageResponse.java`
    - 확인: `./gradlew compileJava`
 5. 시나리오 테스트 — S1~S12, S15 (API 전체)
    - 파일: `community/PostCommentScenarioTest.java`(`@DisplayName("#365-S1 …")`, 테스트마다 글·댓글을 지우고 카테고리는 남긴다), `community/PostCommentConcurrentUpdateTest.java`(S10, `PostConcurrentUpdateTest` 방식)
