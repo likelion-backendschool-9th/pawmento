@@ -96,10 +96,12 @@ test("#733-S1 오래되거나 부정확한 위치와 순간 이동을 건너뛰�
   tracker.step(1);
   tracker.position({ longitude: 127.01 });
   tracker.step(1);
-  tracker.position({ longitude: 127.0002 });
+  tracker.position({ longitude: 127.0002, accuracy: 10, timestamp: 18_900 });
+  tracker.position({ accuracy: 50, timestamp: 18_950 });
+  tracker.position({ longitude: 181 });
   tracker.step(1);
   assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
-    [[127, 0], [127.0002, 19_000]]);
+    [[127, 0], [127.0002, 18_900]]);
   stop();
 });
 
@@ -142,16 +144,18 @@ test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공�
   stop();
 });
 
-test("#733-S3 45초 미만에 복원해도 이전 저장점이 있을 때만 첫 위치를 새 구간으로 기록한다", () => {
-  for (const previousPoint of [undefined, { latitude: 37.5, longitude: 127, recordedAt: new Date(0).toISOString() }]) {
+test("#733-S3 새로고침 복원은 경계를 만들고 짧은 종료 실패 후 재개는 기존 경로를 잇는다", () => {
+  const saved = { latitude: 37.5, longitude: 127, recordedAt: new Date(0).toISOString() };
+  for (const [previousPoint, breakOnResume] of [[undefined, true], [saved, true], [saved, false]] as const) {
     const tracker = fakeTracking();
     const points: WalkPoint[] = [];
-    const stop = observeWalk({ ...tracker, previousPoint, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+    const stop = observeWalk({ ...tracker, previousPoint, breakOnResume, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
     tracker.step(5);
-    tracker.position({ longitude: 127.1 });
+    tracker.position({ longitude: 127.0002 });
     tracker.step(1);
     assert.equal(points.length, 1);
-    assert.equal(points[0].breakBefore ?? false, Boolean(previousPoint));
+    assert.equal(points[0].breakBefore ?? false, Boolean(previousPoint && breakOnResume));
+    if (previousPoint && !breakOnResume) assert.ok(pathDistance([previousPoint, ...points]) > 0);
     stop();
   }
 });

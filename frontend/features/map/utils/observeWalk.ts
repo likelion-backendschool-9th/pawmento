@@ -13,6 +13,7 @@ type LocationStatus = "waiting" | "weak" | "ok" | "denied";
 type Options = {
   geolocation?: Pick<Geolocation, "watchPosition" | "clearWatch">;
   previousPoint?: WalkPoint;
+  breakOnResume?: boolean;
   now: () => number;
   interval: (tick: () => void) => () => void;
   onTick: (time: number) => void;
@@ -20,12 +21,12 @@ type Options = {
   onPoint: (point: WalkPoint) => void;
 };
 
-export function observeWalk({ geolocation, previousPoint, now, interval, onTick, onLocation, onPoint }: Options) {
+export function observeWalk({ geolocation, previousPoint, breakOnResume = false, now, interval, onTick, onLocation, onPoint }: Options) {
   let latest: Sample | null = null;
-  let anchor: Sample | null = null;
+  let anchor: (MapPoint & { accuracy?: number }) | null = previousPoint ?? null;
   let lastSampleAt: number | null = null;
   let lastFixAt = previousPoint ? Date.parse(previousPoint.recordedAt) : null;
-  let pendingBreak = Boolean(previousPoint);
+  let pendingBreak = Boolean(previousPoint && breakOnResume);
   let stopped = false;
   let location: LocationStatus = "waiting";
   onLocation("waiting");
@@ -38,14 +39,23 @@ export function observeWalk({ geolocation, previousPoint, now, interval, onTick,
     ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
       if (stopped) return;
       if (!Number.isFinite(timestamp) || timestamp < 0 || timestamp > now()) return;
+      if (!isValidWalkPoint({ latitude, longitude, recordedAt: new Date(timestamp).toISOString() }) ||
+          !Number.isFinite(accuracy) || accuracy < 0 || accuracy > MAX_ACCURACY_METERS) {
+        if (!latest && location !== "denied") reportLocation("weak");
+        return;
+      }
       if (latest && timestamp <= latest.timestamp) return;
       latest = { latitude, longitude, accuracy, timestamp };
     },
     (error) => {
       if (stopped) return;
-      latest = null;
-      if (error.code === error.PERMISSION_DENIED && lastFixAt !== null) pendingBreak = true;
-      reportLocation(error.code === error.PERMISSION_DENIED ? "denied" : "weak");
+      if (error.code === error.PERMISSION_DENIED) {
+        latest = null;
+        if (lastFixAt !== null) pendingBreak = true;
+        reportLocation("denied");
+      } else if (!latest && location !== "denied") {
+        reportLocation("weak");
+      }
     },
     { enableHighAccuracy: true, maximumAge: 5000 },
   );
@@ -69,16 +79,10 @@ export function observeWalk({ geolocation, previousPoint, now, interval, onTick,
     latest = null;
     if (lastFixAt !== null && sample.timestamp <= lastFixAt) return;
     const recordedAt = new Date(sample.timestamp).toISOString();
-    if (!isValidWalkPoint({ ...sample, recordedAt }) ||
-        !Number.isFinite(sample.accuracy) || sample.accuracy < 0 ||
-        sample.accuracy > MAX_ACCURACY_METERS) {
-      if (location !== "denied") reportLocation("weak");
-      return;
-    }
     const startsSegment = pendingBreak || (lastFixAt !== null && sample.timestamp - lastFixAt >= BREAK_AFTER_MS);
     if (!startsSegment && anchor && lastFixAt !== null) {
       const distance = distanceBetween(anchor, sample);
-      const jitter = Math.max(5, Math.min(12, (anchor.accuracy + sample.accuracy) / 2));
+      const jitter = Math.max(5, Math.min(12, ((anchor.accuracy ?? sample.accuracy) + sample.accuracy) / 2));
       const elapsedSeconds = (sample.timestamp - lastFixAt) / 1000;
       if (distance > jitter && distance / elapsedSeconds > MAX_SPEED_METERS_PER_SECOND) {
         if (location !== "denied") reportLocation("weak");

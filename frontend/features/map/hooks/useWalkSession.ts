@@ -40,6 +40,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   const operation = useRef(false);
   const revision = useRef(0);
   const recorder = useRef<WalkRecorder | null>(null);
+  const breakOnResume = useRef(false);
   const [restoreFailure, setRestoreFailure] = useState<string | null>(null);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
@@ -54,6 +55,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
 
   const begin = useCallback((next: Walk, active: WalkRecorder) => {
     recorder.current = active;
+    breakOnResume.current = active.points.length > 0;
     setWalk(next);
     setPoints([...active.points]);
     setNow(Date.now());
@@ -159,6 +161,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     const observe = () => observeWalk({
       geolocation: navigator.geolocation,
       previousPoint: recorder.current?.points.at(-1),
+      breakOnResume: breakOnResume.current,
       now: Date.now,
       interval: (tick) => {
         const timer = setInterval(tick, 1000);
@@ -166,12 +169,14 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       },
       onLocation: (state) => {
         denied = state === "denied";
+        if (denied && recorder.current?.points.length) breakOnResume.current = true;
         setLocation(state);
       },
       onTick: setNow,
       onPoint: (point) => {
         const active = recorder.current;
         if (!access.current.enabled || !active?.record(point)) return;
+        breakOnResume.current = false;
         setPoints([...active.points]);
         setPendingCount(active.pendingCount);
         if (active.pendingCount >= FLUSH_EVERY_POINTS) void send();
