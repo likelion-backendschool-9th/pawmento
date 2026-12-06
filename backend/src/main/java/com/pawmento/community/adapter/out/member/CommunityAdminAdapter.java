@@ -3,6 +3,7 @@ package com.pawmento.community.adapter.out.member;
 import org.springframework.stereotype.Component;
 
 import com.pawmento.community.application.port.out.CheckCommunityAdminPort;
+import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 
@@ -16,7 +17,12 @@ class CommunityAdminAdapter implements CheckCommunityAdminPort {
 
 	@Override
 	public boolean isAdmin(Long memberId) {
-		return "ADMIN".equals(members.get(new GetMemberQuery(memberId)).role());
+		try {
+			return "ADMIN".equals(members.get(new GetMemberQuery(memberId)).role());
+		}
+		catch (MemberNotFoundException missing) {
+			return false;
+		}
 	}
 
 }

@@ -59,6 +59,7 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
+import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.in.CreateReportCommand;
 import com.pawmento.report.application.port.in.CreateReportUseCase;
@@ -73,6 +74,8 @@ import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
 import com.pawmento.report.domain.TargetType;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
 
 // 훅과 별도 스레드로 신고·작성자·삭제 작업의 트랜잭션 순서를 정한다. 부분 고유 인덱스와 권고 잠금은 실제 PostgreSQL로 확인한다.
@@ -81,9 +84,6 @@ import com.pawmento.support.TestClock;
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class ReportConcurrentCreateTest {
-
-	private static final Long AUTHOR = 2L;
-	private static final Long REPORTER = 1L;
 
 	// 글 작성·신고 캡처 시각. 끼어든 수정·삭제는 1초 뒤 시각으로 커밋한다
 	private static final Instant CAPTURED_AT = Instant.parse("2026-11-29T01:00:00Z");
@@ -98,8 +98,20 @@ class ReportConcurrentCreateTest {
 
 	private final Hooks hooks = new Hooks();
 
+	private Long authorId;
+	private Long reporterId;
+
 	@Autowired
 	private TestClock clock;
+
+	@Autowired
+	private SignUpMemberUseCase members;
+
+	@Autowired
+	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private PetRegistrationPhotos pets;
 
 	@Autowired
 	private LoadReportTargetPort loadReportTargetPort;
@@ -154,6 +166,9 @@ class ReportConcurrentCreateTest {
 	@BeforeEach
 	void setUp() {
 		clock.setInstant(CAPTURED_AT);
+		authorId = member("글쓴이");
+		reporterId = member("신고자");
+		pets.createReadyPet(authorId, "콩이", "DOG", null);
 
 		// 작성자를 잡고 이미지를 잠근 뒤의 스냅샷 읽기에만 훅을 건다 (#583).
 		doAnswer(invocation -> {
@@ -205,7 +220,7 @@ class ReportConcurrentCreateTest {
 
 		assertThat(otherId.get()).isNotNull();
 		assertThat(jdbcTemplate.queryForList("SELECT id FROM reports WHERE target_type = 'POST' AND target_id = ?"
-				+ " AND reporter_id = ? AND status = 'PENDING'", Long.class, postId, REPORTER))
+				+ " AND reporter_id = ? AND status = 'PENDING'", Long.class, postId, reporterId))
 			.containsExactly(otherId.get());
 	}
 
@@ -217,7 +232,7 @@ class ReportConcurrentCreateTest {
 		hooks.afterNextTargetLoad(() -> {
 			clock.setInstant(CAPTURED_AT.plusSeconds(1));
 			inOtherThread(
-					() -> editPostUseCase.edit(new EditPostCommand(AUTHOR, postId, "CARE", "수정한 글", "고친 본문")));
+					() -> editPostUseCase.edit(new EditPostCommand(authorId, postId, "CARE", "수정한 글", "고친 본문")));
 		});
 
 		Long reportId = report(postId);
@@ -235,7 +250,7 @@ class ReportConcurrentCreateTest {
 		Long version = postVersion(postId);
 		hooks.afterNextTargetLoad(() -> {
 			clock.setInstant(CAPTURED_AT.plusSeconds(1));
-			inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(AUTHOR, postId)));
+			inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(authorId, postId)));
 		});
 
 		Long reportId = report(postId);
@@ -274,7 +289,7 @@ class ReportConcurrentCreateTest {
 		var post = createPostWithImages();
 		hooks.afterNextTargetLoad(() -> {
 			clock.setInstant(CAPTURED_AT.plusSeconds(1));
-			inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(AUTHOR, post.id())));
+			inOtherThread(() -> deletePostUseCase.delete(new DeletePostCommand(authorId, post.id())));
 			assertThat(jdbcTemplate.queryForObject("SELECT deleted_at FROM posts WHERE id = ?", Object.class, post.id()))
 				.isNotNull();
 			assertDeferredDeletion(post.first(), post.second());
@@ -411,7 +426,7 @@ class ReportConcurrentCreateTest {
 	private void assertSnapshot(Long reportId, Long version, String title, String body, String category) {
 		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT * FROM reports WHERE id = ?", reportId);
 		assertThat(row).containsEntry("status", "PENDING")
-			.containsEntry("target_author_id", AUTHOR)
+			.containsEntry("target_author_id", authorId)
 			.containsEntry("snapshot_title", title)
 			.containsEntry("snapshot_body", body)
 			.containsEntry("snapshot_category_code", category)
@@ -476,14 +491,19 @@ class ReportConcurrentCreateTest {
 			.isTrue();
 	}
 
+	private Long member(String nickname) {
+		String email = "report-concurrent-" + UUID.randomUUID() + "@example.com";
+		return members.signUp(signUpTokens.command(email, "Password123!", nickname)).id();
+	}
+
 	private Long createPost() {
-		return createPostUseCase.create(new CreatePostCommand(AUTHOR, "LIFE", "산책 후기", "공원 한 바퀴"));
+		return createPostUseCase.create(new CreatePostCommand(authorId, "LIFE", "산책 후기", "공원 한 바퀴"));
 	}
 
 	private PostWithImages createPostWithImages() throws IOException {
 		Image first = readyImage();
 		Image second = readyImage();
-		Long postId = createPostUseCase.create(new CreatePostCommand(AUTHOR, "LIFE", "산책 후기", "공원 한 바퀴",
+		Long postId = createPostUseCase.create(new CreatePostCommand(authorId, "LIFE", "산책 후기", "공원 한 바퀴",
 			List.of(first.id(), second.id())));
 		return new PostWithImages(postId, postVersion(postId), first, second);
 	}
@@ -495,7 +515,7 @@ class ReportConcurrentCreateTest {
 		long size = Files.size(original);
 		String sha = "a".repeat(64);
 		Instant now = clock.instant();
-		var asset = MediaAsset.create(AUTHOR, null, "COMMUNITY_POST_ATTACHMENT", "sample.png", "image/png", size,
+		var asset = MediaAsset.create(authorId, null, "COMMUNITY_POST_ATTACHMENT", "sample.png", "image/png", size,
 			UUID.randomUUID().toString(), now);
 		asset.begin(now);
 		asset.received(new StoredUpload(size, sha), now);
@@ -513,16 +533,16 @@ class ReportConcurrentCreateTest {
 	}
 
 	private void removeFirstImage(PostWithImages post) {
-		editPostUseCase.edit(new EditPostCommand(AUTHOR, post.id(), "CARE", "수정한 글", "고친 본문",
+		editPostUseCase.edit(new EditPostCommand(authorId, post.id(), "CARE", "수정한 글", "고친 본문",
 			List.of(post.second().id())));
 	}
 
 	private Long report(Long postId) {
-		return createReportUseCase.create(new CreateReportCommand(REPORTER, "POST", postId, "SPAM", null));
+		return createReportUseCase.create(new CreateReportCommand(reporterId, "POST", postId, "SPAM", null));
 	}
 
 	private Long reportViaHttp(Long postId) throws Exception {
-		var result = mockMvc.perform(post("/api/v1/reports").with(jwt().jwt(token -> token.subject(REPORTER.toString())))
+		var result = mockMvc.perform(post("/api/v1/reports").with(jwt().jwt(token -> token.subject(reporterId.toString())))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("""
 				{"targetType":"POST","targetId":%d,"reasonType":"SPAM"}

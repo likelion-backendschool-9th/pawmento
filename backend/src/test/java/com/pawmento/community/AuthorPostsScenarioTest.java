@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -44,6 +45,9 @@ class AuthorPostsScenarioTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
+	private PetRegistrationPhotos registrationPhotos;
+
+	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
@@ -57,7 +61,7 @@ class AuthorPostsScenarioTest {
 		createPostId(b.cookie(), "CARE", "다른 회원 글", "본문");
 		mockMvc.perform(delete(POSTS + "/" + deleted).cookie(a.cookie())).andExpect(status().isNoContent());
 
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("size", "20"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())).param("size", "20"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(third.intValue(), first.intValue())))
 			.andExpect(jsonPath("$.posts[*].category").value(contains("LIFE", "CARE")))
@@ -67,12 +71,12 @@ class AuthorPostsScenarioTest {
 			.andExpect(jsonPath("$.totalCount").value(2));
 
 		// 한 개씩 넘기면 다음 페이지에는 개수를 다시 세지 않는다
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("size", "1"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())).param("size", "1"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(third.intValue())))
 			.andExpect(jsonPath("$.nextCursor").value(third))
 			.andExpect(jsonPath("$.totalCount").value(2));
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("size", "1")
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())).param("size", "1")
 				.param("cursor", String.valueOf(third)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(first.intValue())))
@@ -85,31 +89,31 @@ class AuthorPostsScenarioTest {
 	void requiresExactlyOneCondition() throws Exception {
 		Member a = loginAsNewMember();
 
-		mockMvc.perform(get(POSTS).param("category", "CARE").param("authorId", String.valueOf(a.id())))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "CARE").param("authorId", String.valueOf(a.id())))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("category와 authorId는 함께 보낼 수 없습니다."));
-		mockMvc.perform(get(POSTS))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("카테고리를 선택해 주세요."));
 		// media는 작성자별 목록에서만 받는다 (#361-S15)
-		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", "IMAGE"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "CARE").param("media", "IMAGE"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
 			.andExpect(jsonPath("$.message").value("media는 authorId와 함께만 보낼 수 있습니다."));
 		// 빈 값을 "필터 없음"으로 바꿔 받지 않는다. 전체 조회는 media를 생략할 때만이다 (#625 리뷰)
 		for (String media : new String[] { "VIDEO", "" }) {
-			mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", media))
+			mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())).param("media", media))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION"))
 				.andExpect(jsonPath("$.message").value("media는 IMAGE나 TEXT로 보내 주세요."));
 		}
-		mockMvc.perform(get(POSTS).param("category", "CARE").param("media", ""))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "CARE").param("media", ""))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
 
-		mockMvc.perform(get(POSTS).param("category", "CARE"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "CARE"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts").isArray())
 			.andExpect(jsonPath("$.totalCount").isEmpty());
@@ -124,16 +128,16 @@ class AuthorPostsScenarioTest {
 		String tag = jdbcTemplate.queryForObject("SELECT tag FROM member WHERE id = ?", String.class, a.id());
 
 		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", a.id());
-		expectAuthor(postId, a.id(), "탈퇴한 회원입니다", null);
+		expectAuthor(b.cookie(), postId, a.id(), "탈퇴한 회원입니다", null);
 
 		jdbcTemplate.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", a.id());
-		expectAuthor(postId, a.id(), "보호자", tag);
+		expectAuthor(b.cookie(), postId, a.id(), "보호자", tag);
 
 		jdbcTemplate.update("DELETE FROM member WHERE id = ?", a.id());
-		expectAuthor(postId, a.id(), "탈퇴한 회원입니다", null);
+		expectAuthor(b.cookie(), postId, a.id(), "탈퇴한 회원입니다", null);
 		// 다른 회원의 글은 그대로다
 		Long otherPost = createPostId(b.cookie(), "CARE", "남은 회원의 글", "본문");
-		mockMvc.perform(get(POSTS + "/" + otherPost))
+		mockMvc.perform(get(POSTS + "/" + otherPost).cookie(b.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.authorNickname").value("보호자"));
 	}
@@ -153,29 +157,30 @@ class AuthorPostsScenarioTest {
 		Member b = loginAsNewMember();
 		attachImages(createPostId(b.cookie(), "CARE", "다른 회원 사진", "본문"), 1);
 
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "IMAGE"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())).param("media", "IMAGE"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(image2.intValue(), image1.intValue())))
 			.andExpect(jsonPath("$.nextCursor").isEmpty())
 			.andExpect(jsonPath("$.totalCount").value(2));
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "TEXT"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())).param("media", "TEXT"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(text2.intValue(), text1.intValue())))
 			.andExpect(jsonPath("$.totalCount").value(2));
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id())))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId")
 				.value(contains(image2.intValue(), text2.intValue(), image1.intValue(), text1.intValue())))
 			.andExpect(jsonPath("$.totalCount").value(4));
 
 		// 한 개씩 넘겨도 같은 조건으로 다음 페이지를 고르고, 다음 페이지에는 개수를 다시 세지 않는다
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "IMAGE").param("size", "1"))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id()))
+				.param("media", "IMAGE").param("size", "1"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(image2.intValue())))
 			.andExpect(jsonPath("$.nextCursor").value(image2))
 			.andExpect(jsonPath("$.totalCount").value(2));
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(a.id())).param("media", "IMAGE").param("size", "1")
-				.param("cursor", String.valueOf(image2)))
+		mockMvc.perform(get(POSTS).cookie(a.cookie()).param("authorId", String.valueOf(a.id()))
+				.param("media", "IMAGE").param("size", "1").param("cursor", String.valueOf(image2)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[*].postId").value(contains(image1.intValue())))
 			.andExpect(jsonPath("$.nextCursor").isEmpty())
@@ -183,16 +188,16 @@ class AuthorPostsScenarioTest {
 	}
 
 	// 상세, 카테고리 목록, 작성자별 목록이 모두 같은 작성자 표시를 준다
-	private void expectAuthor(Long postId, long authorId, String nickname, String tag) throws Exception {
-		mockMvc.perform(get(POSTS + "/" + postId))
+	private void expectAuthor(Cookie reader, Long postId, long authorId, String nickname, String tag) throws Exception {
+		mockMvc.perform(get(POSTS + "/" + postId).cookie(reader))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.authorId").value(authorId))
 			.andExpect(jsonPath("$.authorNickname").value(nickname))
 			.andExpect(jsonPath("$.authorTag").value(tag));
-		mockMvc.perform(get(POSTS).param("category", "CARE").param("size", "50"))
+		mockMvc.perform(get(POSTS).cookie(reader).param("category", "CARE").param("size", "50"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[?(@.postId == " + postId + ")].authorNickname").value(contains(nickname)));
-		mockMvc.perform(get(POSTS).param("authorId", String.valueOf(authorId)))
+		mockMvc.perform(get(POSTS).cookie(reader).param("authorId", String.valueOf(authorId)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[0].authorNickname").value(nickname))
 			.andExpect(jsonPath("$.posts[0].authorTag").value(tag));
@@ -218,7 +223,9 @@ class AuthorPostsScenarioTest {
 			.andReturn();
 		Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
-		return new Member(readLong(login, "$.id"), new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
+		long id = readLong(login, "$.id");
+		registrationPhotos.createReadyPet(id, "콩이", "DOG", null);
+		return new Member(id, new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
 	}
 
 	private Long createPostId(Cookie cookie, String category, String title, String body) throws Exception {
