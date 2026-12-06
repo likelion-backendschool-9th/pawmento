@@ -73,6 +73,8 @@ function ServerDetail({ session, api, href, entry }: {
   const [state, setState] = useState<PetDetailState>({ status: "loading" });
   const [view, setView] = useState<"profile" | "edit" | "mode">(entry.viewOnLoad);
   const [attempt, setAttempt] = useState(0);
+  // 제거에 성공하면 목록 확인 결과와 상관없이 이전 프로필과 수정·모드 변경을 닫는다 (#708-R2)
+  const [removed, setRemoved] = useState(false);
   const { get } = api;
   const { accountId, petId, ready, source } = session;
 
@@ -142,31 +144,37 @@ function ServerDetail({ session, api, href, entry }: {
   }
   return (
     <div className={styles.detailWrap}>
-      <PageHeading
-        eyebrow="MEET MY LITTLE FRIEND"
-        title={`${pet.name}의 프로필`}
-        body="등록된 프로필 정보를 확인해요."
-      />
+      {!removed && (
+        <PageHeading
+          eyebrow="MEET MY LITTLE FRIEND"
+          title={`${pet.name}의 프로필`}
+          body="등록된 프로필 정보를 확인해요."
+        />
+      )}
       <section className={styles.petSummary}>
-        <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} className={styles.petAvatar} />
-        <h2>
-          <strong>{pet.name}</strong>
-          <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
-        </h2>
-        <p>{serverPetSpeciesName(pet)}</p>
-        <div className={styles.petStats}>
-          <div><strong>{pet.tag}</strong><span>태그</span></div>
-          <ManagedPetBirthInfo pet={pet} />
-        </div>
-        <div className={lifeStyles.inlineActions}>
-          <button type="button" className="button secondary" onClick={() => setView("edit")}>
-            프로필 수정
-          </button>
-          <button type="button" className="button secondary" onClick={() => setView("mode")}>
-            모드 변경
-          </button>
-        </div>
-        <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} />
+        {!removed && (
+          <>
+            <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} className={styles.petAvatar} />
+            <h2>
+              <strong>{pet.name}</strong>
+              <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
+            </h2>
+            <p>{serverPetSpeciesName(pet)}</p>
+            <div className={styles.petStats}>
+              <div><strong>{pet.tag}</strong><span>태그</span></div>
+              <ManagedPetBirthInfo pet={pet} />
+            </div>
+            <div className={lifeStyles.inlineActions}>
+              <button type="button" className="button secondary" onClick={() => setView("edit")}>
+                프로필 수정
+              </button>
+              <button type="button" className="button secondary" onClick={() => setView("mode")}>
+                모드 변경
+              </button>
+            </div>
+          </>
+        )}
+        <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} onRemoved={() => setRemoved(true)} />
       </section>
     </div>
   );
