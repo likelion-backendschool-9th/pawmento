@@ -15,6 +15,12 @@ import org.junit.jupiter.api.Test;
 class HexagonalArchitectureTest {
 	private static final Path ROOT = Path.of("src/main/java/com/pawmento");
 	private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s+(?:static\\s+)?([^;]+);");
+	// 서비스가 설정을 직접 읽는(@Value) 예외. 새 설정은 출력 포트와 어댑터로 읽는다(#674)
+	// - ConsentGateSwitch: 동의 전 막기 설정. 막기 필터(global/security)와 같은 키를 읽어 member 담당과 함께 옮긴다
+	// - InviteCodes: 초대 코드 해시 키를 JWT 서명 키에서 만든다. 키를 다루는 위치는 family 담당과 함께 정한다
+	private static final List<String> SERVICE_SETTING_EXCEPTIONS = List.of(
+			"member/application/service/ConsentGateSwitch.java",
+			"family/application/service/InviteCodes.java");
 
 	@Test
 	@DisplayName("#52-S9 member/pet/postcard/family/garden/media/diary/question의 핵심은 JPA·웹·어댑터에 의존하지 않는다")
@@ -57,6 +63,10 @@ class HexagonalArchitectureTest {
 							assertThat(dependency).as("%s -> %s", relative, dependency).doesNotContain(".adapter.",
 									"jakarta.persistence", "org.springframework.data", "org.springframework.security",
 									"global.security");
+							if (!SERVICE_SETTING_EXCEPTIONS.contains(relative)) {
+								assertThat(dependency).as("%s -> %s", relative, dependency)
+									.doesNotContain("org.springframework.beans");
+							}
 						} else if (relative.contains("/adapter/in/web/")) {
 							assertThat(dependency).as("%s -> %s", relative, dependency).doesNotContain(".domain.",
 									".application.service.", ".adapter.out.", "org.springframework.orm",
