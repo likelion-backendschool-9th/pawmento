@@ -3,7 +3,7 @@ import test from "node:test";
 import { createAdminQuestionApi } from "../features/question/api/adminQuestionApi.ts";
 import { createHttpQuestionSource } from "../features/admin/api/adminQuestionSource.ts";
 import { createPreviewQuestionSource } from "../features/admin/utils/adminPreviewData.ts";
-import { parseQuestionPage, readQuestionSearch } from "../features/admin/utils/questionListState.ts";
+import { draftAfterSave, parseQuestionPage, readQuestionSearch } from "../features/admin/utils/questionListState.ts";
 import type { QuestionListFilter } from "../features/admin/types/adminQuestion.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
@@ -101,6 +101,9 @@ test("#750-S2 등록은 GARDEN과 문구, 수정은 content와 읽은 version, �
     ["PATCH", "/admin/questions/31", { content: "처음 만난 날은 어떤 하루였나요?", version: 0 }],
     ["PATCH", "/admin/questions/31", { enabled: false, version: 1 }],
   ]);
+  // 저장 응답 전에 입력칸을 더 고쳤으면 성공 응답이 고친 문구를 덮지 않는다 (#830 리뷰)
+  assert.equal(draftAfterSave("  문구 A ", "  문구 A ", "문구 A"), "문구 A", "그대로면 저장된 문구로 맞춘다");
+  assert.equal(draftAfterSave("문구 B", "  문구 A ", "문구 A"), "문구 B", "고쳤으면 고친 문구를 남긴다");
 });
 
 test("#750-S3 HTTP 상태는 화면이 구분하는 오류 코드로 바뀐다", async () => {
