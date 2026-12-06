@@ -20,7 +20,6 @@ import com.pawmento.family.application.port.out.CheckMemberWithdrawnPort;
 import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.LockPetOwnerPort;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
-import com.pawmento.family.application.port.out.CheckMemberWithdrawnPort;
 import com.pawmento.family.domain.PetFamilyMember;
 
 import lombok.RequiredArgsConstructor;
