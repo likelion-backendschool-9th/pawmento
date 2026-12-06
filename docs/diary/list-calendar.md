@@ -1,6 +1,6 @@
 # 다이어리 목록·달력 조회
 
-관련 이슈: [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32). [다이어리 전체 설계](README.md)의 두 번째 구현 단위다. [텍스트 CRUD 계획](basic-crud.md)과 PR #89의 기록을 조회한다. 공통 경로 규칙을 맞추기 위해 CRUD의 HTTP 경로·petId 입력 위치는 이 단위의 선행 작업으로 전환하고, 본문·권한·버전·DB 규칙은 유지한다. (고침 #32: PR #94 경로 리뷰 반영)
+관련 이슈: [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32). [다이어리 전체 설계](family-diary.md)의 두 번째 구현 단위다. [텍스트 CRUD 계획](basic-crud.md)과 PR #89의 기록을 조회한다. 공통 경로 규칙을 맞추기 위해 CRUD의 HTTP 경로·petId 입력 위치는 이 단위의 선행 작업으로 전환하고, 본문·권한·버전·DB 규칙은 유지한다. (고침 #32: PR #94 경로 리뷰 반영)
 
 ## 요구사항과 범위
 

@@ -1,6 +1,6 @@
 # 다이어리 탈퇴 작성자
 
-관련 이슈: [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155), [#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511). 상위 계획은 [회원 탈퇴](../member/withdrawal.md)의 6. 하드 삭제(#155-R6)와 7. 작성자 표시(#155-R7)이고, 이 문서는 그중 다이어리 부분을 정한다. 다이어리 설계의 "이름 스냅샷과 탈퇴 후 표시 정책은 question과 맞춘다"([다이어리](README.md))를 구체화한다.
+관련 이슈: [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155), [#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511). 상위 계획은 [회원 탈퇴](../member/withdrawal.md)의 6. 하드 삭제(#155-R6)와 7. 작성자 표시(#155-R7)이고, 이 문서는 그중 다이어리 부분을 정한다. 다이어리 설계의 "이름 스냅샷과 탈퇴 후 표시 정책은 question과 맞춘다"([다이어리](family-diary.md))를 구체화한다.
 
 ## 한눈에
 - 끝나면: 탈퇴 대기(30일 보관) 중인 회원이 다른 회원의 반려동물에 남긴 다이어리는 작성자가 "탈퇴한 회원입니다"로 보이고, 복구하면 원래 이름으로 돌아온다. 30일 뒤 하드 삭제되면 그 회원의 다이어리를 첨부 연결·다이어리 위치와 함께 모두 지운다. 다른 가족의 다이어리는 그대로다. (고침 #511)

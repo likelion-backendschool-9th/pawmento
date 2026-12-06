@@ -186,7 +186,7 @@
 - 아이의 모드가 ACTIVE여도 정원 API는 거절하지 않는다. 읽기 범위가 같고, 일상 홈이 부르지 않는 것은 화면 규칙이다.
 
 ## 참고
-- 다이어리 목록 정렬은 `recordedDate DESC, diaryId DESC`이고 인덱스 후보가 `(pet_id, recorded_date DESC, id DESC)`다([다이어리](../diary/README.md)).
+- 다이어리 목록 정렬은 `recordedDate DESC, diaryId DESC`이고 인덱스 후보가 `(pet_id, recorded_date DESC, id DESC)`다([다이어리](../diary/family-diary.md#데이터-구조-제안)).
 - diary 첨부 표에는 첨부의 종류·상태가 없다. 다이어리 상세·목록도 `DiaryMediaPort.metadata()`로 media에서 종류·사용 가능 여부·썸네일 여부를 받아 붙인다. 이 포트는 여러 다이어리의 첨부 ID를 한 번에 받는다.
 - 다이어리 상세 응답의 첨부 경로는 `available && thumbnail`일 때 `/api/v1/diaries/{diaryId}/attachments/{assetId}/thumbnail?petId=`다(`DiaryEntryResponse`). 질문 답변도 같은 조건에서 `/api/v1/questions/answers/{answerId}/attachments/{assetId}/thumbnail?petId=`다(`QuestionAnswerResponse`).
 - 질문 답변의 작성자 이름은 가족 나가기 뒤에도 스냅샷으로 남고, 탈퇴 대기 작성자는 "탈퇴한 회원입니다"로 보인다([질문](../question/README.md)).

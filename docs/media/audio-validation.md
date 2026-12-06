@@ -1,6 +1,6 @@
 # 5분 음성 변환 안정화 계획
 
-관련 이슈: [#268](https://github.com/likelion-backendschool-9th/pawmento/issues/268), 공통 업로드 [#33](https://github.com/likelion-backendschool-9th/pawmento/issues/33). 상위 계약은 [미디어 설계](README.md), 현재 실행 설정은 [실행 문서](runtime.md)를 따른다. 이 문서는 수정 제안이며 구현·배포가 완료됐다는 뜻이 아니다.
+관련 이슈: [#268](https://github.com/likelion-backendschool-9th/pawmento/issues/268), 공통 업로드 [#33](https://github.com/likelion-backendschool-9th/pawmento/issues/33). 상위 계약은 [미디어 설계](upload.md), 현재 실행 설정은 [실행 문서](runtime.md)를 따른다. 이 문서는 수정 제안이며 구현·배포가 완료됐다는 뜻이 아니다.
 
 ## 문제와 목표
 

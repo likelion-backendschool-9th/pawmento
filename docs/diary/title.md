@@ -1,6 +1,6 @@
 # 다이어리 제목
 
-관련 이슈: [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32). 상위 설계는 [다이어리](README.md), 작성자·가족 권한은 [가족 연동](family-integration.md)을 따른다.
+관련 이슈: [#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32). 상위 설계는 [다이어리](family-diary.md), 작성자·가족 권한은 [가족 연동](family-integration.md)을 따른다.
 
 ## 목표와 요구사항
 

@@ -90,7 +90,7 @@ GET current의 prompt=null인 정상 응답에 한해 POST 배정 후 표시한�
 
 ## 참고
 
-- [질문과 가족 답변](README.md), [질문 흐름](question-flow.md)
+- [질문과 가족 답변](family-question.md), [질문 흐름](question-flow.md)
 - [공통 HTTP 진입과 서버 아이 선택](../frontend-structure/server-entry.md)
 - [다이어리 조회](../diary/frontend-read.md), [쓰기](../diary/frontend-write.md), [사진·음성](../diary/frontend-attachments.md)
 - [미디어 계약](../media/README.md), [프론트 책임과 구조](../frontend-structure/README.md)
