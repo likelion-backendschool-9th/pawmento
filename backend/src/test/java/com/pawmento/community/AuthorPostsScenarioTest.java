@@ -241,10 +241,11 @@ class AuthorPostsScenarioTest {
 
 	// 이미지 업로드 흐름은 PostAttachmentScenarioTest가 확인한다. 여기서는 글에 첨부 행만 붙여 이미지 글을 만든다.
 	// 목록은 첨부의 자산 id로 썸네일 주소만 만들고 media를 읽지 않아, 자산 행 없이 번호만 넣어도 된다
+	// 진짜 자산 id와 겹치면 다른 테스트의 사진 정리가 커뮤니티 첨부로 보고 건너뛰므로 음수 번호를 쓴다
 	private void attachImages(Long postId, int count) {
 		for (int order = 0; order < count; order++) {
 			jdbcTemplate.update("insert into post_attachment (post_id, asset_id, sort_order) values (?, ?, ?)", postId,
-					postId * 10 + order, order);
+					-(postId * 10 + order), order);
 		}
 	}
 
