@@ -100,7 +100,7 @@ public class PostController {
 	@PostMapping("/{postId}/comments")
 	@ResponseStatus(HttpStatus.CREATED)
 	CreateCommentResponse createComment(@LoginMember Long memberId, @PathVariable Long postId,
-			@RequestBody CreateCommentRequest request) {
+			@Valid @RequestBody CreateCommentRequest request) {
 		return new CreateCommentResponse(createCommentUseCase
 			.create(new CreateCommentCommand(memberId, postId, request.body())));
 	}

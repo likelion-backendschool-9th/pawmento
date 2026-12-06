@@ -83,7 +83,7 @@ class PostCommentScenarioTest {
 		mockMvc.perform(commentRequest(postId, "   ").cookie(author.cookie()))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
-			.andExpect(jsonPath("$.message").value("빈 댓글은 쓸 수 없습니다."));
+			.andExpect(jsonPath("$.message").value("댓글은 1~500자로 입력해 주세요."));
 
 		assertThat(commentRowCount()).isEqualTo(1L);
 		expectDetailCount(author, postId, 1);
