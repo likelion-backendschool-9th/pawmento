@@ -1,0 +1,5 @@
+/* 마지막 반려동물 확인창 본문은 한국어 단어 중간에서 줄을 바꾸지 않는다 (#708-S5) */
+.body p {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

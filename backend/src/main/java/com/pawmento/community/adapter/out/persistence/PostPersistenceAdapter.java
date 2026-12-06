@@ -16,6 +16,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
+import com.pawmento.community.application.exception.CommentConcurrentModificationException;
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
 import com.pawmento.community.application.port.in.PostForReportResult;
 import com.pawmento.community.application.port.out.CountPostCommentsPort;
@@ -27,6 +28,7 @@ import com.pawmento.community.application.port.out.LoadPostStatesPort;
 import com.pawmento.community.application.port.out.PostPurgePort;
 import com.pawmento.community.application.port.out.SaveCommentPort;
 import com.pawmento.community.application.port.out.SavePostPort;
+import com.pawmento.community.application.port.out.UpdateCommentPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Comment;
 import com.pawmento.community.domain.Post;
@@ -37,7 +39,8 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort,
-		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort, SaveCommentPort, LoadCommentPort, CountPostCommentsPort {
+		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort, SaveCommentPort, UpdateCommentPort, LoadCommentPort,
+		CountPostCommentsPort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
@@ -52,6 +55,11 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	@Override
 	public Long save(Comment comment) {
 		return commentJpaRepository.saveAndFlush(CommentJpaEntity.create(comment, now())).getId();
+	}
+
+	@Override
+	public Optional<Comment> findVisibleComment(Long postId, Long commentId) {
+		return commentJpaRepository.findVisibleComment(postId, commentId).map(CommentJpaEntity::toDomain);
 	}
 
 	@Override
@@ -90,6 +98,19 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 		catch (OptimisticLockingFailureException e) {
 			// 읽은 뒤 다른 요청이 먼저 고치거나 지웠다. 지운 글이 오래된 수정으로 되살아나지 않게 거절한다
 			throw new PostConcurrentModificationException(e);
+		}
+	}
+
+	@Override
+	public Comment update(Comment comment) {
+		try {
+			CommentJpaEntity saved = commentJpaRepository.save(CommentJpaEntity.changed(comment, now()));
+			commentJpaRepository.flush();
+			return saved.toDomain();
+		}
+		catch (OptimisticLockingFailureException e) {
+			// 지운 댓글이 오래된 수정으로 되살아나지 않게 거절한다
+			throw new CommentConcurrentModificationException(e);
 		}
 	}
 

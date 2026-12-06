@@ -32,6 +32,7 @@ import com.pawmento.member.application.port.out.SaveSocialRefreshTokenPort;
 import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
+import com.pawmento.member.domain.SignupCompletion;
 import com.pawmento.member.domain.MemberRole;
 import com.pawmento.member.domain.MemberStatus;
 
@@ -177,7 +178,7 @@ class SocialLoginMemberServiceTest {
 	}
 
 	private Member googleMember(Long id, String email) {
-		return Member.restore(id, email, null, "다윗", "0427", MemberRole.USER, NOW, null, MemberStatus.ACTIVE, null, 1, null, null, 0L);
+		return Member.restore(id, email, null, "다윗", "0427", MemberRole.USER, NOW, null, MemberStatus.ACTIVE, null, 1, null, null, 0L, SignupCompletion.UNKNOWN, null);
 	}
 
 }

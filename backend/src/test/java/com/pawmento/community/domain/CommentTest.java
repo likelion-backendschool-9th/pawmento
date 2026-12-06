@@ -34,4 +34,14 @@ class CommentTest {
 			.hasMessageContaining("빈 댓글");
 	}
 
+	@Test
+	@DisplayName("#365-S7 공백뿐인 본문으로 고치려 하면 거절한다")
+	void rejectsBlankBodyOnEdit() {
+		Comment comment = Comment.create(POST_ID, AUTHOR_ID, "처음 글");
+
+		assertThatThrownBy(() -> comment.edit(AUTHOR_ID, "   "))
+			.isInstanceOf(InvalidCommentException.class);
+		assertThat(comment.getBody()).isEqualTo("처음 글");
+	}
+
 }

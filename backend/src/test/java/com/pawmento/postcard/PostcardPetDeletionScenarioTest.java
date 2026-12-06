@@ -57,7 +57,8 @@ class PostcardPetDeletionScenarioTest extends PostcardScenarioSupport {
         pool.submit(
             () -> {
               try {
-                requestUseCase.request(new RequestPostcardCommand(a, pet, "DIARY", diary, null, true));
+                requestUseCase.request(
+                    new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, true));
                 return "accepted";
               } catch (RuntimeException e) {
                 return e.getClass().getSimpleName();

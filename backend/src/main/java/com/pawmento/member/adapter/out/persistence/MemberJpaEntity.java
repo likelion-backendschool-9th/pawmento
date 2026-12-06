@@ -7,6 +7,7 @@ import org.hibernate.annotations.ColumnDefault;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
 import com.pawmento.member.domain.MemberStatus;
+import com.pawmento.member.domain.SignupCompletion;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -85,6 +86,15 @@ class MemberJpaEntity {
 	@ColumnDefault("0")
 	private long locationConsentRevision;
 
+	// 가입 완료 집계 (#815). 이 열이 생기기 전 회원은 UNKNOWN으로 채워지고, db/member-signup-completion.sql이 판별 가능한 회원만 바꾼다
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 16)
+	@ColumnDefault("'UNKNOWN'")
+	private SignupCompletion signupCompletion;
+
+	@Column
+	private Instant signupCompletedAt;
+
 	static MemberJpaEntity from(Member member) {
 		MemberJpaEntity entity = new MemberJpaEntity();
 		entity.id = member.getId();
@@ -101,12 +111,15 @@ class MemberJpaEntity {
 		entity.consentVersion = member.getConsentVersion();
 		entity.locationConsentVersion = member.getLocationConsentVersion();
 		entity.locationConsentRevision = member.getLocationConsentRevision();
+		entity.signupCompletion = member.getSignupCompletion();
+		entity.signupCompletedAt = member.getSignupCompletedAt();
 		return entity;
 	}
 
 	Member toDomain() {
 		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt,
 				nicknameChangedAt, status, withdrawnAt, authVersion,
-				consentVersion, locationConsentVersion, locationConsentRevision);
+				consentVersion, locationConsentVersion, locationConsentRevision,
+				signupCompletion, signupCompletedAt);
 	}
 }

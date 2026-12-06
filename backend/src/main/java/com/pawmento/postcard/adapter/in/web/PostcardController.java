@@ -45,7 +45,8 @@ public class PostcardController {
                 body.source().kind(),
                 body.source().id(),
                 body.note(),
-                Boolean.TRUE.equals(body.consent()))));
+                Boolean.TRUE.equals(body.consent()),
+                Boolean.TRUE.equals(body.adultConfirmed()))));
   }
 
   // 우체통 화면이 베타 표시와 오늘 남은 횟수를 그린다.

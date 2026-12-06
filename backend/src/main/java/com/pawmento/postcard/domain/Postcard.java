@@ -108,6 +108,10 @@ public class Postcard {
     this.completedAt = completedAt;
   }
 
+  public static void requireConsent(boolean consent, boolean adultConfirmed) {
+    if (!consent || !adultConfirmed) throw new PostcardConsentRequiredException();
+  }
+
   // 정원 모드에서만 만든다. 글, 쓸 수 있는 사진, 추가 설명 중 하나는 있어야 그림을 만들 수 있다.
   // 복사한 사진 파일 이름은 엽서 ID로 정하므로 저장한 뒤에 붙인다.
   public static Postcard request(
@@ -123,10 +127,10 @@ public class Postcard {
       boolean garden,
       boolean hasPhoto,
       boolean consent,
+      boolean adultConfirmed,
       String generator,
       Instant now) {
-    // 글과 사진을 외부 AI 서비스로 보내므로 웹이 아닌 경로도 동의 없이는 만들지 않는다.
-    if (!consent) throw new PostcardConsentRequiredException();
+    requireConsent(consent, adultConfirmed);
     if (!garden) throw new PostcardModeNotAllowedException();
     String content = sourceContent == null ? "" : sourceContent;
     String cleanNote = note == null || note.isBlank() ? null : note.strip();

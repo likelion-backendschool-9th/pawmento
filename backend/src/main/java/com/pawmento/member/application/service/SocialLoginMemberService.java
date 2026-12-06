@@ -112,6 +112,11 @@ public class SocialLoginMemberService implements SocialLoginMemberUseCase {
 			// #506-S5 막기가 켜져 있을 때만 동의 대기(0)로 둔다. 꺼져 있으면 기존 회원처럼 null이다 (#519 리뷰)
 			if (consentGate.enabled()) {
 				member.awaitConsent();
+				member.awaitSignupCompletion();
+			}
+			// 막기가 꺼져 있으면 동의가 가입 조건이 아니라 회원을 만든 이 시각에 가입을 마친 것으로 센다 (#751-R1, #815)
+			else {
+				member.completeSignup(member.getCreatedAt());
 			}
 			try {
 				return saveMemberPort.saveSocial(member, profile.provider(), profile.providerUserId());

@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,6 +41,7 @@ class PostCommentScenarioTest {
 
 	private static final String POSTS = "/api/v1/posts";
 	private static final String COMMENTS = POSTS + "/{postId}/comments";
+	private static final String COMMENT = COMMENTS + "/{commentId}";
 	private static final String PASSWORD = "correct-password";
 	private static final String COMMENT_BODY = "토닥토닥, 저도 같은 마음이었어요";
 
@@ -197,6 +199,82 @@ class PostCommentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#365-S7 댓글을 고치면 수정됨으로 표시되고 작성 시각은 그대로다")
+	void editsCommentAndKeepsCreationTime() throws Exception {
+		Member commenter = loginWithPet("댓글 작성자");
+		long postId = createPost(commenter);
+		long commentId = createComment(commenter, postId, "처음 글");
+		long uneditedId = createComment(commenter, postId, "둘째 댓글");
+		MvcResult before = mockMvc.perform(get(COMMENTS, postId).cookie(commenter.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[0].createdAt").isNotEmpty())
+			.andReturn();
+		String createdAt = JsonPath.read(before.getResponse().getContentAsString(), "$.comments[0].createdAt");
+
+		mockMvc.perform(editCommentRequest(postId, commentId, "고친 글").cookie(commenter.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.body").value("고친 글"))
+			.andExpect(jsonPath("$.edited").value(true))
+			.andExpect(jsonPath("$.createdAt").value(createdAt));
+		mockMvc.perform(get(COMMENTS, postId).cookie(commenter.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[1].commentId").value(uneditedId))
+			.andExpect(jsonPath("$.comments[1].edited").value(false));
+
+		mockMvc.perform(editCommentRequest(postId, uneditedId, "둘째 댓글").cookie(commenter.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.edited").value(true));
+	}
+
+	@Test
+	@DisplayName("#365-S8 다른 회원의 댓글은 고치거나 지울 수 없고 본문과 순서는 그대로다")
+	void rejectsCommentChangesWithoutOwnershipLoginOrMatchingPost() throws Exception {
+		Member commenter = loginWithPet("댓글 작성자");
+		Member other = loginWithPet("다른 회원");
+		long postId = createPost(commenter);
+		long otherPostId = createPost(commenter);
+		long commentId = createComment(commenter, postId, "처음 글");
+		long nextCommentId = createComment(commenter, postId, "둘째 댓글");
+
+		mockMvc.perform(editCommentRequest(postId, commentId, "고친 글").cookie(other.cookie()))
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(delete(COMMENT, postId, commentId).cookie(other.cookie()))
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mockMvc.perform(editCommentRequest(postId, commentId, "고친 글")).andExpect(status().isUnauthorized());
+		mockMvc.perform(delete(COMMENT, postId, commentId)).andExpect(status().isUnauthorized());
+		expectNotFound(mockMvc.perform(editCommentRequest(otherPostId, commentId, "고친 글").cookie(commenter.cookie())));
+		expectNotFound(mockMvc.perform(delete(COMMENT, otherPostId, commentId).cookie(commenter.cookie())));
+
+		MvcResult listed = mockMvc.perform(get(COMMENTS, postId).cookie(commenter.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[0].body").value("처음 글"))
+			.andReturn();
+		assertThat(readCommentIds(listed)).containsExactly(commentId, nextCommentId);
+	}
+
+	@Test
+	@DisplayName("#365-S9 지운 댓글은 목록과 댓글 수에서 빠지고 DB에는 본문과 삭제 시각이 남는다")
+	void deletesCommentWithoutRemovingItsRow() throws Exception {
+		Member commenter = loginWithPet("댓글 작성자");
+		long postId = createPost(commenter);
+		long commentId = createComment(commenter, postId, "처음 글");
+		long remainingId = createComment(commenter, postId, "남길 댓글");
+
+		mockMvc.perform(delete(COMMENT, postId, commentId).cookie(commenter.cookie()))
+			.andExpect(status().isNoContent());
+		MvcResult listed = mockMvc.perform(get(COMMENTS, postId).cookie(commenter.cookie()))
+			.andExpect(status().isOk()).andReturn();
+		assertThat(readCommentIds(listed)).containsExactly(remainingId);
+		expectDetailCount(commenter, postId, 1);
+
+		expectNotFound(mockMvc.perform(delete(COMMENT, postId, commentId).cookie(commenter.cookie())));
+		expectNotFound(mockMvc.perform(editCommentRequest(postId, commentId, "고친 글").cookie(commenter.cookie())));
+		var row = jdbcTemplate.queryForMap("SELECT body, deleted_at FROM comments WHERE id = ?", commentId);
+		assertThat(row.get("deleted_at")).isNotNull();
+		assertThat(row.get("body")).isEqualTo("처음 글");
+	}
+
+	@Test
 	@DisplayName("#365-S11 글을 지우면 댓글 목록은 404이고 DB의 댓글 행은 그대로다")
 	void hidesCommentsWithoutDeletingRowsWhenPostIsDeleted() throws Exception {
 		Member author = loginWithPet("글쓴이");
@@ -273,6 +351,13 @@ class PostCommentScenarioTest {
 
 	private static MockHttpServletRequestBuilder commentRequest(long postId, String body) {
 		return post(COMMENTS, postId).contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"body":"%s"}
+					""".formatted(body));
+	}
+
+	private static MockHttpServletRequestBuilder editCommentRequest(long postId, long commentId, String body) {
+		return put(COMMENT, postId, commentId).contentType(MediaType.APPLICATION_JSON)
 			.content("""
 					{"body":"%s"}
 					""".formatted(body));
