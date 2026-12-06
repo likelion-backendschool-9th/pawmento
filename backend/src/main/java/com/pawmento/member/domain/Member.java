@@ -61,6 +61,10 @@ public class Member {
 	// 동의한 위치정보 이용약관 버전. 선택 항목이라 묶음과 따로 둔다. null이면 동의하지 않음 (#506-R6)
 	private Integer locationConsentVersion;
 
+	// 위치 동의 세대. 동의할 때마다 1씩 오르고 철회해도 내려가지 않는다. 약관 버전과 다르다.
+	// 위치를 쓰는 쪽이 저장 직전에 세대가 그대로인지 확인해, 중간에 철회·재동의가 끼면 이전 세대 저장을 막는다 (#597, #774)
+	private long locationConsentRevision;
+
 	private Member(String email, String passwordHash, String nickname, String tag, MemberRole role, Instant createdAt) {
 		this.email = email;
 		this.passwordHash = passwordHash;
@@ -89,7 +93,7 @@ public class Member {
 
 	public static Member restore(Long id, String email, String passwordHash, String nickname, String tag, MemberRole role,
 			Instant createdAt, Instant nicknameChangedAt, MemberStatus status, Instant withdrawnAt, int authVersion,
-			Integer consentVersion, Integer locationConsentVersion) {
+			Integer consentVersion, Integer locationConsentVersion, long locationConsentRevision) {
 		Member member = new Member(email, passwordHash, nickname, tag, role, createdAt);
 		member.id = id;
 		member.nicknameChangedAt = nicknameChangedAt;
@@ -98,6 +102,7 @@ public class Member {
 		member.authVersion = authVersion;
 		member.consentVersion = consentVersion;
 		member.locationConsentVersion = locationConsentVersion;
+		member.locationConsentRevision = locationConsentRevision;
 		return member;
 	}
 
@@ -156,9 +161,10 @@ public class Member {
 		this.consentVersion = version;
 	}
 
-	// 그 버전의 위치정보 이용약관에 동의했다 (#506-S2·S14)
+	// 그 버전의 위치정보 이용약관에 동의했다. 동의할 때마다 세대가 1 오른다 (#506-S2·S14, #774)
 	public void agreeLocationConsent(int version) {
 		this.locationConsentVersion = version;
+		this.locationConsentRevision++;
 	}
 
 	// 지금 버전 위치정보 이용약관에 동의하지 않았으면(기록 없음 null, 옛 버전) 위치 기능 전에 동의해야 한다 (#506-S13·S15)

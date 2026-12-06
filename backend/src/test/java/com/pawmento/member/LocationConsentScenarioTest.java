@@ -113,6 +113,34 @@ class LocationConsentScenarioTest {
 			.isInstanceOf(LocationConsentRequiredException.class);
 	}
 
+	@Test
+	@DisplayName("#597-S5 위치 동의 세대는 동의할 때마다 1씩 오르고 철회해도 내려가지 않는다. 동의하지 않은 회원은 0이고, 동의 조회(#678)가 지금 세대를 돌려준다 (#774)")
+	void consentRevision() throws Exception {
+		String without = signUp(false);
+		String email = signUp(true);
+		Cookie cookie = cookie(email);
+
+		assertThat(revisionOf(without)).as("동의하지 않은 회원").isZero();
+		assertThat(revisionOf(email)).as("가입 때 동의").isEqualTo(1);
+
+		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie))
+			.andExpect(status().isNoContent());
+		assertThat(revisionOf(email)).as("철회 뒤").isEqualTo(1);
+		assertThat(getLocationConsent.get(new GetLocationConsentQuery(idOf(email))).consented()).isFalse();
+
+		agree(cookie, "{\"version\":1}").andExpect(status().isNoContent());
+		assertThat(revisionOf(email)).as("다시 동의").isEqualTo(2);
+		agree(cookie, "{\"version\":1}").andExpect(status().isNoContent());
+		assertThat(revisionOf(email)).as("동의한 상태에서 한 번 더 동의").isEqualTo(3);
+
+		// 거절된 동의는 세대를 올리지 않는다
+		agree(cookie, "{\"version\":0}").andExpect(status().isConflict());
+		assertThat(revisionOf(email)).as("거절된 동의 뒤").isEqualTo(3);
+		var result = getLocationConsent.get(new GetLocationConsentQuery(idOf(email)));
+		assertThat(result.consented()).isTrue();
+		assertThat(result.revision()).isEqualTo(3);
+	}
+
 	// 필수 3개와 함께 가입한다. location이 true면 위치정보에도 동의한다
 	private String signUp(boolean location) throws Exception {
 		String email = "location-" + UUID.randomUUID() + "@example.com";
@@ -151,6 +179,11 @@ class LocationConsentScenarioTest {
 
 	private Integer locationConsentVersionOf(String email) {
 		return jdbcTemplate.queryForObject("select location_consent_version from member where email = ?", Integer.class,
+				email);
+	}
+
+	private long revisionOf(String email) {
+		return jdbcTemplate.queryForObject("select location_consent_revision from member where email = ?", Long.class,
 				email);
 	}
 

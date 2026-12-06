@@ -281,7 +281,7 @@ class SendEmailVerificationServiceTest {
 
 	private static Member member(String passwordHash) {
 		return Member.restore(3L, EMAIL, passwordHash, "보호자", "0001", MemberRole.USER, NOW.minusSeconds(86_400), null,
-				MemberStatus.ACTIVE, null, 1, null, null);
+				MemberStatus.ACTIVE, null, 1, null, null, 0L);
 	}
 
 	private void savesWithId() {
