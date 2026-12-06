@@ -43,7 +43,7 @@ export function createPetProfilePhotoApi(
         filename: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
-        locationConsent: { granted: false },
+        // 사진별 위치 동의는 보내지 않는다. 서버는 이 필드가 오면 400이고, 프로필 사진은 위치를 쓰지 않는다(#678-S1)
       }));
     },
 
