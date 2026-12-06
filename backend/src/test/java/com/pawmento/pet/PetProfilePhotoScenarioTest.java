@@ -537,7 +537,8 @@ class PetProfilePhotoScenarioTest {
 				long diary = createDiary(owner);
 				mvc.perform(post("/api/v1/postcards" + petQuery).cookie(owner.cookie())
 						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "},\"consent\":true}"))
+						.content("{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary
+								+ "},\"consent\":true,\"adultConfirmed\":true}"))
 					.andExpect(status().isAccepted());
 				// 엽서 하나만 남겨 단독으로 삭제를 막는지 확인한다.
 				mvc.perform(delete("/api/v1/diaries/" + diary + petQuery + "&version=0").cookie(owner.cookie()))

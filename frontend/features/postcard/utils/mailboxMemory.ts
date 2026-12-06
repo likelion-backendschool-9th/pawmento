@@ -124,7 +124,7 @@ export async function restoreMailboxMemory(
     const memory = source.kind === "DIARY"
       ? diaryMemory(await diaryRead.get(petId, sourceId))
       : answerMemory(await questionRead.answer(petId, sourceId, signal));
-    return { kind: "restored", memory, note: card.note ?? undefined, consent: false } as const;
+    return { kind: "restored", memory, note: card.note ?? undefined, consent: false, adultConfirmed: false } as const;
   } catch (cause) {
     if (isPostcardSourceNotFound(cause)) {
       return { kind: "missing", message: "원본 기록이 없어요.", action: "기억 뽑기" } as const;
@@ -139,14 +139,15 @@ export const postcardNoteLimit = 200;
 type PostcardDraft = {
   source: PostcardSource | undefined;
   consent: boolean;
+  adultConfirmed: boolean;
   note?: string;
   noteRequired?: boolean;
   remainingAfterConflict?: number;
 };
 
 export function canRequestPostcard(draft: PostcardDraft): draft is PostcardDraft & { source: PostcardSource } {
-  const { source, consent, note, noteRequired, remainingAfterConflict } = draft;
-  return source !== undefined && consent && canRetryPostcardRequest(remainingAfterConflict)
+  const { source, consent, adultConfirmed, note, noteRequired, remainingAfterConflict } = draft;
+  return source !== undefined && consent && adultConfirmed && canRetryPostcardRequest(remainingAfterConflict)
     && (note ? note.length <= postcardNoteLimit && note.trim().length > 0 : !noteRequired);
 }
 
@@ -156,7 +157,7 @@ export function createPostcardSubmission(api: Pick<PostcardApi, "request">, petI
     if (submitted || !canRequestPostcard(draft)) return;
     const { source, note } = draft;
     submitted = true;
-    return api.request(petId, { source, ...(note ? { note } : {}), consent: true }).then(({ postcardId }) => {
+    return api.request(petId, { source, ...(note ? { note } : {}), consent: true, adultConfirmed: true }).then(({ postcardId }) => {
       if (!Number.isSafeInteger(postcardId) || postcardId < 1) {
         throw new ApplicationError("INVALID_RESPONSE", "요청한 엽서를 확인하지 못했어요.");
       }

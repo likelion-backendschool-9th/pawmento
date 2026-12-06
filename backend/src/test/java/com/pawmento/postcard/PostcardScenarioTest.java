@@ -2,6 +2,7 @@ package com.pawmento.postcard;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -174,10 +175,10 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
         .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     for (String body :
         List.of(
-            "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "}}",
-            "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "},\"consent\":false}",
-            "{\"consent\":true}",
-            "{\"source\":{\"kind\":\"WALK\",\"id\":" + text + "},\"consent\":true}",
+            "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "},\"adultConfirmed\":true}",
+            "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "},\"consent\":false,\"adultConfirmed\":true}",
+            "{\"consent\":true,\"adultConfirmed\":true}",
+            "{\"source\":{\"kind\":\"WALK\",\"id\":" + text + "},\"consent\":true,\"adultConfirmed\":true}",
             withNote(text, "가".repeat(201))))
       request(a, garden, body)
           .andExpect(status().isBadRequest())
@@ -329,10 +330,52 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     assertThatThrownBy(
             () ->
                 requestUseCase.request(
-                    new RequestPostcardCommand(a, pet, "DIARY", diary, null, false)))
+                    new RequestPostcardCommand(a, pet, "DIARY", diary, null, false, true)))
         .isInstanceOf(PostcardConsentRequiredException.class);
     assertThat(rows(pet)).isZero();
     assertThat(used(a)).isZero();
     assertThat(total()).isEqualTo(totalBefore);
+  }
+
+  @Test
+  @DisplayName("#797-S9 연령 확인과 외부 전송 동의가 모두 있어야 엽서를 접수한다")
+  void requiresAdultConfirmation() throws Exception {
+    long a = member(), pet = pet(a, "GARDEN");
+    long diary = diary(a, pet, "공원", asset(a, pet, false));
+    long totalBefore = total(), filesBefore = sourceFiles();
+    String source = "{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "},";
+
+    for (String body : List.of(
+        source + "\"consent\":true}",
+        source + "\"consent\":true,\"adultConfirmed\":false}",
+        source + "\"consent\":false,\"adultConfirmed\":true}")) {
+      assertDoesNotThrow(() -> {
+        request(a, pet, body)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION"));
+      }, body);
+      assertRejectedRequestDidNotWrite(a, pet, totalBefore, filesBefore, body);
+    }
+
+    assertThatThrownBy(
+            () -> requestUseCase.request(
+                new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, false)))
+        .isInstanceOf(PostcardConsentRequiredException.class);
+    assertRejectedRequestDidNotWrite(a, pet, totalBefore, filesBefore, "연령 확인 없는 입력 포트 호출");
+
+    assertThat(worker.processNext()).isFalse();
+    verify(generator, never()).generate(any());
+
+    request(a, pet, diarySource(diary))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.status").value("PROCESSING"));
+  }
+
+  private void assertRejectedRequestDidNotWrite(
+      long member, long pet, long totalBefore, long filesBefore, String attempt) throws Exception {
+    assertThat(rows(pet)).as("%s 뒤 엽서 행 수", attempt).isZero();
+    assertThat(used(member)).as("%s 뒤 회원 사용 횟수", attempt).isZero();
+    assertThat(total()).as("%s 뒤 전체 사용 횟수", attempt).isEqualTo(totalBefore);
+    assertThat(sourceFiles()).as("%s 뒤 복사한 사진 수", attempt).isEqualTo(filesBefore);
   }
 }

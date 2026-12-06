@@ -116,7 +116,7 @@ test("#129-S3 일기가 없으면 답변에서만 뽑고 두 목록이 비면 �
   await assert.rejects(unfiltered.draw(() => 0.9), { code: "INVALID_RESPONSE" });
 });
 
-test("#129-S4 동의가 있어야 원본 종류와 ID를 한 번만 보내고 받은 상세 주소로 이동한다", async () => {
+test("#129-S4 전송 동의와 연령 확인을 모두 받은 뒤 한 번만 요청하고 상세 주소로 이동한다", async () => {
   assert.equal(postcardConsentNotice, "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Cloudflare Workers AI)로 보내져요.");
 
   const bodies: unknown[] = [];
@@ -129,17 +129,26 @@ test("#129-S4 동의가 있어야 원본 종류와 ID를 한 번만 보내고 �
     return Response.json({ postcardId: body.source.kind === "DIARY" ? 61 : 1, status: "PROCESSING" }, { status: 202 });
   } }));
   const submitDiary = createPostcardSubmission(api, owner.id);
-  assert.equal(canRequestPostcard({ source: card.source, consent: false }), false);
-  assert.equal(submitDiary({ source: card.source, consent: false }), undefined);
+  for (const confirmations of [
+    { consent: false, adultConfirmed: false },
+    { consent: true, adultConfirmed: false },
+    { consent: false, adultConfirmed: true },
+  ]) {
+    const draft = { source: card.source, ...confirmations };
+    assert.equal(canRequestPostcard(draft), false, JSON.stringify(confirmations));
+    assert.equal(submitDiary(draft), undefined, JSON.stringify(confirmations));
+  }
   assert.deepEqual(bodies, []);
-  const request = submitDiary({ source: card.source, consent: true });
-  assert.equal(submitDiary({ source: card.source, consent: true }), undefined);
+  const diaryDraft = { source: card.source, consent: true, adultConfirmed: true };
+  assert.equal(canRequestPostcard(diaryDraft), true);
+  const request = submitDiary(diaryDraft);
+  assert.equal(submitDiary(diaryDraft), undefined);
   assert.deepEqual(await request, { kind: "accepted", href: `${mailboxPath}/61` });
-  assert.deepEqual(bodies, [{ source: { kind: "DIARY", id: 7 }, consent: true }]);
+  assert.deepEqual(bodies, [{ source: { kind: "DIARY", id: 7 }, consent: true, adultConfirmed: true }]);
 
   const submitAnswer = createPostcardSubmission(api, owner.id);
-  assert.deepEqual(await submitAnswer({ source: { kind: "QUESTION_ANSWER", id: 5 }, consent: true }), { kind: "accepted", href: `${mailboxPath}/1` });
-  assert.deepEqual(bodies.slice(1), [{ source: { kind: "QUESTION_ANSWER", id: 5 }, consent: true }]);
+  assert.deepEqual(await submitAnswer({ source: { kind: "QUESTION_ANSWER", id: 5 }, consent: true, adultConfirmed: true }), { kind: "accepted", href: `${mailboxPath}/1` });
+  assert.deepEqual(bodies.slice(1), [{ source: { kind: "QUESTION_ANSWER", id: 5 }, consent: true, adultConfirmed: true }]);
 });
 
 const settlePromises = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -280,7 +289,7 @@ test("#129-S6 재료 부족 안내에서 설명을 더해 같은 일기로 다�
     return Response.json({ postcardId: 2, status: "PROCESSING" }, { status: 202 });
   } }));
   const submit = createPostcardSubmission(api, owner.id);
-  const draft = { source: card.source, consent: true };
+  const draft = { source: card.source, consent: true, adultConfirmed: true };
   let refreshedUsage: ReturnType<typeof loadMailboxUsage>;
   assert.deepEqual(await submit(draft, () => { refreshedUsage = loadMailboxUsage("mailbox", owner.id, api); }), {
     kind: "conflict", message, redrawLabel: "다시 고르기", noteLabel: "설명 더하기",
@@ -334,7 +343,7 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
     assert.equal((await getUsage())?.remainingLabel, "오늘 내 남은 횟수 2장");
     const submit = createPostcardSubmission(api, owner.id);
     let refreshedUsage: ReturnType<typeof loadMailboxUsage>;
-    const draft = { source: card.source, consent: true, note: "낙엽" };
+    const draft = { source: card.source, consent: true, adultConfirmed: true, note: "낙엽" };
     const result = await submit(draft, () => { refreshedUsage = getUsage(); });
     assert.equal(result?.kind, "conflict");
     assert.equal(result.message, message);
@@ -376,7 +385,7 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
   }
 });
 
-test("#129-S7 실패한 엽서의 현재 일기와 답변을 채우고 새로 동의해야 요청한다", async () => {
+test("#129-S7 실패한 엽서의 현재 일기와 답변을 채우고 동의와 연령 확인을 다시 받는다", async () => {
   const failed = { ...processing, status: "FAILED", note: "낙엽" } satisfies ServerPostcard;
   const diaryPhoto = "/api/v1/diaries/7/attachments/8/thumbnail?petId=10";
   const currentDiary = {
@@ -422,17 +431,21 @@ test("#129-S7 실패한 엽서의 현재 일기와 답변을 채우고 새로 �
     const restored = await restoreMailboxMemory({ api, diaryRead: createDiaryReadApi(http), questionRead: createQuestionReadApi(http) },
       owner.id, retryId, new AbortController().signal);
     assert.deepEqual(restored, {
-      kind: "restored", consent: false, note: "낙엽",
+      kind: "restored", consent: false, adultConfirmed: false, note: "낙엽",
       memory: { kind: "memory", source, content: original.content, photoUrl, ...(question ? { question } : {}) },
     });
     assert.equal(restored.kind, "restored");
-    const draft = { source: restored.memory.source, note: restored.note, consent: restored.consent };
+    const draft = {
+      source: restored.memory.source, note: restored.note,
+      consent: restored.consent, adultConfirmed: restored.adultConfirmed,
+    };
     const submit = createPostcardSubmission(api, owner.id);
     assert.equal(submit(draft), undefined);
+    assert.equal(submit({ ...draft, consent: true }), undefined);
     assert.deepEqual(bodies, []);
 
-    assert.deepEqual(await submit({ ...draft, consent: true }), { kind: "accepted", href: `${mailboxPath}/29` });
-    assert.deepEqual(bodies, [{ source, note: "낙엽", consent: true }]);
+    assert.deepEqual(await submit({ ...draft, consent: true, adultConfirmed: true }), { kind: "accepted", href: `${mailboxPath}/29` });
+    assert.deepEqual(bodies, [{ source, note: "낙엽", consent: true, adultConfirmed: true }]);
   }
 });
 
@@ -489,7 +502,7 @@ test("#129-S1 우체통과 작성 경로를 판정하고 서버 사용량을 표
 });
 
 test("#129-S1 엽서 API는 서버 필드와 HTTP 오류를 보존한다", async () => {
-  const input = { source: { kind: "DIARY", id: 7 }, note: "공원 벤치", consent: true } as const;
+  const input = { source: { kind: "DIARY", id: 7 }, note: "공원 벤치", consent: true, adultConfirmed: true } as const;
   const created = { postcardId: 1, status: "PROCESSING" };
   const forbidden = { code: "DENIED", message: "사용량을 확인할 수 없어요." };
   let usageStatus: 401 | 403 = 403;
