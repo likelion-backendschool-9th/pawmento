@@ -80,6 +80,11 @@ class MemberJpaEntity {
 	@Column
 	private Integer locationConsentVersion;
 
+	// 위치 동의 세대 (#774). 이 열이 생기기 전 회원은 0으로 채워진다
+	@Column(nullable = false)
+	@ColumnDefault("0")
+	private long locationConsentRevision;
+
 	static MemberJpaEntity from(Member member) {
 		MemberJpaEntity entity = new MemberJpaEntity();
 		entity.id = member.getId();
@@ -95,10 +100,13 @@ class MemberJpaEntity {
 		entity.authVersion = member.getAuthVersion();
 		entity.consentVersion = member.getConsentVersion();
 		entity.locationConsentVersion = member.getLocationConsentVersion();
+		entity.locationConsentRevision = member.getLocationConsentRevision();
 		return entity;
 	}
 
 	Member toDomain() {
-		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status, withdrawnAt, authVersion, consentVersion, locationConsentVersion);
+		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt,
+				nicknameChangedAt, status, withdrawnAt, authVersion,
+				consentVersion, locationConsentVersion, locationConsentRevision);
 	}
 }
