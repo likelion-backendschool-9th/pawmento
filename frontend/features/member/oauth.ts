@@ -90,6 +90,21 @@ export function takeSocialLoginError(storage: KeyValueStorage): string | null {
   return message;
 }
 
+// 소셜 로그인이 409 WITHDRAWAL_PENDING이면 콜백 화면이 그 안내의 복구 키를 남기고, 로그인 화면이 꺼내 복구를 묻는다.
+// 복구 쿠키는 서버가 409 응답에 함께 줘서 브라우저에 있다. 키는 탭 저장소(sessionStorage)라 다른 탭과 섞이지 않는다.
+// 꺼내면 지워져 새로고침해도 다시 묻지 않는다 (#701-S7)
+const RESTORE_STORAGE_KEY = "pawmento.socialLoginRestore";
+
+export function rememberSocialRestore(storage: KeyValueStorage, restoreKey: string) {
+  storage.setItem(RESTORE_STORAGE_KEY, restoreKey);
+}
+
+export function takeSocialRestore(storage: KeyValueStorage): string | null {
+  const restoreKey = storage.getItem(RESTORE_STORAGE_KEY);
+  storage.removeItem(RESTORE_STORAGE_KEY);
+  return restoreKey || null;
+}
+
 // 로그인 화면에 돌아갈 곳을 따로 주지 않았을 때 가는 곳 (AuthScreen의 returnTo 기본값)
 const DEFAULT_RETURN_TO = "/home";
 

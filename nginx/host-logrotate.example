@@ -1,0 +1,31 @@
+# 호스트 nginx 접속 로그 회전 설정 예시 (서버 관리자에게 전달용. 이 저장소에서는 쓰지 않는다)
+#
+# 접속 기록(IP 주소, 접속 시각, 요청 경로, 브라우저 정보)은 3개월 보관 뒤 파기한다 (개인정보 처리방침 제2조, #672)
+# 팀 nginx(nginx/proxy.conf)는 접속 로그를 남기지 않고, 호스트 nginx(nginx/host.conf.example)의 로그 하나만 쓴다
+#
+# 서버에 두는 곳: /etc/logrotate.d/pawmento
+# 기본 설정(/etc/logrotate.d/nginx의 /var/log/nginx/*.log)과 같은 파일을 두 설정이 잡으면 logrotate가 오류를 내므로
+# 팀 로그는 하위 폴더 /var/log/nginx/pawmento/ 에 둔다. 폴더는 먼저 만든다: sudo mkdir -p /var/log/nginx/pawmento
+#
+# daily + rotate 90: 하루에 한 파일씩 90개(약 3개월)를 남긴다. rotate는 개수 기준이라 서버가 꺼져 회전을 건너뛴 날이 있으면
+# 가장 오래된 파일이 90일보다 오래 남을 수 있어, maxage 90으로 회전된 파일 중 90일이 지난 것도 함께 지운다 (#779 리뷰)
+# create의 사용자·그룹은 서버의 nginx 실행 사용자에 맞춘다 (Ubuntu 기본: www-data adm)
+# postrotate는 nginx가 새 파일을 열게 하는 신호(USR1)다. pid 파일 위치는 서버 설정에 맞춘다
+
+/var/log/nginx/pawmento/*.log {
+    daily
+    rotate 90
+    maxage 90
+    missingok
+    notifempty
+    compress
+    delaycompress
+    dateext
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        if [ -f /var/run/nginx.pid ]; then
+            kill -USR1 `cat /var/run/nginx.pid`
+        fi
+    endscript
+}

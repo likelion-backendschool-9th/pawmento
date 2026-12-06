@@ -11,6 +11,7 @@
 | [#605](https://github.com/likelion-backendschool-9th/pawmento/issues/605) | 글쓰기 사진 첨부와 목록·상세 사진 표시 | [post-photo-screen.md](post-photo-screen.md) |
 | [#112](https://github.com/likelion-backendschool-9th/pawmento/issues/112) | 게시글 신고 접수와 운영 목록 | [report/post-report.md](../report/post-report.md) |
 | [#600](https://github.com/likelion-backendschool-9th/pawmento/issues/600) | 글 상세에서 게시글 신고하기 | [post-report-screen.md](post-report-screen.md) |
+| [#365](https://github.com/likelion-backendschool-9th/pawmento/issues/365) | 글 댓글 작성·조회·수정·삭제 | [post-comment.md](post-comment.md) |
 
 ## 정한 것
 

@@ -7,11 +7,14 @@ export type ApiErrorBody = {
 
 export class ApiError extends ApplicationError {
   readonly status: number;
+  // 오류 본문 전체. code·message 밖의 칸(예: 탈퇴 대기 로그인의 restoreKey, #701-S7)은 API 계층이 꺼내 쓴다
+  readonly body: Readonly<Record<string, unknown>>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, body: Readonly<Record<string, unknown>> = {}) {
     super(code, message);
     this.name = "ApiError";
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -121,6 +124,7 @@ async function readApiError(response: Response): Promise<ApiError> {
     response.status,
     body.code ?? "UNKNOWN",
     body.message ?? defaultMessage(response.status),
+    body as Record<string, unknown>,
   );
 }
 

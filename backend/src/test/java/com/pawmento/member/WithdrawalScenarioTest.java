@@ -303,8 +303,9 @@ class WithdrawalScenarioTest {
 			.andReturn();
 		Cookie restore = guide.getResponse().getCookie("MEMBER_RESTORE");
 		assertThat(restore).isNotNull();
+		String restoreKey = JsonPath.read(guide.getResponse().getContentAsString(), "$.restoreKey");
 		mockMvc.perform(post("/api/v1/auth/restore").cookie(new Cookie("MEMBER_RESTORE", restore.getValue()))
-				.contentType(MediaType.APPLICATION_JSON))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"restoreKey\":\"" + restoreKey + "\"}"))
 			.andExpect(status().isOk());
 		assertThat(ownerOf(pet)).as("복구 뒤").isEqualTo(a);
 	}
