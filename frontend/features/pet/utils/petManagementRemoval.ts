@@ -50,6 +50,7 @@ type RemovalActions = {
 };
 
 // 이동은 제거 뒤 서버에서 다시 읽은 목록으로 정한다. 0마리면 첫 시작 화면, 남아 있으면 관리 목록이다 (#708-S6)
+// 접근 무효화는 이동 직전에 한다. 먼저 무효화하면 관리 상세가 내려가 목록 결과와 확인 실패 안내를 보여 줄 수 없다
 async function moveAfterRemoval(actions: RemovalActions) {
   let remaining: string[];
   try {
@@ -60,6 +61,7 @@ async function moveAfterRemoval(actions: RemovalActions) {
   }
   if (!actions.isCurrent()) return;
   actions.setFailure(undefined);
+  actions.denyAccess();
   actions.onRemoved(remaining.length ? "/pets" : "/welcome");
 }
 
@@ -121,7 +123,6 @@ export function createPetRemovalFlow() {
           return;
         }
         if (!actions.isCurrent()) return;
-        actions.denyAccess();
         await moveAfterRemoval(actions);
       });
     },

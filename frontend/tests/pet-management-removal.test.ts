@@ -201,11 +201,11 @@ test("#708-S7 제거 뒤 목록 확인에 실패하면 제거 완료로 두고 �
   actions.listAccessiblePetIds = listSequence(["42"], new Error("연결 끊김"), new Error("연결 끊김"), []);
 
   await flow.remove(pet, actions);
-  assert.deepEqual(effects.splice(0), ["요청 중", "마지막 확인창 delete", "DELETE", "접근 무효화", "list-unconfirmed", "요청 종료"]);
+  assert.deepEqual(effects.splice(0), ["요청 중", "마지막 확인창 delete", "DELETE", "list-unconfirmed", "요청 종료"]);
 
   await flow.recheckList(actions);
   assert.deepEqual(effects.splice(0), ["요청 중", "list-unconfirmed", "요청 종료"], "다시 실패하면 알림 없이 같은 상태");
 
   await flow.recheckList(actions);
-  assert.deepEqual(effects, ["요청 중", "첫 시작 화면으로 이동", "요청 종료"], "제거 요청과 상세 조회 없이 이동");
+  assert.deepEqual(effects, ["요청 중", "접근 무효화", "첫 시작 화면으로 이동", "요청 종료"], "제거 요청과 상세 조회 없이 이동");
 });

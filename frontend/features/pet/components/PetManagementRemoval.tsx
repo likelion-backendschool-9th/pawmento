@@ -8,6 +8,7 @@ import { useApp } from "@/app/AppProvider";
 import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import type { ManagedPet } from "../types/ManagedPet";
 import { createPetRemovalFlow, type LastPetRemoval, type PetRemovalError } from "../utils/petManagementRemoval";
+import styles from "./PetManagementRemoval.module.css";
 
 const limitNotice = "함께하는 반려동물이 없으면 커뮤니티와 기록 같은 일반 기능을 이용할 수 없어요. 등록하거나 초대로 참여할 수 있어요.";
 
@@ -123,7 +124,7 @@ function LastPetDialog({ kind, onClose }: { kind: LastPetRemoval; onClose: (conf
   return <dialog ref={dialog} className="dialog" aria-labelledby={title} aria-describedby={description}
     onCancel={(event) => { event.preventDefault(); onClose(false); }}>
     <h2 id={title}>{copy.title}</h2>
-    <div id={description}>{copy.body.map((line) => <p key={line}>{line}</p>)}</div>
+    <div id={description} className={styles.body}>{copy.body.map((line) => <p key={line}>{line}</p>)}</div>
     <div className="dialog-actions">
       <button type="button" autoFocus className="button secondary" onClick={() => onClose(false)}>취소</button>
       <button type="button" className="button destructive" onClick={() => onClose(true)}>{copy.action}</button>
