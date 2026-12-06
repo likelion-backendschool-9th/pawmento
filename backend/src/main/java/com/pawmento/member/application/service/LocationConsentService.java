@@ -8,18 +8,25 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.exception.ConsentOutdatedException;
+import com.pawmento.member.application.exception.LocationConsentChangedException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
+import com.pawmento.member.application.exception.LocationRevocationInProgressException;
 import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
+import com.pawmento.member.application.port.in.MemberLocationGateUseCase;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
+import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.RecordConsentPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.ConsentItem;
 import com.pawmento.member.domain.ConsentPolicy;
+import com.pawmento.member.domain.LocationRevocationStatus;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.exception.InvalidLocationConsentException;
 
@@ -39,6 +46,12 @@ public class LocationConsentService
 
 	private final DeleteLocationUsagePort deleteLocationUsagePort;
 
+	private final LoadLocationRevocationPort loadLocationRevocationPort;
+
+	private final MemberLocationGateUseCase memberLocationGate;
+
+	private final LocationRevocationAcceptor locationRevocationAcceptor;
+
 	private final Clock clock;
 
 	// #506-S14 버전이 없으면 400, 지금 버전이 아니면 409(S4와 같음). 동의 버전과 LOCATION 이력을 한 트랜잭션에 남긴다
@@ -53,6 +66,10 @@ public class LocationConsentService
 			throw new ConsentOutdatedException();
 		}
 		Member member = loadActive(command.memberId());
+		// 전체 철회의 파기가 끝나기 전에는 다시 동의하지 않는다. 새 위치와 파기할 위치가 섞이지 않게 한다 (#597-S5)
+		if (loadLocationRevocationPort.latestStatus(member.getId()) == LocationRevocationStatus.PROCESSING) {
+			throw new LocationRevocationInProgressException();
+		}
 		member.agreeLocationConsent(current);
 		saveMemberPort.save(member);
 		recordConsentPort.record(member.getId(), EnumSet.of(ConsentItem.LOCATION), Instant.now(clock));
@@ -70,6 +87,13 @@ public class LocationConsentService
 		deleteLocationUsagePort.deleteOf(memberId);
 	}
 
+	// 전체 철회는 회원 위치 게이트를 먼저 잡고, 수락 트랜잭션을 커밋한 뒤 게이트를 놓는다.
+	// 게이트 안에서 진행 중인 외부 위치 전송이 끝난 뒤에 수락되고, 수락 뒤 온 이전 세대 요청은 게이트 안 재검사에서 걸러진다 (#597 경합 7)
+	@Override
+	public RevokeAllLocationConsentResult revokeAll(RevokeAllLocationConsentCommand command) {
+		return memberLocationGate.execute(command.memberId(), () -> locationRevocationAcceptor.accept(command));
+	}
+
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.
 	// 회원 행을 공유 잠금(for share)으로 읽어 저장이 커밋될 때까지 철회(for update)가 기다리게 한다.
 	// 철회가 커밋된 뒤에 이전 동의로 위치가 저장되는 일을 막는다 (#595 리뷰, #597 경합 2·3).
@@ -80,6 +104,19 @@ public class LocationConsentService
 		Member member = loadMemberPort.loadForShare(memberId).orElseThrow(MemberNotFoundException::new);
 		if (member.needsLocationConsent()) {
 			throw new LocationConsentRequiredException();
+		}
+	}
+
+	// 게이트 안 재검사. 위 확인에 더해 처음 읽은 세대와 지금 세대가 같은지 본다 (#597 경합 1·3, #774)
+	@Override
+	@Transactional
+	public void requireConsent(Long memberId, long expectedRevision) {
+		Member member = loadMemberPort.loadForShare(memberId).orElseThrow(MemberNotFoundException::new);
+		if (member.needsLocationConsent()) {
+			throw new LocationConsentRequiredException();
+		}
+		if (member.getLocationConsentRevision() != expectedRevision) {
+			throw new LocationConsentChangedException();
 		}
 	}
 
