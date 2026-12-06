@@ -14,6 +14,7 @@ export type PostSummary = {
   authorId: string;
   createdAt: string;
   thumbnailUrl: string | null;
+  commentCount: number;
 };
 
 export type PostAttachment = {
@@ -32,6 +33,7 @@ export type PostDetail = {
   createdAt: string;
   updatedAt: string;
   attachments: PostAttachment[];
+  commentCount: number;
 };
 
 export type PostPage = {

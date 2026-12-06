@@ -8,6 +8,7 @@ import type {
   PostPage,
   PostSummary,
 } from "../types/post.ts";
+import { toId } from "./responseId.ts";
 
 const PAGE_SIZE = 20;
 
@@ -20,6 +21,7 @@ type PostSummaryDto = {
   authorId: number;
   createdAt: string;
   thumbnailUrl: unknown;
+  commentCount: unknown;
 };
 
 type PostDto = {
@@ -32,6 +34,7 @@ type PostDto = {
   createdAt: string;
   updatedAt: string;
   attachments: unknown;
+  commentCount: unknown;
 };
 
 type PostPageDto = {
@@ -77,15 +80,6 @@ export function createPostApi(http: ApiClient) {
 
 export type PostApi = ReturnType<typeof createPostApi>;
 
-// 서버의 Long id를 JSON 숫자로 받는다. JSON.parse는 2^53을 넘는 정수를 반올림하므로,
-// 안전한 정수가 아니면 다른 글을 가리키는 id로 다음 요청을 만들지 않고 멈춘다(#257 리뷰).
-function toId(value: unknown, label: string): string {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
-    throw new ApplicationError("INVALID_RESPONSE", `서버가 보낸 ${label}를 읽을 수 없어요.`);
-  }
-  return String(value);
-}
-
 function toRequest({ category, title, body, attachmentIds }: PostInput, operation: "create" | "update") {
   const fields = { category, title, body };
   if (attachmentIds === undefined) return fields;
@@ -116,6 +110,13 @@ function toAttachment(dto: unknown): PostAttachment {
   };
 }
 
+function toCommentCount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 댓글 수를 읽을 수 없어요.");
+  }
+  return value;
+}
+
 function toSummary(dto: PostSummaryDto): PostSummary {
   return {
     id: toId(dto.postId, "글 id"),
@@ -126,6 +127,7 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     authorId: toId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
     thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
+    commentCount: toCommentCount(dto.commentCount),
   };
 }
 
@@ -143,5 +145,6 @@ function toDetail(dto: PostDto): PostDetail {
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
     attachments: dto.attachments.map(toAttachment),
+    commentCount: toCommentCount(dto.commentCount),
   };
 }
