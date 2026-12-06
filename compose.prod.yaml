@@ -63,6 +63,8 @@ services:
       PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:-true}
       # 탈퇴 30일 지난 회원 하드 삭제(#155). 켜기 전 확인 항목(docs/member/withdrawal.md 작업 순서 6)을 마친 뒤 .env에서 true로 켠다
       PAWMENTO_MEMBER_HARD_DELETE_ENABLED: ${PAWMENTO_MEMBER_HARD_DELETE_ENABLED:-false}
+      # 위치 기능의 위치정보 동의 확인(#730). 켜기 전 확인 항목(docs/diary/photo-location-auto.md 작업 순서 6)을 마친 뒤 .env에서 true로 켠다
+      PAWMENTO_LOCATION_CONSENT_GATE_ENABLED: ${PAWMENTO_LOCATION_CONSENT_GATE_ENABLED:-false}
 
   frontend:
     image: ghcr.io/${GITHUB_OWNER:?GITHUB_OWNER를 .env에 설정하세요}/pawmento-frontend:${IMAGE_TAG:?IMAGE_TAG를 설정하세요}

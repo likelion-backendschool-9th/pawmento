@@ -145,7 +145,9 @@
 3. 약관 PR: 위치정보 이용약관 본문·공개본과 `privacyConsent.ts`. 첫 공개 배포에 들어가면 버전 1 본문을 고치고, 아니면 [약관](#약관-678-r8)의 항목별 버전을 올린다.
 4. 프론트 PR: 올리기 전 사진별 동의 화면(`PhotoSelectionConsent`) 제거, 업로드에서 `locationConsent` 빼기, 장소 칸 자동 AUTO·주소(없으면 "사진의 촬영 위치")·✕, 지도 시작점, 동의 시트(S4~S6). 상세의 사진 위치 사용 관리(`PhotoLocationConsent`)는 7단계까지 남긴다.
 5. 주소 조회 켜기: 고친 약관이 공개된 배포, `LOCATION` 버전이 고친 본문의 버전, #510 확인자료 기록(#667)이 모두 갖춰진 환경에서 `pawmento.diary.candidate-address.enabled`를 켠다(S2).
-6. 백엔드 정리 PR: `locationConsent` 400, 후보·AUTO·MANUAL 저장의 회원 동의 확인(S1·S3 나머지). 동의 확인은 `pawmento.location.consent-gate.enabled`를 따른다. 4가 개발 서버에 배포된 뒤 머지하고, 그다음 스위치를 켠다.
+6. 백엔드 정리 PR: `locationConsent` 400, 후보·AUTO·MANUAL 저장의 회원 동의 확인(S1·S3 나머지). 동의 확인은 `pawmento.location.consent-gate.enabled`를 따른다. 4가 개발 서버에 배포된 뒤 머지한다. 스위치는 약관 제8조 ① 때문에 첫 공개(12/10) 전에 먼저 켜 산책부터 확인하고, 이 PR이 들어간 배포부터 다이어리도 같은 값을 따른다. (고침 #730: 스위치를 이 PR 뒤가 아니라 첫 공개 전에 켬)
+   - 켜는 방법: 서버 `~/pawmento/.env`에 `PAWMENTO_LOCATION_CONSENT_GATE_ENABLED=true`를 넣고 백엔드 컨테이너를 재생성한다. compose 두 파일이 이 값을 `pawmento.location.consent-gate.enabled`로 넘기고, 기본값은 false다. 재생성 명령과 `IMAGE_TAG` 지정은 [가족 위치 공개의 재생성 명령](frontend-location.md#프론트-연결과-배포-순서)과 같고, 셸에 남은 값이 `.env`보다 앞서지 않게 `unset PAWMENTO_LOCATION_CONSENT_GATE_ENABLED`를 먼저 한다. `docker compose restart backend`만으로는 바뀌지 않는다. 끌 때는 false로 되돌리고 같은 명령을 쓴다.
+   - 켜기 전 확인: 켜는 순간 위치 동의가 없는 회원의 산책 시작·좌표 보내기가 403 `LOCATION_CONSENT_REQUIRED`가 된다. 같은 배포에 산책 동의 시트(`WalkLocationConsentSheet`, [#506 작업 순서 8-2](../member/signup-consent.md#작업-순서))가 들어가 있는지 확인한다. 켠 뒤에는 동의하지 않은 계정으로 산책 시작이 동의 시트로 이어지고, 동의한 계정은 그대로 시작되는지 본다.
 7. 사진별 철회 제거: #597 전체 철회(계약 버전 2)가 배포되고 사진 후보·보관 주소·관련 핀 파기가 확인된 뒤, 프론트에서 사진 위치 사용 관리(`PhotoLocationConsent`)를 먼저 없애고 백엔드에서 철회 API를 없앤다. #510의 사진별 철회 파기 규칙도 이때 고친다(S7).
 8. #565에서 S8을 직접 확인한다.
 
