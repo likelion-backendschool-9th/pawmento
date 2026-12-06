@@ -372,6 +372,8 @@
 }
 
 .filters label, .form label { display: grid; gap: 4px; }
+.memberLookupField { width: min(100%, 17rem); }
+.workspace .memberLookupField input { width: 100%; min-height: 44px; }
 .form { display: grid; gap: 10px; }
 .form button { justify-self: start; }
 

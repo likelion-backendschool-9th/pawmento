@@ -3,8 +3,9 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
-import { createAdminPreview, previewErrors, resolvePreviewReport, type PreviewQuestion, type PreviewReport } from "../utils/adminPreviewData";
-import { AdminOverview, ErrorTable, ReportTable } from "./AdminOverview";
+import { createAdminPreview, previewErrors, resolvePreviewReport, type PreviewQuestion } from "../utils/adminPreviewData";
+import { AdminOverview, ErrorTable } from "./AdminOverview";
+import { AdminMemberPreview } from "./AdminMemberPreview";
 import { AdminReportPreview } from "./AdminReportPreview";
 import { AdminWorkspace, previewReportHref, previewSection } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
@@ -19,6 +20,7 @@ export function AdminPreview() {
   const [revision, setRevision] = useState(0);
   const [viewState, setViewState] = useState<ViewState>("ready");
   const [period, setPeriod] = useState<7 | 30>(7);
+  const [memberQuery, setMemberQuery] = useState<string | null>(null);
 
   const dateRange = `2026.${period === 7 ? "11.29" : "11.06"}–12.05`;
 
@@ -27,6 +29,7 @@ export function AdminPreview() {
     setRevision((value) => value + 1);
     setViewState("ready");
     setPeriod(7);
+    setMemberQuery(null);
     if (section === "reports") router.replace(previewReportHref(), { scroll: false });
   }
 
@@ -57,7 +60,7 @@ export function AdminPreview() {
             ? current.questions.map((item) => item.id === question.id ? question : item)
             : [...current.questions, question],
         }))} />}
-        {section === "members" && <MemberPreview reports={data.reports} />}
+        {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
         {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {dateRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}
         {section === "ai-postcards" && <PostcardPreview />}
@@ -130,26 +133,6 @@ function QuestionPreview({ questions, save }: { questions: PreviewQuestion[]; sa
       </form>
     </section>
   </div>;
-}
-
-function MemberPreview({ reports }: { reports: PreviewReport[] }) {
-  const [searched, setSearched] = useState<string | null>(null);
-  const member = searched === "예시-101" || searched === "예시회원#0101";
-  return <section className={styles.panel}>
-    <h2>회원 기본 조회</h2>
-    <form className={styles.filters} onSubmit={(event) => {
-      event.preventDefault();
-      setSearched(String(new FormData(event.currentTarget).get("member") ?? "").trim());
-    }}>
-      <label>회원 ID 또는 닉네임#태그 <input name="member" type="search" placeholder="예시-101 또는 예시회원#0101" required /></label>
-      <button className="button primary">검색</button>
-    </form>
-    {member ? <>
-      <dl className={styles.detailList}><div><dt>회원</dt><dd>예시회원#0101</dd></div><div><dt>가입 시각</dt><dd>2026.12.01 09:10</dd></div>
-        <div><dt>계정 상태</dt><dd>정상</dd></div><div><dt>소유 반려동물</dt><dd>1마리</dd></div></dl>
-      <h3>관련 신고와 조치</h3><ReportTable reports={reports.slice(0, 1)} reportHref={(reportId) => previewReportHref({ reportId })} />
-    </> : searched !== null && <p role="status">일치하는 회원을 찾을 수 없어요.</p>}
-  </section>;
 }
 
 function ActivityPreview() {

@@ -45,14 +45,72 @@ const reports: PreviewReport[] = [
 export const reportFilters = ["전체", "대기", "처리 완료", "기각"] as const;
 export type ReportFilter = typeof reportFilters[number];
 
-export function getPreviewReportPage(reports: PreviewReport[], filter: ReportFilter, requestedPage: number) {
+function getPreviewPage<T>(items: T[], requestedPage: number) {
   const pageSize = 2;
-  const filtered = filter === "전체" ? reports : reports.filter((report) => report.status === filter);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
   const page = Number.isSafeInteger(requestedPage) ? Math.min(Math.max(1, requestedPage), pageCount) : 1;
   const start = (page - 1) * pageSize;
 
-  return { page, pageCount, items: filtered.slice(start, start + pageSize) };
+  return { page, pageCount, items: items.slice(start, start + pageSize) };
+}
+
+export function getPreviewReportPage(reports: PreviewReport[], filter: ReportFilter, requestedPage: number) {
+  const filtered = filter === "전체" ? reports : reports.filter((report) => report.status === filter);
+  return getPreviewPage(filtered, requestedPage);
+}
+
+type PreviewMember = {
+  id: string;
+  nickname: string;
+  tag: string;
+  joinedAt: string;
+  status: string;
+  petRoles: ("소유" | "가족")[];
+  reportRelations: Partial<Record<string, { role: "신고자" | "신고 대상 작성자"; showMemo: boolean }>>;
+};
+
+const members: PreviewMember[] = [
+  {
+    id: "예시-101", nickname: "예시회원", tag: "0101",
+    joinedAt: "2026.12.01 09:10", status: "정상", petRoles: ["소유", "가족"],
+    reportRelations: {
+      "보고-001": { role: "신고자", showMemo: true },
+      "보고-002": { role: "신고 대상 작성자", showMemo: false },
+      "보고-004": { role: "신고 대상 작성자", showMemo: true },
+    },
+  },
+  {
+    id: "예시-102", nickname: "예시회원", tag: "0102",
+    joinedAt: "2026.12.02 10:20", status: "정상", petRoles: ["가족"], reportRelations: {},
+  },
+];
+
+export function lookupPreviewMember(input: string) {
+  const query = input.trim();
+  if (!/^(?:예시-)?[1-9][0-9]*$/.test(query) && !/^[^#]+#[0-9]{4}$/.test(query)) {
+    return { status: "invalid" } as const;
+  }
+  const member = members.find(({ id, nickname, tag }) => query === id || query === `${nickname}#${tag}`);
+  if (!member) return { status: "missing" } as const;
+
+  const ownedPetCount = member.petRoles.filter((role) => role === "소유").length;
+  return { status: "found", member, ownedPetCount } as const;
+}
+
+export function getPreviewMemberHistoryPage(member: PreviewMember, reports: PreviewReport[], requestedPage: number) {
+  const history = reports.flatMap((report) => {
+    const relation = member.reportRelations[report.id];
+    if (!relation) return [];
+    return [{
+      id: report.id,
+      role: relation.role,
+      status: report.status,
+      received: report.received,
+      memo: relation.showMemo ? report.memo : undefined,
+    }];
+  }).sort((a, b) => b.received.localeCompare(a.received));
+
+  return getPreviewPage(history, requestedPage);
 }
 
 export function createAdminPreview(): { reports: PreviewReport[]; questions: PreviewQuestion[] } {
