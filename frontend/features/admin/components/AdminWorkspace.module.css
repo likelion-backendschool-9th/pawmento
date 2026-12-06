@@ -334,6 +334,9 @@
 .tableWrap th { font-weight: 600; }
 .tableWrap thead { background: var(--admin-wash); color: var(--admin-muted); }
 .tableWrap tr + tr { border-top: 1px solid var(--border-default); }
+/* 신고 목록은 열이 5개라 좁은 화면에서 글자 단위로 꺾이지 않게 최소 너비를 두고 가로로 넘긴다 (#666) */
+.reportTable { min-width: 560px; }
+.reportTable :is(th, td) { word-break: keep-all; overflow-wrap: anywhere; }
 
 .expired {
   display: block;

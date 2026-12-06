@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   getPreviewMemberHistoryPage, lookupPreviewMember, type PreviewMemberHistoryItem, type PreviewReport,
 } from "../utils/adminPreviewData";
-import { PreviewPagination, previewReportHref } from "./AdminWorkspace";
+import { PreviewPagination, previewReportDetailHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 export function AdminMemberPreview({ reports, query, onSearch }: {
@@ -64,7 +64,7 @@ function MemberReportHistory({ items, page, pageCount, onPageChange }: {
           <thead><tr>{["신고 ID", "회원 관계", "접수 시각", "상태", "조치 이력"].map((label) =>
             <th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{items.map((report) => <tr key={report.id}>
-            <th scope="row"><Link href={previewReportHref({ reportId: report.id })} scroll={false}>{report.id}</Link></th>
+            <th scope="row"><Link href={previewReportDetailHref(report)} scroll={false}>{report.id}</Link></th>
             <td>{report.role}</td>
             <td>{report.received}</td>
             <td><span className={styles.badge} data-pending={report.status === "대기" || undefined}>{report.status}</span></td>
