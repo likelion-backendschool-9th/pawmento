@@ -82,9 +82,8 @@
    - 파일: `frontend/features/report/api/reportApi.ts`(`reportPost(postId, { reasonType, reasonDetail })`, 사유 타입과 `OTHER` 설명 검사), `frontend/features/report/utils/reportFailure.ts`(오류를 창에 보일 문구로 바꾸기), `frontend/app/composition.ts`(`reports: createReportApi(http)`), 테스트 `frontend/tests/post-report.test.ts`
    - 확인: `cd frontend && npm test && npx tsc --noEmit`
 2. 서버 상세의 신고 창 — S1, S5, S6
-   - 파일: `frontend/features/report/components/PostReportDialog.tsx`(사유 6개 라디오, `OTHER`일 때만 설명 칸, 실패 문구, 접수 중 버튼 막기), `frontend/features/community/components/PostDetail.tsx`(`ServerPostDetail`에서 작성자가 아니면 신고하기와 창을 그린다), `frontend/features/community/components/CommunityScreen.tsx`(신고 API 넘기기)
+   - 파일: `frontend/features/report/components/PostReportDialog.tsx`(사유 6개 라디오, `OTHER`일 때만 설명 칸, 실패 문구, 접수 중 버튼 막기. 설명 칸은 4단계에서 항상 보이게 바꿈, 고침 #600), `frontend/features/community/components/PostDetail.tsx`(`ServerPostDetail`에서 작성자가 아니면 신고하기와 창을 그린다), `frontend/features/community/components/CommunityScreen.tsx`(신고 API 넘기기)
    - 확인: `cd frontend && npm run lint && npm run build`, 로컬 백엔드로 S1·S5·S6. 데모 화면 코드는 바꾸지 않으므로, 데모 계정으로 지금의 신고 흐름(자유 입력 사유, 브라우저 데모 신고 목록)이 그대로인지 함께 본다
-
 3. 서버 설명 규칙 — #112-S9 (고침 #600)
    - 파일: `backend/src/main/java/com/pawmento/report/domain/Report.java`(`OTHER`가 아닌 사유의 설명을 거절하지 않고, 공백을 지운 뒤 비면 null, 200자 초과·NUL·짝 없는 서로게이트는 거절), `ReportReason.java`·`ReportJpaEntity.java`의 "기타만 설명" 주석, `backend/src/test/java/com/pawmento/report/ReportScenarioTest.java`의 #112-S9
    - 확인: `./gradlew compileJava compileTestJava`, 바꾼 `ReportScenarioTest`만 원격 Docker
@@ -93,7 +92,7 @@
    - 확인: `cd frontend && npm test && npx tsc --noEmit && npm run lint`, 로컬에서 S1·S6
 
 ## 정한 것
-- 데모 신고 폼(`PostDetail.tsx`의 데모 상세 `<dialog>`, #104-S10)은 컴포넌트로 재사용하지 않고 데모용으로 그대로 둔다. 서버 상세에는 `PostReportDialog`를 새로 만들고, 데모 폼의 틀(`<dialog className="dialog">`를 `showModal()`로 열기, `form-stack`·`dialog-actions` 클래스, 취소·신고 접수 버튼 배치, "신고를 접수했어요." 안내)만 같게 쓴다. 데모 폼은 자유 입력 사유(500자)를 브라우저 저장소(`reportPost(actor, id, reason)`)에 넣고 관리자 데모 화면이 그 문자열을 보여 주는데, 서버 계약은 사유 6개 enum과 `OTHER`만의 1~200자 설명이라 입력 모양이 다르다. 한 컴포넌트로 합치면 데모 저장소와 관리자 데모 화면까지 바꿔야 하므로 이번 범위에서 뺀다.
+- 데모 신고 폼(`PostDetail.tsx`의 데모 상세 `<dialog>`, #104-S10)은 컴포넌트로 재사용하지 않고 데모용으로 그대로 둔다. 서버 상세에는 `PostReportDialog`를 새로 만들고, 데모 폼의 틀(`<dialog className="dialog">`를 `showModal()`로 열기, `form-stack`·`dialog-actions` 클래스, 취소·신고 접수 버튼 배치, "신고를 접수했어요." 안내)만 같게 쓴다. 데모 폼은 자유 입력 사유(500자)를 브라우저 저장소(`reportPost(actor, id, reason)`)에 넣고 관리자 데모 화면이 그 문자열을 보여 주는데, 서버 계약은 사유 6개 enum과 200자까지의 설명(`OTHER`는 필수)이라 입력 모양이 다르다. (고침 #600: 처음에는 `OTHER`만 1~200자 설명을 받았다) 한 컴포넌트로 합치면 데모 저장소와 관리자 데모 화면까지 바꿔야 하므로 이번 범위에서 뺀다.
 - 서버 신고 코드는 `report` 도메인 폴더(`frontend/features/report/`)에 둔다. 문서·백엔드·프론트엔드의 도메인 이름을 같게 쓰는 [문서 규칙](../README.md#도메인-폴더)과, 신고를 `report` 도메인이 맡는 [report README 결정](../report/README.md#정한-것)을 따른다. 글 상세(`community`)는 창을 열고 닫는 자리만 둔다.
 - 오류 응답은 이렇게 창 안의 문구로 바꾼다. 403·404·409·400 모두 창을 닫지 않고, 고른 사유와 설명을 그대로 둔다.
 
@@ -119,7 +118,7 @@
 - 접수 중에는 신고 접수 버튼을 막아 같은 요청이 두 번 가지 않게 한다. 두 번 가도 서버가 409로 막는다(#112-S5).
 
 ## 참고
-- 접수 계약: `POST /api/v1/reports`, 본문 `{"targetType":"POST","targetId":<숫자>,"reasonType":"<사유>","reasonDetail":"<OTHER일 때만>"}`, 성공 201 `{"reportId": <숫자>}`([게시글 신고 접수](../report/post-report.md) #112-S1). `targetId`는 JSON 정수만, 문자열 값은 JSON 문자열만 받는다(`CreateReportRequest`).
+- 접수 계약: `POST /api/v1/reports`, 본문 `{"targetType":"POST","targetId":<숫자>,"reasonType":"<사유>","reasonDetail":"<설명, OTHER는 필수이고 다른 사유는 있을 때만>"}`, 성공 201 `{"reportId": <숫자>}`([게시글 신고 접수](../report/post-report.md) #112-S1). `targetId`는 JSON 정수만, 문자열 값은 JSON 문자열만 받는다(`CreateReportRequest`).
 - 사유는 대문자 이름만 받는다(`ReportReason.from`). 설명은 모든 사유에서 받고, `OTHER`만 1자 이상 필수다(#112-S9 고침 #600).
 - 오류 본문은 공통 형식 `{code, message}`이고([백엔드 예외 규칙](../backend-exceptions.md)), 프론트 `ApiError`가 `status`·`code`·`message`로 받는다. 본문이 없으면 `message`는 상태별 기본 문구다(`apiClient.ts`의 `defaultMessage`).
 - 같은 회원이 같은 글을 처리 대기 중에 다시 신고하면 409다. 기각된 뒤에는 글이 그사이 고쳐졌을 때만 다시 받는다(#112-S3·S4).
