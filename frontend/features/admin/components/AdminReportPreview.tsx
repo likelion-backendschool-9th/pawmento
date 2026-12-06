@@ -3,7 +3,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getPreviewReportPage, reportFilters, type PreviewReport, type ReportResolution } from "../utils/adminPreviewData";
 import { ReportTable } from "./AdminOverview";
-import { previewReportHref } from "./AdminWorkspace";
+import { PreviewPagination, previewReportHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type ResolveReport = (id: string, status: ReportResolution, memo: string) => void;
@@ -30,11 +30,7 @@ export function AdminReportPreview({ reports, resolve }: { reports: PreviewRepor
         </select></label>
       </div>
       <ReportTable reports={items} reportHref={(reportId) => previewReportHref({ filter, page, reportId })} />
-      {pageCount > 1 && <nav className={styles.reportPagination} aria-label="신고 목록 페이지">
-        <button type="button" className={styles.control} disabled={page === 1} onClick={() => changePage(page - 1)}>이전 페이지</button>
-        <span role="status">{page} / {pageCount} 페이지</span>
-        <button type="button" className={styles.control} disabled={page === pageCount} onClick={() => changePage(page + 1)}>다음 페이지</button>
-      </nav>}
+      <PreviewPagination page={page} pageCount={pageCount} label="신고 목록 페이지" onChange={changePage} />
     </section>
     {selectedId && <section className={styles.panel} aria-labelledby="admin-report-detail">
       <div className={styles.panelHeading}>

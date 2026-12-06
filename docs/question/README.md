@@ -15,6 +15,7 @@
 | 개발 이슈 | [#31](https://github.com/likelion-backendschool-9th/pawmento/issues/31) |
 | 구현 계획 | [현재 질문과 답변부터 구현하기](question-flow.md) — 초기 데이터·배정·답변·공통 진행과 관리자 API 6단계 |
 | 프론트 실제 API 연결 계획 | [질문 화면 연결](frontend-connection.md) — #514, 조회·쓰기·사진/음성·실계정 확인 |
+| 관리자 첫 기록 집계용 작성자·최초 저장 시각 조회 | [activation-metrics.md](../admin/activation-metrics.md#담당-도메인과-확인할-계약), [#802](https://github.com/likelion-backendschool-9th/pawmento/issues/802) |
 | 설계 문서 작업 | [#30](https://github.com/likelion-backendschool-9th/pawmento/issues/30) |
 
 ## 요구사항
@@ -88,6 +89,7 @@
 - 진행 행 잠금 또는 조건부 갱신, 유니크 제약으로 중복 배정을 방지한다. 최초 진행 행 생성 경합도 다룬다.
 - 답변 저장과 최초 완료 처리의 원자성을 보장한다. 과거 질문의 다른 가족 답변 추가는 현재 포인터를 건드리지 않는다.
 - 목록 인덱스는 질문 `(pet_id, mode, assigned_at DESC, id DESC)`, 답변 `(prompt_id, answered_at, id)`부터 검토한다. 답변 날짜별 조회는 권한 범위를 포함한 실제 쿼리로 실행 계획을 확인한다.
+- 관리자 첫 기록 집계는 아이 범위가 아니라 전체 답변을 저장 시각으로 본다. 그래서 답변에 `(answered_at, author_member_id)`와 `(author_member_id, answered_at)` 인덱스를 둔다 (#802)
 
 ## API 제안
 
@@ -131,6 +133,11 @@ PATCH는 제공한 변경 필드만 적용하고 `version`을 필수로 받는�
 - 미인증 401, 관리자 API 권한 부족·비가족·권한 회수·타 가족 답변 변경 403, 없는 아이·질문·답변 및 경로 불일치 404, 잘못된 입력 400, 중복 답변·버전·모드 충돌 409다. 기존 `{code, message}` 에러 형식을 따른다.
 - ADMIN만 질문 풀을 관리한다. 관리자 역할이 개인 가족 답변 열람 권한을 자동 부여하지 않는다.
 - 관리자 질문 API는 `/admin/questions` 아래에 두고 question 웹 어댑터의 `AdminQuestionController`로 사용자 컨트롤러와 분리한다. 보안 설정은 `/api/v1/admin`·`/api/v1/admin/**`를 공통 `hasRole("ADMIN")` 검사한 뒤 일반 인증 규칙을 적용한다. (고침 #31: PR #163 관리자 경로·컨트롤러 통일 선택 반영) 각 관리자 입력 유스케이스도 질문의 관리자 확인 출력 포트로 member 입력 포트의 현재 역할을 확인해 웹을 거치지 않은 호출·역할 회수를 검증한다. member 조회 DTO·엔티티를 question 핵심에 노출하지 않으며 미인증 401·일반 회원/역할 회수 403·조회 장애는 서버 오류로 구분한다. 전역 메서드 보안 설정을 이번 문서에서 추가하지 않는다. (고침 #31: 관리자 경로 변경에 따른 권한 경계 명시)
+- 관리자 첫 기록 집계(#751)에는 입력 포트 두 개로 답변 정보를 준다 (#802, 12/6 D-Gyun103님과 합의).
+  - `ListQuestionAnswerAuthorsUseCase`: 저장 시각(`answered_at`)이 `[from, toExclusive)`인 답변의 작성자 id
+  - `FindFirstQuestionAnswerTimesUseCase`: 받은 작성자마다 남아 있는 답변 중 가장 이른 저장 시각. 기간 이전 답변도 보고, 답변이 없는 작성자는 뺀다
+  - 일상·정원 모드 답변을 같은 기록으로 센다. 답변을 고쳐도 `answered_at`은 바뀌지 않는다. 답변 삭제는 하드 삭제라 지우면 남은 답변으로 다시 계산하고, 탈퇴 보관 중인 회원의 답변도 30일 뒤 하드 삭제 전까지는 포함한다.
+  - 위 관리자 질문 API와 달리 이 두 포트는 질문 쪽에서 역할을 확인하지 않는다. 질문 풀을 바꾸지 않고 회원 id와 시각만 돌려주며, 관리자 쪽이 부르기 전에 현재 ADMIN 역할을 확인한다([#645-R5](../admin/dashboard.md#645-r5-관리자-권한과-응답)).
 - `com.pawmento.question`의 domain/application/adapter 구조를 사용한다. 입력 포트 후보는 `CreateQuestionUseCase`, `EditQuestionUseCase`, `ListQuestionUseCase`, `EnsureCurrentQuestionPromptUseCase`, `GetCurrentQuestionPromptUseCase`, `ListQuestionPromptUseCase`, `GetQuestionPromptUseCase`, 답변 CRUD·목록 유스케이스다.
 - 시간과 질문 선택은 주입 가능한 Clock·출력 포트로 분리한다. 애플리케이션은 Spring Security·웹 DTO·다이어리 저장소를 참조하지 않는다.
 - 질문 답변 저장 트랜잭션은 question 안에서 끝난다. **record/diary 입력 포트를 호출해 기록 행을 만드는 구조는 사용하지 않는다.** media 참조 획득/해제 포트만 공유하며, 답변·첨부 연결·파일 참조 수·공통 진행 변경을 같은 DB 트랜잭션으로 저장한다.

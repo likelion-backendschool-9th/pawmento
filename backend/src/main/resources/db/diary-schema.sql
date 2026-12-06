@@ -41,6 +41,9 @@ BEGIN
   END IF;
   CREATE INDEX IF NOT EXISTS ix_diary_entries_pet_date_id
     ON diary_entries(pet_id, recorded_date DESC, id DESC);
+  -- 관리자 첫 기록 집계: 저장 시각 구간의 작성자와 작성자별 최초 저장 시각 (#802)
+  CREATE INDEX IF NOT EXISTS ix_diary_entries_created_at_author ON diary_entries(created_at, created_by);
+  CREATE INDEX IF NOT EXISTS ix_diary_entries_author_created_at ON diary_entries(created_by, created_at);
   -- 복합 인덱스의 첫 컬럼으로 FK 검사와 petId 존재 조회도 처리한다.
   DROP INDEX IF EXISTS ix_diary_entries_pet_id;
   CREATE TABLE IF NOT EXISTS diary_attachments (

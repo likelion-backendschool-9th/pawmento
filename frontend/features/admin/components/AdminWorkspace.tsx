@@ -38,6 +38,20 @@ export function previewSection(value: string | null) {
   return sections.find(({ id }) => id === value)?.id ?? "overview";
 }
 
+export function PreviewPagination({ page, pageCount, label, onChange }: {
+  page: number;
+  pageCount: number;
+  label: string;
+  onChange: (page: number) => void;
+}) {
+  if (pageCount <= 1) return null;
+  return <nav className={styles.pagination} aria-label={label}>
+    <button type="button" className={styles.control} disabled={page === 1} onClick={() => onChange(page - 1)}>이전 페이지</button>
+    <span role="status">{page} / {pageCount} 페이지</span>
+    <button type="button" className={styles.control} disabled={page === pageCount} onClick={() => onChange(page + 1)}>다음 페이지</button>
+  </nav>;
+}
+
 type WorkspaceProps =
   | { pathname: string; allowed?: boolean; onSignOut?: () => void; preview?: false }
   | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode; controls?: ReactNode };

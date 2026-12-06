@@ -341,7 +341,7 @@
   font-size: 12px;
 }
 
-.reportPagination {
+.pagination {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -350,8 +350,8 @@
   margin-top: 14px;
 }
 
-.reportPagination span { color: var(--admin-muted); }
-.reportPagination button:disabled { cursor: default; }
+.pagination span { color: var(--admin-muted); }
+.pagination button:disabled { cursor: default; }
 
 .reportSnapshot {
   margin-bottom: 16px;
@@ -372,6 +372,8 @@
 }
 
 .filters label, .form label { display: grid; gap: 4px; }
+.memberLookupField { width: min(100%, 17rem); }
+.workspace .memberLookupField input { width: 100%; min-height: 44px; }
 .form { display: grid; gap: 10px; }
 .form button { justify-self: start; }
 
