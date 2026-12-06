@@ -6,7 +6,7 @@
 - 끝나면: 로그인한 회원이 커뮤니티 글에 댓글을 쓰고, 자기 댓글을 고치거나 지운다. 글 상세에서 댓글을 오래된 순으로 보고, 글 카드와 상세에서 댓글 수를 본다. 서버 세션에서는 지금 숨긴 댓글 화면이 그려진다([#104-S10](post-screen.md)). 데모 세션은 지금처럼 브라우저 저장소를 쓴다.
 - 결정 필요: 없음. 길이 한도·삭제 방식·페이지 나누기는 답을 받아 `정한 것`에 적었다.
 - 선행 조건: 글 API(#21)와 글 화면 연결(#104)이 `develop`에 있다. 숨긴 글의 가시성은 #92가 숨김 상태를 넣을 때 맞춘다(`가정`의 마지막 항목).
-- 규모: 7단계
+- 규모: 8단계
 
 ## 1. 댓글 쓰기 (#365-R1)
 로그인한 회원이 공개 상태인 글에 댓글을 쓴다.
@@ -111,7 +111,18 @@
 - Then  댓글은 그대로 보이고 `authorNickname`은 "탈퇴한 회원입니다", `authorTag`는 `null`이다. B가 복구하면 원래 닉네임·태그로 돌아온다
 - When  B가 하드 삭제된다(30일 뒤)
 - Then  B가 쓴 댓글은 행까지 지워져 목록에 없다. B가 쓴 글에 달린 다른 회원의 댓글도 글과 함께 행까지 지워진다
+- Given 자기 글이 없고 다른 회원의 글에만 댓글을 쓴 탈퇴 회원 C가 있고, 그중 하나는 C가 직접 지워 `deleted_at`이 찍혀 있다
+- When  C가 하드 삭제된다
+- Then  C의 댓글 행은 `deleted_at`이 찍힌 것도 포함해 DB에서 모두 사라진다
+- 삭제 경로는 둘이다. 탈퇴 회원이 쓴 댓글은 `author_id`로, 탈퇴 회원의 글에 달린 댓글은 `post_id`로 지운다. 둘 다 기존 `PurgeMemberPostsUseCase.deleteWrittenBy` 안에서 같은 트랜잭션으로 한다(#155-S34에 같은 내용을 적는다)
 - 글의 #361-S18, #511과 같은 규칙이다
+
+#365-S15 글 하드 삭제와 댓글 등록이 겹칠 때 [테스트]
+- Given 하드 삭제 대상 회원 B의 글 1이 있다
+- When  글 1의 하드 삭제와 다른 회원의 댓글 등록이 동시에 들어온다
+- Then  하드 삭제가 먼저 끝나면 댓글 등록은 404이고 `comments`에 행이 남지 않는다
+- Then  댓글 등록이 먼저 끝나면 그 댓글도 글과 함께 지워진다
+- 어느 쪽이든 글 없는 댓글 행이 남지 않는다. `post_id`에 FK가 없으므로 댓글 등록은 글 행을 잠그고 공개 상태를 확인한 뒤 저장한다. 파기도 `PostPurgePort.lock(postId)`로 같은 글 행을 잠가 둘이 순서대로 처리된다
 
 ## 7. 글 화면 연결 (#365-R7)
 서버 세션의 글 상세에서 댓글을 쓰고, 보고, 고치고, 지우고, 글 카드의 댓글 수를 본다.
@@ -150,6 +161,9 @@
 - **신고(#112)와 숨김(#92)**: 이번에 댓글 신고는 하지 않는다(이슈 범위 밖). 그래서 `reports.target_type`에 `COMMENT`를 더하지 않는다. 댓글을 soft delete해 두면 나중에 댓글 신고를 붙일 때 지운 댓글도 확인할 수 있다([report README](../report/README.md#아직-정하지-않은-것)의 댓글 신고 항목). 글이 숨겨질 때(#92) 그 글의 댓글도 목록·댓글 수에서 빠져야 하므로, 글의 공개 상태 판정을 댓글 쿼리 한 곳에만 둔다. 숨김 상태가 community에 들어오는 PR이 이 판정에 조건을 더하고 숨긴 글 시나리오를 함께 추가한다. 글의 상태를 돌려주는 `PostStateResult`는 지금 `VISIBLE`·`DELETED`만 있고, 숨김은 #92에서 `HIDDEN`으로 더한다고 주석에 적혀 있다.
 - **내 피드(#361·#727, [feed.md](../mypage/feed.md))**: 댓글 수 표시와 글 카드에서 댓글 영역으로 가는 이동은 이 이슈의 글 상세 화면이 받는다(feed.md 정한 것의 "댓글은 커뮤니티 원문의 댓글 영역으로 이동해 입력란에 포커스한다"). 좋아요·북마크 수는 #364가 맡는다.
 
+- **개인정보 안내**: 비로그인 조회로 댓글 본문과 작성자 닉네임·태그가 공개되고, 직접 지운 댓글의 본문은 하드 삭제 때까지 서버에 남는다. 기능을 공개하기 전에 개인정보 수집·이용 동의와 처리방침이 안내하는 항목(지금은 글과 이미지)에 댓글의 공개 항목과 보관·파기 시점을 맞춘다. 7단계 뒤의 8단계가 맡는다.
+- **작성자 표시와 #607**: 댓글 작성자의 `닉네임#태그` 표시와 피드 링크는 #365 7단계에서 먼저 만든다. #607은 글 목록·상세의 작성자를 고칠 때 그 표시를 재사용한다. 둘 다 `PostDetail.tsx`를 고치므로 나중에 하는 쪽이 충돌을 푼다.
+
 ## 범위 밖
 - 대댓글, 댓글 좋아요, 댓글 신고, 댓글 알림, 댓글에 사진 첨부 (이슈)
 - 로그인하지 않은 사람이 보는 글·댓글 화면: API는 공개이지만 앱 레이아웃이 로그인을 요구한다(#104 범위 밖)
@@ -167,21 +181,24 @@
 2. 포트와 서비스: 댓글 쓰기·목록·고치기·지우기 유스케이스, Command·Query·Result, 출력 포트, 서비스 — S1, S3(없는 글), S7, S8, S9의 서비스 흐름. 서비스 단위 테스트는 쓰지 않고 5단계 시나리오 테스트가 본다
    - 파일: `community/application/port/in/*Comment*`, `port/out/{Save,Load,Update}CommentPort.java`, `application/service/*Comment*Service.java`, `application/exception/{CommentNotFoundException,CommentConcurrentModificationException}.java`
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
-3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
+3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제(`author_id`·`post_id` 두 경로), 댓글 등록 때 글 행 잠금 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
    - 파일: `community/adapter/out/persistence/{CommentJpaEntity,CommentJpaRepository}.java`, `PostPersistenceAdapter`(댓글 저장·조회·댓글 수), `PurgeMemberPostsService`(댓글 삭제 연결), 닉네임 읽기는 `adapter/out/member/PostAuthorAdapter` 재사용
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
 4. 웹 어댑터와 공개 경로: `PostController`의 댓글 메서드, Request·Response, 목록 조건(`size` 1~50·기본 20, `cursor` 1 이상), `PostResponse`·목록 항목에 `commentCount`, `PublicEndpoints`에 `GET ApiPaths.V1 + "/posts/{postId:\\d+}/comments"` 추가. 공개 읽기 경로 묶음에 더하면 `CookieBearerTokenResolver`도 이 경로에서 토큰을 건너뛰므로 만료 쿠키가 있어도 401이 나지 않는다([post.md 가정](post.md#가정)) — S2·S3·S4의 웹 검증
    - 파일: `community/adapter/in/web/{PostController,*Comment*Request,*Comment*Response}.java`, `PostResponse.java`, `PostPageResponse.java`, `global/security/PublicEndpoints.java`, `docs/member/README.md`(공개 경로 표)
    - 확인: `./gradlew compileJava`
-5. 시나리오 테스트 — S1~S12 (API 전체)
+5. 시나리오 테스트 — S1~S12, S15 (API 전체)
    - 파일: `community/PostCommentScenarioTest.java`(`@DisplayName("#365-S1 …")`, 테스트마다 글·댓글을 지우고 카테고리는 남긴다), `community/PostCommentConcurrentUpdateTest.java`(S10, `PostConcurrentUpdateTest` 방식)
    - 확인: `./gradlew test --tests '*PostComment*'` (Docker가 필요한 테스트는 원격 도커에서 바꾼 클래스만)
 6. 프론트엔드 댓글 API와 세션별 출처 — S13
    - 파일: `frontend/features/community/api/commentApi.ts`, `frontend/features/community/types/*`(`commentCount`), `frontend/features/community/source.ts`, `frontend/app/composition.ts`, 테스트 `frontend/tests/community-comment-api.test.ts`(`test("#365-S13 …")`)
    - 확인: `cd frontend && npx tsc --noEmit && npm run lint && node --experimental-strip-types --test tests/community-comment-api.test.ts`
 7. 글 상세 댓글 화면과 글 카드 댓글 수 — S14
-   - 파일: `frontend/features/community/components/ServerPostDetail.tsx`(서버 상세, `#comments` 포커스 포함), `PostList.tsx`, 댓글 입력·목록·수정 컴포넌트, `docs/community/post-screen.md`(#104-S10 고침)
+   - 파일: `frontend/features/community/components/PostDetail.tsx`의 `ServerPostDetail`(서버 상세, `#comments` 포커스 포함), `PostList.tsx`, 댓글 입력·목록·수정 컴포넌트, `docs/community/post-screen.md`(#104-S10 고침)
    - 확인: `cd frontend && npx tsc --noEmit && npm run lint`, HTTP 계정과 데모 계정으로 S14 직접 확인
+8. 개인정보 안내 — 공개 전 확인(문서 작업)
+   - 파일: 개인정보 수집·이용 동의와 처리방침 문서(위치는 구현 단계에서 확인), 댓글의 공개 항목(본문·닉네임·태그)과 직접 지운 댓글의 보관 범위·파기 시점
+   - 확인: 안내 문구가 S4·S9·S12의 동작과 맞는지 읽어 대조
 
 ## 정한 것
 - 댓글 길이는 1~500자다. 앞뒤 공백을 지우고 센다. 댓글은 짧은 위로와 경험 나눔이라 글 본문(5000자)의 1/10로 두었고, 한도를 늘리는 것은 쉽지만 줄이는 것은 이미 쓴 댓글 때문에 어렵다. (#365, blu 답)
