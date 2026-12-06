@@ -233,12 +233,12 @@ class LocationConsentScenarioTest {
 				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
 				values (?, 'WALK_RECORD', 'DEVICE', 'OPERATOR', now(), current_date)
 				""", id);
-		long beforeRevoke = diaryPhoto(id);
+		long photoIdBeforeRevoke = diaryPhoto(id);
 		UUID key = UUID.randomUUID();
 
 		RevokeAllLocationConsentResult first = revokeAll(id, key, 1);
 		// 수락 뒤에 올라온 사진은 이 작업의 파기 대상이 아니다. 재시도해도 상한을 다시 읽지 않는다 (#775)
-		long afterRevoke = diaryPhoto(id);
+		long photoIdAfterRevoke = diaryPhoto(id);
 		RevokeAllLocationConsentResult retried = revokeAll(id, key, 1);
 		RevokeAllLocationConsentResult otherDevice = revokeAll(id, UUID.randomUUID(), 1);
 
@@ -250,9 +250,9 @@ class LocationConsentScenarioTest {
 		assertThat(revisionOf(email)).as("철회는 세대를 올리지 않는다").isEqualTo(1);
 		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
 				Long.class, id)).as("확인자료").isZero();
-		assertThat(afterRevoke).isGreaterThan(beforeRevoke);
+		assertThat(photoIdAfterRevoke).isGreaterThan(photoIdBeforeRevoke);
 		assertThat(jdbcTemplate.queryForObject("select media_upper_asset_id from location_revocation where id = ?",
-				Long.class, first.revocationId())).as("사진 파기 상한").isEqualTo(beforeRevoke);
+				Long.class, first.revocationId())).as("사진 파기 상한").isEqualTo(photoIdBeforeRevoke);
 	}
 
 	@Test
@@ -367,7 +367,8 @@ class LocationConsentScenarioTest {
 		}
 	}
 
-	// 회원이 올린 다이어리 사진 하나를 만든다. 상한은 업로드 상태와 상관없이 그 회원의 다이어리 이미지 id 최댓값이다
+	// 회원이 올린 다이어리 사진 하나를 만들고 id를 돌려준다. 상한은 업로드 상태와 상관없이 그 회원의 다이어리 이미지 id 최댓값이다.
+	// media_assets는 반려동물을 외래 키로 가리키지 않고 상한도 반려동물을 보지 않아, petId는 회원마다 겹치지 않는 임의의 값(memberId + 1000)을 쓴다
 	private long diaryPhoto(Long memberId) {
 		MediaAsset asset = MediaAsset.create(memberId, memberId + 1000, "DIARY_ATTACHMENT", "photo.jpg", "image/jpeg",
 				1024, UUID.randomUUID().toString(), Instant.now());
