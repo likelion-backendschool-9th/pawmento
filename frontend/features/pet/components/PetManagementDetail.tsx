@@ -2,6 +2,7 @@
 
 import { Icon } from "@/components/Icon";
 import profileStyles from "./PetProfileForm.module.css";
+import { PetManagementBackLink } from "./PetManagementBackLink";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
@@ -34,7 +35,7 @@ export function PetManagementDetail() {
 
   return (
     <div className={profileStyles.entry}>
-      <Link href="/pets" className={profileStyles.back}><span><Icon name="chevron" size={16} /></span>반려동물 관리</Link>
+      <PetManagementBackLink href="/pets">반려동물 관리</PetManagementBackLink>
       {screen === "loading" ? (
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (

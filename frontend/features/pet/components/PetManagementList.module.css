@@ -1,7 +1,6 @@
+.heading { display:flow-root; }
 .heading header > div { flex-wrap:wrap; }
 .heading h1 { white-space:nowrap; }
-.back { display:inline-flex; align-items:center; gap:4px; min-height:44px; margin:-20px 0 -8px; color:var(--text-secondary); font-size:13px; }
-.back > span { display:grid; transform:rotate(180deg); }
 .join { display:flex; align-items:center; justify-content:flex-end; gap:5px; min-height:44px; margin:-16px 0 12px; color:var(--text-secondary); font-size:12px; }
 .cards { display:grid; gap:16px; margin-bottom:16px; }
 .card { min-width:0; padding:18px 18px 14px; border:1px solid var(--border-default); border-radius:23px; background:var(--surface-card); }

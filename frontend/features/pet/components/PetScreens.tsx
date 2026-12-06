@@ -4,6 +4,7 @@ import { PetManagementTabs, EmptyPetMode } from "./PetManagementTabs";
 import listStyles from "./PetManagementList.module.css";
 import { birthSelectionLabel } from "../utils/birthDateSelection";
 
+import { PetManagementBackLink } from "./PetManagementBackLink";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -167,7 +168,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
   }
   return (
     <div className={`${profileStyles.page} ${pet ? profileStyles.editPage : ""}`}>
-      <Link href="/pets" className={profileStyles.back}><span><Icon name="chevron" size={16} /></span>반려동물 관리</Link>
+      <PetManagementBackLink href="/pets">반려동물 관리</PetManagementBackLink>
       <PetIntroductionHeading variant={pet ? "edit" : "create"} />
       <form onSubmit={save} className={profileStyles.form}>
         <section className={profileStyles.fields}>
