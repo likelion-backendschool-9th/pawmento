@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
+import type { ServerPet, ServerPetState } from "../features/pet/types/ServerPet.ts";
+import type { AccessRecheckState } from "../features/pet/utils/serverPetSelection.ts";
 import { ApiError } from "../lib/http/apiClient.ts";
 
 // Node에서 화면 훅을 실행하지 않고 usePosts의 실제 오류 처리 함수만 불러온다.
@@ -38,7 +40,7 @@ register(`data:text/javascript,${encodeURIComponent(resolveClientImports)}`, {
   },
 });
 
-const { communityFailure } = await import("../features/community/hooks/usePosts.ts");
+const { communityFailure, recheckCommunityPet } = await import("../features/community/hooks/usePosts.ts");
 
 test("#790-S7 인증 실패는 로그인, 그 밖의 오류는 오류 표시만 부른다", async () => {
   const cases = [
@@ -58,26 +60,82 @@ test("#790-S7 인증 실패는 로그인, 그 밖의 오류는 오류 표시만 
   }
 });
 
-test("#790-S7 반려동물 재확인이 끝난 뒤 아이가 확인됐거나 재확인이 실패했을 때만 오류를 표시한다", async () => {
+test("#790-S7 반려동물 재확인 뒤 0마리가 확인된 경우에만 오류 표시를 생략한다", async () => {
   const cause = new ApiError(403, "PET_REQUIRED", "반려동물이 필요합니다.");
-  for (const outcome of [false, true, "실패"] as const) {
+  const pet: ServerPet = {
+    id: "1", name: "콩이", tag: "1", species: "DOG", mode: "ACTIVE", accessRole: "OWNER",
+    birthday: null, birthYear: null, ageByYear: null, profilePhoto: null,
+  };
+  const cases = [
+    {
+      name: "접근 가능한 반려동물 없음",
+      outcome: false,
+      state: { status: "empty", pet: null, requestedId: null },
+      remaining: { status: "idle" },
+      showsError: false,
+    },
+    {
+      name: "선택한 아이에 접근할 수 없고 남은 아이도 없음",
+      outcome: false,
+      state: { status: "forbidden", pet: null, requestedId: pet.id },
+      remaining: { status: "done", remaining: 0 },
+      showsError: false,
+    },
+    {
+      name: "통신 실패로 선택한 아이를 확인하지 못함",
+      outcome: false,
+      state: { status: "error", pet: null, requestedId: pet.id },
+      remaining: { status: "idle" },
+      showsError: true,
+    },
+    {
+      name: "선택한 아이에 여전히 접근 가능",
+      outcome: true,
+      state: { status: "ready", pet, requestedId: pet.id },
+      remaining: { status: "idle" },
+      showsError: true,
+    },
+    {
+      name: "재확인 요청이 거부됨",
+      outcome: new Error("재확인 실패"),
+      state: { status: "error", pet: null, requestedId: pet.id },
+      remaining: { status: "idle" },
+      showsError: true,
+    },
+  ] satisfies {
+    name: string;
+    outcome: boolean | Error;
+    state: ServerPetState;
+    remaining: AccessRecheckState;
+    showsError: boolean;
+  }[];
+
+  for (const { name, outcome, state, remaining, showsError } of cases) {
     const recheck = Promise.withResolvers<boolean>();
+    let snapshot: ServerPetState = { status: "loading", pet: null, requestedId: pet.id };
+    let recheckSnapshot: AccessRecheckState = { status: "checking" };
     const calls: string[] = [];
     const pending = communityFailure(cause, {
       toLogin: () => { calls.push("toLogin"); },
       recheckPet: () => {
         calls.push("recheckPet");
-        return recheck.promise;
+        return recheckCommunityPet({
+          resolve: () => recheck.promise,
+          getSnapshot: () => snapshot,
+          getRecheckSnapshot: () => recheckSnapshot,
+        });
       },
       showError: () => { calls.push("showError"); },
     });
 
     assert.deepEqual(calls, ["recheckPet"], "재확인 중에는 오류를 표시하지 않음");
-    if (outcome === "실패") recheck.reject(new Error("재확인 실패"));
+    snapshot = state;
+    recheckSnapshot = remaining;
+    if (outcome instanceof Error) recheck.reject(outcome);
     else recheck.resolve(outcome);
     await pending;
 
-    const expected = outcome === false ? ["recheckPet"] : ["recheckPet", "showError"];
-    assert.deepEqual(calls, expected, `재확인 결과: ${outcome}`);
+    const expected = showsError ? ["recheckPet", "showError"] : ["recheckPet"];
+    assert.deepEqual(calls, expected, name);
   }
 });

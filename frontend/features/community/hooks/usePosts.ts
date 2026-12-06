@@ -12,6 +12,8 @@ import type {
 } from "@/features/community/types/post";
 import { appendPosts, pickCategory } from "@/features/community/utils/postList";
 import { useOptionalSelectedPetContext } from "@/features/pet/hooks/SelectedServerPet";
+import { hasNoPet } from "@/features/pet/utils/emptyPetEntry";
+import type { createServerPetSelection } from "@/features/pet/utils/serverPetSelection";
 
 // 로그인한 계정을 보고 서버 글과 브라우저 데모 중 무엇을 쓸지 고른다(#104-S9).
 export function useCommunitySource() {
@@ -42,6 +44,7 @@ export async function communityFailure(
   if (isLoginRequired(cause)) return toLogin();
   if (cause instanceof ApplicationError && cause.code === "PET_REQUIRED") {
     try {
+      // 0마리로 확인된 경우 진입 가드가 첫 선택 화면으로 보낸다.
       if (!(await recheckPet())) return;
     } catch {
       return showError();
@@ -50,9 +53,22 @@ export async function communityFailure(
   showError();
 }
 
+type CommunityPetSelection = Pick<
+  ReturnType<typeof createServerPetSelection>,
+  "resolve" | "getSnapshot" | "getRecheckSnapshot"
+>;
+
+export async function recheckCommunityPet(selection: CommunityPetSelection) {
+  await selection.resolve();
+  return !hasNoPet(selection.getSnapshot(), selection.getRecheckSnapshot());
+}
+
 export function useCommunityPetRecheck() {
-  const resolve = useOptionalSelectedPetContext()?.resolve;
-  return useCallback(() => resolve?.() ?? Promise.resolve(true), [resolve]);
+  const { resolve, getSnapshot, getRecheckSnapshot } = useOptionalSelectedPetContext() ?? {};
+  return useCallback(async () => {
+    if (!resolve || !getSnapshot || !getRecheckSnapshot) return true;
+    return recheckCommunityPet({ resolve, getSnapshot, getRecheckSnapshot });
+  }, [resolve, getSnapshot, getRecheckSnapshot]);
 }
 
 function isNotFound(cause: unknown) {
