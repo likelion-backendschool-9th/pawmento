@@ -48,8 +48,15 @@ export function AdminReportPreview({ reports, resolve }: { reports: PreviewRepor
 
 function ReportDetail({ report, resolve }: { report: PreviewReport; resolve: ResolveReport }) {
   const title = useRef<HTMLHeadingElement>(null);
+  const memoHeading = useRef<HTMLHeadingElement>(null);
+  const focusSavedMemo = useRef(false);
   const [memoError, setMemoError] = useState("");
   useEffect(() => { title.current?.focus(); }, []);
+  useEffect(() => {
+    if (report.status === "대기" || !focusSavedMemo.current) return;
+    focusSavedMemo.current = false;
+    memoHeading.current?.focus();
+  }, [report.status]);
 
   return <>
     <h3 ref={title} tabIndex={-1}>{report.title}</h3>
@@ -74,6 +81,7 @@ function ReportDetail({ report, resolve }: { report: PreviewReport; resolve: Res
         setMemoError("처리 사유를 입력해 주세요.");
         return;
       }
+      focusSavedMemo.current = true;
       resolve(report.id, form.get("status") === "기각" ? "기각" : "처리 완료", memo);
     }}>
       <label>처리 결과<select name="status">
@@ -82,9 +90,9 @@ function ReportDetail({ report, resolve }: { report: PreviewReport; resolve: Res
       <label>처리 사유<textarea name="memo" required maxLength={500} rows={3} onChange={() => setMemoError("")} /></label>
       {memoError && <p className="error" role="alert">{memoError}</p>}
       <button className="button primary" type="submit">처리 결과 저장</button>
-    </form> : report.memo && <div role="status">
-      <h3>처리 사유</h3>
-      <p>{report.memo}</p>
+    </form> : report.memo && <div>
+      <h3 ref={memoHeading} tabIndex={-1} aria-describedby="admin-report-saved-memo">처리 사유</h3>
+      <p id="admin-report-saved-memo">{report.memo}</p>
     </div>}
   </>;
 }

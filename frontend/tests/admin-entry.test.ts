@@ -35,7 +35,7 @@ test("#645-S12 관리자 하위 경로만 관리자 진입 처리에 포함한�
   assert.equal(isAdminPath("/administrator"), false);
 });
 
-test("#645-S11 예시 신고 처리와 초기화가 집계에 반영되고 공통 날짜의 값이 유지된다", () => {
+test("#791-S2 예시 신고 처리·기각의 사유, 대상 상태와 집계를 반영한다", () => {
   const initial = createAdminPreview();
   const processed = resolvePreviewReport(initial.reports, "보고-001", "처리 완료", "검토 완료");
   const dismissed = resolvePreviewReport(processed, "보고-002", "기각", "조치 대상 아님");
@@ -46,6 +46,9 @@ test("#645-S11 예시 신고 처리와 초기화가 집계에 반영되고 공�
   assert.equal(dismissed[1].targetStatus, "공개");
   assert.equal(resolvePreviewReport(processed, "보고-001", "기각", "다른 사유")[0].status, "처리 완료");
   assert.equal(resolvePreviewReport(initial.reports, "보고-003", "처리 완료", "대상 삭제 확인")[2].targetStatus, "삭제됨");
+});
+
+test("#645-S11 예시 신고를 초기화하고 두 기간의 공통 날짜 값을 유지한다", () => {
   assert.deepEqual(reportCounts(createAdminPreview().reports), { "대기": 3, "처리 완료": 1, "기각": 0 });
   assert.equal(createAdminPreview().reports[0].targetStatus, "공개");
   assert.deepEqual(previewDays(30).slice(-7), previewDays(7));
