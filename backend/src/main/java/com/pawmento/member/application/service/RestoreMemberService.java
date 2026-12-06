@@ -38,7 +38,8 @@ public class RestoreMemberService implements RestoreMemberUseCase {
 	@Transactional
 	public LoginMemberResult restore(RestoreMemberCommand command) {
 		String token = command.restoreToken();
-		if (token == null || token.isBlank()) {
+		// 창을 연 로그인 시도의 토큰인지 먼저 본다. 다르면 토큰을 쓰지 않아 다른 탭의 복구는 그대로 할 수 있다 (#701-S7)
+		if (token == null || token.isBlank() || !restoreTokens.matches(token, command.restoreKey())) {
 			throw new RestoreNotAllowedException();
 		}
 		Instant now = Instant.now(clock);

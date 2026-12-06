@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.CookieValue;
 
 import com.pawmento.global.error.ErrorCode;
-import com.pawmento.global.error.ErrorResponse;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.in.LoginMemberCommand;
 import com.pawmento.member.application.port.in.SocialLoginMemberCommand;
@@ -123,10 +122,11 @@ class AuthController {
 
 	// 복구 안내 때 받은 MEMBER_RESTORE 쿠키로 복구하고 로그인한다. 복구 쿠키는 지운다 (#155-S11).
 	// 본문은 없지만 로그아웃처럼 Content-Type: application/json을 요구해, 다른 사이트의 폼이 복구를 시키지 못하게 한다
+	// 본문의 restoreKey는 복구 안내(409)에서 받은 값이다. 쿠키의 토큰과 같은 로그인 시도일 때만 복구한다 (#701-S7)
 	@PostMapping(path = "/restore", consumes = MediaType.APPLICATION_JSON_VALUE)
 	ResponseEntity<MemberResponse> restore(@CookieValue(name = RestoreCookie.NAME, required = false) String restoreToken,
-			HttpServletRequest httpRequest) {
-		LoginMemberResult result = restoreMemberUseCase.restore(new RestoreMemberCommand(restoreToken));
+			@Valid @RequestBody RestoreMemberRequest request, HttpServletRequest httpRequest) {
+		LoginMemberResult result = restoreMemberUseCase.restore(new RestoreMemberCommand(restoreToken, request.restoreKey()));
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())
 				.header(HttpHeaders.SET_COOKIE, restoreCookie.expire(httpRequest).toString())
@@ -150,7 +150,8 @@ class AuthController {
 			return ResponseEntity.status(HttpStatus.CONFLICT)
 					.header(HttpHeaders.SET_COOKIE,
 							restoreCookie.issue(restore.restoreToken(), restore.validFor(), httpRequest).toString())
-					.body(new ErrorResponse(ErrorCode.WITHDRAWAL_PENDING, WITHDRAWAL_PENDING_MESSAGE));
+					.body(new WithdrawalPendingResponse(ErrorCode.WITHDRAWAL_PENDING.name(), WITHDRAWAL_PENDING_MESSAGE,
+							restore.restoreKey()));
 		}
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())

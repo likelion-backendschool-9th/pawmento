@@ -111,6 +111,9 @@ class WithdrawalRestoreScenarioTest {
 				"select token_hash, auth_version, expires_at from member_restore_token where member_id = ?", memberId);
 		assertThat(saved.get("token_hash")).isEqualTo(restoreTokens.hash(token));
 		assertThat(saved.get("auth_version")).isEqualTo(2);
+		// 본문의 복구 키는 그 토큰에서 만든 공개 값이고 저장 해시와 다르다 (#701-S7)
+		String restoreKey = com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$.restoreKey");
+		assertThat(restoreKey).isEqualTo(restoreTokens.key(token)).isNotEqualTo(saved.get("token_hash"));
 
 		// 마감 5분 전이면 10분이 아니라 마감까지만 쓸 수 있다
 		String nearDeadline = uniqueEmail();
@@ -219,7 +222,8 @@ class WithdrawalRestoreScenarioTest {
 		Long memberId = signUp(email);
 		withdrawAt(memberId, Instant.now().minus(Duration.ofDays(10)));
 
-		mockMvc.perform(post("/api/v1/auth/restore").contentType(MediaType.APPLICATION_JSON))
+		mockMvc.perform(post("/api/v1/auth/restore").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"restoreKey\":\"0123456789abcdef0123456789abcdef\"}"))
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 		assertThat(memberRow(memberId).get("status")).as("쿠키 없음").isEqualTo("WITHDRAWN");
@@ -374,6 +378,32 @@ class WithdrawalRestoreScenarioTest {
 		assertThat(storedRefreshToken(sub)).isEqualTo(stored);
 	}
 
+	@Test
+	@DisplayName("#701-S7 [권한] 다른 탭에서 다른 탈퇴 계정의 복구 안내를 받아 쿠키가 바뀌면 먼저 연 창의 키로는 복구하지 않고, 바뀐 쿠키의 복구는 그대로 된다")
+	void restoreKeyBindsTheLoginAttempt() throws Exception {
+		String first = uniqueEmail();
+		String second = uniqueEmail();
+		Long firstId = signUp(first);
+		Long secondId = signUp(second);
+		withdrawAt(firstId, Instant.now().minus(Duration.ofDays(10)));
+		withdrawAt(secondId, Instant.now().minus(Duration.ofDays(10)));
+
+		MockHttpServletResponse firstGuide = login(first, PASSWORD).andExpect(status().isConflict()).andReturn().getResponse();
+		String firstKey = com.jayway.jsonpath.JsonPath.read(firstGuide.getContentAsString(), "$.restoreKey");
+		// 다른 탭의 로그인으로 탭이 함께 쓰는 복구 쿠키가 두 번째 계정의 것으로 바뀐다
+		Cookie shared = restoreCookieOf(login(second, PASSWORD).andExpect(status().isConflict()).andReturn().getResponse());
+
+		restore(shared, firstKey).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		assertThat(memberRow(firstId).get("status")).as("첫 계정").isEqualTo("WITHDRAWN");
+		assertThat(memberRow(secondId).get("status")).as("쿠키의 계정도 그대로").isEqualTo("WITHDRAWN");
+		mockMvc.perform(post("/api/v1/auth/restore").cookie(shared).contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION"));
+
+		restore(shared).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(secondId));
+		assertThat(memberRow(firstId).get("status")).as("첫 계정은 다시 로그인해야 복구").isEqualTo("WITHDRAWN");
+	}
+
 	private String storedRefreshToken(String sub) {
 		return jdbcTemplate.queryForObject(
 				"select encrypted_refresh_token from social_account where provider = 'GOOGLE' and provider_user_id = ?",
@@ -386,8 +416,14 @@ class WithdrawalRestoreScenarioTest {
 				+ "where id = ?", Timestamp.from(withdrawnAt), memberId);
 	}
 
+	// 화면처럼 복구 안내(409)에서 받은 키를 본문에 싣는다. 키는 그 쿠키의 토큰에서 만든 값이다 (#701-S7)
 	private ResultActions restore(Cookie restoreCookie) throws Exception {
-		return mockMvc.perform(post("/api/v1/auth/restore").cookie(restoreCookie).contentType(MediaType.APPLICATION_JSON));
+		return restore(restoreCookie, restoreTokens.key(restoreCookie.getValue()));
+	}
+
+	private ResultActions restore(Cookie restoreCookie, String restoreKey) throws Exception {
+		return mockMvc.perform(post("/api/v1/auth/restore").cookie(restoreCookie).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"restoreKey\":\"" + restoreKey + "\"}"));
 	}
 
 	private Cookie restoreCookieOf(MockHttpServletResponse response) {

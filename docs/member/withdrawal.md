@@ -101,7 +101,7 @@
 ## 3. 보관 중 로그인 → 복구 안내 (#155-R3)
 마감(`withdrawn_at + 30일`) 전에 본인 확인(비밀번호·소셜 인증)을 마치면, 로그인 대신 복구를 물어본다.
 
-복구 안내는 예외로 만들지 않는다. 공통 `GlobalExceptionHandler`는 상태 충돌을 `CONFLICT`로만 응답하고 쿠키를 붙이지 못하기 때문이다. 로그인 입력 포트(`LoginMemberUseCase`, `SocialLoginMemberUseCase`)의 결과(`LoginMemberResult`)가 "로그인됨"과 "복구 필요(복구 토큰 포함)"를 구분해 돌려주고, `AuthController`가 "복구 필요"면 409 본문 `{"code":"WITHDRAWAL_PENDING","message":"…"}`과 `MEMBER_RESTORE` 쿠키를 함께 만든다. (고침 #155: 리뷰 — 에러 코드 추가만으로는 409와 쿠키가 함께 내려가지 않음)
+복구 안내는 예외로 만들지 않는다. 공통 `GlobalExceptionHandler`는 상태 충돌을 `CONFLICT`로만 응답하고 쿠키를 붙이지 못하기 때문이다. 로그인 입력 포트(`LoginMemberUseCase`, `SocialLoginMemberUseCase`)의 결과(`LoginMemberResult`)가 "로그인됨"과 "복구 필요(복구 토큰 포함)"를 구분해 돌려주고, `AuthController`가 "복구 필요"면 409 본문 `{"code":"WITHDRAWAL_PENDING","message":"…","restoreKey":"…"}`과 `MEMBER_RESTORE` 쿠키를 함께 만든다. (고침 #155: 리뷰 — 에러 코드 추가만으로는 409와 쿠키가 함께 내려가지 않음) `restoreKey`는 그 복구 토큰에서 만든 공개 값(`SHA-256("restore-key:"+토큰)` 앞 32자, 저장 해시와 다름)이다. 쿠키는 탭끼리 함께 써서 다른 탭의 복구 안내가 쿠키를 바꿀 수 있으므로, 화면은 이 키를 복구 요청에 실어 창을 연 로그인 시도의 계정만 복구한다 (고침 #155: #777 리뷰, 복구 요청을 로그인 시도에 묶음)
 
 #155-S8 이메일 로그인 [테스트]
 - Given A가 탈퇴한 지 10일 지났다
@@ -129,13 +129,14 @@
 
 #155-S11 정상 [테스트]
 - Given S8로 `MEMBER_RESTORE` 쿠키를 받았다
-- When  `POST /api/v1/auth/restore`에 `Content-Type: application/json`으로 보낸다
+- When  `POST /api/v1/auth/restore`에 `Content-Type: application/json`과 본문 `{"restoreKey":"…"}`(S8 응답의 값)로 보낸다 (고침 #155: #777 리뷰)
 - Then  200과 회원 정보, 새 `ACCESS_TOKEN` 쿠키(`ver` 2)를 받는다
 - Then  `status`가 `ACTIVE`, `withdrawn_at`이 비어 있다
 - Then  새 토큰으로 `GET /api/v1/members/me`는 200, 탈퇴 전 토큰(`ver` 1)으로는 401이다
 - Then  S4에서 넘긴 보리의 소유자는 그대로 C다
 
 복구 토큰은 발급할 때의 탈퇴 세대에 묶는다. `member_restore_token`에 발급 시점의 `auth_version`을 함께 저장하고, 복구는 아래 조건을 모두 만족할 때만 한 번 성공한다. 복구하면 그 회원의 남은 복구 토큰을 모두 지우고, 다시 탈퇴하면 `auth_version`이 올라 이전 탈퇴의 토큰은 조건에 맞지 않는다. (고침 #155: 리뷰 — 재탈퇴 뒤 이전 복구 토큰 재사용)
+- 본문의 `restoreKey`가 쿠키 토큰의 키와 같다. 토큰을 쓰거나 회원을 잠그기 전에 일정 시간 비교로 확인하고, 다르면 토큰을 쓰지 않아 쿠키의 복구는 그대로 할 수 있다. 본문에 키가 없으면 400 `VALIDATION`이다 (고침 #155: #777 리뷰)
 - 토큰이 있고 만료 전이다. 회원 행을 먼저 잠근 뒤 토큰을 id로 지우고, 지운 행이 1개일 때만 계속한다(한 번만 쓰임). (고침 #155: 리뷰)
 - 토큰의 `auth_version`이 회원의 현재 `auth_version`과 같다
 - 회원이 `WITHDRAWN`이고 마감 전이다. 회원 행을 `FOR UPDATE`로 잠근 상태에서 상태·마감·세대를 확인하고 저장한다. 같은 회원의 복구 요청끼리, 복구와 하드 삭제는 이 잠금에서 서로 기다린다. (고침 #155: 리뷰 — 조건부 갱신 대신 회원 행 잠금. 마감 계산을 SQL로 옮기지 않고 회원 행 먼저 잠금 규칙과 맞춤)
@@ -143,6 +144,8 @@
 #155-S12 복구 확인 실패 [테스트]
 - When  쿠키 없이, 만료된 쿠키로, 이미 한 번 쓴 쿠키로 각각 복구한다
 - Then  모두 403 `FORBIDDEN`이고 상태가 바뀌지 않는다
+- When  다른 탭의 로그인으로 쿠키가 다른 탈퇴 계정의 것으로 바뀐 뒤, 먼저 받은 안내의 키로 복구한다
+- Then  403 `FORBIDDEN`이고 두 계정 모두 상태가 바뀌지 않으며, 바뀐 쿠키와 그 키로는 복구된다(#701-S7) (고침 #155: #777 리뷰)
 - Given A가 탈퇴한 뒤 브라우저 1·2에서 로그인해 복구 토큰 T1·T2를 받았다
 - When  T1으로 복구하고, 10분 안에 다시 탈퇴한 뒤, T2로 복구한다
 - Then  T2는 403이고 A는 `WITHDRAWN` 그대로다
