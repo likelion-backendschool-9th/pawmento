@@ -228,6 +228,32 @@ class ConsentGateScenarioTest {
 			.content("{\"code\":\"%s\",\"redirectUri\":\"http://localhost:3000/auth/callback/kakao\"}".formatted(code)));
 	}
 
+	@Test
+	@DisplayName("#751-S1 막기가 켜진 뒤 소셜로 처음 가입했거나 동의 없이 이메일로 가입한 회원은 가입 완료가 아니고(PENDING), 처음 필수 동의를 마친 시각에 한 번 완료되며 재동의로 바뀌지 않는다 (#815)")
+	void signupCompletesAtFirstRequiredConsent() throws Exception {
+		String social = newEmail();
+		Cookie socialCookie = accessTokenCookie(kakaoLogin("kakao-" + UUID.randomUUID(), social).andReturn());
+		String email = newEmail();
+		signUpWithoutConsent(email);
+		Cookie emailCookie = accessTokenCookie(login(email).andExpect(status().isOk()).andReturn());
+
+		for (String each : java.util.List.of(social, email)) {
+			assertThat(signupCompletionOf(each)).as(each).isEqualTo("PENDING");
+			assertThat(signupCompletedAtOf(each)).as(each).isNull();
+		}
+
+		agree(socialCookie, REQUIRED).andExpect(status().isNoContent());
+		agree(emailCookie, REQUIRED).andExpect(status().isNoContent());
+
+		for (String each : java.util.List.of(social, email)) {
+			assertThat(signupCompletionOf(each)).as(each).isEqualTo("COMPLETED");
+			assertThat(signupCompletedAtOf(each)).as(each).isEqualTo(firstConsentAtOf(each));
+		}
+		java.sql.Timestamp completed = signupCompletedAtOf(social);
+		agree(socialCookie, REQUIRED).andExpect(status().isNoContent());
+		assertThat(signupCompletedAtOf(social)).as("재동의 뒤 가입 완료 시각").isEqualTo(completed);
+	}
+
 	// 이 기능 전의 가입 화면처럼 동의 없이 가입한다 (#506-S3)
 	private void signUpWithoutConsent(String email) throws Exception {
 		mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
@@ -265,6 +291,21 @@ class ConsentGateScenarioTest {
 	private Integer locationConsentVersionOf(String email) {
 		return jdbcTemplate.queryForObject("select location_consent_version from member where email = ?", Integer.class,
 				email);
+	}
+
+	private String signupCompletionOf(String email) {
+		return jdbcTemplate.queryForObject("select signup_completion from member where email = ?", String.class, email);
+	}
+
+	private java.sql.Timestamp signupCompletedAtOf(String email) {
+		return jdbcTemplate.queryForObject("select signup_completed_at from member where email = ?",
+				java.sql.Timestamp.class, email);
+	}
+
+	private java.sql.Timestamp firstConsentAtOf(String email) {
+		return jdbcTemplate.queryForObject("""
+				select min(c.agreed_at) from member_consent c join member m on m.id = c.member_id where m.email = ?
+				""", java.sql.Timestamp.class, email);
 	}
 
 	private Long memberIdOf(String email) {

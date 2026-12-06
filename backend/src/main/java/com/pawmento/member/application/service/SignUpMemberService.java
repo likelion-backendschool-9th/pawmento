@@ -40,6 +40,7 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 	private final UseEmailVerificationTokenPort useVerificationTokenPort;
 	private final VerificationCodes codes;
 	private final RecordConsentPort recordConsentPort;
+	private final ConsentGateSwitch consentGate;
 
 	// 태그 충돌은 실패한 트랜잭션 안에서 다시 시도할 수 없어, 메서드에는 트랜잭션을 걸지 않는다.
 	// 한 번의 시도를 새 트랜잭션으로 실행하고, 지면 그 시도만 롤백한 뒤 처음부터 다시 한다 (#137-S10)
@@ -91,6 +92,14 @@ public class SignUpMemberService implements SignUpMemberUseCase {
 		// 기록을 만든 회원이 "동의하지 않음"으로 함께 지워질 수 있다 (#519 리뷰)
 		if (agreed != null) {
 			ConsentAgreement.apply(member, agreed);
+			member.completeSignup(now);
+		}
+		// 동의 없이 가입했다. 막기가 켜져 있으면 동의가 가입 조건이라 첫 필수 동의 때 완료로 센다 (#751-R1, #815)
+		else if (consentGate.enabled()) {
+			member.awaitSignupCompletion();
+		}
+		else {
+			member.completeSignup(now);
 		}
 		Member saved = saveMemberPort.save(member);
 		// #506-S2 동의 이력은 회원과 같은 트랜잭션에 쌓는다. 회원 id가 필요해 저장 뒤에 적는다

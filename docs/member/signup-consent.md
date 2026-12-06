@@ -180,6 +180,11 @@
      - 구현: 새 테이블 `location_revocation`(회원, `idempotency_key`, `expected_revision`, `status` PROCESSING·COMPLETED, 생성·완료 시각. 유니크 (회원, 키)·(회원, 세대), 회원 외래 키). `RevokeLocationConsentUseCase.revokeAll`이 회원 행을 잠그고 ① 같은 키면 원래 작업(세대가 다르면 409) ② 세대가 다르면 STALE ③ 같은 세대의 작업이 있으면 그 작업 ④ 아니면 동의 무효화·확인자료 삭제·작업 생성 순서로 판단한다. 동의 조회 결과에 `revocationStatus`(가장 최근 작업, 없으면 NONE)를 더한다. 하드 삭제는 회원보다 먼저 작업 행을 지운다. 위치는 넣지 않는다(#597-R9). 공개 DELETE(#595)의 동작은 그대로다
      - 확인: `LocationConsentScenarioTest`의 #597-S5(처리 중 재동의 409, 같은 키 다른 세대 409, STALE, 같은 키 재시도), #597-S4(중복·다른 기기 같은 세대는 작업 하나), `HardDeleteWithdrawnMembersTest`의 #155-S14
    - 9-3 회원 위치 게이트(#597-S3 일부): 회원 단위 advisory lock(별도 풀, 획득 제한 시간, 실패 503, 잠금 순서 회원 → pet), 게이트 안 세대 재검사, 철회 수락도 같은 게이트에서 한다
+10. 관리자 가입 집계용 가입 완료 시각 — [#815](https://github.com/likelion-backendschool-9th/pawmento/issues/815) ([#751-R1](../admin/activation-metrics.md))
+   - `member.signup_completion`(`COMPLETED`·`PENDING`·`UNKNOWN`)과 `signup_completed_at`. 동의와 함께 가입하면 가입 시각에 `COMPLETED`, 동의 없이 회원 행이 생기면 막기가 켜져 있을 때 `PENDING`(소셜 첫 가입·호환 경로)이고 꺼져 있을 때 가입 시각에 `COMPLETED`다. `PENDING`은 처음 필수 동의(`POST /me/consents`)를 마친 시각에 `COMPLETED`가 되고, 재동의는 시각을 바꾸지 않는다
+   - 이 열이 생기기 전 회원은 `UNKNOWN`으로 생기고 `db/member-signup-completion.sql`이 판별 가능한 회원만 바꾼다. 회원 행과 동의 이력이 같은 시각이면 동의와 함께 가입한 회원이라 `COMPLETED`, `consent_version = 0`이면 `PENDING`, 나머지는 `UNKNOWN`으로 남아 집계에서 빠진다
+   - 입력 포트 `ListSignupCompletionsUseCase.list([from, toExclusive))`는 `COMPLETED`인 완료 시각만 오름차순으로 돌려준다. 회원 id·개인정보는 주지 않고 권한 확인은 관리자 쪽이 한다
+   - 확인: `SignupCompletionScenarioTest`(막기 꺼짐, 범위, 옛 회원 채우기), `ConsentGateScenarioTest`의 #751-S1(막기 켜짐, 첫 필수 동의, 재동의)
 ## 정한 것
 - 필수 동의는 서비스 이용약관, 개인정보 수집·이용, 만 14세 이상 확인 3개다. 위치정보 이용약관은 선택이고, 동의하지 않으면 위치 기능만 쓸 수 없다. 위치 기능을 처음 쓸 때 동의를 받는다. (12/3 결정, 고침 #506: 처음엔 위치정보도 필수였음)
 - 위치정보 동의는 묶음 버전(`consent_version`)과 따로 `member.location_consent_version`에 둔다. 선택 항목이라 동의 전 막기(R3)에 쓰지 않고, 위치 기능만 이 값으로 막는다. 위치정보 이용약관이 바뀌면 이 값이 옛 버전인 회원은 위치 기능을 쓸 때 다시 동의한다.
@@ -200,6 +205,8 @@
 - 탈퇴 확인 화면과 약관·개인정보 처리방침에 "탈퇴 후 30일이 지나면 가족 반려동물에 남긴 기록과 커뮤니티 글까지 모두 지워져요"를 넣는다([#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511), 고침 #506: 12/3 — 기록을 남기던 #155 결정이 바뀜).
 
 - 위치 동의 세대(`location_consent_revision`)는 약관 버전(`location_consent_version`)과 따로 둔다. 버전은 약관이 바뀔 때만 바뀌어 "철회 뒤 같은 버전에 다시 동의"를 구분하지 못하기 때문이다. 세대는 동의할 때마다 1 오르고 내려가지 않는다 (#774)
+
+- 가입 완료는 가입할 때 확정해 저장한다. 막기 스위치는 그때그때 설정값이고 `consent_version`은 동의하면 덮어써져, 나중에는 가입 당시 동의가 조건이었는지 알 수 없기 때문이다 (#815, #751-R1)
 
 ## 가정
 - 막지 않는 API는 S6의 목록이 전부다. 반려동물 등록 같은 첫 화면 API도 동의 뒤에만 쓴다.
