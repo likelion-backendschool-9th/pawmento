@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { useState } from "react";
-import { getPreviewMemberHistoryPage, lookupPreviewMember, type PreviewReport } from "../utils/adminPreviewData";
-import { previewReportHref } from "./AdminWorkspace";
+import {
+  getPreviewMemberHistoryPage, lookupPreviewMember, type PreviewMemberHistoryItem, type PreviewReport,
+} from "../utils/adminPreviewData";
+import { PreviewPagination, previewReportHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 export function AdminMemberPreview({ reports, query, onSearch }: {
@@ -41,19 +43,17 @@ export function AdminMemberPreview({ reports, query, onSearch }: {
         <div><dt>계정 상태</dt><dd>{result.member.status}</dd></div>
         <div><dt>직접 소유한 반려동물</dt><dd>{result.ownedPetCount}마리</dd></div>
       </dl>
-      <MemberReportHistory
-        history={getPreviewMemberHistoryPage(result.member, reports, page)}
-        onPageChange={setPage}
-      />
+      <MemberReportHistory {...getPreviewMemberHistoryPage(result.member, reports, page)} onPageChange={setPage} />
     </>}
   </section>;
 }
 
-function MemberReportHistory({ history, onPageChange }: {
-  history: ReturnType<typeof getPreviewMemberHistoryPage>;
+function MemberReportHistory({ items, page, pageCount, onPageChange }: {
+  items: PreviewMemberHistoryItem[];
+  page: number;
+  pageCount: number;
   onPageChange: (page: number) => void;
 }) {
-  const { items, page, pageCount } = history;
 
   return <>
     <h3 id="admin-member-report-history">관련 신고와 조치</h3>
@@ -72,10 +72,6 @@ function MemberReportHistory({ history, onPageChange }: {
           </tr>)}</tbody>
         </table>
       </div>}
-    {pageCount > 1 && <nav className={styles.reportPagination} aria-label="관련 신고 이력 페이지">
-      <button type="button" className={styles.control} disabled={page === 1} onClick={() => onPageChange(page - 1)}>이전 페이지</button>
-      <span role="status">{page} / {pageCount} 페이지</span>
-      <button type="button" className={styles.control} disabled={page === pageCount} onClick={() => onPageChange(page + 1)}>다음 페이지</button>
-    </nav>}
+    <PreviewPagination page={page} pageCount={pageCount} label="관련 신고 이력 페이지" onChange={onPageChange} />
   </>;
 }

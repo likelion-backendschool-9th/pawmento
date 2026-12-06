@@ -70,6 +70,7 @@ test("#794-S1 회원 ID와 정확한 닉네임·태그로만 회원을 찾고 �
   const byId = lookupPreviewMember("  예시-101  ");
   assert.equal(byId.status, "found");
   assert.deepEqual(lookupPreviewMember("예시회원#0101"), byId);
+  assert.deepEqual(lookupPreviewMember("101"), byId, "실제 API의 숫자 회원 ID로도 같은 회원을 찾는다");
 
   const sameName = lookupPreviewMember("예시회원#0102");
   assert.equal(sameName.status, "found");

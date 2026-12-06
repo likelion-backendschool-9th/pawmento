@@ -59,14 +59,25 @@ export function getPreviewReportPage(reports: PreviewReport[], filter: ReportFil
   return getPreviewPage(filtered, requestedPage);
 }
 
-type PreviewMember = {
+export type MemberStatus = "정상";
+export type MemberReportRole = "신고자" | "신고 대상 작성자";
+
+export type PreviewMember = {
   id: string;
   nickname: string;
   tag: string;
   joinedAt: string;
-  status: string;
+  status: MemberStatus;
   petRoles: ("소유" | "가족")[];
-  reportRelations: Partial<Record<string, { role: "신고자" | "신고 대상 작성자"; showMemo: boolean }>>;
+  reportRelations: Partial<Record<string, { role: MemberReportRole; showMemo: boolean }>>;
+};
+
+export type PreviewMemberHistoryItem = {
+  id: string;
+  role: MemberReportRole;
+  status: ReportStatus;
+  received: string;
+  memo?: string;
 };
 
 const members: PreviewMember[] = [
@@ -85,12 +96,18 @@ const members: PreviewMember[] = [
   },
 ];
 
+const memberIdPrefix = "예시-";
+
 export function lookupPreviewMember(input: string) {
   const query = input.trim();
-  if (!/^(?:예시-)?[1-9][0-9]*$/.test(query) && !/^[^#]+#[0-9]{4}$/.test(query)) {
+  const idMatch = /^(?:예시-)?([1-9][0-9]*)$/.exec(query);
+  if (!idMatch && !/^[^#]+#[0-9]{4}$/.test(query)) {
     return { status: "invalid" } as const;
   }
-  const member = members.find(({ id, nickname, tag }) => query === id || query === `${nickname}#${tag}`);
+  // 실제 API의 숫자 회원 ID로도 찾도록 `101`과 `예시-101`을 같은 회원으로 본다.
+  const member = members.find(({ id, nickname, tag }) => idMatch
+    ? id === memberIdPrefix + idMatch[1]
+    : query === `${nickname}#${tag}`);
   if (!member) return { status: "missing" } as const;
 
   const ownedPetCount = member.petRoles.filter((role) => role === "소유").length;
@@ -98,7 +115,7 @@ export function lookupPreviewMember(input: string) {
 }
 
 export function getPreviewMemberHistoryPage(member: PreviewMember, reports: PreviewReport[], requestedPage: number) {
-  const history = reports.flatMap((report) => {
+  const history = reports.flatMap((report): PreviewMemberHistoryItem[] => {
     const relation = member.reportRelations[report.id];
     if (!relation) return [];
     return [{
