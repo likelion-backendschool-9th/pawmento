@@ -3,7 +3,7 @@ import test from "node:test";
 import { adminLoginDestination } from "../features/member/utils/adminLoginDestination.ts";
 import { destinationAfterSocialLogin } from "../features/member/oauth.ts";
 import { isAdminPath } from "../features/shell/utils/httpEntryRoute.ts";
-import { createAdminPreview, getPreviewReportPage, previewDays, reportCounts, resolvePreviewReport } from "../features/admin/utils/adminPreviewData.ts";
+import { createAdminPreview, getPreviewMemberHistoryPage, getPreviewReportPage, lookupPreviewMember, previewDays, reportCounts, resolvePreviewReport } from "../features/admin/utils/adminPreviewData.ts";
 
 test("#645-S15 관리자 로그인은 허용된 초대 주소만 복원하고 반려동물 조회 없이 진입한다", async () => {
   const admin = { role: "ADMIN" } as const;
@@ -64,4 +64,44 @@ test("#791-S1 데모 신고 목록을 상태별로 페이지를 나누고 원문
   assert.equal(second.page, 2);
   assert.deepEqual(second.items.map(({ id, snapshot }) => [id, snapshot]), [["보고-003", null]]);
   assert.deepEqual(getPreviewReportPage(reports, "기각", 2), { page: 1, pageCount: 1, items: [] });
+});
+
+test("#794-S1 회원 ID와 정확한 닉네임·태그로만 회원을 찾고 형식 오류와 결과 없음을 구분한다", () => {
+  const byId = lookupPreviewMember("  예시-101  ");
+  assert.equal(byId.status, "found");
+  assert.deepEqual(lookupPreviewMember("예시회원#0101"), byId);
+  assert.deepEqual(lookupPreviewMember("101"), byId, "실제 API의 숫자 회원 ID로도 같은 회원을 찾는다");
+
+  const sameName = lookupPreviewMember("예시회원#0102");
+  assert.equal(sameName.status, "found");
+  assert.equal(sameName.member.id, "예시-102");
+
+  assert.equal(lookupPreviewMember("예시회원").status, "invalid");
+  assert.equal(lookupPreviewMember("예시회원#101").status, "invalid");
+  assert.equal(lookupPreviewMember("예시회원#9999").status, "missing");
+  assert.equal(lookupPreviewMember("예시-999").status, "missing");
+});
+
+test("#794-S2 직접 소유 수와 관계별 신고를 표시하고 허용된 조치만 공유 데이터에서 읽는다", () => {
+  const firstMember = lookupPreviewMember("예시-101");
+  const secondMember = lookupPreviewMember("예시-102");
+  assert.equal(firstMember.status, "found");
+  assert.equal(secondMember.status, "found");
+  assert.equal(firstMember.ownedPetCount, 1);
+  assert.equal(secondMember.ownedPetCount, 0);
+
+  let { reports } = createAdminPreview();
+  reports = resolvePreviewReport(reports, "보고-001", "처리 완료", "공개 가능한 조치 사유");
+  reports = resolvePreviewReport(reports, "보고-002", "기각", "이력 표에서 숨기는 사유");
+
+  const first = getPreviewMemberHistoryPage(firstMember.member, reports.toReversed(), 1);
+  assert.equal(first.pageCount, 2);
+  assert.deepEqual(first.items.map(({ id, role, status, memo }) => [id, role, status, memo]), [
+    ["보고-001", "신고자", "처리 완료", "공개 가능한 조치 사유"],
+    ["보고-002", "신고 대상 작성자", "기각", undefined],
+  ]);
+
+  const second = getPreviewMemberHistoryPage(firstMember.member, reports, 2);
+  assert.deepEqual(second.items.map(({ id }) => id), ["보고-004"]);
+  assert.deepEqual(getPreviewMemberHistoryPage(secondMember.member, reports, 2), { page: 1, pageCount: 1, items: [] });
 });
