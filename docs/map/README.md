@@ -12,6 +12,7 @@
 | [#73](https://github.com/likelion-backendschool-9th/pawmento/issues/73)   | 산책로 기록과 날짜별 보기                           | [walk-route.md](walk-route.md)           |
 | [#167](https://github.com/likelion-backendschool-9th/pawmento/issues/167) | 새로고침 후 진행 중인 산책 복원                     | [walk-resume.md](walk-resume.md)         |
 | [#636](https://github.com/likelion-backendschool-9th/pawmento/issues/636) | 산책이 화면을 옮겨도 이어지게 하기 | [walk-session-keep.md](walk-session-keep.md) |
+| [#809](https://github.com/likelion-backendschool-9th/pawmento/issues/809) | 산책 일시정지와 재개 | [walk-pause.md](walk-pause.md) |
 | [#733](https://github.com/likelion-backendschool-9th/pawmento/issues/733) | 산책 GPS 품질과 기록 공백 처리 | [walk-gps-quality.md](walk-gps-quality.md) |
 | [#172](https://github.com/likelion-backendschool-9th/pawmento/issues/172) | 정보 지도: 동물병원·동물미용·동물보호센터           | [animal-places.md](animal-places.md)     |
 | [#195](https://github.com/likelion-backendschool-9th/pawmento/issues/195) | 정보 지도 검색: 장소 이름·주소, 지역·지하철역       | [place-search.md](place-search.md)       |
