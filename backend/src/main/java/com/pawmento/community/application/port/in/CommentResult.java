@@ -1,0 +1,22 @@
+package com.pawmento.community.application.port.in;
+
+import java.time.Instant;
+
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
+import com.pawmento.community.domain.Comment;
+
+public record CommentResult(
+		Long commentId,
+		Long authorId,
+		String authorNickname,
+		String authorTag,
+		String body,
+		Instant createdAt,
+		boolean edited) {
+
+	public static CommentResult from(Comment comment, PostAuthor author) {
+		return new CommentResult(comment.getId(), comment.getAuthorId(), author.nickname(), author.tag(),
+				comment.getBody(), comment.getCreatedAt(), comment.getEditedAt() != null);
+	}
+
+}

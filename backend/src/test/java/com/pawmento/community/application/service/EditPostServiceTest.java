@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import com.pawmento.community.application.exception.PostNotFoundException;
 import com.pawmento.community.application.port.in.EditPostCommand;
+import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
@@ -29,8 +30,8 @@ class EditPostServiceTest {
 	private final UpdatePostPort update = mock(UpdatePostPort.class);
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
-	private final EditPostService service = new EditPostService(posts, categories, update, authors, attachments,
-			mock(PostAttachmentService.class));
+	private final EditPostService service = new EditPostService(mock(CommunityAccess.class), posts, categories, update,
+			authors, attachments, mock(PostAttachmentService.class), mock(CountPostCommentsPort.class));
 
 	@Test
 	@DisplayName("#21-S9 없는 글이나 지운 글을 고치면 404 예외다")

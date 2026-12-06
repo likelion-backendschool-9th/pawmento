@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.pawmento.community.application.port.in.GetPostAttachmentQuery;
 import com.pawmento.community.application.port.in.GetPostAttachmentUseCase;
 import com.pawmento.community.application.port.in.GetPostAttachmentUseCase.File;
 import com.pawmento.global.security.LoginMember;
@@ -30,13 +31,13 @@ class PostAttachmentController {
 	@GetMapping("/content")
 	ResponseEntity<Resource> content(@LoginMember Long memberId, @PathVariable Long postId,
 			@PathVariable Long assetId, HttpServletRequest request) {
-		return file(attachments.get(postId, assetId, false), request);
+		return file(attachments.get(new GetPostAttachmentQuery(memberId, postId, assetId, false)), request);
 	}
 
 	@GetMapping("/thumbnail")
 	ResponseEntity<Resource> thumbnail(@LoginMember Long memberId, @PathVariable Long postId,
 			@PathVariable Long assetId, HttpServletRequest request) {
-		return file(attachments.get(postId, assetId, true), request);
+		return file(attachments.get(new GetPostAttachmentQuery(memberId, postId, assetId, true)), request);
 	}
 
 	private ResponseEntity<Resource> file(File file, HttpServletRequest request) {

@@ -32,6 +32,7 @@ import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S34, #511)에 있다.
@@ -47,6 +48,9 @@ class PostPurgeScenarioTest {
 
 	@Autowired
 	private SignUpMemberUseCase members;
+
+	@Autowired
+	private PetRegistrationPhotos pets;
 
 	@Autowired
 	private CreatePostUseCase createPost;
@@ -72,8 +76,8 @@ class PostPurgeScenarioTest {
 	@Test
 	@DisplayName("#155-S34 작성자 기준으로 지우면 그 회원의 글이 이미 지운 글까지 모두 없어지고 글 첨부 연결이 풀려 사진은 DELETING이다. 다른 회원의 글은 그대로이고, 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
 	void deleteWrittenBy() {
-		long writer = member();
-		long other = member();
+		long writer = memberWithPet();
+		long other = memberWithPet();
 		long photo = image(writer);
 		long withPhoto = createPost.create(new CreatePostCommand(writer, "CARE", "산책 사진", "본문", List.of(photo)));
 		long alreadyDeleted = createPost.create(new CreatePostCommand(writer, "LIFE", "지운 글", "본문"));
@@ -98,7 +102,7 @@ class PostPurgeScenarioTest {
 	@Test
 	@DisplayName("#155-S34 [동시성] 작성자가 글 사진을 바꾸는 중에 하드 삭제가 시작되면 수정이 끝나기를 기다린 뒤 지워, 새로 붙인 사진까지 참조가 풀려 DELETING이다")
 	void waitsForEditInFlight() throws Exception {
-		long writer = member();
+		long writer = memberWithPet();
 		long oldPhoto = image(writer);
 		long newPhoto = image(writer);
 		long post = createPost.create(new CreatePostCommand(writer, "CARE", "산책 사진", "본문", List.of(oldPhoto)));
@@ -142,9 +146,11 @@ class PostPurgeScenarioTest {
 		return jdbcTemplate.queryForObject("select status from media_assets where id = ?", String.class, assetId);
 	}
 
-	private long member() {
-		return members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "글쓴이"))
+	private long memberWithPet() {
+		long memberId = members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "글쓴이"))
 			.id();
+		pets.createReadyPet(memberId, "콩이", "DOG", null);
+		return memberId;
 	}
 
 	// 글에 붙일 수 있는 상태(검증을 마치고 임시 파일을 지운 상태)의 이미지를 DB에 만든다

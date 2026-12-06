@@ -10,7 +10,8 @@ import { categories } from "@/features/community/utils/categories";
 import type { Post } from "@/features/community/types/community";
 import type { PostApi } from "@/features/community/api/postApi";
 import {
-  isLoginRequired,
+  communityFailure,
+  useCommunityPetRecheck,
   useLoginRedirect,
   usePost,
   usePostActions,
@@ -303,6 +304,7 @@ export function ServerPostDetail({
   const app = useApp();
   const router = useRouter();
   const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
   const loaded = usePost(api, postId);
   const actions = usePostActions(api);
   const reportDialog = useRef<HTMLDialogElement>(null);
@@ -331,8 +333,11 @@ export function ServerPostDetail({
       app.notify("게시글을 삭제했어요.");
       router.push(listHref);
     } catch (cause) {
-      if (isLoginRequired(cause)) return toLogin();
-      setError(cause instanceof Error ? cause.message : "삭제하지 못했어요.");
+      communityFailure(cause, {
+        toLogin,
+        recheckPet,
+        showError: () => setError(cause instanceof Error ? cause.message : "삭제하지 못했어요."),
+      });
     } finally {
       setBusy(false);
     }

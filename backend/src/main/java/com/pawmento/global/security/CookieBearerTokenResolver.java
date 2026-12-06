@@ -11,8 +11,7 @@ class CookieBearerTokenResolver implements BearerTokenResolver {
 
 	@Override
 	public String resolve(HttpServletRequest request) {
-		// 만료된 쿠키가 남아 있어도 다시 로그인·가입·로그아웃하고 공개 글을 볼 수 있어야 한다.
-		// 토큰을 넘기면 검증에 실패해 공개 경로인데도 401이 된다
+		// 인증 경로와 공개 약관 조회가 만료된 쿠키 때문에 401로 끝나지 않게 한다.
 		if (PublicEndpoints.AUTH.matches(request) || PublicEndpoints.PUBLIC_READ.matches(request)) {
 			return null;
 		}

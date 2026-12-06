@@ -25,16 +25,8 @@ final class PublicEndpoints {
 			PATH.matcher(HttpMethod.POST, ApiPaths.V1 + "/auth/password-reset"),
 			PATH.matcher(HttpMethod.POST, ApiPaths.V1 + "/auth/restore"));
 
-	// 누구나 보는 읽기 경로. 이 경로에서도 쿠키의 토큰을 읽지 않는다 (CookieBearerTokenResolver).
-	// 만료된 쿠키가 남은 사람도 공개 목록을 볼 수 있어야 하기 때문이다.
-	// 커뮤니티 글 목록, 카테고리 목록, 글 상세. 와일드카드를 쓰지 않고 지금 있는 경로만 적는다.
-	// /posts/* 로 열면 나중에 더할 로그인 전용 경로(예: /posts/me)까지 조용히 공개되기 때문이다
-	static final RequestMatcher PUBLIC_READ = new OrRequestMatcher(
-			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts"),
-			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts/categories"),
-			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/posts/{postId:\\d+}"),
-			// 가입 화면은 로그인 전이라 동의 목록을 로그인 없이 읽는다 (#506-S1)
-			PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/consents/policy"));
+	// 가입 화면은 로그인 전에도 동의 목록을 읽는다 (#506-S1).
+	static final RequestMatcher PUBLIC_READ = PATH.matcher(HttpMethod.GET, ApiPaths.V1 + "/consents/policy");
 
 	// API 문서 (Springdoc 기본 경로)
 	static final RequestMatcher API_DOCS = new OrRequestMatcher(

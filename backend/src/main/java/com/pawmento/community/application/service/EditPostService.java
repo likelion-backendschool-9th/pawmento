@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
+import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
@@ -22,16 +23,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class EditPostService implements EditPostUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostPort loadPostPort;
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final UpdatePostPort updatePostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
 	private final PostAttachmentService attachments;
+	private final CountPostCommentsPort countPostCommentsPort;
 
 	@Override
 	@Transactional
 	public PostResult edit(EditPostCommand command) {
+		communityAccess.requireAccess(command.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, command.postId());
 		// 남의 글이면 보낸 카테고리가 없거나 숨겨져 있어도 403이 먼저다
 		post.requireWrittenBy(command.memberId());
@@ -44,9 +48,10 @@ public class EditPostService implements EditPostUseCase {
 		if (requested != null) {
 			attachments.replace(command.memberId(), saved.getId(), previous, requested);
 		}
+		long commentCount = countPostCommentsPort.countByPostIds(List.of(saved.getId())).getOrDefault(saved.getId(), 0L);
 		return PostResult.from(saved,
 				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()),
-				requested == null ? previous : requested);
+				requested == null ? previous : requested, commentCount);
 	}
 
 }

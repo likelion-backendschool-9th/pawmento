@@ -52,7 +52,6 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/oauth/{provider}`, `POST /api/v1/auth/logout` | 가입, 로그인, 소셜 로그인, 로그아웃 |
 | `POST /api/v1/auth/email-verifications`, `POST /api/v1/auth/email-verifications/confirm` | 가입 인증번호 보내기·확인. 가입 전에 부르므로 쿠키의 토큰을 읽지 않는다 (#279) |
 | `POST /api/v1/auth/password-reset` | 비밀번호 재설정·설정. 비밀번호를 잊은 회원이 부르므로 쿠키의 토큰을 읽지 않는다 (#280) |
-| `GET /api/v1/posts`, `GET /api/v1/posts/categories`, `GET /api/v1/posts/{숫자 id}` | 커뮤니티 글 목록, 카테고리 목록, 글 상세. 쿠키의 토큰을 읽지 않는다. 와일드카드로 열지 않아 `/posts/me` 같은 다른 경로는 로그인이 필요하다 (#21) |
 | `GET /api/v1/consents/policy` | 가입·동의 화면이 보여 줄 동의 항목과 버전. 쿠키의 토큰을 읽지 않는다 (#506-S1) |
 | `GET /v3/api-docs/**`, `GET /swagger-ui/**`, `GET /swagger-ui.html` | API 문서 (Springdoc 기본 경로. 도구는 백엔드 구조 작업에서 더한다) |
 
@@ -83,6 +82,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | 400 | `VALIDATION` | 입력값이 규칙에 맞지 않음(여러 항목이 틀리면 본문에 선언된 순서로 가장 앞 항목의 이유), 본문이 JSON 형식이 아님 |
 | 401 | `UNAUTHORIZED` | 로그인하지 않음, 토큰 만료·위조, 이메일 또는 비밀번호가 틀림 |
 | 403 | `FORBIDDEN` | 로그인했지만 권한이 없음. 역할로 막는 경로는 아직 없다 |
+| 403 | `PET_REQUIRED` | 접근 가능한 반려동물이 없어 커뮤니티를 쓸 수 없음 (#790) |
 | 403 | `CONSENT_REQUIRED` | 로그인했지만 지금 버전 약관에 동의하지 않음. 설정 `pawmento.member.consent-gate.enabled`를 켰을 때만 나온다. 내 정보·동의하기·동의하지 않음·탈퇴는 막지 않는다 (#506-S5·S6) |
 | 403 | `LOCATION_CONSENT_REQUIRED` | 위치정보 이용약관에 동의하지 않았는데 위치 기능(산책·다이어리 위치·사진 위치)을 씀. 다른 도메인이 `CheckLocationConsentUseCase`로 묻는다. 지금은 산책 시작·좌표 보내기(`POST /maps/walks`, `/maps/walks/{walkId}/points`)에서 나온다. 산책은 설정 `pawmento.location.consent-gate.enabled`(위치 기능 전체가 같이 읽음, 고침 #678: 이전 이름 `pawmento.map.walk-location-consent.enabled`)가 켜졌을 때만 막는다(기본 꺼짐). 화면은 위치정보 동의 시트를 띄운다 (#506-S15) |
 | 404 | `NOT_FOUND` | 회원을 찾을 수 없음 |

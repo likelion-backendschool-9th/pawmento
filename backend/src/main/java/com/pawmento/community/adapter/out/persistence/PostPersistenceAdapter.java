@@ -3,6 +3,8 @@ package com.pawmento.community.adapter.out.persistence;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,13 +18,17 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
 import com.pawmento.community.application.port.in.PostForReportResult;
+import com.pawmento.community.application.port.out.CountPostCommentsPort;
+import com.pawmento.community.application.port.out.LoadCommentPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostForReportPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.LoadPostStatesPort;
 import com.pawmento.community.application.port.out.PostPurgePort;
+import com.pawmento.community.application.port.out.SaveCommentPort;
 import com.pawmento.community.application.port.out.SavePostPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
+import com.pawmento.community.domain.Comment;
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
 
@@ -31,15 +37,46 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPort, LoadPostCategoryPort,
-		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort {
+		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort, SaveCommentPort, LoadCommentPort, CountPostCommentsPort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
+	private final CommentJpaRepository commentJpaRepository;
 	private final Clock clock;
 
 	@Override
 	public Long save(Post post) {
 		return postJpaRepository.save(PostJpaEntity.create(post, now())).getId();
+	}
+
+	@Override
+	public Long save(Comment comment) {
+		return commentJpaRepository.saveAndFlush(CommentJpaEntity.create(comment, now())).getId();
+	}
+
+	@Override
+	public List<Comment> findCommentPage(Long postId, Long cursor, int limit) {
+		// 자동 생성 id는 양수이므로 첫 페이지는 0 이후부터 읽는다
+		long afterId = cursor == null ? 0L : cursor;
+		return commentJpaRepository.findCommentPage(postId, afterId, Limit.of(limit))
+			.stream()
+			.map(CommentJpaEntity::toDomain)
+			.toList();
+	}
+
+	@Override
+	public Map<Long, Long> countByPostIds(Collection<Long> postIds) {
+		if (postIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<Long, Long> counts = new HashMap<>();
+		for (Long postId : postIds) {
+			counts.put(postId, 0L);
+		}
+		for (var row : commentJpaRepository.countByPostIds(postIds)) {
+			counts.put(row.getPostId(), row.getCommentCount());
+		}
+		return counts;
 	}
 
 	@Override

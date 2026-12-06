@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 
 public interface GetPostAttachmentUseCase {
 
-	File get(Long postId, Long assetId, boolean thumbnail);
+	File get(GetPostAttachmentQuery query);
 
 	record File(String filename, String mimeType, long sizeBytes, Supplier<InputStream> content) {
 	}
