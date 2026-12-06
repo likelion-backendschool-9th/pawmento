@@ -15,6 +15,8 @@ import {
   usePost,
   usePostActions,
 } from "@/features/community/hooks/usePosts";
+import type { ReportApi } from "@/features/report/api/reportApi";
+import { PostReportDialog } from "@/features/report/components/PostReportDialog";
 import { useLife } from "@/features/shell/hooks/useLife";
 import {
   LifeEmpty,
@@ -288,20 +290,22 @@ export function PostNotFound() {
   );
 }
 
-// 가입·로그인한 회원의 상세(#104-S4). 수정·삭제는 작성자에게만 보인다.
-// 좋아요·북마크·신고·댓글은 서버 API가 없어 그리지 않는다(#104-S10).
+// 가입·로그인한 회원의 상세(#104-S4). 작성자에게는 수정·삭제, 다른 회원에게는 신고하기를 보여 준다(#600).
 export function ServerPostDetail({
   posts: api,
   postId,
+  reports,
 }: {
   posts: PostApi;
   postId: string;
+  reports: ReportApi;
 }) {
   const app = useApp();
   const router = useRouter();
   const toLogin = useLoginRedirect();
   const loaded = usePost(api, postId);
   const actions = usePostActions(api);
+  const reportDialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (loaded.status === "missing") return <PostNotFound />;
@@ -346,11 +350,17 @@ export function ServerPostDetail({
             {mine ? "나" : "보호자"} ·{" "}
             {new Date(post.createdAt).toLocaleString("ko-KR")}
           </span>
-          {mine && (
+          {mine ? (
             <span>
               <Link href={`/community/${post.id}/edit`}>수정</Link>
               <button disabled={busy} onClick={() => void remove(post.id)}>
                 삭제
+              </button>
+            </span>
+          ) : (
+            <span>
+              <button type="button" onClick={() => reportDialog.current?.showModal()}>
+                신고하기
               </button>
             </span>
           )}
@@ -367,6 +377,15 @@ export function ServerPostDetail({
         <p className={s.articleBody}>{post.body}</p>
       </article>
       <LifeStatus error={error} />
+      {!mine && (
+        <PostReportDialog
+          dialogRef={reportDialog}
+          postId={post.id}
+          reports={reports}
+          onLoginRequired={toLogin}
+          notify={app.notify}
+        />
+      )}
     </div>
   );
 }

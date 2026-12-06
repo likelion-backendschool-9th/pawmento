@@ -34,7 +34,7 @@
 | `reporter_id` | 신고한 회원 id. FK 없음(탈퇴 하드 삭제를 막지 않는다) |
 | `status` | `PENDING`·`RESOLVED`·`DISMISSED` |
 | `reason_type` | `SPAM`·`ABUSE`·`HARMFUL`·`MISINFO`·`PRIVACY`·`OTHER` |
-| `reason_detail` | `OTHER`일 때만 1~200자. 처리 1년 뒤 정리 작업이 지운다 |
+| `reason_detail` | 앞뒤 공백을 지운 설명, 200자까지. `OTHER`는 1자 이상 필수이고 다른 유형은 비었으면 null이다. 처리 1년 뒤 정리 작업이 지운다 (고침 #600: 전에는 `OTHER`에만 있었다) |
 | `snapshot_title` | 신고 당시 제목. 제목이 없는 대상은 null. 정리 작업이 지운다 |
 | `snapshot_body` | 신고 당시 본문. 정리 작업이 지운다 |
 | `snapshot_category_code` | 신고 당시 글 카테고리. 글이 아니면 null |

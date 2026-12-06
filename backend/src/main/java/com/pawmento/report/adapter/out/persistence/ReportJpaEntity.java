@@ -60,7 +60,7 @@ class ReportJpaEntity {
 	@Column(nullable = false, updatable = false, length = 20)
 	private String reasonType;
 
-	// 기타(OTHER)만 값이 있다. 스냅샷 정리 작업이 지울 수 있다
+	// 입력한 설명을 저장한다. 설명이 비었거나 스냅샷 정리로 지웠으면 null이다
 	@Column(length = Report.DETAIL_MAX_LENGTH)
 	private String reasonDetail;
 

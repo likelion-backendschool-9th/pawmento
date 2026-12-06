@@ -260,7 +260,7 @@ class ReportScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#112-S9 잘못된 사유는 신고 없이 400이고, 기타 설명은 공백을 뗀 1~200자와 짝을 이룬 이모지를 저장한다")
+	@DisplayName("#112-S9 잘못된 사유는 신고 없이 400이고, 설명은 기타에서 필수이며 다른 유형에서는 선택이다")
 	void validatesReportReason() throws Exception {
 		Member a = loginAsNewMember();
 		Member b = loginAsNewMember();
@@ -276,8 +276,8 @@ class ReportScenarioTest {
 				,"reasonType":"OTHER","reasonDetail":"%s"}""".formatted("가".repeat(201)), "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":123}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":true}""", "{" + target + """
-				,"reasonType":"SPAM","reasonDetail":"광고예요"}""", "{" + target + """
-				,"reasonType":"SPAM","reasonDetail":""}""", "{" + target + """
+				,"reasonType":"SPAM","reasonDetail":" %s "}""".formatted("가".repeat(201)), "{" + target + """
+				,"reasonType":"SPAM","reasonDetail":"차량\\u0000번호"}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"차량\\u0000번호"}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"차량\\uD83D번호"}""", "{" + target + """
 				,"reasonType":"OTHER","reasonDetail":"차량\\uDC36번호"}""", "{" + target + """
@@ -300,6 +300,19 @@ class ReportScenarioTest {
 			assertThat(reportRow(readLong(result, "$.reportId"))).as("기타 설명 %s", detail)
 				.containsEntry("reason_type", "OTHER")
 				.containsEntry("reason_detail", detail.strip());
+		}
+
+		for (String detail : new String[] {"  광고예요  ", "   "}) {
+			Long unreportedPost = writePost(b, "산책 후기", "본문");
+			MvcResult result = report(a, """
+					{"targetType":"POST","targetId":%d,"reasonType":"SPAM","reasonDetail":"%s"}"""
+				.formatted(unreportedPost, detail))
+				.andExpect(response -> assertThat(response.getResponse().getStatus())
+					.as("SPAM 설명 [%s]", detail).isEqualTo(201))
+				.andReturn();
+			assertThat(reportRow(readLong(result, "$.reportId"))).as("SPAM 설명 [%s]", detail)
+				.containsEntry("reason_type", "SPAM")
+				.containsEntry("reason_detail", detail.isBlank() ? null : "광고예요");
 		}
 	}
 
