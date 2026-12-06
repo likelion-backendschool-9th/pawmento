@@ -37,7 +37,7 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 
 	private final SocialUnlinkRetryJpaRepository socialUnlinkRetryRepository;
 
-		@Override
+	@Override
 	public List<Instant> loadCompletedBetween(Instant from, Instant toExclusive) {
 		return jpaRepository.findSignupCompletedAtBetween(from, toExclusive);
 	}
