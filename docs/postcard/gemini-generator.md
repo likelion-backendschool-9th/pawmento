@@ -85,9 +85,11 @@
 - Given 회원 A의 콩이(petId 10)가 `GARDEN` 모드이고, 일기 7번은 A가 쓴 콩이의 일기로 열 수 있는 사진이 한 장 있다
 - When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true}`를 보낸다. 또는 `adultConfirmed: false`를 더해 보낸다
 - Then  400과 `code: "VALIDATION"`을 받는다
+- When  `{"consent":false,"adultConfirmed":true}`로 보낸다(두 boolean의 순서가 뒤바뀐 실수를 잡는다)
+- Then  400과 `code: "VALIDATION"`을 받는다
 - When  웹이 아닌 경로로 입력 포트(`RequestPostcardCommand`)를 연령 확인 없이 부른다
-- Then  거절된다
-- Then  세 경우 모두 엽서 행, 회원당·전체 사용 횟수, 복사한 사진 파일이 늘지 않는다
+- Then  외부 전송 동의 거절과 같은 `PostcardConsentRequiredException`으로 거절된다
+- Then  네 경우 모두 엽서 행, 회원당·전체 사용 횟수, 복사한 사진 파일이 늘지 않는다
 - When  생성 작업을 한 번 돌린다
 - Then  생성기에 요청이 가지 않는다
 - When  그 뒤 `adultConfirmed: true`를 더해 보낸다
@@ -96,6 +98,7 @@
 #797-S10 동의 화면 [직접]
 - Given 개발 서버의 우체통 화면에서 엽서 만들기를 연다
 - Then  외부 전송 동의 아래에 "만 18세 이상이에요" 확인이 보인다
+- Then  그 옆에 "AI 엽서는 만 18세 이상만 만들 수 있어요" 안내가 보인다. 만 14~17세 회원이 버튼이 켜지지 않는 이유를 알 수 있게 한다
 - 둘 다 체크해야 요청 버튼이 켜지고 요청 본문에 `adultConfirmed: true`가 실리는 것은 [테스트: `frontend/tests/postcard-api.test.ts` #129-S4]가 확인한다
 
 ## 7. 실제 서비스로 확인 (#797-R1·R2)
@@ -105,7 +108,8 @@
 - When  #103-S7과 같은 네 요청(글만, 글과 사진, 사진만, 음성과 설명)으로 엽서를 하나씩 만든다
 - Then  넷 다 1분 안에 `COMPLETED`가 되고, 가로 수채화풍이다. 받은 크기는 1264×848(약 3:2)이다. 사진이 있으면 털색·무늬가 사진 속 아이와 닮았다
 - Then  그림에 사진 속 이름표 글자 같은 글자가 없다
-- Then  결제 화면에 찍힌 네 장의 비용이 장당 약 $0.046 수준이고, 결제 계정에 월 $70 예산 알림이 있다
+- Then  응답의 `usage` 토큰으로 계산한 네 장의 비용이 장당 약 $0.046 수준이고, 결제 계정에 월 $70 예산 알림이 있다
+- Then  다음 날 결제 화면의 비용이 `usage`로 계산한 값과 맞다. 결제 화면은 사용량이 늦게 반영될 수 있다
 - When  같은 아이를 자세·배경·보이는 쪽이 크게 다르게 찍은 사진 두 장을 참고로 넣어 API를 직접(curl) 한 번 부른다. 2026-12-06 시험은 두 사진이 비슷해 두 번째 사진이 반영됐는지 판단하지 못했다
 - Then  그림이 두 사진의 특징을 함께 따르는지 보고, 결과를 #127에 넘긴다
 
@@ -126,14 +130,17 @@ Gemini는 연령 확인과 새 고지가 들어간 뒤에 켠다. 그래서 어�
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.*'`
 2. 만 18세 이상 확인 — #797-S9, #797-S10
    - 백엔드 파일: `RequestPostcardRequest.java`(`adultConfirmed`), `PostcardController.java`(커맨드로 넘김), `RequestPostcardCommand`, `RequestPostcardService.java`, `Postcard` 도메인의 동의 확인
-   - 백엔드 테스트: `PostcardScenarioSupport.java`, `QuestionAnswerPostcardScenarioSupport.java`(요청 JSON과 커맨드), 커맨드를 직접 만드는 `PostcardArchiveScenarioTest.java`, `PostcardPetDeletionScenarioTest.java`, postcard 패키지 밖에서 엽서를 요청하는 `pet/PetProfilePhotoScenarioTest.java`
+   - 백엔드 테스트: `PostcardScenarioSupport.java`, `QuestionAnswerPostcardScenarioSupport.java`(요청 JSON과 커맨드), 커맨드를 직접 만드는 `PostcardScenarioTest.java`(#103-S2의 포트 직접 호출과 요청 JSON), `PostcardArchiveScenarioTest.java`, `PostcardPetDeletionScenarioTest.java`, postcard 패키지 밖에서 엽서를 요청하는 `pet/PetProfilePhotoScenarioTest.java`
    - 프론트엔드 파일: `features/postcard/api/postcardApi.ts`(요청 타입), `features/postcard/utils/mailboxMemory.ts`(초안 검증과 요청 본문), `ServerMailboxScreen.tsx`(동의 영역, 다시 만들기 때 체크 해제), `tests/postcard-api.test.ts`(#129-S4, #129-S7)
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.*' --tests 'com.pawmento.pet.PetProfilePhotoScenarioTest'`, `node --experimental-strip-types --test tests/postcard-api.test.ts`
 3. 약관·동의 문구와 국외 이전 — #797-S6, #797-S7, #797-S8
    - 2단계와 3단계가 둘 다 `mailboxMemory.ts`와 `tests/postcard-api.test.ts`를 고치므로, 2단계를 커밋한 뒤 시작한다
    - 파일: `frontend/features/postcard/utils/mailboxMemory.ts`, `frontend/tests/postcard-api.test.ts`, `frontend/features/legal/serviceTerms.ts`, `frontend/features/legal/privacyConsent.ts`, `frontend/features/legal/privacyPolicy.ts`(국외 이전 항목), `docs/legal/service-terms.md`, `docs/legal/privacy-consent.md`(수신처 표와 국외 이전 항목)
    - 이용약관 제9조의2는 네 곳을 고친다: ①의 보내는 정보에 빠진 "추가 설명"을 더한다. ①의 외부 AI 서비스를 Google(Gemini API)로 바꾼다. ③에 오용 감시를 위한 55일 보관을 더한다. "AI 엽서는 만 18세 이상만 요청할 수 있다"를 더한다. 초안의 근거 목록(`service-terms.md:121`)의 Cloudflare도 바꾼다
-   - 공개 처리방침(`privacyPolicy.ts`)은 내용이 바뀌므로 파일 머리 주석(`:2`)대로 `version`과 시행일을 올린다. 지금 시행일은 다른 약관과 함께 쓰는 `LEGAL_EFFECTIVE_DATE`라 처리방침만 날짜를 따로 둔다. 가입 때 받는 개인정보 동의 문서 버전(1)은 [정한 것](#정한-것)대로 올리지 않는다
+   - 공개 처리방침(`privacyPolicy.ts`)의 `version`과 날짜는 이 단계를 머지하는 날에 따라 정한다. 지금 공고일·시행일은 다른 약관과 함께 쓰는 `LEGAL_EFFECTIVE_DATE`(2026-12-10)다
+     - 2026-12-10 전에 머지하면 아직 시행 전인 문서를 고치는 것이라 `version`(1)과 날짜를 그대로 둔다. 본문 제12조의 7일 전 공지도 해당하지 않는다
+     - 2026-12-10 이후에 머지하면 파일 머리 주석(`:2`)대로 `version`을 2로 올리고, 처리방침만 공고일(`announcedOn`, 머지일)과 시행일(`effectiveOn`, 공고일 7일 뒤)을 따로 둔다
+   - 이용약관 버전(서버 `ConsentPolicy`의 `TERMS_OF_SERVICE` 1)과 가입 때 받는 개인정보 동의 문서 버전(1)은 [정한 것](#정한-것)대로 올리지 않는다
    - 확인: `node --experimental-strip-types --test tests/postcard-api.test.ts`, #797-S7과 #797-S8의 `git grep`
 4. Cloudflare 어댑터 지우기, 운영 설정과 배포 문서 — #797-S5
    - 파일: `CloudflarePostcardImageAdapter.java`, `CloudflareImageProperties.java`, `CloudflarePostcardImageAdapterTest.java`, `application.yml`의 `cloudflare` 설정, `.env.prod.example`, `compose.prod.yaml`(Cloudflare 변수 세 개 삭제, `GEMINI_API_KEY`, 상한 기본 100), `docs/deploy.md`
@@ -167,6 +174,7 @@ Gemini는 연령 확인과 새 고지가 들어간 뒤에 켠다. 그래서 어�
 ## 정한 것
 - Gemini API 추가 약관은 만 18세 이상만 쓸 수 있고, 만 18세 미만이 쓸 가능성이 높은 앱에 넣지 않는다고 정한다. PawMento는 만 14세 이상 가입이라, 엽서 요청마다 "만 18세 이상" 확인을 받아 이 기능만 만 18세 이상에게 연다. 가입 연령을 올리지 않고, Cloudflare(연령 조항 없음)에 머물지 않고, OpenAI(만 19세 미만은 보호자 동의 필요)로 가지 않는다. Google이 이 방식을 공식으로 인정하는지는 확인하지 못해 약관 해석의 위험은 남는다. (2026-12-06 담당자 결정)
 - 외부 AI 수신처 표(`PROCESSOR_ROWS`)를 고쳐도 가입 때 받는 개인정보 동의 문서 버전(1)은 올리지 않는다. 지금은 개발 서버이고, 운영 서버로 옮길 때 데이터를 초기화하므로 다시 동의를 받을 기존 회원이 없다. (2026-12-06 담당자 결정)
+- 같은 이유로 이용약관 제9조의2를 고쳐도 이용약관 버전(서버 `ConsentPolicy`의 `TERMS_OF_SERVICE` 1, `serviceTerms.ts`의 `version`)은 올리지 않는다. `legalDocument.ts:2`와 `serviceTerms.ts:2` 주석의 버전 규칙은 이번에 적용하지 않는다. (2026-12-07 담당자 결정)
 - 국외 이전 공개는 이 이슈에서 한다(3단계). Cloudflare 때부터 처리방침에 국외 이전 항목이 없었는데, Gemini 약관은 Google 시설이 있는 나라에 잠시 저장될 수 있다고 적어 외국 저장이 분명해졌기 때문이다. (2026-12-06 담당자 결정)
 - Cloudflare 어댑터와 설정은 지운다. 생성기를 되돌리려면 요청마다 받는 동의 문구와 약관도 함께 바꿔야 해서 설정만으로 되돌릴 수 없고, 필요하면 git에서 다시 살린다. 지운 뒤 `generator` 설정 값은 `fake`와 `gemini`다. (2026-12-06 담당자 결정)
 - 모델은 `gemini-nano-banana-2.1`로 정한다. 새 프로젝트에 추천되는 안정(Stable) 모델이다. 2026-12-06 시험에서 사고 토큰과 글 출력까지 더한 실제 장당 비용이 약 $0.046으로, `gemini-3.1-flash-image`(약 $0.069)보다 약 33% 쌌다. 다섯 요청에서 글자·테두리를 그리지 말라는 지시를 한 번도 어기지 않았고, 한국어 일기의 "현관"을 한국식 현관으로 그린 것도 이 모델뿐이었다. 응답은 14~26초로 `gemini-3.1-flash-image`(8~10초)보다 느리지만 60초 제한 안이다. `gemini-3-pro-image`는 사진과 가장 닮았지만 장당 약 $0.14이고 다섯 장 중 네 장에서 지시를 어겨(이름표 글자 3, 테두리 1) 쓰지 않는다. 참고 사진 한도(캐릭터 4장)는 #127에도 맞다. 모델은 설정 `pawmento.postcard.gemini.model`로 두어, 나중에 바꿔도 코드를 고치지 않는다. (2026-12-06 담당자 결정)
