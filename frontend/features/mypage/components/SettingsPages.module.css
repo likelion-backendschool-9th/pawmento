@@ -103,19 +103,6 @@
 .dangerPanel button {
   color: var(--text-danger);
 }
-.installLink {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  margin-top: 15px;
-  padding: 0 4px;
-}
-.installLink > svg:last-child {
-  margin-left: auto;
-}
 .notice + .notice {
   border-top: 1px solid var(--border-default);
 }

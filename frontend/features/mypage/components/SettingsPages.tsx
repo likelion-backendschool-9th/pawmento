@@ -46,10 +46,6 @@ export function PoliciesScreen() {
           </Link>
         ))}
       </div>
-      <Link href="/settings" className={s.installLink}>
-        <Icon name="download" size={16} />앱 설치 안내
-        <Icon name="chevron" size={14} />
-      </Link>
     </SettingsPage>
   );
 }
