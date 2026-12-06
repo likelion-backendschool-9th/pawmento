@@ -37,7 +37,7 @@
 - `GET /members/me`가 A에게 `hasPassword: true`, B에게 `false`를 준다 [테스트: member 백엔드]
 
 ## 3. 실패 (#701-R3)
-탈퇴가 끝나지 않았으면 로그인 상태를 그대로 두고 탈퇴됐다고 보이지 않는다.
+탈퇴가 끝나지 않았으면 로그인 상태를 그대로 두고 탈퇴됐다고 보이지 않는다. 끝났는지 모르면 세션을 다시 확인해 정한다.
 
 #701-S4 본인 확인 틀림 [테스트]
 - Given A가 틀린 비밀번호를 넣었다
@@ -45,9 +45,12 @@
 - Then  창이 열린 채 입력값을 유지하고 서버 문구를 보인다
 - Then  로그인 상태는 그대로다
 
-#701-S5 통신 실패·5xx와 두 번 누름 [테스트]
-- When  요청이 네트워크 오류나 503으로 끝난다
-- Then  로그인 상태는 그대로고 "탈퇴하지 못했어요. 다시 시도해 주세요."를 보인다
+#701-S5 결과를 모르는 실패와 두 번 누름 [테스트]
+- When  탈퇴 요청이 네트워크 오류나 503으로 끝난다
+- Then  서버에서 탈퇴가 끝났는데 204만 못 받았을 수 있으므로, 바로 실패로 보이지 않고 `GET /api/v1/members/me`로 세션을 다시 확인한다
+- Then  401이면 탈퇴가 끝난 것으로 본다(탈퇴 전 토큰은 401, #155-S2). 로그인 상태를 정리하고 첫 화면(`/`)으로 replace하며 "탈퇴가 처리됐어요. 30일 안에 다시 로그인하면 복구할 수 있어요."를 안내한다
+- Then  200이면 탈퇴되지 않은 것이다. 로그인 상태와 입력값을 그대로 두고 "탈퇴하지 못했어요. 다시 시도해 주세요."를 보인다. 다시 시도하면 탈퇴 요청을 다시 보낸다
+- Then  세션 확인도 실패하면 "연결을 확인한 뒤 다시 시도해 주세요."를 보인다. 이때 다시 시도는 세션 확인부터 하고, 확인 전에는 탈퇴 요청을 다시 보내지 않는다
 - When  응답 전에 탈퇴하기를 한 번 더 누른다
 - Then  요청은 하나만 간다
 
@@ -56,9 +59,14 @@
 
 #701-S6 내 정보에서 탈퇴 [직접]
 - Given 반려동물 보리(가족 B)의 소유자인 실제 회원 A가 `/account`에 있다
-- Then  "회원 탈퇴"가 보이고, 창에 아이를 넘기는 안내가 더해진다
+- Given A는 회원 E의 아이 하루의 가족이기도 하다
+- Then  "회원 탈퇴"가 보이고, 창에 S2의 안내와 함께 아래가 더해진다
+  - "가족이 있는 아이는 가장 먼저 함께한 가족에게 넘어가요. 가족이 없는 아이는 30일 뒤 기록과 함께 지워져요."
+  - "함께하던 다른 아이의 가족에서도 바로 빠져요. 계정을 복구해도 넘긴 아이의 소유권과 가족 관계는 돌아오지 않아요. 다시 함께하려면 초대를 받아야 해요."
 - When  탈퇴한다
 - Then  요청 본문에 `transfers`가 없고, 204 뒤 B 계정에서 보리의 소유자가 B다(#155-S7)
+- When  A가 10일 뒤 로그인해 복구한다(S7)
+- Then  A의 아이 목록에 보리와 하루가 없다. 보리의 소유자는 그대로 B이고, 하루의 가족 목록에 A가 없다(#155-S11·S21)
 - 데모 계정의 "데모 계정 탈퇴"는 지금처럼 따로 둔다
 
 ## 5. 복구 (#701-R5)
@@ -86,19 +94,22 @@
 1. member 백엔드: `MemberResponse`에 `hasPassword`를 더한다 — S3의 서버 부분
    - 파일: `member/application/port/in/MemberResult.java`, `member/adapter/in/web/MemberResponse.java`, 회원 조회 서비스, `docs/member/README.md`의 회원 정보 예
    - 확인: `./gradlew test --tests '*AuthScenarioTest'`
-2. 탈퇴 요청과 첫 시작 화면 — S1~S5
-   - 파일: `lib/http/apiClient.ts`(본문 있는 DELETE), `features/member/api/memberApi.ts`의 `withdraw`, `features/member/session.ts`(204 뒤 로그아웃과 같은 정리), `features/member/types/account.ts`, 새 `features/member/components/WithdrawalDialog.tsx`, `OnboardingScreen.tsx`의 `ServerStartChoices`
+2. 복구 — S7, S8
+   - 파일: `features/member/api/memberApi.ts`의 로그인 409 구분과 `restore`, `features/member/session.ts`, `AuthScreen.tsx`, `SocialCallbackScreen.tsx`
    - 확인: `cd frontend && npx tsc --noEmit -p . && npx eslint . && npm test`
-3. 내 정보 — S6
+3. 탈퇴 요청과 첫 시작 화면 — S1~S5
+   - 파일: `lib/http/apiClient.ts`(본문 있는 DELETE), `memberApi.ts`의 `withdraw`, `session.ts`(204 뒤 로그아웃과 같은 정리), `features/member/types/account.ts`, 새 `features/member/components/WithdrawalDialog.tsx`, `OnboardingScreen.tsx`의 `ServerStartChoices`
+   - 확인: 같은 명령
+   - 공개 조건: `develop`에 머지하면 자동 배포되므로 머지가 곧 탈퇴 버튼 공개다. 아래를 모두 확인한 뒤 머지한다.
+     - 2(이메일·소셜 복구)가 같은 배포나 앞선 배포에 들어가 있다. 탈퇴 창의 "30일 안에 다시 로그인하면 복구할 수 있어요"가 실제와 같아야 한다.
+     - 하드 삭제 스케줄러가 켜져 있다([#155 작업 순서 6](withdrawal.md#작업-순서)). 켜지 않았으면 "30일이 지나면 … 모두 지워져요"가 실제와 다르므로 머지를 미룬다.
+4. 내 정보 — S6
    - 파일: `features/mypage/components/AccountScreen.tsx`
-   - 확인: 같은 명령
-4. 복구 — S7, S8
-   - 파일: `memberApi.ts`의 로그인 409 구분과 `restore`, `session.ts`, `AuthScreen.tsx`, `SocialCallbackScreen.tsx`
-   - 확인: 같은 명령
+   - 확인: 같은 명령. 공개 조건은 3과 같다.
 
 ## 정한 것
 - 탈퇴 창은 내 정보 응답(`GET /members/me`)의 `hasPassword`로 본인 확인 칸을 고른다. true면 비밀번호, false면 가입 이메일 칸 하나만 보인다. 서버가 비밀번호 유무로 확인 방법을 나누는데(#155-S27) 지금 응답에는 그 값이 없기 때문이다. 이름은 #109 연결 목록의 `hasPassword`와 같게 쓴다. #109의 `GET /members/me/social-accounts`를 먼저 만드는 안과, 회원이 직접 "소셜로만 가입했어요"를 고르는 안은 택하지 않았다. (2026-12-06 결정)
-- 반려동물이 있는 회원의 내 정보 탈퇴도 이번에 만든다. 지금은 아이가 있는 실제 회원이 탈퇴할 곳이 없다. 넘길 가족은 고르지 않고 `transfers` 없이 보내 서버 기본 규칙(가장 먼저 가족이 된 회원이 이어받음, #155-S7)을 따르며, 창에 "가족이 있는 아이는 가장 먼저 함께한 가족에게 넘어가요. 가족이 없는 아이는 30일 뒤 기록과 함께 지워져요"를 더한다. (2026-12-06 결정)
+- 반려동물이 있는 회원의 내 정보 탈퇴도 이번에 만든다. 지금은 아이가 있는 실제 회원이 탈퇴할 곳이 없다. 넘길 가족은 고르지 않고 `transfers` 없이 보내 서버 기본 규칙(가장 먼저 가족이 된 회원이 이어받음, #155-S7)을 따르며, 창에 넘기는 규칙과, 복구해도 넘긴 소유권과 다른 아이의 가족 관계는 돌아오지 않는다는 것(#155-S11·S21)을 더한다(S6). (2026-12-06 결정)
 - 탈퇴한 회원이 30일 안에 로그인할 때의 복구 화면도 이번에 만든다. 탈퇴 창의 "30일 안에 다시 로그인하면 복구할 수 있어요"가 실제 화면과 같아야 하기 때문이다. 이슈 본문의 "이번에 하지 않는 것: 복구 안내 팝업"을 바꿨다. (2026-12-06 결정)
 
 ## 가정
