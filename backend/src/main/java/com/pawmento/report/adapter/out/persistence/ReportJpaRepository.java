@@ -20,6 +20,20 @@ interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 
 	List<ReportJpaEntity> findByStatusAndIdLessThanOrderByIdDesc(String status, Long beforeId, Limit limit);
 
+	@Query("""
+			select r.status as status, count(r) as reportCount
+			from ReportJpaEntity r
+			group by r.status
+			""")
+	List<StatusCount> countByStatus();
+
+	interface StatusCount {
+
+		String getStatus();
+
+		long getReportCount();
+
+	}
 
 	// #155-S35 그 회원 글에 대한 신고의 보관본을 비운다. 관리자가 먼저 읽어 둔 신고를 저장하면
 	// 옛 보관본으로 되살리지 않고 @Version 충돌로 거절되도록 버전을 올린다
