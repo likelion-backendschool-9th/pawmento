@@ -58,4 +58,8 @@ public class InvalidMapRequestException extends RuleViolationException {
 		return new InvalidMapRequestException("쿼리 문자열의 인코딩이 올바르지 않습니다.");
 	}
 
+	public static InvalidMapRequestException invalidFlag(String name) {
+		return new InvalidMapRequestException(name + "는 true로만 보내 주세요.");
+	}
+
 }

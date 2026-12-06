@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -36,6 +37,7 @@ import com.pawmento.map.application.port.in.SyncPublicDataPlacesCommand;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesResult;
 import com.pawmento.map.application.port.in.SyncPublicDataPlacesUseCase;
 import com.pawmento.map.application.port.out.CheckPlaceSyncAdminPort;
+import com.pawmento.map.application.port.out.RecordLocationUsagePort;
 
 /**
  * 진짜 공공데이터포털로 병원·미용을 받아 진짜 PostgreSQL(Testcontainers)에 넣고, 다시 넣어도 변하지 않는지와 영역 조회가 되는지
@@ -60,10 +62,16 @@ class PublicDataLiveSyncTest {
 	@ComponentScan(basePackages = { "com.pawmento.map.application.service", "com.pawmento.map.adapter.out.persistence",
 			"com.pawmento.map.adapter.out.publicdata" }, useDefaultFilters = false,
 			includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
-					pattern = "com\\.pawmento\\.map\\..*\\.(SyncPublicDataPlacesService|ListPlacesService|PlacePersistenceAdapter|LocalDataApiClient|ShelterApiClient|PlaceSyncLockAdapter|PublicDataConfig)"))
+					pattern = "com\\.pawmento\\.map\\..*\\.(SyncPublicDataPlacesService|ListPlacesService|PlaceListReader|PlacePersistenceAdapter|LocalDataApiClient|ShelterApiClient|PlaceSyncLockAdapter|PublicDataConfig)"))
 	static class LiveConfig {
 
 		// 이 테스트는 관리자가 아니라 시스템 요청(자동 실행과 같음)으로 가져오므로 관리자 확인은 쓰지 않는다
+		// 이 테스트의 조회는 "내 위치"가 아니어서 확인자료를 남기지 않는다. 장소 조회 서비스가 받는 포트만 채운다 (#510-S5)
+		@Bean
+		RecordLocationUsagePort recordLocationUsagePort() {
+			return Mockito.mock(RecordLocationUsagePort.class);
+		}
+
 		@Bean
 		CheckPlaceSyncAdminPort placeSyncAdminPort() {
 			return memberId -> {

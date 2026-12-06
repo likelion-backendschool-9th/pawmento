@@ -67,10 +67,11 @@ class MapController {
 	PlacesResponse listPlaces(@LoginMember Long memberId, HttpServletRequest http) {
 		// 쿼리 문자열만 읽는다(핀 조회와 같은 이유). 로그인은 필요하지만 장소는 모든 회원이 같이 본다
 		MapQueryParameters query = MapQueryParameters.parse(http.getQueryString(), "minLatitude", "minLongitude",
-				"maxLatitude", "maxLongitude", "categories");
+				"maxLatitude", "maxLongitude", "categories", "nearMe");
+		// "내 위치"로 만든 영역이면 프론트가 nearMe=true를 붙인다. 그때만 위치정보 확인자료를 남긴다 (#510-S5)
 		return PlacesResponse.from(listPlacesUseCase.list(new ListPlacesQuery(query.latitude("minLatitude"),
 				query.longitude("minLongitude"), query.latitude("maxLatitude"), query.longitude("maxLongitude"),
-				query.placeCategories("categories"))));
+				query.placeCategories("categories"), query.flag("nearMe") ? memberId : null)));
 	}
 
 	// 이름이나 주소로 병원·미용·보호센터를 찾는다(#195). 지도 영역과 상관없이 전체에서 찾고, 지도 중심(latitude·longitude)을 함께 보내면 가까운 순이다.

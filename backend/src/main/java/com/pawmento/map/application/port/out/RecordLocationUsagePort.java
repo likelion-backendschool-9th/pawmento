@@ -15,4 +15,6 @@ public interface RecordLocationUsagePort {
 	// 다른 가족의 핀을 보여 준 사실. 핀 조회 트랜잭션이 끝난 뒤 응답 전에 부르고, 별도 트랜잭션으로 커밋한다 (#510-S6)
 	void recordFamilyView(Long viewerId, Collection<ViewedPin> pins);
 
+	// 정보 지도의 "내 위치"로 기기 위치를 쓴 사실. 장소를 읽기 전에 읽기 트랜잭션 밖에서 부르고, 별도 트랜잭션으로 커밋한다 (#510-S5)
+	void recordNearMe(Long memberId);
 }
