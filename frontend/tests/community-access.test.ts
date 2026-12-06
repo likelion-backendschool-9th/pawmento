@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
+import {
+  peekPostDraft,
+  postDraftKey,
+  postDraftToDiscard,
+  savePostDraft,
+  takePostDraft,
+} from "../features/community/utils/postDraft.ts";
 import type { ServerPet, ServerPetState } from "../features/pet/types/ServerPet.ts";
 import type { AccessRecheckState } from "../features/pet/utils/serverPetSelection.ts";
 import { ApiError } from "../lib/http/apiClient.ts";
@@ -41,6 +48,50 @@ register(`data:text/javascript,${encodeURIComponent(resolveClientImports)}`, {
 });
 
 const { communityFailure, recheckCommunityPet } = await import("../features/community/hooks/usePosts.ts");
+
+test("#790-S7 임시 글은 같은 계정·세션·글에서 한 번만 복원하고 저장 뒤 지운다", () => {
+  const newPost = postDraftKey("1", 3);
+  const editPost = postDraftKey("1", 3, "42");
+  const draft = { category: "CARE", title: "콩이의 산책", body: "오늘 기록", error: "반려동물이 필요합니다." };
+  const editedDraft = { ...draft, title: "고친 산책 기록" };
+  savePostDraft(newPost, draft);
+  savePostDraft(editPost, editedDraft);
+
+  assert.equal(takePostDraft(postDraftKey("2", 3)), undefined);
+  assert.equal(takePostDraft(postDraftKey("1", 4)), undefined);
+  assert.equal(takePostDraft(postDraftKey("1", 3, "43")), undefined);
+  assert.deepEqual(peekPostDraft(newPost), draft);
+  assert.deepEqual(takePostDraft(newPost, draft), draft);
+  assert.equal(takePostDraft(newPost), undefined);
+
+  // 렌더링 사이 더 최근 초안이 생겼다면 화면에 그린 초안만 소비한다.
+  const latestDraft = { ...editedDraft, body: "나중에 입력한 기록" };
+  savePostDraft(editPost, latestDraft);
+  assert.equal(takePostDraft(editPost, editedDraft), undefined);
+  assert.deepEqual(peekPostDraft(editPost), latestDraft);
+  takePostDraft(editPost);
+  assert.equal(takePostDraft(editPost), undefined);
+});
+
+test("#790-S7 재확인 뒤 폼이 남아 있으면 이번 실패의 임시 글만 지울 수 있다", () => {
+  const key = postDraftKey("1", 5);
+  const failedDraft = savePostDraft(key, {
+    category: "CARE", title: "산책 기록", body: "본문", error: "반려동물이 필요합니다.",
+  });
+
+  assert.equal(postDraftToDiscard(failedDraft, false), undefined);
+  assert.equal(peekPostDraft(key), failedDraft);
+  assert.equal(postDraftToDiscard(undefined, true), undefined);
+
+  const draftToDiscard = postDraftToDiscard(failedDraft, true);
+  assert.equal(draftToDiscard, failedDraft);
+  const newerDraft = savePostDraft(key, { ...failedDraft, title: "나중에 저장한 초안" });
+  assert.equal(takePostDraft(key, draftToDiscard), undefined);
+  assert.equal(peekPostDraft(key), newerDraft);
+
+  assert.equal(takePostDraft(key, postDraftToDiscard(newerDraft, true)), newerDraft);
+  assert.equal(peekPostDraft(key), undefined);
+});
 
 test("#790-S7 인증 실패는 로그인, 그 밖의 오류는 오류 표시만 부른다", async () => {
   const cases = [

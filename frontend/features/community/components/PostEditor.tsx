@@ -8,6 +8,13 @@ import { RecordActionButton } from "@/components/RecordAction";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { categories } from "@/features/community/utils/categories";
+import {
+  peekPostDraft,
+  postDraftKey,
+  postDraftToDiscard,
+  savePostDraft,
+  takePostDraft,
+} from "@/features/community/utils/postDraft";
 import { pickCategory } from "@/features/community/utils/postList";
 import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE } from "@/features/community/utils/postPhotos";
 import type { Post, Category } from "@/features/community/types/community";
@@ -208,6 +215,15 @@ function ServerPostEditForm({
   );
 }
 
+function readPostFields(form: HTMLFormElement) {
+  const data = new FormData(form);
+  return {
+    category: String(data.get("category") ?? ""),
+    title: String(data.get("title") ?? ""),
+    body: String(data.get("body") ?? ""),
+  };
+}
+
 function ServerPostForm({
   posts: api,
   categories,
@@ -218,6 +234,8 @@ function ServerPostForm({
   post?: PostDetail;
 }) {
   const app = useApp();
+  const accountId = app.account?.id;
+  const draftKey = accountId && postDraftKey(accountId, app.sessionGeneration, post?.id);
   const router = useRouter();
   const search = useSearchParams();
   const toLogin = useLoginRedirect();
@@ -226,23 +244,30 @@ function ServerPostForm({
   const uploads = usePostPhotos();
   const { initialize, saveState, markSubmitted, releaseSubmitted } = uploads;
   const savedAttachments = useRef(post?.attachments ?? []);
+  const mounted = useRef(false);
+  const [restoredDraft, setRestoredDraft] = useState(() => draftKey ? peekPostDraft(draftKey) : undefined);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(restoredDraft?.error ?? "");
   const initialCategory =
-    post?.category ?? pickCategory(categories, search.get("category"));
+    restoredDraft?.category ?? post?.category ?? pickCategory(categories, search.get("category"));
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useLayoutEffect(() => initialize(savedAttachments.current), [initialize]);
+  useLayoutEffect(() => {
+    // 렌더링을 다시 시도해도 초안이 남도록 폼이 화면에 붙은 뒤에 꺼낸다.
+    if (draftKey && restoredDraft) takePostDraft(draftKey, restoredDraft);
+  }, [draftKey, restoredDraft]);
 
   // 실패하면 폼을 그대로 두어 입력한 제목·본문·카테고리를 지우지 않는다(#104-S8).
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !saveState.canSave) return;
     const form = event.currentTarget;
-    const data = new FormData(form);
     const { attachmentIds } = saveState;
     const input = {
-      category: String(data.get("category")),
-      title: String(data.get("title")),
-      body: String(data.get("body")),
+      ...readPostFields(form),
       ...(post || attachmentIds.length > 0 ? { attachmentIds } : {}),
     };
     setBusy(true);
@@ -259,22 +284,42 @@ function ServerPostForm({
       }
     } catch (cause) {
       releaseSubmitted();
+      const errorMessage = cause instanceof ApplicationError && "status" in cause && cause.status === 409
+        ? "사진을 다시 올려 주세요."
+        : cause instanceof Error ? cause.message : "저장에 실패했어요.";
+      let failedDraft: ReturnType<typeof savePostDraft> | undefined;
+      if (
+        draftKey && accountId &&
+        cause instanceof ApplicationError && cause.code === "PET_REQUIRED" &&
+        app.isHttpSessionCurrent(accountId, app.sessionGeneration)
+      ) {
+        const saved = savedAttachments.current;
+        const photosChanged = attachmentIds.length !== saved.length ||
+          attachmentIds.some((id, index) => id !== saved[index].assetId);
+        failedDraft = savePostDraft(draftKey, {
+          ...readPostFields(form),
+          error: photosChanged ? `${errorMessage} 사진 변경 사항은 다시 적용해 주세요.` : errorMessage,
+        });
+      }
       communityFailure(cause, {
         toLogin,
         recheckPet,
-        showError: () => setError(
-          cause instanceof ApplicationError && "status" in cause && cause.status === 409
-            ? "사진을 다시 올려 주세요."
-            : cause instanceof Error ? cause.message : "저장에 실패했어요.",
-        ),
+        showError: () => {
+          const formMounted = mounted.current && form.isConnected;
+          const draftToDiscard = postDraftToDiscard(failedDraft, formMounted);
+          if (draftKey && draftToDiscard) takePostDraft(draftKey, draftToDiscard);
+          if (formMounted) setError(errorMessage);
+        },
       });
       return;
     } finally {
       setBusy(false);
     }
+    if (draftKey) takePostDraft(draftKey);
     // 숨겨 둔 글쓰기 화면에 돌아왔을 때 지난 입력이 남지 않게 한다.
     if (!post) {
-      form.reset();
+      if (restoredDraft) setRestoredDraft(undefined);
+      else form.reset();
       initialize([]);
     }
     app.notify("이야기를 저장했어요.");
@@ -293,7 +338,7 @@ function ServerPostForm({
         title={post ? "이야기 수정하기" : "새로운 이야기"}
         body="서로를 배려하는 마음으로 경험을 나누어 주세요."
       />
-      <form className={s.editor} onSubmit={save}>
+      <form key={restoredDraft ? "restored" : "initial"} className={s.editor} onSubmit={save}>
         <div className="form-stack">
           <label>
             카테고리
@@ -311,7 +356,7 @@ function ServerPostForm({
               name="title"
               required
               maxLength={100}
-              defaultValue={post?.title}
+              defaultValue={restoredDraft?.title ?? post?.title}
               placeholder="어떤 이야기를 나누고 싶나요?"
             />
           </label>
@@ -322,7 +367,7 @@ function ServerPostForm({
               required
               maxLength={5000}
               rows={10}
-              defaultValue={post?.body}
+              defaultValue={restoredDraft?.body ?? post?.body}
               placeholder="반려동물과 함께한 경험을 들려주세요."
             />
           </label>
