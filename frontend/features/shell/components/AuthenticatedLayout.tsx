@@ -8,7 +8,7 @@ import { questionWriteRoute } from "../../question/utils/questionWriteView";
 import { ServerQuestionWriter } from "../../question/components/ServerQuestionWriter";
 import { questionReadRoute } from "../../question/api/questionReadApi";
 import { ServerQuestionScreen } from "../../question/components/ServerQuestionScreen";
-import { redirect, RedirectType, usePathname, useSearchParams } from "next/navigation";
+import { redirect, RedirectType, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
@@ -42,9 +42,15 @@ export function AuthenticatedLayout({
   const app = useApp();
   const pathname = usePathname();
   const search = useSearchParams();
+  const router = useRouter();
   const pet = useCurrentPet();
+  const adminRoute = isAdminPath(pathname);
   const query = search.toString();
   const access = resolveProtectedAccess(app.sessionReady, app.account, app.sessionError);
+  const signOutFromAdmin = () => {
+    void app.signOut().then(() => router.replace("/")).catch(() => undefined);
+  };
+
   if (access === "loading") {
     return (
       <main className="route-loading" role="status">
@@ -52,13 +58,21 @@ export function AuthenticatedLayout({
       </main>
     );
   }
-  if (access === "recovery-required") return <SessionRecovery />;
+  if (access === "recovery-required") {
+    const retrySignOut = adminRoute && app.recoveryAction === "sign-out" ? signOutFromAdmin : undefined;
+    return <SessionRecovery onRetry={retrySignOut} />;
+  }
   if (access === "login-required" || !app.account)
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
   // 지금 버전 약관에 동의하지 않았으면 동의 화면을 먼저 거친다. 동의하면 이 주소로 돌아온다 (#506-S12)
   if (access === "consent-required") redirect(consentPath(pathname + (query ? `?${query}` : "")));
-  if (isAdminPath(pathname) && (app.sessionSource === "http" || app.account.role !== "ADMIN")) {
-    return <AdminWorkspace key={`${app.account.id}:${app.sessionGeneration}`} pathname={pathname} allowed={app.account.role === "ADMIN"} />;
+  if (adminRoute && (app.sessionSource === "http" || app.account.role !== "ADMIN")) {
+    return <AdminWorkspace
+      key={`${app.account.id}:${app.sessionGeneration}`}
+      pathname={pathname}
+      allowed={app.account.role === "ADMIN"}
+      onSignOut={signOutFromAdmin}
+    />;
   }
   if (app.sessionSource === "http") return (
     <SelectedServerPetProvider key={`${app.account.id}:${app.sessionGeneration}`}>

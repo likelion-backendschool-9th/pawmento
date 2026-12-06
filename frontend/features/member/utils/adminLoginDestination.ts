@@ -6,8 +6,8 @@ export function adminLoginDestination(account: Pick<Account, "role" | "demo">, r
 
   const destination = safeReturnTo(returnTo);
   const pathname = destination.split(/[?#]/, 1)[0].replace(/\/$/, "");
-  if (pathname === "/welcome/join" || pathname === "/family/join"
-    || /^\/family\/invite\/[a-zA-Z0-9_-]+$/.test(pathname)) {
+  // /welcome/join은 실제 계정을 /family/join의 서버 참여 양식으로 보낸다.
+  if (pathname === "/welcome/join" || pathname === "/family/join") {
     return destination;
   }
   return "/admin";

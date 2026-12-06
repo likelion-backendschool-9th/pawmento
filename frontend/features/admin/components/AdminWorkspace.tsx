@@ -25,7 +25,7 @@ export function previewSection(value: string | null) {
 }
 
 type WorkspaceProps =
-  | { pathname: string; allowed?: boolean; preview?: false }
+  | { pathname: string; allowed?: boolean; onSignOut?: () => void; preview?: false }
   | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode; controls?: ReactNode };
 
 export function AdminWorkspace(props: WorkspaceProps) {
@@ -70,6 +70,9 @@ export function AdminWorkspace(props: WorkspaceProps) {
         <div className={styles.topActions}>
           {props.preview && <><span className={styles.sample}>예시 데이터</span>{props.actions}</>}
           <span className={styles.identity}><Icon name="user" size={17} /> 관리자</span>
+          {!props.preview && props.onSignOut && (
+            <button className={styles.control} type="button" onClick={props.onSignOut}>로그아웃</button>
+          )}
         </div>
       </header>
       <main className={styles.main} id="main">

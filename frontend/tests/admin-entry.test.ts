@@ -7,10 +7,10 @@ import { createAdminPreview, previewDays, reportCounts, resolvePreviewReport } f
 
 test("#645-S15 관리자 로그인은 허용된 초대 주소만 복원하고 반려동물 조회 없이 진입한다", async () => {
   const admin = { role: "ADMIN" } as const;
-  for (const path of ["/welcome/join", "/family/join?code=example", "/family/invite/sample_1"]) {
+  for (const path of ["/welcome/join", "/family/join?code=example"]) {
     assert.equal(adminLoginDestination(admin, path), path);
   }
-  for (const path of ["/home", "/community", "//example.test", "/family/invite/../join", "/family/join/extra", "/family/invite/path%2Fother"]) {
+  for (const path of ["/home", "/community", "//example.test", "/family/invite/sample_1", "/family/invite/../join", "/family/join/extra", "/family/invite/path%2Fother"]) {
     assert.equal(adminLoginDestination(admin, path), "/admin");
   }
   let petRequests = 0;
@@ -20,6 +20,7 @@ test("#645-S15 관리자 로그인은 허용된 초대 주소만 복원하고 �
   };
   assert.equal(await destinationAfterSocialLogin(failedList, "/home", admin), "/admin");
   assert.equal(await destinationAfterSocialLogin(failedList, "/welcome/join", admin), "/welcome/join");
+  assert.equal(await destinationAfterSocialLogin(failedList, "/family/invite/sample_1", admin), "/admin");
   assert.equal(petRequests, 0);
   assert.equal(adminLoginDestination({ role: "USER" }, "/home"), null);
   assert.equal(adminLoginDestination({ role: "ADMIN", demo: true }, "/home"), null);
