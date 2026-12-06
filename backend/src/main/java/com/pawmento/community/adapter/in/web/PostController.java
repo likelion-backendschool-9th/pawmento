@@ -23,6 +23,7 @@ import com.pawmento.community.application.port.in.GetPostQuery;
 import com.pawmento.community.application.port.in.GetPostUseCase;
 import com.pawmento.community.application.port.in.ListAuthorPostsQuery;
 import com.pawmento.community.application.port.in.ListAuthorPostsUseCase;
+import com.pawmento.community.application.port.in.ListPostCategoriesQuery;
 import com.pawmento.community.application.port.in.ListPostCategoriesUseCase;
 import com.pawmento.community.application.port.in.ListPostsQuery;
 import com.pawmento.community.application.port.in.ListPostsUseCase;
@@ -31,7 +32,6 @@ import com.pawmento.global.security.LoginMember;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-// 목록·상세·카테고리 목록은 로그인 없이 부른다(PublicEndpoints.PUBLIC_READ). 쓰기·고치기·지우기는 로그인이 필요하다
 @RestController
 @RequestMapping("/posts")
 @RequiredArgsConstructor
@@ -55,25 +55,26 @@ public class PostController {
 
 	// 카테고리 목록이나 작성자별 목록(#361-S3) 중 하나다. 둘 다 주거나 둘 다 없으면 400이다(#361-S4)
 	@GetMapping
-	PostPageResponse list(@Valid ListPostsRequest request) {
+	PostPageResponse list(@LoginMember Long memberId, @Valid ListPostsRequest request) {
 		if (request.authorId() != null) {
 			return PostPageResponse.from(listAuthorPostsUseCase
-				.list(new ListAuthorPostsQuery(request.authorId(), request.mediaFilter(), request.sizeOrDefault(),
+				.list(new ListAuthorPostsQuery(memberId, request.authorId(), request.mediaFilter(), request.sizeOrDefault(),
 						request.cursor())));
 		}
 		return PostPageResponse.from(listPostsUseCase
-			.list(new ListPostsQuery(request.category(), request.sizeOrDefault(), request.cursor())));
+			.list(new ListPostsQuery(memberId, request.category(), request.sizeOrDefault(), request.cursor())));
 	}
 
 	// 고정 경로라 Spring이 /{postId}보다 먼저 고른다
 	@GetMapping("/categories")
-	List<PostCategoryResponse> categories() {
-		return listPostCategoriesUseCase.list().stream().map(PostCategoryResponse::from).toList();
+	List<PostCategoryResponse> categories(@LoginMember Long memberId) {
+		return listPostCategoriesUseCase.list(new ListPostCategoriesQuery(memberId)).stream()
+			.map(PostCategoryResponse::from).toList();
 	}
 
 	@GetMapping("/{postId}")
-	PostResponse get(@PathVariable Long postId) {
-		return PostResponse.from(getPostUseCase.get(new GetPostQuery(postId)));
+	PostResponse get(@LoginMember Long memberId, @PathVariable Long postId) {
+		return PostResponse.from(getPostUseCase.get(new GetPostQuery(memberId, postId)));
 	}
 
 	@PutMapping("/{postId}")

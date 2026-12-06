@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.community.application.exception.PostAttachmentNotFoundException;
+import com.pawmento.community.application.port.in.GetPostAttachmentQuery;
 import com.pawmento.community.application.port.in.GetPostAttachmentUseCase;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.application.port.out.PostMediaPort;
@@ -16,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class PostAttachmentService implements GetPostAttachmentUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final PostAttachmentsPort attachments;
 	private final PostMediaPort media;
 
@@ -30,10 +32,11 @@ class PostAttachmentService implements GetPostAttachmentUseCase {
 
 	@Override
 	@Transactional(readOnly = true)
-	public File get(Long postId, Long assetId, boolean thumbnail) {
-		if (!attachments.existsForVisiblePost(postId, assetId)) {
+	public File get(GetPostAttachmentQuery query) {
+		communityAccess.requireAccess(query.memberId());
+		if (!attachments.existsForVisiblePost(query.postId(), query.assetId())) {
 			throw new PostAttachmentNotFoundException();
 		}
-		return media.getFile(assetId, thumbnail);
+		return media.getFile(query.assetId(), query.thumbnail());
 	}
 }
