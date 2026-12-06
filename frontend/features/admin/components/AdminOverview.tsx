@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { previewDays, previewErrors, reportCounts, type PreviewReport } from "../utils/adminPreviewData";
-import { previewHref } from "./AdminWorkspace";
+import { previewHref, previewReportHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type Period = 7 | 30;
@@ -34,7 +34,7 @@ export function AdminOverview({ reports, period }: { reports: PreviewReport[]; p
       <section className={styles.panel}>
         <h2>처리할 일</h2>
         <div className={styles.tasks}>
-          <Link href={previewHref("reports")}><Icon name="shield" size={17} /> 처리 대기 신고 <strong>{counts["대기"]}건</strong><Icon name="chevron" size={14} /></Link>
+          <Link href={previewReportHref({ filter: "대기" })}><Icon name="shield" size={17} /> 처리 대기 신고 <strong>{counts["대기"]}건</strong><Icon name="chevron" size={14} /></Link>
           <Link href={previewHref("errors")}><Icon name="alert" size={17} /> 등록·사진 오류 <strong>{failures}건</strong><Icon name="chevron" size={14} /></Link>
         </div>
         <h3>신고 처리 현황 <small>총 {reports.length}건</small></h3>
@@ -47,7 +47,7 @@ export function AdminOverview({ reports, period }: { reports: PreviewReport[]; p
       </section>
       <section className={styles.panel}>
         <div className={styles.panelHeading}><h2>최근 신고</h2><Link href={previewHref("reports")}>신고 목록 <Icon name="chevron" size={14} /></Link></div>
-        <ReportTable reports={reports.slice(0, 3)} />
+        <ReportTable reports={reports.slice(0, 3)} reportHref={(reportId) => previewReportHref({ reportId })} />
       </section>
       <section className={styles.panel}>
         <div className={styles.panelHeading}><h2>등록·사진 오류</h2><Link href={previewHref("errors")}>상세 보기 <Icon name="chevron" size={14} /></Link></div>
@@ -92,15 +92,17 @@ function ActivationChart({ days }: { days: ReturnType<typeof previewDays> }) {
   </>;
 }
 
-export function ReportTable({ reports, details }: { reports: PreviewReport[]; details?: boolean }) {
+export function ReportTable({ reports, reportHref }: {
+  reports: PreviewReport[];
+  reportHref: (id: string) => string;
+}) {
   if (!reports.length) return <p className={styles.muted}>조건에 맞는 신고가 없어요.</p>;
 
   return <div className={styles.tableWrap}><table>
     <thead><tr>{["신고 대상", "신고 사유", "접수 시각", "상태"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{reports.map((report) => <tr key={report.id}>
-      <th scope="row">{details
-        ? <Link href={`${previewHref("reports")}&report=${encodeURIComponent(report.id)}`}>{report.title}</Link>
-        : report.title}</th>
+      <th scope="row"><Link href={reportHref(report.id)} scroll={false}>{report.title}</Link>
+        {!report.snapshot && <small className={styles.expired}>원문 만료</small>}</th>
       <td>{report.reason}</td><td>{report.received}</td>
       <td><span className={styles.badge} data-pending={report.status === "대기" || undefined}>{report.status}</span></td>
     </tr>)}</tbody>

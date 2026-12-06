@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
+import type { ReportFilter } from "../utils/adminPreviewData";
 import styles from "./AdminWorkspace.module.css";
 
 const sections = [
@@ -18,6 +19,19 @@ export type AdminSection = typeof sections[number]["id"];
 
 export function previewHref(section: AdminSection) {
   return section === "overview" ? "/admin-preview" : `/admin-preview?view=${section}`;
+}
+
+export function previewReportHref({ filter, page, reportId }: {
+  filter?: ReportFilter;
+  page?: number;
+  reportId?: string;
+} = {}) {
+  const query = new URLSearchParams();
+  if (filter && filter !== "전체") query.set("status", filter);
+  if (page && page > 1) query.set("page", String(page));
+  if (reportId) query.set("report", reportId);
+  const suffix = query.toString();
+  return previewHref("reports") + (suffix ? `&${suffix}` : "");
 }
 
 export function previewSection(value: string | null) {

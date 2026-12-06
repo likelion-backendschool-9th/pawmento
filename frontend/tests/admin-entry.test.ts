@@ -3,7 +3,7 @@ import test from "node:test";
 import { adminLoginDestination } from "../features/member/utils/adminLoginDestination.ts";
 import { destinationAfterSocialLogin } from "../features/member/oauth.ts";
 import { isAdminPath } from "../features/shell/utils/httpEntryRoute.ts";
-import { createAdminPreview, previewDays, reportCounts, resolvePreviewReport } from "../features/admin/utils/adminPreviewData.ts";
+import { createAdminPreview, getPreviewReportPage, previewDays, reportCounts, resolvePreviewReport } from "../features/admin/utils/adminPreviewData.ts";
 
 test("#645-S15 관리자 로그인은 허용된 초대 주소만 복원하고 반려동물 조회 없이 진입한다", async () => {
   const admin = { role: "ADMIN" } as const;
@@ -35,12 +35,33 @@ test("#645-S12 관리자 하위 경로만 관리자 진입 처리에 포함한�
   assert.equal(isAdminPath("/administrator"), false);
 });
 
-test("#645-S11 예시 신고 처리와 초기화가 집계에 반영되고 공통 날짜의 값이 유지된다", () => {
+test("#791-S2 예시 신고 처리·기각의 사유, 대상 상태와 집계를 반영한다", () => {
   const initial = createAdminPreview();
-  const updated = resolvePreviewReport(initial.reports, initial.reports[0].id, "처리 완료", "검토 완료");
-  assert.equal(reportCounts(updated)["대기"], 1);
-  assert.equal(updated[0].memo, "검토 완료");
-  assert.equal(resolvePreviewReport(updated, updated[0].id, "기각", "다른 사유")[0].status, "처리 완료");
-  assert.equal(reportCounts(createAdminPreview().reports)["대기"], 2);
+  const processed = resolvePreviewReport(initial.reports, "보고-001", "처리 완료", "검토 완료");
+  const dismissed = resolvePreviewReport(processed, "보고-002", "기각", "조치 대상 아님");
+  assert.deepEqual(reportCounts(dismissed), { "대기": 1, "처리 완료": 2, "기각": 1 });
+  assert.equal(processed[0].memo, "검토 완료");
+  assert.equal(processed[0].targetStatus, "숨김");
+  assert.equal(dismissed[1].memo, "조치 대상 아님");
+  assert.equal(dismissed[1].targetStatus, "공개");
+  assert.equal(resolvePreviewReport(processed, "보고-001", "기각", "다른 사유")[0].status, "처리 완료");
+  assert.equal(resolvePreviewReport(initial.reports, "보고-003", "처리 완료", "대상 삭제 확인")[2].targetStatus, "삭제됨");
+});
+
+test("#645-S11 예시 신고를 초기화하고 두 기간의 공통 날짜 값을 유지한다", () => {
+  assert.deepEqual(reportCounts(createAdminPreview().reports), { "대기": 3, "처리 완료": 1, "기각": 0 });
+  assert.equal(createAdminPreview().reports[0].targetStatus, "공개");
   assert.deepEqual(previewDays(30).slice(-7), previewDays(7));
+});
+
+test("#791-S1 데모 신고 목록을 상태별로 페이지를 나누고 원문 만료와 빈 결과를 구분한다", () => {
+  const { reports } = createAdminPreview();
+  const first = getPreviewReportPage(reports, "대기", 1);
+  assert.deepEqual(first.items.map(({ id }) => id), ["보고-001", "보고-002"]);
+  assert.equal(first.pageCount, 2);
+
+  const second = getPreviewReportPage(reports, "대기", 99);
+  assert.equal(second.page, 2);
+  assert.deepEqual(second.items.map(({ id, snapshot }) => [id, snapshot]), [["보고-003", null]]);
+  assert.deepEqual(getPreviewReportPage(reports, "기각", 2), { page: 1, pageCount: 1, items: [] });
 });
