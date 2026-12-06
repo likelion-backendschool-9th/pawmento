@@ -1,6 +1,9 @@
 // 소셜 로그인 시작과 콜백 확인
 // 백엔드는 세션 없이 쿠키만 쓰므로, state를 만들고 비교하는 일은 화면이 한다
 
+import type { Account } from "./types/account.ts";
+import { adminLoginDestination } from "./utils/adminLoginDestination.ts";
+
 export type SocialProvider = "kakao" | "google";
 
 type StoredRequest = { provider: SocialProvider; state: string; returnTo: string };
@@ -98,7 +101,10 @@ const DEFAULT_RETURN_TO = "/home";
 export async function destinationAfterSocialLogin(
   listAccessiblePets: () => Promise<unknown[]>,
   returnTo: string,
+  account?: Pick<Account, "role" | "demo">,
 ): Promise<string> {
+  const adminDestination = account && adminLoginDestination(account, returnTo);
+  if (adminDestination) return adminDestination;
   if (returnTo !== DEFAULT_RETURN_TO) return returnTo;
   try {
     const pets = await listAccessiblePets();

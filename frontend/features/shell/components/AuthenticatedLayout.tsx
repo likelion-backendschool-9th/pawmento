@@ -14,7 +14,8 @@ import { AuthScreen } from "@/features/member/components/AuthScreen";
 import { resolveProtectedAccess } from "@/features/member/utils/access";
 import { consentPath } from "@/features/member/consent";
 import { SessionRecovery } from "@/features/member/components/SessionRecovery";
-import { isHttpEntryRoute } from "../utils/httpEntryRoute";
+import { isAdminPath, isHttpEntryRoute } from "../utils/httpEntryRoute";
+import { AdminWorkspace } from "@/features/admin/components/AdminWorkspace";
 import { EmptyState } from "./WorkspaceUi";
 import { SelectedServerPetProvider, useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerHomeScreen } from "../../pet/components/ServerHomeScreen";
@@ -56,6 +57,9 @@ export function AuthenticatedLayout({
     return <AuthScreen returnTo={pathname + (query ? `?${query}` : "")} />;
   // 지금 버전 약관에 동의하지 않았으면 동의 화면을 먼저 거친다. 동의하면 이 주소로 돌아온다 (#506-S12)
   if (access === "consent-required") redirect(consentPath(pathname + (query ? `?${query}` : "")));
+  if (isAdminPath(pathname) && (app.sessionSource === "http" || app.account.role !== "ADMIN")) {
+    return <AdminWorkspace key={`${app.account.id}:${app.sessionGeneration}`} pathname={pathname} allowed={app.account.role === "ADMIN"} />;
+  }
   if (app.sessionSource === "http") return (
     <SelectedServerPetProvider key={`${app.account.id}:${app.sessionGeneration}`}>
       <WalkPetAccessBoundary />

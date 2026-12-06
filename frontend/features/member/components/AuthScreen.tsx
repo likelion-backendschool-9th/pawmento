@@ -4,11 +4,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { startSocialLogin, takeSocialLoginError } from "../oauth";
+import { adminLoginDestination } from "../utils/adminLoginDestination";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
 import { ConsentChecklist } from "./ConsentChecklist";
-import { DEMO_CONSENT_POLICY, requiredAgreed, toSignUpConsent, type ConsentPolicy } from "../consent";
+import { consentPath, DEMO_CONSENT_POLICY, requiredAgreed, toSignUpConsent, type ConsentPolicy } from "../consent";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Brand } from "@/components/Brand";
 
@@ -178,8 +179,10 @@ export function AuthScreen({
           })
         : await app.dependencies.auth.signIn(input);
       await app.authenticate(account);
-      // 새 회원은 함께하는 아이가 없으니 등록 화면으로 바로 보내지 않고 두 선택에서 시작한다. 초대처럼 출발한 단계가 있으면 그리로 돌아간다(#626-S2)
-      router.push(signUp && destination === "/home" ? "/welcome" : destination);
+      const adminDestination = adminLoginDestination(account, destination);
+      // 새 일반 회원은 첫 선택에서 시작한다. 초대로 시작했다면 그 단계로 돌아간다 (#626-S2).
+      const next = adminDestination ?? (signUp && destination === "/home" ? "/welcome" : destination);
+      router.push(adminDestination && account.consentRequired ? consentPath(next) : next);
     } catch (cause) {
       // 그 사이 약관이 바뀌었으면 정책을 다시 불러와 처음부터 체크하게 한다 (#506-S4)
       if (signUp && cause instanceof ApplicationError && cause.code === "CONSENT_OUTDATED") {
