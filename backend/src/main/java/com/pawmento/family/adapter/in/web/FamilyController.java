@@ -24,6 +24,8 @@ import com.pawmento.family.application.port.in.ListMyFamilyPetsQuery;
 import com.pawmento.family.application.port.in.ListMyFamilyPetsUseCase;
 import com.pawmento.family.application.port.in.RemoveFamilyMemberCommand;
 import com.pawmento.family.application.port.in.RemoveFamilyMemberUseCase;
+import com.pawmento.family.application.port.in.TransferPetOwnerCommand;
+import com.pawmento.family.application.port.in.TransferPetOwnerUseCase;
 import com.pawmento.global.security.LoginMember;
 
 import jakarta.validation.Valid;
@@ -46,6 +48,8 @@ public class FamilyController {
     private final RemoveFamilyMemberUseCase removeFamilyMemberUseCase;
 
     private final LeaveFamilyUseCase leaveFamilyUseCase;
+
+	private final TransferPetOwnerUseCase transferPetOwnerUseCase;
 
     @PostMapping("/invite-codes")
     @ResponseStatus(HttpStatus.CREATED)
@@ -82,5 +86,11 @@ public class FamilyController {
     void remove(@LoginMember Long requesterId, @PathVariable("memberId") Long targetMemberId,
             @Valid FamilyPetRequest request) {
         removeFamilyMemberUseCase.remove(new RemoveFamilyMemberCommand(requesterId, request.petId(), targetMemberId));
+    }
+
+    // 소유주가 고른 가족에게 소유주를 넘긴다 (#133-S13)
+    @PostMapping("/owner-transfers")
+    void transferOwner(@LoginMember Long memberId, @Valid @RequestBody TransferPetOwnerRequest request) {
+        transferPetOwnerUseCase.transfer(new TransferPetOwnerCommand(memberId, request.petId(), request.memberId()));
     }
 }

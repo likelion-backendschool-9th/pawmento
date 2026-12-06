@@ -136,8 +136,8 @@
 - Then  B는 모드 변경을 할 수 있고, A는 403이다
 
 #133-S14 이전 실패 [테스트]
-- Given 가족이 아닌 회원 C를 고른다
-- Then  400이고 소유주가 바뀌지 않는다
+- Given 가족이 아닌 회원 C를 고른다. 또는 소유주가 자기 자신을 고른다
+- Then  400이고 소유주가 바뀌지 않는다 (고침 #133: 자신을 고르는 경우도 가족 멤버십이 없어 같은 400)
 - Given 가족 B가 이전을 요청한다
 - Then  403이고, B의 멤버십 조회나 삭제 전에 거절된다
 
@@ -248,6 +248,7 @@
    - pet: 새 입력 포트 `ChangePetOwnerUseCase`·`ChangePetOwnerCommand(petId, currentOwnerId, newOwnerId)`. 소유주가 `currentOwnerId`가 아니면 409(`StateConflictException` 상속)를 던지는 방어 확인을 둔다. 새 소유주 안에서 태그가 겹치면 `PetTagGenerator`로 다시 뽑는다. pet 담당과 합의
    - pet은 소유권을 확인하고 잠근 반려동물 행에서 읽은 기존 프로필 사진을 `previous`로 따로 넘긴다. 이전받은 소유주도 사진을 교체·제거할 수 있고, 기존 삭제 조건을 충족하면 사진이 연결된 반려동물도 삭제할 수 있다. 새로 연결하는 사진은 요청자가 업로드한 자산이어야 한다. (고침 #133: 이전 후에도 기존 프로필 사진 관리가 가능하도록 연결의 출처를 구분)
    - HTTP 경계는 `FamilyController`가 맡는다. family 서비스가 한 트랜잭션에서 반려동물 행 잠금 → 요청자가 소유주인지 확인(아니면 403, 대상 조회 전) → 대상의 멤버십 삭제(한 문장, 0줄이면 400) → pet 소유주 변경 → 이전 소유주의 멤버십 저장을 한다. 어디서 실패해도 전부 롤백된다
+   - 구현: `TransferPetOwnerService`(`TransferPetOwnerUseCase`)와 `POST /api/v1/families/owner-transfers`. 400은 탈퇴 양도와 같은 `InvalidPetHandOverException`을 쓴다. 테스트는 S13·S14·S16·S17·S20이 `FamilyOwnerTransferScenarioTest`, S15가 pet의 `PetOwnerTransferScenarioTest`다 (고침 #133: 공개 API 반영)
 6. 반려동물 삭제 — S21, S22
    - pet: `DeletePetService`가 반려동물 행을 `FOR UPDATE`로 읽고 소유주를 확인한 뒤, 새 출력 포트 `PetFamilyPort`로 가족 이어받기를 묻는다
      - 가족이 있으면: 이어받을 회원 id를 받아 소유주를 바꾸고(태그가 겹치면 다시 뽑음) 끝낸다. 기록 검사와 삭제는 하지 않는다
