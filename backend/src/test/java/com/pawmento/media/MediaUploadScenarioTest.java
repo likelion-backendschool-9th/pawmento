@@ -200,49 +200,21 @@ class MediaUploadScenarioTest {
   }
 
   @Test
-  @DisplayName("#33-S13 허용된 정책 버전의 사진별 동의를 기록하고 기본 미동의를 보관한다")
+  @DisplayName("#33-S13 업로드 요청은 사진별 동의 없이 오고 회원이 동의하지 않았으면 미동의로 보관한다. 사진별 동의의 정책 버전 검사는 옛 기록을 위해 남긴다 (고침 #678: 사진 위치를 위치정보 동의로 판단하고 locationConsent 필드는 400, #678-S1)")
   void versionedConsentAndDefaultNoConsent() throws Exception {
     Owner a = owner();
-    for (String consent :
-        List.of(
-            "{\"granted\":true}",
-            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v1\"}",
-            "{\"granted\":true,\"policyVersion\":\"diary-photo-location-v2\"}")) {
-      var result =
-          mvc.perform(
-              post("/api/v1/media/uploads?petId=" + a.petId())
-                  .cookie(a.cookie())
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(
-                      body("image/png", 3).replace("}", ",\"locationConsent\":" + consent + "}")));
-      if (consent.contains("diary-photo-location-v2")) {
-        var response = result.andExpect(status().isCreated()).andReturn();
-        var stored = assets.findById(number(response, "$.assetId")).orElseThrow();
-        assertThat(stored.getLocationConsent().granted()).isTrue();
-        assertThat(stored.getLocationConsent().policyVersion())
-            .isEqualTo("diary-photo-location-v2");
-      } else result.andExpect(status().isBadRequest());
-    }
-    assertThat(
-            jdbc.queryForObject(
-                "select count(*) from media_assets where pet_id=? and purpose='DIARY_ATTACHMENT'",
-                Long.class, a.petId()))
-        .isEqualTo(1);
-    for (String consent :
-        List.of("", ",\"locationConsent\":{\"granted\":false,\"policyVersion\":\"ignored\"}")) {
-      var result =
-          mvc.perform(
-                  post("/api/v1/media/uploads?petId=" + a.petId())
-                      .cookie(a.cookie())
-                      .contentType(MediaType.APPLICATION_JSON)
-                      .content(body("image/png", 3).replace("}", consent + "}")))
-              .andExpect(status().isCreated())
-              .andExpect(jsonPath("$.locationConsent").doesNotExist())
-              .andExpect(jsonPath("$.locationConsentPolicyVersion").doesNotExist())
-              .andReturn();
-      assertThat(assets.findById(number(result, "$.assetId")).orElseThrow().getLocationConsent())
-          .isEqualTo(com.pawmento.media.domain.MediaLocationConsent.none());
-    }
+    var result =
+        mvc.perform(
+                post("/api/v1/media/uploads?petId=" + a.petId())
+                    .cookie(a.cookie())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body("image/png", 3)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.locationConsent").doesNotExist())
+            .andExpect(jsonPath("$.locationConsentPolicyVersion").doesNotExist())
+            .andReturn();
+    assertThat(assets.findById(number(result, "$.assetId")).orElseThrow().getLocationConsent())
+        .isEqualTo(com.pawmento.media.domain.MediaLocationConsent.none());
 
     var now = Instant.parse("2026-11-29T00:00:00Z");
     for (String version : new String[] {null, "", "unconfirmed", "diary-photo-location-v1"})

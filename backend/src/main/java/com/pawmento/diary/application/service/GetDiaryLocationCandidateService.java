@@ -20,10 +20,13 @@ public class GetDiaryLocationCandidateService implements GetDiaryLocationCandida
   private final DiaryMapPort map;
   private final RecordDiaryLocationUsagePort usage;
   private final SaveDiaryPhotoAddressPort addresses;
+  private final RequireDiaryLocationConsentPort consent;
 
   @Override
   @Transactional(propagation = Propagation.NEVER)
   public DiaryLocationCandidateResult get(GetDiaryLocationCandidateQuery q) {
+    // 동의 확인 스위치가 켜져 있으면 미동의 회원은 후보를 읽기 전에 403이다. 외부 요청도 없다 (#678-S2)
+    consent.requireConsent(q.memberId());
     var value = reader.select(q);
     if (!lookup.enabled()) return result(value, false, null);
     if (!value.hasCoordinates()) return result(value, true, value.placeName());

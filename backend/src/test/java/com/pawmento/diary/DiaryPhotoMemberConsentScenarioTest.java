@@ -1,6 +1,7 @@
 package com.pawmento.diary;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
@@ -16,7 +17,10 @@ import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
 import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
 import com.pawmento.diary.application.port.in.DiaryLocationChange;
 import com.pawmento.diary.application.port.in.DiaryWriteFeatures;
+import com.pawmento.diary.application.port.in.EditDiaryEntryCommand;
+import com.pawmento.diary.application.port.in.EditDiaryEntryUseCase;
 import com.pawmento.diary.application.port.out.CheckDiaryAddressLookupPort;
+import com.pawmento.diary.application.port.out.RequireDiaryLocationConsentPort;
 import com.pawmento.map.application.port.out.LoadAddressPort;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
 import com.pawmento.media.application.port.in.CreateMediaUploadCommand;
@@ -27,6 +31,8 @@ import com.pawmento.media.application.port.in.UploadMediaContentUseCase;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.support.ExifFixtures;
+import com.pawmento.member.application.exception.LocationConsentRequiredException;
+import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.support.LocationConsents;
 import com.pawmento.support.PawmentoSpringTest;
@@ -49,7 +55,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-// 시나리오는 docs/diary/photo-location-auto.md(#678)에 있다. 이슈 #702(작업 순서 2, 백엔드 호환)
+// 시나리오는 docs/diary/photo-location-auto.md(#678)에 있다. 이슈 #702(작업 순서 2, 백엔드 호환), #765(작업 순서 6, 정리)
+// 동의 확인 스위치는 새 컨텍스트를 띄우지 않으려고 spy한 포트의 enabled()로 테스트 안에서만 켠다. 확인 자체는 member의 실제 포트가 한다
 @PawmentoSpringTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "pawmento.diary.candidate-address.enabled=true")
@@ -66,8 +73,11 @@ class DiaryPhotoMemberConsentScenarioTest {
   @Autowired LoadMediaAssetPort assets;
   @Autowired MediaValidationJobJpaRepository jobs;
   @Autowired CreateDiaryEntryUseCase diaries;
+  @Autowired EditDiaryEntryUseCase edits;
+  @Autowired RevokeLocationConsentUseCase revoke;
   @MockitoBean LoadAddressPort address;
   @MockitoSpyBean CheckDiaryAddressLookupPort lookup;
+  @MockitoSpyBean RequireDiaryLocationConsentPort consentGate;
   long owner, pet;
 
   @BeforeEach
@@ -142,6 +152,27 @@ class DiaryPhotoMemberConsentScenarioTest {
         .as("GPS 후보")
         .isEqualTo(1L);
     assertThat(questionPhoto.getLocationConsent().granted()).as("질문 사진").isFalse();
+
+    // 정리 단계(#765): 업로드 요청의 사진별 동의 필드는 값과 관계없이 400이고 세션을 만들지 않는다
+    Long before = jdbc.queryForObject("select count(*) from media_assets where pet_id = ?", Long.class, pet);
+    for (String consent :
+        List.of("{\"granted\":true,\"policyVersion\":\"diary-photo-location-v2\"}", "{\"granted\":false}", "true")) {
+      int status =
+          mvc.perform(
+                  post("/api/v1/media/uploads?petId=" + pet)
+                      .with(jwt().jwt(j -> j.subject("" + owner)))
+                      .contentType("application/json")
+                      .content(
+                          "{\"purpose\":\"DIARY_ATTACHMENT\",\"filename\":\"a.jpg\",\"mimeType\":\"image/jpeg\","
+                              + "\"sizeBytes\":10,\"locationConsent\":" + consent + "}"))
+              .andReturn()
+              .getResponse()
+              .getStatus();
+      assertThat(status).as("locationConsent=%s", consent).isEqualTo(400);
+    }
+    assertThat(jdbc.queryForObject("select count(*) from media_assets where pet_id = ?", Long.class, pet))
+        .as("세션 없음")
+        .isEqualTo(before);
   }
 
   @Test
@@ -226,5 +257,83 @@ class DiaryPhotoMemberConsentScenarioTest {
     assertThat(jdbc.queryForObject(
             "select place_name from diary_location where diary_id = ?", String.class, saved.diaryId()))
         .isEqualTo("서울 중구 태평로1가");
+  }
+
+  @Test
+  @DisplayName("#678-S2 동의 확인 스위치가 켜지면 미동의 회원의 후보 조회는 403이고 네이버에 보내지 않으며, 동의하면 후보와 주소를 받는다")
+  void candidateRequiresMemberConsent() throws Exception {
+    // 옛 화면에서 사진별로 동의해 후보가 있는 사진. 회원 위치정보 동의는 없다
+    var photo = upload(owner, "DIARY_ATTACHMENT", true, true);
+    doReturn(true).when(consentGate).enabled();
+
+    var response =
+        mvc.perform(
+                post("/api/v1/diaries/location-candidates?petId=" + pet)
+                    .with(jwt().jwt(j -> j.subject("" + owner)))
+                    .contentType("application/json")
+                    .content("{\"attachmentIds\":[" + photo.getId() + "]}"))
+            .andReturn()
+            .getResponse();
+    assertThat(response.getStatus()).isEqualTo(403);
+    assertThat(response.getContentAsString()).contains("LOCATION_CONSENT_REQUIRED").doesNotContain("latitude");
+    verify(address, never()).loadByCoordinates(anyDouble(), anyDouble());
+    assertThat(usages(owner)).as("확인자료").isEmpty();
+
+    consents.agree(owner);
+    assertThat(candidates(owner, photo.getId())).contains("\"placeName\":\"서울 중구 태평로1가\"");
+  }
+
+  @Test
+  @DisplayName("#678-S3 동의 확인 스위치가 켜지면 미동의 회원의 AUTO·MANUAL 저장과 저장된 AUTO의 첨부 변경은 403이고 일기와 네이버 요청이 없으며, NONE·위치 생략 저장은 된다")
+  void savingLocationRequiresMemberConsent() throws Exception {
+    consents.agree(owner);
+    var photo = upload(owner, "DIARY_ATTACHMENT", null, true);
+    var saved =
+        diaries.create(
+            new CreateDiaryEntryCommand(
+                owner, pet, "자동 위치", LocalDate.now(),
+                new DiaryWriteFeatures(List.of(photo.getId()), DiaryLocationChange.auto()), "기억"));
+    revoke.revoke(owner);
+    doReturn(true).when(consentGate).enabled();
+    clearInvocations(address);
+    Long before = jdbc.queryForObject("select count(*) from diary_entries where pet_id = ?", Long.class, pet);
+
+    var denied =
+        List.of(
+            new DiaryWriteFeatures(List.of(photo.getId()), DiaryLocationChange.auto()),
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, "공원")),
+            // 장소 이름이 없어 저장 때 네이버로 확인하는 경로도 보내기 전에 막는다(#732)
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, null)));
+    for (var features : denied)
+      assertThatThrownBy(
+              () ->
+                  diaries.create(
+                      new CreateDiaryEntryCommand(owner, pet, "본문", LocalDate.now(), features, "기억")))
+          .as("location=%s", features.location().kind())
+          .isInstanceOf(LocationConsentRequiredException.class);
+    // 저장된 AUTO 일기의 첨부를 보내면 서버가 대표 위치를 다시 고르므로 막는다
+    assertThatThrownBy(
+            () ->
+                edits.edit(
+                    new EditDiaryEntryCommand(
+                        owner, pet, saved.diaryId(), "본문", null, saved.version(),
+                        new DiaryWriteFeatures(List.of(), DiaryLocationChange.keep()))))
+        .as("저장된 AUTO의 첨부 변경")
+        .isInstanceOf(LocationConsentRequiredException.class);
+    verify(address, never()).loadByCoordinates(anyDouble(), anyDouble());
+    assertThat(jdbc.queryForObject("select count(*) from diary_entries where pet_id = ?", Long.class, pet))
+        .as("일기 없음")
+        .isEqualTo(before);
+
+    // 위치 없이 저장하거나, 저장된 AUTO 일기의 본문만 바꾸는 것은 동의 없이 된다
+    diaries.create(
+        new CreateDiaryEntryCommand(
+            owner, pet, "위치 없음", LocalDate.now(),
+            new DiaryWriteFeatures(List.of(), DiaryLocationChange.none()), "기억"));
+    diaries.create(new CreateDiaryEntryCommand(owner, pet, "위치 생략", LocalDate.now(), "기억"));
+    var textOnly =
+        edits.edit(
+            new EditDiaryEntryCommand(owner, pet, saved.diaryId(), "본문만", null, saved.version()));
+    assertThat(textOnly.location().mode()).as("저장된 위치 유지").isEqualTo("AUTO");
   }
 }
