@@ -10,17 +10,17 @@ import {
 } from "../features/admin/utils/adminPreviewData.ts";
 import { createAdminReportApi } from "../features/admin/api/adminReportApi.ts";
 import {
-  formatReportTime, parseReportListSearch, previousCursor, rememberNext, type CursorHistory,
+  formatReportTime, parseReportListSearch, previousCursor, rememberNext, reportListLoad, type CursorHistory, type ReportListLoad,
 } from "../features/admin/utils/reportListState.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
 
 test("#645-S15 관리자 로그인은 허용된 초대 주소만 복원하고 반려동물 조회 없이 진입한다", async () => {
   const admin = { role: "ADMIN" } as const;
-  for (const path of ["/welcome/join", "/family/join?code=example"]) {
+  for (const path of ["/welcome/join", "/family/join?code=example", "/admin/reports", "/admin/reports?status=RESOLVED&cursor=12"]) {
     assert.equal(adminLoginDestination(admin, path), path);
   }
-  for (const path of ["/home", "/community", "//example.test", "/family/invite/sample_1", "/family/invite/../join", "/family/join/extra", "/family/invite/path%2Fother"]) {
+  for (const path of ["/home", "/community", "//example.test", "/family/invite/sample_1", "/family/invite/../join", "/family/join/extra", "/family/invite/path%2Fother", "/admin/../home", "/admin/path%2Fother", "/administrator"]) {
     assert.equal(adminLoginDestination(admin, path), "/admin");
   }
   let petRequests = 0;
@@ -228,6 +228,22 @@ test("#666-S2 만료 여부와 대상 상태를 그대로 옮기고 한국 시�
   assert.deepEqual(page.items.map(({ reportId, snapshotTitle, snapshotExpired, targetState }) =>
     [reportId, snapshotTitle, snapshotExpired, targetState]), [["9", "삭제된 글의 제목", false, "DELETED"], ["8", null, true, "MISSING"]]);
   assert.equal(formatReportTime("2026-12-05T15:30:00Z"), "2026.12.06 00:30");
+
+  // 대기 → 처리 완료 → 대기로 돌아와도 이번 응답 전에는 이전 대기 행·커서를 보이지 않고, 이전 요청의 늦은 응답은 버린다
+  let load: ReportListLoad<string> = { key: "", request: 0 };
+  load = reportListLoad(load, { type: "start", key: "PENDING::0" });
+  const firstPending = load.request;
+  load = reportListLoad(load, { type: "settle", request: firstPending, result: "이전 대기 행" });
+  assert.equal(load.result, "이전 대기 행");
+  load = reportListLoad(load, { type: "start", key: "RESOLVED::0" });
+  const resolved = load.request;
+  load = reportListLoad(load, { type: "start", key: "PENDING::0" });
+  assert.equal(load.result, undefined, "같은 조건으로 돌아오면 조회 중");
+  load = reportListLoad(load, { type: "settle", request: resolved, result: "처리 완료 행" });
+  load = reportListLoad(load, { type: "settle", request: firstPending, result: "이전 대기 행" });
+  assert.equal(load.result, undefined, "이전 요청의 늦은 응답은 버림");
+  load = reportListLoad(load, { type: "settle", request: load.request, result: "새 대기 행" });
+  assert.equal(load.result, "새 대기 행");
 
   for (const broken of [
     { items: [reportItem(1, { status: "UNKNOWN" })], nextCursor: null },

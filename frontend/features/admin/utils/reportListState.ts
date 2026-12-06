@@ -48,3 +48,13 @@ export function formatReportTime(iso: string) {
   const parts = Object.fromEntries(kst.formatToParts(new Date(iso)).map(({ type, value }) => [type, value]));
   return `${parts.year}.${parts.month}.${parts.day} ${parts.hour}:${parts.minute}`;
 }
+
+// 지금 조회의 결과만 보인다. 조건이 바뀌면 조회마다 번호를 새로 붙이고 이전 결과를 지운다.
+// 같은 조건으로 돌아와도 이번 응답이 올 때까지 이전 행과 커서를 보이지 않고, 이전 요청의 늦은 응답은 버린다 (#666-R2, #817 리뷰)
+export type ReportListLoad<R> = { key: string; request: number; result?: R };
+export type ReportListLoadAction<R> = { type: "start"; key: string } | { type: "settle"; request: number; result: R };
+
+export function reportListLoad<R>(state: ReportListLoad<R>, action: ReportListLoadAction<R>): ReportListLoad<R> {
+  if (action.type === "start") return { key: action.key, request: state.request + 1 };
+  return action.request === state.request ? { ...state, result: action.result } : state;
+}
