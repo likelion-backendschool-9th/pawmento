@@ -1,146 +1,116 @@
 "use client";
-import { journalItems } from "@/features/diary/utils/journalItems";
-
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useApp } from "@/app/AppProvider";
-import { displayName, isDemoAccount } from "@/features/member/types/account";
 import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
-import styles from "../../shell/components/Workspace.module.css";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
-import { messageOf } from "../../shell/utils/presentation";
 import { WithdrawalDialog } from "@/features/member/components/WithdrawalDialog";
+import { SettingsPage } from "./SettingsPages";
+import s from "./SettingsPages.module.css";
 
 export function AccountScreen() {
   const app = useApp();
   const router = useRouter();
   const account = app.account!;
-  const demo = isDemoAccount(account);
-  const [error, setError] = useState("");
+  const demo = app.sessionSource === "demo";
+  const [gps, setGps] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [serverFriendCount, setServerFriendCount] = useState<number | null>(
-    null,
-  );
-  const friendCount = demo ? app.state.pets.length : (serverFriendCount ?? 0);
-
-  useEffect(() => {
-    if (demo) return;
-    let cancelled = false;
-    app.dependencies.pets
-      .listMine()
-      .then((pets) => {
-        if (!cancelled) setServerFriendCount(pets.length);
-      })
-      .catch((cause) => {
-        if (!cancelled) setError(messageOf(cause));
+  const [error, setError] = useState("");
+  async function logout() {
+    setBusy(true);
+    setError("");
+    try {
+      await app.signOut();
+      router.push("/");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "로그아웃하지 못했어요.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function withdrawDemo() {
+    if (!confirm("이 체험 계정과 직접 작성한 기록을 삭제할까요?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await app.dependencies.workspace.clear(account.id);
+      await app.dependencies.life.withdrawActor({
+        id: account.id,
+        name: account.nickname,
+        isAdmin: account.role === "ADMIN",
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [app.dependencies.pets, demo]);
-
+      await app.dependencies.auth.withdraw();
+      await app.signOut();
+      router.push("/");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "처리하지 못했어요.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <>
-      <PageHeading title="내 정보 관리" body="계정 정보를 확인하고 관리해요." />
-      <div className={styles.accountGrid}>
-        <section className={styles.accountCard}>
-          <span className={styles.largeAvatar}>
-            {account.nickname.slice(0, 1)}
-          </span>
-          <h2>{displayName(account)}</h2>
-          <p className="muted">{account.email}</p>
-          <Link href="/me" className="button secondary">
-            피드에서 프로필 수정
-          </Link>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <button
-            className={styles.logout}
-            onClick={async () => {
-              await app.signOut();
-              router.push("/");
-            }}
-          >
-            <Icon name="logout" size={17} />
-            로그아웃
-          </button>
-          {/* 실제 회원의 탈퇴. 아이가 있는 회원이 여는 화면이라 넘기는 안내를 더한다. 데모 계정은 아래 버튼을 그대로 쓴다 (#701-S6) */}
-          {!demo && <WithdrawalDialog triggerClassName="text-link danger" withPets />}
-          {demo && (
-            <button
-              className="text-link danger"
-              style={{ marginTop: 18 }}
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  !confirm(
-                    "이 데모 계정과 직접 작성한 기록을 삭제할까요? 다른 가족의 원본 기록은 유지됩니다.",
-                  )
-                )
-                  return;
-                setBusy(true);
-                setError("");
-                try {
-                  await app.dependencies.workspace.clear(account.id);
-                  await app.dependencies.life.withdrawActor({
-                    id: account.id,
-                    name: account.nickname,
-                    isAdmin: account.role === "ADMIN",
-                  });
-                  await app.dependencies.auth.withdraw();
-                  await app.signOut();
-                  router.push("/");
-                } catch (cause) {
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "처리하지 못했어요.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              데모 계정 탈퇴
-            </button>
-          )}
-        </section>
-        <section className={styles.accountInfo}>
-          <h2>차곡차곡 쌓인 우리의 시간</h2>
-          <div className={styles.accountStats}>
-            <div>
-              <strong>{friendCount}</strong>
-              <span>함께하는 친구</span>
-            </div>
-            {demo && (
-              <div>
-                <strong>{journalItems(app.state).length}</strong>
-                <span>남긴 이야기</span>
-              </div>
-            )}
-          </div>
-          {demo && (
-            <div className="demo-banner">
-              <Icon name="leaf" />
-              <span>
-                프론트엔드 데모 안내
-                <br />
-                계정은 현재 탭의 메모리에서만 유지됩니다. 기록은 계정별로 이
-                브라우저에 보관되며, 브라우저 데이터를 지우면 복구할 수 없어요.
-              </span>
-            </div>
-          )}
-          {account.id === "demo" && (
-            <small className="muted">
-              샘플 사진은 제공된 레퍼런스를 사용하는 UI 예시입니다.
+    <SettingsPage title="내 계정 설정" body="계정과 이용 환경을 관리해요.">
+      <div className={s.list}>
+        <div className={s.row}>
+          <Icon name="map" size={20} />
+          <div className={s.rowCopy}>
+            <strong>GPS</strong>
+            <small>
+              {demo
+                ? "디자인 미리보기로 설정을 바꿔볼 수 있어요."
+                : "GPS 설정 연결을 준비하고 있어요."}
             </small>
-          )}
-        </section>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-label="GPS"
+            aria-checked={gps}
+            disabled={!demo || busy}
+            className={s.switch}
+            onClick={() => setGps((value) => !value)}
+          />
+        </div>
+        <Link
+          href={demo ? "/reset-password?preview=1" : "/reset-password"}
+          className={s.row}
+        >
+          <Icon name="lock" size={20} />
+          <span>비밀번호 변경</span>
+          <Icon name="chevron" size={16} />
+        </Link>
+        <button
+          type="button"
+          className={s.row}
+          disabled={busy}
+          onClick={() => void logout()}
+        >
+          <Icon name="logout" size={20} />
+          <span>로그아웃</span>
+          <Icon name="chevron" size={16} />
+        </button>
       </div>
-    </>
+      <div className={s.dangerPanel}>
+        {demo ? (
+          <button
+            type="button"
+            className={s.row}
+            disabled={busy}
+            onClick={() => void withdrawDemo()}
+          >
+            회원 탈퇴
+          </button>
+        ) : (
+          <WithdrawalDialog triggerClassName={s.row} withPets />
+        )}
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </SettingsPage>
   );
 }

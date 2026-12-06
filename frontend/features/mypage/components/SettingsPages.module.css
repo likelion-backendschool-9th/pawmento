@@ -1,0 +1,171 @@
+.page {
+  min-width: 0;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  margin: -10px 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.back > span {
+  display: grid;
+  transform: rotate(180deg);
+}
+.list {
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 20px;
+  background: var(--surface-card);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 400;
+}
+.row + .row {
+  border-top: 1px solid var(--border-default);
+}
+.row > svg:last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.rowCopy {
+  min-width: 0;
+  flex: 1;
+}
+.rowCopy strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.rowCopy small {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.row button:disabled {
+  cursor: default;
+}
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  display: block;
+  width: 46px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 99px;
+  background: var(--surface-subtle);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface-card);
+  box-shadow: 0 1px 4px #25311c1a;
+  transition: transform 0.15s;
+}
+.switch[aria-checked="true"] {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+}
+.switch[aria-checked="true"]::after {
+  transform: translateX(18px);
+}
+.switch:disabled {
+  opacity: 0.5;
+}
+.dangerPanel {
+  margin-top: 18px;
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+  border-radius: 18px;
+}
+.dangerPanel button {
+  color: var(--text-danger);
+}
+.installLink {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  margin-top: 15px;
+  padding: 0 4px;
+}
+.installLink > svg:last-child {
+  margin-left: auto;
+}
+.notice + .notice {
+  border-top: 1px solid var(--border-default);
+}
+.notice summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 17px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.notice summary::-webkit-details-marker {
+  display: none;
+}
+.notice summary > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.notice time {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 6px;
+}
+.notice[open] summary > svg {
+  transform: rotate(90deg);
+}
+.notice > p {
+  margin: 0;
+  padding: 0 17px 20px;
+  font-size: 13px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+.empty {
+  padding: 45px 20px;
+  border: 1px solid var(--border-default);
+  border-radius: 20px;
+  font-size: 13px;
+  line-height: 1.8;
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--surface-card);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch::after {
+    transition: none;
+  }
+}

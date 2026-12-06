@@ -3,7 +3,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
-import { useOptionalSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { PageHeading } from "@/features/shell/components/WorkspaceUi";
 import { MorePetsCard } from "./MorePetsCard";
 import s from "./MoreScreen.module.css";
@@ -11,34 +10,10 @@ import s from "./MoreScreen.module.css";
 export function MoreScreen() {
   const app = useApp();
   const account = app.account!;
-  const server = useOptionalSelectedPetContext();
-  const pet =
-    app.sessionSource === "http"
-      ? server?.state.pet
-      : app.state.pets.find((p) => p.id === app.state.selectedPetId);
   const menus = [
-    ...(pet
-      ? [
-          {
-            href:
-              app.sessionSource === "http"
-                ? `/pets/manage/${pet.id}/family`
-                : `/pets/${pet.id}/family`,
-            label: "함께 기록하는 가족",
-            icon: "users",
-          },
-        ]
-      : []),
-    ...(pet?.mode === "GARDEN"
-      ? [
-          {
-            href: "/places",
-            label: "지도",
-            icon: "map",
-          },
-        ]
-      : []),
-    { href: "/settings", label: "설정 · 앱 설치", icon: "settings" },
+    { href: "/account", label: "내 계정 설정", icon: "user" },
+    { href: "/policies", label: "약관·정책", icon: "shield" },
+    { href: "/notices", label: "공지사항", icon: "book" },
     ...(account.role === "ADMIN"
       ? [{ href: "/admin/reports", label: "운영 관리", icon: "shield" }]
       : []),
@@ -46,7 +21,6 @@ export function MoreScreen() {
   return (
     <div className={s.page}>
       <PageHeading
-        eyebrow="MY SPACE"
         title="더보기"
         body="우리의 기록과 함께하는 공간을 관리해요."
       />
