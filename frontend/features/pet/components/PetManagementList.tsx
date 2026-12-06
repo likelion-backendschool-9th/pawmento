@@ -17,7 +17,8 @@ import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
 import { PetManagementTabs } from "./PetManagementTabs";
 import { Icon } from "@/components/Icon";
 import { PetManagementRemoval } from "./PetManagementRemoval";
-import { petManagementModeHref } from "../utils/petManagementMode";
+import { initialPetManagementTab, petManagementModeHref } from "../utils/petManagementMode";
+import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import { PetList } from "./PetScreens";
 import listStyles from "./PetManagementList.module.css";
 
@@ -48,7 +49,8 @@ function ServerList({ session, listMine }: {
   listMine: () => Promise<ManagedPet[]>;
 }) {
   const [state, setState] = useState<PetListState>({ status: "loading" });
-  const [mode, setMode] = useState<ManagedPet["mode"]>("ACTIVE");
+  const [chosenMode, setMode] = useState<ManagedPet["mode"] | null>(null);
+  const selectedMode = useOptionalSelectedPetContext()?.state.pet?.mode;
   const [attempt, setAttempt] = useState(0);
   const { ready, source, accountId } = session;
 
@@ -61,6 +63,7 @@ function ServerList({ session, listMine }: {
   }, [accountId, attempt, listMine, ready, source]);
 
   if (state.status === "login-required") return <LoginRequired />;
+  const mode = chosenMode ?? initialPetManagementTab(selectedMode, state.status === "ready" ? state.pets.map((pet) => pet.mode) : []);
 
   return (
     <>

@@ -21,7 +21,7 @@ export function PetManagementCard({ name, photo, mode, role, birth, profileHref,
   name: string; photo?: string | null; mode: "ACTIVE" | "GARDEN";
   role: "OWNER" | "FAMILY"; birth: ReactNode; profileHref: string; children: ReactNode; managementActions?: ReactNode;
 }) {
-  return <article className={s.card} aria-label={`${name} · ${role}`}>
+  return <article className={s.card} aria-label={`${name} · ${role === "OWNER" ? "보호자" : "가족"}`}>
     <Link href={profileHref} className={s.profile} aria-label={`${name} ${role === "OWNER" ? "프로필 관리" : "가족 정보"}`}>
       <Photo src={photo || undefined} alt={`${name} 프로필`} className={s.portrait} />
       <div className={s.info}>

@@ -3,6 +3,7 @@ import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
 import { PetManagementTabs, EmptyPetMode } from "./PetManagementTabs";
 import listStyles from "./PetManagementList.module.css";
 import { birthSelectionLabel } from "../utils/birthDateSelection";
+import { initialPetManagementTab } from "../utils/petManagementMode";
 
 import { PetManagementBackLink } from "./PetManagementBackLink";
 import Link from "next/link";
@@ -52,7 +53,11 @@ function useSelectWorkspacePet() {
 export function PetList() {
   const app = useApp();
   const { busy, error, select } = useSelectWorkspacePet();
-  const [mode, setMode] = useState<Pet["mode"]>("ACTIVE");
+  const [chosenMode, setMode] = useState<Pet["mode"] | null>(null);
+  const mode = chosenMode ?? initialPetManagementTab(
+    app.state.pets.find((pet) => pet.id === app.state.selectedPetId)?.mode,
+    app.state.pets.map((pet) => pet.mode),
+  );
   const visible = app.state.pets.filter((pet) => pet.mode === mode);
   return (
     <>
@@ -198,7 +203,6 @@ export function PetForm({ pet }: { pet?: Pet }) {
                 : "함께 기록 시작하기"}
             <Icon name="arrow" size={17} />
           </button>
-
         </section>
       </form>
     </div>

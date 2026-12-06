@@ -139,6 +139,8 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
               useDefaultPhoto
               disabled={busy || blocked}
               onSelect={photo.select}
+              onClear={photo.selection || photo.selectionError ? () => photo.select(null) : undefined}
+              clearLabel="사진 선택 취소"
             />}
           />
           {photo.selectionError && <p className="error" role="alert">{photo.selectionError}</p>}
@@ -203,7 +205,6 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
           </button>
         </section>
       </form>
-
     </div>
   );
 }
