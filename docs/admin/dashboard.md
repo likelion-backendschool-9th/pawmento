@@ -82,7 +82,7 @@
 
 ## 범위 밖
 
-가입 후 24시간 내 등록률, GA4·UTM, 전체 기능 오류 검색·알림은 [#646의 후속 범위](https://github.com/likelion-backendschool-9th/pawmento/blob/f65952fca852af86adc22a2cf144113f1e8690d1/docs/admin/operations.md#후속-범위)에서 추적한다. 공지 실제 운영, 계정 제재·권한 부여, 엽서 판매 관리는 별도 범위다.
+가입 후 24시간 내 등록률, GA4·UTM, 전체 기능 오류 검색·알림은 [관리자 README의 후속 범위](README.md#후속-범위)에서 추적한다. 공지 실제 운영, 계정 제재·권한 부여, 엽서 판매 관리는 별도 범위다.
 
 ## 작업 순서
 
