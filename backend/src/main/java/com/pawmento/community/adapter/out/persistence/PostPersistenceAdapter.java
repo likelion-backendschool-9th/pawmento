@@ -55,6 +55,11 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
+	public Optional<Comment> findVisibleComment(Long postId, Long commentId) {
+		return commentJpaRepository.findVisibleComment(postId, commentId).map(CommentJpaEntity::toDomain);
+	}
+
+	@Override
 	public List<Comment> findCommentPage(Long postId, Long cursor, int limit) {
 		// 자동 생성 id는 양수이므로 첫 페이지는 0 이후부터 읽는다
 		long afterId = cursor == null ? 0L : cursor;
