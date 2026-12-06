@@ -66,7 +66,7 @@ test("#85-S23 확인을 취소하면 삭제하지 않고 확정한 요청은 한
   assert.deepEqual(effects, ["요청 중", "DELETE", "접근 무효화", "상세 닫기", "목록으로 이동", "요청 종료"]);
 });
 
-test("#85-S25 권한 오류는 실패로 표시하고 바뀐 세션에 이전 응답을 적용하지 않는다", async () => {
+test("#85-S25 권한 오류는 실패로 표시하고, 대상 없음(404)이면 이전 상세를 닫으며, 바뀐 세션에 이전 응답을 적용하지 않는다", async () => {
   const failures = [[401, "login-required"], [403, "forbidden"], [404, "missing"]] as const;
   for (const [status, failure] of failures) {
     const { actions, effects, flow, pet } = removalFixture();
@@ -76,7 +76,7 @@ test("#85-S25 권한 오류는 실패로 표시하고 바뀐 세션에 이전 �
     actions.deletePet = () => api.remove("42");
     await flow.remove(pet, actions);
     assert.deepEqual(effects, status === 404
-      ? ["요청 중", "접근 무효화", failure, "요청 종료"]
+      ? ["요청 중", "접근 무효화", "상세 닫기", failure, "요청 종료"]
       : ["요청 중", failure, "요청 종료"], `DELETE status=${status}`);
   }
 
@@ -105,10 +105,10 @@ test("#85-S25 권한 오류는 실패로 표시하고 바뀐 세션에 이전 �
 test("#85-S26 응답을 잃으면 삭제를 재전송하지 않고 조회 결과로 접근 상태를 판단한다", async () => {
   const cases = [
     { managed: null, accessible: null, expected: ["상세 새로고침"] },
-    { managed: "NOT_FOUND", accessible: null, expected: ["접근 무효화", "missing"] },
+    { managed: "NOT_FOUND", accessible: null, expected: ["접근 무효화", "상세 닫기", "missing"] },
     { managed: "FORBIDDEN", accessible: null, expected: ["공통 조회", "forbidden"] },
-    { managed: "FORBIDDEN", accessible: "FORBIDDEN", expected: ["공통 조회", "접근 무효화", "forbidden"] },
-    { managed: "FORBIDDEN", accessible: "NOT_FOUND", expected: ["공통 조회", "접근 무효화", "forbidden"] },
+    { managed: "FORBIDDEN", accessible: "FORBIDDEN", expected: ["공통 조회", "접근 무효화", "상세 닫기", "forbidden"] },
+    { managed: "FORBIDDEN", accessible: "NOT_FOUND", expected: ["공통 조회", "접근 무효화", "상세 닫기", "forbidden"] },
     { managed: "FORBIDDEN", accessible: "HTTP_ERROR", expected: ["공통 조회", "forbidden"] },
   ];
 

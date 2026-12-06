@@ -106,8 +106,10 @@ export function PetManagementRemoval({ pet, href, onReload, onRemoved }: {
       <p>{failure.message}</p>
       {failure.status === "login-required" &&
         <Link className="text-link" href={`/sign-in?returnTo=${encodeURIComponent(href)}`}>로그인</Link>}
-      {failure.status === "missing" && <Link className="text-link" href="/pets">관리 목록 확인</Link>}
-      {(failure.status === "conflict" || failure.status === "unconfirmed" || failure.status === "forbidden") &&
+      {(failure.status === "missing" || (removed && failure.status === "forbidden")) &&
+        <Link className="text-link" href="/pets">관리 목록 확인</Link>}
+      {/* 접근을 잃어 상세를 닫았으면 이 프로필을 다시 확인하지 않고 관리 목록으로 안내한다 (#814 재리뷰) */}
+      {!removed && (failure.status === "conflict" || failure.status === "unconfirmed" || failure.status === "forbidden") &&
         <button type="button" className="text-link" disabled={busy} onClick={() => void flow.checkLatest(actions)}>최신 프로필 확인</button>}
       {failure.status === "list-unconfirmed" &&
         <button type="button" className="text-link" disabled={busy} onClick={() => void flow.recheckList(actions)}>목록 다시 확인</button>}

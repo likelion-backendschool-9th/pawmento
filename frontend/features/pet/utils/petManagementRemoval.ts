@@ -64,6 +64,12 @@ async function moveAfterRemoval(actions: RemovalActions) {
   actions.onRemoved(remaining.length ? "/pets" : "/welcome");
 }
 
+// 대상 접근을 잃었으면(제거 성공·대상 없음·권한 상실) 선택 상태를 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2, #814 재리뷰)
+function closeLostPet(actions: RemovalActions) {
+  actions.denyAccess();
+  actions.closeDetail();
+}
+
 export function createPetRemovalFlow() {
   let pending = false;
 
@@ -117,14 +123,13 @@ export function createPetRemovalFlow() {
         } catch (cause) {
           if (!actions.isCurrent()) return;
           const error = petRemovalError(cause);
-          if (error.status === "missing") actions.denyAccess();
+          if (error.status === "missing") closeLostPet(actions);
           actions.setFailure(error);
           return;
         }
         if (!actions.isCurrent()) return;
         // 204면 목록 확인 전에 대상 접근·선택을 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2)
-        actions.denyAccess();
-        actions.closeDetail();
+        closeLostPet(actions);
         await moveAfterRemoval(actions);
       });
     },
@@ -141,14 +146,14 @@ export function createPetRemovalFlow() {
         } catch (cause) {
           if (!actions.isCurrent()) return;
           const error = petRemovalError(cause);
-          if (error.status === "missing") actions.denyAccess();
+          if (error.status === "missing") closeLostPet(actions);
           if (error.status === "forbidden") {
             try {
               await actions.getAccessiblePet();
             } catch (readError) {
               const accessError = petRemovalError(readError);
               if (actions.isCurrent() && (accessError.status === "missing" || accessError.status === "forbidden")) {
-                actions.denyAccess();
+                closeLostPet(actions);
               }
             }
           }
