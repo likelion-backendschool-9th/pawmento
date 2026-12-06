@@ -167,7 +167,7 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#597-S5 전체 철회를 받으면 동의가 무효가 되고 PROCESSING 작업이 생긴다. 처리 중 재동의는 409이고 세대가 그대로이며, 같은 키를 다른 세대로 보내면 409, 다른 기기의 재동의 뒤 옛 세대 철회는 STALE로 새 동의를 지우지 않는다. 파기가 끝나면 다시 동의할 수 있다 (#774)")
+	@DisplayName("#597-S5 전체 철회를 받으면 동의가 무효가 되고 PROCESSING 작업이 생긴다. 처리 중 재동의는 위치만 하든 약관과 함께 하든 409이고 세대가 그대로이며, 같은 키를 다른 세대로 보내면 409, 다른 기기의 재동의 뒤 옛 세대 철회는 STALE로 새 동의를 지우지 않는다. 파기가 끝나면 다시 동의할 수 있다 (#774)")
 	void revokeAllAndReagree() throws Exception {
 		String email = signUp(true);
 		Cookie cookie = cookie(email);
@@ -188,6 +188,14 @@ class LocationConsentScenarioTest {
 		agree(cookie, "{\"version\":1}").andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"));
 		assertThat(revisionOf(email)).as("처리 중 재동의 거절 뒤 세대").isEqualTo(1);
+		// 약관 재동의(#506-S9)로 위치를 함께 켜는 길도 같은 409다 (#816 리뷰)
+		mockMvc.perform(post("/api/v1/members/me/consents").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"version":1,"agreed":["TERMS_OF_SERVICE","PRIVACY","AGE_14","LOCATION"]}"""))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"));
+		assertThat(revisionOf(email)).as("위치를 포함한 약관 재동의 거절 뒤 세대").isEqualTo(1);
+		assertThat(locationConsentVersionOf(email)).as("위치를 포함한 약관 재동의 거절 뒤 동의").isNull();
 		assertThatThrownBy(() -> revokeAll(id, key, 2)).isInstanceOf(LocationRevocationKeyConflictException.class);
 
 		// #775의 처리기가 파기를 마친 상태를 만든다
