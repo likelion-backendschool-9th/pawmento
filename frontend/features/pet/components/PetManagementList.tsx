@@ -15,6 +15,9 @@ import {
 import { managedPetBirthInfo } from "../utils/managedPetBirthInfo";
 import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
 import { PetManagementTabs } from "./PetManagementTabs";
+import { Icon } from "@/components/Icon";
+import { PetManagementRemoval } from "./PetManagementRemoval";
+import { petManagementModeHref } from "../utils/petManagementMode";
 import { PetList } from "./PetScreens";
 import listStyles from "./PetManagementList.module.css";
 
@@ -80,7 +83,7 @@ function ServerList({ session, listMine }: {
         (state.pets.length ? (
           <div className={listStyles.cards}>
             {state.pets.filter((pet) => pet.mode === mode).map((pet) => (
-              <ManagedPetCard key={pet.id} pet={pet} />
+              <ManagedPetCard key={pet.id} pet={pet} onReload={() => setAttempt((value) => value + 1)} />
             ))}
           </div>
         ) : null)}
@@ -110,12 +113,16 @@ function LoginRequired() {
   );
 }
 
-function ManagedPetCard({ pet }: { pet: ManagedPet }) {
+function ManagedPetCard({ pet, onReload }: { pet: ManagedPet; onReload: () => void }) {
   const birth = managedPetBirthInfo(pet);
   return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
     mode={pet.mode} role="OWNER"
     birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
-    profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}>
+    profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
+    managementActions={<>
+      <Link className={listStyles.manageButton} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
+      <PetManagementRemoval pet={pet} href="/pets" onReload={onReload} />
+    </>}>
     <ServerPetSelectButton petId={pet.id} indicateCurrent />
   </PetManagementCard>;
 }

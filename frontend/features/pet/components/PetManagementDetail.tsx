@@ -12,7 +12,6 @@ import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
-import { PetManagementRemoval } from "./PetManagementRemoval";
 import { PetManagementMode } from "./PetManagementMode";
 import { PetManagementEditor } from "./PetManagementEditor";
 import { modeEntry, petManagementModeHref } from "../utils/petManagementMode";
@@ -137,7 +136,6 @@ function ServerDetail({ session, api, href, entry }: {
         api={api}
         href={href}
         onCancel={() => setView("profile")}
-        onMode={() => setView("mode")}
         onSaved={reloadProfile}
       />
     );
@@ -164,10 +162,7 @@ function ServerDetail({ session, api, href, entry }: {
           <button type="button" className={profileStyles.settingsRow} onClick={() => setView("edit")}>
             <Icon name="edit" size={18} /><span>프로필 수정</span><Icon name="chevron" size={16} />
           </button>
-          <button type="button" className={profileStyles.settingsRow} onClick={() => setView("mode")}>
-            <Icon name="settings" size={18} /><span>모드 변경</span><Icon name="chevron" size={16} />
-          </button>
-          <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} />
+
         </div>
       </section>
     </div>

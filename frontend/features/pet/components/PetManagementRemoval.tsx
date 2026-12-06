@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/Icon";
-import styles from "./PetProfileForm.module.css";
+import styles from "./PetManagementList.module.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -41,6 +41,7 @@ export function PetManagementRemoval({ pet, href, onReload, disabled = false }: 
     denyAccess: () => selection?.denyAccess(pet.id),
     onRemoved: () => {
       app.notify("내 관리 목록에서 제거했어요.");
+      onReload();
       router.replace("/pets");
     },
     onReload,
@@ -50,8 +51,8 @@ export function PetManagementRemoval({ pet, href, onReload, disabled = false }: 
   };
 
   return <div>
-    <button className={styles.dangerRow} type="button" disabled={disabled || busy || Boolean(failure)} onClick={() => void flow.remove(pet.name, actions)}>
-      <Icon name="trash" size={18} /><span>{busy ? "프로필을 확인하고 있어요…" : "관리 목록에서 프로필 제거"}</span><Icon name="chevron" size={16} />
+    <button className={`${styles.manageButton} ${styles.deleteButton}`} aria-label={`${pet.name} 프로필 삭제`} type="button" disabled={disabled || busy || Boolean(failure)} onClick={() => void flow.remove(pet.name, actions)}>
+      <Icon name="trash" size={16} />{busy ? "확인 중…" : "삭제"}
     </button>
     {previewError && <p className="error" role="alert">{previewError}</p>}
     {failure && <div className="error" role="alert">

@@ -38,3 +38,10 @@
 .tabs button:last-child[aria-selected="true"] { color:#746486; }
 .tabs button:focus-visible { outline:2px solid var(--brand-primary); outline-offset:2px; }
 .emptyMode { margin:0; padding:44px 20px; text-align:center; font-size:14px; line-height:1.8; color:var(--text-secondary); border:1px solid var(--border-default); border-radius:23px; background:var(--surface-card); }
+
+.managementActions { display:flex; align-items:flex-start; gap:8px; margin-top:10px; }
+.managementActions > * { flex:1; min-width:0; }
+.manageButton { display:flex; align-items:center; justify-content:center; gap:7px; width:100%; min-height:44px; padding:8px 10px; border:1px solid var(--border-default); border-radius:13px; background:var(--surface-subtle); color:var(--text-secondary); font:400 12px/1.6 var(--font-sans); text-align:center; }
+.deleteButton { background:transparent; color:var(--text-danger); }
+.manageButton:disabled { opacity:.5; cursor:default; }
+.manageButton:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }

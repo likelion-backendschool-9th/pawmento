@@ -16,9 +16,9 @@ export function PetManagementHeading({ familyJoin = false }: { familyJoin?: bool
   </div>;
 }
 
-export function PetManagementCard({ name, photo, mode, role, birth, profileHref, children }: {
+export function PetManagementCard({ name, photo, mode, role, birth, profileHref, children, managementActions }: {
   name: string; photo?: string | null; mode: "ACTIVE" | "GARDEN";
-  role: "OWNER" | "FAMILY"; birth: ReactNode; profileHref: string; children: ReactNode;
+  role: "OWNER" | "FAMILY"; birth: ReactNode; profileHref: string; children: ReactNode; managementActions?: ReactNode;
 }) {
   return <article className={s.card} aria-label={`${name} · ${role}`}>
     <Link href={profileHref} className={s.profile} aria-label={`${name} ${role === "OWNER" ? "프로필 관리" : "가족 정보"}`}>
@@ -34,5 +34,6 @@ export function PetManagementCard({ name, photo, mode, role, birth, profileHref,
       <Icon name="chevron" size={18} />
     </Link>
     <div className={s.select}>{children}</div>
+    {managementActions && <div className={s.managementActions}>{managementActions}</div>}
   </article>;
 }

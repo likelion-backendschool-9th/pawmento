@@ -70,7 +70,11 @@ export function PetList() {
             return <PetManagementCard key={pet.id} name={pet.name} photo={pet.photoUrl}
               mode={pet.mode} role={owner ? "OWNER" : "FAMILY"}
               birth={pet.birthday ? pet.birthday.replaceAll("-", ".") : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "생일 미등록"}
-              profileHref={owner ? `/pets/${pet.id}` : familyHref}>
+              profileHref={owner ? `/pets/${pet.id}` : familyHref}
+              managementActions={owner && <>
+                <Link className={listStyles.manageButton} href={`/pets/${pet.id}/settings/mode`} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
+                <DemoPetRemoval pet={pet} />
+              </>}>
               <button className="button secondary full" disabled={busy || app.state.selectedPetId === pet.id}
                 aria-pressed={app.state.selectedPetId === pet.id}
                 aria-label={`${pet.name}${app.state.selectedPetId === pet.id ? " · 현재 기록 중인 아이" : "와 기록하기"}`}
@@ -92,6 +96,28 @@ export function PetList() {
       </PetManagementTabs>
     </>
   );
+}
+
+function DemoPetRemoval({ pet }: { pet: Pet }) {
+  const app = useApp();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return <div>
+    <button type="button" className={`${listStyles.manageButton} ${listStyles.deleteButton}`}
+      aria-label={`${pet.name} 프로필 삭제`} disabled={busy} onClick={async () => {
+        if (!window.confirm("이 친구의 프로필을 삭제할까요? 기록이 있으면 프로필을 유지합니다.")) return;
+        setBusy(true); setError("");
+        try {
+          await app.dependencies.workspace.deletePet(app.account!.id, pet.id);
+          await app.refresh();
+          app.notify("프로필을 삭제했어요.");
+          router.replace("/pets");
+        } catch (cause) { setError(messageOf(cause)); }
+        finally { setBusy(false); }
+      }}><Icon name="trash" size={16} />{busy ? "확인 중…" : "삭제"}</button>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
 }
 
 export function PetForm({ pet }: { pet?: Pet }) {
@@ -171,44 +197,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
                 : "함께 기록 시작하기"}
             <Icon name="arrow" size={17} />
           </button>
-          {pet && (
-            <div className={profileStyles.settingsPanel}>
-              <Link className={profileStyles.settingsRow} href={`/pets/${pet.id}/settings/mode`}>
-                <Icon name="settings" size={18} /><span>일상·정원 모드 변경</span><Icon name="chevron" size={16} />
-              </Link>
-              <button
-                type="button"
-                className={profileStyles.dangerRow}
-                disabled={busy}
-                onClick={async () => {
-                  if (
-                    !confirm(
-                      "이 친구의 프로필을 삭제할까요? 기록이 있으면 프로필을 유지합니다.",
-                    )
-                  )
-                    return;
-                  setBusy(true);
-                  setError("");
-                  try {
-                    await app.dependencies.workspace.deletePet(
-                      app.account!.id,
-                      pet.id,
-                    );
-                    await app.refresh();
-                    setSaved(true);
-                    app.notify("프로필을 삭제했어요.");
-                    router.push("/pets");
-                  } catch (cause) {
-                    setError(messageOf(cause));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <Icon name="trash" size={18} /><span>프로필 삭제</span><Icon name="chevron" size={16} />
-              </button>
-            </div>
-          )}
+
         </section>
       </form>
     </div>

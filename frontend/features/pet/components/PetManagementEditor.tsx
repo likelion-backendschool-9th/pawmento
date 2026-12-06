@@ -17,16 +17,14 @@ import type { ManagedPet } from "../types/ManagedPet";
 import { applyProfileChanges, profileChanges, profileInput, rebaseProfileInput } from "../utils/petManagementEdit";
 import { PetIntroductionHeading } from "./PetIntroductionFields";
 import { PetProfileFields } from "./PetProfileFields";
-import { PetManagementRemoval } from "./PetManagementRemoval";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
 
-export function PetManagementEditor({ pet, api, href, onCancel, onSaved, onMode }: {
+export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   pet: ManagedPet;
   api: Pick<ReturnType<typeof createPetManagementApi>, "edit" | "get">;
   href: string;
   onCancel: () => void;
   onSaved: () => void;
-  onMode: () => void;
 }) {
   const [original, setOriginal] = useState(() => profileInput(pet));
   const [input, setInput] = useState(() => profileInput(pet));
@@ -205,14 +203,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved, onMode 
           </button>
         </section>
       </form>
-      <div className={styles.settingsPanel}>
-        <button type="button" className={styles.settingsRow} disabled={busy || blocked} onClick={() => {
-          if (dirty && !window.confirm("저장하지 않은 변경 사항을 버릴까요?")) return;
-          photo.cancel();
-          onMode();
-        }}><Icon name="settings" size={18} /><span>일상·정원 모드 변경</span><Icon name="chevron" size={16} /></button>
-        <PetManagementRemoval pet={pet} href={href} onReload={onSaved} disabled={busy || dirty || blocked} />
-      </div>
+
     </div>
   );
 }
