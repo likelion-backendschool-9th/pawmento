@@ -5,7 +5,7 @@
 import type { ApiClient } from "../../lib/http/apiClient.ts";
 import { createMemberApi } from "./api/memberApi.ts";
 import type { SocialProvider } from "./oauth.ts";
-import type { Account, Credentials, SessionSource, WithdrawalConfirmation } from "./types/account.ts";
+import type { Account, Credentials, SessionSource, WithdrawalRequest } from "./types/account.ts";
 import type { SignUpConsent } from "./consent.ts";
 import {
   normalizeEmail,
@@ -115,15 +115,15 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
     },
     // 데모는 탭 안의 계정만 지운다. 서버 회원은 본인 확인 값을 보내고, 204면 서버가 로그인 쿠키를 지웠으므로
     // /auth/logout을 부르지 않고 출처만 비운다 (#701-S2, 계획의 가정)
-    withdraw(confirmation?: WithdrawalConfirmation) {
+    withdraw(request?: WithdrawalRequest) {
       if (source === "demo") {
         return demo.withdraw().then(() => {
           setSource(null);
         });
       }
-      if (!confirmation) return Promise.reject(Error("본인 확인 값을 입력해 주세요."));
+      if (!request) return Promise.reject(Error("본인 확인 값을 입력해 주세요."));
       const requestedAt = sourceRevision;
-      return api.withdraw(confirmation).then(() => {
+      return api.withdraw(request).then(() => {
         if (requestedAt === sourceRevision) setSource(null);
       });
     },

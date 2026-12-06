@@ -1,22 +1,24 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { Account, WithdrawalConfirmation } from "../types/account.ts";
+import type { Account, WithdrawalConfirmation, WithdrawalRequest } from "../types/account.ts";
 
 // 탈퇴 창이 요청 하나를 마친 뒤의 다음 단계 (#701-S2~S5)
 // - withdrawn: 204. 로그인 상태를 비우고 첫 화면으로 간다
 // - rejected: 서버가 거절했다(본인 확인 틀림 등). 창을 연 채 입력을 두고 서버 문구를 보인다
 // - unconfirmed: 결과를 확인하지 못했다. 로그인 상태를 정리하고 첫 화면에서 다시 로그인하게 한다.
 //   signOut이 true면 지금 쿠키가 다른 회원의 것이라(다른 탭에서 계정을 바꿈) 그 로그인도 끝낸다
+// - accountChanged: 다른 탭에서 계정이 바뀌어 서버가 거절했다. 탈퇴되지 않았고, 지금 계정을 다시 읽는다 (#155-S27)
 // - notWithdrawn: 세션이 그대로라 탈퇴되지 않았다. 다시 시도하면 탈퇴 요청을 다시 보낸다
 // - checkFailed: 세션 확인도 실패했다. 다시 시도하면 세션 확인부터 한다
 export type WithdrawalStep =
   | { status: "withdrawn" }
   | { status: "rejected"; message: string }
   | { status: "unconfirmed"; message: string; signOut: boolean }
+  | { status: "accountChanged"; message: string }
   | { status: "notWithdrawn"; message: string }
   | { status: "checkFailed"; message: string };
 
 type WithdrawalDependencies = {
-  withdraw(confirmation: WithdrawalConfirmation): Promise<void>;
+  withdraw(request: WithdrawalRequest): Promise<void>;
   // 401이면 null을 돌려주는 회원 조회
   current(): Promise<Account | null>;
 };
@@ -43,11 +45,13 @@ type WithdrawalInput = { memberId: string; confirmation: WithdrawalConfirmation;
 async function submit(dependencies: WithdrawalDependencies, input: WithdrawalInput): Promise<WithdrawalStep> {
   if (!input.checkOnly) {
     try {
-      await dependencies.withdraw(input.confirmation);
+      await dependencies.withdraw({ memberId: input.memberId, confirmation: input.confirmation });
       return { status: "withdrawn" };
     } catch (cause) {
       if (cause instanceof ApplicationError && cause.code === "WITHDRAWAL_REJECTED")
         return { status: "rejected", message: cause.message };
+      if (cause instanceof ApplicationError && cause.code === "WITHDRAWAL_ACCOUNT_CHANGED")
+        return { status: "accountChanged", message: cause.message };
       // 네트워크 오류·401·5xx는 서버에서 탈퇴가 끝났는데 응답만 못 받았을 수 있어 세션을 다시 확인한다
     }
   }

@@ -1,6 +1,6 @@
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { SocialProvider } from "../oauth.ts";
-import type { Account, Credentials, WithdrawalConfirmation } from "../types/account.ts";
+import type { Account, Credentials, WithdrawalRequest } from "../types/account.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { locationConsentVersion, type ConsentPolicy, type SignUpConsent } from "../consent.ts";
 
@@ -114,12 +114,15 @@ export function createMemberApi(http: ApiClient) {
     },
     // 본인 확인 값(비밀번호, 소셜로만 가입했으면 가입 이메일)으로 탈퇴한다. 204면 서버가 로그인 쿠키를 이미 지웠다 (#155-S1·S27, #701-S2·S3).
     // 400·409는 서버가 탈퇴를 거절한 것이라 WITHDRAWAL_REJECTED로 알린다. 그 밖의 실패(네트워크·401·5xx)는 탈퇴됐는지 알 수 없어 그대로 던진다 (#701-S4·S5)
-    async withdraw(confirmation: WithdrawalConfirmation): Promise<void> {
+    // 창을 연 회원의 id를 함께 보내, 다른 탭에서 계정이 바뀌었으면 서버가 403으로 거절한다. WITHDRAWAL_ACCOUNT_CHANGED로 알린다 (#155-S27, #798 리뷰)
+    async withdraw({ memberId, confirmation }: WithdrawalRequest): Promise<void> {
       try {
-        await http.delete("/members/me", confirmation);
+        await http.delete("/members/me", { memberId: Number(memberId), ...confirmation });
       } catch (cause) {
         if (cause instanceof ApiError && (cause.status === 400 || cause.status === 409))
           throw new ApplicationError("WITHDRAWAL_REJECTED", cause.message);
+        if (cause instanceof ApiError && cause.status === 403 && cause.code === "FORBIDDEN")
+          throw new ApplicationError("WITHDRAWAL_ACCOUNT_CHANGED", cause.message);
         throw cause;
       }
     },

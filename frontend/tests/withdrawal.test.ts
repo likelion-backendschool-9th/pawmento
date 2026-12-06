@@ -29,7 +29,7 @@ async function signedIn(member: typeof PASSWORD_MEMBER, withdraw: (call: Call) =
   const { http, calls } = server((call) => call.method === "DELETE" ? withdraw(call) : me());
   const auth = createMemberSession(http, new DemoAuthRepository());
   const account = (await auth.current())!;
-  const submit = createWithdrawal({ withdraw: (confirmation) => auth.withdraw(confirmation), current: () => auth.current() });
+  const submit = createWithdrawal({ withdraw: (request) => auth.withdraw(request), current: () => auth.current() });
   return { auth, account, calls, submit };
 }
 
@@ -38,14 +38,14 @@ test("#701-S2 #701-S3 비밀번호 회원은 비밀번호로, 소셜로만 가�
   assert.equal(password.account.hasPassword, undefined, "비밀번호 칸을 고름");
   assert.deepEqual(await password.submit({ memberId: password.account.id, confirmation: { password: "password-1" }, checkOnly: false }), { status: "withdrawn" });
   assert.deepEqual(withdrawals(password.calls).map((call) => [call.path, call.body, call.contentType]),
-    [["/api/v1/members/me", JSON.stringify({ password: "password-1" }), "application/json"]]);
+    [["/api/v1/members/me", JSON.stringify({ memberId: 7, password: "password-1" }), "application/json"]], "창을 연 회원의 id를 함께 보냄");
   assert.equal(password.auth.sessionSource(), null, "로그인 상태가 빔");
   assert.equal(password.calls.some((call) => call.path.endsWith("/auth/logout")), false, "서버가 쿠키를 지웠으므로 로그아웃을 부르지 않음");
 
   const social = await signedIn(SOCIAL_MEMBER, () => new Response(null, { status: 204 }));
   assert.equal(social.account.hasPassword, false, "가입 이메일 칸을 고름");
   assert.deepEqual(await social.submit({ memberId: social.account.id, confirmation: { email: "b@test.com" }, checkOnly: false }), { status: "withdrawn" });
-  assert.deepEqual(withdrawals(social.calls).map((call) => call.body), [JSON.stringify({ email: "b@test.com" })]);
+  assert.deepEqual(withdrawals(social.calls).map((call) => call.body), [JSON.stringify({ memberId: 8, email: "b@test.com" })]);
 });
 
 test("#701-S4 본인 확인이 틀려 400 VALIDATION이면 서버 문구로 거절을 알리고 로그인 상태를 그대로 둔다", async () => {
@@ -56,7 +56,7 @@ test("#701-S4 본인 확인이 틀려 400 VALIDATION이면 서버 문구로 거�
   assert.equal(auth.sessionSource(), "http");
 });
 
-test("#701-S5 결과를 모르는 실패면 세션을 다시 확인해 401·다른 회원은 결과를 확정하지 않고, 같은 회원이면 다시 시도하게 하며, 응답 전에 다시 눌러도 요청은 하나다", async () => {
+test("#701-S5 결과를 모르는 실패면 세션을 다시 확인해 401·다른 회원은 결과를 확정하지 않고, 같은 회원이면 다시 시도하게 하며, 계정이 바뀌어 서버가 403으로 거절하면 탈퇴되지 않았다고 알리고, 응답 전에 다시 눌러도 요청은 하나다", async () => {
   const unavailable = () => Response.json({ code: "UNAVAILABLE", message: "잠시 뒤 다시 시도해 주세요." }, { status: 503 });
   const cases: { name: string; me: () => Response; expected: unknown }[] = [
     { name: "세션 401", me: () => Response.json({ code: "UNAUTHORIZED" }, { status: 401 }), expected: { status: "unconfirmed", message: WITHDRAWAL_UNCONFIRMED, signOut: false } },
@@ -70,6 +70,12 @@ test("#701-S5 결과를 모르는 실패면 세션을 다시 확인해 401·다�
     meNow = me;
     assert.deepEqual(await submit({ memberId: account.id, confirmation: { password: "password-1" }, checkOnly: false }), expected, name);
   }
+
+  // 다른 탭에서 계정이 바뀌어 서버가 거절하면(403) 세션 확인 없이 탈퇴되지 않았다고 알린다 (#155-S27, #798 리뷰)
+  const changed = await signedIn(PASSWORD_MEMBER, () => Response.json({ code: "FORBIDDEN", message: "로그인한 계정이 바뀌어 탈퇴하지 않았어요. 다시 확인해 주세요." }, { status: 403 }));
+  assert.deepEqual(await changed.submit({ memberId: changed.account.id, confirmation: { password: "password-1" }, checkOnly: false }),
+    { status: "accountChanged", message: "로그인한 계정이 바뀌어 탈퇴하지 않았어요. 다시 확인해 주세요." });
+  assert.equal(changed.calls.filter((call) => call.method === "GET").length, 1, "처음 로그인 확인 말고 세션을 다시 읽지 않음");
 
   // 네트워크 오류도 세션 확인으로 간다. 세션 확인부터 하는 다시 시도는 탈퇴 요청을 보내지 않는다
   const offline = await signedIn(PASSWORD_MEMBER, () => { throw new TypeError("Failed to fetch"); });

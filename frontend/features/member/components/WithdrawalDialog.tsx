@@ -26,7 +26,7 @@ function WithdrawalForm({ account, withPets, onClose }: { account: Account; with
   const dialog = useRef<HTMLDialogElement>(null);
   // 응답 전에 두 번 눌러도 요청은 하나만 보낸다 (#701-S5)
   const [withdraw] = useState(() => createWithdrawal({
-    withdraw: (confirmation) => app.dependencies.auth.withdraw(confirmation),
+    withdraw: (request) => app.dependencies.auth.withdraw(request),
     current: () => app.dependencies.auth.current(),
   }));
   const titleId = useId();
@@ -58,6 +58,13 @@ function WithdrawalForm({ account, withPets, onClose }: { account: Account; with
       else app.invalidateSession();
       router.replace("/");
       if (step.status === "unconfirmed") app.notify(step.message);
+      return;
+    }
+    if (step.status === "accountChanged") {
+      // 탈퇴되지 않았다. 창을 닫고 지금 로그인한 계정을 다시 읽어 화면을 그 계정으로 맞춘다 (#155-S27)
+      dialog.current?.close();
+      app.notify(step.message);
+      void app.retrySession();
       return;
     }
     setBusy(false);

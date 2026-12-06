@@ -20,6 +20,9 @@ export type Credentials = { email: string; password: string };
 // 탈퇴 본인 확인. 비밀번호가 있으면 비밀번호, 소셜로만 가입했으면 가입 이메일 하나만 보낸다 (#155-S27)
 export type WithdrawalConfirmation = { password: string } | { email: string };
 
+// 탈퇴 요청. memberId는 창을 연 회원이고, 다른 탭에서 계정이 바뀌었으면 서버가 거절한다 (#155-S27, #798 리뷰)
+export type WithdrawalRequest = { memberId: string; confirmation: WithdrawalConfirmation };
+
 // 지금 세션이 어디서 왔는지. null은 아직 로그인하지 않았거나 확인 전이다
 export type SessionSource = "http" | "demo" | null;
 
