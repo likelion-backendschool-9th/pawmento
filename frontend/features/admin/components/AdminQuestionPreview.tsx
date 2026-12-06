@@ -29,7 +29,6 @@ export function AdminQuestionPreview({ questions, onChange }: { questions: Previ
   const selectedParam = search.get("question");
   const creating = selectedParam === "new";
   const selected = questions.find(({ id }) => String(id) === selectedParam);
-  const [searchError, setSearchError] = useState("");
   const [createdId, setCreatedId] = useState<number | null>(null);
   const href = (questionId?: number | "new") => previewQuestionHref({ filter, page, questionId });
 
@@ -39,31 +38,8 @@ export function AdminQuestionPreview({ questions, onChange }: { questions: Previ
         <h2 id="admin-question-list">질문 목록</h2>
         <Link href={href("new")} scroll={false}>새 질문 등록</Link>
       </div>
-      <form key={`${filter.q}|${filter.mode}|${filter.status}`} className={styles.filters} onSubmit={(event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        const q = parseQuestionSearch(String(form.get("q") ?? ""));
-        if (q.status === "invalid") {
-          setSearchError("검색어는 앞뒤 공백을 빼고 300자까지 입력할 수 있어요.");
-          return;
-        }
-        setSearchError("");
-        const next = readFilter(new URLSearchParams({
-          q: q.q, mode: String(form.get("mode")), status: String(form.get("status")),
-        }));
-        router.push(previewQuestionHref({ filter: next, questionId: selectedParam === "new" ? "new" : selected?.id }), { scroll: false });
-      }}>
-        <label>문구 <input name="q" type="search" defaultValue={filter.q} aria-invalid={searchError ? true : undefined}
-          aria-describedby={searchError ? "admin-question-search-error" : undefined} /></label>
-        <label>모드 <select name="mode" defaultValue={filter.mode}>
-          {questionModeFilters.map((option) => <option key={option}>{option}</option>)}
-        </select></label>
-        <label>상태 <select name="status" defaultValue={filter.status}>
-          {questionStatusFilters.map((option) => <option key={option}>{option}</option>)}
-        </select></label>
-        <button className="button primary" type="submit">검색</button>
-      </form>
-      {searchError && <p className="error" id="admin-question-search-error" role="alert">{searchError}</p>}
+      <QuestionSearchForm key={search.toString()} filter={filter}
+        onSearch={(next) => router.push(previewQuestionHref({ filter: next, questionId: creating ? "new" : selected?.id }), { scroll: false })} />
       {items.length ? <div className={styles.tableWrap}><table aria-labelledby="admin-question-list">
         <thead><tr>{["ID", "모드", "문구", "상태", "수정 시각"].map((label) => <th key={label} scope="col" className={label === "문구" ? undefined : styles.nowrap}>{label}</th>)}</tr></thead>
         <tbody>{items.map((item) => <tr key={item.id}>
@@ -88,9 +64,38 @@ export function AdminQuestionPreview({ questions, onChange }: { questions: Previ
         setCreatedId(question.id);
         router.push(href(question.id), { scroll: false });
       }} /> : selected ? <QuestionDetail key={selected.id} question={selected} questions={questions} onChange={onChange}
-        initialMessage={createdId === selected.id ? "질문을 등록했어요." : ""} /> : <p>해당 질문을 찾을 수 없어요.</p>}
+        initialMessage={createdId === selected.id ? "질문을 등록했어요." : ""} onInitialMessageShown={() => setCreatedId(null)} /> : <p>해당 질문을 찾을 수 없어요.</p>}
     </section>}
   </div>;
+}
+
+// 목록 주소가 바뀔 때마다 다시 만들어 이전 검색어 오류가 다른 목록에 남지 않게 한다.
+function QuestionSearchForm({ filter, onSearch }: { filter: QuestionListFilter; onSearch: (filter: QuestionListFilter) => void }) {
+  const [error, setError] = useState("");
+  return <>
+    <form className={styles.filters} onSubmit={(event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const q = parseQuestionSearch(String(form.get("q") ?? ""));
+      if (q.status === "invalid") {
+        setError("검색어는 앞뒤 공백을 빼고 300자까지 입력할 수 있어요.");
+        return;
+      }
+      setError("");
+      onSearch(readFilter(new URLSearchParams({ q: q.q, mode: String(form.get("mode")), status: String(form.get("status")) })));
+    }}>
+      <label>문구 <input name="q" type="search" defaultValue={filter.q} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "admin-question-search-error" : undefined} /></label>
+      <label>모드 <select name="mode" defaultValue={filter.mode}>
+        {questionModeFilters.map((option) => <option key={option}>{option}</option>)}
+      </select></label>
+      <label>상태 <select name="status" defaultValue={filter.status}>
+        {questionStatusFilters.map((option) => <option key={option}>{option}</option>)}
+      </select></label>
+      <button className="button primary" type="submit">검색</button>
+    </form>
+    {error && <p className="error" id="admin-question-search-error" role="alert">{error}</p>}
+  </>;
 }
 
 function QuestionCreateForm({ questions, onCreated }: {
@@ -117,11 +122,12 @@ function QuestionCreateForm({ questions, onCreated }: {
   </form>;
 }
 
-function QuestionDetail({ question, questions, onChange, initialMessage }: {
+function QuestionDetail({ question, questions, onChange, initialMessage, onInitialMessageShown }: {
   question: PreviewQuestion;
   questions: PreviewQuestion[];
   onChange: ChangeQuestions;
   initialMessage: string;
+  onInitialMessageShown: () => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   // 상세가 읽은 원본. 저장할 때 이 버전을 보내고, 최신 불러오기 전에는 다른 관리자의 변경을 반영하지 않는다.
@@ -131,7 +137,11 @@ function QuestionDetail({ question, questions, onChange, initialMessage }: {
   const [latestShown, setLatestShown] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState(initialMessage);
-  useEffect(() => { title.current?.focus(); }, []);
+  useEffect(() => {
+    title.current?.focus();
+    // 등록 안내는 처음 연 상세에서 한 번만 보여 준다.
+    if (initialMessage) onInitialMessageShown();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function save(change: { text: string } | { enabled: boolean }) {
     const result = updatePreviewQuestion(questions, loaded.id, loaded.version, change);
@@ -142,7 +152,8 @@ function QuestionDetail({ question, questions, onChange, initialMessage }: {
     if (result.status === "conflict") return setConflict(true);
     onChange(result.questions);
     setLoaded(result.question);
-    setDraft(result.question.text);
+    // 활성 전환은 입력칸을 건드리지 않는다. 운영자가 고쳐 둔 문구를 지우지 않기 위해서다.
+    if ("text" in change) setDraft(result.question.text);
     setConflict(false);
     setLatestShown(false);
     setMessage("text" in change ? "질문 문구를 수정했어요."
@@ -158,11 +169,11 @@ function QuestionDetail({ question, questions, onChange, initialMessage }: {
       <div><dt>생성 시각 (KST)</dt><dd>{loaded.createdAt}</dd></div>
       <div><dt>수정 시각 (KST)</dt><dd>{loaded.updatedAt}</dd></div>
     </dl>
-    <div className={styles.reportSnapshot}>
+    <section className={styles.reportSnapshot} aria-labelledby="admin-question-original">
       <h3 id="admin-question-original">{latestShown ? "최신 원본" : "저장된 문구"}</h3>
-      <p id="admin-question-text" aria-labelledby="admin-question-original">{loaded.text}</p>
+      <p id="admin-question-text">{loaded.text}</p>
       {latestShown && <p className={styles.muted}>{loaded.enabled ? "활성" : "비활성"} · 수정 {loaded.updatedAt} (KST)</p>}
-    </div>
+    </section>
     {conflict && <div role="alert">
       <p className="error">다른 관리자가 먼저 이 질문을 바꿨어요. 최신 원본을 불러와 확인한 뒤 다시 저장해 주세요.</p>
       <button className={styles.control} type="button" onClick={() => {
