@@ -1,5 +1,6 @@
 "use client";
 import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
+import { PetManagementTabs, EmptyPetMode } from "./PetManagementTabs";
 import listStyles from "./PetManagementList.module.css";
 import { birthSelectionLabel } from "../utils/birthDateSelection";
 
@@ -50,17 +51,20 @@ function useSelectWorkspacePet() {
 export function PetList() {
   const app = useApp();
   const { busy, error, select } = useSelectWorkspacePet();
+  const [mode, setMode] = useState<Pet["mode"]>("ACTIVE");
+  const visible = app.state.pets.filter((pet) => pet.mode === mode);
   return (
     <>
       <PetManagementHeading />
+      <PetManagementTabs value={mode} onChange={setMode}>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {app.state.pets.length ? (
-        <div className={listStyles.cards}>
-          {app.state.pets.map((pet) => {
+        visible.length ? <div className={listStyles.cards}>
+          {visible.map((pet) => {
             const owner = !pet.accessRole || pet.accessRole === "OWNER";
             const familyHref = `/pets/${pet.id}/family`;
             return <PetManagementCard key={pet.id} name={pet.name} photo={pet.photoUrl}
@@ -76,7 +80,7 @@ export function PetList() {
               </button>
             </PetManagementCard>;
           })}
-        </div>
+        </div> : <EmptyPetMode mode={mode} />
       ) : (
         <EmptyState
           title="첫 친구를 소개해 주세요"
@@ -85,6 +89,7 @@ export function PetList() {
           action="등록하기"
         />
       )}
+      </PetManagementTabs>
     </>
   );
 }

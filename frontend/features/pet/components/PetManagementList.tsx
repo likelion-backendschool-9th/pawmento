@@ -14,6 +14,7 @@ import {
 } from "../utils/petManagementList";
 import { managedPetBirthInfo } from "../utils/managedPetBirthInfo";
 import { PetManagementCard, PetManagementHeading } from "./PetManagementCard";
+import { PetManagementTabs } from "./PetManagementTabs";
 import { PetList } from "./PetScreens";
 import listStyles from "./PetManagementList.module.css";
 
@@ -44,6 +45,7 @@ function ServerList({ session, listMine }: {
   listMine: () => Promise<ManagedPet[]>;
 }) {
   const [state, setState] = useState<PetListState>({ status: "loading" });
+  const [mode, setMode] = useState<ManagedPet["mode"]>("ACTIVE");
   const [attempt, setAttempt] = useState(0);
   const { ready, source, accountId } = session;
 
@@ -60,6 +62,7 @@ function ServerList({ session, listMine }: {
   return (
     <>
       <PetManagementHeading familyJoin />
+      <PetManagementTabs value={mode} onChange={setMode}>
       {state.status === "loading" && <ListLoading />}
       {state.status === "error" && (
         <div className="error" role="alert">
@@ -76,13 +79,14 @@ function ServerList({ session, listMine }: {
       {state.status === "ready" &&
         (state.pets.length ? (
           <div className={listStyles.cards}>
-            {state.pets.map((pet) => (
+            {state.pets.filter((pet) => pet.mode === mode).map((pet) => (
               <ManagedPetCard key={pet.id} pet={pet} />
             ))}
           </div>
         ) : null)}
       {/* 가족 반려동물은 내 목록 조회의 성공 여부와 따로 불러온다 */}
-      <MyFamilyPets />
+      <MyFamilyPets mode={mode} showEmpty={state.status === "ready" && !state.pets.some((pet) => pet.mode === mode)} />
+      </PetManagementTabs>
     </>
   );
 }

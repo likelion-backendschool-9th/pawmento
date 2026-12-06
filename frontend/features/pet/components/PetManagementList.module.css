@@ -31,3 +31,10 @@
 
 .portrait :global(.photo-placeholder) { min-height:0; padding:0; }
 .portrait :global(.photo-placeholder) > span { display:none; }
+
+.tabs { display:flex; gap:5px; padding:5px; margin:0 0 20px; border:1px solid var(--border-default); border-radius:16px; background:var(--surface-subtle); }
+.tabs button { flex:1; min-height:44px; border:0; border-radius:12px; background:transparent; font:inherit; font-size:14px; color:var(--text-secondary); cursor:pointer; }
+.tabs button[aria-selected="true"] { background:var(--surface-card); color:var(--brand-primary); box-shadow:0 2px 7px #25311c0b; font-weight:500; }
+.tabs button:last-child[aria-selected="true"] { color:#746486; }
+.tabs button:focus-visible { outline:2px solid var(--brand-primary); outline-offset:2px; }
+.emptyMode { margin:0; padding:44px 20px; text-align:center; font-size:14px; line-height:1.8; color:var(--text-secondary); border:1px solid var(--border-default); border-radius:23px; background:var(--surface-card); }
