@@ -73,7 +73,7 @@ function ConsentDialog({ file, photoIndex, opener, close, confirm }: { file: Dia
   return <dialog ref={dialog} className={styles.confirm} aria-labelledby={title} aria-describedby={description} onCancel={event => { event.preventDefault(); close(); }}>
     <h2 id={title}>사진 {photoIndex}의 위치 사용을 철회할까요?</h2>
     <ServerDiaryAttachment file={file} index={photoIndex - 1} />
-    <div id={description}><p>이 사진을 사용하는 다른 자동 위치 기록도 바뀔 수 있어요. 사진과 이야기는 남아 있어요.</p><p>다시 위치를 사용하려면 원본 사진을 새로 선택하고 동의해야 해요.</p></div>
+    <div id={description}><p>이 사진을 사용하는 다른 자동 위치 기록도 바뀔 수 있어요. 사진과 이야기는 남아 있어요.</p><p>다시 위치를 쓰려면 원본 사진을 새로 추가해 주세요. 위치정보에 동의한 경우 촬영 위치를 다시 써요.</p></div>
     <div className={styles.actions}><button type="button" className="button secondary" onClick={close}>닫기</button><button type="button" className="button" onClick={confirm}>위치 사용 철회하기</button></div>
   </dialog>;
 }
