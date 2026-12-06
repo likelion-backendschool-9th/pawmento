@@ -66,6 +66,22 @@ class AdminActivationMetricsScenarioTest {
   }
 
   @Test
+  @DisplayName("#751-S1 [경계] 가입 완료 시각을 한국 시간 완료일로 묶어 23:59와 00:01을 다른 날에 세고, 판별할 수 없는 회원과 종료일 다음 날 자정 가입은 빼며 빈 날짜는 0이다")
+  void signupsByKoreanCompletionDate() throws Exception {
+    clock.setInstant(kst(2039, 12, 1, 9));
+    long admin = admin();
+    memberAt("4일 23:59", kst(2039, 12, 4, 23, 59));
+    memberAt("5일 00:01", kst(2039, 12, 5, 0, 1));
+    long unknown = memberAt("판별 불가", kst(2039, 12, 5, 10, 0));
+    // 이 값이 생기기 전 회원 중 가입 당시 동의 조건을 알 수 없는 회원은 member가 UNKNOWN으로 두고 집계에서 뺀다 (#815)
+    jdbc.update("update member set signup_completion='UNKNOWN', signup_completed_at=null where id=?", unknown);
+    memberAt("7일 00:00", kst(2039, 12, 7, 0, 0));
+
+    activation(admin, "2039-12-04", "2039-12-06").andExpect(status().isOk())
+        .andExpect(content().json(signups("2039-12-04", 1, 1, 0), true));
+  }
+
+  @Test
   @DisplayName("#751-S2 일기와 질문 답변 중 더 이른 첫 기록을 작성자마다 한 번 세고, 하드 삭제하면 남은 기록으로 다시 센다")
   void firstRecordAcrossDomains() throws Exception {
     clock.setInstant(kst(2037, 11, 30, 9));
@@ -78,16 +94,16 @@ class AdminActivationMetricsScenarioTest {
     var diary = diaryAt(b, petB, kst(2037, 12, 6, 10));
 
     activation(admin, "2037-12-04", "2037-12-06").andExpect(status().isOk())
-        .andExpect(content().json(days("2037-12-04", 0, 1, 0), true));
+        .andExpect(content().json(firstRecords("2037-12-04", 0, 1, 0), true));
 
     clock.setInstant(kst(2037, 12, 7, 10));
     answerDeletes.delete(new DeleteQuestionAnswerCommand(b, petB, answer.answerId(), answer.version()));
     activation(admin, "2037-12-04", "2037-12-06")
-        .andExpect(content().json(days("2037-12-04", 0, 0, 1), true));
+        .andExpect(content().json(firstRecords("2037-12-04", 0, 0, 1), true));
 
     diaryDeletes.delete(new DeleteDiaryEntryCommand(b, petB, diary.diaryId(), diary.version()));
     activation(admin, "2037-12-04", "2037-12-06")
-        .andExpect(content().json(days("2037-12-04", 0, 0, 0), true));
+        .andExpect(content().json(firstRecords("2037-12-04", 0, 0, 0), true));
   }
 
   @Test
@@ -103,7 +119,7 @@ class AdminActivationMetricsScenarioTest {
     mvc.perform(get(URL).param("from", "2038-02-03").param("to", "2038-02-05")).andExpect(status().isUnauthorized());
     as(user, "USER", "2038-02-03", "2038-02-05").andExpect(status().isForbidden());
     activation(admin, "2038-02-03", "2038-02-05").andExpect(status().isOk())
-        .andExpect(content().json(days("2038-02-03", 1, 0, 0), true));
+        .andExpect(content().json(firstRecords("2038-02-03", 1, 0, 0), true));
 
     // 시작일이 종료일보다 늦거나 날짜 형식이 아니면 400이다
     activation(admin, "2038-02-05", "2038-02-03").andExpect(status().isBadRequest());
@@ -123,17 +139,31 @@ class AdminActivationMetricsScenarioTest {
             .authorities(new SimpleGrantedAuthority("ROLE_" + role))));
   }
 
-  // 날짜와 건수만 담긴 응답. 첫 날짜부터 하루씩 늘린다
-  static String days(String first, long... firstRecordCounts) {
+  // 날짜와 건수만 담긴 응답. 첫 날짜부터 하루씩 늘린다. 가입 건수는 0이다
+  static String firstRecords(String first, long... counts) {
+    return days(first, new long[counts.length], counts);
+  }
+
+  // 첫 기록 건수는 0이다
+  static String signups(String first, long... counts) {
+    return days(first, counts, new long[counts.length]);
+  }
+
+  static String days(String first, long[] signupCounts, long[] firstRecordCounts) {
     var start = LocalDate.parse(first);
     var rows = new java.util.ArrayList<String>();
     for (int i = 0; i < firstRecordCounts.length; i++)
-      rows.add("{\"date\":\"%s\",\"firstRecordCount\":%d}".formatted(start.plusDays(i), firstRecordCounts[i]));
+      rows.add("{\"date\":\"%s\",\"signupCount\":%d,\"firstRecordCount\":%d}"
+          .formatted(start.plusDays(i), signupCounts[i], firstRecordCounts[i]));
     return "[" + String.join(",", rows) + "]";
   }
 
   static Instant kst(int year, int month, int day, int hour) {
-    return LocalDate.of(year, month, day).atTime(hour, 0).atZone(SEOUL).toInstant();
+    return kst(year, month, day, hour, 0);
+  }
+
+  static Instant kst(int year, int month, int day, int hour, int minute) {
+    return LocalDate.of(year, month, day).atTime(hour, minute).atZone(SEOUL).toInstant();
   }
 
   long admin() {
@@ -144,6 +174,11 @@ class AdminActivationMetricsScenarioTest {
 
   long member(String name) {
     return members.signUp(tokens.command(UUID.randomUUID() + "@admin-metrics.test", "Password123!", name)).id();
+  }
+
+  long memberAt(String name, Instant at) {
+    clock.setInstant(at);
+    return member(name);
   }
 
   long pet(long owner) {

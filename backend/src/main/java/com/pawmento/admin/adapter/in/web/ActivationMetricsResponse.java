@@ -5,10 +5,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 // 날짜와 건수만 응답한다 (#751-R3)
-record ActivationMetricsResponse(LocalDate date, long firstRecordCount) {
+record ActivationMetricsResponse(LocalDate date, long signupCount, long firstRecordCount) {
   static List<ActivationMetricsResponse> from(ActivationMetricsResult result) {
     return result.days().stream()
-        .map(day -> new ActivationMetricsResponse(day.date(), day.firstRecordCount()))
+        .map(day -> new ActivationMetricsResponse(day.date(), day.signupCount(), day.firstRecordCount()))
         .toList();
   }
 }

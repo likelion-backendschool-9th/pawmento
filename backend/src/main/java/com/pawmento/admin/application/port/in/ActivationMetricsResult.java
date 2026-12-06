@@ -9,5 +9,5 @@ public record ActivationMetricsResult(List<Day> days) {
     days = List.copyOf(days);
   }
 
-  public record Day(LocalDate date, long firstRecordCount) {}
+  public record Day(LocalDate date, long signupCount, long firstRecordCount) {}
 }

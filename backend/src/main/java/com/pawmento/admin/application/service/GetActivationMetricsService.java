@@ -6,6 +6,7 @@ import com.pawmento.admin.application.port.in.GetActivationMetricsQuery;
 import com.pawmento.admin.application.port.in.GetActivationMetricsUseCase;
 import com.pawmento.admin.application.port.out.CheckAdminAccessPort;
 import com.pawmento.admin.application.port.out.LoadRecordSourcePort;
+import com.pawmento.admin.application.port.out.LoadSignupCompletionsPort;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,6 +30,7 @@ public class GetActivationMetricsService implements GetActivationMetricsUseCase 
 
   private final CheckAdminAccessPort access;
   private final List<LoadRecordSourcePort> recordSources;
+  private final LoadSignupCompletionsPort signupCompletions;
 
   @Override
   @Transactional(readOnly = true)
@@ -41,11 +43,19 @@ public class GetActivationMetricsService implements GetActivationMetricsUseCase 
     Instant start = from.atStartOfDay(SEOUL).toInstant();
     Instant end = to.plusDays(1).atStartOfDay(SEOUL).toInstant();
 
+    Map<LocalDate, Long> signups = byDate(signupCompletions.completedBetween(start, end));
     Map<LocalDate, Long> firstRecords = firstRecordsByDate(start, end);
     List<ActivationMetricsResult.Day> days = new ArrayList<>();
     for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1))
-      days.add(new ActivationMetricsResult.Day(date, firstRecords.getOrDefault(date, 0L)));
+      days.add(new ActivationMetricsResult.Day(date, signups.getOrDefault(date, 0L), firstRecords.getOrDefault(date, 0L)));
     return new ActivationMetricsResult(days);
+  }
+
+  // 가입 완료 시각을 한국 시간 완료일로 묶는다. 완료 판정과 회원당 한 번은 member가 지킨다 (#751-R1)
+  private static Map<LocalDate, Long> byDate(List<Instant> times) {
+    var counts = new HashMap<LocalDate, Long>();
+    for (Instant at : times) counts.merge(at.atZone(SEOUL).toLocalDate(), 1L, Long::sum);
+    return counts;
   }
 
   // 기간에 기록을 저장한 작성자를 모으고, 두 도메인의 기간 이전 기록까지 포함한 최초 시각을 비교한다 (#751-R2)
