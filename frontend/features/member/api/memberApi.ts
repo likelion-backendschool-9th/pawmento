@@ -72,6 +72,18 @@ export function createMemberApi(http: ApiClient) {
     async signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
       return toAccount(await http.post<MemberDto>(`/auth/oauth/${provider}`, input));
     },
+    // 로그인이 409 WITHDRAWAL_PENDING이면 받은 복구 쿠키(MEMBER_RESTORE, HttpOnly)로 계정을 되살리고 로그인한다.
+    // 서버가 JSON 요청만 받아 빈 JSON 본문을 보낸다 (#155-S10, #701-S7)
+    // 403(복구 쿠키 없음·만료·이미 씀, 마감 지남)은 다시 로그인해야 하는 실패라 RESTORE_NOT_ALLOWED로 알린다 (#701-S8)
+    async restore() {
+      try {
+        return toAccount(await http.post<MemberDto>("/auth/restore", {}));
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 403)
+          throw new ApplicationError("RESTORE_NOT_ALLOWED", "복구할 수 없어요. 다시 로그인해 주세요.");
+        throw cause;
+      }
+    },
     async signOut() {
       await http.postEmpty("/auth/logout");
     },

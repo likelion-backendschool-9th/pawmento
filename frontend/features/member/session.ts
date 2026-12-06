@@ -84,6 +84,13 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
         return account;
       });
     },
+    // 탈퇴 대기 계정의 복구. 성공하면 그 회원으로 로그인된 것이라 출처를 HTTP로 둔다 (#701-S7)
+    restore() {
+      return api.restore().then((account) => {
+        setSource("http");
+        return account;
+      });
+    },
     startDemo(input?: { fresh?: boolean; nickname?: string }) {
       return demo.startDemo(input).then((account) => {
         setSource("demo");

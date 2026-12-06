@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { startSocialLogin, takeSocialLoginError } from "../oauth";
+import { startSocialLogin, takeSocialLoginError, takeSocialRestore } from "../oauth";
+import { isWithdrawalPending, restoreFailure } from "../utils/withdrawalRestore";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
@@ -35,6 +36,11 @@ export function AuthScreen({
   // 소셜 콜백에서 실패하고 돌아왔을 때 띄우는 팝업과 그 문구 칸 (#440)
   const socialErrorDialog = useRef<HTMLDialogElement>(null);
   const socialErrorMessage = useRef<HTMLParagraphElement>(null);
+  // 탈퇴 대기 계정의 복구 창(#701-S7). 이메일 로그인의 409와 소셜 콜백에서 넘어온 409가 같은 창을 연다. 열기 전에는 로그인 상태가 아니다
+  const restoreDialog = useRef<HTMLDialogElement>(null);
+  const restoreTitleId = useId();
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreError, setRestoreError] = useState("");
   const socialErrorTitleId = useId();
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -74,6 +80,12 @@ export function AuthScreen({
     const message = takeSocialLoginError(window.sessionStorage);
     if (!message) return;
     paragraph.textContent = message;
+    dialog.showModal();
+  }, [app.sessionReady, app.account]);
+  // 소셜 로그인 콜백이 탈퇴 대기 계정이라고 적어 두었으면 복구 창을 연다. 꺼내면 지워진다 (#701-S7)
+  useEffect(() => {
+    const dialog = restoreDialog.current;
+    if (!dialog || dialog.open || !takeSocialRestore(window.sessionStorage)) return;
     dialog.showModal();
   }, [app.sessionReady, app.account]);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
@@ -181,6 +193,12 @@ export function AuthScreen({
       // 새 회원은 함께하는 아이가 없으니 등록 화면으로 바로 보내지 않고 두 선택에서 시작한다. 초대처럼 출발한 단계가 있으면 그리로 돌아간다(#626-S2)
       router.push(signUp && destination === "/home" ? "/welcome" : destination);
     } catch (cause) {
+      // 탈퇴를 신청한 계정이면 실패 문구 대신 복구를 묻는다. 서버가 409와 함께 복구 쿠키를 줬다 (#701-S7)
+      if (!signUp && isWithdrawalPending(cause)) {
+        setRestoreError("");
+        restoreDialog.current?.showModal();
+        return;
+      }
       // 그 사이 약관이 바뀌었으면 정책을 다시 불러와 처음부터 체크하게 한다 (#506-S4)
       if (signUp && cause instanceof ApplicationError && cause.code === "CONSENT_OUTDATED") {
         setAgreed(new Set());
@@ -189,6 +207,26 @@ export function AuthScreen({
       setError(cause instanceof Error ? cause.message : "로그인에 실패했어요.");
     } finally {
       setBusy(false);
+    }
+  }
+  // 복구하면 그 회원으로 로그인해 원래 가려던 곳으로 간다. 403이면 창을 닫고 다시 로그인하라고 알리고 로그인 상태로 두지 않는다 (#701-S7·S8)
+  async function restore() {
+    setRestoreBusy(true);
+    setRestoreError("");
+    try {
+      const account = await app.dependencies.auth.restore();
+      restoreDialog.current?.close();
+      await app.authenticate(account);
+      router.push(destination);
+    } catch (cause) {
+      const failure = restoreFailure(cause);
+      if (failure.retry) setRestoreError(failure.message);
+      else {
+        restoreDialog.current?.close();
+        setError(failure.message);
+      }
+    } finally {
+      setRestoreBusy(false);
     }
   }
   const access = resolveProtectedAccess(app.sessionReady, app.account, app.sessionError);
@@ -278,6 +316,14 @@ export function AuthScreen({
           finally { setBusy(false); }
         }}>보리네 기록 둘러보기<Icon name="chevron" size={15} /></button>}
       </section>
+      <dialog ref={restoreDialog} className="dialog" aria-labelledby={restoreTitleId}>
+        <h2 id={restoreTitleId}>탈퇴를 신청한 계정이에요. 복구할까요?</h2>
+        {restoreError && <p role="alert">{restoreError}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="button secondary" disabled={restoreBusy} onClick={() => restoreDialog.current?.close()}>닫기</button>
+          <button type="button" className="button" autoFocus disabled={restoreBusy} onClick={() => void restore()}>{restoreBusy ? "복구하는 중…" : "복구하기"}</button>
+        </div>
+      </dialog>
       <dialog ref={socialErrorDialog} className="dialog" aria-labelledby={socialErrorTitleId}>
         <h2 id={socialErrorTitleId}>소셜 로그인을 하지 못했어요</h2>
         <p ref={socialErrorMessage} />
