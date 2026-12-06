@@ -72,7 +72,7 @@ export function PetList() {
               birth={pet.birthday ? pet.birthday.replaceAll("-", ".") : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "생일 미등록"}
               profileHref={owner ? `/pets/${pet.id}` : familyHref}
               managementActions={owner && <>
-                <Link className={listStyles.manageButton} href={`/pets/${pet.id}/settings/mode`} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
+                <Link className={`button secondary full ${listStyles.manageButton}`} href={`/pets/${pet.id}/settings/mode`} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
                 <DemoPetRemoval pet={pet} />
               </>}>
               <button className="button secondary full" disabled={busy || app.state.selectedPetId === pet.id}
@@ -104,7 +104,7 @@ function DemoPetRemoval({ pet }: { pet: Pet }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return <div>
-    <button type="button" className={`${listStyles.manageButton} ${listStyles.deleteButton}`}
+    <button type="button" className={`button secondary full ${listStyles.manageButton} ${listStyles.deleteButton}`}
       aria-label={`${pet.name} 프로필 삭제`} disabled={busy} onClick={async () => {
         if (!window.confirm("이 친구의 프로필을 삭제할까요? 기록이 있으면 프로필을 유지합니다.")) return;
         setBusy(true); setError("");

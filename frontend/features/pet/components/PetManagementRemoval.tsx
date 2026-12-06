@@ -51,7 +51,7 @@ export function PetManagementRemoval({ pet, href, onReload, disabled = false }: 
   };
 
   return <div>
-    <button className={`${styles.manageButton} ${styles.deleteButton}`} aria-label={`${pet.name} 프로필 삭제`} type="button" disabled={disabled || busy || Boolean(failure)} onClick={() => void flow.remove(pet.name, actions)}>
+    <button className={`button secondary full ${styles.manageButton} ${styles.deleteButton}`} aria-label={`${pet.name} 프로필 삭제`} type="button" disabled={disabled || busy || Boolean(failure)} onClick={() => void flow.remove(pet.name, actions)}>
       <Icon name="trash" size={16} />{busy ? "확인 중…" : "삭제"}
     </button>
     {previewError && <p className="error" role="alert">{previewError}</p>}

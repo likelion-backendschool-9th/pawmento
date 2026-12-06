@@ -120,7 +120,7 @@ function ManagedPetCard({ pet, onReload }: { pet: ManagedPet; onReload: () => vo
     birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
     profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
     managementActions={<>
-      <Link className={listStyles.manageButton} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
+      <Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
       <PetManagementRemoval pet={pet} href="/pets" onReload={onReload} />
     </>}>
     <ServerPetSelectButton petId={pet.id} indicateCurrent />
