@@ -53,7 +53,7 @@ public class ListPostsService implements ListPostsUseCase {
 		return new PostPageResult(
 				page.stream()
 					.map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()),
-							firstAttachments.get(post.getId()), commentCounts.get(post.getId())))
+							firstAttachments.get(post.getId()), commentCounts.getOrDefault(post.getId(), 0L)))
 					.toList(),
 				nextCursor);
 	}

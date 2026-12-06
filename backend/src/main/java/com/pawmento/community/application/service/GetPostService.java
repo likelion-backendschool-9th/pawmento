@@ -32,7 +32,7 @@ public class GetPostService implements GetPostUseCase {
 	public PostResult get(GetPostQuery query) {
 		communityAccess.requireAccess(query.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, query.postId());
-		long commentCount = countPostCommentsPort.countByPostIds(List.of(post.getId())).get(post.getId());
+		long commentCount = countPostCommentsPort.countByPostIds(List.of(post.getId())).getOrDefault(post.getId(), 0L);
 		return PostResult.from(post,
 				loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId()),
 				postAttachmentsPort.findIds(post.getId()), commentCount);

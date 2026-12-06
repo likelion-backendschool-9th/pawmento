@@ -48,7 +48,7 @@ public class EditPostService implements EditPostUseCase {
 		if (requested != null) {
 			attachments.replace(command.memberId(), saved.getId(), previous, requested);
 		}
-		long commentCount = countPostCommentsPort.countByPostIds(List.of(saved.getId())).get(saved.getId());
+		long commentCount = countPostCommentsPort.countByPostIds(List.of(saved.getId())).getOrDefault(saved.getId(), 0L);
 		return PostResult.from(saved,
 				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()),
 				requested == null ? previous : requested, commentCount);
