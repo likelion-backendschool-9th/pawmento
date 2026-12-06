@@ -191,7 +191,7 @@
 
 ## 관리자 신고 화면 연동
 
-- 목록은 [#666](https://github.com/likelion-backendschool-9th/pawmento/issues/666)과 [계획 PR #480](https://github.com/likelion-backendschool-9th/pawmento/pull/480)의 상태 필터·커서·빈 응답·만료 표시를 따른다.
+- 목록은 [#666 신고 목록 화면 계획](report-list.md)의 상태 필터·커서·빈 응답·만료 표시를 따른다. (고침 #666: 닫은 계획 PR #480 대신 새 계획 문서로 연결)
 - [#745 상세](https://github.com/likelion-backendschool-9th/pawmento/issues/745)와 [#746 처리·기각](https://github.com/likelion-backendschool-9th/pawmento/issues/746)은 이 문서의 #92 상세·처리 API 계약 옆에 화면과 데모 표본을 함께 구체화한다. 상세와 처리 동작은 각 API가 연결될 때 노출한다. 대시보드에서 쓰는 상태별 전체 건수는 [대시보드](dashboard.md#645-r3-운영-현황-데이터)의 #747을 따른다.
 
 ### #645-S1 실제 신고 목록에서 신고 확인 [직접]
