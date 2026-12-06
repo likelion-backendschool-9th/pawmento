@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,6 +33,14 @@ interface CommentJpaRepository extends JpaRepository<CommentJpaEntity, Long> {
 			 group by c.postId
 			""")
 	List<CommentCountRow> countByPostIds(@Param("postIds") Collection<Long> postIds);
+
+	@Modifying
+	@Query("delete from CommentJpaEntity c where c.authorId = :authorId")
+	void deleteRowsByAuthorId(@Param("authorId") Long authorId);
+
+	@Modifying
+	@Query("delete from CommentJpaEntity c where c.postId = :postId")
+	void deleteRowsByPostId(@Param("postId") Long postId);
 
 	interface CommentCountRow {
 

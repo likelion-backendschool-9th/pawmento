@@ -4,7 +4,7 @@ package com.pawmento.community.application.port.in;
 // 글은 반려동물에 딸리지 않아 작성자 기준만 있다
 public interface PurgeMemberPostsUseCase {
 
-	// 그 회원의 글 행을 이미 지운 글까지 모두 지우고 글 첨부 연결을 푼다 (#155-S34, Q5)
+	// 그 회원의 글과 첨부 연결, 그 회원이 쓴 댓글과 그 회원의 글에 달린 댓글을 지운다 (#155-S34)
 	void deleteWrittenBy(Long memberId);
 
 }
