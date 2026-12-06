@@ -187,6 +187,11 @@ class HardDeleteWithdrawnMembersTest {
 				insert into member_consent (member_id, item, item_version, agreed_at)
 				values (?, 'TERMS_OF_SERVICE', 1, now()), (?, 'PRIVACY', 1, now())
 				""", a, a);
+		// 위치 동의 전체 철회 작업은 회원을 외래 키로 가리켜, 지우지 않으면 회원 삭제가 막힌다 (#774)
+		jdbcTemplate.update("""
+				insert into location_revocation (member_id, idempotency_key, expected_revision, status, created_at)
+				values (?, ?, 0, 'PROCESSING', now())
+				""", a, UUID.randomUUID());
 		// 인증 기록은 회원 id가 아니라 이메일로 남는다
 		jdbcTemplate.update("""
 				insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at, sent_at)
@@ -199,6 +204,7 @@ class HardDeleteWithdrawnMembersTest {
 		assertThat(count("select count(*) from social_account where member_id = ?", a)).as("소셜 계정").isZero();
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
 		assertThat(count("select count(*) from member_consent where member_id = ?", a)).as("동의 이력").isZero();
+		assertThat(count("select count(*) from location_revocation where member_id = ?", a)).as("위치 전체 철회 작업").isZero();
 		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?", Long.class,
 				email)).as("인증 기록").isZero();
 		assertThat(count("select count(*) from posts where author_id = ?", a)).as("글(이미 지운 글 포함, Q5)").isZero();

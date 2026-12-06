@@ -23,9 +23,14 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
+import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
 import com.pawmento.member.application.port.in.GetLocationConsentQuery;
 import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
+import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.domain.LocationRevocationStatus;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
@@ -52,6 +57,9 @@ class LocationConsentScenarioTest {
 
 	@Autowired
 	private GetLocationConsentUseCase getLocationConsent;
+
+	@Autowired
+	private RevokeLocationConsentUseCase revokeLocationConsent;
 
 	@Test
 	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 동의 조회(#678)는 예외 없이 같은 판단과 지금 약관 버전을 돌려준다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
@@ -141,6 +149,75 @@ class LocationConsentScenarioTest {
 		assertThat(result.revision()).isEqualTo(3);
 	}
 
+	@Test
+	@DisplayName("#597-S5 전체 철회를 받으면 동의가 무효가 되고 PROCESSING 작업이 생긴다. 처리 중 재동의는 409이고 세대가 그대로이며, 같은 키를 다른 세대로 보내면 409, 다른 기기의 재동의 뒤 옛 세대 철회는 STALE로 새 동의를 지우지 않는다. 파기가 끝나면 다시 동의할 수 있다 (#774)")
+	void revokeAllAndReagree() throws Exception {
+		String email = signUp(true);
+		Cookie cookie = cookie(email);
+		Long id = idOf(email);
+		UUID key = UUID.randomUUID();
+
+		RevokeAllLocationConsentResult accepted = revokeAll(id, key, 1);
+
+		assertThat(accepted.outcome()).isEqualTo(RevokeAllLocationConsentResult.Outcome.ACCEPTED);
+		assertThat(accepted.status()).isEqualTo(LocationRevocationStatus.PROCESSING);
+		assertThat(locationConsentVersionOf(email)).as("동의 무효").isNull();
+		var state = getLocationConsent.get(new GetLocationConsentQuery(id));
+		assertThat(state.consented()).isFalse();
+		assertThat(state.revocationStatus()).isEqualTo(LocationRevocationStatus.PROCESSING);
+		assertThatThrownBy(() -> checkLocationConsent.requireConsent(id))
+			.isInstanceOf(LocationConsentRequiredException.class);
+
+		agree(cookie, "{\"version\":1}").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"));
+		assertThat(revisionOf(email)).as("처리 중 재동의 거절 뒤 세대").isEqualTo(1);
+		assertThatThrownBy(() -> revokeAll(id, key, 2)).isInstanceOf(LocationRevocationKeyConflictException.class);
+
+		// #775의 처리기가 파기를 마친 상태를 만든다
+		jdbcTemplate.update("update location_revocation set status = 'COMPLETED', completed_at = now() where id = ?",
+				accepted.revocationId());
+		agree(cookie, "{\"version\":1}").andExpect(status().isNoContent());
+		assertThat(revisionOf(email)).as("파기 뒤 재동의").isEqualTo(2);
+		assertThat(getLocationConsent.get(new GetLocationConsentQuery(id)).revocationStatus())
+			.isEqualTo(LocationRevocationStatus.COMPLETED);
+
+		// 다른 기기가 옛 세대(1)로 새 키를 보내도 지금 세대(2)의 동의를 지우지 않는다
+		RevokeAllLocationConsentResult stale = revokeAll(id, UUID.randomUUID(), 1);
+		assertThat(stale.outcome()).isEqualTo(RevokeAllLocationConsentResult.Outcome.STALE_CONSENT_REVISION);
+		assertThat(locationConsentVersionOf(email)).as("STALE 뒤 동의").isEqualTo(1);
+		assertThat(revocations(id)).as("STALE은 작업을 만들지 않는다").isEqualTo(1);
+		// 같은 키의 재시도는 지금 세대와 상관없이 원래 작업을 돌려주고 새 동의를 지우지 않는다
+		RevokeAllLocationConsentResult retried = revokeAll(id, key, 1);
+		assertThat(retried.revocationId()).isEqualTo(accepted.revocationId());
+		assertThat(retried.status()).isEqualTo(LocationRevocationStatus.COMPLETED);
+		assertThat(locationConsentVersionOf(email)).as("재시도 뒤 동의").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다 (#774)")
+	void duplicateRevokeAll() throws Exception {
+		String email = signUp(true);
+		Long id = idOf(email);
+		jdbcTemplate.update("""
+				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
+				values (?, 'WALK_RECORD', 'DEVICE', 'OPERATOR', now(), current_date)
+				""", id);
+		UUID key = UUID.randomUUID();
+
+		RevokeAllLocationConsentResult first = revokeAll(id, key, 1);
+		RevokeAllLocationConsentResult retried = revokeAll(id, key, 1);
+		RevokeAllLocationConsentResult otherDevice = revokeAll(id, UUID.randomUUID(), 1);
+
+		assertThat(retried.revocationId()).isEqualTo(first.revocationId());
+		assertThat(otherDevice.revocationId()).isEqualTo(first.revocationId());
+		assertThat(otherDevice.outcome()).isEqualTo(RevokeAllLocationConsentResult.Outcome.ACCEPTED);
+		assertThat(revocations(id)).isEqualTo(1);
+		assertThat(locationConsentVersionOf(email)).isNull();
+		assertThat(revisionOf(email)).as("철회는 세대를 올리지 않는다").isEqualTo(1);
+		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
+				Long.class, id)).as("확인자료").isZero();
+	}
+
 	// 필수 3개와 함께 가입한다. location이 true면 위치정보에도 동의한다
 	private String signUp(boolean location) throws Exception {
 		String email = "location-" + UUID.randomUUID() + "@example.com";
@@ -180,6 +257,15 @@ class LocationConsentScenarioTest {
 	private Integer locationConsentVersionOf(String email) {
 		return jdbcTemplate.queryForObject("select location_consent_version from member where email = ?", Integer.class,
 				email);
+	}
+
+	private RevokeAllLocationConsentResult revokeAll(Long memberId, UUID key, long expectedRevision) {
+		return revokeLocationConsent.revokeAll(new RevokeAllLocationConsentCommand(memberId, key, expectedRevision));
+	}
+
+	private long revocations(Long memberId) {
+		return jdbcTemplate.queryForObject("select count(*) from location_revocation where member_id = ?", Long.class,
+				memberId);
 	}
 
 	private long revisionOf(String email) {
