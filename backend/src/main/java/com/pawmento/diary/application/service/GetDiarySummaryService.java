@@ -4,8 +4,6 @@ import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.*;
 import com.pawmento.diary.domain.DiaryEntry;
 import com.pawmento.diary.domain.DiaryListFilter;
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,19 +19,16 @@ public class GetDiarySummaryService implements GetDiarySummaryUseCase {
   private final CheckDiaryPetAccessPort access;
   private final CountDiaryEntriesPort counts;
   private final LoadAttachedDiaryEntriesPort attached;
-  private final LoadPastDiaryEntriesPort past;
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
-  private final Clock clock;
 
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public GetDiarySummaryResult get(GetDiarySummaryQuery query) {
     access.requireAccess(query.memberId(), query.petId());
     Long pet = query.petId();
-    LocalDate today = LocalDate.now(clock);
     long count = counts.count(pet, new DiaryListFilter(null, null, null, 0, 1));
-    return new GetDiarySummaryResult(pet, today, count, photos(pet), onThisDay(pet, today));
+    return new GetDiarySummaryResult(pet, count, photos(pet));
   }
 
   // 첨부가 있는 다이어리를 묶음으로 읽고, 묶음마다 미디어 정보를 한 번만 물어 사진 있는 기록 3개를 고른다
@@ -59,21 +54,6 @@ public class GetDiarySummaryService implements GetDiarySummaryUseCase {
       last = batch.getLast();
     }
     return result;
-  }
-
-  private List<GetDiarySummaryResult.PastDay> onThisDay(Long pet, LocalDate today) {
-    var entries = past.onThisDay(pet, today, LIMIT);
-    var thumbnails = thumbnails(pet, entries);
-    return entries.stream()
-        .map(
-            entry ->
-                new GetDiarySummaryResult.PastDay(
-                    entry.getId(),
-                    entry.getTitle().value(),
-                    entry.getRecordedDate(),
-                    today.getYear() - entry.getRecordedDate().getYear(),
-                    thumbnails.get(entry.getId())))
-        .toList();
   }
 
   // 다이어리마다 첨부 순서에서 처음 나오는 사용 가능한 이미지(썸네일 있음)를 대표로 고른다

@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// 시나리오는 docs/garden/home-data.md(#692-S1~S3)에 있다. 이슈 #719. 다이어리 요약 API를 요청으로 확인한다.
+// 시나리오는 docs/garden/home-data.md(#692-S1·S2)에 있다. 이슈 #719. 다이어리 요약 API를 요청으로 확인한다. #692-S3(지난 오늘)은 #721에서 기능을 없애며 지웠다
 @PawmentoSpringTest
 @AutoConfigureMockMvc
 class DiarySummaryScenarioTest {
@@ -128,7 +128,7 @@ class DiarySummaryScenarioTest {
   }
 
   @Test
-  @DisplayName("#692-S1 가족 회원은 오늘 날짜, 다이어리 건수, 사진 있는 최근 기록 3개, 같은 월·일의 지난 기록을 받고 위치·본문은 받지 않는다")
+  @DisplayName("#692-S1 가족 회원은 다이어리 건수와 사진 있는 최근 기록 3개를 받고 위치·본문은 받지 않는다 (고침 #721: 지난 오늘 삭제)")
   void familyReadsSummary() throws Exception {
     long owner = member("보리 엄마");
     long guardian = member("보리 언니");
@@ -140,16 +140,14 @@ class DiarySummaryScenarioTest {
     long dec1 = diary(owner, pet, "2026-12-01", voice, first, asset(owner, pet, false));
     long nov20 = asset(owner, pet, false);
     long nov20Diary = diary(owner, pet, "2026-11-20", nov20);
-    long lastYear = asset(owner, pet, false);
-    long lastYearDiary = diary(owner, pet, "2025-12-05", lastYear);
-    long twoYears = diary(owner, pet, "2024-12-05", asset(owner, pet, true));
+    diary(owner, pet, "2025-12-05", asset(owner, pet, false));
+    diary(owner, pet, "2024-12-05", asset(owner, pet, true));
     long dec3 = asset(guardian, pet, false);
     long dec3Diary = diary(guardian, pet, "2026-12-03", dec3);
     diary(guardian, pet, "2026-10-01");
 
     var body = ok(guardian, pet);
 
-    assertThat(body.get("today").asString()).isEqualTo("2026-12-05");
     assertThat(body.get("count").asLong()).isEqualTo(6);
     assertThat(field(body.get("photos"), "recordedDate"))
         .as("사진 있는 2025-12-05는 넷째라 빠진다")
@@ -161,14 +159,8 @@ class DiarySummaryScenarioTest {
             thumbnail(pet, dec1, first),
             thumbnail(pet, nov20Diary, nov20));
     assertThat(body.get("photos").get(1).get("title").asString()).isEqualTo("기록 2026-12-01");
-    assertThat(field(body.get("onThisDay"), "diaryId"))
-        .containsExactly("" + lastYearDiary, "" + twoYears);
-    assertThat(field(body.get("onThisDay"), "yearsAgo")).containsExactly("1", "2");
-    assertThat(field(body.get("onThisDay"), "thumbnailUrl"))
-        .as("음성만 있으면 null")
-        .containsExactly(thumbnail(pet, lastYearDiary, lastYear), null);
     assertThat(body.toString())
-        .doesNotContain("latitude", "longitude", "placeName", "content", "본문");
+        .doesNotContain("latitude", "longitude", "placeName", "content", "본문", "onThisDay", "today");
   }
 
   @Test
@@ -199,7 +191,6 @@ class DiarySummaryScenarioTest {
     var body = ok(owner, empty);
     assertThat(body.get("count").asLong()).isZero();
     assertThat(body.get("photos").isEmpty()).isTrue();
-    assertThat(body.get("onThisDay").isEmpty()).isTrue();
 
     var list =
         mvc.perform(
@@ -210,27 +201,5 @@ class DiarySummaryScenarioTest {
     var rejected = summary(stranger, other);
     assertThat(rejected.getStatus()).isEqualTo(list.getStatus()).isEqualTo(403);
     assertThat(rejected.getContentAsString()).doesNotContain("count", "기록 2026-12-01");
-  }
-
-  @Test
-  @DisplayName("#692-S3 [경계] 오늘은 한국 날짜로 정하고, 2월 29일 기록은 월·일이 같은 날에만 지난 오늘에 나온다")
-  void koreanDateAndLeapDay() throws Exception {
-    long owner = member("자정 보호자");
-    long pet = pets.createReadyPet(owner, "자정", "DOG", null).petId();
-    long midnight = diary(owner, pet, "2025-12-05");
-    diary(owner, pet, "2025-12-04");
-    diary(owner, pet, "2024-02-29");
-    long feb28 = diary(owner, pet, "2025-02-28");
-
-    // UTC로는 12-04이지만 한국은 12-05 00:00이다
-    clock.setInstant(Instant.parse("2026-12-04T15:00:00Z"));
-    var body = ok(owner, pet);
-    assertThat(body.get("today").asString()).isEqualTo("2026-12-05");
-    assertThat(field(body.get("onThisDay"), "diaryId")).containsExactly("" + midnight);
-
-    clock.setInstant(Instant.parse("2026-02-28T03:00:00Z"));
-    assertThat(field(ok(owner, pet).get("onThisDay"), "diaryId"))
-        .as("2024-02-29는 2026-02-28에 나오지 않는다")
-        .containsExactly("" + feb28);
   }
 }

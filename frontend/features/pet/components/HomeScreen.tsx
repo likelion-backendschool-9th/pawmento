@@ -4,14 +4,12 @@ import { journalItems } from "@/features/diary/utils/journalItems";
 
 import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
-import { useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { today } from "@/lib/date";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { QuestionAnswer } from "@/components/QuestionAnswer";
 import type { Pet } from "../types/Pet";
-import { JournalCard } from "../../shell/components/WorkspaceUi";
 import { useCurrentQuestion } from "../../question/hooks/useCurrentQuestion";
 import { LifeEmpty, lifeStyles as s } from "@/features/shell/components/LifeUi";
 import g from "./HomeScreen.module.css";
@@ -28,7 +26,6 @@ export function HomeScreen({ pet }: { pet: Pet }) {
 
 function DailyHome({ pet }: { pet: Pet }) {
   const app = useApp();
-  const [randomIndex, setRandomIndex] = useState(0);
   const date = today();
   const age = petAge(pet.birthday, date);
   const prompt = useCurrentQuestion(pet.id);
@@ -48,11 +45,6 @@ function DailyHome({ pet }: { pet: Pet }) {
     answer?.question ??
     (prompt.text || "오늘의 질문을 준비하고 있어요…");
   const photos = records.filter((record) => record.photoUrl);
-  const onThisDay = records.filter(
-    (record) =>
-      record.recordedDate.slice(5) === date.slice(5) &&
-      record.recordedDate.slice(0, 4) < date.slice(0, 4),
-  );
   return (
     <>
       <div>
@@ -112,86 +104,51 @@ function DailyHome({ pet }: { pet: Pet }) {
             </div>
           </section>
         )}
-        {onThisDay.length > 0 && (
-          <section className={s.section}>
-            <h2>지난 오늘, 우리가 남긴 순간</h2>
-            <div className={s.threeGrid}>
-              {onThisDay.slice(0, 3).map((record) => (
-                <JournalCard key={record.id} record={record} />
-              ))}
-            </div>
-          </section>
+        {records.length === 0 && (
+          <LifeEmpty
+            title="아직 쌓인 기억이 없어요"
+            body="첫 기억부터 천천히 담아보세요."
+            href={`/pets/${pet.id}/diary/new`}
+            action="기억 남기기"
+            actionIcon="edit"
+          />
         )}
-        <div className={s.twoGrid}>
-          <section className={s.panel}>
-            <div className={s.panelHeading}>
-              <h2>문득 꺼내보는 기억</h2>
-              <button
-                className="text-link"
-                onClick={() =>
-                  setRandomIndex((index) =>
-                    records.length > 1
-                      ? (index +
-                          1 +
-                          Math.floor(Math.random() * (records.length - 1))) %
-                        records.length
-                      : index,
-                  )
-                }
-              >
-                <Icon name="shuffle" size={15} />
-                다른 기억
+        <section className={s.panel}>
+          <h2>오늘의 질문</h2>
+          {prompt.error ? (
+            <p className="error" role="alert">
+              {prompt.error}
+              <button className="text-link" onClick={prompt.retry}>
+                다시 시도
               </button>
-            </div>
-            {records.length ? (
-              <JournalCard record={records[randomIndex % records.length]} />
-            ) : (
-              <LifeEmpty
-                title="아직 쌓인 기억이 없어요"
-                body="첫 기억부터 천천히 담아보세요."
-                href={`/pets/${pet.id}/diary/new`}
-                action="기억 남기기"
-                actionIcon="edit"
-              />
-            )}
-          </section>
-          <section className={s.panel}>
-            <h2>오늘의 질문</h2>
-            {prompt.error ? (
-              <p className="error" role="alert">
-                {prompt.error}
-                <button className="text-link" onClick={prompt.retry}>
-                  다시 시도
-                </button>
-              </p>
-            ) : (
-              <QuestionAnswer
-                question={displayQuestion}
-                answer={answer?.body ?? "아직 답변을 남기지 않았어요."}
-              />
-            )}
-            <div className={g.questionActions}>
-              <RecordActionLink full
-                href={
-                  answer
-                    ? `/pets/${pet.id}/questions/answers/${answer.id}`
-                    : pet.accessRole === "VIEWER"
-                      ? `/pets/${pet.id}/questions`
-                      : `/pets/${pet.id}/questions`
-                }
-              >
-                {answer
-                  ? "오늘의 답변 보기"
+            </p>
+          ) : (
+            <QuestionAnswer
+              question={displayQuestion}
+              answer={answer?.body ?? "아직 답변을 남기지 않았어요."}
+            />
+          )}
+          <div className={g.questionActions}>
+            <RecordActionLink full
+              href={
+                answer
+                  ? `/pets/${pet.id}/questions/answers/${answer.id}`
                   : pet.accessRole === "VIEWER"
-                    ? "질문 기록 보기"
-                    : "오늘의 질문 답하기"}
-              </RecordActionLink>
-              <Link className="text-link" href={`/pets/${pet.id}/questions/history`}>
-                지난 질문과 답변 <Icon name="arrow" size={15} />
-              </Link>
-            </div>
-          </section>
-        </div>
+                    ? `/pets/${pet.id}/questions`
+                    : `/pets/${pet.id}/questions`
+              }
+            >
+              {answer
+                ? "오늘의 답변 보기"
+                : pet.accessRole === "VIEWER"
+                  ? "질문 기록 보기"
+                  : "오늘의 질문 답하기"}
+            </RecordActionLink>
+            <Link className="text-link" href={`/pets/${pet.id}/questions/history`}>
+              지난 질문과 답변 <Icon name="arrow" size={15} />
+            </Link>
+          </div>
+        </section>
       </div>
     </>
   );

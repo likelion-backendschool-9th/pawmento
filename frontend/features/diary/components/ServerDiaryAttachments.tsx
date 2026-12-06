@@ -1,7 +1,6 @@
 "use client";
 import Image from "next/image";
 import { FILE_BYTES } from "../../media/utils/photoInput";
-import { PhotoSelectionConsent } from "./PhotoSelectionConsent";
 import { useEffect, useRef, useState } from "react";
 import { RecordActionButton } from "@/components/RecordAction";
 import type { useDiaryAttachments, AttachmentInput } from "../hooks/useDiaryAttachments";
@@ -10,9 +9,7 @@ import styles from "./ServerDiaryAttachments.module.css";
 type Uploads = ReturnType<typeof useDiaryAttachments>;
 const stageText = { preparing: "사진을 안전하게 준비하는 중…", queued: "전송 대기", uploading: "업로드 중…", checking: "파일 검증 중…", ready: "첨부 준비 완료", failed: "파일을 다시 선택해 주세요", unknown: "결과 확인 필요", waiting: "전송 상태 확인 완료" };
 export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelection, allowLocation = true, onDraftChange }: { uploads: Uploads; voice: ReturnType<typeof useDiaryRecording>; disabled: boolean; acceptSelection: boolean; allowLocation?: boolean; onDraftChange?: () => void }) {
-  const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState("");
-  const photoOpener = useRef<HTMLButtonElement>(null);
   const photo = useRef<HTMLInputElement>(null), audio = useRef<HTMLInputElement>(null);
   const clipAudio = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (disabled) clipAudio.current?.pause(); }, [disabled]);
@@ -24,23 +21,18 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
   const [voiceOpen, setVoiceOpen] = useState(false);
   return <section className={styles.root} aria-label="사진과 목소리 첨부">
     <div className={styles.buttons}>
-      <RecordActionButton icon="image" disabled={disabled || voice.recording || voice.requesting} onClick={event => { photoOpener.current = event.currentTarget; photo.current?.click(); }}>사진 추가</RecordActionButton>
+      <RecordActionButton icon="image" disabled={disabled || voice.recording || voice.requesting} onClick={() => photo.current?.click()}>사진 추가</RecordActionButton>
       <RecordActionButton icon="mic" disabled={disabled || voice.recording || voice.requesting} onClick={() => setVoiceOpen(v => !v)}>목소리 추가</RecordActionButton>
     </div>
     <input ref={photo} aria-label="사진 파일 선택" hidden type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e => { if (acceptSelection) {
       const files = Array.from(e.target.files ?? []); if (files.length) onDraftChange?.(); setPhotoError("");
       if (files.length + uploads.count > 5) setPhotoError("사진과 목소리를 합쳐 5개까지 추가할 수 있어요.");
       else if (files.some(file => !file.size || file.size > FILE_BYTES)) setPhotoError("파일당 최대 15MB까지 추가할 수 있어요.");
-      else if (allowLocation) setSelectedPhotos(files);
       else void uploads.add(files, "IMAGE");
     } e.target.value = ""; }} />
     <input ref={audio} aria-label="음성 파일 선택" hidden type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,.m4a" onChange={e => { if (acceptSelection) { onDraftChange?.(); void uploads.add(Array.from(e.target.files ?? []), "AUDIO"); } e.target.value = ""; }} />
-    <p className={styles.notice}>{allowLocation ? "사진 위치는 선택한 사진마다 동의한 경우에만 사용해요. " : "사진의 위치 정보는 제거하고 올려요. "}사진·목소리 합쳐 5개, 파일당 최대 15MB까지 추가할 수 있어요.</p>
+    <p className={styles.notice}>{allowLocation ? "사진의 촬영 위치는 위치정보에 동의한 경우에만 써요. " : "사진의 위치 정보는 제거하고 올려요. "}사진·목소리 합쳐 5개, 파일당 최대 15MB까지 추가할 수 있어요.</p>
     {photoError && <p className="error" role="alert">{photoError}</p>}
-    {selectedPhotos.length > 0 && !disabled && <PhotoSelectionConsent files={selectedPhotos} opener={photoOpener} close={() => setSelectedPhotos([])} confirm={choices => {
-      if (!acceptSelection) return;
-      const files = selectedPhotos; setSelectedPhotos([]); void uploads.add(files, "IMAGE", choices);
-    }} />}
     {voiceOpen && <div className={styles.voice}>
       <div className={styles.buttons}>
         <RecordActionButton icon="mic" disabled={disabled || voice.requesting || (!voice.recording && uploads.count >= 5)} onClick={() => { onDraftChange?.(); if (voice.recording) voice.stop(); else void voice.start(); }}>{voice.recording ? "녹음 마치기" : voice.requesting ? "마이크 확인 중…" : "녹음 시작"}</RecordActionButton>

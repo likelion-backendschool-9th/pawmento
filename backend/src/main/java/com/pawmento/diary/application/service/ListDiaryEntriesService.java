@@ -1,35 +1,20 @@
 package com.pawmento.diary.application.service;
 
 import com.pawmento.diary.application.port.in.*;
-import com.pawmento.diary.application.port.out.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.*;
 
 @Service
 @RequiredArgsConstructor
 public class ListDiaryEntriesService implements ListDiaryEntriesUseCase {
-  private final CheckDiaryPetAccessPort access;
-  private final LoadDiaryEntriesPort entries;
-  private final CountDiaryEntriesPort counts;
-  private final DiaryResults results;
+  private final DiaryEntryReader reader;
+  private final DiaryFamilyViews familyViews;
 
+  // 조회는 Reader의 트랜잭션(목록과 개수를 같은 시점으로)으로 끝내고, 그 뒤 응답 전에 다른 가족의 위치를 보여 준 사실을 남긴다 (#510-R3, #510-S6)
   @Override
-  @Transactional(
-      readOnly = true,
-      isolation = Isolation.REPEATABLE_READ,
-      propagation = Propagation.REQUIRES_NEW)
   public ListDiaryEntriesResult list(ListDiaryEntriesQuery query) {
-    access.requireAccess(query.memberId(), query.petId());
-    var filter = query.filter();
-    var result = entries.entries(query.petId(), filter);
-    long total = counts.count(query.petId(), filter);
-    long pages = total / filter.size() + (total % filter.size() == 0 ? 0 : 1);
-    return new ListDiaryEntriesResult(
-        results.many(query.petId(), result, query.memberId()),
-        filter.page(),
-        filter.size(),
-        total,
-        pages);
+    var listed = reader.page(query);
+    familyViews.record(query.memberId(), listed.items());
+    return listed;
   }
 }

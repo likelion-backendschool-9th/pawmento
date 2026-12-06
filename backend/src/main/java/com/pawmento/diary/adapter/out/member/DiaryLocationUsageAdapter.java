@@ -1,5 +1,6 @@
 package com.pawmento.diary.adapter.out.member;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -35,5 +36,14 @@ class DiaryLocationUsageAdapter implements RecordDiaryLocationUsagePort {
     recordProvidedLocationUsageUseCase.recordProvided(new RecordProvidedLocationUsageCommand(List.of(
         new RecordLocationUsageCommand(
             memberId, Purpose.ADDRESS_LOOKUP, photo ? Source.PHOTO : Source.MANUAL, Recipient.NAVER, null))));
+  }
+
+  // 위치 주인마다 가족 표시 한 줄을 남긴다. 한 응답의 기록을 한 번에 따로 커밋하고, 하루 한 줄은 member가 맞춘다 (#510-S6)
+  @Override
+  public void recordFamilyView(Long viewerId, Collection<ViewedLocation> locations) {
+    recordProvidedLocationUsageUseCase.recordProvided(new RecordProvidedLocationUsageCommand(locations.stream()
+        .map(location -> new RecordLocationUsageCommand(location.ownerId(), Purpose.FAMILY_VIEW,
+            location.photo() ? Source.PHOTO : Source.MANUAL, Recipient.FAMILY, viewerId))
+        .toList()));
   }
 }

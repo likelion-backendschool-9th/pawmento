@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Photo } from "@/components/Photo";
 import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
@@ -28,6 +28,18 @@ export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
+  const commentsSection = useRef<HTMLElement>(null);
+  const commentInput = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const focusComments = () => {
+      if (window.location.hash !== "#comments") return;
+      commentsSection.current?.scrollIntoView({ block: "start" });
+      commentInput.current?.focus({ preventScroll: true });
+    };
+    focusComments();
+    window.addEventListener("hashchange", focusComments);
+    return () => window.removeEventListener("hashchange", focusComments);
+  }, [post.id]);
   const [comment, setComment] = useState("");
   const [editing, setEditing] = useState<string>();
   const [editBody, setEditBody] = useState("");
@@ -115,7 +127,7 @@ export function PostDetail({ post }: { post: Post }) {
         </div>
       </article>
       <LifeStatus error={life.error} />
-      <section className={s.panel}>
+      <section id="comments" ref={commentsSection} className={s.panel}>
         <h2>
           함께 나눈 말 <span>{comments.length}</span>
         </h2>
@@ -143,6 +155,7 @@ export function PostDetail({ post }: { post: Post }) {
             maxLength={1000}
             placeholder="따뜻한 한마디를 남겨주세요."
             aria-label="댓글 내용"
+            ref={commentInput}
           />
           <button className="button primary" disabled={life.busy}>
             댓글 남기기

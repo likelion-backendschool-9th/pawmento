@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useLayoutEffect, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   createUnsavedChangesGuard,
   unsavedChangesMessage,
@@ -55,9 +55,12 @@ function useGuard() {
 export function useConfirmNavigation() {
   return useGuard().confirmNavigation;
 }
-export function useUnsavedChanges(dirty: boolean) {
+// onLeave는 "저장하지 않고 나가기"를 확정했을 때 불린다. 화면 전환이 끝나기 전에도 대기 중인 저장을 버릴 수 있다
+export function useUnsavedChanges(dirty: boolean, onLeave?: () => void) {
   const guard = useGuard();
+  const leave = useRef(onLeave);
+  useEffect(() => { leave.current = onLeave; }, [onLeave]);
   useLayoutEffect(() => {
-    if (dirty) return guard.register();
+    if (dirty) return guard.register(() => leave.current?.());
   }, [dirty, guard]);
 }

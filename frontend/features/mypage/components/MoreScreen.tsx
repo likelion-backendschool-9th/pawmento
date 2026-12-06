@@ -50,7 +50,7 @@ export function MoreScreen() {
         <span className={s.avatar}>{account.nickname.slice(0, 1)}</span>
         <span>
           <strong>{displayName(account)}</strong>
-          <small>내 정보 관리</small>
+          <small>계정 관리</small>
         </span>
         <Icon name="chevron" size={18} />
       </Link>
