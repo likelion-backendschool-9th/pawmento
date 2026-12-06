@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { loadNaverMaps, type NaverMap, type NaverMapsApi, type NaverMarker, type NaverPolyline } from "../utils/naverMaps";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
-import { routeMarks } from "@/features/map/utils/walkRoutes";
+import { routeMarks, routeSegments } from "@/features/map/utils/walkRoutes";
 import type { WalkRoutesCanvasProps } from "../utils/walkRoutesCanvas";
 import styles from "./WalkHistory.module.css";
 
@@ -69,19 +69,21 @@ export function NaverWalkRoutesCanvas({
       const marks = routeMarks(walk.status);
       const paused = marks.pausedTag;
       const active = selectedId === null || walk.walkId === selectedId;
-      const line = new maps.Polyline({
-        map: current,
-        path,
-        strokeColor: paused ? "#bf8a5b" : "#688647",
-        strokeWeight: paused ? 4 : 5,
-        strokeOpacity: active ? 0.95 : 0.4,
-        strokeStyle: paused ? "shortdot" : "solid",
-        strokeLineCap: "round",
-        strokeLineJoin: "round",
-        clickable: true,
+      routeSegments(walk.points).forEach(({ points: segment, gap }) => {
+        const line = new maps.Polyline({
+          map: current,
+          path: segment.map((p) => new maps.LatLng(p.latitude, p.longitude)),
+          strokeColor: paused ? "#bf8a5b" : "#688647",
+          strokeWeight: paused ? 4 : 5,
+          strokeOpacity: active ? 0.95 : 0.4,
+          strokeStyle: gap ? "shortdot" : "solid",
+          strokeLineCap: "round",
+          strokeLineJoin: "round",
+          clickable: true,
+        });
+        maps.Event.addListener(line, "click", () => latest.current.onSelect(walk.walkId));
+        shapes.current.push(line);
       });
-      maps.Event.addListener(line, "click", () => latest.current.onSelect(walk.walkId));
-      shapes.current.push(line);
       // 예시 지도와 같은 표시: 끝났거나 진행 중이면 출발점, 중단되면 "중단" 표시. 점이 하나뿐인 산책도 출발점은 그린다.
       if (marks.startDot) {
         shapes.current.push(

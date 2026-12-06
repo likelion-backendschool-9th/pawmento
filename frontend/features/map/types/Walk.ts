@@ -15,7 +15,7 @@ export type WalkEnd = {
 };
 
 // 산책 경로의 점 하나. recordedAt은 UTC ISO 시각이다(서버는 같은 시각의 점을 한 번만 쌓는다).
-export type WalkPoint = MapPoint & { recordedAt: string };
+export type WalkPoint = MapPoint & { recordedAt: string; breakBefore?: boolean };
 
 // 끝낸 결과. complete가 false면 서버에 저장하지 못한 좌표가 남아 있다.
 export type WalkOutcome = WalkEnd & { complete: boolean };

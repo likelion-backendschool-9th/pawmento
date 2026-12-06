@@ -10,7 +10,7 @@ type WalksDto = {
     startedAt: string;
     endedAt: string | null;
     status: WalkStatus;
-    points: { latitude: number; longitude: number; recordedAt: string }[];
+    points: { latitude: number; longitude: number; recordedAt: string; breakBefore?: boolean }[];
   }[];
 };
 
@@ -54,6 +54,7 @@ async function requestDay(http: ApiClient, petId: string, date: string): Promise
         latitude: point.latitude,
         longitude: point.longitude,
         recordedAt: point.recordedAt,
+        ...(point.breakBefore ? { breakBefore: true } : {}),
       })),
     })),
     sample: false,

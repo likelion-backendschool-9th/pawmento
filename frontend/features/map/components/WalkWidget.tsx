@@ -13,7 +13,14 @@ export function WalkWidget({ session, actionRef }: Props) {
   const moving = phase === "walking" && location === "ok" && !closed && !session.atLimit;
   // 위치 권한이 꺼졌거나 위치를 쓸 수 없거나 서버가 닫은 산책은 기록이 멈춘 상태다
   const stopped = closed || session.atLimit || location === "denied" || location === "unsupported";
-  const status = phase === "ended" ? "산책을 마쳤어요" : !active ? "산책을 떠나 볼까요?" : stopped ? "기록이 멈췄어요" : location === "ok" ? "함께 걷는 중" : "위치를 기다리고 있어요";
+  const status = phase === "ended" ? "산책을 마쳤어요"
+    : !active ? "산책을 떠나 볼까요?"
+    : closed || session.atLimit ? "기록이 멈췄어요"
+    : location === "denied" ? "위치 권한이 꺼져 있어요"
+    : location === "unsupported" ? "위치를 사용할 수 없어요"
+    : location === "ok" ? "위치 기록 중"
+    : location === "weak" ? "GPS 신호가 약해요"
+    : "위치를 기다리고 있어요";
   const distance = formatDistance(pathDistance(points));
   return (
     <section className={styles.widget} aria-label="산책 위젯">
@@ -22,7 +29,7 @@ export function WalkWidget({ session, actionRef }: Props) {
           <span className={styles.sprite} aria-hidden="true" />
         </div>
         <div className={styles.metrics}>
-          <p className={styles.status}><i data-active={moving} />{status}</p>
+          <p className={styles.status} role="status"><i data-active={moving} aria-hidden="true" />{status}</p>
           <dl>
             <div><dt>걸은 거리</dt><dd>{distance.value}<small>{distance.unit}</small></dd></div>
             <div><dt>산책 시간</dt><dd>{formatDuration(seconds)}</dd></div>
@@ -38,12 +45,12 @@ export function WalkWidget({ session, actionRef }: Props) {
         <button className="button secondary" type="button" onClick={session.retryRestore}>다시 불러오기</button>
       </div>}
       {active && session.atLimit && <p className={styles.warning} role="status">기록할 수 있는 좌표 한도에 도달했어요.</p>}
-      {session.pendingCount > 0 && <p className={styles.warning} role="status">
-        아직 전송하지 않은 좌표가 {session.pendingCount}개 있어요. 새로고침하거나 탭을 닫으면 사라질 수 있어요.
+      {session.pendingCount > 0 && !unsent && !closed && <p className={styles.note}>
+        방금 걸은 길을 모아 저장하고 있어요. 새로고침하거나 탭을 닫으면 최근 기록이 사라질 수 있어요.
       </p>}
-      {active && <p className={styles.note}>앱 안에서는 다른 화면으로 이동해도 산책이 이어져요. 화면을 켜 두어 주세요.</p>}
+      {phase === "walking" && !stopped && <p className={styles.note}>{session.screenAwake ? "화면 켜짐 유지 중" : "경로를 기록하려면 화면을 켜 두어 주세요."}</p>}
       {active && (location === "denied" || location === "unsupported" || closed) && <p className={styles.warning} role="alert">{closed ? "서버가 산책을 닫았어요. 끝내기를 눌러 마무리해 주세요." : location === "denied" ? "위치 권한을 허용해야 길을 기록할 수 있어요." : "이 브라우저에서는 위치를 기록할 수 없어요."}</p>}
-      {unsent && !closed && <p className={styles.warning} role="status">아직 저장되지 않은 길이 있어요. 연결되면 다시 보낼게요.</p>}
+      {unsent && !closed && <p className={styles.warning} role="status">최근에 걸은 길을 아직 저장하지 못했어요. 기록을 잃지 않도록 이 화면을 새로고침하거나 탭을 닫지 말아 주세요.</p>}
       {phase === "ended" && (outcome?.status === "INTERRUPTED" || outcome?.complete === false) && <p className={styles.warning}>서버에 도착한 길만 저장됐어요.</p>}
       {error && <p className={styles.warning} role="alert">{error}</p>}
       {error && active && <button className={styles.discard} type="button" onClick={() => void session.finish({ flush: false })}>저장하지 못한 길은 버리고 끝내기</button>}

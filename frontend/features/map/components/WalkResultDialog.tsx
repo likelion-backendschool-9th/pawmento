@@ -24,6 +24,7 @@ export function WalkResultDialog({ points, seconds, outcome, clientId, mode, map
   const title = useId();
   const distance = formatDistance(pathDistance(points));
   const partial = outcome.status === "INTERRUPTED" || !outcome.complete;
+  const hasGap = points.slice(1).some((point) => point.breakBefore);
   const canvas = { points, current: points.at(-1) ?? null };
   useEffect(() => {
     const element = dialog.current;
@@ -45,7 +46,8 @@ export function WalkResultDialog({ points, seconds, outcome, clientId, mode, map
       <div><dt><Icon name="route" size={17} />이동 거리</dt><dd>{distance.value}<span>{distance.unit}</span></dd></div>
       <div><dt><Icon name="clock" size={17} />이동 시간</dt><dd>{formatDuration(seconds)}</dd></div>
     </dl>
-    {partial && <p className={s.warning} role="status">기기에서 기록한 경로예요. 일부 경로는 서버에 저장되지 않았을 수 있어요.</p>}
+    {hasGap && <p className={s.warning}>점선은 위치를 기록하지 못한 구간이며, 거리에 포함되지 않아요.</p>}
+    {partial && <p className={s.warning} role="status">일부 경로는 서버에 저장되지 않았을 수 있어요.</p>}
     <button className={s.confirm} type="button" onClick={onClose}>확인</button>
   </dialog>, document.body);
 }

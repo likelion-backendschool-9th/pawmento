@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import type { WalkRecord } from "@/features/map/types/WalkRecord";
-import { fitRoutes, routeMarks } from "@/features/map/utils/walkRoutes";
+import { fitRoutes, routeMarks, routeSegments } from "@/features/map/utils/walkRoutes";
 import type { WalkRoutesCanvasProps } from "../utils/walkRoutesCanvas";
 import { StaticMapBackdrop } from "./StaticMapBackdrop";
 import styles from "./WalkHistory.module.css";
@@ -17,7 +17,6 @@ export function StaticWalkRoutesCanvas({ walks, selectedId, onSelect }: WalkRout
           const marks = routeMarks(route.status);
           const paused = marks.pausedTag;
           const active = selectedId === null || route.walkId === selectedId;
-          const line = route.path.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ");
           const start = route.path[0];
           const end = route.path[route.path.length - 1];
           if (!start || !end) return null;
@@ -30,9 +29,17 @@ export function StaticWalkRoutesCanvas({ walks, selectedId, onSelect }: WalkRout
                 onSelect(route.walkId);
               }}
             >
-              <polyline points={line} className={styles.hit} />
-              {!paused && <polyline points={line} className={styles.casing} />}
-              <polyline points={line} className={paused ? styles.pausedLine : styles.line} />
+              {routeSegments(route.path).map(({ points: segment, gap }, index) => {
+                const line = segment.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ");
+                return (
+                  <g key={index}>
+                    <polyline points={line} className={styles.hit} />
+                    {!paused && !gap && <polyline points={line} className={styles.casing} />}
+                    <polyline points={line} className={paused ? styles.pausedLine : styles.line}
+                      strokeDasharray={gap ? "1 2" : undefined} />
+                  </g>
+                );
+              })}
               {paused ? (
                 <>
                   <circle cx={end.x} cy={end.y} r="1.6" className={styles.pausedDot} />

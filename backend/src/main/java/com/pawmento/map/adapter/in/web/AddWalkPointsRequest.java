@@ -16,12 +16,13 @@ record AddWalkPointsRequest(
 	record PointRequest(
 			@NotNull(message = "latitude를 입력해 주세요.") @Latitude Double latitude,
 			@NotNull(message = "longitude를 입력해 주세요.") @Longitude Double longitude,
-			@NotNull(message = "recordedAt을 입력해 주세요.") Instant recordedAt) {
+			@NotNull(message = "recordedAt을 입력해 주세요.") Instant recordedAt, Boolean breakBefore) {
 	}
 
 	AddWalkPointsCommand toCommand(Long memberId, Long walkId) {
 		List<AddWalkPointsCommand.Point> converted = points.stream()
-			.map(point -> new AddWalkPointsCommand.Point(point.latitude(), point.longitude(), point.recordedAt()))
+			.map(point -> new AddWalkPointsCommand.Point(point.latitude(), point.longitude(), point.recordedAt(),
+					Boolean.TRUE.equals(point.breakBefore())))
 			.toList();
 		return new AddWalkPointsCommand(memberId, walkId, converted);
 	}

@@ -1,31 +1,75 @@
 import type { MapPoint } from "../types/MapBounds.ts";
 import type { WalkPoint } from "../types/Walk.ts";
-import { SAMPLE_INTERVAL_MS } from "./walk.ts";
+import { distanceBetween, isValidWalkPoint, SAMPLE_INTERVAL_MS } from "./walk.ts";
+
+const MAX_ACCURACY_METERS = 35;
+const MAX_SAMPLE_AGE_MS = 15_000;
+const BREAK_AFTER_MS = 45_000;
+const MAX_SPEED_METERS_PER_SECOND = 8;
+
+type Sample = MapPoint & { accuracy: number; timestamp: number };
+type LocationStatus = "waiting" | "weak" | "ok" | "denied";
 
 type Options = {
   geolocation?: Pick<Geolocation, "watchPosition" | "clearWatch">;
+  previousPoint?: WalkPoint;
+  breakOnResume?: boolean;
   now: () => number;
   interval: (tick: () => void) => () => void;
   onTick: (time: number) => void;
-  onLocation: (state: "waiting" | "ok" | "denied") => void;
+  onLocation: (state: LocationStatus) => void;
   onPoint: (point: WalkPoint) => void;
 };
 
-export function observeWalk({ geolocation, now, interval, onTick, onLocation, onPoint }: Options) {
-  let latest: MapPoint | null = null;
+export function observeWalk({ geolocation, previousPoint, breakOnResume = false, now, interval, onTick, onLocation, onPoint }: Options) {
+  let latest: Sample | null = null;
+  let anchor: (MapPoint & { accuracy?: number }) | null = previousPoint ?? null;
   let lastSampleAt: number | null = null;
+  let lastFixAt = previousPoint ? Date.parse(previousPoint.recordedAt) : null;
+  let pendingBreak = Boolean(previousPoint && breakOnResume);
   let stopped = false;
+  let location: LocationStatus = "waiting";
   onLocation("waiting");
+  const reportLocation = (state: LocationStatus) => {
+    if (location === state) return;
+    location = state;
+    onLocation(state);
+  };
+  const startsNewSegment = (timestamp: number) =>
+    pendingBreak || (lastFixAt !== null && timestamp - lastFixAt >= BREAK_AFTER_MS);
+  const jitterThreshold = (sample: Sample) =>
+    Math.max(5, Math.min(12, ((anchor?.accuracy ?? sample.accuracy) + sample.accuracy) / 2));
   const watch = geolocation?.watchPosition(
-    ({ coords: { latitude, longitude } }) => {
+    ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
       if (stopped) return;
-      latest = { latitude, longitude };
-      onLocation("ok");
+      if (!Number.isFinite(timestamp) || timestamp < 0 || timestamp > now()) return;
+      if (!isValidWalkPoint({ latitude, longitude, recordedAt: new Date(timestamp).toISOString() }) ||
+          !Number.isFinite(accuracy) || accuracy < 0 || accuracy > MAX_ACCURACY_METERS) {
+        if (!latest && location !== "denied") reportLocation("weak");
+        return;
+      }
+      if (latest && timestamp <= latest.timestamp) return;
+      if (lastFixAt !== null && timestamp <= lastFixAt) return;
+      const sample = { latitude, longitude, accuracy, timestamp };
+      if (anchor && lastFixAt !== null && !startsNewSegment(timestamp)) {
+        const distance = distanceBetween(anchor, sample);
+        const elapsedSeconds = (timestamp - lastFixAt) / 1000;
+        if (distance > jitterThreshold(sample) && distance / elapsedSeconds > MAX_SPEED_METERS_PER_SECOND) {
+          if (!latest && location !== "denied") reportLocation("weak");
+          return;
+        }
+      }
+      latest = sample;
     },
     (error) => {
       if (stopped) return;
-      latest = null;
-      onLocation(error.code === error.PERMISSION_DENIED ? "denied" : "waiting");
+      if (error.code === error.PERMISSION_DENIED) {
+        latest = null;
+        if (lastFixAt !== null) pendingBreak = true;
+        reportLocation("denied");
+      } else if (!latest && location !== "denied") {
+        reportLocation("weak");
+      }
     },
     { enableHighAccuracy: true, maximumAge: 5000 },
   );
@@ -33,9 +77,33 @@ export function observeWalk({ geolocation, now, interval, onTick, onLocation, on
     if (stopped) return;
     const time = now();
     onTick(time);
-    if (!latest || (lastSampleAt !== null && time - lastSampleAt < SAMPLE_INTERVAL_MS)) return;
+    if (!latest) {
+      if (lastFixAt !== null && time - lastFixAt > MAX_SAMPLE_AGE_MS && location === "ok") {
+        reportLocation("weak");
+      }
+      return;
+    }
+    if (time - latest.timestamp > MAX_SAMPLE_AGE_MS) {
+      latest = null;
+      if (location !== "denied") reportLocation("weak");
+      return;
+    }
+    if (lastSampleAt !== null && time - lastSampleAt < SAMPLE_INTERVAL_MS) return;
+    const sample = latest;
+    latest = null;
+    if (lastFixAt !== null && sample.timestamp <= lastFixAt) return;
+    const recordedAt = new Date(sample.timestamp).toISOString();
+    const startsSegment = startsNewSegment(sample.timestamp);
+    if (startsSegment || !anchor || distanceBetween(anchor, sample) > jitterThreshold(sample)) {
+      anchor = sample;
+    }
+    pendingBreak = false;
+    lastFixAt = sample.timestamp;
     lastSampleAt = time;
-    onPoint({ ...latest, recordedAt: new Date(time).toISOString() });
+    reportLocation("ok");
+    onPoint({ latitude: anchor.latitude, longitude: anchor.longitude, recordedAt,
+      ...(startsSegment ? { breakBefore: true } : {}),
+    });
   });
   return () => {
     stopped = true;

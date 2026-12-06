@@ -54,6 +54,7 @@ export function createWalkApi(http: ApiClient) {
             latitude: point.latitude,
             longitude: point.longitude,
             recordedAt: point.recordedAt,
+            ...(point.breakBefore ? { breakBefore: true } : {}),
           })),
         });
       } catch (error) {

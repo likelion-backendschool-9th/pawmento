@@ -16,8 +16,9 @@ public class WalkPoint {
 
 	// 기기에서 좌표를 얻은 시각
 	private final Instant recordedAt;
+	private final boolean breakBefore;
 
-	private WalkPoint(Long walkId, double latitude, double longitude, Instant recordedAt) {
+	private WalkPoint(Long walkId, double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
 		if (walkId == null || recordedAt == null) {
 			throw new IllegalArgumentException("산책과 기록 시각이 필요합니다.");
 		}
@@ -27,10 +28,15 @@ public class WalkPoint {
 		this.latitude = latitude;
 		this.longitude = longitude;
 		this.recordedAt = recordedAt;
+		this.breakBefore = breakBefore;
 	}
 
 	public static WalkPoint of(Long walkId, double latitude, double longitude, Instant recordedAt) {
-		return new WalkPoint(walkId, latitude, longitude, recordedAt);
+		return of(walkId, latitude, longitude, recordedAt, false);
+	}
+
+	public static WalkPoint of(Long walkId, double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
+		return new WalkPoint(walkId, latitude, longitude, recordedAt, breakBefore);
 	}
 
 }

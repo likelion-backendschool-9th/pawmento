@@ -13,7 +13,7 @@ record WalksResponse(List<Walk> walks) {
 	record Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points) {
 	}
 
-	record Point(double latitude, double longitude, Instant recordedAt) {
+	record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
 	}
 
 	static WalksResponse from(ListWalksResult result) {
@@ -22,7 +22,7 @@ record WalksResponse(List<Walk> walks) {
 			.map(walk -> new Walk(walk.walkId(), walk.startedAt(), walk.endedAt(), walk.status(),
 					walk.points()
 						.stream()
-						.map(point -> new Point(point.latitude(), point.longitude(), point.recordedAt()))
+						.map(point -> new Point(point.latitude(), point.longitude(), point.recordedAt(), point.breakBefore()))
 						.toList()))
 			.toList();
 		return new WalksResponse(walks);

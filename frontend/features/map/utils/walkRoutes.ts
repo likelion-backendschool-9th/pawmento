@@ -10,6 +10,23 @@ export function routeMarks(status: WalkStatus): { startDot: boolean; pausedTag: 
   return { startDot: !paused, pausedTag: paused };
 }
 
+export function routeSegments<T extends { breakBefore?: boolean }>(points: readonly T[]) {
+  const segments: { points: T[]; gap: boolean }[] = [];
+  let path: T[] = [];
+  for (const point of points) {
+    if (path.length && point.breakBefore) {
+      segments.push({ points: path, gap: false });
+      segments.push({ points: [path[path.length - 1], point], gap: true });
+      path = [];
+    }
+    path.push(point);
+  }
+  if (path.length) segments.push({ points: path, gap: false });
+  return segments;
+}
+
+type RoutePoint = MapPoint & { breakBefore?: boolean };
+
 const MIN_SPAN_DEGREES = 0.0006; // 거의 한 곳에서 움직인 산책도 점 하나로 뭉개지지 않게 약 65m는 보여 준다
 const FILL = 80; // 0~100 화면 좌표 중 길이 차지하는 크기(나머지는 여백)
 
@@ -23,14 +40,15 @@ function projector(all: readonly MapPoint[]) {
   const height = Math.max(...latitudes) - Math.min(...latitudes);
   const width = (Math.max(...longitudes) - Math.min(...longitudes)) * cosine;
   const scale = FILL / Math.max(height, width, MIN_SPAN_DEGREES);
-  return (p: MapPoint) => ({
+  return (p: RoutePoint) => ({
+    ...(p.breakBefore ? { breakBefore: true } : {}),
     x: 50 + (p.longitude - midLng) * cosine * scale,
     y: 50 - (p.latitude - midLat) * scale,
   });
 }
 
 // 걷는 중인 길 하나를 한 화면에 맞춘다. 출발점과 지금 위치가 항상 화면 안에 들어온다.
-export function fitPoints(points: readonly MapPoint[]): { x: number; y: number }[] {
+export function fitPoints(points: readonly RoutePoint[]) {
   if (points.length === 0) return [];
   return points.map(projector(points));
 }

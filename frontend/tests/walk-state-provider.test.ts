@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { observeWalk } from "../features/map/utils/observeWalk.ts";
+import { keepWalkScreenAwake } from "../features/map/utils/keepWalkScreenAwake.ts";
 import { serverWalkMapRoute } from "../features/map/utils/serverWalkMapRoute.ts";
 import { createWalkSession } from "../features/map/walkSession.ts";
 import { WalkRecorder } from "../features/map/utils/WalkRecorder.ts";
-import { FLUSH_EVERY_POINTS } from "../features/map/utils/walk.ts";
+import { FLUSH_EVERY_POINTS, pathDistance } from "../features/map/utils/walk.ts";
+import { routeSegments } from "../features/map/utils/walkRoutes.ts";
 import type { ActiveWalk, Walk, WalkEnd, WalkPoint } from "../features/map/types/Walk.ts";
 
 test("#636-S1 실계정 산책 경로에서 시작과 날짜별 기록을 구분한다", () => {
@@ -40,7 +42,9 @@ function fakeTracking() {
       clearWatch(id: number) { cleaned.push(id); },
     },
     step(seconds: number) { time += seconds * 1000; tick(); },
-    position() { receive({ coords: { latitude: 37.5, longitude: 127 } } as GeolocationPosition); },
+    position({ longitude = 127, accuracy = 5, timestamp = time } = {}) {
+      receive({ timestamp, coords: { latitude: 37.5, longitude, accuracy } } as GeolocationPosition);
+    },
     denied() { reject?.({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError); },
     snapshot: () => ({ registrations, cleaned, timerStops }),
   };
@@ -67,13 +71,146 @@ test("#636-S1 단일 위치 감시에서 15초마다 같은 산책에 좌표를 
   });
 
   tracker.position();
-  for (let i = 0; i < 46; i += 1) tracker.step(1);
+  for (let i = 0; i < 46; i += 1) {
+    tracker.position();
+    tracker.step(1);
+  }
   await pending;
-  assert.deepEqual(recorder.points.map((point) => Date.parse(point.recordedAt)), [1000, 16000, 31000, 46000]);
+  assert.deepEqual(recorder.points.map((point) => Date.parse(point.recordedAt)), [0, 15000, 30000, 45000]);
   assert.equal(elapsed.at(-1), 46000);
   assert.deepEqual(sent.map(({ id, points }) => [id, points.length]), [["walk-10", 4]]);
   assert.equal(tracker.snapshot().registrations, 1);
   stop();
+});
+
+test("#733-S1 오래되거나 부정확한 위치와 순간 이동을 건너뛰고 정상 좌표를 다시 기록한다", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.step(15);
+  tracker.position({ timestamp: 0 });
+  tracker.step(1);
+  tracker.position({ accuracy: 36 });
+  tracker.step(1);
+  tracker.position({ longitude: 127.01 });
+  tracker.step(1);
+  tracker.position({ longitude: 127.0002, accuracy: 10, timestamp: 18_900 });
+  tracker.position({ accuracy: 50, timestamp: 18_925 });
+  tracker.position({ longitude: 181, timestamp: 18_950 });
+  tracker.position({ longitude: 127.01, accuracy: 10 });
+  tracker.step(1);
+  assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
+    [[127, 0], [127.0002, 18_900]]);
+  assert.ok(pathDistance(points) > 0);
+  stop();
+});
+
+test("#733-S2 신선한 정지 표본은 같은 좌표를 쓰고 작은 이동은 누적해 기록한다", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.position({ longitude: 127.00004 });
+  tracker.step(15);
+  tracker.position({ longitude: 127.00008 });
+  tracker.step(15);
+  assert.deepEqual(points.map(({ longitude, recordedAt }) => [longitude, Date.parse(recordedAt)]),
+    [[127, 0], [127, 1000], [127.00008, 16_000]]);
+  stop();
+});
+
+test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공백은 거리에서 제외한다", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position();
+  tracker.step(1);
+  tracker.step(44);
+  tracker.position({ longitude: 127.1 });
+  tracker.step(1);
+  tracker.denied();
+  tracker.step(14);
+  tracker.position({ longitude: 127.2 });
+  tracker.step(1);
+  tracker.step(14);
+  tracker.position({ longitude: 127.2002 });
+  tracker.step(1);
+  assert.deepEqual(points.map((point) => point.breakBefore ?? false), [false, true, true, false]);
+  assert.deepEqual(routeSegments(points).filter(({ gap }) => gap).map(({ points }) =>
+    points.map(({ longitude }) => longitude)), [[127, 127.1], [127.1, 127.2]]);
+  assert.equal(pathDistance(points), pathDistance(points.slice(2)));
+  assert.ok(pathDistance(points) > 0);
+  stop();
+});
+
+test("#733-S3 새로고침 복원은 경계를 만들고 짧은 종료 실패 후 재개는 기존 경로를 잇는다", () => {
+  const saved = { latitude: 37.5, longitude: 127, recordedAt: new Date(0).toISOString() };
+  for (const [previousPoint, breakOnResume] of [[undefined, true], [saved, true], [saved, false]] as const) {
+    const tracker = fakeTracking();
+    const points: WalkPoint[] = [];
+    const stop = observeWalk({ ...tracker, previousPoint, breakOnResume, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+    tracker.step(5);
+    tracker.position({ longitude: 127.0002 });
+    tracker.step(1);
+    assert.equal(points.length, 1);
+    assert.equal(points[0].breakBefore ?? false, Boolean(previousPoint && breakOnResume));
+    if (previousPoint && !breakOnResume) assert.ok(pathDistance([previousPoint, ...points]) > 0);
+    stop();
+  }
+});
+
+test("#733-S4 위치 대기, 약한 신호, 기록 중, 권한 없음 상태를 구분한다", () => {
+  const tracker = fakeTracking();
+  const states: string[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation: (state) => states.push(state), onPoint() {} });
+  tracker.position({ accuracy: 50 });
+  tracker.step(1);
+  tracker.position();
+  tracker.step(1);
+  tracker.step(16);
+  tracker.denied();
+  assert.deepEqual(states, ["waiting", "weak", "ok", "weak", "denied"]);
+  stop();
+});
+
+test("#733-S4 실제 화면 잠금 획득·해제와 화면 복귀를 상태에 반영한다", async () => {
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+  class MockWakeLock extends EventTarget {
+    released = false;
+    type = "screen" as const;
+    onrelease = null;
+    async release() {
+      this.released = true;
+      this.dispatchEvent(new Event("release"));
+    }
+  }
+  const first = Promise.withResolvers<WakeLockSentinel>();
+  const second = Promise.withResolvers<WakeLockSentinel>();
+  const requests = [first, second];
+  const states: boolean[] = [];
+  const stop = keepWalkScreenAwake(page, { request: () => requests.shift()!.promise }, (held) => states.push(held));
+  assert.deepEqual(states, []);
+  const lock = new MockWakeLock();
+  first.resolve(lock);
+  await first.promise;
+  await new Promise(setImmediate);
+  assert.equal(states.at(-1), true);
+  page.visibilityState = "hidden";
+  page.dispatchEvent(new Event("visibilitychange"));
+  await lock.release();
+  assert.equal(states.at(-1), false);
+  page.visibilityState = "visible";
+  page.dispatchEvent(new Event("visibilitychange"));
+  const renewed = new MockWakeLock();
+  second.resolve(renewed);
+  await second.promise;
+  assert.equal(states.at(-1), true);
+  stop();
+  assert.equal(states.at(-1), false);
+  assert.equal(renewed.released, true);
 });
 
 test("#636-S2 위치 권한을 잃으면 마지막 위치를 다시 기록하지 않고 종료하면 감시와 타이머를 정리한다", () => {
