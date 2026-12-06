@@ -1,6 +1,7 @@
 package com.pawmento.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -13,6 +14,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,8 +34,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
+import com.pawmento.community.application.port.in.CreateCommentCommand;
+import com.pawmento.community.application.port.in.CreateCommentUseCase;
+import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
@@ -49,6 +61,9 @@ class PostCommentScenarioTest {
 	@Autowired private SignUpTokens signUpTokens;
 	@Autowired private PetRegistrationPhotos registrationPhotos;
 	@Autowired private JdbcTemplate jdbcTemplate;
+	@Autowired private TransactionTemplate transaction;
+	@Autowired private CreateCommentUseCase createComment;
+	@Autowired private PurgeMemberPostsUseCase purge;
 
 	@BeforeEach
 	void clearCommentsAndPosts() {
@@ -293,6 +308,90 @@ class PostCommentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#365-S12 보관 중에는 댓글 작성자가 탈퇴로 표시되고 복구하면 돌아오며 하드 삭제하면 작성한 댓글과 자기 글에 달린 댓글이 사라진다")
+	void purgesCommentsWrittenByMemberAndOnMembersPosts() throws Exception {
+		Member reader = loginWithPet("글쓴이");
+		Member withdrawing = loginWithPet("탈퇴할 회원");
+		Member commentOnly = loginWithPet("댓글만 쓴 회원");
+		long keptPost = createPost(reader);
+		long purgedPost = createPost(withdrawing);
+		long withdrawnComment = createComment(withdrawing, keptPost, COMMENT_BODY);
+
+		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?",
+			withdrawing.id());
+		mockMvc.perform(get(COMMENTS, keptPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments.length()").value(1))
+			.andExpect(jsonPath("$.comments[0].commentId").value(withdrawnComment))
+			.andExpect(jsonPath("$.comments[0].body").value(COMMENT_BODY))
+			.andExpect(jsonPath("$.comments[0].authorNickname").value("탈퇴한 회원입니다"))
+			.andExpect(jsonPath("$.comments[0].authorTag").value(nullValue()));
+		jdbcTemplate.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", withdrawing.id());
+		mockMvc.perform(get(COMMENTS, keptPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[0].authorNickname").value("탈퇴할 회원"))
+			.andExpect(jsonPath("$.comments[0].authorTag").value(withdrawing.tag()));
+
+		createComment(reader, purgedPost, "탈퇴할 회원의 글에 남긴 댓글");
+		long keptComment = createComment(reader, keptPost, "남길 댓글");
+		long commentOnlyVisible = createComment(commentOnly, keptPost, "아직 보이는 댓글");
+		long commentOnlyDeleted = createComment(commentOnly, keptPost, "먼저 지운 댓글");
+		mockMvc.perform(delete(COMMENT, keptPost, commentOnlyDeleted).cookie(commentOnly.cookie()))
+			.andExpect(status().isNoContent());
+		assertThat(jdbcTemplate.queryForMap("SELECT deleted_at FROM comments WHERE id = ?", commentOnlyDeleted)
+			.get("deleted_at")).isNotNull();
+		jdbcTemplate.update("""
+			UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() - interval '31 days' WHERE id IN (?, ?)
+			""", withdrawing.id(), commentOnly.id());
+
+		transaction.executeWithoutResult(status -> purge.deleteWrittenBy(withdrawing.id()));
+
+		assertThat(jdbcTemplate.queryForList("SELECT id FROM comments", Long.class))
+			.containsExactlyInAnyOrder(keptComment, commentOnlyVisible, commentOnlyDeleted);
+		MvcResult remaining = mockMvc.perform(get(COMMENTS, keptPost).cookie(reader.cookie()))
+			.andExpect(status().isOk()).andReturn();
+		assertThat(readCommentIds(remaining)).containsExactly(keptComment, commentOnlyVisible);
+
+		transaction.executeWithoutResult(status -> purge.deleteWrittenBy(commentOnly.id()));
+
+		assertThat(jdbcTemplate.queryForList("SELECT id FROM comments", Long.class)).containsExactly(keptComment);
+	}
+
+	@Test
+	@DisplayName("#365-S15 [동시성] 글 하드 삭제가 먼저면 기다리던 댓글 등록은 404이고 행이 남지 않는다")
+	void rejectsCommentAfterInFlightPurge() throws Exception {
+		Member author = loginWithPet("글쓴이");
+		Member commenter = loginWithPet("댓글 작성자");
+		long postId = createPost(author);
+
+		ResultActions response = overlapWhilePostIsLocked(() -> purge.deleteWrittenBy(author.id()),
+			() -> mockMvc.perform(commentRequest(postId, COMMENT_BODY).cookie(commenter.cookie())));
+
+		expectNotFound(response);
+		assertThat(commentRowCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("#365-S15 [동시성] 댓글 등록이 먼저면 기다리던 글 하드 삭제가 새 댓글도 지운다")
+	void purgesCommentCreatedInFlight() throws Exception {
+		Member author = loginWithPet("글쓴이");
+		Member commenter = loginWithPet("댓글 작성자");
+		long postId = createPost(author);
+
+		overlapWhilePostIsLocked(() -> {
+			long commentId = createComment.create(new CreateCommentCommand(commenter.id(), postId, COMMENT_BODY));
+			assertThat(jdbcTemplate.queryForObject("SELECT body FROM comments WHERE id = ?", String.class, commentId))
+				.isEqualTo(COMMENT_BODY);
+		}, () -> {
+			transaction.executeWithoutResult(status -> purge.deleteWrittenBy(author.id()));
+			return null;
+		});
+
+		expectNotFound(mockMvc.perform(get(COMMENTS, postId).cookie(commenter.cookie())));
+		assertThat(commentRowCount()).isZero();
+	}
+
+	@Test
 	@DisplayName("#790-S6 댓글 목록은 로그인해야 하고 반려동물이 없으면 목록과 쓰기가 403 PET_REQUIRED다")
 	void commentsRequireLoginAndPetAccess() throws Exception {
 		Member author = loginWithPet("보호자");
@@ -306,6 +405,42 @@ class PostCommentScenarioTest {
 		mockMvc.perform(commentRequest(postId, COMMENT_BODY).cookie(reader.cookie()))
 			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PET_REQUIRED"));
 		assertThat(commentRowCount()).isEqualTo(1L);
+	}
+
+	private <T> T overlapWhilePostIsLocked(Runnable first, Callable<T> second) throws Exception {
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		CompletableFuture<Integer> holderPid = new CompletableFuture<>();
+		CountDownLatch release = new CountDownLatch(1);
+		try {
+			CompletableFuture<Void> holding = CompletableFuture.runAsync(() -> transaction.executeWithoutResult(status -> {
+				first.run();
+				holderPid.complete(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+				try {
+					assertThat(release.await(20, TimeUnit.SECONDS)).as("첫 트랜잭션 커밋 신호").isTrue();
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(e);
+				}
+			}), executor).whenComplete((result, failure) -> {
+				if (failure != null) {
+					holderPid.completeExceptionally(failure);
+				}
+			});
+			int pid = holderPid.get(10, TimeUnit.SECONDS);
+			Future<T> waiting = executor.submit(second);
+			// 두 번째 트랜잭션이 DB에서 첫 번째 잠금을 기다리는 것을 확인한 뒤 커밋시킨다
+			await().atMost(10, TimeUnit.SECONDS).until(() -> jdbcTemplate.queryForObject("""
+				SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid)))
+				""", Boolean.class, pid));
+			release.countDown();
+			holding.get(10, TimeUnit.SECONDS);
+			return waiting.get(10, TimeUnit.SECONDS);
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
 	}
 
 	private Member loginWithPet(String nickname) throws Exception {
