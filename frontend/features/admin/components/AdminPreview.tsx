@@ -3,10 +3,10 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
-import { createAdminPreview, previewErrors, resolvePreviewReport } from "../utils/adminPreviewData";
+import { createAdminPreview, createPreviewQuestionSource, previewErrors, resolvePreviewReport } from "../utils/adminPreviewData";
 import { AdminOverview, ErrorTable } from "./AdminOverview";
 import { AdminMemberPreview } from "./AdminMemberPreview";
-import { AdminQuestionPreview } from "./AdminQuestionPreview";
+import { AdminQuestionManager } from "./AdminQuestionManager";
 import { AdminReportPreview } from "./AdminReportPreview";
 import { AdminWorkspace, previewQuestionHref, previewReportHref, previewSection } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
@@ -18,6 +18,8 @@ export function AdminPreview() {
   const router = useRouter();
   const section = previewSection(search.get("view"));
   const [data, setData] = useState(createAdminPreview);
+  // 예시 질문은 실제 화면과 같은 출처로 넘긴다. 초기화하면 새 출처로 바꾼다 (#750 화면과 데이터 흐름)
+  const [questionSource, setQuestionSource] = useState(() => createPreviewQuestionSource());
   const [revision, setRevision] = useState(0);
   const [viewState, setViewState] = useState<ViewState>("ready");
   const [period, setPeriod] = useState<7 | 30>(7);
@@ -27,6 +29,7 @@ export function AdminPreview() {
 
   function reset() {
     setData(createAdminPreview());
+    setQuestionSource(createPreviewQuestionSource());
     setRevision((value) => value + 1);
     setViewState("ready");
     setPeriod(7);
@@ -57,8 +60,7 @@ export function AdminPreview() {
         {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
         }} />}
-        {section === "questions" && <AdminQuestionPreview questions={data.questions}
-          onChange={(questions) => setData((current) => ({ ...current, questions }))} />}
+        {section === "questions" && <AdminQuestionManager source={questionSource} href={previewQuestionHref} />}
         {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
         {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {dateRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}

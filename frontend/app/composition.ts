@@ -33,6 +33,7 @@ import { createFamilyApi } from "../features/family/api/familyApi.ts";
 import { createPostApi } from "../features/community/api/postApi.ts";
 import { createReportApi } from "../features/report/api/reportApi.ts";
 import { createAdminReportApi } from "../features/admin/api/adminReportApi.ts";
+import { createAdminQuestionApi } from "../features/question/api/adminQuestionApi.ts";
 import { createMapPinApi } from "../features/map/api/mapPinApi.ts";
 import { createPlaceApi } from "../features/map/api/placeApi.ts";
 import { selectPlaceRepository } from "../features/map/placeSource.ts";
@@ -121,6 +122,8 @@ export function createDependencies() {
     reports: createReportApi(http),
     // 관리자 신고 목록(#666). 서버 세션의 /admin/reports에서만 부른다
     adminReports: createAdminReportApi(http),
+    // 관리자 질문 원본(#750). 서버 세션의 /admin/questions에서만 부른다
+    adminQuestion: createAdminQuestionApi(http),
     feedPreview: { visitor: demoFeedVisitor, list: demoCommunityFeed },
     walk: { ...createWalkSession(mapSource.walk), current: walkApi.current },
     walkHistory: mapSource.walkHistory,
