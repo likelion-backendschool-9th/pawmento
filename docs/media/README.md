@@ -37,7 +37,7 @@ media는 파일 상태·검증·저장·조회 경로를 맡는다. 본문·작�
 - 검증은 FFmpeg·ffprobe로 실제 형식·트랙·코덱을 보고, 이미지는 EXIF를 지운 서비스본과 512px 썸네일을, 음성은 메타데이터 없는 M4A/AAC 모노 서비스본을 만든다. 원본은 내주지 않는다. ([실행 문서](runtime.md), #33, #268)
 - 음성 서비스본 변환은 CPU 45초·경과 60초의 별도 예산을 쓴다. 137·152 신호 종료는 형식 오류가 아니라 재시도할 장애로 본다. ([음성 변환 계획](audio-validation.md), #268)
 - 상태는 `PENDING → UPLOADING → PROCESSING → READY`, 실패는 `REJECTED`, 정리는 `DELETING → DELETED`다. READY는 글에 연결됐다는 뜻이 아니며, 연결 여부는 `reference_count`와 도메인별 첨부 테이블로 본다. (#33)
-- 업로드 세션은 10분, 글에 연결되지 않은 READY 파일은 24시간 뒤 정리한다. (`MediaPolicy`, #33)
+- 업로드 세션은 10분, 글에 연결되지 않은 READY 파일은 24시간 뒤 정리한다. 한 회원이 열어 둘 수 있는 업로드는 5개다(올리는 중·검증 중·정리 중이거나 임시 파일이 남은 것). 넘으면 새 세션을 409로 거부한다. (`MediaPolicy`, #33)
 - 업로드 요청에는 `X-Pawmento-Upload: 1`과 같은 출처가 필요하다. 인증·헤더 검사는 multipart 본문 파싱 전에 한다. (#33)
 - `petId`는 URL 쿼리에서만 받고 공통 파서로 검사한다. 헤더·JSON·multipart 필드로 대신할 수 없다. (#79) 쿼리 해석의 공통화는 [#141](https://github.com/likelion-backendschool-9th/pawmento/issues/141)의 정한 것을 따른다.
 - 용도는 `DIARY_ATTACHMENT`, `QUESTION_ANSWER_ATTACHMENT`, `PET_PROFILE`, `COMMUNITY_POST_ATTACHMENT` 넷이다. 커뮤니티 사진은 `petId` 없이 업로더만 확인한다. (#361) 등록 전 `PET_PROFILE`은 `petId` 없이 올리고, 반려동물 등록 트랜잭션에서 `pet_id`를 한 번 채운다. (#627) `petId`가 없는 자산의 응답 경로에는 `petId` 쿼리를 붙이지 않는다. (#605)

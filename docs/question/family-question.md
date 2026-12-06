@@ -1,6 +1,6 @@
 # 질문 관리와 가족 질문·답변 (#31)
 
-[#31](https://github.com/likelion-backendschool-9th/pawmento/issues/31)의 처음 설계안이다. 여러 이슈에 걸쳐 정한 것과 아직 정하지 않은 것은 [question README](README.md)에 모은다. (고침 #673: 도메인 README에서 옮김)
+[#31](https://github.com/likelion-backendschool-9th/pawmento/issues/31)의 처음 설계안이다. 여러 이슈에 걸쳐 정한 것과 아직 정하지 않은 것은 [question README](README.md)에 모은다.
 
 백엔드 개발 설계 초안이다. 초기 데이터로 준비한 모드별 질문 풀, 가족 공통 질문 진행, 가족 구성원의 개별 답변을 다룬다. 관리자 질문 관리 API·화면은 사용자 질문·답변 흐름 이후에 구현한다. 아래 ‘확정한 사용자 요구’는 사용자가 정한 동작이고, 데이터·API·권한의 세부 설계는 구현 전 검토할 제안이다.
 

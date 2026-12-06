@@ -1,6 +1,6 @@
 # 가족 다이어리와 일기·달력 (#32)
 
-[#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32)의 처음 설계안이다. 여러 이슈에 걸쳐 정한 것과 아직 정하지 않은 것은 [diary README](README.md)에 모은다. (고침 #673: 도메인 README에서 옮김)
+[#32](https://github.com/likelion-backendschool-9th/pawmento/issues/32)의 처음 설계안이다. 여러 이슈에 걸쳐 정한 것과 아직 정하지 않은 것은 [diary README](README.md)에 모은다.
 
 백엔드 구현을 위한 설계 초안이다. 자유 다이어리의 일기·달력, CRUD와 지도 연동 계약을 정리한다. 질문·답변은 독립 도메인이며 다이어리의 기록 종류로 저장하지 않는다. 아래 제안은 개발 이슈를 만들고 팀에서 확인한 뒤 확정한다.
 

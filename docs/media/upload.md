@@ -1,6 +1,6 @@
 # 사진·음성 파일 업로드 (#33)
 
-[#33](https://github.com/likelion-backendschool-9th/pawmento/issues/33)의 처음 설계안이다. 여러 이슈에 걸쳐 정한 것과 아직 정하지 않은 것은 [media README](README.md)에 모은다. (고침 #673: 도메인 README에서 옮김)
+[#33](https://github.com/likelion-backendschool-9th/pawmento/issues/33)의 처음 설계안이다. 여러 이슈에 걸쳐 정한 것과 아직 정하지 않은 것은 [media README](README.md)에 모은다.
 
 질문·다이어리와 함께 구현할 공통 파일 도메인의 개발 설계 초안이다. 사용자는 두 기능에서 사진·음성 녹음을 첨부할 수 있어야 한다고 정했다. 저장소는 사용자 선택에 따라 Docker named volume으로 한다. 파일 크기는 사진·음성 모두 15MiB를 추천안으로 정리했고 나머지 제한·유효 시간은 검토할 제안이며, 업로드 자체는 후속 범위가 아니라 이번 구현 범위다.
 
