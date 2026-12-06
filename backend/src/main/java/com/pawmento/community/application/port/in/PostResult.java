@@ -18,12 +18,13 @@ public record PostResult(
 		String authorTag,
 		Instant createdAt,
 		Instant updatedAt,
-		List<Long> attachmentIds) {
+		List<Long> attachmentIds,
+		long commentCount) {
 
-	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds) {
+	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds, long commentCount) {
 		return new PostResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), post.getBody(), post.getAuthorId(), author.nickname(), author.tag(),
-				post.getCreatedAt(), post.getUpdatedAt(), attachmentIds);
+				post.getCreatedAt(), post.getUpdatedAt(), attachmentIds, commentCount);
 	}
 
 }

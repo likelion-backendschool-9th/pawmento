@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
+import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
@@ -29,6 +30,7 @@ public class EditPostService implements EditPostUseCase {
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
 	private final PostAttachmentService attachments;
+	private final CountPostCommentsPort countPostCommentsPort;
 
 	@Override
 	@Transactional
@@ -46,9 +48,10 @@ public class EditPostService implements EditPostUseCase {
 		if (requested != null) {
 			attachments.replace(command.memberId(), saved.getId(), previous, requested);
 		}
+		long commentCount = countPostCommentsPort.countByPostIds(List.of(saved.getId())).getOrDefault(saved.getId(), 0L);
 		return PostResult.from(saved,
 				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()),
-				requested == null ? previous : requested);
+				requested == null ? previous : requested, commentCount);
 	}
 
 }

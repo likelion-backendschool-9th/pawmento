@@ -1,0 +1,40 @@
+package com.pawmento.community.adapter.out.persistence;
+
+import java.util.Collection;
+import java.util.List;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+interface CommentJpaRepository extends JpaRepository<CommentJpaEntity, Long> {
+
+	// 댓글 목록과 집계가 같은 글 공개 조건을 쓴다. #92의 숨김 조건은 여기 더한다
+	String VISIBLE_COMMENTS = """
+			 from CommentJpaEntity c
+			 where c.deletedAt is null
+			   and exists (select p.id from PostJpaEntity p where p.id = c.postId and p.deletedAt is null)
+			""";
+
+	@Query("select c" + VISIBLE_COMMENTS + """
+			 and c.postId = :postId and c.id > :afterId
+			 order by c.id asc
+			""")
+	List<CommentJpaEntity> findCommentPage(@Param("postId") Long postId, @Param("afterId") long afterId, Limit limit);
+
+	@Query("select c.postId as postId, count(c) as commentCount" + VISIBLE_COMMENTS + """
+			 and c.postId in :postIds
+			 group by c.postId
+			""")
+	List<CommentCountRow> countByPostIds(@Param("postIds") Collection<Long> postIds);
+
+	interface CommentCountRow {
+
+		Long getPostId();
+
+		long getCommentCount();
+
+	}
+
+}
