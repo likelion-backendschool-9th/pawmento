@@ -51,16 +51,20 @@ class GeminiPostcardImageAdapterTest {
     byte[] png = encode("png", 12, 8);
     String diary = "바닷가에서 노을을 보며 산책했다";
     String responseWithDrafts = """
-        {"steps":[
-          {"type":"model_thought","content":[{"type":"image","mime_type":"image/png","data":"%1$s"}]},
-          {"content":[
-            {"type":"image","mime_type":"image/png","data":"%1$s"},
-            {"type":"image","mime_type":"image/jpg","data":"%2$s"},
-            {"type":"text","text":"%3$s"}
+        {"status":"completed","steps":[
+          {"type":"user_input","content":[{"type":"image","mime_type":"image/jpeg","data":"%1$s"}]},
+          {"type":"thought","summary":[{"type":"image","mime_type":"image/png","data":"%2$s"}]},
+          {"type":"model_output","content":[
+            {"type":"image","mime_type":"image/png","data":"%2$s"},
+            {"type":"image","mime_type":"image/jpg","data":"%3$s"},
+            {"type":"text","text":"%4$s"}
           ]}
         ]}
         """.formatted(
-            Base64.getEncoder().encodeToString(png), Base64.getEncoder().encodeToString(JPEG), EXTERNAL_TEXT);
+            Base64.getEncoder().encodeToString(photo),
+            Base64.getEncoder().encodeToString(png),
+            Base64.getEncoder().encodeToString(JPEG),
+            EXTERNAL_TEXT);
 
     server.expect(requestTo(URL))
         .andExpect(method(HttpMethod.POST))
@@ -120,17 +124,29 @@ class GeminiPostcardImageAdapterTest {
   void invalidResponsesFailWithoutSecrets(CapturedOutput output) {
     String errorBody = "{\"error\":\"" + EXTERNAL_TEXT + " " + KEY + "\"}";
     String textOnlyBody = """
-        {"steps":[{"content":[{"type":"text","text":"%s"}]}]}
+        {"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"%s"}]}]}
         """.formatted(EXTERNAL_TEXT);
+    String jpegData = Base64.getEncoder().encodeToString(JPEG);
+    String inputImageOnlyBody = """
+        {"status":"completed","steps":[
+          {"type":"user_input","content":[{"type":"image","mime_type":"image/jpeg","data":"%s"}]},
+          {"type":"model_output","content":[{"type":"text","text":"%s"}]}
+        ]}
+        """.formatted(jpegData, EXTERNAL_TEXT);
     byte[] cutJpeg = Arrays.copyOf(JPEG, JPEG.length - 2);
-    record Failure(HttpStatus status, String body, String message) {}
+    record Failure(String name, HttpStatus status, String body, String message) {}
     var failures = List.of(
-        new Failure(HttpStatus.TOO_MANY_REQUESTS, errorBody, "gemini status 429"),
-        new Failure(HttpStatus.INTERNAL_SERVER_ERROR, errorBody, "gemini status 500"),
-        new Failure(HttpStatus.OK, textOnlyBody, "gemini response has no image"),
-        new Failure(HttpStatus.OK, imageJson("image/jpeg", "!" + EXTERNAL_TEXT), "gemini image is not base64"),
-        new Failure(HttpStatus.OK, imageJson("image/jpeg", new byte[] {1, 2, 3, 4, 5}), "gemini image format is unknown"),
-        new Failure(HttpStatus.OK, imageJson("image/jpeg", cutJpeg), "gemini image is broken"));
+        new Failure("요청 한도", HttpStatus.TOO_MANY_REQUESTS, errorBody, "gemini status 429"),
+        new Failure("서버 오류", HttpStatus.INTERNAL_SERVER_ERROR, errorBody, "gemini status 500"),
+        new Failure("텍스트 출력", HttpStatus.OK, textOnlyBody, "gemini response has no image"),
+        new Failure("깨진 base64", HttpStatus.OK,
+            imageJson("completed", "image/jpeg", "!" + EXTERNAL_TEXT), "gemini image is not base64"),
+        new Failure("알 수 없는 바이트", HttpStatus.OK,
+            imageJson("image/jpeg", new byte[] {1, 2, 3, 4, 5}), "gemini image format is unknown"),
+        new Failure("잘린 JPEG", HttpStatus.OK, imageJson("image/jpeg", cutJpeg), "gemini image is broken"),
+        new Failure("미완료 응답의 그림", HttpStatus.OK,
+            imageJson("incomplete", "image/jpeg", jpegData), "gemini status is not completed"),
+        new Failure("입력 사진만 있는 응답", HttpStatus.OK, inputImageOnlyBody, "gemini response has no image"));
 
     var request = new PostcardImageRequest(null, "산책", null, "DOG", null);
     for (var failure : failures) {
@@ -141,16 +157,16 @@ class GeminiPostcardImageAdapterTest {
           .andRespond(withStatus(failure.status()).contentType(MediaType.APPLICATION_JSON).body(failure.body()));
 
       assertThatThrownBy(() -> adapter.generate(request))
-          .as("응답=%s", failure.message())
+          .as("응답=%s", failure.name())
           .isInstanceOf(PostcardGenerationFailedException.class)
           .hasMessage(failure.message())
           .hasNoCause();
       server.verify();
     }
 
-    assertThat(output.getAll()).doesNotContain(KEY, EXTERNAL_TEXT);
+    assertThat(output.getAll()).doesNotContain(KEY, EXTERNAL_TEXT, "incomplete");
     for (var failure : failures)
-      assertThat(output.getAll()).as("응답=%s", failure.message())
+      assertThat(output.getAll()).as("응답=%s", failure.name())
           .contains(failure.message()).doesNotContain(failure.body().strip());
   }
 
@@ -199,19 +215,19 @@ class GeminiPostcardImageAdapterTest {
   }
 
   private static String imageJson(String mimeType, byte[] bytes) {
-    return imageJson(mimeType, Base64.getEncoder().encodeToString(bytes));
+    return imageJson("completed", mimeType, Base64.getEncoder().encodeToString(bytes));
   }
 
-  private static String imageJson(String mimeType, String data) {
+  private static String imageJson(String status, String mimeType, String data) {
     return """
-        {"steps":[
-          {"type":"model_thought"},
+        {"status":"%s","steps":[
+          {"type":"thought"},
           {"type":"model_output","content":[
             {"type":"text","text":"%s"},
             {"type":"image","mime_type":"%s","data":"%s"}
           ]}
         ]}
-        """.formatted(EXTERNAL_TEXT, mimeType, data);
+        """.formatted(status, EXTERNAL_TEXT, mimeType, data);
   }
 
   private static byte[] encode(String format, int width, int height) {

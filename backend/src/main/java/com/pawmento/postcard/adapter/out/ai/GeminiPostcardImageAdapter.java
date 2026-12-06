@@ -102,9 +102,14 @@ public class GeminiPostcardImageAdapter implements GeneratePostcardImagePort {
   }
 
   private static GeneratedPostcardImage toImage(JsonNode body) {
+    if (body == null || !"completed".equals(body.path("status").stringValue("")))
+      throw failed("gemini status is not completed");
+
     JsonNode lastImage = null;
-    if (body != null && body.path("steps").isArray()) {
-      for (JsonNode step : body.path("steps")) {
+    JsonNode steps = body.path("steps");
+    if (steps.isArray()) {
+      for (JsonNode step : steps) {
+        if (!"model_output".equals(step.path("type").stringValue(""))) continue;
         JsonNode content = step.path("content");
         if (!content.isArray()) continue;
         for (JsonNode block : content)
