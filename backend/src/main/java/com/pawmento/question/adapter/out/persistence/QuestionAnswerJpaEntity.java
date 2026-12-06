@@ -13,7 +13,16 @@ import java.time.*;
         @UniqueConstraint(
             name = "uk_question_answer_author",
             columnNames = {"prompt_id", "author_member_id"}),
-    indexes = @Index(name = "idx_question_answer_history", columnList = "pet_id,answered_at,id"))
+    indexes = {
+      @Index(name = "idx_question_answer_history", columnList = "pet_id,answered_at,id"),
+      // 관리자 첫 기록 집계: 저장 시각 구간의 작성자와 작성자별 최초 저장 시각 (#802)
+      @Index(
+          name = "idx_question_answer_answered_at_author",
+          columnList = "answered_at,author_member_id"),
+      @Index(
+          name = "idx_question_answer_author_answered_at",
+          columnList = "author_member_id,answered_at")
+    })
 class QuestionAnswerJpaEntity {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

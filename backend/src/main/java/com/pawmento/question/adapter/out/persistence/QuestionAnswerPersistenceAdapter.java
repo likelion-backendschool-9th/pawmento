@@ -1,11 +1,14 @@
 package com.pawmento.question.adapter.out.persistence;
 
+import com.pawmento.question.application.port.out.LoadFirstQuestionAnswerTimesPort;
+import com.pawmento.question.application.port.out.LoadQuestionAnswerAuthorsPort;
 import com.pawmento.question.application.port.out.LoadQuestionAnswerIdsPort;
 import com.pawmento.question.application.port.out.QuestionAnswerStorePort;
 import com.pawmento.question.application.port.out.QuestionAttachmentsPort;
 import com.pawmento.question.domain.*;
 import com.pawmento.question.domain.exception.QuestionAnswerConflictException;
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -16,13 +19,32 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-class QuestionAnswerPersistenceAdapter implements QuestionAnswerStorePort, QuestionAttachmentsPort, LoadQuestionAnswerIdsPort {
+class QuestionAnswerPersistenceAdapter
+    implements QuestionAnswerStorePort,
+        QuestionAttachmentsPort,
+        LoadQuestionAnswerIdsPort,
+        LoadQuestionAnswerAuthorsPort,
+        LoadFirstQuestionAnswerTimesPort {
   private final QuestionAnswerJpaRepository answers;
   private final QuestionAttachmentJpaRepository attachmentRows;
   private final EntityManager em;
 
   public List<Long> answerIds(Long pet) {
     return run(() -> answers.findIdsByPetId(pet));
+  }
+
+  public List<Long> authorsAnsweredBetween(Instant from, Instant toExclusive) {
+    return run(() -> answers.findAuthorsAnsweredBetween(from, toExclusive));
+  }
+
+  public Map<Long, Instant> firstAnsweredAt(List<Long> memberIds) {
+    return run(
+        () -> {
+          var times = new HashMap<Long, Instant>();
+          for (var row : answers.findFirstSaves(memberIds))
+            times.put(row.getMemberId(), row.getFirstSavedAt());
+          return times;
+        });
   }
 
   public Optional<QuestionAnswer> find(Long pet, Long id) {

@@ -10,6 +10,19 @@ public interface DiaryEntryJpaRepository extends JpaRepository<DiaryEntryJpaEnti
   @Query("select e from DiaryEntryJpaEntity e where e.id=:id")
   java.util.Optional<DiaryEntryJpaEntity> findForUpdate(@Param("id") Long id);
 
+  // 관리자 첫 기록 집계: 저장 시각 구간의 작성자 (#802-S1). ix_diary_entries_created_at_author을 쓴다
+  @Query(
+      "select distinct e.createdBy from DiaryEntryJpaEntity e"
+          + " where e.createdAt >= :from and e.createdAt < :toExclusive order by e.createdBy")
+  List<Long> findAuthorsCreatedBetween(
+      @Param("from") Instant from, @Param("toExclusive") Instant toExclusive);
+
+  // 관리자 첫 기록 집계: 작성자별 가장 이른 저장 시각 (#802-S2). ix_diary_entries_author_created_at을 쓴다
+  @Query(
+      "select e.createdBy as memberId, min(e.createdAt) as firstSavedAt from DiaryEntryJpaEntity e"
+          + " where e.createdBy in :memberIds group by e.createdBy")
+  List<DiaryAuthorFirstSave> findFirstSaves(@Param("memberIds") List<Long> memberIds);
+
   // 날짜·작성자 조건을 페이지와 count에서 동일하게 사용한다. native OFFSET은 int 범위를 넘는 유효 페이지도 처리한다.
   String FILTER =
       " where pet_id = :petId and (cast(:fromDate as date) is null or recorded_date >= :fromDate)"
