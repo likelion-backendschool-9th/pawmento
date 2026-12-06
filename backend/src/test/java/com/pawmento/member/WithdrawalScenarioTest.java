@@ -199,6 +199,31 @@ class WithdrawalScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#155-S27 [권한] 다른 탭에서 계정이 바뀌어 창에서 확인한 회원과 로그인 회원이 다르면 비밀번호가 맞아도 403이고, 두 회원의 상태와 소유권·가족 관계가 그대로다")
+	void withdrawalRejectsSwitchedAccount() throws Exception {
+		Long owner = signUp(uniqueEmail());
+		String familyEmail = uniqueEmail();
+		Long family = signUp(familyEmail);
+		long pet = createPet.createReadyPet(owner, "보리", "DOG", null).petId();
+		joinFamily.join(new JoinFamilyCommand(family, issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code()));
+		// 소유주 탭에서 탈퇴 창을 연 뒤, 다른 탭에서 같은 비밀번호의 가족 계정으로 로그인이 바뀌었다
+		Cookie switched = login(familyEmail);
+
+		mockMvc.perform(withdrawAs(owner, switched, RIGHT_PASSWORD))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+		for (Long member : List.of(owner, family)) {
+			Map<String, Object> row = memberRow(member);
+			assertThat(row.get("status")).as("status of %s", member).isEqualTo("ACTIVE");
+			assertThat(row.get("auth_version")).as("auth_version of %s", member).isEqualTo(1);
+		}
+		assertThat(ownerOf(pet)).isEqualTo(owner);
+		assertThat(memberships(pet, family)).isEqualTo(1);
+		mockMvc.perform(get(ME).cookie(switched)).andExpect(status().isOk());
+	}
+
+	@Test
 	@DisplayName("#155-S21 다른 회원의 반려동물에 가족으로 있던 회원이 탈퇴하면 그 가족에서 빠지고, 그 회원이 만든 초대 코드는 404이며 소유주가 만든 코드는 그대로 쓸 수 있다")
 	void withdrawalLeavesOtherFamilies() throws Exception {
 		String email = uniqueEmail();
@@ -477,8 +502,20 @@ class WithdrawalScenarioTest {
 		return ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
 	}
 
-	private RequestBuilder withdraw(Cookie cookie, String body) {
-		return delete(ME).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body);
+	// 탈퇴 창처럼 로그인한 회원의 id를 본문에 함께 싣는다 (#155-S27)
+	private RequestBuilder withdraw(Cookie cookie, String body) throws Exception {
+		return withdrawAs(memberIdOf(cookie), cookie, body);
+	}
+
+	private RequestBuilder withdrawAs(long confirmedMemberId, Cookie cookie, String body) {
+		return delete(ME).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"memberId\":" + confirmedMemberId + "," + body.strip().substring(1));
+	}
+
+	private long memberIdOf(Cookie cookie) throws Exception {
+		String me = mockMvc.perform(get(ME).cookie(cookie)).andExpect(status().isOk()).andReturn().getResponse()
+			.getContentAsString();
+		return ((Number) JsonPath.read(me, "$.id")).longValue();
 	}
 
 	private Map<String, Object> memberRow(Long memberId) {

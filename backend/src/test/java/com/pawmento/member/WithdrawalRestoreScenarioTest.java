@@ -194,7 +194,7 @@ class WithdrawalRestoreScenarioTest {
 		Long memberId = signUp(email);
 		Cookie beforeWithdrawal = accessCookie(login(email, PASSWORD).andExpect(status().isOk()).andReturn().getResponse());
 		mockMvc.perform(delete("/api/v1/members/me").cookie(beforeWithdrawal).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"password\":\"" + PASSWORD + "\"}"))
+				.content("{\"memberId\":" + memberId + ",\"password\":\"" + PASSWORD + "\"}"))
 			.andExpect(status().isNoContent());
 		Cookie restore = restoreCookieOf(login(email, PASSWORD).andExpect(status().isConflict()).andReturn().getResponse());
 

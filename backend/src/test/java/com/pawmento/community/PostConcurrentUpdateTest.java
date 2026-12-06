@@ -38,6 +38,7 @@ import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -55,6 +56,9 @@ class PostConcurrentUpdateTest {
 
 	@Autowired
 	private SignUpTokens signUpTokens;
+
+	@Autowired
+	private PetRegistrationPhotos registrationPhotos;
 
 	@Autowired
 	private LoadPostPort loadPostPort;
@@ -127,12 +131,13 @@ class PostConcurrentUpdateTest {
 
 	@Test
 	@DisplayName("#21-S14 버전 충돌을 409 예외로 바꿀 때 저장소의 충돌 예외를 cause로 남긴다")
-	void conflictKeepsCause() {
-		Long postId = createPostUseCase.create(new CreatePostCommand(1L, "CARE", "원래 제목", "원래 본문"));
+	void conflictKeepsCause() throws Exception {
+		Member author = loginAsNewMember();
+		Long postId = createPostUseCase.create(new CreatePostCommand(author.id(), "CARE", "원래 제목", "원래 본문"));
 		Post stale = loadPostPort.findById(postId).orElseThrow();
-		editPostUseCase.edit(new EditPostCommand(1L, postId, "CARE", "먼저 고친 제목", "먼저 고친 본문"));
+		editPostUseCase.edit(new EditPostCommand(author.id(), postId, "CARE", "먼저 고친 제목", "먼저 고친 본문"));
 
-		stale.edit(1L, stale.getCategory(), "늦게 고친 제목", "늦게 고친 본문");
+		stale.edit(author.id(), stale.getCategory(), "늦게 고친 제목", "늦게 고친 본문");
 
 		assertThatThrownBy(() -> updatePostPort.update(stale)).isInstanceOf(PostConcurrentModificationException.class)
 			.hasCauseInstanceOf(OptimisticLockingFailureException.class);
@@ -182,6 +187,7 @@ class PostConcurrentUpdateTest {
 		Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
 		Number id = JsonPath.read(login.getResponse().getContentAsString(), "$.id");
+		registrationPhotos.createReadyPet(id.longValue(), "콩이", "DOG", null);
 		return new Member(id.longValue(), new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
 	}
 

@@ -7,6 +7,8 @@ public enum ErrorCode {
 	UNAUTHORIZED,
 	// 로그인은 했지만 권한이 없음 (403)
 	FORBIDDEN,
+	// 접근 가능한 반려동물이 없어 커뮤니티를 이용할 수 없음 (403, #790)
+	PET_REQUIRED,
 	// 대상을 찾을 수 없음 (404)
 	NOT_FOUND,
 	// 이미 있는 값과 충돌 (409)

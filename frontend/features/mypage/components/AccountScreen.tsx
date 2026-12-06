@@ -10,6 +10,7 @@ import { Icon } from "@/components/Icon";
 import styles from "../../shell/components/Workspace.module.css";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { messageOf } from "../../shell/utils/presentation";
+import { WithdrawalDialog } from "@/features/member/components/WithdrawalDialog";
 
 export function AccountScreen() {
   const app = useApp();
@@ -67,6 +68,8 @@ export function AccountScreen() {
             <Icon name="logout" size={17} />
             로그아웃
           </button>
+          {/* 실제 회원의 탈퇴. 아이가 있는 회원이 여는 화면이라 넘기는 안내를 더한다. 데모 계정은 아래 버튼을 그대로 쓴다 (#701-S6) */}
+          {!demo && <WithdrawalDialog triggerClassName="text-link danger" withPets />}
           {demo && (
             <button
               className="text-link danger"

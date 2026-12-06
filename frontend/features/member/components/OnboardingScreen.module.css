@@ -22,7 +22,8 @@
 .continue { grid-column:1/-1; padding:14px; text-align:center; font-size:14px; color:var(--brand-primary); text-underline-offset:4px; }
 .accountRow { flex:none; margin:20px 0 0; display:grid; justify-items:center; gap:2px; color:var(--text-muted); font-size:13px; }
 .accountRow p { margin:0; overflow-wrap:anywhere; text-align:center; }
-.accountRow button { padding:8px 12px; border:0; background:none; font:inherit; color:var(--text-secondary); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.accountActions { display:flex; align-items:center; justify-content:center; gap:2px; }
+.accountActions button { padding:8px 12px; border:0; background:none; font:inherit; color:var(--text-secondary); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .form .code { text-align:center; letter-spacing:3px; font-size:20px; font-weight:600; }
 .form .code::placeholder { font-size:14px; font-weight:400; letter-spacing:0; }
 .demoCode { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px; border-radius:13px; background:var(--mode-subtle); color:var(--text-secondary); font-size:14px; }

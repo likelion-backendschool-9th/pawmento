@@ -18,7 +18,7 @@ function isFirstSetupRoute(pathname: string) {
 
 const petManagementDetailRoute = /^\/pets\/manage\/[^/]+\/?$/;
 
-function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
+export function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
   return state.status === "empty" ||
     ((state.status === "forbidden" || state.status === "missing") && recheck.status === "done" && recheck.remaining === 0);
 }

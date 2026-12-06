@@ -11,9 +11,17 @@ export type Account = {
   consentRequired?: true;
   // 지금 버전 위치정보 이용약관에 동의하지 않았다. 산책 같은 위치 기능 전에 동의 시트를 띄운다. true일 때만 칸을 만든다 (#506-S13·S15)
   locationConsentRequired?: true;
+  // 비밀번호 없이 소셜로만 가입했다. 탈퇴 창이 비밀번호 대신 가입 이메일로 본인 확인을 받는다. false일 때만 칸을 만든다 (#701-S3, #446)
+  hasPassword?: false;
 };
 
 export type Credentials = { email: string; password: string };
+
+// 탈퇴 본인 확인. 비밀번호가 있으면 비밀번호, 소셜로만 가입했으면 가입 이메일 하나만 보낸다 (#155-S27)
+export type WithdrawalConfirmation = { password: string } | { email: string };
+
+// 탈퇴 요청. memberId는 창을 연 회원이고, 다른 탭에서 계정이 바뀌었으면 서버가 거절한다 (#155-S27, #798 리뷰)
+export type WithdrawalRequest = { memberId: string; confirmation: WithdrawalConfirmation };
 
 // 지금 세션이 어디서 왔는지. null은 아직 로그인하지 않았거나 확인 전이다
 export type SessionSource = "http" | "demo" | null;

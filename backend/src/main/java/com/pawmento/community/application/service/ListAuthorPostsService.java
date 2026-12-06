@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostPort loadPostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
@@ -30,6 +31,7 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 	@Override
 	@Transactional(readOnly = true)
 	public PostPageResult list(ListAuthorPostsQuery query) {
+		communityAccess.requireAccess(query.memberId());
 		int size = query.size();
 		Boolean withImage = withImage(query.media());
 

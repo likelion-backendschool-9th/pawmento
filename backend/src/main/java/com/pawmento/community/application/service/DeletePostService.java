@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class DeletePostService implements DeletePostUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostPort loadPostPort;
 	private final UpdatePostPort updatePostPort;
 	private final PostAttachmentsPort postAttachmentsPort;
@@ -27,6 +28,7 @@ public class DeletePostService implements DeletePostUseCase {
 	@Override
 	@Transactional
 	public void delete(DeletePostCommand command) {
+		communityAccess.requireAccess(command.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, command.postId());
 		post.delete(command.memberId());
 		updatePostPort.update(post);

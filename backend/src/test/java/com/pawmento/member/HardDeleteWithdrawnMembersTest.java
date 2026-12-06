@@ -151,6 +151,7 @@ class HardDeleteWithdrawnMembersTest {
 		Long a = member();
 		Long e = member();
 		String email = jdbcTemplate.queryForObject("select email from member where id = ?", String.class, a);
+		createPet.createReadyPet(a, "콩이", "DOG", null);
 		long haru = createPet.createReadyPet(e, "하루", "DOG", null).petId();
 		// A가 올린 하루의 프로필 사진. 소유자만 붙일 수 있어 E로 붙인 뒤 올린 사람을 A로 바꾼다
 		long profilePhoto = asset(e, haru, "PET_PROFILE");
@@ -408,6 +409,8 @@ class HardDeleteWithdrawnMembersTest {
 		Long r = member();
 		Long s = member();
 		Long x = member();
+		createPet.createReadyPet(a, "콩이", "DOG", null);
+		createPet.createReadyPet(x, "보리", "DOG", null);
 		long resolvedPost = createPost.create(new CreatePostCommand(a, "CARE", "신고된 글", "본문"));
 		long pendingPost = createPost.create(new CreatePostCommand(a, "LIFE", "또 신고된 글", "본문"));
 		long otherPost = createPost.create(new CreatePostCommand(x, "CARE", "A가 신고한 글", "본문"));
@@ -444,6 +447,7 @@ class HardDeleteWithdrawnMembersTest {
 	void reportInProgressDoesNotKeepSnapshot() throws Exception {
 		Long a = member();
 		Long r = member();
+		createPet.createReadyPet(a, "콩이", "DOG", null);
 		long post = createPost.create(new CreatePostCommand(a, "CARE", "탈퇴 직전 글", "본문"));
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
 		CountDownLatch read = new CountDownLatch(1);

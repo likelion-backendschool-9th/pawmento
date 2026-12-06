@@ -34,6 +34,7 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 import jakarta.servlet.http.Cookie;
@@ -57,6 +58,9 @@ class ReportScenarioTest {
 	private SignUpTokens signUpTokens;
 
 	@Autowired
+	private PetRegistrationPhotos registrationPhotos;
+
+	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
@@ -69,7 +73,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S1 다른 회원의 글을 SPAM으로 신고하면 201과 reportId를 받고 PENDING 신고와 작성자 id·스냅샷이 저장된다")
 	void reportPost() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		editPost(b, postId, "산책 후기", "공원 두 바퀴");
 
@@ -99,7 +103,7 @@ class ReportScenarioTest {
 	@DisplayName("#498-S1 신고하면 글에 붙인 이미지 id와 순서를 스냅샷에 저장한다")
 	void reportPostWithOrderedImages() throws Exception {
 		Member reporter = loginAsNewMember();
-		Member author = loginAsNewMember();
+		Member author = loginAsNewMemberWithPet();
 		Long lowerId = readyPostImage(author);
 		Long higherId = readyPostImage(author);
 		Long postId = createPostUseCase.create(new CreatePostCommand(author.id(), "LIFE", "산책 후기", "공원 한 바퀴",
@@ -116,7 +120,7 @@ class ReportScenarioTest {
 	@DisplayName("#498-S2 이미지가 없는 글도 신고할 수 있고 스냅샷 이미지 행은 생기지 않는다")
 	void reportPostWithoutImages() throws Exception {
 		Member reporter = loginAsNewMember();
-		Member author = loginAsNewMember();
+		Member author = loginAsNewMemberWithPet();
 		Long postId = writePost(author, "산책 후기", "공원 한 바퀴");
 
 		Long reportId = reportId(reporter, postId, "HARMFUL");
@@ -128,7 +132,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S2 접수한 뒤 글을 고쳐도 신고의 스냅샷은 그대로다")
 	void snapshotStaysAfterEdit() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		Long version = postVersion(postId);
 		Long reportId = reportId(a, postId, "SPAM");
@@ -145,7 +149,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S3 처리 대기 중 다시 신고하면 글을 고친 뒤에도 409이고, 다른 회원은 신고할 수 있다")
 	void duplicatePendingReport() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Member c = loginAsNewMember();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		reportId(a, postId, "SPAM");
@@ -166,7 +170,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S3 [이관] 신고 스키마 SQL을 다시 적용해도 저장된 신고와 인덱스가 그대로이고 처리 대기 중 재신고는 409다")
 	void reapplySchema() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		Long reportId = reportId(a, postId, "SPAM");
 		Map<String, Object> before = reportRow(reportId);
@@ -192,7 +196,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S4 기각된 신고는 글 버전이 그대로면 409이고, 글을 고친 뒤에는 새 신고로 접수된다")
 	void reportAgainAfterDismissed() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		Long first = reportId(a, postId, "SPAM");
 		// 기각 기능은 #92 처리 단계에서 만든다. 여기서는 DB에서 상태만 바꾼다
@@ -214,7 +218,7 @@ class ReportScenarioTest {
 	@Test
 	@DisplayName("#112-S6 작성자가 자기 글을 신고하면 403이고 신고가 생기지 않는다")
 	void ownPost() throws Exception {
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 
 		report(b, postId, "SPAM").andExpect(status().isForbidden())
@@ -227,7 +231,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S7 지운 글과 없는 글은 404이고, 로그인하지 않으면 401이다")
 	void missingPostAndAnonymous() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long deleted = writePost(b, "지울 글", "본문");
 		mockMvc.perform(delete(POSTS + "/" + deleted).cookie(b.cookie())).andExpect(status().isNoContent());
 
@@ -248,7 +252,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S8 기타로 신고하면 앞뒤 공백을 지운 설명이 저장된다")
 	void otherWithDetail() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "본문");
 
 		MvcResult result = report(a, """
@@ -263,7 +267,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S9 잘못된 사유는 신고 없이 400이고, 설명은 기타에서 필수이며 다른 유형에서는 선택이다")
 	void validatesReportReason() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "본문");
 		String target = "\"targetType\":\"POST\",\"targetId\":" + postId;
 
@@ -320,7 +324,7 @@ class ReportScenarioTest {
 	@DisplayName("#112-S14 대상 종류가 없거나 POST가 아니거나, 대상 id가 없거나 0 이하이거나 문자열이면 400이고 신고가 생기지 않는다")
 	void invalidTarget() throws Exception {
 		Member a = loginAsNewMember();
-		Member b = loginAsNewMember();
+		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "본문");
 
 		for (String type : new String[] {null, "post", "COMMENT", "UNKNOWN"}) {
@@ -359,6 +363,12 @@ class ReportScenarioTest {
 		Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
 		return new Member(readLong(login, "$.id"), new Cookie(AccessTokenCookie.NAME, cookie.getValue()));
+	}
+
+	private Member loginAsNewMemberWithPet() throws Exception {
+		Member author = loginAsNewMember();
+		registrationPhotos.createReadyPet(author.id(), "콩이", "DOG", null);
+		return author;
 	}
 
 	private Long writePost(Member author, String title, String body) throws Exception {

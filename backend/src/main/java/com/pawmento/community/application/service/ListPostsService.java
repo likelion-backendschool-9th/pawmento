@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ListPostsService implements ListPostsUseCase {
 
+	private final CommunityAccess communityAccess;
 	private final LoadPostCategoryPort loadPostCategoryPort;
 	private final LoadPostPort loadPostPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
@@ -32,6 +33,7 @@ public class ListPostsService implements ListPostsUseCase {
 	@Override
 	@Transactional(readOnly = true)
 	public PostPageResult list(ListPostsQuery query) {
+		communityAccess.requireAccess(query.memberId());
 		int size = query.size();
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, query.category());
 
