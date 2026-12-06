@@ -11,6 +11,7 @@ import type {
   PostSummary,
 } from "@/features/community/types/post";
 import { appendPosts, pickCategory } from "@/features/community/utils/postList";
+import { useOptionalSelectedPetContext } from "@/features/pet/hooks/SelectedServerPet";
 
 // 로그인한 계정을 보고 서버 글과 브라우저 데모 중 무엇을 쓸지 고른다(#104-S9).
 export function useCommunitySource() {
@@ -28,6 +29,26 @@ function message(cause: unknown, fallback: string) {
 
 export function isLoginRequired(cause: unknown) {
   return cause instanceof ApplicationError && cause.code === "UNAUTHORIZED";
+}
+
+export function communityFailure(
+  cause: unknown,
+  { toLogin, recheckPet, showError }: {
+    toLogin: () => void;
+    recheckPet: () => void;
+    showError: () => void;
+  },
+) {
+  if (isLoginRequired(cause)) return toLogin();
+  if (cause instanceof ApplicationError && cause.code === "PET_REQUIRED") return recheckPet();
+  showError();
+}
+
+export function useCommunityPetRecheck() {
+  const resolve = useOptionalSelectedPetContext()?.resolve;
+  return useCallback(() => {
+    void resolve?.();
+  }, [resolve]);
 }
 
 function isNotFound(cause: unknown) {
@@ -82,6 +103,7 @@ export function usePostCategories(api: PostApi) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
   useEffect(() => {
     let cancelled = false;
     api
@@ -93,13 +115,16 @@ export function usePostCategories(api: PostApi) {
       })
       .catch((cause) => {
         if (cancelled) return;
-        if (isLoginRequired(cause)) toLogin();
-        else setError(message(cause, "카테고리를 불러오지 못했어요."));
+        communityFailure(cause, {
+          toLogin,
+          recheckPet,
+          showError: () => setError(message(cause, "카테고리를 불러오지 못했어요.")),
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [api, attempt, toLogin]);
+  }, [api, attempt, toLogin, recheckPet]);
   const retry = useCallback(() => {
     setError("");
     setAttempt((value) => value + 1);
@@ -129,6 +154,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
   // 다른 화면에서 글을 쓰거나 고치거나 지우면 처음 페이지부터 다시 받는다.
   const changes = usePostRevision();
   const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
 
   useEffect(() => {
     if (!category) return;
@@ -142,13 +168,16 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
       })
       .catch((cause) => {
         if (cancelled) return;
-        if (isLoginRequired(cause)) toLogin();
-        else setPageError({ category, message: message(cause, "글을 불러오지 못했어요.") });
+        communityFailure(cause, {
+          toLogin,
+          recheckPet,
+          showError: () => setPageError({ category, message: message(cause, "글을 불러오지 못했어요.") }),
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [api, category, pageAttempt, changes, toLogin]);
+  }, [api, category, pageAttempt, changes, toLogin, recheckPet]);
 
   // 카테고리를 바꾸면 처음부터 다시 받는다. 받기 전에는 이전 카테고리의 글과 오류를 보이지 않는다.
   const current = page && page.category === category ? page : undefined;
@@ -172,15 +201,18 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
           : latest,
       );
     } catch (cause) {
-      if (isLoginRequired(cause)) return toLogin();
-      setMoreError({
-        category: current.category,
-        message: message(cause, "글을 더 불러오지 못했어요."),
+      communityFailure(cause, {
+        toLogin,
+        recheckPet,
+        showError: () => setMoreError({
+          category: current.category,
+          message: message(cause, "글을 더 불러오지 못했어요."),
+        }),
       });
     } finally {
       setLoadingMore(false);
     }
-  }, [api, current, loadingMore, toLogin]);
+  }, [api, current, loadingMore, toLogin, recheckPet]);
 
   const retry = useCallback(() => {
     if (categoryError) {
@@ -217,6 +249,7 @@ export function usePost(api: PostApi, postId: string) {
   const [attempt, setAttempt] = useState(0);
   usePostRevision();
   const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
   useEffect(() => {
     // 이 탭에서 방금 고친 글은 PUT 응답을 그대로 쓰고 GET을 다시 부르지 않는다.
     if (changedPosts.has(key)) return;
@@ -228,19 +261,26 @@ export function usePost(api: PostApi, postId: string) {
       })
       .catch((cause) => {
         if (cancelled) return;
-        if (isLoginRequired(cause)) toLogin();
-        else if (isNotFound(cause)) setResult({ postId, kind: "missing" });
-        else
-          setResult({
-            postId,
-            kind: "error",
-            message: message(cause, "글을 불러오지 못했어요."),
-          });
+        communityFailure(cause, {
+          toLogin,
+          recheckPet,
+          showError: () => {
+            if (isNotFound(cause)) {
+              setResult({ postId, kind: "missing" });
+            } else {
+              setResult({
+                postId,
+                kind: "error",
+                message: message(cause, "글을 불러오지 못했어요."),
+              });
+            }
+          },
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [api, postId, key, attempt, toLogin]);
+  }, [api, postId, key, attempt, toLogin, recheckPet]);
   const retry = useCallback(() => {
     setResult(undefined);
     setAttempt((value) => value + 1);

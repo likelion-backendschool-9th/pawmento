@@ -15,7 +15,8 @@ import type { PostApi } from "@/features/community/api/postApi";
 import type { PostDetail } from "@/features/community/types/post";
 import { usePostPhotos } from "@/features/community/hooks/usePostPhotos";
 import {
-  isLoginRequired,
+  communityFailure,
+  useCommunityPetRecheck,
   useLoginRedirect,
   usePost,
   usePostActions,
@@ -220,6 +221,7 @@ function ServerPostForm({
   const router = useRouter();
   const search = useSearchParams();
   const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
   const actions = usePostActions(api);
   const uploads = usePostPhotos();
   const { initialize, saveState, markSubmitted, releaseSubmitted } = uploads;
@@ -257,10 +259,15 @@ function ServerPostForm({
       }
     } catch (cause) {
       releaseSubmitted();
-      if (isLoginRequired(cause)) return toLogin();
-      setError(cause instanceof ApplicationError && "status" in cause && cause.status === 409
-        ? "사진을 다시 올려 주세요."
-        : cause instanceof Error ? cause.message : "저장에 실패했어요.");
+      communityFailure(cause, {
+        toLogin,
+        recheckPet,
+        showError: () => setError(
+          cause instanceof ApplicationError && "status" in cause && cause.status === 409
+            ? "사진을 다시 올려 주세요."
+            : cause instanceof Error ? cause.message : "저장에 실패했어요.",
+        ),
+      });
       return;
     } finally {
       setBusy(false);
