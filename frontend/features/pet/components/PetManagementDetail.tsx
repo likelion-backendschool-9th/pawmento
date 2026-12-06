@@ -1,12 +1,13 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
+import profileStyles from "./PetProfileForm.module.css";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Photo } from "@/components/Photo";
 import styles from "../../shell/components/Workspace.module.css";
-import { lifeStyles } from "../../shell/components/LifeUi";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
@@ -34,7 +35,7 @@ export function PetManagementDetail() {
 
   return (
     <>
-      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
+      <Link href="/pets" className="text-link">← 반려동물 관리</Link>
       {screen === "loading" ? (
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : screen === "server" ? (
@@ -136,6 +137,7 @@ function ServerDetail({ session, api, href, entry }: {
         api={api}
         href={href}
         onCancel={() => setView("profile")}
+        onMode={() => setView("mode")}
         onSaved={reloadProfile}
       />
     );
@@ -158,15 +160,15 @@ function ServerDetail({ session, api, href, entry }: {
           <div><strong>{pet.tag}</strong><span>태그</span></div>
           <ManagedPetBirthInfo pet={pet} />
         </div>
-        <div className={lifeStyles.inlineActions}>
-          <button type="button" className="button secondary" onClick={() => setView("edit")}>
-            프로필 수정
+        <div className={profileStyles.settingsPanel}>
+          <button type="button" className={profileStyles.settingsRow} onClick={() => setView("edit")}>
+            <Icon name="edit" size={18} /><span>프로필 수정</span><Icon name="chevron" size={16} />
           </button>
-          <button type="button" className="button secondary" onClick={() => setView("mode")}>
-            모드 변경
+          <button type="button" className={profileStyles.settingsRow} onClick={() => setView("mode")}>
+            <Icon name="settings" size={18} /><span>모드 변경</span><Icon name="chevron" size={16} />
           </button>
+          <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} />
         </div>
-        <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} />
       </section>
     </div>
   );

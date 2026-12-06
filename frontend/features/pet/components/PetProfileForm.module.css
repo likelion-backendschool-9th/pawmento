@@ -9,3 +9,11 @@
 .form :global(.error),.form [role="status"] { font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
 .form button:focus-visible,.form input:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 @container app (max-width:359px) { .page { margin-inline:-2px; padding-inline:0; } .page::before { inset-inline:-16px; } }
+
+.settingsPanel { margin-top:8px; overflow:hidden; border:1px solid var(--border-default); border-radius:20px; background:var(--surface-card); }
+.settingsRow, .dangerRow { display:flex; align-items:center; gap:10px; width:100%; min-height:58px; padding:15px 16px; border:0; border-radius:0; background:transparent; color:var(--text-primary); font:400 14px/1.6 var(--font-sans); text-align:left; }
+.settingsRow > span, .dangerRow > span { flex:1; min-width:0; }
+.settingsPanel > * + * { border-top:1px solid var(--border-default); }
+.dangerRow { color:var(--text-danger); }
+.settingsRow:disabled, .dangerRow:disabled { opacity:.5; cursor:default; }
+.settingsRow:focus-visible, .dangerRow:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-3px; }

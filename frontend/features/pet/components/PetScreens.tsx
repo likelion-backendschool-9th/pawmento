@@ -141,7 +141,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
   }
   return (
     <div className={profileStyles.page}>
-      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
+      <Link href="/pets" className="text-link">← 반려동물 관리</Link>
       <PetIntroductionHeading variant={pet ? "edit" : "create"} />
       <form onSubmit={save} className={profileStyles.form}>
         <section className={profileStyles.fields}>
@@ -149,13 +149,14 @@ export function PetForm({ pet }: { pet?: Pet }) {
             input={input}
             change={(key, value) => update({ [key]: value })}
             demo
+            largePhoto={Boolean(pet)}
             onBirthdaySelection={(selection) => {
               const full = isCalendarDate(selection);
               update({ birthday: full ? selection : "", birthDatePreview: selection && !full ? selection : undefined });
             }}
             kindField={kindField}
             legacyKindLabel={input.species === "OTHER" ? input.speciesDetail : undefined}
-            photo={<PhotoPicker value={input.photoUrl} onChange={(photoUrl) => update({ photoUrl })} />}
+            photo={<PhotoPicker allowRemove={!pet} value={input.photoUrl} onChange={(photoUrl) => update({ photoUrl })} />}
           />
           {error && (
             <p className="error" role="alert">
@@ -171,16 +172,13 @@ export function PetForm({ pet }: { pet?: Pet }) {
             <Icon name="arrow" size={17} />
           </button>
           {pet && (
-            <div>
-              <Link className="text-link" href={`/pets/${pet.id}/family`}>
-                가족 공동 기록 설정
+            <div className={profileStyles.settingsPanel}>
+              <Link className={profileStyles.settingsRow} href={`/pets/${pet.id}/settings/mode`}>
+                <Icon name="settings" size={18} /><span>일상·정원 모드 변경</span><Icon name="chevron" size={16} />
               </Link>
-              <br />
-              <Link className="text-link" href={`/pets/${pet.id}/settings/mode`}>일상·정원 모드 변경</Link>
-              <br />
               <button
                 type="button"
-                className="text-link danger"
+                className={profileStyles.dangerRow}
                 disabled={busy}
                 onClick={async () => {
                   if (
@@ -207,7 +205,7 @@ export function PetForm({ pet }: { pet?: Pet }) {
                   }
                 }}
               >
-                프로필 삭제
+                <Icon name="trash" size={18} /><span>프로필 삭제</span><Icon name="chevron" size={16} />
               </button>
             </div>
           )}

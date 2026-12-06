@@ -5,7 +5,7 @@ import type { PetKindField } from "../utils/petKindInput";
 import { PetIntroductionFields } from "./PetIntroductionFields";
 
 export function PetProfileFields({ input, change, disabled = false, birthdayCanBeEmpty = true,
-  photo, photoDisabled, demo = false, kindField, legacyKindLabel, onBirthdaySelection, birthdayError,
+  photo, photoDisabled, demo = false, kindField, legacyKindLabel, onBirthdaySelection, birthdayError, largePhoto = false,
 }: {
   input: {
     name: string;
@@ -17,6 +17,7 @@ export function PetProfileFields({ input, change, disabled = false, birthdayCanB
   birthdayCanBeEmpty?: boolean;
   photo: ReactNode;
   photoDisabled?: boolean;
+  largePhoto?: boolean;
   demo?: boolean;
   kindField: PetKindField;
   legacyKindLabel?: string;
@@ -36,5 +37,5 @@ export function PetProfileFields({ input, change, disabled = false, birthdayCanB
     birthdayUnknown={birthdayUnknown} onBirthdayUnknownChange={(value) => {
       if (value && !birthdayCanBeEmpty) return;
       setBirthdayUnknown(value); if (value) selectBirthday("");
-    }} birthdayCanBeEmpty={birthdayCanBeEmpty} disabled={disabled} photo={photo} photoDisabled={photoDisabled} />;
+    }} birthdayCanBeEmpty={birthdayCanBeEmpty} disabled={disabled} largePhoto={largePhoto} photo={photo} photoDisabled={photoDisabled} />;
 }

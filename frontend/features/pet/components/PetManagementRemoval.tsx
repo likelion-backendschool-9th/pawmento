@@ -1,5 +1,7 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
+import styles from "./PetProfileForm.module.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -9,10 +11,11 @@ import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import type { ManagedPet } from "../types/ManagedPet";
 import { createPetRemovalFlow, type PetRemovalError } from "../utils/petManagementRemoval";
 
-export function PetManagementRemoval({ pet, href, onReload }: {
+export function PetManagementRemoval({ pet, href, onReload, disabled = false }: {
   pet: ManagedPet;
   href: string;
   onReload: () => void;
+  disabled?: boolean;
 }) {
   const app = useApp();
   const router = useRouter();
@@ -47,8 +50,8 @@ export function PetManagementRemoval({ pet, href, onReload }: {
   };
 
   return <div>
-    <button className="text-link danger" type="button" disabled={busy || Boolean(failure)} onClick={() => void flow.remove(pet.name, actions)}>
-      {busy ? "프로필을 확인하고 있어요…" : "관리 목록에서 프로필 제거"}
+    <button className={styles.dangerRow} type="button" disabled={disabled || busy || Boolean(failure)} onClick={() => void flow.remove(pet.name, actions)}>
+      <Icon name="trash" size={18} /><span>{busy ? "프로필을 확인하고 있어요…" : "관리 목록에서 프로필 제거"}</span><Icon name="chevron" size={16} />
     </button>
     {previewError && <p className="error" role="alert">{previewError}</p>}
     {failure && <div className="error" role="alert">
