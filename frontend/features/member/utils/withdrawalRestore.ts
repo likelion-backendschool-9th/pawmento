@@ -1,8 +1,11 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 
-// 탈퇴한 지 30일이 지나지 않은 계정으로 로그인하면 서버가 409 WITHDRAWAL_PENDING과 복구 쿠키를 준다 (#155-S8·S9, #701-S7)
-export function isWithdrawalPending(cause: unknown): boolean {
-  return cause instanceof ApplicationError && cause.code === "WITHDRAWAL_PENDING";
+// 탈퇴한 지 30일이 지나지 않은 계정으로 로그인하면 서버가 409 WITHDRAWAL_PENDING과 복구 쿠키, 본문의 복구 키를 준다 (#155-S8·S9, #701-S7).
+// 복구 창이 복구 요청에 실을 키. 회원 API가 409 본문에서 꺼내 붙인다. 키가 없으면 복구를 묻지 않는다 (#701-S7)
+export function restoreKeyOf(cause: unknown): string | null {
+  if (!(cause instanceof ApplicationError) || cause.code !== "WITHDRAWAL_PENDING") return null;
+  const key = (cause as ApplicationError & { restoreKey?: unknown }).restoreKey;
+  return typeof key === "string" && key ? key : null;
 }
 
 // 복구 실패. 복구를 거절당했으면(RESTORE_NOT_ALLOWED: 복구 쿠키 없음·만료·이미 씀, 마감 지남) 다시 로그인해야 하고,

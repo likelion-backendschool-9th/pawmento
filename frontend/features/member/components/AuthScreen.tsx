@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { startSocialLogin, takeSocialLoginError, takeSocialRestore } from "../oauth";
-import { isWithdrawalPending, restoreFailure } from "../utils/withdrawalRestore";
+import { restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
@@ -38,6 +38,8 @@ export function AuthScreen({
   const socialErrorMessage = useRef<HTMLParagraphElement>(null);
   // 탈퇴 대기 계정의 복구 창(#701-S7). 이메일 로그인의 409와 소셜 콜백에서 넘어온 409가 같은 창을 연다. 열기 전에는 로그인 상태가 아니다
   const restoreDialog = useRef<HTMLDialogElement>(null);
+  // 창을 연 로그인 시도의 복구 키. 복구 요청에 실어 이 시도의 계정만 복구한다(다른 탭이 복구 쿠키를 바꿔도) (#777 리뷰)
+  const restoreKey = useRef<string | null>(null);
   const restoreTitleId = useId();
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState("");
@@ -85,7 +87,10 @@ export function AuthScreen({
   // 소셜 로그인 콜백이 탈퇴 대기 계정이라고 적어 두었으면 복구 창을 연다. 꺼내면 지워진다 (#701-S7)
   useEffect(() => {
     const dialog = restoreDialog.current;
-    if (!dialog || dialog.open || !takeSocialRestore(window.sessionStorage)) return;
+    if (!dialog || dialog.open) return;
+    const key = takeSocialRestore(window.sessionStorage);
+    if (!key) return;
+    restoreKey.current = key;
     dialog.showModal();
   }, [app.sessionReady, app.account]);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
@@ -194,7 +199,9 @@ export function AuthScreen({
       router.push(signUp && destination === "/home" ? "/welcome" : destination);
     } catch (cause) {
       // 탈퇴를 신청한 계정이면 실패 문구 대신 복구를 묻는다. 서버가 409와 함께 복구 쿠키를 줬다 (#701-S7)
-      if (!signUp && isWithdrawalPending(cause)) {
+      const key = signUp ? null : restoreKeyOf(cause);
+      if (key) {
+        restoreKey.current = key;
         setRestoreError("");
         restoreDialog.current?.showModal();
         return;
@@ -211,10 +218,12 @@ export function AuthScreen({
   }
   // 복구하면 그 회원으로 로그인해 원래 가려던 곳으로 간다. 403이면 창을 닫고 다시 로그인하라고 알리고 로그인 상태로 두지 않는다 (#701-S7·S8)
   async function restore() {
+    const key = restoreKey.current;
+    if (!key) return;
     setRestoreBusy(true);
     setRestoreError("");
     try {
-      const account = await app.dependencies.auth.restore();
+      const account = await app.dependencies.auth.restore(key);
       restoreDialog.current?.close();
       await app.authenticate(account);
       router.push(destination);
@@ -316,7 +325,8 @@ export function AuthScreen({
           finally { setBusy(false); }
         }}>보리네 기록 둘러보기<Icon name="chevron" size={15} /></button>}
       </section>
-      <dialog ref={restoreDialog} className="dialog" aria-labelledby={restoreTitleId}>
+      {/* 복구 요청 중에는 Esc(cancel)로도 닫지 않는다. 닫혀도 응답이 오면 복구·로그인·이동이 이어지기 때문이다 (#777 리뷰) */}
+      <dialog ref={restoreDialog} className="dialog" aria-labelledby={restoreTitleId} aria-busy={restoreBusy} onCancel={(event) => { if (restoreBusy) event.preventDefault(); }}>
         <h2 id={restoreTitleId}>탈퇴를 신청한 계정이에요. 복구할까요?</h2>
         {restoreError && <p role="alert">{restoreError}</p>}
         <div className="dialog-actions">

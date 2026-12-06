@@ -17,14 +17,26 @@ type MemberDto = {
   locationConsentRequired?: boolean;
 };
 
+// 탈퇴 대기 계정의 로그인(409 WITHDRAWAL_PENDING)이면 본문의 복구 키를 오류에 붙인다. 복구 창이 이 키를 복구 요청에 실어,
+// 탭끼리 함께 쓰는 복구 쿠키가 다른 탭의 로그인으로 바뀌어도 창을 연 계정만 복구하게 한다 (#701-S7, #777 리뷰)
+function withRestoreKey(cause: unknown): unknown {
+  if (cause instanceof ApiError && cause.status === 409 && cause.code === "WITHDRAWAL_PENDING" && typeof cause.body.restoreKey === "string")
+    return Object.assign(new ApplicationError("WITHDRAWAL_PENDING", cause.message), { restoreKey: cause.body.restoreKey });
+  return cause;
+}
+
 export function createMemberApi(http: ApiClient) {
   async function signIn(input: Credentials) {
-    return toAccount(
-      await http.post<MemberDto>("/auth/login", {
-        email: input.email,
-        password: input.password,
-      }),
-    );
+    try {
+      return toAccount(
+        await http.post<MemberDto>("/auth/login", {
+          email: input.email,
+          password: input.password,
+        }),
+      );
+    } catch (cause) {
+      throw withRestoreKey(cause);
+    }
   }
 
   return {
@@ -70,14 +82,18 @@ export function createMemberApi(http: ApiClient) {
     signIn,
     // 제공자가 준 인가 코드로 로그인한다. 처음이면 가입도 함께 되고, 토큰은 응답 쿠키로만 온다 (#339)
     async signInSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }) {
-      return toAccount(await http.post<MemberDto>(`/auth/oauth/${provider}`, input));
-    },
-    // 로그인이 409 WITHDRAWAL_PENDING이면 받은 복구 쿠키(MEMBER_RESTORE, HttpOnly)로 계정을 되살리고 로그인한다.
-    // 서버가 JSON 요청만 받아 빈 JSON 본문을 보낸다 (#155-S10, #701-S7)
-    // 403(복구 쿠키 없음·만료·이미 씀, 마감 지남)은 다시 로그인해야 하는 실패라 RESTORE_NOT_ALLOWED로 알린다 (#701-S8)
-    async restore() {
       try {
-        return toAccount(await http.post<MemberDto>("/auth/restore", {}));
+        return toAccount(await http.post<MemberDto>(`/auth/oauth/${provider}`, input));
+      } catch (cause) {
+        throw withRestoreKey(cause);
+      }
+    },
+    // 로그인이 409 WITHDRAWAL_PENDING이면 받은 복구 쿠키(MEMBER_RESTORE, HttpOnly)와, 그 안내 본문의 복구 키로 계정을 되살리고 로그인한다.
+    // 키가 지금 쿠키의 것이 아니면(다른 탭에서 다른 계정의 안내를 받음) 서버가 403으로 거절한다 (#155-S10, #701-S7)
+    // 403(복구 쿠키 없음·만료·이미 씀, 마감 지남, 다른 로그인 시도의 쿠키)은 다시 로그인해야 하는 실패라 RESTORE_NOT_ALLOWED로 알린다 (#701-S8)
+    async restore(restoreKey: string) {
+      try {
+        return toAccount(await http.post<MemberDto>("/auth/restore", { restoreKey }));
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 403)
           throw new ApplicationError("RESTORE_NOT_ALLOWED", "복구할 수 없어요. 다시 로그인해 주세요.");
