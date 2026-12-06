@@ -664,13 +664,9 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	private String uploadBody(String purpose, String mime, int bytes) {
-		String body = """
+		return """
 				{"purpose":"%s","filename":"photo","mimeType":"%s","sizeBytes":%d}
 				""".formatted(purpose, mime, bytes).strip();
-		if ("PET_PROFILE".equals(purpose)) {
-			return body.substring(0, body.length() - 1) + ",\"locationConsent\":{\"granted\":true}}";
-		}
-		return body;
 	}
 
 	private byte[] fixture(String name) throws Exception {

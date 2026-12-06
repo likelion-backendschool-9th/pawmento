@@ -25,7 +25,6 @@ test("#130-S11 AbortSignal.any 없이 위치 제거본을 올리고 READY 사진
       case "/api/v1/media/uploads?petId=42":
         assert.deepEqual(JSON.parse(String(request?.body)), {
           purpose: "PET_PROFILE", filename: cleaned.name, mimeType: cleaned.type, sizeBytes: cleaned.size,
-          locationConsent: { granted: false },
         });
         return Response.json({ assetId: 14 }, { status: 201 });
       case "/api/v1/media/14/content?petId=42": {

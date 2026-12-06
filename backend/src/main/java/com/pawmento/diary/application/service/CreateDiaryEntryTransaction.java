@@ -21,10 +21,13 @@ public class CreateDiaryEntryTransaction {
   private final java.time.Clock clock;
   private final DiaryLocationManager location;
   private final RecordDiaryLocationUsagePort usage;
+  private final RequireDiaryLocationConsentPort consent;
 
   @Transactional
   public GetDiaryEntryResult create(CreateDiaryEntryCommand c) {
     DiaryWritePolicy.requireSupported(c.features());
+    // 위치를 쓰는 저장은 반려동물 잠금 전에 회원 동의를 확인하고 회원 행을 잡는다 (#678-S3)
+    if (DiaryWritePolicy.writesLocation(c.features(), null)) consent.requireConsent(c.memberId());
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     var ids =
         c.features().attachmentIds() == null

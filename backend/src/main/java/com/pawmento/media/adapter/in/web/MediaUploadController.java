@@ -28,8 +28,6 @@ public class MediaUploadController {
       HttpServletRequest request,
       @Valid @RequestBody CreateMediaUploadRequest r) {
     Long petId = MediaPetRequest.fromQuery(request.getQueryString()).petId();
-    // 사진별 동의를 보내지 않으면 null로 넘겨 서버가 회원 동의로 정하게 한다 (#678-R1)
-    Boolean consent = r.locationConsent() == null ? null : r.locationConsent().granted();
     return MediaUploadResponse.from(
         create.create(
             new CreateMediaUploadCommand(
@@ -39,8 +37,9 @@ public class MediaUploadController {
                 r.filename(),
                 r.mimeType(),
                 r.sizeBytes(),
-                consent,
-                r.locationConsent() == null ? null : r.locationConsent().policyVersion())));
+                // 사진별 동의는 받지 않으므로 null로 넘겨 서버가 회원 동의로 정하게 한다 (#678-R1·S1)
+                null,
+                null)));
   }
 
   @GetMapping("/{assetId}")

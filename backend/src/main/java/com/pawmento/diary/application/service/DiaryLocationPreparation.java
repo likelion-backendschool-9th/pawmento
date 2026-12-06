@@ -16,7 +16,8 @@ public class DiaryLocationPreparation {
   private final java.time.Clock clock;
   private final DiaryMediaPort media;
   private final LocationDisclosureGatePort gate;
-  private final RecordDiaryLocationUsagePort addressLookup;
+  private final RecordDiaryLocationUsagePort usage;
+  private final RequireDiaryLocationConsentPort consent;
 
   boolean needsDisclosure(EditDiaryEntryCommand c) {
     if (c.features().location().kind() == DiaryLocationChange.Kind.AUTO) return true;
@@ -25,8 +26,7 @@ public class DiaryLocationPreparation {
     var e = DiaryEntryAccess.load(load, c.petId(), c.diaryId());
     e.requireAuthor(c.memberId());
     DiaryEntryAccess.version(e, c.version());
-    return e.getLocationIntent() != null
-        && e.getLocationIntent().mode() == com.pawmento.diary.domain.DiaryLocationIntent.Mode.AUTO;
+    return DiaryWritePolicy.keepsSavedAuto(c.features().location().kind(), e.getLocationIntent());
   }
 
   DiaryWriteFeatures create(CreateDiaryEntryCommand c) {
@@ -82,9 +82,7 @@ public class DiaryLocationPreparation {
       com.pawmento.diary.domain.DiaryLocationIntent original,
       DiaryWriteFeatures f) {
     if (f.location().kind() == DiaryLocationChange.Kind.AUTO
-        || (f.location().kind() == DiaryLocationChange.Kind.KEEP
-            && original != null
-            && original.mode() == com.pawmento.diary.domain.DiaryLocationIntent.Mode.AUTO)) {
+        || DiaryWritePolicy.keepsSavedAuto(f.location().kind(), original)) {
       var snapshots = media.locations(member, pet, previous, ids);
       var value =
           DiaryAutomaticLocations.select(
@@ -117,8 +115,10 @@ public class DiaryLocationPreparation {
   }
 
   // 네이버에 좌표를 보내기 전에 확인자료를 남긴다. 사진 위치와 고른 위치가 같은 순서를 지킨다 (#510-S4)
+  // 미동의 회원의 좌표는 네이버에 보내지 않는다. 동의 확인 스위치가 꺼져 있으면 지금처럼 보낸다 (#678-S3, #732 리뷰)
   private String lookup(Long member, boolean photo, double latitude, double longitude) {
-    addressLookup.recordAddressLookup(member, photo);
+    consent.requireConsent(member);
+    usage.recordAddressLookup(member, photo);
     return map.resolveAddress(latitude, longitude).orElse(null);
   }
 }
