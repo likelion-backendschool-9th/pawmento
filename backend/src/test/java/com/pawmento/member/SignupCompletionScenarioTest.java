@@ -69,7 +69,7 @@ class SignupCompletionScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#751-S1 이 기능 전 회원은 동의와 함께 가입한 회원만 가입 시각에 완료로 채우고, 동의를 기다리던 소셜 회원은 PENDING, 나머지는 판별할 수 없어 UNKNOWN으로 남긴다. 여러 번 실행해도 같다 (#815)")
+	@DisplayName("#751-S1 [이관] 이 기능 전 회원은 동의와 함께 가입한 회원만 가입 시각에 완료로 채우고, 동의를 기다리던 소셜 회원은 PENDING, 나머지는 판별할 수 없어 UNKNOWN으로 남긴다. 여러 번 실행해도 같다 (#815)")
 	void backfillExistingMembers() throws Exception {
 		Instant created = Instant.parse("2026-12-04T14:59:00Z");
 		long signedUpWithConsent = legacyMember(created, null);
