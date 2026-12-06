@@ -20,6 +20,7 @@
 | [#597](https://github.com/likelion-backendschool-9th/pawmento/issues/597) | 위치 동의 전체 철회와 다이어리 위치 파기 | [location-consent-revocation.md](location-consent-revocation.md) |
 | [#678](https://github.com/likelion-backendschool-9th/pawmento/issues/678) | 사진 위치 자동 연결과 작성 화면 주소 표시 | [photo-location-auto.md](photo-location-auto.md) |
 | [#692](https://github.com/likelion-backendschool-9th/pawmento/issues/692), [#719](https://github.com/likelion-backendschool-9th/pawmento/issues/719) | 일상 홈 다이어리 요약 API | [home-data.md](../garden/home-data.md#1-일상-홈의-다이어리-요약-692-r1) |
+| [#802](https://github.com/likelion-backendschool-9th/pawmento/issues/802) | 관리자 첫 기록 집계용 작성자·최초 저장 시각 조회 | [activation-metrics.md](../admin/activation-metrics.md#담당-도메인과-확인할-계약) |
 
 화면 기준은 [앱 데모 설계](../app-demo/full-demo.md)다.
 
@@ -37,6 +38,7 @@
 - `diaryId`는 실제 diary 일기의 서버 발급 ID다. 질문 답변은 따로 `answerId`를 쓴다. 지도·엽서도 이 둘을 섞지 않는다. (#32, #80)
 - PR #64에서 임시 `record`·`memory` 샘플과 `/records`·`/memories` API를 지웠다. 되살리거나 호환 API로 두지 않는다. (#80)
 - 도메인 사이는 애플리케이션 포트로만 잇는다. 다른 도메인의 JPA 엔티티·리포지토리를 직접 쓰지 않는다. (#32)
+- 관리자 첫 기록 집계(#751)에는 입력 포트 두 개로 일기 정보를 준다. `ListDiaryAuthorsUseCase`는 저장 시각(`created_at`)이 `[from, toExclusive)`인 일기의 작성자 id를, `FindFirstDiaryTimesUseCase`는 받은 작성자마다 남아 있는 일기 중 가장 이른 저장 시각을 준다(기간 이전 일기도 보고, 일기가 없는 작성자는 뺀다). 일기 삭제는 하드 삭제라 지우면 남은 일기로 다시 계산하고, 탈퇴 보관 중인 회원의 일기도 하드 삭제 전까지 포함한다. 두 포트는 권한을 검사하지 않고, 관리자 쪽이 부르기 전에 현재 ADMIN 역할을 확인한다([#645-R5](../admin/dashboard.md#645-r5-관리자-권한과-응답)). 날짜 경계와 1,000개씩 나눠 부르기도 관리자 쪽이 한다. (#802, 12/6 D-Gyun103님과 합의)
 
 ### 일기
 
@@ -81,6 +83,8 @@
 | `location_mode`, `location_latitude`, `location_longitude`, `location_place_name`, `location_source_asset_id`, `location_consent_revision` | 위치 모드와 좌표·장소명·근거 사진·동의 세대 (#44, #678) |
 | `created_at`, `updated_at` | 서버 시각 |
 | `version` | 동시 수정 충돌 확인용 |
+
+인덱스: 목록·달력용 `(pet_id, recorded_date DESC, id DESC)`, 관리자 첫 기록 집계용 `(created_at, created_by)`·`(created_by, created_at)`(아이 범위가 아니라 전체 일기를 저장 시각으로 본다, #802).
 
 `diary_attachments` 테이블: `diary_id`, `asset_id`, `sort_order`. 일기+파일, 일기+순서가 겹치지 않게 막는다. 파일 정보는 media가 갖는다.
 

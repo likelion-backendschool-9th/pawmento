@@ -23,8 +23,10 @@ class DiaryAttachmentLegacySchemaTest {
               postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
         var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
         jdbc.execute("create table pets(id bigint primary key)");
+        // 실제 테이블처럼 작성자와 저장 시각 열을 둔다. diary-schema.sql이 이 열로 인덱스를 만든다 (#802)
         jdbc.execute(
-            "create table diary_entries(id bigint primary key,pet_id bigint,recorded_date date)");
+            "create table diary_entries(id bigint primary key,pet_id bigint,recorded_date date,"
+                + "created_by bigint,created_at timestamptz)");
         jdbc.execute("create table media_assets(id bigint primary key)");
         // Exact schema from #107 (2e44755), before the record_id -> diary_id migration.
         jdbc.execute(sql("diary-schema-v107.sql"));
