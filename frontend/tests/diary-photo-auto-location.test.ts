@@ -6,6 +6,7 @@ import { diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
 import { locationPickStep, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
 import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
+import { createUnsavedChangesGuard } from "../lib/unsavedChanges.ts";
 
 // 시나리오는 docs/diary/photo-location-auto.md(#678)의 작성 화면에 있다. 이슈 #704
 
@@ -75,25 +76,40 @@ test("#678-S6 미동의 회원은 위치를 붙이거나 사진 위치를 쓸 �
   assert.equal(savesLocation({ ...keep, savedMode: "AUTO", attachmentsChanged: true }), true, "저장된 AUTO의 첨부 변경은 서버가 다시 계산");
   assert.equal(savesLocation({ ...keep, savedMode: "AUTO" }), false, "위치·첨부를 그대로 두면 저장된 위치 유지");
   assert.equal(savesLocation({ ...keep, savedMode: "MANUAL", attachmentsChanged: true }), false, "고른 위치는 다시 계산하지 않음");
-  // 동의 확인 응답이 늦는 동안 작성 화면을 떠나거나 위치·본문을 바꾸면 처음 누른 값으로 저장 API를 부르지 않는다(#716 리뷰)
+  // 동의 확인 응답이 늦는 동안 작성 화면을 떠나거나, 나가기를 확정했거나, 위치·본문을 바꿨거나, 다른 회원으로 바뀌었으면
+  // 처음 누른 값으로 저장 API를 부르지 않는다(#716 리뷰)
   const saves: string[] = [];
   const save = async () => { saves.push("save"); };
   const same = () => JSON.stringify({ content: "같은 본문" });
-  let answer!: (consented: boolean) => void;
-  const slow = () => new Promise<boolean>(resolve => { answer = resolve; });
+  let answer!: (check: "consented" | "required" | "other-member") => void;
+  const slow = () => new Promise<"consented" | "required" | "other-member">(resolve => { answer = resolve; });
   let onScreen = true;
   const leaving = saveAfterLocationCheck({ withLocation: true, consentNow: slow, inputKey: same, active: () => onScreen, save });
   onScreen = false;
-  answer(true);
-  assert.equal(await leaving, "cancelled", "동의 조회 중 취소로 화면을 떠남");
+  answer("consented");
+  assert.equal(await leaving, "cancelled", "동의 조회 중 화면이 닫힘");
+  // "저장하지 않고 나가기"를 확정하면 화면 전환이 끝나기 전(아직 떠 있음)에 동의 응답이 와도 저장하지 않는다
+  let leaveAnswer = false;
+  const guard = createUnsavedChangesGuard(() => leaveAnswer);
+  let abandoned = false;
+  const unregister = guard.register(() => { abandoned = true; });
+  const confirmedLeave = saveAfterLocationCheck({ withLocation: true, consentNow: slow, inputKey: same, active: () => !abandoned, save });
+  assert.equal(guard.confirmNavigation(), false);
+  assert.equal(abandoned, false, "나가기를 취소하면 제출을 버리지 않음");
+  leaveAnswer = true;
+  assert.equal(guard.confirmNavigation(), true);
+  answer("consented");
+  assert.equal(await confirmedLeave, "cancelled", "나가기 확정 뒤 먼저 온 동의 응답");
+  unregister();
   let input = JSON.stringify({ content: "처음 본문", location: "MANUAL" });
   const changed = saveAfterLocationCheck({ withLocation: true, consentNow: slow, inputKey: () => input, active: () => true, save });
   input = JSON.stringify({ content: "처음 본문", location: "NONE" });
-  answer(true);
+  answer("consented");
   assert.equal(await changed, "changed", "확인 중 위치를 빼면 이전 위치를 보내지 않음");
-  assert.equal(await saveAfterLocationCheck({ withLocation: true, consentNow: async () => false, inputKey: same, active: () => true, save }), "consent", "미동의면 보내지 않고 동의를 받음");
-  assert.deepEqual(saves, [], "위 세 경우 모두 저장 API 요청 없음");
-  assert.equal(await saveAfterLocationCheck({ withLocation: true, consentNow: async () => true, inputKey: same, active: () => true, save }), "sent");
+  assert.equal(await saveAfterLocationCheck({ withLocation: true, consentNow: async () => "other-member", inputKey: same, active: () => true, save }), "account", "다른 탭에서 계정을 바꿈");
+  assert.equal(await saveAfterLocationCheck({ withLocation: true, consentNow: async () => "required", inputKey: same, active: () => true, save }), "consent", "미동의면 보내지 않고 동의를 받음");
+  assert.deepEqual(saves, [], "위 다섯 경우 모두 저장 API 요청 없음");
+  assert.equal(await saveAfterLocationCheck({ withLocation: true, consentNow: async () => "consented", inputKey: same, active: () => true, save }), "sent");
   assert.equal(await saveAfterLocationCheck({ withLocation: false, consentNow: async () => { throw new Error("묻지 않아야 함"); }, inputKey: same, active: () => true, save }), "sent", "위치 없는 저장은 동의를 묻지 않음");
   assert.deepEqual(saves, ["save", "save"]);
   // 첨부를 바꿔도 동의 전에는 사진 위치 후보를 묻지 않고, 동의하면 지금 첨부 조합으로 묻는다(#716 리뷰)

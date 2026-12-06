@@ -27,7 +27,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, type LocationConsentCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -98,6 +98,8 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const latestInput = useRef(inputKey);
   useEffect(() => { latestInput.current = inputKey; }, [inputKey]);
   const mounted = useRef(true);
+  // "저장하지 않고 나가기"를 확정하면 화면 전환이 끝나기 전이라도 대기 중인 제출을 버린다. 새로 저장을 누르면 다시 false다(#716 리뷰)
+  const abandoned = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const strippedPhotoNotice = agreedHere && hasPhotoWithoutLocation(uploads.items);
   // 서버가 저장·후보 조회에서 동의가 필요하다고 하면 입력을 지키고 시트를 띄운다
@@ -105,7 +107,8 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [shownConsentFailure, setShownConsentFailure] = useState(false);
   if (consentFailure !== shownConsentFailure) { setShownConsentFailure(consentFailure); if (consentFailure) { setConsentSheet(true); setConsentFor("save"); } }
   const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
-  useUnsavedChanges(dirty);
+  // 동의를 확인하는 동안은 입력이 그대로여도 미저장으로 등록해, 어떤 경로로 나가든 나가기 확정을 거치게 한다
+  useUnsavedChanges(dirty || checkingConsent, () => { abandoned.current = true; });
   // 접근 상실에는 숨김만 하지 않고 메모리의 초안/상세를 즉시 폐기한다.
   const { subscribe, getSnapshot } = selection;
   useLayoutEffect(() => subscribe(() => {
@@ -148,10 +151,11 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     if (error) { setValidation(error); return; }
     const sent = outgoingLocation;
     const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: sent ? { ...sent } : undefined, automaticCandidate: submissionAutomaticCandidate(sent, checkAuto, autoLocation.candidate) };
+    abandoned.current = false;
     if (withLocation) { checking.current = true; setCheckingConsent(true); }
     let step: Awaited<ReturnType<typeof saveAfterLocationCheck>>;
     try {
-      step = await saveAfterLocationCheck({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current, active: () => mounted.current, save: () =>
+      step = await saveAfterLocationCheck({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current, active: () => mounted.current && !abandoned.current, save: () =>
       mutation.run(() => {
         uploads.markSubmitted();
         return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent);
@@ -167,18 +171,22 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       if (mounted.current) setCheckingConsent(false);
     }
     if (step === "changed") setValidation("동의 상태를 확인하는 동안 내용이 바뀌었어요. 다시 저장해 주세요.");
+    if (step === "account") setValidation("로그인한 계정이 바뀌어 이 내용을 저장하지 않았어요. 화면을 새로 고친 뒤 다시 확인해 주세요.");
     if (step === "consent") {
       setLocationSaveNotice(true); setConsentFor("save");
       if (!consentDismissed) openConsentSheet();
     }
   }
   // 위치를 저장하는 요청을 보내기 직전에 서버의 지금 동의 상태를 읽는다. 다른 기기에서 철회했으면 화면의 계정도 갱신한다(#716 리뷰)
-  async function locationConsentNow() {
-    if (locationConsentRequired) return false;
+  // 응답이 없거나 초안을 쓴 회원이 아니면(다른 탭에서 계정을 바꿈) 그 회원의 동의로 이 초안을 저장하지 않는다
+  async function locationConsentNow(): Promise<LocationConsentCheck> {
+    if (locationConsentRequired) return "required";
+    const writer = app.account?.id;
     const current = await app.dependencies.member.current();
-    if (!current?.locationConsentRequired) return true;
+    if (!current || current.id !== writer) return "other-member";
+    if (!current.locationConsentRequired) return "consented";
     void app.reloadAccount().catch(() => undefined);
-    return false;
+    return "required";
   }
   // 지도 선택과 "사진 위치 사용"은 같은 동의 단계를 거친다(#678-S6)
   function beforePick(purpose: LocationPickPurpose) {
