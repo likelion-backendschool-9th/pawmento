@@ -114,7 +114,7 @@
    - `recheckPet`은 `useOptionalSelectedPetContext()?.resolve()`다. 데모 세션에는 선택 컨텍스트가 없고 서버도 부르지 않으므로 그대로다.
    - 공통 `onError`(`composition.ts`)는 고치지 않는다. `PET_REQUIRED`는 커뮤니티 API만 돌려준다.
    - 파일: `frontend/features/community/hooks/usePosts.ts`, `frontend/features/community/components/{PostEditor,PostDetail}.tsx`, 테스트 `frontend/tests/community-access.test.ts`(`test("#790-S7 …")`: 세 갈래 각각 맞는 콜백만 불리는지)
-   - 저장·삭제가 이 함수를 거치는지는 `grep -n "communityFailure" frontend/features/community`로 호출부 6곳(목록·카테고리·더 불러오기·상세·저장·삭제)을 확인한다
+   - 저장·삭제가 이 함수를 거치는지는 `rg -n "communityFailure" frontend/features/community`로 호출부 6곳(목록·카테고리·더 불러오기·상세·저장·삭제)을 확인한다
    - 확인: `cd frontend && npx tsc --noEmit && npm run lint && node --experimental-strip-types --test tests/community-access.test.ts tests/empty-pet-entry.test.ts`
 5. 문서 고침
    - [post.md](post.md)의 #21-S7·#21-S12와 "누구나"로 쓴 목록·상세·카테고리 목록 설명 끝에 `(고침 #790: 반려동물 보유 회원만)`을 붙인다.
