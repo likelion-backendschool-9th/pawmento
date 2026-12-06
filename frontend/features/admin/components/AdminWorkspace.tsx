@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
-import type { ReportFilter } from "../utils/adminPreviewData";
+import type { QuestionListFilter, ReportFilter } from "../utils/adminPreviewData";
 import styles from "./AdminWorkspace.module.css";
 
 const sections = [
@@ -32,6 +32,21 @@ export function previewReportHref({ filter, page, reportId }: {
   if (reportId) query.set("report", reportId);
   const suffix = query.toString();
   return previewHref("reports") + (suffix ? `&${suffix}` : "");
+}
+
+export function previewQuestionHref({ filter, page, questionId }: {
+  filter?: QuestionListFilter;
+  page?: number;
+  questionId?: number | "new";
+} = {}) {
+  const query = new URLSearchParams();
+  if (filter?.q) query.set("q", filter.q);
+  if (filter && filter.mode !== "전체") query.set("mode", filter.mode);
+  if (filter && filter.status !== "전체") query.set("status", filter.status);
+  if (page && page > 1) query.set("page", String(page));
+  if (questionId) query.set("question", String(questionId));
+  const suffix = query.toString();
+  return previewHref("questions") + (suffix ? `&${suffix}` : "");
 }
 
 export function previewSection(value: string | null) {

@@ -12,11 +12,16 @@ export type PreviewReport = {
   memo?: string;
 };
 
+export type QuestionMode = "일상" | "정원";
+
 export type PreviewQuestion = {
-  id: string;
+  id: number;
   text: string;
-  mode: "일상" | "정원";
+  mode: QuestionMode;
   enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
 };
 
 const reports: PreviewReport[] = [
@@ -130,14 +135,96 @@ export function getPreviewMemberHistoryPage(member: PreviewMember, reports: Prev
   return getPreviewPage(history, requestedPage);
 }
 
-export function createAdminPreview(): { reports: PreviewReport[]; questions: PreviewQuestion[] } {
-  return {
-    reports,
-    questions: [
-      { id: "질문-001", text: "오늘 함께한 순간 중 무엇을 기억하고 싶나요?", mode: "일상", enabled: true },
-      { id: "질문-002", text: "우리 친구에게 편지를 쓴다면 어떤 말로 시작할까요?", mode: "정원", enabled: false },
-    ],
+const questionRows: [number, QuestionMode, boolean, string, string][] = [
+  [1, "일상", true, "오늘 함께한 순간 중 무엇을 기억하고 싶나요?", "2026.11.20 09:00"],
+  [2, "정원", false, "우리 친구에게 편지를 쓴다면 어떤 말로 시작할까요?", "2026.11.21 09:00"],
+  [3, "일상", true, "오늘 산책에서 가장 오래 머문 곳은 어디였나요?", "2026.11.24 09:00"],
+  [4, "정원", true, "오늘 다시 떠올리고 싶은 우리 친구의 모습은 무엇인가요?", "2026.11.26 09:00"],
+  [5, "일상", false, "오늘 새로 알게 된 습관이 있었나요?", "2026.11.28 09:00"],
+  [6, "일상", true, "오늘의 Best 장면을 한 문장으로 남겨 볼까요?", "2026.12.01 09:00"],
+  [7, "정원", true, "함께 걷던 길 중 가장 생각나는 곳은 어디인가요?", "2026.12.03 09:00"],
+];
+
+const questions: PreviewQuestion[] = questionRows.map(([id, mode, enabled, text, at]) => ({
+  id, mode, enabled, text, createdAt: at, updatedAt: at, version: 0,
+}));
+
+export const questionModeFilters = ["전체", "일상", "정원"] as const;
+export const questionStatusFilters = ["전체", "활성", "비활성"] as const;
+export type QuestionListFilter = {
+  q: string;
+  mode: typeof questionModeFilters[number];
+  status: typeof questionStatusFilters[number];
+};
+
+const questionTextLimit = 300;
+
+// 실제 질문 API의 strip 후 1~300자 기준을 따르고, 저장할 수 없는 널 문자는 거절한다.
+function normalizeQuestionInput(input: string) {
+  const text = input.trim();
+  return text.length <= questionTextLimit && !text.includes("\u0000") ? text : null;
+}
+
+export function parseQuestionSearch(input: string) {
+  const q = normalizeQuestionInput(input);
+  return q === null ? { status: "invalid" } as const : { status: "valid", q } as const;
+}
+
+export function getPreviewQuestionPage(items: PreviewQuestion[], filter: QuestionListFilter, requestedPage: number) {
+  const q = filter.q.toLowerCase();
+  const filtered = items
+    .filter((item) => item.text.toLowerCase().includes(q)
+      && (filter.mode === "전체" || item.mode === filter.mode)
+      && (filter.status === "전체" || item.enabled === (filter.status === "활성")))
+    .sort((a, b) => b.id - a.id);
+  return getPreviewPage(filtered, requestedPage);
+}
+
+// 예시 시계는 데모 기준 시각 또는 마지막 변경 시각에서 1분씩 흐른다. 시각 문자열은 한국 시간 `YYYY.MM.DD HH:mm`이다.
+const previewClockStart = "2026.12.05 15:00";
+
+function nextPreviewTime(items: PreviewQuestion[]) {
+  const latest = items.reduce((max, { updatedAt }) => updatedAt > max ? updatedAt : max, previewClockStart);
+  const [year, month, day, hour, minute] = latest.split(/[. :]+/).map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day, hour, minute + 1));
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${next.getUTCFullYear()}.${pad(next.getUTCMonth() + 1)}.${pad(next.getUTCDate())} ${pad(next.getUTCHours())}:${pad(next.getUTCMinutes())}`;
+}
+
+export function createPreviewQuestion(items: PreviewQuestion[], mode: QuestionMode, input: string) {
+  const text = normalizeQuestionInput(input);
+  if (!text) return { status: "invalid" } as const;
+  const at = nextPreviewTime(items);
+  const question: PreviewQuestion = {
+    id: Math.max(0, ...items.map(({ id }) => id)) + 1, mode, text, enabled: true, createdAt: at, updatedAt: at, version: 0,
   };
+  return { status: "saved" as const, question, questions: [...items, question] };
+}
+
+export function updatePreviewQuestion(items: PreviewQuestion[], id: number, expectedVersion: number,
+  change: { text: string } | { enabled: boolean }) {
+  const current = items.find((item) => item.id === id);
+  if (!current) return { status: "missing" } as const;
+  const text = "text" in change ? normalizeQuestionInput(change.text) : current.text;
+  if (!text) return { status: "invalid" } as const;
+  if (current.version !== expectedVersion) return { status: "conflict" } as const;
+  const question: PreviewQuestion = {
+    ...current, text, enabled: "enabled" in change ? change.enabled : current.enabled,
+    updatedAt: nextPreviewTime(items), version: current.version + 1,
+  };
+  return { status: "saved" as const, question, questions: items.map((item) => item.id === id ? question : item) };
+}
+
+// 다른 관리자가 같은 질문을 먼저 저장한 상황을 예시로 만든다.
+export function applyOtherAdminQuestionEdit(items: PreviewQuestion[], id: number) {
+  const current = items.find((item) => item.id === id);
+  if (!current) return items;
+  const result = updatePreviewQuestion(items, id, current.version, { text: `${current.text} (다른 관리자 수정)` });
+  return result.status === "saved" ? result.questions : items;
+}
+
+export function createAdminPreview(): { reports: PreviewReport[]; questions: PreviewQuestion[] } {
+  return { reports, questions };
 }
 
 export function resolvePreviewReport(reports: PreviewReport[], id: string, status: ReportResolution, memo: string) {
