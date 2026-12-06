@@ -179,6 +179,24 @@ class SocialLoginScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#701-S3 내 정보는 이메일로 가입한 회원에게 hasPassword true를, 구글로만 가입한 회원에게 false를 준다")
+	void memberResponseTellsWhetherPasswordExists() throws Exception {
+		String localEmail = uniqueEmail();
+		signUp(localEmail).andExpect(status().isCreated());
+		MvcResult local = login(localEmail, "correct-password").andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasPassword").value(true))
+			.andReturn();
+		mockMvc.perform(get("/api/v1/members/me").cookie(accessTokenCookie(local)))
+			.andExpect(jsonPath("$.hasPassword").value(true));
+
+		MvcResult social = socialLogin("google", google(uniqueSub(), uniqueEmail(), "다윗")).andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasPassword").value(false))
+			.andReturn();
+		mockMvc.perform(get("/api/v1/members/me").cookie(accessTokenCookie(social)))
+			.andExpect(jsonPath("$.hasPassword").value(false));
+	}
+
+	@Test
 	@DisplayName("#40-S15 #40-S16 DB 제약은 같은 소셜 계정과 같은 이메일을 각각 다른 예외로 알려준다")
 	void uniqueConstraintsAreTranslated() {
 		String sub = uniqueSub();
