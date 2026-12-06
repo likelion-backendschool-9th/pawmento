@@ -1,37 +1,26 @@
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { getPreviewReportPage, reportFilters, type PreviewReport, type ReportResolution } from "../utils/adminPreviewData";
-import { ReportTable } from "./AdminOverview";
-import { PreviewPagination, previewReportHref } from "./AdminWorkspace";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPreviewReportSource, type PreviewReport, type ReportResolution } from "../utils/adminPreviewData";
+import { parseReportListSearch } from "../utils/reportListState";
+import { AdminReportList } from "./AdminReportList";
+import { previewReportHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type ResolveReport = (id: string, status: ReportResolution, memo: string) => void;
 
+// 실제 /admin/reports와 같은 목록 화면에 예시 데이터 출처를 넘긴다. 상세와 처리·기각은 데모에서만 계속 제공한다 (#666-R3)
 export function AdminReportPreview({ reports, resolve }: { reports: PreviewReport[]; resolve: ResolveReport }) {
   const search = useSearchParams();
-  const router = useRouter();
-  const filter = reportFilters.find((option) => option === search.get("status")) ?? "전체";
-  const { page, pageCount, items } = getPreviewReportPage(reports, filter, Number(search.get("page")));
+  const source = useMemo(() => createPreviewReportSource(reports), [reports]);
+  const query = parseReportListSearch(search) ?? { status: "PENDING" as const, cursor: null };
   const selectedId = search.get("report");
   const selected = reports.find(({ id }) => id === selectedId);
-  const listHref = previewReportHref({ filter, page });
-  const changePage = (nextPage: number) => router.push(previewReportHref({ filter, page: nextPage }), { scroll: false });
+  const listHref = previewReportHref(query);
 
   return <div className={selectedId ? styles.dashboardGrid : undefined}>
-    <section className={styles.panel} aria-labelledby="admin-report-list">
-      <div className={styles.panelHeading}>
-        <h2 id="admin-report-list">접수된 신고</h2>
-        <label>신고 상태 <select value={filter} onChange={(event) => {
-          const nextFilter = reportFilters.find((option) => option === event.target.value);
-          router.replace(previewReportHref({ filter: nextFilter }), { scroll: false });
-        }}>
-          {reportFilters.map((option) => <option key={option}>{option}</option>)}
-        </select></label>
-      </div>
-      <ReportTable reports={items} reportHref={(reportId) => previewReportHref({ filter, page, reportId })} />
-      <PreviewPagination page={page} pageCount={pageCount} label="신고 목록 페이지" onChange={changePage} />
-    </section>
+    <AdminReportList source={source} href={(next) => previewReportHref(next)} selectedId={selectedId}
+      rowHref={(row) => previewReportHref({ ...query, reportId: row.reportId })} />
     {selectedId && <section className={styles.panel} aria-labelledby="admin-report-detail">
       <div className={styles.panelHeading}>
         <h2 id="admin-report-detail">신고 상세</h2>

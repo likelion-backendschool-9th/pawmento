@@ -4,10 +4,16 @@ import { adminLoginDestination } from "../features/member/utils/adminLoginDestin
 import { destinationAfterSocialLogin } from "../features/member/oauth.ts";
 import { isAdminPath } from "../features/shell/utils/httpEntryRoute.ts";
 import {
-  createAdminPreview, createPreviewQuestion, getPreviewMemberHistoryPage, getPreviewQuestionPage, getPreviewReportPage,
-  lookupPreviewMember, parseQuestionSearch, previewDays, reportCounts, resolvePreviewReport, updatePreviewQuestion,
+  createAdminPreview, createPreviewQuestion, createPreviewReportSource, getPreviewMemberHistoryPage, getPreviewQuestionPage,
+  lookupPreviewMember, parseQuestionSearch, previewDays, previewReportPage, reportCounts, resolvePreviewReport, updatePreviewQuestion,
   type QuestionListFilter,
 } from "../features/admin/utils/adminPreviewData.ts";
+import { createAdminReportApi } from "../features/admin/api/adminReportApi.ts";
+import {
+  formatReportTime, parseReportListSearch, previousCursor, rememberNext, type CursorHistory,
+} from "../features/admin/utils/reportListState.ts";
+import { ApplicationError } from "../lib/application/ApplicationError.ts";
+import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
 
 test("#645-S15 관리자 로그인은 허용된 초대 주소만 복원하고 반려동물 조회 없이 진입한다", async () => {
   const admin = { role: "ADMIN" } as const;
@@ -41,15 +47,15 @@ test("#645-S12 관리자 하위 경로만 관리자 진입 처리에 포함한�
 
 test("#791-S2 예시 신고 처리·기각의 사유, 대상 상태와 집계를 반영한다", () => {
   const initial = createAdminPreview();
-  const processed = resolvePreviewReport(initial.reports, "보고-001", "처리 완료", "검토 완료");
-  const dismissed = resolvePreviewReport(processed, "보고-002", "기각", "조치 대상 아님");
+  const processed = resolvePreviewReport(initial.reports, "1004", "처리 완료", "검토 완료");
+  const dismissed = resolvePreviewReport(processed, "1003", "기각", "조치 대상 아님");
   assert.deepEqual(reportCounts(dismissed), { "대기": 1, "처리 완료": 2, "기각": 1 });
   assert.equal(processed[0].memo, "검토 완료");
   assert.equal(processed[0].targetStatus, "숨김");
   assert.equal(dismissed[1].memo, "조치 대상 아님");
   assert.equal(dismissed[1].targetStatus, "공개");
-  assert.equal(resolvePreviewReport(processed, "보고-001", "기각", "다른 사유")[0].status, "처리 완료");
-  assert.equal(resolvePreviewReport(initial.reports, "보고-003", "처리 완료", "대상 삭제 확인")[2].targetStatus, "삭제됨");
+  assert.equal(resolvePreviewReport(processed, "1004", "기각", "다른 사유")[0].status, "처리 완료");
+  assert.equal(resolvePreviewReport(initial.reports, "1002", "처리 완료", "대상 삭제 확인")[2].targetStatus, "삭제됨");
 });
 
 test("#645-S11 예시 신고를 초기화하고 두 기간의 공통 날짜 값을 유지한다", () => {
@@ -58,16 +64,18 @@ test("#645-S11 예시 신고를 초기화하고 두 기간의 공통 날짜 값�
   assert.deepEqual(previewDays(30).slice(-7), previewDays(7));
 });
 
+// (고침 #666) 쪽 번호 대신 상태별 커서로 나눈다
 test("#791-S1 데모 신고 목록을 상태별로 페이지를 나누고 원문 만료와 빈 결과를 구분한다", () => {
   const { reports } = createAdminPreview();
-  const first = getPreviewReportPage(reports, "대기", 1);
-  assert.deepEqual(first.items.map(({ id }) => id), ["보고-001", "보고-002"]);
-  assert.equal(first.pageCount, 2);
+  const first = previewReportPage(reports, { status: "PENDING", cursor: null });
+  assert.deepEqual(first.items.map(({ reportId }) => reportId), ["1004", "1003"]);
+  assert.equal(first.nextCursor, "1003");
 
-  const second = getPreviewReportPage(reports, "대기", 99);
-  assert.equal(second.page, 2);
-  assert.deepEqual(second.items.map(({ id, snapshot }) => [id, snapshot]), [["보고-003", null]]);
-  assert.deepEqual(getPreviewReportPage(reports, "기각", 2), { page: 1, pageCount: 1, items: [] });
+  const second = previewReportPage(reports, { status: "PENDING", cursor: first.nextCursor });
+  assert.deepEqual(second.items.map(({ reportId, snapshotTitle, snapshotExpired }) => [reportId, snapshotTitle, snapshotExpired]),
+    [["1002", null, true]]);
+  assert.equal(second.nextCursor, null);
+  assert.deepEqual(previewReportPage(reports, { status: "DISMISSED", cursor: null }), { items: [], nextCursor: null });
 });
 
 test("#794-S1 회원 ID와 정확한 닉네임·태그로만 회원을 찾고 형식 오류와 결과 없음을 구분한다", () => {
@@ -95,18 +103,18 @@ test("#794-S2 직접 소유 수와 관계별 신고를 표시하고 허용된 �
   assert.equal(secondMember.ownedPetCount, 0);
 
   let { reports } = createAdminPreview();
-  reports = resolvePreviewReport(reports, "보고-001", "처리 완료", "공개 가능한 조치 사유");
-  reports = resolvePreviewReport(reports, "보고-002", "기각", "이력 표에서 숨기는 사유");
+  reports = resolvePreviewReport(reports, "1004", "처리 완료", "공개 가능한 조치 사유");
+  reports = resolvePreviewReport(reports, "1003", "기각", "이력 표에서 숨기는 사유");
 
   const first = getPreviewMemberHistoryPage(firstMember.member, reports.toReversed(), 1);
   assert.equal(first.pageCount, 2);
   assert.deepEqual(first.items.map(({ id, role, status, memo }) => [id, role, status, memo]), [
-    ["보고-001", "신고자", "처리 완료", "공개 가능한 조치 사유"],
-    ["보고-002", "신고 대상 작성자", "기각", undefined],
+    ["1004", "신고자", "처리 완료", "공개 가능한 조치 사유"],
+    ["1003", "신고 대상 작성자", "기각", undefined],
   ]);
 
   const second = getPreviewMemberHistoryPage(firstMember.member, reports, 2);
-  assert.deepEqual(second.items.map(({ id }) => id), ["보고-004"]);
+  assert.deepEqual(second.items.map(({ id }) => id), ["1001"]);
   assert.deepEqual(getPreviewMemberHistoryPage(secondMember.member, reports, 2), { page: 1, pageCount: 1, items: [] });
 });
 
@@ -147,4 +155,99 @@ test("#800-S2 등록한 정원 질문의 ID와 모드를 유지하며 문구 수
   assert.deepEqual([restored.id, restored.mode, restored.text, restored.enabled, restored.version],
     [8, "정원", "처음 만난 날은 어떤 하루였나요?", true, 3]);
   assert.equal(updatePreviewQuestion(enabled.questions, 8, 2, { text: "오래된 버전" }).status, "conflict");
+});
+
+// 관리자 신고 목록 API의 응답 DTO. 시나리오마다 필요한 칸만 바꾼다
+const reportItem = (reportId: number, overrides: Record<string, unknown> = {}) => ({
+  reportId, targetType: "POST", targetId: reportId + 100, status: "PENDING", reasonType: "SPAM",
+  createdAt: "2026-12-05T15:30:00Z", snapshotTitle: `신고 ${reportId}`, snapshotExpired: false, targetState: "VISIBLE", ...overrides,
+});
+
+function reportHttp(respond: (path: string) => unknown) {
+  const paths: string[] = [];
+  const http = {
+    get: async (path: string) => {
+      paths.push(path);
+      const result = respond(path);
+      if (result instanceof Error) throw result;
+      return result;
+    },
+  } as unknown as ApiClient;
+  return { paths, api: createAdminReportApi(http) };
+}
+
+test("#666-S1 받은 커서를 그대로 보내고 이전은 방문 기록의 앞 커서, 기록이 없으면 첫 페이지로 간다", async () => {
+  const pages: Record<string, unknown> = {
+    "status=PENDING": { items: [reportItem(50), reportItem(49)], nextCursor: "49" },
+    "status=PENDING&cursor=49": { items: [reportItem(48), reportItem(47)], nextCursor: 47 },
+    "status=PENDING&cursor=47": { items: [reportItem(46)], nextCursor: null },
+    "status=DISMISSED": { items: [], nextCursor: null },
+  };
+  const { paths, api } = reportHttp((path) => pages[path.replace("/admin/reports?", "")]);
+  let history: CursorHistory = [null];
+  let page = await api.list({ status: "PENDING", cursor: null });
+  history = rememberNext(history, null, page.nextCursor!);
+  page = await api.list({ status: "PENDING", cursor: "49" });
+  history = rememberNext(history, "49", page.nextCursor!);
+  const last = await api.list({ status: "PENDING", cursor: "47" });
+  assert.equal(last.nextCursor, null, "마지막 페이지에서는 다음 버튼이 꺼진다");
+  assert.deepEqual(paths, ["/admin/reports?status=PENDING", "/admin/reports?status=PENDING&cursor=49", "/admin/reports?status=PENDING&cursor=47"]);
+
+  assert.equal(previousCursor(history, "47"), "49");
+  // 브라우저 뒤로 가기로 둘째 페이지에 온 뒤의 ‘이전’은 기록에서 현재 커서를 찾아 첫 페이지로 간다
+  assert.equal(previousCursor(history, "49"), null);
+  // 새로고침으로 기록이 비면 ‘첫 페이지로’를 보인다
+  assert.equal(previousCursor([null], "47"), undefined);
+  assert.deepEqual(rememberNext(history, "49", "40"), [null, "49", "40"], "중간에서 다음으로 가면 뒤 기록을 버린다");
+  assert.deepEqual(await api.list({ status: "DISMISSED", cursor: null }), { items: [], nextCursor: null });
+
+  // 주소는 상태가 없으면 대기이고, 형식에 맞지 않는 상태·커서는 null이라 화면이 대기 첫 페이지로 바꾼다
+  assert.deepEqual(parseReportListSearch(new URLSearchParams("")), { status: "PENDING", cursor: null });
+  assert.deepEqual(parseReportListSearch(new URLSearchParams("status=RESOLVED&cursor=12")), { status: "RESOLVED", cursor: "12" });
+  for (const search of ["status=ALL", "cursor=0", "cursor=abc", "cursor=-1", "cursor=9223372036854775808"]) {
+    assert.equal(parseReportListSearch(new URLSearchParams(search)), null, search);
+  }
+});
+
+test("#666-S2 만료 여부와 대상 상태를 그대로 옮기고 한국 시간으로 보이며 일시 오류와 잘못된 응답을 구분한다", async () => {
+  let fail = true;
+  const { paths, api } = reportHttp(() => {
+    if (fail) { fail = false; return new ApiError(503, "UNAVAILABLE", "잠시 후 다시 시도해 주세요."); }
+    return {
+      items: [
+        reportItem(9, { targetState: "DELETED", snapshotTitle: "삭제된 글의 제목" }),
+        reportItem(8, { snapshotExpired: true, snapshotTitle: null, targetState: "MISSING", reasonType: "PRIVACY" }),
+      ],
+      nextCursor: null,
+    };
+  });
+  await assert.rejects(api.list({ status: "PENDING", cursor: "10" }), (error: unknown) =>
+    error instanceof ApplicationError && error.code === "REQUEST_FAILED");
+  const page = await api.list({ status: "PENDING", cursor: "10" });
+  assert.deepEqual(paths, ["/admin/reports?status=PENDING&cursor=10", "/admin/reports?status=PENDING&cursor=10"], "다시 시도는 같은 상태와 커서로 조회한다");
+  assert.deepEqual(page.items.map(({ reportId, snapshotTitle, snapshotExpired, targetState }) =>
+    [reportId, snapshotTitle, snapshotExpired, targetState]), [["9", "삭제된 글의 제목", false, "DELETED"], ["8", null, true, "MISSING"]]);
+  assert.equal(formatReportTime("2026-12-05T15:30:00Z"), "2026.12.06 00:30");
+
+  for (const broken of [
+    { items: [reportItem(1, { status: "UNKNOWN" })], nextCursor: null },
+    { items: [reportItem(1, { snapshotExpired: true })], nextCursor: null },
+    { items: [], nextCursor: "0" },
+  ]) {
+    await assert.rejects(reportHttp(() => broken).api.list({ status: "PENDING", cursor: null }), (error: unknown) =>
+      error instanceof ApplicationError && error.code === "INVALID_RESPONSE");
+  }
+});
+
+test("#666-S3 401은 로그인, 403은 권한 오류로 구분하고 데모는 업무 API 없이 같은 커서로 이동한다", async () => {
+  for (const [status, code] of [[401, "UNAUTHORIZED"], [403, "FORBIDDEN"]] as const) {
+    const { api } = reportHttp(() => new ApiError(status, "ERROR", "거부"));
+    await assert.rejects(api.list({ status: "PENDING", cursor: null }), (error: unknown) =>
+      error instanceof ApplicationError && error.code === code);
+  }
+  const demo = createPreviewReportSource(createAdminPreview().reports);
+  const first = await demo.list({ status: "PENDING", cursor: null });
+  const second = await demo.list({ status: "PENDING", cursor: first.nextCursor });
+  assert.deepEqual([...first.items, ...second.items].map(({ reportId }) => reportId), ["1004", "1003", "1002"]);
+  assert.deepEqual((await demo.list({ status: "RESOLVED", cursor: null })).items.map(({ reportId }) => reportId), ["1001"]);
 });

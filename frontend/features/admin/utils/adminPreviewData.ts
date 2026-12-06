@@ -1,10 +1,17 @@
+import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/reportApi.ts";
+import type {
+  AdminReportListQuery, AdminReportListSource, AdminReportPage, AdminReportRow, AdminReportStatus, AdminReportTargetState,
+} from "../types/adminReport.ts";
 export type ReportStatus = "대기" | "처리 완료" | "기각";
 export type ReportResolution = Exclude<ReportStatus, "대기">;
 
 export type PreviewReport = {
   id: string;
   title: string;
+  reasonType: ReportReasonType;
   reason: string;
+  /** UTC ISO-8601. 공용 신고 목록이 한국 시간으로 바꿔 보인다 */
+  createdAt: string;
   received: string;
   status: ReportStatus;
   targetStatus: "공개" | "숨김" | "삭제됨";
@@ -24,31 +31,31 @@ export type PreviewQuestion = {
   version: number;
 };
 
-const reports: PreviewReport[] = [
+// 예시 신고 ID는 API의 reportId처럼 숫자이고, 커서 이동을 확인하도록 내림차순으로 둔다 (#666 화면과 데이터 흐름)
+const reportRows: Omit<PreviewReport, "reason">[] = [
   {
-    id: "보고-001", title: "반복 광고 게시글", reason: "스팸·광고", received: "12.05 14:02", status: "대기",
+    id: "1004", title: "반복 광고 게시글", reasonType: "SPAM", createdAt: "2026-12-05T05:02:00Z", received: "12.05 14:02", status: "대기",
     targetStatus: "공개",
     snapshot: { title: "반복 광고 게시글", body: "반려동물 용품을 할인 중입니다. 구매 문의는 홍보 계정에 남겨 주세요." },
   },
   {
-    id: "보고-002", title: "비방성 표현이 포함된 게시글", reason: "욕설·비방", received: "12.05 13:41", status: "대기",
+    id: "1003", title: "비방성 표현이 포함된 게시글", reasonType: "ABUSE", createdAt: "2026-12-05T04:41:00Z", received: "12.05 13:41", status: "대기",
     targetStatus: "공개",
     snapshot: { title: "비방성 표현이 포함된 게시글", body: "이 사진을 올린 보호자는 배려가 없네요. 다음 모임에는 부르지 마세요." },
   },
   {
-    id: "보고-003", title: "보관 기간이 지난 신고", reason: "부적절한 내용", received: "12.05 12:58", status: "대기",
+    id: "1002", title: "보관 기간이 지난 신고", reasonType: "HARMFUL", createdAt: "2026-12-05T03:58:00Z", received: "12.05 12:58", status: "대기",
     targetStatus: "삭제됨", snapshot: null,
   },
   {
-    id: "보고-004", title: "커뮤니티 이용 수칙을 위반한 게시글", reason: "스팸·광고", received: "12.05 11:20", status: "처리 완료",
+    id: "1001", title: "커뮤니티 이용 수칙을 위반한 게시글", reasonType: "SPAM", createdAt: "2026-12-05T02:20:00Z", received: "12.05 11:20", status: "처리 완료",
     targetStatus: "숨김",
     snapshot: { title: "커뮤니티 이용 수칙을 위반한 게시글", body: "동물용품 공동구매 안내를 다시 올립니다." },
     memo: "반복 광고 게시글을 숨김 처리했어요.",
   },
 ];
-
-export const reportFilters = ["전체", "대기", "처리 완료", "기각"] as const;
-export type ReportFilter = typeof reportFilters[number];
+// 사유 문구는 사용자 신고 화면의 사유 이름을 그대로 쓴다 (#666-R2)
+const reports: PreviewReport[] = reportRows.map((row) => ({ ...row, reason: REPORT_REASON_LABELS[row.reasonType] }));
 
 function getPreviewPage<T>(items: T[], requestedPage: number) {
   const pageSize = 2;
@@ -59,9 +66,31 @@ function getPreviewPage<T>(items: T[], requestedPage: number) {
   return { page, pageCount, items: items.slice(start, start + pageSize) };
 }
 
-export function getPreviewReportPage(reports: PreviewReport[], filter: ReportFilter, requestedPage: number) {
-  const filtered = filter === "전체" ? reports : reports.filter((report) => report.status === filter);
-  return getPreviewPage(filtered, requestedPage);
+const previewStatus: Record<ReportStatus, AdminReportStatus> = { "대기": "PENDING", "처리 완료": "RESOLVED", "기각": "DISMISSED" };
+const previewTargetState: Record<PreviewReport["targetStatus"], AdminReportTargetState> = { "공개": "VISIBLE", "숨김": "HIDDEN", "삭제됨": "DELETED" };
+
+export function toApiReportStatus(status: ReportStatus): AdminReportStatus {
+  return previewStatus[status];
+}
+
+export function toAdminReportRow(report: PreviewReport): AdminReportRow {
+  return {
+    reportId: report.id, status: previewStatus[report.status], reasonType: report.reasonType, createdAt: report.createdAt,
+    snapshotTitle: report.snapshot?.title ?? null, snapshotExpired: !report.snapshot, targetState: previewTargetState[report.targetStatus],
+  };
+}
+
+// 예시 데이터도 실제 API처럼 상태 하나를 신고 ID 내림차순으로, 한 페이지 2건씩 커서로 나눈다 (#666 화면과 데이터 흐름)
+export function previewReportPage(reports: PreviewReport[], { status, cursor }: AdminReportListQuery): AdminReportPage {
+  const rows = reports.map(toAdminReportRow).filter((row) => row.status === status
+    && (cursor === null || BigInt(row.reportId) < BigInt(cursor)))
+    .sort((a, b) => (BigInt(b.reportId) > BigInt(a.reportId) ? 1 : -1));
+  const items = rows.slice(0, 2);
+  return { items, nextCursor: rows.length > 2 ? items[items.length - 1].reportId : null };
+}
+
+export function createPreviewReportSource(reports: PreviewReport[]): AdminReportListSource {
+  return { list: async (query) => previewReportPage(reports, query) };
 }
 
 export type MemberStatus = "정상";
@@ -90,9 +119,9 @@ const members: PreviewMember[] = [
     id: "예시-101", nickname: "예시회원", tag: "0101",
     joinedAt: "2026.12.01 09:10", status: "정상", petRoles: ["소유", "가족"],
     reportRelations: {
-      "보고-001": { role: "신고자", showMemo: true },
-      "보고-002": { role: "신고 대상 작성자", showMemo: false },
-      "보고-004": { role: "신고 대상 작성자", showMemo: true },
+      "1004": { role: "신고자", showMemo: true },
+      "1003": { role: "신고 대상 작성자", showMemo: false },
+      "1001": { role: "신고 대상 작성자", showMemo: true },
     },
   },
   {

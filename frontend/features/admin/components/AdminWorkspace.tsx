@@ -2,7 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
-import type { QuestionListFilter, ReportFilter } from "../utils/adminPreviewData";
+import { AdminReportScreen } from "./AdminReportScreen";
+import type { AdminReportListQuery } from "../types/adminReport";
+import { toApiReportStatus, type QuestionListFilter, type ReportStatus } from "../utils/adminPreviewData";
+import { reportListSearch } from "../utils/reportListState";
 import styles from "./AdminWorkspace.module.css";
 
 const sections = [
@@ -21,17 +24,15 @@ export function previewHref(section: AdminSection) {
   return section === "overview" ? "/admin-preview" : `/admin-preview?view=${section}`;
 }
 
-export function previewReportHref({ filter, page, reportId }: {
-  filter?: ReportFilter;
-  page?: number;
-  reportId?: string;
-} = {}) {
-  const query = new URLSearchParams();
-  if (filter && filter !== "전체") query.set("status", filter);
-  if (page && page > 1) query.set("page", String(page));
+export function previewReportHref({ status = "PENDING", cursor = null, reportId }: Partial<AdminReportListQuery> & { reportId?: string } = {}) {
+  const query = reportListSearch({ status, cursor });
   if (reportId) query.set("report", reportId);
-  const suffix = query.toString();
-  return previewHref("reports") + (suffix ? `&${suffix}` : "");
+  return `${previewHref("reports")}&${query}`;
+}
+
+// 상태 없이 상세를 열면 처리 완료 신고가 대기 목록 옆에 열리므로 신고의 상태를 함께 넘긴다 (#666 화면과 데이터 흐름)
+export function previewReportDetailHref({ id, status }: { id: string; status: ReportStatus }) {
+  return previewReportHref({ status: toApiReportStatus(status), reportId: id });
 }
 
 export function previewQuestionHref({ filter, page, questionId }: {
@@ -67,16 +68,24 @@ export function PreviewPagination({ page, pageCount, label, onChange }: {
   </nav>;
 }
 
+const realSections: Partial<Record<string, AdminSection>> = { "/admin": "overview", "/admin/reports": "reports" };
+
+function realHref(section: AdminSection) {
+  return section === "reports" ? "/admin/reports" : "/admin";
+}
+
 type WorkspaceProps =
   | { pathname: string; allowed?: boolean; onSignOut?: () => void; preview?: false }
   | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode; controls?: ReactNode };
 
 export function AdminWorkspace(props: WorkspaceProps) {
-  const visible = props.preview ? sections : sections.slice(0, 1);
-  const current = visible.find(({ id }) => id === (props.preview ? props.section : "overview"));
-  const href = props.preview ? previewHref : () => "/admin";
+  // 실제 화면은 서버와 연결된 운영 현황과 신고 관리만 메뉴에 보인다 (#666-R1)
+  const visible = props.preview ? sections : sections.slice(0, 2);
+  const realSection = props.preview ? undefined : realSections[props.pathname.replace(/\/$/, "")];
+  const current = visible.find(({ id }) => id === (props.preview ? props.section : realSection));
+  const href = props.preview ? previewHref : realHref;
   const denied = !props.preview && props.allowed === false;
-  const unavailable = !props.preview && props.pathname.replace(/\/$/, "") !== "/admin";
+  const unavailable = !props.preview && !realSection;
   const title = denied ? "관리자 권한이 필요해요" : unavailable ? "아직 연결되지 않은 화면이에요" : current?.label;
 
   if (denied) {
@@ -123,7 +132,7 @@ export function AdminWorkspace(props: WorkspaceProps) {
           <h1>{title}</h1>
           {props.preview && props.controls}
         </div>
-        {props.preview ? props.children : <section className={styles.panel}>
+        {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen /> : <section className={styles.panel}>
           <p>{unavailable ? "업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요." : "연결된 운영 기능이 없어요."}</p>
           {unavailable && <Link className="button primary" href="/admin">운영 현황으로</Link>}
         </section>}
