@@ -33,11 +33,26 @@ class MpfJpegTest {
   }
 
   @Test
-  @DisplayName("#893-S4 MPF 첫 항목의 크기가 실제 주 JPEG 끝과 다르면 거부한다")
-  void rejectsFalseBoundary() throws Exception {
-    Path input = Files.write(work.resolve("input"), container(ByteOrder.BIG_ENDIAN, 10));
-    assertThrows(MediaValidationFailedException.class, () -> MpfJpeg.split(input, work));
+  @DisplayName("#893-S4 잘못된 MPF 경계·속성 오프셋과 보조 JPEG의 중첩 인덱스를 거부한다")
+  void rejectsInvalidMpfStructure() throws Exception {
+    int primarySize = PRIMARY.length + 90;
+    byte[] badAttributeOffset = container(ByteOrder.BIG_ENDIAN, primarySize);
+    ByteBuffer.wrap(badAttributeOffset).putInt(10 + 46, 82);
+
+    byte[] nestedIndex = container(ByteOrder.BIG_ENDIAN, primarySize);
+    ByteBuffer.wrap(nestedIndex).putInt(10 + 70, primarySize);
+    var nested = new ByteArrayOutputStream();
+    nested.write(nestedIndex, 0, primarySize);
+    nested.write(nestedIndex, 0, primarySize);
+
+    for (byte[] invalid : new byte[][] {
+        container(ByteOrder.BIG_ENDIAN, 10), badAttributeOffset, nested.toByteArray()
+    }) {
+      Path input = Files.write(work.resolve("input"), invalid);
+      assertThrows(MediaValidationFailedException.class, () -> MpfJpeg.split(input, work));
+    }
     assertFalse(Files.exists(work.resolve("primary.jpg")));
+    assertFalse(Files.exists(work.resolve("auxiliary.jpg")));
   }
 
   private static byte[] container(ByteOrder order, int primarySize) {

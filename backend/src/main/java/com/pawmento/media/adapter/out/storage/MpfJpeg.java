@@ -24,18 +24,29 @@ final class MpfJpeg {
     }
     verifyIndex(bytes, primary);
     var auxiliary = scan(bytes, primary.end(), bytes.length, false);
-    require(auxiliary.end() == bytes.length && auxiliary.mpfStart() < 0);
+    require(auxiliary.end() == bytes.length);
+    if (auxiliary.mpfStart() >= 0) {
+      var tiff = mpfTiff(bytes, auxiliary);
+      verifyAttributes(tiff, uint(tiff, 4), 8, 0, true);
+    }
 
     Path first = work.resolve("primary.jpg");
     Path second = work.resolve("auxiliary.jpg");
-    try (var out = Files.newOutputStream(first, StandardOpenOption.CREATE_NEW)) {
-      out.write(bytes, 0, primary.mpfStart());
-      out.write(bytes, primary.mpfEnd(), primary.end() - primary.mpfEnd());
-    }
-    try (var out = Files.newOutputStream(second, StandardOpenOption.CREATE_NEW)) {
-      out.write(bytes, primary.end(), bytes.length - primary.end());
-    }
+    writeImage(first, bytes, 0, primary);
+    writeImage(second, bytes, primary.end(), auxiliary);
     return new Inputs(first, second);
+  }
+
+  private static void writeImage(Path file, byte[] bytes, int start, Envelope image)
+      throws IOException {
+    try (var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)) {
+      if (image.mpfStart() < 0) {
+        out.write(bytes, start, image.end() - start);
+        return;
+      }
+      out.write(bytes, start, image.mpfStart() - start);
+      out.write(bytes, image.mpfEnd(), image.end() - image.mpfEnd());
+    }
   }
 
   static void checkSingleImage(Path original) throws IOException {
@@ -85,21 +96,24 @@ final class MpfJpeg {
     throw new MediaValidationFailedException("INVALID_STATIC_IMAGE");
   }
 
-  private static void verifyIndex(byte[] bytes, Envelope primary) {
-    int base = primary.mpfStart() + 8;
-    int end = primary.mpfEnd();
+  private static ByteBuffer mpfTiff(byte[] bytes, Envelope image) {
+    int base = image.mpfStart() + 8;
+    int end = image.mpfEnd();
     require(end - base >= 8);
     int order = word(bytes, base);
     require(order == 0x4949 || order == 0x4d4d);
     var tiff = ByteBuffer.wrap(bytes, base, end - base).slice()
         .order(order == 0x4949 ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
     require(tiff.getShort(2) == 42);
+    return tiff;
+  }
+
+  private static void verifyIndex(byte[] bytes, Envelope primary) {
+    int base = primary.mpfStart() + 8;
+    var tiff = mpfTiff(bytes, primary);
     long offset = uint(tiff, 4);
-    require(offset >= 8 && offset <= tiff.limit() - 2);
+    int tableEnd = ifdEnd(tiff, offset, 8);
     int ifd = (int) offset;
-    int count = Short.toUnsignedInt(tiff.getShort(ifd));
-    int tableEnd = ifd + 2 + count * 12 + 4;
-    require(tableEnd <= tiff.limit() && uint(tiff, tableEnd - 4) == 0);
     boolean version = false;
     boolean countFound = false;
     long entries = -1;
@@ -125,11 +139,41 @@ final class MpfJpeg {
       }
     }
     require(version && countFound && entries >= tableEnd && entries <= tiff.limit() - 32);
+    long attributes = uint(tiff, tableEnd - 4);
+    if (attributes != 0) verifyAttributes(tiff, attributes, tableEnd, entries, false);
+
     int first = (int) entries;
     require(uint(tiff, first + 8) == 0 && uint(tiff, first + 4) == primary.end());
     int second = first + 16;
     require(base + uint(tiff, second + 8) == primary.end()
         && uint(tiff, second + 4) == bytes.length - primary.end());
+  }
+
+  private static int ifdEnd(ByteBuffer tiff, long offset, int minimum) {
+    require(offset >= minimum && offset <= tiff.limit() - 6);
+    int start = (int) offset;
+    int end = start + 2 + Short.toUnsignedInt(tiff.getShort(start)) * 12 + 4;
+    require(end <= tiff.limit());
+    return end;
+  }
+
+  private static void verifyAttributes(
+      ByteBuffer tiff, long offset, int minimum, long indexEntries, boolean requireVersion) {
+    int end = ifdEnd(tiff, offset, minimum);
+    require(indexEntries == 0 || end <= indexEntries || offset >= indexEntries + 32);
+    require(uint(tiff, end - 4) == 0);
+    boolean version = false;
+    for (int at = (int) offset + 2; at < end - 4; at += 12) {
+      int tag = Short.toUnsignedInt(tiff.getShort(at));
+      require(tag < 0xb001 || tag > 0xb004);
+      if (tag == 0xb000) {
+        require(!version && tiff.getShort(at + 2) == 7 && uint(tiff, at + 4) == 4
+            && tiff.get(at + 8) == '0' && tiff.get(at + 9) == '1'
+            && tiff.get(at + 10) == '0' && tiff.get(at + 11) == '0');
+        version = true;
+      }
+    }
+    require(!requireVersion || version);
   }
 
   private static long uint(ByteBuffer bytes, int offset) {
