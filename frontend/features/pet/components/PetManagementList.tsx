@@ -19,6 +19,7 @@ import { Icon } from "@/components/Icon";
 import { initialPetManagementTab, petManagementModeHref } from "../utils/petManagementMode";
 import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import { PetList } from "./PetScreens";
+import { usePetCardRemoval } from "./PetManagementRemoval";
 import listStyles from "./PetManagementList.module.css";
 
 export function PetManagementList() {
@@ -51,6 +52,7 @@ function ServerList({ session, listMine }: {
   const [chosenMode, setMode] = useState<ManagedPet["mode"] | null>(null);
   const selectedMode = useOptionalSelectedPetContext()?.state.pet?.mode;
   const [attempt, setAttempt] = useState(0);
+  const removal = usePetCardRemoval(() => setAttempt((previous) => previous + 1));
   const { ready, source, accountId } = session;
 
   useLayoutEffect(() => {
@@ -67,6 +69,7 @@ function ServerList({ session, listMine }: {
   return (
     <>
       <PetManagementHeading familyJoin />
+      {removal.listNotice()}
       <PetManagementTabs value={mode} onChange={setMode}>
       {state.status === "loading" && <ListLoading />}
       {state.status === "error" && (
@@ -84,14 +87,15 @@ function ServerList({ session, listMine }: {
       {state.status === "ready" &&
         (state.pets.length ? (
           <div className={listStyles.cards}>
-            {state.pets.filter((pet) => pet.mode === mode).map((pet) => (
-              <ManagedPetCard key={pet.id} pet={pet} />
+            {state.pets.filter((pet) => pet.mode === mode && pet.id !== removal.removedId).map((pet) => (
+              <ManagedPetCard key={pet.id} pet={pet} removal={removal} />
             ))}
           </div>
         ) : null)}
       {/* 가족 반려동물은 내 목록 조회의 성공 여부와 따로 불러온다 */}
       <MyFamilyPets mode={mode} showEmpty={state.status === "ready" && !state.pets.some((pet) => pet.mode === mode)} />
       </PetManagementTabs>
+      {removal.dialog()}
     </>
   );
 }
@@ -115,14 +119,18 @@ function LoginRequired() {
   );
 }
 
-function ManagedPetCard({ pet }: { pet: ManagedPet }) {
+function ManagedPetCard({ pet, removal }: { pet: ManagedPet; removal: ReturnType<typeof usePetCardRemoval> }) {
   const birth = managedPetBirthInfo(pet);
   return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
     mode={pet.mode} role="OWNER"
     birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
     profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
-    // 삭제는 관리 상세(#814 흐름)에 있다. 카드의 삭제 버튼은 연동 이슈에서 연다
-    managementActions={<Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>}>
+    // 보호자 전용 버튼. 삭제는 #814 제거 흐름을 목록 화면이 이어 간다 (#836, #870)
+    managementActions={<>
+      <Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
+      {removal.button(pet)}
+      {removal.cardNotice(pet)}
+    </>}>
     <ServerPetSelectButton petId={pet.id} indicateCurrent />
   </PetManagementCard>;
 }

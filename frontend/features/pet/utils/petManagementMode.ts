@@ -36,9 +36,9 @@ export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: str
       waitingBack: listBack,
     } as const;
   }
+  // 프로필에는 모드 변경 버튼이 없어(#836) 이 진입에서는 모드 화면을 열지 않는다. 그래서 모드 화면의 복귀 문구도 없다 (#870)
   return {
     viewOnLoad: "profile",
-    backLabel: "프로필로 돌아가기",
     returnHref: null,
     waitingBack: listBack,
   } as const;

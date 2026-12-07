@@ -2,12 +2,66 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { messageOf } from "../../shell/utils/presentation.ts";
 
 export type PetRemovalError = {
-  status: "login-required" | "forbidden" | "missing" | "conflict" | "unconfirmed" | "list-unconfirmed";
+  status: "login-required" | "forbidden" | "missing" | "conflict" | "unconfirmed" | "list-unconfirmed" | "lost-list-unconfirmed";
   message: string;
 };
 
 // 마지막 반려동물이면 가족 유무로 삭제와 가족 승계를 나눠 확인한다 (#708-R1)
 export type LastPetRemoval = "delete" | "transfer";
+
+type SelectionState = { status: string; requestedId: string | null };
+type SelectionSource = {
+  getSnapshot: () => SelectionState;
+  reenter: () => Promise<unknown>;
+  // 진입·탭 복귀·같은 주소 재확인 중 가장 늦게 시작한 확인이 끝날 때까지 기다린다(selectionRuns)
+  settled: () => Promise<void>;
+};
+
+// 제거한 아이와 상관없는 선택이다. 다른 아이를 확인해 뒀거나(ready), 여러 마리라 고르지 않았거나,
+// 다른 아이를 확인하는 중이면(‘이 아이와 기록하기’) 그 조회를 그대로 두고 관리 목록만 다시 읽는다 (#870-S1, #887 리뷰)
+function keepsSelection(state: SelectionState, removedId: string) {
+  if (state.status === "ready") return true;
+  if (state.status === "unselected") return state.requestedId === null;
+  return state.status === "loading" && state.requestedId !== null && state.requestedId !== removedId;
+}
+
+// 확인은 끝났는데 고른 아이를 잃은 채다. 남은 아이가 한 마리라 자동으로 연결하던 그 아이도 그 사이 접근을 잃었다.
+// 남은 목록을 다시 확인해야 0마리(/welcome)인지 알 수 있다 (#887 재리뷰)
+function lostAutoSelection(state: SelectionState) {
+  return state.status === "unselected" && state.requestedId !== null;
+}
+
+// 자동 연결한 아이를 연달아 잃을 때 다시 확인하는 최대 횟수. 넘기면 실패로 보고 목록에서 다시 시도하게 한다
+const maxLostRechecks = 3;
+
+/** 제거로 접근을 잃은 뒤 공통 선택을 정리한다 (#870-S1·S2).
+ * kept: 다시 확인하지 않았다. settled: 다시 확인을 마쳤다. failed: 최신 확인이 조회 실패로 끝났다.
+ * 이미 진입·탭 복귀 확인이 진행 중이면 새로 시작하지 않고, 가장 늦게 시작한 확인이 끝날 때까지 기다린다.
+ * 실패는 enter()의 반환값이 아니라 상태로 판단한다. 여러 마리라 고르지 않은 경우도 false라서다 */
+export async function recheckSelectionAfterRemoval(selection: SelectionSource, removedId: string, isCurrent: () => boolean) {
+  if (keepsSelection(selection.getSnapshot(), removedId)) return "kept";
+  if (selection.getSnapshot().status !== "loading") void selection.reenter();
+  await selection.settled();
+  for (let left = maxLostRechecks; isCurrent() && lostAutoSelection(selection.getSnapshot()); left--) {
+    if (left === 0) return "failed";
+    void selection.reenter();
+    await selection.settled();
+  }
+  return selection.getSnapshot().status === "error" ? "failed" : "settled";
+}
+
+// 204 뒤 공통 선택을 다시 확인하지 못했다. 제거 요청은 다시 보내지 않고 '목록 다시 확인'으로 목록과 선택만 다시 확인한다 (#870-S2)
+export const selectionUnconfirmed: PetRemovalError = {
+  status: "list-unconfirmed",
+  message: "프로필은 제거했어요. 남은 반려동물 목록을 확인하지 못했어요.",
+};
+
+// 404·권한 상실 뒤 '관리 목록 확인'에서 공통 선택을 다시 확인하지 못했다. 204를 받지 않았으므로 제거했다고 표시하지 않고,
+// 다시 시도해도 '관리 목록 확인'으로 이어 간다 (#85-S25·S26, #887 리뷰)
+export const lostListUnconfirmed: PetRemovalError = {
+  status: "lost-list-unconfirmed",
+  message: "반려동물 목록을 확인하지 못했어요. 관리 목록을 다시 확인해 주세요.",
+};
 
 const listUnavailable = "반려동물 목록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
 // 제거는 끝났고 이동할 곳만 정하지 못한 상태다. 제거 요청을 다시 보내지 않는다 (#708-R2)
@@ -42,10 +96,12 @@ type RemovalActions = {
   getManagedPet: () => Promise<unknown>;
   getAccessiblePet: () => Promise<unknown>;
   denyAccess: () => void;
-  // 남은 목록을 확인해 이동할 때까지 관리 상세를 열어 둔다 (#708-S7)
-  holdDetail: () => void;
-  closeDetail: () => void;
-  onRemoved: (destination: "/welcome" | "/pets") => void;
+  // 남은 목록을 확인하고 공통 선택을 다시 확인할 때까지 관리 목록(/pets)을 열어 둔다 (#708-S7, #870-S2)
+  holdList: () => void;
+  // 접근을 잃은 아이의 카드를 목록에서 뺀다. 진행 상태와 안내는 목록 화면에 남는다 (#870)
+  closeCard: () => void;
+  // 0마리면 첫 시작 화면으로 가고, 남아 있으면 /pets에서 공통 선택을 다시 확인한 뒤 목록을 다시 읽는다 (#708-S6, #870-S1·S2)
+  onRemoved: (destination: "/welcome" | "/pets") => void | Promise<void>;
   onReload: () => void;
   setBusy: (value: boolean) => void;
   setPreviewError: (message: string) => void;
@@ -63,13 +119,15 @@ async function moveAfterRemoval(actions: RemovalActions) {
   }
   if (!actions.isCurrent()) return;
   actions.setFailure(undefined);
-  actions.onRemoved(remaining.length ? "/pets" : "/welcome");
+  await actions.onRemoved(remaining.length ? "/pets" : "/welcome");
 }
 
-// 대상 접근을 잃었으면(제거 성공·대상 없음·권한 상실) 선택 상태를 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2, #814 재리뷰)
+// 대상 접근을 잃었으면(제거 성공·대상 없음·권한 상실) 목록을 붙잡은 뒤 선택 상태를 정리하고 그 카드를 뺀다.
+// 기록 중인 아이였으면 선택이 접근 상실로 바뀌어도 /pets가 확인 중 화면으로 내려가지 않는다 (#708-R2, #870-S2)
 function closeLostPet(actions: RemovalActions) {
+  actions.holdList();
   actions.denyAccess();
-  actions.closeDetail();
+  actions.closeCard();
 }
 
 export function createPetRemovalFlow() {
@@ -130,9 +188,8 @@ export function createPetRemovalFlow() {
           return;
         }
         if (!actions.isCurrent()) return;
-        // 204면 목록 확인 전에 대상 접근·선택을 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2).
-        // 목록 확인을 기다리는 동안 탭 복귀 재조회가 이 화면을 내리지 않게 먼저 붙잡아 둔다 (#708-S7, #814 재리뷰)
-        actions.holdDetail();
+        // 204면 목록 확인 전에 대상 접근·선택을 정리하고 그 카드를 뺀다 (#708-R2).
+        // 목록 확인을 기다리는 동안 탭 복귀 재조회가 이 화면을 내리지 않게 먼저 붙잡아 둔다 (#708-S7, #870-S2)
         closeLostPet(actions);
         await moveAfterRemoval(actions);
       });

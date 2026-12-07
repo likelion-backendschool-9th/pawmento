@@ -40,6 +40,9 @@
 
 .managementActions { display:flex; align-items:flex-start; gap:8px; margin-top:10px; }
 .managementActions > * { flex:1; min-width:0; }
+/* 카드 삭제 실패 안내는 두 버튼 아래 한 줄을 다 쓴다 (#870) */
+.managementActions { flex-wrap:wrap; }
+.managementActions > .actionNotice { flex-basis:100%; }
 .manageButton { width:100%; min-height:42px; padding-inline:10px; border-radius:99px; font-size:13px; gap:7px; }
 .manageButton.deleteButton { background:#fffbfa; border-color:#e6cbc7; color:#a86661; }
 .manageButton.deleteButton:hover { background:#f8eae7; }
