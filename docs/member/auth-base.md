@@ -26,9 +26,23 @@ pet, diary를 비롯한 거의 모든 API가 "지금 로그인한 회원이 누�
 
 - #14-S8 [테스트] 권한이 없으면 403과 JSON 에러를 받는다. 기존 보안 응답 단위 검사에 더해 `QuestionAdminReadScenarioTest`의 #31-S22에서 `/api/v1/admin/questions`·원본 상세 GET의 무인증 401·USER 403·현재 ADMIN 허용과 실제 로그인 JWT 쿠키의 역할 회수 후 403을 요청 전체로 확인한다. 관리자 질문 등록은 `QuestionAdminCreateScenarioTest`의 #31-S22/S24에서 정상 201·무인증 401·USER/권한 회수 403과 직접 호출의 현재 역할 검사를 확인한다. 수정 API의 정상 요청 검증은 해당 구현 단계에서 추가한다. (고침 #31: 질문 등록 요청 전체 검사 추가) (고침 #31: 관리자 질문 조회 경로의 인증·현재 역할 검사 연결)
 
+### 쓰는 동안 로그인 연장 (#898)
+
+관련 이슈: [#898](https://github.com/likelion-backendschool-9th/pawmento/issues/898). 12/7 QA에서 로그인 1시간 뒤에는 앱을 계속 쓰고 있어도 401이 나, 다이어리 작성 화면이 쓰던 글을 비웠다.
+
+- #898-R1 로그인한 요청의 토큰이 발급 5분을 넘겼으면 같은 회원·역할·세대로 새 토큰(유효 1시간)을 발급해 쿠키를 바꾼다(슬라이딩 만료). 쓰는 동안에는 로그인이 이어지고, 마지막 요청 뒤 55~60분 동안 요청이 없을 때만 끊긴다. 마지막 요청 때 토큰 나이가 5분 미만이면 연장하지 않아, 그만큼 일찍 끊긴다. (고침 #898: #903 리뷰, 30분 기준이면 30~60분이라 다이어리 작성 중 끊길 수 있음) refresh 토큰은 두지 않는다.
+
+시나리오는 모두 [`SessionRenewalScenarioTest`](../../backend/src/test/java/com/pawmento/member/SessionRenewalScenarioTest.java)에 있다.
+
+- #898-S1 [테스트] 발급 5분이 안 된 토큰으로 요청하면 쿠키가 바뀌지 않는다. 5분이 지난 토큰으로 요청하면 정상 응답과 함께 로그인 때와 같은 속성(HttpOnly, SameSite=Lax, 1시간)의 새 쿠키를 받고, 새 토큰은 회원 id·역할·세대가 같다. 새 쿠키로 계속 쓸 수 있다.
+- #898-S2 [테스트] 관리자(`role: ADMIN`) 토큰은 5분이 지나도 연장하지 않는다. 관리자 경로는 토큰의 역할로 막아, 역할을 회수해도 이미 받은 토큰은 만료까지(최대 1시간) 쓸 수 있다는 정책([관리자 신고 Q2](../admin/report-management.md))이 연장으로 사라지지 않게 한다.
+- #898-S3 [테스트] 탈퇴(`DELETE /members/me`)와 동의 거절(`POST /members/me/consents/decline`)은 응답에서 토큰 쿠키를 지운다. 토큰이 5분 넘게 지났어도 새 쿠키를 함께 내리지 않아, 지운 로그인이 되살아나지 않는다.
+
+구현: `global/security`의 `AccessTokenRenewer`(오래된 토큰을 다시 발급)와 `AccessTokenRenewalFilter`(로그인한 요청마다 부름). 필터는 `SecurityConfig`가 `AuthorizationFilter` 뒤에 넣어, 토큰 검증(만료·세대)과 권한 확인을 통과한 요청만 본다. 회원을 다시 조회하지 않는다. 보안 설정만 띄우는 `@WebMvcTest`에는 `AccessTokenRenewer` 빈이 없어 필터를 넣지 않는다.
+
 ## 범위 밖
 
-refresh 토큰 재발급, 소셜 로그인, 비밀번호 변경·찾기, 이메일 인증, 회원 탈퇴, 프로필 수정, 가족 공유 권한. 스프린트 1의 member에서 다룬다.
+refresh 토큰 재발급(대신 #898의 쓰는 동안 연장), 소셜 로그인, 비밀번호 변경·찾기, 이메일 인증, 회원 탈퇴, 프로필 수정, 가족 공유 권한. 스프린트 1의 member에서 다룬다.
 
 ## 정한 것
 
