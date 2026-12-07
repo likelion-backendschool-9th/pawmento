@@ -1,12 +1,28 @@
 package com.pawmento.member;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,7 +37,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.adapter.in.web.SocialLinkCookie;
+import com.pawmento.member.application.exception.SocialLoginFailedException;
+import com.pawmento.member.application.port.out.LoadSocialProfilePort;
+import com.pawmento.member.application.port.out.SocialProfile;
 import com.pawmento.member.application.service.SocialLinkTokens;
+import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
@@ -34,6 +54,8 @@ class SocialAccountLinkScenarioTest {
 
 	private static final String LINK = "/api/v1/members/me/social-accounts/";
 
+	private static final String REDIRECT_URI = "http://localhost:3000/auth/callback/kakao";
+
 	@Autowired
 	private MockMvc mockMvc;
 
@@ -45,6 +67,187 @@ class SocialAccountLinkScenarioTest {
 
 	@Autowired
 	private SocialLinkTokens tokens;
+
+	@Autowired
+	private LoadSocialProfilePort socialProfiles;
+
+	// 정해 두지 않은 code는 제공자가 거절한다
+	@BeforeEach
+	void rejectUnknownCodes() {
+		doThrow(new SocialLoginFailedException("카카오 로그인에 실패했습니다. 다시 시도해 주세요."))
+			.when(socialProfiles).load(any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("#109-S6 이메일 회원이 카카오 연결을 시작해 받은 state와 쿠키로 연결하면 200과 카카오가 든 목록을 받고, 연결 요청은 지워지며, 그 카카오 계정으로 로그인하면 같은 회원이다")
+	void link() throws Exception {
+		Long a = signUp();
+		Cookie access = login(a);
+		String sub = "k-" + UUID.randomUUID();
+		Started started = start(access, null, "kakao");
+
+		link(access, started.browser(), "kakao", kakao(sub), started.state()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasPassword").value(true))
+			.andExpect(jsonPath("$.socialAccounts.length()").value(1))
+			.andExpect(jsonPath("$.socialAccounts[0].provider").value("KAKAO"));
+
+		assertThat(rows(a)).as("연결 요청은 한 번 쓰고 지운다").isEmpty();
+		MvcResult social = mockMvc.perform(post("/api/v1/auth/oauth/kakao").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"code\":\"%s\",\"redirectUri\":\"%s\"}".formatted(kakao(sub), REDIRECT_URI)))
+			.andExpect(status().isOk())
+			.andReturn();
+		assertThat(((Number) JsonPath.read(social.getResponse().getContentAsString(), "$.id")).longValue())
+			.as("카카오 로그인 회원").isEqualTo(a);
+	}
+
+	@Test
+	@DisplayName("#109-S7 다른 회원에 연결된 카카오 계정을 연결하면 409이고 목록은 그대로다")
+	void linkedToOtherMember() throws Exception {
+		Long a = signUp();
+		Long b = signUp();
+		String sub = "k-" + UUID.randomUUID();
+		linkedRow(b, "KAKAO", sub);
+		Cookie access = login(a);
+		Started started = start(access, null, "kakao");
+
+		link(access, started.browser(), "kakao", kakao(sub), started.state()).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"));
+
+		assertThat(linkedProviders(a)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("#109-S8 이미 카카오 계정이 연결된 회원이 다른 카카오 계정을 연결하면 409다")
+	void secondAccountOfSameProvider() throws Exception {
+		Long a = signUp();
+		linkedRow(a, "KAKAO", "k-" + UUID.randomUUID());
+		Cookie access = login(a);
+		Started started = start(access, null, "kakao");
+
+		link(access, started.browser(), "kakao", kakao("k-" + UUID.randomUUID()), started.state())
+			.andExpect(status().isConflict());
+
+		assertThat(linkedProviders(a)).containsExactly("KAKAO");
+	}
+
+	@Test
+	@DisplayName("#109-S9 이미 연결된 같은 카카오 계정을 다시 연결하면 200이고 목록에 카카오가 한 번만 있다")
+	void relinkSameAccount() throws Exception {
+		Long a = signUp();
+		String sub = "k-" + UUID.randomUUID();
+		linkedRow(a, "KAKAO", sub);
+		Cookie access = login(a);
+		Started started = start(access, null, "kakao");
+
+		link(access, started.browser(), "kakao", kakao(sub), started.state()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.socialAccounts.length()").value(1));
+	}
+
+	@Test
+	@DisplayName("#109-S11 [동시성] 두 회원이 각자 브라우저에서 같은 카카오 계정을 동시에 연결하면 하나만 200이고 나머지는 409다")
+	void concurrentLinkOfSameAccount() throws Exception {
+		Long a = signUp();
+		Long b = signUp();
+		Cookie accessA = login(a);
+		Cookie accessB = login(b);
+		Started startedA = start(accessA, null, "kakao");
+		Started startedB = start(accessB, null, "kakao");
+		String code = kakao("k-" + UUID.randomUUID());
+
+		List<Integer> statuses = concurrently(
+				() -> link(accessA, startedA.browser(), "kakao", code, startedA.state()).andReturn().getResponse().getStatus(),
+				() -> link(accessB, startedB.browser(), "kakao", code, startedB.state()).andReturn().getResponse().getStatus());
+
+		assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+		assertThat(linkedProviders(a).size() + linkedProviders(b).size()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#109-S17 state가 없거나, 다른 회원·다른 제공자·만료된 연결 요청이거나, 쿠키가 없거나 같은 회원의 다른 브라우저 쿠키면 403이고 제공자를 부르지 않으며 소셜 계정은 그대로다")
+	void invalidLinkState() throws Exception {
+		Long a = signUp();
+		Long b = signUp();
+		Cookie access = login(a);
+		String code = kakao("k-" + UUID.randomUUID());
+
+		Started mine = start(access, null, "kakao");
+		link(access, mine.browser(), "kakao", code, null).andExpect(status().isForbidden());
+		link(access, null, "kakao", code, mine.state()).andExpect(status().isForbidden());
+		// 같은 회원이 다른 브라우저에서 따로 시작했다
+		Started otherBrowser = start(login(a), null, "naver");
+		link(access, otherBrowser.browser(), "kakao", code, mine.state()).andExpect(status().isForbidden());
+		Started others = start(login(b), null, "kakao");
+		link(access, others.browser(), "kakao", code, others.state()).andExpect(status().isForbidden());
+		Started google = start(access, null, "google");
+		link(access, google.browser(), "kakao", code, google.state()).andExpect(status().isForbidden());
+		Started expired = start(access, null, "kakao");
+		jdbcTemplate.update("update social_link_state set expires_at = now() - interval '1 second' where state_hash = ?",
+				tokens.hash(expired.state()));
+		link(access, expired.browser(), "kakao", code, expired.state()).andExpect(status().isForbidden());
+
+		verify(socialProfiles, never()).load(any(), eq(code), any(), any());
+		assertThat(linkedProviders(a)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("#109-S19 [동시성] 같은 브라우저에서 같은 state로 연결 요청 두 개가 동시에 오면 하나만 200이고 다른 하나는 403이며, 제공자는 한 번만 부르고 연결 요청은 남지 않는다")
+	void concurrentSameState() throws Exception {
+		Long a = signUp();
+		Cookie access = login(a);
+		Started started = start(access, null, "kakao");
+		String code = kakao("k-" + UUID.randomUUID());
+
+		List<Integer> statuses = concurrently(
+				() -> link(access, started.browser(), "kakao", code, started.state()).andReturn().getResponse().getStatus(),
+				() -> link(access, started.browser(), "kakao", code, started.state()).andReturn().getResponse().getStatus());
+
+		assertThat(statuses).containsExactlyInAnyOrder(200, 403);
+		verify(socialProfiles, times(1)).load(any(), eq(code), any(), any());
+		assertThat(rows(a)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("#109-S20 제공자가 code를 거절하면 401이고, 같은 state로 다시 연결하면 403이다. 제공자는 한 번만 불리고 연결 요청은 남지 않으며 SOCIAL_LINK 쿠키는 지우지 않는다")
+	void providerRejectedThenSameState() throws Exception {
+		Long a = signUp();
+		Cookie access = login(a);
+		Started started = start(access, null, "kakao");
+		String rejected = "rejected-" + UUID.randomUUID();
+
+		MvcResult first = link(access, started.browser(), "kakao", rejected, started.state())
+			.andExpect(status().isUnauthorized()).andReturn();
+		link(access, started.browser(), "kakao", rejected, started.state()).andExpect(status().isForbidden());
+
+		verify(socialProfiles, times(1)).load(any(), eq(rejected), any(), any());
+		assertThat(rows(a)).isEmpty();
+		assertThat(first.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).as("쿠키를 지우지 않는다")
+			.noneMatch(header -> header.startsWith(SocialLinkCookie.NAME + "="));
+	}
+
+	@Test
+	@DisplayName("#109-S21 같은 브라우저에서 카카오 연결을 시작한 뒤 네이버를 새로 시작하면 카카오 state는 403이고 제공자를 부르지 않는다. 그 403과 성공 응답은 쿠키를 지우지 않아 네이버 연결은 200이다")
+	void restartInSameBrowser() throws Exception {
+		Long a = signUp();
+		Cookie access = login(a);
+		Started kakaoStarted = start(access, null, "kakao");
+		Started naverStarted = start(access, kakaoStarted.browser(), "naver");
+		String kakaoCode = kakao("k-" + UUID.randomUUID());
+		String naverCode = "code-" + UUID.randomUUID();
+		doReturn(new SocialProfile(AuthProvider.NAVER, "n-" + UUID.randomUUID(), null, "다윗"))
+			.when(socialProfiles).load(any(), eq(naverCode), any(), any());
+
+		MvcResult stale = link(access, naverStarted.browser(), "kakao", kakaoCode, kakaoStarted.state())
+			.andExpect(status().isForbidden()).andReturn();
+		MvcResult naver = link(access, naverStarted.browser(), "naver", naverCode, naverStarted.state())
+			.andExpect(status().isOk()).andReturn();
+
+		verify(socialProfiles, never()).load(any(), eq(kakaoCode), any(), any());
+		for (MvcResult result : List.of(stale, naver)) {
+			assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).as("쿠키를 지우지 않는다")
+				.noneMatch(header -> header.startsWith(SocialLinkCookie.NAME + "="));
+		}
+		assertThat(linkedProviders(a)).containsExactly("NAVER");
+	}
 
 	@Test
 	@DisplayName("#109-S21 연결을 시작하면 state는 본문으로, 브라우저 확인값은 연결 경로에만 붙는 HttpOnly 쿠키로 받고 DB에는 두 값의 해시만 남는다. 같은 브라우저에서 다른 제공자로 다시 시작하면 이전 연결 요청은 지워진다")
@@ -94,6 +297,72 @@ class SocialAccountLinkScenarioTest {
 	private ResultActions linkState(Cookie access, Cookie browser, String provider) throws Exception {
 		Cookie[] cookies = browser == null ? new Cookie[] { access } : new Cookie[] { access, browser };
 		return mockMvc.perform(post(LINK + provider + "/link-state").cookie(cookies).contentType(MediaType.APPLICATION_JSON));
+	}
+
+	private record Started(String state, Cookie browser) {
+	}
+
+	// 연결을 시작하고 state와 이 브라우저의 SOCIAL_LINK 쿠키를 돌려준다
+	private Started start(Cookie access, Cookie browser, String provider) throws Exception {
+		MvcResult result = linkState(access, browser, provider).andExpect(status().isOk()).andReturn();
+		Cookie issued = result.getResponse().getCookie(SocialLinkCookie.NAME);
+		assertThat(issued).isNotNull();
+		return new Started(JsonPath.read(result.getResponse().getContentAsString(), "$.state"),
+				new Cookie(SocialLinkCookie.NAME, issued.getValue()));
+	}
+
+	private ResultActions link(Cookie access, Cookie browser, String provider, String code, String state)
+			throws Exception {
+		Cookie[] cookies = browser == null ? new Cookie[] { access } : new Cookie[] { access, browser };
+		String stateJson = state == null ? "null" : "\"" + state + "\"";
+		return mockMvc.perform(post(LINK + provider).cookie(cookies).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"code\":\"%s\",\"state\":%s,\"redirectUri\":\"%s\"}".formatted(code, stateJson,
+					REDIRECT_URI)));
+	}
+
+	// code 하나에 카카오 계정 하나를 정해 두고 그 code를 돌려준다. 같은 계정이면 같은 code다
+	private String kakao(String sub) {
+		String code = "code-" + sub;
+		doReturn(new SocialProfile(AuthProvider.KAKAO, sub, null, "다윗"))
+			.when(socialProfiles).load(any(), eq(code), any(), any());
+		return code;
+	}
+
+	private void linkedRow(Long memberId, String provider, String sub) {
+		jdbcTemplate.update("""
+				insert into social_account (member_id, provider, provider_user_id, linked_at)
+				values (?, ?, ?, now())
+				""", memberId, provider, sub);
+	}
+
+	private List<String> linkedProviders(Long memberId) {
+		return jdbcTemplate.queryForList("select provider from social_account where member_id = ? order by id",
+				String.class, memberId);
+	}
+
+	// 두 요청을 같은 순간에 출발시킨다
+	@SafeVarargs
+	private List<Integer> concurrently(Callable<Integer>... requests) throws Exception {
+		ExecutorService executor = Executors.newFixedThreadPool(requests.length);
+		CountDownLatch ready = new CountDownLatch(1);
+		try {
+			List<Future<Integer>> futures = new ArrayList<>();
+			for (Callable<Integer> request : requests) {
+				futures.add(executor.submit(() -> {
+					ready.await();
+					return request.call();
+				}));
+			}
+			ready.countDown();
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<Integer> future : futures) {
+				statuses.add(future.get(10, TimeUnit.SECONDS));
+			}
+			return statuses;
+		}
+		finally {
+			executor.shutdownNow();
+		}
 	}
 
 	private List<List<String>> rows(Long memberId) {

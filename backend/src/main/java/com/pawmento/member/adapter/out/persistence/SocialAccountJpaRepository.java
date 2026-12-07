@@ -22,4 +22,7 @@ interface SocialAccountJpaRepository extends JpaRepository<SocialAccountJpaEntit
 
     // #109-S5 연결한 순서. 같은 시각이면 먼저 저장한 것부터
     List<SocialAccountJpaEntity> findByMemberIdOrderByLinkedAtAscIdAsc(Long memberId);
+
+    // #109-S8 이 회원에 같은 제공자의 계정이 이미 있는지
+    boolean existsByMemberIdAndProvider(Long memberId, AuthProvider provider);
 }
