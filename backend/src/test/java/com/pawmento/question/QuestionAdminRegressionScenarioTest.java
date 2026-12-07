@@ -233,6 +233,7 @@ class QuestionAdminRegressionScenarioTest {
     long late = answer(pendingPet, number(pendingPrompt, "promptId"), List.of());
     assertThat(answerDetail(pendingPet, late).get("question")).isEqualTo(prefix + " 원래 질문");
     assertThat(answerDetail(answeredPet, answer)).isEqualTo(originalAnswer);
+    clock.setInstant(clock.instant().plusSeconds(86400));
     as(owner, post(current(answeredPet))).andExpect(status().isConflict());
 
     advanceTime();

@@ -61,13 +61,12 @@ class QuestionProgressPersistenceAdapter
                 .toDomain());
   }
 
-  public Long lastQuestionId(Long petId, QuestionMode mode) {
+  public Optional<QuestionPrompt> findLatest(Long petId, QuestionMode mode) {
     return execute(
         () ->
             prompts
                 .findFirstByPetIdAndModeOrderBySequenceDesc(petId, mode)
-                .map(QuestionPromptJpaEntity::questionId)
-                .orElse(null));
+                .map(QuestionPromptJpaEntity::toDomain));
   }
 
   public Long savePrompt(QuestionPrompt prompt) {

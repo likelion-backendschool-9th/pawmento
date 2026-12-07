@@ -34,9 +34,14 @@ public class EnsureCurrentQuestionPromptService implements EnsureCurrentQuestion
       return new EnsureCurrentQuestionPromptResult(
           false, CurrentQuestionPromptValues.result(command.petId(), mode, current));
     }
+    var latest = store.findLatest(command.petId(), mode).orElse(null);
+    if (latest != null && CurrentQuestionPromptValues.completedToday(latest, clock)) {
+      return new EnsureCurrentQuestionPromptResult(
+          false, CurrentQuestionPromptValues.result(command.petId(), mode, latest));
+    }
     var candidates =
         progress.candidates(
-            questions.loadByMode(mode), store.lastQuestionId(command.petId(), mode));
+            questions.loadByMode(mode), latest == null ? null : latest.getQuestionId());
     if (candidates.isEmpty()) throw new QuestionPoolEmptyException();
     var selected = selection.select(candidates);
     var chosen =

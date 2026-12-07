@@ -10,7 +10,8 @@ import com.pawmento.question.application.port.in.*;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
-import java.time.*;
+import com.pawmento.support.TestClock;
+import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +34,12 @@ class QuestionPurgeScenarioTest {
   @Autowired SaveMediaAssetPort saveMedia;
   @Autowired TransactionTemplate tx;
   @Autowired JdbcTemplate jdbc;
-  @Autowired Clock clock;
+  @Autowired TestClock clock;
+
+  @AfterEach
+  void resetClock() {
+    clock.reset();
+  }
 
   @Test
   @DisplayName(
@@ -86,6 +92,7 @@ class QuestionPurgeScenarioTest {
     long byOwner = answer(owner, target, prompt, photo);
     long kept = answer(owner, other, prompt(owner, other));
     // 회차가 끝난 뒤 다음 질문을 받아, 진행이 아직 답하지 않은 배정을 가리키게 한다(fk_question_progress_current)
+    clock.setInstant(clock.instant().plusSeconds(86400));
     long unanswered = prompt(owner, target);
     assertThat(unanswered).as("답하지 않은 새 배정").isNotEqualTo(prompt);
 

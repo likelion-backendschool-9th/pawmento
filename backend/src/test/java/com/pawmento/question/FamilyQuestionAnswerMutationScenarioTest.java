@@ -93,12 +93,16 @@ class FamilyQuestionAnswerMutationScenarioTest {
     var baseline = get.get(new GetQuestionAnswerQuery(owner, pet, answer.answerId()));
     assertThat(baseline.answeredDate()).isEqualTo(LocalDate.of(2026, 11, 24));
     String path = "/api/v1/questions/answers/" + answer.answerId() + "?petId=" + pet;
+    var sameDay = prompts.ensure(new EnsureCurrentQuestionPromptCommand(owner, pet));
+    assertThat(sameDay.current().prompt().promptId()).isEqualTo(prompt);
+    clock.setInstant(Instant.parse("2026-11-24T15:00:00Z"));
     long next =
         prompts
             .ensure(new EnsureCurrentQuestionPromptCommand(owner, pet))
             .current()
             .prompt()
             .promptId();
+    assertThat(next).isNotEqualTo(prompt);
     for (long actor : new long[] {owner, other}) {
       as(
               actor,
