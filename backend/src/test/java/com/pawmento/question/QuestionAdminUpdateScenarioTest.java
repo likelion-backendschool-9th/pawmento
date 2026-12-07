@@ -190,7 +190,7 @@ class QuestionAdminUpdateScenarioTest {
     for (String content : new String[]{"", " ", "x".repeat(301), "bad\0text"})
       patch(json.writeValueAsString(Map.of("content", content, "version", 0)))
           .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", content).isEqualTo(400));
-    for (String field : new String[]{"mode", "seedKey", "questionId", "createdAt", "updatedAt", "memberId"})
+    for (String field : new String[]{"mode", "seedKey", "questionId", "createdAt", "updatedAt", "memberId", "unknownKeys"})
       patch("{\"enabled\":false,\"version\":0,\"" + field + "\":false}")
           .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", field).isEqualTo(400));
     for (String badId : new String[]{"0", "-1", "x", "9223372036854775808"})

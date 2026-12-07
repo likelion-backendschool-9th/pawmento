@@ -1,20 +1,19 @@
 package com.pawmento.question.adapter.in.web;
 
-import com.pawmento.question.adapter.in.web.exception.InvalidQuestionRequestException;
-import java.util.Set;
-import tools.jackson.databind.JsonNode;
+import static com.pawmento.question.adapter.in.web.exception.InvalidQuestionRequestException.MESSAGE;
 
-record CreateAdminQuestionRequest(String mode, String content) {
-  static CreateAdminQuestionRequest parse(JsonNode body) {
-    if (body == null || !body.isObject()) throw new InvalidQuestionRequestException();
-    for (String name : body.propertyNames()) {
-      if (!Set.of("mode", "content").contains(name)) throw new InvalidQuestionRequestException();
-    }
-    var mode = body.get("mode");
-    var content = body.get("content");
-    if (mode == null || !mode.isString()
-        || !Set.of("ACTIVE", "GARDEN").contains(mode.stringValue())
-        || content == null || !content.isString()) throw new InvalidQuestionRequestException();
-    return new CreateAdminQuestionRequest(mode.stringValue(), content.stringValue());
-  }
+import com.pawmento.global.web.RejectUnknownJsonKeys;
+import com.pawmento.global.web.StrictJson;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import tools.jackson.databind.annotation.JsonDeserialize;
+
+// 관리자 질문 등록. 받지 않는 키는 400으로 거절한다(@RejectUnknownJsonKeys). 모드 형식(ACTIVE·GARDEN)은 여기서, 내용 규칙은 도메인이 본다 (#675)
+@RejectUnknownJsonKeys
+record CreateAdminQuestionRequest(
+    @NotNull(message = MESSAGE)
+        @Pattern(regexp = "ACTIVE|GARDEN", message = MESSAGE)
+        @JsonDeserialize(using = StrictJson.class)
+        String mode,
+    @NotNull(message = MESSAGE) @JsonDeserialize(using = StrictJson.class) String content) {
 }
