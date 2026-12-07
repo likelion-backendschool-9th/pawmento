@@ -12,7 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
-import tools.jackson.databind.JsonNode;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/admin/questions")
@@ -25,8 +25,7 @@ public class AdminQuestionController {
 
   @PatchMapping("/{questionId}")
   AdminQuestionResponse update(@LoginMember Long member, @PathVariable Long questionId,
-      @RequestBody JsonNode body) {
-    var request = UpdateAdminQuestionRequest.parse(body);
+      @Valid @RequestBody UpdateAdminQuestionRequest request) {
     return AdminQuestionResponse.from(update.update(
         new UpdateAdminQuestionCommand(
             member, questionId, request.content(), request.enabled(), request.version())));
@@ -34,8 +33,8 @@ public class AdminQuestionController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  AdminQuestionResponse create(@LoginMember Long member, @RequestBody JsonNode body) {
-    var request = CreateAdminQuestionRequest.parse(body);
+  AdminQuestionResponse create(
+      @LoginMember Long member, @Valid @RequestBody CreateAdminQuestionRequest request) {
     return AdminQuestionResponse.from(
         create.create(new CreateAdminQuestionCommand(member, request.mode(), request.content())));
   }
