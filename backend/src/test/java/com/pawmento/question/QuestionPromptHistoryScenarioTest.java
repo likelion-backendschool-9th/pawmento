@@ -117,6 +117,7 @@ class QuestionPromptHistoryScenarioTest {
     assertThat(lists.list(query(owner, null, 0, 20)).items()).isEmpty();
     long first = prompt();
     answer(owner, first);
+    clock.setInstant(clock.instant().plusSeconds(86400));
     long second = prompt();
     modes.changeMode(new ChangePetModeCommand(owner, pet, "GARDEN"));
     long garden = prompt();
@@ -153,6 +154,7 @@ class QuestionPromptHistoryScenarioTest {
   void personalState() {
     long first = prompt();
     var original = answer(owner, first);
+    clock.setInstant(clock.instant().plusSeconds(86400));
     long next = prompt();
     var mine = details.get(detail(owner, first, 0, 20)).prompt();
     var family = details.get(detail(writer, first, 0, 20)).prompt();
@@ -327,6 +329,7 @@ class QuestionPromptHistoryScenarioTest {
     assertThat(databaseState()).isEqualTo(emptyBefore);
     long first = prompt();
     var answer = answer(owner, first);
+    clock.setInstant(clock.instant().plusSeconds(86400));
     long next = prompt();
     var before = details.get(detail(owner, first, 0, 20)).prompt();
     jdbc.update(
@@ -422,6 +425,7 @@ class QuestionPromptHistoryScenarioTest {
                         writer);
                   else {
                     answer(writer, prompt);
+                    clock.setInstant(clock.instant().plusSeconds(86400));
                     prompt();
                   }
                 } finally {
@@ -488,6 +492,7 @@ class QuestionPromptHistoryScenarioTest {
   @DisplayName("#31-S38 페이지가 커져도 회차/회원 N+1을 만들지 않고 회차 목록에서 답변 본문·첨부를 제외한다")
   void batchedSql() throws Exception {
     for (int i = 0; i < 4; i++) {
+      if (i > 0) clock.setInstant(clock.instant().plusSeconds(86400));
       long p = prompt();
       create.create(
           new CreateQuestionAnswerCommand(owner, pet, p, "사진 답변", List.of(asset(owner, false))));

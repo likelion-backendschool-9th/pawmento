@@ -157,6 +157,14 @@ class QuestionAnswerScenarioTest {
                 Boolean.class,
                 prompt))
         .isTrue();
+    clock.setInstant(Instant.parse("2026-11-26T14:59:59Z"));
+    call(get("/api/v1/questions/prompts/current?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.prompt.promptId").value(prompt));
+    call(post("/api/v1/questions/prompts/current?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.prompt.promptId").value(prompt));
+    clock.setInstant(Instant.parse("2026-11-26T15:00:00Z"));
     call(post("/api/v1/questions/prompts/current?petId=" + pet)).andExpect(status().isConflict());
     var beforeEdit =
         json(
@@ -208,8 +216,8 @@ class QuestionAnswerScenarioTest {
     long prompt = ensure();
     long id = id(json(create(prompt).andExpect(status().isCreated())));
     create(prompt).andExpect(status().isConflict());
-    long next = ensure();
     clock.setInstant(Instant.parse("2026-11-23T16:00:00Z"));
+    long next = ensure();
     var original = json(call(get(answerPath(id))).andExpect(status().isOk()));
     for (String body : List.of("{\"version\":0}", "{\"version\":0,\"attachmentIds\":[]}")) {
       var response =
@@ -265,6 +273,7 @@ class QuestionAnswerScenarioTest {
           .isEqualTo(allowed)
           .hasSize(3000);
       // 같은 회차에 다시 만들면 길이 검사 전에 409가 된다. 3,001자는 답이 없는 다음 회차로 보낸다.
+      clock.setInstant(clock.instant().plusSeconds(86400));
       long overPrompt = ensure();
       long rows = count("question_answer");
       String rejected = "가".repeat(3001);
@@ -366,16 +375,16 @@ class QuestionAnswerScenarioTest {
   void history() throws Exception {
     long first = ensure();
     long firstId = id(json(create(first).andExpect(status().isCreated())));
+    clock.setInstant(Instant.parse("2026-11-20T15:00:00Z"));
     long second = ensure();
     long secondId = id(json(create(second).andExpect(status().isCreated())));
-    clock.setInstant(Instant.parse("2026-11-20T15:00:00Z"));
     modes.changeMode(new ChangePetModeCommand(member, pet, "GARDEN"));
     long garden = ensure();
     create(garden).andExpect(status().isCreated());
     String path = "/api/v1/questions/answers?petId=" + pet;
     call(get(
             path
-                + "&mode=ACTIVE&from=2026-11-20&to=2026-11-20&authorMemberId="
+                + "&mode=ACTIVE&from=2026-11-20&to=2026-11-21&authorMemberId="
                 + member
                 + "&page=0&size=1"))
         .andExpect(status().isOk())
@@ -390,7 +399,7 @@ class QuestionAnswerScenarioTest {
         .andExpect(jsonPath("$.totalElements").value(1));
     call(get(path + "&from=2026-11-21"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.totalElements").value(1));
+        .andExpect(jsonPath("$.totalElements").value(2));
     call(get(path + "&page=2147483647&size=100"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isEmpty())

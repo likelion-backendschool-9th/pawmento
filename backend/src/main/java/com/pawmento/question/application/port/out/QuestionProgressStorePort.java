@@ -12,7 +12,7 @@ public interface QuestionProgressStorePort {
 
   QuestionPrompt loadPrompt(Long promptId);
 
-  Long lastQuestionId(Long petId, QuestionMode mode);
+  Optional<QuestionPrompt> findLatest(Long petId, QuestionMode mode);
 
   Long savePrompt(QuestionPrompt prompt);
 

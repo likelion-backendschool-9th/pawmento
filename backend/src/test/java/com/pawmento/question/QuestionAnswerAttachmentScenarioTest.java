@@ -208,8 +208,8 @@ class QuestionAnswerAttachmentScenarioTest {
                     .andExpect(jsonPath("$.answer.attachments[0].available").value(true))));
     assertThat(refs(image)).isEqualTo(1);
     assertThat(refs(audio)).isEqualTo(1);
-    long next = ensure();
     clock.setInstant(Instant.parse("2026-11-23T16:00:00Z"));
+    long next = ensure();
     call(patch(answerPath(answer))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"version\":0,\"attachmentIds\":[" + audio + "," + image + "]}"))
@@ -342,8 +342,9 @@ class QuestionAnswerAttachmentScenarioTest {
   @DisplayName("#31-S18 [외부] 실제 첨부가 있으면 참조 수가 0으로 잘못돼도 정리·직접 삭제로부터 보호하고 공유 파일은 마지막 연결 제거 때만 삭제한다")
   void actualLinksAndSharedAssets() throws Exception {
     long a = asset(false),
-        first = id(json(attach(ensure(), a).andExpect(status().isCreated()))),
-        second = id(json(attach(ensure(), a).andExpect(status().isCreated())));
+        first = id(json(attach(ensure(), a).andExpect(status().isCreated())));
+    clock.setInstant(clock.instant().plusSeconds(86400));
+    long second = id(json(attach(ensure(), a).andExpect(status().isCreated())));
     assertThat(refs(a)).isEqualTo(2);
     jdbc.update(
         "update media_assets set reference_count=0,unattached_expires_at=? where id=?",

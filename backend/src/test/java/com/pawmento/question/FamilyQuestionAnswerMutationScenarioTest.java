@@ -69,6 +69,34 @@ class FamilyQuestionAnswerMutationScenarioTest {
     return mvc.perform(request.with(jwt().jwt(j -> j.subject("" + actor))));
   }
 
+  @Test
+  @DisplayName("#31-S39 가족은 최초 답변 당일 같은 질문에 답하고 자정 이후 다음 회차를 받는다")
+  void sharesPromptUntilMidnight() throws Exception {
+    clock.setInstant(Instant.parse("2026-11-24T14:59:58Z"));
+    long prompt = prompts.ensure(new EnsureCurrentQuestionPromptCommand(writer, pet))
+        .current().prompt().promptId();
+    answers.create(new CreateQuestionAnswerCommand(writer, pet, prompt, "첫 가족 답변"));
+
+    clock.setInstant(Instant.parse("2026-11-24T14:59:59Z"));
+    String current = "/api/v1/questions/prompts/current?petId=" + pet;
+    as(other, get(current)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.prompt.promptId").value(prompt));
+    as(other, post("/api/v1/questions/prompts/" + prompt + "/answers?petId=" + pet)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"다른 가족 답변\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.completedNow").value(false))
+        .andExpect(jsonPath("$.answer.author.memberId").value(other));
+
+    clock.setInstant(Instant.parse("2026-11-24T15:00:00Z"));
+    as(other, get(current)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.prompt").doesNotExist());
+    long next = prompts.ensure(new EnsureCurrentQuestionPromptCommand(other, pet))
+        .current().prompt().promptId();
+    assertThat(next).isNotEqualTo(prompt);
+    as(writer, get(current)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.prompt.promptId").value(next));
+  }
+
   @ParameterizedTest
   @CsvSource({"ACTIVE,false", "ACTIVE,true", "GARDEN,false", "GARDEN,true"})
   @DisplayName(
@@ -93,12 +121,16 @@ class FamilyQuestionAnswerMutationScenarioTest {
     var baseline = get.get(new GetQuestionAnswerQuery(owner, pet, answer.answerId()));
     assertThat(baseline.answeredDate()).isEqualTo(LocalDate.of(2026, 11, 24));
     String path = "/api/v1/questions/answers/" + answer.answerId() + "?petId=" + pet;
+    var sameDay = prompts.ensure(new EnsureCurrentQuestionPromptCommand(owner, pet));
+    assertThat(sameDay.current().prompt().promptId()).isEqualTo(prompt);
+    clock.setInstant(Instant.parse("2026-11-24T15:00:00Z"));
     long next =
         prompts
             .ensure(new EnsureCurrentQuestionPromptCommand(owner, pet))
             .current()
             .prompt()
             .promptId();
+    assertThat(next).isNotEqualTo(prompt);
     for (long actor : new long[] {owner, other}) {
       as(
               actor,
