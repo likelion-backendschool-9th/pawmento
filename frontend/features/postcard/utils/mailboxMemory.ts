@@ -133,7 +133,7 @@ export async function restoreMailboxMemory(
   }
 }
 
-export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Google Gemini API)로 보내져요.";
+export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 외부 AI 서비스(Google Gemini API)로 보내져요.";
 export const postcardNoteLimit = 200;
 
 type PostcardDraft = {
