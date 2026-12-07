@@ -50,8 +50,9 @@ class ProcessLocationRevocationsServiceTest {
 		when(photos.eraseUploadedBy(eq(2L), anyLong(), any())).thenReturn(LocationErasureProgress.PENDING);
 		when(photos.eraseUploadedBy(eq(3L), anyLong(), any())).thenReturn(LocationErasureProgress.DONE);
 		when(walks.eraseWrittenBy(anyLong())).thenReturn(LocationErasureProgress.DONE);
+		when(load.lockStillProcessing(anyLong(), anyLong())).thenReturn(true);
 		ProcessLocationRevocationsService service = new ProcessLocationRevocationsService(load, save, diaries, photos,
-				walks, usage, Clock.fixed(NOW, ZoneOffset.UTC));
+				walks, new RevokedLocationUsageEraser(load, usage), Clock.fixed(NOW, ZoneOffset.UTC));
 
 		assertThat(service.processPending()).isEqualTo(1);
 

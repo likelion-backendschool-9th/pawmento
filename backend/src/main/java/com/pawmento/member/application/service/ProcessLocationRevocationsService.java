@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.pawmento.member.application.port.in.ProcessLocationRevocationsUseCase;
-import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
 import com.pawmento.member.application.port.out.EraseRevokedDiaryLocationsPort;
 import com.pawmento.member.application.port.out.EraseRevokedPhotoLocationsPort;
 import com.pawmento.member.application.port.out.EraseRevokedWalksPort;
@@ -39,7 +38,7 @@ public class ProcessLocationRevocationsService implements ProcessLocationRevocat
 	private final EraseRevokedDiaryLocationsPort eraseRevokedDiaryLocationsPort;
 	private final EraseRevokedPhotoLocationsPort eraseRevokedPhotoLocationsPort;
 	private final EraseRevokedWalksPort eraseRevokedWalksPort;
-	private final DeleteLocationUsagePort deleteLocationUsagePort;
+	private final RevokedLocationUsageEraser revokedLocationUsageEraser;
 	private final Clock clock;
 
 	@Override
@@ -75,11 +74,11 @@ public class ProcessLocationRevocationsService implements ProcessLocationRevocat
 		LocationErasureProgress photos = attempt(job, "사진",
 				() -> eraseRevokedPhotoLocationsPort.eraseUploadedBy(memberId, job.mediaUpperAssetId(), guard));
 		LocationErasureProgress walks = attempt(job, "산책", () -> eraseRevokedWalksPort.eraseWrittenBy(memberId));
-		// 수락 때 지웠어도 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 늦게 남을 수 있어 매번 다시 지운다 (#510 약관 대조)
-		LocationErasureProgress records = attempt(job, "확인자료", () -> {
-			deleteLocationUsagePort.deleteOf(memberId);
-			return LocationErasureProgress.DONE;
-		});
+		// 수락 때 지웠어도 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 늦게 남을 수 있어 매번 다시 지운다 (#510 약관 대조).
+		// 다이어리·사진과 같이 작업이 아직 처리 중일 때만 지워, 재동의 뒤 남은 확인자료는 건드리지 않는다 (#597-S5)
+		LocationErasureProgress records = attempt(job, "확인자료",
+				() -> revokedLocationUsageEraser.eraseIfProcessing(memberId, job.id()) ? LocationErasureProgress.DONE
+						: LocationErasureProgress.PENDING);
 		if (diaries != LocationErasureProgress.DONE || photos != LocationErasureProgress.DONE
 				|| walks != LocationErasureProgress.DONE || records != LocationErasureProgress.DONE) {
 			// 연결 전(NOT_READY)에는 작업마다 10분에 한 번씩 남으므로 DEBUG로 둔다 (#846 리뷰)
