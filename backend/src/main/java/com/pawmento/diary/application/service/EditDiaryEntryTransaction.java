@@ -23,15 +23,16 @@ public class EditDiaryEntryTransaction {
   private final RequireDiaryLocationConsentPort consent;
 
   @Transactional
-  public GetDiaryEntryResult edit(EditDiaryEntryCommand c) {
+  // revision: 회원 위치 게이트 안에서 처음 읽은 동의 세대. 위치를 쓰지 않는 저장이면 null이다
+  public GetDiaryEntryResult edit(EditDiaryEntryCommand c, Long revision) {
     DiaryWritePolicy.requireSupported(c.features());
     access.requireAccess(c.memberId(), c.petId());
     var entry = DiaryEntryAccess.load(load, c.petId(), c.diaryId());
     entry.requireAuthor(c.memberId());
     DiaryEntryAccess.version(entry, c.version());
-    // 위치를 쓰는 저장(저장된 AUTO의 첨부 변경 포함)은 반려동물 잠금 전에 회원 동의를 확인하고 회원 행을 잡는다 (#678-S3)
+    // 위치를 쓰는 저장(저장된 AUTO의 첨부 변경 포함)은 반려동물 잠금 전에 회원 동의와 세대를 확인하고 회원 행을 잡는다 (#678-S3, #776)
     if (DiaryWritePolicy.writesLocation(c.features(), entry.getLocationIntent()))
-      consent.requireConsent(c.memberId());
+      consent.requireConsent(c.memberId(), DiaryWritePolicy.requireRevision(revision));
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     entry = DiaryEntryAccess.locked(load, c.petId(), c.diaryId());
     DiaryEntryAccess.version(entry, c.version());

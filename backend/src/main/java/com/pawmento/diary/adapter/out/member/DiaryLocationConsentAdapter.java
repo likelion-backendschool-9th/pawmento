@@ -2,6 +2,8 @@ package com.pawmento.diary.adapter.out.member;
 
 import com.pawmento.diary.application.port.out.RequireDiaryLocationConsentPort;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
+import com.pawmento.member.application.port.in.GetLocationConsentQuery;
+import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,12 +15,16 @@ import org.springframework.stereotype.Component;
 class DiaryLocationConsentAdapter implements RequireDiaryLocationConsentPort {
   private final CheckLocationConsentUseCase checkLocationConsentUseCase;
 
+  private final GetLocationConsentUseCase getLocationConsentUseCase;
+
   private final boolean enabled;
 
   DiaryLocationConsentAdapter(
       CheckLocationConsentUseCase checkLocationConsentUseCase,
+      GetLocationConsentUseCase getLocationConsentUseCase,
       @Value("${pawmento.location.consent-gate.enabled:false}") boolean enabled) {
     this.checkLocationConsentUseCase = checkLocationConsentUseCase;
+    this.getLocationConsentUseCase = getLocationConsentUseCase;
     this.enabled = enabled;
   }
 
@@ -28,7 +34,12 @@ class DiaryLocationConsentAdapter implements RequireDiaryLocationConsentPort {
   }
 
   @Override
-  public void requireConsent(Long memberId) {
-    if (enabled()) checkLocationConsentUseCase.requireConsent(memberId);
+  public long revision(Long memberId) {
+    return getLocationConsentUseCase.get(new GetLocationConsentQuery(memberId)).revision();
+  }
+
+  @Override
+  public void requireConsent(Long memberId, long expectedRevision) {
+    if (enabled()) checkLocationConsentUseCase.requireConsent(memberId, expectedRevision);
   }
 }

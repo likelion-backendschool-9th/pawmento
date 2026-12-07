@@ -33,10 +33,15 @@ public record GetDiaryEntryResult(
       java.util.List<DiaryAttachment> attachments,
       Long requester,
       boolean familySharingEnabled,
-      boolean authorWithdrawn) {
+      boolean authorWithdrawn,
+      boolean authorRevoking) {
     var original = e.getLocationIntent();
+    // 작성자의 위치 동의 전체 철회를 처리 중이면 파기가 끝나기 전에도 작성자 본인과 가족 모두에게 위치를 보이지 않는다.
+    // AUTO의 대표 사진은 작성자가 올린 사진이라(새 첨부는 업로더만 연결) 작성자 기준으로 가린다 (#597 경합 5, #776)
     Location location =
-        original == null || (!familySharingEnabled && !e.getCreatedBy().equals(requester))
+        original == null
+                || authorRevoking
+                || (!familySharingEnabled && !e.getCreatedBy().equals(requester))
             ? null
             : new Location(
                 original.mode().name(),
