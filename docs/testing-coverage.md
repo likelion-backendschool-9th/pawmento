@@ -787,7 +787,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[장애]` `PetProfilePhotoScenarioTest.replacementRollsBackAfterUpdatingReferences`와 `PetProfilePhotoScenarioTest.petDeletionRollsBackAfterReleasingPhoto`(#130-S7)를 남겼다.
 - `[이관]` `PetBirthYearSchemaUpgradeTest.migrationPreservesRowsAndCanRepeat`와 `PetBirthYearSchemaUpgradeTest.constraintValidatesExistingRows`(#178-S3)를 남겼다.
 
-### postcard: 요청·생성·보관·정리 (52 → 48)
+### postcard: 요청·생성·보관·정리 (#470 당시 52 → 48)
 
 엽서 요청·생성·보관·정리 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#470). 당시 백엔드 postcard 패키지의 테스트 메서드가 52개에서 48개로 줄었고, 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하였다. 예외 이름은 `[동시성]` 3개, `[이관]` 1개, `[외부]` 1개, `[경계]` 2개를 붙였다. Gemini 전환 뒤의 확인 위치와 빠진 검사를 아래에 반영했다(#797).
 
