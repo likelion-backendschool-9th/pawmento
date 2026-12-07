@@ -15,7 +15,7 @@
 - Given 서버가 `GET /api/v1/posts?category=LIFE&size=20`에 글 20개와 `nextCursor: 31`을 돌려준다
 - When  `postApi.list({ category: "LIFE" })`를 부른다
 - Then  목록 항목(`PostSummary`) 20개를 받는다
-- Then  각 항목의 `id`는 서버의 `postId`를, `authorId`는 서버의 `authorId`를 문자열로 바꾼 값이다
+- Then  각 항목의 `id`는 서버의 `postId`를 문자열로 바꾼 값이다. 서버의 `authorId`는 숫자면 문자열로 바꾸고 `null`이면 그대로 둔다 (고침 #859: 탈퇴 대기 작성자의 번호를 가린 응답도 목록에 표시)
 - Then  각 항목은 `category`·`categoryName`·`title`·`preview`·`createdAt`을 서버 값 그대로 가진다
 - Then  `nextCursor`는 `"31"`이다
 - When  `postApi.list({ category: "LIFE", cursor: "31" })`를 부른다
@@ -187,7 +187,7 @@
 
 ## 가정
 - 출처는 계정의 `demo` 표시로 고른다. 글 id 형식이나 서버 오류로 데모에 넘어가지 않는다. 서버 요청이 실패하면 데모 글을 대신 보여 주지 않고 실패를 보여 준다.
-- 작성자 확인은 화면 표시용이다. 글의 `authorId`와 현재 계정(`/api/v1/members/me`)의 `id`를 문자열로 비교해 수정·삭제 버튼을 보인다. 실제 권한은 서버의 403이 정한다.
+- 작성자 확인은 화면 표시용이다. 글의 `authorId`가 현재 계정(`/api/v1/members/me`)의 `id`와 일치하면 수정·삭제 버튼을 보인다. `authorId`가 `null`인 글은 남의 글로 본다. 실제 권한은 서버의 403이 정한다. (고침 #859: 작성자 번호가 가려진 글의 내 글 판정)
 - 작성자 이름 자리에는 닉네임 대신 내 글이면 "나", 남의 글이면 "보호자"를 쓴다.
 - 목록은 서버의 `preview`(앞 100자)를 보여 주고, 상세와 수정 폼은 `GET /posts/{id}`의 본문 전체를 쓴다.
 - 한 번에 20개씩 받는다. "더 보기"는 `nextCursor`가 있을 때만 보인다. 카테고리를 바꾸면 처음부터 다시 받는다.
@@ -202,7 +202,7 @@
 - 목록의 "내가 쓴 글 · 댓글 · 북마크" 링크와 내 활동의 "커뮤니티로" 링크는 이 작업 전부터 데모 세션에서도 화면에 보이지 않는다. 앱 폭이 480px로 고정되어 `Life.module.css`의 `@container app (max-width: 1023px)` 규칙이 숨기기 때문이다. 서버 세션에서는 S10에 따라 그리지 않고, 데모 세션의 링크는 이번에 바꾸지 않는다. (#265 리뷰)
 
 ## 참고
-- 글 API 계약은 [커뮤니티 글 작성·조회·수정·삭제](post.md)에 있다. 응답의 `postId`·`authorId`·`nextCursor`는 숫자이고, 시각은 ISO 문자열(`Instant`)이다. 목록 항목에는 `body` 대신 `preview`가 있고 `updatedAt`이 없다. `PUT`은 200과 수정된 글(`PostResponse`)을, `DELETE`는 204를 돌려준다.
+- 글 API 계약은 [커뮤니티 글 작성·조회·수정·삭제](post.md)에 있다. 응답의 숫자 필드는 `postId`·`authorId`·`nextCursor`다. 탈퇴 대기 작성자의 `authorId`는 `null`이다. 시각은 ISO 문자열(`Instant`)이다. 목록 항목에는 `body` 대신 `preview`가 있고 `updatedAt`이 없다. `PUT`은 200과 수정된 글(`PostResponse`)을, `DELETE`는 204를 돌려준다. (고침 #859: 탈퇴 전에 받은 번호로 글과 댓글을 연결하지 못하게)
 - `createApiClient`에는 지금 `get`, `post`, `patch`, `postEmpty`만 있다. 수정(`PUT`)과 삭제(`DELETE`, 204)를 쓰려면 메서드를 더해야 한다.
 - 의존 경계 검사(`tests/dependency-boundaries.test.ts`)는 기능 폴더 바로 아래 파일이 HTTP 클라이언트를 가져오지 못하게 한다. `features/community/source.ts`는 `ApiClient`가 아니라 `postApi`와 데모 저장소를 받는다.
 - 데모 계정 판별은 `features/member/types/account.ts`의 `isDemoAccount`다.
