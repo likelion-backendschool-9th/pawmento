@@ -108,6 +108,8 @@ export function ServerPostComments({ api, post }: {
   const [actionError, setActionError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const loaded = page !== undefined;
+  // 글 상세와 댓글 목록의 응답 시점이 달라서 댓글을 다 읽으면 목록의 개수를 표시한다.
+  const displayedCount = page?.nextCursor === null ? page.comments.length : count;
 
   const handleFailure = useCallback(
     (cause: unknown, showError: () => void) =>
@@ -230,7 +232,7 @@ export function ServerPostComments({ api, post }: {
 
   return (
     <section id="comments" ref={commentsSection} className={s.panel}>
-      <h2>함께 나눈 말 <span>{count}</span></h2>
+      <h2>함께 나눈 말 <span>{displayedCount}</span></h2>
       <CommentForm
         kind="create"
         inputRef={commentInput}
