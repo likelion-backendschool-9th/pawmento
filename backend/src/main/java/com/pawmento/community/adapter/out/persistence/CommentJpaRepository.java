@@ -26,9 +26,11 @@ interface CommentJpaRepository extends JpaRepository<CommentJpaEntity, Long> {
 	@Query("""
 			select c from CommentJpaEntity c
 			where c.postId = :postId and c.id = :commentId and c.deletedAt is null
-				and exists (select p.id from PostJpaEntity p where p.id = c.postId and p.deletedAt is null)
+				and exists (select p.id from PostJpaEntity p
+					where p.id = c.postId and p.deletedAt is null and (p.hiddenAt is null or c.authorId = :memberId))
 			""")
-	Optional<CommentJpaEntity> findCommentForDeletion(@Param("postId") Long postId, @Param("commentId") Long commentId);
+	Optional<CommentJpaEntity> findCommentForDeletion(@Param("postId") Long postId, @Param("commentId") Long commentId,
+			@Param("memberId") Long memberId);
 
 	@Query("select c" + VISIBLE_COMMENTS + """
 			 and c.postId = :postId and c.id > :afterId

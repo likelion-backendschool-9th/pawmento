@@ -63,8 +63,8 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
-	public Optional<Comment> findCommentForDeletion(Long postId, Long commentId) {
-		return commentJpaRepository.findCommentForDeletion(postId, commentId).map(CommentJpaEntity::toDomain);
+	public Optional<Comment> findCommentForDeletion(Long postId, Long commentId, Long memberId) {
+		return commentJpaRepository.findCommentForDeletion(postId, commentId, memberId).map(CommentJpaEntity::toDomain);
 	}
 
 	@Override

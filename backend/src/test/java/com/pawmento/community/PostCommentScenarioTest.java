@@ -334,19 +334,25 @@ class PostCommentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#864-S10 숨긴 글의 댓글은 작성자가 고칠 수 없지만 지울 수 있다")
+	@DisplayName("#864-S10 숨긴 글의 댓글 수정은 404이고 댓글 작성자만 지울 수 있다")
 	void allowsOnlyDeletionByCommentAuthorOnHiddenPost() throws Exception {
 		Member author = loginWithPet("글쓴이");
 		Member commenter = loginWithPet("댓글 작성자");
+		Member other = loginWithPet("다른 회원");
 		long postId = createPost(author);
 		long commentId = createComment(commenter, postId, COMMENT_BODY);
 		jdbcTemplate.update("UPDATE posts SET hidden_at = CURRENT_TIMESTAMP WHERE id = ?", postId);
 
 		expectNotFound(mockMvc.perform(editCommentRequest(postId, commentId, "고친 댓글").cookie(commenter.cookie())));
-		var unchanged = jdbcTemplate.queryForMap("SELECT body, edited_at, deleted_at FROM comments WHERE id = ?", commentId);
+		String selectComment = "SELECT * FROM comments WHERE id = ?";
+		var unchanged = jdbcTemplate.queryForMap(selectComment, commentId);
 		assertThat(unchanged.get("body")).isEqualTo(COMMENT_BODY);
 		assertThat(unchanged.get("edited_at")).isNull();
 		assertThat(unchanged.get("deleted_at")).isNull();
+
+		expectNotFound(mockMvc.perform(delete(COMMENT, postId, commentId).cookie(author.cookie())));
+		expectNotFound(mockMvc.perform(delete(COMMENT, postId, commentId).cookie(other.cookie())));
+		assertThat(jdbcTemplate.queryForMap(selectComment, commentId)).isEqualTo(unchanged);
 
 		mockMvc.perform(delete(COMMENT, postId, commentId).cookie(commenter.cookie())).andExpect(status().isNoContent());
 		assertThat(jdbcTemplate.queryForMap("SELECT deleted_at FROM comments WHERE id = ?", commentId).get("deleted_at"))
