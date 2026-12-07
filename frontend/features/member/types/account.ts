@@ -36,3 +36,9 @@ export function isDemoAccount(account: Account | null | undefined) {
 export function displayName(account: Pick<Account, "nickname" | "tag">) {
   return account.tag ? `${account.nickname}#${account.tag}` : account.nickname;
 }
+
+// 비밀번호를 바꿀 수 있는 계정이다. 소셜로만 가입한 회원은 비밀번호를 만들 수 없어 변경 메뉴를 숨긴다 (#891-S1)
+// hasPassword는 소셜 전용일 때만 false로 들어오고, 비밀번호가 있는 계정과 데모 계정에는 없다
+export function canChangePassword(account: Pick<Account, "hasPassword" | "demo">) {
+  return account.hasPassword !== false;
+}

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createEmailVerificationApi } from "../features/member/api/emailVerificationApi.ts";
 import { ServerEmailVerification } from "../features/member/emailVerification.ts";
+import { canChangePassword } from "../features/member/types/account.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
@@ -92,4 +93,10 @@ test("#280-S16 체험의 비밀번호 변경은 이 탭의 데모 계정만 바�
   await assert.rejects(demo.signIn({ email: "a@test.com", password: "old-password-1" }));
   await assert.rejects(auth.resetDemoPassword({ email: "b@test.com", password: "new-password-1" }), /이 탭에서 가입한 데모 계정만/);
   assert.equal(calls.length, 0);
+});
+
+test("#891-S1 소셜로만 가입한 계정(hasPassword false)에는 비밀번호 변경 메뉴가 없고, 비밀번호가 있는 계정과 데모 계정에는 있다", () => {
+  assert.equal(canChangePassword({ hasPassword: false }), false);
+  assert.equal(canChangePassword({}), true);
+  assert.equal(canChangePassword({ demo: true }), true);
 });

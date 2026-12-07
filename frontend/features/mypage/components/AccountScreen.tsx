@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { WithdrawalDialog } from "@/features/member/components/WithdrawalDialog";
+import { canChangePassword } from "@/features/member/types/account";
 import { SettingsPage } from "./SettingsPages";
 import s from "./SettingsPages.module.css";
 
@@ -69,14 +70,17 @@ export function AccountScreen() {
             onClick={() => setGps((value) => !value)}
           />
         </div>
-        <Link
-          href={demo ? "/reset-password?preview=1" : "/reset-password"}
-          className={s.row}
-        >
-          <Icon name="lock" size={20} />
-          <span>비밀번호 변경</span>
-          <Icon name="chevron" size={16} />
-        </Link>
+        {/* 소셜로만 가입한 회원은 비밀번호를 만들 수 없어 메뉴를 보이지 않는다 (#891-S1) */}
+        {canChangePassword(account) && (
+          <Link
+            href={demo ? "/reset-password?preview=1" : "/reset-password"}
+            className={s.row}
+          >
+            <Icon name="lock" size={20} />
+            <span>비밀번호 변경</span>
+            <Icon name="chevron" size={16} />
+          </Link>
+        )}
         <button
           type="button"
           className={s.row}
