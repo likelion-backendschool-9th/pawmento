@@ -249,9 +249,9 @@ const serverPet = (id: string): ServerPet => ({ id, name: "친구", tag: "tag", 
 
 // 계정 선택은 current를 기억하고, remaining에 없는 아이의 조회는 403이다. fail에 넣은 요청은 통신 실패다
 function selectionFor(current: string, remaining: string[]) {
-  const fail = { account: false, pet: false };
-  // 값을 넣으면 그 뒤 시작한 계정 선택 조회가 이 Promise가 끝날 때까지 멈춘다
-  const pause: { account: Promise<void> | null } = { account: null };
+  const fail = { account: false, pet: false, list: false };
+  // 값을 넣으면 그 뒤 시작한 계정 선택·남은 목록 조회가 이 Promise가 끝날 때까지 멈춘다
+  const pause: { account: Promise<void> | null; list: Promise<void> | null } = { account: null, list: null };
   const values = new Map<string, string>();
   const hint = createPetSelectionHint(() => ({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => { values.delete(key); } }));
   const account: AccountSelectionSource = {
@@ -262,7 +262,12 @@ function selectionFor(current: string, remaining: string[]) {
       return { petId: current, version: 0 };
     },
     put: async (petId, version) => ({ petId, version: version + 1 }),
-    list: async () => remaining.map(serverPet),
+    list: async () => {
+      const failing = fail.list;
+      if (pause.list) await pause.list;
+      if (failing) throw new ApplicationError("REQUEST_FAILED", "연결 끊김");
+      return remaining.map(serverPet);
+    },
   };
   const selection = createServerPetSelection("a", async (id) => {
     if (fail.pet) throw new ApplicationError("REQUEST_FAILED", "연결 끊김");
@@ -349,7 +354,7 @@ test("#870-S1 다른 아이의 선택 조회가 진행 중일 때 제거가 끝�
   assert.equal(selection.getSnapshot().pet?.id, "9", "보리 선택이 반영된다");
 });
 
-test("#870-S2 공통 선택을 다시 확인하는 동안 탭 복귀 조회가 대체하면 최신 조회가 끝날 때까지 목록을 붙잡고, 그 결과로 판단한다", async () => {
+test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 먼저 시작돼도 최신 조회가 끝날 때까지 목록을 붙잡고, 그 결과로 판단한다", async () => {
   for (const latestFails of [false, true]) {
     const { selection, fail, pause, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
     await selection.enter("/pets|");
@@ -380,6 +385,41 @@ test("#870-S2 공통 선택을 다시 확인하는 동안 탭 복귀 조회가 �
       assert.equal(emptyPetEntry("/pets", undefined, get(), { status: "idle" }, false, "21"), "open", "붙잡은 채 연다");
     }
     await reentry;
+  }
+
+  // 탭 복귀 조회가 먼저 시작된 경우. 계정 선택에 남은 제거한 아이를 조회해 403이면 unselected(그 아이)를 잠깐 내보낸 뒤
+  // 남은 목록을 다시 읽는다. 진입 확인이 아니라 pending이 없으므로 중간 상태를 완료로 보지 않아야 한다 (#887 재리뷰)
+  for (const latestFails of [false, true]) {
+    const { selection, fail, pause, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
+    await selection.enter("/pets|");
+    remove("21");
+    selection.denyAccess("21");
+
+    const get = selection.getSnapshot;
+    const seen: string[] = [];
+    selection.subscribe(() => seen.push(`${get().status}:${get().requestedId}`));
+    const list = Promise.withResolvers<void>();
+    pause.list = list.promise;
+    if (latestFails) fail.list = true;
+    const focus = selection.resolve();
+    let settled: string | undefined;
+    const waiting = recheck("21").then((result) => { settled = result; });
+    await new Promise((done) => setImmediate(done));
+    assert.ok(seen.includes("unselected:21"), "제거한 아이의 중간 상태를 거쳤다");
+    assert.equal(selection.getEntrySnapshot().pending, false, "탭 복귀 조회는 진입 확인이 아니다");
+    assert.equal(settled, undefined, `남은 목록 조회 전에는 끝나지 않음 latestFails=${latestFails}`);
+    list.resolve();
+    await focus;
+    await new Promise((done) => setImmediate(done));
+    if (!latestFails) {
+      assert.equal(settled, "settled", "남은 목록 조회가 끝난 뒤에 확인을 마친다");
+      assert.equal(get().status, "unselected");
+      assert.equal(get().requestedId, null);
+    } else {
+      assert.equal(settled, "failed", "남은 목록 조회가 실패하면 목록 안에서 다시 확인할 수 있게 실패로 끝난다");
+      assert.equal(emptyPetEntry("/pets", undefined, get(), { status: "idle" }, false, "21"), "open", "붙잡은 채 연다");
+    }
+    await waiting;
   }
 });
 

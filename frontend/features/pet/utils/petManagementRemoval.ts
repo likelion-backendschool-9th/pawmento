@@ -25,9 +25,13 @@ function keepsSelection(state: SelectionState, removedId: string) {
   return state.status === "loading" && state.requestedId !== null && state.requestedId !== removedId;
 }
 
-// 진입 확인과 그 뒤 시작된 확인(탭 복귀 등)까지 모두 끝난 선택. enter()가 끝나도 탭 복귀 조회가 남아 있을 수 있다 (#887 리뷰)
+// 진입 확인과 그 뒤 시작된 확인(탭 복귀 등)까지 모두 끝난 선택. enter()가 끝나도 탭 복귀 조회가 남아 있을 수 있다 (#887 리뷰).
+// 고른 아이(requestedId)가 남은 unselected는 끝난 상태가 아니다. 기억한 아이가 403·404면 공통 선택이 이 상태를 잠깐 내보낸 뒤
+// 남은 목록을 다시 읽는다. 탭 복귀로 시작한 복원은 진입 확인(pending)으로 잡히지 않아 상태로 가린다 (#887 재리뷰)
 function selectionSettled(selection: SelectionSource) {
-  return selection.getSnapshot().status !== "loading" && !selection.getEntrySnapshot().pending;
+  const state = selection.getSnapshot();
+  const restoring = state.status === "loading" || (state.status === "unselected" && state.requestedId !== null);
+  return !restoring && !selection.getEntrySnapshot().pending;
 }
 
 /** 제거로 접근을 잃은 뒤 공통 선택을 정리한다 (#870-S1·S2).
