@@ -25,9 +25,10 @@ public class ListPostStatesService implements ListPostStatesUseCase {
 		if (postIds.isEmpty()) {
 			return List.of();
 		}
-		return loadPostStatesPort.findDeletions(postIds)
+		return loadPostStatesPort.findStateRows(postIds)
 			.stream()
-			.map(post -> new PostStateResult(post.postId(), post.deletedAt() == null ? State.VISIBLE : State.DELETED))
+			.map(post -> new PostStateResult(post.postId(), post.deletedAt() == null ? State.VISIBLE : State.DELETED,
+					post.version()))
 			.toList();
 	}
 

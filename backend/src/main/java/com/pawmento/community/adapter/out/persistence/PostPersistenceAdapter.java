@@ -197,8 +197,8 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
-	public List<PostDeletion> findDeletions(Set<Long> postIds) {
-		return postJpaRepository.findDeletionsByIdIn(postIds);
+	public List<PostStateRow> findStateRows(Set<Long> postIds) {
+		return postJpaRepository.findStateRowsByIdIn(postIds);
 	}
 
 	@Override

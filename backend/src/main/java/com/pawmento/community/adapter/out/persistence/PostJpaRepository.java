@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import com.pawmento.community.application.port.out.LoadPostStatesPort.PostDeletion;
+import com.pawmento.community.application.port.out.LoadPostStatesPort.PostStateRow;
 
 interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 
@@ -99,10 +99,11 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 			""")
 	long countWithoutImageByAuthor(@Param("authorId") Long authorId);
 
-	// 지운 글도 고른다. 본문은 읽지 않는다
-	@Query("select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostDeletion(p.id, p.deletedAt)"
-			+ " from PostJpaEntity p where p.id in :ids")
-	List<PostDeletion> findDeletionsByIdIn(Collection<Long> ids);
+	@Query("""
+			select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostStateRow(p.id, p.deletedAt, p.version)
+			from PostJpaEntity p where p.id in :ids
+			""")
+	List<PostStateRow> findStateRowsByIdIn(Collection<Long> ids);
 
 	// #155-S34 하드 삭제. 이미 지운 글도 고른다
 	@Query("select p.id from PostJpaEntity p where p.authorId = :authorId order by p.id")
