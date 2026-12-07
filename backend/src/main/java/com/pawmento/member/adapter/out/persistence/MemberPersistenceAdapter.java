@@ -15,6 +15,7 @@ import com.pawmento.member.application.exception.DuplicateMemberTagException;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
 import com.pawmento.member.application.exception.SocialAccountAlreadyLinkedException;
 import com.pawmento.member.application.port.out.ChangePasswordPort;
+import com.pawmento.member.application.port.out.DeleteSocialAccountPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LinkSocialAccountPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
@@ -32,7 +33,8 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort,
-		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort, LoadSocialAccountsPort, LinkSocialAccountPort {
+		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort, LoadSocialAccountsPort, LinkSocialAccountPort,
+		DeleteSocialAccountPort {
 
 	private final MemberJpaRepository jpaRepository;
 
@@ -76,6 +78,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 			throw new SocialAccountAlreadyLinkedException();
 		}
 		socialUnlinkRetryRepository.deleteByAccount(account.getProvider(), account.getProviderUserId());
+	}
+
+	@Override
+	public void delete(Long memberId, AuthProvider provider) {
+		socialAccountRepository.deleteByMemberAndProvider(memberId, provider);
 	}
 
 	@Override
@@ -155,6 +162,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	@Override
 	public Optional<Member> loadForConsent(Long memberId) {
 		return jpaRepository.findForConsent(memberId).map(MemberJpaEntity::toDomain);
+	}
+
+	@Override
+	public Optional<Member> loadForLoginMethodChange(Long memberId) {
+		return jpaRepository.findForLoginMethodChange(memberId).map(MemberJpaEntity::toDomain);
 	}
 
 	// 소셜 계정을 먼저 찾고, 그 계정이 가리키는 회원을 읽는다

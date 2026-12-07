@@ -35,6 +35,8 @@ import com.pawmento.member.application.port.in.LinkSocialAccountUseCase;
 import com.pawmento.member.application.port.in.ListSocialAccountsUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SocialLinkStateResult;
+import com.pawmento.member.application.port.in.UnlinkSocialAccountCommand;
+import com.pawmento.member.application.port.in.UnlinkSocialAccountUseCase;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 
@@ -61,6 +63,7 @@ class MemberController {
 	private final IssueSocialLinkStateUseCase issueSocialLinkStateUseCase;
 	private final SocialLinkCookie socialLinkCookie;
 	private final LinkSocialAccountUseCase linkSocialAccountUseCase;
+	private final UnlinkSocialAccountUseCase unlinkSocialAccountUseCase;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
@@ -96,6 +99,14 @@ class MemberController {
 			@Valid @RequestBody LinkSocialAccountRequest request) {
 		return SocialAccountsResponse.from(linkSocialAccountUseCase.link(new LinkSocialAccountCommand(memberId,
 				provider, request.code(), request.state(), request.redirectUri(), browserToken)));
+	}
+
+	// #109-R5 소셜 계정 해제. 로그인 방법이 하나 이상 남을 때만 뗀다. 연결되지 않은 제공자도 204다.
+	// 본문은 없지만 다른 변경 요청처럼 JSON 형식을 요구한다 (#109-S10)
+	@DeleteMapping(path = "/me/social-accounts/{provider}", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Void> unlinkSocialAccount(@LoginMember Long memberId, @PathVariable String provider) {
+		unlinkSocialAccountUseCase.unlink(new UnlinkSocialAccountCommand(memberId, provider));
+		return ResponseEntity.noContent().build();
 	}
 
 	@PatchMapping("/me")

@@ -202,6 +202,7 @@
    - 3-2 연결 완료(12/7): `POST …/{provider}`(JSON, `code`·`redirectUri` 필수, `state`는 없으면 403). `LinkSocialAccountService`는 트랜잭션 없이 ① 제공자 이름 확인 ② state·쿠키 해시·회원·제공자·만료 전 조건의 한 문장 `DELETE`로 연결 요청을 소비하고 자기 트랜잭션으로 커밋(`ConsumeSocialLinkStatePort`, 0줄이면 403이고 제공자를 부르지 않음) ③ 제공자에서 사용자 id를 받고(거절 401) ④ `LinkSocialAccountPort`가 한 트랜잭션으로 붙인다(같은 계정이 이 회원에 있으면 그대로, 다른 회원에 있거나 같은 제공자의 다른 계정이 있으면 `SocialAccountAlreadyLinkedException` 409, 동시 저장은 유니크 제약 위반을 409로, 그 계정의 연결 끊기 재시도는 지움) ⑤ 구글 refresh 토큰을 암호화해 저장하고 ⑥ S5 목록을 돌려준다. 응답은 SOCIAL_LINK 쿠키를 지우지 않는다. 확인: `SocialAccountLinkScenarioTest`의 #109-S6·S7·S8·S9, #109-S11 [동시성], #109-S17, #109-S19 [동시성], #109-S20, #109-S21(재시작 뒤 이전 state 403·쿠키 유지)
 4. 해제 — S12~S14, S16
    - 파일: 새 `UnlinkSocialAccountUseCase`·서비스(회원 행 잠금), `LastLoginMethodException`(StateConflict)
+   - 구현(12/7): `DELETE …/{provider}`(JSON 형식 요구, 204). `UnlinkSocialAccountService`가 한 트랜잭션에서 회원 행을 `FOR UPDATE`로 잠그고(`LoadMemberPort.loadForLoginMethodChange`), 연결되지 않은 제공자면 그대로 204, 떼고 남는 로그인 방법(비밀번호 1 + 남은 소셜 계정)이 0이면 409, 아니면 `DeleteSocialAccountPort`로 뗀다. 제공자 쪽 앱 연결 끊기는 하지 않는다(우리 DB에서만 뗀다). 확인: `SocialAccountLinkScenarioTest`의 #109-S12, #109-S13(연결 안 된 제공자 204 포함), #109-S14 [동시성], #109-S16, #109-S10(해제 415)
 5. 같은 이메일 안내 — S15
    - 파일: `SocialEmailConflictException.java`
 
