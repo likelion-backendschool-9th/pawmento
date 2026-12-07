@@ -7,15 +7,22 @@ import {
 import styles from "./AdminWorkspace.module.css";
 
 // 데모와 실제가 함께 쓰는 회원 기본 조회. 입력 규칙과 출처는 진입점에서 받는다 (#665-R2, #794)
-export function AdminMemberLookup<Q, R extends AdminMemberRow>({ source, placeholder, loginHref, children }: {
+export function AdminMemberLookup<Q, R extends AdminMemberRow>({
+  source, placeholder, loginHref, initialQuery = null, initialInput, onSubmit, children,
+}: {
   source: AdminMemberSource<Q, R>;
   placeholder: string;
   loginHref?: string;
+  /** 다시 그려질 때 이어서 조회할 마지막 조건. 데모는 오류 상태·메뉴 이동 뒤에도 조건을 이어 간다 (#794-S3) */
+  initialQuery?: Q | null;
+  initialInput?: string;
+  /** 제출한 조건을 바깥에 알린다. 형식 오류면 null이다 */
+  onSubmit?: (query: Q | null) => void;
   /** 찾은 회원 아래에 덧붙일 영역. 데모만 소유 수와 신고 이력을 넘긴다 (실제는 #748에서) */
   children?: (member: R) => ReactNode;
 }) {
   const [load, dispatch] = useReducer(
-    memberLookupLoad<Q, R>, { request: 0, query: null } as MemberLookupLoad<Q, R>);
+    memberLookupLoad<Q, R>, { request: 0, query: initialQuery } as MemberLookupLoad<Q, R>);
   const run = (action: MemberLookupAction<Q, R>) => dispatch(action);
 
   useEffect(() => {
@@ -36,10 +43,11 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({ source, placeho
     <form className={styles.filters} onSubmit={(event) => {
       event.preventDefault();
       const query = source.parse(String(new FormData(event.currentTarget).get("member") ?? ""));
+      onSubmit?.(query);
       run(query === null ? { type: "reject" } : { type: "submit", query });
     }}>
       <label className={styles.memberLookupField}>회원 ID 또는 닉네임#태그
-        <input name="member" type="search" placeholder={placeholder} autoComplete="off"
+        <input name="member" type="search" placeholder={placeholder} autoComplete="off" defaultValue={initialInput}
           aria-invalid={invalid || undefined} aria-describedby={invalid ? "admin-member-input-error" : undefined} />
       </label>
       <button className="button primary" type="submit">검색</button>

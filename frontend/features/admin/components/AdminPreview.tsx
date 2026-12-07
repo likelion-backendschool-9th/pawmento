@@ -24,6 +24,7 @@ export function AdminPreview() {
   const [questionSource, setQuestionSource] = useState(() => createPreviewQuestionSource());
   const [revision, setRevision] = useState(0);
   const [viewState, setViewState] = useState<ViewState>("ready");
+  const [memberQuery, setMemberQuery] = useState<string | null>(null);
 
   // 운영 현황도 실제 화면과 같은 출처 모양으로 넘긴다. 기간 선택과 기간 표시는 화면 안에 있다 (#752-R3)
   const overviewSource = useMemo(() => createPreviewOverviewSource(data.reports), [data.reports]);
@@ -36,6 +37,7 @@ export function AdminPreview() {
     setQuestionSource(createPreviewQuestionSource());
     setRevision((value) => value + 1);
     setViewState("ready");
+    setMemberQuery(null);
     if (section === "reports") router.replace(previewReportHref(), { scroll: false });
     if (section === "questions") router.replace(previewQuestionHref(), { scroll: false });
   }
@@ -60,7 +62,7 @@ export function AdminPreview() {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
         }} />}
         {section === "questions" && <AdminQuestionManager source={questionSource} href={previewQuestionHref} />}
-        {section === "members" && <AdminMemberPreview reports={data.reports} />}
+        {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
         {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {errorRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}
         {section === "ai-postcards" && <PostcardPreview />}

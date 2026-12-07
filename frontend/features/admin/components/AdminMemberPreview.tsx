@@ -6,10 +6,16 @@ import { AdminMemberLookup } from "./AdminMemberLookup";
 import { PreviewPagination, previewReportDetailHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
-// 데모 회원 조회. 실제 화면과 같은 검색 화면에 예시 출처를 넘기고, 소유 수와 신고 이력을 덧붙인다 (#794, #665-R2)
-export function AdminMemberPreview({ reports }: { reports: PreviewReport[] }) {
+// 데모 회원 조회. 실제 화면과 같은 검색 화면에 예시 출처를 넘기고, 소유 수와 신고 이력을 덧붙인다 (#794, #665-R2).
+// 마지막 조건은 데모 화면이 들고 있다. 일시 오류에서 다시 시도하거나 메뉴를 옮겼다 와도 같은 조건으로 다시 찾는다 (#794-S3)
+export function AdminMemberPreview({ reports, query, onSearch }: {
+  reports: PreviewReport[];
+  query: string | null;
+  onSearch: (query: string | null) => void;
+}) {
   const source = useMemo(() => createPreviewMemberSource(), []);
-  return <AdminMemberLookup source={source} placeholder="예시-101 또는 예시회원#0101">
+  return <AdminMemberLookup source={source} placeholder="예시-101 또는 예시회원#0101"
+    initialQuery={query} initialInput={query ?? ""} onSubmit={onSearch}>
     {(member) => <PreviewMemberExtras key={member.memberId} member={member} reports={reports} />}
   </AdminMemberLookup>;
 }
