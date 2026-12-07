@@ -13,12 +13,14 @@ import com.pawmento.media.application.service.MediaWorkTransactions;
 import com.pawmento.media.domain.*;
 import com.pawmento.media.support.ExifFixtures;
 import com.pawmento.support.PawmentoSpringTest;
+import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -100,6 +102,69 @@ class MediaGpsCandidateScenarioTest {
     assertMalformedGpsDoesNotRejectValidPixels();
     assertCoordinateBoundaries();
     assertConsentBeforeReadingCoordinates();
+  }
+
+  @Test
+  @DisplayName("#893-S3/S5 MPF 사진이 READY가 되고 주 JPEG로 서비스본과 GPS 후보를 만든다")
+  void mpfUploadUsesPrimaryJpegForContentAndGps() throws Exception {
+    byte[] primary = photo("image/jpeg");
+    var smallJpeg = new ByteArrayOutputStream();
+    ImageIO.write(
+        new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB),
+        "jpeg",
+        smallJpeg);
+    byte[] auxiliaryJpeg = smallJpeg.toByteArray();
+    var auxiliaryAttributes = ByteBuffer.allocate(38).order(ByteOrder.LITTLE_ENDIAN);
+    auxiliaryAttributes.putShort((short) 0x4949).putShort((short) 42).putInt(8);
+    auxiliaryAttributes.putShort((short) 2);
+    auxiliaryAttributes.putShort((short) 0xb000).putShort((short) 7).putInt(4);
+    auxiliaryAttributes.put(new byte[] {'0', '1', '0', '0'});
+    auxiliaryAttributes.putShort((short) 0xb101).putShort((short) 4).putInt(1).putInt(2);
+    auxiliaryAttributes.putInt(0);
+    byte[] auxiliary = withMpf(auxiliaryJpeg, auxiliaryAttributes.array());
+
+    var index = ByteBuffer.allocate(100).order(ByteOrder.LITTLE_ENDIAN);
+    index.putShort((short) 0x4949).putShort((short) 42).putInt(8);
+    index.putShort((short) 3);
+    index.putShort((short) 0xb000).putShort((short) 7).putInt(4);
+    index.put(new byte[] {'0', '1', '0', '0'});
+    index.putShort((short) 0xb001).putShort((short) 4).putInt(1).putInt(2);
+    index.putShort((short) 0xb002).putShort((short) 7).putInt(32).putInt(50);
+    index.putInt(82);
+    int primarySize = primary.length + index.capacity() + 8;
+    index.putInt(0).putInt(primarySize).putInt(0).putInt(0);
+    index.putInt(0).putInt(auxiliary.length).putInt(primarySize - 10).putInt(0);
+    index.putShort((short) 1);
+    index.putShort((short) 0xb101).putShort((short) 4).putInt(1).putInt(1).putInt(0);
+    var mpf = new ByteArrayOutputStream();
+    mpf.writeBytes(withMpf(primary, index.array()));
+    mpf.writeBytes(auxiliary);
+
+    var asset = processing("image/jpeg", mpf.toByteArray(), true);
+    assertThat(worker.processNext()).isTrue();
+    var ready = load.findById(asset.getId()).orElseThrow();
+    assertThat(ready.getStatus()).isEqualTo(MediaUploadStatus.READY);
+    var original = ImageIO.read(new ByteArrayInputStream(primary));
+    try (var input = files.open(ready.getVerified().storageKey(), "content")) {
+      var content = ImageIO.read(input);
+      assertThat(content.getWidth()).isEqualTo(original.getWidth());
+      assertThat(content.getHeight()).isEqualTo(original.getHeight());
+    }
+    assertThat(jdbc.queryForMap(
+            "select latitude,longitude,source from media_asset_location where asset_id=?", asset.getId()))
+        .containsEntry("latitude", -37.5)
+        .containsEntry("longitude", -127.5)
+        .containsEntry("source", "EXIF");
+  }
+
+  private static byte[] withMpf(byte[] jpeg, byte[] tiff) {
+    var out = new ByteArrayOutputStream();
+    out.write(jpeg, 0, 2);
+    out.writeBytes(ByteBuffer.allocate(8).putShort((short) 0xffe2)
+        .putShort((short) (tiff.length + 6)).put(new byte[] {'M', 'P', 'F', 0}).array());
+    out.writeBytes(tiff);
+    out.write(jpeg, 2, jpeg.length - 2);
+    return out.toByteArray();
   }
 
   private void assertPrivateCandidatesAndSanitizedFiles() throws Exception {

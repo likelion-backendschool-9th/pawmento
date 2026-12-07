@@ -58,13 +58,14 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
           || !HexFormat.of().formatHex(digest.digest()).equals(asset.getSha256()))
         reject("CONTENT_CHANGED");
       String demux = signature(original, asset.getDeclaredMimeType());
-      if (asset.getMediaType() == MediaType.IMAGE)
-        StaticImageEnvelope.check(original, asset.getDeclaredMimeType());
-      Optional<MediaLocationCandidate> location = Optional.empty();
-      if (asset.getMediaType() == MediaType.IMAGE
-          && asset.getPurpose() == MediaPurpose.DIARY_ATTACHMENT) {
-        try (var in = Files.newInputStream(original)) {
-          location = locations.extract(in, asset.getDeclaredMimeType(), asset.getLocationConsent());
+      Path auxiliary = null;
+      if (asset.getMediaType() == MediaType.IMAGE) {
+        if (demux.equals("jpeg_pipe")) {
+          var inputs = MpfJpeg.split(original, work);
+          original = inputs.primary();
+          auxiliary = inputs.auxiliary();
+        } else {
+          StaticImageEnvelope.check(original, asset.getDeclaredMimeType());
         }
       }
       var info = probe(original, demux);
@@ -88,18 +89,32 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
         reject("UNSUPPORTED_CODEC");
       if (image) {
         checkDimensions(stream);
-        var frames = probeFrames(original, demux);
-        if (frames.path("streams").size() != 1
-            || frames.path("streams").get(0).path("nb_read_frames").asInt() != 1)
-          reject("MULTIPLE_OR_INVALID_FRAMES");
-        var full = decode(original, demux);
-        full.addAll(List.of("-f", "null", "-"));
-        process.run(full);
+        if (auxiliary != null) {
+          var auxiliaryStreams = probe(auxiliary, demux).path("streams");
+          if (auxiliaryStreams.size() != 1) reject("UNSUPPORTED_TRACKS");
+          var auxiliaryStream = auxiliaryStreams.get(0);
+          if (!"mjpeg".equals(auxiliaryStream.path("codec_name").asText())
+              || !"video".equals(auxiliaryStream.path("codec_type").asText()))
+            reject("UNSUPPORTED_CODEC");
+          checkDimensions(auxiliaryStream);
+          if (pixels(stream) + pixels(auxiliaryStream) > 40_000_000)
+            reject("IMAGE_TOO_LARGE");
+          decodeSingleImage(auxiliary, demux);
+        }
+        decodeSingleImage(original, demux);
+        if (auxiliary == null && demux.equals("jpeg_pipe")) MpfJpeg.checkSingleImage(original);
       } else {
         double duration = duration(info);
         if (Double.isFinite(duration) && duration > 301) reject("AUDIO_TOO_LONG");
         if (stream.path("channels").asInt() > 2 || stream.path("sample_rate").asInt() > 96000)
           reject("UNSUPPORTED_AUDIO");
+      }
+      Optional<MediaLocationCandidate> location = Optional.empty();
+      if (asset.getMediaType() == MediaType.IMAGE
+          && asset.getPurpose() == MediaPurpose.DIARY_ATTACHMENT) {
+        try (var in = Files.newInputStream(original)) {
+          location = locations.extract(in, asset.getDeclaredMimeType(), asset.getLocationConsent());
+        }
       }
       boolean jpeg = asset.getDeclaredMimeType().equals("image/jpeg");
       String format = image ? "image2" : "ipod";
@@ -254,6 +269,19 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
             demux,
             "-i",
             file.toString()));
+  }
+
+  private void decodeSingleImage(Path file, String demux) {
+    var streams = probeFrames(file, demux).path("streams");
+    if (streams.size() != 1 || streams.get(0).path("nb_read_frames").asInt() != 1)
+      reject("MULTIPLE_OR_INVALID_FRAMES");
+    var full = decode(file, demux);
+    full.addAll(List.of("-f", "null", "-"));
+    process.run(full);
+  }
+
+  private static long pixels(JsonNode stream) {
+    return stream.path("width").asLong() * stream.path("height").asLong();
   }
 
   private JsonNode probe(Path file, String demux) {
