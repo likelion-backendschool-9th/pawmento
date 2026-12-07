@@ -25,6 +25,8 @@
 - When  `mode`를 `"PARK"`, `"garden"`, `""`로 각각 보낸다
 - Then  모두 400 `VALIDATION`이고 `GET /api/v1/pets`에 아이가 늘지 않는다
 - Then  사진 asset은 어느 반려동물에도 연결되지 않아, 같은 사진으로 다시 등록할 수 있다
+- When  이미 아이 등록에 쓴 사진으로 `"mode":"PARK"`를 보낸다
+- Then  기존 아이를 돌려주는 200이 아니라 400 `VALIDATION`이다. 모드는 사진을 잠그기 전에 검사한다
 
 #888-S3 같은 사진으로 다시 보낸 등록 [테스트]
 - Given 회원 A가 사진 P와 `"mode":"GARDEN"`으로 등록했다
@@ -33,7 +35,7 @@
 
 ## 2. 첫 등록 화면의 모드 선택 단계 (#888-R2)
 
-함께하는 아이가 0마리인 실제 계정의 `/pets/new`는 아이 소개 다음에 데모와 같은 모드 선택 단계를 보여 주고, 고른 모드를 등록 요청에 담는다. 아이가 한 마리 이상이면 지금처럼 모드 단계 없이 등록한다.
+함께하는 아이가 0마리인 실제 계정의 `/pets/new`는 아이 소개 다음에 데모와 같은 모드 선택 단계를 보여 주고, 고른 모드를 등록 요청에 담는다. 아이가 한 마리 이상으로 확인되면 지금처럼 모드 단계 없이 등록한다. 들어온 경로(`/welcome`에서 왔는지, 주소로 바로 왔는지)는 보지 않는다. (고침 #888: 이슈는 `/pets/new` 직접 진입을 추가 등록으로 봤지만, 0마리 계정은 어느 경로로 와도 첫 등록이라 마리 수로 가른다)
 
 #888-S4 첫 등록에서 기억의 정원 선택 [테스트·직접]
 - Given 함께하는 아이가 0마리인 실제 계정이 `/welcome`에서 '처음 기록해요'를 눌러 `/pets/new`에 왔다
@@ -49,11 +51,16 @@
 - Then  입력한 이름·종류·출생 정보·사진이 그대로 남아 있고, 다시 '다음'을 누르면 고른 모드도 남아 있다
 - When  모드를 골라 시작했는데 등록이 실패한다(서버 400·일시 오류)
 - Then  모드 선택 단계에 오류가 보이고, 다시 누르면 같은 모드로 다시 보낸다. 사진은 #627의 재사용 규칙대로 다시 올리지 않는다
+- When  등록 요청이 서버에 닿았는지 알 수 없어 등록 결과를 확인하지 못한 상태(`unconfirmed`)가 된다
+- Then  모드 카드와 '아이 소개로 돌아가기'를 누를 수 없다. '등록 다시 확인하기'는 같은 사진과 처음 고른 모드로 보낸다. 첫 요청이 저장됐다면 S3대로 그 아이를 받으므로, 고른 모드와 다른 모드의 아이로 홈에 가는 일이 없다
 
-#888-S6 추가 등록은 모드 단계 없음 [테스트]
-- Given 함께하는 아이가 한 마리 이상인 실제 계정이 `/pets/new`를 연다
-- When  소개를 채우고 저장한다
-- Then  모드 단계 없이 바로 등록하고, 요청 본문에 `mode`가 없어 `ACTIVE`로 등록된다
+#888-S6 선택 상태에 따른 모드 단계 [테스트]
+- Given 실제 계정이 `/pets/new`를 연다. 이 경로는 선택 상태와 상관없이 열린다(`isEmptyPetAllowedRoute`)
+- Then  선택 상태가 `ready`·`unselected`(한 마리 이상)이면 모드 단계 없이 바로 등록하고, 요청 본문에 `mode`가 없어 `ACTIVE`로 등록된다
+- Then  `empty`이면 S4처럼 모드 단계가 나온다. `error`·`forbidden`·`missing`처럼 마리 수를 확인하지 못했어도 모드 단계를 보인다
+- Then  `loading`이면 확인이 끝날 때까지 '다음'이 눌리지 않고 "함께하는 친구를 확인하고 있어요"가 보인다
+- Then  처음으로 확인된 상태로 한 번 정하고, 그 뒤 상태가 바뀌어도(등록 직후 `ready`가 되는 경우 포함) 단계를 바꾸지 않는다
+- `session-lost`는 지금처럼 로그인 복구 흐름이 맡는다
 
 ## 범위 밖
 
@@ -64,10 +71,10 @@
 ## 작업 순서
 
 1. 등록 API가 `mode`를 받는다 — S1, S2, S3
-   - 파일: `pet/adapter/in/web/CreatePetRequest.java`, `PetController.java`, `pet/application/port/in/CreatePetCommand.java`, `pet/application/service/CreatePetService.java`(기존 `PetModeParser`로 검증), `PetScenarioTest.java`
+   - 파일: `pet/adapter/in/web/CreatePetRequest.java`, `PetController.java`, `pet/application/port/in/CreatePetCommand.java`, `pet/domain/Pet.java`(지금 `Pet.create`는 `ACTIVE`로 고정이라 모드를 받는 생성 경로를 더함), `pet/application/service/CreatePetService.java`(사진을 잠그기 전에 모드를 정함. `PetModeParser.require`는 `null`을 거절하므로 생략·`null`은 parser를 부르기 전에 `ACTIVE`로 바꿈), `PetScenarioTest.java`
    - 확인: `./gradlew test --tests '*PetScenarioTest' --tests '*PetProfilePhotoScenarioTest'`
 2. 첫 등록 화면에 모드 단계를 더한다 — S4, S5, S6
-   - 파일: `features/pet/api/petManagementApi.ts`(`register`에 선택 `mode`), `features/pet/components/PetRegistration.tsx`, 새 `features/pet/components/PetStartModeStep.tsx`·`.module.css`, `features/pet/utils/petRegistrationSubmission.ts`(모드 단계가 필요한지 판단), `tests/pet-management-registration.test.ts`
+   - 파일: `features/pet/api/petManagementApi.ts`(`register`에 선택 `mode`), `features/pet/components/PetRegistration.tsx`, 새 `features/pet/components/PetStartModeStep.tsx`·`.module.css`, `features/pet/utils/petRegistrationSubmission.ts`(선택 상태로 모드 단계가 필요한지 정하는 함수, `unconfirmed`에서 처음 고른 모드 유지), `tests/pet-management-registration.test.ts`
    - 확인: `node --experimental-strip-types --test tests/pet-management-registration.test.ts tests/dependency-boundaries.test.ts`, `npx tsc --noEmit`, `npm run lint`
 3. 로컬 서버에서 0마리 계정과 한 마리 이상 계정으로 S4~S6을 직접 확인하고, 데모 `/welcome/register`의 모드 단계와 나란히 캡처해 모양을 비교한다
 
@@ -75,12 +82,14 @@
 
 - 모드 단계는 첫 등록에만 보인다. 데모도 `/welcome`에서 시작한 첫 등록에서만 고르고, 아이를 추가할 때는 고르지 않는다. (2026-12-07 반려동물 담당 결정)
 - 고른 모드는 등록 API가 받아 한 트랜잭션에 저장한다. 등록 뒤 `PATCH .../mode`를 따로 부르면 모드 변경만 실패했을 때 일상으로 남은 아이를 다시 고쳐야 한다. (2026-12-07 반려동물 담당 결정)
-- "첫 등록"은 서버 선택 상태의 `status: "empty"`(소유·가족을 합쳐 0마리, #626-S2)로 판단한다. `/welcome`에서 왔는지 주소로 넘기지 않아도 같은 계정을 가리키고, member의 `OnboardingScreen`을 고치지 않아도 된다.
+- "첫 등록"은 진입 경로가 아니라 서버 선택 상태로 판단한다. `status: "empty"`(소유·가족을 합쳐 0마리, #626-S2)는 첫 등록이고, 한 마리 이상이 확인된 `ready`·`unselected`만 추가 등록이다. `/welcome`에서 왔는지 주소로 넘기지 않아도 같은 계정을 가리키고, member의 `OnboardingScreen`을 고치지 않아도 된다.
+- 마리 수를 확인하지 못한 상태(`error`·`forbidden`·`missing`)에서도 모드 단계를 보인다. 0마리 계정이 모드를 고르지 못하고 일상으로 등록되는 것보다, 아이가 있는 계정에 단계가 하나 더 보이는 편이 되돌리기 쉽다. (PR #890 리뷰)
+- 잘못된 `mode`는 이미 쓴 사진으로 보내도 400이다. 입력 오류를 사진 상태에 따라 200으로 넘기면 클라이언트 실수가 드러나지 않는다. (PR #890 리뷰)
 - 모드 카드의 마크업과 스타일은 데모(`OnboardingScreen`의 모드 선택)와 같은 문구·배치·색으로 pet 컴포넌트에 옮긴다. member 파일(`OnboardingScreen.tsx`·`.module.css`)은 다른 담당 영역이라 고치거나 가져다 쓰지 않는다.
 
 ## 가정
 
-- 판단은 화면에 들어올 때 한 번 한다. 모드 단계에 있는 동안 다른 기기에서 아이가 생겨도 단계는 그대로 두고, 등록 결과는 서버 기준을 따른다.
+- 판단은 처음으로 확인된 선택 상태로 한 번 한다(#888-S6). 모드 단계에 있는 동안 다른 기기에서 아이가 생겨도 단계는 그대로 두고, 등록 결과는 서버 기준을 따른다.
 - 데모 모드 단계에는 돌아가기 버튼이 없지만, 실제 화면은 입력을 고칠 수 있게 위쪽 복귀 링크 자리에 '아이 소개로 돌아가기'를 둔다. 카드·안내·버튼 모양은 데모와 같다.
 - 같은 사진으로 다시 보낸 등록은 지금처럼 처음 등록한 아이를 돌려준다. 다시 보낸 요청의 `mode`는 반영하지 않는다(#888-S3).
 

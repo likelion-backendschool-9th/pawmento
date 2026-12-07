@@ -50,7 +50,7 @@
 - Then  `GET /api/v1/pets`에 보리가 두 마리 있다
 
 ## 4. 모드 (#46-R4)
-모드는 `ACTIVE` 또는 `GARDEN`이다. 등록 직후는 `ACTIVE`다. 소유자만 `PATCH .../mode`로 바꾼다. (고침 #888: 등록 요청에 `mode`를 담으면 그 모드로 등록된다. [시작 모드 선택](start-mode.md))
+모드는 `ACTIVE` 또는 `GARDEN`이다. 등록 요청에 `mode`를 담으면 그 모드로, 생략하면 `ACTIVE`로 등록된다. (고침 #888: 첫 등록에서 시작 모드를 고름. [시작 모드 선택](start-mode.md)) 등록 뒤에는 소유자만 `PATCH .../mode`로 바꾼다.
 
 #46-S6 모드 전환 [테스트]
 - Given 회원 A가 콩이(`petId=1`, `mode=ACTIVE`)를 등록했다
