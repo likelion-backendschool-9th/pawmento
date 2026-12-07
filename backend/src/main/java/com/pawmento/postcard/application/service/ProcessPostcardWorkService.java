@@ -47,7 +47,8 @@ public class ProcessPostcardWorkService implements ProcessPostcardWorkUseCase {
       return;
     }
     Integer consentVersion = postcard.getConsentVersion();
-    if (consentVersion == null || consentVersion < PostcardConsentPolicy.CURRENT_VERSION) {
+    // 다른 버전의 고지 문구로 받은 동의는 이 빌드에서 확인할 수 없다.
+    if (!Integer.valueOf(PostcardConsentPolicy.CURRENT_VERSION).equals(consentVersion)) {
       log.warn("Postcard {} was requested without current consent", id);
       finishFailed(postcard);
       return;

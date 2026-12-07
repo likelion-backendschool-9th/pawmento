@@ -1,17 +1,20 @@
 // 개인정보 처리방침. 개인정보보호법 제30조에 따라 누구나 볼 수 있게 공개한다 (#506 작업 순서 6-4)
 // 가입 때 받는 동의(privacyConsent.ts)와 다른 문서다. 동의 항목이 아니라 서버 버전이 없고, 바뀌면 version과 시행일을 올린다
-import { postcardOverseasTransferConsentNotice, postcardThirdPartyConsentNotice } from "../postcard/utils/mailboxMemory.ts";
-import { geminiDataCenterLocationsUrl, geminiRecipients, geminiTransferContact, geminiTransferCountries } from "./geminiTransfer.ts";
-import { LEGAL_CONTACT_EMAIL, LEGAL_OPERATOR, type LegalDocument } from "./legalDocument.ts";
+// 12/10 첫 공개 배포 전이라 version 1 본문을 고쳤다(#782, #703, #892 선례).
+import {
+  geminiDataCenterLocationsUrl, geminiRecipients, geminiTransferContact, geminiTransferCountries,
+  postcardOverseasTransferConsentNotice, postcardThirdPartyConsentNotice,
+} from "./geminiTransfer.ts";
+import { LEGAL_CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE, LEGAL_OPERATOR, type LegalDocument } from "./legalDocument.ts";
 import { PROCESSOR_ROWS } from "./privacyConsent.ts";
 
 const geminiRecipientNames = geminiRecipients.join(", ");
 
 export const PRIVACY_POLICY: LegalDocument = {
   title: "PawMento 개인정보 처리방침",
-  version: 2,
-  announcedOn: "2026-12-10",
-  effectiveOn: "2026-12-17",
+  version: 1,
+  announcedOn: LEGAL_EFFECTIVE_DATE,
+  effectiveOn: LEGAL_EFFECTIVE_DATE,
   sections: [
     {
       title: "안내",
