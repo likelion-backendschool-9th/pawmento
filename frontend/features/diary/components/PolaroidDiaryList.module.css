@@ -20,3 +20,5 @@
 @media (hover: hover) { .link:hover .polaroid { transform: rotate(0); box-shadow: 0 8px 18px #54482c20; } }
 @media (prefers-reduced-motion: reduce) { .polaroid { transition: none; } }
 @container app (max-width: 359px) { .gallery { gap: 26px 16px; padding-inline: 6px; } .rope { left: -6px; width: calc(200% + 28px); } .polaroid { padding: 7px 7px 12px; } .caption { margin-top: 9px; } .caption h3 { font-size: 13px; } }
+
+.polaroid .photo img { object-fit: contain; }
