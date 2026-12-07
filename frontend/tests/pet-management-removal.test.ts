@@ -8,6 +8,7 @@ import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { createPetSelectionHint } from "../features/pet/utils/petSelectionHint.ts";
 import { createServerPetSelection, type AccountSelectionSource } from "../features/pet/utils/serverPetSelection.ts";
+import { createSelectionRuns } from "../features/pet/utils/selectionRuns.ts";
 import type { ServerPet } from "../features/pet/types/ServerPet.ts";
 
 type Actions = Parameters<ReturnType<typeof createPetRemovalFlow>["checkLatest"]>[0];
@@ -252,6 +253,8 @@ function selectionFor(current: string, remaining: string[]) {
   const fail = { account: false, pet: false, list: false };
   // 값을 넣으면 그 뒤 시작한 계정 선택·남은 목록 조회가 이 Promise가 끝날 때까지 멈춘다
   const pause: { account: Promise<void> | null; list: Promise<void> | null } = { account: null, list: null };
+  // 넣은 아이는 목록에는 나오지만 그 아이를 조회하는 순간 다른 기기에서 삭제돼 404가 된다
+  const gone = new Set<string>();
   const values = new Map<string, string>();
   const hint = createPetSelectionHint(() => ({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => { values.delete(key); } }));
   const account: AccountSelectionSource = {
@@ -271,14 +274,20 @@ function selectionFor(current: string, remaining: string[]) {
   };
   const selection = createServerPetSelection("a", async (id) => {
     if (fail.pet) throw new ApplicationError("REQUEST_FAILED", "연결 끊김");
+    if (gone.delete(id)) {
+      remaining.splice(remaining.indexOf(id), 1);
+      throw new ApplicationError("NOT_FOUND", "찾을 수 없어요");
+    }
     if (!remaining.includes(id)) throw new ApplicationError("FORBIDDEN", "접근할 수 없어요");
     return serverPet(id);
   }, hint, () => undefined, () => true, Date.now, account);
   selection.activate();
-  // 컴포넌트가 쓰는 공통 선택처럼 같은 주소(/pets)의 진입 확인을 다시 시작하는 reenter()를 붙인다
-  const source = { ...selection, reenter: () => selection.enter("/pets|") };
+  // 공급자(SelectedServerPetProvider)처럼 같은 주소(/pets)의 재확인과 탭 복귀 조회를 추적해 가장 늦은 확인을 기다린다
+  const runs = createSelectionRuns();
+  const source = { ...selection, reenter: () => runs.track(selection.enter("/pets|")), settled: runs.settled };
   const recheck = (removedId: string) => recheckSelectionAfterRemoval(source, removedId, () => true);
-  return { selection, hint, fail, pause, recheck, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
+  const focus = () => runs.track(selection.resolve());
+  return { selection, hint, fail, pause, gone, focus, recheck, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
 }
 
 test("#870-S1 기록 중이 아닌 아이를 카드에서 제거하면 공통 선택을 다시 확인하지 않고 선택을 그대로 둔 채, 목록을 다시 읽을 때까지 기다린다", async () => {
@@ -356,7 +365,7 @@ test("#870-S1 다른 아이의 선택 조회가 진행 중일 때 제거가 끝�
 
 test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 먼저 시작돼도 최신 조회가 끝날 때까지 목록을 붙잡고, 그 결과로 판단한다", async () => {
   for (const latestFails of [false, true]) {
-    const { selection, fail, pause, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
+    const { selection, fail, pause, focus: returnToTab, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
     await selection.enter("/pets|");
     remove("21");
     selection.denyAccess("21");
@@ -369,7 +378,7 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
     if (latestFails) fail.account = true;
     const latest = Promise.withResolvers<void>();
     pause.account = latest.promise;
-    const focus = selection.resolve();
+    const focus = returnToTab();
     await new Promise((done) => setImmediate(done));
     // 먼저 시작한 재확인은 끝났지만 최신(탭 복귀) 조회가 남아 있다. 이때 붙잡기를 풀지 않는다
     assert.equal(get().status, "loading");
@@ -390,7 +399,7 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
   // 탭 복귀 조회가 먼저 시작된 경우. 계정 선택에 남은 제거한 아이를 조회해 403이면 unselected(그 아이)를 잠깐 내보낸 뒤
   // 남은 목록을 다시 읽는다. 진입 확인이 아니라 pending이 없으므로 중간 상태를 완료로 보지 않아야 한다 (#887 재리뷰)
   for (const latestFails of [false, true]) {
-    const { selection, fail, pause, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
+    const { selection, fail, pause, focus: returnToTab, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
     await selection.enter("/pets|");
     remove("21");
     selection.denyAccess("21");
@@ -401,7 +410,7 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
     const list = Promise.withResolvers<void>();
     pause.list = list.promise;
     if (latestFails) fail.list = true;
-    const focus = selection.resolve();
+    const focus = returnToTab();
     let settled: string | undefined;
     const waiting = recheck("21").then((result) => { settled = result; });
     await new Promise((done) => setImmediate(done));
@@ -420,6 +429,23 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
       assert.equal(emptyPetEntry("/pets", undefined, get(), { status: "idle" }, false, "21"), "open", "붙잡은 채 연다");
     }
     await waiting;
+  }
+
+  // 남은 아이가 한 마리라 자동으로 연결하던 보리(9)가 그 사이 다른 기기에서 삭제돼 404다. 자동 연결 실패는 뒤따르는 조회가 없는
+  // unselected(보리)로 끝난다. 멈추지 않고 남은 목록을 다시 확인해 0마리면 empty로 끝나 첫 시작 화면으로 간다 (#887 재리뷰)
+  for (const focusFirst of [false, true]) {
+    const { selection, gone, focus: returnToTab, recheck, remove } = selectionFor("21", ["21", "9"]);
+    await selection.enter("/pets|");
+    remove("21");
+    selection.denyAccess("21");
+    gone.add("9");
+    const seen: string[] = [];
+    selection.subscribe(() => seen.push(`${selection.getSnapshot().status}:${selection.getSnapshot().requestedId}`));
+    if (focusFirst) void returnToTab();
+    assert.equal(await recheck("21"), "settled", `멈추지 않고 끝난다 focusFirst=${focusFirst}`);
+    assert.ok(seen.includes("unselected:9"), "자동 연결 실패를 거쳤다");
+    assert.equal(selection.getSnapshot().status, "empty", "남은 목록을 다시 확인해 0마리");
+    assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }), "welcome", "붙잡기를 풀면 첫 시작 화면");
   }
 });
 

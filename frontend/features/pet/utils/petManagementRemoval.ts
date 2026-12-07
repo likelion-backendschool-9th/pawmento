@@ -12,9 +12,9 @@ export type LastPetRemoval = "delete" | "transfer";
 type SelectionState = { status: string; requestedId: string | null };
 type SelectionSource = {
   getSnapshot: () => SelectionState;
-  getEntrySnapshot: () => { pending: boolean };
-  subscribe: (fn: () => void) => () => void;
   reenter: () => Promise<unknown>;
+  // 진입·탭 복귀·같은 주소 재확인 중 가장 늦게 시작한 확인이 끝날 때까지 기다린다(selectionRuns)
+  settled: () => Promise<void>;
 };
 
 // 제거한 아이와 상관없는 선택이다. 다른 아이를 확인해 뒀거나(ready), 여러 마리라 고르지 않았거나,
@@ -25,28 +25,27 @@ function keepsSelection(state: SelectionState, removedId: string) {
   return state.status === "loading" && state.requestedId !== null && state.requestedId !== removedId;
 }
 
-// 진입 확인과 그 뒤 시작된 확인(탭 복귀 등)까지 모두 끝난 선택. enter()가 끝나도 탭 복귀 조회가 남아 있을 수 있다 (#887 리뷰).
-// 고른 아이(requestedId)가 남은 unselected는 끝난 상태가 아니다. 기억한 아이가 403·404면 공통 선택이 이 상태를 잠깐 내보낸 뒤
-// 남은 목록을 다시 읽는다. 탭 복귀로 시작한 복원은 진입 확인(pending)으로 잡히지 않아 상태로 가린다 (#887 재리뷰)
-function selectionSettled(selection: SelectionSource) {
-  const state = selection.getSnapshot();
-  const restoring = state.status === "loading" || (state.status === "unselected" && state.requestedId !== null);
-  return !restoring && !selection.getEntrySnapshot().pending;
+// 확인은 끝났는데 고른 아이를 잃은 채다. 남은 아이가 한 마리라 자동으로 연결하던 그 아이도 그 사이 접근을 잃었다.
+// 남은 목록을 다시 확인해야 0마리(/welcome)인지 알 수 있다 (#887 재리뷰)
+function lostAutoSelection(state: SelectionState) {
+  return state.status === "unselected" && state.requestedId !== null;
 }
+
+// 자동 연결한 아이를 연달아 잃을 때 다시 확인하는 최대 횟수. 넘기면 실패로 보고 목록에서 다시 시도하게 한다
+const maxLostRechecks = 3;
 
 /** 제거로 접근을 잃은 뒤 공통 선택을 정리한다 (#870-S1·S2).
  * kept: 다시 확인하지 않았다. settled: 다시 확인을 마쳤다. failed: 최신 확인이 조회 실패로 끝났다.
- * 이미 진입·탭 복귀 확인이 진행 중이면 새로 시작하지 않고 그 결과를 기다린다.
+ * 이미 진입·탭 복귀 확인이 진행 중이면 새로 시작하지 않고, 가장 늦게 시작한 확인이 끝날 때까지 기다린다.
  * 실패는 enter()의 반환값이 아니라 상태로 판단한다. 여러 마리라 고르지 않은 경우도 false라서다 */
 export async function recheckSelectionAfterRemoval(selection: SelectionSource, removedId: string, isCurrent: () => boolean) {
   if (keepsSelection(selection.getSnapshot(), removedId)) return "kept";
   if (selection.getSnapshot().status !== "loading") void selection.reenter();
-  if (!selectionSettled(selection)) {
-    await new Promise<void>((done) => {
-      const stop = selection.subscribe(() => {
-        if (!isCurrent() || selectionSettled(selection)) { stop(); done(); }
-      });
-    });
+  await selection.settled();
+  for (let left = maxLostRechecks; isCurrent() && lostAutoSelection(selection.getSnapshot()); left--) {
+    if (left === 0) return "failed";
+    void selection.reenter();
+    await selection.settled();
   }
   return selection.getSnapshot().status === "error" ? "failed" : "settled";
 }
