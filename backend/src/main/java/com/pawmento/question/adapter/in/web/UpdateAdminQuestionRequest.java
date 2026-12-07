@@ -1,25 +1,26 @@
 package com.pawmento.question.adapter.in.web;
 
-import com.pawmento.question.adapter.in.web.exception.InvalidQuestionRequestException;
-import java.util.Set;
-import tools.jackson.databind.JsonNode;
+import static com.pawmento.question.adapter.in.web.exception.InvalidQuestionRequestException.MESSAGE;
 
-record UpdateAdminQuestionRequest(String content, Boolean enabled, long version) {
-  static UpdateAdminQuestionRequest parse(JsonNode body) {
-    if (body == null || !body.isObject()) throw new InvalidQuestionRequestException();
-    for (String name : body.propertyNames()) {
-      if (!Set.of("content", "enabled", "version").contains(name))
-        throw new InvalidQuestionRequestException();
-    }
-    var content = body.get("content");
-    var enabled = body.get("enabled");
-    var version = body.get("version");
-    if ((content == null && enabled == null)
-        || (content != null && !content.isString())
-        || (enabled != null && !enabled.isBoolean())
-        || version == null || !version.isIntegralNumber() || !version.canConvertToLong()
-        || version.longValue() < 0) throw new InvalidQuestionRequestException();
-    return new UpdateAdminQuestionRequest(content == null ? null : content.stringValue(),
-        enabled == null ? null : enabled.booleanValue(), version.longValue());
+import com.pawmento.global.web.RejectUnknownJsonKeys;
+import com.pawmento.global.web.StrictJson;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import tools.jackson.databind.annotation.JsonDeserialize;
+
+// 관리자 질문 수정. 내용과 사용 여부 중 하나 이상을 보내고 version은 꼭 보낸다. 받지 않는 키는 400으로 거절한다(@RejectUnknownJsonKeys) (#675)
+@RejectUnknownJsonKeys
+record UpdateAdminQuestionRequest(
+    @JsonDeserialize(using = StrictJson.class) String content,
+    @JsonDeserialize(using = StrictJson.class) Boolean enabled,
+    @NotNull(message = MESSAGE)
+        @PositiveOrZero(message = MESSAGE)
+        @JsonDeserialize(using = StrictJson.class)
+        Long version) {
+
+  @AssertTrue(message = MESSAGE)
+  boolean isChangeProvided() {
+    return content != null || enabled != null;
   }
 }

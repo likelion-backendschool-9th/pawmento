@@ -3,6 +3,7 @@ package com.pawmento.diary.adapter.in.web;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.global.security.LoginMember;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
@@ -33,32 +34,16 @@ public class DiaryController {
     consents.revoke(new RevokeDiaryLocationConsentCommand(memberId, pet, assetId));
   }
 
-  public record CandidateRequest(
-      tools.jackson.databind.JsonNode attachmentIds,
-      tools.jackson.databind.JsonNode diaryId,
-      tools.jackson.databind.JsonNode version) {}
-
   @PostMapping("/location-candidates")
   DiaryLocationCandidateResponse candidates(
-      @LoginMember Long memberId, HttpServletRequest http, @RequestBody CandidateRequest r) {
+      @LoginMember Long memberId,
+      HttpServletRequest http,
+      @Valid @RequestBody GetDiaryLocationCandidateRequest r) {
     Long pet = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
-    Long diary = null;
-    if (r.diaryId() != null) {
-      if (!r.diaryId().isIntegralNumber()
-          || !r.diaryId().canConvertToLong()
-          || r.diaryId().asLong() <= 0)
-        throw new com.pawmento.diary.adapter.in.web.exception.InvalidDiaryRequestException();
-      diary = r.diaryId().asLong();
-    }
-    Long version = r.version() == null ? null : DiaryRequestValues.version(r.version());
     return DiaryLocationCandidateResponse.from(
         candidates.get(
             new GetDiaryLocationCandidateQuery(
-                memberId,
-                pet,
-                DiaryRequestValues.features(r.attachmentIds(), null).attachmentIds(),
-                diary,
-                version)));
+                memberId, pet, r.attachmentIds(), r.diaryId(), r.version())));
   }
 
   @GetMapping
@@ -104,23 +89,17 @@ public class DiaryController {
   DiaryEntryResponse create(
       @LoginMember Long memberId,
       HttpServletRequest http,
-      @RequestBody CreateDiaryEntryRequest request) {
+      @Valid @RequestBody CreateDiaryEntryRequest request) {
     Long petId = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
-    DiaryRequestValues.rejectAuthor(
-        request.author(), request.authorNameSnapshot(), request.displayName());
-    String content =
-        request.content() == null ? "" : DiaryRequestValues.text(request.content(), true);
-    var date = DiaryRequestValues.date(request.recordedDate(), true);
-    var features = DiaryRequestValues.features(request.attachmentIds(), request.location());
     return DiaryEntryResponse.from(
         create.create(
             CreateDiaryEntryCommand.withTitle(
                 memberId,
                 petId,
-                content,
-                date,
-                features,
-                DiaryRequestValues.title(request.title()))));
+                request.content() == null ? "" : request.content(),
+                request.recordedDate(),
+                request.features(),
+                request.title())));
   }
 
   @GetMapping("/{diaryId}")
@@ -136,26 +115,20 @@ public class DiaryController {
       @LoginMember Long memberId,
       HttpServletRequest http,
       @PathVariable Long diaryId,
-      @RequestBody EditDiaryEntryRequest request) {
+      @Valid @RequestBody EditDiaryEntryRequest request) {
     Long petId = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
     DiaryRequestValues.id(diaryId);
-    DiaryRequestValues.rejectAuthor(
-        request.author(), request.authorNameSnapshot(), request.displayName());
-    String content = DiaryRequestValues.text(request.content(), false);
-    var date = DiaryRequestValues.date(request.recordedDate(), false);
-    Long version = DiaryRequestValues.version(request.version());
-    var features = DiaryRequestValues.features(request.attachmentIds(), request.location());
     return DiaryEntryResponse.from(
         edit.edit(
             new EditDiaryEntryCommand(
                 memberId,
                 petId,
                 diaryId,
-                content,
-                date,
-                version,
-                features,
-                DiaryRequestValues.titleChange(request.title()))));
+                request.content(),
+                request.recordedDate(),
+                request.version(),
+                request.features(),
+                request.titleChange())));
   }
 
   @DeleteMapping("/{diaryId}")

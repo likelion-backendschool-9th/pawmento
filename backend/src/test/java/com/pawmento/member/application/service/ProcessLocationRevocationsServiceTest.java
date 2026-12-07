@@ -43,15 +43,16 @@ class ProcessLocationRevocationsServiceTest {
 		DeleteLocationUsagePort usage = mock(DeleteLocationUsagePort.class);
 		// 회원 1은 모두 끝남, 회원 2는 사진이 남음, 회원 3은 다이어리 담당이 예외를 던짐
 		when(load.findProcessingAfter(0, 20)).thenReturn(List.of(job(11L, 1L), job(12L, 2L), job(13L, 3L)));
-		when(diaries.eraseWrittenBy(1L)).thenReturn(LocationErasureProgress.DONE);
-		when(diaries.eraseWrittenBy(2L)).thenReturn(LocationErasureProgress.DONE);
-		when(diaries.eraseWrittenBy(3L)).thenThrow(new IllegalStateException("diary down"));
-		when(photos.eraseUploadedBy(eq(1L), anyLong())).thenReturn(LocationErasureProgress.DONE);
-		when(photos.eraseUploadedBy(eq(2L), anyLong())).thenReturn(LocationErasureProgress.PENDING);
-		when(photos.eraseUploadedBy(eq(3L), anyLong())).thenReturn(LocationErasureProgress.DONE);
+		when(diaries.eraseWrittenBy(eq(1L), any())).thenReturn(LocationErasureProgress.DONE);
+		when(diaries.eraseWrittenBy(eq(2L), any())).thenReturn(LocationErasureProgress.DONE);
+		when(diaries.eraseWrittenBy(eq(3L), any())).thenThrow(new IllegalStateException("diary down"));
+		when(photos.eraseUploadedBy(eq(1L), anyLong(), any())).thenReturn(LocationErasureProgress.DONE);
+		when(photos.eraseUploadedBy(eq(2L), anyLong(), any())).thenReturn(LocationErasureProgress.PENDING);
+		when(photos.eraseUploadedBy(eq(3L), anyLong(), any())).thenReturn(LocationErasureProgress.DONE);
 		when(walks.eraseWrittenBy(anyLong())).thenReturn(LocationErasureProgress.DONE);
+		when(load.lockStillProcessing(anyLong(), anyLong())).thenReturn(true);
 		ProcessLocationRevocationsService service = new ProcessLocationRevocationsService(load, save, diaries, photos,
-				walks, usage, Clock.fixed(NOW, ZoneOffset.UTC));
+				walks, new RevokedLocationUsageEraser(load, usage), Clock.fixed(NOW, ZoneOffset.UTC));
 
 		assertThat(service.processPending()).isEqualTo(1);
 
@@ -59,7 +60,7 @@ class ProcessLocationRevocationsServiceTest {
 		verify(save, never()).complete(eq(12L), any());
 		verify(save, never()).complete(eq(13L), any());
 		// 예외를 던진 담당 뒤의 사진·산책 파기와 확인자료 삭제도 그 실행에서 진행한다 (#846 리뷰)
-		verify(photos).eraseUploadedBy(3L, 300L);
+		verify(photos).eraseUploadedBy(eq(3L), eq(300L), any());
 		verify(walks).eraseWrittenBy(3L);
 		verify(usage).deleteOf(3L);
 		verify(usage).deleteOf(2L);

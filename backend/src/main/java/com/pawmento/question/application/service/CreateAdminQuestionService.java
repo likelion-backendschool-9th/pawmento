@@ -7,7 +7,6 @@ import com.pawmento.question.application.port.out.CheckQuestionAdminAccessPort;
 import com.pawmento.question.application.port.out.SaveQuestionPort;
 import com.pawmento.question.domain.Question;
 import com.pawmento.question.domain.QuestionMode;
-import com.pawmento.question.domain.exception.InvalidQuestionException;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,12 +23,8 @@ public class CreateAdminQuestionService implements CreateAdminQuestionUseCase {
 
   public AdminQuestionResult create(CreateAdminQuestionCommand command) {
     access.requireAdmin(command.memberId());
-    QuestionMode mode;
-    try {
-      mode = command.mode() == null ? null : QuestionMode.valueOf(command.mode());
-    } catch (IllegalArgumentException invalid) {
-      throw new InvalidQuestionException();
-    }
+    // 모드 형식(ACTIVE·GARDEN)은 웹 요청이 먼저 확인하고, 입력 포트로 바로 온 없는 모드는 도메인이 거절한다 (#675)
+    QuestionMode mode = QuestionMode.from(command.mode());
     var question = Question.create(mode, command.content(), clock.instant());
     return AdminQuestionResult.from(questions.save(question));
   }

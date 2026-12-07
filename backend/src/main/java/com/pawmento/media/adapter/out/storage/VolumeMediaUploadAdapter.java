@@ -25,7 +25,8 @@ public class VolumeMediaUploadAdapter
         WriteMediaFilePort,
         DeleteMediaFilesPort,
         CollectMediaOrphansPort,
-        CancelMediaUploadPort {
+        CancelMediaUploadPort,
+        DeleteMediaWorkspacesPort {
   private final MediaStorageProperties properties;
   private final CheckMediaStorageReferencePort references;
   private final java.util.concurrent.ConcurrentHashMap<
@@ -274,6 +275,31 @@ public class VolumeMediaUploadAdapter
     } catch (IOException e) {
       throw new MediaStorageUnavailableException(e);
     }
+  }
+
+  // 그 자산의 검증 작업 폴더를 지운다. 자산이 검증 중(PROCESSING)이 아닐 때만 부르므로 쓰는 중인 폴더는 없다
+  @Override
+  public boolean deleteFor(Long assetId) {
+    boolean legacyLeft = false;
+    try (var dir = directory("tmp/work")) {
+      for (Path entry : dir) {
+        Path name = entry.getFileName();
+        String value = name.toString();
+        if (MediaWorkspaceNames.legacy(value)) {
+          legacyLeft = true;
+          continue;
+        }
+        if (!MediaWorkspaceNames.belongsTo(value, assetId)) continue;
+        try (var child = dir.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
+          // 작업 폴더에는 비공개 일반 파일만 있고 하위 폴더는 없다
+          for (Path file : child) child.deleteFile(file.getFileName());
+        }
+        dir.deleteDirectory(name);
+      }
+    } catch (IOException e) {
+      throw new MediaStorageUnavailableException(e);
+    }
+    return !legacyLeft;
   }
 
   private void collectWork(java.time.Instant cutoff) throws IOException {

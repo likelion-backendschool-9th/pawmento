@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-import tools.jackson.databind.JsonNode;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/questions")
@@ -63,8 +63,7 @@ public class QuestionController {
       @LoginMember Long member,
       @PathVariable Long promptId,
       HttpServletRequest request,
-      @RequestBody JsonNode body) {
-    var values = QuestionAnswerBody.parse(body, false);
+      @Valid @RequestBody CreateQuestionAnswerRequest values) {
     var result =
         create.create(
             new CreateQuestionAnswerCommand(
@@ -107,8 +106,7 @@ public class QuestionController {
       @LoginMember Long member,
       @PathVariable Long answerId,
       HttpServletRequest request,
-      @RequestBody JsonNode body) {
-    var values = QuestionAnswerBody.parse(body, true);
+      @Valid @RequestBody EditQuestionAnswerRequest values) {
     return QuestionAnswerResponse.from(
         edit.edit(
             new EditQuestionAnswerCommand(

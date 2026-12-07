@@ -19,6 +19,7 @@
 | [#627](https://github.com/likelion-backendschool-9th/pawmento/issues/627) | 반려동물 등록 시 프로필 사진 필수 및 등록 후 사진 유지 | [profile-photo.md](profile-photo.md#627-프로필-사진-필수-등록-및-유지) |
 | [#626](https://github.com/likelion-backendschool-9th/pawmento/issues/626) | 계정별 마지막 아이 복원·0마리 최초 설정·실제 홈 연결 계획 | [home-entry.md](home-entry.md) |
 | [#708](https://github.com/likelion-backendschool-9th/pawmento/issues/708) | 마지막 반려동물 제거 경고와 완료 후 이동 | [제거 경고](last-pet-removal-warning.md) |
+| [#870](https://github.com/likelion-backendschool-9th/pawmento/issues/870) | 관리 카드의 삭제 버튼에 제거 흐름 연결 | [프로필 제거](management-screen-removal.md#관리-카드에서-제거-870) |
 
 ## 도메인 담당이 쓰는 방법
 
