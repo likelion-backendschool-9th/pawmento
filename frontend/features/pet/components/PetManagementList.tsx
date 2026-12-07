@@ -128,7 +128,8 @@ function ManagedPetCard({ pet, removal }: { pet: ManagedPet; removal: ReturnType
     // 보호자 전용 버튼. 삭제는 #814 제거 흐름을 목록 화면이 이어 간다 (#836, #870)
     managementActions={<>
       <Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
-      <div>{removal.button(pet)}{removal.cardNotice(pet.id)}</div>
+      {removal.button(pet)}
+      {removal.cardNotice(pet.id)}
     </>}>
     <ServerPetSelectButton petId={pet.id} indicateCurrent />
   </PetManagementCard>;

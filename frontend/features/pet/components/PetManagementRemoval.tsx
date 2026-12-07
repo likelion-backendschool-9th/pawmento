@@ -161,8 +161,8 @@ export function usePetCardRemoval(reloadList: () => void) {
 
   // 204 전의 실패(409·403·401·결과 불명확)와 확인 전 실패는 그 카드 아래에 보인다
   function cardNotice(petId: string) {
-    if (target?.id !== petId || removed) return null;
-    return <>
+    if (target?.id !== petId || removed || (!previewError && !failure)) return null;
+    return <div className={listStyles.actionNotice}>
       {previewError && <p className="error" role="alert">{previewError}</p>}
       {failure && <div className="error" role="alert">
         <p>{failure.message}</p>
@@ -172,7 +172,7 @@ export function usePetCardRemoval(reloadList: () => void) {
           <button type="button" className="text-link" disabled={busy}
             onClick={() => void flow.checkLatest(actionsFor(target))}>최신 프로필 확인</button>}
       </div>}
-    </>;
+    </div>;
   }
 
   // 카드를 뺀 뒤의 목록 확인과 그 실패는 목록 위에 보인다. 목록을 다시 읽거나 탭 복귀로 선택을 다시 확인해도 남는다 (#708-S7)
