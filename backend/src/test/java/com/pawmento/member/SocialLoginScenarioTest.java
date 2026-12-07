@@ -201,7 +201,7 @@ class SocialLoginScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#109-S5 내 로그인 방법 목록은 비밀번호가 있는지와 연결한 소셜 계정의 제공자·연결 시각을 주고, 제공자 사용자 id는 주지 않는다. 구글로만 가입한 회원은 hasPassword가 false다")
+	@DisplayName("#109-S5 내 로그인 방법 목록은 비밀번호가 있는지와 연결한 소셜 계정의 제공자·연결 시각을 연결한 순서로 주고, 제공자 사용자 id는 주지 않는다. 구글로만 가입한 회원은 hasPassword가 false다")
 	void listSocialAccounts() throws Exception {
 		String localEmail = uniqueEmail();
 		signUp(localEmail).andExpect(status().isCreated());
@@ -212,14 +212,22 @@ class SocialLoginScenarioTest {
 				insert into social_account (member_id, provider, provider_user_id, linked_at)
 				values (?, 'GOOGLE', ?, now())
 				""", idOf(local), linkedSub);
+		// 카카오를 하루 먼저 연결했다. 목록은 저장 순서가 아니라 연결 시각 순서다 (#862 리뷰)
+		String kakaoSub = "k-" + UUID.randomUUID();
+		jdbcTemplate.update("""
+				insert into social_account (member_id, provider, provider_user_id, linked_at)
+				values (?, 'KAKAO', ?, now() - interval '1 day')
+				""", idOf(local), kakaoSub);
 		String localBody = mockMvc.perform(get("/api/v1/members/me/social-accounts").cookie(accessTokenCookie(local)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.hasPassword").value(true))
-			.andExpect(jsonPath("$.socialAccounts.length()").value(1))
-			.andExpect(jsonPath("$.socialAccounts[0].provider").value("GOOGLE"))
-			.andExpect(jsonPath("$.socialAccounts[0].linkedAt").isNotEmpty())
+			.andExpect(jsonPath("$.socialAccounts.length()").value(2))
+			.andExpect(jsonPath("$.socialAccounts[0].provider").value("KAKAO"))
+			.andExpect(jsonPath("$.socialAccounts[1].provider").value("GOOGLE"))
+			.andExpect(jsonPath("$.socialAccounts[1].linkedAt").isNotEmpty())
 			.andReturn().getResponse().getContentAsString();
-		assertThat(localBody).as("제공자 사용자 id").doesNotContain(linkedSub).doesNotContain("providerUserId");
+		assertThat(localBody).as("제공자 사용자 id").doesNotContain(linkedSub).doesNotContain(kakaoSub)
+			.doesNotContain("providerUserId");
 
 		String socialSub = uniqueSub();
 		MvcResult social = socialLogin("google", google(socialSub, uniqueEmail(), "다윗")).andExpect(status().isOk())

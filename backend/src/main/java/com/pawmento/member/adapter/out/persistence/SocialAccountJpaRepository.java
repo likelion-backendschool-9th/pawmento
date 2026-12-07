@@ -13,13 +13,13 @@ import com.pawmento.member.domain.AuthProvider;
 interface SocialAccountJpaRepository extends JpaRepository<SocialAccountJpaEntity,Long> {
     Optional<SocialAccountJpaEntity> findByProviderAndProviderUserId(AuthProvider provider, String providerUserId);
 
-	// #155-S28 그 소셜 계정의 refresh 토큰만 바꾼다
+    // #155-S28 그 소셜 계정의 refresh 토큰만 바꾼다
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update SocialAccountJpaEntity s set s.encryptedRefreshToken = :token "
             + "where s.provider = :provider and s.providerUserId = :providerUserId")
     int updateRefreshToken(@Param("provider") AuthProvider provider, @Param("providerUserId") String providerUserId,
             @Param("token") String token);
 
-	// #109-S5 연결한 순서. 같은 시각이면 먼저 저장한 것부터
-	List<SocialAccountJpaEntity> findByMemberIdOrderByLinkedAtAscIdAsc(Long memberId);
+    // #109-S5 연결한 순서. 같은 시각이면 먼저 저장한 것부터
+    List<SocialAccountJpaEntity> findByMemberIdOrderByLinkedAtAscIdAsc(Long memberId);
 }
