@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
+import com.pawmento.map.domain.exception.WalkPausedException;
 
 // 시나리오는 docs/map/walk-route.md에 있다. 산책 객체가 스스로 지키는 규칙만 확인한다
 class WalkTest {
@@ -84,6 +85,8 @@ class WalkTest {
 		Instant pausedAt = START.plusSeconds(60);
 		walk.setPaused(1L, pausedAt, true, 0);
 
+		assertThatThrownBy(() -> walk.requireAcceptingPoints(1L, pausedAt.plusSeconds(1), 1))
+			.isInstanceOf(WalkPausedException.class);
 		assertThat(walk.status(pausedAt.plusSeconds(360))).isEqualTo(WalkStatus.IN_PROGRESS);
 		assertThat(walk.status(pausedAt.plusSeconds(86_399))).isEqualTo(WalkStatus.IN_PROGRESS);
 		assertThat(walk.status(pausedAt.plusSeconds(86_400))).isEqualTo(WalkStatus.INTERRUPTED);

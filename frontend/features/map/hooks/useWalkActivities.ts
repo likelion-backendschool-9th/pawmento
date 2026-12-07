@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ApiError } from "@/lib/http/apiClient";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
 import { activityLabels, type WalkActivity } from "../utils/walkActivities";
@@ -24,12 +25,8 @@ export function useWalkActivities(walkId: string | null) {
   const server = !!account && !isDemoAccount(account) && !!walkId && /^[1-9]\d*$/.test(walkId);
   const [snapshot, setSnapshot] = useState<{ key: string; items: WalkActivity[] } | null>(null);
   const [remote, setRemote] = useState<{ key: string; items: WalkActivity[] } | null>(null);
-  const local = key ? snapshot?.key === key ? snapshot.items : readActivities(key) : [];
-  const shared = server && remote?.key === key ? remote.items : [];
-  const serverIds = new Set(shared.map(({ id }) => id));
-  const items = shared.map<WalkActivity>((activity) => ({
-    ...activity, photo: local.find(({ id }) => id === activity.id)?.photo ?? activity.photo,
-  })).concat(local.filter(({ id }) => !id || !serverIds.has(id)));
+  const local = !server && key ? snapshot?.key === key ? snapshot.items : readActivities(key) : [];
+  const items = server ? remote?.key === key ? remote.items : [] : local;
 
   useEffect(() => {
     if (!server || !key || !walkId) return;
@@ -45,18 +42,9 @@ export function useWalkActivities(walkId: string | null) {
     return () => { current = false; };
   }, [dependencies, key, server, walkId]);
 
-  async function add(activity: WalkActivity): Promise<"server" | "local" | "failed"> {
-    if (!key || !walkId) return "failed";
+  async function add(activity: WalkActivity): Promise<"server" | "local" | "failed" | "consent"> {
+    if (!account || !key || !walkId) return "failed";
     const entry = { ...activity, id: globalThis.crypto.randomUUID(), recordedAt: activity.recordedAt ?? new Date().toISOString() };
-    let savedLocally = false;
-    try {
-      const next = [...readActivities(key), entry];
-      localStorage.setItem(key, JSON.stringify(next));
-      setSnapshot({ key, items: next });
-      savedLocally = true;
-    } catch {
-      // A server account can still save activity metadata when browser storage is full.
-    }
     if (server) {
       try {
         await dependencies.walkActivities.add(walkId, entry);
@@ -65,11 +53,18 @@ export function useWalkActivities(walkId: string | null) {
           return { key, items: [...known.filter(({ id }) => id !== entry.id), entry] };
         });
         return "server";
-      } catch {
-        // The local record remains visible if the network request fails.
+      } catch (error) {
+        return error instanceof ApiError && error.code === "LOCATION_CONSENT_REQUIRED" ? "consent" : "failed";
       }
     }
-    return savedLocally ? "local" : "failed";
+    try {
+      const next = [...readActivities(key), entry];
+      localStorage.setItem(key, JSON.stringify(next));
+      setSnapshot({ key, items: next });
+      return "local";
+    } catch {
+      return "failed";
+    }
   }
 
   return { items, add };

@@ -78,6 +78,9 @@ export function createWalkApi(http: ApiClient) {
         if (locationConsentRequired(error)) throw locationConsentError();
         // 끝났거나 5분 넘게 좌표가 없어 중단된 산책이거나 좌표가 5,000개를 넘은 경우다
         if (conflict(error)) {
+          if (error instanceof ApiError && error.code === "WALK_PAUSED") {
+            throw new ApplicationError("WALK_PAUSED", error.message);
+          }
           throw new ApplicationError("WALK_CLOSED", "산책이 이미 끝났거나 중단되어 더 기록할 수 없어요.");
         }
         throw error;

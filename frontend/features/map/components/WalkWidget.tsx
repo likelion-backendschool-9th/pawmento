@@ -9,7 +9,7 @@ import type { useWalkSession } from "../hooks/useWalkSession";
 import { WalkLocationConsentSheet } from "./WalkLocationConsentSheet";
 import styles from "./WalkWidget.module.css";
 
-type Props = { session: ReturnType<typeof useWalkSession>; actionRef?: Ref<HTMLButtonElement>; preview: ReturnType<typeof useWalkPreview>; historyHref: string; addActivity: (activity: WalkActivity) => Promise<"server" | "local" | "failed"> };
+type Props = { session: ReturnType<typeof useWalkSession>; actionRef?: Ref<HTMLButtonElement>; preview: ReturnType<typeof useWalkPreview>; historyHref: string; addActivity: (activity: WalkActivity) => Promise<"server" | "local" | "failed" | "consent"> };
 
 export function WalkWidget({ session, actionRef, preview, historyHref, addActivity }: Props) {
   const { phase, location, closed, points, seconds, error, unsent, outcome, paused, pauseBusy, pauseRecovery } = session;
@@ -40,6 +40,11 @@ export function WalkWidget({ session, actionRef, preview, historyHref, addActivi
     setSavingActivity(true);
     try {
       const saved = await addActivity({ kind, point: { latitude: point.latitude, longitude: point.longitude }, recordedAt, photo });
+      if (saved === "consent") {
+        session.requestLocationConsent();
+        setFeedback("동의한 뒤 활동을 다시 남겨 주세요.");
+        return;
+      }
       setFeedback(saved === "failed"
         ? "기록을 모두 저장하지 못했어요."
         : saved === "server"

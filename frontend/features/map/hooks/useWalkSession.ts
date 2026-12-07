@@ -126,6 +126,42 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     setConsentError("");
   }, [dismissResult, owner, petId, walks]);
 
+  const refreshPause = useCallback(async (active: WalkRecorder, currentWalk: Walk) => {
+    const fresh = await walks.current(currentWalk.petId);
+    if (recorder.current !== active || !access.current.enabled) return;
+    if (!fresh || fresh.walk.walkId !== currentWalk.walkId) {
+      setClosed(true);
+      return;
+    }
+    const state = fresh.walk.pauseState;
+    if (!state) return;
+    setClockOffset(Date.parse(state.serverTime) - Date.now());
+    setNow(Date.now());
+    setWalk((previous) => {
+      if (!previous || previous.walkId !== currentWalk.walkId ||
+          (previous.pauseState?.pauseVersion ?? -1) >= state.pauseVersion) return previous;
+      return { ...previous, pauseState: state };
+    });
+    breakOnResume.current = active.points.length > 0;
+    setPauseRecovery(false);
+  }, [walks]);
+
+  useEffect(() => {
+    if (!paused || !walk || !enabled || closed || !isServerPetId(walk.petId)) return;
+    const sync = () => {
+      const active = recorder.current;
+      if (active && !operation.current && document.visibilityState === "visible") {
+        void refreshPause(active, walk).catch(() => {});
+      }
+    };
+    const timer = setInterval(sync, 5000);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [paused, walk, enabled, closed, refreshPause]);
+
   const send = useCallback(async () => {
     const active = recorder.current;
     if (!active || !access.current.enabled) return;
@@ -140,12 +176,16 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       setPendingCount(active.pendingCount);
       setUnsent(true);
       if (cause instanceof Error && "code" in cause && cause.code === "WALK_CLOSED") setClosed(true);
+      if (cause instanceof Error && "code" in cause && cause.code === "WALK_PAUSED" && walk) {
+        try { await refreshPause(active, walk); }
+        catch { if (recorder.current === active) setPauseRecovery(true); }
+      }
       // 걷는 중에 동의를 철회했거나 약관이 바뀌었다. 동의하면 남은 좌표를 다시 보낸다 (#506-S15)
       if (cause instanceof Error && "code" in cause && cause.code === "LOCATION_CONSENT_REQUIRED" && !consentDismissed.current) {
         setConsentNeeded(true);
       }
     }
-  }, []);
+  }, [walk, refreshPause]);
 
   useEffect(() => {
     if (phase !== "walking" || !enabled || !walk || !isServerPetId(walk.petId) || closed || consentNeeded) return;
@@ -321,7 +361,12 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
           if (!isCurrent()) return;
           setPendingCount(active.pendingCount);
           setUnsent(false);
-        } catch {
+        } catch (cause) {
+          if (isCurrent() && cause instanceof Error && "code" in cause && cause.code === "WALK_PAUSED") {
+            try { await refreshPause(active, walk); }
+            catch { if (isCurrent()) setPauseRecovery(true); }
+            return;
+          }
           if (isCurrent()) {
             setPendingCount(active.pendingCount);
             setUnsent(true);
@@ -365,7 +410,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         setPauseBusy(false);
       }
     }
-  }, [walk, phase, closed, consentNeeded, paused, pauseRecovery, walks]);
+  }, [walk, phase, closed, consentNeeded, paused, pauseRecovery, walks, refreshPause]);
 
   const finish = useCallback(
     async (options: { flush: boolean } = { flush: true }) => {
@@ -448,6 +493,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     start,
     finish,
     consentNeeded,
+    requestLocationConsent: () => { consentDismissed.current = false; setConsentNeeded(true); },
     consentBusy,
     consentError,
     agreeLocationConsent,

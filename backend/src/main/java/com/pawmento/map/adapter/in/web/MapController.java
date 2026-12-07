@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.map.adapter.in.web.exception.InvalidMapRequestException;
 import com.pawmento.map.application.port.in.AddWalkPointsUseCase;
+import com.pawmento.map.domain.exception.WalkPausedException;
 import com.pawmento.map.application.port.in.EndWalkCommand;
 import com.pawmento.map.application.port.in.EndWalkUseCase;
 import com.pawmento.map.application.port.in.GetCurrentWalkQuery;
@@ -118,6 +120,12 @@ class MapController {
 	@ResponseStatus(HttpStatus.CREATED)
 	StartWalkResponse startWalk(@LoginMember Long memberId, @Valid @RequestBody StartWalkRequest request) {
 		return StartWalkResponse.from(startWalkUseCase.start(new StartWalkCommand(memberId, request.petIdValue())));
+	}
+
+	@ExceptionHandler(WalkPausedException.class)
+	@ResponseStatus(HttpStatus.CONFLICT)
+	WalkPauseController.PauseError paused(WalkPausedException error) {
+		return new WalkPauseController.PauseError("WALK_PAUSED", error.getMessage());
 	}
 
 	@PostMapping("/walks/{walkId}/points")

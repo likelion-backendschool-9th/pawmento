@@ -8,6 +8,7 @@ import java.util.List;
 import com.pawmento.map.domain.exception.InvalidWalkPointBatchException;
 import com.pawmento.map.domain.exception.NotWalkOwnerException;
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
+import com.pawmento.map.domain.exception.WalkPausedException;
 import com.pawmento.map.domain.exception.WalkPauseStateConflictException;
 import com.pawmento.map.domain.exception.WalkPointLimitExceededException;
 
@@ -202,9 +203,10 @@ public class Walk {
 		if (requestedCount > MAX_POINTS_PER_REQUEST) {
 			throw InvalidWalkPointBatchException.tooLarge(MAX_POINTS_PER_REQUEST);
 		}
-		if (pausedAt != null || status(now) != WalkStatus.IN_PROGRESS) {
+		if (status(now) != WalkStatus.IN_PROGRESS) {
 			throw new WalkNotInProgressException();
 		}
+		if (pausedAt != null) throw new WalkPausedException();
 	}
 
 	/**

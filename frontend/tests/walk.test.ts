@@ -318,6 +318,13 @@ test("#73-S3 끝났거나 중단된 산책에 좌표를 보내 409를 받으면 
     () => repo.addPoints("7", [point(0)]),
     (error: unknown) => error instanceof ApplicationError && error.code === "WALK_CLOSED",
   );
+  const paused = createWalkApi(fakeApi({
+    post: () => { throw new ApiError(409, "WALK_PAUSED", "일시정지 중"); },
+  }));
+  await assert.rejects(
+    () => paused.addPoints("7", [point(0)]),
+    (error: unknown) => error instanceof ApplicationError && error.code === "WALK_PAUSED",
+  );
   const failing = createWalkApi(
     fakeApi({
       post: () => {

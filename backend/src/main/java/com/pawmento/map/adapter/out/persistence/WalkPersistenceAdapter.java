@@ -166,6 +166,10 @@ class WalkPersistenceAdapter
 					"delete from walk_points where walk_id in (select id from walks where created_by = :memberId)")
 				.setParameter("memberId", memberId)
 				.executeUpdate();
+			entityManager.createNativeQuery(
+					"delete from walk_pause_intervals where walk_id in (select id from walks where created_by = :memberId)")
+				.setParameter("memberId", memberId)
+				.executeUpdate();
 			return entityManager.createNativeQuery("delete from walks where created_by = :memberId")
 				.setParameter("memberId", memberId)
 				.executeUpdate();
@@ -181,6 +185,10 @@ class WalkPersistenceAdapter
 				.getResultList();
 			entityManager.createNativeQuery(
 					"delete from walk_points where walk_id in (select id from walks where pet_id = :petId)")
+				.setParameter("petId", petId)
+				.executeUpdate();
+			entityManager.createNativeQuery(
+					"delete from walk_pause_intervals where walk_id in (select id from walks where pet_id = :petId)")
 				.setParameter("petId", petId)
 				.executeUpdate();
 			return entityManager.createNativeQuery("delete from walks where pet_id = :petId")
