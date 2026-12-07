@@ -37,6 +37,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterAll;
@@ -57,7 +58,6 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 // 가족 관계는 저장소 fixture가 아니라 실제 초대·가입·회수 API로 만든다.
@@ -73,7 +73,6 @@ class OwnerRecordDeletionScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired JdbcTemplate jdbc;
-  @Autowired TransactionTemplate tx;
   @Autowired SignUpTokens signUpTokens;
   @Autowired SaveMediaAssetPort saveAssets;
   @Autowired LoadMediaAssetPort loadAssets;
@@ -485,17 +484,22 @@ class OwnerRecordDeletionScenarioTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  @DisplayName("#31-S31 직접 이전·탈퇴 인계 뒤 타인 답변 삭제 권한은 새 소유주에게 넘어가고 회차는 유지된다")
+  @DisplayName("#31-S31 직접 이전·탈퇴 인계 뒤 타인 답변 삭제 권한은 새 소유주에게 넘어가고 작성자·등록 시각과 회차는 유지된다")
   void ownershipTransferChangesAnswerPermissions(boolean withdrawal) throws Exception {
     var f = family("ACTIVE");
     long answer = createRecord(f, false, List.of());
     long nextPrompt = number(prompt(f.other(), f.pet()), "$.prompt.promptId");
     var path = recordPath(f, false, answer);
+    var before = mvc.perform(get(path).cookie(f.other().cookie())).andExpect(status().isOk()).andReturn();
 
     assertThat(transfer(f, withdrawal)).isEqualTo(withdrawal ? 204 : 200);
-    mvc.perform(get(path).cookie(f.other().cookie()))
+    var after = mvc.perform(get(path).cookie(f.other().cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.content").value("함께한 하루"));
+        .andExpect(jsonPath("$.content").value("함께한 하루"))
+        .andReturn();
+    // 이전·인계 뒤에도 작성자와 실제 등록 시각·등록일은 그대로다
+    for (String field : List.of("$.author", "$.answeredAt", "$.answeredDate"))
+      assertThat(value(after, field)).as("field=%s", field).isNotNull().isEqualTo(value(before, field));
     mvc.perform(delete(path + "&version=0").cookie(f.owner().cookie()))
         .andExpect(status().is(withdrawal ? 401 : 403));
 
@@ -544,31 +548,32 @@ class OwnerRecordDeletionScenarioTest {
     Callable<Integer> transferRequest = () -> transfer(f, withdrawal);
     var held = new CountDownLatch(1);
     var release = new CountDownLatch(1);
-
-    if (writeFirst) {
-      Mockito.doAnswer(invocation -> {
-        Object owner = invocation.callRealMethod();
+    var firstCall = new AtomicBoolean(true);
+    // 먼저 보낸 요청이 서비스 트랜잭션 안에서 반려동물 행 잠금을 잡은 직후 멈춘다. 이전·탈퇴 인계도 같은 잠금 포트를 지난다
+    Mockito.doAnswer(invocation -> {
+      boolean first = firstCall.compareAndSet(true, false);
+      Object owner = invocation.callRealMethod();
+      if (first) {
         held.countDown();
         assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
-        return owner;
-      }).when(AopTestUtils.<LockPetOwnerUseCase>getUltimateTargetObject(petLocks))
-          .lock(ArgumentMatchers.any());
-    }
+      }
+      return owner;
+    }).when(AopTestUtils.<LockPetOwnerUseCase>getUltimateTargetObject(petLocks))
+        .lock(ArgumentMatchers.any());
 
     MvcResult written;
     try (var pool = Executors.newFixedThreadPool(2)) {
       try {
-        var writing = pool.submit(() -> {
-          if (!writeFirst) assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-          return writeRequest.call();
-        });
-        var transferring = pool.submit(() -> {
-          if (!writeFirst) return beforeCommit(transferRequest, held, release);
-          assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-          return transferRequest.call();
-        });
+        Future<MvcResult> writing = null;
+        Future<Integer> transferring = null;
+        if (writeFirst) writing = pool.submit(writeRequest);
+        else transferring = pool.submit(transferRequest);
         assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+        if (writeFirst) transferring = pool.submit(transferRequest);
+        else writing = pool.submit(writeRequest);
+        // 나중 요청이 실제 pet 행 잠금에서 기다리는 것을 본 뒤 먼저 요청을 끝낸다
         awaitPetLockWait();
+        assertThat(writeFirst ? transferring.isDone() : writing.isDone()).isFalse();
         release.countDown();
         written = writing.get(15, TimeUnit.SECONDS);
         assertThat(transferring.get(15, TimeUnit.SECONDS)).isEqualTo(withdrawal ? 204 : 200);
@@ -618,22 +623,6 @@ class OwnerRecordDeletionScenarioTest {
             .content(json(Map.of("memberId", f.owner().id(), "password", "Password123!", "transfers",
                 List.of(Map.of("petId", f.pet(), "toMemberId", f.other().id()))))))
         .andReturn().getResponse().getStatus();
-  }
-
-  private <T> T beforeCommit(Callable<T> request, CountDownLatch held, CountDownLatch release) {
-    return tx.execute(status -> {
-      try {
-        T result = request.call();
-        held.countDown();
-        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
-        return result;
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new AssertionError(e);
-      } catch (Exception e) {
-        throw new AssertionError(e);
-      }
-    });
   }
 
   private void awaitPetLockWait() {
