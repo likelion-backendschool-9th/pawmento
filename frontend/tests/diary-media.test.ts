@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createApiClient, ApiError } from "../lib/http/apiClient.ts";
@@ -6,6 +6,7 @@ import { createMediaUploadApi, mediaFailure } from "../features/media/api/mediaU
 import { createDiaryWriteApi, diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { inspectPhoto, FILE_BYTES } from "../features/media/utils/photoInput.ts";
 import { canRetryAttachmentConflict } from "../features/diary/utils/diaryWriteView.ts";
+import { preparePhoto } from "../features/media/hooks/preparePhoto.ts";
 import { prepareVoice } from "../features/media/utils/voiceInput.ts";
 import { hasSubmissionContent, matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 import type { DiaryReadEntry } from "../features/diary/types/DiaryRead.ts";
@@ -55,29 +56,181 @@ test("#423-S2 원본 컨테이너·단일 프레임·픽셀 수를 검사하고 
   const mpf = new Uint8Array(jpeg.length + 8);
   mpf.set(jpeg.subarray(0, 2)); mpf.set([255, 226, 0, 6, 77, 80, 70, 0], 2); mpf.set(jpeg.subarray(2), 10);
   assert.throws(() => inspectPhoto(mpf.buffer), /파일의 구조/);
-  // 실제 두 JPEG를 인덱스에 연결한 MPF와, 이미지 수만 위조한 경우를 구분한다.
-  for (const little of [true, false]) {
-    const app = new Uint8Array(90), index = new DataView(app.buffer), base = 8;
-    app.set([255,226,0,88,77,80,70,0]); app.set(little ? [73,73] : [77,77], base);
-    index.setUint16(base + 2, 42, little); index.setUint32(base + 4, 8, little);
-    index.setUint16(base + 8, 3, little);
-    const tag = (at: number, id: number, type: number, count: number, value: number) => {
-      index.setUint16(at,id,little); index.setUint16(at+2,type,little);
-      index.setUint32(at+4,count,little); index.setUint32(at+8,value,little);
-    };
-    tag(18,0xb000,7,4,0); app.set([48,49,48,48],26);
-    tag(30,0xb001,4,1,2); tag(42,0xb002,7,32,50);
-    const primarySize = jpeg.length + app.length;
-    index.setUint32(62, primarySize, little);
-    index.setUint32(78, jpeg.length, little);
-    index.setUint32(82, primarySize - (2 + base), little);
-    const multi = new Uint8Array(primarySize + jpeg.length);
-    multi.set(jpeg.subarray(0,2)); multi.set(app,2); multi.set(jpeg.subarray(2),92); multi.set(jpeg,primarySize);
-    assert.throws(() => inspectPhoto(multi.buffer), /여러 이미지/);
-    assert.throws(() => inspectPhoto(multi.slice(0,primarySize).buffer), /파일의 구조/);
-  }
   assert.throws(() => inspectPhoto(jpeg.slice(0, -2).buffer), /파일의 구조/);
   assert.throws(() => inspectPhoto(new TextEncoder().encode("unsupported image format").buffer), /HEIC·GIF/);
+});
+
+function jpegFixture(name = "sample.jpg") {
+  return Uint8Array.from(readFileSync("../backend/src/test/resources/media/" + name));
+}
+
+function makeMpf(
+  images: Uint8Array[],
+  { little = false, gap = 0, segmentStart = 2 } = {},
+) {
+  const baseOffset = 8;
+  const entriesOffset = 50;
+  const entrySize = 16;
+  const app = new Uint8Array(baseOffset + entriesOffset + images.length * entrySize);
+  const index = new DataView(app.buffer);
+  app.set([0xff, 0xe2, 0, 0, 77, 80, 70, 0]);
+  index.setUint16(2, app.length - 2);
+  app.set(little ? [73, 73] : [77, 77], baseOffset);
+  index.setUint16(baseOffset + 2, 42, little);
+  index.setUint32(baseOffset + 4, 8, little);
+  index.setUint16(baseOffset + 8, 3, little);
+  function tag(at: number, id: number, type: number, count: number, value: number) {
+    index.setUint16(at, id, little);
+    index.setUint16(at + 2, type, little);
+    index.setUint32(at + 4, count, little);
+    index.setUint32(at + 8, value, little);
+  }
+  tag(18, 0xb000, 7, 4, 0);
+  app.set([48, 49, 48, 48], 26);
+  tag(30, 0xb001, 4, 1, images.length);
+  tag(42, 0xb002, 7, images.length * entrySize, entriesOffset);
+
+  const [primary, ...auxiliaries] = images;
+  const primarySize = primary.length + app.length;
+  const mpf = new Uint8Array(primarySize + gap + auxiliaries.reduce((n, jpeg) => n + jpeg.length, 0));
+  const entryStart = baseOffset + entriesOffset;
+  index.setUint32(entryStart + 4, primarySize, little);
+  mpf.set(primary.subarray(0, segmentStart));
+  mpf.set(primary.subarray(segmentStart), segmentStart + app.length);
+  let offset = primarySize + gap;
+  for (const [i, jpeg] of auxiliaries.entries()) {
+    const entry = entryStart + (i + 1) * entrySize;
+    index.setUint32(entry + 4, jpeg.length, little);
+    index.setUint32(entry + 8, offset - (segmentStart + baseOffset), little);
+    mpf.set(jpeg, offset);
+    offset += jpeg.length;
+  }
+  mpf.set(app, segmentStart);
+  return { bytes: mpf, primarySize, secondOffsetField: segmentStart + entryStart + entrySize + 8 };
+}
+
+test("#893-S3 양쪽 바이트 순서의 MPF에서 주·보조 JPEG를 각각 분리한다", () => {
+  const primary = jpegFixture();
+  const auxiliary = jpegFixture("oriented.jpg");
+  for (const little of [true, false]) {
+    const { bytes } = makeMpf([primary, auxiliary], { little });
+    assert.throws(() => inspectPhoto(bytes.buffer), /여러 이미지/);
+    const inspection = inspectPhoto(bytes.buffer, true);
+    assert.deepEqual([inspection.width, inspection.height], [80, 40]);
+    assert.ok(inspection.mpf);
+    assert.deepEqual(new Uint8Array(inspection.mpf.primary), primary);
+    assert.deepEqual(new Uint8Array(inspection.mpf.auxiliary), auxiliary);
+  }
+});
+
+test("#893-S4 잘못된 MPF 범위·추가 이미지·합산 픽셀 초과를 거부한다", () => {
+  const jpeg = jpegFixture();
+  const { bytes, primarySize, secondOffsetField } = makeMpf([jpeg, jpeg]);
+  const trailing = new Uint8Array(bytes.length + 1);
+  trailing.set(bytes);
+  const overlap = bytes.slice();
+  const overlapIndex = new DataView(overlap.buffer);
+  overlapIndex.setUint32(secondOffsetField, overlapIndex.getUint32(secondOffsetField) - 1);
+  const large = jpeg.slice();
+  const sof = large.findIndex((value, i) => value === 0xff && large[i + 1] === 0xc0);
+  assert.ok(sof > 0);
+  const dimensions = new DataView(large.buffer);
+  dimensions.setUint16(sof + 5, 5000);
+  dimensions.setUint16(sof + 7, 5000);
+  assert.equal(inspectPhoto(large.buffer).width, 5000);
+
+  for (const [name, invalid] of [
+    ["잘린 보조 JPEG", bytes.slice(0, primarySize)],
+    ["뒤따르는 데이터", trailing],
+    ["겹치는 범위", overlap],
+    ["불연속 범위", makeMpf([jpeg, jpeg], { gap: 1 }).bytes],
+    ["스캔 뒤의 MPF", makeMpf([jpeg, jpeg], { segmentStart: jpeg.length - 2 }).bytes],
+    ["중첩 MPF", makeMpf([jpeg, bytes]).bytes],
+  ] as const) {
+    assert.throws(() => inspectPhoto(invalid.buffer, true), /파일의 구조|여러 이미지/, name);
+  }
+  assert.throws(() => inspectPhoto(makeMpf([jpeg, jpeg, jpeg]).bytes.buffer, true), /여러 이미지/);
+  assert.throws(() => inspectPhoto(makeMpf([large, large]).bytes.buffer, true), /4천만 픽셀/);
+});
+
+function replaceBrowserGlobal(t: TestContext, key: "createImageBitmap" | "document", value: unknown) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, key);
+  Object.defineProperty(globalThis, key, { configurable: true, value });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, key, original);
+    else Reflect.deleteProperty(globalThis, key);
+  });
+}
+
+test("#893-S5 동의한 MPF는 두 JPEG 디코딩 후 전체 원본을 보존한다", async (t) => {
+  const primary = jpegFixture("oriented.jpg");
+  const auxiliary = jpegFixture();
+  const { bytes } = makeMpf([primary, auxiliary]);
+  const decoded: Uint8Array[] = [];
+  replaceBrowserGlobal(t, "createImageBitmap", async (source: Blob) => {
+    decoded.push(new Uint8Array(await source.arrayBuffer()));
+    return { width: 80, height: 40, close() {} };
+  });
+  const file = new File([bytes], "photo.jpg", { type: "image/jpeg" });
+  const prepared = await preparePhoto(file, true);
+  assert.deepEqual(decoded, [primary, auxiliary]);
+  assert.equal(prepared.name, file.name);
+  assert.equal(prepared.type, file.type);
+  assert.deepEqual(new Uint8Array(await prepared.arrayBuffer()), bytes);
+});
+
+test("#893-S6 미동의 MPF는 주 JPEG만 인코딩하고 실패하면 원본을 반환하지 않는다", async (t) => {
+  const primary = jpegFixture("oriented.jpg");
+  const auxiliary = jpegFixture();
+  const file = new File([makeMpf([primary, auxiliary]).bytes], "photo.jpeg", { type: "image/jpeg" });
+  const encoded = auxiliary; // Exif 없는 JPEG를 캔버스 인코딩 결과로 사용한다.
+  let rejectAuxiliary = false;
+  const decodedSize = { width: 80, height: 40 };
+  let encodeFails = false;
+  let drawCount = 0;
+  const primaryBitmap = { ...decodedSize, close() {} };
+  const auxiliaryBitmap = { ...decodedSize, close() {} };
+  replaceBrowserGlobal(t, "createImageBitmap", async (source: Blob) => {
+    const bytes = new Uint8Array(await source.arrayBuffer());
+    if (bytes.length === primary.length) {
+      assert.deepEqual(bytes, primary);
+      return primaryBitmap;
+    }
+    assert.deepEqual(bytes, auxiliary);
+    if (rejectAuxiliary) throw Error("보조 JPEG 디코딩 실패");
+    return auxiliaryBitmap;
+  });
+  replaceBrowserGlobal(t, "document", {
+    createElement: () => ({
+      width: 0, height: 0,
+      getContext: () => ({
+        drawImage(bitmap: unknown) {
+          assert.equal(bitmap, primaryBitmap);
+          drawCount++;
+        },
+      }),
+      toBlob(callback: (blob: Blob | null) => void, mime: string) {
+        assert.equal(mime, "image/jpeg");
+        callback(encodeFails ? null : new Blob([encoded], { type: mime }));
+      },
+    }),
+  });
+
+  const prepared = await preparePhoto(file);
+  assert.equal(prepared.name, "photo.jpg");
+  assert.deepEqual(new Uint8Array(await prepared.arrayBuffer()), encoded);
+  assert.equal(inspectPhoto(await prepared.arrayBuffer(), true).mpf, undefined);
+  rejectAuxiliary = true;
+  await assert.rejects(preparePhoto(file), /안전하게 처리/);
+  rejectAuxiliary = false;
+  Object.assign(primaryBitmap, { width: 5000, height: 5000 });
+  Object.assign(auxiliaryBitmap, { width: 5000, height: 5000 });
+  for (const consent of [false, true]) await assert.rejects(preparePhoto(file, consent), /4천만 픽셀/);
+  assert.equal(drawCount, 1);
+  Object.assign(primaryBitmap, decodedSize);
+  Object.assign(auxiliaryBitmap, decodedSize);
+  encodeFails = true;
+  await assert.rejects(preparePhoto(file), /위치 정보를 제거/);
 });
 
 test("#423-S4 첨부 미변경 생략·변경 전체 목록·명시적 전체 제거를 구분한다", async () => {
