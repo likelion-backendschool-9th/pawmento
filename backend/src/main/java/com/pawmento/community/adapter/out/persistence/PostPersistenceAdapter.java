@@ -155,9 +155,10 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	public List<Post> findPage(Long categoryId, Long cursor, int limit) {
 		PostCategory category = requireCategory(categoryId);
 		List<PostJpaEntity> found = cursor == null
-				? postJpaRepository.findByCategoryIdAndDeletedAtIsNullOrderByIdDesc(categoryId, Limit.of(limit))
-				: postJpaRepository.findByCategoryIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(categoryId, cursor,
-						Limit.of(limit));
+				? postJpaRepository.findByCategoryIdAndDeletedAtIsNullAndHiddenAtIsNullOrderByIdDesc(categoryId,
+						Limit.of(limit))
+				: postJpaRepository.findByCategoryIdAndDeletedAtIsNullAndHiddenAtIsNullAndIdLessThanOrderByIdDesc(
+						categoryId, cursor, Limit.of(limit));
 		return found.stream().map(entity -> entity.toDomain(category)).toList();
 	}
 

@@ -19,6 +19,14 @@ final class PostLookup {
 		return loadPostPort.findById(postId).orElseThrow(PostNotFoundException::new);
 	}
 
+	static Post requirePostForMember(LoadPostPort loadPostPort, Long postId, Long memberId) {
+		Post post = requirePost(loadPostPort, postId);
+		if (post.isHidden() && !post.writtenBy(memberId)) {
+			throw new PostNotFoundException();
+		}
+		return post;
+	}
+
 	// 없는 코드는 400, 사용하지 않는 카테고리는 409다
 	static PostCategory requireActiveCategory(LoadPostCategoryPort loadPostCategoryPort, String code) {
 		if (code == null || code.isBlank()) {

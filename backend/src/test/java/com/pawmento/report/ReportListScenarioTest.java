@@ -88,6 +88,20 @@ class ReportListScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#864-S6 숨긴 글의 신고는 관리자 목록에 HIDDEN으로 남는다")
+	void hiddenPostReportHasHiddenTargetState() {
+		Long postId = createPostUseCase.create(new CreatePostCommand(authorId, "LIFE", "숨길 글", "본문"));
+		Long reportId = report(postId);
+		jdbcTemplate.update("UPDATE posts SET hidden_at = now(), version = version + 1 WHERE id = ?", postId);
+
+		var page = listReportsUseCase.list(new ListReportsQuery(ReportStatus.PENDING, 20, null));
+
+		assertThat(page.items())
+			.extracting(ListReportItemResult::reportId, ListReportItemResult::targetState)
+			.containsExactly(tuple(reportId, TargetState.HIDDEN));
+	}
+
+	@Test
 	@DisplayName("#112-S15 대상 글 행이 없는 신고도 MISSING으로 남고 페이지 크기와 커서는 신고 id 기준 그대로다")
 	void missingTargetKeepsPage() {
 		Long firstPost = createPostUseCase.create(new CreatePostCommand(authorId, "LIFE", "첫 글", "본문"));

@@ -49,6 +49,7 @@ class PostReportTargetAdapter implements LoadReportTargetPort, FindTargetStatesP
 	private static TargetState toTargetState(PostStateResult.State state) {
 		return switch (state) {
 			case VISIBLE -> TargetState.VISIBLE;
+			case HIDDEN -> TargetState.HIDDEN;
 			case DELETED -> TargetState.DELETED;
 		};
 	}

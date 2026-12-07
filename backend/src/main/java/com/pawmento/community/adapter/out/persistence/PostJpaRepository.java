@@ -21,7 +21,7 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 			select p.id as postId, a.assetId as assetId
 			from PostJpaEntity p
 			left join PostAttachmentJpaEntity a on a.post.id = p.id
-			where p.id = :postId and p.deletedAt is null
+			where p.id = :postId and p.deletedAt is null and p.hiddenAt is null
 			""")
 	List<ReportAttachmentRow> findReportAttachmentRows(Long postId);
 
@@ -36,7 +36,7 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 			from PostJpaEntity p
 			left join PostCategoryJpaEntity c on c.id = p.categoryId
 			left join PostAttachmentJpaEntity a on a.post.id = p.id
-			where p.id = :postId and p.deletedAt is null
+			where p.id = :postId and p.deletedAt is null and p.hiddenAt is null
 			order by a.sortOrder
 			""")
 	List<ReportSnapshotRow> findSnapshotRows(Long postId);
@@ -51,10 +51,10 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 		Long getAssetId();
 	}
 
-	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullOrderByIdDesc(Long categoryId, Limit limit);
+	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndHiddenAtIsNullOrderByIdDesc(Long categoryId, Limit limit);
 
-	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(Long categoryId, Long cursor,
-			Limit limit);
+	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndHiddenAtIsNullAndIdLessThanOrderByIdDesc(Long categoryId,
+			Long cursor, Limit limit);
 
 	// #361-S3 작성자별 목록. 카테고리와 상관없이 최신순(id 내림차순)이다
 	List<PostJpaEntity> findByAuthorIdAndDeletedAtIsNullOrderByIdDesc(Long authorId, Limit limit);
@@ -100,7 +100,8 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	long countWithoutImageByAuthor(@Param("authorId") Long authorId);
 
 	@Query("""
-			select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostStateRow(p.id, p.deletedAt, p.version)
+			select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostStateRow(
+				p.id, p.deletedAt, p.hiddenAt, p.version)
 			from PostJpaEntity p where p.id in :ids
 			""")
 	List<PostStateRow> findStateRowsByIdIn(Collection<Long> ids);

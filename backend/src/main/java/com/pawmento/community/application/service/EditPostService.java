@@ -36,9 +36,8 @@ public class EditPostService implements EditPostUseCase {
 	@Transactional
 	public PostResult edit(EditPostCommand command) {
 		communityAccess.requireAccess(command.memberId());
-		Post post = PostLookup.requirePost(loadPostPort, command.postId());
-		// 남의 글이면 보낸 카테고리가 없거나 숨겨져 있어도 403이 먼저다
-		post.requireWrittenBy(command.memberId());
+		Post post = PostLookup.requirePostForMember(loadPostPort, command.postId(), command.memberId());
+		post.requireEditableBy(command.memberId());
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, command.category());
 		post.edit(command.memberId(), category, command.title(), command.body());
 		// 고친 시각은 저장할 때 정해지므로 저장된 글로 돌려준다

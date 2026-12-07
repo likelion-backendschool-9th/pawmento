@@ -330,6 +330,90 @@ class PostScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#864-S6 숨김 시각이 있는 글은 HIDDEN이고 삭제 시각도 있으면 DELETED다")
+	void listHiddenPostStatesWithDeletionPriority() throws Exception {
+		Member author = loginAsNewMember();
+		Long hiddenPostId = createPostId(author.cookie(), "CARE", "숨긴 글", "본문");
+		Long deletedPostId = createPostId(author.cookie(), "CARE", "숨긴 뒤 지운 글", "본문");
+		jdbcTemplate.update("UPDATE posts SET hidden_at = now(), version = 4 WHERE id = ?", hiddenPostId);
+		jdbcTemplate.update("UPDATE posts SET hidden_at = now(), deleted_at = now(), version = 5 WHERE id = ?",
+				deletedPostId);
+
+		assertThat(listPostStatesUseCase.list(Set.of(hiddenPostId, deletedPostId)))
+			.containsExactlyInAnyOrder(new PostStateResult(hiddenPostId, State.HIDDEN, 4L),
+					new PostStateResult(deletedPostId, State.DELETED, 5L));
+	}
+
+	@Test
+	@DisplayName("#864-S7 숨긴 글은 카테고리 목록에서 빠지고 작성자 상세에서만 제목과 안내가 보인다")
+	void showsHiddenPostDetailOnlyToAuthor() throws Exception {
+		Member author = loginAsNewMember();
+		Member reader = loginAsNewMember();
+		Long hiddenPostId = createPostId(author.cookie(), "CARE", "숨긴 글", "숨긴 본문");
+		Long visiblePostId = createPostId(author.cookie(), "CARE", "공개 글", "공개 본문");
+		createCommentId(reader.cookie(), hiddenPostId);
+		// 글 상세는 파일을 열지 않고 연결된 첨부 번호를 읽는다.
+		jdbcTemplate.update("INSERT INTO post_attachment (post_id, asset_id, sort_order) VALUES (?, ?, 0)",
+				hiddenPostId, Long.MAX_VALUE);
+		hidePost(hiddenPostId);
+
+		assertThat(listedIds(reader.cookie(), "CARE")).containsExactly(visiblePostId);
+		mockMvc.perform(get(POSTS).cookie(reader.cookie()).param("category", "CARE")
+				.param("cursor", visiblePostId.toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts.length()").value(0));
+		mockMvc.perform(get(POSTS + "/{postId}", hiddenPostId).cookie(reader.cookie()))
+			.andExpect(status().isNotFound());
+		mockMvc.perform(get(POSTS + "/{postId}", hiddenPostId).cookie(author.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.postId").value(hiddenPostId))
+			.andExpect(jsonPath("$.category").value("CARE"))
+			.andExpect(jsonPath("$.authorId").value(author.id()))
+			.andExpect(jsonPath("$.title").value("숨긴 글"))
+			.andExpect(jsonPath("$.hidden").value(true))
+			.andExpect(jsonPath("$.hiddenNotice").value("운영 정책에 따라 숨겨진 글이에요."))
+			.andExpect(jsonPath("$.body").value(nullValue()))
+			.andExpect(jsonPath("$.attachments.length()").value(0))
+			.andExpect(jsonPath("$.commentCount").value(nullValue()));
+		mockMvc.perform(get(POSTS + "/{postId}", visiblePostId).cookie(author.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.hidden").value(false))
+			.andExpect(jsonPath("$.hiddenNotice").value(nullValue()))
+			.andExpect(jsonPath("$.title").value("공개 글"))
+			.andExpect(jsonPath("$.body").value("공개 본문"))
+			.andExpect(jsonPath("$.attachments.length()").value(0))
+			.andExpect(jsonPath("$.commentCount").value(0));
+	}
+
+	@Test
+	@DisplayName("#864-S8 숨긴 글은 누구도 수정할 수 없고 작성자만 지울 수 있다")
+	void onlyAuthorCanDeleteHiddenPost() throws Exception {
+		Member author = loginAsNewMember();
+		Member reader = loginAsNewMember();
+		Long postId = createPostId(author.cookie(), "CARE", "숨긴 글", "본문");
+		hidePost(postId);
+		var original = jdbcTemplate.queryForMap("SELECT * FROM posts WHERE id = ?", postId);
+
+		editPost(author.cookie(), postId, "CARE", "고친 제목", "고친 본문")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"));
+		editPost(reader.cookie(), postId, "CARE", "남이 고친 제목", "남이 고친 본문")
+			.andExpect(status().isNotFound());
+		mockMvc.perform(delete(POSTS + "/{postId}", postId).cookie(reader.cookie()))
+			.andExpect(status().isNotFound());
+		assertThat(jdbcTemplate.queryForMap("SELECT * FROM posts WHERE id = ?", postId)).isEqualTo(original);
+
+		mockMvc.perform(delete(POSTS + "/{postId}", postId).cookie(author.cookie()))
+			.andExpect(status().isNoContent());
+		mockMvc.perform(get(POSTS + "/{postId}", postId).cookie(author.cookie()))
+			.andExpect(status().isNotFound());
+		var deleted = jdbcTemplate.queryForMap("SELECT hidden_at, version FROM posts WHERE id = ?", postId);
+		assertThat(deleted).containsEntry("hidden_at", original.get("hidden_at"));
+		assertThat(listPostStatesUseCase.list(Set.of(postId)))
+			.containsExactly(new PostStateResult(postId, State.DELETED, (Long) deleted.get("version")));
+	}
+
+	@Test
 	@DisplayName("#21-S10 다른 회원이 고치거나 지우면 403 FORBIDDEN이고 글은 그대로 목록에 남는다")
 	void otherMemberCannotEditOrDelete() throws Exception {
 		Member a = loginAsNewMember();
@@ -445,6 +529,10 @@ class PostScenarioTest {
 
 	private int postCount() {
 		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM posts", Integer.class);
+	}
+
+	private void hidePost(Long postId) {
+		jdbcTemplate.update("UPDATE posts SET hidden_at = now(), version = version + 1 WHERE id = ?", postId);
 	}
 
 	private void ensureHiddenCategory() {
