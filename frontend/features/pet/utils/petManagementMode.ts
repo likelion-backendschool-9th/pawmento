@@ -16,7 +16,7 @@ export function petManagementModeHref(petId: string, entrance: "change" | "direc
 
 const listBack = { label: "함께하는 친구들", href: "/pets" } as const;
 
-// waitingBack은 프로필을 읽는 중·로그인 필요·오류 화면의 복귀 링크다. 진입 경로와 같은 곳을 가리킨다 (#856 리뷰)
+// waitingBack은 프로필을 읽는 중·로그인 필요·오류 화면의 복귀 링크다. 조회가 끝난 뒤 복귀 링크가 바뀌지 않게 진입 경로와 같은 곳을 가리킨다
 export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: string) {
   if (searchParams.get(modeParam) === directMode) {
     const profileHref = `/pets/manage/${encodeURIComponent(petId)}`;

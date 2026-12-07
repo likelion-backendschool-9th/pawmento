@@ -22,7 +22,7 @@ import {
   type PetDetailState,
 } from "../utils/petManagementDetail";
 
-// 관리 상세의 복귀 링크. 프로필 화면은 목록으로, 읽는 중·오류 화면은 진입 경로에 맞춰 돌아간다 (#856 리뷰)
+// 관리 상세의 복귀 링크. 프로필 화면은 목록으로 돌아가고, 읽는 중·오류 화면은 조회가 끝난 뒤 링크가 바뀌지 않게 진입 경로를 따른다
 function BackLink({ back }: { back: { label: string; href: string } }) {
   return <Link href={back.href} className="text-link">← {back.label}</Link>;
 }

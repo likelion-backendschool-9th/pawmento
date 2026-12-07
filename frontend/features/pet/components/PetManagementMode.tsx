@@ -66,7 +66,7 @@ export function PetManagementMode({
 
   return (
     <>
-      {/* 저장 중에는 막아 저장 뒤 현재 선택 재조회가 끊기지 않게 한다 (#856 리뷰) */}
+      {/* 저장 중에 화면을 닫으면 저장 뒤 현재 선택 재조회가 빠지므로 저장 중에는 막는다 */}
       <button type="button" className="text-link" disabled={busy} onClick={onBack}>← {backLabel}</button>
       <PetModeForm
         pet={pet}
