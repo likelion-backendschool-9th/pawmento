@@ -20,7 +20,7 @@ export function useCommunitySource() {
   const { account, dependencies } = useApp();
   return selectCommunitySource({
     account,
-    server: dependencies.posts,
+    server: dependencies,
     demo: dependencies.life,
   });
 }

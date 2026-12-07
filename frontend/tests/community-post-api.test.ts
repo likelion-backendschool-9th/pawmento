@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
+import { createCommentApi } from "../features/community/api/commentApi.ts";
 import { createPostApi } from "../features/community/api/postApi.ts";
 import { selectCommunitySource } from "../features/community/source.ts";
 import { appendPosts, pickCategory } from "../features/community/utils/postList.ts";
@@ -23,7 +24,8 @@ function server(respond: (call: Call) => Response) {
       return respond(call);
     },
   });
-  return { api: createPostApi(http), calls };
+  const api = createPostApi(http);
+  return { api, calls, source: { posts: api, comments: createCommentApi(http) } };
 }
 
 function summaryDto(postId: number) {
@@ -36,6 +38,7 @@ function summaryDto(postId: number) {
     authorId: 3,
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
+    commentCount: 0,
   };
 }
 
@@ -49,6 +52,7 @@ const detailDto = {
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
+  commentCount: 0,
 };
 
 const detail = {
@@ -61,6 +65,7 @@ const detail = {
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
+  commentCount: 0,
 };
 
 test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 id와 커서를 문자열로 바꾼다", async () => {
@@ -83,6 +88,7 @@ test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 
     authorId: "3",
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
+    commentCount: 0,
   });
   assert.equal(page.nextCursor, "31");
 });
@@ -234,9 +240,9 @@ const demoAccount: Account = { ...httpAccount, id: "demo-member", demo: true };
 
 test("#104-S9 데모 계정이면 브라우저 데모 글을 쓰고 글 API를 부르지 않는다", async () => {
   const seen: string[] = [];
-  const { api, calls } = server(() => assert.fail("데모 계정은 글 API를 부르지 않는다"));
+  const { source: apis, calls } = server(() => assert.fail("데모 계정은 글 API를 부르지 않는다"));
 
-  const source = selectCommunitySource({ account: demoAccount, server: api, demo: demoLife(seen) });
+  const source = selectCommunitySource({ account: demoAccount, server: apis, demo: demoLife(seen) });
 
   assert.equal(source.kind, "demo");
   if (source.kind !== "demo") return;
@@ -248,11 +254,11 @@ test("#104-S9 데모 계정이면 브라우저 데모 글을 쓰고 글 API를 �
 
 test("#104-S9 가입·로그인한 계정이면 글 API를 쓰고 데모 저장소를 부르지 않으며, 서버 글이 실패해도 데모 글로 대신하지 않는다", async () => {
   const seen: string[] = [];
-  const { api, calls } = server(() =>
+  const { source: apis, calls } = server(() =>
     Response.json({ posts: [summaryDto(9)], nextCursor: null }),
   );
 
-  const source = selectCommunitySource({ account: httpAccount, server: api, demo: demoLife(seen) });
+  const source = selectCommunitySource({ account: httpAccount, server: apis, demo: demoLife(seen) });
 
   assert.equal(source.kind, "server");
   if (source.kind !== "server") return;
@@ -263,7 +269,7 @@ test("#104-S9 가입·로그인한 계정이면 글 API를 쓰고 데모 저장�
 
   // 서버 글이 실패해도 데모 글로 대신하지 않고 오류를 올린다
   const failing = server(() => new Response(null, { status: 500 }));
-  const failingSource = selectCommunitySource({ account: httpAccount, server: failing.api, demo: demoLife(seen) });
+  const failingSource = selectCommunitySource({ account: httpAccount, server: failing.source, demo: demoLife(seen) });
   assert.equal(failingSource.kind, "server");
   if (failingSource.kind !== "server") return;
   await assert.rejects(failingSource.posts.list({ category: "LIFE" }), ApiError);
@@ -303,6 +309,7 @@ function summaries(from: number, to: number) {
       authorId: "3",
       createdAt: "2026-11-25T03:00:00Z",
       thumbnailUrl: null,
+      commentCount: 0,
     });
   }
   return posts;

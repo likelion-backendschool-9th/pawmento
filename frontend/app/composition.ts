@@ -31,6 +31,7 @@ import { createPetApi } from "../features/pet/api/petApi.ts";
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
 import { createFamilyApi } from "../features/family/api/familyApi.ts";
 import { createPostApi } from "../features/community/api/postApi.ts";
+import { createCommentApi } from "../features/community/api/commentApi.ts";
 import { createReportApi } from "../features/report/api/reportApi.ts";
 import { createAdminReportApi } from "../features/admin/api/adminReportApi.ts";
 import { createAdminQuestionApi } from "../features/question/api/adminQuestionApi.ts";
@@ -117,8 +118,9 @@ export function createDependencies() {
     petSelection: createPetSelectionApi(http),
     petManagement: createPetManagementApi(http),
     family: createFamilyApi(http),
-    // 커뮤니티 글 API. 데모 계정이면 화면이 selectCommunitySource로 life의 데모 글을 고른다(#104-S9)
+    // 커뮤니티 글·댓글 API. 데모 계정이면 selectCommunitySource가 life를 고른다(#104-S9)
     posts: createPostApi(http),
+    comments: createCommentApi(http),
     reports: createReportApi(http),
     // 관리자 신고 목록(#666). 서버 세션의 /admin/reports에서만 부른다
     adminReports: createAdminReportApi(http),
