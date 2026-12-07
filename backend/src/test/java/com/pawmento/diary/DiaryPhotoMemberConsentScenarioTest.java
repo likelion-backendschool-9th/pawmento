@@ -29,6 +29,7 @@ import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.map.application.port.out.LoadAddressPort;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
+import com.pawmento.media.adapter.out.storage.MediaStorageProperties;
 import com.pawmento.media.application.port.in.CreateMediaUploadCommand;
 import com.pawmento.media.application.port.in.CreateMediaUploadUseCase;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
@@ -54,6 +55,10 @@ import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.io.ByteArrayInputStream;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.Path;
 import java.nio.ByteOrder;
 import java.time.Duration;
 import java.time.Instant;
@@ -104,6 +109,7 @@ class DiaryPhotoMemberConsentScenarioTest {
   @Autowired ProcessLocationRevocationsUseCase revocations;
   @Autowired EraseRevokedDiaryLocationsPort diaryErasure;
   @Autowired EraseRevokedPhotoLocationsPort photoErasure;
+  @Autowired MediaStorageProperties storage;
   @MockitoBean LoadAddressPort address;
   @MockitoSpyBean CheckDiaryAddressLookupPort lookup;
   @MockitoSpyBean RequireDiaryLocationConsentPort consentGate;
@@ -510,6 +516,16 @@ class DiaryPhotoMemberConsentScenarioTest {
                 guardian, pet, "가족 기록", LocalDate.now(),
                 new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.6, 127.1, "놀이터")), "놀이"));
     assertThat(pins(auto.diaryId()) + pins(manual.diaryId())).as("철회 전 핀").isEqualTo(2);
+    // 일반 미디어 작업자가 이미 지운 업로드 원본을 되살려, 이번 처리기가 원본을 지우는지 본다. 검증 중 끊겨 남은
+    // 작업 폴더(GPS가 든 복사본)도 하나 만든다 (#875 리뷰)
+    Path original = storage.root().resolve("tmp/uploads").resolve(photo.getTemporaryStorageKey() + ".upload");
+    Files.write(original, new byte[] {1, 2, 3});
+    jdbc.update("update media_assets set temporary_file_deleted = false where id = ?", photo.getId());
+    Path workspace = storage.root().resolve("tmp/work").resolve("decode-" + photo.getId() + "-left");
+    Files.createDirectory(workspace);
+    Files.write(workspace.resolve("input"), new byte[] {4, 5, 6});
+    Path service = storage.root().resolve("files").resolve(photo.getVerified().storageKey() + ".media");
+    assertThat(service).as("서비스본").exists();
 
     revoke.revokeAll(new RevokeAllLocationConsentCommand(owner, UUID.randomUUID(), revision(owner)));
     revocations.processPending();
@@ -532,16 +548,54 @@ class DiaryPhotoMemberConsentScenarioTest {
     assertThat(erased.getStatus().name()).isEqualTo("READY");
     assertThat(erased.getLocationConsent().granted()).as("사진 위치 동의").isFalse();
     assertThat(erased.isTemporaryFileDeleted()).as("업로드 원본").isTrue();
+    assertThat(original).as("업로드 원본 파일").doesNotExist();
+    assertThat(workspace).as("남은 검증 작업 폴더").doesNotExist();
+    assertThat(service).as("서비스본은 남음").exists();
     assertThat(jdbc.queryForObject(
             "select count(*) from media_asset_location where asset_id = ?", Long.class, photo.getId()))
         .as("GPS 후보")
         .isZero();
 
     // 다시 불러도 결과가 같고 두 담당 모두 끝났다. 산책은 아직 연결 전이라 작업은 PROCESSING으로 남는다
-    assertThat(diaryErasure.eraseWrittenBy(owner)).isEqualTo(LocationErasureProgress.DONE);
-    assertThat(photoErasure.eraseUploadedBy(owner, photo.getId())).isEqualTo(LocationErasureProgress.DONE);
+    assertThat(diaryErasure.eraseWrittenBy(owner, () -> true)).isEqualTo(LocationErasureProgress.DONE);
+    assertThat(photoErasure.eraseUploadedBy(owner, photo.getId(), () -> true)).isEqualTo(LocationErasureProgress.DONE);
+    // 작업이 이미 끝났다고 보면(다른 처리기가 먼저 완료) 더 지우지 않고 멈춘다. 그사이 저장된 위치는 남는다 (#875 리뷰)
+    assertThat(diaryErasure.eraseWrittenBy(guardian, () -> false)).isEqualTo(LocationErasureProgress.PENDING);
+    assertThat(location(theirs.diaryId())).containsEntry("location_mode", "MANUAL").containsEntry("location_place_name", "놀이터");
     assertThat(jdbc.queryForObject(
             "select status from location_revocation where member_id = ?", String.class, owner))
         .isEqualTo("PROCESSING");
+  }
+
+  @Test
+  @DisplayName("#597-S4 [장애] 사진 하나의 업로드 원본을 정리하지 못해도 다음 사진은 처리하고 PENDING으로 남긴 뒤, 잠금이 풀리면 다음 실행에서 끝낸다")
+  void photoCleanupFailureDoesNotStopLaterPhotos() throws Exception {
+    consents.agree(owner);
+    var first = upload(owner, "DIARY_ATTACHMENT", null, true);
+    var second = upload(owner, "DIARY_ATTACHMENT", null, true);
+    Path locked = restoreOriginal(first);
+    Path next = restoreOriginal(second);
+    revoke.revokeAll(new RevokeAllLocationConsentCommand(owner, UUID.randomUUID(), revision(owner)));
+
+    try (var channel = FileChannel.open(locked, StandardOpenOption.WRITE); var ignored = channel.lock()) {
+      assertThat(photoErasure.eraseUploadedBy(owner, second.getId(), () -> true))
+          .as("첫 사진 원본이 잠겨 있을 때")
+          .isEqualTo(LocationErasureProgress.PENDING);
+      assertThat(locked).as("잠긴 첫 사진 원본").exists();
+      assertThat(next).as("뒤 사진 원본").doesNotExist();
+      assertThat(assets.findById(second.getId()).orElseThrow().getLocationConsent().granted())
+          .as("뒤 사진 위치 동의")
+          .isFalse();
+    }
+    assertThat(photoErasure.eraseUploadedBy(owner, second.getId(), () -> true)).isEqualTo(LocationErasureProgress.DONE);
+    assertThat(locked).as("잠금이 풀린 뒤 첫 사진 원본").doesNotExist();
+  }
+
+  // 일반 미디어 작업자가 이미 지운 업로드 원본을 되살린다. 철회 처리기가 원본을 지우는지 보기 위해서다
+  Path restoreOriginal(MediaAsset asset) throws Exception {
+    Path original = storage.root().resolve("tmp/uploads").resolve(asset.getTemporaryStorageKey() + ".upload");
+    Files.write(original, new byte[] {1, 2, 3});
+    jdbc.update("update media_assets set temporary_file_deleted = false where id = ?", asset.getId());
+    return original;
   }
 }

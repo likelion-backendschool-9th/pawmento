@@ -16,6 +16,7 @@ import com.pawmento.member.application.port.out.EraseRevokedPhotoLocationsPort;
 import com.pawmento.member.application.port.out.EraseRevokedWalksPort;
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
 import com.pawmento.member.application.port.out.LocationErasureProgress;
+import com.pawmento.member.application.port.out.LocationRevocationGuard;
 import com.pawmento.member.application.port.out.LocationRevocationJob;
 import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 
@@ -67,10 +68,12 @@ public class ProcessLocationRevocationsService implements ProcessLocationRevocat
 
 	private boolean process(LocationRevocationJob job) {
 		Long memberId = job.memberId();
+		// 다른 처리기가 이 작업을 먼저 끝내고 회원이 재동의했으면, 이 처리기는 새로 저장한 위치를 지우지 않고 멈춘다 (#597-S5, #875 리뷰)
+		LocationRevocationGuard guard = () -> loadLocationRevocationPort.lockStillProcessing(memberId, job.id());
 		LocationErasureProgress diaries = attempt(job, "다이어리",
-				() -> eraseRevokedDiaryLocationsPort.eraseWrittenBy(memberId));
+				() -> eraseRevokedDiaryLocationsPort.eraseWrittenBy(memberId, guard));
 		LocationErasureProgress photos = attempt(job, "사진",
-				() -> eraseRevokedPhotoLocationsPort.eraseUploadedBy(memberId, job.mediaUpperAssetId()));
+				() -> eraseRevokedPhotoLocationsPort.eraseUploadedBy(memberId, job.mediaUpperAssetId(), guard));
 		LocationErasureProgress walks = attempt(job, "산책", () -> eraseRevokedWalksPort.eraseWrittenBy(memberId));
 		// 수락 때 지웠어도 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 늦게 남을 수 있어 매번 다시 지운다 (#510 약관 대조)
 		LocationErasureProgress records = attempt(job, "확인자료", () -> {

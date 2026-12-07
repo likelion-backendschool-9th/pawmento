@@ -23,6 +23,7 @@ public class MediaLocationErasureService
   private final MediaWorkQueuePort jobs;
   private final CancelMediaUploadPort cancel;
   private final DeleteMediaUploadPort originals;
+  private final DeleteMediaWorkspacesPort workspaces;
   private final Clock clock;
 
   @Override
@@ -80,8 +81,9 @@ public class MediaLocationErasureService
       asset.temporaryRemoved(clock.instant());
       save.save(asset);
     }
-    // CLEANED는 이 자산의 업로드 원본만 의미한다. 전체 작업/임시 디렉터리 완료가 아니다.
-    return Result.CLEANED;
+    // 검증 중 프로세스가 끊겨 남은 작업 폴더(GPS가 든 복사본)까지 지워야 끝난다. 어느 자산 것인지 모르는 옛 폴더가 남았으면
+    // 고아 파일 정리가 지울 때까지 기다린다 (#597-R5, #875 리뷰)
+    return workspaces.deleteFor(asset.getId()) ? Result.CLEANED : Result.CLEANUP_PENDING;
   }
 
   private Result mismatch(MediaAsset asset, Target target) {

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.member.application.port.out.EraseRevokedDiaryLocationsPort;
 import com.pawmento.member.application.port.out.LocationErasureProgress;
+import com.pawmento.member.application.port.out.LocationRevocationGuard;
 
 import lombok.RequiredArgsConstructor;
 
@@ -16,8 +17,8 @@ class DiaryLocationErasureAdapter implements EraseRevokedDiaryLocationsPort {
 	private final RevokedDiaryLocationEraser revokedDiaryLocationEraser;
 
 	@Override
-	public LocationErasureProgress eraseWrittenBy(Long memberId) {
-		return revokedDiaryLocationEraser.eraseAll(memberId, null) ? LocationErasureProgress.DONE
+	public LocationErasureProgress eraseWrittenBy(Long memberId, LocationRevocationGuard guard) {
+		return revokedDiaryLocationEraser.eraseAll(memberId, null, guard) ? LocationErasureProgress.DONE
 				: LocationErasureProgress.PENDING;
 	}
 }
