@@ -1,17 +1,20 @@
 package com.pawmento.admin;
 
-import static org.hamcrest.Matchers.matchesPattern;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,14 +51,13 @@ class AdminMemberLookupScenarioTest {
 
     for (String body : new String[] {
         "{\"memberId\":\"%d\"}".formatted(a), "{\"nickname\":\"%s\",\"tag\":\"0101\"}".formatted(nickname)})
-      lookup(admin, body).andExpect(status().isOk())
-          .andExpect(jsonPath("$.memberId").value(String.valueOf(a)))
-          .andExpect(jsonPath("$.nickname").value(nickname))
-          .andExpect(jsonPath("$.tag").value("0101"))
-          .andExpect(jsonPath("$.createdAt").value(matchesPattern(ISO_UTC)))
-          .andExpect(jsonPath("$.status").value("ACTIVE"))
-          .andExpect(jsonPath("$.email").doesNotExist())
-          .andExpect(jsonPath("$.role").doesNotExist());
+    {
+      Map<String, Object> found = response(admin, body, 200);
+      assertThat(found).as("body=%s", body).containsOnlyKeys("memberId", "nickname", "tag", "createdAt", "status")
+          .containsEntry("memberId", String.valueOf(a)).containsEntry("nickname", nickname)
+          .containsEntry("tag", "0101").containsEntry("status", "ACTIVE");
+      assertThat((String) found.get("createdAt")).as("body=%s", body).matches(ISO_UTC);
+    }
 
     lookup(admin, "{\"nickname\":\"%s\",\"tag\":\"0303\"}".formatted(nickname)).andExpect(notFound());
     lookup(admin, "{\"memberId\":\"9223372036854775806\"}").andExpect(notFound());
@@ -72,7 +74,7 @@ class AdminMemberLookupScenarioTest {
         "{\"memberId\":\"0101\"}", "{\"memberId\":\"9223372036854775808\"}",
         "{\"nickname\":\" \",\"tag\":\"0101\"}", "{\"nickname\":\"콩이아빠\",\"tag\":\"12a4\"}",
         "{\"memberId\":", "[]"})
-      lookup(admin, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION"));
+      assertThat(response(admin, body, 400)).as("body=%s", body).containsEntry("code", "VALIDATION");
     // Long 최댓값은 형식이 맞아 조회까지 간다
     lookup(admin, "{\"memberId\":\"9223372036854775807\"}").andExpect(notFound());
     mvc.perform(post(URL).with(as(admin, "ADMIN")).contentType(MediaType.TEXT_PLAIN).content("{\"memberId\":\"1\"}"))
@@ -86,9 +88,8 @@ class AdminMemberLookupScenarioTest {
     // 닉네임 앞뒤 공백은 빼고 비교한다
     for (String body : new String[] {
         "{\"memberId\":\"%d\"}".formatted(c), "{\"nickname\":\" %s \",\"tag\":\"0101\"}".formatted(nickname)})
-      lookup(admin, body).andExpect(status().isOk())
-          .andExpect(jsonPath("$.memberId").value(String.valueOf(c)))
-          .andExpect(jsonPath("$.status").value("WITHDRAWN"));
+      assertThat(response(admin, body, 200)).as("body=%s", body)
+          .containsEntry("memberId", String.valueOf(c)).containsEntry("status", "WITHDRAWN");
   }
 
   @Test
@@ -105,6 +106,13 @@ class AdminMemberLookupScenarioTest {
 
     jdbc.update("update member set role='USER' where id=?", admin);
     lookup(admin, body).andExpect(status().isForbidden());
+  }
+
+  // 반복문에서 쓴다. 실패 메시지에 어떤 본문이었는지 남긴다
+  Map<String, Object> response(long admin, String body, int expectedStatus) throws Exception {
+    var response = lookup(admin, body).andReturn().getResponse();
+    assertThat(response.getStatus()).as("body=%s", body).isEqualTo(expectedStatus);
+    return JsonPath.read(response.getContentAsString(UTF_8), "$");
   }
 
   ResultActions lookup(long admin, String body) throws Exception {
