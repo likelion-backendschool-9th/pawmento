@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { today, formatDate } from "@/lib/date";
-import { monthCells, moveMonth, isCalendarDate, swipeMonthDirection } from "../utils/dateSelection";
+import { monthCells, moveMonth, canMoveMemoryMonth, isCalendarDate, swipeMonthDirection } from "../utils/dateSelection";
 import styles from "./MemoryDateField.module.css";
 
 type Props = { value: string; mode: "ACTIVE" | "GARDEN"; onChange: (value: string) => void };
@@ -45,7 +45,9 @@ function DateDialog({ value, mode, onClose, onConfirm }: { value: string; mode: 
     element?.showModal();
     return () => { document.body.style.overflow = previous; element?.close(); };
   }, []);
-  const atCurrentMonth = year * 12 + month >= Number(current.slice(0, 4)) * 12 + Number(current.slice(5, 7));
+  function navigateMonth(direction: -1 | 1) {
+    if (canMoveMemoryMonth(year, month, direction, current)) setMonth(moveMonth(year, month, direction));
+  }
   function choose(next: string) {
     if (next > current) return;
     setSelected(next);
@@ -61,14 +63,14 @@ function DateDialog({ value, mode, onClose, onConfirm }: { value: string; mode: 
         <h2>언제의 기억인가요?</h2>
       </header>
       <div className={styles.month}>
-        <button type="button" className={styles.iconButton} aria-label="이전 달" disabled={year === 1 && month === 1} onClick={() => setMonth(moveMonth(year, month, -1))}><span className={styles.previous}><Icon name="chevron" size={20} /></span></button>
+        <button type="button" className={styles.iconButton} aria-label="이전 달" disabled={!canMoveMemoryMonth(year, month, -1, current)} onClick={() => navigateMonth(-1)}><span className={styles.previous}><Icon name="chevron" size={20} /></span></button>
         <span className={styles.monthLabel} aria-live="polite">{year}년 {month}월</span>
-        <button type="button" className={styles.iconButton} aria-label="다음 달" disabled={atCurrentMonth} onClick={() => setMonth(moveMonth(year, month, 1))}><Icon name="chevron" size={20} /></button>
+        <button type="button" className={styles.iconButton} aria-label="다음 달" disabled={!canMoveMemoryMonth(year, month, 1, current)} onClick={() => navigateMonth(1)}><Icon name="chevron" size={20} /></button>
       </div>
       <div className={styles.swipeZone}
         onPointerDown={(event) => { if (event.isPrimary && event.button === 0) { gesture.current = { x: event.clientX, y: event.clientY }; ignoreClick.current = false; } }}
         onPointerMove={(event) => { const start = gesture.current; if (!start) return; const dx = event.clientX - start.x; const dy = event.clientY - start.y; if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) event.currentTarget.setPointerCapture(event.pointerId); }}
-        onPointerUp={(event) => { const start = gesture.current; gesture.current = null; if (!start) return; const direction = swipeMonthDirection(event.clientX - start.x, event.clientY - start.y); if (direction) { ignoreClick.current = true; requestAnimationFrame(() => { ignoreClick.current = false; }); if (direction < 0 || !atCurrentMonth) setMonth(moveMonth(year, month, direction)); } }}
+        onPointerUp={(event) => { const start = gesture.current; gesture.current = null; if (!start) return; const direction = swipeMonthDirection(event.clientX - start.x, event.clientY - start.y); if (direction) { ignoreClick.current = true; requestAnimationFrame(() => { ignoreClick.current = false; }); navigateMonth(direction); } }}
         onPointerCancel={() => { gesture.current = null; }}
         onClickCapture={(event) => { if (ignoreClick.current) { event.preventDefault(); event.stopPropagation(); ignoreClick.current = false; } }}
       >

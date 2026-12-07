@@ -85,7 +85,9 @@ export function JournalForm({
     if (busy || (questionAnswer && !questionText)) return;
     // 날짜 칸은 버튼이라 브라우저의 required가 막지 못한다. ?date=엉터리처럼 들어온 값은 저장 전에 알린다
     if (!questionAnswer && (!isCalendarDate(date) || date > today())) {
-      setError("기억하고 싶은 날짜를 선택해 주세요.");
+      setError(date > today() && isCalendarDate(date)
+        ? "기억하고 싶은 날짜를 오늘 또는 이전 날짜로 선택해 주세요."
+        : "기억하고 싶은 날짜를 선택해 주세요.");
       return;
     }
     if (record?.legacy && record.attachments?.some((a) => a.type === "VIDEO")) {

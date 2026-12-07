@@ -17,11 +17,10 @@
 .week { font-size:11px; color:var(--text-muted); margin-bottom:9px; }
 .week span:first-child { color:var(--text-danger); }
 .days button { position:relative; display:grid; place-items:center; aspect-ratio:1; padding:0; border:1px solid transparent; border-radius:50%; background:none; color:var(--text-primary); font:inherit; font-size:14px; cursor:pointer; }
+.days button:disabled { opacity: .35; cursor: default; }
 .days button[aria-current="date"] { border-color:var(--mode-border); }
 .days button[aria-pressed="true"] { background:var(--brand-primary); color:var(--color-white); }
 .actions { margin-top:18px; }
 .actions button { width:100%; min-height:48px; border:0; border-radius:14px; background:var(--brand-primary); color:var(--color-white); font:inherit; font-size:14px; cursor:pointer; }
 .dialog button:focus-visible,.trigger:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 @media(max-width:359px) { .dialog { padding:16px; } .header h2 { font-size:18px; } }
-
-.days button:disabled { opacity: .35; cursor: default; }
