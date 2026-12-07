@@ -111,7 +111,7 @@ function toAttachment(dto: unknown): PostAttachment {
 }
 
 function toCommentCount(value: unknown): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 댓글 수를 읽을 수 없어요.");
   }
   return value;

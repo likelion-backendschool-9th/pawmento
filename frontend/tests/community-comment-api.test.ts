@@ -70,9 +70,12 @@ test("#365-S13 댓글 목록 20개와 작성자·커서, 글 목록·상세의 �
   assert.equal((await source.posts.list({ category: "LIFE" })).posts[0].commentCount, 21);
   assert.equal((await source.posts.get("1")).commentCount, 21);
 
-  commentCount = "21";
-  await assert.rejects(source.posts.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" });
-  await assert.rejects(source.posts.get("1"), { code: "INVALID_RESPONSE" });
+  for (const invalidCount of ["21", -1, 1.5]) {
+    commentCount = invalidCount;
+    const label = `댓글 수 ${JSON.stringify(invalidCount)}`;
+    await assert.rejects(source.posts.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" }, label);
+    await assert.rejects(source.posts.get("1"), { code: "INVALID_RESPONSE" }, label);
+  }
 });
 
 test("#365-S13 댓글 작성·수정·삭제는 POST·PUT·DELETE로 요청하고 서버 오류는 ApiError로 받는다", async () => {
