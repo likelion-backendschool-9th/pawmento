@@ -106,7 +106,7 @@
    - 파일: `lib/http/apiClient.ts`(본문 있는 DELETE), `memberApi.ts`의 `withdraw`, `session.ts`(204 뒤 로그아웃과 같은 정리), `features/member/types/account.ts`, 새 `features/member/components/WithdrawalDialog.tsx`, `OnboardingScreen.tsx`의 `ServerStartChoices`
    - 확인: 같은 명령
    - 공개 조건: `develop`에 머지하면 자동 배포되므로 머지가 곧 탈퇴 버튼 공개다. 아래를 모두 확인한 뒤 머지한다.
-     - 2(이메일·소셜 복구)가 같은 배포나 앞선 배포에 들어가 있다. 탈퇴 창의 "30일 안에 다시 로그인하면 복구할 수 있"다는 안내가 실제와 같아야 한다.
+     - 2(이메일·소셜 복구)가 같은 배포나 앞선 배포에 들어가 있다. 탈퇴 창의 "30일 안에 다시 로그인하면 복구할 수 있다"는 안내가 실제와 같아야 한다.
      - 하드 삭제 스케줄러가 켜져 있다([#155 작업 순서 6](withdrawal.md#작업-순서)). 켜지 않았으면 "30일이 지나면 … 모두 지워져요"가 실제와 다르므로 머지를 미룬다.
 4. 내 정보 — S6
    - 파일: `features/mypage/components/AccountScreen.tsx`
