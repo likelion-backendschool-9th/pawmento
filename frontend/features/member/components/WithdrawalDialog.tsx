@@ -75,13 +75,8 @@ function WithdrawalForm({ account, withPets, onClose }: { account: Account; with
   return <dialog ref={dialog} className="dialog" aria-labelledby={titleId} aria-busy={busy} onClose={onClose} onCancel={(event) => { if (busy) event.preventDefault(); }}>
     <form onSubmit={(event) => void submit(event)}>
       <h2 id={titleId}>회원 탈퇴</h2>
-      <p>탈퇴하면 바로 로그아웃되고, 계정은 30일 동안 보관돼요.</p>
-      <p>30일 안에 다시 로그인하면 복구할 수 있어요.</p>
-      <p>30일이 지나면 가족 반려동물에 남긴 기록과 커뮤니티 글까지 모두 지워져요. 지우고 싶지 않은 기록은 그 전에 복구해 주세요.</p>
-      {withPets && <>
-        <p>가족이 있는 아이는 가장 먼저 함께한 가족에게 넘어가요. 가족이 없는 아이는 30일 뒤 기록과 함께 지워져요.</p>
-        <p>함께하던 다른 아이의 가족에서도 바로 빠져요. 계정을 복구해도 넘긴 아이의 소유권과 가족 관계는 돌아오지 않아요. 다시 함께하려면 초대를 받아야 해요.</p>
-      </>}
+      <p>탈퇴하면 바로 로그아웃돼요. 30일 안에 다시 로그인하면 복구할 수 있고, 30일이 지나면 가족 반려동물에 남긴 기록과 커뮤니티 글까지 모두 지워져요.</p>
+      {withPets && <p>아이는 가장 먼저 함께한 가족에게 넘어가고, 가족이 없으면 30일 뒤 기록과 함께 지워져요. 다른 아이의 가족에서도 바로 빠지며, 복구해도 소유권과 가족 관계는 돌아오지 않아요.</p>}
       <label htmlFor={fieldId}>{byEmail ? "가입한 이메일" : "비밀번호"}</label>
       <input
         id={fieldId}
