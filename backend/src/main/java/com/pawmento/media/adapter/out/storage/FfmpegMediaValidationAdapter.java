@@ -102,6 +102,7 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
           decodeSingleImage(auxiliary, demux);
         }
         decodeSingleImage(original, demux);
+        if (auxiliary == null && demux.equals("jpeg_pipe")) MpfJpeg.checkSingleImage(original);
       } else {
         double duration = duration(info);
         if (Double.isFinite(duration) && duration > 301) reject("AUDIO_TOO_LONG");

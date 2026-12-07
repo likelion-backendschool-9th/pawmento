@@ -17,13 +17,13 @@ final class MpfJpeg {
 
   static Inputs split(Path original, Path work) throws IOException {
     byte[] bytes = Files.readAllBytes(original);
-    var primary = scan(bytes, 0, bytes.length);
+    var primary = scan(bytes, 0, bytes.length, true);
     if (primary.mpfStart() < 0) {
-      require(primary.end() == bytes.length);
+      StaticImageEnvelope.check(original, "image/jpeg");
       return new Inputs(original, null);
     }
     verifyIndex(bytes, primary);
-    var auxiliary = scan(bytes, primary.end(), bytes.length);
+    var auxiliary = scan(bytes, primary.end(), bytes.length, false);
     require(auxiliary.end() == bytes.length && auxiliary.mpfStart() < 0);
 
     Path first = work.resolve("primary.jpg");
@@ -38,7 +38,13 @@ final class MpfJpeg {
     return new Inputs(first, second);
   }
 
-  private static Envelope scan(byte[] bytes, int start, int limit) {
+  static void checkSingleImage(Path original) throws IOException {
+    byte[] bytes = Files.readAllBytes(original);
+    var image = scan(bytes, 0, bytes.length, false);
+    require(image.end() == bytes.length && image.mpfStart() < 0);
+  }
+
+  private static Envelope scan(byte[] bytes, int start, int limit, boolean detectMpf) {
     require(limit - start >= 4 && word(bytes, start) == 0xffd8);
     int pos = start + 2;
     int mpfStart = -1;
@@ -70,6 +76,8 @@ final class MpfJpeg {
         mpfStart = markerStart;
         mpfEnd = end;
       }
+      // With no MPF in the header, let the existing decoder classify scan damage first.
+      if (detectMpf && marker == 0xda && mpfStart < 0) return new Envelope(end, -1, -1);
       entropy = marker == 0xda;
       sawScan |= entropy;
       pos = end;
