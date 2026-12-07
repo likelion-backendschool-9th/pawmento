@@ -1,51 +1,33 @@
 import Link from "next/link";
-import { useState } from "react";
-import {
-  getPreviewMemberHistoryPage, lookupPreviewMember, type PreviewMemberHistoryItem, type PreviewReport,
-} from "../utils/adminPreviewData";
+import { useMemo, useState } from "react";
+import { createPreviewMemberSource, type PreviewMemberRow } from "../api/adminMemberSource";
+import { getPreviewMemberHistoryPage, type PreviewMemberHistoryItem, type PreviewReport } from "../utils/adminPreviewData";
+import { AdminMemberLookup } from "./AdminMemberLookup";
 import { PreviewPagination, previewReportDetailHref } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
+// 데모 회원 조회. 실제 화면과 같은 검색 화면에 예시 출처를 넘기고, 소유 수와 신고 이력을 덧붙인다 (#794, #665-R2).
+// 마지막 조건은 데모 화면이 들고 있다. 일시 오류에서 다시 시도하거나 메뉴를 옮겼다 와도 같은 조건으로 다시 찾는다 (#794-S3)
 export function AdminMemberPreview({ reports, query, onSearch }: {
   reports: PreviewReport[];
   query: string | null;
-  onSearch: (query: string) => void;
+  onSearch: (query: string | null) => void;
 }) {
-  const [page, setPage] = useState(1);
-  const result = query === null ? null : lookupPreviewMember(query);
-  const invalid = result?.status === "invalid";
+  const source = useMemo(() => createPreviewMemberSource(), []);
+  return <AdminMemberLookup source={source} placeholder="예시-101 또는 예시회원#0101"
+    initialQuery={query} initialInput={query ?? ""} onSubmit={onSearch}>
+    {(member) => <PreviewMemberExtras key={member.memberId} member={member} reports={reports} />}
+  </AdminMemberLookup>;
+}
 
-  return <section className={styles.panel} aria-labelledby="admin-member-lookup">
-    <h2 id="admin-member-lookup">회원 기본 조회</h2>
-    <form className={styles.filters} onSubmit={(event) => {
-      event.preventDefault();
-      const input = new FormData(event.currentTarget).get("member");
-      setPage(1);
-      onSearch(String(input ?? "").trim());
-    }}>
-      <label className={styles.memberLookupField}>회원 ID 또는 닉네임#태그
-        <input name="member" type="search" placeholder="예시-101 또는 예시회원#0101"
-          defaultValue={query ?? ""} aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? "admin-member-input-error" : undefined} />
-      </label>
-      <button className="button primary" type="submit">검색</button>
-    </form>
-    {invalid && <p className="error" id="admin-member-input-error" role="alert">
-      회원 ID 또는 닉네임#태그를 입력해 주세요. 태그는 숫자 4자리예요.
-    </p>}
-    {result?.status === "missing" && <p role="status">일치하는 회원을 찾을 수 없어요.</p>}
-    {result?.status === "found" && <>
-      <p className="visually-hidden" role="status">{result.member.nickname}#{result.member.tag} 회원을 찾았어요.</p>
-      <dl className={styles.detailList}>
-        <div><dt>회원 ID</dt><dd>{result.member.id}</dd></div>
-        <div><dt>닉네임#태그</dt><dd>{result.member.nickname}#{result.member.tag}</dd></div>
-        <div><dt>가입 시각 (KST)</dt><dd>{result.member.joinedAt}</dd></div>
-        <div><dt>계정 상태</dt><dd>{result.member.status}</dd></div>
-        <div><dt>직접 소유한 반려동물</dt><dd>{result.ownedPetCount}마리</dd></div>
-      </dl>
-      <MemberReportHistory {...getPreviewMemberHistoryPage(result.member, reports, page)} onPageChange={setPage} />
-    </>}
-  </section>;
+function PreviewMemberExtras({ member, reports }: { member: PreviewMemberRow; reports: PreviewReport[] }) {
+  const [page, setPage] = useState(1);
+  return <>
+    <dl className={styles.detailList}>
+      <div><dt>직접 소유한 반려동물</dt><dd>{member.ownedPetCount}마리</dd></div>
+    </dl>
+    <MemberReportHistory {...getPreviewMemberHistoryPage(member.preview, reports, page)} onPageChange={setPage} />
+  </>;
 }
 
 function MemberReportHistory({ items, page, pageCount, onPageChange }: {
