@@ -14,6 +14,7 @@
 | [#365](https://github.com/likelion-backendschool-9th/pawmento/issues/365) | 글 댓글 작성·조회·수정·삭제 | [post-comment.md](post-comment.md) |
 | [#790](https://github.com/likelion-backendschool-9th/pawmento/issues/790) | 글·댓글 접근을 로그인과 반려동물 보유 회원으로 제한 | [access.md](access.md) |
 | [#859](https://github.com/likelion-backendschool-9th/pawmento/issues/859) | 탈퇴 대기 작성자의 회원 번호를 글·댓글 응답에서 숨기기 | [hide-withdrawn-author-id.md](hide-withdrawn-author-id.md) |
+| [#864](https://github.com/likelion-backendschool-9th/pawmento/issues/864) | 신고 처리용 글 숨김과 글 상태 버전 제공 | [hide-reported-post.md](hide-reported-post.md) |
 
 ## 정한 것
 
