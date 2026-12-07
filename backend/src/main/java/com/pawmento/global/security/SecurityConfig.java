@@ -21,6 +21,7 @@ class SecurityConfig {
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorResponder errorResponder,
 			ObjectProvider<ConsentStatusReader> consentStatusReader,
+			ObjectProvider<AccessTokenRenewer> accessTokenRenewer,
 			@Value("${pawmento.member.consent-gate.enabled:false}") boolean consentGateEnabled) {
 		// #506-R3 동의 전 막기. 로그인·권한 확인(AuthorizationFilter)을 통과한 요청만 본다.
 		// 동의 화면(5단계)이 개발 서버에 들어간 뒤 켠다. 꺼져 있으면 체인에 넣지 않아 지금과 같다.
@@ -28,6 +29,12 @@ class SecurityConfig {
 		if (consentGateEnabled) {
 			http.addFilterAfter(new ConsentGateFilter(consentStatusReader.getObject(), errorResponder),
 					AuthorizationFilter.class);
+		}
+		// #898 쓰는 동안 로그인 연장. 토큰 검증과 권한 확인을 통과한 요청만 본다.
+		// 연장 빈은 있을 때만 꺼낸다. 보안 설정만 띄우는 @WebMvcTest에는 이 빈이 없어 필터를 넣지 않는다
+		AccessTokenRenewer renewer = accessTokenRenewer.getIfAvailable();
+		if (renewer != null) {
+			http.addFilterAfter(new AccessTokenRenewalFilter(renewer), AuthorizationFilter.class);
 		}
 		return http
 			// 토큰 쿠키는 SameSite=Lax라 다른 사이트의 POST·PUT·DELETE 요청에 붙지 않는다. CSRF 토큰을 따로 쓰지 않는다.
