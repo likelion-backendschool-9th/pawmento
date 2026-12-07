@@ -3,7 +3,7 @@
 .form { display:flex; flex-direction:column; flex:1; min-width:0; margin:0; }
 .fields { display:flex; flex-direction:column; flex:1; gap:22px; min-width:0; }
 .fields > fieldset { flex:none; }
-.photoPlaceholder { display:grid; align-content:center; justify-items:center; gap:8px; width:112px; height:112px; border:1px dashed var(--mode-border); border-radius:34px; background:var(--mode-subtle); color:var(--text-secondary); font-size:12px; }
+.photoPlaceholder { display:grid; align-content:center; justify-items:center; gap:8px; width:112px; height:112px; border:1px dashed var(--mode-border); border-radius:50%; background:var(--mode-subtle); color:var(--text-secondary); font-size:12px; }
 .form :global(.button.primary) { width:100%; min-height:52px; margin-top:auto; border-radius:999px; font-size:16px; }
 .form :global(.text-link) { overflow-wrap:anywhere; }
 .form :global(.error),.form [role="status"] { font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
