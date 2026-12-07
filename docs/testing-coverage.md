@@ -93,7 +93,7 @@
 ## 다이어리 위치 입력·원본 저장 준비 (#32, #44)
 
 - `DiaryScenarioTest` #32-S23은 유효한 미연동 MANUAL/AUTO의 409를 유지한다. 좌표가 없는 MANUAL처럼 형식이 잘못된 요청은 웹 입력 단계 400으로 분리했다. 오류 입력을 성공으로 무시하지 않는 기존 검증은 유지하며 위치 연결 완료로 표시하지 않는다.
-- `DiaryLocationRequestValuesTest` #44-S2/S4/S7은 JSON 생략/명시 NONE/MANUAL/AUTO·좌표/장소명·서버 필드 주입 거부와 코어 입력 보존을 검사한다. 실제 지도 입력 포트/주소 조회 호출은 아직 검사하지 않는다.
+- `DiaryLocationRequestTest` #44-S2/S4/S7은 JSON 생략/명시 NONE/MANUAL/AUTO·좌표/장소명·서버 필드 주입 거부와 코어 입력 보존을 검사한다. (고침 #675: `DiaryLocationRequestValuesTest`에서 이름을 바꾸고, 해석 함수 대신 웹 요청과 같은 Jackson(`StrictJson`) → Bean Validation → `DiaryLocationChange` 순서로 읽는다. 입력 목록은 그대로이고 `KEEP` 거절을 더했다) 실제 지도 입력 포트/주소 조회 호출은 아직 검사하지 않는다.
 - `DiaryLocationIntentPersistenceTest` #44-S4/S13은 실제 PostgreSQL에서 위치 원본 저장·본문 수정 보존·버전 충돌·NONE 전환·미이관 NULL과 기존 핀 보존·스키마 반복 적용·double precision 왕복을 검사한다. 지도 행의 초기 백필·명시적 정정·일기 삭제와 핀의 원자성은 후속 map 연결 범위다.
 - `DiaryEntryTest`와 `DiaryLocationIntentTest`는 위치 작성자와 값 불변식을 검사한다. 이 준비 작업만으로 #44-S4/S13 전체 또는 #32-S12/S16~S18을 완료 처리하지 않는다.
 
@@ -494,7 +494,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | `DiaryLocationRequestValuesTest.keepsSelection`(#44-S4) | `DiaryLocationScenarioTest.flow`(#44-S4)는 위치 생략·수동·해제와 동의 사진 없는 AUTO의 409를, `DiaryLocationIntentPersistenceTest.roundTripsExactCoordinates`(#44-S13)는 좌표와 부호 있는 0의 저장·조회를 본다 | 파서 결과의 내부 모드·`requiresMap()`와 부호 있는 0·서경·공백 있는 장소명을 함께 보낸 수동 JSON |
 | `DiaryLocationIntentPersistenceTest.persistAndPreserve`(#44-S4) | `DiaryLocationScenarioTest.flow`(#44-S4)는 위치 변경과 본문 수정 뒤 원본·버전·핀 일치와 NONE 초기화를 본다. 오래된 수정의 핀 복원 방지는 `DiaryLocationScenarioTest.manualEditDeleteRace`(#44-S6)가 본다 | 낡은 객체를 저장 어댑터에 직접 재저장할 때의 버전 충돌 예외 타입 |
 | `DiaryEntryTest.locationIntent`(#44-S4) | `DiaryLocationScenarioTest.flow`(#44-S4)는 새 일기의 NONE을, `DiaryLocationIntentPersistenceTest.backfillAndRepeat`(#44-S13)는 미이관 NULL을, `DiaryLocationScenarioTest.authorAndVersion`(#44-S8)은 타인 수정 403 뒤 원본과 핀 보존을 본다 | 위치 변경 도메인 메서드 직접 호출의 권한 예외 타입과 생성·수정 시각 |
-| `DiaryLocationIntentTest.noneHasNoLocation`(#44-S4) | `DiaryLocationRequestValuesTest.rejectsInjectedFields`(#44-S4)는 NONE에 좌표·장소명 주입을 거절하고, `DiaryLocationScenarioTest.flow`(#44-S4)는 NONE 전환 뒤 좌표·장소명이 제거되는지 본다 | 도메인 생성자에 null 모드나 부가 값을 직접 넘겼을 때의 예외 타입 |
+| `DiaryLocationIntentTest.noneHasNoLocation`(#44-S4) | `DiaryLocationRequestTest.rejectsInjectedFields`(#44-S4, #675 전 이름 `DiaryLocationRequestValuesTest`)는 NONE에 좌표·장소명 주입을 거절하고, `DiaryLocationScenarioTest.flow`(#44-S4)는 NONE 전환 뒤 좌표·장소명이 제거되는지 본다 | 도메인 생성자에 null 모드나 부가 값을 직접 넘겼을 때의 예외 타입 |
 | `DiaryLocationIntentPersistenceTest.corruptLocationIsServerError`(#44-S13) | `DiaryLocationScenarioTest.repairsAndDeletes`(#44-S13)는 저장된 위도 91의 조회 500과 저장 데이터 예외·원인 타입을 본다 | 저장소 직접 조회 |
 | `DiaryLocationIntentPersistenceTest.preservesLegacyAndRepeat`(#44-S13), `DiaryLocationIntentPersistenceTest.refusesOrphanPin`(#44-S13) | `DiaryLocationIntentPersistenceTest.backfillAndRepeat`(#44-S13)는 반복 스키마 적용·본문 수정 뒤 미이관 값과 핀 보존을, `DiaryLocationIntentPersistenceTest.refusesInitialConflict`(#44-S13)는 부모 없는 핀을 보존하고 백필을 중단하는지 본다 | 없음 |
 | `DiaryLocationIntentTest.normalizesOnlySignedZero`(#44-S13) | `DiaryLocationIntentPersistenceTest.roundTripsExactCoordinates`(#44-S13)는 양쪽 축의 부호 있는 0과 인접 위도의 정확한 구분을 본다 | 없음 |
@@ -507,7 +507,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - #32-S30의 이름 스냅샷은 `FamilyRecordingAccessScenarioTest.diaryAccess`, 회원 부재는 `DiaryAuthorScenarioTest.failuresAreNotMissingMembers`, 이름 열 추가와 빈 이름 롤백은 각각 `DiaryAuthorBackfillTest.preservesAndRepeats`와 `DiaryAuthorBackfillTest.rollsBackOnFailure`에 옮겼다.
 - #32-S31·#31-S31의 다른 아이·없는 기록·관리자 삭제 거절은 `FamilyRecordingAccessScenarioTest.missingAndStrangers`에 모았다. #31-S31의 두 방향 모드 전환 후 삭제 거절은 `OwnerRecordDeletionScenarioTest.ownerDeletesDepartedAuthorsRecords`의 별도 단계에 넣었다.
 - #32-S35의 제어 문자·무제목 거절은 `DiaryTitleScenarioTest.rejectsInvalidTitlesBeforeSideEffects`, #44-S2의 허용·거절 좌표는 `DiaryLocationIntentTest.preservesCoordinates`에 모았다.
-- #44-S4의 위치 모드와 저장 원본 보존은 `DiaryLocationScenarioTest.flow`에 모았다. NONE 입력 거절은 `DiaryLocationRequestValuesTest.rejectsInjectedFields`에 옮겼다.
+- #44-S4의 위치 모드와 저장 원본 보존은 `DiaryLocationScenarioTest.flow`에 모았다. NONE 입력 거절은 `DiaryLocationRequestValuesTest.rejectsInjectedFields`(#675 뒤 `DiaryLocationRequestTest`)에 옮겼다.
 - #44-S13의 손상 원본은 `DiaryLocationScenarioTest.repairsAndDeletes`, 반복 스키마 적용·부모 없는 핀·좌표 정확 비교는 각각 `DiaryLocationIntentPersistenceTest.backfillAndRepeat`·`DiaryLocationIntentPersistenceTest.refusesInitialConflict`·`DiaryLocationIntentPersistenceTest.roundTripsExactCoordinates`에 모았다.
 
 예외 이름을 붙여 남긴 테스트는 다음과 같다.

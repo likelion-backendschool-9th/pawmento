@@ -197,6 +197,8 @@ com.pawmento
 - 하는 일은 세 가지다: Request를 Command·Query로 옮겨 담기, 유스케이스 호출, 결과(id나 `Result`)를 Response로 옮겨 담기.
 - 비즈니스 규칙을 두지 않는다. 도메인 객체를 import하지 않는다.
 - Request는 `record`로 만들고 Bean Validation 어노테이션을 붙인다. 컨트롤러 매개변수에 `@Valid`를 붙인다.
+- 생략과 명시적 null을 구분해야 하거나("생략하면 그대로, null이면 400") JSON에 온 타입 그대로만 받아야 하는 필드는 `global.web.StrictJson`을 `@JsonDeserialize(using = StrictJson.class)`로 붙인다. 명시적 null은 400, 생략은 null이고, 숫자 자리의 문자열·정수 자리의 소수·Long 범위 밖 정수 같은 Jackson 기본 변환을 하지 않는다. null이 "값 없음"인 필드는 `StrictJsonOrNull`을 쓴다. `Optional` 필드와 `@JsonSetter(nulls = Nulls.FAIL)`은 쓰지 않는다. 앞의 것은 생략과 null을 구분하지 못하고, 뒤의 것은 생략도 거절한다. (#675)
+- Jackson 3은 모르는 키를 기본으로 무시한다. 모르는 키를 400으로 거절해야 하는 Request는 `@JsonAnySetter Map<String, Object>` 구성요소로 모으고 `@AssertTrue`로 비어 있는지 본다(`@JsonIgnoreProperties(ignoreUnknown = false)`로는 거절되지 않는다). (#675)
 - 로그인 정보는 `global.security`의 방식(예: `@LoginMember`)으로 받아 Command·Query에 담는다.
 
 ### 영속성 어댑터와 JPA (`adapter/out/persistence`)
