@@ -100,8 +100,13 @@ const RESTORE_DATES_STORAGE_KEY = "pawmento.socialLoginRestoreDates";
 
 export function rememberSocialRestore(storage: KeyValueStorage, restoreKey: string, dates: RestoreDates | null = null) {
   storage.setItem(RESTORE_STORAGE_KEY, restoreKey);
-  if (dates) storage.setItem(RESTORE_DATES_STORAGE_KEY, JSON.stringify(dates));
-  else storage.removeItem(RESTORE_DATES_STORAGE_KEY);
+  // 날짜는 없어도 되는 정보다. 저장하지 못해도(용량 제한 등) 복구 키로 로그인 화면의 복구가 이어진다 (#906 리뷰)
+  try {
+    if (dates) storage.setItem(RESTORE_DATES_STORAGE_KEY, JSON.stringify(dates));
+    else storage.removeItem(RESTORE_DATES_STORAGE_KEY);
+  } catch {
+    // 날짜 없이 복구를 묻는다
+  }
 }
 
 // 복구 키와 함께 남긴 날짜. 꺼내면 지운다 (#904)

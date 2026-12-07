@@ -26,6 +26,16 @@ export function restoreDatesOf(cause: unknown): RestoreDates | null {
 }
 
 const koreanDate = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });
+const seoulHourMinute = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", hour: "numeric", minute: "numeric", hourCycle: "h23" });
+
+// 마감은 그 시각부터 복구가 거절되므로 날짜와 한국 시각을 함께 보여 준다. 예: 2026년 12월 31일 오전 0시 30분 (#906 리뷰)
+function koreanDeadline(date: Date): string {
+  const parts = seoulHourMinute.formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
+  const clock = `${hour < 12 ? "오전" : "오후"} ${hour > 12 ? hour - 12 : hour}시${minute ? ` ${minute}분` : ""}`;
+  return `${koreanDate.format(date)} ${clock}`;
+}
 
 // 복구 창의 날짜 안내. 한국 시간으로 보여 주고, 날짜가 없거나 읽을 수 없으면 빈 문자열이다 (#904)
 export function restoreDatesText(dates: RestoreDates | null): string {
@@ -33,5 +43,5 @@ export function restoreDatesText(dates: RestoreDates | null): string {
   const from = new Date(dates.withdrawnAt);
   const until = new Date(dates.restoreDeadline);
   if (Number.isNaN(from.getTime()) || Number.isNaN(until.getTime())) return "";
-  return `${koreanDate.format(from)}에 탈퇴를 신청했어요. ${koreanDate.format(until)}까지 복구할 수 있어요.`;
+  return `${koreanDate.format(from)}에 탈퇴를 신청했어요. ${koreanDeadline(until)}까지 복구할 수 있어요.`;
 }
