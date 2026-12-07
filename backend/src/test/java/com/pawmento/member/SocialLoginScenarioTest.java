@@ -119,7 +119,7 @@ class SocialLoginScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#40-S5 이메일로 가입한 회원과 같은 이메일(대소문자만 달라도)의 구글 계정은 409이고, 쿠키를 받지 못하며 소셜 계정도 연결되지 않는다")
+	@DisplayName("#40-S5 #109-S15 이메일로 가입한 회원과 같은 이메일(대소문자만 달라도)의 구글 계정은 409이고, 쿠키를 받지 못하며 소셜 계정도 연결되지 않는다")
 	void sameEmailAsLocalIsConflict() throws Exception {
 		String email = uniqueEmail();
 		signUp(email).andExpect(status().isCreated());
