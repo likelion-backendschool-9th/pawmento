@@ -55,12 +55,13 @@ test("#85-S10 서버 권한·대상·충돌·통신 오류는 모드 저장 성�
   }
 });
 
+// (고침 #856) 목록 진입은 ‘← 함께하는 친구들’과 겹치는 ‘목록으로 돌아가기’ 버튼을 두지 않는다
 test("#85-S19 목록은 모드 화면·목록 복귀, 상세는 프로필 진입·복귀를 사용한다", () => {
   const href = petManagementModeHref("15");
   assert.equal(href, "/pets/manage/15?mode=change");
   assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams, pet.id), {
     viewOnLoad: "mode",
-    backLabel: "목록으로 돌아가기",
+    backLabel: null,
     returnHref: "/pets",
   });
   assert.deepEqual(modeEntry(new URLSearchParams(), pet.id), {

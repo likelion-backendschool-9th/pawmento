@@ -22,10 +22,11 @@ export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: str
       returnHref: `/pets/manage/${encodeURIComponent(petId)}`,
     } as const;
   }
+  // 목록에서 연 모드 화면은 위의 ‘← 함께하는 친구들’이 곧 목록 복귀라 복귀 버튼을 따로 두지 않는다 (#856)
   if (searchParams.get(modeParam) === changeMode) {
     return {
       viewOnLoad: "mode",
-      backLabel: "목록으로 돌아가기",
+      backLabel: null,
       returnHref: "/pets",
     } as const;
   }

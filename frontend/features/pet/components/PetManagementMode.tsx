@@ -19,7 +19,8 @@ export function PetManagementMode({
   pet: ManagedPet;
   changeMode: (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
   href: string;
-  backLabel: string;
+  /** null이면 복귀 버튼을 두지 않는다. 목록 복귀는 화면 위의 ‘← 함께하는 친구들’이 맡는다 */
+  backLabel: string | null;
   onBack: () => void;
   onSaved: () => void;
   onReload: () => void;
@@ -65,9 +66,9 @@ export function PetManagementMode({
 
   return (
     <>
-      <button type="button" className="text-link" disabled={busy} onClick={onBack}>
+      {backLabel && <button type="button" className="text-link" disabled={busy} onClick={onBack}>
         ← {backLabel}
-      </button>
+      </button>}
       <PetModeForm
         pet={pet}
         mode={mode}
