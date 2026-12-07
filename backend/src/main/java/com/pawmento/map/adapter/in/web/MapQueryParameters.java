@@ -1,14 +1,8 @@
 package com.pawmento.map.adapter.in.web;
 
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +10,7 @@ import java.util.regex.Pattern;
 
 import com.pawmento.map.adapter.in.web.exception.CoordinateRange;
 import com.pawmento.map.adapter.in.web.exception.InvalidMapRequestException;
+import com.pawmento.global.web.RawQuery;
 import com.pawmento.map.application.port.in.ListPlacesQuery;
 
 /**
@@ -45,27 +40,13 @@ final class MapQueryParameters {
 	 * @param accepted 이 API가 받는 키
 	 */
 	static MapQueryParameters parse(String rawQuery, String... accepted) {
-		Set<String> keys = Set.of(accepted);
-		Map<String, String> values = new HashMap<>();
-		if (rawQuery != null && !rawQuery.isEmpty()) {
-			for (String pair : rawQuery.split("&", -1)) {
-				String[] parts = pair.split("=", 2);
-				String key = decodeOrNull(parts[0]);
-				// 디코딩할 수 없는 키와 받지 않는 키는 이 API와 상관없다. 값은 받는 키일 때만 디코딩한다
-				if (key == null || !keys.contains(key)) {
-					continue;
-				}
-				String value = parts.length == 2 ? decode(parts[1]) : "";
-				if (value.isEmpty()) {
-					throw InvalidMapRequestException.missing(key);
-				}
-				// %70etId처럼 인코딩한 같은 키도 중복으로 본다
-				if (values.putIfAbsent(key, value) != null) {
-					throw InvalidMapRequestException.duplicated(key);
-				}
-			}
-		}
-		return new MapQueryParameters(values);
+		// 쌍 나누기·디코딩·중복은 공통 파서가 하고, 원인별 문구는 지도가 정한다 (#676)
+		return new MapQueryParameters(RawQuery.parse(rawQuery, Set.of(accepted), (key, problem) -> switch (problem) {
+			case MALFORMED_ENCODING -> InvalidMapRequestException.malformedEncoding();
+			case EMPTY_VALUE -> InvalidMapRequestException.missing(key);
+			// %70etId처럼 인코딩한 같은 키도 중복으로 본다
+			case DUPLICATED_KEY -> InvalidMapRequestException.duplicated(key);
+		}));
 	}
 
 	// 1 이상의 Long 정수. 소수, 부호, 공백, 범위를 넘는 값은 거절한다
@@ -176,47 +157,6 @@ final class MapQueryParameters {
 			throw InvalidMapRequestException.missing(name);
 		}
 		return value;
-	}
-
-	private static String decodeOrNull(String raw) {
-		try {
-			return decode(raw);
-		}
-		catch (InvalidMapRequestException e) {
-			return null;
-		}
-	}
-
-	// 퍼센트 인코딩을 한 번만 풀고 +는 공백으로 본다. 잘못된 %XX와 UTF-8이 아닌 바이트는 거절한다
-	private static String decode(String raw) {
-		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-		byte[] input = raw.getBytes(StandardCharsets.UTF_8);
-		for (int i = 0; i < input.length; i++) {
-			if (input[i] == '%') {
-				if (i + 2 >= input.length) {
-					throw InvalidMapRequestException.malformedEncoding();
-				}
-				int high = Character.digit((char) input[++i], 16);
-				int low = Character.digit((char) input[++i], 16);
-				if (high < 0 || low < 0) {
-					throw InvalidMapRequestException.malformedEncoding();
-				}
-				bytes.write(high * 16 + low);
-			}
-			else {
-				bytes.write(input[i] == '+' ? ' ' : input[i]);
-			}
-		}
-		try {
-			return StandardCharsets.UTF_8.newDecoder()
-				.onMalformedInput(CodingErrorAction.REPORT)
-				.onUnmappableCharacter(CodingErrorAction.REPORT)
-				.decode(ByteBuffer.wrap(bytes.toByteArray()))
-				.toString();
-		}
-		catch (CharacterCodingException e) {
-			throw InvalidMapRequestException.malformedEncoding();
-		}
 	}
 
 	// 켜는 표시. 보내지 않으면 false, "true"면 true다. 그 밖의 값(false, 1, TRUE)은 잘못 보낸 것으로 보고 거절한다

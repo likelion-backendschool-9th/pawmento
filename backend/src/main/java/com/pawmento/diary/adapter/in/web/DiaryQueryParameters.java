@@ -1,15 +1,14 @@
 package com.pawmento.diary.adapter.in.web;
 
 import com.pawmento.diary.adapter.in.web.exception.InvalidDiaryRequestException;
-import java.io.ByteArrayOutputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.*;
+import com.pawmento.global.web.RawQuery;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.*;
+import java.util.Map;
+import java.util.Set;
 
-// Servlet parameter/DTO 바인딩 전에 원본 쿼리의 중복·빈 값·인코딩을 검사한다.
+// Servlet parameter/DTO 바인딩 전에 원본 쿼리의 중복·빈 값·인코딩을 검사한다. 쌍 나누기·디코딩·중복은 global.web.RawQuery가 한다 (#676)
 final class DiaryQueryParameters {
   private final Map<String, String> values;
 
@@ -18,25 +17,9 @@ final class DiaryQueryParameters {
   }
 
   static DiaryQueryParameters parse(String query, String... accepted) {
-    var values = new HashMap<String, String>();
-    var keys = Set.of(accepted);
-    if (query != null && !query.isEmpty()) {
-      for (String pair : query.split("&", -1)) {
-        String[] parts = pair.split("=", 2);
-        String key;
-        try {
-          key = decode(parts[0]);
-        } catch (InvalidDiaryRequestException ignored) {
-          // 디코딩할 수 없는 키는 이 API가 받는 키일 수 없다.
-          continue;
-        }
-        if (!keys.contains(key)) continue;
-        String value = parts.length == 2 ? decode(parts[1]) : "";
-        if (value.isEmpty() || values.putIfAbsent(key, value) != null)
-          throw new InvalidDiaryRequestException();
-      }
-    }
-    return new DiaryQueryParameters(values);
+    // 원인과 상관없이 같은 400이다
+    return new DiaryQueryParameters(
+        RawQuery.parse(query, Set.of(accepted), (key, problem) -> new InvalidDiaryRequestException()));
   }
 
   String optional(String key) {
@@ -99,30 +82,6 @@ final class DiaryQueryParameters {
       if (result < minimum) throw new NumberFormatException();
       return result;
     } catch (NumberFormatException e) {
-      throw new InvalidDiaryRequestException();
-    }
-  }
-
-  private static String decode(String value) {
-    var bytes = new ByteArrayOutputStream();
-    byte[] raw = value.getBytes(StandardCharsets.UTF_8);
-    for (int i = 0; i < raw.length; i++) {
-      if (raw[i] == '%') {
-        if (i + 2 >= raw.length) throw new InvalidDiaryRequestException();
-        int high = Character.digit((char) raw[++i], 16);
-        int low = Character.digit((char) raw[++i], 16);
-        if (high < 0 || low < 0) throw new InvalidDiaryRequestException();
-        bytes.write(high * 16 + low);
-      } else bytes.write(raw[i] == '+' ? ' ' : raw[i]);
-    }
-    try {
-      return StandardCharsets.UTF_8
-          .newDecoder()
-          .onMalformedInput(CodingErrorAction.REPORT)
-          .onUnmappableCharacter(CodingErrorAction.REPORT)
-          .decode(ByteBuffer.wrap(bytes.toByteArray()))
-          .toString();
-    } catch (CharacterCodingException e) {
       throw new InvalidDiaryRequestException();
     }
   }
