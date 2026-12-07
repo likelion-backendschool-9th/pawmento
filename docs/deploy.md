@@ -102,8 +102,13 @@ AI 엽서 생성기 `PAWMENTO_POSTCARD_GENERATOR`의 기본값은 `fake`다. 실
 
 1. 엽서 전용 Google 계정과 Cloud 프로젝트를 만든다. 프로젝트에 결제 계정을 연결한 뒤 Gemini API 키를 발급한다. 키는 Gemini API만 호출할 수 있게 제한한다.
 2. 키를 발급한 담당자가 Google Cloud 결제에서 월 70달러 예산 알림을 설정한다. 알림이 울려도 요청은 계속 처리된다. 서버는 팀 전체 요청 수를 하루 상한으로 제한한다.
-3. 배포할 때 서버 `.env`에 `PAWMENTO_POSTCARD_GENERATOR=gemini`와 발급받은 `GEMINI_API_KEY`를 넣는다. `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `PAWMENTO_POSTCARD_CLOUDFLARE_MODEL`과 기존 상한인 `PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL=20`은 지운다. 팀 전체 하루 상한은 기본값인 100장으로 돌아간다.
-4. backend를 다시 띄우고 `docker compose exec backend env | grep -E 'PAWMENTO_POSTCARD|GEMINI|CLOUDFLARE'`로 생성기가 `gemini`이고 하루 상한이 100이며 `CLOUDFLARE` 변수가 없는지 확인한다. 키 값이 화면에 나오므로 공유하지 않는다.
+3. develop에 머지하면 CI가 곧바로 개발 서버에 배포하고, 배포가 실패해도 이전 이미지로 되돌리지 않는다. 그래서 이 변경을 develop에 머지하기 전에 서버 관리자가 서버 `.env`에 `PAWMENTO_POSTCARD_GENERATOR=gemini`와 발급받은 `GEMINI_API_KEY`를 넣고, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `PAWMENTO_POSTCARD_CLOUDFLARE_MODEL`과 기존 상한인 `PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL=20`을 지운다. 팀 전체 하루 상한은 기본값인 100장으로 돌아간다. 머지 전 서버의 `compose.prod.yaml`은 `GEMINI_API_KEY`를 backend에 넘기지 않으므로, `.env`를 바꾼 뒤 머지 전까지 backend를 다시 띄우지 않는다. 그 사이에 다시 띄워야 하면 생성기를 잠시 `fake`로 둔다.
+4. 머지 뒤 자동 배포가 끝나면 아래 두 명령으로 생성기가 `gemini`이고 하루 상한이 100이며 `CLOUDFLARE` 변수가 없는지, 키가 들어갔는지 확인한다. 키 값은 출력하지 않는다.
+
+   ```sh
+   docker compose -f compose.yaml -f compose.prod.yaml exec backend env | grep -E 'PAWMENTO_POSTCARD|CLOUDFLARE'
+   docker compose -f compose.yaml -f compose.prod.yaml exec backend sh -c 'test -n "$GEMINI_API_KEY" && echo "GEMINI_API_KEY 있음"'
+   ```
 
 생성기 값이 `cloudflare`로 남아 있거나 `gemini`에서 키가 비어 있으면 백엔드가 시작하지 않는다. 바탕 그림으로 되돌리려면 서버 `.env`에 `PAWMENTO_POSTCARD_GENERATOR=fake`를 설정하고 백엔드를 다시 띄운다.
 
