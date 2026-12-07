@@ -120,12 +120,12 @@ public class SendEmailVerificationService implements SendEmailVerificationUseCas
         // 메일에 적는 요청 시각은 origin에 그대로 둔다 (고침 #280: 리뷰 — 오래 기다리면 만료된 번호를 보낼 수 있음)
         Instant now = Instant.now(clock);
         Optional<Member> member = loadMemberPort.loadByEmail(email);
-        if (member.isEmpty()) {
-            return;   // #280-S5 가입되지 않은 이메일: 아무것도 하지 않는다
+        // #280-S5 가입되지 않은 이메일: 아무것도 하지 않는다
+        // #891 소셜로만 가입해 비밀번호가 없는 회원도 같다. 응답은 똑같은 202라 소셜 회원인지 드러나지 않는다 (고침 #280 Q4)
+        if (member.isEmpty() || !member.get().hasPassword()) {
+            return;
         }
-        // #280 Q4 비밀번호가 있으면 재설정, 소셜로만 가입해 없으면 처음 설정이다
-        VerificationPurpose purpose = member.get().hasPassword()
-                ? VerificationPurpose.PASSWORD_RESET : VerificationPurpose.SET_PASSWORD;
+        VerificationPurpose purpose = VerificationPurpose.PASSWORD_RESET;
         LocalDate today = LocalDate.ofInstant(now, SEOUL);
         Optional<EmailVerification> previous = loadPort.load(email, purpose);
 

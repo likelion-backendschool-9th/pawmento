@@ -42,6 +42,7 @@ import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.SendPasswordChangeMailPort;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
+import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.VerificationPurpose;
@@ -70,6 +71,9 @@ class PasswordResetScenarioTest {
 
 	@Autowired
 	private SaveMemberPort saveMemberPort;
+
+	@Autowired
+	private VerificationCodes verificationCodes;
 
 	private final FakeMailbox mailbox = new FakeMailbox();
 	private final SwitchableBackgroundTasks backgroundTasks = new SwitchableBackgroundTasks();
@@ -263,22 +267,35 @@ class PasswordResetScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#280-S11 소셜로만 가입한 회원도 같은 흐름으로 비밀번호를 처음 정하고, 그 뒤 이메일·비밀번호로 로그인된다")
-	void setPasswordForSocialOnlyMember() throws Exception {
+	@DisplayName("#280-S11 소셜로만 가입한 회원은 비밀번호 찾기로 비밀번호를 만들 수 없다. 보내기는 같은 202이지만 메일이 없고, 남아 있던 처음 설정 토큰으로도 400이다 (고침 #891)")
+	void socialOnlyMemberCannotCreatePassword() throws Exception {
 		String email = newEmail();
 		String nickname = "s" + UUID.randomUUID().toString().substring(0, 8);
 		saveMemberPort.saveSocial(Member.registerSocial(email, nickname, "0001", Instant.now()), AuthProvider.KAKAO,
 				"kakao-" + UUID.randomUUID());
+
+		// 가입되지 않은 이메일과 같은 202이고 번호 줄도 메일도 없다
+		sendCode(email).andExpect(status().isAccepted());
+		assertThat(mailbox.codesTo(email)).isEmpty();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?",
+				Integer.class, email)).isZero();
+
+		// 배포 전에 받아 확인까지 마친 처음 설정(SET_PASSWORD) 토큰이 남아 있어도 바꾸지 않는다
+		String leftover = verificationCodes.newToken();
+		jdbcTemplate.update("""
+				insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at,
+					sent_at, verified_at, token_hash, token_expires_at)
+				values (?, 'SET_PASSWORD', ?, ?, 0, now() + interval '5 minutes', now(), now(), ?,
+					now() + interval '30 minutes')
+				""", email, verificationCodes.hash("000000"), UUID.randomUUID().toString(), verificationCodes.hash(leftover));
+		reset(email, leftover, NEW)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
+
 		login(email, NEW).andExpect(status().isUnauthorized());
-
-		String token = resetToken(email);
-		assertThat(mailbox.codesTo(email)).singleElement().extracting(CodeMail::purpose)
-			.isEqualTo(VerificationPurpose.SET_PASSWORD);
-
-		reset(email, token, NEW).andExpect(status().isNoContent());
-
-		login(email, NEW).andExpect(status().isOk());
-		assertThat(mailbox.changedTo(email)).singleElement().extracting(ChangedMail::firstTime).isEqualTo(true);
+		assertThat(mailbox.changedTo(email)).isEmpty();
+		assertThat(jdbcTemplate.queryForObject("select password_hash from member where email = ?", String.class,
+				email)).isNull();
 		// 소셜 계정 연결은 그대로 남는다
 		assertThat(jdbcTemplate.queryForObject(
 				"select count(*) from social_account where member_id = (select id from member where email = ?)",

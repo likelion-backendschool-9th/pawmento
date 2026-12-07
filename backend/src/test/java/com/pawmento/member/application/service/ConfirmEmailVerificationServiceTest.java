@@ -3,7 +3,6 @@ package com.pawmento.member.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,13 +23,8 @@ import com.pawmento.member.application.port.in.ConfirmEmailVerificationCommand;
 import com.pawmento.member.application.port.in.ConfirmEmailVerificationResult;
 import com.pawmento.member.application.port.out.ConfirmEmailVerificationPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
-import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.RecordEmailVerificationFailurePort;
 import com.pawmento.member.domain.EmailVerification;
-import com.pawmento.member.domain.Member;
-import com.pawmento.member.domain.SignupCompletion;
-import com.pawmento.member.domain.MemberRole;
-import com.pawmento.member.domain.MemberStatus;
 import com.pawmento.member.domain.VerificationPurpose;
 import com.pawmento.support.TestClock;
 
@@ -42,11 +36,10 @@ class ConfirmEmailVerificationServiceTest {
 	private final LoadEmailVerificationPort loadPort = mock(LoadEmailVerificationPort.class);
 	private final RecordEmailVerificationFailurePort failurePort = mock(RecordEmailVerificationFailurePort.class);
 	private final ConfirmEmailVerificationPort confirmPort = mock(ConfirmEmailVerificationPort.class);
-	private final LoadMemberPort loadMemberPort = mock(LoadMemberPort.class);
 	private final VerificationCodes codes = new VerificationCodes("test-secret");
 
 	private final ConfirmEmailVerificationService service = new ConfirmEmailVerificationService(loadPort, failurePort,
-			confirmPort, loadMemberPort, codes, Clock.fixed(NOW, ZoneOffset.UTC));
+			confirmPort, codes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private EmailVerification stored(String code, int failedAttempts) {
 		return EmailVerification.restore(7L, EMAIL, VerificationPurpose.SIGNUP, codes.hash(code), "send-1",
@@ -75,7 +68,7 @@ class ConfirmEmailVerificationServiceTest {
 		TestClock clock = new TestClock();
 		clock.setInstant(NOW);
 		ConfirmEmailVerificationService service = new ConfirmEmailVerificationService(loadPort, failurePort,
-				confirmPort, loadMemberPort, codes, clock);
+				confirmPort, codes, clock);
 		when(loadPort.load(EMAIL, VerificationPurpose.SIGNUP)).thenReturn(Optional.of(stored("123456", 0)));
 		when(confirmPort.confirm(any())).thenAnswer(call -> {
 			// 줄 잠금을 기다리는 동안 5초가 흐른다
@@ -95,15 +88,10 @@ class ConfirmEmailVerificationServiceTest {
 				SENT_AT.plus(EmailVerification.CODE_VALID_FOR), SENT_AT, null, null, null, null, 0);
 	}
 
-	private static Member member(String passwordHash) {
-		return Member.restore(3L, EMAIL, passwordHash, "보호자", "0001", MemberRole.USER, SENT_AT.minusSeconds(86_400), null,
-				MemberStatus.ACTIVE, null, 1, null, null, 0L, SignupCompletion.UNKNOWN, null);
-	}
 
 	@Test
-	@DisplayName("#280-S9 PASSWORD_RESET으로 확인하면 비밀번호가 있는 회원은 PASSWORD_RESET 줄로 확인해 토큰을 받는다")
+	@DisplayName("#280-S9 PASSWORD_RESET으로 확인하면 PASSWORD_RESET 줄로 확인해 토큰을 받는다")
 	void passwordResetConfirmUsesResetRow() {
-		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.of(member("bcrypt-hash")));
 		when(loadPort.load(EMAIL, VerificationPurpose.PASSWORD_RESET))
 				.thenReturn(Optional.of(storedFor(VerificationPurpose.PASSWORD_RESET, "123456")));
 		when(confirmPort.confirm(any())).thenReturn(true);
@@ -114,43 +102,26 @@ class ConfirmEmailVerificationServiceTest {
 	}
 
 	@Test
-	@DisplayName("#280-S9 소셜로만 가입한 회원은 화면이 PASSWORD_RESET으로 확인해도 SET_PASSWORD 줄로 확인한다 (Q4)")
-	void passwordResetConfirmUsesSetPasswordRowForSocialOnly() {
-		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.of(member(null)));
-		when(loadPort.load(EMAIL, VerificationPurpose.SET_PASSWORD))
-				.thenReturn(Optional.of(storedFor(VerificationPurpose.SET_PASSWORD, "123456")));
-		when(confirmPort.confirm(any())).thenReturn(true);
-
-		service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456"));
-
-		verify(loadPort).load(EMAIL, VerificationPurpose.SET_PASSWORD);
-		verify(loadPort, never()).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
-	}
-
-	@Test
-	@DisplayName("#280-S9 [보안] 번호를 받지 않은 이메일은 가입 여부와 관계없이 같은 400이고 조회와 실패 기록을 한 번씩 한다")
-	void passwordResetConfirmWithoutRowLooksTheSame() {
-		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456")))
-				.as("가입한 이메일=%s", false)
-				.isInstanceOf(InvalidVerificationCodeException.class)
-				.hasMessage("인증번호가 맞지 않거나 만료됐어요.");
-		verify(loadPort).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
-		verify(failurePort).recordFailure(0L, "");
-		verifyNoInteractions(confirmPort);
-
-		clearInvocations(loadMemberPort, loadPort, failurePort, confirmPort);
-
-		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.of(member("bcrypt-hash")));
+	@DisplayName("#280-S9 PASSWORD_RESET으로 확인하면 SET_PASSWORD 줄은 찾지 않는다. 소셜 전용 회원의 남은 처음 설정 번호로는 토큰을 받지 못한다 (고침 #891)")
+	void passwordResetConfirmNeverUsesSetPasswordRow() {
 		when(loadPort.load(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456")))
-				.as("가입한 이메일=%s", true)
+				.isInstanceOf(InvalidVerificationCodeException.class);
+
+		verify(loadPort).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
+		verify(loadPort, never()).load(EMAIL, VerificationPurpose.SET_PASSWORD);
+		verifyNoInteractions(confirmPort);
+	}
+
+	@Test
+	@DisplayName("#280-S9 [보안] 번호를 받지 않은 이메일은 가입 여부를 보지 않고 같은 400이고 조회와 실패 기록을 한 번씩 한다")
+	void passwordResetConfirmWithoutRowLooksTheSame() {
+		when(loadPort.load(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456")))
 				.isInstanceOf(InvalidVerificationCodeException.class)
 				.hasMessage("인증번호가 맞지 않거나 만료됐어요.");
-
-		verify(loadMemberPort).loadByEmail(EMAIL);
 		verify(loadPort).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
 		verify(failurePort).recordFailure(0L, "");
 		verifyNoInteractions(confirmPort);

@@ -5,7 +5,6 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
@@ -16,12 +15,10 @@ import com.pawmento.member.application.port.in.ConfirmEmailVerificationUseCase;
 import com.pawmento.member.application.port.out.ConfirmEmailVerificationPort;
 import com.pawmento.member.application.port.out.LoadEmailVerificationPort;
 import com.pawmento.member.application.port.out.RecordEmailVerificationFailurePort;
-import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.domain.EmailVerification;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.VerificationPurpose;
 
-import jakarta.validation.constraints.Email;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -35,7 +32,6 @@ public class ConfirmEmailVerificationService implements ConfirmEmailVerification
     private final LoadEmailVerificationPort loadPort;
     private final RecordEmailVerificationFailurePort failurePort;
     private final ConfirmEmailVerificationPort confirmPort;
-    private final LoadMemberPort loadMemberPort;
     private final VerificationCodes codes;
     private final Clock clock;
 
@@ -44,8 +40,9 @@ public class ConfirmEmailVerificationService implements ConfirmEmailVerification
         VerificationPurpose requested = VerificationPurposes.open(command.purpose());
         String email = Member.normalizeEmail(command.email());
         Instant now = Instant.now(clock);
-        // #280-R7 회원이 없어도 PASSWORD_RESET으로 같은 줄 찾기를 한다. 그 이메일에는 줄이 없어 아래에서 같은 400이 된다
-        VerificationPurpose purpose = storedPurpose(requested, email).orElse(VerificationPurpose.PASSWORD_RESET);
+        // #280-R7 회원이 없어도 같은 줄 찾기를 한다. 그 이메일에는 줄이 없어 아래에서 같은 400이 된다
+        // #891 비밀번호 찾기는 비밀번호가 있는 회원의 PASSWORD_RESET만 있다. 소셜 전용 회원의 처음 설정 줄은 찾지 않는다 (고침 #280 Q4)
+        VerificationPurpose purpose = requested;
         EmailVerification verification = loadPort.load(email, purpose)
                 .filter(current -> current.isConfirmableAt(now))
                 .orElse(null);
@@ -75,15 +72,6 @@ public class ConfirmEmailVerificationService implements ConfirmEmailVerification
         Instant answered = Instant.now(clock);
         return new ConfirmEmailVerificationResult(token, confirmed.getTokenExpiresAt(),
                 Math.max(0, Duration.between(answered, confirmed.getTokenExpiresAt()).toSeconds()));
-    }
-
-    // #280 Q4 보내기와 같은 규칙이다. 비밀번호가 있으면 PASSWORD_RESET, 소셜로만 가입해 없으면 SET_PASSWORD
-    private Optional<VerificationPurpose> storedPurpose(VerificationPurpose requested, String email) {
-        if (requested != VerificationPurpose.PASSWORD_RESET) {
-            return Optional.of(requested);
-        }
-        return loadMemberPort.loadByEmail(email)
-                .map(member -> member.hasPassword() ? VerificationPurpose.PASSWORD_RESET : VerificationPurpose.SET_PASSWORD);
     }
 
     private static boolean matches(String a, String b) {
