@@ -129,7 +129,7 @@ class SocialLoginScenarioTest {
 		// 구글이 대소문자를 다르게 준 같은 이메일도 같은 이메일로 본다
 		socialLogin("google", google(sub, email.toUpperCase(Locale.ROOT), "다윗")).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("CONFLICT"))
-			.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("처음 가입한 방법으로 로그인해 주세요")))
+			.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("처음 가입한 방법으로 로그인한 뒤 내 계정 설정에서 소셜 계정을 연결해 주세요")))
 			.andExpect(cookie().doesNotExist(AccessTokenCookie.NAME));
 		// 거절된 구글 계정은 기존 회원에 연결되지 않는다
 		assertThat(loadMemberPort.loadByProvider(AuthProvider.GOOGLE, sub)).isEmpty();
