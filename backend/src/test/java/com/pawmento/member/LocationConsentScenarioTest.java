@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
@@ -41,9 +43,11 @@ import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
 import com.pawmento.member.application.port.in.GetLocationConsentQuery;
 import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
 import com.pawmento.member.application.port.in.MemberLocationGateUseCase;
+import com.pawmento.member.application.port.in.ProcessLocationRevocationsUseCase;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 import com.pawmento.member.domain.LocationRevocationStatus;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
@@ -83,6 +87,12 @@ class LocationConsentScenarioTest {
 
 	@Autowired
 	private SaveMediaAssetPort saveMedia;
+
+	@Autowired
+	private ProcessLocationRevocationsUseCase processLocationRevocations;
+
+	@Autowired
+	private SaveLocationRevocationPort saveLocationRevocationPort;
 
 	@Test
 	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 동의 조회(#678)는 예외 없이 같은 판단과 지금 약관 버전을 돌려준다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
@@ -225,7 +235,7 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다 (#774, #775)")
+	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다. 처리기는 담당이 끝나지 않은 작업(지금은 연결 전이라 NOT_READY)을 PROCESSING으로 두고 수락 뒤 늦게 남은 확인자료를 지우며, 완료 표시는 PROCESSING일 때만 한 번 바뀐다 (#774, #775)")
 	void duplicateRevokeAll() throws Exception {
 		String email = signUp(true);
 		Long id = idOf(email);
@@ -253,6 +263,22 @@ class LocationConsentScenarioTest {
 		assertThat(photoIdAfterRevoke).isGreaterThan(photoIdBeforeRevoke);
 		assertThat(jdbcTemplate.queryForObject("select media_upper_asset_id from location_revocation where id = ?",
 				Long.class, first.revocationId())).as("사진 파기 상한").isEqualTo(photoIdBeforeRevoke);
+
+		// 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 수락 뒤에 남은 상황 (#510 약관 대조)
+		jdbcTemplate.update("""
+				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
+				values (?, 'NEAR_ME', 'DEVICE', 'OPERATOR', now(), current_date)
+				""", id);
+		processLocationRevocations.processPending();
+		assertThat(revocationStatusOf(first.revocationId())).as("연결 전 처리기 뒤 상태").isEqualTo("PROCESSING");
+		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
+				Long.class, id)).as("처리기가 지운 늦은 확인자료").isZero();
+		// 모든 담당이 끝났을 때 처리기가 부르는 완료 표시. 두 번 불려도 처음 완료 시각을 바꾸지 않는다
+		saveLocationRevocationPort.complete(first.revocationId(), Instant.parse("2026-12-07T00:00:00Z"));
+		saveLocationRevocationPort.complete(first.revocationId(), Instant.parse("2026-12-08T00:00:00Z"));
+		assertThat(revocationStatusOf(first.revocationId())).isEqualTo("COMPLETED");
+		assertThat(jdbcTemplate.queryForObject("select completed_at from location_revocation where id = ?",
+				Timestamp.class, first.revocationId()).toInstant()).isEqualTo(Instant.parse("2026-12-07T00:00:00Z"));
 	}
 
 	@Test
@@ -316,6 +342,53 @@ class LocationConsentScenarioTest {
 			.isInstanceOf(IllegalStateException.class);
 	}
 
+	@Test
+	@DisplayName("#828-S6 운영자는 메일로 받은 위치정보 동의 철회를 가입 이메일로 처리한다. 동의만 철회하면 작업 없이 동의가 무효가 되고, 저장 위치 삭제까지 요청하면 전체 철회 작업이 생기며 같은 요청 id로 다시 보내도 작업은 하나다 (#828)")
+	void operatorRevokesByMail() throws Exception {
+		Cookie admin = admin();
+		String consentOnly = signUp(true);
+		String erase = signUp(true);
+		UUID requestId = UUID.randomUUID();
+
+		operatorRevoke(admin, consentOnly, false, UUID.randomUUID()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(idOf(consentOnly)))
+			.andExpect(jsonPath("$.revocationId").doesNotExist());
+		assertThat(locationConsentVersionOf(consentOnly)).as("동의만 철회").isNull();
+		assertThat(revocations(idOf(consentOnly))).as("동의만 철회하면 작업이 없다").isZero();
+
+		// 메일 주소의 대소문자가 달라도 가입 이메일로 찾는다
+		long revocationId = ((Number) JsonPath.read(operatorRevoke(admin, erase.toUpperCase(), true,
+				requestId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(idOf(erase)))
+			.andExpect(jsonPath("$.revocationStatus").value("PROCESSING"))
+			.andReturn().getResponse().getContentAsString(), "$.revocationId")).longValue();
+		operatorRevoke(admin, erase, true, requestId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.revocationId").value(revocationId));
+		assertThat(locationConsentVersionOf(erase)).as("저장 위치 삭제 요청").isNull();
+		assertThat(revocations(idOf(erase))).as("같은 요청 id는 작업 하나").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#828-S6 운영자 철회는 관리자가 아니면 403이고, 쿠키를 받은 뒤 관리자 역할을 회수해도 403이다. 가입 이메일로 찾을 수 없으면 404이고, 저장 위치 삭제 여부를 빠뜨리면 동의만 철회로 처리하지 않고 400이다. 거절은 아무 회원의 동의도 바꾸지 않는다 (#828)")
+	void operatorRevokeRejected() throws Exception {
+		String member = signUp(true);
+		operatorRevoke(cookie(member), member, false, UUID.randomUUID()).andExpect(status().isForbidden());
+
+		Cookie admin = admin();
+		operatorRevoke(admin, "missing-" + UUID.randomUUID() + "@example.com", true, UUID.randomUUID())
+			.andExpect(status().isNotFound());
+		// 빠뜨린 필드가 false로 읽혀 삭제 요청이 동의만 철회로 처리되지 않게 한다 (#853 리뷰)
+		mockMvc.perform(post("/api/v1/admin/location-consent-revocations").cookie(admin)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"email":"%s","requestId":"%s"}""".formatted(member, UUID.randomUUID())))
+			.andExpect(status().isBadRequest());
+		// 쿠키의 역할이 아니라 지금 역할로 확인한다
+		jdbcTemplate.update("update member set role = 'USER' where email = ?", adminEmail);
+		operatorRevoke(admin, member, false, UUID.randomUUID()).andExpect(status().isForbidden());
+		assertThat(locationConsentVersionOf(member)).as("거절 뒤 동의").isEqualTo(1);
+	}
+
 	// 필수 3개와 함께 가입한다. location이 true면 위치정보에도 동의한다
 	private String signUp(boolean location) throws Exception {
 		String email = "location-" + UUID.randomUUID() + "@example.com";
@@ -327,6 +400,22 @@ class LocationConsentScenarioTest {
 				""".formatted(email, signUpTokens.issue(email), agreed)))
 			.andExpect(status().isCreated());
 		return email;
+	}
+
+	private String adminEmail;
+
+	// 관리자 역할로 바꾼 뒤 로그인해 쿠키에 ADMIN 역할을 싣는다
+	private Cookie admin() throws Exception {
+		adminEmail = signUp(false);
+		jdbcTemplate.update("update member set role = 'ADMIN' where email = ?", adminEmail);
+		return cookie(adminEmail);
+	}
+
+	private ResultActions operatorRevoke(Cookie cookie, String email, boolean erase, UUID requestId) throws Exception {
+		return mockMvc.perform(post("/api/v1/admin/location-consent-revocations").cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"email":"%s","eraseStoredLocations":%s,"requestId":"%s"}""".formatted(email, erase, requestId)));
 	}
 
 	private Cookie cookie(String email) throws Exception {
@@ -377,6 +466,11 @@ class LocationConsentScenarioTest {
 
 	private RevokeAllLocationConsentResult revokeAll(Long memberId, UUID key, long expectedRevision) {
 		return revokeLocationConsent.revokeAll(new RevokeAllLocationConsentCommand(memberId, key, expectedRevision));
+	}
+
+	private String revocationStatusOf(Long revocationId) {
+		return jdbcTemplate.queryForObject("select status from location_revocation where id = ?", String.class,
+				revocationId);
 	}
 
 	private long revocations(Long memberId) {

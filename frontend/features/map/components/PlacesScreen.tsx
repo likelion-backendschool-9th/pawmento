@@ -54,6 +54,7 @@ import {
 } from "../utils/sheetState";
 import { LocationNotice } from "./LocationNotice";
 import { MyLocationButton } from "./MyLocationButton";
+import { reportNearMe } from "../utils/nearMeUsage";
 import { NearbySheet } from "./NearbySheet";
 import { NaverPlaceCanvas } from "./NaverPlaceCanvas";
 import { StaticPlaceCanvas } from "./StaticPlaceCanvas";
@@ -163,6 +164,8 @@ export function PlacesScreen() {
   // 내 위치를 읽으면 지도를 그 위치로 옮기고(500m 반경이 보이게) 이전 선택과 검색어를 풀고, 그 위치를 기준으로 삼는다(#226-S2, S9).
   // 시트는 이미 열려 있으면 그 크기를 그대로 두고, 숨겨 있으면 이 화면의 첫 기준일 때만 기억을 따른다(#317-S4). "내 위치"는 목록을 여닫는 버튼이 아니다
   const my = useMyLocation((fix) => {
+    // 내 위치를 읽은 순간 위치정보 확인자료용으로 따로 알린다. 손으로 옮긴 영역은 기록하지 않는다(#510 계획 Q1, #857 리뷰)
+    void reportNearMe(dependencies.places, fix.point);
     setPinned(null);
     setSearchText("");
     setSelectedId(null);

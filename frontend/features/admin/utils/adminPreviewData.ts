@@ -6,7 +6,9 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
   AdminQuestionRow, AdminQuestionSource, QuestionListFilter, QuestionMode,
 } from "../types/adminQuestion.ts";
+import type { ActivationDay, AdminOverviewSource } from "../types/adminOverview.ts";
 import { normalizeQuestionInput } from "./questionListState.ts";
+import { addDays } from "./overviewState.ts";
 export type ReportStatus = "대기" | "처리 완료" | "기각";
 export type ReportResolution = Exclude<ReportStatus, "대기">;
 
@@ -289,6 +291,41 @@ export function previewDays(period: 7 | 30) {
     const date = new Date(Date.UTC(2026, 11, 6 - period + index));
     return { label: `${date.getUTCMonth() + 1}/${date.getUTCDate()}`, signups, firstRecords };
   });
+}
+
+// 데모의 오늘. 예시 집계는 이 날을 종료일로 둔다 (#752-R3)
+export const PREVIEW_TODAY = "2026-12-05";
+
+// 예시 집계를 실제 API처럼 요청한 기간의 날짜마다 돌려준다. 값은 previewDays와 같다
+export function previewActivation({ from, to }: { from: string; to: string }): ActivationDay[] {
+  const values = [...Array.from({ length: 23 }, (_, index) => [8 + index % 8, 4 + index % 6]), ...recentDays];
+  const offset = Math.round((Date.parse(`${PREVIEW_TODAY}T00:00:00Z`) - Date.parse(`${to}T00:00:00Z`)) / 86_400_000);
+  const length = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  return Array.from({ length }, (_, index) => {
+    const [signupCount, firstRecordCount] = values[values.length - offset - length + index] ?? [0, 0];
+    return { date: addDays(from, index), signupCount, firstRecordCount };
+  });
+}
+
+// 데모 운영 현황 출처. 신고 요약·최근 신고는 예시 신고에서, 오류 요약은 고정 표본에서 읽는다 (#752-R3)
+export function createPreviewOverviewSource(reports: PreviewReport[]): AdminOverviewSource {
+  return {
+    today: () => PREVIEW_TODAY,
+    activation: async (range) => previewActivation(range),
+    summary: async () => {
+      const counts = reportCounts(reports);
+      return {
+        pending: counts["대기"], resolved: counts["처리 완료"], dismissed: counts["기각"], unclassified: 0, total: reports.length,
+      };
+    },
+    recentReports: async () => previewReportPendingRows(reports).slice(0, 3),
+    errors: previewErrors,
+  };
+}
+
+function previewReportPendingRows(reports: PreviewReport[]) {
+  return reports.map(toAdminReportRow).filter((row) => row.status === "PENDING")
+    .sort((a, b) => (BigInt(b.reportId) > BigInt(a.reportId) ? 1 : -1));
 }
 
 const recentErrorRows = [

@@ -2,3 +2,5 @@
 .link { display:inline-flex; align-items:center; gap:4px; min-height:44px; color:var(--text-secondary); font-size:13px; line-height:1.5; }
 .link > span { display:grid; transform:rotate(180deg); }
 .link:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:6px; }
+.button { padding:0; border:0; background:none; font:inherit; font-size:13px; cursor:pointer; }
+.button:disabled { cursor:default; opacity:.5; }

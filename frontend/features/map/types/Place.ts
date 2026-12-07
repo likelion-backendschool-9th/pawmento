@@ -36,6 +36,8 @@ export type PlaceList = {
 export type PlaceQuery = {
   // 보내지 않으면 세 종류 모두(서버도 키를 생략했을 때만 모두다). 빈 목록은 고른 종류가 없다는 뜻이라 서버에 묻지 않고 빈 결과를 준다.
   categories?: readonly PlaceCategory[];
+  // "내 위치"로 옮긴 영역의 요청이면 true. 서버가 위치정보 확인자료를 남긴다(#510-S5). 손으로 옮긴 영역에는 붙이지 않는다
+  nearMe?: boolean;
 };
 
 // 이름·주소 검색(#195)의 결과 장소. 영역 조회의 장소에 지도 중심에서의 직선거리(m, 정수)를 더한 것이다.
