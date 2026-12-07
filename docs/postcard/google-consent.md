@@ -3,7 +3,7 @@
 관련 이슈: [#892](https://github.com/likelion-backendschool-9th/pawmento/issues/892) (상위 [#797](https://github.com/likelion-backendschool-9th/pawmento/issues/797)). 기존 계획: [Gemini 생성기](gemini-generator.md), [우체통 화면](mailbox-screen.md), [엽서 생성](generate.md)
 
 ## 한눈에
-- 끝나면: 엽서 요청 화면에서 Google에 대한 제3자 제공 동의, 국외 이전 동의, 만 18세 이상 확인을 각각 체크해야 요청 버튼이 켜진다. 서버는 셋 중 하나라도 빠지거나 동의 문구 버전이 다르면 횟수를 차감하지 않고, 저장하지 않고, Gemini로 보내지 않는다. 엽서에는 동의한 문구의 버전과 시각이 남는다. 새 동의 없이 접수돼 대기 중이던 엽서는 Gemini로 가지 않고 `FAILED`가 되며 회원당 횟수가 돌아온다. 처리방침 제4조에 Google이 제공받는 자로 들어가고, 제5조의2의 국외 이전 근거가 별도 동의(제28조의8 제1항 제1호)로 바뀐다.
+- 끝나면: 엽서 요청 화면에서 Google에 대한 제3자 제공 동의, 국외 이전 동의, 만 18세 이상 확인을 각각 체크해야 요청 버튼이 켜진다. 서버는 셋 중 하나라도 빠지거나 동의 문구 버전이 다르면 횟수를 차감하지 않고, 저장하지 않고, Gemini로 보내지 않는다. 엽서에는 동의한 문구의 버전과 시각이 남는다. 새 동의 없이 접수돼 대기 중이던 엽서는 Gemini로 가지 않고 `FAILED`가 되며 회원당 횟수가 돌아온다. 처리방침 제4조에 Google이 제공받는 자로 들어가고, 제5조의2의 국외 이전 근거가 별도 동의(제28조의8 제1항 제1호)로 바뀐다. 이전받는 자·연락처·이전 국가는 요청 화면과 처리방침이 같은 값을 쓴다. 이전 백엔드로 되돌릴 때는 생성기를 `fake`로 바꾼다.
 - 결정 필요: 없음
 - 선행 조건: 3단계(고지 문구) 전에 담당자가 Gemini API 결제 계정의 청구지와 인보이스 발행 법인을 확인한다. 고지에 적을 법인 이름이 여기서 정해진다([정한 것](#정한-것))
 - 규모: 5단계
@@ -16,7 +16,8 @@
 - When  화면이 쓰는 동의 고지(`mailboxMemory.ts`)를 읽는다
 - Then  제3자 제공 동의 고지에 제공받는 자(Google Cloud Korea LLC, Google Asia Pacific Pte. Ltd., Google LLC), 이용 목적(엽서 그림 생성, Google의 오용 감시), 항목(다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류), 보유·이용 기간(오용 감시 기록 55일), 거부할 권리와 불이익("동의하지 않을 수 있어요. 동의하지 않으면 AI 엽서를 만들 수 없어요")이 있다
 - Then  이용 목적의 오용 감시 설명에 55일 보관, 정책 집행용 모델 학습, 안전 필터에 걸린 내용의 Google 직원 열람이 있다
-- Then  국외 이전 동의 고지에 항목, 나라("미국 등 Google 시설이 있는 나라"), 시기와 방법("엽서를 요청할 때 네트워크로 보내요"), 이전받는 자와 연락처(제공받는 자와 같은 세 법인, `googlekrsupport@google.com`), 목적과 보유 기간, 거부 방법·절차·효과("체크하지 않으면 보내지 않아요. 그러면 AI 엽서를 만들 수 없어요")가 있다
+- Then  국외 이전 동의 고지에 항목, 나라("미국, 대만, 일본, 말레이시아, 싱가포르, 아일랜드, 네덜란드, 독일, 벨기에, 덴마크, 핀란드, 노르웨이, 영국, 칠레 및 그 밖에 Google 또는 그 대리인의 시설이 있는 나라"와 처리 지역을 Google이 정해 미리 특정할 수 없다는 설명, Google 데이터센터 위치 링크), 시기와 방법("엽서를 요청할 때 네트워크로 보내요"), 이전받는 자와 연락처(제공받는 자와 같은 세 법인, `googlekrsupport@google.com`), 목적과 보유 기간, 거부 방법·절차·효과("체크하지 않으면 보내지 않아요. 그러면 AI 엽서를 만들 수 없어요")가 있다
+- Then  고지의 제공받는 자·이전받는 자, 연락처, 이전 국가는 처리방침 제4조·제5조의2가 쓰는 공통 상수와 같은 값이다
 - Then  세 확인(제3자 제공, 국외 이전, 만 18세 이상) 중 하나라도 체크하지 않은 일곱 조합에서는 요청이 0번 나간다
 - Then  셋 다 체크하면 요청 본문이 `{ source, thirdPartyConsent: true, overseasTransferConsent: true, adultConfirmed: true, consentVersion: 1 }`이다
 
@@ -46,6 +47,8 @@
 - Given 서버의 엽서 동의 버전이 1이다
 - When  세 확인과 `consentVersion: 1`로 엽서를 요청한다
 - Then  HTTP 202를 받고, 엽서 행의 `consent_version`이 1이고 `consented_at`이 서버가 요청을 받은 시각이다
+- When  `consentVersion: 2`(형식은 맞지만 서버와 다른 버전)로 요청한다
+- Then  HTTP 400 `VALIDATION`을 받고 #892-S3처럼 아무것도 늘지 않는다
 - When  `consentVersion: 0`이나 버전 없이 요청한다
 - Then  HTTP 400 `VALIDATION`을 받고 #892-S3처럼 아무것도 늘지 않는다
 
@@ -70,6 +73,7 @@
 - Then  제4조에 세 법인(Google Cloud Korea LLC, Google Asia Pacific Pte. Ltd., Google LLC)이 제공받는 자로, 제5조의2에 근거 "별도 동의(제28조의8 제1항 제1호)"와 목적 두 가지(그림 생성, 오용 감시)가, 제9조의2에 요청마다 받는 두 동의가 있다
 - Then  제4조 표의 머리가 "제공받는 자, 제공 목적, 제공 항목, 보유 및 이용기간"이고, 제5조의2 표의 머리가 "관련 근거, 이전하는 개인정보 항목, 이전 국가, 이전 시기 및 방법, 이전받는 자, 개인정보 이용 목적, 보유 및 이용 기간"이다(개인정보위 작성지침 양식)
 - Then  제공받는 자·이전받는 자 칸에 "등"으로 줄인 법인 이름이 없다
+- Then  제4조·제5조의2의 법인·연락처·이전 국가가 요청 화면과 같은 공통 상수에서 온다(#892-S1 테스트가 값 일치를 확인)
 
 ## 범위 밖
 - 오용 감시가 제3자 제공인지 법률 자문으로 확정하는 것. 어느 쪽이든 적법하도록 두 동의를 모두 받는다([정한 것](#정한-것))
@@ -90,13 +94,13 @@
    - 엽서 행을 직접 넣어 대기 상태를 만드는 생성·이관 테스트(`PostcardWorkScenarioTest` 등)는 `consent_version`이 비면 이제 실패 처리되므로, 생성을 기대하는 행에는 현재 버전을 넣는다
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.*'`
 3. 동의 화면과 요청 본문 — #892-S1, #892-S2
-   - 파일: `frontend/features/postcard/utils/mailboxMemory.ts`(`postcardConsentNotice`를 두 고지로 나누고 버전 상수 1), `frontend/features/postcard/api/postcardApi.ts`(`PostcardRequest`), `frontend/features/postcard/components/ServerMailboxScreen.tsx`(체크 상자 셋, 굵은 표시, 다시 만들기 때 모두 해제), `frontend/tests/postcard-api.test.ts`
+   - 파일: 새 `frontend/features/legal/geminiTransfer.ts`(제공받는 자·이전받는 자, 연락처, 이전 국가 공통 상수), `frontend/features/postcard/utils/mailboxMemory.ts`(`postcardConsentNotice`를 두 고지로 나누고 공통 상수와 버전 상수 1을 씀), `frontend/features/postcard/api/postcardApi.ts`(`PostcardRequest`), `frontend/features/postcard/components/ServerMailboxScreen.tsx`(체크 상자 셋, 굵은 표시, 다시 만들기 때 모두 해제), `frontend/tests/postcard-api.test.ts`
    - #129-S4의 요청 테스트(`:119`)를 `#892-S1`로 바꿔 고지 항목과 일곱 조합을 확인한다. #129-S7 다시 만들기(`:388`)와 #129-S6(`:279`)의 요청 본문 기대값을 새 필드로 바꾼다
    - 확인: `node --experimental-strip-types --test tests/postcard-api.test.ts`
 4. 처리방침과 약관 — #892-S6
    - 3단계와 같은 고지 문장을 쓰므로 3단계를 커밋한 뒤 시작한다
    - 파일: `frontend/features/legal/privacyPolicy.ts`(제4조, 제5조의2), `frontend/features/legal/serviceTerms.ts`(제9조의2), `frontend/features/legal/privacyConsent.ts`(Gemini 행의 구분), `docs/legal/privacy-consent.md`(수신처 표, 국외 이전 항목), `docs/legal/service-terms.md`(확인할 것 9를 이 이슈의 결정으로 닫음)
-   - 제4조와 제5조의2의 표는 개인정보위 작성지침 양식의 표 머리를 따른다([참고](#참고))
+   - 제4조와 제5조의2의 표는 개인정보위 작성지침 양식의 표 머리를 따르고, 법인·연락처·이전 국가는 3단계의 공통 상수를 쓴다([참고](#참고))
    - 처리방침 `version`과 날짜는 [Gemini 생성기 작업 순서 3](gemini-generator.md#작업-순서)의 규칙을 따른다. 2026-12-10 이후 머지하면 `version` 2, 공고일은 머지일, 시행일은 공고일 7일 뒤다
    - 확인: #892-S6의 명령
 5. 기존 계획 문서 고치기
@@ -104,6 +108,7 @@
      - `docs/postcard/gemini-generator.md`: #797-S6 문구, #797-S8 국외 이전, #797-S9(→ #892-S3), [가정](gemini-generator.md#가정)의 국외 이전 항목과 "요청마다 받는 동의처럼 엽서에도 따로 저장하지 않는다"
      - `docs/postcard/generate.md:217`, `docs/postcard/question-answer-source.md:17`의 요청 예시
      - `docs/postcard/mailbox-screen.md`의 #129-S4(`:51-60`)와 #129-S7(`:91-100`)
+     - `docs/deploy.md`의 AI 엽서 절: 이전 백엔드(#892 전)로 되돌릴 때는 새 동의 검사가 빠지므로 서버 `.env`의 `PAWMENTO_POSTCARD_GENERATOR`를 `fake`로 바꾼 뒤 되돌린다. 다시 #892 이후 백엔드를 배포한 뒤 `gemini`로 돌린다
      - `docs/testing-coverage.md`의 postcard 절에 #797-S9와 #129-S4 테스트 이름이 #892 번호로 바뀐 것을 적는다
    - 확인: `git grep -n -E '"consent"|consent: true' -- docs/postcard frontend/features frontend/tests`에 새 필드 말고는 나오지 않는다. `git grep -n -E "제28조의8 제1항 제3호|계약 이행에 필요한" -- docs/postcard`에 `(고침 #892: …)` 표기와 이 계획의 [가정](#가정)·[참고](#참고) 말고는 나오지 않는다
 
@@ -111,6 +116,9 @@
 - 오용 감시가 제3자 제공인지 법률 자문으로 확정하지 않는다. 어느 쪽으로 판단되든 적법하도록 제3자 제공 동의와 국외 이전 별도 동의를 모두 받는다. 판단이 확정되지 않았다는 점은 [가정](#가정)에 남긴다. (2026-12-07 담당자 결정)
 - 동의 기록은 엽서 행에 둔다. `postcards`에 nullable `consent_version`, `consented_at`을 더한다. 생성 작업이 같은 행에서 버전을 비교할 수 있고, nullable 칸을 더한 선례(`source_question`)가 있다. 가입 동의의 `member_consent`는 엽서와 이을 칸이 없어 쓰지 않는다. (2026-12-07 담당자 결정)
 - 고지에 적을 제공받는 자·이전받는 자는 계약 법인과 처리 법인을 "등" 없이 하나씩 적는다: Google Cloud Korea LLC(계약), Google Asia Pacific Pte. Ltd., Google LLC. 연락처는 `googlekrsupport@google.com`이다. Google 계약 법인 안내와 처리자 DPA가 처리자를 계약 당사자인 Google 법인으로 정하고, 개인정보위 작성지침이 "등" 축약을 금하며, 개인정보위가 중계사만 적고 실제 수탁자를 뺀 처리방침에 시정명령을 내렸기 때문이다([참고](#참고)). 이슈가 적은 Google LLC만 적는 방식(당근·컴투스)은 계약 문서와 달라질 수 있어 쓰지 않는다. 담당자가 확인한 인보이스 발행 법인이 다르면 그 법인으로 바꾼다. (2026-12-07 담당자 결정)
+- 이전 국가는 "미국, 대만, 일본, 말레이시아, 싱가포르, 아일랜드, 네덜란드, 독일, 벨기에, 덴마크, 핀란드, 노르웨이, 영국, 칠레 및 그 밖에 Google 또는 그 대리인의 시설이 있는 나라"로 적고, 처리 지역을 Google이 정해 미리 특정할 수 없다는 설명과 Google 데이터센터 위치 링크를 붙인다. 작성지침의 "해당 국가를 모두 기재"에 맞춰 확인된 나라를 모두 적고, 약관이 정한 "Google 또는 그 대리인의 시설" 범위는 그대로 밝힌다. 데이터센터 목록이 바뀌어 나라가 달라지면 고지를 고치고 동의 버전을 올린다. (2026-12-07 담당자 결정, PR #899 리뷰)
+- 생성기는 Gemini API(AI Studio 키)를 그대로 쓴다. 처리 지역을 서울로 고정하려고 Vertex AI 지역 엔드포인트를 검토했지만, 쓸 수 있는 이미지 모델이 서울 리전에 없고 해외 지원 인력 접근도 남아 국외 이전 고지를 없앨 수 없다([참고](#참고)). (2026-12-07 담당자 결정)
+- #892를 배포하기 전까지 베타는 지금 고지(처리방침 공개)로 Gemini를 계속 쓴다. 리뷰어는 새 고지 시행과 서버 차단 뒤부터 실제 회원 자료를 보내자고 했다(PR #884·#899 P2). 대신 이전 백엔드로 되돌릴 때 생성기를 `fake`로 바꾸는 절차를 `docs/deploy.md`에 적는다(5단계). (2026-12-07 담당자 결정)
 - 요청 API는 한 번에 바꾼다. `consent`를 지우고 `thirdPartyConsent`, `overseasTransferConsent`, `consentVersion`을 받는다. 이 API를 부르는 제품 코드는 같은 레포의 서버 우체통 하나라 프론트엔드와 백엔드를 같이 배포한다. 배포 순간 옛 화면에서 보낸 요청은 400을 받고, 새로고침하면 된다. (2026-12-07 담당자 결정)
 
 ## 가정
@@ -122,7 +130,6 @@
 - 동의 버전은 백엔드 `PostcardConsentPolicy`와 프론트엔드 `mailboxMemory.ts`에 같은 상수로 둔다. 두 고지의 항목 중 하나라도 바뀌면 두 곳을 함께 올린다. 다르면 서버가 400 `VALIDATION`으로 거절한다.
 - `consented_at`은 클라이언트 값을 받지 않고 서버가 요청을 받은 시각으로 둔다.
 - 기존 엽서 행의 `consent_version`은 비워 둔다. 완료·실패한 엽서는 다시 보내지 않으므로 상관없고, 대기 중인 것만 #892-S5로 실패 처리된다.
-- #892를 배포하기 전까지 베타는 지금 고지(처리방침 공개)로 Gemini를 계속 쓴다(PR #884 답글). 리뷰어는 그 전에 생성기를 `fake`로 바꾸자는 의견(P2)을 남겼다.
 
 ## 참고
 - 제17조 제2항: 제3자 제공 동의를 받을 때 제공받는 자, 그 이용 목적, 제공 항목, 보유·이용 기간, 거부할 권리와 거부의 불이익을 알린다. "다음 각 호의 어느 하나의 사항을 변경하는 경우에도 이를 알리고 동의를 받아야 한다."([제17조](https://www.law.go.kr/lsLawLinkInfo.do?lsJoLnkSeq=900078379&chrClsCd=010202))
@@ -133,6 +140,9 @@
 - 실제 처리자 공개: 개인정보위는 처리방침에 "한국 이용자의 개인정보를 처리하는 자가 누구인지 명확히" 적으라고 설명했다([2025-01 설명](https://www.pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS292&mCode=I040010000&nttId=10951)). 애플이 중계사(NHN KCP)만 적고 실제 국외 수탁자(알리페이)를 빼자 공개하도록 시정명령했다([보도](https://www.pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS074&mCode=C020010000&nttId=10955))
 - Google 처리자 DPA: "Google"은 "the Google Entity that is party to the Agreement"이고, Google Entity는 "Google LLC, Google Ireland Limited or any other Affiliate of Google LLC"다. "Google may process Partner Personal Data in any country in which Google or its Subprocessors maintain facilities."(Version 10, 2026-05-07, [DPA](https://business.safety.google/processorterms/)). Google Cloud PIPA 백서는 국외 이전 고지를 고객 책임으로 두고 DPA의 정보로 고지하라고만 하며, 고지 문구 예시는 없다([백서](https://services.google.com/fh/files/misc/korea_personal_information_protection_act_googlecloud_whitepaper.pdf) 14쪽)
 - 공개 사례(2026-12-07 조회): 당근과 컴투스(Hive)는 처리위탁 근거로 "Google LLC", `googlekrsupport@google.com`, 미국을 적는다([당근](https://privacy-policy.daangn.com/daangn_business/business_abroad_processor/), [Hive](https://terms.withhive.com/terms/policy/view/M308/T3)). 로피드 법률사무소는 유료 Gemini API에 "Google Cloud Korea LLC"와 "Google Asia Pacific Pte. Ltd."를 주소와 함께 적고, 위치를 "Google 또는 그 대리인이 처리 시설을 운영하는 국가"로 적는다([로피드](https://www.lawpid.kr/privacy))
+- 법인별 역할: 처리자 DPA가 가리키는 재위탁 목록(`business.safety.google/subprocessors`, 2025-12-12 갱신)에는 Gemini API 행이 없다. 계약 법인 안내는 Google Cloud Korea LLC를 "authorized reseller"로만 적고, 데이터를 직접 처리하는지는 적지 않는다. 세 법인이 Gemini API 자료를 각각 어느 나라에서 무슨 처리로 다루는지는 공개되지 않는다. Google Cloud 재위탁 표(`cloud.google.com/terms/subprocessors`)의 세 법인 행(싱가포르, 한국, 미국)은 "All Google Cloud Platform Services"용이고 Gemini API 약관이 끌어오지 않는다(2026-12-07 조회)
+- 처리 지역: AI Studio 키로 부르는 Gemini API에는 처리 지역을 고르는 기능이 없다. 약관은 "This data may be stored transiently or cached in any country in which Google or its agents maintain facilities."라고 적는다([추가 약관](https://aistudio.google.com/docs/terms)). Google 데이터센터 위치 FAQ에서 운영 중인 거점이 있는 나라는 미국, 대만, 일본, 말레이시아, 싱가포르, 아일랜드, 네덜란드, 독일, 벨기에, 덴마크, 핀란드, 노르웨이, 영국, 칠레 14개이고, 인도·태국·스웨덴·오스트리아·우루과이는 짓는 중이다. 위치 색인은 "11 active countries"라고만 적어 숫자가 맞지 않는다([위치](https://datacenters.google/locations/), [FAQ](https://datacenters.google/discover-more/faq/), 2026-12-07 조회). 아이엠미리는 같은 이유로 이전 국가를 "미국 및 기타 Google Cloud 처리 지역"으로 적었다([처리방침](https://miri.im/privacy-en))
+- Vertex AI 서울 리전: `gemini-nano-banana-2.1`·`gemini-3-pro-image`는 `global`만, `gemini-3.1-flash-image`는 `global`과 미국·EU 멀티 리전만 제공되고 서울·도쿄 등 아시아 단일 리전에는 없다. `global` 요청은 "may be processed in any Google Cloud location around the world, and therefore don't provide any data residency guarantees"다. 서울 리전이어도 기술 지원은 전 세계 인력이 돌아가며 맡는다("follow-the-sun"). Vertex 약관에도 만 18세 미만 서비스 사용 제한이 있다([제공 리전](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/locations), [데이터 거주](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/data-residency), [재위탁 FAQ](https://cloud.google.com/terms/subprocessors), [서비스별 약관](https://cloud.google.com/terms/service-terms) 20.d, 2026-12-05 갱신 기준)
 - 연락처: Google 한국어 개인정보처리방침의 문의 메일은 `googlekrsupport@google.com`이다. 국내대리인은 구글코리아 유한회사(`data-access-requests@google.com`)다([개인정보처리방침](https://policies.google.com/privacy?hl=ko), [한국 거주자 추가 정보](https://policies.google.com/privacy/additional?hl=ko))
 - 오용 감시: 프롬프트, 함께 보낸 내용, 결과를 55일 보관한다. 안전 필터에 걸린 내용은 권한을 받은 Google 직원이 볼 수 있고, 정책 집행용 모델 말고는 학습에 쓰지 않는다([오용 감시](https://aistudio.google.com/docs/usage-policies), 2026-12-07 조회)
 - 위탁과 제3자 제공은 누구의 업무·이익을 위한 처리인지로 가린다(대법원 2017. 4. 7. 선고 2016도13263). 개인정보위 생성형 AI 안내서(2025-08, 19~20쪽)는 기업용 API와 DPA로 맡긴 사례를 처리위탁으로 들고, 오용 감시는 다루지 않는다([안내서](https://pipc.go.kr/np/cop/bbs/selectBoardArticle.do?bbsId=BS074&mCode=C020010000&nttId=11410))
