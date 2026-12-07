@@ -57,6 +57,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 // 가족 관계는 저장소 fixture가 아니라 실제 초대·가입·회수 API로 만든다.
@@ -72,6 +73,7 @@ class OwnerRecordDeletionScenarioTest {
   @Autowired MockMvc mvc;
   @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired JdbcTemplate jdbc;
+  @Autowired TransactionTemplate tx;
   @Autowired SignUpTokens signUpTokens;
   @Autowired SaveMediaAssetPort saveAssets;
   @Autowired LoadMediaAssetPort loadAssets;
@@ -462,16 +464,7 @@ class OwnerRecordDeletionScenarioTest {
         assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
         var second = pool.submit(editFirst ? delete : writerMutation);
         // 두 번째 요청이 실제로 pet 행 잠금(SELECT … FOR UPDATE)에서 기다리는 것을 본 뒤 첫 요청을 끝낸다.
-        await()
-            .atMost(Duration.ofSeconds(8))
-            .until(
-                () ->
-                    jdbc.queryForObject(
-                            "select count(*) from pg_stat_activity where pid <> pg_backend_pid()"
-                                + " and wait_event_type='Lock' and lower(query) like '%from"
-                                + " pets%for update%'",
-                            Long.class)
-                        > 0);
+        awaitPetLockWait();
         assertThat(second.isDone()).isFalse();
         release.countDown();
         assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(edited ? 200 : 204);
@@ -487,6 +480,183 @@ class OwnerRecordDeletionScenarioTest {
       } finally {
         release.countDown();
       }
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  @DisplayName("#31-S31 직접 이전·탈퇴 인계 뒤 타인 답변 삭제 권한은 새 소유주에게 넘어가고 회차는 유지된다")
+  void ownershipTransferChangesAnswerPermissions(boolean withdrawal) throws Exception {
+    var f = family("ACTIVE");
+    long answer = createRecord(f, false, List.of());
+    long nextPrompt = number(prompt(f.other(), f.pet()), "$.prompt.promptId");
+    var path = recordPath(f, false, answer);
+
+    assertThat(transfer(f, withdrawal)).isEqualTo(withdrawal ? 204 : 200);
+    mvc.perform(get(path).cookie(f.other().cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content").value("함께한 하루"));
+    mvc.perform(delete(path + "&version=0").cookie(f.owner().cookie()))
+        .andExpect(status().is(withdrawal ? 401 : 403));
+
+    var edit = json(Map.of("version", 0, "content", "작성자가 수정한 답변"));
+    mvc.perform(patch(path).cookie(f.other().cookie()).contentType(MediaType.APPLICATION_JSON).content(edit))
+        .andExpect(status().isForbidden());
+    mvc.perform(patch(path).cookie(f.writer().cookie()).contentType(MediaType.APPLICATION_JSON).content(edit))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content").value("작성자가 수정한 답변"));
+    mvc.perform(delete(path + "&version=1").cookie(f.other().cookie()))
+        .andExpect(status().isNoContent());
+    mvc.perform(get(path).cookie(f.writer().cookie())).andExpect(status().isNotFound());
+    assertThat(number(prompt(f.other(), f.pet()), "$.prompt.promptId")).isEqualTo(nextPrompt);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "CREATE,true,false", "CREATE,false,false", "EDIT,true,false", "EDIT,false,false",
+    "DELETE,true,false", "DELETE,false,false",
+    "CREATE,true,true", "CREATE,false,true", "EDIT,true,true", "EDIT,false,true",
+    "DELETE,true,true", "DELETE,false,true"
+  })
+  @DisplayName("#32-S32 일기 생성·수정·삭제와 소유권 이전이 겹쳐도 권한·첨부·핀이 한 순서의 결과로 남는다")
+  void ownershipTransferSerializesDiaryWrites(String operation, boolean writeFirst, boolean withdrawal)
+      throws Exception {
+    var f = family("ACTIVE");
+    var asset = ready(f.writer(), f.pet(), "DIARY_ATTACHMENT", false);
+    var date = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1);
+    var body = new HashMap<>(diaryBody(date, List.of(asset.id())));
+    body.put("location", Map.of("mode", "MANUAL", "latitude", 37.5, "longitude", 127.0));
+    var collection = "/api/v1/diaries?petId=" + f.pet();
+    long existingId = operation.equals("CREATE")
+        ? 0
+        : number(postJson(collection, f.writer(), body, 201), "$.diaryId");
+    var existingPath = recordPath(f, true, existingId);
+    var write = switch (operation) {
+      case "CREATE" -> post(collection).cookie(f.writer().cookie())
+          .contentType(MediaType.APPLICATION_JSON).content(json(body));
+      case "EDIT" -> patch(existingPath).cookie(f.writer().cookie())
+          .contentType(MediaType.APPLICATION_JSON)
+          .content(json(Map.of("version", 0, "content", "이전과 겹친 수정")));
+      case "DELETE" -> delete(existingPath + "&version=0").cookie(f.owner().cookie());
+      default -> throw new IllegalArgumentException(operation);
+    };
+    Callable<MvcResult> writeRequest = () -> mvc.perform(write).andReturn();
+    Callable<Integer> transferRequest = () -> transfer(f, withdrawal);
+    var held = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+
+    if (writeFirst) {
+      Mockito.doAnswer(invocation -> {
+        Object owner = invocation.callRealMethod();
+        held.countDown();
+        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+        return owner;
+      }).when(AopTestUtils.<LockPetOwnerUseCase>getUltimateTargetObject(petLocks))
+          .lock(ArgumentMatchers.any());
+    }
+
+    MvcResult written;
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      try {
+        var writing = pool.submit(() -> {
+          if (!writeFirst) assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+          return writeRequest.call();
+        });
+        var transferring = pool.submit(() -> {
+          if (!writeFirst) return beforeCommit(transferRequest, held, release);
+          assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+          return transferRequest.call();
+        });
+        assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+        awaitPetLockWait();
+        release.countDown();
+        written = writing.get(15, TimeUnit.SECONDS);
+        assertThat(transferring.get(15, TimeUnit.SECONDS)).isEqualTo(withdrawal ? 204 : 200);
+      } finally {
+        release.countDown();
+      }
+    }
+
+    int expected = switch (operation) {
+      case "CREATE" -> 201;
+      case "EDIT" -> 200;
+      default -> writeFirst ? 204 : 403;
+    };
+    assertThat(written.getResponse().getStatus()).isEqualTo(expected);
+    long id = operation.equals("CREATE") ? number(written, "$.diaryId") : existingId;
+    var path = recordPath(f, true, id);
+    if (expected == 204) {
+      mvc.perform(get(path).cookie(f.other().cookie())).andExpect(status().isNotFound());
+      assertDiaryResources(id, asset, 0);
+      return;
+    }
+
+    int version = operation.equals("EDIT") ? 1 : 0;
+    mvc.perform(get(path).cookie(f.other().cookie()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(version))
+        .andExpect(jsonPath("$.content").value(
+            version == 1 ? "이전과 겹친 수정" : "가족과 함께 쓴 일기"))
+        .andExpect(jsonPath("$.location.mode").value("MANUAL"));
+    mvc.perform(delete(path + "&version=" + version).cookie(f.owner().cookie()))
+        .andExpect(status().is(withdrawal ? 401 : 403));
+    assertDiaryResources(id, asset, 1);
+    mvc.perform(delete(path + "&version=" + version).cookie(f.other().cookie()))
+        .andExpect(status().isNoContent());
+    assertDiaryResources(id, asset, 0);
+  }
+
+  private int transfer(Family f, boolean withdrawal) throws Exception {
+    if (!withdrawal) {
+      return mvc.perform(post("/api/v1/families/owner-transfers")
+              .cookie(f.owner().cookie()).contentType(MediaType.APPLICATION_JSON)
+              .content(json(Map.of("petId", f.pet(), "memberId", f.other().id()))))
+          .andReturn().getResponse().getStatus();
+    }
+    return mvc.perform(delete("/api/v1/members/me")
+            .cookie(f.owner().cookie()).contentType(MediaType.APPLICATION_JSON)
+            .content(json(Map.of("memberId", f.owner().id(), "password", "Password123!", "transfers",
+                List.of(Map.of("petId", f.pet(), "toMemberId", f.other().id()))))))
+        .andReturn().getResponse().getStatus();
+  }
+
+  private <T> T beforeCommit(Callable<T> request, CountDownLatch held, CountDownLatch release) {
+    return tx.execute(status -> {
+      try {
+        T result = request.call();
+        held.countDown();
+        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+        return result;
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new AssertionError(e);
+      } catch (Exception e) {
+        throw new AssertionError(e);
+      }
+    });
+  }
+
+  private void awaitPetLockWait() {
+    await().atMost(Duration.ofSeconds(8)).until(() -> jdbc.queryForObject(
+        "select count(*) from pg_stat_activity where pid <> pg_backend_pid()"
+            + " and wait_event_type='Lock' and lower(query) like '%from pets%for update%'",
+        Long.class) > 0);
+  }
+
+  private void assertDiaryResources(long id, Asset asset, int count) {
+    assertThat(jdbc.queryForObject(
+        "select count(*) from diary_location where diary_id=?", Long.class, id)).isEqualTo(count);
+    assertThat(jdbc.queryForList(
+        "select asset_id from diary_attachments where diary_id=?", Long.class, id))
+        .containsExactlyElementsOf(count == 0 ? List.of() : List.of(asset.id()));
+    assertThat(loadAssets.findById(asset.id()).orElseThrow().getReferenceCount()).isEqualTo(count);
+    if (count == 1) {
+      assertThat(jdbc.queryForMap("select latitude,longitude from diary_location where diary_id=?", id))
+          .containsEntry("latitude", 37.5).containsEntry("longitude", 127.0);
+      assertThat(ROOT.resolve("files").resolve(asset.key() + ".media")).exists();
+      assertThat(jdbc.queryForObject(
+          "select count(*) from media_validation_jobs where asset_id=? and kind='DELETE'",
+          Long.class, asset.id())).isZero();
     }
   }
 
