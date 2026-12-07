@@ -1,5 +1,6 @@
 package com.pawmento.member.adapter.out.persistence;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,4 +19,7 @@ interface SocialAccountJpaRepository extends JpaRepository<SocialAccountJpaEntit
             + "where s.provider = :provider and s.providerUserId = :providerUserId")
     int updateRefreshToken(@Param("provider") AuthProvider provider, @Param("providerUserId") String providerUserId,
             @Param("token") String token);
+
+	// #109-S5 연결한 순서. 같은 시각이면 먼저 저장한 것부터
+	List<SocialAccountJpaEntity> findByMemberIdOrderByLinkedAtAscIdAsc(Long memberId);
 }

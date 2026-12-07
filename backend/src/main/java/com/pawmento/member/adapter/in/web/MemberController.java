@@ -26,6 +26,7 @@ import com.pawmento.member.application.port.in.GetMemberProfileQuery;
 import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
+import com.pawmento.member.application.port.in.ListSocialAccountsUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
@@ -49,10 +50,17 @@ class MemberController {
 	private final AgreeLocationConsentUseCase agreeLocationConsentUseCase;
 	private final RevokeLocationConsentUseCase revokeLocationConsentUseCase;
 	private final MemberResponses memberResponses;
+	private final ListSocialAccountsUseCase listSocialAccountsUseCase;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
 		return memberResponses.of(getMemberUseCase.get(new GetMemberQuery(memberId)));
+	}
+
+	// #109-S5 내 로그인 방법 목록. 연결·해제 API도 이 컨트롤러에 둔다 (컨트롤러는 도메인에 하나)
+	@GetMapping("/me/social-accounts")
+	SocialAccountsResponse socialAccounts(@LoginMember Long memberId) {
+		return SocialAccountsResponse.from(listSocialAccountsUseCase.list(memberId));
 	}
 
 	@PatchMapping("/me")

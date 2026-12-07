@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -69,6 +70,9 @@ class SocialLoginScenarioTest {
 
 	@Autowired
     private MemberTagGenerator tags;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@BeforeEach
 	void rejectUnknownSocialCodes() {
@@ -194,6 +198,39 @@ class SocialLoginScenarioTest {
 			.andReturn();
 		mockMvc.perform(get("/api/v1/members/me").cookie(accessTokenCookie(social)))
 			.andExpect(jsonPath("$.hasPassword").value(false));
+	}
+
+	@Test
+	@DisplayName("#109-S5 내 로그인 방법 목록은 비밀번호가 있는지와 연결한 소셜 계정의 제공자·연결 시각을 주고, 제공자 사용자 id는 주지 않는다. 구글로만 가입한 회원은 hasPassword가 false다")
+	void listSocialAccounts() throws Exception {
+		String localEmail = uniqueEmail();
+		signUp(localEmail).andExpect(status().isCreated());
+		MvcResult local = login(localEmail, "correct-password").andExpect(status().isOk()).andReturn();
+		// 연결 API(#109 3단계) 전이라 연결된 상태를 행으로 만든다
+		String linkedSub = uniqueSub();
+		jdbcTemplate.update("""
+				insert into social_account (member_id, provider, provider_user_id, linked_at)
+				values (?, 'GOOGLE', ?, now())
+				""", idOf(local), linkedSub);
+		String localBody = mockMvc.perform(get("/api/v1/members/me/social-accounts").cookie(accessTokenCookie(local)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasPassword").value(true))
+			.andExpect(jsonPath("$.socialAccounts.length()").value(1))
+			.andExpect(jsonPath("$.socialAccounts[0].provider").value("GOOGLE"))
+			.andExpect(jsonPath("$.socialAccounts[0].linkedAt").isNotEmpty())
+			.andReturn().getResponse().getContentAsString();
+		assertThat(localBody).as("제공자 사용자 id").doesNotContain(linkedSub).doesNotContain("providerUserId");
+
+		String socialSub = uniqueSub();
+		MvcResult social = socialLogin("google", google(socialSub, uniqueEmail(), "다윗")).andExpect(status().isOk())
+			.andReturn();
+		String socialBody = mockMvc.perform(get("/api/v1/members/me/social-accounts").cookie(accessTokenCookie(social)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasPassword").value(false))
+			.andExpect(jsonPath("$.socialAccounts.length()").value(1))
+			.andExpect(jsonPath("$.socialAccounts[0].provider").value("GOOGLE"))
+			.andReturn().getResponse().getContentAsString();
+		assertThat(socialBody).as("제공자 사용자 id").doesNotContain(socialSub);
 	}
 
 	@Test
