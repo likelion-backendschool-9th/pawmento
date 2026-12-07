@@ -1,0 +1,75 @@
+import Link from "next/link";
+import { useEffect, useReducer, type ReactNode } from "react";
+import type { AdminMemberRow, AdminMemberSource } from "../types/adminMember";
+import {
+  lookupFailure, memberLookupLoad, memberStatusLabels, type MemberLookupAction, type MemberLookupLoad,
+} from "../utils/memberLookupState";
+import styles from "./AdminWorkspace.module.css";
+
+// 데모와 실제가 함께 쓰는 회원 기본 조회. 입력 규칙과 출처는 진입점에서 받는다 (#665-R2, #794)
+export function AdminMemberLookup<Q, R extends AdminMemberRow>({ source, placeholder, loginHref, children }: {
+  source: AdminMemberSource<Q, R>;
+  placeholder: string;
+  loginHref?: string;
+  /** 찾은 회원 아래에 덧붙일 영역. 데모만 소유 수와 신고 이력을 넘긴다 (실제는 #748에서) */
+  children?: (member: R) => ReactNode;
+}) {
+  const [load, dispatch] = useReducer(
+    memberLookupLoad<Q, R>, { request: 0, query: null } as MemberLookupLoad<Q, R>);
+  const run = (action: MemberLookupAction<Q, R>) => dispatch(action);
+
+  useEffect(() => {
+    const { request, query } = load;
+    if (query === null || load.result) return;
+    // 새 검색이나 다시 시도로 번호가 바뀌면 이 요청의 늦은 응답은 reducer가 버린다
+    source.lookup(query).then(
+      (member) => run({ type: "settle", request, result: { state: "found", member } }),
+      (cause) => run({ type: "settle", request, result: { state: lookupFailure(cause) } }));
+  }, [load.request, source]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const result = load.result;
+  const loading = load.query !== null && !result;
+  const invalid = result?.state === "invalid";
+
+  return <section className={styles.panel} aria-labelledby="admin-member-lookup">
+    <h2 id="admin-member-lookup">회원 기본 조회</h2>
+    <form className={styles.filters} onSubmit={(event) => {
+      event.preventDefault();
+      const query = source.parse(String(new FormData(event.currentTarget).get("member") ?? ""));
+      run(query === null ? { type: "reject" } : { type: "submit", query });
+    }}>
+      <label className={styles.memberLookupField}>회원 ID 또는 닉네임#태그
+        <input name="member" type="search" placeholder={placeholder} autoComplete="off"
+          aria-invalid={invalid || undefined} aria-describedby={invalid ? "admin-member-input-error" : undefined} />
+      </label>
+      <button className="button primary" type="submit">검색</button>
+    </form>
+    {loading && <p role="status">회원을 찾고 있어요…</p>}
+    {invalid && <p className="error" id="admin-member-input-error" role="alert">
+      회원 ID 또는 닉네임#태그를 입력해 주세요. 태그는 숫자 4자리예요.
+    </p>}
+    {result?.state === "missing" && <p role="status">일치하는 회원을 찾을 수 없어요.</p>}
+    {result?.state === "error" && <div role="alert">
+      <p>일시적으로 회원 정보를 불러오지 못했어요.</p>
+      {/* 입력칸을 고쳤더라도 마지막으로 제출한 조건으로 다시 조회한다 (#665-S5) */}
+      <button className="button primary" type="button"
+        onClick={() => load.query !== null && run({ type: "submit", query: load.query })}>다시 시도</button>
+    </div>}
+    {result?.state === "unauthorized" && <div role="alert">
+      <p>로그인한 뒤에 이용할 수 있어요.</p>
+      {loginHref && <Link className="button primary" href={loginHref}>로그인</Link>}
+    </div>}
+    {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
+    {result?.state === "found" && <>
+      <p className="visually-hidden" role="status">{result.member.nickname}#{result.member.tag} 회원을 찾았어요.</p>
+      <dl className={styles.detailList}>
+        <div><dt>회원 ID</dt><dd>{result.member.memberId}</dd></div>
+        <div><dt>닉네임#태그</dt><dd>{result.member.nickname}#{result.member.tag}</dd></div>
+        {/* 필수 동의 전 계정도 조회되므로 가입 완료 시각(#751)과 구분해 ‘계정 생성 시각’이라고 쓴다 (#665-R2) */}
+        <div><dt>계정 생성 시각 (KST)</dt><dd>{result.member.createdAt}</dd></div>
+        <div><dt>계정 상태</dt><dd>{memberStatusLabels[result.member.status]}</dd></div>
+      </dl>
+      {children?.(result.member)}
+    </>}
+  </section>;
+}

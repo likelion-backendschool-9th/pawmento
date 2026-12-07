@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
+import { AdminMemberScreen } from "./AdminMemberScreen";
 import { AdminOverviewScreen } from "./AdminOverviewScreen";
 import { AdminQuestionScreen } from "./AdminQuestionScreen";
 import { AdminReportScreen } from "./AdminReportScreen";
@@ -67,12 +68,13 @@ export function PreviewPagination({ page, pageCount, label, onChange }: {
 }
 
 const realSections: Partial<Record<string, AdminSection>> = {
-  "/admin": "overview", "/admin/reports": "reports", "/admin/questions": "questions",
+  "/admin": "overview", "/admin/reports": "reports", "/admin/members": "members", "/admin/questions": "questions",
 };
 const realSectionIds = new Set(Object.values(realSections));
 
 function realHref(section: AdminSection) {
-  return section === "reports" ? "/admin/reports" : section === "questions" ? "/admin/questions" : "/admin";
+  return section === "overview" ? "/admin"
+    : Object.entries(realSections).find(([, id]) => id === section)?.[0] ?? "/admin";
 }
 
 type WorkspaceProps =
@@ -80,7 +82,7 @@ type WorkspaceProps =
   | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode };
 
 export function AdminWorkspace(props: WorkspaceProps) {
-  // 실제 화면은 서버와 연결된 운영 현황·신고 관리·질문 관리만 메뉴에 보인다 (#666-R1, #750-R3)
+  // 실제 화면은 서버와 연결된 운영 현황·신고 관리·회원 조회·질문 관리만 메뉴에 보인다 (#666-R1, #665-R2, #750-R3)
   const visible = props.preview ? sections : sections.filter(({ id }) => realSectionIds.has(id));
   const realSection = props.preview ? undefined : realSections[props.pathname.replace(/\/$/, "")];
   const current = visible.find(({ id }) => id === (props.preview ? props.section : realSection));
@@ -137,6 +139,7 @@ export function AdminWorkspace(props: WorkspaceProps) {
           <h1>{title}</h1>
         </div>
         {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen />
+          : realSection === "members" ? <AdminMemberScreen />
           : realSection === "questions" ? <AdminQuestionScreen /> : realSection === "overview" ? <AdminOverviewScreen />
           : <section className={styles.panel}>
             <p>업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요.</p>
