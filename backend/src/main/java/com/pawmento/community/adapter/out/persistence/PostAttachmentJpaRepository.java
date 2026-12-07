@@ -20,7 +20,7 @@ interface PostAttachmentJpaRepository extends JpaRepository<PostAttachmentJpaEnt
 		Long getAssetId();
 	}
 
-	boolean existsByPost_IdAndPost_DeletedAtIsNullAndAssetId(Long postId, Long assetId);
+	boolean existsByPost_IdAndPost_DeletedAtIsNullAndPost_HiddenAtIsNullAndAssetId(Long postId, Long assetId);
 
 	boolean existsByAssetId(Long assetId);
 

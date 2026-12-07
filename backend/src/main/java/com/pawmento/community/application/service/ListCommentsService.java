@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.pawmento.community.application.exception.PostNotFoundException;
 import com.pawmento.community.application.port.in.CommentPageResult;
 import com.pawmento.community.application.port.in.CommentResult;
 import com.pawmento.community.application.port.in.ListCommentsQuery;
@@ -33,6 +34,9 @@ public class ListCommentsService implements ListCommentsUseCase {
 	public CommentPageResult list(ListCommentsQuery query) {
 		communityAccess.requireAccess(query.memberId());
 		Post post = PostLookup.requirePost(loadPostPort, query.postId());
+		if (post.isHidden()) {
+			throw new PostNotFoundException();
+		}
 		int size = query.size();
 
 		// 하나 더 읽어서 다음 페이지가 있는지 본다

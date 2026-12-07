@@ -24,7 +24,7 @@ public class DeleteCommentService implements DeleteCommentUseCase {
 	@Transactional
 	public void delete(DeleteCommentCommand command) {
 		communityAccess.requireAccess(command.memberId());
-		Comment comment = loadCommentPort.findVisibleComment(command.postId(), command.commentId())
+		Comment comment = loadCommentPort.findCommentForDeletion(command.postId(), command.commentId())
 			.orElseThrow(CommentNotFoundException::new);
 		comment.delete(command.memberId());
 		updateCommentPort.update(comment);

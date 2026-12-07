@@ -220,6 +220,78 @@ class AuthorPostsScenarioTest {
 			.andExpect(jsonPath("$.totalCount").isEmpty());
 	}
 
+	@Test
+	@DisplayName("#864-S11 다른 회원의 목록과 전체 개수에서 숨긴 글을 빼고 커서 뒤에서도 건너뛴다")
+	void excludesHiddenPostsForOtherMembers() throws Exception {
+		Member author = loginAsNewMember();
+		Member reader = loginAsNewMember();
+		PostsWithHiddenImage posts = createPostsWithHiddenImage(author);
+
+		mockMvc.perform(authorPosts(reader.cookie(), author.id()).param("size", "20"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(posts.text().intValue(), posts.image().intValue())))
+			.andExpect(jsonPath("$.totalCount").value(2));
+		mockMvc.perform(authorPosts(reader.cookie(), author.id()).param("size", "20").param("media", "IMAGE"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(posts.image().intValue())))
+			.andExpect(jsonPath("$.totalCount").value(1));
+
+		mockMvc.perform(authorPosts(reader.cookie(), author.id()).param("size", "1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.nextCursor").value(posts.text()));
+		mockMvc.perform(authorPosts(reader.cookie(), author.id()).param("size", "1").param("cursor", posts.text().toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(posts.image().intValue())))
+			.andExpect(jsonPath("$.nextCursor").value(nullValue()))
+			.andExpect(jsonPath("$.totalCount").value(nullValue()));
+	}
+
+	@Test
+	@DisplayName("#864-S12 내 목록과 전체 개수에 숨긴 글을 포함하고 숨긴 항목에서 본문·썸네일·댓글 수를 가린다")
+	void includesRedactedHiddenPostsForAuthor() throws Exception {
+		Member author = loginAsNewMember();
+		PostsWithHiddenImage posts = createPostsWithHiddenImage(author);
+
+		mockMvc.perform(authorPosts(author.cookie(), author.id()).param("size", "20"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId")
+				.value(contains(posts.text().intValue(), posts.hidden().intValue(), posts.image().intValue())))
+			.andExpect(jsonPath("$.totalCount").value(3))
+			.andExpect(jsonPath("$.posts[*].hidden").value(contains(false, true, false)))
+			.andExpect(jsonPath("$.posts[1].title").value("숨긴 사진 글"))
+			.andExpect(jsonPath("$.posts[1].authorId").value(author.id()))
+			.andExpect(jsonPath("$.posts[1].category").value("CARE"))
+			.andExpect(jsonPath("$.posts[1].preview").value(nullValue()))
+			.andExpect(jsonPath("$.posts[1].thumbnailUrl").value(nullValue()))
+			.andExpect(jsonPath("$.posts[1].commentCount").value(nullValue()))
+			.andExpect(jsonPath("$.posts[2].preview").value("공개한 사진 본문"))
+			.andExpect(jsonPath("$.posts[2].thumbnailUrl")
+				.value(POSTS + "/" + posts.image() + "/attachments/" + -(posts.image() * 10) + "/thumbnail"))
+			.andExpect(jsonPath("$.posts[2].commentCount").value(0));
+		mockMvc.perform(authorPosts(author.cookie(), author.id()).param("size", "20").param("media", "IMAGE"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(posts.hidden().intValue(), posts.image().intValue())))
+			.andExpect(jsonPath("$.totalCount").value(2));
+		mockMvc.perform(authorPosts(author.cookie(), author.id()).param("size", "1").param("cursor", posts.text().toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[0].postId").value(posts.hidden()))
+			.andExpect(jsonPath("$.posts[0].hidden").value(true))
+			.andExpect(jsonPath("$.totalCount").value(nullValue()));
+	}
+
+	private PostsWithHiddenImage createPostsWithHiddenImage(Member author) throws Exception {
+		Long image = createPostId(author.cookie(), "CARE", "공개한 사진 글", "공개한 사진 본문");
+		Long hidden = createPostId(author.cookie(), "CARE", "숨긴 사진 글", "숨긴 본문");
+		Long text = createPostId(author.cookie(), "LIFE", "공개한 글", "공개한 본문");
+		attachImages(image, 1);
+		attachImages(hidden, 1);
+		jdbcTemplate.update("UPDATE posts SET hidden_at = CURRENT_TIMESTAMP WHERE id = ?", hidden);
+		return new PostsWithHiddenImage(image, hidden, text);
+	}
+
+	private record PostsWithHiddenImage(Long image, Long hidden, Long text) {
+	}
+
 	private void expectEmptyAuthorPosts(Cookie reader, long authorId, Long cursor) throws Exception {
 		MockHttpServletRequestBuilder request = authorPosts(reader, authorId);
 		if (cursor == null) {
