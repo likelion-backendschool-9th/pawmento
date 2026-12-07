@@ -1,14 +1,9 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import { adminMemberStatuses, type AdminMember, type AdminMemberLookup } from "../types/adminMember.ts";
+import { isMemberIdText } from "../utils/memberLookupState.ts";
 
-const LONG_MAX = BigInt("9223372036854775807");
 const invalid = (): never => { throw new ApplicationError("INVALID_RESPONSE", "회원 정보를 확인하지 못했어요."); };
-
-// 앞자리 0 없는 1 이상 Long 최댓값 이하의 십진 문자열. 큰 수가 반올림되지 않게 숫자로 바꾸지 않고 비교한다 (#665-R1)
-export function isMemberIdText(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= LONG_MAX;
-}
 
 // 401은 로그인, 403은 권한, 404는 결과 없음, 400은 입력 오류, 그 밖은 일시 오류다 (#665-R2)
 function toLookupError(cause: unknown): unknown {

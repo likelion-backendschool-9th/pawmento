@@ -60,6 +60,10 @@ test("#665-S4 닉네임만, 숫자 4자리가 아닌 태그, 빈 닉네임, 범�
     "99999999999999999999", "예시-101", "", "   ", "-1"]) {
     assert.equal(parseMemberLookup(input), null, `${JSON.stringify(input)}은 요청하지 않는다`);
   }
+  // 길이가 같은 19자리는 자릿값으로 비교한다. 숫자로 바꾸면 2^53을 넘는 값이 반올림돼 경계가 흐려진다
+  assert.deepEqual(parseMemberLookup("9223372036854775806"), { memberId: "9223372036854775806" });
+  assert.equal(parseMemberLookup("9223372036854775900"), null);
+  assert.equal(parseMemberLookup("9999999999999999999"), null);
 });
 
 test("#665-S4 찾은 회원은 한국 시간 계정 생성 시각과 상태 이름으로 보이고, 404는 결과 없음, 400은 입력 오류다", async () => {

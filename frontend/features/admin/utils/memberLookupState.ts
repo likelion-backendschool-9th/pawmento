@@ -1,6 +1,14 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import { isMemberIdText } from "../api/adminMemberApi.ts";
 import type { AdminMemberLookup, AdminMemberStatus } from "../types/adminMember.ts";
+
+const LONG_MAX = "9223372036854775807";
+
+// 앞자리 0 없는 1 이상 Long 최댓값 이하의 십진 문자열 (#665-R1). 숫자로 바꾸면 2^53을 넘는 값이 반올림되므로
+// 길이로 먼저 비교하고, 길이가 같으면 자릿값(문자열 사전순)으로 비교한다. 입력 확인과 응답 확인이 함께 쓴다
+export function isMemberIdText(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9]\d{0,18}$/.test(value)
+    && (value.length < LONG_MAX.length || value <= LONG_MAX);
+}
 
 export const memberStatusLabels: Record<AdminMemberStatus, string> = { ACTIVE: "정상", WITHDRAWN: "탈퇴 처리 중" };
 
