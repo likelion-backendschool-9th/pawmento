@@ -3,7 +3,17 @@ import type { MapPoint } from "./MapBounds.ts";
 // 산책 하나. 상태는 서버가 마지막 좌표를 받은 시각으로 계산한다(5분 동안 좌표가 없으면 INTERRUPTED).
 export type WalkStatus = "IN_PROGRESS" | "ENDED" | "INTERRUPTED";
 
+export type WalkPauseState = {
+  paused: boolean;
+  pauseVersion: number;
+  pausedAt: string | null;
+  pausedDurationSeconds: number;
+  serverTime: string;
+  pauses?: readonly { startedAt: string; endedAt: string }[];
+};
+
 export type Walk = {
+  pauseState?: WalkPauseState;
   walkId: string;
   petId: string;
   startedAt: string;
@@ -11,6 +21,7 @@ export type Walk = {
 
 export type WalkEnd = {
   status: WalkStatus;
+  activeSeconds?: number | null;
   endedAt: string | null;
 };
 
@@ -24,7 +35,7 @@ export interface WalkRepository {
   // 산책을 시작한다. 이미 진행 중인 산책이 있으면 ApplicationError("CONFLICT")
   start(petId: string): Promise<Walk>;
   // 좌표를 쌓는다. 산책이 이미 끝났거나 중단됐으면 ApplicationError("WALK_CLOSED")
-  addPoints(walkId: string, points: readonly WalkPoint[]): Promise<void>;
+  addPoints(walkId: string, points: readonly WalkPoint[], drainPaused?: boolean): Promise<void>;
   end(walkId: string): Promise<WalkEnd>;
 }
 

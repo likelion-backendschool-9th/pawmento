@@ -94,15 +94,14 @@ class WalkPersistenceAdapter
 			throw new IllegalArgumentException("회원, 반려동물, 기준 시각이 필요합니다.");
 		}
 		return execute(() -> walkJpaRepository
-			.findFirstByCreatedByAndPetIdAndEndedAtIsNullAndLastActivityAtGreaterThanEqualOrderByStartedAtDescIdDesc(
-					createdBy, petId, activeSince)
+			.findCurrent(createdBy, petId, activeSince, activeSince.plus(Walk.INTERRUPTED_AFTER).minus(Walk.PAUSE_EXPIRES_AFTER))
 			.map(WalkJpaEntity::toDomain));
 	}
 
 	@Override
 	public boolean existsOpenWalkActiveSince(Long petId, Instant activeSince) {
 		return execute(() -> walkJpaRepository
-			.existsByPetIdAndEndedAtIsNullAndLastActivityAtGreaterThanEqual(petId, activeSince));
+			.existsCurrent(petId, activeSince, activeSince.plus(Walk.INTERRUPTED_AFTER).minus(Walk.PAUSE_EXPIRES_AFTER)));
 	}
 
 	@Override
@@ -167,6 +166,10 @@ class WalkPersistenceAdapter
 					"delete from walk_points where walk_id in (select id from walks where created_by = :memberId)")
 				.setParameter("memberId", memberId)
 				.executeUpdate();
+			entityManager.createNativeQuery(
+					"delete from walk_pause_intervals where walk_id in (select id from walks where created_by = :memberId)")
+				.setParameter("memberId", memberId)
+				.executeUpdate();
 			return entityManager.createNativeQuery("delete from walks where created_by = :memberId")
 				.setParameter("memberId", memberId)
 				.executeUpdate();
@@ -182,6 +185,10 @@ class WalkPersistenceAdapter
 				.getResultList();
 			entityManager.createNativeQuery(
 					"delete from walk_points where walk_id in (select id from walks where pet_id = :petId)")
+				.setParameter("petId", petId)
+				.executeUpdate();
+			entityManager.createNativeQuery(
+					"delete from walk_pause_intervals where walk_id in (select id from walks where pet_id = :petId)")
 				.setParameter("petId", petId)
 				.executeUpdate();
 			return entityManager.createNativeQuery("delete from walks where pet_id = :petId")

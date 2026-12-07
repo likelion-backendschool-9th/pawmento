@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import type { Walk, WalkOutcome, WalkPoint } from "@/features/map/types/Walk";
+import type { Walk, WalkOutcome, WalkPauseState, WalkPoint } from "@/features/map/types/Walk";
 import { walkSeconds } from "../utils/walkRecord";
 import { keepWalkScreenAwake } from "../utils/keepWalkScreenAwake";
 import { observeWalk } from "../utils/observeWalk";
@@ -38,6 +38,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   const [consentBusy, setConsentBusy] = useState(false);
   const [consentError, setConsentError] = useState("");
   const operation = useRef(false);
+  const [clockOffset, setClockOffset] = useState(0);
+  const [pauseBusy, setPauseBusy] = useState(false);
+  const [pauseRecovery, setPauseRecovery] = useState(false);
+  const paused = walk?.pauseState?.paused === true;
   const revision = useRef(0);
   const recorder = useRef<WalkRecorder | null>(null);
   const breakOnResume = useRef(false);
@@ -55,7 +59,11 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
 
   const begin = useCallback((next: Walk, active: WalkRecorder) => {
     recorder.current = active;
+    if (next.pauseState) active.observePauseVersion(next.pauseState.pauseVersion);
     breakOnResume.current = active.points.length > 0;
+    setClockOffset(next.pauseState ? Date.parse(next.pauseState.serverTime) - Date.now() : 0);
+    setPauseBusy(false);
+    setPauseRecovery(false);
     setWalk(next);
     setPoints([...active.points]);
     setNow(Date.now());
@@ -119,6 +127,52 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     setConsentError("");
   }, [dismissResult, owner, petId, walks]);
 
+  const refreshPause = useCallback(async (active: WalkRecorder, currentWalk: Walk, recovering = false) => {
+    const fresh = await walks.current(currentWalk.petId);
+    if (recorder.current !== active || !access.current.enabled) return;
+    if (!fresh || fresh.walk.walkId !== currentWalk.walkId || (recovering && !fresh.walk.pauseState)) {
+      setClosed(true);
+      setPauseRecovery(false);
+      if (active.pendingCount === 0) setError("");
+      return;
+    }
+    const state = fresh.walk.pauseState;
+    if (!state) return;
+    if (!await active.discardPausedPoints(state) || recorder.current !== active ||
+        !access.current.enabled || !active.observePauseVersion(state.pauseVersion)) return;
+    setPoints([...active.points]);
+    setPendingCount(active.pendingCount);
+    setUnsent(false);
+    setClockOffset(Date.parse(state.serverTime) - Date.now());
+    setNow(Date.now());
+    setWalk((previous) => {
+      if (!previous || previous.walkId !== currentWalk.walkId ||
+          (previous.pauseState?.pauseVersion ?? -1) >= state.pauseVersion) return previous;
+      return { ...previous, pauseState: state };
+    });
+    if (state.pauseVersion > (currentWalk.pauseState?.pauseVersion ?? 0)) {
+      breakOnResume.current = active.points.length > 0;
+    }
+    setPauseRecovery(false);
+    return state;
+  }, [walks]);
+
+  useEffect(() => {
+    if (!paused || !walk || !enabled || closed || !isServerPetId(walk.petId)) return;
+    const sync = () => {
+      const active = recorder.current;
+      if (active && !operation.current && document.visibilityState === "visible") {
+        void refreshPause(active, walk).catch(() => {});
+      }
+    };
+    const timer = setInterval(sync, 5000);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [paused, walk, enabled, closed, refreshPause]);
+
   const send = useCallback(async () => {
     const active = recorder.current;
     if (!active || !access.current.enabled) return;
@@ -127,18 +181,23 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       if (recorder.current === active) {
         setPendingCount(active.pendingCount);
         setUnsent(false);
+        if (walk && isServerPetId(walk.petId)) void refreshPause(active, walk).catch(() => {});
       }
     } catch (cause) {
       if (recorder.current !== active) return;
       setPendingCount(active.pendingCount);
       setUnsent(true);
       if (cause instanceof Error && "code" in cause && cause.code === "WALK_CLOSED") setClosed(true);
+      if (cause instanceof Error && "code" in cause && cause.code === "WALK_PAUSED" && walk) {
+        try { await refreshPause(active, walk); }
+        catch { if (recorder.current === active) setPauseRecovery(true); }
+      }
       // 걷는 중에 동의를 철회했거나 약관이 바뀌었다. 동의하면 남은 좌표를 다시 보낸다 (#506-S15)
       if (cause instanceof Error && "code" in cause && cause.code === "LOCATION_CONSENT_REQUIRED" && !consentDismissed.current) {
         setConsentNeeded(true);
       }
     }
-  }, []);
+  }, [walk, refreshPause]);
 
   useEffect(() => {
     if (phase !== "walking" || !enabled || !walk || !isServerPetId(walk.petId) || closed || consentNeeded) return;
@@ -152,7 +211,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   }, [phase, enabled, walk, closed, consentNeeded, send]);
 
   const atLimit = points.length >= MAX_POINTS_PER_WALK;
-  const walking = phase === "walking" && enabled && !closed && !atLimit;
+  const walking = phase === "walking" && enabled && !closed && !atLimit && !paused && !pauseBusy && !pauseRecovery;
   useEffect(() => {
     if (!walking || !walk || !owner) return;
     let denied = false;
@@ -175,7 +234,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       onTick: setNow,
       onPoint: (point) => {
         const active = recorder.current;
-        if (!access.current.enabled || !active?.record(point)) return;
+        if (operation.current || !access.current.enabled || !active?.record(point)) return;
         breakOnResume.current = false;
         setPoints([...active.points]);
         setPendingCount(active.pendingCount);
@@ -292,6 +351,70 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     setConsentError("");
   }, []);
 
+  const changePause = useCallback(async () => {
+    const active = recorder.current;
+    if (!walk || !active || phase !== "walking" || closed || consentNeeded || !access.current.enabled || operation.current) return;
+    operation.current = true;
+    setPauseBusy(true);
+    setError("");
+    const current = revision.current;
+    const isCurrent = () => access.current.mounted && revision.current === current;
+    const accept = (pauseState: WalkPauseState) => {
+      if (!active.observePauseVersion(pauseState.pauseVersion)) return;
+      setClockOffset(Date.parse(pauseState.serverTime) - Date.now());
+      breakOnResume.current = active.points.length > 0;
+      setNow(Date.now());
+      setWalk({ ...walk, pauseState });
+      setPauseRecovery(false);
+    };
+    try {
+      if (!paused && !pauseRecovery) {
+        try {
+          await active.flush();
+          if (!isCurrent()) return;
+          setPendingCount(active.pendingCount);
+          setUnsent(false);
+        } catch (cause) {
+          if (isCurrent() && cause instanceof Error && "code" in cause && cause.code === "WALK_PAUSED") {
+            try { await refreshPause(active, walk); }
+            catch { if (isCurrent()) setPauseRecovery(true); }
+            return;
+          }
+          if (isCurrent()) {
+            setPendingCount(active.pendingCount);
+            setUnsent(true);
+            setClosed(active.closed);
+            setError("최근에 걸은 길을 보내지 못했어요. 일시정지를 다시 시도해 주세요.");
+          }
+          return;
+        }
+      }
+      try {
+        if (pauseRecovery) {
+          await refreshPause(active, walk, true);
+          return;
+        }
+        const next = await walks.setPaused(walk.walkId, !paused, walk.pauseState?.pauseVersion ?? 0);
+        if (isCurrent()) accept(next);
+      } catch {
+        if (!isCurrent()) return;
+        setPauseRecovery(true);
+        setError("산책 상태를 확인하지 못했어요. 다시 확인해 주세요.");
+        try {
+          const state = await refreshPause(active, walk);
+          if (isCurrent() && state?.paused === !paused) setError("");
+        } catch {
+          // 다음 시도에서도 서버 상태를 먼저 확인한다.
+        }
+      }
+    } finally {
+      if (isCurrent()) {
+        operation.current = false;
+        setPauseBusy(false);
+      }
+    }
+  }, [walk, phase, closed, consentNeeded, paused, pauseRecovery, walks, refreshPause]);
+
   const finish = useCallback(
     async (options: { flush: boolean } = { flush: true }) => {
       if (!walk || !recorder.current || !owner || !access.current.enabled || operation.current) return;
@@ -302,6 +425,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       const current = revision.current;
       const isCurrent = () => access.current.mounted && revision.current === current;
       try {
+        if (options.flush && isServerPetId(walk.petId) && active.points.length > 0) {
+          await refreshPause(active, walk);
+          if (!isCurrent()) return;
+        }
         const result = await walks.end(owner, walk, active, options);
         if (!isCurrent()) return;
         setPendingCount(0);
@@ -324,7 +451,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         if (isCurrent()) operation.current = false;
       }
     },
-    [walk, owner, walks],
+    [walk, owner, walks, refreshPause],
   );
 
   const warnUnsent = Boolean(enabled && petId && isServerPetId(petId) &&
@@ -340,7 +467,14 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   }, [warnUnsent]);
 
   const supported = typeof navigator === "undefined" || "geolocation" in navigator;
-  const seconds = walk ? phase === "ended" && outcome ? walkSeconds({ ...walk, ...outcome, points }) : elapsedSeconds(walk.startedAt, now) : 0;
+  const currentTime = paused && walk?.pauseState?.pausedAt
+    ? Date.parse(walk.pauseState.pausedAt)
+    : now + clockOffset;
+  const seconds = walk
+    ? phase === "ended" && outcome
+      ? walkSeconds({ ...walk, ...outcome, points })
+      : Math.max(0, elapsedSeconds(walk.startedAt, currentTime) - (walk.pauseState?.pausedDurationSeconds ?? 0))
+    : 0;
   return {
     phase: loadedPet === petId ? phase : "checking" as const,
     walk,
@@ -350,6 +484,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     pendingCount: warnUnsent ? pendingCount : 0,
     atLimit,
     seconds,
+    paused,
+    pauseBusy,
+    pauseRecovery,
+    changePause,
     screenAwake: walking && screenAwake,
     location: supported ? location : ("unsupported" as LocationState),
     error,
@@ -362,6 +500,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     start,
     finish,
     consentNeeded,
+    requestLocationConsent: () => { consentDismissed.current = false; setConsentNeeded(true); },
     consentBusy,
     consentError,
     agreeLocationConsent,

@@ -79,7 +79,7 @@ class MapPersistenceFailureTest {
 			when(walks.findById(anyLong())).thenThrow(dbDown);
 			when(walks.findForUpdate(anyLong())).thenThrow(dbDown);
 			when(walks.findStartedBetween(anyLong(), anyLong(), any(), any())).thenThrow(dbDown);
-			when(walks.existsByPetIdAndEndedAtIsNullAndLastActivityAtGreaterThanEqual(anyLong(), any()))
+			when(walks.existsCurrent(anyLong(), any(), any()))
 				.thenThrow(dbDown);
 			when(points.insertIfAbsent(anyLong(), anyDouble(), anyDouble(), any(), anyBoolean())).thenThrow(dbDown);
 			when(points.findByWalkIdOrderByRecordedAtAsc(anyLong())).thenThrow(dbDown);

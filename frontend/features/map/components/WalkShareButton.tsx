@@ -1,0 +1,52 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { createWalkShareCard } from "./walkShareCard";
+import styles from "./WalkShareButton.module.css";
+
+type Props = Parameters<typeof createWalkShareCard>[0];
+
+export function WalkShareButton(props: Props) {
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+
+  async function share() {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setStatus("");
+    try {
+      const file = await createWalkShareCard(props);
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "PawMento 산책 기록" });
+      } else {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStatus("산책 카드 이미지를 다운로드했어요.");
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        setStatus("산책 카드를 공유하지 못했어요. 다시 시도해 주세요.");
+      }
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.share}>
+      <button type="button" disabled={busy} onClick={() => void share()}>
+        {busy ? "산책 카드 만드는 중…" : "산책 카드 공유"}
+      </button>
+      {status && <p role="status">{status}</p>}
+    </div>
+  );
+}

@@ -1,10 +1,18 @@
 package com.pawmento.map.adapter.out.persistence;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.pawmento.map.domain.Walk;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -48,6 +56,22 @@ class WalkJpaEntity {
 	@Column(name = "last_activity_at", nullable = false)
 	private Instant lastActivityAt;
 
+	@Column(name = "paused_at")
+	private Instant pausedAt;
+
+	@Column(name = "pause_version", nullable = false, columnDefinition = "bigint default 0")
+	private long pauseVersion;
+
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "walk_pause_intervals", joinColumns = @JoinColumn(name = "walk_id"))
+	@OrderColumn(name = "pause_index")
+	private List<PauseInterval> completedPauses = new ArrayList<>();
+
+	@Embeddable
+	record PauseInterval(
+			@Column(name = "paused_at", nullable = false) Instant startedAt,
+			@Column(name = "resumed_at", nullable = false) Instant endedAt) {}
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -71,6 +95,15 @@ class WalkJpaEntity {
 		}
 		this.endedAt = walk.getEndedAt();
 		this.lastActivityAt = walk.getLastActivityAt();
+		this.pausedAt = walk.getPausedAt();
+		this.pauseVersion = walk.getPauseVersion();
+		List<PauseInterval> pauses = walk.getCompletedPauses().stream()
+				.map(interval -> new PauseInterval(interval.startedAt(), interval.endedAt()))
+				.toList();
+		if (!completedPauses.equals(pauses)) {
+			completedPauses.clear();
+			completedPauses.addAll(pauses);
+		}
 	}
 
 	// 반려동물·작성자·시작 시각이 모두 같은지 비교한다. 같은 산책 행인지 확인하는 용도다
@@ -80,7 +113,8 @@ class WalkJpaEntity {
 	}
 
 	Walk toDomain() {
-		return Walk.restore(id, petId, createdBy, startedAt, endedAt, lastActivityAt);
+		return Walk.restore(id, petId, createdBy, startedAt, endedAt, lastActivityAt, pausedAt, pauseVersion,
+				completedPauses.stream().map(interval -> new Walk.PauseInterval(interval.startedAt(), interval.endedAt())).toList());
 	}
 
 	@PrePersist

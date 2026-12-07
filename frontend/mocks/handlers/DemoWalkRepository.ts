@@ -1,5 +1,5 @@
 import { ApplicationError } from "../../lib/application/ApplicationError.ts";
-import type { Walk, WalkEnd, WalkPoint, WalkRepository } from "../../features/map/types/Walk.ts";
+import type { Walk, WalkEnd, WalkPauseState, WalkPoint, WalkRepository } from "../../features/map/types/Walk.ts";
 import type { WalkDayList, WalkHistoryOptions, WalkHistoryRepository, WalkRecord } from "../../features/map/types/WalkRecord.ts";
 import { DEMO_WALK_PREFIX } from "../../features/map/utils/walk.ts";
 import { seoulDate } from "../../features/map/utils/walkRecord.ts";
@@ -12,6 +12,7 @@ type DemoWalk = {
   startedAt: string;
   endedAt: string | null;
   points: WalkPoint[];
+  pauseState?: WalkPauseState;
 };
 
 export class DemoWalkRepository implements WalkRepository, WalkHistoryRepository {
@@ -37,6 +38,28 @@ export class DemoWalkRepository implements WalkRepository, WalkHistoryRepository
     return { walkId, petId, startedAt };
   }
 
+  async setPaused(walkId: string, paused: boolean, expectedPauseVersion: number): Promise<WalkPauseState> {
+    const walk = this.walks.get(walkId);
+    if (!walk || walk.endedAt !== null) throw new ApplicationError("WALK_CLOSED", "산책이 끝났어요.");
+    const now = this.now();
+    const previous = walk.pauseState ?? {
+      paused: false, pauseVersion: 0, pausedAt: null, pausedDurationSeconds: 0, serverTime: now.toISOString(),
+    };
+    if (previous.paused === paused) return { ...previous, serverTime: now.toISOString() };
+    if (previous.pauseVersion !== expectedPauseVersion) {
+      throw new ApplicationError("WALK_PAUSE_STATE_CONFLICT", "산책 상태가 바뀌었어요.");
+    }
+    const completedSeconds = previous.pausedAt ? Math.max(0, Math.floor((now.getTime() - Date.parse(previous.pausedAt)) / 1000)) : 0;
+    const next = {
+      paused, pauseVersion: previous.pauseVersion + 1,
+      pausedAt: paused ? now.toISOString() : null,
+      pausedDurationSeconds: previous.pausedDurationSeconds + completedSeconds,
+      serverTime: now.toISOString(),
+    };
+    walk.pauseState = next;
+    return next;
+  }
+
   async addPoints(walkId: string, points: readonly WalkPoint[]): Promise<void> {
     const walk = this.walks.get(walkId);
     // 새로고침으로 메모리가 비면 이어 갈 수 없다
@@ -46,11 +69,17 @@ export class DemoWalkRepository implements WalkRepository, WalkHistoryRepository
     walk.points.push(...points);
   }
 
+  private activeSeconds(walk: DemoWalk, end: string): number {
+    const stop = walk.pauseState?.pausedAt ?? end;
+    return Math.max(0, Math.floor((Date.parse(stop) - Date.parse(walk.startedAt)) / 1000)
+      - (walk.pauseState?.pausedDurationSeconds ?? 0));
+  }
+
   async end(walkId: string): Promise<WalkEnd> {
     const walk = this.walks.get(walkId);
     if (!walk) return { status: "INTERRUPTED", endedAt: null };
     walk.endedAt ??= this.now().toISOString();
-    return { status: "ENDED", endedAt: walk.endedAt };
+    return { status: "ENDED", endedAt: walk.endedAt, activeSeconds: this.activeSeconds(walk, walk.endedAt) };
   }
 
   // 이 앱에서 기록한 연습 산책을 그날 기준으로 돌려준다. 화면 확인용 예시 산책은 데모 계정(options.sample)에만 섞는다.
@@ -67,6 +96,7 @@ export class DemoWalkRepository implements WalkRepository, WalkHistoryRepository
         endedAt: walk.endedAt,
         status: walk.endedAt === null ? ("IN_PROGRESS" as const) : ("ENDED" as const),
         points: [...walk.points],
+        activeSeconds: this.activeSeconds(walk, walk.endedAt ?? this.now().toISOString()),
       }));
     const samples = options.sample
       ? sampleWalksOn(date, todayInSeoul(this.now()))

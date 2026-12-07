@@ -57,6 +57,10 @@ class WalkPurgeScenarioTest {
 		// 산책은 DB에 직접 넣으므로, 가족 가입 없이 다른 회원의 반려동물에 한 산책을 만들 수 있다
 		long ended = walkWithPoints(haru, writer, true);
 		long inProgress = walkWithPoints(own, writer, false);
+		jdbcTemplate.update("""
+				insert into walk_pause_intervals (walk_id, pause_index, paused_at, resumed_at)
+				values (?, 0, now() - interval '2 minutes', now() - interval '1 minute')
+				""", ended);
 		long kept = walkWithPoints(haru, other, true);
 
 		transaction.executeWithoutResult(status -> purge.deleteWrittenBy(writer));
@@ -76,6 +80,10 @@ class WalkPurgeScenarioTest {
 		long target = pet(owner, "콩이");
 		long ownerWalk = walkWithPoints(target, owner, true);
 		long familyWalk = walkWithPoints(target, formerFamily, true);
+		jdbcTemplate.update("""
+				insert into walk_pause_intervals (walk_id, pause_index, paused_at, resumed_at)
+				values (?, 0, now() - interval '2 minutes', now() - interval '1 minute')
+				""", ownerWalk);
 		long kept = walkWithPoints(pet(owner, "보리"), owner, true);
 
 		assertThatThrownBy(() -> purge.deleteOfPet(target)).as("트랜잭션 밖")

@@ -1,7 +1,9 @@
 package com.pawmento.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -245,6 +247,82 @@ class WalkStartEndScenarioTest {
 		}
 
 		assertThat(walkCountOf(me)).isZero();
+	}
+
+	@Test
+	@DisplayName("#850 산책 사진은 산책을 종료한 뒤 다시 조회할 수 있고 다른 회원에게는 노출되지 않는다")
+	void saveAndReadWalkPhoto() throws Exception {
+		Guardian owner = signUpAndLogin();
+		Guardian stranger = signUpAndLogin();
+		JsonNode started = readBody(startWalk(owner, createPet(owner)).andExpect(status().isCreated()).andReturn());
+		String activities = "/api/v1/maps/walks/" + started.get("walkId").asLong() + "/activities";
+		UUID activityId = UUID.randomUUID();
+		String photo = activities + "/" + activityId + "/photo";
+		byte[] oriented;
+		try (var input = getClass().getResourceAsStream("/media/oriented.jpg")) {
+			oriented = java.util.Objects.requireNonNull(input).readAllBytes();
+		}
+		String payload = """
+				{"id":"%s","kind":"PHOTO","latitude":37.5445,"longitude":127.0374,"recordedAt":"%s","photo":"%s"}
+				""".formatted(activityId, started.get("startedAt").asText(), java.util.Base64.getEncoder().encodeToString(oriented));
+		mockMvc.perform(authorized(post(activities), owner).contentType(MediaType.APPLICATION_JSON).content(payload))
+			.andExpect(status().isNoContent());
+		mockMvc.perform(authorized(post(activities), owner).contentType(MediaType.APPLICATION_JSON).content(payload))
+			.andExpect(status().isNoContent());
+		endWalk(owner, started.get("walkId").asLong()).andExpect(status().isOk());
+		mockMvc.perform(authorized(get(activities), owner))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].hasPhoto").value(true));
+		byte[] downloaded = mockMvc.perform(authorized(get(photo), owner))
+			.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
+			.andReturn().getResponse().getContentAsByteArray();
+		var decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(downloaded));
+		assertThat(decoded.getWidth()).isEqualTo(40);
+		assertThat(decoded.getHeight()).isEqualTo(80);
+		assertThat(new String(downloaded, java.nio.charset.StandardCharsets.ISO_8859_1))
+			.doesNotContain("Exif", "PRIVATE_GPS_DEVICE_DATA");
+		mockMvc.perform(authorized(get(photo), stranger)).andExpect(status().isForbidden());
+	}
+
+	@Test
+	@DisplayName("#809 정지 중에는 직전 좌표만 마감 저장하고 재개 후에는 정지 구간을 제외한다")
+	void keepOnlyPointsOutsidePauseWindows() throws Exception {
+		Guardian owner = signUpAndLogin();
+		long petId = createPet(owner);
+		long walkId = startedWalk(owner, petId);
+		var now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+		var pausedAt = now.minusSeconds(20);
+		var resumedAt = now.minusSeconds(10);
+		jdbcTemplate.update("update walks set started_at = ?, paused_at = ? where id = ?",
+			java.sql.Timestamp.from(now.minusSeconds(60)), java.sql.Timestamp.from(pausedAt), walkId);
+		String points = "/api/v1/maps/walks/" + walkId + "/points";
+		String buffered = """
+				{"drainPaused":true,"points":[{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"},{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"}]}
+				""".formatted(pausedAt.minusSeconds(1), pausedAt);
+		mockMvc.perform(authorized(post(points), owner).contentType(MediaType.APPLICATION_JSON).content(buffered))
+			.andExpect(status().isNoContent());
+		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId))
+			.isEqualTo(1);
+
+		jdbcTemplate.update("update walks set paused_at = null where id = ?", walkId);
+		jdbcTemplate.update("insert into walk_pause_intervals (walk_id, pause_index, paused_at, resumed_at) values (?, 0, ?, ?)",
+			walkId, java.sql.Timestamp.from(pausedAt), java.sql.Timestamp.from(resumedAt));
+		String resumed = """
+				{"points":[{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"},{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"}]}
+				""".formatted(pausedAt.plusSeconds(1), resumedAt);
+		mockMvc.perform(authorized(post(points), owner).contentType(MediaType.APPLICATION_JSON).content(resumed))
+			.andExpect(status().isNoContent());
+		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId))
+			.isEqualTo(2);
+
+		mockMvc.perform(authorized(get("/api/v1/maps/walks/current?petId=" + petId), owner))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.points[1].breakBefore").value(true));
+
+		jdbcTemplate.update("update walks set paused_at = ? where id = ?", java.sql.Timestamp.from(now), walkId);
+		endWalk(owner, walkId).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
+		String date = now.minusSeconds(60).atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString();
+		mockMvc.perform(authorized(get("/api/v1/maps/walks?petId=" + petId + "&date=" + date), owner))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.walks[0].points[1].breakBefore").value(true));
 	}
 
 	private ResultActions startRaw(Guardian guardian, String petIdJson) throws Exception {

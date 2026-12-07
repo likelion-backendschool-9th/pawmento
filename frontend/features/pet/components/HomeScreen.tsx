@@ -15,12 +15,13 @@ import { LifeEmpty, lifeStyles as s } from "@/features/shell/components/LifeUi";
 import g from "./HomeScreen.module.css";
 
 import { petAge } from "../utils/petAge";
+import { HomeWalkLinks } from "./HomeWalkLinks";
 import { GardenSky } from "./GardenSky";
 
 export function HomeScreen({ pet }: { pet: Pet }) {
   const app = useApp();
   if (pet.mode === "GARDEN")
-    return <GardenSky key={`${app.account?.id}:${pet.id}`} pet={pet} />;
+    return <><HomeWalkLinks petId={pet.id} petName={pet.name} /><GardenSky key={`${app.account?.id}:${pet.id}`} pet={pet} /></>;
   return <DailyHome pet={pet} />;
 }
 
@@ -69,6 +70,7 @@ function DailyHome({ pet }: { pet: Pet }) {
             <span>함께 남긴 <strong>{records.length}</strong>개의 기억</span>
           </div>
         </section>
+        <HomeWalkLinks petId={pet.id} petName={pet.name} />
         {photos.length > 0 && (
           <section className={g.gallery}>
             <div className={g.galleryHeading}>

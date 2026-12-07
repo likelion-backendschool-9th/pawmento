@@ -1,6 +1,10 @@
 "use client";
 import { PetDescription } from "@/features/pet/components/PetDescription";
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useWalkActivities } from "../hooks/useWalkActivities";
+import { WalkShareButton } from "./WalkShareButton";
+import { WalkActivitySummary } from "./WalkActivitySummary";
 import { Icon } from "@/components/Icon";
 import type { WalkRecord } from "@/features/map/types/WalkRecord";
 import {
@@ -41,7 +45,7 @@ function summary(walk: WalkRecord): string {
     : base;
 }
 
-// "산책기록" 보기: 날짜를 고르면 그날의 산책 경로를 지도에 그리고 아래에 목록으로 보여 준다.
+// 달력 아래에 선택한 날짜의 기록을 보여 주고, 지도는 기록을 열었을 때 표시한다.
 export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Props) {
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
   const [naverFailed, setNaverFailed] = useState(false);
@@ -49,44 +53,48 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
   const { walks, selected } = history;
   useEffect(() => { onDateChange?.(selected); }, [selected, onDateChange]);
   const [pickedId, setPickedId] = useState<string | null>(null);
-  // 날짜를 바꾸면 선택을 첫 산책으로 되돌린다. 고른 산책이 그날에 없으면 첫 산책을 쓴다.
-  const selectedWalk = walks.find((walk) => walk.walkId === pickedId) ?? walks[0] ?? null;
+  const [open, setOpen] = useState<{ date: string; id: string } | null>(null);
+  const selectedWalk = open?.date === selected
+    ? walks.find((walk) => walk.walkId === (pickedId ?? open.id)) ?? null
+    : null;
   const selectedId = selectedWalk?.walkId ?? null;
-  useEffect(() => {
-    const timer = setTimeout(() => setPickedId(null), 0);
-    return () => clearTimeout(timer);
-  }, [selected]);
-
-  const canvasProps = { walks, selectedId, onSelect: setPickedId };
+  const { items: activities } = useWalkActivities(selectedId);
+  const canvasProps = { walks, selectedId, activities, onSelect: setPickedId };
   const first = history.dates[0];
-  const last = history.dates[history.dates.length - 1];
+  const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
   return (
     <div className={styles.stage} data-mode={pet.mode} aria-busy={history.pending}>
-      <section className={styles.week} aria-label="날짜 선택">
+      <header className={styles.historyHeading}>
+        <Link href="/home" className={styles.back} aria-label="홈으로 돌아가기"><Icon name="chevron" size={20} /></Link>
+        <h1>산책 기록</h1>
+      </header>
+      <section className={styles.week} aria-label="월간 산책 달력">
         <div className={styles.weekHead}>
-          <span>{formatYearMonth(last)}</span>
+          <span>{formatYearMonth(first)}</span>
           <span className={styles.weekNav}>
             <button
               type="button"
               className={styles.navButton + " " + styles.flip}
-              aria-label={`이전 주 (${formatMonthDay(first)}부터)`}
-              onClick={() => history.moveWeek(-1)}
+              aria-label="이전 달"
+              onClick={() => history.moveMonth(-1)}
             >
               <Icon name="chevron" size={18} />
             </button>
             <button
               type="button"
               className={styles.navButton}
-              aria-label="다음 주"
+              aria-label="다음 달"
               disabled={!history.canGoNext}
-              onClick={() => history.moveWeek(1)}
+              onClick={() => history.moveMonth(1)}
             >
               <Icon name="chevron" size={18} />
             </button>
           </span>
         </div>
+        <div className={styles.weekdays} aria-hidden="true">{weekdays.map((day) => <span key={day}>{day}</span>)}</div>
         <ol className={styles.days}>
+          {Array.from({ length: weekdays.indexOf(weekdayLabel(first)) }, (_, offset) => <li key={`blank-${offset}`} aria-hidden="true" />)}
           {history.dates.map((date) => {
             const count = history.days[date]?.walks.length ?? 0;
             return (
@@ -98,7 +106,6 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
                   aria-label={`${formatMonthDay(date)} ${weekdayLabel(date)}요일${count > 0 ? `, 산책 ${count}번` : ""}`}
                   onClick={() => history.select(date)}
                 >
-                  <small>{weekdayLabel(date)}</small>
                   <b>{dayOfMonth(date)}</b>
                   <span className={styles.dot} aria-hidden="true" />
                 </button>
@@ -107,14 +114,6 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
           })}
         </ol>
       </section>
-
-      <div className={styles.mapFrame}>
-        {clientId && !naverFailed ? (
-          <NaverWalkRoutesCanvas {...canvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
-        ) : (
-          <StaticWalkRoutesCanvas {...canvasProps} />
-        )}
-      </div>
 
       <aside className={styles.sheet} aria-label={`${formatMonthDay(selected)}의 산책`}>
         <h2>
@@ -148,8 +147,11 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
                 <button
                   type="button"
                   className={styles.item + (walk.status === "INTERRUPTED" ? " " + styles.paused : "")}
-                  aria-pressed={walk.walkId === selectedId}
-                  onClick={() => setPickedId(walk.walkId)}
+                  aria-expanded={walk.walkId === selectedId}
+                  onClick={() => {
+                    setPickedId(null);
+                    setOpen(walk.walkId === selectedId ? null : { date: selected, id: walk.walkId });
+                  }}
                 >
                   <span className={styles.badgeIcon}>
                     <Icon name={walk.status === "INTERRUPTED" ? "clock" : "route"} size={22} />
@@ -159,11 +161,31 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
                     <span>{summary(walk)}</span>
                   </span>
                   <span className={styles.badge}>{STATUS_LABEL[walk.status]}</span>
+                  <Icon name="chevron" size={16} />
                 </button>
               </li>
             ))}
           </ul>
         )}
+        {selectedWalk && <section className={styles.details} aria-label="선택한 산책 상세">
+          <h3>걸었던 길</h3>
+          <div className={styles.mapFrame}>
+        {clientId && !naverFailed ? (
+          <NaverWalkRoutesCanvas {...canvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
+        ) : (
+          <StaticWalkRoutesCanvas {...canvasProps} />
+        )}
+      </div>
+        <WalkActivitySummary activities={activities} />
+        {selectedWalk.status !== "IN_PROGRESS" && (
+          <WalkShareButton
+            key={selectedWalk.walkId}
+            date={formatMonthDay(selected)}
+            distance={walkDistanceText(selectedWalk)}
+            duration={formatMinutes(walkMinutes(selectedWalk))}
+          />
+        )}
+        </section>}
         {history.sample && (
           <p className={styles.note}>
             데모 계정에서는 예시 산책을 보여 드려요. 로그인하면 내 산책 기록이 나타나요.

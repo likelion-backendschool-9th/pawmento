@@ -264,13 +264,7 @@
 }
 
 /* 산책가기: 결과는 오버레이로 띄워 지도 배치를 유지한다. */
-.outing {
-  display: grid;
-  gap: 12px;
-}
-.outing > .note {
-  margin: 0 auto;
-}
+.outing { display: grid; gap: 12px; }
 
 /* 빈 화면 일러스트: 발자국 원 + 핀 배지 (시안 08) */
 .emptyArt {
@@ -322,3 +316,73 @@
   outline-offset: 2px;
   border-radius: 8px;
 }
+
+.outing[data-standalone="true"] {
+  position: relative;
+  min-height: calc(100svh - var(--app-nav-height));
+  grid-template-rows: minmax(220px, 1fr) auto;
+  gap: 0;
+}
+
+.outing[data-standalone="true"] > .stage {
+  aspect-ratio: auto;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.outing[data-standalone="true"] > section {
+  position: relative;
+  z-index: 1;
+  margin-block-start: -16px;
+}
+
+
+.walkLinks {
+  position: absolute;
+  z-index: 2;
+  inset: 12px 12px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.walkLinks > a,
+.walkLinks > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: var(--mode-ink);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.walkLinks > a:first-child svg {
+  transform: rotate(180deg);
+}
+
+.walkLinks > a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.walkLinks > span { pointer-events: none; }
+
+.outing[data-standalone="true"][data-preparing="true"] { grid-template-rows: minmax(620px, 1fr); }
+.outing[data-standalone="true"][data-preparing="true"] > .stage,
+.outing[data-standalone="true"][data-preparing="true"] > section { grid-area: 1 / 1; }
+.outing[data-standalone="true"][data-preparing="true"] > section { align-self: end; margin: 0 14px 13px; }
+.walkLinks > .gpsBadge { gap: 7px; min-height: 38px; border-radius: 16px; }
+.gpsBadge i { display: flex; gap: 2px; align-items: end; color: var(--text-secondary); }
+.gpsBadge[data-ready="true"] i { color: var(--brand-primary); }
+.gpsBadge b { width: 4px; height: 5px; border-radius: 2px; background: currentColor; }
+.gpsBadge b:nth-child(2) { height: 8px; }
+.gpsBadge b:nth-child(3) { height: 11px; }
+.gpsBadge b:nth-child(4) { height: 14px; }

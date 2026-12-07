@@ -26,7 +26,8 @@ export function SpaceShell({
   const active = activeNavigation(route, pet?.id);
   const immersive = garden && active === "home";
   // 정보 지도(#317-S1)는 지도가 머리글 아래부터 하단 메뉴 위까지 본문을 가득 채운다. 본문 여백만 없앤다
-  const fillMap = active === "places";
+  const walkScreen = !bare && /^\/pets\/[^/]+\/map\/walk\/?$/.test(route);
+  const fillMap = active === "places" || walkScreen;
   return (
     <div
       className={s.space}
@@ -39,7 +40,7 @@ export function SpaceShell({
         <a className="skip-link" href="#main">
           본문으로 바로가기
         </a>
-        <header className={s.header}>
+        {!walkScreen && <header className={s.header}>
           <Brand href="/home" />
           {!bare && <Link
             href="/more"
@@ -49,7 +50,7 @@ export function SpaceShell({
           >
             <Icon name="menu" size={22} />
           </Link>}
-        </header>
+        </header>}
         <main id="main" className={s.main}>
           {children}
         </main>

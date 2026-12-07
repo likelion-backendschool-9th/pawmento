@@ -7,6 +7,7 @@ export type WalkRecord = {
   startedAt: string;
   endedAt: string | null;
   status: WalkStatus;
+  activeSeconds?: number | null;
   points: WalkPoint[];
 };
 

@@ -1,5 +1,5 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { WalkPoint, WalkRepository } from "../types/Walk.ts";
+import type { WalkPauseState, WalkPoint, WalkRepository } from "../types/Walk.ts";
 import {
   isValidWalkPoint,
   MAX_POINTS_PER_REQUEST,
@@ -13,8 +13,9 @@ export class WalkRecorder {
   private readonly walkId: string;
   private readonly all: WalkPoint[];
   private sent: number;
-  private flushing: Promise<void> | null = null;
+  private flushing: Promise<unknown> | null = null;
   private closedByServer = false;
+  private newestPauseVersion = -1;
 
   constructor(
     repository: WalkRepository,
@@ -59,12 +60,48 @@ export class WalkRecorder {
 
   // 아직 안 보낸 점을 100개씩 나눠 보낸다. 중간에 실패하면 보낸 만큼은 인정하고 나머지는 남기고 오류를 그대로 던진다.
   // 동시에 두 번 불러도 한 번에 하나씩만 보낸다.
-  flush(): Promise<void> {
+  observePauseVersion(version: number): boolean {
+    if (version < this.newestPauseVersion) return false;
+    this.newestPauseVersion = version;
+    return true;
+  }
+
+  discardPausedPoints(state: WalkPauseState): Promise<boolean> {
+    if (!this.observePauseVersion(state.pauseVersion)) return Promise.resolve(false);
+    const next = (this.flushing ?? Promise.resolve()).catch(() => undefined).then(() => {
+      if (!this.observePauseVersion(state.pauseVersion)) return false;
+      this.prunePausedPoints(state);
+      return true;
+    });
+    this.flushing = next;
+    return next;
+  }
+
+  private prunePausedPoints(state: WalkPauseState) {
+    const pauseStart = state.pausedAt ? Date.parse(state.pausedAt) : Infinity;
+    const windows = (state.pauses ?? []).map(({ startedAt, endedAt }) => [Date.parse(startedAt), Date.parse(endedAt)]);
+    const shouldKeep = (point: WalkPoint) => {
+      const time = Date.parse(point.recordedAt);
+      return time < pauseStart && !windows.some(([start, end]) => time >= start && time < end);
+    };
+    const sent = this.all.slice(0, this.sent).filter(shouldKeep).length;
+    const kept = this.all.filter(shouldKeep).map((point, index, points) => {
+      const before = points[index - 1];
+      const breakBefore = !!before && windows.some(([start, end]) =>
+        Date.parse(before.recordedAt) < start && Date.parse(point.recordedAt) >= end,
+      );
+      return breakBefore ? { ...point, breakBefore: true } : point;
+    });
+    this.all.splice(0, this.all.length, ...kept);
+    this.sent = sent;
+  }
+
+  flush(drainPaused = false): Promise<void> {
     const run = async () => {
       while (!this.closedByServer && this.sent < this.all.length) {
         const batch = this.all.slice(this.sent, this.sent + MAX_POINTS_PER_REQUEST);
         try {
-          await this.repository.addPoints(this.walkId, batch);
+          await this.repository.addPoints(this.walkId, batch, drainPaused);
         } catch (cause) {
           if (cause instanceof ApplicationError && cause.code === "WALK_CLOSED") {
             this.closedByServer = true;

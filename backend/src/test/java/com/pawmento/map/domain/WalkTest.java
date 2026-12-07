@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
+import com.pawmento.map.domain.exception.WalkPausedException;
 
 // 시나리오는 docs/map/walk-route.md에 있다. 산책 객체가 스스로 지키는 규칙만 확인한다
 class WalkTest {
@@ -75,6 +76,35 @@ class WalkTest {
 
 		assertThat(walk.getLastActivityAt()).isEqualTo(lastActivity);
 		assertThat(walk.status(now)).isEqualTo(status);
+	}
+
+	@Test
+	@DisplayName("#809-S2 정지한 산책은 정확히 24시간부터 중단된다")
+	void pausedWalkExpiresAfter24Hours() {
+		Walk walk = startedAt(START);
+		Instant pausedAt = START.plusSeconds(60);
+		walk.setPaused(1L, pausedAt, true, 0);
+
+		assertThatThrownBy(() -> walk.requireAcceptingPoints(1L, pausedAt.plusSeconds(1), 1))
+			.isInstanceOf(WalkPausedException.class);
+		walk.requireAcceptingPoints(1L, pausedAt.plusSeconds(1), 1, true);
+		assertThat(walk.recordedWhilePaused(pausedAt.minusMillis(1))).isFalse();
+		assertThat(walk.recordedWhilePaused(pausedAt)).isTrue();
+		assertThat(walk.status(pausedAt.plusSeconds(360))).isEqualTo(WalkStatus.IN_PROGRESS);
+		assertThat(walk.status(pausedAt.plusSeconds(86_399))).isEqualTo(WalkStatus.IN_PROGRESS);
+		assertThat(walk.status(pausedAt.plusSeconds(86_400))).isEqualTo(WalkStatus.INTERRUPTED);
+	}
+
+	@Test
+	@DisplayName("#809-S4 활동 시간에는 조회 기준과 겹치는 정지 구간만 차감한다")
+	void excludesOnlyOverlappingPauseTime() {
+		Walk walk = startedAt(START);
+		walk.setPaused(1L, START.plusSeconds(60), true, 0);
+		walk.setPaused(1L, START.plusSeconds(160), false, 1);
+
+		assertThat(walk.activeSecondsUntil(START.plusSeconds(50))).isEqualTo(50);
+		assertThat(walk.activeSecondsUntil(START.plusSeconds(90))).isEqualTo(60);
+		assertThat(walk.activeSecondsUntil(START.plusSeconds(180))).isEqualTo(80);
 	}
 
 }

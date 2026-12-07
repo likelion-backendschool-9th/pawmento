@@ -2,10 +2,14 @@ package com.pawmento.map.domain;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.pawmento.map.domain.exception.InvalidWalkPointBatchException;
 import com.pawmento.map.domain.exception.NotWalkOwnerException;
 import com.pawmento.map.domain.exception.WalkNotInProgressException;
+import com.pawmento.map.domain.exception.WalkPausedException;
+import com.pawmento.map.domain.exception.WalkPauseStateConflictException;
 import com.pawmento.map.domain.exception.WalkPointLimitExceededException;
 
 import lombok.Getter;
@@ -21,6 +25,8 @@ public class Walk {
 	// 마지막 좌표를 받은 지 이 시간이 넘으면 중단된 산책이다. 15초 간격 수집, 묶음 전송, 잠깐의 신호 끊김을 견디는 값이다
 	public static final Duration INTERRUPTED_AFTER = Duration.ofMinutes(5);
 
+	public static final Duration PAUSE_EXPIRES_AFTER = Duration.ofHours(24);
+
 	public static final int MAX_POINTS_PER_WALK = 5000;
 
 	public static final int MAX_POINTS_PER_REQUEST = 100;
@@ -35,6 +41,16 @@ public class Walk {
 
 	// 산책을 시작했거나 마지막으로 좌표를 받은 시각. 중단 판정에 쓴다
 	private Instant lastActivityAt;
+
+	private Instant pausedAt;
+	private long pauseVersion;
+	private final List<PauseInterval> completedPauses = new ArrayList<>();
+
+	public record PauseInterval(Instant startedAt, Instant endedAt) {}
+
+	public List<PauseInterval> getCompletedPauses() {
+		return List.copyOf(completedPauses);
+	}
 
 	private Walk(Long id, Long petId, Long createdBy, Instant startedAt, Instant endedAt, Instant lastActivityAt) {
 		if (petId == null || createdBy == null || startedAt == null || lastActivityAt == null) {
@@ -65,10 +81,73 @@ public class Walk {
 		return new Walk(id, petId, createdBy, startedAt, endedAt, lastActivityAt);
 	}
 
+	public static Walk restore(Long id, Long petId, Long createdBy, Instant startedAt, Instant endedAt,
+			Instant lastActivityAt, Instant pausedAt, long pauseVersion, List<PauseInterval> completedPauses) {
+		Walk walk = restore(id, petId, createdBy, startedAt, endedAt, lastActivityAt);
+		walk.pausedAt = pausedAt;
+		walk.pauseVersion = pauseVersion;
+		walk.completedPauses.addAll(completedPauses);
+		return walk;
+	}
+
+	public void setPaused(Long requesterId, Instant now, boolean paused, long expectedPauseVersion) {
+		requireOwner(requesterId);
+		if (status(now) != WalkStatus.IN_PROGRESS) {
+			throw new WalkNotInProgressException();
+		}
+		if (paused == (pausedAt != null)) {
+			return;
+		}
+		if (pauseVersion != expectedPauseVersion) {
+			throw new WalkPauseStateConflictException();
+		}
+		if (paused) {
+			pausedAt = now;
+		} else {
+			closePause(now);
+			lastActivityAt = now;
+		}
+		pauseVersion++;
+	}
+
+	private void closePause(Instant now) {
+		if (pausedAt != null) {
+			completedPauses.add(new PauseInterval(pausedAt, now));
+			pausedAt = null;
+		}
+	}
+
+	public long pausedDurationSeconds() {
+		return completedPauses.stream()
+				.map(interval -> Duration.between(interval.startedAt(), interval.endedAt()))
+				.reduce(Duration.ZERO, Duration::plus).getSeconds();
+	}
+
+	public long activeSecondsUntil(Instant end) {
+		if (end.isBefore(startedAt)) {
+			return 0;
+		}
+		Duration total = Duration.between(startedAt, end);
+		for (PauseInterval pause : completedPauses) {
+			if (pause.startedAt().isBefore(end)) {
+				Instant clippedEnd = pause.endedAt().isBefore(end) ? pause.endedAt() : end;
+				total = total.minus(Duration.between(pause.startedAt(), clippedEnd));
+			}
+		}
+		if (pausedAt != null && pausedAt.isBefore(end)) {
+			total = total.minus(Duration.between(pausedAt, end));
+		}
+		return Math.max(0, total.getSeconds());
+	}
+
 	// 지금 시각 기준의 상태
 	public WalkStatus status(Instant now) {
 		if (endedAt != null) {
 			return WalkStatus.ENDED;
+		}
+		if (pausedAt != null) {
+			return now.isBefore(pausedAt.plus(PAUSE_EXPIRES_AFTER))
+					? WalkStatus.IN_PROGRESS : WalkStatus.INTERRUPTED;
 		}
 		if (Duration.between(lastActivityAt, now).compareTo(INTERRUPTED_AFTER) > 0) {
 			return WalkStatus.INTERRUPTED;
@@ -102,6 +181,7 @@ public class Walk {
 		if (status(now) != WalkStatus.IN_PROGRESS) {
 			return;
 		}
+		closePause(now);
 		this.endedAt = now;
 	}
 
@@ -116,6 +196,10 @@ public class Walk {
 	 * @param requestedCount 이번 요청에 담긴 좌표 개수
 	 */
 	public void requireAcceptingPoints(Long requesterId, Instant now, int requestedCount) {
+		requireAcceptingPoints(requesterId, now, requestedCount, false);
+	}
+
+	public void requireAcceptingPoints(Long requesterId, Instant now, int requestedCount, boolean drainPaused) {
 		requireOwner(requesterId);
 		if (requestedCount < 1) {
 			throw InvalidWalkPointBatchException.empty();
@@ -126,6 +210,34 @@ public class Walk {
 		if (status(now) != WalkStatus.IN_PROGRESS) {
 			throw new WalkNotInProgressException();
 		}
+		if (pausedAt != null && !drainPaused) throw new WalkPausedException();
+	}
+
+	// 정지 구간은 서버가 알고 있으므로 늦거나 순서가 뒤바뀐 좌표를 읽을 때도 경계를 복원한다.
+	public List<WalkPoint> pointsWithPauseBreaks(List<WalkPoint> points) {
+		if (completedPauses.isEmpty() || points.size() < 2) return points;
+		List<WalkPoint> route = new ArrayList<>(points.size());
+		int nextPause = 0;
+		Instant previousTime = null;
+		for (WalkPoint point : points) {
+			Instant time = point.getRecordedAt();
+			boolean breakBefore = point.isBreakBefore();
+			while (nextPause < completedPauses.size() && !time.isBefore(completedPauses.get(nextPause).endedAt())) {
+				PauseInterval pause = completedPauses.get(nextPause++);
+				if (previousTime != null && previousTime.isBefore(pause.startedAt())) breakBefore = true;
+			}
+			route.add(breakBefore && !point.isBreakBefore()
+					? WalkPoint.of(point.getWalkId(), point.getLatitude(), point.getLongitude(), time, true)
+					: point);
+			previousTime = time;
+		}
+		return List.copyOf(route);
+	}
+
+	public boolean recordedWhilePaused(Instant time) {
+		if (pausedAt != null && !time.isBefore(pausedAt)) return true;
+		return completedPauses.stream().anyMatch(pause ->
+				!time.isBefore(pause.startedAt()) && time.isBefore(pause.endedAt()));
 	}
 
 	/**
@@ -152,7 +264,7 @@ public class Walk {
 	 * 여기서도 진행 중인지 확인하고 아니면 아무것도 바꾸지 않고 예외를 던진다.
 	 */
 	public void markPointsReceived(Instant now) {
-		if (status(now) != WalkStatus.IN_PROGRESS) {
+		if (pausedAt != null || status(now) != WalkStatus.IN_PROGRESS) {
 			throw new WalkNotInProgressException();
 		}
 		this.lastActivityAt = now;

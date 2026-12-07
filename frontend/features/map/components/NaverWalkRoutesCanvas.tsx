@@ -4,17 +4,19 @@ import { loadNaverMaps, type NaverMap, type NaverMapsApi, type NaverMarker, type
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import { routeMarks, routeSegments } from "@/features/map/utils/walkRoutes";
 import type { WalkRoutesCanvasProps } from "../utils/walkRoutesCanvas";
+import { createNaverWalkActivityPins } from "./naverWalkActivityPins";
 import styles from "./WalkHistory.module.css";
 
 const TAG = `<span class="${styles.mapTag}">중단</span>`;
 const START = `<span class="${styles.mapStart}"></span>`;
-// 위쪽 날짜 막대와 아래쪽 목록에 가리지 않도록 경로를 맞출 때 비워 두는 여백(px)
-const FIT_MARGIN = { top: 150, right: 36, bottom: 300, left: 36 };
+// 기록 상세 지도에서 경로와 핀이 테두리에 닿지 않도록 여백을 둔다.
+const FIT_MARGIN = { top: 36, right: 30, bottom: 28, left: 30 };
 
 export function NaverWalkRoutesCanvas({
   clientId,
   onUnavailable,
   walks,
+  activities,
   selectedId,
   onSelect,
 }: WalkRoutesCanvasProps & { clientId: string; onUnavailable: () => void }) {
@@ -107,8 +109,13 @@ export function NaverWalkRoutesCanvas({
         bounds = bounds ? bounds.extend(point) : new maps.LatLngBounds(point, point);
       });
     });
+    for (const { point } of activities) {
+      const position = new maps.LatLng(point.latitude, point.longitude);
+      bounds = bounds ? bounds.extend(position) : new maps.LatLngBounds(position, position);
+    }
+    shapes.current.push(...createNaverWalkActivityPins(maps, current, activities));
     if (bounds) current.fitBounds(bounds, FIT_MARGIN);
-  }, [ready, walks, selectedId]);
+  }, [ready, walks, selectedId, activities]);
 
   return <div ref={element} className={styles.canvas} role="application" aria-label="산책 길 지도" />;
 }
