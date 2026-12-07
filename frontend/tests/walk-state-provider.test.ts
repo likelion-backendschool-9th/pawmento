@@ -122,6 +122,21 @@ test("#733-S2 신선한 정지 표본은 같은 좌표를 쓰고 작은 이동�
   stop();
 });
 
+test("#733-S2 inaccurate stationary drift adds no distance, while a clear step still records", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position({ accuracy: 25 });
+  tracker.step(15);
+  tracker.position({ longitude: 127.00027, accuracy: 25 });
+  tracker.step(15);
+  assert.equal(pathDistance(points), 0);
+  tracker.position({ longitude: 127.0005, accuracy: 5 });
+  tracker.step(15);
+  assert.ok(pathDistance(points) > 40);
+  stop();
+});
+
 test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공백은 거리에서 제외한다", () => {
   const tracker = fakeTracking();
   const points: WalkPoint[] = [];

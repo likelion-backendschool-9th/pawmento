@@ -6,12 +6,14 @@ export function createNaverWalkActivityPins(maps: NaverMapsApi, instance: NaverM
     const offsets = activityPinOffsets(activities);
     return activities.map(({ kind, point }, index) => {
       const label = activityLabels[kind];
+      const offset = offsets[index] * 30;
+      const stem = offset ? `<svg viewBox="0 0 1 1" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible" aria-hidden="true"><path d="M.5 .85 L${.5 - offset / 24} 1.2" fill="none" stroke="white" stroke-width=".1" /></svg>` : "";
       return new maps.Marker({
         map: instance,
         position: new maps.LatLng(point.latitude, point.longitude),
         icon: {
-          content: `<span class="${styles.activityMarker}" role="img" aria-label="${label}" title="${label}" style="background:${activityColors[kind].surface};color:${activityColors[kind].ink}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${activityIconPaths[kind]}" /></svg></span>`,
-          anchor: new maps.Point(14 - offsets[index] * 30, 31),
+          content: `<span class="${styles.activityMarker}" role="img" aria-label="${label}" title="${label}" style="background:${activityColors[kind].surface};color:${activityColors[kind].ink}">${stem}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${activityIconPaths[kind]}" /></svg></span>`,
+          anchor: new maps.Point(14 - offset, 31),
         },
       });
     });

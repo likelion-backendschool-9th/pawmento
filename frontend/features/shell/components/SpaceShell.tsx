@@ -35,6 +35,7 @@ export function SpaceShell({
       data-immersive={immersive}
       data-fill-map={fillMap}
       data-bare={bare}
+      data-walk-screen={walkScreen}
     >
       <div className={s.contentFrame}>
         <a className="skip-link" href="#main">
@@ -56,8 +57,8 @@ export function SpaceShell({
         </main>
       </div>
       {/* 최초 설정·확인 중(bare)에는 일반 메뉴처럼 산책 돌아가기 표시도 열지 않는다(#626-S3) */}
-      {!bare && <WalkReturnBar pathname={route} />}
-      {!bare && <nav className={s.bottomNav} aria-label="주요 메뉴">
+      {!bare && !walkScreen && <WalkReturnBar pathname={route} />}
+      {!bare && !walkScreen && <nav className={s.bottomNav} aria-label="주요 메뉴">
         {appNavigation(pet?.id, pet?.mode).map((link) => link.key === "home"
           ? <HomeProfileControl key={link.key} pet={pet} active={active === "home"} /> : (
           <Link

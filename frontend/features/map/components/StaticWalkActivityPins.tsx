@@ -14,6 +14,7 @@ export function StaticWalkActivityPins({ activities, projected }: Props) {
           return (
             <g key={index} transform={`translate(${x} ${y})`} data-activity={kind}>
               <title>{activityLabels[kind]}</title>
+              {offsets[index] !== 0 && <path d={`M0 0L${offsets[index] * 8.5} -4.3`} stroke="white" strokeWidth=".8" />}
               <g transform={`translate(${offsets[index] * 8.5} -4.3)`}>
                 <path d="M-1.5 3L0 5l1.5-2" fill={activityColors[kind].surface} stroke="white" strokeWidth=".55" />
                 <circle r="3.8" fill={activityColors[kind].surface} stroke="white" strokeWidth=".65" />

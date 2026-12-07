@@ -319,7 +319,7 @@
 
 .outing[data-standalone="true"] {
   position: relative;
-  min-height: calc(100svh - var(--app-nav-height));
+  min-height: 100dvh;
   grid-template-rows: minmax(220px, 1fr) auto;
   gap: 0;
 }
@@ -375,10 +375,10 @@
 
 .walkLinks > span { pointer-events: none; }
 
-.outing[data-standalone="true"][data-preparing="true"] { grid-template-rows: minmax(620px, 1fr); }
+.outing[data-standalone="true"][data-preparing="true"] { grid-template-rows: minmax(0, 1fr); }
 .outing[data-standalone="true"][data-preparing="true"] > .stage,
 .outing[data-standalone="true"][data-preparing="true"] > section { grid-area: 1 / 1; }
-.outing[data-standalone="true"][data-preparing="true"] > section { align-self: end; margin: 0 14px 13px; }
+.outing[data-standalone="true"][data-preparing="true"] > section { align-self: end; margin: 0 14px max(13px, env(safe-area-inset-bottom)); }
 .walkLinks > .gpsBadge { gap: 7px; min-height: 38px; border-radius: 16px; }
 .gpsBadge i { display: flex; gap: 2px; align-items: end; color: var(--text-secondary); }
 .gpsBadge[data-ready="true"] i { color: var(--brand-primary); }

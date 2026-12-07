@@ -11,6 +11,7 @@
 .action { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin-top:12px; border:0; border-radius:14px; background:var(--mode-ink); color:var(--surface-card); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
 .action:disabled { opacity:.6; cursor:wait; }
 .action:focus-visible,.discard:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
+.feedback { position: absolute; bottom: calc(100% + 12px); left: 14px; right: 14px; width: fit-content; max-width: calc(100% - 28px); margin: 0; padding: 6px 12px; border-radius: 14px; background: var(--surface-card); color: var(--text-primary); font-size: 12px; box-shadow: var(--shadow-card); pointer-events: none; }
 .note,.warning { margin:10px 2px 0; font-size:12px; line-height:1.6; color:var(--text-secondary); overflow-wrap:anywhere; }
 .warning { color:var(--text-danger); }
 .discard { background:none; border:0; padding:10px 0; color:var(--text-secondary); font:inherit; font-size:12px; text-decoration:underline; cursor:pointer; }
@@ -49,23 +50,23 @@
   --walk-urine-ink: #074fe1;
   --walk-photo-paper: #e8efcf;
   --walk-photo-ink: #31531f;
-  padding: 20px 14px 12px;
+  padding: 14px 14px max(10px, env(safe-area-inset-bottom));
   background: var(--walk-paper);
 }
 .status[data-compact="true"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.metrics dd { color: var(--walk-time); font-weight: 750; line-height: 1.1; }
+.metrics dd { color: var(--walk-time); font-weight: 750; line-height: 1.1; font-size: clamp(23px, 7.4cqi, 30px); }
 .metrics dl > div:first-child dd { color: var(--walk-distance); }
 .metrics dl > div + div { border-color: var(--walk-divider); }
 .metrics dt { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
-.events { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 20px; }
+.events { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
 .events button, .pause { display: flex; align-items: center; justify-content: center; gap: 6px; }
-.events button { border: 0; border-radius: 16px; min-height: 52px; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 700; }
+.events button { border: 0; border-radius: 14px; min-height: 44px; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 700; }
 .events svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .events [data-kind="stool"] { background: var(--walk-stool-paper); color: var(--walk-stool-ink); }
 .events [data-kind="urine"] { background: var(--walk-urine-paper); color: var(--walk-urine-ink); }
 .events [data-kind="photo"] { background: var(--walk-photo-paper); color: var(--walk-photo-ink); }
-.controls { margin-top: 18px; }
-.controls .action, .pause { min-height: 52px; border-radius: 18px; font-weight: 700; }
+.controls { margin-top: 10px; }
+.controls .action, .pause { min-height: 48px; border-radius: 16px; font-weight: 700; }
 .controls .action { background: var(--walk-olive); }
 .pause { color: var(--walk-olive); border-color: currentColor; background: transparent; }
 .pauseIcon { width: 9px; height: 12px; border-inline: 3px solid currentColor; }

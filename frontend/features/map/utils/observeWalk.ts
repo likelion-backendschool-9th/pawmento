@@ -38,7 +38,7 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
   const startsNewSegment = (timestamp: number) =>
     pendingBreak || (lastFixAt !== null && timestamp - lastFixAt >= BREAK_AFTER_MS);
   const jitterThreshold = (sample: Sample) =>
-    Math.max(5, Math.min(12, ((anchor?.accuracy ?? sample.accuracy) + sample.accuracy) / 2));
+    Math.max(5, Math.hypot(anchor?.accuracy ?? sample.accuracy, sample.accuracy) - 2);
   const watch = geolocation?.watchPosition(
     ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
       if (stopped) return;
@@ -71,7 +71,7 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
         reportLocation("weak");
       }
     },
-    { enableHighAccuracy: true, maximumAge: 5000 },
+    { enableHighAccuracy: true, maximumAge: 0 },
   );
   const stopTimer = interval(() => {
     if (stopped) return;
