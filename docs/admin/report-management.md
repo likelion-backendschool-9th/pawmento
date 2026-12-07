@@ -6,22 +6,13 @@
 
 - 끝나면: 관리자가 `GET /api/v1/admin/reports/{reportId}`로 신고 당시 내용과 현재 대상 상태를 비교하고, `PATCH /api/v1/admin/reports/{reportId}`로 신고를 처리(RESOLVED)하거나 기각(DISMISSED)한다. 처리하면 공개 글이 같은 트랜잭션에서 숨겨지고, 중복 처리나 숨김 실패에서는 신고와 글이 그대로 남는다.
 - 목록(#92-R1)은 #313에서 연결했다. 이번 계획은 상세(#92-R2)와 처리·기각(#92-R3)의 남은 결정, 담당, 작업 순서를 정한다. 계약은 아래 Q1~Q6을 그대로 쓰고, 구현에서 정하는 세부는 [상세·처리 구현 계약](#상세처리-구현-계약-92-r2r3)에 둔다.
-- 결정 필요: community 입력 포트의 모양(Q1), 기각 뒤 재신고 경합을 막는 방법(Q2), 처리 시각 컬럼 이름(Q3)
+- 결정 필요: community 입력 포트의 모양(Q1), 기각 뒤 재신고 경합을 막는 방법(Q2)
 - 규모: 구현 PR 2개(상세 → 처리·기각). 관리자 화면은 #745·#746에서 따로 연결한다.
 
 ## 질문
 
 - Q1 (community 담당): [community에 요청하는 입력 포트](#community에-요청하는-입력-포트)의 모양과 동작이 맞을까요? 상세 PR은 ①이, 처리 PR은 ②가 있어야 시작한다. (답에 따라 #92-S2의 현재 대상 버전, #92-S3·S8의 숨김 결과와 409 조건이 달라짐)
 - Q2 (신고 접수 담당): 기각 뒤 같은 버전 재신고 경합(#92-S6 마지막 항목)을 `(target_type, target_id, reporter_id, snapshot_target_version)` 고유 인덱스로 막을까요? 접수 저장(`ReportPersistenceAdapter.save`)이 409로 바꾸는 제약에 이 인덱스 이름 하나를 더한다. (답에 따라 #92-S6과 접수 코드의 변경 범위가 달라짐)
-- Q3 (#649 보관본 정리 담당): 처리할 때 `reports`에 더하는 컬럼 이름을 아래로 정해도 될까요? 1년 보관본 정리는 `processed_at`을 기준으로 쓴다. (답에 따라 컬럼 이름이 달라짐)
-
-  | 컬럼 | 타입 | 값 |
-  | --- | --- | --- |
-  | `processed_by` | bigint | 처리·기각한 관리자 회원 id. FK 없음 |
-  | `processed_at` | timestamptz | 처리·기각한 서버 시각(UTC, 마이크로초). 한 번 쓰고 바꾸지 않음 |
-  | `resolution_note` | varchar(500) | 앞뒤 공백을 지운 처리 메모 |
-
-  PENDING이면 셋 다 null이고, RESOLVED·DISMISSED면 셋 다 있다.
 
 ## 신고 목록 계약 (#92-R1)
 
@@ -282,7 +273,7 @@ PATCH /api/v1/admin/reports/101
    - 파일: `report/application/port/in/GetReportDetailUseCase.java`·`ReportDetailResult.java`, `report/application/port/out/LoadReportDetailPort.java`·`FindTargetStatesPort.java`(버전), `report/application/service/GetReportDetailService.java`, `ReportPersistenceAdapter.java`·`ReportJpaRepository.java`(상세 읽기), `PostReportTargetAdapter.java`(버전 전달), `AdminReportController.java`·`ReportDetailResponse.java`
    - 확인: `./gradlew test --tests 'com.pawmento.report.*'`
 2. 처리·기각 — #92-S3, S4~S9의 처리 범위
-   - 선행: 1, community 입력 포트 ②, Q2·Q3의 답
+   - 선행: 1, community 입력 포트 ②, Q2의 답
    - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, Q2 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `PostReportTargetAdapter.java`(숨김 호출), `AdminReportController.java`·`DecideReportRequest.java`
    - 확인: 같은 명령. S6·S8은 실제 PostgreSQL의 별도 트랜잭션과 latch로 확인한다
 3. 1년 보관본 정리 — #649에서 `processed_at` 기준으로 한다.
@@ -294,6 +285,7 @@ PATCH /api/v1/admin/reports/101
 - 타 담당 영역은 테스트·설정·리팩터링까지 사전 합의 없이 변경하지 않는다
 - 예외는 기존 공통 기본 예외를 사용한다. 도메인 예외 재포장·도메인별 Advice·전역 핸들러에 개별 도메인 등록을 추가하지 않는다
 - report 쪽 상세·처리는 관리자 담당이 구현하고, community 글 숨김은 community 담당이 별도 이슈로 만든다. 상세 조회 PR과 처리·기각 PR을 나눠 올린다. (2026-12-07 관리자 담당 결정)
+- 처리 시각 컬럼은 `processed_at`(timestamptz, UTC)이다. 처리·기각할 때 한 번 쓰고 바꾸지 않으며, 1년 보관본 정리(#649)가 이 값을 기준으로 쓴다. (2026-12-07 #649 보관본 정리 담당 확인)
 
 ## 가정
 
