@@ -38,11 +38,12 @@ class PostReportTargetAdapter implements LoadReportTargetPort, FindTargetStatesP
 	}
 
 	@Override
-	public Map<Long, TargetState> find(TargetType type, Set<Long> targetIds) {
+	public Map<Long, Target> find(TargetType type, Set<Long> targetIds) {
 		return switch (type) {
 			case POST -> listPostStatesUseCase.list(targetIds)
 				.stream()
-				.collect(Collectors.toMap(PostStateResult::postId, post -> toTargetState(post.state())));
+				.collect(Collectors.toMap(PostStateResult::postId,
+						post -> new Target(toTargetState(post.state()), post.version())));
 		};
 	}
 

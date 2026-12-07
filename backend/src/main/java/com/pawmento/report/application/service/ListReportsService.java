@@ -44,18 +44,18 @@ public class ListReportsService implements ListReportsUseCase {
 		return new Page(items.stream().map(item -> toResult(item, states)).toList(), nextCursor);
 	}
 
-	private Map<TargetType, Map<Long, FindTargetStatesPort.TargetState>> findStates(List<Item> items) {
+	private Map<TargetType, Map<Long, FindTargetStatesPort.Target>> findStates(List<Item> items) {
 		var idsByType = items.stream()
 			.collect(groupingBy(item -> TargetType.valueOf(item.targetType()), mapping(Item::targetId, toSet())));
-		var states = new HashMap<TargetType, Map<Long, FindTargetStatesPort.TargetState>>();
+		var states = new HashMap<TargetType, Map<Long, FindTargetStatesPort.Target>>();
 		idsByType.forEach((type, ids) -> states.put(type, targetStates.find(type, ids)));
 		return states;
 	}
 
 	private static ListReportItemResult toResult(Item item,
-			Map<TargetType, Map<Long, FindTargetStatesPort.TargetState>> states) {
+			Map<TargetType, Map<Long, FindTargetStatesPort.Target>> states) {
 		var found = states.get(TargetType.valueOf(item.targetType())).get(item.targetId());
-		var targetState = found == null ? TargetState.MISSING : TargetState.valueOf(found.name());
+		var targetState = found == null ? TargetState.MISSING : TargetState.valueOf(found.state().name());
 		return new ListReportItemResult(item.reportId(), ListReportItemResult.TargetType.valueOf(item.targetType()),
 				item.targetId(), ReportStatus.valueOf(item.status()), ReasonType.valueOf(item.reasonType()),
 				item.createdAt(), item.snapshotTitle(), targetState, item.snapshotExpired());

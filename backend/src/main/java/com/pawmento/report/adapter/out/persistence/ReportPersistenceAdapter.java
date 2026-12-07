@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.ClearReportSnapshotsPort;
 import com.pawmento.report.application.port.out.CountReportsByStatusPort;
+import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportSnapshotAttachmentPort;
@@ -33,7 +34,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
-		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort {
+		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort, FindReportDetailPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -89,6 +90,11 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 		boolean hasMore = found.size() > criteria.size();
 		List<Item> items = found.stream().limit(criteria.size()).map(ReportJpaEntity::toPageItem).toList();
 		return new Match(items, hasMore);
+	}
+
+	@Override
+	public Optional<Detail> find(Long reportId) {
+		return reportJpaRepository.findById(reportId).map(ReportJpaEntity::toDetail);
 	}
 
 	@Override

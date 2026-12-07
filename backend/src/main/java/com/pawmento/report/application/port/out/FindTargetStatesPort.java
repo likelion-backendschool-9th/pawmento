@@ -5,10 +5,14 @@ import java.util.Set;
 
 import com.pawmento.report.domain.TargetType;
 
-// 한 페이지의 대상 id들로 대상 도메인을 한 번에 조회한다. 찾지 못한 id는 결과에 없다
+// 대상 id들로 대상 도메인을 한 번에 조회한다. 찾지 못한 id는 결과에 없다
 public interface FindTargetStatesPort {
 
-	Map<Long, TargetState> find(TargetType type, Set<Long> targetIds);
+	Map<Long, Target> find(TargetType type, Set<Long> targetIds);
+
+	// 관리자 상세의 targetVersion이 version이다. 목록은 상태만 쓴다
+	record Target(TargetState state, Long version) {
+	}
 
 	enum TargetState {
 		VISIBLE, HIDDEN, DELETED
