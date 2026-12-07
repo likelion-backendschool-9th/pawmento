@@ -3,10 +3,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { startSocialLogin, takeSocialLoginError, takeSocialRestore } from "../oauth";
+import { startSocialLogin, takeSocialLoginError, takeSocialRestore, takeSocialRestoreDates } from "../oauth";
 import type { Account } from "../types/account";
 import { adminLoginDestination } from "../utils/adminLoginDestination";
-import { restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
+import { restoreDatesOf, restoreDatesText, restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
@@ -48,6 +48,7 @@ export function AuthScreen({
   const restoreDialog = useRef<HTMLDialogElement>(null);
   // 창을 연 로그인 시도의 복구 키. 복구 요청에 실어 이 시도의 계정만 복구한다(다른 탭이 복구 쿠키를 바꿔도) (#777 리뷰)
   const restoreKey = useRef<string | null>(null);
+  const restoreDatesMessage = useRef<HTMLParagraphElement>(null);
   const restoreTitleId = useId();
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState("");
@@ -96,9 +97,11 @@ export function AuthScreen({
   useEffect(() => {
     const dialog = restoreDialog.current;
     if (!dialog || dialog.open) return;
+    const dates = takeSocialRestoreDates(window.sessionStorage);
     const key = takeSocialRestore(window.sessionStorage);
     if (!key) return;
     restoreKey.current = key;
+    if (restoreDatesMessage.current) restoreDatesMessage.current.textContent = restoreDatesText(dates);
     dialog.showModal();
   }, [app.sessionReady, app.account]);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
@@ -210,6 +213,7 @@ export function AuthScreen({
       const key = signUp ? null : restoreKeyOf(cause);
       if (key) {
         restoreKey.current = key;
+        if (restoreDatesMessage.current) restoreDatesMessage.current.textContent = restoreDatesText(restoreDatesOf(cause));
         setRestoreError("");
         restoreDialog.current?.showModal();
         return;
@@ -336,6 +340,7 @@ export function AuthScreen({
       {/* 복구 요청 중에는 Esc(cancel)로도 닫지 않는다. 닫혀도 응답이 오면 복구·로그인·이동이 이어지기 때문이다 (#777 리뷰) */}
       <dialog ref={restoreDialog} className="dialog" aria-labelledby={restoreTitleId} aria-busy={restoreBusy} onCancel={(event) => { if (restoreBusy) event.preventDefault(); }}>
         <h2 id={restoreTitleId}>탈퇴를 신청한 계정이에요. 복구할까요?</h2>
+        <p ref={restoreDatesMessage} />
         {restoreError && <p role="alert">{restoreError}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" disabled={restoreBusy} onClick={() => restoreDialog.current?.close()}>닫기</button>

@@ -102,13 +102,14 @@
 ## 3. 보관 중 로그인 → 복구 안내 (#155-R3)
 마감(`withdrawn_at + 30일`) 전에 본인 확인(비밀번호·소셜 인증)을 마치면, 로그인 대신 복구를 물어본다.
 
-복구 안내는 예외로 만들지 않는다. 공통 `GlobalExceptionHandler`는 상태 충돌을 `CONFLICT`로만 응답하고 쿠키를 붙이지 못하기 때문이다. 로그인 입력 포트(`LoginMemberUseCase`, `SocialLoginMemberUseCase`)의 결과(`LoginMemberResult`)가 "로그인됨"과 "복구 필요(복구 토큰 포함)"를 구분해 돌려주고, `AuthController`가 "복구 필요"면 409 본문 `{"code":"WITHDRAWAL_PENDING","message":"…","restoreKey":"…"}`과 `MEMBER_RESTORE` 쿠키를 함께 만든다. (고침 #155: 리뷰 — 에러 코드 추가만으로는 409와 쿠키가 함께 내려가지 않음) `restoreKey`는 그 복구 토큰에서 만든 공개 값(`SHA-256("restore-key:"+토큰)` 앞 32자, 저장 해시와 다름)이다. 쿠키는 탭끼리 함께 써서 다른 탭의 복구 안내가 쿠키를 바꿀 수 있으므로, 화면은 이 키를 복구 요청에 실어 창을 연 로그인 시도의 계정만 복구한다 (고침 #155: #777 리뷰, 복구 요청을 로그인 시도에 묶음)
+복구 안내는 예외로 만들지 않는다. 공통 `GlobalExceptionHandler`는 상태 충돌을 `CONFLICT`로만 응답하고 쿠키를 붙이지 못하기 때문이다. 로그인 입력 포트(`LoginMemberUseCase`, `SocialLoginMemberUseCase`)의 결과(`LoginMemberResult`)가 "로그인됨"과 "복구 필요(복구 토큰 포함)"를 구분해 돌려주고, `AuthController`가 "복구 필요"면 409 본문 `{"code":"WITHDRAWAL_PENDING","message":"…","restoreKey":"…","withdrawnAt":"…","restoreDeadline":"…"}`과 `MEMBER_RESTORE` 쿠키를 함께 만든다. (고침 #155: 리뷰 — 에러 코드 추가만으로는 409와 쿠키가 함께 내려가지 않음) `restoreKey`는 그 복구 토큰에서 만든 공개 값(`SHA-256("restore-key:"+토큰)` 앞 32자, 저장 해시와 다름)이다. 쿠키는 탭끼리 함께 써서 다른 탭의 복구 안내가 쿠키를 바꿀 수 있으므로, 화면은 이 키를 복구 요청에 실어 창을 연 로그인 시도의 계정만 복구한다 (고침 #155: #777 리뷰, 복구 요청을 로그인 시도에 묶음)
 
 #155-S8 이메일 로그인 [테스트]
 - Given A가 탈퇴한 지 10일 지났다
 - When  `POST /api/v1/auth/login`에 A의 이메일과 맞는 비밀번호를 보낸다
 - Then  409 `WITHDRAWAL_PENDING`이고 `ACCESS_TOKEN` 쿠키가 없다
 - Then  `MEMBER_RESTORE` 쿠키(HttpOnly, SameSite=Lax, HTTPS면 Secure, Path=`/api/v1/auth/restore`)를 받는다. 유효 시간은 10분과 마감까지 남은 시간 중 짧은 쪽이다
+- Then  본문에 복구 창이 보여 줄 탈퇴 시각 `withdrawnAt`과 복구 마감 `restoreDeadline`(탈퇴 + 30일, ISO-8601)이 있다. 소셜 로그인의 409도 같다 (고침 #155: #904-S1)
 
 #155-S9 소셜 로그인 [테스트]
 - Given 구글로만 가입한 회원 G가 탈퇴한 지 10일 지났다

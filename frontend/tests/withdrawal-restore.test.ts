@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rememberSocialLoginError, rememberSocialRestore, takeSocialLoginError, takeSocialRestore } from "../features/member/oauth.ts";
+import { rememberSocialLoginError, rememberSocialRestore, takeSocialLoginError, takeSocialRestore, takeSocialRestoreDates } from "../features/member/oauth.ts";
 import { createMemberSession } from "../features/member/session.ts";
-import { restoreFailure, restoreKeyOf } from "../features/member/utils/withdrawalRestore.ts";
+import { restoreDatesOf, restoreDatesText, restoreFailure, restoreKeyOf } from "../features/member/utils/withdrawalRestore.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 
@@ -63,6 +63,29 @@ test("#701-S7 로그인이 409 WITHDRAWAL_PENDING이면 그 안내의 복구 키
   assert.equal(takeSocialRestore(storage), null, "새로고침해도 다시 묻지 않음");
   rememberSocialLoginError(storage, "로그인하지 못했어요.");
   assert.equal(takeSocialRestore(storage), null, "일반 실패는 복구를 묻지 않음");
+});
+
+test("#904-S2 복구 창은 409 안내의 탈퇴 날짜와 복구 마감 시각을 한국 시간으로 보여 주고, 날짜를 저장하지 못해도 소셜 복구는 이어지며, 소셜 로그인도 같은 날짜를 로그인 화면에 넘긴다", async () => {
+  const DATES = { withdrawnAt: "2026-11-30T15:30:00Z", restoreDeadline: "2026-12-30T15:30:00Z" };
+  const { http } = server(() => PENDING({ restoreKey: KEY, ...DATES }));
+  const pending = await createMemberSession(http, new DemoAuthRepository()).signIn({ email: "a@test.com", password: "password-1" }).then(() => null, (cause: unknown) => cause);
+  assert.deepEqual(restoreDatesOf(pending), DATES);
+  // UTC 11월 30일 15:30은 한국 시간으로 12월 1일이다. 마감은 그 시각부터 거절되므로 날짜와 시각을 함께 보여 준다(자정 직후 마감, #906 리뷰)
+  assert.equal(restoreDatesText(restoreDatesOf(pending)), "2026년 12월 1일에 탈퇴를 신청했어요. 2026년 12월 31일 오전 0시 30분까지 복구할 수 있어요.");
+  assert.equal(restoreDatesText(null), "", "날짜가 없는 응답은 문구를 비움");
+
+  const storage = memoryStorage();
+  rememberSocialRestore(storage, KEY, restoreDatesOf(pending));
+  assert.deepEqual(takeSocialRestoreDates(storage), DATES);
+  assert.equal(takeSocialRestore(storage), KEY);
+  assert.equal(takeSocialRestoreDates(storage), null, "한 번만 꺼냄");
+
+  // 날짜를 저장하지 못해도(용량 제한 등) 복구 키는 남아 로그인 화면의 복구로 이어진다 (#906 리뷰)
+  const full = memoryStorage();
+  const quotaExceeded = { ...full, setItem: (key: string, value: string) => { if (key.endsWith("RestoreDates")) throw new Error("QuotaExceededError"); full.setItem(key, value); } };
+  assert.doesNotThrow(() => rememberSocialRestore(quotaExceeded, KEY, DATES));
+  assert.equal(takeSocialRestoreDates(full), null);
+  assert.equal(takeSocialRestore(full), KEY);
 });
 
 test("#701-S8 복구가 403이면 다시 로그인하라고 알리고 로그인 상태로 두지 않으며, 그 밖의 실패는 다시 시도할 수 있다", async () => {

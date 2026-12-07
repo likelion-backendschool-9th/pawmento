@@ -23,7 +23,8 @@ type MemberDto = {
 // 탭끼리 함께 쓰는 복구 쿠키가 다른 탭의 로그인으로 바뀌어도 창을 연 계정만 복구하게 한다 (#701-S7, #777 리뷰)
 function withRestoreKey(cause: unknown): unknown {
   if (cause instanceof ApiError && cause.status === 409 && cause.code === "WITHDRAWAL_PENDING" && typeof cause.body.restoreKey === "string")
-    return Object.assign(new ApplicationError("WITHDRAWAL_PENDING", cause.message), { restoreKey: cause.body.restoreKey });
+    return Object.assign(new ApplicationError("WITHDRAWAL_PENDING", cause.message), {
+      restoreKey: cause.body.restoreKey, withdrawnAt: cause.body.withdrawnAt, restoreDeadline: cause.body.restoreDeadline });
   return cause;
 }
 

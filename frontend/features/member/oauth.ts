@@ -2,6 +2,7 @@
 // 백엔드는 세션 없이 쿠키만 쓰므로, state를 만들고 비교하는 일은 화면이 한다
 
 import type { Account } from "./types/account.ts";
+import type { RestoreDates } from "./utils/withdrawalRestore.ts";
 import { adminLoginDestination } from "./utils/adminLoginDestination.ts";
 
 export type SocialProvider = "kakao" | "google";
@@ -95,8 +96,25 @@ export function takeSocialLoginError(storage: KeyValueStorage): string | null {
 // 꺼내면 지워져 새로고침해도 다시 묻지 않는다 (#701-S7)
 const RESTORE_STORAGE_KEY = "pawmento.socialLoginRestore";
 
-export function rememberSocialRestore(storage: KeyValueStorage, restoreKey: string) {
+const RESTORE_DATES_STORAGE_KEY = "pawmento.socialLoginRestoreDates";
+
+export function rememberSocialRestore(storage: KeyValueStorage, restoreKey: string, dates: RestoreDates | null = null) {
   storage.setItem(RESTORE_STORAGE_KEY, restoreKey);
+  // 날짜는 없어도 되는 정보다. 저장하지 못해도(용량 제한 등) 복구 키로 로그인 화면의 복구가 이어진다 (#906 리뷰)
+  try {
+    if (dates) storage.setItem(RESTORE_DATES_STORAGE_KEY, JSON.stringify(dates));
+    else storage.removeItem(RESTORE_DATES_STORAGE_KEY);
+  } catch {
+    // 날짜 없이 복구를 묻는다
+  }
+}
+
+// 복구 키와 함께 남긴 날짜. 꺼내면 지운다 (#904)
+export function takeSocialRestoreDates(storage: KeyValueStorage): RestoreDates | null {
+  const saved = storage.getItem(RESTORE_DATES_STORAGE_KEY);
+  storage.removeItem(RESTORE_DATES_STORAGE_KEY);
+  if (!saved) return null;
+  try { return JSON.parse(saved) as RestoreDates; } catch { return null; }
 }
 
 export function takeSocialRestore(storage: KeyValueStorage): string | null {
