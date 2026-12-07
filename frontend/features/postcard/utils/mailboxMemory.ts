@@ -1,6 +1,7 @@
 import type { createDiaryReadApi } from "../../diary/api/diaryReadApi.ts";
 import { jsonId } from "../../diary/api/diaryRequestValues.ts";
 import type { DiaryReadEntry } from "../../diary/types/DiaryRead.ts";
+import { geminiDataCenterLocationsUrl, geminiRecipients, geminiTransferContact, geminiTransferCountries } from "../../legal/geminiTransfer.ts";
 import type { createMemberApi } from "../../member/api/memberApi.ts";
 import type { createQuestionReadApi } from "../../question/api/questionReadApi.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
@@ -124,7 +125,10 @@ export async function restoreMailboxMemory(
     const memory = source.kind === "DIARY"
       ? diaryMemory(await diaryRead.get(petId, sourceId))
       : answerMemory(await questionRead.answer(petId, sourceId, signal));
-    return { kind: "restored", memory, note: card.note ?? undefined, consent: false, adultConfirmed: false } as const;
+    return {
+      kind: "restored", memory, note: card.note ?? undefined,
+      thirdPartyConsent: false, overseasTransferConsent: false, adultConfirmed: false,
+    } as const;
   } catch (cause) {
     if (isPostcardSourceNotFound(cause)) {
       return { kind: "missing", message: "원본 기록이 없어요.", action: "기억 뽑기" } as const;
@@ -133,12 +137,36 @@ export async function restoreMailboxMemory(
   }
 }
 
-export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 외부 AI 서비스(Google Gemini API)로 보내져요.";
+const sharedPostcardConsentNotice = {
+  recipients: geminiRecipients,
+  purpose: "엽서 그림 생성, Google의 오용 감시",
+  items: "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류",
+  retention: "오용 감시 기록 55일",
+};
+
+export const postcardThirdPartyConsentNotice = {
+  ...sharedPostcardConsentNotice,
+  abuseMonitoring: "Google은 오용 감시를 위해 요청 내용과 결과를 55일 동안 보관해요. 이 자료는 정책 집행용 모델 학습에만 쓰이고, 안전 필터에 걸린 내용은 권한을 받은 Google 직원이 볼 수 있어요.",
+  refusal: "동의하지 않을 수 있어요. 동의하지 않으면 AI 엽서를 만들 수 없어요",
+};
+
+export const postcardOverseasTransferConsentNotice = {
+  ...sharedPostcardConsentNotice,
+  contact: geminiTransferContact,
+  countries: geminiTransferCountries,
+  locationExplanation: "처리 지역은 Google이 정하므로 미리 특정할 수 없어요.",
+  locationsUrl: geminiDataCenterLocationsUrl,
+  timingAndMethod: "엽서를 요청할 때 네트워크로 보내요",
+  refusal: "체크하지 않으면 보내지 않아요. 그러면 AI 엽서를 만들 수 없어요",
+};
+
+const postcardConsentVersion = 1;
 export const postcardNoteLimit = 200;
 
 type PostcardDraft = {
   source: PostcardSource | undefined;
-  consent: boolean;
+  thirdPartyConsent: boolean;
+  overseasTransferConsent: boolean;
   adultConfirmed: boolean;
   note?: string;
   noteRequired?: boolean;
@@ -146,8 +174,9 @@ type PostcardDraft = {
 };
 
 export function canRequestPostcard(draft: PostcardDraft): draft is PostcardDraft & { source: PostcardSource } {
-  const { source, consent, adultConfirmed, note, noteRequired, remainingAfterConflict } = draft;
-  return source !== undefined && consent && adultConfirmed && canRetryPostcardRequest(remainingAfterConflict)
+  const { source, thirdPartyConsent, overseasTransferConsent, adultConfirmed, note, noteRequired, remainingAfterConflict } = draft;
+  return source !== undefined && thirdPartyConsent && overseasTransferConsent && adultConfirmed
+    && canRetryPostcardRequest(remainingAfterConflict)
     && (note ? note.length <= postcardNoteLimit && note.trim().length > 0 : !noteRequired);
 }
 
@@ -157,7 +186,10 @@ export function createPostcardSubmission(api: Pick<PostcardApi, "request">, petI
     if (submitted || !canRequestPostcard(draft)) return;
     const { source, note } = draft;
     submitted = true;
-    return api.request(petId, { source, ...(note ? { note } : {}), consent: true, adultConfirmed: true }).then(({ postcardId }) => {
+    return api.request(petId, {
+      source, ...(note ? { note } : {}),
+      thirdPartyConsent: true, overseasTransferConsent: true, adultConfirmed: true, consentVersion: postcardConsentVersion,
+    }).then(({ postcardId }) => {
       if (!Number.isSafeInteger(postcardId) || postcardId < 1) {
         throw new ApplicationError("INVALID_RESPONSE", "요청한 엽서를 확인하지 못했어요.");
       }

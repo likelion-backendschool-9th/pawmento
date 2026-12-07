@@ -14,7 +14,10 @@ import { mailboxRequestFailure, type PostcardApi, type PostcardPage } from "../a
 import { useMailboxRequest } from "../hooks/useMailboxRequest";
 import { renderQuestion } from "../../question/utils/renderQuestion";
 import { postcardStatusLabel, retryPostcardParam } from "../utils/mailboxDetail";
-import { canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardConsentNotice, postcardNoteLimit, restoreMailboxMemory, type MailboxMemoryApis } from "../utils/mailboxMemory";
+import {
+  canRequestPostcard, createPostcardSubmission, drawMailboxMemory, postcardNoteLimit, postcardOverseasTransferConsentNotice,
+  postcardThirdPartyConsentNotice, restoreMailboxMemory, type MailboxMemoryApis,
+} from "../utils/mailboxMemory";
 import { appendMailboxPage, canRetryPostcardRequest, mailboxAccess, mailboxNextCursor, type mailboxRoute, removeFromMailbox } from "../utils/mailboxView";
 import { MailboxUsage, ServerMailboxDetail } from "./ServerMailboxDetail";
 
@@ -61,8 +64,13 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   const [submit] = useState(() => createPostcardSubmission(api, petId));
   const [memory, setMemory] = useState<ComposerMemory>();
   const [explanation, setExplanation] = useState<{ text: string; required: boolean }>();
-  const [consent, setConsent] = useState(false);
+  const [thirdPartyConsent, setThirdPartyConsent] = useState(false);
+  const [overseasTransferConsent, setOverseasTransferConsent] = useState(false);
   const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const thirdPartyNoticeId = useId();
+  const thirdPartyRefusalId = useId();
+  const overseasTransferNoticeId = useId();
+  const overseasTransferRefusalId = useId();
   const adultConfirmationNoticeId = useId();
   const [restoring, setRestoring] = useState(retryPostcardId !== null);
   const [drawing, setDrawing] = useState(false);
@@ -97,7 +105,8 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
       if (result.kind === "restored") {
         setMemory(result.memory);
         setExplanation(result.note === undefined ? undefined : { text: result.note, required: false });
-        setConsent(result.consent);
+        setThirdPartyConsent(result.thirdPartyConsent);
+        setOverseasTransferConsent(result.overseasTransferConsent);
         setAdultConfirmed(result.adultConfirmed);
       } else {
         setMemory(result);
@@ -118,7 +127,8 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     if (!scope.current()) return;
     active.current = controller;
     setDrawing(true);
-    setConsent(false);
+    setThirdPartyConsent(false);
+    setOverseasTransferConsent(false);
     setAdultConfirmed(false);
     setMemory(undefined);
     setExplanation(undefined);
@@ -137,7 +147,10 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   }
 
   const source = memory?.kind === "memory" ? memory.source : undefined;
-  const draft = { source, consent, adultConfirmed, note: explanation?.text, noteRequired: explanation?.required, remainingAfterConflict };
+  const draft = {
+    source, thirdPartyConsent, overseasTransferConsent, adultConfirmed,
+    note: explanation?.text, noteRequired: explanation?.required, remainingAfterConflict,
+  };
   const canSubmit = canRequestPostcard(draft);
   const canRetry = canRetryPostcardRequest(remainingAfterConflict);
   const drawLabel = memory?.kind === "missing" ? memory.action : source ? "다시 뽑기" : "기억 뽑기";
@@ -210,10 +223,36 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
             <textarea ref={noteInput} value={explanation.text} maxLength={postcardNoteLimit} required={explanation.required} disabled={submitting}
               onChange={(event) => setExplanation({ ...explanation, text: event.target.value })} />
           </label>}
+          <p id={thirdPartyNoticeId}>
+            <strong>제공받는 자 · {postcardThirdPartyConsentNotice.recipients.join(", ")}</strong><br />
+            <strong>이용 목적 · {postcardThirdPartyConsentNotice.purpose}</strong><br />
+            {postcardThirdPartyConsentNotice.abuseMonitoring}<br />
+            제공 항목 · {postcardThirdPartyConsentNotice.items}<br />
+            <strong>보유·이용 기간 · {postcardThirdPartyConsentNotice.retention}</strong>
+          </p>
           <label className={lifeStyles.checkLabel}>
-            <input type="checkbox" checked={consent} disabled={!source || submitting} onChange={(event) => setConsent(event.target.checked)} />
-            <span>{postcardConsentNotice}</span>
+            <input type="checkbox" checked={thirdPartyConsent} disabled={!source || submitting}
+              aria-describedby={`${thirdPartyNoticeId} ${thirdPartyRefusalId}`} onChange={(event) => setThirdPartyConsent(event.target.checked)} />
+            <span>개인정보 제3자 제공에 동의해요</span>
           </label>
+          <p id={thirdPartyRefusalId}>{postcardThirdPartyConsentNotice.refusal}</p>
+          <p id={overseasTransferNoticeId}>
+            이전 항목 · {postcardOverseasTransferConsentNotice.items}<br />
+            이전 국가 · {postcardOverseasTransferConsentNotice.countries}<br />
+            {postcardOverseasTransferConsentNotice.locationExplanation}{" "}
+            <a className="text-link" href={postcardOverseasTransferConsentNotice.locationsUrl} target="_blank" rel="noopener noreferrer">Google 데이터센터 위치</a><br />
+            이전 시기와 방법 · {postcardOverseasTransferConsentNotice.timingAndMethod}<br />
+            <strong>이전받는 자 · {postcardOverseasTransferConsentNotice.recipients.join(", ")}</strong><br />
+            연락처 · {postcardOverseasTransferConsentNotice.contact}<br />
+            <strong>이용 목적 · {postcardOverseasTransferConsentNotice.purpose}</strong><br />
+            <strong>보유·이용 기간 · {postcardOverseasTransferConsentNotice.retention}</strong>
+          </p>
+          <label className={lifeStyles.checkLabel}>
+            <input type="checkbox" checked={overseasTransferConsent} disabled={!source || submitting}
+              aria-describedby={`${overseasTransferNoticeId} ${overseasTransferRefusalId}`} onChange={(event) => setOverseasTransferConsent(event.target.checked)} />
+            <span>개인정보 국외 이전에 동의해요</span>
+          </label>
+          <p id={overseasTransferRefusalId}>{postcardOverseasTransferConsentNotice.refusal}</p>
           <label className={lifeStyles.checkLabel}>
             <input type="checkbox" checked={adultConfirmed} disabled={!source || submitting}
               aria-describedby={adultConfirmationNoticeId} onChange={(event) => setAdultConfirmed(event.target.checked)} />
