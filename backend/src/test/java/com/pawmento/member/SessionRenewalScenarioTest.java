@@ -59,16 +59,16 @@ class SessionRenewalScenarioTest {
 	private JwtDecoder jwtDecoder;
 
 	@Test
-	@DisplayName("#898-S1 발급 30분이 안 된 토큰은 쿠키를 바꾸지 않고, 30분이 지난 토큰은 같은 회원·역할·세대로 1시간짜리 새 쿠키를 받아 그 쿠키로 계속 쓴다")
+	@DisplayName("#898-S1 발급 5분이 안 된 토큰은 쿠키를 바꾸지 않고, 5분이 지난 토큰은 같은 회원·역할·세대로 1시간짜리 새 쿠키를 받아 그 쿠키로 계속 쓴다")
 	void renewsAfterHalfLife() throws Exception {
 		long memberId = signUp();
 
-		mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "USER", Duration.ofMinutes(29))))
+		mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "USER", Duration.ofMinutes(4))))
 			.andExpect(status().isOk())
 			.andExpect(cookie().doesNotExist(AccessTokenCookie.NAME));
 
 		Instant before = Instant.now();
-		MvcResult renewed = mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "USER", Duration.ofMinutes(31))))
+		MvcResult renewed = mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "USER", Duration.ofMinutes(6))))
 			.andExpect(status().isOk())
 			.andExpect(cookie().httpOnly(AccessTokenCookie.NAME, true))
 			.andExpect(cookie().sameSite(AccessTokenCookie.NAME, "Lax"))
@@ -90,20 +90,20 @@ class SessionRenewalScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#898-S2 관리자 토큰은 30분이 지나도 연장하지 않는다. 역할을 회수해도 이미 받은 관리자 토큰은 최대 1시간까지만 쓸 수 있다")
+	@DisplayName("#898-S2 관리자 토큰은 5분이 지나도 연장하지 않는다. 역할을 회수해도 이미 받은 관리자 토큰은 최대 1시간까지만 쓸 수 있다")
 	void doesNotRenewAdminToken() throws Exception {
 		long memberId = signUp();
 
-		mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "ADMIN", Duration.ofMinutes(31))))
+		mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "ADMIN", Duration.ofMinutes(6))))
 			.andExpect(status().isOk())
 			.andExpect(cookie().doesNotExist(AccessTokenCookie.NAME));
 	}
 
 	@Test
-	@DisplayName("#898-S3 탈퇴와 동의 거절은 토큰이 30분 넘게 지났어도 새 쿠키 없이 토큰 쿠키를 지우기만 하고, 탈퇴 전 토큰은 다시 쓸 수 없다")
+	@DisplayName("#898-S3 탈퇴와 동의 거절은 토큰이 5분 넘게 지났어도 새 쿠키 없이 토큰 쿠키를 지우기만 하고, 탈퇴 전 토큰은 다시 쓸 수 없다")
 	void doesNotRenewWhenClearingCookie() throws Exception {
 		long withdrawing = signUp();
-		Cookie withdrawingToken = tokenIssuedAgo(withdrawing, "USER", Duration.ofMinutes(31));
+		Cookie withdrawingToken = tokenIssuedAgo(withdrawing, "USER", Duration.ofMinutes(6));
 		MvcResult withdrawn = mockMvc.perform(delete(ME).cookie(withdrawingToken).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"memberId\":%d,\"password\":\"%s\"}".formatted(withdrawing, PASSWORD)))
 			.andExpect(status().isNoContent())
@@ -113,7 +113,7 @@ class SessionRenewalScenarioTest {
 
 		long declining = signUp();
 		MvcResult declined = mockMvc.perform(post(ME + "/consents/decline")
-				.cookie(tokenIssuedAgo(declining, "USER", Duration.ofMinutes(31)))
+				.cookie(tokenIssuedAgo(declining, "USER", Duration.ofMinutes(6)))
 				.contentType(MediaType.APPLICATION_JSON))
 			.andExpect(status().isNoContent())
 			.andReturn();
