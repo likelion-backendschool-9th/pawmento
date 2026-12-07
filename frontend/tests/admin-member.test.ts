@@ -40,8 +40,14 @@ const codeOf = async (promise: Promise<unknown>) => {
   assert.fail("요청이 실패해야 한다");
 };
 
-test("#665-S4 숫자는 회원 ID 문자열로, `#`가 있으면 마지막 `#`를 기준으로 닉네임과 태그로 나눠 본문으로 보낸다", async () => {
-  const { calls, source } = memberHttp(() => memberDto());
+test("#665-S4 숫자는 회원 ID 문자열로, `#`가 있으면 마지막 `#`를 기준으로 닉네임과 태그로 나눠 본문으로 보내고, 찾은 회원은 한국 시간 계정 생성 시각과 상태 이름으로 보이며, 404는 결과 없음, 400은 입력 오류다", async () => {
+  const { calls, source } = memberHttp(({ body }) => {
+    const query = body as AdminMemberLookup;
+    if ("memberId" in query && query.memberId === "103") return memberDto({ memberId: "103", status: "WITHDRAWN" });
+    if ("memberId" in query && query.memberId === "400") return new ApiError(400, "VALIDATION", "입력 오류");
+    if ("tag" in query && query.tag === "0303") return new ApiError(404, "NOT_FOUND", "없음");
+    return memberDto();
+  });
   for (const input of ["101", " 콩이아빠#0101 ", "콩#이#0101", "9223372036854775807"]) {
     const query = source.parse(input);
     assert.ok(query, `${input}은 요청한다`);
@@ -53,27 +59,7 @@ test("#665-S4 숫자는 회원 ID 문자열로, `#`가 있으면 마지막 `#`�
     { path: "/admin/members/lookup", body: { nickname: "콩#이", tag: "0101" } },
     { path: "/admin/members/lookup", body: { memberId: "9223372036854775807" } },
   ]);
-});
 
-test("#665-S4 닉네임만, 숫자 4자리가 아닌 태그, 빈 닉네임, 범위 밖 회원 ID, 데모 표기는 요청 없이 입력 오류다", () => {
-  for (const input of ["콩이아빠", "콩이아빠#12a4", "#0101", " #0101", "0", "0101", "9223372036854775808",
-    "99999999999999999999", "예시-101", "", "   ", "-1"]) {
-    assert.equal(parseMemberLookup(input), null, `${JSON.stringify(input)}은 요청하지 않는다`);
-  }
-  // 길이가 같은 19자리는 자릿값으로 비교한다. 숫자로 바꾸면 2^53을 넘는 값이 반올림돼 경계가 흐려진다
-  assert.deepEqual(parseMemberLookup("9223372036854775806"), { memberId: "9223372036854775806" });
-  assert.equal(parseMemberLookup("9223372036854775900"), null);
-  assert.equal(parseMemberLookup("9999999999999999999"), null);
-});
-
-test("#665-S4 찾은 회원은 한국 시간 계정 생성 시각과 상태 이름으로 보이고, 404는 결과 없음, 400은 입력 오류다", async () => {
-  const { source } = memberHttp(({ body }) => {
-    const query = body as AdminMemberLookup;
-    if ("memberId" in query && query.memberId === "101") return memberDto();
-    if ("memberId" in query && query.memberId === "103") return memberDto({ memberId: "103", status: "WITHDRAWN" });
-    if ("memberId" in query && query.memberId === "400") return new ApiError(400, "VALIDATION", "입력 오류");
-    return new ApiError(404, "NOT_FOUND", "없음");
-  });
   assert.deepEqual(await source.lookup({ memberId: "101" }), {
     memberId: "101", nickname: "콩이아빠", tag: "0101", createdAt: "2026.12.05 09:00", status: "ACTIVE",
   });
@@ -86,6 +72,17 @@ test("#665-S4 찾은 회원은 한국 시간 계정 생성 시각과 상태 이�
   assert.equal(lookupFailure(new ApplicationError(missing, "")), "missing");
   const badInput = await codeOf(source.lookup({ memberId: "400" }));
   assert.equal(lookupFailure(new ApplicationError(badInput, "")), "invalid");
+});
+
+test("#665-S4 닉네임만, 숫자 4자리가 아닌 태그, 빈 닉네임, 범위 밖 회원 ID, 데모 표기는 요청 없이 입력 오류다", () => {
+  for (const input of ["콩이아빠", "콩이아빠#12a4", "#0101", " #0101", "0", "0101", "9223372036854775808",
+    "99999999999999999999", "예시-101", "", "   ", "-1"]) {
+    assert.equal(parseMemberLookup(input), null, `${JSON.stringify(input)}은 요청하지 않는다`);
+  }
+  // 길이가 같은 19자리는 자릿값으로 비교한다. 숫자로 바꾸면 2^53을 넘는 값이 반올림돼 경계가 흐려진다
+  assert.deepEqual(parseMemberLookup("9223372036854775806"), { memberId: "9223372036854775806" });
+  assert.equal(parseMemberLookup("9223372036854775900"), null);
+  assert.equal(parseMemberLookup("9999999999999999999"), null);
 });
 
 test("#665-S5 응답의 회원 ID가 숫자이거나 십진 문자열이 아니고 모르는 상태이면 일시 오류, 401·403은 로그인·권한 안내다", async () => {
