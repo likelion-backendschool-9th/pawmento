@@ -1,14 +1,16 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { Icon } from "@/components/Icon";
-import { createAdminPreview, createPreviewQuestionSource, previewErrors, resolvePreviewReport } from "../utils/adminPreviewData";
+import { useMemo, useState } from "react";
+import {
+  PREVIEW_TODAY, createAdminPreview, createPreviewOverviewSource, createPreviewQuestionSource, previewErrors, resolvePreviewReport,
+} from "../utils/adminPreviewData";
+import { activationRange, formatActivationRange } from "../utils/overviewState";
 import { AdminOverview, ErrorTable } from "./AdminOverview";
 import { AdminMemberPreview } from "./AdminMemberPreview";
 import { AdminQuestionManager } from "./AdminQuestionManager";
 import { AdminReportPreview } from "./AdminReportPreview";
-import { AdminWorkspace, previewQuestionHref, previewReportHref, previewSection } from "./AdminWorkspace";
+import { AdminWorkspace, previewHref, previewQuestionHref, previewReportHref, previewSection } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type ViewState = "ready" | "empty" | "loading" | "error" | "unauthorized" | "forbidden" | "uncollected";
@@ -22,17 +24,17 @@ export function AdminPreview() {
   const [questionSource, setQuestionSource] = useState(() => createPreviewQuestionSource());
   const [revision, setRevision] = useState(0);
   const [viewState, setViewState] = useState<ViewState>("ready");
-  const [period, setPeriod] = useState<7 | 30>(7);
   const [memberQuery, setMemberQuery] = useState<string | null>(null);
 
-  const dateRange = `2026.${period === 7 ? "11.29" : "11.06"}–12.05`;
+  // 운영 현황도 실제 화면과 같은 출처 모양으로 넘긴다. 기간 선택과 기간 표시는 화면 안에 있다 (#752-R3)
+  const overviewSource = useMemo(() => createPreviewOverviewSource(data.reports), [data.reports]);
+  const errorRange = formatActivationRange(activationRange(PREVIEW_TODAY, 7));
 
   function reset() {
     setData(createAdminPreview());
     setQuestionSource(createPreviewQuestionSource());
     setRevision((value) => value + 1);
     setViewState("ready");
-    setPeriod(7);
     setMemberQuery(null);
     if (section === "reports") router.replace(previewReportHref(), { scroll: false });
     if (section === "questions") router.replace(previewQuestionHref(), { scroll: false });
@@ -40,13 +42,7 @@ export function AdminPreview() {
 
   return <AdminWorkspace preview section={section} actions={
     <button className={styles.control} type="button" onClick={reset}>예시 데이터 초기화</button>
-  } controls={section === "overview" && <div className={styles.period}>
-    <span><Icon name="calendar" size={16} /> {dateRange}</span>
-    <div role="group" aria-label="조회 기간">
-      {([7, 30] as const).map((days) => <button key={days} type="button" aria-pressed={period === days}
-        onClick={() => setPeriod(days)}>{days}일</button>)}
-    </div>
-  </div>}>
+  }>
     <div className={styles.stateControl}>
       <label>화면 상태 <select value={viewState} onChange={(event) => setViewState(event.target.value as ViewState)}>
         <option value="ready">정상</option><option value="empty">빈 결과</option><option value="loading">조회 중</option>
@@ -56,14 +52,16 @@ export function AdminPreview() {
     </div>
     {viewState !== "ready" ? <PreviewState state={viewState} retry={() => setViewState("ready")} />
       : <div key={revision}>
-        {section === "overview" && <AdminOverview reports={data.reports} period={period} />}
+        {section === "overview" && <AdminOverview source={overviewSource} links={{
+          reports: previewHref("reports"), pendingReports: previewReportHref({ status: "PENDING" }), errors: previewHref("errors"),
+        }} />}
         {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
         }} />}
         {section === "questions" && <AdminQuestionManager source={questionSource} href={previewQuestionHref} />}
         {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
-        {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {dateRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}
+        {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {errorRange} (한국 시간)</p><ErrorTable rows={previewErrors(7)} detailed /></section>}
         {section === "ai-postcards" && <PostcardPreview />}
       </div>}
   </AdminWorkspace>;
