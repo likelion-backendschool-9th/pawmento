@@ -63,8 +63,9 @@
 ## 5. 외부 AI 서비스 표기 (#797-R5)
 요청 동의 문구, 이용약관 제9조의2, 개인정보 수신처 표가 외부 AI 서비스를 Google(Gemini API)로 적고, 유료 등급의 학습·보관 정책을 사실대로 적는다. 개인정보 처리방침은 Google로 보내는 것을 국외 이전으로 공개한다.
 
-#797-S6 문구 [테스트: `frontend/tests/postcard-api.test.ts` #129-S4]
-- #129-S4의 동의 문구를 "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 외부 AI 서비스(Google Gemini API)로 보내져요."로 고친다. 새 테스트는 만들지 않는다 (고침 #797: pet 화면과 같은 반려동물 종류로 통일)
+#797-S6 문구 [테스트: `frontend/tests/postcard-api.test.ts` #892-S1]
+- 제3자 제공 고지와 국외 이전 고지에 다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 Google Gemini API로 보내진다고 알린다. (고침 #797: pet 화면과 같은 반려동물 종류로 통일) (고침 #892: 두 고지를 따로 표시하고 기존 #129-S4 요청 테스트를 #892-S1로 바꾼다.)
+- 법인명과 고지 내용은 [Google 동의 계획의 #892-S1](google-consent.md#1-동의-고지와-화면-892-r1)을 따른다.
 
 #797-S7 약관과 수신처 표 [명령]
 - When  `git grep -n -i -E "cloudflare|workers ai" -- frontend/features docs/legal`을 실행한다
@@ -75,25 +76,24 @@
 - Then  수신처 표(`privacy-consent.md`, `privacyConsent.ts`)의 Gemini 줄이 "AI 엽서 그림 만들기. 학습에 쓰지 않음(오용 감시 기록은 정책 집행용 모델에만 쓰일 수 있음). 오용 감시를 위해 55일 동안 기록 보관하고, 오용이 의심되면 권한을 받은 Google 직원이 볼 수 있음(제공사 정책)"을 적는다 (고침 #822: 정책 집행용 모델 예외와 직원 열람 고지)
 
 #797-S8 국외 이전 공개 [명령]
-- When  `git grep -n -E "제28조의8|Google LLC|미국|55일|거부" -- frontend/features/legal/privacyPolicy.ts docs/legal/privacy-consent.md`를 실행한다
-- Then  두 파일의 국외 이전 항목에 다음이 하나씩 있다: 이전 근거(개인정보 보호법 제28조의8 제1항 제3호 가목), 이전받는 자(Google LLC와 연락처), 보내는 정보(다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류), 나라(Google 시설이 있는 나라, 미국 등), 시기와 방법(엽서를 요청할 때 네트워크로 전송), 목적(엽서 그림 생성), 보유 기간(오용 감시를 위해 55일), 거부 방법과 효과(엽서를 요청하지 않으면 보내지 않고, 엽서를 만들 수 없음) (고침 #797: pet 화면과 같은 반려동물 종류로 통일)
+- When  레포 루트에서 `git grep -n -E "제28조의8|Google LLC|미국|55일|거부|geminiTransfer|postcardOverseasTransferConsentNotice" -- frontend/features/legal/privacyPolicy.ts frontend/features/legal/geminiTransfer.ts docs/legal/privacy-consent.md`를 실행한다
+- Then  공개 처리방침과 초안의 국외 이전 표에 별도 동의(제28조의8 제1항 제1호), 이전 항목, 이전 국가, 이전 시기와 방법, 이전받는 법인 세 곳과 연락처, 엽서 그림 생성과 Google의 오용 감시, 오용 감시 기록 55일이 나온다. 국외 이전에 동의하지 않으면 외부로 보내지 않고 AI 엽서를 만들 수 없다고 안내한다. (고침 #797: pet 화면과 같은 반려동물 종류로 통일) (고침 #892: 이전 근거를 별도 동의로 바꾸고 법인·연락처·이전 국가는 엽서 요청 화면과 같은 상수를 쓴다.) [표 머리와 상수 확인 방법](google-consent.md#5-처리방침과-약관-892-r5)
 
 ## 6. 만 18세 이상 확인 (#797-R6)
-엽서 생성 요청은 외부 전송 동의와 함께 "만 18세 이상입니다" 확인(`adultConfirmed: true`)을 받아야 만들어진다. 확인이 없으면 횟수를 쓰지 않고 외부로 아무것도 보내지 않는다.
+엽서 생성 요청은 제3자 제공 동의, 국외 이전 동의, 만 18세 이상 확인과 현재 동의 버전이 있어야 접수된다. 하나라도 빠지면 횟수를 쓰지 않고 외부로 아무것도 보내지 않는다. (고침 #892: 동의 두 건과 현재 버전을 확인한다.)
 
-#797-S9 연령 확인 없는 요청 [테스트]
+#797-S9 동의 또는 연령 확인이 빠진 요청 [테스트]
 - Given 회원 A의 콩이(petId 10)가 `GARDEN` 모드이고, 일기 7번은 A가 쓴 콩이의 일기로 열 수 있는 사진이 한 장 있다
-- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true}`를 보낸다. 또는 `adultConfirmed: false`를 더해 보낸다
+- When  A가 `POST /api/v1/postcards?petId=10`에 `thirdPartyConsent`, `overseasTransferConsent`, `adultConfirmed` 중 하나를 빼거나 `false`로 보낸다. 또는 `consentVersion`을 빼거나 현재 버전 `1`과 다른 값을 보낸다
 - Then  400과 `code: "VALIDATION"`을 받는다
-- When  `{"consent":false,"adultConfirmed":true}`로 보낸다(두 boolean의 순서가 뒤바뀐 실수를 잡는다)
-- Then  400과 `code: "VALIDATION"`을 받는다
-- When  웹이 아닌 경로로 입력 포트(`RequestPostcardCommand`)를 연령 확인 없이 부른다
-- Then  외부 전송 동의 거절과 같은 `PostcardConsentRequiredException`으로 거절된다
-- Then  네 경우 모두 엽서 행, 회원당·전체 사용 횟수, 복사한 사진 파일이 늘지 않는다
+- When  입력 포트(`RequestPostcardCommand`)로 세 확인 중 하나를 `false`로 넘긴다
+- Then  `PostcardConsentRequiredException`으로 거절된다
+- Then  거절된 모든 요청에서 엽서 행, 회원당·전체 사용 횟수, 복사한 사진 파일이 늘지 않는다
 - When  생성 작업을 한 번 돌린다
 - Then  생성기에 요청이 가지 않는다
-- When  그 뒤 `adultConfirmed: true`를 더해 보낸다
+- When  그 뒤 일기 7번을 원본으로 세 확인을 모두 `true`로 보내고 `consentVersion: 1`을 넣는다
 - Then  202와 `status: "PROCESSING"`을 받는다
+- (고침 #892: 이 시나리오 번호는 유지하고 [PostcardScenarioTest의 확인 테스트](../../backend/src/test/java/com/pawmento/postcard/PostcardScenarioTest.java#L349)는 #892-S3으로 바꾼다. 버전 거절도 같은 테스트에서 확인한다.)
 
 #797-S10 동의 화면 [직접]
 - Given 개발 서버의 우체통 화면에서 엽서 만들기를 연다
@@ -170,8 +170,8 @@ Gemini는 연령 확인과 새 고지가 들어간 뒤에 켠다. 그래서 어�
        - #129-S7 다시 만들기(`:96-98`): 동의와 연령 확인이 모두 체크되지 않은 상태로 열리고, 새 요청 본문에 `adultConfirmed: true`
        - 정한 것의 전송 대상(`:157`)
    - #852 리뷰에서 나온 것을 반영한다(#880)
-     - "반려동물 종"을 pet 화면과 같은 "반려동물 종류"로 통일한다. 이 계획의 #797-S6과 #797-S8은 `(고침 #797: …)`로 고친다. 고칠 곳은 엽서 요청 동의 문구 `postcardConsentNotice`(`frontend/features/postcard/utils/mailboxMemory.ts`)와 #129-S4 테스트의 기대값(`frontend/tests/postcard-api.test.ts`), 국외 이전 표 두 곳(`frontend/features/legal/privacyPolicy.ts`, `docs/legal/privacy-consent.md`), `docs/postcard/mailbox-screen.md`의 동의 문구 설명(#129-S4 `:53`, 정한 것 `:159`), `docs/legal/service-terms.md`의 참고 목록(`:123`), `docs/postcard/generate.md`(`:97`, `:245`, `:308`, `:319`, `:320`), `docs/postcard/question-answer-source.md`(`:125`)이다.
-     - Gemini로 보내는 것이 처리 위탁인지 제3자 제공인지 확인하지 못했다는 점을 [가정](#가정)의 국외 이전 항목과 `docs/legal/service-terms.md`의 '확인할 것' 9에 적는다. 이번에 고지한 정책 집행용 모델 학습과 Google 직원 열람은 Google 자신의 목적이라 제3자 제공으로 볼 여지가 있다. 제3자 제공으로 판단되면 엽서를 요청할 때 제3자 제공 동의와 국외 이전 별도 동의(개인정보 보호법 제28조의8 제1항 제1호)를 받도록 동의 문구를 늘린다. 제3자 제공 동의에는 개인정보 보호법 제17조에 따라 제공받는 자, 제공 목적, 제공 항목, 보유·이용 기간, 동의를 거부할 권리와 거부할 때의 불이익을 적는다. 처리방침 제4조(개인정보의 제3자 제공, `privacyPolicy.ts:89`)와 `privacy-consent.md`의 해당 항목에도 Google을 제공받는 자로 적는다. 국외 이전 별도 동의를 받을 때는 개인정보 보호법 제28조의8 제2항에 따라 개인정보가 이전되는 나라, 시기와 방법, 이전받는 법인의 명칭과 연락처, 이전 거부 방법·절차와 효과도 미리 안내한다. 운영 결제 계정에 적용되는 Google 계약과 실제로 개인정보를 이전받는 법인을 확인해 고지에 반영한다([Google 계약 법인 안내](https://cloud.google.com/terms/google-entity) 참고). 제3자 제공 동의나 국외 이전 별도 동의가 빠진 요청을 서버가 외부로 보내지 않는지 확인하는 테스트를 후속 작업에 포함한다. (PR #884 리뷰)
+     - "반려동물 종"을 pet 화면과 같은 "반려동물 종류"로 통일한다. 이 계획의 #797-S6과 #797-S8은 `(고침 #797: …)`로 고친다. 고칠 곳은 엽서 요청 고지(`frontend/features/postcard/utils/mailboxMemory.ts`)와 요청 테스트(`frontend/tests/postcard-api.test.ts`), 국외 이전 표 두 곳(`frontend/features/legal/privacyPolicy.ts`, `docs/legal/privacy-consent.md`), `docs/postcard/mailbox-screen.md`의 #129-S4와 정한 것, `docs/legal/service-terms.md`의 근거, `docs/postcard/generate.md`와 `docs/postcard/question-answer-source.md`의 엽서 재료 문장이다. (고침 #892: 현재 요청 고지는 두 항목으로 나뉘고 요청 테스트는 #892-S1에서 확인한다.)
+     - 정책 집행용 모델 학습과 Google 직원 열람은 Google 자신의 목적이라 제3자 제공으로 볼 여지가 있다. Gemini 전송이 처리 위탁인지 제3자 제공인지 확정하지 못한 점을 [가정](#가정)과 [이용약관 초안의 확인할 것 9](../legal/service-terms.md#확인할-것)에 기록했다. (PR #884 리뷰) (고침 #892: 엽서 요청마다 두 동의를 받고, 고지 항목과 동의 누락 거절은 #892-S1·S3에서 확인한다.)
      - 확인: `node --experimental-strip-types --test tests/postcard-api.test.ts`가 통과하고, 레포 루트에서 `git grep -n -E '반려동물[ ]종([^류]|$)|,[ ]종을|,[ ]종이' -- docs frontend/features`를 실행하면 이 #880 항목의 표기 통일 설명만 나온다.
    - 확인: `git grep -n -i cloudflare -- docs/postcard ':!docs/postcard/gemini-generator.md'`에 고침 표기와 지난 구현·결정의 근거 말고는 나오지 않는다. 문서의 설정 이름·기본값이 `application.yml`과 같다
 
@@ -196,8 +196,8 @@ Gemini는 연령 확인과 새 고지가 들어간 뒤에 켠다. 그래서 어�
 - 예산 알림은 Google Cloud 결제에서 월 $70로 둔다. 하루 100장을 다 쓰면 실제 장당 약 $0.046으로 하루 약 $4.6, 한 달 약 $137이므로 절반을 넘으면 알린다. 그림 토큰만 센 단가($0.0336)로 잡으면 약 35% 적게 잡힌다. 알림은 요청을 막지 않고, 서버의 하루 상한이 막는다. 알림은 키를 발급하는 담당자가 만든다.
 - 키는 Cloudflare 토큰처럼 서버 `.env`의 `GEMINI_API_KEY`에 두고 `compose.prod.yaml`이 넘긴다. 키는 Gemini API만 부를 수 있게 제한한다.
 - 키는 Gmail 발송·Google 로그인과 다른 엽서 전용 Google 계정과 프로젝트에서 발급한다. 약관 위반으로 판단돼 계정이 막혀도 엽서 기능만 멈추게 하기 위해서다. 키가 막히면 엽서는 `FAILED`가 되고 회원당 횟수가 돌아온다.
-- 국외 이전은 개인정보 보호법 제28조의8 제1항 제3호 가목(회원과의 계약 이행에 필요한 처리 위탁·보관)을 근거로 하고, 처리방침에 공개한다. 엽서는 회원이 직접 요청하는 기능이기 때문이다. 그래서 국외 이전 동의를 따로 받지 않는다. Google은 저장하는 나라를 밝히지 않아 "Google 시설이 있는 나라(미국 등)"로 적는다. 이 표현으로 충분한지는 확인하지 못했다. Gemini로 보내는 것이 처리 위탁인지 제3자 제공인지는 확인하지 못했다. 고지한 정책 집행용 모델 학습과 Google 직원 열람은 Google 자신의 목적이라 제3자 제공으로 볼 여지가 있다. 제3자 제공으로 판단되면 엽서를 요청할 때 제3자 제공 동의와 국외 이전 별도 동의(개인정보 보호법 제28조의8 제1항 제1호)를 받도록 동의 문구를 늘린다. 제3자 제공 동의에는 개인정보 보호법 제17조에 따라 제공받는 자, 제공 목적, 제공 항목, 보유·이용 기간, 동의를 거부할 권리와 거부할 때의 불이익을 적는다. 처리방침 제4조(개인정보의 제3자 제공, `privacyPolicy.ts:89`)와 `privacy-consent.md`의 해당 항목에도 Google을 제공받는 자로 적는다. 국외 이전 별도 동의를 받을 때는 개인정보 보호법 제28조의8 제2항에 따라 개인정보가 이전되는 나라, 시기와 방법, 이전받는 법인의 명칭과 연락처, 이전 거부 방법·절차와 효과도 미리 안내한다. 운영 결제 계정에 적용되는 Google 계약과 실제로 개인정보를 이전받는 법인을 확인해 고지에 반영한다([Google 계약 법인 안내](https://cloud.google.com/terms/google-entity) 참고). 제3자 제공 동의나 국외 이전 별도 동의가 빠진 요청을 서버가 외부로 보내지 않는지 확인하는 테스트를 후속 작업에 포함한다. (#852 리뷰) (PR #884 리뷰)
-- 연령 확인은 생성기와 상관없이 모든 엽서 요청에 받는다. 실패한 엽서를 다시 만들 때도 다시 받는다. 생년월일은 받거나 저장하지 않고, 요청마다 받는 동의처럼 엽서에도 따로 저장하지 않는다.
+- 국외 이전은 개인정보 보호법 제28조의8 제1항 제1호의 별도 동의를 근거로 하고, 처리방침 제5조의2에 공개한다. 오용 감시가 처리 위탁인지 제3자 제공인지는 확정하지 않았다. 엽서 요청마다 국외 이전과 제3자 제공에 따로 동의받는다. 법인·연락처·국가와 실제 회원 자료를 전송하는 조건은 [Google 동의 계획의 정한 것](google-consent.md#정한-것)을 따른다. (#852 리뷰) (PR #884 리뷰) (고침 #892: 국외 이전 근거를 별도 동의로 바꾸고 제3자 제공에도 따로 동의받는다.)
+- 연령 확인은 생성기와 상관없이 모든 엽서 요청에 받는다. 실패한 엽서를 다시 만들 때도 다시 받는다. 생년월일은 받지 않는다. 엽서 행에는 동의 문구 버전(`consent_version`)과 서버가 요청을 받은 시각(`consented_at`)을 저장한다. (고침 #892: 요청마다 받은 동의의 버전과 시각을 기록한다.)
 
 ## 참고
 - 모델: `gemini-nano-banana-2.1`은 Nano Banana 2(`gemini-3.1-flash-image`)의 후속이고 새 프로젝트에 추천되는 안정(Stable) 모델이다. `gemini-3.1-flash-lite-image`는 참고 사진 여러 장에 맞춰져 있지 않다. 만든 그림에는 모두 SynthID 워터마크가 들어간다([이미지 생성](https://ai.google.dev/gemini-api/docs/image-generation), [모델](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1), 2026-12 기준)

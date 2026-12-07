@@ -15,7 +15,7 @@
 
 #103-S1 정상 [테스트]
 - Given 회원 A의 반려동물 콩이(petId 10)가 `GARDEN` 모드이고 일기 7번이 콩이의 것이다
-- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true,"adultConfirmed":true}`를 보낸다. (고침 #797: 만 18세 이상 확인 추가)
+- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"thirdPartyConsent":true,"overseasTransferConsent":true,"adultConfirmed":true,"consentVersion":1}`을 보낸다. (고침 #797: 만 18세 이상 확인 추가) (고침 #892: 제3자 제공·국외 이전 동의와 동의 버전 추가)
 - Then  202와 `{"postcardId": 1, "status": "PROCESSING"}`을 받는다
 - Then  `GET /api/v1/postcards/1?petId=10`이 `status: "PROCESSING"`, `source: {"kind": "DIARY", "id": 7}`, `imageUrl: null`을 돌려준다
 
@@ -29,7 +29,7 @@
 - Given 반려동물 20이 회원 B의 것이다
 - When  A가 `POST /api/v1/postcards?petId=20`을 보낸다
 - Then  403과 `code: "FORBIDDEN"`을 받는다 (pet·diary와 같은 소유 확인)
-- When  A가 `consent`나 `adultConfirmed`를 빼거나 `false`로 보낸다. 또는 `source`를 빼거나, 지원하지 않는 `kind`(`WALK`)를 보내거나, `note`를 200자 넘게 보낸다 (고침 #125: 질문 답변 원본 추가) (고침 #797: adultConfirmed 거절은 #797-S9가 확인)
+- When  A가 `source`를 빼거나, 지원하지 않는 `kind`(`WALK`)를 보내거나, `note`를 200자 넘게 보낸다 (고침 #125: 질문 답변 원본 추가) (고침 #797: 연령 확인 거절은 #797-S9가 확인) (고침 #892: 동의·연령 확인 거절과 버전 거절은 #892-S3이 확인)
 - Then  400과 `code: "VALIDATION"`을 받는다
 - Given 콩이의 일기 9번이 글 없이 음성만 있다. 일기 10번은 글 없이 열 수 없는 사진(`available: false`)만 있다
 - When  A가 `note` 없이 일기 9번과 10번으로 각각 요청한다
@@ -214,7 +214,7 @@
 
 | 요청 | 입력 | 응답 |
 | --- | --- | --- |
-| `POST /postcards?petId=` | `source`(`kind`, `id`), `note`(선택), `consent`(true 필수), `adultConfirmed`(true 필수) (고침 #797: 만 18세 이상 확인 추가) | 202: `postcardId`, `status` |
+| `POST /postcards?petId=` | `source`(`kind`, `id`), `note`(선택), `thirdPartyConsent`·`overseasTransferConsent`·`adultConfirmed`(모두 JSON `true`), `consentVersion`(현재 버전 `1`) (고침 #797: 만 18세 이상 확인 추가) (고침 #892: 제3자 제공·국외 이전 동의와 동의 버전 추가) | 202: `postcardId`, `status` |
 | `GET /postcards/usage?petId=` | 없음 | 200: `beta`, `dailyLimit`, `usedToday`, `remainingToday` |
 | `GET /postcards?petId=` | `size`(기본 20, 1~50), `cursor` | 200: `items`(요약), `nextCursor` |
 | `GET /postcards/{postcardId}?petId=` | 없음 | 200: 상세 |
@@ -273,7 +273,7 @@
 
 ## 작업 순서
 1. `postcard` 도메인, 저장소, 생성 요청 API를 가장 얇게 연결한다 — S1
-   - 파일: `postcard/domain/Postcard.java`, `PostcardStatus.java`, `postcard/application/service/RequestPostcardService.java`, `postcard/adapter/out/persistence/*`, `postcard/adapter/in/web/PostcardController.java`, `RequestPostcardRequest.java`(`source`·`note`·`consent` 검증), 일기 조회 출력 포트와 diary 어댑터(`GetDiaryEntryUseCase` 사용), `HexagonalArchitectureTest` 도메인 목록에 `postcard` 추가, `docs/README.md` 도메인 목록
+   - 파일: `postcard/domain/Postcard.java`, `PostcardStatus.java`, `postcard/application/service/RequestPostcardService.java`, `postcard/adapter/out/persistence/*`, `postcard/adapter/in/web/PostcardController.java`, `RequestPostcardRequest.java`(원본·설명·동의 필드 검증), 일기 조회 출력 포트와 diary 어댑터(`GetDiaryEntryUseCase` 사용), `HexagonalArchitectureTest` 도메인 목록에 `postcard` 추가, `docs/README.md` 도메인 목록 (고침 #892: 동의 필드는 API 표의 새 계약을 따른다)
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.*' --tests '*HexagonalArchitectureTest'` (원격 remote-db)
 2. 모드·소유 확인, 하루 제한과 사용량 조회, 사진·설명·종 복사 — S2, S3, S16, S12·S15(요청 부분)
    - 파일: `RequestPostcardService.java`, `GetPostcardUsageService.java`, 반려동물 조회 출력 포트(`GetPetUseCase` 사용, 모드·종·품종), `PostcardUsagePort.java`와 잠금 저장소 어댑터, `PostcardLimitProperties.java`(`pawmento.postcard.daily-limit-per-member`(기본 3), `daily-limit-total`, `beta`), 일기 사진 출력 포트와 diary 어댑터(`GetDiaryFileUseCase`, 썸네일), `postcard/adapter/out/storage/VolumePostcardFileAdapter.java`, `PostcardStorageProperties.java`(`pawmento.postcard.image-root`), `application.yml`
@@ -305,7 +305,7 @@
 - 모델은 설정 `pawmento.postcard.gemini.model`로 둔다. 기본값은 `gemini-nano-banana-2.1`이다. 모델을 바꿔도 코드는 고치지 않는다. (고침 #797: Gemini 기본 모델 적용)
 - Google 계정과 Gemini API 키 발급은 이슈 담당자가 한다. 키는 Gemini API만 부를 수 있게 제한한다. (고침 #797: Gemini 키 발급)
 - 키 없이 무료로 쓰는 공개 이미지 API(Pollinations 등)는 보낸 내용의 보관·공개 정책이 분명하지 않아, 사용자의 일기 글과 사진을 보내지 않는다. Gemini는 유료 등급 키만 쓴다. (고침 #797: 유료 등급 키 사용)
-- 일기 글 또는 질문 원문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 외부 서비스로 보내지므로 생성 요청마다 `consent: true`를 받는다. (고침 #125: 질문 답변 원본 추가) (고침 #512: 엽서 재료에서 품종 제외) 동의는 웹 요청뿐 아니라 입력 포트(`RequestPostcardCommand`)로도 넘기고, 도메인이 횟수 차감과 저장 전에 확인한다. 웹이 아닌 경로로 불러도 동의 없이 만들지 않기 위해서다(PR #157 리뷰 반영). 안내 문구와 화면은 프론트엔드 이슈에서 만든다. (고침 #797: 반려동물 종류로 표기 통일)
+- 일기 글 또는 질문 원문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 외부 서비스로 보내진다. (고침 #125: 질문 답변 원본 추가) (고침 #512: 엽서 재료에서 품종 제외) (고침 #797: 반려동물 종류로 표기 통일) 생성 요청마다 제3자 제공과 국외 이전에 각각 동의받고, 만 18세 이상 확인과 현재 동의 버전도 받는다. 이 값은 입력 포트(`RequestPostcardCommand`)로 넘긴다. 도메인은 웹 밖에서 부르는 요청도 횟수 차감과 저장 전에 확인한다(PR #157 리뷰 반영). 고지 문구와 화면은 [Google 동의 계획](google-consent.md#1-동의-고지와-화면-892-r1)을 따른다. (고침 #892: 요청마다 두 동의와 동의 버전을 확인한다)
 - 도메인 이름은 `postcard`로 한다. 프론트 데모의 `Postcard` 타입과 같고, `card`는 UI 카드·결제 카드와 헷갈린다.
 - 엽서는 베타 기능으로 연다. 생성 품질과 실제 비용을 확인하는 기간이라 사용자에게 베타임과 하루 제한을 알린다. 베타 여부는 설정 `pawmento.postcard.beta`로 두고 `usage` 응답에 싣는다. 정식 전환 때 화면 문구와 제한을 함께 바꾼다.
 - 하루 제한은 베타 기간에 회원당 3장, 팀 전체 100장이다. (고침 #103: PR #216 리뷰 반영으로 5장에서 3장) 한도를 넘긴 호출은 실패로 끝나 회원당 횟수가 돌아온다. 회원당 제한은 프론트 데모(5장)보다 줄여 베타 기간 비용을 아낀다. 전체 상한은 키 유출이나 버그로 요청이 몰릴 때 비용을 막는다. 결제 예산 알림은 요청을 막지 않으므로 서버에서도 막는다. 두 값은 `application.yml` 설정으로 두어 결제 상황에 따라 코드 변경 없이 바꾼다. (고침 #797: 팀 전체 하루 상한을 100장으로 복원)

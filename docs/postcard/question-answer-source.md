@@ -14,7 +14,7 @@
 #125-S1 정상 [테스트]
 - Given 회원 A의 반려동물 콩이(petId 10)가 `GARDEN` 모드다
 - Given 콩이의 질문 "오늘 가장 좋아한 장소는?"에 A가 쓴 답변 5번이 있고, 글 "공원 벤치 옆 낙엽 더미"와 사진 두 장(첨부 순서 31, 32)이 있다
-- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"QUESTION_ANSWER","id":5},"consent":true,"adultConfirmed":true}`를 보낸다. (고침 #797: 만 18세 이상 확인 추가)
+- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"QUESTION_ANSWER","id":5},"thirdPartyConsent":true,"overseasTransferConsent":true,"adultConfirmed":true,"consentVersion":1}`을 보낸다. (고침 #797: 만 18세 이상 확인 추가) (고침 #892: 제3자 제공·국외 이전 동의와 동의 버전 추가)
 - Then  202와 `{"postcardId": 1, "status": "PROCESSING"}`을 받는다
 - Then  `GET /api/v1/postcards/1?petId=10`이 `source: {"kind":"QUESTION_ANSWER","id":5}`를 돌려준다
 - Then  같은 상세의 `text`가 `"공원 벤치 옆 낙엽 더미"`다

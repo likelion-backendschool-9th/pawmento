@@ -808,6 +808,8 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `GeminiPostcardImageAdapterTest.questionAnswerPromptSeparatesQuestionAndClippedAnswer`(#125-S4)가 질문 전체의 큰따옴표를 작은따옴표로 바꾸고 답변의 앞 1,000자를 따로 담는지 본다. 일기용 문구가 들어가지 않는지도 본다.
 - `GeminiPostcardImageAdapterTest.withoutPhotoUsesSpecies`(#512-S2)가 사진이 없으면 품종 없이 종만 프롬프트에 쓰는지 본다.
 - `GeminiPostcardImageAdapterTest.nonDogOrCatUsesGenericAnimal`(#85-S18)이 새 동물 종류와 기존 `OTHER`에 공통 영어 표현을 쓰는지 본다.
+- [PostcardScenarioTest.requiresCurrentConsent](../backend/src/test/java/com/pawmento/postcard/PostcardScenarioTest.java#L349)(#892-S3)가 동의·연령 확인·버전이 맞지 않는 요청을 거절하고 엽서·사용량·복사 사진·외부 요청이 늘지 않는지 본다. (고침 #892: 기존 #797-S9 테스트에 두 동의와 버전 항목을 더하고 테스트 번호를 #892-S3으로 바꿨다.)
+- [postcard-api.test.ts](../frontend/tests/postcard-api.test.ts#L125)의 `#892-S1 두 동의 고지를 제공하고 세 확인이 모두 있어야 엽서를 요청한다`가 고지 항목과 전송 조건, 요청 본문을 본다. (고침 #892: 기존 #129-S4의 요청 테스트를 #892-S1로 바꿨다. 상세 조회 테스트는 #129-S4를 유지한다.)
 
 ### community: 글·수정·삭제·동시 수정 (42 → 35)
 
