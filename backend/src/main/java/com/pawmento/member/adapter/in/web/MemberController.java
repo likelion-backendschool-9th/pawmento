@@ -30,6 +30,7 @@ import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.member.application.port.in.IssueSocialLinkStateCommand;
 import com.pawmento.member.application.port.in.IssueSocialLinkStateUseCase;
+import com.pawmento.member.application.port.in.ListSocialAccountsUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SocialLinkStateResult;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
@@ -54,12 +55,19 @@ class MemberController {
 	private final AgreeLocationConsentUseCase agreeLocationConsentUseCase;
 	private final RevokeLocationConsentUseCase revokeLocationConsentUseCase;
 	private final MemberResponses memberResponses;
+	private final ListSocialAccountsUseCase listSocialAccountsUseCase;
 	private final IssueSocialLinkStateUseCase issueSocialLinkStateUseCase;
 	private final SocialLinkCookie socialLinkCookie;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
 		return memberResponses.of(getMemberUseCase.get(new GetMemberQuery(memberId)));
+	}
+
+	// #109-S5 내 로그인 방법 목록. 연결·해제 API도 이 컨트롤러에 둔다 (컨트롤러는 도메인에 하나)
+	@GetMapping("/me/social-accounts")
+	SocialAccountsResponse socialAccounts(@LoginMember Long memberId) {
+		return SocialAccountsResponse.from(listSocialAccountsUseCase.list(memberId));
 	}
 
 	// #109-R4 소셜 계정 연결 시작. 본문이 없어도 로그아웃처럼 JSON 형식을 요구해 다른 사이트의 폼이 시작시키지 못하게 한다.

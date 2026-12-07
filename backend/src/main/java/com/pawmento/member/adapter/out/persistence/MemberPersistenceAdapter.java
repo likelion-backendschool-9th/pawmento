@@ -17,6 +17,7 @@ import com.pawmento.member.application.port.out.ChangePasswordPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.LoadSignupCompletionsPort;
+import com.pawmento.member.application.port.out.LoadSocialAccountsPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.SaveSocialRefreshTokenPort;
 import com.pawmento.member.domain.AuthProvider;
@@ -29,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort,
-		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort {
+		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort, LoadSocialAccountsPort {
 
 	private final MemberJpaRepository jpaRepository;
 
@@ -40,6 +41,13 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	@Override
 	public List<Instant> loadCompletedBetween(Instant from, Instant toExclusive) {
 		return jpaRepository.findSignupCompletedAtBetween(from, toExclusive);
+	}
+
+	@Override
+	public List<SocialAccount> loadByMember(Long memberId) {
+		return socialAccountRepository.findByMemberIdOrderByLinkedAtAscIdAsc(memberId).stream()
+				.map(SocialAccountJpaEntity::toDomain)
+				.toList();
 	}
 
 	@Override

@@ -180,6 +180,8 @@ export function createPlaceApi(http: ApiClient): PlaceRepository {
         `maxLongitude=${decimal(area.maxLongitude)}`,
       ];
       if (categories !== undefined) params.push(`categories=${categories.join(",")}`);
+      // 서버는 true만 받고 다른 값은 400이라, 내 위치일 때만 키를 붙인다(#510-S5)
+      if (query.nearMe) params.push("nearMe=true");
       const result = await http.get<PlacesDto>(`/maps/places?${params.join("&")}`);
       return {
         places: result.places.map(toPlace),
