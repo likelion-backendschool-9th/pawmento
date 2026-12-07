@@ -15,6 +15,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(
@@ -27,6 +29,7 @@ import java.time.Instant;
           name = "uk_question_prompt_identity",
           columnNames = {"id", "pet_id", "mode"})
     })
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 class QuestionPromptJpaEntity {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -52,8 +55,6 @@ class QuestionPromptJpaEntity {
   private Instant assignedAt;
 
   private Instant completedAt;
-
-  protected QuestionPromptJpaEntity() {}
 
   void complete(QuestionPrompt prompt) {
     completedAt = prompt.getCompletedAt();

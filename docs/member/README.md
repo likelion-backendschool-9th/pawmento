@@ -14,6 +14,7 @@
 | [#155](https://github.com/likelion-backendschool-9th/pawmento/issues/155) | 회원 탈퇴: 30일 보관·복구·하드 삭제 | [withdrawal.md](withdrawal.md) |
 | [#701](https://github.com/likelion-backendschool-9th/pawmento/issues/701) | 회원 탈퇴 화면: 첫 시작 화면·내 정보의 탈퇴 창, 본인 확인, 복구 | [withdrawal-screen.md](withdrawal-screen.md) |
 | [#506](https://github.com/likelion-backendschool-9th/pawmento/issues/506) | 가입 약관·개인정보·위치정보 동의, 동의 전 막기, 약관 개정 시 재동의 | [signup-consent.md](signup-consent.md) |
+| [#828](https://github.com/likelion-backendschool-9th/pawmento/issues/828) | 메일로 받는 위치정보 동의 철회: 철회 요청 메일 양식, 운영자 철회 API, 처리 절차 | [location-withdrawal-by-mail.md](location-withdrawal-by-mail.md) |
 
 ## 도메인 담당이 쓰는 방법
 
@@ -67,11 +68,13 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/email-verifications/confirm` | `email`, `purpose`(`SIGNUP`, `PASSWORD_RESET`), `code` | 200, `verificationToken`·`expiresAt`·`expiresInSeconds`. 실패는 이유를 구별하지 않고 400 (#279, #280) |
 | `POST /api/v1/auth/password-reset` | `email`, `verificationToken`, `newPassword`(8~72자) | 204. 토큰이 맞지 않으면 400 "이메일 인증을 다시 해 주세요." 로그인 상태로 만들지 않는다 (#280) |
 | `GET /api/v1/members/me` | 없음 | 200, 회원 정보 |
+| `GET /api/v1/members/me/social-accounts` | 없음 | 200, `hasPassword`·`socialAccounts`(`provider`·`linkedAt`, 연결한 순서). 제공자 사용자 id는 주지 않는다. `hasPassword`가 false이고 연결이 하나뿐이면 화면이 다른 로그인 방법을 연결해 두라고 안내한다 (#109-S5) |
 | `POST /api/v1/members/me/consents` | `version`, `agreed`(항목 이름 목록) | 204. 가입 때와 같은 규칙(필수 누락 400, 옛 버전 409)으로 지금 버전에 동의한다 (#506-S9) |
 | `POST /api/v1/members/me/consents/decline` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제. 막기가 켜진 뒤 소셜로 막 가입한 회원(`consent_version` 0)은 보관 없이 탈퇴되어 다음 하드 삭제에서 지워진다 (#506-S10) |
 | `GET /api/v1/consents/policy` | 없음 | 200, `version`과 `items`(`item`, `version`, `required`, `path`). 로그인 없이 부른다 (#506-S1) |
 | `POST /api/v1/members/me/consents/location` | `version`: 정책(`GET /consents/policy`)의 `LOCATION` **항목 버전**(묶음 `version`이 아님) | 204. 위치 동의 버전을 적고 `member_consent`에 `LOCATION` 이력을 남긴다. 옛 버전이면 409 `CONSENT_OUTDATED`, 버전이 없으면 400 (#506-S14) |
 | `DELETE /api/v1/members/me/consents/location` | 없음 | 204. 위치 동의 버전만 지우고 동의 이력은 남긴다. 그 뒤 위치 기능은 403이다. 저장된 위치의 파기와 202/204 완료 계약은 [#597](../diary/location-consent-revocation.md)에서 연결한다 (#506-S16) |
+| `POST /api/v1/admin/location-consent-revocations` | `email`(가입 이메일), `eraseStoredLocations`, `requestId`(UUID) | 200, `memberId`·`revocationId`·`revocationStatus`. 관리자만 부르고 지금 역할로 다시 확인한다(아니면 403). 메일로 받은 위치정보 동의 철회를 처리하고, 저장 위치 삭제까지 요청하면 전체 철회 작업을 만든다. 없거나 탈퇴한 회원은 404 ([location-withdrawal-by-mail.md](location-withdrawal-by-mail.md), #828) |
 
 회원 정보는 `{ "id": 1, "email": "…", "nickname": "…", "tag": "0001", "role": "USER", "consentRequired": false, "locationConsentRequired": true, "hasPassword": true }`이다. `consentRequired`가 true면 화면은 동의 화면으로 보낸다. 막기(`pawmento.member.consent-gate.enabled`)가 꺼져 있으면 항상 false다 (#506-S5). `locationConsentRequired`는 지금 버전 위치정보 이용약관에 동의하지 않았으면(없음·옛 버전) true이고, 막기 설정과 상관없이 그대로 보낸다. 화면은 위치 기능에 들어갈 때 이 값으로 동의 시트를 띄운다 (#506-S13). `hasPassword`는 비밀번호가 있으면 true, 소셜로만 가입했으면 false다. 탈퇴 창은 이 값으로 비밀번호와 가입 이메일 중 어느 칸으로 본인을 확인할지 고른다 ([회원 탈퇴 화면](withdrawal-screen.md), #701-S3). 가입은 로그인 상태를 만들지 않는다. 가입한 뒤 로그인을 부른다.
 

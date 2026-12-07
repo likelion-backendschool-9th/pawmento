@@ -787,23 +787,27 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 - `[장애]` `PetProfilePhotoScenarioTest.replacementRollsBackAfterUpdatingReferences`와 `PetProfilePhotoScenarioTest.petDeletionRollsBackAfterReleasingPhoto`(#130-S7)를 남겼다.
 - `[이관]` `PetBirthYearSchemaUpgradeTest.migrationPreservesRowsAndCanRepeat`와 `PetBirthYearSchemaUpgradeTest.constraintValidatesExistingRows`(#178-S3)를 남겼다.
 
-### postcard: 요청·생성·보관·정리 (52 → 48)
+### postcard: 요청·생성·보관·정리 (#470 당시 52 → 48)
 
-엽서 요청·생성·보관·정리 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#470). 백엔드 postcard 패키지의 테스트 메서드를 셌다. postcard 테스트가 다루는 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하다. 예외 이름은 `[동시성]` 3개, `[이관]` 1개, `[외부]` 1개, `[경계]` 2개를 붙였다.
+엽서 요청·생성·보관·정리 테스트를 [시나리오당 테스트 수](testing.md#시나리오당-테스트-수)와 [테스트를 합칠 때](testing.md#테스트를-합칠-때) 기준으로 다시 봤다(#470). 당시 백엔드 postcard 패키지의 테스트 메서드가 52개에서 48개로 줄었고, 각 시나리오의 기본 테스트는 백엔드 전체에서 2개 이하였다. 예외 이름은 `[동시성]` 3개, `[이관]` 1개, `[외부]` 1개, `[경계]` 2개를 붙였다. Gemini 전환 뒤의 확인 위치와 빠진 검사를 아래에 반영했다(#797).
 
 | 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
 | `PostcardSchemaUpgradeTest.reRunKeepsGenerators`(#103-S4) | `PostcardSchemaUpgradeTest.existingRowsGetFakeGenerator`(#103-S4)가 한 행의 생성기를 `cloudflare`로 바꾼 뒤 스키마 업데이트를 다시 실행할 수 있는지 본다. 두 행의 생성기 값이 각각 `cloudflare`와 `fake`로 남고, 확인 대상 열이 2개인지 본다. | 없음 |
-| `CloudflarePostcardImageAdapterTest.missingOrUnknownImageFails`(#103-S7) | `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)의 입력 목록에서 이미지가 없는 응답과 알 수 없는 바이트가 담긴 응답에 각각 `PostcardGenerationFailedException`이 발생하는지 본다. 예외 메시지에 각각 `no image`와 `format`이 들어가는지 본다. | 같은 어댑터와 모의 서버에서 이미지가 없는 응답과 알 수 없는 바이트 응답을 순서대로 받아 두 번 실패하는 검사가 빠진다. |
-| `CloudflarePostcardImageAdapterTest.brokenImageFails`(#103-S7) | `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)의 입력 목록에서 잘린 PNG, 잘린 JPEG, 중간이 깨진 PNG 각각에 `PostcardGenerationFailedException`이 발생하고 예외 메시지에 `broken`이 들어가는지 본다. 모의 서버가 각 요청을 받았는지도 본다. | 같은 어댑터와 모의 서버에서 잘린 PNG, 잘린 JPEG, 중간이 깨진 PNG 응답을 순서대로 받아 세 번 실패하는 검사가 빠진다. |
-| `CloudflarePostcardImageAdapterTest.generatorSettingPicksCloudflare`(#103-S7) | `CloudflarePostcardImageAdapterTest.missingCredentialsFailAtStartup`(#103-S7)가 생성기 설정을 `cloudflare`로 두고 계정 ID와 토큰을 제공하면 등록된 `GeneratePostcardImagePort`의 이름이 `cloudflare`인지 본다. | 없음 |
+| `CloudflarePostcardImageAdapterTest.missingOrUnknownImageFails`, `CloudflarePostcardImageAdapterTest.brokenImageFails`, `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7) | `GeminiPostcardImageAdapterTest.invalidResponsesFailWithoutSecrets`(#797-S3)가 그림이 없는 응답, 알 수 없는 바이트, 잘린 JPEG를 각각 `PostcardGenerationFailedException`으로 처리하는지 본다. HTTP 오류를 포함한 실패 응답에서 예외와 로그에 키와 외부 응답 본문이 남지 않는지도 본다. | 잘리거나 중간이 깨진 PNG 응답과 Cloudflare 오류 번호를 확인하던 검사가 빠진다. |
+| `CloudflarePostcardImageAdapterTest.generatorSettingPicksCloudflare`, `CloudflarePostcardImageAdapterTest.missingCredentialsFailAtStartup`(#103-S7) | `GeminiPostcardScenarioTest.selectsAndStoresGemini`(#797-S2)가 Gemini 생성기만 등록되고 엽서 행에 `gemini`가 저장되는지 본다. `GeminiPostcardImageAdapterTest.missingApiKeyFailsAtStartup`(#797-S2)가 키를 비워 두면 시작에 실패하는지 본다. | Cloudflare 계정 ID와 토큰을 보내고 누락을 거절하는 검사가 빠진다. |
+| `CloudflarePostcardImageAdapterTest.sendsPhotoAndReturnsPng`(#103-S7) | `PostcardWorkScenarioTest.noteAndSpeciesAtRequest`(#512-S1)가 생성기에 추가 설명과 요청 당시의 종이 전달되는지 본다. `GeminiPostcardImageAdapterTest.sendsInputsAndReturnsImage`(#797-S1)가 Gemini 요청에 글·추가 설명·사진이 실리고, 응답의 JPEG와 PNG를 실제 형식으로 돌려주는지 본다. | Cloudflare 응답에서 PNG를 꺼내 돌려주는 검사가 빠진다. |
+| `CloudflarePostcardImageAdapterTest.photoIsShrunkBelow512`(#103-S7) | `GeminiPostcardImageAdapterTest.sendsInputsAndReturnsImage`(#797-S1)가 참고 사진의 JPEG 바이트를 그대로 보내는지 본다. | 참고 사진의 긴 변을 511px로 축소하는 검사가 빠진다. |
 
-예외 이름을 붙여 남긴 테스트는 다음과 같다.
+예외 이름을 붙여 남긴 검사와 Gemini로 옮긴 프롬프트 검사는 다음과 같다.
 
 - `[동시성]` `PostcardScenarioTest.concurrentMemberLimit`(#103-S3), `PostcardScenarioTest.concurrentTotalLimit`(#103-S3), `PostcardWorkSchedulerTest.slowGenerationDoesNotHoldSchedulerThread`(#103-S4)를 남겼다.
 - `[이관]` `PostcardSchemaUpgradeTest.existingRowsGetFakeGenerator`(#103-S4)를 남겼다.
-- `[외부]` `CloudflarePostcardImageAdapterTest.errorResponseBecomesFailureWithoutSecrets`(#103-S7)를 남겼다.
-- `[경계]` `CloudflarePostcardImageAdapterTest.photoIsShrunkBelow512`(#103-S7)와 `CloudflarePostcardImageAdapterTest.longContentIsClippedSafely`(#103-S7)를 남겼다.
+- `[외부]` `GeminiPostcardImageAdapterTest.invalidResponsesFailWithoutSecrets`(#797-S3)가 실패 응답을 확인한다.
+- `[경계]` `GeminiPostcardImageAdapterTest.longContentIsClippedSafely`(#103-S7)가 긴 일기 글을 자를 때 두 칸 문자를 반으로 나누지 않는지 본다.
+- `GeminiPostcardImageAdapterTest.questionAnswerPromptSeparatesQuestionAndClippedAnswer`(#125-S4)가 질문 전체의 큰따옴표를 작은따옴표로 바꾸고 답변의 앞 1,000자를 따로 담는지 본다. 일기용 문구가 들어가지 않는지도 본다.
+- `GeminiPostcardImageAdapterTest.withoutPhotoUsesSpecies`(#512-S2)가 사진이 없으면 품종 없이 종만 프롬프트에 쓰는지 본다.
+- `GeminiPostcardImageAdapterTest.nonDogOrCatUsesGenericAnimal`(#85-S18)이 새 동물 종류와 기존 `OTHER`에 공통 영어 표현을 쓰는지 본다.
 
 ### community: 글·수정·삭제·동시 수정 (42 → 35)
 

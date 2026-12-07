@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon";
 import { useApp } from "@/app/AppProvider";
 import { categories } from "@/features/community/utils/categories";
 import type { Post } from "@/features/community/types/community";
+import type { CommentApi } from "@/features/community/api/commentApi";
 import type { PostApi } from "@/features/community/api/postApi";
 import {
   communityFailure,
@@ -24,6 +25,7 @@ import {
   LifeStatus,
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
+import { ServerPostComments } from "./ServerPostComments";
 import styles from "./PostDetail.module.css";
 export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
@@ -294,10 +296,12 @@ export function PostNotFound() {
 // 가입·로그인한 회원의 상세(#104-S4). 작성자에게는 수정·삭제, 다른 회원에게는 신고하기를 보여 준다(#600).
 export function ServerPostDetail({
   posts: api,
+  comments,
   postId,
   reports,
 }: {
   posts: PostApi;
+  comments: CommentApi;
   postId: string;
   reports: ReportApi;
 }) {
@@ -382,6 +386,11 @@ export function ServerPostDetail({
         <p className={s.articleBody}>{post.body}</p>
       </article>
       <LifeStatus error={error} />
+      <ServerPostComments
+        key={`${post.id}:${app.account?.id}`}
+        api={comments}
+        post={post}
+      />
       {!mine && (
         <PostReportDialog
           dialogRef={reportDialog}

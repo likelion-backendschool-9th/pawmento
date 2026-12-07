@@ -19,6 +19,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.pawmento.community.application.port.in.CreateCommentCommand;
+import com.pawmento.community.application.port.in.CreateCommentUseCase;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.DeletePostCommand;
@@ -56,6 +58,9 @@ class PostPurgeScenarioTest {
 	private CreatePostUseCase createPost;
 
 	@Autowired
+	private CreateCommentUseCase createComment;
+
+	@Autowired
 	private DeletePostUseCase deletePost;
 
 	@Autowired
@@ -74,13 +79,14 @@ class PostPurgeScenarioTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	@DisplayName("#155-S34 작성자 기준으로 지우면 그 회원의 글이 이미 지운 글까지 모두 없어지고 글 첨부 연결이 풀려 사진은 DELETING이다. 다른 회원의 글은 그대로이고, 하드 삭제 트랜잭션 밖에서는 부를 수 없다")
+	@DisplayName("#155-S34 작성자 기준으로 지우면 이미 지운 글과 그 댓글까지 없어지고 첨부 참조가 풀린다. 다른 회원의 글은 남고 하드 삭제 트랜잭션 밖에서는 호출할 수 없다")
 	void deleteWrittenBy() {
 		long writer = memberWithPet();
 		long other = memberWithPet();
 		long photo = image(writer);
 		long withPhoto = createPost.create(new CreatePostCommand(writer, "CARE", "산책 사진", "본문", List.of(photo)));
 		long alreadyDeleted = createPost.create(new CreatePostCommand(writer, "LIFE", "지운 글", "본문"));
+		long commentOnDeletedPost = createComment.create(new CreateCommentCommand(other, alreadyDeleted, "먼저 달린 댓글"));
 		deletePost.delete(new DeletePostCommand(writer, alreadyDeleted));
 		long kept = createPost.create(new CreatePostCommand(other, "CARE", "남는 글", "본문"));
 
@@ -92,6 +98,8 @@ class PostPurgeScenarioTest {
 
 		assertThat(postExists(withPhoto)).as("사진이 있던 글").isFalse();
 		assertThat(postExists(alreadyDeleted)).as("이미 지운 글(Q5)").isFalse();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from comments where id = ?", Long.class,
+			commentOnDeletedPost)).as("이미 지운 글의 댓글").isZero();
 		assertThat(jdbcTemplate.queryForObject("select count(*) from post_attachment where post_id = ?", Long.class,
 				withPhoto)).as("글 첨부 연결").isZero();
 		assertThat(jdbcTemplate.queryForObject("select status from media_assets where id = ?", String.class, photo))

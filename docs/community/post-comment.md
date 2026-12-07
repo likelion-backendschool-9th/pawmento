@@ -122,7 +122,7 @@
 - When  글 1의 하드 삭제와 다른 회원의 댓글 등록이 동시에 들어온다
 - Then  하드 삭제가 먼저 끝나면 댓글 등록은 404이고 `comments`에 행이 남지 않는다
 - Then  댓글 등록이 먼저 끝나면 그 댓글도 글과 함께 지워진다
-- 어느 쪽이든 글 없는 댓글 행이 남지 않는다. `post_id`에 FK가 없으므로 댓글 등록은 글 행을 잠그고 공개 상태를 확인한 뒤 저장한다. 파기도 `PostPurgePort.lock(postId)`로 같은 글 행을 잠가 둘이 순서대로 처리된다
+- 어느 쪽이든 글 없는 댓글 행이 남지 않는다. `post_id`에 FK가 없으므로 댓글 등록은 글 행에 공유 잠금(`for share`)을 걸고 공개 상태를 확인한 뒤 저장한다. 파기는 `PostPurgePort.lock(postId)`로 같은 글 행에 배타 잠금(`for update`)을 걸어 둘이 순서대로 처리된다. 공유 잠금이라 댓글 등록끼리는 기다리지 않는다
 
 ## 7. 글 화면 연결 (#365-R7)
 서버 세션의 글 상세에서 댓글을 쓰고, 보고, 고치고, 지우고, 글 카드의 댓글 수를 본다.
@@ -149,8 +149,9 @@
 - Then  확인 뒤 목록과 댓글 수에서 빠진다
 - When  목록으로 돌아간다
 - Then  글 카드에 서버의 댓글 수가 보인다
-- When  글 카드나 내 피드 카드의 댓글 수를 눌러 `/community/1#comments`로 온다
+- When  내 피드 카드의 댓글 수를 눌러 `/community/1#comments`로 온다 (고침 #787: 커뮤니티 글 카드는 카드 전체가 상세 링크라 댓글 수에 따로 링크를 걸지 않음)
 - Then  댓글 영역으로 스크롤되고 입력란에 포커스가 간다([feed.md](../mypage/feed.md#정한-것)). 데모 `PostDetail`의 `#comments` 처리와 같은 동작을 서버 상세(`ServerPostDetail`)에 붙인다
+- 서버 세션의 `/me`는 아직 글 목록을 받지 않아(`posts={null}`) 피드 카드에서 출발하는 확인은 할 수 없다. #787에서는 `/community/1#comments`로 직접 들어와 포커스를 확인하고, 피드 카드에서 출발하는 확인은 #606이 내 글 목록을 연결한 뒤 한다
 - Given 데모로 시작한 계정으로 같은 화면을 연다
 - Then  댓글은 지금처럼 브라우저 저장소로 동작하고 댓글 API는 불리지 않는다
 - 로그인하지 않은 사람은 앱 레이아웃이 로그인으로 안내한다([#104 범위 밖](post-screen.md#범위-밖)). 로그인 없이 댓글을 읽는 화면은 만들지 않는다. API도 로그인과 반려동물을 요구한다(고침 #790). 댓글 화면이 403 `PET_REQUIRED`를 받으면 [#790 4단계](access.md#작업-순서)의 글 화면과 같이 반려동물 선택을 다시 확인한다
@@ -183,7 +184,7 @@
 2. 포트와 서비스: 댓글 쓰기·목록·고치기·지우기 유스케이스, Command·Query·Result, 출력 포트, 서비스 — S1, S3(없는 글), S7, S8, S9의 서비스 흐름. 서비스 단위 테스트는 쓰지 않고 5단계 시나리오 테스트가 본다
    - 파일: `community/application/port/in/*Comment*`, `port/out/{Save,Load,Update}CommentPort.java`, `application/service/*Comment*Service.java`, `application/exception/{CommentNotFoundException,CommentConcurrentModificationException}.java`
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
-3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제(`author_id`·`post_id` 두 경로), 댓글 등록 때 글 행 잠금 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
+3. 영속성 어댑터: `comments` 테이블(`CommentJpaEntity`, `@Version`), 리포지토리, 기존 `PostPersistenceAdapter`에 댓글 메서드를 더한다(저장 직후 `flush`. 댓글 쿼리가 글의 공개 조건을 같이 보므로 영속성 어댑터를 나누지 않는다. 구조 문서의 "일반 사용자 영속성 어댑터는 도메인에 하나"), 댓글 목록 커서 쿼리, 글 목록·상세의 댓글 수 집계 쿼리(글 id 묶음으로 한 번), 글의 공개 상태 조건, 회원 하드 삭제 때 댓글 삭제(`author_id`·`post_id` 두 경로), 댓글 등록 때 글 행 공유 잠금 — S4·S5·S6·S11·S12의 쿼리, S10(버전 충돌)
    - 파일: `community/adapter/out/persistence/{CommentJpaEntity,CommentJpaRepository}.java`, `PostPersistenceAdapter`(댓글 저장·조회·댓글 수), `PurgeMemberPostsService`(댓글 삭제 연결), 닉네임 읽기는 `adapter/out/member/PostAuthorAdapter` 재사용
    - 확인: `./gradlew compileJava` (동작은 5단계의 시나리오 테스트로 확인)
 4. 웹 어댑터: `PostController`의 댓글 메서드, Request·Response, 목록 조건(`size` 1~50·기본 20, `cursor` 1 이상), `PostResponse`·목록 항목에 `commentCount`. 댓글 서비스는 글 서비스와 같이 먼저 `CommunityAccess`를 부른다([access.md](access.md) 1단계). `PublicEndpoints`에는 더하지 않는다 (고침 #790: 공개 읽기 경로에 더하던 것) — S2·S3·S4의 웹 검증, #790-S6

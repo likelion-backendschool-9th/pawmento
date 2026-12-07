@@ -4,18 +4,21 @@
 // 서버 요청이 실패해도 데모로 넘어가지 않는다. 두 출처의 글을 한 목록에 섞지 않는다.
 
 import { isDemoAccount, type Account } from "../member/types/account.ts";
+import type { CommentApi } from "./api/commentApi.ts";
 import type { PostApi } from "./api/postApi.ts";
 
+type ServerCommunityApis = { posts: PostApi; comments: CommentApi };
+
 export type CommunitySource<Demo> =
-  | { kind: "server"; posts: PostApi }
+  | ({ kind: "server" } & ServerCommunityApis)
   | { kind: "demo"; demo: Demo };
 
 export function selectCommunitySource<Demo>(input: {
   account: Account | null | undefined;
-  server: PostApi;
+  server: ServerCommunityApis;
   demo: Demo;
 }): CommunitySource<Demo> {
   return isDemoAccount(input.account)
     ? { kind: "demo", demo: input.demo }
-    : { kind: "server", posts: input.server };
+    : { kind: "server", posts: input.server.posts, comments: input.server.comments };
 }

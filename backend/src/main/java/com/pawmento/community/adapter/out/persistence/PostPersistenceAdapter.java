@@ -120,6 +120,11 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	}
 
 	@Override
+	public Optional<Post> findByIdForCommentCreation(Long postId) {
+		return postJpaRepository.lockForCommentCreation(postId).flatMap(this::findById);
+	}
+
+	@Override
 	public Optional<List<Long>> findAttachmentIdsForReport(Long postId) {
 		var rows = postJpaRepository.findReportAttachmentRows(postId);
 		if (rows.isEmpty()) {
@@ -233,6 +238,16 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, LoadPostPo
 	@Override
 	public boolean lock(Long postId) {
 		return postJpaRepository.lockForPurge(postId).isPresent();
+	}
+
+	@Override
+	public void deleteCommentsByAuthor(Long authorId) {
+		commentJpaRepository.deleteRowsByAuthorId(authorId);
+	}
+
+	@Override
+	public void deleteCommentsByPost(Long postId) {
+		commentJpaRepository.deleteRowsByPostId(postId);
 	}
 
 	@Override

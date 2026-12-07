@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
+import { AdminOverviewScreen } from "./AdminOverviewScreen";
 import { AdminQuestionScreen } from "./AdminQuestionScreen";
 import { AdminReportScreen } from "./AdminReportScreen";
 import type { AdminReportListQuery } from "../types/adminReport";
@@ -76,7 +77,7 @@ function realHref(section: AdminSection) {
 
 type WorkspaceProps =
   | { pathname: string; allowed?: boolean; onSignOut?: () => void; preview?: false }
-  | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode; controls?: ReactNode };
+  | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode };
 
 export function AdminWorkspace(props: WorkspaceProps) {
   // 실제 화면은 서버와 연결된 운영 현황·신고 관리·질문 관리만 메뉴에 보인다 (#666-R1, #750-R3)
@@ -134,13 +135,13 @@ export function AdminWorkspace(props: WorkspaceProps) {
       <main className={styles.main} id="main">
         <div className={styles.heading}>
           <h1>{title}</h1>
-          {props.preview && props.controls}
         </div>
         {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen />
-          : realSection === "questions" ? <AdminQuestionScreen /> : <section className={styles.panel}>
-          <p>{unavailable ? "업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요." : "연결된 운영 기능이 없어요."}</p>
-          {unavailable && <Link className="button primary" href="/admin">운영 현황으로</Link>}
-        </section>}
+          : realSection === "questions" ? <AdminQuestionScreen /> : realSection === "overview" ? <AdminOverviewScreen />
+          : <section className={styles.panel}>
+            <p>업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요.</p>
+            <Link className="button primary" href="/admin">운영 현황으로</Link>
+          </section>}
       </main>
     </div>
   </div>;

@@ -232,6 +232,10 @@
 }
 
 .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 실제 화면은 오류 카드를 접어 세 장이다 (#752-R3) */
+.metrics[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.overviewBar { display: flex; justify-content: flex-end; margin: -6px 0 14px; }
 .dashboardGrid { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
 
 .panel {
@@ -341,6 +345,7 @@
 .statusBar span:first-child { background: var(--color-apricot-300); }
 .statusBar span:nth-child(2) { background: var(--brand-primary); }
 .statusBar span:nth-child(3) { background: var(--color-sage-400); }
+.statusBar span:nth-child(4) { background: var(--admin-muted); }
 
 .statusCounts, .detailList {
   display: flex;
@@ -430,7 +435,7 @@
   .navGroup a, .sidebarFooter a { justify-content: center; padding: 6px; }
   .sidebarFooter { padding-inline: 7px; }
   .navGroup { margin-inline: 7px; }
-  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metrics, .metrics[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboardGrid { grid-template-columns: 1fr; }
 }
 

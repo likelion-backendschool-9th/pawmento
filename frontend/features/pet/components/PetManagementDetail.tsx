@@ -22,6 +22,11 @@ import {
   type PetDetailState,
 } from "../utils/petManagementDetail";
 
+// 관리 상세의 복귀 링크. 프로필 화면은 목록으로 돌아가고, 읽는 중·오류 화면은 조회가 끝난 뒤 링크가 바뀌지 않게 진입 경로를 따른다
+function BackLink({ back }: { back: { label: string; href: string } }) {
+  return <Link href={back.href} className="text-link">← {back.label}</Link>;
+}
+
 export function PetManagementDetail() {
   const { managedPetId: petId } = useParams<{ managedPetId: string }>();
   const entry = modeEntry(useSearchParams(), petId);
@@ -32,19 +37,22 @@ export function PetManagementDetail() {
     ? petManagementModeHref(petId, entry.returnHref === "/pets" ? "change" : "direct")
     : `/pets/manage/${encodeURIComponent(petId)}`;
 
+  if (screen === "server") {
+    return (
+      <ServerDetail
+        key={JSON.stringify([session.accountId, href])}
+        session={session}
+        api={dependencies.petManagement}
+        href={href}
+        entry={entry}
+      />
+    );
+  }
   return (
     <>
-      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
+      <BackLink back={entry.waitingBack} />
       {screen === "loading" ? (
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
-      ) : screen === "server" ? (
-        <ServerDetail
-          key={JSON.stringify([session.accountId, href])}
-          session={session}
-          api={dependencies.petManagement}
-          href={href}
-          entry={entry}
-        />
       ) : (
         <DetailLoginRequired href={href} message="서버에 등록된 프로필을 보려면 로그인해 주세요." />
       )}
@@ -73,6 +81,8 @@ function ServerDetail({ session, api, href, entry }: {
   const [state, setState] = useState<PetDetailState>({ status: "loading" });
   const [view, setView] = useState<"profile" | "edit" | "mode">(entry.viewOnLoad);
   const [attempt, setAttempt] = useState(0);
+  // 제거에 성공하면 목록 확인 결과와 상관없이 이전 프로필과 수정·모드 변경을 닫는다 (#708-R2)
+  const [removed, setRemoved] = useState(false);
   const { get } = api;
   const { accountId, petId, ready, source } = session;
 
@@ -85,21 +95,24 @@ function ServerDetail({ session, api, href, entry }: {
   }, [accountId, attempt, get, petId, ready, source]);
 
   if (state.status === "loading") {
-    return <p className="loading-bar" role="status">프로필을 불러오고 있어요…</p>;
+    return <><BackLink back={entry.waitingBack} /><p className="loading-bar" role="status">프로필을 불러오고 있어요…</p></>;
   }
   if (state.status === "login-required") {
-    return <DetailLoginRequired href={href} message="프로필을 보려면 로그인해 주세요." />;
+    return <><BackLink back={entry.waitingBack} /><DetailLoginRequired href={href} message="프로필을 보려면 로그인해 주세요." /></>;
   }
   if (state.status === "error") {
     return (
-      <div className="error" role="alert">
-        <span>{state.message}</span>{" "}
-        {state.retry && (
-          <button type="button" className="text-link" onClick={() => setAttempt((previous) => previous + 1)}>
-            다시 시도
-          </button>
-        )}
-      </div>
+      <>
+        <BackLink back={entry.waitingBack} />
+        <div className="error" role="alert">
+          <span>{state.message}</span>{" "}
+          {state.retry && (
+            <button type="button" className="text-link" onClick={() => setAttempt((previous) => previous + 1)}>
+              다시 시도
+            </button>
+          )}
+        </div>
+      </>
     );
   }
 
@@ -110,6 +123,7 @@ function ServerDetail({ session, api, href, entry }: {
     setAttempt((previous) => previous + 1);
   }
 
+  // 모드 화면의 복귀 링크는 하나만 둔다. 목록 진입은 ‘← 함께하는 친구들’, 프로필·직접 진입은 ‘← 프로필로 돌아가기’다 (#856)
   if (view === "mode") {
     const { backLabel, returnHref } = entry;
     function closeMode() {
@@ -130,6 +144,7 @@ function ServerDetail({ session, api, href, entry }: {
     );
   }
   if (view === "edit") {
+    // 프로필 수정은 프로필에서만 열리므로 복귀 링크는 편집 화면의 ‘← 프로필로 돌아가기’ 하나다 (#856)
     return (
       <PetManagementEditor
         pet={pet}
@@ -141,33 +156,42 @@ function ServerDetail({ session, api, href, entry }: {
     );
   }
   return (
-    <div className={styles.detailWrap}>
-      <PageHeading
-        eyebrow="MEET MY LITTLE FRIEND"
-        title={`${pet.name}의 프로필`}
-        body="등록된 프로필 정보를 확인해요."
-      />
-      <section className={styles.petSummary}>
-        <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} className={styles.petAvatar} />
-        <h2>
-          <strong>{pet.name}</strong>
-          <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
-        </h2>
-        <p>{serverPetSpeciesName(pet)}</p>
-        <div className={styles.petStats}>
-          <div><strong>{pet.tag}</strong><span>태그</span></div>
-          <ManagedPetBirthInfo pet={pet} />
-        </div>
-        <div className={lifeStyles.inlineActions}>
-          <button type="button" className="button secondary" onClick={() => setView("edit")}>
-            프로필 수정
-          </button>
-          <button type="button" className="button secondary" onClick={() => setView("mode")}>
-            모드 변경
-          </button>
-        </div>
-        <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} />
-      </section>
-    </div>
+    <>
+      <BackLink back={{ label: "함께하는 친구들", href: "/pets" }} />
+      <div className={styles.detailWrap}>
+        {!removed && (
+          <PageHeading
+            eyebrow="MEET MY LITTLE FRIEND"
+            title={`${pet.name}의 프로필`}
+            body="등록된 프로필 정보를 확인해요."
+          />
+        )}
+        <section className={styles.petSummary}>
+          {!removed && (
+            <>
+              <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} className={styles.petAvatar} />
+              <h2>
+                <strong>{pet.name}</strong>
+                <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
+              </h2>
+              <p>{serverPetSpeciesName(pet)}</p>
+              <div className={styles.petStats}>
+                <div><strong>{pet.tag}</strong><span>태그</span></div>
+                <ManagedPetBirthInfo pet={pet} />
+              </div>
+              <div className={lifeStyles.inlineActions}>
+                <button type="button" className="button secondary" onClick={() => setView("edit")}>
+                  프로필 수정
+                </button>
+                <button type="button" className="button secondary" onClick={() => setView("mode")}>
+                  모드 변경
+                </button>
+              </div>
+            </>
+          )}
+          <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} onRemoved={() => setRemoved(true)} />
+        </section>
+      </div>
+    </>
   );
 }

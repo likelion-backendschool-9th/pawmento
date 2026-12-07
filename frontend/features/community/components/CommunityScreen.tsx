@@ -42,6 +42,7 @@ export function CommunityScreen({
         <ServerPostDetail
           key={segments[0]}
           posts={source.posts}
+          comments={source.comments}
           postId={segments[0]}
           reports={dependencies.reports}
         />

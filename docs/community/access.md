@@ -142,4 +142,4 @@
 - 프론트 앱 진입 가드(`AuthenticatedLayout`의 `HttpExperience`와 `emptyPetEntry`)는 반려동물 선택 상태가 `empty`이거나, 접근 상실 뒤 다시 읽은 목록이 0마리일 때 `/welcome`으로 replace한다. `selection.resolve()`는 선택된 아이를 다시 확인하고, 403이면 계정 선택과 접근 가능 목록을 다시 읽어 0마리면 `empty`로 바꾼다(`serverPetSelection.ts`의 `resolve`·`restore`).
 - 커뮤니티 훅(`usePosts.ts`)은 지금 401만 로그인 화면으로 보내고, 403은 화면 오류 문구로 보인다. 공통 HTTP 클라이언트의 `onError`는 `CONSENT_REQUIRED`만 처리한다.
 - `PostController`에는 `/posts/me` 경로가 없다. 내 글은 `GET /posts?authorId=`로 본다.
-- 의존 규칙 테스트 `HexagonalArchitectureTest`는 member·pet·postcard·family·garden에만 적용되고 community는 대상이 아니다.
+- 의존 규칙 테스트 `HexagonalArchitectureTest`는 member·pet·postcard·family·garden·media·diary·question에만 적용되고 community는 대상이 아니다.

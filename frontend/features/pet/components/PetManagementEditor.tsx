@@ -119,8 +119,19 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
     }
   }
 
+  // 위의 ‘프로필로 돌아가기’와 아래 ‘취소’는 같은 동작이다. 미저장 입력이 있으면 확인을 받는다 (#85-S8, #856)
+  function leave() {
+    if (dirty && !window.confirm("저장하지 않은 변경 사항을 버릴까요?")) return;
+    photo.cancel();
+    if (savedProfile.current) onSaved();
+    else onCancel();
+  }
+
   return (
     <div className={styles.page}>
+      <button type="button" className="text-link" disabled={busy && !photoBusy} onClick={leave}>
+        ← 프로필로 돌아가기
+      </button>
       <PetIntroductionHeading variant="edit" />
       <form onSubmit={save} className={styles.form}>
         <section className={styles.fields}>
@@ -193,12 +204,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
             type="button"
             className="text-link"
             disabled={busy && !photoBusy}
-            onClick={() => {
-              if (dirty && !window.confirm("저장하지 않은 변경 사항을 버릴까요?")) return;
-              photo.cancel();
-              if (savedProfile.current) onSaved();
-              else onCancel();
-            }}
+            onClick={leave}
           >
             취소
           </button>

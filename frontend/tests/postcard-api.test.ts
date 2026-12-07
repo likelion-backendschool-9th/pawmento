@@ -117,7 +117,7 @@ test("#129-S3 일기가 없으면 답변에서만 뽑고 두 목록이 비면 �
 });
 
 test("#129-S4 전송 동의와 연령 확인을 모두 받은 뒤 한 번만 요청하고 상세 주소로 이동한다", async () => {
-  assert.equal(postcardConsentNotice, "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Cloudflare Workers AI)로 보내져요.");
+  assert.equal(postcardConsentNotice, "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 AI 서비스(Google Gemini API)로 보내져요.");
 
   const bodies: unknown[] = [];
   const api = createPostcardApi(createApiClient({ fetch: async (url, init) => {

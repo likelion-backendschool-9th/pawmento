@@ -3,6 +3,7 @@ package com.pawmento.community.application.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.pawmento.community.application.exception.PostNotFoundException;
 import com.pawmento.community.application.port.in.CreateCommentCommand;
 import com.pawmento.community.application.port.in.CreateCommentUseCase;
 import com.pawmento.community.application.port.out.LoadPostPort;
@@ -24,7 +25,7 @@ public class CreateCommentService implements CreateCommentUseCase {
 	@Transactional
 	public Long create(CreateCommentCommand command) {
 		communityAccess.requireAccess(command.memberId());
-		Post post = PostLookup.requirePost(loadPostPort, command.postId());
+		Post post = loadPostPort.findByIdForCommentCreation(command.postId()).orElseThrow(PostNotFoundException::new);
 		Comment comment = Comment.create(post.getId(), command.memberId(), command.body());
 		return saveCommentPort.save(comment);
 	}
