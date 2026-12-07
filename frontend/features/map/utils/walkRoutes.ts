@@ -31,7 +31,7 @@ const MIN_SPAN_DEGREES = 0.0006; // 거의 한 곳에서 움직인 산책도 점
 const FILL = 80; // 0~100 화면 좌표 중 길이 차지하는 크기(나머지는 여백)
 
 // 좌표 묶음이 한 화면(0~100)에 들어오도록 옮기고 줄이는 함수를 만든다. 가로·세로 비율은 유지한다.
-function projector(all: readonly MapPoint[]) {
+export function createRouteProjector(all: readonly MapPoint[]) {
   const latitudes = all.map((p) => p.latitude);
   const longitudes = all.map((p) => p.longitude);
   const midLat = (Math.min(...latitudes) + Math.max(...latitudes)) / 2;
@@ -50,17 +50,17 @@ function projector(all: readonly MapPoint[]) {
 // 걷는 중인 길 하나를 한 화면에 맞춘다. 출발점과 지금 위치가 항상 화면 안에 들어온다.
 export function fitPoints(points: readonly RoutePoint[]) {
   if (points.length === 0) return [];
-  return points.map(projector(points));
+  return points.map(createRouteProjector(points));
 }
 
 // 그날의 모든 산책이 한 화면(0~100)에 들어오도록 좌표를 옮기고 줄인다.
-export function fitRoutes(walks: readonly WalkRecord[]): RouteView[] {
+export function fitRoutes(walks: readonly WalkRecord[], project?: ReturnType<typeof createRouteProjector>): RouteView[] {
   const points = walks.flatMap((walk) => walk.points);
   if (points.length === 0) return [];
-  const project = projector(points);
+  const projectPoint = project ?? createRouteProjector(points);
   return walks.map((walk) => ({
     walkId: walk.walkId,
     status: walk.status,
-    path: walk.points.map(project),
+    path: walk.points.map(projectPoint),
   }));
 }

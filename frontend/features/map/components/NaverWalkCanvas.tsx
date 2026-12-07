@@ -4,6 +4,7 @@ import { loadNaverMaps, subscribeNaverAuthFailure, type NaverMap, type NaverMaps
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
 import type { WalkCanvasProps } from "../utils/walkCanvas";
 import { routeSegments } from "../utils/walkRoutes";
+import { createNaverWalkActivityPins } from "./naverWalkActivityPins";
 import styles from "./WalkCanvas.module.css";
 
 const HERE = `<span class="${styles.hereMarker}"></span>`;
@@ -15,6 +16,7 @@ export function NaverWalkCanvas({
   points,
   current,
   fitRoute = false,
+  activities,
 }: WalkCanvasProps & { clientId: string; onUnavailable: () => void; fitRoute?: boolean }) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<NaverMapsApi | null>(null);
@@ -54,6 +56,7 @@ export function NaverWalkCanvas({
           position: new maps.LatLng(start.latitude, start.longitude),
           icon: { content: START, anchor: new maps.Point(9, 9) },
         });
+        if (!current && points.length === 0) marker.current.setMap(null);
         startMarker.current.setMap(null); // 첫 점을 받은 뒤에만 보인다
         setReady(true);
       })
@@ -106,6 +109,7 @@ export function NaverWalkCanvas({
       }
     }
     const here = current ?? points[points.length - 1];
+    marker.current.setMap(here ? map.current : null);
     if (here) {
       const position = new maps.LatLng(here.latitude, here.longitude);
       marker.current.setPosition(position);
@@ -117,6 +121,14 @@ export function NaverWalkCanvas({
       } else map.current.setCenter(position);
     }
   }, [ready, points, current, fitRoute]);
+
+  useEffect(() => {
+    const maps = api.current;
+    const instance = map.current;
+    if (!ready || !maps || !instance || !activities) return;
+    const markers = createNaverWalkActivityPins(maps, instance, activities);
+    return () => markers.forEach((item) => item.setMap(null));
+  }, [ready, activities]);
 
   return <div ref={element} className={styles.canvas} role="application" aria-label="걷는 길 지도" />;
 }

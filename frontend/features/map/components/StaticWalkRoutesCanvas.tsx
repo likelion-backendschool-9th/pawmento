@@ -1,14 +1,18 @@
 "use client";
 import { useMemo } from "react";
-import type { WalkRecord } from "@/features/map/types/WalkRecord";
-import { fitRoutes, routeMarks, routeSegments } from "@/features/map/utils/walkRoutes";
+import { createRouteProjector, fitRoutes, routeMarks, routeSegments } from "@/features/map/utils/walkRoutes";
 import type { WalkRoutesCanvasProps } from "../utils/walkRoutesCanvas";
 import { StaticMapBackdrop } from "./StaticMapBackdrop";
+import { StaticWalkActivityPins } from "./StaticWalkActivityPins";
 import styles from "./WalkHistory.module.css";
 
 // 지도 키가 없을 때 쓰는 예시 지도. 그날의 산책을 한 화면에 맞춰 그린다.
-export function StaticWalkRoutesCanvas({ walks, selectedId, onSelect }: WalkRoutesCanvasProps) {
-  const routes = useMemo(() => fitRoutes(walks as WalkRecord[]), [walks]);
+export function StaticWalkRoutesCanvas({ walks, activities, selectedId, onSelect }: WalkRoutesCanvasProps) {
+  const { routes, pins } = useMemo(() => {
+    const locations = activities.map(({ point }) => point);
+    const project = createRouteProjector([...walks.flatMap(({ points }) => points), ...locations]);
+    return { routes: fitRoutes(walks, project), pins: locations.map(project) };
+  }, [activities, walks]);
   return (
     <div className={styles.canvas + " " + styles.staticMap} onClick={() => onSelect(null)} role="group" aria-label="예시 지도">
       <StaticMapBackdrop />
@@ -54,6 +58,7 @@ export function StaticWalkRoutesCanvas({ walks, selectedId, onSelect }: WalkRout
             </g>
           );
         })}
+        <StaticWalkActivityPins activities={activities} projected={pins} />
       </svg>
     </div>
   );

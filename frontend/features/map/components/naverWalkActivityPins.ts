@@ -1,0 +1,18 @@
+import type { NaverMap, NaverMapsApi } from "../utils/naverMaps";
+import { activityColors, activityIconPaths, activityLabels, activityPinOffsets, type WalkActivity } from "../utils/walkActivities";
+import styles from "./WalkCanvas.module.css";
+
+export function createNaverWalkActivityPins(maps: NaverMapsApi, instance: NaverMap, activities: readonly WalkActivity[]) {
+    const offsets = activityPinOffsets(activities);
+    return activities.map(({ kind, point }, index) => {
+      const label = activityLabels[kind];
+      return new maps.Marker({
+        map: instance,
+        position: new maps.LatLng(point.latitude, point.longitude),
+        icon: {
+          content: `<span class="${styles.activityMarker}" role="img" aria-label="${label}" title="${label}" style="background:${activityColors[kind].surface};color:${activityColors[kind].ink}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${activityIconPaths[kind]}" /></svg></span>`,
+          anchor: new maps.Point(14 - offsets[index] * 30, 31),
+        },
+      });
+    });
+}

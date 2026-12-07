@@ -15,7 +15,10 @@ public record ListWalksResult(List<Walk> walks) {
 	 *
 	 * @param endedAt 보호자가 끝낸 시각. 끝내지 않은 산책(진행 중이거나 중단됨)은 비어 있다(null)
 	 */
-	public record Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points) {
+	public record Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points, Long activeSeconds) {
+		public Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points) {
+			this(walkId, startedAt, endedAt, status, points, null);
+		}
 	}
 
 	public record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {

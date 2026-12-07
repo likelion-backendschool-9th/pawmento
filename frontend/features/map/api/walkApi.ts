@@ -1,10 +1,10 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import { isServerPetId, isValidWalkPoint, MAX_POINTS_PER_WALK } from "../utils/walk.ts";
-import type { ActiveWalk, Walk, WalkEnd, WalkPoint, WalkStatus } from "../types/Walk.ts";
+import type { ActiveWalk, Walk, WalkEnd, WalkPoint, WalkPauseState, WalkStatus } from "../types/Walk.ts";
 
 type StartDto = { walkId: number | string; startedAt: string; status: WalkStatus };
-type EndDto = { endedAt: string | null; status: WalkStatus };
+type EndDto = WalkEnd;
 
 const conflict = (error: unknown) => error instanceof ApiError && error.status === 409;
 // 위치정보 이용약관에 동의하지 않았다(#506-S15). 화면은 이 코드를 보고 동의 시트를 띄운다
@@ -17,7 +17,7 @@ export function createWalkApi(http: ApiClient) {
   return {
     async current(petId: string, signal?: AbortSignal): Promise<ActiveWalk | null> {
       if (!isServerPetId(petId)) return null;
-      const result = await http.get<StartDto & { endedAt: string | null; points: WalkPoint[] } | undefined>(
+      const result = await http.get<StartDto & Partial<WalkPauseState> & { endedAt: string | null; points: WalkPoint[] } | undefined>(
         `/maps/walks/current?petId=${encodeURIComponent(petId)}`, signal,
       );
       if (result === undefined) return null;
@@ -28,11 +28,27 @@ export function createWalkApi(http: ApiClient) {
         throw new ApplicationError("INVALID_RESPONSE", "산책 상태를 확인하지 못했어요.");
       }
       return {
-        walk: { walkId: String(result.walkId), petId, startedAt: result.startedAt },
+        walk: {
+          walkId: String(result.walkId), petId, startedAt: result.startedAt,
+          pauseState: result.serverTime === undefined ? undefined : {
+            paused: result.paused === true,
+            pauseVersion: result.pauseVersion ?? 0,
+            pausedAt: result.pausedAt ?? null,
+            pausedDurationSeconds: result.pausedDurationSeconds ?? 0,
+            serverTime: result.serverTime,
+          },
+        },
         points: result.points,
         sentCount: result.points.length,
       };
     },
+    setPaused(walkId: string, paused: boolean, expectedPauseVersion: number) {
+      return http.put<WalkPauseState>(`/maps/walks/${encodeURIComponent(walkId)}/pause-state`, {
+        paused,
+        expectedPauseVersion,
+      });
+    },
+
     async start(petId: string): Promise<Walk> {
       try {
         // 서버는 petId를 정수로만 받는다
@@ -70,7 +86,7 @@ export function createWalkApi(http: ApiClient) {
 
     async end(walkId: string): Promise<WalkEnd> {
       const result = await http.post<EndDto>(`/maps/walks/${encodeURIComponent(walkId)}/end`);
-      return { status: result.status, endedAt: result.endedAt };
+      return result;
     },
   };
 }

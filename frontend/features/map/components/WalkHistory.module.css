@@ -1,3 +1,4 @@
+/* Hallmark: 월간 달력 아래에 선택한 날의 기록을 바로 배치한다. */
 /* 색·그림자·글꼴은 shared/ui/tokens.css의 토큰만 쓴다. 지도 바탕 색은 추억 지도와 같은 팔레트에서 파생한 값이다. */
 .stage {
   --map-land: #f4f3ea;
@@ -245,7 +246,7 @@
   text-align: left;
   cursor: pointer;
 }
-.item[aria-pressed="true"] {
+.item[aria-expanded="true"] {
   border-color: var(--brand-primary);
   background: var(--mode-card);
 }
@@ -325,3 +326,25 @@
   background: var(--brand-primary);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
+
+.historyHeading { display: flex; align-items: center; gap: 10px; margin-block: 4px; }
+.historyHeading h1 { margin: 0; color: var(--mode-ink); font-size: 24px; letter-spacing: -.03em; }
+.back { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid var(--mode-border); border-radius: 50%; background: var(--surface-card); color: var(--mode-ink); }
+.back svg { transform: rotate(180deg); }
+.back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.week { padding: 12px; background: var(--surface-card); backdrop-filter: none; }
+.weekHead { font-size: 16px; }
+.navButton { width: 44px; height: 44px; }
+.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 2px; margin-bottom: 5px; text-align: center; font-size: 12px; color: var(--text-secondary); }
+.days { grid-template-columns: repeat(7, minmax(0,1fr)); }
+.day { min-height: 44px; grid-template-rows: 18px 5px; align-content: center; gap: 2px; border-radius: 12px; padding: 2px 0; }
+.day b { font-size: 14px; }
+.day:disabled { color: var(--text-secondary); opacity: .45; cursor: default; }
+.hasWalk .day:not([aria-pressed="true"]) { background: var(--mode-subtle); }
+.sheet { padding: 14px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.item { gap: 9px; padding-inline: 10px; }
+.item > svg { flex: none; }
+.item[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.details { margin-top: 14px; padding: 12px; border: 1px solid var(--mode-border); border-radius: 20px; background: var(--surface-card); }
+.details h3 { margin: 0 0 10px; color: var(--mode-ink); font-size: 15px; }
+.details .mapFrame { aspect-ratio: 5 / 4; border-width: 0; border-radius: 14px; box-shadow: none; }

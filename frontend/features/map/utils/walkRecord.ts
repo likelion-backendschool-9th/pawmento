@@ -75,6 +75,7 @@ export function walkEndedAt(walk: WalkRecord): string {
 
 // 결과창과 기록 목록이 같은 종료 시각을 쓴다. 중단/좌표 없음은 마지막 좌표/시작 시각으로 끝낸다.
 export function walkSeconds(walk: WalkRecord): number {
+  if (typeof walk.activeSeconds === "number" && Number.isSafeInteger(walk.activeSeconds) && walk.activeSeconds >= 0) return walk.activeSeconds;
   const span = Date.parse(walkEndedAt(walk)) - Date.parse(walk.startedAt);
   return Number.isFinite(span) && span > 0 ? Math.floor(span / 1000) : 0;
 }

@@ -1,6 +1,7 @@
 "use client";
 import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 import { ServerPetStatus } from "./ServerPetStatus";
+import { HomeWalkLinks } from "./HomeWalkLinks";
 import { GardenSky } from "./GardenSky";
 import { ServerDailyHome } from "./ServerDailyHome";
 import { useApp } from "@/app/AppProvider";
@@ -19,7 +20,7 @@ export function ServerHomeScreen() {
       <button type="button" className="text-link" onClick={retrySave}>다시 시도</button>
     </p>
   );
-  if (pet.mode === "GARDEN") return <>{saveNotice}<GardenSky key={pet.id} pet={{ id: pet.id, name: pet.name, photoUrl: pet.profilePhoto?.thumbnailUrl ?? "" }} /></>;
+  if (pet.mode === "GARDEN") return <>{saveNotice}<HomeWalkLinks petId={pet.id} petName={pet.name} /><GardenSky key={pet.id} pet={{ id: pet.id, name: pet.name, photoUrl: pet.profilePhoto?.thumbnailUrl ?? "" }} /></>;
   return <>
     {saveNotice}
     <section className={styles.welcomeCard}>
@@ -34,6 +35,7 @@ export function ServerHomeScreen() {
         </div>
       </div>
     </section>
+    <HomeWalkLinks petId={pet.id} petName={pet.name} />
     {account && <ServerDailyHome pet={pet} accountId={account.id} />}
   </>;
 }

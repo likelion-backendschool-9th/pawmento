@@ -8,6 +8,7 @@ type WalksDto = {
   walks: {
     walkId: number | string;
     startedAt: string;
+    activeSeconds?: number | null;
     endedAt: string | null;
     status: WalkStatus;
     points: { latitude: number; longitude: number; recordedAt: string; breakBefore?: boolean }[];
@@ -31,13 +32,16 @@ export async function loadWalkDays(
   load: (date: string) => Promise<WalkDayList>,
 ): Promise<WalkDays> {
   assertWalkQuery(petId, dates);
-  const settled = await Promise.allSettled(dates.map((date) => load(date)));
   const byDate: Record<string, WalkDayList> = {};
   const failed: string[] = [];
-  settled.forEach((result, index) => {
-    if (result.status === "fulfilled") byDate[dates[index]] = result.value;
-    else failed.push(dates[index]);
-  });
+  for (let start = 0; start < dates.length; start += 7) {
+    const batch = dates.slice(start, start + 7);
+    const settled = await Promise.allSettled(batch.map(load));
+    settled.forEach((result, index) => {
+      if (result.status === "fulfilled") byDate[batch[index]] = result.value;
+      else failed.push(batch[index]);
+    });
+  }
   return { byDate, failed };
 }
 
@@ -48,6 +52,7 @@ async function requestDay(http: ApiClient, petId: string, date: string): Promise
     walks: result.walks.map((walk) => ({
       walkId: String(walk.walkId),
       startedAt: walk.startedAt,
+      ...(typeof walk.activeSeconds === "number" && Number.isSafeInteger(walk.activeSeconds) && walk.activeSeconds >= 0 ? { activeSeconds: walk.activeSeconds } : {}),
       endedAt: walk.endedAt,
       status: walk.status,
       points: walk.points.map((point) => ({

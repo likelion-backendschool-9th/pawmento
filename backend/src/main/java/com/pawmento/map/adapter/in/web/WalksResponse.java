@@ -10,7 +10,7 @@ import com.pawmento.map.application.port.in.ListWalksResult;
  */
 record WalksResponse(List<Walk> walks) {
 
-	record Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points) {
+	record Walk(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points, Long activeSeconds) {
 	}
 
 	record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
@@ -23,7 +23,7 @@ record WalksResponse(List<Walk> walks) {
 					walk.points()
 						.stream()
 						.map(point -> new Point(point.latitude(), point.longitude(), point.recordedAt(), point.breakBefore()))
-						.toList()))
+						.toList(), walk.activeSeconds()))
 			.toList();
 		return new WalksResponse(walks);
 	}

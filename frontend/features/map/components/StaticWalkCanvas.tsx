@@ -2,13 +2,15 @@
 import type { WalkCanvasProps } from "../utils/walkCanvas";
 import { fitPoints, routeSegments } from "@/features/map/utils/walkRoutes";
 import { StaticMapBackdrop } from "./StaticMapBackdrop";
+import { StaticWalkActivityPins } from "./StaticWalkActivityPins";
 import styles from "./WalkCanvas.module.css";
 
 // 지도 키가 없을 때 쓰는 예시 지도. 지금 위치를 가운데에 두고 지나온 길만 그린다.
-export function StaticWalkCanvas({ points }: WalkCanvasProps) {
+export function StaticWalkCanvas({ points, current, activities = [] }: WalkCanvasProps) {
   // 걸은 길 전체(출발점~지금 위치)가 한 화면에 보이도록 맞춘다
-  const view = fitPoints(points);
-  const dots = view.slice(-1)[0];
+  const projected = fitPoints([...points, ...activities.map(({ point }) => point)]);
+  const view = projected.slice(0, points.length);
+  const dots = view.at(-1) ?? (current ? { x: 50, y: 50 } : null);
   return (
     <div className={styles.canvas + " " + styles.staticMap} role="img" aria-label="지나온 길을 그린 예시 지도">
       <StaticMapBackdrop />
@@ -33,6 +35,7 @@ export function StaticWalkCanvas({ points }: WalkCanvasProps) {
             <circle cx={dots.x} cy={dots.y} r="2" className={styles.here} />
           </>
         )}
+        <StaticWalkActivityPins activities={activities} projected={projected.slice(points.length)} />
       </svg>
     </div>
   );

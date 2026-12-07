@@ -94,15 +94,14 @@ class WalkPersistenceAdapter
 			throw new IllegalArgumentException("회원, 반려동물, 기준 시각이 필요합니다.");
 		}
 		return execute(() -> walkJpaRepository
-			.findFirstByCreatedByAndPetIdAndEndedAtIsNullAndLastActivityAtGreaterThanEqualOrderByStartedAtDescIdDesc(
-					createdBy, petId, activeSince)
+			.findCurrent(createdBy, petId, activeSince, activeSince.plus(Walk.INTERRUPTED_AFTER).minus(Walk.PAUSE_EXPIRES_AFTER))
 			.map(WalkJpaEntity::toDomain));
 	}
 
 	@Override
 	public boolean existsOpenWalkActiveSince(Long petId, Instant activeSince) {
 		return execute(() -> walkJpaRepository
-			.existsByPetIdAndEndedAtIsNullAndLastActivityAtGreaterThanEqual(petId, activeSince));
+			.existsCurrent(petId, activeSince, activeSince.plus(Walk.INTERRUPTED_AFTER).minus(Walk.PAUSE_EXPIRES_AFTER)));
 	}
 
 	@Override

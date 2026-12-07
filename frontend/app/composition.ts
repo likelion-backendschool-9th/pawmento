@@ -36,6 +36,7 @@ import { createMapPinApi } from "../features/map/api/mapPinApi.ts";
 import { createPlaceApi } from "../features/map/api/placeApi.ts";
 import { selectPlaceRepository } from "../features/map/placeSource.ts";
 import { createWalkApi } from "../features/map/api/walkApi.ts";
+import { createWalkActivityApi } from "../features/map/api/walkActivityApi.ts";
 import { createWalkHistoryApi } from "../features/map/api/walkHistoryApi.ts";
 import { createMapSource } from "../features/map/source.ts";
 import { createWalkSession } from "../features/map/walkSession.ts";
@@ -99,6 +100,7 @@ export function createDependencies() {
     member: createMemberApi(http),
     diaryRead: createDiaryReadApi(http),
     memoryPins,
+    walkActivities: createWalkActivityApi(http),
     postcards: createPostcardApi(http),
     questionRead: createQuestionReadApi(http),
     // 정원 나비 무작위 기억(#692-R4). 서버 세션의 정원에서 나비를 누를 때만 부른다
@@ -119,7 +121,14 @@ export function createDependencies() {
     posts: createPostApi(http),
     reports: createReportApi(http),
     feedPreview: { visitor: demoFeedVisitor, list: demoCommunityFeed },
-    walk: { ...createWalkSession(mapSource.walk), current: walkApi.current },
+    walk: {
+      ...createWalkSession(mapSource.walk),
+      current: walkApi.current,
+      setPaused: (walkId: string, paused: boolean, version: number) =>
+        walkId.startsWith("demo-walk-")
+          ? demoWalks.setPaused(walkId, paused, version)
+          : walkApi.setPaused(walkId, paused, version),
+    },
     walkHistory: mapSource.walkHistory,
     map: mapSource.map,
     // 위치 선택의 예시 검색도 이곳에서만 연결한다. 서버 계정에서는 화면이 호출하지 않는다.

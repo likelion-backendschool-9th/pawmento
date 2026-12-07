@@ -2,7 +2,7 @@ import type { MapPoint } from "../types/MapBounds.ts";
 import type { WalkPoint } from "../types/Walk.ts";
 import { distanceBetween, isValidWalkPoint, SAMPLE_INTERVAL_MS } from "./walk.ts";
 
-const MAX_ACCURACY_METERS = 35;
+export const MAX_ACCURACY_METERS = 35;
 const MAX_SAMPLE_AGE_MS = 15_000;
 const BREAK_AFTER_MS = 45_000;
 const MAX_SPEED_METERS_PER_SECOND = 8;

@@ -3,6 +3,7 @@ package com.pawmento.map.application.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +12,7 @@ import com.pawmento.map.application.exception.WalkNotFoundException;
 import com.pawmento.map.application.port.in.EndWalkCommand;
 import com.pawmento.map.application.port.in.EndWalkResult;
 import com.pawmento.map.application.port.in.EndWalkUseCase;
+import com.pawmento.map.application.port.out.LoadWalkPointsPort;
 import com.pawmento.map.application.port.out.LoadWalkPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
 import com.pawmento.map.domain.Walk;
@@ -22,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 class EndWalkService implements EndWalkUseCase {
 
 	private final LoadWalkPort loadWalkPort;
+	private final LoadWalkPointsPort loadWalkPointsPort;
 	private final SaveWalkPort saveWalkPort;
 	private final Clock clock;
 
@@ -34,7 +37,12 @@ class EndWalkService implements EndWalkUseCase {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		walk.end(command.memberId(), now);
 		saveWalkPort.save(walk);
-		return new EndWalkResult(walk.getId(), walk.getEndedAt(), walk.status(now).name());
+		Instant end = walk.getEndedAt();
+		if (end == null) {
+			var points = loadWalkPointsPort.loadByWalkIds(List.of(walk.getId())).getOrDefault(walk.getId(), List.of());
+			end = points.isEmpty() ? walk.getStartedAt() : points.getLast().getRecordedAt();
+		}
+		return new EndWalkResult(walk.getId(), walk.getEndedAt(), walk.status(now).name(), walk.activeSecondsUntil(end));
 	}
 
 }

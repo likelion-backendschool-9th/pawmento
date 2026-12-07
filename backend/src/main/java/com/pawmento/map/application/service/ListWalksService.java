@@ -51,13 +51,20 @@ class ListWalksService implements ListWalksUseCase {
 		// 중단 판정은 지금 시각 기준이라 한 요청 안에서는 같은 시각으로 계산한다
 		Instant now = clock.instant();
 		List<ListWalksResult.Walk> result = walks.stream()
-			.map(walk -> new ListWalksResult.Walk(walk.getId(), walk.getStartedAt(), walk.getEndedAt(),
-					walk.status(now).name(),
-					pointsByWalk.getOrDefault(walk.getId(), List.of())
-						.stream()
-						.map(point -> new ListWalksResult.Point(point.getLatitude(), point.getLongitude(),
-								point.getRecordedAt(), point.isBreakBefore()))
-						.toList()))
+			.map(walk -> {
+				var points = pointsByWalk.getOrDefault(walk.getId(), List.of());
+				var status = walk.status(now);
+				var end = switch (status) {
+					case ENDED -> walk.getEndedAt();
+					case IN_PROGRESS -> now;
+					case INTERRUPTED -> points.isEmpty() ? walk.getStartedAt() : points.getLast().getRecordedAt();
+				};
+				return new ListWalksResult.Walk(walk.getId(), walk.getStartedAt(), walk.getEndedAt(),
+						status.name(), points.stream()
+							.map(point -> new ListWalksResult.Point(point.getLatitude(), point.getLongitude(),
+									point.getRecordedAt(), point.isBreakBefore()))
+							.toList(), walk.activeSecondsUntil(end));
+			})
 			.toList();
 		return new ListWalksResult(result);
 	}

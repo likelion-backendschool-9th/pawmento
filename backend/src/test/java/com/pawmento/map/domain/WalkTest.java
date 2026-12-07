@@ -77,4 +77,28 @@ class WalkTest {
 		assertThat(walk.status(now)).isEqualTo(status);
 	}
 
+	@Test
+	@DisplayName("#809-S2 정지한 산책은 정확히 24시간부터 중단된다")
+	void pausedWalkExpiresAfter24Hours() {
+		Walk walk = startedAt(START);
+		Instant pausedAt = START.plusSeconds(60);
+		walk.setPaused(1L, pausedAt, true, 0);
+
+		assertThat(walk.status(pausedAt.plusSeconds(360))).isEqualTo(WalkStatus.IN_PROGRESS);
+		assertThat(walk.status(pausedAt.plusSeconds(86_399))).isEqualTo(WalkStatus.IN_PROGRESS);
+		assertThat(walk.status(pausedAt.plusSeconds(86_400))).isEqualTo(WalkStatus.INTERRUPTED);
+	}
+
+	@Test
+	@DisplayName("#809-S4 활동 시간에는 조회 기준과 겹치는 정지 구간만 차감한다")
+	void excludesOnlyOverlappingPauseTime() {
+		Walk walk = startedAt(START);
+		walk.setPaused(1L, START.plusSeconds(60), true, 0);
+		walk.setPaused(1L, START.plusSeconds(160), false, 1);
+
+		assertThat(walk.activeSecondsUntil(START.plusSeconds(50))).isEqualTo(50);
+		assertThat(walk.activeSecondsUntil(START.plusSeconds(90))).isEqualTo(60);
+		assertThat(walk.activeSecondsUntil(START.plusSeconds(180))).isEqualTo(80);
+	}
+
 }

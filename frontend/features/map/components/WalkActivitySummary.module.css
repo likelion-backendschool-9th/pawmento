@@ -1,0 +1,30 @@
+.summary {
+  --activity-stool-surface: #fce9d1;
+  --activity-stool-ink: #804a0b;
+  --activity-urine-surface: #d8e8fc;
+  --activity-urine-ink: #074fe1;
+  --activity-photo-surface: #e8efcf;
+  --activity-photo-ink: #31531f;
+  margin-block: 16px;
+}
+.summary h3 { margin: 0 0 10px; font-size: 16px; color: var(--text-primary); }
+.counts, .timeline { padding: 0; margin: 0; list-style: none; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.counts li { padding: 5px 9px; border-radius: 999px; font-size: 12px; }
+.summary [data-kind="stool"] { --activity-surface: var(--activity-stool-surface); --activity-ink: var(--activity-stool-ink); }
+.summary [data-kind="urine"] { --activity-surface: var(--activity-urine-surface); --activity-ink: var(--activity-urine-ink); }
+.summary [data-kind="photo"] { --activity-surface: var(--activity-photo-surface); --activity-ink: var(--activity-photo-ink); }
+.counts li, .icon { background: var(--activity-surface); color: var(--activity-ink); }
+.timeline { position: relative; margin-top: 8px; }
+.timeline li { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding-block: 4px; }
+.timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% + 19px) auto calc(-50% + 19px) 17px;
+  border-inline-start: 2px dotted var(--mode-border);
+}
+.icon { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 50%; }
+.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.entry { flex: 1; display: grid; gap: 2px; color: var(--text-primary); font-size: 14px; }
+.entry time { color: var(--text-secondary); font-size: 12px; }
+.timeline img { display: block; flex: none; object-fit: cover; border-radius: 12px; }

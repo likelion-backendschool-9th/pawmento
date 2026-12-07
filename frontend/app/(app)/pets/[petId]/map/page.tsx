@@ -1,5 +1,5 @@
 "use client";
 import { MapRoute } from "@/features/map/components/MapRoute";
 export default function Page() {
-  return <MapRoute />;
+  return <MapRoute initialView="pins" />;
 }

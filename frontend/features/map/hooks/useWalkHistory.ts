@@ -4,17 +4,20 @@ import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
 import type { WalkDayList, WalkDayNavigation } from "@/features/map/types/WalkRecord";
 import {
+  dayOfMonth,
   datesEndingAt,
-  followToday,
   initialNavigation,
   msUntilNextSeoulMidnight,
   seoulDate,
   shiftDate,
 } from "@/features/map/utils/walkRecord";
 
-const WEEK = 7;
+function monthStart(date: string, offset = 0) {
+  const [year, month] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 10);
+}
 
-// 한 주(7일)의 산책을 읽어 주간 막대와 선택한 날의 목록에 쓴다.
+// 선택한 달을 읽어 달력과 날짜별 목록에 쓴다.
 export function useWalkHistory(petId: string, initialDate?: string | null, refreshKey?: string) {
   const { dependencies, account } = useApp();
   // 화면 확인용 예시 산책은 데모 계정에만 보여 준다
@@ -22,17 +25,25 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
   const [navigation, setNavigation] = useState<WalkDayNavigation>(() =>
     initialNavigation(seoulDate(Date.now()), initialDate),
   );
-  const { today, weekEnd, selected } = navigation;
+  const { today, selected } = navigation;
+  const first = monthStart(selected);
+  const last = shiftDate(monthStart(first, 1), -1);
+  const through = last < today ? last : today;
   const [days, setDays] = useState<Record<string, WalkDayList>>({});
   const [failed, setFailed] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const dates = useMemo(() => datesEndingAt(weekEnd, WEEK), [weekEnd]);
+  const dates = useMemo(() => datesEndingAt(last, dayOfMonth(last)), [last]);
+  const queryDates = useMemo(() => dates.filter((date) => date <= through), [dates, through]);
 
   // 한국 날짜가 바뀌면 "오늘"과 다음 주 상한을 갱신한다. 자정 경계와 탭으로 돌아왔을 때 다시 계산한다.
   const syncToday = useCallback(() => {
-    setNavigation((current) => followToday(current, seoulDate(Date.now()), WEEK));
+    setNavigation((current) => {
+      const now = seoulDate(Date.now());
+      if (now === current.today) return current;
+      return { ...current, today: now, selected: current.selected >= current.today || current.selected > now ? now : current.selected };
+    });
   }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -62,7 +73,7 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
       setLoading(true);
       setError("");
       dependencies.walkHistory
-        .listDays(petId, dates, { sample })
+        .listDays(petId, queryDates, { sample })
         .then((result) => {
           if (cancelled) return;
           setDays((current) => ({ ...current, ...result.byDate }));
@@ -80,13 +91,14 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [dependencies, petId, dates, sample, attempt, refreshKey]);
+  }, [dependencies, petId, queryDates, sample, attempt, refreshKey]);
 
-  const moveWeek = useCallback((direction: -1 | 1) => {
+  const moveMonth = useCallback((direction: -1 | 1) => {
     setNavigation((current) => {
-      const next = shiftDate(current.weekEnd, direction * WEEK);
-      const end = next > current.today ? current.today : next;
-      return { ...current, weekEnd: end, selected: end };
+      const next = monthStart(current.selected, direction);
+      if (next > current.today) return current;
+      const selected = next === monthStart(current.today) ? current.today : next;
+      return { ...current, selected };
     });
   }, []);
   const select = useCallback(
@@ -107,8 +119,8 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     pending: loading && !current,
     failedSelected: failed.includes(selected),
     error,
-    canGoNext: weekEnd < today,
-    moveWeek,
+    canGoNext: first < monthStart(today),
+    moveMonth,
     // 다시 불러올 때 날짜가 바뀌었는지도 함께 확인한다
     retry: () => {
       syncToday();

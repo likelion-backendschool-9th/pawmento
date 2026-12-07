@@ -6,9 +6,15 @@ import type { WalkOutcome, WalkPoint } from "../types/Walk";
 import { formatDistance, formatDuration, pathDistance } from "../utils/walk";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
 import { StaticWalkCanvas } from "./StaticWalkCanvas";
+import { useWalkActivities } from "../utils/walkActivities";
+import { formatMonthDay } from "../utils/walkRecord";
+import { WalkShareButton } from "./WalkShareButton";
+import { WalkActivitySummary } from "./WalkActivitySummary";
 import s from "./WalkResultDialog.module.css";
 
 type Props = {
+  walkId: string;
+  date: string;
   points: WalkPoint[];
   seconds: number;
   outcome: WalkOutcome;
@@ -19,13 +25,14 @@ type Props = {
   onClose: () => void;
 };
 
-export function WalkResultDialog({ points, seconds, outcome, clientId, mode, mapUnavailable, onMapUnavailable, onClose }: Props) {
+export function WalkResultDialog({ walkId, date, points, seconds, outcome, clientId, mode, mapUnavailable, onMapUnavailable, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const distance = formatDistance(pathDistance(points));
   const partial = outcome.status === "INTERRUPTED" || !outcome.complete;
   const hasGap = points.slice(1).some((point) => point.breakBefore);
-  const canvas = { points, current: points.at(-1) ?? null };
+  const { items } = useWalkActivities(walkId);
+  const canvas = { points, activities: items, current: points.at(-1) ?? null };
   useEffect(() => {
     const element = dialog.current;
     const previousOverflow = document.body.style.overflow;
@@ -46,8 +53,10 @@ export function WalkResultDialog({ points, seconds, outcome, clientId, mode, map
       <div><dt><Icon name="route" size={17} />이동 거리</dt><dd>{distance.value}<span>{distance.unit}</span></dd></div>
       <div><dt><Icon name="clock" size={17} />이동 시간</dt><dd>{formatDuration(seconds)}</dd></div>
     </dl>
+    <WalkActivitySummary activities={items} />
     {hasGap && <p className={s.warning}>점선은 위치를 기록하지 못한 구간이며, 거리에 포함되지 않아요.</p>}
     {partial && <p className={s.warning} role="status">일부 경로는 서버에 저장되지 않았을 수 있어요.</p>}
+    <WalkShareButton date={formatMonthDay(date)} distance={`${distance.value} ${distance.unit}`} duration={formatDuration(seconds)} />
     <button className={s.confirm} type="button" onClick={onClose}>확인</button>
   </dialog>, document.body);
 }

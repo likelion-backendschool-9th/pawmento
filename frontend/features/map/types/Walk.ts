@@ -3,7 +3,16 @@ import type { MapPoint } from "./MapBounds.ts";
 // 산책 하나. 상태는 서버가 마지막 좌표를 받은 시각으로 계산한다(5분 동안 좌표가 없으면 INTERRUPTED).
 export type WalkStatus = "IN_PROGRESS" | "ENDED" | "INTERRUPTED";
 
+export type WalkPauseState = {
+  paused: boolean;
+  pauseVersion: number;
+  pausedAt: string | null;
+  pausedDurationSeconds: number;
+  serverTime: string;
+};
+
 export type Walk = {
+  pauseState?: WalkPauseState;
   walkId: string;
   petId: string;
   startedAt: string;
@@ -11,6 +20,7 @@ export type Walk = {
 
 export type WalkEnd = {
   status: WalkStatus;
+  activeSeconds?: number | null;
   endedAt: string | null;
 };
 
