@@ -3,6 +3,7 @@ package com.pawmento.member.application.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,19 +67,36 @@ public class ProcessLocationRevocationsService implements ProcessLocationRevocat
 
 	private boolean process(LocationRevocationJob job) {
 		Long memberId = job.memberId();
-		LocationErasureProgress diaries = eraseRevokedDiaryLocationsPort.eraseWrittenBy(memberId);
-		LocationErasureProgress photos = eraseRevokedPhotoLocationsPort.eraseUploadedBy(memberId,
-				job.mediaUpperAssetId());
-		LocationErasureProgress walks = eraseRevokedWalksPort.eraseWrittenBy(memberId);
+		LocationErasureProgress diaries = attempt(job, "다이어리",
+				() -> eraseRevokedDiaryLocationsPort.eraseWrittenBy(memberId));
+		LocationErasureProgress photos = attempt(job, "사진",
+				() -> eraseRevokedPhotoLocationsPort.eraseUploadedBy(memberId, job.mediaUpperAssetId()));
+		LocationErasureProgress walks = attempt(job, "산책", () -> eraseRevokedWalksPort.eraseWrittenBy(memberId));
 		// 수락 때 지웠어도 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 늦게 남을 수 있어 매번 다시 지운다 (#510 약관 대조)
-		deleteLocationUsagePort.deleteOf(memberId);
+		LocationErasureProgress records = attempt(job, "확인자료", () -> {
+			deleteLocationUsagePort.deleteOf(memberId);
+			return LocationErasureProgress.DONE;
+		});
 		if (diaries != LocationErasureProgress.DONE || photos != LocationErasureProgress.DONE
-				|| walks != LocationErasureProgress.DONE) {
-			log.info("위치 동의 전체 철회 작업 {}이 아직 끝나지 않았습니다: 다이어리 {}, 사진 {}, 산책 {}", job.id(), diaries, photos,
-					walks);
+				|| walks != LocationErasureProgress.DONE || records != LocationErasureProgress.DONE) {
+			// 연결 전(NOT_READY)에는 작업마다 10분에 한 번씩 남으므로 DEBUG로 둔다 (#846 리뷰)
+			log.debug("위치 동의 전체 철회 작업 {}이 아직 끝나지 않았습니다: 다이어리 {}, 사진 {}, 산책 {}, 확인자료 {}", job.id(), diaries,
+					photos, walks, records);
 			return false;
 		}
 		saveLocationRevocationPort.complete(job.id(), Instant.now(clock));
 		return true;
+	}
+
+	// 한 담당이 예외를 던져도 그 담당만 PENDING으로 보고 뒤 담당은 이번 실행에서 계속 부른다 (#597-S4, #846 리뷰)
+	private LocationErasureProgress attempt(LocationRevocationJob job, String part,
+			Supplier<LocationErasureProgress> erase) {
+		try {
+			return erase.get();
+		}
+		catch (RuntimeException e) {
+			log.error("위치 동의 전체 철회 작업 {}의 {} 파기가 실패했습니다: {}", job.id(), part, e.getClass().getSimpleName(), e);
+			return LocationErasureProgress.PENDING;
+		}
 	}
 }

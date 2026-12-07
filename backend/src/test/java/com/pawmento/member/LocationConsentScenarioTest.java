@@ -234,7 +234,7 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다 (#774, #775)")
+	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다. 처리기는 담당이 끝나지 않은 작업(지금은 연결 전이라 NOT_READY)을 PROCESSING으로 두고 수락 뒤 늦게 남은 확인자료를 지우며, 완료 표시는 PROCESSING일 때만 한 번 바뀐다 (#774, #775)")
 	void duplicateRevokeAll() throws Exception {
 		String email = signUp(true);
 		Long id = idOf(email);
@@ -262,34 +262,22 @@ class LocationConsentScenarioTest {
 		assertThat(photoIdAfterRevoke).isGreaterThan(photoIdBeforeRevoke);
 		assertThat(jdbcTemplate.queryForObject("select media_upper_asset_id from location_revocation where id = ?",
 				Long.class, first.revocationId())).as("사진 파기 상한").isEqualTo(photoIdBeforeRevoke);
-	}
 
-	@Test
-	@DisplayName("#597-S4 처리기는 다이어리·사진·산책 파기가 하나라도 끝나지 않으면(지금은 연결 전이라 NOT_READY) 작업을 PROCESSING으로 두고, 수락 뒤 늦게 남은 위치 확인자료는 지운다. 완료 표시는 PROCESSING일 때만 한 번 바뀐다 (#775)")
-	void processorKeepsUnfinishedJob() throws Exception {
-		String email = signUp(true);
-		Long id = idOf(email);
-		RevokeAllLocationConsentResult accepted = revokeAll(id, UUID.randomUUID(), 1);
 		// 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 수락 뒤에 남은 상황 (#510 약관 대조)
 		jdbcTemplate.update("""
 				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
 				values (?, 'NEAR_ME', 'DEVICE', 'OPERATOR', now(), current_date)
 				""", id);
-
-		assertThat(processLocationRevocations.processPending()).as("연결 전에는 끝나는 작업이 없다").isZero();
-
-		assertThat(revocationStatusOf(accepted.revocationId())).isEqualTo("PROCESSING");
+		processLocationRevocations.processPending();
+		assertThat(revocationStatusOf(first.revocationId())).as("연결 전 처리기 뒤 상태").isEqualTo("PROCESSING");
 		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
-				Long.class, id)).as("늦게 남은 확인자료").isZero();
-		assertThat(locationConsentVersionOf(email)).as("처리 뒤에도 동의는 무효").isNull();
-
+				Long.class, id)).as("처리기가 지운 늦은 확인자료").isZero();
 		// 모든 담당이 끝났을 때 처리기가 부르는 완료 표시. 두 번 불려도 처음 완료 시각을 바꾸지 않는다
-		saveLocationRevocationPort.complete(accepted.revocationId(), Instant.parse("2026-12-07T00:00:00Z"));
-		saveLocationRevocationPort.complete(accepted.revocationId(), Instant.parse("2026-12-08T00:00:00Z"));
-		assertThat(revocationStatusOf(accepted.revocationId())).isEqualTo("COMPLETED");
+		saveLocationRevocationPort.complete(first.revocationId(), Instant.parse("2026-12-07T00:00:00Z"));
+		saveLocationRevocationPort.complete(first.revocationId(), Instant.parse("2026-12-08T00:00:00Z"));
+		assertThat(revocationStatusOf(first.revocationId())).isEqualTo("COMPLETED");
 		assertThat(jdbcTemplate.queryForObject("select completed_at from location_revocation where id = ?",
-				Timestamp.class, accepted.revocationId()).toInstant())
-			.isEqualTo(Instant.parse("2026-12-07T00:00:00Z"));
+				Timestamp.class, first.revocationId()).toInstant()).isEqualTo(Instant.parse("2026-12-07T00:00:00Z"));
 	}
 
 	@Test
