@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
+import com.pawmento.community.application.port.in.ListPostStatesUseCase;
+import com.pawmento.community.application.port.in.PostStateResult;
+import com.pawmento.community.application.port.in.PostStateResult.State;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
@@ -56,6 +60,9 @@ class PostScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private ListPostStatesUseCase listPostStatesUseCase;
 
 	@BeforeEach
 	void clearPosts() {
@@ -295,6 +302,31 @@ class PostScenarioTest {
 
 		// 지운 글을 다시 지워도 404다
 		mockMvc.perform(delete(POSTS + "/" + postId).cookie(a.cookie())).andExpect(status().isNotFound());
+	}
+
+	@Test
+	@DisplayName("#864-S1 공개 글과 지운 글은 현재 상태와 버전을 돌려주고, 없는 글은 결과에서 빠진다")
+	void listPostStatesWithVersions() throws Exception {
+		Member author = loginAsNewMember();
+		long visiblePostId = 7L;
+		long deletedPostId = 8L;
+		jdbcTemplate.update("""
+				INSERT INTO posts (id, author_id, category_id, title, body, created_at, updated_at, version)
+				SELECT fixture.id, ?, c.id, '제목', '본문', now(), now(), fixture.version
+				FROM post_categories c CROSS JOIN (VALUES (?, 3), (?, 1)) AS fixture(id, version)
+				WHERE c.code = 'CARE'
+				""", author.id(), visiblePostId, deletedPostId);
+		try {
+			mockMvc.perform(delete(POSTS + "/{postId}", deletedPostId).cookie(author.cookie()))
+				.andExpect(status().isNoContent());
+
+			assertThat(listPostStatesUseCase.list(Set.of(visiblePostId, deletedPostId, 999L)))
+				.containsExactlyInAnyOrder(new PostStateResult(7L, State.VISIBLE, 3L),
+						new PostStateResult(8L, State.DELETED, 2L));
+		}
+		finally {
+			jdbcTemplate.update("DELETE FROM posts WHERE id IN (?, ?)", visiblePostId, deletedPostId);
+		}
 	}
 
 	@Test

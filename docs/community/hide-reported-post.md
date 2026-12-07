@@ -5,7 +5,7 @@
 ## 한눈에
 - 끝나면: report가 글 상태와 함께 글 `version`을 읽는다. 관리자가 신고를 처리하면 report가 숨김 입력 포트를 불러 공개 글을 숨긴다. 숨긴 글은 작성자 말고는 볼 수 없고, 작성자도 화면에서 제목과 안내, 삭제 버튼만 본다. 댓글·첨부·작성자별 목록도 숨긴 글을 막는다.
 - 결정 필요: 없음. 프론트엔드도 이 이슈에서 한다(`정한 것`).
-- 규모: 4단계, PR 4개. 1단계(상태에 버전)를 먼저 올려 관리자 상세 PR을 바로 시작하게 한다. 숨김 입력 포트는 숨긴 글을 막는 백엔드와 그 글을 그리는 프론트엔드가 들어간 뒤 마지막에 올린다.
+- 규모: PR 5개(1, 2a, 2b, 3, 4단계). 1단계(상태에 버전)를 먼저 올려 관리자 상세 PR을 바로 시작하게 한다. 숨김 입력 포트는 숨긴 글을 막는 백엔드와 그 글을 그리는 프론트엔드가 들어간 뒤 마지막에 올린다.
 
 ## 1. 글 상태에 버전 (#864-R1)
 `ListPostStatesUseCase`의 결과(`PostStateResult`)가 글의 현재 `version`을 함께 준다. 관리자 상세의 `targetVersion`이 이 값이다.
@@ -114,7 +114,7 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - When  B의 댓글 수정이 시작되고, 숨김이 커밋된다
 - Then  댓글 수정은 404이고, 새 트랜잭션에서 읽은 댓글 본문은 수정 전 그대로다
 - 댓글 수정은 댓글을 읽기 전에 부모 글 행을 공유 잠금(`FOR SHARE`)으로 읽는다. 댓글 작성(`findByIdForCommentCreation`)과 같은 방식이다. 그래서 숨김이 먼저 잡으면 수정이 기다렸다 숨김을 보고, 수정이 먼저 잡으면 숨김이 수정 커밋을 기다린다
-- 실제 PostgreSQL의 별도 트랜잭션과 latch로 순서를 맞추고, 숨김은 2단계에서 `hidden_at`과 `version`을 바꾸는 SQL로 대신한다
+- 실제 PostgreSQL의 별도 트랜잭션과 latch로 순서를 맞추고, 숨김은 2b단계에서 `hidden_at`과 `version`을 바꾸는 SQL로 대신한다
 
 ## 7. 작성자별 글 목록 (#864-R7)
 `GET /posts?authorId=`에서 숨긴 글은 비작성자에게 빠진다. 작성자 본인 목록에는 남되 제목과 숨김 표시만 준다. 게시물 수도 같은 기준으로 센다.
@@ -165,26 +165,43 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - 데모 세션의 숨긴 글. 데모는 지금도 숨긴 글을 작성자에게도 "게시글을 찾을 수 없어요"로 보여 주고, 서버 응답 타입을 쓰지 않는다.
 
 ## 작업 순서
-PR 4개를 각각 #864의 서브 이슈로 올린다. 숨김 입력 포트(4단계)를 마지막에 두는 것은, 포트가 생기면 #92 처리 PR이 글을 숨길 수 있으므로 그 전에 숨긴 글을 막는 백엔드와 그 글을 그리는 프론트엔드가 모두 배포돼 있어야 하기 때문이다. 3단계까지는 글을 숨길 방법이 없어서, 테스트와 직접 확인은 숨김 시각을 DB에 직접 넣는다.
+PR 5개를 각각 #864의 서브 이슈로 올린다. 숨김 입력 포트(4단계)를 마지막에 두는 것은, 포트가 생기면 #92 처리 PR이 글을 숨길 수 있으므로 그 전에 숨긴 글을 막는 백엔드와 그 글을 그리는 프론트엔드가 모두 배포돼 있어야 하기 때문이다. 3단계까지는 글을 숨길 방법이 없어서, 테스트와 직접 확인은 숨김 시각을 DB에 직접 넣는다.
 
-1. 글 상태에 버전 — S1 (PR 1, 관리자 상세 PR의 선행)
-   - 파일: `community/application/port/in/PostStateResult.java`, `port/out/LoadPostStatesPort.java`, `service/ListPostStatesService.java`, `adapter/out/persistence/PostJpaRepository.java`(`findDeletionsByIdIn`)·`PostPersistenceAdapter.java`(`findDeletions`)
-   - report 쪽은 고치지 않는다. 메서드 서명이 그대로라 report의 컴파일이 깨지지 않는다
-   - 확인: `./gradlew test --tests 'com.pawmento.report.ReportListScenarioTest'`와 S1을 더한 테스트 클래스
-2. 숨긴 글 막기 — S6~S12, S15 (PR 2)
-   - 파일: `PostJpaEntity.java`(`hiddenAt`)·`domain/Post.java`(숨김 상태, 수정 409)·`PostStateResult.State`(`HIDDEN`), 상태 판정(`ListPostStatesService`), 목록·작성자별 목록·수 쿼리(`PostJpaRepository`, `PostPersistenceAdapter`, `LoadPostPort`, `ListAuthorPostsService`), 상세(`GetPostService`, `PostLookup`, `PostResult`, `PostResponse`), 작성자별 목록 항목(`PostSummaryResult`, `PostPageResponse`), 수정(`EditPostService`, 비작성자 404), 삭제(`DeletePostService`: 숨긴 글도 읽되 작성자가 아니면 404), 댓글(`CreateCommentService`, `ListCommentsService`, `EditCommentService`(부모 글 공유 잠금 뒤 조회, S15), `DeleteCommentService`, `CommentJpaRepository`), 첨부(`PostAttachmentJpaRepository`), 신고 접수 조회(`findSnapshotRows`, `findReportAttachmentRows`)
-   - report 쪽은 `PostReportTargetAdapter.toTargetState`에 `HIDDEN` 한 줄만 더한다. enum에 값이 늘면 컴파일이 깨지기 때문이다. 관리자 담당 리뷰를 받는다
-   - 문서: [community README](README.md)의 `posts` 표에 `hidden_at`을 더하고 `version` 설명에 "숨길 때도 오른다"를 적는다
-   - 테스트: 기존 `PostScenarioTest`, `AuthorPostsScenarioTest`, `PostCommentScenarioTest`, `PostAttachmentScenarioTest`, `ReportScenarioTest`, `ReportListScenarioTest`에 케이스를 더한다
-   - 확인: `./gradlew test --tests '<바꾼 클래스>'` (Docker가 필요해 원격에서)
-3. 숨긴 글 화면 — S13, S14 (PR 3, 2단계 배포 뒤). 수정 폼 저장 409 뒤 다시 읽어 숨김 안내로 바꾸는 흐름을 포함한다
-   - 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`), `types/post.ts`(`PostDetail`의 공개·숨김 구분), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만)
-   - 테스트: `tests/community-post-api.test.ts`에 S13을 더한다
-   - 확인: `frontend/`에서 `npm run lint`, `npx tsc --noEmit`, `node --experimental-strip-types --test tests/community-post-api.test.ts`. S14는 로컬에서 DB에 숨김 시각을 넣고 본다
-4. 숨김 입력 포트 — S2~S5 (PR 4, 관리자 처리 PR의 선행)
-   - 파일: `community/application/port/in/HidePostForReportUseCase.java`, 구현 서비스, 숨김 저장 출력 포트와 `PostPersistenceAdapter`(버전 확인, 숨김 시각 쓰기, flush, 버전 충돌 409 변환)
-   - 테스트: S2~S4는 새 시나리오 테스트, S5는 `PostConcurrentUpdateTest`에 더한다
-   - 확인: `./gradlew test --tests '<바꾼 클래스>'` (원격에서)
+### 1단계 #910 글 상태에 버전 (PR 1, S1)
+
+- 관리자 상세 PR에 앞서 올린다. report는 `ListPostStatesUseCase.list`의 기존 서명과 결과의 `postId()`, `state()`를 쓴다
+- 파일: `community/application/port/in/PostStateResult.java`, `port/out/LoadPostStatesPort.java`, `service/ListPostStatesService.java`, `adapter/out/persistence/PostJpaRepository.java`(`findStateRowsByIdIn`)·`PostPersistenceAdapter.java`(`findStateRows`)
+- 확인: `./gradlew test --tests 'com.pawmento.report.ReportListScenarioTest'`와 S1을 더한 `PostScenarioTest`
+
+### 2a단계 #911 숨김 상태와 글 자체 (PR 2, S6~S8)
+
+- 파일: `PostJpaEntity.java`(`hiddenAt`), `domain/Post.java`(숨김 상태, 수정 409), `PostStateResult.State`(`HIDDEN`), 상태 판정(`ListPostStatesService`), 공개 목록 쿼리(`PostJpaRepository`, `PostPersistenceAdapter`)
+- 상세(`GetPostService`, `PostLookup`, `PostResult`, `PostResponse`), 수정(`EditPostService`, 비작성자 404), 삭제(`DeletePostService`, 숨긴 글도 읽고 비작성자에게는 404), 신고 접수 조회(`findSnapshotRows`, `findReportAttachmentRows`)
+- report의 `PostReportTargetAdapter.toTargetState`에는 `HIDDEN` 한 줄만 더한다. enum에 값이 늘면 컴파일이 깨지기 때문이다. 관리자 담당 리뷰를 받는다
+- 문서: [community README](README.md)의 `posts` 표에 `hidden_at`을 더하고 `version` 설명에 "숨길 때도 오른다"를 적는다
+- 테스트: 기존 `PostScenarioTest`, `ReportScenarioTest`, `ReportListScenarioTest`에 케이스를 더한다
+- 확인: `./gradlew test --tests '<바꾼 클래스>'` (Docker가 필요해 원격에서)
+
+### 2b단계 #912 댓글·첨부·작성자별 목록 (PR 3, S9~S12, S15)
+
+- 파일: 작성자별 목록·수 쿼리(`LoadPostPort`, `ListAuthorPostsService`, `PostJpaRepository`, `PostPersistenceAdapter`), 작성자별 목록 항목(`PostSummaryResult`, `PostPageResponse`)
+- 댓글(`CreateCommentService`, `ListCommentsService`, `EditCommentService`의 부모 글 공유 잠금 뒤 조회(S15), `DeleteCommentService`, `CommentJpaRepository`), 첨부(`PostAttachmentJpaRepository`)
+- 테스트: 기존 `AuthorPostsScenarioTest`, `PostCommentScenarioTest`, `PostAttachmentScenarioTest`에 케이스를 더한다. S15는 `PostCommentConcurrentUpdateTest`에 더한다
+- 확인: `./gradlew test --tests '<바꾼 클래스>'` (Docker가 필요해 원격에서)
+
+### 3단계 #913 숨긴 글 화면 (PR 4, S13, S14)
+
+- 2a단계 #911 배포 뒤, 4단계 #914보다 먼저 배포한다. 수정 폼 저장 409 뒤 다시 읽어 숨김 안내로 바꾸는 흐름을 포함한다
+- 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`), `types/post.ts`(`PostDetail`의 공개·숨김 구분), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만)
+- 테스트: `tests/community-post-api.test.ts`에 S13을 더한다
+- 확인: `frontend/`에서 `npm run lint`, `npx tsc --noEmit`, `node --experimental-strip-types --test tests/community-post-api.test.ts`. S14는 로컬에서 DB에 숨김 시각을 넣고 본다
+
+### 4단계 #914 숨김 입력 포트 (PR 5, S2~S5)
+
+- 관리자 처리 PR에 앞서 올린다
+- 파일: `community/application/port/in/HidePostForReportUseCase.java`, 구현 서비스, 숨김 저장 출력 포트와 `PostPersistenceAdapter`(버전 확인, 숨김 시각 쓰기, flush, 버전 충돌 409 변환)
+- 테스트: S2~S4는 새 시나리오 테스트, S5는 `PostConcurrentUpdateTest`에 더한다
+- 확인: `./gradlew test --tests '<바꾼 클래스>'` (원격에서)
 
 ## 정한 것
 - 숨긴 글에 비작성자가 수정·삭제를 요청하면 403이 아니라 404다. 상세처럼 숨긴 글이 있다는 것을 알리지 않는다. 작성자는 수정 409, 삭제 204다. (#864, PR #905 리뷰)
@@ -199,7 +216,7 @@ PR 4개를 각각 #864의 서브 이슈로 올린다. 숨김 입력 포트(4단�
 
 ## 참고
 - `posts` 테이블은 `PostJpaEntity`와 Hibernate `ddl-auto: update`가 만든다. `hidden_at`은 null을 허용하는 컬럼이라 엔티티 필드만 더하면 기존 행은 null(공개)로 남는다. (`backend/src/main/resources/application.yml`)
-- 지금 상태 조회 쿼리는 id와 삭제 시각만 읽고 지운 글도 돌려주며, 행이 없는 id는 결과에서 빠진다. report는 빠진 id를 `MISSING`으로 바꾼다.
+- 상태 조회 쿼리는 id, 삭제 시각, 버전을 읽고 지운 글도 돌려주며, 행이 없는 id는 결과에서 빠진다. report는 빠진 id를 `MISSING`으로 바꾼다.
 - report의 `FindTargetStatesPort.TargetState`와 `ListReportItemResult.TargetState`에는 이미 `HIDDEN`이 있다.
 - 신고 접수용 조회 결과(`PostForReportResult`)에는 이미 버전이 있다.
 - 지금 댓글 수정·삭제는 같은 조회(`CommentJpaRepository`의 `VISIBLE_COMMENTS`)를 쓴다. 숨긴 글에서 삭제만 허용하려면 삭제용 조회를 나눠야 한다.

@@ -1,7 +1,7 @@
 package com.pawmento.community.application.port.in;
 
-// 지운 글도 행이 남아 있으면 DELETED로 돌려준다. 숨김은 #92에서 HIDDEN으로 더한다
-public record PostStateResult(Long postId, State state) {
+// 행이 남아 있는 글의 상태와 현재 버전을 돌려준다. 지운 글의 상태는 DELETED다
+public record PostStateResult(Long postId, State state, Long version) {
 
 	public enum State {
 		VISIBLE, DELETED
