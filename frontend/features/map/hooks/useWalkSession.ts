@@ -127,11 +127,12 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     setConsentError("");
   }, [dismissResult, owner, petId, walks]);
 
-  const refreshPause = useCallback(async (active: WalkRecorder, currentWalk: Walk) => {
+  const refreshPause = useCallback(async (active: WalkRecorder, currentWalk: Walk, recovering = false) => {
     const fresh = await walks.current(currentWalk.petId);
     if (recorder.current !== active || !access.current.enabled) return;
-    if (!fresh || fresh.walk.walkId !== currentWalk.walkId) {
+    if (!fresh || fresh.walk.walkId !== currentWalk.walkId || (recovering && !fresh.walk.pauseState)) {
       setClosed(true);
+      if (recovering) setPauseRecovery(false);
       return;
     }
     const state = fresh.walk.pauseState;
@@ -152,6 +153,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       breakOnResume.current = active.points.length > 0;
     }
     setPauseRecovery(false);
+    return state;
   }, [walks]);
 
   useEffect(() => {
@@ -388,14 +390,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       }
       try {
         if (pauseRecovery) {
-          const fresh = await walks.current(walk.petId);
-          if (!isCurrent()) return;
-          if (!fresh || fresh.walk.walkId !== walk.walkId || !fresh.walk.pauseState) {
-            setClosed(true);
-            setPauseRecovery(false);
-            return;
-          }
-          accept(fresh.walk.pauseState);
+          await refreshPause(active, walk, true);
           return;
         }
         const next = await walks.setPaused(walk.walkId, !paused, walk.pauseState?.pauseVersion ?? 0);
@@ -405,11 +400,8 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         setPauseRecovery(true);
         setError("산책 상태를 확인하지 못했어요. 다시 확인해 주세요.");
         try {
-          const fresh = await walks.current(walk.petId);
-          if (isCurrent() && fresh?.walk.walkId === walk.walkId && fresh.walk.pauseState) {
-            accept(fresh.walk.pauseState);
-            if (fresh.walk.pauseState.paused === !paused) setError("");
-          }
+          const state = await refreshPause(active, walk);
+          if (isCurrent() && state?.paused === !paused) setError("");
         } catch {
           // 다음 시도에서도 서버 상태를 먼저 확인한다.
         }
