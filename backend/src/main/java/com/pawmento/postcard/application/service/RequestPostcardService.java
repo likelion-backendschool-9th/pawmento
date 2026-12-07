@@ -5,6 +5,7 @@ import com.pawmento.postcard.application.port.out.*;
 import com.pawmento.postcard.domain.Postcard;
 import com.pawmento.postcard.domain.PostcardSourceKind;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,9 @@ public class RequestPostcardService implements RequestPostcardUseCase {
   @Override
   @Transactional(propagation = Propagation.NEVER)
   public RequestPostcardResult request(RequestPostcardCommand c) {
-    Postcard.requireConsent(c.consent(), c.adultConfirmed());
+    Instant receivedAt = clock.instant();
+    Postcard.requireConsent(
+        c.thirdPartyConsent(), c.overseasTransferConsent(), c.adultConfirmed(), c.consentVersion());
     pets.loadOwned(c.memberId(), c.petId());
     // 형식은 웹 요청이 확인한다.
     var kind = PostcardSourceKind.valueOf(c.sourceKind());
@@ -38,11 +41,15 @@ public class RequestPostcardService implements RequestPostcardUseCase {
         source.photoAssetId() == null
             ? null
             : adapter.photo(c.memberId(), c.petId(), c.sourceId(), source.photoAssetId());
-    return transaction.execute(status -> saveRequest(c, kind, source, photo));
+    return transaction.execute(status -> saveRequest(c, kind, source, photo, receivedAt));
   }
 
   private RequestPostcardResult saveRequest(
-      RequestPostcardCommand c, PostcardSourceKind kind, PostcardSource source, byte[] photo) {
+      RequestPostcardCommand c,
+      PostcardSourceKind kind,
+      PostcardSource source,
+      byte[] photo,
+      Instant receivedAt) {
     var pet = pets.loadOwned(c.memberId(), c.petId());
     var postcard =
         Postcard.request(
@@ -57,10 +64,13 @@ public class RequestPostcardService implements RequestPostcardUseCase {
             pet.species(),
             pet.garden(),
             photo != null,
-            c.consent(),
+            c.thirdPartyConsent(),
+            c.overseasTransferConsent(),
             c.adultConfirmed(),
+            c.consentVersion(),
+            receivedAt,
             generator.name(),
-            clock.instant());
+            receivedAt);
     var today = postcard.getRequestedOn();
     var counts = usage.lock(today, c.memberId());
     policies.load().requireRoom(counts.memberCount(), counts.totalCount());

@@ -13,6 +13,7 @@ import com.pawmento.pet.application.port.in.*;
 import com.pawmento.pet.application.port.out.HasPetRecordsPort;
 import com.pawmento.postcard.application.port.in.*;
 import com.pawmento.postcard.application.port.out.*;
+import com.pawmento.postcard.domain.PostcardConsentPolicy;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.TestClock;
@@ -38,6 +39,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 abstract class PostcardScenarioSupport {
   static final LocalDate TODAY = LocalDate.of(2026, 11, 21);
+  static final String CONFIRMED_CONSENT =
+      "\"thirdPartyConsent\":true,\"overseasTransferConsent\":true,\"adultConfirmed\":true,\"consentVersion\":1";
   static final Path ROOT;
   static final AtomicLong MEMBERS = new AtomicLong(71_000);
 
@@ -165,7 +168,7 @@ abstract class PostcardScenarioSupport {
   }
 
   static String diarySource(long diary) {
-    return "{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "},\"consent\":true,\"adultConfirmed\":true}";
+    return "{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "}," + CONFIRMED_CONSENT + "}";
   }
 
   static String withNote(long diary, String note) {
@@ -173,7 +176,7 @@ abstract class PostcardScenarioSupport {
         + diary
         + "},\"note\":\""
         + note
-        + "\",\"consent\":true,\"adultConfirmed\":true}";
+        + "\"," + CONFIRMED_CONSENT + "}";
   }
 
   long created(ResultActions result) throws Exception {
@@ -215,8 +218,13 @@ abstract class PostcardScenarioSupport {
   }
 
   String command(long member, long pet, long diary) {
-    requestUseCase.request(new RequestPostcardCommand(member, pet, "DIARY", diary, null, true, true));
+    requestUseCase.request(confirmedDiaryCommand(member, pet, diary));
     return "accepted";
+  }
+
+  static RequestPostcardCommand confirmedDiaryCommand(long member, long pet, long diary) {
+    return new RequestPostcardCommand(
+        member, pet, "DIARY", diary, null, true, true, true, PostcardConsentPolicy.CURRENT_VERSION);
   }
 
   List<String> race(List<Callable<String>> tasks) throws Exception {

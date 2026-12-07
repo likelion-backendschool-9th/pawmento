@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.pet.application.exception.PetHasRecordsException;
 import com.pawmento.pet.application.port.in.*;
-import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,8 +56,7 @@ class PostcardPetDeletionScenarioTest extends PostcardScenarioSupport {
         pool.submit(
             () -> {
               try {
-                requestUseCase.request(
-                    new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, true));
+                requestUseCase.request(confirmedDiaryCommand(a, pet, diary));
                 return "accepted";
               } catch (RuntimeException e) {
                 return e.getClass().getSimpleName();
