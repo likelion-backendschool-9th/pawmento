@@ -17,7 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 
 // 발급 5분이 지난 액세스 토큰을 같은 내용으로 다시 발급한다 (#898).
-// 요청이 올 때마다 연장되어, 쓰는 동안에는 로그인이 풀리지 않고 유효 시간 동안 요청이 없을 때만 끊긴다(슬라이딩 만료).
+// 요청이 올 때마다 연장되어, 쓰는 동안에는 로그인이 풀리지 않고 마지막 요청 뒤 55~60분 동안 요청이 없을 때만 끊긴다(슬라이딩 만료).
 // 필터가 아니라 빈으로 둔다. 보안 설정만 띄우는 @WebMvcTest에는 이 빈이 없어 SecurityConfig가 연장 필터를 넣지 않는다
 @Component
 @RequiredArgsConstructor

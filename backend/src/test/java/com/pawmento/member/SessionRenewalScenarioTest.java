@@ -60,7 +60,7 @@ class SessionRenewalScenarioTest {
 
 	@Test
 	@DisplayName("#898-S1 발급 5분이 안 된 토큰은 쿠키를 바꾸지 않고, 5분이 지난 토큰은 같은 회원·역할·세대로 1시간짜리 새 쿠키를 받아 그 쿠키로 계속 쓴다")
-	void renewsAfterHalfLife() throws Exception {
+	void renewsAfterFiveMinutes() throws Exception {
 		long memberId = signUp();
 
 		mockMvc.perform(get(ME).cookie(tokenIssuedAgo(memberId, "USER", Duration.ofMinutes(4))))
