@@ -64,6 +64,8 @@ test("#365-S13 댓글 목록 20개와 작성자·커서, 글 목록·상세의 �
     ...comments.map(({ commentId, authorId }) => ({ id: String(commentId), authorId: String(authorId), author: "하루#A1B2" })),
     { id: "31", authorId: "24", author: "탈퇴한 회원입니다" },
   ]);
+  assert.ok(page.comments.slice(0, 19).every(({ authorWithdrawn }) => authorWithdrawn === false));
+  assert.equal(page.comments[19].authorWithdrawn, true);
   assert.equal(page.nextCursor, "31");
   assert.equal((await source.comments.list({ postId: "1", cursor: page.nextCursor })).nextCursor, null);
 
@@ -103,7 +105,7 @@ test("#365-S13 댓글 작성·수정·삭제는 POST·PUT·DELETE로 요청하�
 
   assert.equal(await api.create("1", commentDto.body), "12");
   assert.deepEqual(await api.edit("1", "12", body), {
-    id: "12", authorId: "5", author: "하루#A1B2", body, createdAt: commentDto.createdAt, edited: true,
+    id: "12", authorId: "5", author: "하루#A1B2", authorWithdrawn: false, body, createdAt: commentDto.createdAt, edited: true,
   });
   assert.equal(await api.remove("1", "12"), undefined);
   await assert.rejects(api.edit("1", "13", body), { name: "ApiError", status: 409, code: "CONFLICT", message });

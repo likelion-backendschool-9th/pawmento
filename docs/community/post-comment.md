@@ -149,7 +149,7 @@
 - Then  확인 뒤 목록과 댓글 수에서 빠진다
 - When  목록으로 돌아간다
 - Then  글 카드에 서버의 댓글 수가 보인다
-- When  글 카드나 내 피드 카드의 댓글 수를 눌러 `/community/1#comments`로 온다
+- When  내 피드 카드의 댓글 수를 눌러 `/community/1#comments`로 온다 (고침 #787: 커뮤니티 글 카드는 카드 전체가 상세 링크라 댓글 수에 따로 링크를 걸지 않음)
 - Then  댓글 영역으로 스크롤되고 입력란에 포커스가 간다([feed.md](../mypage/feed.md#정한-것)). 데모 `PostDetail`의 `#comments` 처리와 같은 동작을 서버 상세(`ServerPostDetail`)에 붙인다
 - Given 데모로 시작한 계정으로 같은 화면을 연다
 - Then  댓글은 지금처럼 브라우저 저장소로 동작하고 댓글 API는 불리지 않는다

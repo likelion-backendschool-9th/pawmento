@@ -55,6 +55,7 @@ function toComment(dto: CommentDto): Comment {
     id: toId(dto.commentId, "댓글 id"),
     authorId: toId(dto.authorId, "작성자 id"),
     author: dto.authorTag === null ? "탈퇴한 회원입니다" : `${dto.authorNickname}#${dto.authorTag}`,
+    authorWithdrawn: dto.authorTag === null,
     body: dto.body,
     createdAt: dto.createdAt,
     edited: dto.edited,

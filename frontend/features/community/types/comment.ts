@@ -2,6 +2,7 @@ export type Comment = {
   id: string;
   authorId: string;
   author: string;
+  authorWithdrawn: boolean;
   body: string;
   createdAt: string;
   edited: boolean;
