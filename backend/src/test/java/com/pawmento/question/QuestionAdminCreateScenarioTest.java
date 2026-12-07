@@ -164,7 +164,7 @@ class QuestionAdminCreateScenarioTest {
                 .as("input=%s", input).isEqualTo("VALIDATION");
           });
     }
-    for (String field : new String[]{"enabled", "questionId", "seedKey", "version", "createdAt", "updatedAt", "memberId"}) {
+    for (String field : new String[]{"enabled", "questionId", "seedKey", "version", "createdAt", "updatedAt", "memberId", "unknownKeys"}) {
       String input = "{\"mode\":\"ACTIVE\",\"content\":\"test\",\"" + field + "\":false}";
       as(admin, "ADMIN", post("/api/v1/admin/questions").contentType(MediaType.APPLICATION_JSON).content(input))
           .andExpect(result -> assertThat(result.getResponse().getStatus()).as("input=%s", input).isEqualTo(400));

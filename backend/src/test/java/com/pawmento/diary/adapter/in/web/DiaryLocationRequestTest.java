@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.pawmento.diary.application.port.in.DiaryLocationChange;
 import com.pawmento.global.exception.RuleViolationException;
+import com.pawmento.global.web.RejectUnknownJsonKeysHandler;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +14,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 위치 객체를 웹 요청과 같은 순서로 읽는다: Jackson(StrictJson) → Bean Validation → DiaryLocationChange (#675에서 DiaryLocationRequestValuesTest를 옮김)
 class DiaryLocationRequestTest {
-  private final JsonMapper mapper = JsonMapper.builder().build();
+  // 웹과 같이 모르는 키 거절 처리기를 단다(global.web.JsonConfig)
+  private final JsonMapper mapper =
+      JsonMapper.builder().addHandler(new RejectUnknownJsonKeysHandler()).build();
   private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
   private DiaryLocationChange parse(String json) {
@@ -70,6 +73,10 @@ class DiaryLocationRequestTest {
         new String[] {"revision", "source", "sourceAssetId", "createdBy", "extra"}) {
       String json = "{\"mode\":\"MANUAL\",\"latitude\":37,\"longitude\":127,\"" + field + "\":1}";
       assertRejected(json);
+    }
+    // 모르는 키를 모으던 구성요소 이름(unknownKeys)으로 보내도 거절한다
+    for (String value : new String[] {"{\"y\":1}", "null", "{}"}) {
+      assertRejected("{\"mode\":\"AUTO\",\"unknownKeys\":" + value + "}");
     }
     for (String mode : new String[] {"NONE", "AUTO"}) {
       for (String field : new String[] {"\"latitude\":0", "\"longitude\":0", "\"placeName\":\" \""}) {
