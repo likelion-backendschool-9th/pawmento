@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -279,7 +280,7 @@ class SocialAccountLinkScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#109-S10 연결 시작은 로그인하지 않으면 401이고, Content-Type: application/json 없이 부르면 415이며, local이나 모르는 제공자는 400이다. 어느 경우에도 연결 요청이 저장되지 않는다")
+	@DisplayName("#109-S10 연결 시작은 로그인하지 않으면 401이고, Content-Type: application/json 없이 부르면 415이며, local이나 모르는 제공자는 400이다. 어느 경우에도 연결 요청이 저장되지 않는다. 해제도 로그인하지 않으면 401, JSON 형식 없이 부르면 415, local이나 모르는 제공자는 400이고 떼지 않는다")
 	void linkStateRejected() throws Exception {
 		Long memberId = signUp();
 		Cookie access = login(memberId);
@@ -290,6 +291,15 @@ class SocialAccountLinkScenarioTest {
 		for (String provider : List.of("local", "twitter")) {
 			linkState(access, null, provider).andExpect(status().isBadRequest());
 		}
+		// 해제도 본문 없이 JSON 형식을 요구한다
+		linkedRow(memberId, "GOOGLE", "g-" + UUID.randomUUID());
+		mockMvc.perform(delete(LINK + "google").cookie(access)).andExpect(status().isUnsupportedMediaType());
+		mockMvc.perform(delete(LINK + "google").contentType(MediaType.APPLICATION_JSON))
+			.andExpect(status().isUnauthorized());
+		for (String provider : List.of("local", "twitter")) {
+			unlink(access, provider).andExpect(status().isBadRequest());
+		}
+		assertThat(linkedProviders(memberId)).as("거절 뒤 소셜 계정").containsExactly("GOOGLE");
 
 		assertThat(rows(memberId)).isEmpty();
 	}
@@ -297,6 +307,75 @@ class SocialAccountLinkScenarioTest {
 	private ResultActions linkState(Cookie access, Cookie browser, String provider) throws Exception {
 		Cookie[] cookies = browser == null ? new Cookie[] { access } : new Cookie[] { access, browser };
 		return mockMvc.perform(post(LINK + provider + "/link-state").cookie(cookies).contentType(MediaType.APPLICATION_JSON));
+	}
+
+	@Test
+	@DisplayName("#109-S12 비밀번호가 있고 구글이 연결된 회원이 구글을 해제하면 204이고 목록에 구글이 없다. 그 구글 계정으로 로그인하면 처음 소셜 로그인으로 다뤄져 다른 회원이 된다")
+	void unlink() throws Exception {
+		Long a = signUp();
+		String sub = "g-" + UUID.randomUUID();
+		linkedRow(a, "GOOGLE", sub);
+		Cookie access = login(a);
+
+		unlink(access, "google").andExpect(status().isNoContent());
+
+		assertThat(linkedProviders(a)).isEmpty();
+		MvcResult google = socialLogin("google", AuthProvider.GOOGLE, sub).andExpect(status().isOk()).andReturn();
+		assertThat(idOf(google)).as("해제한 구글로 로그인한 회원").isNotEqualTo(a);
+	}
+
+	@Test
+	@DisplayName("#109-S13 구글로만 가입한 회원이 구글을 해제하면 마지막 로그인 방법이라 409이고 구글이 그대로 남는다. 연결되지 않은 제공자를 해제하면 204다")
+	void lastLoginMethod() throws Exception {
+		MvcResult google = socialLogin("google", AuthProvider.GOOGLE, "g-" + UUID.randomUUID())
+			.andExpect(status().isOk()).andReturn();
+		Long g = idOf(google);
+		Cookie access = accessOf(google);
+
+		unlink(access, "google").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONFLICT"));
+		unlink(access, "kakao").andExpect(status().isNoContent());
+
+		assertThat(linkedProviders(g)).containsExactly("GOOGLE");
+	}
+
+	@Test
+	@DisplayName("#109-S14 [동시성] 구글·카카오만 연결된 소셜 회원이 두 계정을 동시에 해제하면 하나만 204이고 다른 하나는 409이며 로그인 방법이 하나 남는다")
+	void concurrentUnlink() throws Exception {
+		MvcResult google = socialLogin("google", AuthProvider.GOOGLE, "g-" + UUID.randomUUID())
+			.andExpect(status().isOk()).andReturn();
+		Long g = idOf(google);
+		Cookie access = accessOf(google);
+		linkedRow(g, "KAKAO", "k-" + UUID.randomUUID());
+
+		List<Integer> statuses = concurrently(
+				() -> unlink(access, "google").andReturn().getResponse().getStatus(),
+				() -> unlink(access, "kakao").andReturn().getResponse().getStatus());
+
+		assertThat(statuses).containsExactlyInAnyOrder(204, 409);
+		assertThat(linkedProviders(g)).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("#109-S16 구글로만 가입한 회원도 네이버를 연결하면 목록에 구글·네이버가 있고, 구글을 해제하면 네이버만 남으며, 그 네이버로 로그인하면 같은 회원이다")
+	void socialOnlyMemberLinksAndUnlinks() throws Exception {
+		MvcResult google = socialLogin("google", AuthProvider.GOOGLE, "g-" + UUID.randomUUID())
+			.andExpect(status().isOk()).andReturn();
+		Long g = idOf(google);
+		Cookie access = accessOf(google);
+		String naverSub = "n-" + UUID.randomUUID();
+		String naverCode = profileCode(AuthProvider.NAVER, naverSub);
+		Started started = start(access, null, "naver");
+
+		link(access, started.browser(), "naver", naverCode, started.state()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasPassword").value(false))
+			.andExpect(jsonPath("$.socialAccounts.length()").value(2))
+			.andExpect(jsonPath("$.socialAccounts[0].provider").value("GOOGLE"))
+			.andExpect(jsonPath("$.socialAccounts[1].provider").value("NAVER"));
+		unlink(access, "google").andExpect(status().isNoContent());
+
+		assertThat(linkedProviders(g)).containsExactly("NAVER");
+		MvcResult naver = socialLogin("naver", AuthProvider.NAVER, naverSub).andExpect(status().isOk()).andReturn();
+		assertThat(idOf(naver)).as("네이버로 로그인한 회원").isEqualTo(g);
 	}
 
 	private record Started(String state, Cookie browser) {
@@ -318,6 +397,35 @@ class SocialAccountLinkScenarioTest {
 		return mockMvc.perform(post(LINK + provider).cookie(cookies).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"code\":\"%s\",\"state\":%s,\"redirectUri\":\"%s\"}".formatted(code, stateJson,
 					REDIRECT_URI)));
+	}
+
+	private ResultActions unlink(Cookie access, String provider) throws Exception {
+		return mockMvc.perform(delete(LINK + provider).cookie(access).contentType(MediaType.APPLICATION_JSON));
+	}
+
+	// 그 제공자 계정으로 소셜 로그인한다. 처음이면 가입된다
+	private ResultActions socialLogin(String path, AuthProvider provider, String sub) throws Exception {
+		return mockMvc.perform(post("/api/v1/auth/oauth/" + path).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"code\":\"%s\",\"redirectUri\":\"%s\"}".formatted(profileCode(provider, sub),
+					REDIRECT_URI)));
+	}
+
+	// code 하나에 제공자 계정 하나를 정해 두고 그 code를 돌려준다. 이메일은 계정마다 다르다
+	private String profileCode(AuthProvider provider, String sub) {
+		String code = "code-" + sub;
+		doReturn(new SocialProfile(provider, sub, sub + "@example.com", "다윗"))
+			.when(socialProfiles).load(any(), eq(code), any(), any());
+		return code;
+	}
+
+	private static Long idOf(MvcResult result) throws Exception {
+		return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.id")).longValue();
+	}
+
+	private static Cookie accessOf(MvcResult result) {
+		Cookie cookie = result.getResponse().getCookie(AccessTokenCookie.NAME);
+		assertThat(cookie).isNotNull();
+		return new Cookie(AccessTokenCookie.NAME, cookie.getValue());
 	}
 
 	// code 하나에 카카오 계정 하나를 정해 두고 그 code를 돌려준다. 같은 계정이면 같은 code다

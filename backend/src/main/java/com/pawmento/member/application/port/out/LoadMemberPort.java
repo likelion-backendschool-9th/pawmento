@@ -30,7 +30,11 @@ public interface LoadMemberPort {
 	// 동의 저장이 그 사이 커밋된 탈퇴를 옛 상태로 덮지 않도록 잠그고 읽는다 (#506-S9, #532 리뷰)
 	Optional<Member> loadForConsent(Long memberId);
 
-		// 소셜 회원을 제공자와 제공자 사용자 id로 찾는다
+	// 로그인 방법을 세고 떼는 동안 같은 회원의 소셜 계정 해제끼리 줄을 세우도록 잠그고 읽는다 (#109-S14).
+	// 비밀번호 설정은 이 잠금을 쓰지 않는다. 지금은 방법을 늘리기만 해서 괜찮지만, 비밀번호를 지우는 기능을 만들면 이 잠금을 함께 써야 한다
+	Optional<Member> loadForLoginMethodChange(Long memberId);
+
+	// 소셜 회원을 제공자와 제공자 사용자 id로 찾는다
 	Optional<Member> loadByProvider(AuthProvider provider, String providerUserId);
 
 	// 여러 회원을 한 번의 쿼리로 읽는다. 없는 id는 결과에서 빠진다

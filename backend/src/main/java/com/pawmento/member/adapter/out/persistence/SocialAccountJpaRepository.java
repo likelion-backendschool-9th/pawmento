@@ -25,4 +25,9 @@ interface SocialAccountJpaRepository extends JpaRepository<SocialAccountJpaEntit
 
     // #109-S8 이 회원에 같은 제공자의 계정이 이미 있는지
     boolean existsByMemberIdAndProvider(Long memberId, AuthProvider provider);
+
+    // #109-R5 그 회원의 그 제공자 계정을 뗀다
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from SocialAccountJpaEntity s where s.memberId = :memberId and s.provider = :provider")
+    int deleteByMemberAndProvider(@Param("memberId") Long memberId, @Param("provider") AuthProvider provider);
 }
