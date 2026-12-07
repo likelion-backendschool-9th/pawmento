@@ -90,7 +90,7 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - Then  글 7의 신고 기록은 남는다
 
 ## 6. 숨긴 글의 댓글과 첨부 (#864-R6)
-숨긴 글의 댓글 목록·댓글 작성·첨부 이미지는 작성자를 포함해 모두 404다. 이미 달린 댓글은 그 댓글 작성자가 지울 수만 있다.
+숨긴 글의 댓글 목록·작성·수정과 첨부 이미지 요청은 모두 404다. 댓글 작성자는 자기 댓글을 지울 수 있다. 글 작성자를 포함한 다른 회원의 댓글 삭제 요청은 404다.
 
 #864-S9 정상 [테스트]
 - Given 숨긴 글 7(작성자 A)에 이미지 1장과 B의 댓글 1개가 있다
@@ -105,6 +105,8 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - Given S9의 B 댓글이 있다
 - When  B가 그 댓글을 고친다
 - Then  404이고 댓글은 그대로다
+- When  댓글 작성자가 아닌 회원(글 작성자 포함)이 그 댓글의 삭제를 요청한다
+- Then  404이고 댓글은 그대로다 (고침 #912: 댓글이 있다는 것을 알리지 않음)
 - When  B가 그 댓글을 지운다
 - Then  204다
 
@@ -156,6 +158,9 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - Then  "사진을 다시 올려 주세요." 대신 폼이 숨김 안내로 바뀐다. 저장 409를 받으면 글을 다시 읽고, 숨김 응답이면 안내로 바꾼다
 - When  A가 상세에서 글을 지운다
 - Then  지금처럼 삭제 알림 뒤 목록으로 간다
+- Given A가 공개 글 9에서 자기가 쓴 댓글의 수정 폼을 열어 둔 사이 글 9를 DB에서 숨겼다
+- When  A가 댓글을 저장한다
+- Then  댓글 수정 응답은 404다. 화면은 글 상세를 다시 읽어 제목과 숨김 안내, 글 삭제 버튼을 표시한다 (고침 #912: 글 숨김으로 인한 404를 댓글 삭제와 구분)
 
 ## 범위 밖
 - 숨김 해제, 이의 제기, 숨긴 글만 모아 보는 "내 글 목록", 댓글 자체를 숨기는 기능(#603).
@@ -192,7 +197,8 @@ PR 5개를 각각 #864의 서브 이슈로 올린다. 숨김 입력 포트(4단�
 ### 3단계 #913 숨긴 글 화면 (PR 4, S13, S14)
 
 - 2a단계 #911 배포 뒤, 4단계 #914보다 먼저 배포한다. 수정 폼 저장 409 뒤 다시 읽어 숨김 안내로 바꾸는 흐름을 포함한다
-- 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`), `types/post.ts`(`PostDetail`의 공개·숨김 구분), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만)
+- 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`), `types/post.ts`(`PostDetail`의 공개·숨김 구분), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만), `frontend/features/community/components/ServerPostComments.tsx`(댓글 수정 404 처리)
+- 지금 화면은 댓글 수정이 404를 받으면 "이미 삭제된 댓글이에요."를 표시하고 댓글을 목록에서 지운다. 수정이 404를 받으면 글 상세를 다시 읽어 숨김 응답일 때 숨김 안내로 바꾼다. 댓글만 삭제됐으면 기존 메시지를 표시하고 댓글을 목록에서 지운다.
 - 테스트: `tests/community-post-api.test.ts`에 S13을 더한다
 - 확인: `frontend/`에서 `npm run lint`, `npx tsc --noEmit`, `node --experimental-strip-types --test tests/community-post-api.test.ts`. S14는 로컬에서 DB에 숨김 시각을 넣고 본다
 
