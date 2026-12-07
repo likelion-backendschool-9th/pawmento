@@ -99,4 +99,4 @@
 ## 참고
 
 - [공통 반려동물 선택과 진입](../frontend-structure/server-entry.md) · [0마리 최초 설정 정책](home-entry.md#0마리-최초-설정-경계)
-- [관리 상세 제거 컴포넌트](../../frontend/features/pet/components/PetManagementRemoval.tsx) · [기존 제거 흐름](../../frontend/features/pet/utils/petManagementRemoval.ts)
+- [관리 카드 제거 컴포넌트](../../frontend/features/pet/components/PetManagementRemoval.tsx) · [기존 제거 흐름](../../frontend/features/pet/utils/petManagementRemoval.ts)
