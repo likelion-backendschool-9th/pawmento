@@ -14,7 +14,7 @@
 #125-S1 정상 [테스트]
 - Given 회원 A의 반려동물 콩이(petId 10)가 `GARDEN` 모드다
 - Given 콩이의 질문 "오늘 가장 좋아한 장소는?"에 A가 쓴 답변 5번이 있고, 글 "공원 벤치 옆 낙엽 더미"와 사진 두 장(첨부 순서 31, 32)이 있다
-- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"QUESTION_ANSWER","id":5},"consent":true}`를 보낸다
+- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"QUESTION_ANSWER","id":5},"consent":true,"adultConfirmed":true}`를 보낸다. (고침 #797: 만 18세 이상 확인 추가)
 - Then  202와 `{"postcardId": 1, "status": "PROCESSING"}`을 받는다
 - Then  `GET /api/v1/postcards/1?petId=10`이 `source: {"kind":"QUESTION_ANSWER","id":5}`를 돌려준다
 - Then  같은 상세의 `text`가 `"공원 벤치 옆 낙엽 더미"`다
@@ -45,7 +45,7 @@
 
 #125-S4 프롬프트에 질문과 답변 [테스트]
 - Given 생성 요청에 질문 "오늘 가장 좋아한 장소는?"과 3,000자 답변이 있다
-- When  Cloudflare 어댑터가 프롬프트를 만든다
+- When  Gemini 어댑터가 프롬프트를 만든다. (고침 #797: Gemini 어댑터로 검증)
 - Then  프롬프트에 질문 전체와 답변 앞 1,000자가 따로 들어간다
 - Then  질문 답변 엽서의 프롬프트에는 일기 문구("owner's diary")가 들어가지 않는다
 
@@ -97,19 +97,19 @@
      - 범위 밖의 질문 답변 원본 항목을 지운다
    - 파일: `docs/legal/service-terms.md` 근거의 AI 기능 항목. "일기 글"만 적은 근거에 질문 원문과 답변 글을 더한다. 약관 본문은 "기록의 사진과 글"이라 바꾸지 않는다
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.PostcardScenarioTest' --tests 'com.pawmento.postcard.PostcardWorkScenarioTest' --tests '*PostcardSchemaUpgradeTest'` (원격 Docker), `./gradlew test --tests '*HexagonalArchitectureTest' --tests '*QuestionArchitectureTest'` (로컬)
-2. Cloudflare 프롬프트에 질문 넣기 — #125-S4
-   - 파일: `postcard/adapter/out/ai/CloudflarePostcardImageAdapter`, `CloudflarePostcardImageAdapterTest`
-   - 확인: `./gradlew test --tests '*CloudflarePostcardImageAdapterTest'`
+2. Gemini 프롬프트에 질문 넣기 — #125-S4
+   - 파일: `postcard/adapter/out/ai/GeminiPostcardImageAdapter`, `GeminiPostcardImageAdapterTest`
+   - 확인: `./gradlew test --tests '*GeminiPostcardImageAdapterTest'`
 3. 엽서 그림 재료에서 품종 빼기 — [#512](https://github.com/likelion-backendschool-9th/pawmento/issues/512)의 시나리오 1~4
    - 파일: `RequestPostcardService`, `PostcardPet`, `Postcard`(`sourcePetBreed`), `PostcardImageRequest`, `ProcessPostcardWorkService`, `CloudflarePostcardImageAdapter`, `FakePostcardImageAdapter`와 각 테스트, `docs/postcard/generate.md`(#103-S4·S15, 데이터 구조, 정한 것의 생성기 재료·동의·아이 모습 문장)
    - 파일: `PetPostcardAdapter`(pet에서 품종을 읽지 않는다), `PostcardJpaEntity`(`sourcePetBreed` 필드), `docs/legal/service-terms.md`의 외부 AI 서비스 조항 본문과 근거의 AI 기능 항목("종류·품종"·"종·품종"을 종만으로), `docs/legal/privacy-consent.md`의 AI 기능 수집 항목과 Cloudflare 제공 항목(PR #566 리뷰 반영)
    - `postcards.source_pet_breed` 열은 이번에 지우지 않는다. 코드에서 읽고 쓰는 곳만 없애고, 새 엽서에는 `null`로 남는다. `ddl-auto: update`는 열을 지우지 않으므로 [#516](../pet/species-selection.md)의 `pets.breed` 삭제 때 함께 지운다. (2026-12-03 담당자 결정)
    - 시나리오. 테스트 이름은 이 번호로 시작한다. 바뀐 #103 시나리오는 번호를 그대로 두고 `(고침 #512: 엽서 재료에서 품종 제외)`를 붙인다
-     - #512-S1 [테스트] Given 콩이는 종 `DOG`, 품종 `말티즈`가 서버에 남아 있다. When 엽서를 요청하고 생성 작업이 돈다. Then 생성기는 종 `DOG`만 받고, Cloudflare 프롬프트에 품종이 없다
-     - #512-S2 [테스트] Given 사진이 없는 원본이다. When Cloudflare 어댑터가 프롬프트를 만든다. Then 아이 모습을 종으로만 적는다(`cat`, `(breed: …)` 없음)
+     - #512-S1 [테스트] Given 콩이는 종 `DOG`, 품종 `말티즈`가 서버에 남아 있다. When 엽서를 요청하고 생성 작업이 돈다. Then 생성기는 종 `DOG`만 받는다. Gemini 프롬프트에서 품종을 제외하는 것은 #512-S2가 확인한다. (고침 #797: Gemini 프롬프트 검증 연결)
+     - #512-S2 [테스트] Given 사진이 없는 원본이다. When Gemini 어댑터가 프롬프트를 만든다. Then 아이 모습을 종으로만 적는다(`cat`, `(breed: …)` 없음). (고침 #797: Gemini 어댑터로 검증)
      - #512-S3 [테스트] Given 이 변경 전에 요청돼 `source_pet_breed`에 `말티즈`가 저장된 만드는 중 엽서가 있다. When 생성 작업이 돈다. Then 품종 없이 그려 `COMPLETED`가 되고, 목록·상세 응답 필드는 이전과 같다
      - #512-S4 [직접] Given `docs/postcard/generate.md`, `docs/legal/service-terms.md`의 본문·근거, `docs/legal/privacy-consent.md`의 AI 수집·제공 항목. When 품종을 보낸다는 문장을 찾는다. Then 생성기 재료·외부 전송·동의·아이 모습·복사 재료 문장이 종만 적고, 바뀐 문장마다 `(고침 #512: 엽서 재료에서 품종 제외)`가 있다
-   - 확인: `./gradlew test --tests 'com.pawmento.postcard.PostcardWorkScenarioTest' --tests '*CloudflarePostcardImageAdapterTest'` (원격 Docker)
+   - 확인: `./gradlew test --tests 'com.pawmento.postcard.PostcardWorkScenarioTest' --tests '*GeminiPostcardImageAdapterTest'` (원격 Docker)
 
 ## 정한 것
 - 엽서는 본인이 쓴 일기와 질문 답변으로만 만든다. 다른 가족이 쓴 기록은 개인정보라 재료로 쓰지 않는다. (2026-12-03 담당자 결정. 앞서 나온 가족 기록 허용안은 취소)
@@ -138,5 +138,5 @@
 - `GetQuestionAnswerService`는 클래스에 `REQUIRES_NEW` + `REPEATABLE_READ` 읽기 전용 트랜잭션을 건다(`GetQuestionAnswerService.java:12-15`). 엽서 요청 트랜잭션 안에서 불러도 별도 트랜잭션으로 읽는다. 사진을 읽는 `GetQuestionFileService`는 엽서 트랜잭션에 참여한다.
 - 질문 답변 삭제는 첨부를 비운 뒤 행을 지우는 hard delete다(`DeleteQuestionAnswerService.java:17-20`). 그래서 요청 때 사진까지 복사해야 한다(일기와 같은 `sources/{엽서ID}.jpg`, `VolumePostcardFileAdapter.java:25-34`).
 - postcard `domain`은 다른 도메인을 import할 수 없다(`HexagonalArchitectureTest.java:19-40`, #52-S9). `adapter/out/persistence`는 어떤 `application.port.in`도 import할 수 없다(`HexagonalArchitectureTest.java:53-55`). question `domain`·`application`도 다른 도메인을 import할 수 없다(`QuestionArchitectureTest.java:39-68`, #31-S21). 일기 어댑터는 `adapter/out/diary`에서 diary `port/in`만 부른다(`DiaryPostcardSourceAdapter.java:4-8`, `14`).
-- Cloudflare 프롬프트는 지금 원본 글을 "owner's diary" 문구로 넣고(`CloudflarePostcardImageAdapter.java:163`), 1,000자에서 자른다(`CloudflarePostcardImageAdapter.java:45`, `177-182`).
+- `GeminiPostcardImageAdapter`는 일기 원본의 글을 "owner's diary" 문구에 넣는다. `clip`은 이 글을 최대 1,000자로 줄인다. (고침 #797: Gemini 어댑터로 교체)
 - `postcards` 열은 `ddl-auto: update`가 엔티티로 만든다. 기본값 없는 NOT NULL 열은 행이 있는 테이블에 더해지지 않는다([#103 정한 것](generate.md#정한-것)의 `generator` 열). Hibernate는 `@Enumerated(STRING)` 열에 CHECK를 만들어, develop으로 만든 DB에는 `postcards_source_kind_check CHECK (source_kind = 'DIARY')`가 있다. enum에 값을 더하고 `ddl-auto: update`를 돌려도 이 제약은 바뀌지 않아 `QUESTION_ANSWER` 저장이 실패한다(PR #521 리뷰에서 Testcontainers로 재현). 새 테이블은 두 값을 모두 허용하므로 빈 DB로 도는 테스트로는 잡히지 않는다.
