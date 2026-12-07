@@ -20,6 +20,7 @@
 | [#626](https://github.com/likelion-backendschool-9th/pawmento/issues/626) | 계정별 마지막 아이 복원·0마리 최초 설정·실제 홈 연결 계획 | [home-entry.md](home-entry.md) |
 | [#708](https://github.com/likelion-backendschool-9th/pawmento/issues/708) | 마지막 반려동물 제거 경고와 완료 후 이동 | [제거 경고](last-pet-removal-warning.md) |
 | [#870](https://github.com/likelion-backendschool-9th/pawmento/issues/870) | 관리 카드의 삭제 버튼에 제거 흐름 연결 | [프로필 제거](management-screen-removal.md#관리-카드에서-제거-870) |
+| [#888](https://github.com/likelion-backendschool-9th/pawmento/issues/888) | 첫 반려동물 등록에서 시작 모드 선택 | [시작 모드 선택](start-mode.md) |
 
 ## 도메인 담당이 쓰는 방법
 
@@ -31,7 +32,7 @@
 
 ### 모드
 
-모드는 `ACTIVE` | `GARDEN`이다. 질문 배정·화면 톤은 이 값을 따른다. 전환은 **소유자가 반려동물 관리에서만** 하며, 헤더의 아이 선택은 저장된 모드를 불러올 뿐 바꾸지 않는다. (#46, 앱 데모·디자인 토큰)
+모드는 `ACTIVE` | `GARDEN`이다. 질문 배정·화면 톤은 이 값을 따른다. 전환은 **소유자가 반려동물 관리에서만** 하며, 헤더의 아이 선택은 저장된 모드를 불러올 뿐 바꾸지 않는다. (#46, 앱 데모·디자인 토큰) 첫 등록에서는 보호자가 시작 모드를 골라 등록과 함께 저장한다. (고침 #888: 데모의 첫 등록처럼 시작 공간을 고름)
 
 ## 정한 것
 
