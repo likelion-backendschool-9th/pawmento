@@ -7,7 +7,7 @@
 - 이번 범위: 서버 API까지. 기억 뽑기(무작위 일기 고르기)와 화면 연결은 다음 프론트엔드 이슈에서, 질문 답변·산책 원본, 프로필 사진·사진 추가 업로드, 다시 시도, 관리자 판매 연계는 각각 후속 이슈에서 한다. 요청 형식은 원본 종류를 받게 해 두어 후속 원본이 계약을 바꾸지 않는다([범위 밖](#범위-밖)).
 - 결정 필요: 없음
 - 맞출 것: 반려동물 삭제를 엽서가 막도록 pet의 `HasPetRecordsPort` 어댑터를 고친다(6단계). PR에서 pet 담당에게 리뷰를 요청한다.
-- 선행 조건: 7단계 전에 Cloudflare 계정을 만들고 Workers AI API 토큰을 발급한다(무료 계정, 결제 없음)
+- 선행 조건: #797-S11 전에 엽서 전용 Google 계정과 Cloud 프로젝트를 만든다. 결제 계정을 연결한 프로젝트에서 Gemini API 키를 발급한다. 같은 결제 계정에 월 $70 예산 알림을 만든다. (고침 #797: 유료 Gemini 프로젝트 준비)
 - 규모: 7단계
 
 ## 1. 생성 요청 (#103-R1)
@@ -15,7 +15,7 @@
 
 #103-S1 정상 [테스트]
 - Given 회원 A의 반려동물 콩이(petId 10)가 `GARDEN` 모드이고 일기 7번이 콩이의 것이다
-- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true}`를 보낸다
+- When  A가 `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true,"adultConfirmed":true}`를 보낸다. (고침 #797: 만 18세 이상 확인 추가)
 - Then  202와 `{"postcardId": 1, "status": "PROCESSING"}`을 받는다
 - Then  `GET /api/v1/postcards/1?petId=10`이 `status: "PROCESSING"`, `source: {"kind": "DIARY", "id": 7}`, `imageUrl: null`을 돌려준다
 
@@ -29,7 +29,7 @@
 - Given 반려동물 20이 회원 B의 것이다
 - When  A가 `POST /api/v1/postcards?petId=20`을 보낸다
 - Then  403과 `code: "FORBIDDEN"`을 받는다 (pet·diary와 같은 소유 확인)
-- When  A가 `consent`를 빼거나 `false`로 보낸다. 또는 `source`를 빼거나, 지원하지 않는 `kind`(`WALK`)를 보내거나, `note`를 200자 넘게 보낸다 (고침 #125: 질문 답변 원본 추가)
+- When  A가 `consent`나 `adultConfirmed`를 빼거나 `false`로 보낸다. 또는 `source`를 빼거나, 지원하지 않는 `kind`(`WALK`)를 보내거나, `note`를 200자 넘게 보낸다 (고침 #125: 질문 답변 원본 추가) (고침 #797: adultConfirmed 거절은 #797-S9가 확인)
 - Then  400과 `code: "VALIDATION"`을 받는다
 - Given 콩이의 일기 9번이 글 없이 음성만 있다. 일기 10번은 글 없이 열 수 없는 사진(`available: false`)만 있다
 - When  A가 `note` 없이 일기 9번과 10번으로 각각 요청한다
@@ -137,10 +137,8 @@
 - Then  생성기는 불리지 않는다
 
 #103-S7 실제 AI 서비스 [직접]
-- Given 개발 서버에 Cloudflare 계정 ID와 Workers AI API 토큰을 넣었다
+지난 확인이다. 지금은 #797-S11(gemini-generator.md)이 실제 서비스를 확인한다. 긴 글 자르기 경계 검사(#103-S7 [경계])는 GeminiPostcardImageAdapterTest에 남아 있다. (고침 #797: 실제 Gemini 확인으로 이동)
 - When  "바닷가에서 노을을 보며 산책했다" 글만 있는 일기, 같은 글과 반려동물 사진이 있는 일기, 사진만 있는 일기, 음성만 있는 일기에 설명 한 줄을 더한 요청으로 엽서를 하나씩 만든다
-- Then  넷 다 1분 안에 `COMPLETED`가 되고, 이미지가 1K 가로(3:2) 수채화풍이다. 사진이 있으면 털색·무늬가 사진 속 아이와 닮았고, 사진이 없으면 프로필의 종으로 그렸다 (고침 #512: 엽서 재료에서 품종 제외)
-- Then  같은 네 요청을 설정 모델 `@cf/black-forest-labs/flux-2-klein-9b`와 `@cf/black-forest-labs/flux-2-klein-4b`로 각각 만들어 품질, 응답 시간, 대시보드의 하루 Neuron 사용량을 비교하고 기본 모델을 확정한다 (고침 #103: 결제를 연결할 수 없어 Gemini 대신 Cloudflare Workers AI로 시작)
 
 ## 3. 목록·상세·이미지·삭제 (#103-R3)
 소유자는 반려동물별 엽서를 최신순으로 나눠 보고, 열어 보고, 지운다. 다른 반려동물의 엽서는 없는 것처럼 다룬다.
@@ -216,7 +214,7 @@
 
 | 요청 | 입력 | 응답 |
 | --- | --- | --- |
-| `POST /postcards?petId=` | `source`(`kind`, `id`), `note`(선택), `consent`(true 필수) | 202: `postcardId`, `status` |
+| `POST /postcards?petId=` | `source`(`kind`, `id`), `note`(선택), `consent`(true 필수), `adultConfirmed`(true 필수) (고침 #797: 만 18세 이상 확인 추가) | 202: `postcardId`, `status` |
 | `GET /postcards/usage?petId=` | 없음 | 200: `beta`, `dailyLimit`, `usedToday`, `remainingToday` |
 | `GET /postcards?petId=` | `size`(기본 20, 1~50), `cursor` | 200: `items`(요약), `nextCursor` |
 | `GET /postcards/{postcardId}?petId=` | 없음 | 200: 상세 |
@@ -246,7 +244,7 @@
 | | `source_note` | 요청의 추가 설명(200자 이하). 없으면 `null` |
 | | `source_pet_species` | 요청 때 복사한 반려동물 종. 사진이 없을 때 아이 모습을 맞춘다. 기존 `source_pet_breed` 열은 `pets.breed`와 함께 제거한다. (고침 #594: 기존 품종 컬럼 제거) |
 | | `source_photo_key` | 요청 때 복사한 첫 사진 썸네일 파일 이름. 사진이 없으면 `null`. 생성이 끝나면 파일을 지운다 |
-| | `generator` | 요청 때의 생성기 이름(`fake`, `cloudflare`). 동의를 받은 생성기로만 그린다. 열 기본값은 `fake`다 |
+| | `generator` | 요청 때의 생성기 이름을 저장한다. 새 요청에는 `fake` 또는 `gemini`를 저장한다. 열 기본값은 `fake`다. 기존 행에는 `cloudflare`가 남을 수 있다. 현재 생성기 이름이 저장된 이름과 다르면 외부로 보내지 않는다. 이 엽서는 `FAILED`로 바꾸고 회원당 횟수를 돌려준다. (고침 #797: Gemini 전환과 기존 생성기 값 처리) |
 | | `title`, `text` | 제목과 원본 글 앞 200자. 글이 없으면 `note`를 쓰고 둘 다 없으면 `""`를 쓴다. (고침 #125: 질문 답변 원본 추가) |
 | | `status`, `error_message`, `image_key`, `image_content_type` | 상태, 사용자용 실패 안내, 저장한 이미지 파일 이름과 형식 |
 | | `requested_on` | 요청한 날(Asia/Seoul). 실패 때 그날 횟수를 돌려줄 때 쓴다 |
@@ -261,7 +259,7 @@
 - 파일은 같은 폴더의 임시 이름(`*.part`)으로 쓴 뒤 이름을 바꿔, 쓰다 만 파일이 보이지 않게 한다.
 
 ## 범위 밖
-- 기억 뽑기, 프론트엔드 HTTP 어댑터 연결, 생성 동의 안내 화면(글과 사진이 외부 AI 서비스(지금은 Cloudflare)로 보내진다는 안내), 양면 다운로드: 다음 프론트엔드 이슈(#129)
+- 기억 뽑기, 프론트엔드 HTTP 어댑터 연결, 생성 동의 안내 화면(글과 사진을 외부 AI 서비스(Google Gemini API)로 보낸다는 안내), 양면 다운로드: 다음 프론트엔드 이슈(#129) (고침 #797: Google 전송 안내)
 - 사진 두 장 이상으로 그리기: 이번에는 첫 사진 한 장만 쓴다
 - 반려동물 프로필 사진으로 그림을 닮게 하는 것: 반려동물 등록에 프로필 사진을 더하는 작업 뒤 후속 이슈(#127). 사진이 없는 원본에서 프로필 사진을 외모 1순위로 쓴다
 - 엽서 요청 때 사진을 새로 올리거나 다른 일기 사진을 고르는 것: 프로필 사진과 같이 media 용도 정책을 정한 뒤 후속 이슈(#127)
@@ -292,25 +290,25 @@
 6. 반려동물 삭제를 엽서가 막게 연결 — S10, S11
    - 파일: `postcard/application/port/in/HasPostcardsUseCase.java`, pet의 `adapter/out/records/PetRecordsAdapter.java`(일기·질문 답변·엽서 중 하나라도 있으면 true), pet의 `PetPersistenceAdapter.deleteById`(외래 키 `fk_postcard_pet` 위반도 `PetHasRecordsException`으로 바꿈), postcard 저장 어댑터(`fk_postcard_pet` 위반을 반려동물 없음 404로 바꿈)
    - 확인: `./gradlew test --tests 'com.pawmento.postcard.*' --tests 'com.pawmento.pet.*'`
-7. Cloudflare Workers AI 이미지 어댑터와 설정 — S7
-   - 파일: `postcard/adapter/out/ai/CloudflarePostcardImageAdapter.java`, `CloudflareImageProperties.java`(`pawmento.postcard.cloudflare.account-id`·`api-token`·`model`), `application.yml`(`pawmento.postcard.generator`: `fake`·`cloudflare`), `.env.prod.example`(`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`), `docs/deploy.md`(토큰 설정)
-   - 확인: 개발 서버에서 S7
+7. AI 이미지 어댑터와 설정 — S7
+   - Cloudflare Workers AI 어댑터로 구현했다. #797에서 Gemini 어댑터로 바꿨다(gemini-generator.md 작업 순서 1·4단계).
+   - 지금 확인: `./gradlew test --tests '*GeminiPostcardImageAdapterTest'` (고침 #797: Gemini 어댑터로 교체)
 
 ## 정한 것
 - 이슈 #103의 첫 범위에서 기억 뽑기, 프로필 사진, 질문 답변·산책 원본, 관리자 판매 연계를 뺐다. 이번에는 고른 일기의 글과 첫 사진, 추가 설명, 종·품종으로 그림을 만든다. 질문 답변과 프로필 사진은 선행 기능(#31, 반려동물 프로필 사진)이 없고, 산책은 글·사진이 없어 설명 입력 흐름과 함께 따로 설계한다. 기억 뽑기는 화면 기능이다.
-- AI 이미지는 지금 Cloudflare Workers AI의 FLUX.2 klein 모델로 만든다. 품질은 Google Gemini 이미지 모델이 나았지만(같은 프롬프트와 사진으로 OpenAI GPT Image와 웹에서 비교, 2026-11-20 담당자 확인) 지금은 결제를 연결할 수 없다. Workers AI는 무료 계정에 하루 10,000 Neuron을 주고, 보낸 내용을 학습에 쓰지 않으며 일반 추론 요청의 입력·출력을 보관하지 않는다고 밝힌다. FLUX.2 klein은 참조 사진을 넣는 편집을 지원해 사진 속 아이를 닮게 그릴 수 있다. (2026-11-21 담당자 결정, 고침 #103: 결제 전이라 Gemini에서 바꿈)
-- 생성기는 `GeneratePostcardImagePort` 뒤의 어댑터로 두고 설정 `pawmento.postcard.generator`(`fake`, `cloudflare`)로 고른다. 결제를 연결하면 Gemini 어댑터를 후속 이슈에서 더하고 설정만 바꾼다. Gemini로 옮길 때 서비스 코드가 바뀌지 않게 아래처럼 둔다.
+- 생성기는 #797에서 Cloudflare Workers AI에서 Gemini로 바꿨다. 이전 선택 근거는 #103의 git 이력에 있다. (고침 #797: 유료 Gemini로 전환)
+- 생성기는 `GeneratePostcardImagePort` 뒤의 어댑터로 두고 설정 `pawmento.postcard.generator`(`fake`, `gemini`)로 고른다. 서비스 코드는 생성기를 바꿔도 같은 포트를 쓴다. (고침 #797: 생성기 설정값 변경)
   - 포트에는 재료(일기 글 또는 질문 원문과 답변 글, 추가 설명, 종, 사진 JPEG)만 넘기고, 프롬프트는 어댑터가 만든다. (고침 #125: 질문 답변 원본 추가) (고침 #512: 엽서 재료에서 품종 제외) 모델마다 잘 맞는 프롬프트가 다르다.
   - 포트는 이미지 바이트와 MIME 타입을 돌려주고, 엽서에 형식(`image_content_type`)을 저장한다. 생성기마다 PNG·JPEG가 다를 수 있다.
   - 실패(시간 초과, 차단, 빈 응답)는 어댑터가 공통 실패 예외로 바꾼다. 실패 전환과 환불 규칙은 생성기와 상관없다.
   - 엽서에 요청 때의 생성기 이름(`generator`)을 저장하고, 작업은 그 생성기로만 그린다. 생성기를 바꾼 순간 대기 중이던 엽서는 동의받은 곳과 다른 곳으로 보내지 않고 `FAILED`로 바꿔 회원당 횟수를 돌려준다. 서버에서 오픈 모델을 직접 돌리는 방식은 여러 팀이 같이 쓰는 개발 서버에 부담이 커서 쓰지 않고, 미리 그린 장면 그림을 고르는 방식은 매번 새 그림이 아니어서 쓰지 않는다.
-- 모델은 설정 `pawmento.postcard.cloudflare.model`로 둔다. 기본값은 `@cf/black-forest-labs/flux-2-klein-4b`다. S7에서 `flux-2-klein-9b`와 같은 사진으로 비교했더니 4b가 사진 속 털색·체형을 더 가깝게 따랐고, 응답이 약 두 배 빨랐다. 사용량도 512×512 조각 단위로 매겨, 대시보드로 확인한 1K 한 장이 약 106 Neuron으로 9b(약 1,380)의 13분의 1 정도다. 다만 순백색 털은 크림색으로, 노을 장면에서는 주황빛으로 물들어 그대로 재현하지 못한다. 모델을 바꿔도 코드는 고치지 않는다. (고침 #103: S7 비교로 9b에서 4b로 확정) `stable-diffusion-xl-base-1.0`은 2026-11-20에 종료 예정으로 표시돼 쓰지 않는다.
-- 계정·토큰 발급은 이슈 담당자가 한다. 토큰은 Workers AI 권한만 준다.
-- 키 없이 무료로 쓰는 공개 이미지 API(Pollinations 등)는 보낸 내용의 보관·공개 정책이 분명하지 않아, 사용자의 일기 글과 사진을 보내지 않는다. Gemini로 바꿀 때도 유료 등급 키만 쓴다.
+- 모델은 설정 `pawmento.postcard.gemini.model`로 둔다. 기본값은 `gemini-nano-banana-2.1`이다. 모델을 바꿔도 코드는 고치지 않는다. (고침 #797: Gemini 기본 모델 적용)
+- Google 계정과 Gemini API 키 발급은 이슈 담당자가 한다. 키는 Gemini API만 부를 수 있게 제한한다. (고침 #797: Gemini 키 발급)
+- 키 없이 무료로 쓰는 공개 이미지 API(Pollinations 등)는 보낸 내용의 보관·공개 정책이 분명하지 않아, 사용자의 일기 글과 사진을 보내지 않는다. Gemini는 유료 등급 키만 쓴다. (고침 #797: 유료 등급 키 사용)
 - 일기 글 또는 질문 원문과 답변 글, 첫 사진, 추가 설명, 반려동물 종이 외부 서비스로 보내지므로 생성 요청마다 `consent: true`를 받는다. (고침 #125: 질문 답변 원본 추가) (고침 #512: 엽서 재료에서 품종 제외) 동의는 웹 요청뿐 아니라 입력 포트(`RequestPostcardCommand`)로도 넘기고, 도메인이 횟수 차감과 저장 전에 확인한다. 웹이 아닌 경로로 불러도 동의 없이 만들지 않기 위해서다(PR #157 리뷰 반영). 안내 문구와 화면은 프론트엔드 이슈에서 만든다.
 - 도메인 이름은 `postcard`로 한다. 프론트 데모의 `Postcard` 타입과 같고, `card`는 UI 카드·결제 카드와 헷갈린다.
 - 엽서는 베타 기능으로 연다. 생성 품질과 실제 비용을 확인하는 기간이라 사용자에게 베타임과 하루 제한을 알린다. 베타 여부는 설정 `pawmento.postcard.beta`로 두고 `usage` 응답에 싣는다. 정식 전환 때 화면 문구와 제한을 함께 바꾼다.
-- 하루 제한은 베타 기간에 회원당 3장, 팀 전체 100장이다. Cloudflare 무료 한도를 쓰는 동안은 전체 상한을 설정으로 20장으로 낮춘다. 앱은 한국 시간 자정에, Cloudflare는 UTC 자정(한국 오전 9시)에 한도를 새로 세서 Cloudflare 하루에 앱의 이틀 치가 걸치므로, 두 배(40장)가 무료 한도 안에 들도록 정했다. 4b 장당 약 106 Neuron을 대시보드 반영 지연까지 감안해 약 210으로 잡으면 약 8,400 Neuron이다. 이는 워커가 밀리지 않고 처리할 때의 추정치로, 대기 요청이 쌓였다가 한꺼번에 처리되면 넘을 수 있고 넘친 호출은 실패해 횟수가 돌아온다. 9b였을 때는 같은 이유로 3장이었다. 날짜 기준을 맞추는 코드는 곧 Gemini로 옮길 예정이라 만들지 않는다. (고침 #103: PR #216 리뷰 반영으로 5장에서 3장, S7에서 4b로 정한 뒤 20장) 한도를 넘긴 호출은 실패로 끝나 회원당 횟수가 돌아온다. 회원당 제한은 프론트 데모(5장)보다 줄여 베타 기간 비용을 아낀다. 전체 상한은 키 유출이나 버그로 요청이 몰릴 때 비용을 막는다. 결제 예산 알림은 요청을 막지 않으므로 서버에서도 막는다. 두 값은 `application.yml` 설정으로 두어 결제 상황에 따라 코드 변경 없이 바꾼다.
+- 하루 제한은 베타 기간에 회원당 3장, 팀 전체 100장이다. (고침 #103: PR #216 리뷰 반영으로 5장에서 3장) 한도를 넘긴 호출은 실패로 끝나 회원당 횟수가 돌아온다. 회원당 제한은 프론트 데모(5장)보다 줄여 베타 기간 비용을 아낀다. 전체 상한은 키 유출이나 버그로 요청이 몰릴 때 비용을 막는다. 결제 예산 알림은 요청을 막지 않으므로 서버에서도 막는다. 두 값은 `application.yml` 설정으로 두어 결제 상황에 따라 코드 변경 없이 바꾼다. (고침 #797: 팀 전체 하루 상한을 100장으로 복원)
 - 횟수는 엽서 행이 아니라 따로 둔 사용 횟수로 센다. 엽서를 지워도 횟수는 돌아오지 않는다. 동시 요청은 그날 횟수 행을 잠가 한 건씩 처리한다.
 - 실패한 엽서는 회원당 횟수를 돌려준다. 서버나 AI 서비스 탓인 실패로 사용자가 제한을 잃지 않게 한다. 전체 횟수는 돌려주지 않는다. AI 서비스를 실제로 불렀고, 시간 초과는 그쪽에서 이미 그림을 만들어 한도를 썼거나 과금됐을 수 있다.
 - 다시 시도 API는 이번에 만들지 않는다. 사용자 흐름(자동 재시도, 실패 안내)을 보고 후속 이슈에서 설계한다.
@@ -335,8 +333,8 @@
 - 생성은 비동기다. 작업은 media처럼 스케줄러가 선점한 엽서를 하나씩 처리하며, 서버는 한 대로 본다. 선점이 조건부 갱신이라 서버가 늘어도 같은 엽서를 두 번 부르지 않는다.
 - 외부 호출은 60초가 지나면 실패로 처리하고, 이번에는 자동 재시도를 하지 않는다.
 - 선점한 지 10분이 넘은 `PROCESSING` 엽서는 다음 작업 때 `FAILED`로 바꾸고 회원당 횟수를 돌려준다. 60초 제한보다 충분히 길어 진행 중인 호출을 만료시키지 않는다.
-- 이미지는 1K 가로(3:2, 1248×832) 그림으로 받아 받은 형식 그대로 저장한다. Workers AI의 FLUX.2 klein은 JPEG로 준다. 사용량이 해상도에 따라 달라서 크기를 고정한다. (고침 #103: S7에서 응답이 JPEG임을 확인)
-- 사진은 원본 대신 media 썸네일(최대 512px JPEG, 1MiB 이하, EXIF 제거)을 보낸다. 원본은 최대 15MiB라 요청이 커지고 사용량도 는다. 털색·무늬를 알아보기에 부족하면 S7에서 크기를 다시 정한다.
+- Gemini에 `aspect_ratio: 3:2`, `image_size: 1K`로 그림을 요청한다. 받은 형식 그대로 저장한다. 사용량이 해상도에 따라 달라서 크기를 고정한다. (고침 #797: Gemini 이미지 요청 규격 적용)
+- Gemini에는 media 썸네일(최대 512px JPEG, 1MiB 이하, EXIF 제거)을 추가 축소 없이 보낸다. 원본은 최대 15MiB라 요청이 커지고 사용량도 는다. (고침 #797: 썸네일을 그대로 전송)
 - 이미지와 복사 사진은 설정 `pawmento.postcard.image-root`(기본은 media 볼륨 아래 `postcards/`)에 저장한다. media 정리 작업은 `tmp/` 아래만 지워 겹치지 않는다.
 - 파일 정리 작업은 1시간마다 돌고, 만든 지 1시간이 지난 파일만 본다. 저장 직후 DB 반영을 기다리는 파일을 지우지 않기 위해서다.
 - 엽서 제목은 "`<이름>`와 함께한 작은 순간"으로 고정하고(이름 끝에 받침이 있으면 "과"), 문구는 원본 글(일기 글 또는 답변 글) 앞 200자다. (고침 #125: 질문 답변 원본 추가) 글이 없으면 추가 설명을 문구로 쓴다.
@@ -350,7 +348,6 @@
 - 반려동물 삭제 차단은 pet의 `HasPetRecordsPort`를 `PetRecordsAdapter`가 구현한다(일기·질문 답변·엽서). 삭제 서비스는 이 포트로 확인한 뒤 지우고, 그사이 생긴 기록은 `PetPersistenceAdapter.deleteById`가 외래 키 이름(`fk_diary_entries_pet`, `fk_question_answer_pet`, `fk_postcard_pet`)과 SQLSTATE `23001`·`23503`으로 골라 409로 바꾼다. 다른 외래 키 위반은 그대로 던진다.
 - media 용도는 지금 `DIARY_ATTACHMENT`, `QUESTION_ANSWER_ATTACHMENT` 두 가지이며, AI 생성물은 별도 정책을 정한 뒤 확장한다고 적혀 있다([미디어](../media/upload.md#범위와-책임))
 - Gemini 이미지 모델은 장당 고정 가격이 아니라 출력 토큰으로 과금하고, 해상도가 클수록 비싸다. 1K 기준 `gemini-nano-banana-2.1` 약 $0.0336, `gemini-3.1-flash-image` 약 $0.067이다. 이미지 모델은 무료 등급에서 쓸 수 없다(2026-11 기준, [Gemini API 가격](https://ai.google.dev/gemini-api/docs/pricing))
-- Workers AI 무료 한도는 하루 10,000 Neuron이고 넘으면 1,000 Neuron당 $0.011이다. FLUX.2 klein 4B는 512×512 조각마다 입력 5.37 Neuron, 출력 26.05 Neuron이다. 9B는 첫 1MP에 1,363.64 Neuron, 그 뒤 1MP마다 181.82 Neuron이다. 응답은 base64 `image` 필드다(2026-11 기준, [Workers AI 가격](https://developers.cloudflare.com/workers-ai/platform/pricing/), [데이터 사용](https://developers.cloudflare.com/workers-ai/platform/data-usage/), [flux-2-klein-4b](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/), [flux-2-klein-9b](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-9b/))
 - 일기 첨부는 `GetDiaryEntryUseCase` 결과의 `attachments`(순서, `type`, `available`)로 알고, 파일은 `GetDiaryFileUseCase`(`thumbnail: true`)가 소유·첨부 관계를 확인한 뒤 돌려준다. media는 이미지 저장 때 메타데이터를 지우고 512px 썸네일을 만든다([일기 첨부](../diary/attachments.md), [미디어](../media/README.md))
 - 반려동물 등록은 `name`(필수), `species`(`DOG`·`CAT`·`OTHER`, 필수), `breed`(선택, 자유 입력), `birthday`(선택)를 받는다. 외모 정보와 프로필 사진은 없다
 - 산책(`Walk`)에는 시작·끝 시각과 경로 좌표만 있고, map 입력 포트는 시작·좌표 추가·끝·날짜별 목록뿐이다. 서버에 질문 답변 도메인은 아직 없다(#31 진행 중)
