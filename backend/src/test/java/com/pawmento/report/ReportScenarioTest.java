@@ -28,6 +28,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
+import com.pawmento.community.application.port.in.GetPostForReportQuery;
+import com.pawmento.community.application.port.in.GetPostForReportUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
@@ -65,6 +67,9 @@ class ReportScenarioTest {
 
 	@Autowired
 	private CreatePostUseCase createPostUseCase;
+
+	@Autowired
+	private GetPostForReportUseCase getPostForReportUseCase;
 
 	@Autowired
 	private SaveMediaAssetPort saveMediaAssets;
@@ -246,6 +251,30 @@ class ReportScenarioTest {
 		mockMvc.perform(post(REPORTS).contentType(MediaType.APPLICATION_JSON).content("""
 				{"targetType":"POST","targetId":%d,"reasonType":"SPAM"}""".formatted(visible)))
 			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	@DisplayName("#864-S8 숨긴 글에는 새 신고가 접수되지 않고 작성자가 지워도 기존 신고 기록은 남는다")
+	void hiddenPostRejectsNewReportAndKeepsExistingReportAfterDeletion() throws Exception {
+		Member author = loginAsNewMemberWithPet();
+		Member reporter = loginAsNewMember();
+		Member otherReporter = loginAsNewMember();
+		Long imageId = readyPostImage(author);
+		Long postId = createPostUseCase.create(new CreatePostCommand(author.id(), "LIFE", "숨길 글", "본문",
+				List.of(imageId)));
+		Long reportId = reportId(reporter, postId, "SPAM");
+		var originalReport = reportRow(reportId);
+		jdbcTemplate.update("UPDATE posts SET hidden_at = now(), version = version + 1 WHERE id = ?", postId);
+
+		report(otherReporter, postId, "SPAM").andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		assertThat(reportCount(postId, otherReporter.id())).isZero();
+		assertThat(getPostForReportUseCase.getAttachmentIds(new GetPostForReportQuery(postId))).isEmpty();
+
+		mockMvc.perform(delete(POSTS + "/{postId}", postId).cookie(author.cookie()))
+			.andExpect(status().isNoContent());
+		assertThat(reportRow(reportId)).isEqualTo(originalReport);
+		assertThat(snapshotAttachments(reportId)).containsExactly(Map.of("asset_id", imageId, "sort_order", 0));
 	}
 
 	@Test

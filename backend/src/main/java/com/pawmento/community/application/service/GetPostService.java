@@ -10,6 +10,7 @@ import com.pawmento.community.application.port.in.GetPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
 import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
+import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.domain.Post;
@@ -31,11 +32,13 @@ public class GetPostService implements GetPostUseCase {
 	@Transactional(readOnly = true)
 	public PostResult get(GetPostQuery query) {
 		communityAccess.requireAccess(query.memberId());
-		Post post = PostLookup.requirePost(loadPostPort, query.postId());
+		Post post = PostLookup.requirePostForMember(loadPostPort, query.postId(), query.memberId());
+		PostAuthor author = loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId());
+		if (post.isHidden()) {
+			return PostResult.from(post, author, List.of(), null);
+		}
 		long commentCount = countPostCommentsPort.countByPostIds(List.of(post.getId())).getOrDefault(post.getId(), 0L);
-		return PostResult.from(post,
-				loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId()),
-				postAttachmentsPort.findIds(post.getId()), commentCount);
+		return PostResult.from(post, author, postAttachmentsPort.findIds(post.getId()), commentCount);
 	}
 
 }

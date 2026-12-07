@@ -51,7 +51,8 @@
 | `created_at` | 쓴 시각 |
 | `updated_at` | 마지막으로 고친 시각 |
 | `deleted_at` | 지운 시각. 지우지 않았으면 `null` |
-| `version` | 동시 수정 확인용 버전(`@Version`). 고치거나 지울 때 오른다 |
+| `hidden_at` | 숨긴 시각. 숨기지 않았으면 `null` |
+| `version` | 동시 수정 확인용 버전(`@Version`). 고치거나 지우거나 숨길 때 오른다 |
 
 ## 아직 정하지 않은 것
 

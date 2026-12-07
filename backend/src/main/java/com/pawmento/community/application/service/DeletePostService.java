@@ -29,7 +29,7 @@ public class DeletePostService implements DeletePostUseCase {
 	@Transactional
 	public void delete(DeletePostCommand command) {
 		communityAccess.requireAccess(command.memberId());
-		Post post = PostLookup.requirePost(loadPostPort, command.postId());
+		Post post = PostLookup.requirePostForMember(loadPostPort, command.postId(), command.memberId());
 		post.delete(command.memberId());
 		updatePostPort.update(post);
 		attachments.replace(command.memberId(), post.getId(), postAttachmentsPort.findIds(post.getId()), List.of());

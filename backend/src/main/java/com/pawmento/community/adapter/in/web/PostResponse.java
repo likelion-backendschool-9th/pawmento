@@ -19,13 +19,16 @@ public record PostResponse(
 		Instant createdAt,
 		Instant updatedAt,
 		List<Attachment> attachments,
-		long commentCount) {
+		Long commentCount,
+		boolean hidden,
+		String hiddenNotice) {
 
 	static PostResponse from(PostResult result) {
 		return new PostResponse(result.postId(), result.category(), result.categoryName(), result.title(),
 				result.body(), result.authorId(), result.authorNickname(), result.authorTag(), result.createdAt(),
 				result.updatedAt(), result.attachmentIds().stream()
-						.map(id -> Attachment.from(result.postId(), id)).toList(), result.commentCount());
+						.map(id -> Attachment.from(result.postId(), id)).toList(), result.commentCount(), result.hidden(),
+				result.hiddenNotice());
 	}
 
 	public record Attachment(Long assetId, String contentUrl, String thumbnailUrl) {

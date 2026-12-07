@@ -4,7 +4,7 @@ package com.pawmento.community.application.port.in;
 public record PostStateResult(Long postId, State state, Long version) {
 
 	public enum State {
-		VISIBLE, DELETED
+		VISIBLE, HIDDEN, DELETED
 	}
 
 }

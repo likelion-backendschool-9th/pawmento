@@ -2,6 +2,7 @@ package com.pawmento.community.domain;
 
 import java.time.Instant;
 
+import com.pawmento.community.domain.exception.HiddenPostEditException;
 import com.pawmento.community.domain.exception.InvalidPostException;
 import com.pawmento.community.domain.exception.NotPostAuthorException;
 
@@ -24,6 +25,8 @@ public class Post {
 	private Instant updatedAt;
 	// 지우면 true가 되고, 영속성 어댑터가 deleted_at을 채운다
 	private boolean deleted;
+	// 숨기지 않은 글은 null이다. 영속성 어댑터가 hidden_at 열을 읽고 쓴다
+	private Instant hiddenAt;
 	// 낙관적 잠금용. DB에서 읽은 버전을 저장까지 그대로 나른다
 	private Long version;
 
@@ -44,19 +47,20 @@ public class Post {
 
 	// DB에서 꺼낸 값을 도메인으로 되돌릴 때 쓴다. 이미 저장된 값이므로 생성 규칙을 다시 검사하지 않는다
 	public static Post restore(Long id, Long authorId, PostCategory category, String title, String body,
-			Instant createdAt, Instant updatedAt, boolean deleted, Long version) {
+			Instant createdAt, Instant updatedAt, boolean deleted, Instant hiddenAt, Long version) {
 		Post post = new Post(authorId, category, title, body);
 		post.id = id;
 		post.createdAt = createdAt;
 		post.updatedAt = updatedAt;
 		post.deleted = deleted;
+		post.hiddenAt = hiddenAt;
 		post.version = version;
 		return post;
 	}
 
 	// 카테고리·제목·본문을 모두 바꾼다(부분 수정 없음). 규칙을 어기면 아무것도 바꾸지 않는다
 	public void edit(Long memberId, PostCategory category, String title, String body) {
-		requireWrittenBy(memberId);
+		requireEditableBy(memberId);
 		PostCategory newCategory = requireCategory(category);
 		String newTitle = requireTitle(title);
 		String newBody = requireBody(body);
@@ -74,8 +78,19 @@ public class Post {
 		return authorId.equals(memberId);
 	}
 
-	// 수정은 카테고리를 찾기 전에 이것부터 불러, 남의 글이면 카테고리와 상관없이 403이 되게 한다
-	public void requireWrittenBy(Long memberId) {
+	public boolean isHidden() {
+		return hiddenAt != null;
+	}
+
+	// 카테고리를 찾기 전에 작성자와 숨김 상태를 확인할 때도 쓴다
+	public void requireEditableBy(Long memberId) {
+		requireWrittenBy(memberId);
+		if (isHidden()) {
+			throw new HiddenPostEditException();
+		}
+	}
+
+	private void requireWrittenBy(Long memberId) {
 		if (!writtenBy(memberId)) {
 			throw new NotPostAuthorException();
 		}

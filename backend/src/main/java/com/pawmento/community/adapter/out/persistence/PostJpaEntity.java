@@ -53,6 +53,8 @@ class PostJpaEntity {
 	// 지우지 않은 글은 null이다
 	private Instant deletedAt;
 
+	private Instant hiddenAt;
+
 	@Version
 	private Long version;
 
@@ -77,6 +79,7 @@ class PostJpaEntity {
 		entity.title = post.getTitle();
 		entity.body = post.getBody();
 		entity.createdAt = post.getCreatedAt();
+		entity.hiddenAt = post.getHiddenAt();
 		entity.version = post.getVersion();
 		if (post.isDeleted()) {
 			// 지울 때는 고친 시각을 바꾸지 않는다
@@ -91,7 +94,8 @@ class PostJpaEntity {
 	}
 
 	Post toDomain(PostCategory category) {
-		return Post.restore(id, authorId, category, title, body, createdAt, updatedAt, deletedAt != null, version);
+		return Post.restore(id, authorId, category, title, body, createdAt, updatedAt, deletedAt != null, hiddenAt,
+				version);
 	}
 
 }
