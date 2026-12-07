@@ -14,25 +14,33 @@ export function petManagementModeHref(petId: string, entrance: "change" | "direc
   return `/pets/manage/${encodeURIComponent(petId)}?${modeParam}=${entrance}`;
 }
 
+const listBack = { label: "함께하는 친구들", href: "/pets" } as const;
+
+// waitingBack은 프로필을 읽는 중·로그인 필요·오류 화면의 복귀 링크다. 조회가 끝난 뒤 복귀 링크가 바뀌지 않게 진입 경로와 같은 곳을 가리킨다
 export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: string) {
   if (searchParams.get(modeParam) === directMode) {
+    const profileHref = `/pets/manage/${encodeURIComponent(petId)}`;
     return {
       viewOnLoad: "mode",
       backLabel: "프로필로 돌아가기",
-      returnHref: `/pets/manage/${encodeURIComponent(petId)}`,
+      returnHref: profileHref,
+      waitingBack: { label: "프로필로 돌아가기", href: profileHref },
     } as const;
   }
+  // 목록에서 연 모드 화면은 복귀 버튼 하나가 ‘← 함께하는 친구들’이고 목록으로 돌아간다 (#856)
   if (searchParams.get(modeParam) === changeMode) {
     return {
       viewOnLoad: "mode",
-      backLabel: "목록으로 돌아가기",
-      returnHref: "/pets",
+      backLabel: listBack.label,
+      returnHref: listBack.href,
+      waitingBack: listBack,
     } as const;
   }
   return {
     viewOnLoad: "profile",
     backLabel: "프로필로 돌아가기",
     returnHref: null,
+    waitingBack: listBack,
   } as const;
 }
 

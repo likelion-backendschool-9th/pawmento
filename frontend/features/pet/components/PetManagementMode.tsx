@@ -19,6 +19,7 @@ export function PetManagementMode({
   pet: ManagedPet;
   changeMode: (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
   href: string;
+  /** 복귀 버튼은 하나다. 목록 진입은 ‘함께하는 친구들’, 프로필·직접 진입은 ‘프로필로 돌아가기’ (#856) */
   backLabel: string;
   onBack: () => void;
   onSaved: () => void;
@@ -65,9 +66,8 @@ export function PetManagementMode({
 
   return (
     <>
-      <button type="button" className="text-link" disabled={busy} onClick={onBack}>
-        ← {backLabel}
-      </button>
+      {/* 저장 중에 화면을 닫으면 저장 뒤 현재 선택 재조회가 빠지므로 저장 중에는 막는다 */}
+      <button type="button" className="text-link" disabled={busy} onClick={onBack}>← {backLabel}</button>
       <PetModeForm
         pet={pet}
         mode={mode}
