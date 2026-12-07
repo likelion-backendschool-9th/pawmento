@@ -347,7 +347,7 @@
 - 남의 반려동물 접근은 `Pet.requireOwnedBy`가 `PetOwnershipViolationException`(403)을 던진다. 다이어리도 `GetPetUseCase`로 같은 검사를 한다.
 - 반려동물 삭제 차단은 pet의 `HasPetRecordsPort`를 `PetRecordsAdapter`가 구현한다(일기·질문 답변·엽서). 삭제 서비스는 이 포트로 확인한 뒤 지우고, 그사이 생긴 기록은 `PetPersistenceAdapter.deleteById`가 외래 키 이름(`fk_diary_entries_pet`, `fk_question_answer_pet`, `fk_postcard_pet`)과 SQLSTATE `23001`·`23503`으로 골라 409로 바꾼다. 다른 외래 키 위반은 그대로 던진다.
 - media 용도는 지금 `DIARY_ATTACHMENT`, `QUESTION_ANSWER_ATTACHMENT` 두 가지이며, AI 생성물은 별도 정책을 정한 뒤 확장한다고 적혀 있다([미디어](../media/upload.md#범위와-책임))
-- Gemini 이미지 모델은 장당 고정 가격이 아니라 출력 토큰으로 과금하고, 해상도가 클수록 비싸다. 1K 기준 `gemini-nano-banana-2.1` 약 $0.0336, `gemini-3.1-flash-image` 약 $0.067이다. 이미지 모델은 무료 등급에서 쓸 수 없다(2026-11 기준, [Gemini API 가격](https://ai.google.dev/gemini-api/docs/pricing))
+- Gemini 이미지 모델은 장당 고정 가격이 아니라 출력 토큰으로 과금하고, 해상도가 클수록 비싸다. 1K 기준 `gemini-nano-banana-2.1` 약 $0.0336, `gemini-3.1-flash-image` 약 $0.067이다. 이 값은 출력 이미지만 센 값이다. 입력과 사고 토큰을 더한 `gemini-nano-banana-2.1`의 실제 장당 비용은 약 $0.046이다(gemini-generator.md 정한 것). (고침 #797: 비용 기준 구분) 이미지 모델은 무료 등급에서 쓸 수 없다(2026-11 기준, [Gemini API 가격](https://ai.google.dev/gemini-api/docs/pricing))
 - 일기 첨부는 `GetDiaryEntryUseCase` 결과의 `attachments`(순서, `type`, `available`)로 알고, 파일은 `GetDiaryFileUseCase`(`thumbnail: true`)가 소유·첨부 관계를 확인한 뒤 돌려준다. media는 이미지 저장 때 메타데이터를 지우고 512px 썸네일을 만든다([일기 첨부](../diary/attachments.md), [미디어](../media/README.md))
 - 반려동물 등록은 `name`(필수), `species`(`DOG`·`CAT`·`OTHER`, 필수), `breed`(선택, 자유 입력), `birthday`(선택)를 받는다. 외모 정보와 프로필 사진은 없다
 - 산책(`Walk`)에는 시작·끝 시각과 경로 좌표만 있고, map 입력 포트는 시작·좌표 추가·끝·날짜별 목록뿐이다. 서버에 질문 답변 도메인은 아직 없다(#31 진행 중)
