@@ -154,6 +154,7 @@ com.pawmento
 | 값을 정확한 형식으로만 받아야 한다 | `ISO.DATE`는 `2026-11-17Z`도 받고 `Double`은 `NaN`·`0x1p3`·`37d`도 받는다 |
 
 - 받는 키만 해석한다. 받지 않는 키(추적용 파라미터 등)는 값과 인코딩을 보지 않고 지나간다. 인코딩한 키(`%70etId`)는 읽고 같은 키로 센다.
+- 쌍 나누기·디코딩·빈 값·중복 검사는 공통 파서 `global.web.RawQuery.parse(rawQuery, 받는 키, 실패 예외 만들기)`가 한다. 받는 키마다 값 디코딩 → 빈 값 → 중복 순서로 보고, 처음 실패한 키와 원인(`MALFORMED_ENCODING`·`EMPTY_VALUE`·`DUPLICATED_KEY`)으로 도메인이 만든 예외를 던진다. 날짜·숫자 같은 값의 형식과 응답 문구는 각 `<도메인>QueryParameters`가 정한다. 지금 다이어리·지도가 쓰고, 나머지 도메인은 [#141](https://github.com/likelion-backendschool-9th/pawmento/issues/141)의 다음 단계에서 옮긴다. (#676)
 - 오류는 `adapter/in/web/exception`의 `RuleViolationException` 하위 예외로 던지고 응답은 400이다. 문구는 예외 생성자에 둔다.
 - 서블릿 타입을 Command·Query로 넘기지 않는다. 요청 본문(JSON)은 계속 `record`와 `@Valid`로 받는다.
 - 같은 값 범위(예: 위도·경도)를 직접 해석과 Bean Validation 양쪽에서 쓰면 범위와 문구를 상수 한 곳에 두어 어긋나지 않게 한다(지도의 `CoordinateRange`).
