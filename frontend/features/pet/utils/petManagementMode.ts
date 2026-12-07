@@ -72,3 +72,13 @@ export function createModeSubmission(isActive: () => boolean, save: SaveMode) {
     }
   };
 }
+
+// 관리 목록의 첫 탭. 지금 기록 중인 아이의 모드를 먼저 쓰고, 없으면 아이가 있는 첫 모드(일상 → 정원)로 연다 (#844 리뷰)
+export function initialPetManagementTab(
+  selectedMode: "ACTIVE" | "GARDEN" | null | undefined,
+  modes: ReadonlyArray<"ACTIVE" | "GARDEN">,
+): "ACTIVE" | "GARDEN" {
+  if (selectedMode) return selectedMode;
+  if (modes.includes("ACTIVE")) return "ACTIVE";
+  return modes.includes("GARDEN") ? "GARDEN" : "ACTIVE";
+}

@@ -6,9 +6,11 @@ import s from "./PhotoPicker.module.css";
 export function PhotoPicker({
   value,
   onChange,
+  allowRemove = true,
 }: {
   value: string;
   onChange: (value: string) => void;
+  allowRemove?: boolean;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -78,7 +80,7 @@ export function PhotoPicker({
           event.target.value = "";
         }}
       />
-      {value && (
+      {value && allowRemove && (
         <button
           type="button"
           className="text-link"

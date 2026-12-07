@@ -1,5 +1,6 @@
 "use client";
 
+import { PetManagementBackLink } from "./PetManagementBackLink";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ManagedPet } from "../types/ManagedPet";
@@ -67,7 +68,7 @@ export function PetManagementMode({
   return (
     <>
       {/* 저장 중에 화면을 닫으면 저장 뒤 현재 선택 재조회가 빠지므로 저장 중에는 막는다 */}
-      <button type="button" className="text-link" disabled={busy} onClick={onBack}>← {backLabel}</button>
+      <PetManagementBackLink disabled={busy} onClick={onBack}>{backLabel}</PetManagementBackLink>
       <PetModeForm
         pet={pet}
         mode={mode}
