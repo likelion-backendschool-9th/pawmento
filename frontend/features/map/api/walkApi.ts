@@ -36,6 +36,7 @@ export function createWalkApi(http: ApiClient) {
             pausedAt: result.pausedAt ?? null,
             pausedDurationSeconds: result.pausedDurationSeconds ?? 0,
             serverTime: result.serverTime,
+            pauses: result.pauses,
           },
         },
         points: result.points,
@@ -63,9 +64,10 @@ export function createWalkApi(http: ApiClient) {
       }
     },
 
-    async addPoints(walkId: string, points: readonly WalkPoint[]): Promise<void> {
+    async addPoints(walkId: string, points: readonly WalkPoint[], drainPaused = false): Promise<void> {
       try {
         await http.post<void>(`/maps/walks/${encodeURIComponent(walkId)}/points`, {
+          ...(drainPaused && { drainPaused }),
           points: points.map((point) => ({
             latitude: point.latitude,
             longitude: point.longitude,

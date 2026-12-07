@@ -9,6 +9,7 @@ export type WalkPauseState = {
   pausedAt: string | null;
   pausedDurationSeconds: number;
   serverTime: string;
+  pauses?: readonly { startedAt: string; endedAt: string }[];
 };
 
 export type Walk = {
@@ -34,7 +35,7 @@ export interface WalkRepository {
   // 산책을 시작한다. 이미 진행 중인 산책이 있으면 ApplicationError("CONFLICT")
   start(petId: string): Promise<Walk>;
   // 좌표를 쌓는다. 산책이 이미 끝났거나 중단됐으면 ApplicationError("WALK_CLOSED")
-  addPoints(walkId: string, points: readonly WalkPoint[]): Promise<void>;
+  addPoints(walkId: string, points: readonly WalkPoint[], drainPaused?: boolean): Promise<void>;
   end(walkId: string): Promise<WalkEnd>;
 }
 

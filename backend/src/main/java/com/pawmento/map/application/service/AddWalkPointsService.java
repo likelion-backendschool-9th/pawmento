@@ -61,19 +61,23 @@ class AddWalkPointsService implements AddWalkPointsUseCase {
 		// 잠금을 기다린 시간까지 반영하려고 잠금을 얻은 뒤에 읽는다.
 		// DB가 마이크로초까지 저장하므로 처음부터 맞춘다. 같은 좌표를 다시 보내도 같은 값으로 비교된다
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-		walk.requireAcceptingPoints(command.memberId(), now, command.points().size());
+		walk.requireAcceptingPoints(command.memberId(), now, command.points().size(), command.drainPaused());
 
 		List<WalkPoint> points = command.points()
 			.stream()
+			.filter(point -> !walk.recordedWhilePaused(point.recordedAt().truncatedTo(ChronoUnit.MICROS)))
 			.map(point -> WalkPoint.of(walk.getId(), point.latitude(), point.longitude(),
 					point.recordedAt().truncatedTo(ChronoUnit.MICROS), point.breakBefore()))
 			.toList();
+		if (points.isEmpty()) return;
 		long before = loadWalkPointsPort.countByWalkId(walk.getId());
 		int inserted = saveWalkPointsPort.insertIfAbsent(points);
 		walk.requireCapacity(before, inserted);
 
-		walk.markPointsReceived(now);
-		saveWalkPort.save(walk);
+		if (walk.getPausedAt() == null) {
+			walk.markPointsReceived(now);
+			saveWalkPort.save(walk);
+		}
 		// 좌표를 받아 저장한 뒤 같은 트랜잭션에서 확인자료를 남긴다. 같은 날이면 산책 시작 때의 한 줄로 묶인다 (#510-S1)
 		recordLocationUsagePort.recordWalk(command.memberId());
 	}

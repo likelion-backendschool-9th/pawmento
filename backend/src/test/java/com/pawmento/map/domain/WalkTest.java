@@ -87,6 +87,9 @@ class WalkTest {
 
 		assertThatThrownBy(() -> walk.requireAcceptingPoints(1L, pausedAt.plusSeconds(1), 1))
 			.isInstanceOf(WalkPausedException.class);
+		walk.requireAcceptingPoints(1L, pausedAt.plusSeconds(1), 1, true);
+		assertThat(walk.recordedWhilePaused(pausedAt.minusMillis(1))).isFalse();
+		assertThat(walk.recordedWhilePaused(pausedAt)).isTrue();
 		assertThat(walk.status(pausedAt.plusSeconds(360))).isEqualTo(WalkStatus.IN_PROGRESS);
 		assertThat(walk.status(pausedAt.plusSeconds(86_399))).isEqualTo(WalkStatus.IN_PROGRESS);
 		assertThat(walk.status(pausedAt.plusSeconds(86_400))).isEqualTo(WalkStatus.INTERRUPTED);

@@ -335,6 +335,34 @@ test("#73-S3 끝났거나 중단된 산책에 좌표를 보내 409를 받으면 
   await assert.rejects(() => failing.addPoints("7", [point(0)]), (e: unknown) => e instanceof ApiError && e.status === 503);
 });
 
+test("#809 정지 구간 좌표를 버리고 정지 전 좌표는 종료 전 전송한다", async () => {
+  const sent: { points: readonly WalkPoint[]; drainPaused?: boolean }[] = [];
+  const repo: WalkRepository = {
+    ...fakeRepository([]),
+    async addPoints(_id, points, drainPaused) { sent.push({ points, drainPaused }); },
+  };
+  const recorder = new WalkRecorder(repo, "7");
+  const before = point(0);
+  const during = point(1);
+  const after = point(2);
+  [before, during, after].forEach((p) => recorder.record(p));
+  await recorder.discardPausedPoints({
+    paused: true, pauseVersion: 1, pausedAt: during.recordedAt, pausedDurationSeconds: 0,
+    serverTime: after.recordedAt,
+  });
+  await recorder.flush(true);
+  assert.deepEqual(sent, [{ points: [before], drainPaused: true }]);
+
+  const resumed = new WalkRecorder(repo, "7");
+  [before, during, after].forEach((p) => resumed.record(p));
+  await resumed.discardPausedPoints({
+    paused: false, pauseVersion: 2, pausedAt: null, pausedDurationSeconds: 1, serverTime: after.recordedAt,
+    pauses: [{ startedAt: during.recordedAt, endedAt: after.recordedAt }],
+  });
+  await resumed.flush();
+  assert.deepEqual(sent.at(-1), { points: [before, { ...after, breakBefore: true }], drainPaused: false });
+});
+
 test("#73-S12 다른 반려동물의 연습 산책은 막지 않고, 같은 반려동물의 중복 시작만 막는다", async () => {
   const demo = new DemoWalkRepository(() => new Date("2026-11-20T01:00:00Z"));
   const first = await demo.start("pet-a");

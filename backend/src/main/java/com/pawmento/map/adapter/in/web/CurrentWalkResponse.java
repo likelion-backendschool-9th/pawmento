@@ -11,7 +11,7 @@ import com.pawmento.map.application.port.in.GetCurrentWalkResult;
  */
 record CurrentWalkResponse(Long walkId, Instant startedAt, Instant endedAt, String status,
 		List<WalksResponse.Point> points, boolean paused, long pauseVersion, Instant pausedAt,
-		long pausedDurationSeconds, Instant serverTime) {
+		long pausedDurationSeconds, Instant serverTime, List<GetCurrentWalkResult.Pause> pauses) {
 
 	static CurrentWalkResponse from(GetCurrentWalkResult result) {
 		return new CurrentWalkResponse(result.walkId(), result.startedAt(), result.endedAt(), result.status(),
@@ -19,7 +19,7 @@ record CurrentWalkResponse(Long walkId, Instant startedAt, Instant endedAt, Stri
 					.stream()
 					.map(point -> new WalksResponse.Point(point.latitude(), point.longitude(), point.recordedAt(), point.breakBefore()))
 					.toList(), result.paused(), result.pauseVersion(), result.pausedAt(),
-				result.pausedDurationSeconds(), result.serverTime());
+				result.pausedDurationSeconds(), result.serverTime(), result.pauses());
 	}
 
 }

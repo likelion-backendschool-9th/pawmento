@@ -80,7 +80,7 @@ export function createWalkSession(api: WalkRepository, store?: ActiveWalkStore) 
       try {
         if (options.flush) {
           try {
-            await recorder.flush();
+            await recorder.flush(true);
           } catch (cause) {
             if (!recorder.closed) throw cause;
           }

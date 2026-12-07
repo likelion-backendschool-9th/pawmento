@@ -16,7 +16,7 @@ type PinApi = {
 
 type WalkApi = {
   start(petId: string): Promise<Walk>;
-  addPoints(walkId: string, points: readonly WalkPoint[]): Promise<void>;
+  addPoints(walkId: string, points: readonly WalkPoint[], drainPaused?: boolean): Promise<void>;
   end(walkId: string): Promise<WalkEnd>;
 };
 
@@ -54,8 +54,8 @@ export function createMapSource(input: {
       start(petId: string) {
         return (isServerPetId(petId) ? walks : demoWalks).start(petId);
       },
-      addPoints(walkId: string, points: readonly WalkPoint[]) {
-        return (isDemoWalkId(walkId) ? demoWalks : walks).addPoints(walkId, points);
+      addPoints(walkId: string, points: readonly WalkPoint[], drainPaused?: boolean) {
+        return isDemoWalkId(walkId) ? demoWalks.addPoints(walkId, points) : walks.addPoints(walkId, points, drainPaused);
       },
       end(walkId: string) {
         return (isDemoWalkId(walkId) ? demoWalks : walks).end(walkId);

@@ -57,7 +57,8 @@ class GetCurrentWalkService implements GetCurrentWalkUseCase {
 					.map(point -> new GetCurrentWalkResult.Point(point.getLatitude(), point.getLongitude(),
 							point.getRecordedAt(), point.isBreakBefore()))
 					.toList(), walk.getPausedAt() != null, walk.getPauseVersion(), walk.getPausedAt(),
-				walk.pausedDurationSeconds(), now));
+				walk.pausedDurationSeconds(), now, walk.getCompletedPauses().stream()
+					.map(pause -> new GetCurrentWalkResult.Pause(pause.startedAt(), pause.endedAt())).toList()));
 	}
 
 }

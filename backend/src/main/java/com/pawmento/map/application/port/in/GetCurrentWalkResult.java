@@ -12,11 +12,13 @@ import java.util.List;
  */
 public record GetCurrentWalkResult(Long walkId, Instant startedAt, Instant endedAt, String status,
 		List<Point> points, boolean paused, long pauseVersion, Instant pausedAt,
-		long pausedDurationSeconds, Instant serverTime) {
+		long pausedDurationSeconds, Instant serverTime, List<Pause> pauses) {
 
 	public GetCurrentWalkResult(Long walkId, Instant startedAt, Instant endedAt, String status, List<Point> points) {
-		this(walkId, startedAt, endedAt, status, points, false, 0, null, 0, null);
+		this(walkId, startedAt, endedAt, status, points, false, 0, null, 0, null, List.of());
 	}
+
+	public record Pause(Instant startedAt, Instant endedAt) {}
 
 	public record Point(double latitude, double longitude, Instant recordedAt, boolean breakBefore) {
 	}

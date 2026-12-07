@@ -196,6 +196,10 @@ public class Walk {
 	 * @param requestedCount 이번 요청에 담긴 좌표 개수
 	 */
 	public void requireAcceptingPoints(Long requesterId, Instant now, int requestedCount) {
+		requireAcceptingPoints(requesterId, now, requestedCount, false);
+	}
+
+	public void requireAcceptingPoints(Long requesterId, Instant now, int requestedCount, boolean drainPaused) {
 		requireOwner(requesterId);
 		if (requestedCount < 1) {
 			throw InvalidWalkPointBatchException.empty();
@@ -206,7 +210,13 @@ public class Walk {
 		if (status(now) != WalkStatus.IN_PROGRESS) {
 			throw new WalkNotInProgressException();
 		}
-		if (pausedAt != null) throw new WalkPausedException();
+		if (pausedAt != null && !drainPaused) throw new WalkPausedException();
+	}
+
+	public boolean recordedWhilePaused(Instant time) {
+		if (pausedAt != null && !time.isBefore(pausedAt)) return true;
+		return completedPauses.stream().anyMatch(pause ->
+				!time.isBefore(pause.startedAt()) && time.isBefore(pause.endedAt()));
 	}
 
 	/**

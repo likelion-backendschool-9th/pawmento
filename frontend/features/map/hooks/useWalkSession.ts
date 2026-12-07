@@ -135,6 +135,11 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     }
     const state = fresh.walk.pauseState;
     if (!state) return;
+    await active.discardPausedPoints(state);
+    if (recorder.current !== active || !access.current.enabled) return;
+    setPoints([...active.points]);
+    setPendingCount(active.pendingCount);
+    setUnsent(false);
     setClockOffset(Date.parse(state.serverTime) - Date.now());
     setNow(Date.now());
     setWalk((previous) => {
@@ -142,7 +147,9 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
           (previous.pauseState?.pauseVersion ?? -1) >= state.pauseVersion) return previous;
       return { ...previous, pauseState: state };
     });
-    breakOnResume.current = active.points.length > 0;
+    if (state.pauseVersion > (currentWalk.pauseState?.pauseVersion ?? 0)) {
+      breakOnResume.current = active.points.length > 0;
+    }
     setPauseRecovery(false);
   }, [walks]);
 
@@ -170,6 +177,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       if (recorder.current === active) {
         setPendingCount(active.pendingCount);
         setUnsent(false);
+        if (walk && isServerPetId(walk.petId)) void refreshPause(active, walk).catch(() => {});
       }
     } catch (cause) {
       if (recorder.current !== active) return;
@@ -422,6 +430,10 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       const current = revision.current;
       const isCurrent = () => access.current.mounted && revision.current === current;
       try {
+        if (options.flush && isServerPetId(walk.petId) && active.points.length > 0) {
+          await refreshPause(active, walk);
+          if (!isCurrent()) return;
+        }
         const result = await walks.end(owner, walk, active, options);
         if (!isCurrent()) return;
         setPendingCount(0);
@@ -444,7 +456,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
         if (isCurrent()) operation.current = false;
       }
     },
-    [walk, owner, walks],
+    [walk, owner, walks, refreshPause],
   );
 
   const warnUnsent = Boolean(enabled && petId && isServerPetId(petId) &&

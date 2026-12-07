@@ -258,11 +258,13 @@ class WalkStartEndScenarioTest {
 		String activities = "/api/v1/maps/walks/" + started.get("walkId").asLong() + "/activities";
 		UUID activityId = UUID.randomUUID();
 		String photo = activities + "/" + activityId + "/photo";
-		var png = new java.io.ByteArrayOutputStream();
-		javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+		byte[] oriented;
+		try (var input = getClass().getResourceAsStream("/media/oriented.jpg")) {
+			oriented = java.util.Objects.requireNonNull(input).readAllBytes();
+		}
 		String payload = """
 				{"id":"%s","kind":"PHOTO","latitude":37.5445,"longitude":127.0374,"recordedAt":"%s","photo":"%s"}
-				""".formatted(activityId, started.get("startedAt").asText(), java.util.Base64.getEncoder().encodeToString(png.toByteArray()));
+				""".formatted(activityId, started.get("startedAt").asText(), java.util.Base64.getEncoder().encodeToString(oriented));
 		mockMvc.perform(authorized(post(activities), owner).contentType(MediaType.APPLICATION_JSON).content(payload))
 			.andExpect(status().isNoContent());
 		mockMvc.perform(authorized(post(activities), owner).contentType(MediaType.APPLICATION_JSON).content(payload))
@@ -274,8 +276,46 @@ class WalkStartEndScenarioTest {
 		byte[] downloaded = mockMvc.perform(authorized(get(photo), owner))
 			.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
 			.andReturn().getResponse().getContentAsByteArray();
-		assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(downloaded)).getWidth()).isEqualTo(4);
+		var decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(downloaded));
+		assertThat(decoded.getWidth()).isEqualTo(40);
+		assertThat(decoded.getHeight()).isEqualTo(80);
+		assertThat(new String(downloaded, java.nio.charset.StandardCharsets.ISO_8859_1))
+			.doesNotContain("Exif", "PRIVATE_GPS_DEVICE_DATA");
 		mockMvc.perform(authorized(get(photo), stranger)).andExpect(status().isForbidden());
+	}
+
+	@Test
+	@DisplayName("#809 정지 중에는 직전 좌표만 마감 저장하고 재개 후에는 정지 구간을 제외한다")
+	void keepOnlyPointsOutsidePauseWindows() throws Exception {
+		Guardian owner = signUpAndLogin();
+		long walkId = startedWalk(owner, createPet(owner));
+		var now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+		var pausedAt = now.minusSeconds(20);
+		var resumedAt = now.minusSeconds(10);
+		jdbcTemplate.update("update walks set started_at = ?, paused_at = ? where id = ?",
+			java.sql.Timestamp.from(now.minusSeconds(60)), java.sql.Timestamp.from(pausedAt), walkId);
+		String points = "/api/v1/maps/walks/" + walkId + "/points";
+		String buffered = """
+				{"drainPaused":true,"points":[{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"},{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"}]}
+				""".formatted(pausedAt.minusSeconds(1), pausedAt);
+		mockMvc.perform(authorized(post(points), owner).contentType(MediaType.APPLICATION_JSON).content(buffered))
+			.andExpect(status().isNoContent());
+		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId))
+			.isEqualTo(1);
+
+		jdbcTemplate.update("update walks set paused_at = null where id = ?", walkId);
+		jdbcTemplate.update("insert into walk_pause_intervals (walk_id, pause_index, paused_at, resumed_at) values (?, 0, ?, ?)",
+			walkId, java.sql.Timestamp.from(pausedAt), java.sql.Timestamp.from(resumedAt));
+		String resumed = """
+				{"points":[{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"},{"latitude":37.5,"longitude":127.0,"recordedAt":"%s"}]}
+				""".formatted(pausedAt.plusSeconds(1), resumedAt);
+		mockMvc.perform(authorized(post(points), owner).contentType(MediaType.APPLICATION_JSON).content(resumed))
+			.andExpect(status().isNoContent());
+		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId))
+			.isEqualTo(2);
+
+		jdbcTemplate.update("update walks set paused_at = ? where id = ?", java.sql.Timestamp.from(now), walkId);
+		endWalk(owner, walkId).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
 	}
 
 	private ResultActions startRaw(Guardian guardian, String petIdJson) throws Exception {
