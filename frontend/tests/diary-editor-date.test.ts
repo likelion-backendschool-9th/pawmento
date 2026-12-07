@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { monthCells, moveMonth, isCalendarDate, swipeMonthDirection } from "../features/diary/utils/dateSelection.ts";
+import { monthCells, moveMonth, canMoveMemoryMonth, isCalendarDate, swipeMonthDirection } from "../features/diary/utils/dateSelection.ts";
 import { searchDemoLocations } from "../mocks/fixtures/demoLocationSearch.ts";
 import { placeNameAfterPick } from "../features/map/utils/pickedLocation.ts";
 
@@ -40,4 +40,14 @@ test("#233-S9 위치 검색 결과를 골라도 사용자가 직접 쓴 장소 �
   assert.equal(placeNameAfterPick("서울숲", "서울숲", "성수동 카페거리"), "성수동 카페거리", "결과로 채운 이름은 다음 결과로 바꾼다");
   assert.equal(placeNameAfterPick("우리 산책 벤치", null, "서울숲"), "우리 산책 벤치", "직접 쓴 이름은 남긴다");
   assert.equal(placeNameAfterPick("서울숲 벤치", "서울숲", "성수동 카페거리"), "서울숲 벤치", "결과 이름을 고쳐 쓴 뒤에는 남긴다");
+});
+
+
+test("#233-S9 작성 달력은 현재 달까지만 이동한다", () => {
+  const current = "2026-12-08";
+  assert.equal(canMoveMemoryMonth(2026, 11, 1, current), true);
+  assert.equal(canMoveMemoryMonth(2026, 12, 1, current), false);
+  assert.equal(canMoveMemoryMonth(2026, 12, -1, current), true);
+  assert.equal(canMoveMemoryMonth(1, 1, -1, current), false);
+  assert.equal(canMoveMemoryMonth(2027, 1, -1, current), true);
 });

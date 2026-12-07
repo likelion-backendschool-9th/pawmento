@@ -84,8 +84,10 @@ export function JournalForm({
     event.preventDefault();
     if (busy || (questionAnswer && !questionText)) return;
     // 날짜 칸은 버튼이라 브라우저의 required가 막지 못한다. ?date=엉터리처럼 들어온 값은 저장 전에 알린다
-    if (!questionAnswer && !isCalendarDate(date)) {
-      setError("기억하고 싶은 날짜를 선택해 주세요.");
+    if (!questionAnswer && (!isCalendarDate(date) || date > today())) {
+      setError(date > today() && isCalendarDate(date)
+        ? "기억하고 싶은 날짜를 오늘 또는 이전 날짜로 선택해 주세요."
+        : "기억하고 싶은 날짜를 선택해 주세요.");
       return;
     }
     if (record?.legacy && record.attachments?.some((a) => a.type === "VIDEO")) {
@@ -200,7 +202,7 @@ export function JournalForm({
           {questionAnswer ? (
             <label>
               답변 등록일
-              <input type="date" required value={date} readOnly max="9999-12-31" />
+              <input type="date" required value={date} readOnly max={today()} />
               <small>답변을 저장한 시각을 등록일로 기록해요. 수정해도 최초 등록일은 유지돼요.</small>
             </label>
           ) : (

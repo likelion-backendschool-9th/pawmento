@@ -16,6 +16,13 @@ export function moveMonth(year: number, month: number, delta: number): [number, 
   return [Math.floor(index / 12) + 1, index % 12 + 1];
 }
 
+export function canMoveMemoryMonth(year: number, month: number, direction: -1 | 1, today: string): boolean {
+  const [nextYear, nextMonth] = moveMonth(year, month, direction);
+  if (nextYear === year && nextMonth === month) return false;
+  const next = `${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}`;
+  return next <= today.slice(0, 7);
+}
+
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const year = Number(value.slice(0, 4));
