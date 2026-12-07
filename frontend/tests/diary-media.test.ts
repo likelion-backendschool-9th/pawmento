@@ -74,6 +74,13 @@ test("#423-S2 원본 컨테이너·단일 프레임·픽셀 수를 검사하고 
     const multi = new Uint8Array(primarySize + jpeg.length);
     multi.set(jpeg.subarray(0,2)); multi.set(app,2); multi.set(jpeg.subarray(2),92); multi.set(jpeg,primarySize);
     assert.throws(() => inspectPhoto(multi.buffer), /여러 이미지/);
+    const split = inspectPhoto(multi.buffer, true).mpf;
+    assert.ok(split);
+    assert.deepEqual(new Uint8Array(split.primary), jpeg);
+    assert.deepEqual(new Uint8Array(split.auxiliary), jpeg);
+    const trailingMpf = new Uint8Array(multi.length + 1);
+    trailingMpf.set(multi);
+    assert.throws(() => inspectPhoto(trailingMpf.buffer, true), /파일의 구조/);
     assert.throws(() => inspectPhoto(multi.slice(0,primarySize).buffer), /파일의 구조/);
   }
   assert.throws(() => inspectPhoto(jpeg.slice(0, -2).buffer), /파일의 구조/);

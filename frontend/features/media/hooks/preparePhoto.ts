@@ -1,14 +1,29 @@
 import { FILE_BYTES, MAX_PIXELS, inspectPhoto } from "../utils/photoInput.ts";
 
+async function decodePhoto(source: Blob): Promise<ImageBitmap> {
+  try { return await createImageBitmap(source, { imageOrientation: "from-image" }); }
+  catch { throw Error("사진을 안전하게 처리하지 못했어요. 다른 사진을 선택해 주세요."); }
+}
+
 /** 픽셀만 새 파일에 인코딩한다. 미동의 경로는 실패 시 원본으로 대체하지 않는다. 명시적 동의만 원본 바이트를 보존한다. */
 export async function preparePhoto(file: File, useLocation = false): Promise<File> {
   if (file.size > FILE_BYTES || !file.size) throw Error("파일당 최대 15MB까지 추가할 수 있어요.");
-  const input = inspectPhoto(await file.arrayBuffer());
+  const input = inspectPhoto(await file.arrayBuffer(), true);
   const declared = file.type === "image/jpg" ? "image/jpeg" : file.type;
   if (declared && declared !== input.mime) throw Error("사진 형식을 확인해 주세요.");
-  let bitmap: ImageBitmap;
-  try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
-  catch { throw Error("사진을 안전하게 처리하지 못했어요. 다른 사진을 선택해 주세요."); }
+  const bitmap = await decodePhoto(input.mpf ? new Blob([input.mpf.primary], { type: input.mime }) : file);
+  if (input.mpf) {
+    try {
+      const auxiliary = await decodePhoto(new Blob([input.mpf.auxiliary], { type: input.mime }));
+      try {
+        if (bitmap.width * bitmap.height + auxiliary.width * auxiliary.height > MAX_PIXELS)
+          throw Error("사진은 4천만 픽셀 이하로 선택해 주세요.");
+      } finally { auxiliary.close(); }
+    } catch (error) {
+      bitmap.close();
+      throw error;
+    }
+  }
   // 디코딩 크기까지 확인한 뒤에만 동의 원본을 전송 대상으로 확정한다.
   if (useLocation) {
     try {
