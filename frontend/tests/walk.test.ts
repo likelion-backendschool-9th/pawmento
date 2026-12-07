@@ -347,7 +347,7 @@ test("#73-S12 데모 산책은 브라우저 메모리에서 시작·기록·끝�
   assert.match(walk.walkId, /^demo-walk-/);
   await assert.rejects(() => demo.start("uuid-pet"), (e: unknown) => e instanceof ApplicationError && e.code === "CONFLICT");
   await demo.addPoints(walk.walkId, [point(0)]);
-  assert.deepEqual(await demo.end(walk.walkId), { status: "ENDED", endedAt: "2026-11-20T01:00:00.000Z" });
+  assert.deepEqual(await demo.end(walk.walkId), { status: "ENDED", endedAt: "2026-11-20T01:00:00.000Z" , activeSeconds: 0});
   // 끝난 산책에는 좌표를 더 쌓을 수 없다
   await assert.rejects(() => demo.addPoints(walk.walkId, [point(1)]), (e: unknown) => e instanceof ApplicationError && e.code === "WALK_CLOSED");
   // 같은 요청으로 다시 끝내도 시각이 바뀌지 않는다

@@ -17,7 +17,7 @@ import { StaticMapCanvas } from "./StaticMapCanvas";
 import { pinDetail } from "../utils/pinDetail";
 import { pinMarkup, type PinMode } from "../utils/pinMarkup";
 import { usePetWalkSession, useWalkMapView } from "../hooks/WalkSessionProvider";
-import { useWalkActivities } from "../utils/walkActivities";
+import { useWalkActivities } from "../hooks/useWalkActivities";
 import { useWalkPreview } from "../hooks/useWalkPreview";
 import { WalkWidget } from "./WalkWidget";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";

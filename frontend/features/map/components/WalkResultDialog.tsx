@@ -6,7 +6,7 @@ import type { WalkOutcome, WalkPoint } from "../types/Walk";
 import { formatDistance, formatDuration, pathDistance } from "../utils/walk";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
 import { StaticWalkCanvas } from "./StaticWalkCanvas";
-import { useWalkActivities } from "../utils/walkActivities";
+import { useWalkActivities } from "../hooks/useWalkActivities";
 import { formatMonthDay } from "../utils/walkRecord";
 import { WalkShareButton } from "./WalkShareButton";
 import { WalkActivitySummary } from "./WalkActivitySummary";

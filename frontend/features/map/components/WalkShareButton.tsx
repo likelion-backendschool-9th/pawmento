@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { createWalkShareCard } from "../utils/walkShareCard";
+import { createWalkShareCard } from "./walkShareCard";
 import styles from "./WalkShareButton.module.css";
 
 type Props = Parameters<typeof createWalkShareCard>[0];

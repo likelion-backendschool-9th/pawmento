@@ -2,7 +2,7 @@
 import { PetDescription } from "@/features/pet/components/PetDescription";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useWalkActivities } from "../utils/walkActivities";
+import { useWalkActivities } from "../hooks/useWalkActivities";
 import { WalkShareButton } from "./WalkShareButton";
 import { WalkActivitySummary } from "./WalkActivitySummary";
 import { Icon } from "@/components/Icon";
