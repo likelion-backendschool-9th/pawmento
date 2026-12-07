@@ -56,7 +56,7 @@
 
 #797-S5 운영 설정 [명령]
 - Given `.env.prod.example`에 Gemini 설정이 들어 있고 `PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL`은 없다
-- When  `GEMINI_API_KEY=test-key docker compose --env-file .env.prod.example -f compose.yaml -f compose.prod.yaml config`를 실행한다
+- When  `GEMINI_API_KEY=test-key JWT_SECRET=x POSTGRES_PASSWORD=x IMAGE_TAG=x TEAM_PORT=8080 docker compose --env-file .env.prod.example -f compose.yaml -f compose.prod.yaml config`를 실행한다. 예시 파일에서 비어 있는 필수 변수는 가짜 값으로 채운다 (고침 #823: 필수 변수 가짜 값)
 - Then  백엔드의 `PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL`이 `100`이고 `GEMINI_API_KEY`가 `test-key`다
 - Then  `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `PAWMENTO_POSTCARD_CLOUDFLARE_MODEL`이 없다
 
