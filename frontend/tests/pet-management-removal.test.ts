@@ -447,6 +447,33 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
     assert.equal(selection.getSnapshot().status, "empty", "남은 목록을 다시 확인해 0마리");
     assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }), "welcome", "붙잡기를 풀면 첫 시작 화면");
   }
+
+  // 같은 주소 재확인의 첫 조회가 늦는 사이 탭 복귀 조회가 시작돼 먼저 끝난다. 이전 조회의 응답을 기다리지 않고
+  // 최신 조회 결과로 마친다. 실패면 /pets를 연 채 목록에서 다시 시도한다 (#887 재리뷰)
+  for (const latestFails of [false, true]) {
+    const { selection, fail, pause, focus: returnToTab, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
+    await selection.enter("/pets|");
+    remove("21");
+    selection.denyAccess("21");
+
+    const slow = Promise.withResolvers<void>();
+    pause.account = slow.promise;
+    let settled: string | undefined;
+    const waiting = recheck("21").then((result) => { settled = result; });
+    pause.account = null;
+    if (latestFails) fail.list = true;
+    await returnToTab();
+    await new Promise((done) => setImmediate(done));
+    if (!latestFails) {
+      assert.equal(settled, "settled", "이전 조회가 남아 있어도 최신 조회 결과로 마친다");
+      assert.equal(selection.getSnapshot().status, "unselected");
+    } else {
+      assert.equal(settled, "failed", "최신 조회가 실패하면 이전 조회를 기다리지 않고 실패로 끝난다");
+      assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, false, "21"), "open", "붙잡은 채 연다");
+    }
+    slow.resolve();
+    await waiting;
+  }
 });
 
 test("#85-S25 #85-S26 404·권한 상실 뒤 관리 목록 확인에 실패해도 제거 완료로 안내하지 않는다", () => {
