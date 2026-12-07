@@ -109,6 +109,9 @@
 
 - `snapshotExpired`는 목록과 같이 `snapshot_cleared_at`이 있을 때 true이고, 그때 `snapshot`은 null이다. 1년 정리 뒤에는 `reasonDetail`도 null이다.
 - 현재 대상이 없으면 `targetState: MISSING`, `targetVersion: null`이다. 상세의 대상 상태도 목록과 같은 출력 포트(`FindTargetStatesPort`)로 읽고, 그 결과에 버전을 더한다.
+- 처리 필드 셋의 저장 컬럼은 처리·기각 PR에서 더한다. 그 전까지 상세는 키를 두고 값은 늘 null로 돌려준다. (고침 #92: 상세 PR을 먼저 올림)
+- 상세도 집계와 같이 요청마다 `CheckReportAdminAccessPort`로 지금 DB 역할을 본다. 토큰이 ADMIN이어도 역할을 회수했으면 403 `FORBIDDEN`과 `관리자만 신고를 조회할 수 있어요.`다. 집계와 같은 예외를 쓰므로 집계의 문구도 이 문구로 바꿨다(이전 `관리자만 신고 집계를 조회할 수 있어요.`). (고침 #92: 상세 구현)
+- 없는 신고는 404 `NOT_FOUND`와 `신고를 찾을 수 없어요.`다. (고침 #92: 상세 구현)
 
 ### 처리 저장과 순서
 
