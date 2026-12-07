@@ -132,7 +132,8 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     if (recorder.current !== active || !access.current.enabled) return;
     if (!fresh || fresh.walk.walkId !== currentWalk.walkId || (recovering && !fresh.walk.pauseState)) {
       setClosed(true);
-      if (recovering) setPauseRecovery(false);
+      setPauseRecovery(false);
+      if (active.pendingCount === 0) setError("");
       return;
     }
     const state = fresh.walk.pauseState;
