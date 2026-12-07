@@ -8,7 +8,7 @@ import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { createPetSelectionHint } from "../features/pet/utils/petSelectionHint.ts";
 import { createServerPetSelection, type AccountSelectionSource } from "../features/pet/utils/serverPetSelection.ts";
-import { createSelectionRuns } from "../features/pet/utils/selectionRuns.ts";
+import { createSelectionRuns, entryCheckPending } from "../features/pet/utils/selectionRuns.ts";
 import type { ServerPet } from "../features/pet/types/ServerPet.ts";
 
 type Actions = Parameters<ReturnType<typeof createPetRemovalFlow>["checkLatest"]>[0];
@@ -287,7 +287,9 @@ function selectionFor(current: string, remaining: string[]) {
   const source = { ...selection, reenter: () => runs.track(selection.enter("/pets|")), settled: runs.settled };
   const recheck = (removedId: string) => recheckSelectionAfterRemoval(source, removedId, () => true);
   const focus = () => runs.track(selection.resolve());
-  return { selection, hint, fail, pause, gone, focus, recheck, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
+  // 공급자가 화면에 넘기는 진입 확인 중 값과 같은 계산이다
+  const entryPending = () => entryCheckPending(selection.getEntrySnapshot(), "/pets|", runs.isIdle());
+  return { selection, hint, fail, pause, gone, focus, recheck, entryPending, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
 }
 
 test("#870-S1 기록 중이 아닌 아이를 카드에서 제거하면 공통 선택을 다시 확인하지 않고 선택을 그대로 둔 채, 목록을 다시 읽을 때까지 기다린다", async () => {
@@ -451,7 +453,7 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
   // 같은 주소 재확인의 첫 조회가 늦는 사이 탭 복귀 조회가 시작돼 먼저 끝난다. 이전 조회의 응답을 기다리지 않고
   // 최신 조회 결과로 마친다. 실패면 /pets를 연 채 목록에서 다시 시도한다 (#887 재리뷰)
   for (const latestFails of [false, true]) {
-    const { selection, fail, pause, focus: returnToTab, recheck, remove } = selectionFor("21", ["21", "7", "9"]);
+    const { selection, fail, pause, focus: returnToTab, recheck, entryPending, remove } = selectionFor("21", ["21", "7", "9"]);
     await selection.enter("/pets|");
     remove("21");
     selection.denyAccess("21");
@@ -464,9 +466,14 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
     if (latestFails) fail.list = true;
     await returnToTab();
     await new Promise((done) => setImmediate(done));
+    // 대체된 진입 확인은 이전 응답을 기다리느라 pending이지만, 최신 확인이 끝났으므로 화면에는 확인 중이 아니다 (#887 재리뷰)
+    assert.equal(selection.getEntrySnapshot().pending, true, "이전 응답 대기");
+    assert.equal(entryPending(), false, `최신 확인이 끝나면 진입 확인도 끝 latestFails=${latestFails}`);
     if (!latestFails) {
       assert.equal(settled, "settled", "이전 조회가 남아 있어도 최신 조회 결과로 마친다");
       assert.equal(selection.getSnapshot().status, "unselected");
+      assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, entryPending()), "open",
+        "붙잡기를 풀어도 확인 중 화면으로 바뀌지 않는다");
     } else {
       assert.equal(settled, "failed", "최신 조회가 실패하면 이전 조회를 기다리지 않고 실패로 끝난다");
       assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, false, "21"), "open", "붙잡은 채 연다");
