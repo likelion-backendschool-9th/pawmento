@@ -23,7 +23,7 @@ public record PostSummaryResult(
 
 	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId, long commentCount) {
 		return new PostSummaryResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
-				post.getTitle(), preview(post.getBody()), post.getAuthorId(), author.nickname(), author.tag(),
+				post.getTitle(), preview(post.getBody()), author.visibleId(post.getAuthorId()), author.nickname(), author.tag(),
 				post.getCreatedAt(), firstAttachmentId, commentCount);
 	}
 

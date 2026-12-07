@@ -2,6 +2,7 @@ package com.pawmento.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,6 +41,7 @@ class PostScenarioTest {
 
 	private static final String PASSWORD = "correct-password";
 	private static final String POSTS = "/api/v1/posts";
+	private static final String COMMENTS = POSTS + "/{postId}/comments";
 	// 사용하지 않는 카테고리. 테스트에서만 넣는다
 	private static final String HIDDEN = "TEST_HIDDEN";
 
@@ -148,6 +150,41 @@ class PostScenarioTest {
 			.andExpect(jsonPath("$.posts[0].title").value("글 5"))
 			.andExpect(jsonPath("$.posts[4].title").value("글 1"))
 			.andExpect(jsonPath("$.nextCursor").isEmpty());
+	}
+
+	@Test
+	@DisplayName("#859-S1 글 목록·상세와 댓글 목록에서 탈퇴 대기 작성자의 번호·닉네임·태그를 가린다")
+	void hidesWithdrawnAuthorIdsInPostsAndComments() throws Exception {
+		Member withdrawn = loginAsNewMember();
+		Member active = loginAsNewMember();
+		Member reader = loginAsNewMember();
+		long withdrawnPostId = createPostId(withdrawn.cookie(), "CARE", "탈퇴 대기 회원의 글", "본문");
+		long activePostId = createPostId(active.cookie(), "CARE", "활동 중인 회원의 글", "본문");
+		long withdrawnCommentId = createCommentId(withdrawn.cookie(), withdrawnPostId);
+		long activeCommentId = createCommentId(active.cookie(), withdrawnPostId);
+		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", withdrawn.id());
+
+		mockMvc.perform(get(POSTS).cookie(reader.cookie()).param("category", "CARE"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[0].postId").value(activePostId))
+			.andExpect(jsonPath("$.posts[0].authorId").value(active.id()))
+			.andExpect(jsonPath("$.posts[1].postId").value(withdrawnPostId))
+			.andExpect(jsonPath("$.posts[1].authorId").value(nullValue()))
+			.andExpect(jsonPath("$.posts[1].authorNickname").value("탈퇴한 회원입니다"))
+			.andExpect(jsonPath("$.posts[1].authorTag").value(nullValue()));
+		mockMvc.perform(get(POSTS + "/{postId}", withdrawnPostId).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorId").value(nullValue()))
+			.andExpect(jsonPath("$.authorNickname").value("탈퇴한 회원입니다"))
+			.andExpect(jsonPath("$.authorTag").value(nullValue()));
+		mockMvc.perform(get(COMMENTS, withdrawnPostId).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[0].commentId").value(withdrawnCommentId))
+			.andExpect(jsonPath("$.comments[0].authorId").value(nullValue()))
+			.andExpect(jsonPath("$.comments[0].authorNickname").value("탈퇴한 회원입니다"))
+			.andExpect(jsonPath("$.comments[0].authorTag").value(nullValue()))
+			.andExpect(jsonPath("$.comments[1].commentId").value(activeCommentId))
+			.andExpect(jsonPath("$.comments[1].authorId").value(active.id()));
 	}
 
 	@Test
@@ -344,6 +381,13 @@ class PostScenarioTest {
 	private Long createPostId(Cookie cookie, String category, String title, String body) throws Exception {
 		return readLong(createPost(cookie, category, title, body).andExpect(status().isCreated()).andReturn(),
 				"$.postId");
+	}
+
+	private long createCommentId(Cookie cookie, long postId) throws Exception {
+		MvcResult result = mockMvc.perform(post(COMMENTS, postId).cookie(cookie)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"댓글\"}"))
+			.andExpect(status().isCreated()).andReturn();
+		return readLong(result, "$.commentId");
 	}
 
 	private ResultActions editPost(Cookie cookie, Long postId, String category, String title, String body)

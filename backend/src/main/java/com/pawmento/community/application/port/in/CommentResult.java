@@ -15,7 +15,7 @@ public record CommentResult(
 		boolean edited) {
 
 	public static CommentResult from(Comment comment, PostAuthor author) {
-		return new CommentResult(comment.getId(), comment.getAuthorId(), author.nickname(), author.tag(),
+		return new CommentResult(comment.getId(), author.visibleId(comment.getAuthorId()), author.nickname(), author.tag(),
 				comment.getBody(), comment.getCreatedAt(), comment.getEditedAt() != null);
 	}
 

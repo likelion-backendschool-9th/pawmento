@@ -3,6 +3,7 @@ package com.pawmento.community;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.global.security.AccessTokenCookie;
@@ -120,6 +122,32 @@ class AuthorPostsScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#859-S3 탈퇴 대기 작성자의 피드는 없는 번호처럼 비고 복구하면 글이 다시 나온다")
+	void hidesAuthorFeedUntilRestored() throws Exception {
+		Member author = loginAsNewMember();
+		Member reader = loginAsNewMember();
+		Long first = createPostId(author.cookie(), "CARE", "첫 글", "본문");
+		Long second = createPostId(author.cookie(), "LIFE", "둘째 글", "본문");
+		MvcResult beforeWithdrawal = mockMvc.perform(authorPosts(reader.cookie(), author.id()).param("size", "1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.nextCursor").value(second))
+			.andReturn();
+		Long cursor = readLong(beforeWithdrawal, "$.nextCursor");
+
+		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", author.id());
+		expectEmptyAuthorPosts(reader.cookie(), author.id(), null);
+		expectEmptyAuthorPosts(reader.cookie(), Long.MAX_VALUE, null);
+		expectEmptyAuthorPosts(reader.cookie(), author.id(), cursor);
+		expectEmptyAuthorPosts(reader.cookie(), Long.MAX_VALUE, cursor);
+
+		jdbcTemplate.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", author.id());
+		mockMvc.perform(authorPosts(reader.cookie(), author.id()).param("size", "20"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[*].postId").value(contains(second.intValue(), first.intValue())))
+			.andExpect(jsonPath("$.totalCount").value(2));
+	}
+
+	@Test
 	@DisplayName("#361-S18 탈퇴 대기와 하드 삭제된 작성자의 글은 남고 작성자가 \"탈퇴한 회원입니다\"·태그 없음이며, 복구하면 원래대로다")
 	void withdrawnAuthorIsShownAsWithdrawn() throws Exception {
 		Member a = loginAsNewMember();
@@ -128,13 +156,18 @@ class AuthorPostsScenarioTest {
 		String tag = jdbcTemplate.queryForObject("SELECT tag FROM member WHERE id = ?", String.class, a.id());
 
 		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", a.id());
-		expectAuthor(b.cookie(), postId, a.id(), "탈퇴한 회원입니다", null);
+		expectAuthor(b.cookie(), postId, null, "탈퇴한 회원입니다", null);
 
 		jdbcTemplate.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", a.id());
 		expectAuthor(b.cookie(), postId, a.id(), "보호자", tag);
+		mockMvc.perform(authorPosts(b.cookie(), a.id()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[0].authorNickname").value("보호자"))
+			.andExpect(jsonPath("$.posts[0].authorTag").value(tag));
 
 		jdbcTemplate.update("DELETE FROM member WHERE id = ?", a.id());
-		expectAuthor(b.cookie(), postId, a.id(), "탈퇴한 회원입니다", null);
+		expectAuthor(b.cookie(), postId, null, "탈퇴한 회원입니다", null);
+		expectEmptyAuthorPosts(b.cookie(), a.id(), null);
 		// 다른 회원의 글은 그대로다
 		Long otherPost = createPostId(b.cookie(), "CARE", "남은 회원의 글", "본문");
 		mockMvc.perform(get(POSTS + "/" + otherPost).cookie(b.cookie()))
@@ -187,8 +220,28 @@ class AuthorPostsScenarioTest {
 			.andExpect(jsonPath("$.totalCount").isEmpty());
 	}
 
-	// 상세, 카테고리 목록, 작성자별 목록이 모두 같은 작성자 표시를 준다
-	private void expectAuthor(Cookie reader, Long postId, long authorId, String nickname, String tag) throws Exception {
+	private void expectEmptyAuthorPosts(Cookie reader, long authorId, Long cursor) throws Exception {
+		MockHttpServletRequestBuilder request = authorPosts(reader, authorId);
+		if (cursor == null) {
+			request.param("size", "20");
+		}
+		else {
+			request.param("size", "1").param("cursor", cursor.toString());
+		}
+		mockMvc.perform(request)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts").isArray())
+			.andExpect(jsonPath("$.posts.length()").value(0))
+			.andExpect(jsonPath("$.nextCursor").value(nullValue()))
+			.andExpect(jsonPath("$.totalCount").value(cursor == null ? 0 : null));
+	}
+
+	private static MockHttpServletRequestBuilder authorPosts(Cookie reader, long authorId) {
+		return get(POSTS).cookie(reader).param("authorId", Long.toString(authorId));
+	}
+
+	// 상세와 카테고리 목록은 같은 작성자 표시를 준다
+	private void expectAuthor(Cookie reader, Long postId, Long authorId, String nickname, String tag) throws Exception {
 		mockMvc.perform(get(POSTS + "/" + postId).cookie(reader))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.authorId").value(authorId))
@@ -197,10 +250,6 @@ class AuthorPostsScenarioTest {
 		mockMvc.perform(get(POSTS).cookie(reader).param("category", "CARE").param("size", "50"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts[?(@.postId == " + postId + ")].authorNickname").value(contains(nickname)));
-		mockMvc.perform(get(POSTS).cookie(reader).param("authorId", String.valueOf(authorId)))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.posts[0].authorNickname").value(nickname))
-			.andExpect(jsonPath("$.posts[0].authorTag").value(tag));
 	}
 
 	private record Member(long id, Cookie cookie) {

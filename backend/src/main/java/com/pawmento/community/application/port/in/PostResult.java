@@ -23,7 +23,7 @@ public record PostResult(
 
 	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds, long commentCount) {
 		return new PostResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
-				post.getTitle(), post.getBody(), post.getAuthorId(), author.nickname(), author.tag(),
+				post.getTitle(), post.getBody(), author.visibleId(post.getAuthorId()), author.nickname(), author.tag(),
 				post.getCreatedAt(), post.getUpdatedAt(), attachmentIds, commentCount);
 	}
 
