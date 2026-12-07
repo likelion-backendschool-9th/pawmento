@@ -71,7 +71,7 @@ export function useCommunityPetRecheck() {
   }, [resolve, getSnapshot, getRecheckSnapshot]);
 }
 
-function isNotFound(cause: unknown) {
+export function isNotFound(cause: unknown) {
   return cause instanceof ApplicationError && cause.code === "NOT_FOUND";
 }
 
@@ -115,6 +115,16 @@ function usePostRevision() {
     () => revision,
     () => 0,
   );
+}
+
+export function usePostCommentCountChange() {
+  const accountId = useApp().account?.id;
+  return useCallback((postId: string, delta: number) => {
+    const key = changedKey(accountId, postId);
+    const post = changedPosts.get(key);
+    // 상세 사본이 없으면 새로 만들지 않고 목록에 갱신만 알린다.
+    publish(key, post ? { ...post, commentCount: Math.max(0, post.commentCount + delta) } : undefined);
+  }, [accountId]);
 }
 
 // 서버 카테고리. 받지 못하면 하드코딩한 값으로 대신하지 않고 오류와 "다시 시도"를 보인다.
@@ -174,7 +184,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<{ category: string; message: string }>();
   const category = categories && pickCategory(categories, requestedCategory);
-  // 다른 화면에서 글을 쓰거나 고치거나 지우면 처음 페이지부터 다시 받는다.
+  // 글이나 댓글 수가 바뀌면 목록을 첫 페이지부터 다시 받는다.
   const changes = usePostRevision();
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
