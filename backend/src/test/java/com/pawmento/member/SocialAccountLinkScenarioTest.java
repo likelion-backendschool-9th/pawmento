@@ -52,7 +52,8 @@ class SocialAccountLinkScenarioTest {
 		Long memberId = signUp();
 		Cookie access = login(memberId);
 
-		MvcResult kakao = linkState(access, null, "kakao").andExpect(status().isOk()).andReturn();
+		// 경로의 제공자 이름은 대소문자를 가리지 않는다 (#868 리뷰)
+		MvcResult kakao = linkState(access, null, "KAKAO").andExpect(status().isOk()).andReturn();
 		String kakaoState = JsonPath.read(kakao.getResponse().getContentAsString(), "$.state");
 		String setCookie = kakao.getResponse().getHeader(HttpHeaders.SET_COOKIE);
 		assertThat(setCookie).startsWith(SocialLinkCookie.NAME + "=")
@@ -75,7 +76,7 @@ class SocialAccountLinkScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#109-S10 연결 시작은 로그인하지 않으면 401이고, Content-Type: application/json 없이 부르면 415이며 어느 경우에도 연결 요청이 저장되지 않는다")
+	@DisplayName("#109-S10 연결 시작은 로그인하지 않으면 401이고, Content-Type: application/json 없이 부르면 415이며, local이나 모르는 제공자는 400이다. 어느 경우에도 연결 요청이 저장되지 않는다")
 	void linkStateRejected() throws Exception {
 		Long memberId = signUp();
 		Cookie access = login(memberId);
@@ -83,6 +84,9 @@ class SocialAccountLinkScenarioTest {
 		mockMvc.perform(post(LINK + "kakao/link-state").contentType(MediaType.APPLICATION_JSON))
 			.andExpect(status().isUnauthorized());
 		mockMvc.perform(post(LINK + "kakao/link-state").cookie(access)).andExpect(status().isUnsupportedMediaType());
+		for (String provider : List.of("local", "twitter")) {
+			linkState(access, null, provider).andExpect(status().isBadRequest());
+		}
 
 		assertThat(rows(memberId)).isEmpty();
 	}

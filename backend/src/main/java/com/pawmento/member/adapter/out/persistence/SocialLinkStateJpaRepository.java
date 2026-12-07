@@ -14,8 +14,8 @@ interface SocialLinkStateJpaRepository extends JpaRepository<SocialLinkStateJpaE
 	@Query("delete from SocialLinkStateJpaEntity s where s.browserHash = :browserHash")
 	int deleteByBrowser(@Param("browserHash") String browserHash);
 
-	// 그 회원의 만료된 연결 요청을 치운다
+	// 만료된 연결 요청을 회원과 상관없이 치운다. 시작만 하고 오지 않은 회원의 행이 남지 않게 한다 (#868 리뷰)
 	@Modifying
-	@Query("delete from SocialLinkStateJpaEntity s where s.memberId = :memberId and s.expiresAt <= :now")
-	int deleteExpired(@Param("memberId") Long memberId, @Param("now") Instant now);
+	@Query("delete from SocialLinkStateJpaEntity s where s.expiresAt <= :now")
+	int deleteExpired(@Param("now") Instant now);
 }

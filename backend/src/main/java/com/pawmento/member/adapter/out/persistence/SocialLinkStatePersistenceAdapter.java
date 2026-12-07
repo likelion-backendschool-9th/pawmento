@@ -23,7 +23,7 @@ class SocialLinkStatePersistenceAdapter implements SaveSocialLinkStatePort {
 		if (previousBrowserHash != null) {
 			jpaRepository.deleteByBrowser(previousBrowserHash);
 		}
-		jpaRepository.deleteExpired(state.memberId(), now);
+		jpaRepository.deleteExpired(now);
 		jpaRepository.save(SocialLinkStateJpaEntity.from(state));
 	}
 }
