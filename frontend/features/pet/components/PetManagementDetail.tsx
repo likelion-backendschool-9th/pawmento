@@ -12,7 +12,7 @@ import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
 import { PetManagementRemoval } from "./PetManagementRemoval";
-import { ListLink, PetManagementMode } from "./PetManagementMode";
+import { PetManagementMode } from "./PetManagementMode";
 import { PetManagementEditor } from "./PetManagementEditor";
 import { modeEntry, petManagementModeHref } from "../utils/petManagementMode";
 import {
@@ -21,6 +21,11 @@ import {
   type PetDetailSession,
   type PetDetailState,
 } from "../utils/petManagementDetail";
+
+// 관리 상세의 복귀 링크. 프로필 화면은 목록으로, 읽는 중·오류 화면은 진입 경로에 맞춰 돌아간다 (#856 리뷰)
+function BackLink({ back }: { back: { label: string; href: string } }) {
+  return <Link href={back.href} className="text-link">← {back.label}</Link>;
+}
 
 export function PetManagementDetail() {
   const { managedPetId: petId } = useParams<{ managedPetId: string }>();
@@ -45,7 +50,7 @@ export function PetManagementDetail() {
   }
   return (
     <>
-      <ListLink />
+      <BackLink back={entry.waitingBack} />
       {screen === "loading" ? (
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : (
@@ -90,15 +95,15 @@ function ServerDetail({ session, api, href, entry }: {
   }, [accountId, attempt, get, petId, ready, source]);
 
   if (state.status === "loading") {
-    return <><ListLink /><p className="loading-bar" role="status">프로필을 불러오고 있어요…</p></>;
+    return <><BackLink back={entry.waitingBack} /><p className="loading-bar" role="status">프로필을 불러오고 있어요…</p></>;
   }
   if (state.status === "login-required") {
-    return <><ListLink /><DetailLoginRequired href={href} message="프로필을 보려면 로그인해 주세요." /></>;
+    return <><BackLink back={entry.waitingBack} /><DetailLoginRequired href={href} message="프로필을 보려면 로그인해 주세요." /></>;
   }
   if (state.status === "error") {
     return (
       <>
-        <ListLink />
+        <BackLink back={entry.waitingBack} />
         <div className="error" role="alert">
           <span>{state.message}</span>{" "}
           {state.retry && (
@@ -152,7 +157,7 @@ function ServerDetail({ session, api, href, entry }: {
   }
   return (
     <>
-      <ListLink />
+      <BackLink back={{ label: "함께하는 친구들", href: "/pets" }} />
       <div className={styles.detailWrap}>
         {!removed && (
           <PageHeading

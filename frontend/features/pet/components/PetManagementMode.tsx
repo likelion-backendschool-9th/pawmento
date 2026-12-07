@@ -7,11 +7,6 @@ import { createModeSubmission } from "../utils/petManagementMode";
 import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 import { PetModeForm } from "./ModeScreen";
 
-// 반려동물 관리 목록으로 돌아가는 링크. 관리 상세와 목록에서 연 모드 화면이 같이 쓴다
-export function ListLink() {
-  return <Link href="/pets" className="text-link">← 함께하는 친구들</Link>;
-}
-
 export function PetManagementMode({
   pet,
   changeMode,
@@ -24,8 +19,8 @@ export function PetManagementMode({
   pet: ManagedPet;
   changeMode: (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
   href: string;
-  /** null이면 목록 진입이라 ‘← 함께하는 친구들’만 둔다. 있으면 이 복귀 버튼 하나만 둔다 (#856) */
-  backLabel: string | null;
+  /** 복귀 버튼은 하나다. 목록 진입은 ‘함께하는 친구들’, 프로필·직접 진입은 ‘프로필로 돌아가기’ (#856) */
+  backLabel: string;
   onBack: () => void;
   onSaved: () => void;
   onReload: () => void;
@@ -71,9 +66,8 @@ export function PetManagementMode({
 
   return (
     <>
-      {backLabel ? <button type="button" className="text-link" disabled={busy} onClick={onBack}>
-        ← {backLabel}
-      </button> : <ListLink />}
+      {/* 저장 중에는 막아 저장 뒤 현재 선택 재조회가 끊기지 않게 한다 (#856 리뷰) */}
+      <button type="button" className="text-link" disabled={busy} onClick={onBack}>← {backLabel}</button>
       <PetModeForm
         pet={pet}
         mode={mode}
