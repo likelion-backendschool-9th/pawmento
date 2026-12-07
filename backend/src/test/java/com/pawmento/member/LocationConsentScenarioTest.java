@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
@@ -341,6 +342,53 @@ class LocationConsentScenarioTest {
 			.isInstanceOf(IllegalStateException.class);
 	}
 
+	@Test
+	@DisplayName("#828-S6 운영자는 메일로 받은 위치정보 동의 철회를 가입 이메일로 처리한다. 동의만 철회하면 작업 없이 동의가 무효가 되고, 저장 위치 삭제까지 요청하면 전체 철회 작업이 생기며 같은 요청 id로 다시 보내도 작업은 하나다 (#828)")
+	void operatorRevokesByMail() throws Exception {
+		Cookie admin = admin();
+		String consentOnly = signUp(true);
+		String erase = signUp(true);
+		UUID requestId = UUID.randomUUID();
+
+		operatorRevoke(admin, consentOnly, false, UUID.randomUUID()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(idOf(consentOnly)))
+			.andExpect(jsonPath("$.revocationId").doesNotExist());
+		assertThat(locationConsentVersionOf(consentOnly)).as("동의만 철회").isNull();
+		assertThat(revocations(idOf(consentOnly))).as("동의만 철회하면 작업이 없다").isZero();
+
+		// 메일 주소의 대소문자가 달라도 가입 이메일로 찾는다
+		long revocationId = ((Number) JsonPath.read(operatorRevoke(admin, erase.toUpperCase(), true,
+				requestId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(idOf(erase)))
+			.andExpect(jsonPath("$.revocationStatus").value("PROCESSING"))
+			.andReturn().getResponse().getContentAsString(), "$.revocationId")).longValue();
+		operatorRevoke(admin, erase, true, requestId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.revocationId").value(revocationId));
+		assertThat(locationConsentVersionOf(erase)).as("저장 위치 삭제 요청").isNull();
+		assertThat(revocations(idOf(erase))).as("같은 요청 id는 작업 하나").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#828-S6 운영자 철회는 관리자가 아니면 403이고, 쿠키를 받은 뒤 관리자 역할을 회수해도 403이다. 가입 이메일로 찾을 수 없으면 404이고, 저장 위치 삭제 여부를 빠뜨리면 동의만 철회로 처리하지 않고 400이다. 거절은 아무 회원의 동의도 바꾸지 않는다 (#828)")
+	void operatorRevokeRejected() throws Exception {
+		String member = signUp(true);
+		operatorRevoke(cookie(member), member, false, UUID.randomUUID()).andExpect(status().isForbidden());
+
+		Cookie admin = admin();
+		operatorRevoke(admin, "missing-" + UUID.randomUUID() + "@example.com", true, UUID.randomUUID())
+			.andExpect(status().isNotFound());
+		// 빠뜨린 필드가 false로 읽혀 삭제 요청이 동의만 철회로 처리되지 않게 한다 (#853 리뷰)
+		mockMvc.perform(post("/api/v1/admin/location-consent-revocations").cookie(admin)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"email":"%s","requestId":"%s"}""".formatted(member, UUID.randomUUID())))
+			.andExpect(status().isBadRequest());
+		// 쿠키의 역할이 아니라 지금 역할로 확인한다
+		jdbcTemplate.update("update member set role = 'USER' where email = ?", adminEmail);
+		operatorRevoke(admin, member, false, UUID.randomUUID()).andExpect(status().isForbidden());
+		assertThat(locationConsentVersionOf(member)).as("거절 뒤 동의").isEqualTo(1);
+	}
+
 	// 필수 3개와 함께 가입한다. location이 true면 위치정보에도 동의한다
 	private String signUp(boolean location) throws Exception {
 		String email = "location-" + UUID.randomUUID() + "@example.com";
@@ -352,6 +400,22 @@ class LocationConsentScenarioTest {
 				""".formatted(email, signUpTokens.issue(email), agreed)))
 			.andExpect(status().isCreated());
 		return email;
+	}
+
+	private String adminEmail;
+
+	// 관리자 역할로 바꾼 뒤 로그인해 쿠키에 ADMIN 역할을 싣는다
+	private Cookie admin() throws Exception {
+		adminEmail = signUp(false);
+		jdbcTemplate.update("update member set role = 'ADMIN' where email = ?", adminEmail);
+		return cookie(adminEmail);
+	}
+
+	private ResultActions operatorRevoke(Cookie cookie, String email, boolean erase, UUID requestId) throws Exception {
+		return mockMvc.perform(post("/api/v1/admin/location-consent-revocations").cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"email":"%s","eraseStoredLocations":%s,"requestId":"%s"}""".formatted(email, erase, requestId)));
 	}
 
 	private Cookie cookie(String email) throws Exception {
