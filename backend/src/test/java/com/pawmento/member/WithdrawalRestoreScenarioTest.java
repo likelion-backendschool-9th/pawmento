@@ -91,7 +91,7 @@ class WithdrawalRestoreScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#155-S8 탈퇴한 지 10일 된 회원이 맞는 비밀번호로 로그인하면 409 WITHDRAWAL_PENDING과 복구 쿠키를 받고 ACCESS_TOKEN은 없다. 마감 5분 전이면 쿠키도 5분 안에 끝난다")
+	@DisplayName("#155-S8 탈퇴한 지 10일 된 회원이 맞는 비밀번호로 로그인하면 409 WITHDRAWAL_PENDING과 복구 쿠키를 받고 ACCESS_TOKEN은 없다. 마감 5분 전이면 쿠키도 5분 안에 끝난다. 본문에 탈퇴 시각과 복구 마감이 있다 (고침 #904)")
 	void emailLoginOffersRestore() throws Exception {
 		String email = uniqueEmail();
 		Long memberId = signUp(email);
@@ -114,6 +114,14 @@ class WithdrawalRestoreScenarioTest {
 		// 본문의 복구 키는 그 토큰에서 만든 공개 값이고 저장 해시와 다르다 (#701-S7)
 		String restoreKey = com.jayway.jsonpath.JsonPath.read(response.getContentAsString(), "$.restoreKey");
 		assertThat(restoreKey).isEqualTo(restoreTokens.key(token)).isNotEqualTo(saved.get("token_hash"));
+		// 복구 창이 보여 줄 탈퇴 시각과 복구 마감(탈퇴 + 30일) (#904-S1)
+		Instant withdrawnAt = jdbcTemplate.queryForObject(
+				"select withdrawn_at from member where id = ?", Timestamp.class, memberId).toInstant();
+		String body = response.getContentAsString();
+		String withdrawnAtInBody = com.jayway.jsonpath.JsonPath.read(body, "$.withdrawnAt");
+		String deadlineInBody = com.jayway.jsonpath.JsonPath.read(body, "$.restoreDeadline");
+		assertThat(Instant.parse(withdrawnAtInBody)).isEqualTo(withdrawnAt);
+		assertThat(Instant.parse(deadlineInBody)).isEqualTo(withdrawnAt.plus(RETENTION));
 
 		// 마감 5분 전이면 10분이 아니라 마감까지만 쓸 수 있다
 		String nearDeadline = uniqueEmail();

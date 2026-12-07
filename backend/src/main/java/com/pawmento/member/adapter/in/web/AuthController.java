@@ -151,7 +151,7 @@ class AuthController {
 					.header(HttpHeaders.SET_COOKIE,
 							restoreCookie.issue(restore.restoreToken(), restore.validFor(), httpRequest).toString())
 					.body(new WithdrawalPendingResponse(ErrorCode.WITHDRAWAL_PENDING.name(), WITHDRAWAL_PENDING_MESSAGE,
-							restore.restoreKey()));
+							restore.restoreKey(), restore.withdrawnAt(), restore.restoreDeadline()));
 		}
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, accessTokenCookie.issue(result.accessToken(), httpRequest).toString())

@@ -32,7 +32,8 @@ public class RestoreGuidance {
 		Instant expiresAt = earlier(now.plus(TOKEN_TTL), member.restoreDeadline());
 		String token = restoreTokens.newToken();
 		saveRestoreTokenPort.save(member.getId(), restoreTokens.hash(token), member.getAuthVersion(), expiresAt, now);
-		return Optional.of(LoginMemberResult.restoreRequired(token, restoreTokens.key(token), Duration.between(now, expiresAt)));
+		return Optional.of(LoginMemberResult.restoreRequired(token, restoreTokens.key(token), Duration.between(now, expiresAt),
+				member.getWithdrawnAt(), member.restoreDeadline()));
 	}
 
 	private static Instant earlier(Instant a, Instant b) {

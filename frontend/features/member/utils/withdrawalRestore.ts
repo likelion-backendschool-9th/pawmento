@@ -15,3 +15,23 @@ export function restoreFailure(cause: unknown): { message: string; retry: boolea
     return { message: cause.message, retry: false };
   return { message: "복구하지 못했어요. 잠시 뒤 다시 시도해 주세요.", retry: true };
 }
+
+export type RestoreDates = { withdrawnAt: string; restoreDeadline: string };
+
+// 409 안내 본문의 탈퇴 시각과 복구 마감(탈퇴 + 30일). 회원 API가 오류에 붙인다 (#904)
+export function restoreDatesOf(cause: unknown): RestoreDates | null {
+  if (!(cause instanceof ApplicationError) || cause.code !== "WITHDRAWAL_PENDING") return null;
+  const { withdrawnAt, restoreDeadline } = cause as ApplicationError & { withdrawnAt?: unknown; restoreDeadline?: unknown };
+  return typeof withdrawnAt === "string" && typeof restoreDeadline === "string" ? { withdrawnAt, restoreDeadline } : null;
+}
+
+const koreanDate = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" });
+
+// 복구 창의 날짜 안내. 한국 시간으로 보여 주고, 날짜가 없거나 읽을 수 없으면 빈 문자열이다 (#904)
+export function restoreDatesText(dates: RestoreDates | null): string {
+  if (!dates) return "";
+  const from = new Date(dates.withdrawnAt);
+  const until = new Date(dates.restoreDeadline);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(until.getTime())) return "";
+  return `${koreanDate.format(from)}에 탈퇴를 신청했어요. ${koreanDate.format(until)}까지 복구할 수 있어요.`;
+}

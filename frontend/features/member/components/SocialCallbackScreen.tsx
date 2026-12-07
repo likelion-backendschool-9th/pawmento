@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
 import { callbackUri, consumeSocialLogin, destinationAfterSocialLogin, isSocialProvider, rememberSocialLoginError, rememberSocialRestore } from "../oauth";
-import { restoreKeyOf } from "../utils/withdrawalRestore";
+import { restoreDatesOf, restoreKeyOf } from "../utils/withdrawalRestore";
 import { consentPath } from "../consent";
 import { adminLoginDestination } from "../utils/adminLoginDestination";
 import styles from "./AuthScreen.module.css";
@@ -29,7 +29,7 @@ export function SocialCallbackScreen() {
       // 실패 문구는 로그인 화면이 팝업으로 보여 준다. 콜백 화면에 머물지 않는다 (#440)
       // 탈퇴 대기 계정(409 WITHDRAWAL_PENDING)이면 실패가 아니라 로그인 화면이 복구를 묻는다 (#701-S7)
       const restoreKey = restoreKeyOf(cause);
-      if (restoreKey) rememberSocialRestore(window.sessionStorage, restoreKey);
+      if (restoreKey) rememberSocialRestore(window.sessionStorage, restoreKey, restoreDatesOf(cause));
       else rememberSocialLoginError(window.sessionStorage, cause instanceof Error ? cause.message : "로그인하지 못했어요.");
       router.replace(returnTo ? `/sign-in?returnTo=${encodeURIComponent(returnTo)}` : "/sign-in");
     });
