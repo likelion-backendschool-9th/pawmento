@@ -13,7 +13,6 @@ import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
 import { ManagedPetBirthInfo } from "./ManagedPetBirthInfo";
-import { PetManagementRemoval } from "./PetManagementRemoval";
 import { PetManagementMode } from "./PetManagementMode";
 import { PetManagementEditor } from "./PetManagementEditor";
 import { modeEntry, petManagementModeHref } from "../utils/petManagementMode";
@@ -85,8 +84,6 @@ function ServerDetail({ session, api, href, entry }: {
   const [state, setState] = useState<PetDetailState>({ status: "loading" });
   const [view, setView] = useState<"profile" | "edit" | "mode">(entry.viewOnLoad);
   const [attempt, setAttempt] = useState(0);
-  // 제거에 성공하면 목록 확인 결과와 상관없이 이전 프로필과 수정·모드 변경을 닫는다 (#708-R2)
-  const [removed, setRemoved] = useState(false);
   const { get } = api;
   const { accountId, petId, ready, source } = session;
 
@@ -127,12 +124,12 @@ function ServerDetail({ session, api, href, entry }: {
     setAttempt((previous) => previous + 1);
   }
 
-  // 모드 화면의 복귀 링크는 하나만 둔다. 목록 진입은 ‘← 함께하는 친구들’, 프로필·직접 진입은 ‘← 프로필로 돌아가기’다 (#856)
-  if (view === "mode") {
+  // 모드 화면의 복귀 링크는 하나만 둔다. 목록 진입은 ‘← 함께하는 친구들’, 직접 진입은 ‘← 프로필로 돌아가기’다 (#856).
+  // 모드 화면은 카드(?mode=change)나 직접 주소(?mode=direct)로만 열리고, 닫으면 들어온 곳으로 돌아간다 (#836)
+  if (view === "mode" && entry.viewOnLoad === "mode") {
     const { backLabel, returnHref } = entry;
     function closeMode() {
-      if (returnHref) router.replace(returnHref);
-      else setView("profile");
+      router.replace(returnHref);
     }
 
     return (
@@ -142,7 +139,7 @@ function ServerDetail({ session, api, href, entry }: {
         href={href}
         backLabel={backLabel}
         onBack={closeMode}
-        onSaved={returnHref ? closeMode : reloadProfile}
+        onSaved={closeMode}
         onReload={reloadProfile}
       />
     );
@@ -163,36 +160,28 @@ function ServerDetail({ session, api, href, entry }: {
     <>
       <BackLink back={{ label: "함께하는 친구들", href: "/pets" }} />
       <div className={styles.detailWrap}>
-        {!removed && (
-          <PageHeading
-            eyebrow="MEET MY LITTLE FRIEND"
-            title={`${pet.name}의 프로필`}
-            body="등록된 프로필 정보를 확인해요."
-          />
-        )}
+        <PageHeading
+          eyebrow="MEET MY LITTLE FRIEND"
+          title={`${pet.name}의 프로필`}
+          body="등록된 프로필 정보를 확인해요."
+        />
         <section className={styles.petSummary}>
-          {!removed && (
-            <>
-              <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} className={styles.petAvatar} />
-              <h2>
-                <strong>{pet.name}</strong>
-                <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
-              </h2>
-              <p>{serverPetSpeciesName(pet)}</p>
-              <div className={styles.petStats}>
-                <div><strong>{pet.tag}</strong><span>태그</span></div>
-                <ManagedPetBirthInfo pet={pet} />
-              </div>
-              {/* 모드 변경은 관리 카드에서 연다 (#836) */}
-              <div className={profileStyles.settingsPanel}>
-                <button type="button" className={profileStyles.settingsRow} onClick={() => setView("edit")}>
-                  <Icon name="edit" size={18} /><span>프로필 수정</span><Icon name="chevron" size={16} />
-                </button>
-              </div>
-            </>
-          )}
-          {/* 삭제는 관리 카드 연동(#870) 전까지 #814의 상세 흐름(마지막 아이 확인창·목록 확인)을 그대로 쓴다 */}
-          <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} onRemoved={() => setRemoved(true)} />
+          <Photo src={pet.profilePhotoUrl ?? undefined} alt={`${pet.name} 프로필`} className={styles.petAvatar} />
+          <h2>
+            <strong>{pet.name}</strong>
+            <span>{pet.mode === "GARDEN" ? "기억의 정원" : "함께하는 중"}</span>
+          </h2>
+          <p>{serverPetSpeciesName(pet)}</p>
+          <div className={styles.petStats}>
+            <div><strong>{pet.tag}</strong><span>태그</span></div>
+            <ManagedPetBirthInfo pet={pet} />
+          </div>
+          {/* 모드 변경과 삭제는 관리 카드에서 연다 (#836, #870) */}
+          <div className={profileStyles.settingsPanel}>
+            <button type="button" className={profileStyles.settingsRow} onClick={() => setView("edit")}>
+              <Icon name="edit" size={18} /><span>프로필 수정</span><Icon name="chevron" size={16} />
+            </button>
+          </div>
         </section>
       </div>
     </>

@@ -16,8 +16,6 @@ function isFirstSetupRoute(pathname: string) {
   return pathname === "/pets/new" || pathname === "/family/join";
 }
 
-const petManagementDetailRoute = /^\/pets\/manage\/([^/]+)\/?$/;
-
 export function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
   return state.status === "empty" ||
     ((state.status === "forbidden" || state.status === "missing") && recheck.status === "done" && recheck.remaining === 0);
@@ -25,19 +23,16 @@ export function hasNoPet(state: ServerPetState, recheck: AccessRecheckState) {
 
 /** entryPending: 이번 화면 진입(주소 변경)의 확인이 아직 끝나지 않았다. 이전 화면에서 확인한 아이가 남아 있어도
  * 그 사이 다른 기기에서 접근을 잃었을 수 있으므로, 대상 없는 일반 화면은 확인이 끝날 때까지 열지 않는다(#694 리뷰) */
-/** removalHeldPetId: 제거를 마치고 남은 목록을 확인하기 전인 관리 상세의 아이(petRemovalHold) */
+/** removalHeldPetId: 관리 카드에서 제거해 접근을 잃은 뒤, 남은 목록과 공통 선택을 다시 확인하기 전인 아이(petRemovalHold) */
 export function emptyPetEntry(pathname: string, explicitPetId: string | undefined, state: ServerPetState, recheck: AccessRecheckState, entryPending = false, removalHeldPetId: string | null = null): EmptyPetEntry {
   if (isEmptyPetAllowedRoute(pathname)) return "open";
-  // 그 관리 상세는 탭 복귀 재조회 결과(확인 중·실패·0마리)와 관계없이 연 채 둔다. 이동은 화면이 목록을 확인해 정한다(#708-S7, #814 재리뷰).
-  // 세션을 잃었으면 기존 판단대로 로그인 복구에 맡긴다
-  if (removalHeldPetId !== null && state.status !== "session-lost" &&
-    petManagementDetailRoute.exec(pathname)?.[1] === removalHeldPetId) return "open";
+  // 관리 목록은 공통 선택이 접근 상실·확인 중·실패·0마리여도, 같은 주소의 진입 재확인 중이어도 연 채 둔다.
+  // 이동은 화면이 목록을 확인해 정한다(#708-S7, #870-S2). 세션을 잃었으면 기존 판단대로 로그인 복구에 맡긴다
+  if (removalHeldPetId !== null && state.status !== "session-lost" && pathname === "/pets") return "open";
   if (hasNoPet(state, recheck)) return "welcome";
   // 주소로 아이를 연 화면은 그 아이의 확인 결과를 기존 상태 화면이 보여 준다
   if (explicitPetId !== undefined) return "open";
   if (entryPending) return "checking";
-  // 관리 상세에서 보고 있던 아이를 제거해 접근을 잃어도 그 화면을 연 채 둔다. 화면이 남은 목록을 확인해 다음 길을 정한다(#708-S7)
-  if (petManagementDetailRoute.test(pathname) && (state.status === "forbidden" || state.status === "missing")) return "open";
   if (state.status === "ready" || state.status === "unselected") return "open";
   // 진입 확인을 마친 뒤 포커스 재확인 등으로 아이 하나를 다시 확인하는 중이거나 그 확인만 실패했으면 연 화면을 유지한다
   if ((state.status === "loading" || state.status === "error") && state.requestedId !== null) return "open";

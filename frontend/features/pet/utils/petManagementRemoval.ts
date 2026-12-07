@@ -42,10 +42,12 @@ type RemovalActions = {
   getManagedPet: () => Promise<unknown>;
   getAccessiblePet: () => Promise<unknown>;
   denyAccess: () => void;
-  // 남은 목록을 확인해 이동할 때까지 관리 상세를 열어 둔다 (#708-S7)
-  holdDetail: () => void;
-  closeDetail: () => void;
-  onRemoved: (destination: "/welcome" | "/pets") => void;
+  // 남은 목록을 확인하고 공통 선택을 다시 확인할 때까지 관리 목록(/pets)을 열어 둔다 (#708-S7, #870-S2)
+  holdList: () => void;
+  // 접근을 잃은 아이의 카드를 목록에서 뺀다. 진행 상태와 안내는 목록 화면에 남는다 (#870)
+  closeCard: () => void;
+  // 0마리면 첫 시작 화면으로 가고, 남아 있으면 /pets에서 공통 선택을 다시 확인한 뒤 목록을 다시 읽는다 (#708-S6, #870-S1·S2)
+  onRemoved: (destination: "/welcome" | "/pets") => void | Promise<void>;
   onReload: () => void;
   setBusy: (value: boolean) => void;
   setPreviewError: (message: string) => void;
@@ -63,13 +65,15 @@ async function moveAfterRemoval(actions: RemovalActions) {
   }
   if (!actions.isCurrent()) return;
   actions.setFailure(undefined);
-  actions.onRemoved(remaining.length ? "/pets" : "/welcome");
+  await actions.onRemoved(remaining.length ? "/pets" : "/welcome");
 }
 
-// 대상 접근을 잃었으면(제거 성공·대상 없음·권한 상실) 선택 상태를 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2, #814 재리뷰)
+// 대상 접근을 잃었으면(제거 성공·대상 없음·권한 상실) 목록을 붙잡은 뒤 선택 상태를 정리하고 그 카드를 뺀다.
+// 기록 중인 아이였으면 선택이 접근 상실로 바뀌어도 /pets가 확인 중 화면으로 내려가지 않는다 (#708-R2, #870-S2)
 function closeLostPet(actions: RemovalActions) {
+  actions.holdList();
   actions.denyAccess();
-  actions.closeDetail();
+  actions.closeCard();
 }
 
 export function createPetRemovalFlow() {
@@ -130,9 +134,8 @@ export function createPetRemovalFlow() {
           return;
         }
         if (!actions.isCurrent()) return;
-        // 204면 목록 확인 전에 대상 접근·선택을 정리하고 이전 상세와 수정·모드 변경을 닫는다 (#708-R2).
-        // 목록 확인을 기다리는 동안 탭 복귀 재조회가 이 화면을 내리지 않게 먼저 붙잡아 둔다 (#708-S7, #814 재리뷰)
-        actions.holdDetail();
+        // 204면 목록 확인 전에 대상 접근·선택을 정리하고 그 카드를 뺀다 (#708-R2).
+        // 목록 확인을 기다리는 동안 탭 복귀 재조회가 이 화면을 내리지 않게 먼저 붙잡아 둔다 (#708-S7, #870-S2)
         closeLostPet(actions);
         await moveAfterRemoval(actions);
       });

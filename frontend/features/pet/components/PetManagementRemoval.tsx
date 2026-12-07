@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useApp } from "@/app/AppProvider";
+import { Icon } from "@/components/Icon";
 import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import type { ManagedPet } from "../types/ManagedPet";
 import { createPetRemovalFlow, type LastPetRemoval, type PetRemovalError } from "../utils/petManagementRemoval";
 import { petRemovalHold } from "../utils/petRemovalHold";
+import listStyles from "./PetManagementList.module.css";
 import styles from "./PetManagementRemoval.module.css";
 
 const limitNotice = "함께하는 반려동물이 없으면 커뮤니티와 기록 같은 일반 기능을 이용할 수 없어요. 등록하거나 초대로 참여할 수 있어요.";
@@ -27,99 +29,175 @@ const lastPetCopy: Record<LastPetRemoval, { title: string; body: string[]; actio
   },
 };
 
-export function PetManagementRemoval({ pet, href, onReload, onRemoved }: {
-  pet: ManagedPet;
-  href: string;
-  onReload: () => void;
-  onRemoved: () => void;
-}) {
+/** 관리 카드의 삭제. 진행 상태는 목록 화면이 갖는다. 204 뒤 그 카드가 목록에서 빠져도
+ * 목록 확인·완료 알림·'목록 다시 확인'이 이어지게 하기 위해서다 (#870). 한 번에 한 아이만 제거한다 */
+export function usePetCardRemoval(reloadList: () => void) {
   const app = useApp();
   const router = useRouter();
   const selection = useOptionalSelectedPetContext();
   const active = useRef(false);
-  const removeButton = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
+  const held = useRef<string | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const restoreFocus = useRef<string | null>(null);
   const answer = useRef<(confirmed: boolean) => void>(undefined);
   const [flow] = useState(createPetRemovalFlow);
+  const [target, setTarget] = useState<ManagedPet>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<PetRemovalError>();
   const [previewError, setPreviewError] = useState("");
   const [lastPet, setLastPet] = useState<LastPetRemoval>();
-  const [removed, setRemoved] = useState(false);
+  // 접근을 잃어 카드를 뺀 아이. 안내는 카드 아래가 아니라 목록 위에 보인다
+  const [removedId, setRemovedId] = useState<string>();
 
+  // 붙잡기는 목록 화면의 수명에 묶는다. 다른 화면으로 나가거나 첫 시작 화면으로 이동해 목록이 닫히면 푼다
   useLayoutEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
       answer.current?.(false);
-      // 이동했거나 다른 화면으로 나가 관리 상세가 닫히면 붙잡아 둔 것을 푼다
-      petRemovalHold.release(pet.id);
+      if (held.current !== null) petRemovalHold.release(held.current);
+      held.current = null;
     };
-  }, [pet.id]);
+  }, []);
 
-  // 확인창을 닫으면 요청 중 표시가 풀린 뒤 제거 버튼으로 초점을 돌려준다 (#708-S5)
+  // 확인을 취소하면 요청 중 표시가 풀린 뒤 그 카드의 삭제 버튼으로 초점을 돌려준다 (#85-S23, #708-S5)
   useEffect(() => {
-    if (busy || !restoreFocus.current) return;
-    restoreFocus.current = false;
-    removeButton.current?.focus();
+    if (busy || restoreFocus.current === null) return;
+    buttons.current.get(restoreFocus.current)?.focus();
+    restoreFocus.current = null;
   }, [busy]);
 
+  function release() {
+    if (held.current !== null) petRemovalHold.release(held.current);
+    held.current = null;
+  }
+
+  function reset() {
+    setTarget(undefined);
+    setFailure(undefined);
+    setPreviewError("");
+    setRemovedId(undefined);
+  }
+
+  // /pets에 머문 채 공통 선택을 진입 때와 같이 다시 확인하고, 그 확인이 끝난 뒤 붙잡기를 풀고 목록을 다시 읽는다 (#870-S2)
+  async function settleOnList() {
+    await selection?.reenter();
+    if (!active.current) return;
+    release();
+    reset();
+    reloadList();
+  }
+
   function closeLastPet(confirmed: boolean) {
-    if (!confirmed) restoreFocus.current = true;
+    if (!confirmed && target) restoreFocus.current = target.id;
     setLastPet(undefined);
     answer.current?.(confirmed);
     answer.current = undefined;
   }
 
-  const actions = {
-    isCurrent: () => active.current && Boolean(app.account && app.isHttpSessionCurrent(app.account.id, app.sessionGeneration)),
-    hasFamily: async () => (await app.dependencies.family.list(pet.id)).members.length > 0,
-    listAccessiblePetIds: async () => (await app.dependencies.accessiblePets.list()).map(({ id }) => id),
-    confirm: (message: string) => window.confirm(message),
-    confirmLast: (kind: LastPetRemoval) => new Promise<boolean>((resolve) => {
-      answer.current = resolve;
-      setLastPet(kind);
-    }),
-    deletePet: () => app.dependencies.petManagement.remove(pet.id),
-    getManagedPet: () => app.dependencies.petManagement.get(pet.id),
-    getAccessiblePet: () => app.dependencies.accessiblePets.get(pet.id),
-    denyAccess: () => selection?.denyAccess(pet.id),
-    holdDetail: () => petRemovalHold.hold(pet.id),
-    closeDetail: () => {
-      setRemoved(true);
-      onRemoved();
-    },
-    onRemoved: (destination: "/welcome" | "/pets") => {
-      app.notify("내 관리 목록에서 제거했어요.");
-      router.replace(destination);
-    },
-    onReload,
-    setBusy,
-    setFailure,
-    setPreviewError,
-  };
+  function actionsFor(pet: ManagedPet) {
+    return {
+      isCurrent: () => active.current && Boolean(app.account && app.isHttpSessionCurrent(app.account.id, app.sessionGeneration)),
+      hasFamily: async () => (await app.dependencies.family.list(pet.id)).members.length > 0,
+      listAccessiblePetIds: async () => (await app.dependencies.accessiblePets.list()).map(({ id }) => id),
+      confirm: (message: string) => {
+        const confirmed = window.confirm(message);
+        if (!confirmed) restoreFocus.current = pet.id;
+        return confirmed;
+      },
+      confirmLast: (kind: LastPetRemoval) => new Promise<boolean>((resolve) => {
+        answer.current = resolve;
+        setLastPet(kind);
+      }),
+      deletePet: () => app.dependencies.petManagement.remove(pet.id),
+      getManagedPet: () => app.dependencies.petManagement.get(pet.id),
+      getAccessiblePet: () => app.dependencies.accessiblePets.get(pet.id),
+      denyAccess: () => selection?.denyAccess(pet.id),
+      holdList: () => {
+        held.current = pet.id;
+        petRemovalHold.hold(pet.id);
+      },
+      closeCard: () => setRemovedId(pet.id),
+      onRemoved: async (destination: "/welcome" | "/pets") => {
+        app.notify("내 관리 목록에서 제거했어요.");
+        if (destination === "/welcome") router.replace(destination);
+        else await settleOnList();
+      },
+      // 최신 프로필이 있으면 관리 목록을 다시 읽는다. 다시 삭제하려면 확인부터 시작한다 (#85-S24)
+      onReload: () => {
+        reset();
+        reloadList();
+      },
+      setBusy,
+      setFailure,
+      setPreviewError,
+    };
+  }
 
-  return <div>
-    {removed && busy && <p className="loading-bar" role="status">남은 반려동물 목록을 확인하고 있어요…</p>}
-    {!removed && <button ref={removeButton} className="text-link danger" type="button" disabled={busy || Boolean(failure)}
-      onClick={() => void flow.remove(pet, actions)}>
-      {busy ? "프로필을 확인하고 있어요…" : "관리 목록에서 프로필 제거"}
-    </button>}
-    {previewError && <p className="error" role="alert">{previewError}</p>}
-    {failure && <div className="error" role="alert">
-      <p>{failure.message}</p>
-      {failure.status === "login-required" &&
-        <Link className="text-link" href={`/sign-in?returnTo=${encodeURIComponent(href)}`}>로그인</Link>}
-      {(failure.status === "missing" || (removed && failure.status === "forbidden")) &&
-        <Link className="text-link" href="/pets">관리 목록 확인</Link>}
-      {/* 접근을 잃어 상세를 닫았으면 이 프로필을 다시 확인하지 않고 관리 목록으로 안내한다 (#814 재리뷰) */}
-      {!removed && (failure.status === "conflict" || failure.status === "unconfirmed" || failure.status === "forbidden") &&
-        <button type="button" className="text-link" disabled={busy} onClick={() => void flow.checkLatest(actions)}>최신 프로필 확인</button>}
-      {failure.status === "list-unconfirmed" &&
-        <button type="button" className="text-link" disabled={busy} onClick={() => void flow.recheckList(actions)}>목록 다시 확인</button>}
-    </div>}
-    {lastPet && <LastPetDialog kind={lastPet} onClose={closeLastPet} />}
-  </div>;
+  function remove(pet: ManagedPet) {
+    setTarget(pet);
+    void flow.remove(pet, actionsFor(pet));
+  }
+
+  // 대상 없음·권한 상실로 카드를 뺐으면 그 아이를 다시 조회하지 않고 관리 목록을 다시 확인한다 (#85-S25·S26)
+  function checkList() {
+    setBusy(true);
+    void settleOnList().finally(() => { if (active.current) setBusy(false); });
+  }
+
+  const removed = removedId !== undefined;
+
+  function button(pet: ManagedPet) {
+    const mine = target?.id === pet.id;
+    return <button type="button"
+      ref={(element) => { if (element) buttons.current.set(pet.id, element); else buttons.current.delete(pet.id); }}
+      className={`button secondary full ${listStyles.manageButton} ${listStyles.deleteButton}`}
+      aria-label={`${pet.name} 프로필 삭제`}
+      disabled={busy || removed || (mine && Boolean(failure))}
+      onClick={() => remove(pet)}>
+      <Icon name="trash" size={16} />{busy && mine ? "확인 중…" : "삭제"}
+    </button>;
+  }
+
+  // 204 전의 실패(409·403·401·결과 불명확)와 확인 전 실패는 그 카드 아래에 보인다
+  function cardNotice(petId: string) {
+    if (target?.id !== petId || removed) return null;
+    return <>
+      {previewError && <p className="error" role="alert">{previewError}</p>}
+      {failure && <div className="error" role="alert">
+        <p>{failure.message}</p>
+        {failure.status === "login-required" &&
+          <Link className="text-link" href="/sign-in?returnTo=%2Fpets">로그인</Link>}
+        {(failure.status === "conflict" || failure.status === "unconfirmed" || failure.status === "forbidden") &&
+          <button type="button" className="text-link" disabled={busy}
+            onClick={() => void flow.checkLatest(actionsFor(target))}>최신 프로필 확인</button>}
+      </div>}
+    </>;
+  }
+
+  // 카드를 뺀 뒤의 목록 확인과 그 실패는 목록 위에 보인다. 목록을 다시 읽거나 탭 복귀로 선택을 다시 확인해도 남는다 (#708-S7)
+  function listNotice() {
+    if (!removed || !target) return null;
+    return <>
+      {busy && <p className="loading-bar" role="status">남은 반려동물 목록을 확인하고 있어요…</p>}
+      {failure && <div className="error" role="alert">
+        <p>{failure.message}</p>
+        {failure.status === "login-required" &&
+          <Link className="text-link" href="/sign-in?returnTo=%2Fpets">로그인</Link>}
+        {failure.status === "list-unconfirmed" &&
+          <button type="button" className="text-link" disabled={busy}
+            onClick={() => void flow.recheckList(actionsFor(target))}>목록 다시 확인</button>}
+        {(failure.status === "missing" || failure.status === "forbidden") &&
+          <button type="button" className="text-link" disabled={busy} onClick={checkList}>관리 목록 확인</button>}
+      </div>}
+    </>;
+  }
+
+  function dialog() {
+    return lastPet ? <LastPetDialog kind={lastPet} onClose={closeLastPet} /> : null;
+  }
+
+  return { removedId, button, cardNotice, listNotice, dialog };
 }
 
 function LastPetDialog({ kind, onClose }: { kind: LastPetRemoval; onClose: (confirmed: boolean) => void }) {

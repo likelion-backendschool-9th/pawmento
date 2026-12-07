@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { createPetSelectionHint } from "../utils/petSelectionHint";
@@ -7,7 +7,7 @@ import { createServerPetSelection, type AccessRecheckState, type SelectionSaveSt
 import { legacyPetModeId } from "../utils/petManagementMode";
 import type { ServerPetState } from "../types/ServerPet";
 
-const Context = createContext<({ state: ServerPetState; saveState: SelectionSaveState; recheckState: AccessRecheckState; explicitPetId: string | undefined; entryPending: boolean } & ReturnType<typeof createServerPetSelection>) | null>(null);
+const Context = createContext<({ state: ServerPetState; saveState: SelectionSaveState; recheckState: AccessRecheckState; explicitPetId: string | undefined; entryPending: boolean; reenter: () => Promise<boolean> } & ReturnType<typeof createServerPetSelection>) | null>(null);
 export function SelectedServerPetProvider({ children }: { children: React.ReactNode }) {
   const { account, dependencies, invalidateSession, sessionGeneration, isHttpSessionCurrent } = useApp();
   const [selection] = useState(() => createServerPetSelection(account!.id, dependencies.accessiblePets.get,
@@ -28,6 +28,10 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
     void selection.enter(`${pathname}|${explicit ?? ""}`, explicit, pathname === "/home");
     return () => selection.cancel();
   }, [selection, pathname, explicit]);
+  // 같은 주소에 머문 채 진입 확인을 다시 시작한다. 같은 주소로 replace하면 위 effect가 다시 돌지 않는다(#870-S2)
+  const reenter = useCallback(
+    () => selection.enter(`${pathname}|${explicit ?? ""}`, explicit, pathname === "/home"),
+    [selection, pathname, explicit]);
   useEffect(() => {
     selection.activate();
     return () => selection.dispose(false);
@@ -46,7 +50,7 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
     ? { status: "loading", pet: null, requestedId: explicit } : snapshot;
   // 주소가 바뀐 첫 렌더링(진입 확인 시작 전)도 확인 중으로 본다(#694 리뷰)
   const entryPending = entry.key !== entryKey || entry.pending;
-  return <Context.Provider value={{ ...selection, state, saveState, recheckState, explicitPetId: explicit, entryPending }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...selection, state, saveState, recheckState, explicitPetId: explicit, entryPending, reenter }}>{children}</Context.Provider>;
 }
 export function useOptionalSelectedPetContext() { return useContext(Context); }
 export function useSelectedPetContext() {

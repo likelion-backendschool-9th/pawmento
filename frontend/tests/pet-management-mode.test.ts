@@ -67,7 +67,6 @@ test("#85-S19 목록은 모드 화면·목록 복귀, 상세는 프로필 진입
   });
   assert.deepEqual(modeEntry(new URLSearchParams(), pet.id), {
     viewOnLoad: "profile",
-    backLabel: "프로필로 돌아가기",
     returnHref: null,
     waitingBack: { label: "함께하는 친구들", href: "/pets" },
   });
