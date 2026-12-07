@@ -49,6 +49,7 @@ import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 import com.pawmento.member.domain.LocationRevocationStatus;
+import com.pawmento.member.application.service.RevokedLocationUsageEraser;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 
@@ -75,6 +76,9 @@ class LocationConsentScenarioTest {
 
 	@Autowired
 	private GetLocationConsentUseCase getLocationConsent;
+
+	@Autowired
+	private RevokedLocationUsageEraser revokedLocationUsageEraser;
 
 	@Autowired
 	private RevokeLocationConsentUseCase revokeLocationConsent;
@@ -219,6 +223,14 @@ class LocationConsentScenarioTest {
 				accepted.revocationId());
 		agree(cookie, "{\"version\":1}").andExpect(status().isNoContent());
 		assertThat(revisionOf(email)).as("파기 뒤 재동의").isEqualTo(2);
+		// 끝난 작업을 늦게 읽은 처리기는 재동의 뒤 남은 확인자료를 지우지 않는다
+		jdbcTemplate.update("""
+				insert into location_usage_records (member_id, purpose, source, recipient, used_at, used_on)
+				values (?, 'WALK_RECORD', 'DEVICE', 'OPERATOR', now(), current_date)
+				""", id);
+		assertThat(revokedLocationUsageEraser.eraseIfProcessing(id, accepted.revocationId())).isFalse();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
+				Long.class, id)).as("재동의 뒤 확인자료").isEqualTo(1);
 		assertThat(getLocationConsent.get(new GetLocationConsentQuery(id)).revocationStatus())
 			.isEqualTo(LocationRevocationStatus.COMPLETED);
 

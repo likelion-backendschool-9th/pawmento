@@ -12,6 +12,7 @@ public interface EraseMediaLocationUseCase {
   Result erase(Target target);
 
   // erase 커밋 후 최신 대상을 다시 조회해 별도 트랜잭션에서 호출한다.
-  // 수신/검증 중이면 파일을 건드리지 않고 대기한다. 원본 업로드만 지우며 서비스본은 보존한다.
+  // 수신/검증 중이면 파일을 건드리지 않고 대기한다. 원본 업로드와 그 자산의 검증 작업 폴더를 지우며 서비스본은 보존한다.
+  // 어느 자산 것인지 모르는 옛 작업 폴더가 남았으면 CLEANUP_PENDING이다(고아 파일 정리 뒤 CLEANED, #597-R5).
   Result cleanOriginal(Target target);
 }

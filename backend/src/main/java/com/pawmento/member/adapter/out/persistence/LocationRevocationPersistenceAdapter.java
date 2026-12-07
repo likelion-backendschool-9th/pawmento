@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
@@ -21,6 +22,8 @@ import lombok.RequiredArgsConstructor;
 class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort, SaveLocationRevocationPort {
 
 	private final LocationRevocationJpaRepository jpaRepository;
+
+	private final MemberJpaRepository memberJpaRepository;
 
 	@Override
 	public Optional<LocationRevocationJob> findByKey(Long memberId, UUID idempotencyKey) {
@@ -48,6 +51,18 @@ class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort
 				.stream()
 				.map(LocationRevocationJpaEntity::toJob)
 				.toList();
+	}
+
+	// 회원 행을 먼저 공유 잠금으로 읽는다(회원 → 반려동물·자산 순서). 재동의는 회원 행을 배타 잠금하므로 이 트랜잭션이 끝날 때까지 기다린다
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean lockStillProcessing(Long memberId, Long revocationId) {
+		if (memberJpaRepository.findForShare(memberId).isEmpty()) {
+			return false;
+		}
+		return jpaRepository.findById(revocationId)
+				.map(job -> job.getMemberId().equals(memberId) && job.getStatus() == LocationRevocationStatus.PROCESSING)
+				.orElse(false);
 	}
 
 	// 바로 flush해 유니크 제약 위반이 이 트랜잭션 안에서 드러나게 한다

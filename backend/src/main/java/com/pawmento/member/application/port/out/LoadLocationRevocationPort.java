@@ -18,4 +18,7 @@ public interface LoadLocationRevocationPort {
 
 	// 처리기용. afterId보다 큰 PROCESSING 작업을 id 오름차순으로 limit개까지 읽는다. 회원 행을 잠그지 않는다 (#775)
 	List<LocationRevocationJob> findProcessingAfter(long afterId, int limit);
+
+	// 처리기의 파기 트랜잭션 안에서 부른다. 회원 행을 공유 잠금으로 읽고 그 작업이 아직 PROCESSING인지 본다
+	boolean lockStillProcessing(Long memberId, Long revocationId);
 }
