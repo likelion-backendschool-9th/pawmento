@@ -94,3 +94,5 @@
 4. 신고 보관본 보관 기간(제2항) — report 문서와 #498에 맞출 것
 5. 탈퇴 회원의 작성물 삭제 범위(신고 보관본, 다른 회원이 함께 참조하는 파일 포함) — [#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511) 계획에서 정한 범위와 4항을 맞출 것
 6. ~~엽서 생성 원본 사진의 서버 쪽 복사본 보관 기간~~ — 그림 생성이 끝나면 바로 지운다(`ProcessPostcardWorkService`, #518 리뷰). 닫음
+7. 직접 지운 댓글의 보관 목적과 기간(제2항) — 지금은 탈퇴 30일 하드 삭제 때까지 본문을 남긴다. 계획([post-comment.md](../community/post-comment.md))은 나중에 댓글 신고를 붙일 때 확인하려는 것이므로, 댓글 신고 구현 때 목적과 기간을 확정한다(#860 리뷰)
+8. 공개 항목의 회원 번호(제2항) — 탈퇴한 작성자의 회원 번호를 숨기는 [#859](https://github.com/likelion-backendschool-9th/pawmento/issues/859)가 끝나면 "탈퇴 뒤에는 숨김"으로 고친다. privacyConsent.ts, privacyPolicy.ts도 같이
