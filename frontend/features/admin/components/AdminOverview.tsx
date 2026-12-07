@@ -6,13 +6,14 @@ import type {
   ActivationDay, ActivationPeriod, AdminOverviewLinks, AdminOverviewSource, AdminReportSummary, OverviewErrorRow,
 } from "../types/adminOverview";
 import type { AdminReportRow } from "../types/adminReport";
-import { activationDayLabel, activationRange, chartMax, formatActivationRange } from "../utils/overviewState";
+import {
+  activationDayLabel, activationRange, chartMax, formatActivationRange, sectionFailure, type Denied, type SectionResult,
+} from "../utils/overviewState";
 import { reportListLoad, type ReportListLoad, type ReportListLoadAction } from "../utils/reportListState";
 import { ReportRows } from "./AdminReportList";
 import styles from "./AdminWorkspace.module.css";
 
-type Denied = "UNAUTHORIZED" | "FORBIDDEN";
-type Result<T> = { state: "ready"; value: T } | { state: "error" };
+type Result<T> = Exclude<SectionResult<T>, { state: "denied" }>;
 
 // 데모와 실제가 함께 쓰는 운영 현황. 출처와 링크만 진입점에서 받는다 (#752-R3)
 export function AdminOverview({ source, links }: { source: AdminOverviewSource; links: AdminOverviewLinks }) {
@@ -27,21 +28,26 @@ export function AdminOverview({ source, links }: { source: AdminOverviewSource; 
 }
 
 // 구역마다 따로 조회한다. 조건이 바뀌면 요청 번호를 새로 붙여 이전 요청의 늦은 응답을 버린다 (#752-R1·R2)
-function useSection<T>(key: string, run: () => Promise<T>, onDenied: (code: Denied) => void) {
-  const [load, dispatch] = useReducer(reportListLoad<Result<T>>, { key: "", request: 0 } as ReportListLoad<Result<T>>);
-  if (load.key !== key) dispatch({ type: "start", key } as ReportListLoadAction<Result<T>>);
+// 401·403도 현재 요청의 결과일 때만 화면 전체에 반영한다 (#855 리뷰)
+function useSection<T>(key: string, run: () => Promise<T>, onDenied: (code: Denied) => void): Result<T> | undefined {
+  const [load, dispatch] = useReducer(reportListLoad<SectionResult<T>>, { key: "", request: 0 } as ReportListLoad<SectionResult<T>>);
+  if (load.key !== key) dispatch({ type: "start", key } as ReportListLoadAction<SectionResult<T>>);
 
   useEffect(() => {
     if (load.key !== key) return;
     const { request } = load;
     run().then((value) => dispatch({ type: "settle", request, result: { state: "ready", value } }), (cause) => {
-      const code = cause instanceof ApplicationError ? cause.code : "";
-      if (code === "UNAUTHORIZED" || code === "FORBIDDEN") onDenied(code);
-      else dispatch({ type: "settle", request, result: { state: "error" } });
+      dispatch({ type: "settle", request, result: sectionFailure(cause instanceof ApplicationError ? cause.code : "") });
     });
   }, [load.request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return load.key === key ? load.result : undefined;
+  const result = load.key === key ? load.result : undefined;
+  useEffect(() => {
+    if (result?.state === "denied") onDenied(result.code);
+  }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 권한 안내로 바뀌기 전 한 번의 그리기에서는 조회 중으로 둔다
+  return result?.state === "denied" ? undefined : result;
 }
 
 function OverviewSections({ source, links, onDenied }: {
@@ -108,7 +114,7 @@ function OverviewSections({ source, links, onDenied }: {
         <div className={styles.tasks}>
           <Link href={links.pendingReports}><Icon name="shield" size={17} /> 처리 대기 신고
             <strong>{pending !== undefined ? `${pending}건` : summary ? "—" : "조회 중"}</strong><Icon name="chevron" size={14} /></Link>
-          {errors && links.errors && <Link href={links.errors}><Icon name="alert" size={17} /> 등록·사진 오류
+          {errors && links.errors && <Link href={links.errors(range.period)}><Icon name="alert" size={17} /> 등록·사진 오류
             <strong>{failures}건</strong><Icon name="chevron" size={14} /></Link>}
         </div>
         <SectionState result={summary} loading="신고 현황을 불러오고 있어요…" failed="일시적으로 신고 현황을 불러오지 못했어요."
@@ -126,7 +132,7 @@ function OverviewSections({ source, links, onDenied }: {
       </section>
       {errors && <section className={styles.panel}>
         <div className={styles.panelHeading}><h2>등록·사진 오류</h2>
-          {links.errors && <Link href={links.errors}>상세 보기 <Icon name="chevron" size={14} /></Link>}</div>
+          {links.errors && <Link href={links.errors(range.period)}>상세 보기 <Icon name="chevron" size={14} /></Link>}</div>
         <ErrorTable rows={errors} />
       </section>}
     </div>

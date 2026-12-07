@@ -24,4 +24,7 @@ export type AdminOverviewSource = {
   errors?: (period: ActivationPeriod) => OverviewErrorRow[];
 };
 
-export type AdminOverviewLinks = { reports: string; pendingReports: string; errors?: string; login?: string };
+// errors는 운영 현황에서 고른 기간을 상세에 이어 준다
+export type AdminOverviewLinks = {
+  reports: string; pendingReports: string; errors?: (period: ActivationPeriod) => string; login?: string;
+};

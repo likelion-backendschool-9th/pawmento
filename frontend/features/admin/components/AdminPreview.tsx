@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import {
   PREVIEW_TODAY, createAdminPreview, createPreviewOverviewSource, createPreviewQuestionSource, previewErrors, resolvePreviewReport,
 } from "../utils/adminPreviewData";
-import { activationRange, formatActivationRange } from "../utils/overviewState";
+import { activationRange, errorPeriod, formatActivationRange } from "../utils/overviewState";
 import { AdminOverview, ErrorTable } from "./AdminOverview";
 import { AdminMemberPreview } from "./AdminMemberPreview";
 import { AdminQuestionManager } from "./AdminQuestionManager";
@@ -28,7 +28,9 @@ export function AdminPreview() {
 
   // 운영 현황도 실제 화면과 같은 출처 모양으로 넘긴다. 기간 선택과 기간 표시는 화면 안에 있다 (#752-R3)
   const overviewSource = useMemo(() => createPreviewOverviewSource(data.reports), [data.reports]);
-  const errorRange = formatActivationRange(activationRange(PREVIEW_TODAY, 7));
+  // 오류 상세는 운영 현황에서 고른 기간을 주소로 받는다. 메뉴로 열면 7일이다 (#855 리뷰)
+  const period = errorPeriod(search.get("period"));
+  const errorRange = formatActivationRange(activationRange(PREVIEW_TODAY, period));
 
   function reset() {
     setData(createAdminPreview());
@@ -53,7 +55,8 @@ export function AdminPreview() {
     {viewState !== "ready" ? <PreviewState state={viewState} retry={() => setViewState("ready")} />
       : <div key={revision}>
         {section === "overview" && <AdminOverview source={overviewSource} links={{
-          reports: previewHref("reports"), pendingReports: previewReportHref({ status: "PENDING" }), errors: previewHref("errors"),
+          reports: previewHref("reports"), pendingReports: previewReportHref({ status: "PENDING" }),
+          errors: (days) => `${previewHref("errors")}&period=${days}`,
         }} />}
         {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
@@ -61,7 +64,7 @@ export function AdminPreview() {
         {section === "questions" && <AdminQuestionManager source={questionSource} href={previewQuestionHref} />}
         {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
-        {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {errorRange} (한국 시간)</p><ErrorTable rows={previewErrors(7)} detailed /></section>}
+        {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {errorRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}
         {section === "ai-postcards" && <PostcardPreview />}
       </div>}
   </AdminWorkspace>;

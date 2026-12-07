@@ -7,7 +7,7 @@ import {
   PREVIEW_TODAY, createAdminPreview, createPreviewOverviewSource, previewDays,
 } from "../features/admin/utils/adminPreviewData.ts";
 import {
-  activationDayLabel, activationRange, addDays, chartMax, formatActivationRange,
+  activationDayLabel, activationRange, addDays, chartMax, errorPeriod, formatActivationRange, sectionFailure, type SectionResult,
 } from "../features/admin/utils/overviewState.ts";
 import { reportListLoad, type ReportListLoad } from "../features/admin/utils/reportListState.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -71,6 +71,18 @@ test("#752-S1 오늘을 종료일로 7일·30일 기간을 정해 조회하고, 
   assert.equal(load.result, undefined);
   load = reportListLoad(load, { type: "settle", request: load.request, result: "7일" });
   assert.equal(load.result, "7일");
+
+  // 7일 조회가 성공한 뒤 늦게 온 30일의 401·403은 버리고 7일 결과를 유지한다 (#855 리뷰)
+  for (const code of ["UNAUTHORIZED", "FORBIDDEN"]) {
+    let section: ReportListLoad<SectionResult<string>> = { key: "", request: 0 };
+    section = reportListLoad(section, { type: "start", key: `${week.from}:${week.to}:0` });
+    section = reportListLoad(section, { type: "start", key: `${month.from}:${month.to}:0` });
+    const stale = section.request;
+    section = reportListLoad(section, { type: "start", key: `${week.from}:${week.to}:0` });
+    section = reportListLoad(section, { type: "settle", request: section.request, result: { state: "ready", value: "7일" } });
+    section = reportListLoad(section, { type: "settle", request: stale, result: sectionFailure(code) });
+    assert.deepEqual(section.result, { state: "ready", value: "7일" }, `늦은 ${code}가 현재 화면을 덮지 않는다`);
+  }
 });
 
 test("#752-S2 집계 실패와 잘못된 응답은 오류로 구분하고 다시 시도는 같은 from·to로 조회하며, 401·403은 따로 알린다", async () => {
@@ -104,6 +116,15 @@ test("#752-S2 집계 실패와 잘못된 응답은 오류로 구분하고 다시
     await assert.rejects(deniedMetrics.activation(week), isCode(code));
     await assert.rejects(reports.summary(), isCode(code));
   }
+
+  // 현재 요청의 401·403은 화면 전체 안내로 남기고, 그 밖의 실패는 구역 오류로 둔다 (#855 리뷰)
+  for (const code of ["UNAUTHORIZED", "FORBIDDEN"] as const) {
+    let section: ReportListLoad<SectionResult<string>> = { key: "", request: 0 };
+    section = reportListLoad(section, { type: "start", key: `${week.from}:${week.to}:0` });
+    section = reportListLoad(section, { type: "settle", request: section.request, result: sectionFailure(code) });
+    assert.deepEqual(section.result, { state: "denied", code });
+  }
+  for (const code of ["REQUEST_FAILED", "INVALID_RESPONSE", ""]) assert.deepEqual(sectionFailure(code), { state: "error" });
 });
 
 test("#752-S3 실제 출처는 대기 첫 페이지의 앞 3건과 요약을 쓰고 오류 요약을 넘기지 않으며, 데모는 예시 값과 오류 요약을 유지한다", async () => {
@@ -127,4 +148,8 @@ test("#752-S3 실제 출처는 대기 첫 페이지의 앞 3건과 요약을 쓰
       previewDays(period).map(({ signups, firstRecords }) => [signups, firstRecords]), "데모 집계는 지금의 예시 값과 같다");
   }
   assert.equal(demo.errors?.(7).length, 4);
+
+  // 운영 현황에서 고른 기간을 오류 상세가 이어받는다. 메뉴로 열거나 값이 다르면 7일이다 (#855 리뷰)
+  assert.equal(errorPeriod("30"), 30);
+  for (const value of ["7", null, "14"]) assert.equal(errorPeriod(value), 7);
 });

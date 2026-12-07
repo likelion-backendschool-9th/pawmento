@@ -1,5 +1,18 @@
 import type { ActivationDay, ActivationPeriod, ActivationRange } from "../types/adminOverview.ts";
 
+export type Denied = "UNAUTHORIZED" | "FORBIDDEN";
+// 구역 조회 결과. 401·403도 요청 번호를 거쳐 저장해 이전 요청의 늦은 권한 오류는 버린다 (#752-R3, #855 리뷰)
+export type SectionResult<T> = { state: "ready"; value: T } | { state: "error" } | { state: "denied"; code: Denied };
+
+export function sectionFailure(code: string): SectionResult<never> {
+  return code === "UNAUTHORIZED" || code === "FORBIDDEN" ? { state: "denied", code } : { state: "error" };
+}
+
+// 데모 오류 상세의 기간. 운영 현황에서 고른 기간을 주소로 받고, 없거나 다르면 7일이다 (#752-R3, #855 리뷰)
+export function errorPeriod(value: string | null): ActivationPeriod {
+  return value === "30" ? 30 : 7;
+}
+
 const DAY = 86_400_000;
 
 // 집계 값은 0 이상의 정수만 받는다 (#752-R1·R2)
