@@ -24,7 +24,7 @@ function hints() {
   return { hint, values };
 }
 
-test("#400-S1 공통 API의 숫자 ID와 사진 URL을 검증하고 잘못된 응답·요청은 거부한다", async () => {
+test("#400-S1 #916-S1 공통 API의 숫자 ID와 사진 URL을 검증하고(가족도 사진 URL을 받는다) 잘못된 응답·요청은 거부한다", async () => {
   let dto: unknown = { petId: 1, ...pet("1") };
   let calls = 0, httpStatus = 200;
   const api = createAccessiblePetApi(createApiClient({ fetch: async () => { calls++; return Response.json(dto, { status: httpStatus }); } }));
@@ -33,7 +33,10 @@ test("#400-S1 공통 API의 숫자 ID와 사진 URL을 검증하고 잘못된 �
   const owner = { ...(dto as object), accessRole: "OWNER", profilePhoto: { assetId: 2, contentUrl: "/api/v1/pets/1/profile-photo/2/content", thumbnailUrl: "/api/v1/pets/1/profile-photo/2/thumbnail" } };
   dto = [owner];
   assert.equal((await api.list())[0].profilePhoto?.assetId, "2");
-  for (const invalid of [{ ...owner, petId: Number.MAX_SAFE_INTEGER + 1 }, { ...owner, petId: "1" }, { ...owner, accessRole: "FAMILY" }, { ...owner, profilePhoto: { ...owner.profilePhoto, assetId: Number.MAX_SAFE_INTEGER + 1 } }, { ...owner, profilePhoto: { ...owner.profilePhoto, thumbnailUrl: "https://invalid.example/image" } }, { ...owner, petId: 3 }]) {
+  // #916-S1 가족도 같은 인증 사진 주소를 받아 프로필 사진을 본다
+  dto = { ...owner, accessRole: "FAMILY" };
+  assert.equal((await api.get("1")).profilePhoto?.thumbnailUrl, "/api/v1/pets/1/profile-photo/2/thumbnail");
+  for (const invalid of [{ ...owner, petId: Number.MAX_SAFE_INTEGER + 1 }, { ...owner, petId: "1" }, { ...owner, profilePhoto: { ...owner.profilePhoto, assetId: Number.MAX_SAFE_INTEGER + 1 } }, { ...owner, profilePhoto: { ...owner.profilePhoto, thumbnailUrl: "https://invalid.example/image" } }, { ...owner, petId: 3 }]) {
     dto = invalid; await assert.rejects(api.get("1"));
   }
   const before = calls;

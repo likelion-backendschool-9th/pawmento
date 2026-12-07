@@ -55,6 +55,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
+import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.adapter.out.persistence.MediaValidationJobJpaRepository;
 import com.pawmento.media.application.exception.MediaPersistenceUnavailableException;
@@ -95,6 +97,7 @@ class PetProfilePhotoScenarioTest {
 	@Autowired ChangePetOwnerUseCase changePetOwner;
 	@Autowired LockPetPort petLocks;
 	@Autowired PetProfilePhotoMediaPort photoMedia;
+	@Autowired SavePetFamilyMemberPort families;
 	@LocalServerPort int port;
 
 	@Test
@@ -254,6 +257,38 @@ class PetProfilePhotoScenarioTest {
 			mvc.perform(request).andExpect(status().isUnauthorized());
 			mvc.perform(request.cookie(other.cookie())).andExpect(status().isForbidden());
 		}
+		assertAsset(asset, "READY", 1, false);
+	}
+
+	@Test
+	@DisplayName("#916-S1 현재 가족은 연결된 사진 파일·썸네일과 목록의 사진 주소를 받지만, 사진을 바꾸거나 지울 수 없고 가족에서 빠지면 볼 수 없다")
+	void familyReadsPhoto() throws Exception {
+		Owner owner = owner();
+		Owner family = new Owner(owner().cookie(), owner.petId());
+		long asset = png(owner);
+		attach(owner, asset).andExpect(status().isOk());
+		families.save(PetFamilyMember.join(owner.petId(), memberId(family.cookie()), Instant.now()));
+		String photo = owner.photoPath() + "/" + asset;
+
+		mvc.perform(get("/api/v1/pets/accessible/" + owner.petId()).cookie(family.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessRole").value("FAMILY"))
+			.andExpect(jsonPath("$.profilePhoto.thumbnailUrl").value(photo + "/thumbnail"));
+		for (String variant : List.of("/content", "/thumbnail")) {
+			// 저장하지 않게 해 가족에서 빠진 뒤 브라우저 캐시로 보이지 않게 한다
+			mvc.perform(get(photo + variant).cookie(family.cookie()))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", containsString("no-store")));
+		}
+		mvc.perform(put(owner.photoPath()).cookie(family.cookie()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"assetId\":" + asset + "}"))
+			.andExpect(status().isForbidden());
+		mvc.perform(delete(owner.photoPath()).cookie(family.cookie())).andExpect(status().isForbidden());
+
+		mvc.perform(delete("/api/v1/families/members/me").param("petId", Long.toString(owner.petId()))
+				.cookie(family.cookie()))
+			.andExpect(status().isNoContent());
+		mvc.perform(get(photo + "/thumbnail").cookie(family.cookie())).andExpect(status().isForbidden());
 		assertAsset(asset, "READY", 1, false);
 	}
 

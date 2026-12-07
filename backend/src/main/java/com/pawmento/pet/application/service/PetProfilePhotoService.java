@@ -14,6 +14,9 @@ import com.pawmento.pet.application.exception.PetProfilePhotoRequiredException;
 import com.pawmento.pet.application.port.in.GetPetProfilePhotoUseCase;
 import com.pawmento.pet.application.port.in.PetResult;
 import com.pawmento.pet.application.port.in.UpdatePetProfilePhotoUseCase;
+import com.pawmento.pet.application.exception.PetAccessDeniedException;
+import com.pawmento.pet.application.exception.PetNotFoundException;
+import com.pawmento.pet.application.port.out.LoadPetFamilyMembershipPort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetPort;
 import com.pawmento.pet.application.port.out.PetProfilePhotoMediaPort;
@@ -30,6 +33,7 @@ public class PetProfilePhotoService implements GetPetProfilePhotoUseCase, Update
 	private final LockPetPort lockPet;
 	private final SavePetPort savePet;
 	private final PetProfilePhotoMediaPort media;
+	private final LoadPetFamilyMembershipPort family;
 
 	@Override
 	@Transactional
@@ -57,7 +61,12 @@ public class PetProfilePhotoService implements GetPetProfilePhotoUseCase, Update
 	@Override
 	@Transactional(readOnly = true)
 	public Photo get(Query query) {
-		var pet = PetOwnership.requireOwnedPet(loadPet, query.petId(), query.memberId());
+		// 소유자와 현재 가족이 볼 수 있다. 변경·삭제는 소유자만 한다 (#916).
+		// 응답은 no-store라, 가족에서 빠지면 다음 요청부터 막힌다
+		var pet = loadPet.findById(query.petId()).orElseThrow(PetNotFoundException::new);
+		if (!PetAccess.canAccess(pet, query.memberId(), family)) {
+			throw new PetAccessDeniedException();
+		}
 		if (pet.getProfilePhotoAssetId() == null || !pet.getProfilePhotoAssetId().equals(query.assetId())) {
 			throw new PetProfilePhotoNotFoundException();
 		}
