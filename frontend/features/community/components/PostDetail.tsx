@@ -7,6 +7,7 @@ import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
 import { useApp } from "@/app/AppProvider";
 import { categories } from "@/features/community/utils/categories";
+import { isMine } from "@/features/community/utils/ownership";
 import type { Post } from "@/features/community/types/community";
 import type { CommentApi } from "@/features/community/api/commentApi";
 import type { PostApi } from "@/features/community/api/postApi";
@@ -73,7 +74,7 @@ export function PostDetail({ post }: { post: Post }) {
             {current.author} ·{" "}
             {new Date(current.createdAt).toLocaleString("ko-KR")}
           </span>
-          {current.authorId === life.actor.id && (
+          {isMine(current.authorId, life.actor.id) && (
             <span>
               <Link href={`/community/${current.id}/edit`}>수정</Link>
               <button onClick={() => void remove()}>삭제</button>
@@ -172,7 +173,7 @@ export function PostDetail({ post }: { post: Post }) {
                 <small>
                   {new Date(item.createdAt).toLocaleDateString("ko-KR")}
                 </small>
-                {item.authorId === life.actor.id && (
+                {isMine(item.authorId, life.actor.id) && (
                   <span>
                     <button
                       onClick={() => {
@@ -326,7 +327,7 @@ export function ServerPostDetail({
     );
   const post = loaded.post;
   if (!post) return <LifeStatus loading />;
-  const mine = post.authorId === app.account?.id;
+  const mine = isMine(post.authorId, app.account?.id);
   const listHref = `/community?category=${encodeURIComponent(post.category)}`;
   async function remove(postId: string) {
     if (!confirm("이 게시글을 삭제할까요?")) return;

@@ -8,6 +8,7 @@ import { Photo } from "@/components/Photo";
 import { AttachmentPhoto } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
 import { categories } from "@/features/community/utils/categories";
+import { isMine } from "@/features/community/utils/ownership";
 import type { Category } from "@/features/community/types/community";
 import type { PostApi } from "@/features/community/api/postApi";
 import { usePostList } from "@/features/community/hooks/usePosts";
@@ -60,9 +61,9 @@ export function PostList({
           ? life.state!.comments.some(
               (comment) =>
                 comment.postId === item.id &&
-                comment.authorId === life.actor.id,
+                isMine(comment.authorId, life.actor.id),
             )
-          : item.authorId === life.actor.id,
+          : isMine(item.authorId, life.actor.id),
     );
   posts.sort((a, b) =>
     sort === "popular"
@@ -291,7 +292,7 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
                   <p>{post.preview}</p>
                   <footer>
                     <span>
-                      {post.authorId === account?.id ? "나" : "보호자"} ·{" "}
+                      {isMine(post.authorId, account?.id) ? "나" : "보호자"} ·{" "}
                       {new Date(post.createdAt).toLocaleDateString("ko-KR")}
                     </span>
                     <span>
