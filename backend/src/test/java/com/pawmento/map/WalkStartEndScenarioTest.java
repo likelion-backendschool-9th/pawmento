@@ -315,13 +315,13 @@ class WalkStartEndScenarioTest {
 		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId))
 			.isEqualTo(2);
 
-		mockMvc.perform(authorized(get("/api/v1/maps/walks/current").param("petId", Long.toString(petId)), owner))
+		mockMvc.perform(authorized(get("/api/v1/maps/walks/current?petId=" + petId), owner))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.points[1].breakBefore").value(true));
 
 		jdbcTemplate.update("update walks set paused_at = ? where id = ?", java.sql.Timestamp.from(now), walkId);
 		endWalk(owner, walkId).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
 		String date = now.minusSeconds(60).atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString();
-		mockMvc.perform(authorized(get("/api/v1/maps/walks").param("petId", Long.toString(petId)).param("date", date), owner))
+		mockMvc.perform(authorized(get("/api/v1/maps/walks?petId=" + petId + "&date=" + date), owner))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.walks[0].points[1].breakBefore").value(true));
 	}
 
