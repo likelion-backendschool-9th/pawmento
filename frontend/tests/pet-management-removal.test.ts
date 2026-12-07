@@ -251,8 +251,8 @@ const serverPet = (id: string): ServerPet => ({ id, name: "친구", tag: "tag", 
 // 계정 선택은 current를 기억하고, remaining에 없는 아이의 조회는 403이다. fail에 넣은 요청은 통신 실패다
 function selectionFor(current: string, remaining: string[]) {
   const fail = { account: false, pet: false, list: false };
-  // 값을 넣으면 그 뒤 시작한 계정 선택·남은 목록 조회가 이 Promise가 끝날 때까지 멈춘다
-  const pause: { account: Promise<void> | null; list: Promise<void> | null } = { account: null, list: null };
+  // 값을 넣으면 그 뒤 시작한 계정 선택·남은 목록·아이 조회가 이 Promise가 끝날 때까지 멈춘다
+  const pause: { account: Promise<void> | null; list: Promise<void> | null; pet: Promise<void> | null } = { account: null, list: null, pet: null };
   // 넣은 아이는 목록에는 나오지만 그 아이를 조회하는 순간 다른 기기에서 삭제돼 404가 된다
   const gone = new Set<string>();
   const values = new Map<string, string>();
@@ -273,6 +273,7 @@ function selectionFor(current: string, remaining: string[]) {
     },
   };
   const selection = createServerPetSelection("a", async (id) => {
+    if (pause.pet) await pause.pet;
     if (fail.pet) throw new ApplicationError("REQUEST_FAILED", "연결 끊김");
     if (gone.delete(id)) {
       remaining.splice(remaining.indexOf(id), 1);
@@ -284,11 +285,11 @@ function selectionFor(current: string, remaining: string[]) {
   selection.activate();
   // 공급자(SelectedServerPetProvider)처럼 같은 주소(/pets)의 재확인과 탭 복귀 조회를 추적해 가장 늦은 확인을 기다린다
   const runs = createSelectionRuns();
-  const source = { ...selection, reenter: () => runs.track(selection.enter("/pets|")), settled: runs.settled };
+  const source = { ...selection, reenter: () => runs.track(selection.enter("/pets|"), { entry: true }), settled: runs.settled };
   const recheck = (removedId: string) => recheckSelectionAfterRemoval(source, removedId, () => true);
   const focus = () => runs.track(selection.resolve());
   // 공급자가 화면에 넘기는 진입 확인 중 값과 같은 계산이다
-  const entryPending = () => entryCheckPending(selection.getEntrySnapshot(), "/pets|", runs.isIdle());
+  const entryPending = () => entryCheckPending(selection.getEntrySnapshot(), "/pets|", runs.isEntrySettled());
   return { selection, hint, fail, pause, gone, focus, recheck, entryPending, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
 }
 
@@ -478,6 +479,41 @@ test("#870-S2 탭 복귀 조회가 공통 선택 재확인을 대체하거나 �
       assert.equal(settled, "failed", "최신 조회가 실패하면 이전 조회를 기다리지 않고 실패로 끝난다");
       assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, false, "21"), "open", "붙잡은 채 연다");
     }
+    slow.resolve();
+    await waiting;
+  }
+
+  // 남은 아이가 한 마리다. 재확인의 첫 조회를 멈춰 둔 채 탭 복귀 조회가 먼저 끝나 그 아이를 연결해 /pets가 열린다.
+  // 이전 응답을 계속 멈춰 둔 채 탭에 한 번 더 돌아와도, 이미 끝난 진입 확인을 다시 진행 중으로 되돌리지 않는다 (#887 재리뷰)
+  {
+    const { selection, pause, focus: returnToTab, recheck, entryPending, remove } = selectionFor("21", ["21", "9"]);
+    await selection.enter("/pets|");
+    remove("21");
+    selection.denyAccess("21");
+
+    const slow = Promise.withResolvers<void>();
+    pause.account = slow.promise;
+    const waiting = recheck("21");
+    pause.account = null;
+    await returnToTab();
+    await new Promise((done) => setImmediate(done));
+    assert.equal(selection.getSnapshot().pet?.id, "9", "남은 한 마리를 연결했다");
+    assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, entryPending()), "open");
+
+    // 연결한 아이를 다시 조회하는 동안 멈춰 둔다
+    const again = Promise.withResolvers<void>();
+    pause.pet = again.promise;
+    const secondFocus = returnToTab();
+    await new Promise((done) => setImmediate(done));
+    assert.equal(selection.getSnapshot().status, "loading", "두 번째 탭 복귀 조회가 진행 중");
+    assert.equal(selection.getEntrySnapshot().pending, true, "이전 응답은 아직 대기");
+    assert.equal(entryPending(), false, "두 번째 탭 복귀 조회 중에도 진입 확인은 끝난 상태");
+    assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, entryPending()), "open",
+      "두 번째 탭 복귀 조회 중에도 확인 중 화면으로 바뀌지 않는다");
+    again.resolve();
+    await secondFocus;
+    pause.pet = null;
+    assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), { status: "idle" }, entryPending()), "open");
     slow.resolve();
     await waiting;
   }

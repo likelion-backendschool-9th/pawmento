@@ -20,7 +20,7 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   const saveState = useSyncExternalStore(selection.subscribe, selection.getSaveSnapshot, selection.getSaveSnapshot);
   const recheckState = useSyncExternalStore(selection.subscribe, selection.getRecheckSnapshot, selection.getRecheckSnapshot);
   const entry = useSyncExternalStore(selection.subscribe, selection.getEntrySnapshot, selection.getEntrySnapshot);
-  const latestSettled = useSyncExternalStore(runs.subscribe, runs.isIdle, runs.isIdle);
+  const entrySettled = useSyncExternalStore(runs.subscribe, runs.isEntrySettled, runs.isEntrySettled);
   const params = useParams<{ petId?: string }>();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -29,12 +29,12 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   const entryKey = `${pathname}|${explicit ?? ""}`;
   useLayoutEffect(() => {
     selection.activate();
-    void runs.track(selection.enter(`${pathname}|${explicit ?? ""}`, explicit, pathname === "/home"));
+    void runs.track(selection.enter(`${pathname}|${explicit ?? ""}`, explicit, pathname === "/home"), { entry: true });
     return () => selection.cancel();
   }, [selection, runs, pathname, explicit]);
   // 같은 주소에 머문 채 진입 확인을 다시 시작한다. 같은 주소로 replace하면 위 effect가 다시 돌지 않는다(#870-S2)
   const reenter = useCallback(
-    () => runs.track(selection.enter(`${pathname}|${explicit ?? ""}`, explicit, pathname === "/home")),
+    () => runs.track(selection.enter(`${pathname}|${explicit ?? ""}`, explicit, pathname === "/home"), { entry: true }),
     [selection, runs, pathname, explicit]);
   useEffect(() => {
     selection.activate();
@@ -52,8 +52,8 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   // URL 변경 직후 effect가 시작되기 전에도 이전 아이와 모드를 표시하지 않는다.
   const state: ServerPetState = explicit !== undefined && snapshot.requestedId !== explicit
     ? { status: "loading", pet: null, requestedId: explicit } : snapshot;
-  // 주소가 바뀐 첫 렌더링(진입 확인 시작 전)도 확인 중으로 본다(#694 리뷰). 대체된 진입 확인은 최신 확인이 끝나면 끝난 것으로 본다(#887 재리뷰)
-  const entryPending = entryCheckPending(entry, entryKey, latestSettled);
+  // 주소가 바뀐 첫 렌더링(진입 확인 시작 전)도 확인 중으로 본다(#694 리뷰). 대체된 진입 확인은 최신 확인이 한 번 끝나면 끝난 것으로 본다(#887 재리뷰)
+  const entryPending = entryCheckPending(entry, entryKey, entrySettled);
   return <Context.Provider value={{ ...selection, state, saveState, recheckState, explicitPetId: explicit, entryPending, reenter, settled: runs.settled }}>{children}</Context.Provider>;
 }
 export function useOptionalSelectedPetContext() { return useContext(Context); }
