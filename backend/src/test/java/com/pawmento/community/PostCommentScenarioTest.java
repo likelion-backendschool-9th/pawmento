@@ -41,6 +41,7 @@ import com.pawmento.community.application.port.in.CreateCommentCommand;
 import com.pawmento.community.application.port.in.CreateCommentUseCase;
 import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.member.adapter.in.web.RestoreCookie;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
@@ -308,6 +309,64 @@ class PostCommentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#859-S2 복구하면 글·댓글에 원래 작성자 정보가 나오고 작성자가 고치고 지울 수 있다")
+	void restoresPostAndCommentAuthorAndPermissions() throws Exception {
+		String nickname = "복구할 회원";
+		Member author = loginWithPet(nickname);
+		Member reader = loginWithPet("읽는 회원");
+		long postId = createPost(author);
+		long commentId = createComment(author, postId, COMMENT_BODY);
+		// 탈퇴 API와 같은 회원 상태를 만들고, 반려동물 접근권은 복구 후 권한 검사에 쓴다.
+		jdbcTemplate.update("""
+			UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now(), auth_version = auth_version + 1 WHERE id = ?
+			""", author.id());
+
+		MvcResult pending = mockMvc.perform(loginRequest(author.email()))
+			.andExpect(status().isConflict()).andReturn();
+		Cookie restoreCookie = pending.getResponse().getCookie(RestoreCookie.NAME);
+		assertThat(restoreCookie).isNotNull();
+		String restoreKey = JsonPath.read(pending.getResponse().getContentAsString(), "$.restoreKey");
+		Cookie restoredCookie = mockMvc.perform(post("/api/v1/auth/restore").cookie(restoreCookie)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"restoreKey\":\"%s\"}".formatted(restoreKey)))
+			.andExpect(status().isOk()).andReturn().getResponse().getCookie(AccessTokenCookie.NAME);
+		assertThat(restoredCookie).isNotNull();
+
+		mockMvc.perform(get(POSTS).cookie(reader.cookie()).param("category", "CARE"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[0].postId").value(postId))
+			.andExpect(jsonPath("$.posts[0].authorId").value(author.id()))
+			.andExpect(jsonPath("$.posts[0].authorNickname").value(nickname))
+			.andExpect(jsonPath("$.posts[0].authorTag").value(author.tag()));
+		mockMvc.perform(get(POSTS + "/{postId}", postId).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorId").value(author.id()))
+			.andExpect(jsonPath("$.authorNickname").value(nickname))
+			.andExpect(jsonPath("$.authorTag").value(author.tag()));
+		mockMvc.perform(get(COMMENTS, postId).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[0].commentId").value(commentId))
+			.andExpect(jsonPath("$.comments[0].authorId").value(author.id()))
+			.andExpect(jsonPath("$.comments[0].authorNickname").value(nickname))
+			.andExpect(jsonPath("$.comments[0].authorTag").value(author.tag()));
+
+		mockMvc.perform(put(POSTS + "/{postId}", postId).cookie(restoredCookie).contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"category":"CARE","title":"고친 제목","body":"고친 글"}
+					"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorId").value(author.id()));
+		mockMvc.perform(editCommentRequest(postId, commentId, "고친 댓글").cookie(restoredCookie))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorId").value(author.id()));
+		mockMvc.perform(delete(COMMENT, postId, commentId).cookie(restoredCookie))
+			.andExpect(status().isNoContent());
+		mockMvc.perform(get(COMMENTS, postId).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments.length()").value(0));
+	}
+
+	@Test
 	@DisplayName("#365-S12 보관 중에는 댓글 작성자가 탈퇴로 표시되고 복구하면 돌아오며 하드 삭제하면 작성한 댓글과 자기 글에 달린 댓글이 사라진다")
 	void purgesCommentsWrittenByMemberAndOnMembersPosts() throws Exception {
 		Member reader = loginWithPet("글쓴이");
@@ -456,17 +515,21 @@ class PostCommentScenarioTest {
 						{"email":"%s","password":"%s","nickname":"%s","verificationToken":"%s"}
 						""".formatted(email, PASSWORD, nickname, signUpTokens.issue(email))))
 			.andExpect(status().isCreated());
-		MvcResult login = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-				.content("""
-						{"email":"%s","password":"%s"}
-						""".formatted(email, PASSWORD)))
+		MvcResult login = mockMvc.perform(loginRequest(email))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.tag").isString())
 			.andReturn();
 		Cookie cookie = login.getResponse().getCookie(AccessTokenCookie.NAME);
 		assertThat(cookie).isNotNull();
 		String tag = JsonPath.read(login.getResponse().getContentAsString(), "$.tag");
-		return new Member(readLong(login, "$.id"), tag, cookie);
+		return new Member(readLong(login, "$.id"), email, tag, cookie);
+	}
+
+	private static MockHttpServletRequestBuilder loginRequest(String email) {
+		return post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"email":"%s","password":"%s"}
+					""".formatted(email, PASSWORD));
 	}
 
 	private long createPost(Member author) throws Exception {
@@ -533,7 +596,7 @@ class PostCommentScenarioTest {
 		return ids.stream().map(Number::longValue).toList();
 	}
 
-	private record Member(long id, String tag, Cookie cookie) {
+	private record Member(long id, String email, String tag, Cookie cookie) {
 	}
 
 }

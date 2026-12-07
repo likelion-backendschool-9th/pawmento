@@ -34,27 +34,32 @@ public class ListAuthorPostsService implements ListAuthorPostsUseCase {
 	@Transactional(readOnly = true)
 	public PostPageResult list(ListAuthorPostsQuery query) {
 		communityAccess.requireAccess(query.memberId());
+		Long authorId = query.authorId();
+		PostAuthor author = loadPostAuthorsPort.loadAuthors(List.of(authorId)).get(authorId);
+		if (author == null || author.isWithdrawn()) {
+			Long totalCount = query.cursor() == null ? 0L : null;
+			return new PostPageResult(List.of(), null, totalCount);
+		}
+
 		int size = query.size();
 		Boolean withImage = withImage(query.media());
 
 		// 하나 더 읽어서 다음 페이지가 있는지 본다
-		List<Post> found = loadPostPort.findPageByAuthor(query.authorId(), withImage, query.cursor(), size + 1);
+		List<Post> found = loadPostPort.findPageByAuthor(authorId, withImage, query.cursor(), size + 1);
 		boolean hasNext = found.size() > size;
 		List<Post> page = hasNext ? found.subList(0, size) : found;
 		Long nextCursor = hasNext ? page.get(page.size() - 1).getId() : null;
 
 		// 개수는 첫 페이지에서만 센다. 다음 페이지마다 count 쿼리가 더 돌지 않게 한다.
 		// 필터를 주면 같은 조건으로 센다. "이 목록의 전체 개수"라는 뜻이 탭마다 같다 (#361-S15)
-		Long totalCount = query.cursor() == null ? loadPostPort.countByAuthor(query.authorId(), withImage) : null;
+		Long totalCount = query.cursor() == null ? loadPostPort.countByAuthor(authorId, withImage) : null;
 
-		// 작성자는 한 명이지만 목록과 같은 방식으로 읽는다. 탈퇴한 작성자면 피드에서도 "탈퇴한 회원입니다"다 (#361-S18)
-		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthors(page.stream().map(Post::getAuthorId).toList());
 		List<Long> postIds = page.stream().map(Post::getId).toList();
 		Map<Long, Long> firstAttachments = postAttachmentsPort.findFirstIds(postIds);
 		Map<Long, Long> commentCounts = countPostCommentsPort.countByPostIds(postIds);
 		return new PostPageResult(
 				page.stream()
-					.map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()),
+					.map(post -> PostSummaryResult.from(post, author,
 							firstAttachments.get(post.getId()), commentCounts.getOrDefault(post.getId(), 0L)))
 					.toList(),
 				nextCursor, totalCount);

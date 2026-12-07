@@ -36,7 +36,7 @@
 - Given 글 1에 댓글 25개가 있다. 작성자는 닉네임 `초코#1234`인 회원이다
 - When  반려동물이 있는 회원 A로 로그인해 `GET /api/v1/posts/1/comments?size=20`을 부른다 (고침 #790: 쿠키 없이 부르던 것)
 - Then  200과 가장 먼저 쓴 댓글부터 20개와 `nextCursor`를 받는다
-- Then  각 댓글에 `commentId`, `authorId`, `authorNickname`, `authorTag`, `body`, `createdAt`, `edited`가 있다
+- Then  각 댓글에 `commentId`, `authorId`, `authorNickname`, `authorTag`, `body`, `createdAt`, `edited`가 있다. 탈퇴 대기 작성자의 `authorId`는 `null`이다 (고침 #859: 탈퇴 전에 받은 번호로 글과 댓글을 연결하지 못하게)
 - When  `GET /api/v1/posts/1/comments?size=20&cursor=<nextCursor>`를 부른다
 - Then  나머지 5개와 `nextCursor: null`을 받는다. 그사이 댓글이 새로 달려도 같은 댓글이 두 번 나오지 않는다
 - When  `size=0`, `size=51`, `cursor=0`으로 부른다
@@ -108,7 +108,7 @@
 #365-S12 정상 [테스트]
 - Given 회원 B가 글 1에 댓글 1개를 쓰고 탈퇴했다(보관 중)
 - When  다른 회원이 글 1의 댓글을 본다
-- Then  댓글은 그대로 보이고 `authorNickname`은 "탈퇴한 회원입니다", `authorTag`는 `null`이다. B가 복구하면 원래 닉네임·태그로 돌아온다
+- Then  댓글은 그대로 보이고 `authorNickname`은 "탈퇴한 회원입니다", `authorId`와 `authorTag`는 `null`이다. B가 복구하면 원래 번호·닉네임·태그로 돌아온다 (고침 #859: 탈퇴 대기 중 작성자 번호도 가림)
 - When  B가 하드 삭제된다(30일 뒤)
 - Then  B가 쓴 댓글은 행까지 지워져 목록에 없다. B가 쓴 글에 달린 다른 회원의 댓글도 글과 함께 행까지 지워진다
 - Given 자기 글이 없고 다른 회원의 글에만 댓글을 쓴 탈퇴 회원 C가 있고, 그중 하나는 C가 직접 지워 `deleted_at`이 찍혀 있다
@@ -130,7 +130,7 @@
 #365-S13 댓글 API 함수와 응답 변환 [테스트]
 - Given 서버가 `GET /api/v1/posts/1/comments?size=20`에 댓글 20개와 `nextCursor: 31`을 돌려준다
 - When  `commentApi.list({ postId: "1" })`를 부른다
-- Then  댓글 20개를 받는다. 각 항목의 `id`·`authorId`는 서버 값을 문자열로 바꾼 값이고 `author`는 `닉네임#태그`다(탈퇴 작성자는 "탈퇴한 회원입니다")
+- Then  댓글 20개를 받는다. 각 항목의 `id`는 서버 값을 문자열로 바꾼 값이다. 서버의 `authorId`는 숫자면 문자열로 바꾸고 `null`이면 그대로 둔다. `author`는 `닉네임#태그`다(탈퇴 작성자는 "탈퇴한 회원입니다") (고침 #859: 탈퇴 대기 작성자의 번호를 가린 응답도 목록에 표시)
 - Then  `nextCursor`는 `"31"`이다. 서버가 `null`을 주면 `null`이다
 - When  `create`·`edit`·`remove`를 부른다
 - Then  요청이 각각 `POST`·`PUT`·`DELETE` `/posts/1/comments[/id]`로 나가고, 오류 `code`가 기존 글 API와 같은 형식으로 오류 메시지가 된다
