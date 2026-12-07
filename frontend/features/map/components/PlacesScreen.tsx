@@ -54,6 +54,7 @@ import {
 } from "../utils/sheetState";
 import { LocationNotice } from "./LocationNotice";
 import { MyLocationButton } from "./MyLocationButton";
+import { reportNearMe } from "../utils/nearMeUsage";
 import { NearbySheet } from "./NearbySheet";
 import { NaverPlaceCanvas } from "./NaverPlaceCanvas";
 import { StaticPlaceCanvas } from "./StaticPlaceCanvas";
@@ -162,10 +163,9 @@ export function PlacesScreen() {
   }
   // 내 위치를 읽으면 지도를 그 위치로 옮기고(500m 반경이 보이게) 이전 선택과 검색어를 풀고, 그 위치를 기준으로 삼는다(#226-S2, S9).
   // 시트는 이미 열려 있으면 그 크기를 그대로 두고, 숨겨 있으면 이 화면의 첫 기준일 때만 기억을 따른다(#317-S4). "내 위치"는 목록을 여닫는 버튼이 아니다
-  // "내 위치"로 옮긴 뒤 처음 나가는 장소 목록 요청에만 nearMe=true를 붙인다. 손으로 옮긴 영역은 기록하지 않는다(#510 계획 Q1)
-  const nearMeNext = useRef(false);
   const my = useMyLocation((fix) => {
-    nearMeNext.current = true;
+    // 내 위치를 읽은 순간 위치정보 확인자료용으로 따로 알린다. 손으로 옮긴 영역은 기록하지 않는다(#510 계획 Q1, #857 리뷰)
+    void reportNearMe(dependencies.places, fix.point);
     setPinned(null);
     setSearchText("");
     setSelectedId(null);
@@ -364,7 +364,7 @@ export function PlacesScreen() {
     let active = true;
     const timer = setTimeout(() => {
       if (regionLabelsOutsideView) {
-        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces, takeNearMe(nearMeNext));
+        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
         return;
       }
       if (level === "DISTRICT" && dependencies.places.listRegions) {
@@ -383,7 +383,7 @@ export function PlacesScreen() {
         return;
       }
       if (!level) {
-        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces, takeNearMe(nearMeNext));
+        cancel = startAreaPlaceRequest(dependencies.places, bounds, categories, acceptPlaces);
         return;
       }
       cancel = startAreaRegionRequest(dependencies.places, bounds, categories, level, (outcome) => {
@@ -994,11 +994,4 @@ export function PlacesScreen() {
       </div>
     </div>
   );
-}
-
-// 내 위치 표시를 한 번만 꺼내 쓰고 끈다. 요청을 실제로 보낼 때만 부르므로, 지도가 움직이는 동안 취소된 요청은 표시를 쓰지 않는다(#510-S5)
-function takeNearMe(flag: { current: boolean }): boolean {
-  const nearMe = flag.current;
-  flag.current = false;
-  return nearMe;
 }

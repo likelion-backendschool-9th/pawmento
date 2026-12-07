@@ -13,7 +13,8 @@ import { selectPlaceRepository } from "../features/map/placeSource.ts";
 import { DemoPlaceRepository } from "../mocks/handlers/DemoPlaceRepository.ts";
 import { DEMO_PLACES } from "../mocks/fixtures/demoPlaces.ts";
 import { isDevelopmentMockRequested } from "../mocks/setup.ts";
-import { startAreaPlaceRequest } from "../features/map/utils/areaPlaceRequest.ts";
+import { reportNearMe } from "../features/map/utils/nearMeUsage.ts";
+import { boundsAround, NEARBY_FIT_METERS } from "../features/map/utils/nearby.ts";
 import type { PlaceQuery } from "../features/map/types/Place.ts";
 
 const SEOUL_FOREST: MapBounds = {
@@ -305,31 +306,39 @@ test("#172-S19 composition은 목업 플래그를 장소 저장소 선택에 실
   assert.equal(isDevelopmentMockRequested(false), false);
 });
 
-test("#510-S5 \"내 위치\"로 옮긴 영역의 요청에만 nearMe=true를 붙이고, 영역 요청 함수도 그 표시를 목록 요청에 그대로 넘긴다", async () => {
+test("#510-S5 \"내 위치\"를 읽으면 지도 요청과 따로 그 반경 영역에 nearMe=true를 한 번 보내고, 실패하면 한 번만 다시 보낸다. 손으로 옮긴 목록 요청에는 붙지 않는다", async () => {
   const seen: string[] = [];
   const api = createPlaceApi(fakeApi({ places: [], truncated: false }, seen));
-
   await api.list(SEOUL_FOREST, { nearMe: true });
-  await api.list(SEOUL_FOREST, { nearMe: false });
   await api.list(SEOUL_FOREST);
-
   assert.deepEqual(seen, [
     "/maps/places?minLatitude=37.540700&minLongitude=127.031900&maxLatitude=37.548200&maxLongitude=127.042900&nearMe=true",
     "/maps/places?minLatitude=37.540700&minLongitude=127.031900&maxLatitude=37.548200&maxLongitude=127.042900",
-    "/maps/places?minLatitude=37.540700&minLongitude=127.031900&maxLatitude=37.548200&maxLongitude=127.042900",
   ]);
 
-  const queries: (PlaceQuery | undefined)[] = [];
-  const repository = {
-    list: async (_bounds: MapBounds, query?: PlaceQuery) => {
-      queries.push(query);
-      return { places: [], truncated: false, dataAsOf: null, sample: false };
-    },
+  const point = { latitude: 37.5446, longitude: 127.0374 };
+  const repository = (failures: number) => {
+    const calls: { bounds: MapBounds; query?: PlaceQuery }[] = [];
+    return {
+      calls,
+      list: async (bounds: MapBounds, query?: PlaceQuery) => {
+        calls.push({ bounds, query });
+        if (calls.length <= failures) throw new Error("server down");
+        return { places: [], truncated: false, dataAsOf: null, sample: false };
+      },
+    };
   };
-  await new Promise<void>((done) => startAreaPlaceRequest(repository, SEOUL_FOREST, ["HOSPITAL"], () => done(), true));
-  await new Promise<void>((done) => startAreaPlaceRequest(repository, SEOUL_FOREST, ["HOSPITAL"], () => done()));
-  assert.deepEqual(
-    queries.map((query) => query?.nearMe),
-    [true, false],
-  );
+  for (const [failures, sent, reported] of [
+    [0, 1, true],
+    [1, 2, true],
+    [2, 2, false],
+  ] as const) {
+    const places = repository(failures);
+    assert.equal(await reportNearMe(places, point), reported, `failures=${failures}`);
+    assert.equal(places.calls.length, sent, `failures=${failures}`);
+    for (const call of places.calls) {
+      assert.deepEqual(call.query, { nearMe: true }, `failures=${failures}`);
+      assert.deepEqual(call.bounds, boundsAround(point, NEARBY_FIT_METERS), `failures=${failures}`);
+    }
+  }
 });
