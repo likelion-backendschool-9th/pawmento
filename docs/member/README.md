@@ -42,6 +42,13 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 
 가족 공유(반려동물 ↔ 구성원 권한)가 들어오면 이 확인이 "소유자인가"에서 "권한이 있는 구성원인가"로 바뀐다. 확인하는 코드를 도메인마다 한곳에 모아 두면 그때 고치기 쉽다.
 
+### 관리자 회원 기본 조회 포트 (#883)
+관리자 회원 조회(#665, [계획](../admin/member-lookup.md#member-조회-포트))는 member 입력 포트 `FindMemberForAdminUseCase.find(FindMemberForAdminQuery)`를 부른다. 가입 집계 포트(#815)와 같은 방식이다.
+- 입력: `memberId` 또는 (`nickname`, `tag`) 중 하나. 둘 다 주거나 둘 다 비우면 `IllegalArgumentException`(형식 검증은 관리자 컨트롤러가 먼저 한다). 닉네임·태그는 받은 그대로 찾는다.
+- 결과: `AdminMemberResult(memberId, nickname, tag, createdAt, status)`. `status`는 `ACTIVE`·`WITHDRAWN`이고 이메일·역할은 없다.
+- 대상: 탈퇴하지 않았거나 보관 기한(탈퇴 시각 + 30일) 안인 회원. 기한이 지난 회원은 하드 삭제 전이라도 비어 있고, 동의 거절 탈퇴는 탈퇴 시각이 지금−30일이라 처음부터 빠진다. 권한은 보지 않는다(관리자 쪽이 지금 ADMIN 역할을 확인).
+- 확인: `FindMemberForAdminTest`의 #665-S2 [경계]
+
 ### 공개 경로
 
 아래 경로만 로그인 없이 부를 수 있다. 나머지는 모두 로그인이 필요하다. 새 경로를 공개하려면 [`PublicEndpoints`](../../backend/src/main/java/com/pawmento/global/security/PublicEndpoints.java)와 이 표를 함께 고친다. (#14)
