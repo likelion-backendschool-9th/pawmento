@@ -6,6 +6,6 @@ import com.pawmento.global.exception.RuleViolationException;
 public class InvalidOperatorRevocationException extends RuleViolationException {
 
 	public InvalidOperatorRevocationException() {
-		super("회원 이메일과 요청 id를 함께 보내 주세요.");
+		super("회원 이메일, 저장 위치 삭제 여부, 요청 id를 모두 보내 주세요.");
 	}
 }

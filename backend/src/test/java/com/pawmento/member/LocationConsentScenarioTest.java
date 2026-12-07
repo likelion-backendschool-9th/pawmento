@@ -369,7 +369,7 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#828-S6 운영자 철회는 관리자가 아니면 403이고, 쿠키를 받은 뒤 관리자 역할을 회수해도 403이다. 가입 이메일로 찾을 수 없으면 404이고 아무 회원의 동의도 바꾸지 않는다 (#828)")
+	@DisplayName("#828-S6 운영자 철회는 관리자가 아니면 403이고, 쿠키를 받은 뒤 관리자 역할을 회수해도 403이다. 가입 이메일로 찾을 수 없으면 404이고, 저장 위치 삭제 여부를 빠뜨리면 동의만 철회로 처리하지 않고 400이다. 거절은 아무 회원의 동의도 바꾸지 않는다 (#828)")
 	void operatorRevokeRejected() throws Exception {
 		String member = signUp(true);
 		operatorRevoke(cookie(member), member, false, UUID.randomUUID()).andExpect(status().isForbidden());
@@ -377,6 +377,12 @@ class LocationConsentScenarioTest {
 		Cookie admin = admin();
 		operatorRevoke(admin, "missing-" + UUID.randomUUID() + "@example.com", true, UUID.randomUUID())
 			.andExpect(status().isNotFound());
+		// 빠뜨린 필드가 false로 읽혀 삭제 요청이 동의만 철회로 처리되지 않게 한다 (#853 리뷰)
+		mockMvc.perform(post("/api/v1/admin/location-consent-revocations").cookie(admin)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"email":"%s","requestId":"%s"}""".formatted(member, UUID.randomUUID())))
+			.andExpect(status().isBadRequest());
 		// 쿠키의 역할이 아니라 지금 역할로 확인한다
 		jdbcTemplate.update("update member set role = 'USER' where email = ?", adminEmail);
 		operatorRevoke(admin, member, false, UUID.randomUUID()).andExpect(status().isForbidden());

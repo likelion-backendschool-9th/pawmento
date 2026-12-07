@@ -43,7 +43,8 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 		Long memberId = member.getId();
 		if (!command.eraseStoredLocations()) {
 			revokeLocationConsent.revoke(memberId);
-			log.info("운영자 {}가 회원 {}의 위치정보 동의 철회를 처리했습니다.", command.operatorId(), memberId);
+			log.info("운영자 {}가 회원 {}의 위치정보 동의 철회를 처리했습니다. 요청 {}", command.operatorId(), memberId,
+					command.requestId());
 			return OperatorLocationRevocationResult.consentOnly(memberId);
 		}
 		// 지금 세대로 전체 철회를 만든다. 같은 요청 id로 다시 오면 원래 작업을 돌려준다 (#774)
@@ -54,8 +55,8 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 			// 세대를 읽은 사이 회원이 다시 동의했다. 운영자가 새 요청 id로 다시 처리한다
 			throw new LocationConsentChangedException();
 		}
-		log.info("운영자 {}가 회원 {}의 위치정보 동의 철회와 저장 위치 삭제를 받았습니다. 작업 {}", command.operatorId(), memberId,
-				result.revocationId());
+		log.info("운영자 {}가 회원 {}의 위치정보 동의 철회와 저장 위치 삭제를 받았습니다. 요청 {}, 작업 {}", command.operatorId(),
+				memberId, command.requestId(), result.revocationId());
 		return new OperatorLocationRevocationResult(memberId, result.revocationId(), result.status());
 	}
 
