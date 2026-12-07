@@ -42,7 +42,7 @@ export function WalkWidget({ session, actionRef, preview, historyHref, addActivi
       const saved = await addActivity({ kind, point: { latitude: point.latitude, longitude: point.longitude }, recordedAt, photo });
       setFeedback(saved === "failed"
         ? "기록을 모두 저장하지 못했어요."
-        : saved === "server" && kind !== "photo"
+        : saved === "server"
           ? `${activityLabels[kind]} 기록을 저장했어요.`
           : `${activityLabels[kind]} 기록을 이 브라우저에 저장했어요.`);
     } catch {
@@ -87,15 +87,15 @@ export function WalkWidget({ session, actionRef, preview, historyHref, addActivi
           사진
         </button>
       </div>}
-      {active && <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
+      {active && <input ref={picker} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => {
         const file = event.currentTarget.files?.[0];
         const capture = photoCapture.current;
         const input = event.currentTarget;
         input.value = "";
         photoCapture.current = null;
         if (!file || !capture) return;
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-          setFeedback("2MB 이하의 JPG, PNG, WebP 사진을 선택해 주세요.");
+        if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+          setFeedback("2MB 이하의 JPG 또는 PNG 사진을 선택해 주세요.");
           return;
         }
         const reader = new FileReader();

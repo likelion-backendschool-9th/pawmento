@@ -1,7 +1,9 @@
 package com.pawmento.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -245,6 +247,35 @@ class WalkStartEndScenarioTest {
 		}
 
 		assertThat(walkCountOf(me)).isZero();
+	}
+
+	@Test
+	@DisplayName("#850 산책 사진은 산책을 종료한 뒤 다시 조회할 수 있고 다른 회원에게는 노출되지 않는다")
+	void saveAndReadWalkPhoto() throws Exception {
+		Guardian owner = signUpAndLogin();
+		Guardian stranger = signUpAndLogin();
+		JsonNode started = readBody(startWalk(owner, createPet(owner)).andExpect(status().isCreated()).andReturn());
+		String activities = "/api/v1/maps/walks/" + started.get("walkId").asLong() + "/activities";
+		UUID activityId = UUID.randomUUID();
+		String photo = activities + "/" + activityId + "/photo";
+		var png = new java.io.ByteArrayOutputStream();
+		javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+		String payload = """
+				{"id":"%s","kind":"PHOTO","latitude":37.5445,"longitude":127.0374,"recordedAt":"%s","photo":"%s"}
+				""".formatted(activityId, started.get("startedAt").asText(), java.util.Base64.getEncoder().encodeToString(png.toByteArray()));
+		mockMvc.perform(authorized(post(activities), owner).contentType(MediaType.APPLICATION_JSON).content(payload))
+			.andExpect(status().isNoContent());
+		mockMvc.perform(authorized(post(activities), owner).contentType(MediaType.APPLICATION_JSON).content(payload))
+			.andExpect(status().isNoContent());
+		endWalk(owner, started.get("walkId").asLong()).andExpect(status().isOk());
+		mockMvc.perform(authorized(get(activities), owner))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].hasPhoto").value(true));
+		byte[] downloaded = mockMvc.perform(authorized(get(photo), owner))
+			.andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
+			.andReturn().getResponse().getContentAsByteArray();
+		assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(downloaded)).getWidth()).isEqualTo(4);
+		mockMvc.perform(authorized(get(photo), stranger)).andExpect(status().isForbidden());
 	}
 
 	private ResultActions startRaw(Guardian guardian, String petIdJson) throws Exception {

@@ -43,16 +43,17 @@ class WalkActivityJpaEntity {
 	@Column(nullable = false)
 	private Instant recordedAt;
 
-	WalkActivityJpaEntity(WalkJpaEntity walk, Activity activity) {
+	@Column(columnDefinition = "bytea")
+	private byte[] photo;
+
+	WalkActivityJpaEntity(WalkJpaEntity walk, Activity activity, byte[] photo) {
 		this.walk = walk;
 		clientId = activity.id();
 		kind = activity.kind();
 		latitude = activity.latitude();
 		longitude = activity.longitude();
 		recordedAt = activity.recordedAt();
+		this.photo = photo;
 	}
 
-	Activity toActivity() {
-		return new Activity(clientId, kind, latitude, longitude, recordedAt);
-	}
 }

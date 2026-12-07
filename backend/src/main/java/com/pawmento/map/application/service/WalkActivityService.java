@@ -3,6 +3,8 @@ package com.pawmento.map.application.service;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,11 +42,15 @@ class WalkActivityService implements WalkActivityUseCase {
 
 	@Override
 	@Transactional
-	public void add(Long memberId, Long walkId, Activity activity) {
+	public void add(Long memberId, Long walkId, Activity activity, Supplier<byte[]> photoSource) {
 		requireOwner(memberId, walkId);
 		consent.requireConsent(memberId);
+		byte[] photo = photoSource.get();
 		Walk walk = walks.loadByIdForUpdate(walkId).orElseThrow(WalkNotFoundException::new);
-		var existing = activities.listActivities(walkId);
+        if (photo != null && activity.kind() != Kind.PHOTO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진 활동에만 사진을 저장할 수 있어요.");
+        }
+        var existing = activities.listActivities(walkId);
 		if (existing.stream().anyMatch(item -> item.id().equals(activity.id()))) return;
 		var now = clock.instant();
 		walk.requireAcceptingPoints(memberId, now, 1);
@@ -57,8 +63,15 @@ class WalkActivityService implements WalkActivityUseCase {
 		}
 		WalkPoint.of(walkId, activity.latitude(), activity.longitude(), recordedAt);
 		activities.insertActivity(walkId, new Activity(activity.id(), activity.kind(),
-				activity.latitude(), activity.longitude(), recordedAt));
+				activity.latitude(), activity.longitude(), recordedAt, photo != null), photo);
 		usage.recordWalk(memberId);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public byte[] photo(Long memberId, Long walkId, UUID activityId) {
+		requireOwner(memberId, walkId);
+		return activities.loadPhoto(walkId, activityId);
 	}
 
 	private void requireOwner(Long memberId, Long walkId) {

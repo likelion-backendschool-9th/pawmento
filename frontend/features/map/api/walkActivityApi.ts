@@ -7,6 +7,7 @@ type ActivityDto = {
   latitude: number;
   longitude: number;
   recordedAt: string;
+  hasPhoto: boolean;
 };
 
 const kinds = { STOOL: "stool", URINE: "urine", PHOTO: "photo" } as const;
@@ -17,8 +18,9 @@ export function createWalkActivityApi(http: ApiClient) {
   return {
     async list(walkId: string): Promise<WalkActivity[]> {
       const items = await http.get<ActivityDto[]>(path(walkId));
-      return items.map(({ id, kind, latitude, longitude, recordedAt }) => ({
+      return items.map(({ id, kind, latitude, longitude, recordedAt, hasPhoto }) => ({
         id, kind: kinds[kind], point: { latitude, longitude }, recordedAt,
+        ...(hasPhoto && { photo: `/api/v1${path(walkId)}/${encodeURIComponent(id)}/photo` }),
       }));
     },
     async add(walkId: string, activity: WalkActivity & { id: string; recordedAt: string }) {
@@ -28,6 +30,7 @@ export function createWalkActivityApi(http: ApiClient) {
         latitude: activity.point.latitude,
         longitude: activity.point.longitude,
         recordedAt: activity.recordedAt,
+        photo: activity.photo?.split(",", 2)[1],
       });
     },
   };

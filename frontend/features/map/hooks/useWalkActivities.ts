@@ -28,7 +28,7 @@ export function useWalkActivities(walkId: string | null) {
   const shared = server && remote?.key === key ? remote.items : [];
   const serverIds = new Set(shared.map(({ id }) => id));
   const items = shared.map<WalkActivity>((activity) => ({
-    ...activity, photo: local.find(({ id }) => id === activity.id)?.photo,
+    ...activity, photo: local.find(({ id }) => id === activity.id)?.photo ?? activity.photo,
   })).concat(local.filter(({ id }) => !id || !serverIds.has(id)));
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export function useWalkActivities(walkId: string | null) {
           const known = previous?.key === key ? previous.items : [];
           return { key, items: [...known.filter(({ id }) => id !== entry.id), entry] };
         });
-        return entry.photo && !savedLocally ? "failed" : "server";
+        return "server";
       } catch {
         // The local record remains visible if the network request fails.
       }
