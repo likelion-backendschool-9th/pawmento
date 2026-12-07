@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError } from "@/lib/http/apiClient";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
 import { activityLabels, type WalkActivity } from "../utils/walkActivities";
@@ -54,7 +53,7 @@ export function useWalkActivities(walkId: string | null) {
         });
         return "server";
       } catch (error) {
-        return error instanceof ApiError && error.code === "LOCATION_CONSENT_REQUIRED" ? "consent" : "failed";
+        return error instanceof Error && "code" in error && error.code === "LOCATION_CONSENT_REQUIRED" ? "consent" : "failed";
       }
     }
     try {
