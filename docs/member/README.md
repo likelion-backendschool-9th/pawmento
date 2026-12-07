@@ -47,7 +47,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 - 입력: `memberId` 또는 (`nickname`, `tag`) 중 하나. 둘 다 주거나 둘 다 비우면 `IllegalArgumentException`(형식 검증은 관리자 컨트롤러가 먼저 한다). 닉네임·태그는 받은 그대로 찾는다.
 - 결과: `AdminMemberResult(memberId, nickname, tag, createdAt, status)`. `status`는 `ACTIVE`·`WITHDRAWN`이고 이메일·역할은 없다.
 - 대상: 탈퇴하지 않았거나 보관 기한(탈퇴 시각 + 30일) 안인 회원. 기한이 지난 회원은 하드 삭제 전이라도 비어 있고, 동의 거절 탈퇴는 탈퇴 시각이 지금−30일이라 처음부터 빠진다. 권한은 보지 않는다(관리자 쪽이 지금 ADMIN 역할을 확인).
-- 확인: `FindMemberForAdminTest`의 #665-S2 [경계]
+- 확인: `FindMemberForAdminTest`의 #665-S2 [경계]. 시계를 고정하고 기한 1분 전 탈퇴(찾음)와 정확히 30일 전 동의 거절 탈퇴(빠짐)로 직전·직후를 함께 본다
 
 ### 공개 경로
 

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import com.pawmento.member.application.port.in.AdminMemberResult;
 import com.pawmento.member.application.port.in.FindMemberForAdminQuery;
 import com.pawmento.member.application.port.in.FindMemberForAdminUseCase;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.TestClock;
 
 // 관리자 회원 기본 조회용 member 포트 (#883). HTTP 시나리오(#665-S1·S2 기본)는 관리자 쪽이 쓴다
 @PawmentoSpringTest
@@ -30,25 +32,33 @@ class FindMemberForAdminTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired
+	private TestClock clock;
+
 	@Test
-	@DisplayName("#665-S2 [경계] 관리자 조회는 탈퇴하지 않은 회원과 탈퇴한 지 하루인 회원을 ID와 닉네임·태그로 모두 찾고, 31일 전 탈퇴(하드 삭제 전)와 동의 거절 탈퇴는 어느 방식으로도 비어 있다. 둘 다 주거나 둘 다 비운 조회는 호출 실수로 거절한다")
+	@DisplayName("#665-S2 [경계] 관리자 조회는 탈퇴하지 않은 회원과 보관 기한이 1분 남은 탈퇴 회원을 ID와 닉네임·태그로 모두 찾고, 기한이 막 끝난 동의 거절 탈퇴(정확히 30일 전)와 31일 전 탈퇴(하드 삭제 전), 하드 삭제된 회원은 어느 방식으로도 비어 있다. 둘 다 주거나 둘 다 비운 조회는 호출 실수로 거절한다")
 	void retentionBoundary() {
+		// 서비스가 판정하는 시각을 고정해 기한 직전과 직후를 정확히 맞춘다.
+		// 초 단위로 자른다. DB는 시각을 마이크로초로 저장해, 자르지 않으면 "정확히 30일 전"이 반올림으로 기한 안쪽이 될 수 있다
+		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.setInstant(now);
 		Long active = member();
-		Long dayAgo = member();
+		Long justBefore = member();
 		Long monthAgo = member();
 		Long declined = member();
-		withdrawAt(dayAgo, Instant.now().minus(Duration.ofDays(1)));
-		withdrawAt(monthAgo, Instant.now().minus(Duration.ofDays(31)));
-		// 동의 거절 탈퇴는 탈퇴 시각을 지금−30일로 저장한다 (#506-S10)
-		withdrawAt(declined, Instant.now().minus(Duration.ofDays(30)));
+		withdrawAt(justBefore, now.minus(Duration.ofDays(30)).plus(Duration.ofMinutes(1)));
+		withdrawAt(monthAgo, now.minus(Duration.ofDays(31)));
+		// 동의 거절 탈퇴는 탈퇴 시각을 지금−30일로 저장한다 (#506-S10). 보관 기한이 바로 끝난 회원과 같다
+		withdrawAt(declined, now.minus(Duration.ofDays(30)));
 
-		for (Long id : new Long[] { active, dayAgo }) {
+		for (Long id : new Long[] { active, justBefore }) {
 			String expected = id.equals(active) ? "ACTIVE" : "WITHDRAWN";
+			Map<String, Object> row = row(id);
 			for (Optional<AdminMemberResult> found : bothWays(id)) {
 				assertThat(found).as("member=%s", id).hasValueSatisfying(result -> {
 					assertThat(result.memberId()).isEqualTo(id);
-					assertThat(result.nickname()).isEqualTo(row(id).get("nickname"));
-					assertThat(result.tag()).isEqualTo(row(id).get("tag"));
+					assertThat(result.nickname()).isEqualTo(row.get("nickname"));
+					assertThat(result.tag()).isEqualTo(row.get("tag"));
 					assertThat(result.createdAt()).isNotNull();
 					assertThat(result.status()).isEqualTo(expected);
 				});
@@ -59,7 +69,9 @@ class FindMemberForAdminTest {
 				assertThat(found).as("member=%s", id).isEmpty();
 			}
 		}
-		assertThat(findMemberForAdmin.find(new FindMemberForAdminQuery(Long.MAX_VALUE, null, null))).isEmpty();
+		assertThat(findMemberForAdmin.find(new FindMemberForAdminQuery(Long.MAX_VALUE, null, null)))
+			.as("#665-S2 F 하드 삭제(행 없음)")
+			.isEmpty();
 
 		assertThatThrownBy(() -> new FindMemberForAdminQuery(active, "보호자", "0001"))
 			.isInstanceOf(IllegalArgumentException.class);
