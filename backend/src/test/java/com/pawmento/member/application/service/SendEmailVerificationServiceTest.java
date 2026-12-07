@@ -321,17 +321,14 @@ class SendEmailVerificationServiceTest {
 	}
 
 	@Test
-	@DisplayName("#280-S4 소셜로만 가입해 비밀번호가 없는 회원이면 SET_PASSWORD 줄과 메일이다")
+	@DisplayName("#280-S4 소셜로만 가입해 비밀번호가 없는 회원이면 가입되지 않은 이메일과 같은 응답이고 줄도 메일도 없다 (고침 #891)")
 	void passwordResetForSocialOnlyMember() {
 		SendEmailVerificationService service = service(123_456);
 		when(loadMemberPort.loadByEmail(EMAIL)).thenReturn(Optional.of(member(null)));
-		when(loadPort.load(EMAIL, VerificationPurpose.SET_PASSWORD)).thenReturn(Optional.empty());
-		savesWithId();
 
 		assertSameResetResult(service.send(passwordReset(EMAIL)));
 
-		verify(loadPort).load(EMAIL, VerificationPurpose.SET_PASSWORD);
-		verify(mailPort).send(eq(EMAIL), eq(VerificationPurpose.SET_PASSWORD), eq("123456"), any(), any());
+		verifyNoInteractions(loadPort, savePort, resendPort, releasePort, mailPort, members);
 	}
 
 	@Test

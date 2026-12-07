@@ -50,15 +50,16 @@ public class ResetPasswordService implements ResetPasswordUseCase {
         String passwordHash = passwordHasher.hash(command.newPassword());
 
         Optional<Member> member = loadMemberPort.loadByEmail(email);
-        // #280 Q4 보내기·확인과 같은 규칙. 회원이 없어도 같은 토큰 사용 문장을 한 번 한다(그 이메일에는 줄이 없어 0줄이다)
-        VerificationPurpose purpose = member
-                .map(m -> m.hasPassword() ? VerificationPurpose.PASSWORD_RESET : VerificationPurpose.SET_PASSWORD)
-                .orElse(VerificationPurpose.PASSWORD_RESET);
+        // #891 비밀번호 찾기는 비밀번호가 있는 회원의 재설정만 한다. 회원이 없거나 소셜로만 가입했어도
+        // 같은 토큰 사용 문장을 한 번 한다(그 이메일에는 PASSWORD_RESET 줄이 없어 0줄이다) (고침 #280 Q4)
+        VerificationPurpose purpose = VerificationPurpose.PASSWORD_RESET;
         Instant now = Instant.now(clock);
 
         Boolean firstTime = transaction.execute(status -> {
             // #280-S12·S14 토큰이 맞지 않거나 이미 썼으면 0줄이다. 같은 토큰으로 동시에 와도 한쪽만 1줄이다
-            if (!spendTokenPort.spend(email, purpose, tokenHash, now) || member.isEmpty()) {
+            // #891 비밀번호가 없는 회원(소셜 전용)은 처음 설정 토큰이 남아 있어도 거절한다
+            if (!spendTokenPort.spend(email, purpose, tokenHash, now) || member.isEmpty()
+                    || !member.get().hasPassword()) {
                 throw new EmailVerificationRequiredException();
             }
             if (!changePasswordPort.changePassword(member.get().getId(), passwordHash)) {
