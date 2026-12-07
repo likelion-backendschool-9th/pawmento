@@ -5,9 +5,11 @@ package com.pawmento.member.adapter.in.web;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,7 +28,10 @@ import com.pawmento.member.application.port.in.GetMemberProfileQuery;
 import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
+import com.pawmento.member.application.port.in.IssueSocialLinkStateCommand;
+import com.pawmento.member.application.port.in.IssueSocialLinkStateUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.member.application.port.in.SocialLinkStateResult;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 
@@ -49,10 +54,27 @@ class MemberController {
 	private final AgreeLocationConsentUseCase agreeLocationConsentUseCase;
 	private final RevokeLocationConsentUseCase revokeLocationConsentUseCase;
 	private final MemberResponses memberResponses;
+	private final IssueSocialLinkStateUseCase issueSocialLinkStateUseCase;
+	private final SocialLinkCookie socialLinkCookie;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
 		return memberResponses.of(getMemberUseCase.get(new GetMemberQuery(memberId)));
+	}
+
+	// #109-R4 소셜 계정 연결 시작. 본문이 없어도 로그아웃처럼 JSON 형식을 요구해 다른 사이트의 폼이 시작시키지 못하게 한다.
+	// 요청에 이미 SOCIAL_LINK 쿠키가 있으면 그 브라우저가 전에 시작한 연결을 무효로 한다. state는 본문, 브라우저 확인값은 쿠키로만 준다
+	@PostMapping(path = "/me/social-accounts/{provider}/link-state", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<SocialLinkStateResponse> issueSocialLinkState(@LoginMember Long memberId,
+			@PathVariable String provider,
+			@CookieValue(name = SocialLinkCookie.NAME, required = false) String previousBrowserToken,
+			HttpServletRequest httpRequest) {
+		SocialLinkStateResult result = issueSocialLinkStateUseCase
+			.issue(new IssueSocialLinkStateCommand(memberId, provider, previousBrowserToken));
+		return ResponseEntity.ok()
+			.header(HttpHeaders.SET_COOKIE,
+					socialLinkCookie.issue(result.browserToken(), result.validFor(), httpRequest).toString())
+			.body(new SocialLinkStateResponse(result.state()));
 	}
 
 	@PatchMapping("/me")

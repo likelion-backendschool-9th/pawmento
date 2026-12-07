@@ -197,6 +197,8 @@
    - 파일: 새 `ListSocialAccountsUseCase`·서비스, `MemberController.java`에 엔드포인트 추가 (컨트롤러는 도메인에 하나, docs/backend-architecture.md #73). 연결·해제 엔드포인트도 같은 컨트롤러에 둔다
 3. 연결 — S6~S11, S17, S19~S21
    - 파일: 새 `IssueSocialLinkStateUseCase`·서비스, 새 `SocialLinkStateJpaEntity`·`SocialLinkStateJpaRepository`(`social_link_state`), 새 `LinkSocialAccountUseCase`·서비스, `SocialAccountAlreadyLinkedException`(StateConflict), `InvalidSocialLinkStateException`(PermissionDenied)
+   - 3-1 연결 시작(12/7): `POST …/{provider}/link-state`(JSON 형식 요구). `SocialLinkTokens`가 32바이트 무작위 state·브라우저 확인값을 만들고 SHA-256 해시만 `social_link_state`(state 해시 유니크, 브라우저 해시·회원 색인, 회원 외래 키)에 둔다. 요청에 `SOCIAL_LINK` 쿠키가 있으면 그 브라우저의 행을 지우고, 그 회원의 만료된 행도 치운 뒤 새로 넣는다(한 트랜잭션). 쿠키(`SocialLinkCookie`)는 HttpOnly·SameSite=Lax·HTTPS면 Secure·경로 `/api/v1/members/me/social-accounts`·10분이고, 지우는 응답은 두지 않는다. 하드 삭제가 회원보다 먼저 이 행을 지운다. 확인: `SocialAccountLinkScenarioTest`의 #109-S21(발급·해시만 저장·같은 브라우저 재시작), #109-S10(401·415), `HardDeleteWithdrawnMembersTest`의 #155-S14
+   - 3-2 연결 완료: 남음(소비·제공자 호출·저장, S6~S9, S11, S17, S19~S21의 나머지)
 4. 해제 — S12~S14, S16
    - 파일: 새 `UnlinkSocialAccountUseCase`·서비스(회원 행 잠금), `LastLoginMethodException`(StateConflict)
 5. 같은 이메일 안내 — S15
