@@ -43,7 +43,7 @@ test("#233-S9 위치 검색 결과를 골라도 사용자가 직접 쓴 장소 �
 });
 
 
-test("#233-S9 작성 달력은 현재 달까지만 이동한다 (고침 #909: 미래 달 이동 제한)", () => {
+test("#233-S9 작성 달력은 현재 달까지만 이동한다", () => {
   const current = "2026-12-08";
   assert.equal(canMoveMemoryMonth(2026, 11, 1, current), true);
   assert.equal(canMoveMemoryMonth(2026, 12, 1, current), false);
