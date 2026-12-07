@@ -484,7 +484,7 @@ class OwnerRecordDeletionScenarioTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  @DisplayName("#31-S31 직접 이전·탈퇴 인계 뒤 타인 답변 삭제 권한은 새 소유주에게 넘어가고 작성자·등록 시각과 회차는 유지된다")
+  @DisplayName("#31-S31 [권한] 직접 이전·탈퇴 인계 뒤 타인 답변 삭제 권한은 새 소유주에게 넘어가고 작성자·등록 시각과 회차는 유지된다")
   void ownershipTransferChangesAnswerPermissions(boolean withdrawal) throws Exception {
     var f = family("ACTIVE");
     long answer = createRecord(f, false, List.of());
