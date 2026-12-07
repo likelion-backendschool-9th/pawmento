@@ -21,6 +21,7 @@ import com.pawmento.question.application.port.out.QuestionAnswerStorePort;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -74,6 +75,7 @@ class OwnerRecordDeletionScenarioTest {
   @Autowired PetRegistrationPhotos registrationPhotos;
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpTokens signUpTokens;
+  @Autowired TestClock clock;
   @Autowired SaveMediaAssetPort saveAssets;
   @Autowired LoadMediaAssetPort loadAssets;
   @Autowired ProcessMediaWorkUseCase worker;
@@ -84,6 +86,7 @@ class OwnerRecordDeletionScenarioTest {
 
   @AfterEach
   void resetSpies() {
+    clock.reset();
     Mockito.reset(map, jobs, answerStore, petLocks);
   }
 
@@ -268,7 +271,9 @@ class OwnerRecordDeletionScenarioTest {
         ready(
             f.writer(), f.pet(), diary ? "DIARY_ATTACHMENT" : "QUESTION_ANSWER_ATTACHMENT", false);
     long first = createRecord(f, diary, List.of(asset.id()));
+    if (!diary) advanceQuestionDay();
     long second = createRecord(f, diary, List.of(asset.id()));
+    if (!diary) advanceQuestionDay();
     long text = createRecord(f, diary, List.of());
     assertThat(loadAssets.findById(asset.id()).orElseThrow().getReferenceCount()).isEqualTo(2);
     mvc.perform(delete(recordPath(f, diary, first) + "&version=0").cookie(f.owner().cookie()))
@@ -647,6 +652,11 @@ class OwnerRecordDeletionScenarioTest {
           "select count(*) from media_validation_jobs where asset_id=? and kind='DELETE'",
           Long.class, asset.id())).isZero();
     }
+  }
+
+  private void advanceQuestionDay() {
+    var tomorrow = LocalDate.now(clock).plusDays(1);
+    clock.setInstant(tomorrow.atStartOfDay(clock.getZone()).toInstant());
   }
 
   long createRecord(Family f, boolean diary, List<Long> assets) throws Exception {
