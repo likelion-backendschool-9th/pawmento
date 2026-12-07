@@ -35,7 +35,7 @@ class RawQueryTest {
   }
 
   @Test
-  @DisplayName("#73-S7 공통 파서는 받는 키를 쌍마다 값 디코딩 → 빈 값 → 중복 순서로 보고 처음 실패한 키와 원인을 넘기며, 디코딩할 수 없는 키와 받지 않는 키는 값이 깨져도 지나간다")
+  @DisplayName("#73-S7 [경계] 공통 파서는 받는 키를 쌍마다 값 디코딩 → 빈 값 → 중복 순서로 보고 처음 실패한 키와 원인을 넘기며, 디코딩할 수 없는 키와 받지 않는 키는 값이 깨져도 지나간다")
   void reportsFirstFailureAndSkipsUnusedKeys() {
     assertThat(parse(null)).as("null").isEmpty();
     assertThat(parse("")).as("빈 쿼리").isEmpty();
