@@ -191,7 +191,7 @@ PR 5개를 각각 #864의 서브 이슈로 올린다. 숨김 입력 포트(4단�
 
 ### 3단계 #913 숨긴 글 화면 (PR 4, S13, S14)
 
-- 4단계 #914보다 먼저 배포한다. 수정 폼 저장 409 뒤 다시 읽어 숨김 안내로 바꾸는 흐름을 포함한다
+- 2a단계 #911 배포 뒤, 4단계 #914보다 먼저 배포한다. 수정 폼 저장 409 뒤 다시 읽어 숨김 안내로 바꾸는 흐름을 포함한다
 - 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`), `types/post.ts`(`PostDetail`의 공개·숨김 구분), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만)
 - 테스트: `tests/community-post-api.test.ts`에 S13을 더한다
 - 확인: `frontend/`에서 `npm run lint`, `npx tsc --noEmit`, `node --experimental-strip-types --test tests/community-post-api.test.ts`. S14는 로컬에서 DB에 숨김 시각을 넣고 본다
