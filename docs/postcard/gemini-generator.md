@@ -71,8 +71,8 @@
 - Then  웹 요청 로그 같은 엽서와 무관한 줄과 고친 이력 표기 말고는 나오지 않는다
 - When  `git grep -n -E "Gemini|55일" -- docs/legal frontend/features/legal`을 실행한다
 - Then  이용약관 초안과 공개본(`service-terms.md`, `serviceTerms.ts`)의 제9조의2 ①이 Google(Gemini API)과 "추가 설명"을 적는다
-- Then  같은 조 ③이 "학습에 쓰지 않음"과 "오용 감시를 위해 55일 동안 기록 보관"을 적는다
-- Then  수신처 표(`privacy-consent.md`, `privacyConsent.ts`)의 Gemini 줄이 "학습에 쓰지 않음. 오용 감시를 위해 55일 동안 기록 보관(제공사 정책)"을 적는다
+- Then  같은 조 ③이 "학습에 쓰지 않는", "오용 감시를 위해 보낸 내용과 결과를 55일 동안 기록 보관", "정책 집행용 모델", "권한을 받은 Google 직원"을 적는다 (고침 #822: 정책 집행용 모델 예외와 직원 열람 고지)
+- Then  수신처 표(`privacy-consent.md`, `privacyConsent.ts`)의 Gemini 줄이 "AI 엽서 그림 만들기. 학습에 쓰지 않음(오용 감시 기록은 정책 집행용 모델에만 쓰일 수 있음). 오용 감시를 위해 55일 동안 기록 보관하고, 오용이 의심되면 권한을 받은 Google 직원이 볼 수 있음(제공사 정책)"을 적는다 (고침 #822: 정책 집행용 모델 예외와 직원 열람 고지)
 
 #797-S8 국외 이전 공개 [명령]
 - When  `git grep -n -E "제28조의8|Google LLC|미국|55일|거부" -- frontend/features/legal/privacyPolicy.ts docs/legal/privacy-consent.md`를 실행한다
