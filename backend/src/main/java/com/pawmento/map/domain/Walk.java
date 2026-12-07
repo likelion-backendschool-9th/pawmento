@@ -213,6 +213,27 @@ public class Walk {
 		if (pausedAt != null && !drainPaused) throw new WalkPausedException();
 	}
 
+	// 정지 구간은 서버가 알고 있으므로 늦거나 순서가 뒤바뀐 좌표를 읽을 때도 경계를 복원한다.
+	public List<WalkPoint> pointsWithPauseBreaks(List<WalkPoint> points) {
+		if (completedPauses.isEmpty() || points.size() < 2) return points;
+		List<WalkPoint> route = new ArrayList<>(points.size());
+		int nextPause = 0;
+		Instant previousTime = null;
+		for (WalkPoint point : points) {
+			Instant time = point.getRecordedAt();
+			boolean breakBefore = point.isBreakBefore();
+			while (nextPause < completedPauses.size() && !time.isBefore(completedPauses.get(nextPause).endedAt())) {
+				PauseInterval pause = completedPauses.get(nextPause++);
+				if (previousTime != null && previousTime.isBefore(pause.startedAt())) breakBefore = true;
+			}
+			route.add(breakBefore && !point.isBreakBefore()
+					? WalkPoint.of(point.getWalkId(), point.getLatitude(), point.getLongitude(), time, true)
+					: point);
+			previousTime = time;
+		}
+		return List.copyOf(route);
+	}
+
 	public boolean recordedWhilePaused(Instant time) {
 		if (pausedAt != null && !time.isBefore(pausedAt)) return true;
 		return completedPauses.stream().anyMatch(pause ->

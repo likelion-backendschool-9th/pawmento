@@ -288,7 +288,8 @@ class WalkStartEndScenarioTest {
 	@DisplayName("#809 정지 중에는 직전 좌표만 마감 저장하고 재개 후에는 정지 구간을 제외한다")
 	void keepOnlyPointsOutsidePauseWindows() throws Exception {
 		Guardian owner = signUpAndLogin();
-		long walkId = startedWalk(owner, createPet(owner));
+		long petId = createPet(owner);
+		long walkId = startedWalk(owner, petId);
 		var now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 		var pausedAt = now.minusSeconds(20);
 		var resumedAt = now.minusSeconds(10);
@@ -314,8 +315,14 @@ class WalkStartEndScenarioTest {
 		assertThat(jdbcTemplate.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId))
 			.isEqualTo(2);
 
+		mockMvc.perform(authorized(get("/api/v1/maps/walks/current").param("petId", Long.toString(petId)), owner))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.points[1].breakBefore").value(true));
+
 		jdbcTemplate.update("update walks set paused_at = ? where id = ?", java.sql.Timestamp.from(now), walkId);
 		endWalk(owner, walkId).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"));
+		String date = now.minusSeconds(60).atZone(java.time.ZoneId.of("Asia/Seoul")).toLocalDate().toString();
+		mockMvc.perform(authorized(get("/api/v1/maps/walks").param("petId", Long.toString(petId)).param("date", date), owner))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.walks[0].points[1].breakBefore").value(true));
 	}
 
 	private ResultActions startRaw(Guardian guardian, String petIdJson) throws Exception {

@@ -359,8 +359,21 @@ test("#809 정지 구간 좌표를 버리고 정지 전 좌표는 종료 전 전
     paused: false, pauseVersion: 2, pausedAt: null, pausedDurationSeconds: 1, serverTime: after.recordedAt,
     pauses: [{ startedAt: during.recordedAt, endedAt: after.recordedAt }],
   });
+  assert.equal(await resumed.discardPausedPoints({
+    paused: true, pauseVersion: 1, pausedAt: during.recordedAt, pausedDurationSeconds: 0,
+    serverTime: after.recordedAt,
+  }), false);
   await resumed.flush();
   assert.deepEqual(sent.at(-1), { points: [before, { ...after, breakBefore: true }], drainPaused: false });
+  const queued = new WalkRecorder(repo, "7");
+  queued.record(after);
+  const outdated = queued.discardPausedPoints({
+    paused: true, pauseVersion: 1, pausedAt: during.recordedAt, pausedDurationSeconds: 0,
+    serverTime: after.recordedAt,
+  });
+  queued.observePauseVersion(2);
+  assert.equal(await outdated, false);
+  assert.deepEqual(queued.points, [after]);
 });
 
 test("#73-S12 다른 반려동물의 연습 산책은 막지 않고, 같은 반려동물의 중복 시작만 막는다", async () => {

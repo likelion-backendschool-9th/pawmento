@@ -53,7 +53,7 @@ class GetCurrentWalkService implements GetCurrentWalkUseCase {
 		List<WalkPoint> points = loadWalkPointsPort.loadByWalkIds(List.of(walk.getId()))
 			.getOrDefault(walk.getId(), List.of());
 		return Optional.of(new GetCurrentWalkResult(walk.getId(), walk.getStartedAt(), walk.getEndedAt(),
-				WalkStatus.IN_PROGRESS.name(), points.stream()
+				WalkStatus.IN_PROGRESS.name(), walk.pointsWithPauseBreaks(points).stream()
 					.map(point -> new GetCurrentWalkResult.Point(point.getLatitude(), point.getLongitude(),
 							point.getRecordedAt(), point.isBreakBefore()))
 					.toList(), walk.getPausedAt() != null, walk.getPauseVersion(), walk.getPausedAt(),

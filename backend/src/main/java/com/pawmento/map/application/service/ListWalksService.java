@@ -60,7 +60,7 @@ class ListWalksService implements ListWalksUseCase {
 					case INTERRUPTED -> points.isEmpty() ? walk.getStartedAt() : points.getLast().getRecordedAt();
 				};
 				return new ListWalksResult.Walk(walk.getId(), walk.getStartedAt(), walk.getEndedAt(),
-						status.name(), points.stream()
+						status.name(), walk.pointsWithPauseBreaks(points).stream()
 							.map(point -> new ListWalksResult.Point(point.getLatitude(), point.getLongitude(),
 									point.getRecordedAt(), point.isBreakBefore()))
 							.toList(), walk.activeSecondsUntil(end));

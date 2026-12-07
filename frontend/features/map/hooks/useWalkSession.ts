@@ -59,6 +59,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
 
   const begin = useCallback((next: Walk, active: WalkRecorder) => {
     recorder.current = active;
+    if (next.pauseState) active.observePauseVersion(next.pauseState.pauseVersion);
     breakOnResume.current = active.points.length > 0;
     setClockOffset(next.pauseState ? Date.parse(next.pauseState.serverTime) - Date.now() : 0);
     setPauseBusy(false);
@@ -135,8 +136,8 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     }
     const state = fresh.walk.pauseState;
     if (!state) return;
-    await active.discardPausedPoints(state);
-    if (recorder.current !== active || !access.current.enabled) return;
+    if (!await active.discardPausedPoints(state) || recorder.current !== active ||
+        !access.current.enabled || !active.observePauseVersion(state.pauseVersion)) return;
     setPoints([...active.points]);
     setPendingCount(active.pendingCount);
     setUnsent(false);
@@ -356,6 +357,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     const current = revision.current;
     const isCurrent = () => access.current.mounted && revision.current === current;
     const accept = (pauseState: WalkPauseState) => {
+      if (!active.observePauseVersion(pauseState.pauseVersion)) return;
       setClockOffset(Date.parse(pauseState.serverTime) - Date.now());
       breakOnResume.current = active.points.length > 0;
       setNow(Date.now());
