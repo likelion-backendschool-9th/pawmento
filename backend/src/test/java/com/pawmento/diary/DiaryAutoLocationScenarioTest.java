@@ -61,6 +61,7 @@ class DiaryAutoLocationScenarioTest {
   com.pawmento.diary.application.service.RevokeDiaryLocationConsentTransaction revokeWriter;
 
   @Autowired com.pawmento.diary.application.port.out.DiaryMediaPort diaryMedia;
+  @Autowired com.pawmento.diary.application.port.out.LockDiaryMemberLocationPort memberGate;
   @Autowired com.pawmento.diary.application.port.out.LocationDisclosureGatePort gate;
   @Autowired com.pawmento.media.application.port.out.StoreMediaUploadPort uploadStorage;
   @Autowired com.pawmento.media.adapter.out.storage.MediaStorageProperties storageProperties;
@@ -537,14 +538,16 @@ class DiaryAutoLocationScenarioTest {
     try {
       var writing = pool.submit(() -> diary(owner, List.of(a)));
       assertThat(checked.await(5, TimeUnit.SECONDS)).isTrue();
+      // 회원 위치 게이트(#776)는 예약 행이 없어 세션이 끊기면 풀린다. 둘 다 끊어 철회가 반려동물 게이트의 예약에서 막히는지 본다
       assertThat(
               jdbc.queryForList(
                   "select pg_terminate_backend(a.pid) as killed from pg_stat_activity a join"
                       + " pg_locks l using(pid) where"
-                      + " a.application_name='pawmento-diary-disclosure' and l.locktype='advisory'"
-                      + " and l.granted",
+                      + " a.application_name in ('pawmento-diary-disclosure', 'pawmento-member-location-gate')"
+                      + " and l.locktype='advisory' and l.granted",
                   Boolean.class))
-          .contains(true);
+          .hasSize(2)
+          .containsOnly(true);
       var withdrawal =
           pool.submit(() -> revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, a)));
       assertThatThrownBy(() -> withdrawal.get(8, TimeUnit.SECONDS))
@@ -636,7 +639,7 @@ class DiaryAutoLocationScenarioTest {
           .isZero();
       var peerRevocation =
           new com.pawmento.diary.application.service.RevokeDiaryLocationConsentService(
-              peer, revokeWriter, diaryMedia);
+              peer, revokeWriter, diaryMedia, memberGate);
       peerRevocation.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, a));
       assertThat(assets.findById(a).orElseThrow().getLocationConsent().granted()).isFalse();
       assertThat(countPin(d.diaryId())).isZero();

@@ -11,7 +11,7 @@ export type PostSummary = {
   categoryName: string;
   title: string;
   preview: string;
-  authorId: string;
+  authorId: string | null;
   createdAt: string;
   thumbnailUrl: string | null;
   commentCount: number;
@@ -29,7 +29,7 @@ export type PostDetail = {
   categoryName: string;
   title: string;
   body: string;
-  authorId: string;
+  authorId: string | null;
   createdAt: string;
   updatedAt: string;
   attachments: PostAttachment[];

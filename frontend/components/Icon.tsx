@@ -22,6 +22,7 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
         <path d="m2 5 10 8L22 5" />
       </>
     ),
+    trash: <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />,
     settings: (
       <>
         <path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3Z" />

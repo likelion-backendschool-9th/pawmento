@@ -8,7 +8,7 @@ import type {
   PostPage,
   PostSummary,
 } from "../types/post.ts";
-import { toId } from "./responseId.ts";
+import { toId, toNullableId } from "./responseId.ts";
 
 const PAGE_SIZE = 20;
 
@@ -18,7 +18,7 @@ type PostSummaryDto = {
   categoryName: string;
   title: string;
   preview: string;
-  authorId: number;
+  authorId: number | null;
   createdAt: string;
   thumbnailUrl: unknown;
   commentCount: unknown;
@@ -30,7 +30,7 @@ type PostDto = {
   categoryName: string;
   title: string;
   body: string;
-  authorId: number;
+  authorId: number | null;
   createdAt: string;
   updatedAt: string;
   attachments: unknown;
@@ -124,7 +124,7 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     categoryName: dto.categoryName,
     title: dto.title,
     preview: dto.preview,
-    authorId: toId(dto.authorId, "작성자 id"),
+    authorId: toNullableId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
     thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
     commentCount: toCommentCount(dto.commentCount),
@@ -141,7 +141,7 @@ function toDetail(dto: PostDto): PostDetail {
     categoryName: dto.categoryName,
     title: dto.title,
     body: dto.body,
-    authorId: toId(dto.authorId, "작성자 id"),
+    authorId: toNullableId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
     attachments: dto.attachments.map(toAttachment),

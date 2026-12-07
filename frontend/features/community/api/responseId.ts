@@ -7,3 +7,7 @@ export function toId(value: unknown, label: string): string {
   }
   return String(value);
 }
+
+export function toNullableId(value: unknown, label: string): string | null {
+  return value === null ? null : toId(value, label);
+}

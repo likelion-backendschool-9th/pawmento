@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
+import profileStyles from "./PetProfileForm.module.css";
+import { PetManagementBackLink } from "./PetManagementBackLink";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useLayoutEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Photo } from "@/components/Photo";
 import styles from "../../shell/components/Workspace.module.css";
-import { lifeStyles } from "../../shell/components/LifeUi";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { serverPetSpeciesName } from "../types/petSpecies";
 import type { createPetManagementApi } from "../api/petManagementApi";
@@ -24,7 +26,7 @@ import {
 
 // 관리 상세의 복귀 링크. 프로필 화면은 목록으로 돌아가고, 읽는 중·오류 화면은 조회가 끝난 뒤 링크가 바뀌지 않게 진입 경로를 따른다
 function BackLink({ back }: { back: { label: string; href: string } }) {
-  return <Link href={back.href} className="text-link">← {back.label}</Link>;
+  return <PetManagementBackLink href={back.href}>{back.label}</PetManagementBackLink>;
 }
 
 export function PetManagementDetail() {
@@ -39,24 +41,26 @@ export function PetManagementDetail() {
 
   if (screen === "server") {
     return (
-      <ServerDetail
-        key={JSON.stringify([session.accountId, href])}
-        session={session}
-        api={dependencies.petManagement}
-        href={href}
-        entry={entry}
-      />
+      <div className={profileStyles.entry}>
+        <ServerDetail
+          key={JSON.stringify([session.accountId, href])}
+          session={session}
+          api={dependencies.petManagement}
+          href={href}
+          entry={entry}
+        />
+      </div>
     );
   }
   return (
-    <>
+    <div className={profileStyles.entry}>
       <BackLink back={entry.waitingBack} />
       {screen === "loading" ? (
         <p className="loading-bar" role="status">로그인 상태를 확인하고 있어요…</p>
       ) : (
         <DetailLoginRequired href={href} message="서버에 등록된 프로필을 보려면 로그인해 주세요." />
       )}
-    </>
+    </div>
   );
 }
 
@@ -179,16 +183,15 @@ function ServerDetail({ session, api, href, entry }: {
                 <div><strong>{pet.tag}</strong><span>태그</span></div>
                 <ManagedPetBirthInfo pet={pet} />
               </div>
-              <div className={lifeStyles.inlineActions}>
-                <button type="button" className="button secondary" onClick={() => setView("edit")}>
-                  프로필 수정
-                </button>
-                <button type="button" className="button secondary" onClick={() => setView("mode")}>
-                  모드 변경
+              {/* 모드 변경은 관리 카드에서 연다 (#836) */}
+              <div className={profileStyles.settingsPanel}>
+                <button type="button" className={profileStyles.settingsRow} onClick={() => setView("edit")}>
+                  <Icon name="edit" size={18} /><span>프로필 수정</span><Icon name="chevron" size={16} />
                 </button>
               </div>
             </>
           )}
+          {/* 삭제는 관리 카드 연동(#870) 전까지 #814의 상세 흐름(마지막 아이 확인창·목록 확인)을 그대로 쓴다 */}
           <PetManagementRemoval pet={pet} href={href} onReload={reloadProfile} onRemoved={() => setRemoved(true)} />
         </section>
       </div>

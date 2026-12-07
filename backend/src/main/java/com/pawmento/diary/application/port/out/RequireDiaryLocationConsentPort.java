@@ -7,7 +7,11 @@ public interface RequireDiaryLocationConsentPort {
   // 동의 확인 스위치(pawmento.location.consent-gate.enabled)가 켜져 있는지. 산책과 같은 값이다
   boolean enabled();
 
+  // 회원의 지금 위치 동의 세대. 회원 위치 게이트 안에서 처음 한 번 읽고, 쓰기·외부 전송 직전에 같은지 다시 본다 (#597 경합 1)
+  long revision(Long memberId);
+
+  // 처음 읽은 세대와 지금 세대가 다르면 409(LOCATION_CONSENT_CHANGED), 동의가 없으면 403이다.
   // 저장 트랜잭션 안에서 부르면 확인한 회원 행이 그 트랜잭션이 끝날 때까지 잠겨, 그 사이 철회가 저장보다 먼저 끝나지 않는다.
-  // 반려동물 잠금보다 먼저 부른다(회원 → 반려동물 순서)
-  void requireConsent(Long memberId);
+  // 반려동물 잠금보다 먼저 부른다(회원 → 반려동물 순서) (#597 경합 2·3, #776)
+  void requireConsent(Long memberId, long expectedRevision);
 }

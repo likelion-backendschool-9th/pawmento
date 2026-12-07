@@ -104,6 +104,27 @@ test("#104-S1 다음 페이지는 커서를 붙여 요청하고, 마지막 페�
   assert.equal(page.nextCursor, null);
 });
 
+test("#859-S4 글 목록과 상세에서 탈퇴 작성자 번호는 null로 두고 숫자 번호는 문자열로 바꾼다", async () => {
+  const { api: listApi } = server(() =>
+    Response.json({
+      posts: [{ ...summaryDto(50), authorId: null }, summaryDto(49)],
+      nextCursor: null,
+    }),
+  );
+  const { api: detailApi } = server(() => Response.json({ ...detailDto, authorId: null }));
+
+  const page = await listApi.list({ category: "LIFE" });
+  assert.deepEqual(page.posts.map(({ authorId }) => authorId), [null, "3"]);
+  assert.equal((await detailApi.get("7")).authorId, null);
+
+  for (const authorId of [undefined, 0, -1, Number.MAX_SAFE_INTEGER + 1]) {
+    const { api } = server(() =>
+      Response.json({ posts: [{ ...summaryDto(50), authorId }], nextCursor: null }),
+    );
+    await assert.rejects(api.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" }, String(authorId));
+  }
+});
+
 test("#104-S1 안전한 정수를 넘는 id나 커서는 반올림된 값으로 바꾸지 않고 오류를 낸다", async () => {
   for (const body of [
     '{"posts":[{"postId":9007199254740993,"category":"LIFE","categoryName":"반려 생활","title":"t","preview":"p","authorId":3,"createdAt":"2026-11-25T03:00:00Z"}],"nextCursor":null}',

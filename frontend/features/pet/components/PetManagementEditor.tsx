@@ -1,5 +1,6 @@
 "use client";
 
+import { PetManagementBackLink } from "./PetManagementBackLink";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/Icon";
@@ -129,14 +130,13 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
 
   return (
     <div className={styles.page}>
-      <button type="button" className="text-link" disabled={busy && !photoBusy} onClick={leave}>
-        ← 프로필로 돌아가기
-      </button>
+      <PetManagementBackLink disabled={busy && !photoBusy} onClick={leave}>프로필로 돌아가기</PetManagementBackLink>
       <PetIntroductionHeading variant="edit" />
       <form onSubmit={save} className={styles.form}>
         <section className={styles.fields}>
           <PetProfileFields
             key={JSON.stringify(original)}
+            largePhoto
             input={input}
             change={(key, value) => setInput((previous) => ({ ...previous, [key]: value }))}
             kindField={kindField}

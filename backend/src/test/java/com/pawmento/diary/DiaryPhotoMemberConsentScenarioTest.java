@@ -3,13 +3,16 @@ package com.pawmento.diary;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +22,7 @@ import com.pawmento.diary.application.port.in.DiaryLocationChange;
 import com.pawmento.diary.application.port.in.DiaryWriteFeatures;
 import com.pawmento.diary.application.port.in.EditDiaryEntryCommand;
 import com.pawmento.diary.application.port.in.EditDiaryEntryUseCase;
+import com.pawmento.diary.application.port.in.GetDiaryEntryResult;
 import com.pawmento.diary.application.port.out.CheckDiaryAddressLookupPort;
 import com.pawmento.diary.application.port.out.RequireDiaryLocationConsentPort;
 import com.pawmento.map.application.port.out.LoadAddressPort;
@@ -31,7 +35,12 @@ import com.pawmento.media.application.port.in.UploadMediaContentUseCase;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.support.ExifFixtures;
+import com.pawmento.member.application.exception.LocationConsentChangedException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
+import com.pawmento.member.application.port.in.GetLocationConsentQuery;
+import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.support.LocationConsents;
@@ -40,10 +49,15 @@ import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.io.ByteArrayInputStream;
 import java.nio.ByteOrder;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +70,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 // 시나리오는 docs/diary/photo-location-auto.md(#678)에 있다. 이슈 #702(작업 순서 2, 백엔드 호환), #765(작업 순서 6, 정리)
+// #597-S3은 docs/diary/location-consent-revocation.md에 있다. 이슈 #776(위치 쓰기·외부 전송의 동의 세대 재검사)
 // 동의 확인 스위치는 새 컨텍스트를 띄우지 않으려고 spy한 포트의 enabled()로 테스트 안에서만 켠다. 확인 자체는 member의 실제 포트가 한다
 @PawmentoSpringTest
 @AutoConfigureMockMvc
@@ -75,6 +90,7 @@ class DiaryPhotoMemberConsentScenarioTest {
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired EditDiaryEntryUseCase edits;
   @Autowired RevokeLocationConsentUseCase revoke;
+  @Autowired GetLocationConsentUseCase locationConsent;
   @MockitoBean LoadAddressPort address;
   @MockitoSpyBean CheckDiaryAddressLookupPort lookup;
   @MockitoSpyBean RequireDiaryLocationConsentPort consentGate;
@@ -127,6 +143,26 @@ class DiaryPhotoMemberConsentScenarioTest {
   String storedAddress(long assetId) {
     return jdbc.queryForObject(
         "select place_name from media_asset_location where asset_id = ?", String.class, assetId);
+  }
+
+  String detail(long actor, long diaryId) throws Exception {
+    return mvc.perform(
+            get("/api/v1/diaries/" + diaryId + "?petId=" + pet)
+                .with(jwt().jwt(j -> j.subject("" + actor))))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
+  }
+
+  long revision(long memberId) {
+    return locationConsent.get(new GetLocationConsentQuery(memberId)).revision();
+  }
+
+  CreateDiaryEntryCommand manualWithoutName(long actor) {
+    return new CreateDiaryEntryCommand(
+        actor, pet, "산책", LocalDate.now(),
+        new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, null)), "기억");
   }
 
   List<String> usages(long memberId) {
@@ -335,5 +371,94 @@ class DiaryPhotoMemberConsentScenarioTest {
         edits.edit(
             new EditDiaryEntryCommand(owner, pet, saved.diaryId(), "본문만", null, saved.version()));
     assertThat(textOnly.location().mode()).as("저장된 위치 유지").isEqualTo("AUTO");
+  }
+
+  @Test
+  @DisplayName("#597-S3 처음 읽은 동의 세대가 바뀌었거나 전체 철회가 수락되면 다이어리 위치 저장·네이버 전송·사진 위치 동의 기록을 하지 않고, 파기 전(PROCESSING)에도 철회한 회원의 위치를 보여 주지 않는다")
+  void revokedGenerationIsNotWrittenOrShown() throws Exception {
+    consents.agree(owner);
+    doReturn(true).when(consentGate).enabled();
+    var photo = upload(owner, "DIARY_ATTACHMENT", null, true);
+    var saved =
+        diaries.create(
+            new CreateDiaryEntryCommand(
+                owner, pet, "산책", LocalDate.now(),
+                new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, "한강공원")), "기억"));
+    assertThat(detail(owner, saved.diaryId())).contains("\"placeName\":\"한강공원\"");
+    long revision = revision(owner);
+    Long before = jdbc.queryForObject("select count(*) from diary_entries where pet_id = ?", Long.class, pet);
+    clearInvocations(address);
+
+    // 게이트 안에서 처음 읽은 세대가 보내기·저장 직전 세대와 다르면(중간에 철회·재동의) 409이고 네이버 요청이 없다
+    doReturn(revision - 1).when(consentGate).revision(owner);
+    assertThatThrownBy(() -> diaries.create(manualWithoutName(owner)))
+        .isInstanceOf(LocationConsentChangedException.class);
+    doCallRealMethod().when(consentGate).revision(owner);
+
+    assertThat(
+            revoke.revokeAll(new RevokeAllLocationConsentCommand(owner, UUID.randomUUID(), revision)).outcome())
+        .isEqualTo(RevokeAllLocationConsentResult.Outcome.ACCEPTED);
+    assertThat(jdbc.queryForObject(
+            "select status from location_revocation where member_id = ?", String.class, owner))
+        .isEqualTo("PROCESSING");
+    assertThat(detail(owner, saved.diaryId())).as("파기 전에도 위치 없음").doesNotContain("latitude", "한강공원");
+
+    assertThatThrownBy(() -> diaries.create(manualWithoutName(owner)))
+        .as("철회 뒤 고른 위치 저장")
+        .isInstanceOf(LocationConsentRequiredException.class);
+    int candidate =
+        mvc.perform(
+                post("/api/v1/diaries/location-candidates?petId=" + pet)
+                    .with(jwt().jwt(j -> j.subject("" + owner)))
+                    .contentType("application/json")
+                    .content("{\"attachmentIds\":[" + photo.getId() + "]}"))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+    assertThat(candidate).as("철회 뒤 후보 조회").isEqualTo(403);
+    assertThat(upload(owner, "DIARY_ATTACHMENT", null, false).getLocationConsent().granted())
+        .as("철회 뒤 올린 사진의 위치 동의")
+        .isFalse();
+    verify(address, never()).loadByCoordinates(anyDouble(), anyDouble());
+    assertThat(jdbc.queryForObject("select count(*) from diary_entries where pet_id = ?", Long.class, pet))
+        .as("일기 없음")
+        .isEqualTo(before);
+  }
+
+  @Test
+  @DisplayName("#597-S3 [동시성] 다이어리 저장이 네이버 주소를 기다리며 회원 위치 게이트를 쥐고 있으면 전체 철회는 기다렸다가 저장이 끝난 뒤 수락되고, 먼저 저장된 위치는 철회 뒤 보이지 않는다")
+  void revokeAllWaitsForDiaryAddressLookup() throws Exception {
+    consents.agree(owner);
+    doReturn(true).when(consentGate).enabled();
+    long revision = revision(owner);
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    when(address.loadByCoordinates(anyDouble(), anyDouble()))
+        .thenAnswer(
+            invocation -> {
+              entered.countDown();
+              release.await(5, TimeUnit.SECONDS);
+              return Optional.of("서울 중구 태평로1가");
+            });
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      Future<GetDiaryEntryResult> saving = executor.submit(() -> diaries.create(manualWithoutName(owner)));
+      assertThat(entered.await(5, TimeUnit.SECONDS)).as("네이버 요청 시작").isTrue();
+
+      Future<RevokeAllLocationConsentResult> revoking =
+          executor.submit(
+              () -> revoke.revokeAll(new RevokeAllLocationConsentCommand(owner, UUID.randomUUID(), revision)));
+      await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !revoking.isDone());
+
+      release.countDown();
+      var saved = saving.get(10, TimeUnit.SECONDS);
+      assertThat(saved.location().placeName()).as("먼저 게이트에 든 저장").isEqualTo("서울 중구 태평로1가");
+      assertThat(revoking.get(10, TimeUnit.SECONDS).outcome())
+          .isEqualTo(RevokeAllLocationConsentResult.Outcome.ACCEPTED);
+      assertThat(detail(owner, saved.diaryId())).as("철회 뒤").doesNotContain("latitude", "태평로");
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+    }
   }
 }

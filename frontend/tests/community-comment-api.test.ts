@@ -26,13 +26,13 @@ const postDto = {
   createdAt: commentDto.createdAt,
 };
 
-test("#365-S13 댓글 목록 20개와 작성자·커서, 글 목록·상세의 댓글 수를 변환한다", async () => {
+test("#365-S13 #859-S4 댓글 목록 20개와 작성자·커서, 글 목록·상세의 댓글 수를 변환하고 탈퇴 작성자 번호는 null로 둔다", async () => {
   const comments = Array.from({ length: 19 }, (_, index) => ({
     ...commentDto,
     commentId: 12 + index,
     authorId: 5 + index,
   }));
-  const withdrawn = { ...commentDto, commentId: 31, authorId: 24, authorNickname: "탈퇴한 회원입니다", authorTag: null };
+  const withdrawn = { ...commentDto, commentId: 31, authorId: null, authorNickname: "탈퇴한 회원입니다", authorTag: null };
   let commentCount: unknown = 21;
 
   const http = createApiClient({
@@ -62,7 +62,7 @@ test("#365-S13 댓글 목록 20개와 작성자·커서, 글 목록·상세의 �
   const page = await source.comments.list({ postId: "1" });
   assert.deepEqual(page.comments.map(({ id, authorId, author }) => ({ id, authorId, author })), [
     ...comments.map(({ commentId, authorId }) => ({ id: String(commentId), authorId: String(authorId), author: "하루#A1B2" })),
-    { id: "31", authorId: "24", author: "탈퇴한 회원입니다" },
+    { id: "31", authorId: null, author: "탈퇴한 회원입니다" },
   ]);
   assert.ok(page.comments.slice(0, 19).every(({ authorWithdrawn }) => authorWithdrawn === false));
   assert.equal(page.comments[19].authorWithdrawn, true);

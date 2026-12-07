@@ -14,6 +14,7 @@ import {
 } from "@/features/community/hooks/usePosts";
 import type { Comment, CommentPage } from "@/features/community/types/comment";
 import type { PostDetail } from "@/features/community/types/post";
+import { isMine } from "@/features/community/utils/ownership";
 import { displayName } from "@/features/member/types/account";
 import { LifeStatus, lifeStyles as s } from "@/features/shell/components/LifeUi";
 
@@ -250,7 +251,7 @@ export function ServerPostComments({ api, post }: {
         </button>
       )}
       {page?.comments.map((item) => {
-        const mine = item.authorId === account?.id;
+        const mine = isMine(item.authorId, account?.id);
         return (
           <div key={item.id} className={s.comment}>
             <header>

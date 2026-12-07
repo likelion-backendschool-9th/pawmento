@@ -1,6 +1,6 @@
 import type { ApiClient } from "../../../lib/http/apiClient.ts";
 import type { Comment, CommentPage } from "../types/comment.ts";
-import { toId } from "./responseId.ts";
+import { toId, toNullableId } from "./responseId.ts";
 
 const PAGE_SIZE = 20;
 
@@ -53,7 +53,7 @@ function commentsPath(postId: string): string {
 function toComment(dto: CommentDto): Comment {
   return {
     id: toId(dto.commentId, "댓글 id"),
-    authorId: toId(dto.authorId, "작성자 id"),
+    authorId: toNullableId(dto.authorId, "작성자 id"),
     author: dto.authorTag === null ? "탈퇴한 회원입니다" : `${dto.authorNickname}#${dto.authorTag}`,
     authorWithdrawn: dto.authorTag === null,
     body: dto.body,

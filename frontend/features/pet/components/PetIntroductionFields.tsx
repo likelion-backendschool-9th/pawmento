@@ -23,7 +23,7 @@ export function PetIntroductionHeading({ variant = "onboarding" }: { variant?: k
 export function PetIntroductionFields({
   name, onNameChange, kindField, legacyKindLabel, birthday,
   onBirthdayChange, birthdayUnknown, onBirthdayUnknownChange, photo,
-  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, birthdayError, birthdayHint,
+  birthdayCanBeEmpty = true, disabled = false, photoDisabled = disabled, birthdayError, birthdayHint, largePhoto = false,
 }: {
   name: string;
   onNameChange: (value: string) => void;
@@ -35,6 +35,7 @@ export function PetIntroductionFields({
   onBirthdayUnknownChange: (value: boolean) => void;
   photo: ReactNode;
   photoDisabled?: boolean;
+  largePhoto?: boolean;
   birthdayCanBeEmpty?: boolean;
   birthdayError?: string;
   birthdayHint?: string;
@@ -43,7 +44,7 @@ export function PetIntroductionFields({
   const birthdayLabel = useId();
   const birthdayMessage = useId();
   return <div className={s.fields}>
-    <fieldset className={s.photo} disabled={photoDisabled}>{photo}</fieldset>
+    <fieldset className={`${s.photo} ${largePhoto ? s.largePhoto : ""}`} disabled={photoDisabled}>{photo}</fieldset>
     <fieldset className={s.fields} disabled={disabled}>
       <label>이름<input value={name} onChange={(event) => onNameChange(event.target.value)} placeholder="아이의 이름을 알려주세요" maxLength={20} required /></label>
       <PetKindCombobox {...kindField} legacyLabel={legacyKindLabel} />

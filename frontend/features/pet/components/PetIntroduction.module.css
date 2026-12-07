@@ -23,3 +23,9 @@
 .fields:disabled { opacity:.65; }
 @media(max-width:359px) { .heading h1 { font-size:25px; } }
 .previewNote { margin:0; padding:12px 14px; border-radius:14px; background:var(--mode-subtle); color:var(--text-secondary); font-size:13px; line-height:1.7; }
+
+.photo.largePhoto { width:160px; max-width:160px; margin-bottom:12px; }
+.photo.largePhoto :global(.photo-picker) { width:160px; }
+.photo.largePhoto :global(.photo-picker) > button:first-child { min-height:160px; border-radius:44px; }
+.photo.largePhoto :global(.photo-picker) button > :global(.photo), .photo.largePhoto :global(.photo-picker) > :global(.photo) { width:160px; height:160px; border-radius:44px; }
+.photo.largePhoto :global(.photo-picker) button > span:has(> strong) { min-height:160px; }
