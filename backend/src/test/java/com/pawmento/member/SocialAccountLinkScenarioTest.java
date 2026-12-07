@@ -280,7 +280,7 @@ class SocialAccountLinkScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#109-S10 연결 시작은 로그인하지 않으면 401이고, Content-Type: application/json 없이 부르면 415이며, local이나 모르는 제공자는 400이다. 어느 경우에도 연결 요청이 저장되지 않는다. 해제도 JSON 형식 없이 부르면 415이고 떼지 않는다")
+	@DisplayName("#109-S10 연결 시작은 로그인하지 않으면 401이고, Content-Type: application/json 없이 부르면 415이며, local이나 모르는 제공자는 400이다. 어느 경우에도 연결 요청이 저장되지 않는다. 해제도 로그인하지 않으면 401, JSON 형식 없이 부르면 415, local이나 모르는 제공자는 400이고 떼지 않는다")
 	void linkStateRejected() throws Exception {
 		Long memberId = signUp();
 		Cookie access = login(memberId);
@@ -294,7 +294,12 @@ class SocialAccountLinkScenarioTest {
 		// 해제도 본문 없이 JSON 형식을 요구한다
 		linkedRow(memberId, "GOOGLE", "g-" + UUID.randomUUID());
 		mockMvc.perform(delete(LINK + "google").cookie(access)).andExpect(status().isUnsupportedMediaType());
-		assertThat(linkedProviders(memberId)).as("415 뒤 소셜 계정").containsExactly("GOOGLE");
+		mockMvc.perform(delete(LINK + "google").contentType(MediaType.APPLICATION_JSON))
+			.andExpect(status().isUnauthorized());
+		for (String provider : List.of("local", "twitter")) {
+			unlink(access, provider).andExpect(status().isBadRequest());
+		}
+		assertThat(linkedProviders(memberId)).as("거절 뒤 소셜 계정").containsExactly("GOOGLE");
 
 		assertThat(rows(memberId)).isEmpty();
 	}
