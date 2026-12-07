@@ -16,6 +16,7 @@
 | [#605](https://github.com/likelion-backendschool-9th/pawmento/issues/605) | 커뮤니티 글쓰기 사진 첨부 화면 | [글 사진 화면](../community/post-photo-screen.md) |
 | [#627](https://github.com/likelion-backendschool-9th/pawmento/issues/627) | 반려동물 등록 전 프로필 사진 업로드 | [프로필 사진](../pet/profile-photo.md#627-프로필-사진-필수-등록-및-유지) |
 | [#678](https://github.com/likelion-backendschool-9th/pawmento/issues/678) | 사진 위치를 회원 위치 동의로 판단 | [사진 위치 자동 연결](../diary/photo-location-auto.md) |
+| [#893](https://github.com/likelion-backendschool-9th/pawmento/issues/893) | MPF JPEG 정지 사진의 제한적 허용과 GPS 원본 보존 | [MPF JPEG 계획](jpeg-mpf.md) |
 
 ## 다른 도메인이 쓰는 방법
 
