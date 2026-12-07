@@ -30,6 +30,8 @@ import com.pawmento.member.application.port.in.GetMemberQuery;
 import com.pawmento.member.application.port.in.GetMemberUseCase;
 import com.pawmento.member.application.port.in.IssueSocialLinkStateCommand;
 import com.pawmento.member.application.port.in.IssueSocialLinkStateUseCase;
+import com.pawmento.member.application.port.in.LinkSocialAccountCommand;
+import com.pawmento.member.application.port.in.LinkSocialAccountUseCase;
 import com.pawmento.member.application.port.in.ListSocialAccountsUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SocialLinkStateResult;
@@ -58,6 +60,7 @@ class MemberController {
 	private final ListSocialAccountsUseCase listSocialAccountsUseCase;
 	private final IssueSocialLinkStateUseCase issueSocialLinkStateUseCase;
 	private final SocialLinkCookie socialLinkCookie;
+	private final LinkSocialAccountUseCase linkSocialAccountUseCase;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
@@ -83,6 +86,16 @@ class MemberController {
 			.header(HttpHeaders.SET_COOKIE,
 					socialLinkCookie.issue(result.browserToken(), result.validFor(), httpRequest).toString())
 			.body(new SocialLinkStateResponse(result.state()));
+	}
+
+	// #109-R4 소셜 계정 연결 완료. SOCIAL_LINK 쿠키와 본문의 state로 지금 로그인한 회원이 이 브라우저에서 시작한 연결인지 확인한다.
+	// 성공·실패와 상관없이 SOCIAL_LINK 쿠키는 지우지 않는다. 그사이 같은 브라우저에서 새로 시작한 연결의 쿠키까지 지울 수 있다 (#109-S21)
+	@PostMapping(path = "/me/social-accounts/{provider}", consumes = MediaType.APPLICATION_JSON_VALUE)
+	SocialAccountsResponse linkSocialAccount(@LoginMember Long memberId, @PathVariable String provider,
+			@CookieValue(name = SocialLinkCookie.NAME, required = false) String browserToken,
+			@Valid @RequestBody LinkSocialAccountRequest request) {
+		return SocialAccountsResponse.from(linkSocialAccountUseCase.link(new LinkSocialAccountCommand(memberId,
+				provider, request.code(), request.state(), request.redirectUri(), browserToken)));
 	}
 
 	@PatchMapping("/me")

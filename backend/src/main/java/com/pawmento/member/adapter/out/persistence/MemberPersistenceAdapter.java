@@ -13,8 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.member.application.exception.DuplicateEmailException;
 import com.pawmento.member.application.exception.DuplicateMemberTagException;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
+import com.pawmento.member.application.exception.SocialAccountAlreadyLinkedException;
 import com.pawmento.member.application.port.out.ChangePasswordPort;
 import com.pawmento.member.application.port.out.ExistsMemberPort;
+import com.pawmento.member.application.port.out.LinkSocialAccountPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.LoadSignupCompletionsPort;
 import com.pawmento.member.application.port.out.LoadSocialAccountsPort;
@@ -30,7 +32,7 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, ExistsMemberPort, ChangePasswordPort,
-		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort, LoadSocialAccountsPort {
+		SaveSocialRefreshTokenPort, LoadSignupCompletionsPort, LoadSocialAccountsPort, LinkSocialAccountPort {
 
 	private final MemberJpaRepository jpaRepository;
 
@@ -48,6 +50,32 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 		return socialAccountRepository.findByMemberIdOrderByLinkedAtAscIdAsc(memberId).stream()
 				.map(SocialAccountJpaEntity::toDomain)
 				.toList();
+	}
+
+	// #109-R4 같은 계정이 이 회원에 있으면 그대로 둔다(S9). 다른 회원에 있거나(S7) 이 회원에 같은 제공자의 다른 계정이 있으면(S8) 409.
+	// 확인과 저장 사이에 다른 요청이 먼저 붙이면 유니크 제약이 막아 역시 409다(S11).
+	// 새로 붙었으니 예전 탈퇴 회원의 같은 계정 연결 끊기 재시도는 지운다(소셜 가입과 같은 규칙, #155-S16)
+	@Override
+	@Transactional
+	public void link(SocialAccount account) {
+		Optional<SocialAccountJpaEntity> owner = socialAccountRepository
+			.findByProviderAndProviderUserId(account.getProvider(), account.getProviderUserId());
+		if (owner.isPresent()) {
+			if (owner.get().getMemberId().equals(account.getMemberId())) {
+				return;
+			}
+			throw new SocialAccountAlreadyLinkedException();
+		}
+		if (socialAccountRepository.existsByMemberIdAndProvider(account.getMemberId(), account.getProvider())) {
+			throw new SocialAccountAlreadyLinkedException();
+		}
+		try {
+			socialAccountRepository.saveAndFlush(SocialAccountJpaEntity.from(account));
+		}
+		catch (DataIntegrityViolationException e) {
+			throw new SocialAccountAlreadyLinkedException();
+		}
+		socialUnlinkRetryRepository.deleteByAccount(account.getProvider(), account.getProviderUserId());
 	}
 
 	@Override

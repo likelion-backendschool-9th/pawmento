@@ -69,6 +69,8 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/password-reset` | `email`, `verificationToken`, `newPassword`(8~72자) | 204. 토큰이 맞지 않으면 400 "이메일 인증을 다시 해 주세요." 로그인 상태로 만들지 않는다 (#280) |
 | `GET /api/v1/members/me` | 없음 | 200, 회원 정보 |
 | `GET /api/v1/members/me/social-accounts` | 없음 | 200, `hasPassword`·`socialAccounts`(`provider`·`linkedAt`, 연결한 순서). 제공자 사용자 id는 주지 않는다. `hasPassword`가 false이고 연결이 하나뿐이면 화면이 다른 로그인 방법을 연결해 두라고 안내한다 (#109-S5) |
+| `POST /api/v1/members/me/social-accounts/{provider}/link-state` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 200, `state`. 브라우저 확인값은 `SOCIAL_LINK` 쿠키(HttpOnly, 연결 경로, 10분)로만 준다. 같은 브라우저에서 다시 시작하면 이전 연결 요청은 무효다. 모르는 제공자 400 (#109-R4) |
+| `POST /api/v1/members/me/social-accounts/{provider}` | `code`, `state`, `redirectUri` (+ `SOCIAL_LINK` 쿠키) | 200, 로그인 방법 목록(`GET …/social-accounts`와 같음). 연결 요청이 맞지 않으면 403이고 제공자를 부르지 않는다. 제공자 거절 401, 다른 회원의 계정이거나 같은 제공자의 다른 계정이 있으면 409, 같은 계정 다시 연결은 200 (#109-R4) |
 | `POST /api/v1/members/me/consents` | `version`, `agreed`(항목 이름 목록) | 204. 가입 때와 같은 규칙(필수 누락 400, 옛 버전 409)으로 지금 버전에 동의한다 (#506-S9) |
 | `POST /api/v1/members/me/consents/decline` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제. 막기가 켜진 뒤 소셜로 막 가입한 회원(`consent_version` 0)은 보관 없이 탈퇴되어 다음 하드 삭제에서 지워진다 (#506-S10) |
 | `GET /api/v1/consents/policy` | 없음 | 200, `version`과 `items`(`item`, `version`, `required`, `path`). 로그인 없이 부른다 (#506-S1) |
