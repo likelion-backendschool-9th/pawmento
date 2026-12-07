@@ -1,5 +1,11 @@
 export const FILE_BYTES = 15 * 1024 * 1024;
-export const MAX_PIXELS = 40_000_000;
+const MAX_PIXELS = 40_000_000;
+
+export function checkPhotoPixels(...images: { width: number; height: number }[]) {
+  const pixels = images.reduce((total, { width, height }) => total + width * height, 0);
+  if (images.some(({ width, height }) => !width || !height) || pixels > MAX_PIXELS)
+    throw Error("사진은 4천만 픽셀 이하로 선택해 주세요.");
+}
 const invalid = () => Error("사진 파일의 구조를 확인하지 못했어요. 원본을 다시 선택하거나 JPEG·PNG로 내보낸 사진을 선택해 주세요.");
 const multipleImages = () => Error("움직이는 사진이나 여러 이미지가 포함된 사진은 아직 지원하지 않아요. 일반 JPEG·PNG로 내보내서 선택해 주세요.");
 const text = (b: Uint8Array, offset: number, size: number) => String.fromCharCode(...b.subarray(offset, offset + size));
@@ -107,8 +113,7 @@ export function inspectPhoto(bytes: ArrayBuffer, allowMpf = false): PhotoInspect
         const first = inspectPhoto(primary.buffer);
         const second = inspectPhoto(auxiliary);
         if (first.mime !== mime || second.mime !== mime) throw invalid();
-        if (first.width * first.height + second.width * second.height > MAX_PIXELS)
-          throw Error("사진은 4천만 픽셀 이하로 선택해 주세요.");
+        checkPhotoPixels(first, second);
         return { ...first, mpf: { primary: primary.buffer, auxiliary } };
       }
       if (marker === 0xda) scan = sawScan = true;
@@ -116,6 +121,6 @@ export function inspectPhoto(bytes: ArrayBuffer, allowMpf = false): PhotoInspect
     }
     if (!ended) throw invalid();
   } else throw Error("JPEG·PNG·WebP 사진을 선택해 주세요. HEIC·GIF 등 다른 형식은 JPEG·PNG로 내보내서추가할 수 있어요.");
-  if (!width || !height || width * height > MAX_PIXELS) throw Error("사진은 4천만 픽셀 이하로 선택해 주세요.");
+  checkPhotoPixels({ width, height });
   return { mime, width, height };
 }
