@@ -195,6 +195,7 @@
    - 확인: `./gradlew test`(CI), [개발 서버 이전 절차](#개발-서버-이전-절차)
 2. 연결 목록 — S5
    - 파일: 새 `ListSocialAccountsUseCase`·서비스, `MemberController.java`에 엔드포인트 추가 (컨트롤러는 도메인에 하나, docs/backend-architecture.md #73). 연결·해제 엔드포인트도 같은 컨트롤러에 둔다
+   - 구현(12/7): 출력 포트 `LoadSocialAccountsPort`(`MemberPersistenceAdapter`, 연결 시각·id 순), `ListSocialAccountsService`(읽기 전용 트랜잭션에서 회원과 소셜 계정을 읽음), 응답 `SocialAccountsResponse`. 제공자 사용자 id는 결과에도 응답에도 없다. 확인: `SocialLoginScenarioTest`의 #109-S5(연결 API 전이라 연결 행은 SQL로 만든다)
 3. 연결 — S6~S11, S17, S19~S21
    - 파일: 새 `IssueSocialLinkStateUseCase`·서비스, 새 `SocialLinkStateJpaEntity`·`SocialLinkStateJpaRepository`(`social_link_state`), 새 `LinkSocialAccountUseCase`·서비스, `SocialAccountAlreadyLinkedException`(StateConflict), `InvalidSocialLinkStateException`(PermissionDenied)
 4. 해제 — S12~S14, S16

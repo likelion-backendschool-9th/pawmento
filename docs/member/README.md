@@ -68,6 +68,7 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 | `POST /api/v1/auth/email-verifications/confirm` | `email`, `purpose`(`SIGNUP`, `PASSWORD_RESET`), `code` | 200, `verificationToken`·`expiresAt`·`expiresInSeconds`. 실패는 이유를 구별하지 않고 400 (#279, #280) |
 | `POST /api/v1/auth/password-reset` | `email`, `verificationToken`, `newPassword`(8~72자) | 204. 토큰이 맞지 않으면 400 "이메일 인증을 다시 해 주세요." 로그인 상태로 만들지 않는다 (#280) |
 | `GET /api/v1/members/me` | 없음 | 200, 회원 정보 |
+| `GET /api/v1/members/me/social-accounts` | 없음 | 200, `hasPassword`·`socialAccounts`(`provider`·`linkedAt`, 연결한 순서). 제공자 사용자 id는 주지 않는다. `hasPassword`가 false이고 연결이 하나뿐이면 화면이 다른 로그인 방법을 연결해 두라고 안내한다 (#109-S5) |
 | `POST /api/v1/members/me/consents` | `version`, `agreed`(항목 이름 목록) | 204. 가입 때와 같은 규칙(필수 누락 400, 옛 버전 409)으로 지금 버전에 동의한다 (#506-S9) |
 | `POST /api/v1/members/me/consents/decline` | 없음. `Content-Type: application/json` 헤더는 필요하다 | 204, 쿠키 삭제. 막기가 켜진 뒤 소셜로 막 가입한 회원(`consent_version` 0)은 보관 없이 탈퇴되어 다음 하드 삭제에서 지워진다 (#506-S10) |
 | `GET /api/v1/consents/policy` | 없음 | 200, `version`과 `items`(`item`, `version`, `required`, `path`). 로그인 없이 부른다 (#506-S1) |
