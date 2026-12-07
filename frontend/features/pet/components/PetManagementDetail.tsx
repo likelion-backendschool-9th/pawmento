@@ -139,17 +139,15 @@ function ServerDetail({ session, api, href, entry }: {
     );
   }
   if (view === "edit") {
+    // 프로필 수정은 프로필에서만 열리므로 복귀 링크는 편집 화면의 ‘← 프로필로 돌아가기’ 하나다 (#856)
     return (
-      <>
-        <ListLink />
-        <PetManagementEditor
-          pet={pet}
-          api={api}
-          href={href}
-          onCancel={() => setView("profile")}
-          onSaved={reloadProfile}
-        />
-      </>
+      <PetManagementEditor
+        pet={pet}
+        api={api}
+        href={href}
+        onCancel={() => setView("profile")}
+        onSaved={reloadProfile}
+      />
     );
   }
   return (
