@@ -1,8 +1,14 @@
 // 개인정보 처리방침. 개인정보보호법 제30조에 따라 누구나 볼 수 있게 공개한다 (#506 작업 순서 6-4)
 // 가입 때 받는 동의(privacyConsent.ts)와 다른 문서다. 동의 항목이 아니라 서버 버전이 없고, 바뀌면 version과 시행일을 올린다
-// 12/10 첫 공개 배포 전이라 version 1 본문을 고쳤다(#782, #703 선례).
+// 12/10 첫 공개 배포 전이라 version 1 본문을 고쳤다(#782, #703, #892 선례).
+import {
+  geminiDataCenterLocationsUrl, geminiRecipients, geminiTransferContact, geminiTransferCountries,
+  postcardOverseasTransferConsentNotice, postcardThirdPartyConsentNotice,
+} from "./geminiTransfer.ts";
 import { LEGAL_CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE, LEGAL_OPERATOR, type LegalDocument } from "./legalDocument.ts";
 import { PROCESSOR_ROWS } from "./privacyConsent.ts";
+
+const geminiRecipientNames = geminiRecipients.join(", ");
 
 export const PRIVACY_POLICY: LegalDocument = {
   title: "PawMento 개인정보 처리방침",
@@ -92,6 +98,22 @@ export const PRIVACY_POLICY: LegalDocument = {
           kind: "paragraph",
           text: "운영자는 이용자의 동의가 있거나 법령에 특별한 규정이 있는 경우에만 개인정보를 제3자에게 제공합니다. 같은 반려동물의 가족에게 기록을 보여 주는 것은 이용자가 가족으로 초대하거나 초대를 수락한 회원에게만 합니다.",
         },
+        {
+          kind: "paragraph",
+          text: "운영자는 회원이 AI 엽서를 요청할 때마다 제3자 제공 동의를 받습니다.",
+        },
+        {
+          kind: "table",
+          head: ["제공받는 자", "제공 목적", "제공 항목", "보유 및 이용기간"],
+          rows: [[
+            geminiRecipientNames,
+            postcardThirdPartyConsentNotice.purpose,
+            postcardThirdPartyConsentNotice.items,
+            postcardThirdPartyConsentNotice.retention,
+          ]],
+        },
+        { kind: "paragraph", text: postcardThirdPartyConsentNotice.abuseMonitoring },
+        { kind: "paragraph", text: postcardThirdPartyConsentNotice.refusal },
       ],
     },
     {
@@ -106,18 +128,20 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "table",
-          head: ["항목", "내용"],
-          rows: [
-            ["이전 근거", "개인정보 보호법 제28조의8 제1항 제3호 가목(회원과의 계약 이행에 필요한 처리 위탁·보관)"],
-            ["이전받는 자와 연락처", "Google LLC, 1600 Amphitheatre Parkway, Mountain View, CA 94043, USA. 개인정보 문의 https://support.google.com/policies/contact/general_privacy_form"],
-            ["보내는 정보", "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류"],
-            ["이전되는 나라", "Google 시설이 있는 나라(미국 등)"],
-            ["시기와 방법", "회원이 엽서를 요청할 때 네트워크로 전송"],
-            ["목적", "엽서 그림 생성"],
-            ["보유 기간", "오용 감시를 위해 55일 보관 뒤 삭제(제공사 정책)"],
-            ["거부 방법과 효과", "엽서를 요청하지 않으면 보내지 않으며, 이 경우 AI 엽서를 만들 수 없음"],
+          head: [
+            "관련 근거", "이전하는 개인정보 항목", "이전 국가", "이전 시기 및 방법", "이전받는 자", "개인정보 이용 목적", "보유 및 이용 기간",
           ],
+          rows: [[
+            "별도 동의(제28조의8 제1항 제1호)",
+            postcardOverseasTransferConsentNotice.items,
+            `${geminiTransferCountries}. ${postcardOverseasTransferConsentNotice.locationExplanation} Google 데이터센터 위치 ${geminiDataCenterLocationsUrl}`,
+            postcardOverseasTransferConsentNotice.timingAndMethod,
+            `${geminiRecipientNames} (${geminiTransferContact})`,
+            postcardOverseasTransferConsentNotice.purpose,
+            postcardOverseasTransferConsentNotice.retention,
+          ]],
         },
+        { kind: "paragraph", text: postcardOverseasTransferConsentNotice.refusal },
       ],
     },
     {

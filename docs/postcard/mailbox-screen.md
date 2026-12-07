@@ -50,14 +50,14 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 
 #129-S4 정상 [테스트]
 - Given 뽑은 일기의 `diaryId`가 7이다
-- Then  동의 안내에 다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류를 외부 AI 서비스(Google Gemini API)로 보낸다고 적혀 있다. 품종은 적혀 있지 않다 (고침 #512: 엽서 재료에서 품종 제외) (고침 #797: Google 전송 안내와 만 18세 이상 확인) (고침 #797: 반려동물 종류로 표기 통일)
-- When  보호자가 전송 동의나 만 18세 이상 확인 중 하나라도 체크하지 않는다.
+- Then  제3자 제공과 국외 이전 고지에 다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류를 보낸다고 적혀 있다. 품종은 적혀 있지 않다 (고침 #512: 엽서 재료에서 품종 제외) (고침 #797: Google 전송 안내와 만 18세 이상 확인) (고침 #797: 반려동물 종류로 표기 통일)
+- When  보호자가 제3자 제공 동의, 국외 이전 동의, 만 18세 이상 확인 중 하나라도 체크하지 않는다.
 - Then  요청 버튼이 눌리지 않는다
-- When  전송 동의와 만 18세 이상 확인을 모두 체크하고 요청 버튼을 빠르게 두 번 누른다.
-- Then  `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"consent":true,"adultConfirmed":true}`가 쿠키와 함께 한 번만 간다.
+- When  세 항목을 모두 체크하고 요청 버튼을 빠르게 두 번 누른다.
+- Then  `POST /api/v1/postcards?petId=10`에 `{"source":{"kind":"DIARY","id":7},"thirdPartyConsent":true,"overseasTransferConsent":true,"adultConfirmed":true,"consentVersion":1}`이 쿠키와 함께 한 번만 간다.
 - Given 뽑은 것이 A의 질문 답변 5번이다
-- When  전송 동의와 만 18세 이상 확인을 모두 체크하고 요청한다.
-- Then  `{"source":{"kind":"QUESTION_ANSWER","id":5},"consent":true,"adultConfirmed":true}`가 간다.
+- When  세 항목을 모두 체크하고 요청한다.
+- Then  `{"source":{"kind":"QUESTION_ANSWER","id":5},"thirdPartyConsent":true,"overseasTransferConsent":true,"adultConfirmed":true,"consentVersion":1}`이 간다. (고침 #892: 고지·요청 테스트는 #892-S1이 되고, 상세 조회 테스트는 #129-S4를 유지한다)
 - Then  202의 `postcardId` 1로 엽서 상세 화면에 가서 "만드는 중" 상태를 본다
 - When  상세가 `PROCESSING`인 동안 3초마다 `GET /api/v1/postcards/1?petId=10`을 다시 부르고, 응답이 `COMPLETED`가 된다
 - Then  다시 부르기를 멈추고 `title`·`text`와 그림을 보여 준다
@@ -95,9 +95,9 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 - Then  그 문구가 보이고, 남은 횟수가 2장이어도 지금 만들 수 있다는 안내는 보이지 않는다
 - Given 엽서 1의 상세가 `FAILED`이고 `source: {"kind":"DIARY","id":7}`, `note: "낙엽"`이다
 - When  보호자가 "다시 만들기"를 누른다
-- Then  `POST`는 가지 않는다. 일기 7을 다시 불러 지금의 글·사진과 설명 "낙엽"이 채워진 작성 화면을 보여 준다. 전송 동의와 만 18세 이상 확인은 모두 체크되지 않은 상태다. (고침 #797: 다시 만들 때 전송 동의와 만 18세 이상 재확인)
-- When  보호자가 내용을 확인한 뒤 전송 동의와 만 18세 이상 확인을 모두 체크하고 요청한다.
-- Then  새 `POST`에 `{"source":{"kind":"DIARY","id":7},"note":"낙엽","consent":true,"adultConfirmed":true}`가 담긴다. 새 `postcardId`의 상세로 간다.
+- Then  `POST`는 가지 않는다. 일기 7을 다시 불러 지금의 글·사진과 설명 "낙엽"이 채워진 작성 화면을 보여 준다. 제3자 제공 동의, 국외 이전 동의, 만 18세 이상 확인은 모두 해제돼 있다. (고침 #797: 다시 만들 때 전송 동의와 만 18세 이상 재확인)
+- When  보호자가 내용을 확인한 뒤 세 항목을 모두 체크하고 요청한다.
+- Then  새 `POST`에 `{"source":{"kind":"DIARY","id":7},"note":"낙엽","thirdPartyConsent":true,"overseasTransferConsent":true,"adultConfirmed":true,"consentVersion":1}`이 담긴다. 새 `postcardId`의 상세로 간다. (고침 #892: 다시 만들 때 세 항목을 다시 확인하고 동의 버전도 보낸다)
 - Given 실패한 엽서의 원본이 `{"kind":"QUESTION_ANSWER","id":5}`다
 - When  "다시 만들기"를 누른다
 - Then  답변 5번을 다시 불러 같은 방식으로 작성 화면을 채운다
@@ -157,7 +157,7 @@ HTTP 세션에서 정원 모드 아이의 소유자가 우체통 주소를 열�
 - 탈퇴 회원이 만든 엽서는 서버가 지운다(#511). 재료가 본인 기록뿐이므로 다른 회원의 엽서에 탈퇴 회원의 기록이 남지 않는다.
 - 본인 기록 제한은 화면만으로 지키지 않는다. 서버가 엽서 요청에서 다른 가족의 기록을 거절한다(#526, #125).
 - 동의 안내 문구에 전송 대상인 외부 AI 서비스(Google Gemini API)를 적는다. 안내에는 일기 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 보내진다는 점을 적는다. 품종은 엽서 재료로 쓰지 않으므로 적지 않는다([#103 정한 것](generate.md#정한-것)). (고침 #512: 엽서 재료에서 품종 제외) (고침 #797: 전송 대상이 Google로 변경) (고침 #797: 반려동물 종류로 표기 통일)
-- "다시 만들기"는 바로 요청하지 않고, 실패한 엽서의 원본과 설명을 채운 작성 화면으로 가서 새로 동의받는다. 서버는 요청할 때마다 일기의 글과 사진을 다시 읽으므로(`RequestPostcardService.java:40-57`), 첫 요청 뒤 고친 내용이 보내질 수 있다. (PR #520 리뷰 반영)
+- "다시 만들기"는 바로 요청하지 않고, 실패한 엽서의 원본과 설명을 채운 작성 화면으로 가서 새로 동의받는다. 서버는 요청할 때마다 원본의 글과 사진을 다시 읽으므로, 첫 요청 뒤 고친 내용이 보내질 수 있다. (PR #520 리뷰 반영) (고침 #892: 다시 만들 때도 두 동의와 연령 확인이 필요하다.) [서버의 원본 조회](../../backend/src/main/java/com/pawmento/postcard/application/service/RequestPostcardService.java#L39)
 - 남은 횟수는 회원별 한도만 반영하고 서비스 전체 한도(`dailyLimitTotal`, `PostcardLimitProperties.java`)는 `usage`에 없다. 그래서 남은 횟수를 "만들 수 있다"는 약속으로 쓰지 않고, 전체 한도에 걸린 409는 서버 `message`를 그대로 보여 준다. (PR #520 리뷰 반영)
 - 기억 뽑기는 #103에서 정한 `size=1`과 무작위 `page` 방식을 본인 다이어리 목록과 본인 질문 답변 목록에 함께 쓴다. 요청의 `source.id`에는 다이어리면 `diaryId`, 질문 답변이면 `answerId`를 넣는다([#103 정한 것](generate.md#정한-것)). (고침 #129: 질문 답변 추가, 본인 기록으로 거르기)
 

@@ -102,7 +102,7 @@ AI 엽서 생성기 `PAWMENTO_POSTCARD_GENERATOR`의 기본값은 `fake`다. 실
 
 1. 엽서 전용 Google 계정과 Cloud 프로젝트를 만든다. 프로젝트에 결제 계정을 연결한 뒤 Gemini API 키를 발급한다. 키는 Gemini API만 호출할 수 있게 제한한다.
 2. 키를 발급한 담당자가 Google Cloud 결제에서 월 70달러 예산 알림을 설정한다. 알림이 울려도 요청은 계속 처리된다. 서버는 팀 전체 요청 수를 하루 상한으로 제한한다.
-3. develop에 머지하면 CI가 곧바로 개발 서버에 배포하고, 배포가 실패해도 이전 이미지로 되돌리지 않는다. 그래서 이 변경을 develop에 머지하기 전에 서버 관리자가 서버 `.env`에 `PAWMENTO_POSTCARD_GENERATOR=gemini`와 발급받은 `GEMINI_API_KEY`를 넣고, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `PAWMENTO_POSTCARD_CLOUDFLARE_MODEL`과 기존 상한인 `PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL=20`을 지운다. 팀 전체 하루 상한은 기본값인 100장으로 돌아간다. 머지 전 서버의 `compose.prod.yaml`은 `GEMINI_API_KEY`를 backend에 넘기지 않으므로, `.env`를 바꾼 뒤 머지 전까지 backend를 다시 띄우지 않는다. 그 사이에 다시 띄워야 하면 생성기를 잠시 `fake`로 둔다.
+3. develop에 머지하면 CI가 곧바로 개발 서버에 배포하고, 배포가 실패해도 이전 이미지로 되돌리지 않는다. Cloudflare에서 Gemini로 바꾸던 #797 배포에서는 서버 `.env`에 `PAWMENTO_POSTCARD_GENERATOR=gemini`와 발급받은 `GEMINI_API_KEY`를 넣고, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `PAWMENTO_POSTCARD_CLOUDFLARE_MODEL`과 기존 상한인 `PAWMENTO_POSTCARD_DAILY_LIMIT_TOTAL=20`을 지웠다. 팀 전체 하루 상한은 기본값인 100장으로 돌아갔다. #892 배포 전 개발 서버에서 Gemini는 가상 데이터에만 사용한다. (고침 #892: 실제 회원 자료를 보내려면 아래의 전송 조건을 확인한다.)
 4. 머지 뒤 자동 배포가 끝나면 아래 두 명령으로 생성기가 `gemini`이고 하루 상한이 100이며 `CLOUDFLARE` 변수가 없는지, 키가 들어갔는지 확인한다. 키 값은 출력하지 않는다.
 
    ```sh
@@ -113,6 +113,10 @@ AI 엽서 생성기 `PAWMENTO_POSTCARD_GENERATOR`의 기본값은 `fake`다. 실
 생성기 값이 `cloudflare`로 남아 있거나 `gemini`에서 키가 비어 있으면 백엔드가 시작하지 않는다. 바탕 그림으로 되돌리려면 서버 `.env`에 `PAWMENTO_POSTCARD_GENERATOR=fake`를 설정하고 백엔드를 다시 띄운다.
 
 생성기를 바꾸면 그 전에 요청해 대기 중이던 엽서는 동의받은 생성기와 달라 `FAILED`가 되고 회원당 횟수가 돌아온다. Gemini가 429나 5xx로 거절하거나 받은 그림이 깨졌으면 엽서는 재시도 없이 `FAILED`가 되고 회원당 횟수가 돌아온다.
+
+#892 이전 백엔드에는 새 동의 검사가 없다. 해당 버전으로 되돌릴 때는 먼저 서버의 `~/pawmento/.env`에서 `PAWMENTO_POSTCARD_GENERATOR=fake`로 바꾼다. 그 설정을 적용해 백엔드를 되돌린다. (고침 #892: 되돌린 백엔드가 Gemini로 회원 자료를 보내는 것을 막는다.)
+
+다시 #892 이후 백엔드를 배포한 뒤, 새 처리방침이 시행됐는지 확인한다. 배포한 서버가 동의 없는 요청을 외부로 보내지 않는지(#892-S3·S5)와 고지할 법인·국가가 확정됐는지도 확인한다. 세 조건을 모두 충족하면 서버 `.env`의 `PAWMENTO_POSTCARD_GENERATOR`를 `gemini`로 바꾸고 백엔드를 다시 띄운다. (고침 #892: 재배포 후에도 실제 회원 자료 전송 조건을 충족한 뒤 Gemini를 켠다.) [실제 회원 자료 전송 조건](postcard/google-consent.md#정한-것)
 
 ### 배포 버전 고정과 되돌리기
 

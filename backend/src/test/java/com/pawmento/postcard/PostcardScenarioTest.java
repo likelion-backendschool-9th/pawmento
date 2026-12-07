@@ -10,10 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
+import com.pawmento.postcard.domain.PostcardConsentPolicy;
 import com.pawmento.postcard.domain.PostcardPolicy;
 import com.pawmento.postcard.domain.exception.PostcardConsentRequiredException;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
+import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +36,11 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
             .andExpect(jsonPath("$.postcardId").isNumber())
             .andExpect(jsonPath("$.status").value("PROCESSING"));
     long id = created(result);
+
+    assertThat(jdbc.queryForObject("select consent_version from postcards where id=?", Integer.class, id))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject("select consented_at from postcards where id=?", Timestamp.class, id))
+        .isEqualTo(Timestamp.from(NOW));
 
     call(a, get("/api/v1/postcards/" + id + "?petId=" + pet))
         .andExpect(status().isOk())
@@ -175,10 +183,8 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
         .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     for (String body :
         List.of(
-            "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "},\"adultConfirmed\":true}",
-            "{\"source\":{\"kind\":\"DIARY\",\"id\":" + text + "},\"consent\":false,\"adultConfirmed\":true}",
-            "{\"consent\":true,\"adultConfirmed\":true}",
-            "{\"source\":{\"kind\":\"WALK\",\"id\":" + text + "},\"consent\":true,\"adultConfirmed\":true}",
+            "{" + CONFIRMED_CONSENT + "}",
+            diarySource(text).replace("\"DIARY\"", "\"WALK\""),
             withNote(text, "가".repeat(201))))
       request(a, garden, body)
           .andExpect(status().isBadRequest())
@@ -330,7 +336,9 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     assertThatThrownBy(
             () ->
                 requestUseCase.request(
-                    new RequestPostcardCommand(a, pet, "DIARY", diary, null, false, true)))
+                    new RequestPostcardCommand(
+                        a, pet, "DIARY", diary, null, false, true, true,
+                        PostcardConsentPolicy.CURRENT_VERSION)))
         .isInstanceOf(PostcardConsentRequiredException.class);
     assertThat(rows(pet)).isZero();
     assertThat(used(a)).isZero();
@@ -338,19 +346,28 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
-  @DisplayName("#797-S9 연령 확인과 외부 전송 동의가 모두 있어야 엽서를 접수한다")
-  void requiresAdultConfirmation() throws Exception {
+  @DisplayName("#892-S3 제3자 제공 동의, 국외 이전 동의, 연령 확인과 현재 동의 버전이 있어야 엽서를 접수한다")
+  void requiresCurrentConsent() throws Exception {
     long a = member(), pet = pet(a, "GARDEN");
     long diary = diary(a, pet, "공원", asset(a, pet, false));
     long totalBefore = total(), filesBefore = sourceFiles();
-    String source = "{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary + "},";
+    String valid = diarySource(diary);
+    var invalidBodies = new ArrayList<>(List.of(
+        valid.replace("\"consentVersion\":1", "\"consentVersion\":2"),
+        valid.replace("\"consentVersion\":1", "\"consentVersion\":0"),
+        valid.replace(",\"consentVersion\":1", ""),
+        valid.replace("\"consentVersion\":1", "\"consentVersion\":1.5"),
+        valid.replace("\"consentVersion\":1", "\"consentVersion\":\"1\""),
+        valid.replace(CONFIRMED_CONSENT, "\"consent\":true,\"adultConfirmed\":true")));
+    for (String field : List.of("thirdPartyConsent", "overseasTransferConsent", "adultConfirmed")) {
+      String confirmed = "\"" + field + "\":true";
+      invalidBodies.add(valid.replace("," + confirmed, ""));
+      for (String value : List.of("false", "\"true\"", "1")) {
+        invalidBodies.add(valid.replace(confirmed, "\"" + field + "\":" + value));
+      }
+    }
 
-    for (String body : List.of(
-        source + "\"consent\":true}",
-        source + "\"consent\":true,\"adultConfirmed\":false}",
-        source + "\"consent\":true,\"adultConfirmed\":\"true\"}",
-        source + "\"consent\":true,\"adultConfirmed\":1}",
-        source + "\"consent\":false,\"adultConfirmed\":true}")) {
+    for (String body : invalidBodies) {
       assertDoesNotThrow(() -> {
         request(a, pet, body)
             .andExpect(status().isBadRequest())
@@ -359,11 +376,15 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
       assertRejectedRequestDidNotWrite(a, pet, totalBefore, filesBefore, body);
     }
 
-    assertThatThrownBy(
-            () -> requestUseCase.request(
-                new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, false)))
-        .isInstanceOf(PostcardConsentRequiredException.class);
-    assertRejectedRequestDidNotWrite(a, pet, totalBefore, filesBefore, "연령 확인 없는 입력 포트 호출");
+    for (var command : List.of(
+        new RequestPostcardCommand(a, pet, "DIARY", diary, null, false, true, true, 1),
+        new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, false, true, 1),
+        new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, true, false, 1))) {
+      assertThatThrownBy(() -> requestUseCase.request(command))
+          .as("입력 포트 호출 %s", command)
+          .isInstanceOf(PostcardConsentRequiredException.class);
+      assertRejectedRequestDidNotWrite(a, pet, totalBefore, filesBefore, command.toString());
+    }
 
     assertThat(worker.processNext()).isFalse();
     verify(generator, never()).generate(any());

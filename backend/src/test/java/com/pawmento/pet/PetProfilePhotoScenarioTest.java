@@ -538,7 +538,8 @@ class PetProfilePhotoScenarioTest {
 				mvc.perform(post("/api/v1/postcards" + petQuery).cookie(owner.cookie())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"source\":{\"kind\":\"DIARY\",\"id\":" + diary
-								+ "},\"consent\":true,\"adultConfirmed\":true}"))
+								+ "},\"thirdPartyConsent\":true,\"overseasTransferConsent\":true,"
+								+ "\"adultConfirmed\":true,\"consentVersion\":1}"))
 					.andExpect(status().isAccepted());
 				// 엽서 하나만 남겨 단독으로 삭제를 막는지 확인한다.
 				mvc.perform(delete("/api/v1/diaries/" + diary + petQuery + "&version=0").cookie(owner.cookie()))

@@ -40,7 +40,14 @@ export type PostcardUsage = {
 };
 
 export type PostcardPage = { items: ServerPostcard[]; nextCursor: number | null };
-type PostcardRequest = { source: PostcardSource; note?: string; consent: true; adultConfirmed: true };
+type PostcardRequest = {
+  source: PostcardSource;
+  note?: string;
+  thirdPartyConsent: true;
+  overseasTransferConsent: true;
+  adultConfirmed: true;
+  consentVersion: number;
+};
 
 export function createPostcardApi(http: ApiClient) {
   const petQuery = (petId: PostcardId) => `petId=${encodeURIComponent(petId)}`;

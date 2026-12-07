@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import com.pawmento.postcard.domain.PostcardPolicy;
 import java.nio.charset.StandardCharsets;
 import com.pawmento.postcard.application.port.in.CleanupPostcardFilesUseCase;
@@ -101,7 +100,7 @@ class PostcardArchiveScenarioTest extends PostcardScenarioSupport {
     for (int i = 0; i < 25; i++)
       ids.add(
           requestUseCase
-              .request(new RequestPostcardCommand(a, pet, "DIARY", diary, null, true, true))
+              .request(confirmedDiaryCommand(a, pet, diary))
               .postcardId());
     for (int i = 0; i < 5; i++) worker.processNext();
     for (long id : ids.subList(5, 10))

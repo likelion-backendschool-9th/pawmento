@@ -46,6 +46,10 @@ public class PostcardJpaEntity {
   @Column(length = 64)
   private String sourcePhotoKey;
 
+  private Integer consentVersion;
+
+  private Instant consentedAt;
+
   // #157 때 만든 행에는 이 열이 없다. ddl-auto update는 행이 있는 테이블에 기본값 없는 NOT NULL 열을
   // 더하지 못하므로, 기존 행을 채울 기본값을 둔다. 그때는 가짜 생성기만 있었다.
   @Column(nullable = false, length = 32)
@@ -93,6 +97,8 @@ public class PostcardJpaEntity {
     row.sourceNote = p.getSourceNote();
     row.sourcePetSpecies = p.getSourcePetSpecies();
     row.sourcePhotoKey = p.getSourcePhotoKey();
+    row.consentVersion = p.getConsentVersion();
+    row.consentedAt = p.getConsentedAt();
     row.generator = p.getGenerator();
     row.title = p.getTitle();
     row.text = p.getText();
@@ -119,6 +125,8 @@ public class PostcardJpaEntity {
         sourceNote,
         sourcePetSpecies,
         sourcePhotoKey,
+        consentVersion,
+        consentedAt,
         generator,
         title,
         text,

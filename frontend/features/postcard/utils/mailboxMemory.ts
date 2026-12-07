@@ -124,7 +124,10 @@ export async function restoreMailboxMemory(
     const memory = source.kind === "DIARY"
       ? diaryMemory(await diaryRead.get(petId, sourceId))
       : answerMemory(await questionRead.answer(petId, sourceId, signal));
-    return { kind: "restored", memory, note: card.note ?? undefined, consent: false, adultConfirmed: false } as const;
+    return {
+      kind: "restored", memory, note: card.note ?? undefined,
+      thirdPartyConsent: false, overseasTransferConsent: false, adultConfirmed: false,
+    } as const;
   } catch (cause) {
     if (isPostcardSourceNotFound(cause)) {
       return { kind: "missing", message: "원본 기록이 없어요.", action: "기억 뽑기" } as const;
@@ -133,12 +136,15 @@ export async function restoreMailboxMemory(
   }
 }
 
-export const postcardConsentNotice = "다이어리 글 또는 질문과 답변 글, 첫 사진, 추가 설명, 반려동물 종류가 외부 AI 서비스(Google Gemini API)로 보내져요.";
+export { postcardThirdPartyConsentNotice, postcardOverseasTransferConsentNotice } from "../../legal/geminiTransfer.ts";
+
+const postcardConsentVersion = 1;
 export const postcardNoteLimit = 200;
 
 type PostcardDraft = {
   source: PostcardSource | undefined;
-  consent: boolean;
+  thirdPartyConsent: boolean;
+  overseasTransferConsent: boolean;
   adultConfirmed: boolean;
   note?: string;
   noteRequired?: boolean;
@@ -146,8 +152,9 @@ type PostcardDraft = {
 };
 
 export function canRequestPostcard(draft: PostcardDraft): draft is PostcardDraft & { source: PostcardSource } {
-  const { source, consent, adultConfirmed, note, noteRequired, remainingAfterConflict } = draft;
-  return source !== undefined && consent && adultConfirmed && canRetryPostcardRequest(remainingAfterConflict)
+  const { source, thirdPartyConsent, overseasTransferConsent, adultConfirmed, note, noteRequired, remainingAfterConflict } = draft;
+  return source !== undefined && thirdPartyConsent && overseasTransferConsent && adultConfirmed
+    && canRetryPostcardRequest(remainingAfterConflict)
     && (note ? note.length <= postcardNoteLimit && note.trim().length > 0 : !noteRequired);
 }
 
@@ -157,7 +164,10 @@ export function createPostcardSubmission(api: Pick<PostcardApi, "request">, petI
     if (submitted || !canRequestPostcard(draft)) return;
     const { source, note } = draft;
     submitted = true;
-    return api.request(petId, { source, ...(note ? { note } : {}), consent: true, adultConfirmed: true }).then(({ postcardId }) => {
+    return api.request(petId, {
+      source, ...(note ? { note } : {}),
+      thirdPartyConsent: true, overseasTransferConsent: true, adultConfirmed: true, consentVersion: postcardConsentVersion,
+    }).then(({ postcardId }) => {
       if (!Number.isSafeInteger(postcardId) || postcardId < 1) {
         throw new ApplicationError("INVALID_RESPONSE", "요청한 엽서를 확인하지 못했어요.");
       }

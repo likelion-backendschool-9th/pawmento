@@ -6,5 +6,7 @@ public record RequestPostcardCommand(
     String sourceKind,
     Long sourceId,
     String note,
-    boolean consent,
-    boolean adultConfirmed) {}
+    boolean thirdPartyConsent,
+    boolean overseasTransferConsent,
+    boolean adultConfirmed,
+    Integer consentVersion) {}

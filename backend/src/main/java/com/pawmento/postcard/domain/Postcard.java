@@ -30,6 +30,8 @@ public class Postcard {
   private final String sourceNote;
   private final String sourcePetSpecies;
   private final String sourcePhotoKey;
+  private final Integer consentVersion;
+  private final Instant consentedAt;
   private final String generator;
   private final String title;
   private final String text;
@@ -53,6 +55,8 @@ public class Postcard {
       String sourceNote,
       String sourcePetSpecies,
       String sourcePhotoKey,
+      Integer consentVersion,
+      Instant consentedAt,
       String generator,
       String title,
       String text,
@@ -95,6 +99,8 @@ public class Postcard {
     this.sourceNote = sourceNote;
     this.sourcePetSpecies = sourcePetSpecies;
     this.sourcePhotoKey = sourcePhotoKey;
+    this.consentVersion = consentVersion;
+    this.consentedAt = consentedAt;
     this.generator = generator;
     this.title = title;
     this.text = text;
@@ -108,8 +114,18 @@ public class Postcard {
     this.completedAt = completedAt;
   }
 
-  public static void requireConsent(boolean consent, boolean adultConfirmed) {
-    if (!consent || !adultConfirmed) throw new PostcardConsentRequiredException();
+  public static void requireConsent(
+      boolean thirdPartyConsent,
+      boolean overseasTransferConsent,
+      boolean adultConfirmed,
+      Integer consentVersion) {
+    if (!thirdPartyConsent
+        || !overseasTransferConsent
+        || !adultConfirmed
+        || consentVersion == null
+        || consentVersion != PostcardConsentPolicy.CURRENT_VERSION) {
+      throw new PostcardConsentRequiredException();
+    }
   }
 
   // 정원 모드에서만 만든다. 글, 쓸 수 있는 사진, 추가 설명 중 하나는 있어야 그림을 만들 수 있다.
@@ -126,11 +142,14 @@ public class Postcard {
       String petSpecies,
       boolean garden,
       boolean hasPhoto,
-      boolean consent,
+      boolean thirdPartyConsent,
+      boolean overseasTransferConsent,
       boolean adultConfirmed,
+      Integer consentVersion,
+      Instant consentedAt,
       String generator,
       Instant now) {
-    requireConsent(consent, adultConfirmed);
+    requireConsent(thirdPartyConsent, overseasTransferConsent, adultConfirmed, consentVersion);
     if (!garden) throw new PostcardModeNotAllowedException();
     String content = sourceContent == null ? "" : sourceContent;
     String cleanNote = note == null || note.isBlank() ? null : note.strip();
@@ -148,6 +167,8 @@ public class Postcard {
         cleanNote,
         petSpecies,
         null,
+        consentVersion,
+        consentedAt,
         generator,
         title(petName),
         text,
@@ -172,6 +193,8 @@ public class Postcard {
       String sourceNote,
       String sourcePetSpecies,
       String sourcePhotoKey,
+      Integer consentVersion,
+      Instant consentedAt,
       String generator,
       String title,
       String text,
@@ -195,6 +218,8 @@ public class Postcard {
         sourceNote,
         sourcePetSpecies,
         sourcePhotoKey,
+        consentVersion,
+        consentedAt,
         generator,
         title,
         text,

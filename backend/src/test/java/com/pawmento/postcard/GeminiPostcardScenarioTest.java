@@ -62,4 +62,37 @@ class GeminiPostcardScenarioTest extends PostcardScenarioSupport {
     assertThat(stateOf(id)).isEqualTo("FAILED");
     assertThat(used(owner)).isZero();
   }
+
+  @Test
+  @DisplayName("#892-S5 [외부] 동의 버전이 없거나 오래된 대기 엽서는 Gemini에 보내지 않고 실패 처리한다")
+  void rejectsPendingPostcardsWithoutCurrentConsent() throws Exception {
+    long owner = member(), pet = pet(owner, "GARDEN");
+    long diary = diary(owner, pet, "산책", asset(owner, pet, false));
+    long missing = postcard(owner, pet, diarySource(diary));
+    long outdated = postcard(owner, pet, diarySource(diary));
+    assertThat(jdbc.update(
+        "update postcards set consent_version=null, consented_at=null where id=?", missing)).isOne();
+    assertThat(jdbc.update("update postcards set consent_version=0 where id=?", outdated)).isOne();
+
+    var missingPhoto = ROOT.resolve("sources/" + missing + ".jpg");
+    var outdatedPhoto = ROOT.resolve("sources/" + outdated + ".jpg");
+    assertThat(missingPhoto).exists();
+    assertThat(outdatedPhoto).exists();
+    assertThat(jdbc.queryForList(
+        "select generator from postcards where id in (?, ?)", String.class, missing, outdated))
+        .containsOnly("gemini");
+    assertThat(stateOf(missing)).as("동의 버전이 없는 엽서").isEqualTo("PROCESSING");
+    assertThat(stateOf(outdated)).as("동의 버전이 0인 엽서").isEqualTo("PROCESSING");
+    assertThat(used(owner)).isEqualTo(2);
+
+    assertThat(worker.processNext()).isTrue();
+    assertThat(worker.processNext()).isTrue();
+
+    gemini.verify();
+    assertThat(stateOf(missing)).as("동의 버전이 없는 엽서").isEqualTo("FAILED");
+    assertThat(stateOf(outdated)).as("동의 버전이 0인 엽서").isEqualTo("FAILED");
+    assertThat(used(owner)).isZero();
+    assertThat(missingPhoto).doesNotExist();
+    assertThat(outdatedPhoto).doesNotExist();
+  }
 }
