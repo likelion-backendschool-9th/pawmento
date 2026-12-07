@@ -3,6 +3,7 @@ package com.pawmento.postcard.application.service;
 import com.pawmento.postcard.application.port.in.ProcessPostcardWorkUseCase;
 import com.pawmento.postcard.application.port.out.*;
 import com.pawmento.postcard.domain.Postcard;
+import com.pawmento.postcard.domain.PostcardConsentPolicy;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,12 @@ public class ProcessPostcardWorkService implements ProcessPostcardWorkUseCase {
     if (!postcard.generatedBy(generator.name())) {
       // 요청 때 동의한 외부 서비스가 아니면 보내지 않고 실패로 돌려준다.
       log.warn("Postcard {} was requested for another generator", id);
+      finishFailed(postcard);
+      return;
+    }
+    Integer consentVersion = postcard.getConsentVersion();
+    if (consentVersion == null || consentVersion < PostcardConsentPolicy.CURRENT_VERSION) {
+      log.warn("Postcard {} was requested without current consent", id);
       finishFailed(postcard);
       return;
     }
