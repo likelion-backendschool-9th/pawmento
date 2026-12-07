@@ -52,11 +52,13 @@ class DiaryWritePolicyTest {
               () ->
                   creator.create(
                       new CreateDiaryEntryCommand(
-                          1L, 2L, "일기", LocalDate.of(2026, 11, 17), features, "테스트 일기")))
+                          1L, 2L, "일기", LocalDate.of(2026, 11, 17), features, "테스트 일기"),
+                      null))
           .as("생성 기능=%s", features)
           .isInstanceOf(DiaryFeatureUnavailableException.class);
       assertThatThrownBy(
-              () -> editor.edit(new EditDiaryEntryCommand(1L, 2L, 3L, "일기", null, 0L, features)))
+              () ->
+                  editor.edit(new EditDiaryEntryCommand(1L, 2L, 3L, "일기", null, 0L, features), null))
           .as("수정 기능=%s", features)
           .isInstanceOf(DiaryFeatureUnavailableException.class);
     }

@@ -1,6 +1,6 @@
 export type Comment = {
   id: string;
-  authorId: string;
+  authorId: string | null;
   author: string;
   authorWithdrawn: boolean;
   body: string;

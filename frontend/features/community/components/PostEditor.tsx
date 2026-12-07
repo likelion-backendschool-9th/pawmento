@@ -8,6 +8,7 @@ import { RecordActionButton } from "@/components/RecordAction";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { categories } from "@/features/community/utils/categories";
+import { isMine } from "@/features/community/utils/ownership";
 import {
   peekPostDraft,
   postDraftKey,
@@ -49,7 +50,7 @@ export function PostEditor({ post }: { post?: Post }) {
   const life = useLife();
   const router = useRouter();
   const [photo, setPhoto] = useState(post?.photoUrl ?? "");
-  if (post && post.authorId !== life.actor.id)
+  if (post && !isMine(post.authorId, life.actor.id))
     return (
       <LifeEmpty
         title="작성자만 수정할 수 있어요"
@@ -196,7 +197,7 @@ function ServerPostEditForm({
       </div>
     );
   if (!loaded.post) return <LifeStatus loading />;
-  if (loaded.post.authorId !== accountId)
+  if (!isMine(loaded.post.authorId, accountId))
     return (
       <LifeEmpty
         title="작성자만 수정할 수 있어요"

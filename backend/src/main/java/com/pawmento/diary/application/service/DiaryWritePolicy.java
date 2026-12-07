@@ -23,6 +23,13 @@ final class DiaryWritePolicy {
     return keepsSavedAuto(kind, saved) && features.attachmentIds() != null;
   }
 
+  // 위치를 쓰는 저장은 회원 위치 게이트 안에서 읽은 동의 세대를 함께 받아야 한다. 없으면 서비스가 게이트를 빠뜨린 것이다 (#776)
+  static long requireRevision(Long revision) {
+    if (revision == null)
+      throw new IllegalStateException("위치를 쓰는 저장은 회원 위치 게이트 안에서 읽은 동의 세대가 필요합니다.");
+    return revision;
+  }
+
   // 위치를 그대로 두는(KEEP) 저장인데 저장된 위치가 AUTO라, 서버가 첨부에서 대표 위치를 다시 고르는 경우.
   // 공개 확인(needsDisclosure), 대표 위치 다시 고르기(resolve), 동의 확인(writesLocation)이 같은 판단을 쓴다
   static boolean keepsSavedAuto(DiaryLocationChange.Kind kind, DiaryLocationIntent saved) {
