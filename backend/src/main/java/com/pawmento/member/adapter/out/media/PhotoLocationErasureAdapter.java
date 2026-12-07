@@ -20,8 +20,8 @@ import lombok.RequiredArgsConstructor;
 // 1) media erase: 후보와 사진 위치 동의를 지운다 2) 그 사진을 근거로 한 다이어리 위치(다른 작성자의 AUTO 포함)를 지운다
 // 3) cleanOriginal: 업로드 원본과 그 사진의 검증 작업 폴더를 지운다. erase가 자산 버전을 올리므로 다시 조회한 최신 대상으로 부른다.
 // 한 사진이라도 STALE·수신 중이거나 작업 폴더가 남았거나(CLEANUP_PENDING)·남은 다이어리가 있으면 끝까지 돈 뒤 PENDING이다.
-// 한 사진의 정리가 예외로 끝나도(파일 잠금 등) 그 사진만 미완료로 두고 다음 사진을 계속 처리한다 (#875 리뷰).
-// 각 트랜잭션은 guard를 먼저 확인하고, 작업이 이미 끝났으면 더 지우지 않는다 (#875 리뷰)
+// 한 사진의 정리가 예외로 끝나도(파일 잠금 등) 그 사진만 미완료로 두고 다음 사진을 계속 처리한다.
+// 각 트랜잭션은 guard를 먼저 확인하고, 작업이 이미 끝났으면 더 지우지 않는다
 @Component
 @RequiredArgsConstructor
 class PhotoLocationErasureAdapter implements EraseRevokedPhotoLocationsPort {

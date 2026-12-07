@@ -37,7 +37,7 @@ public class FfmpegMediaValidationAdapter implements ValidateMediaFilePort {
       work =
           Files.createTempDirectory(
               parent,
-              // 자산 id를 이름에 넣어, 위치 동의를 철회한 사진의 작업 폴더를 그 사진 기준으로 지울 수 있게 한다 (#875 리뷰)
+              // 자산 id를 이름에 넣어, 위치 동의를 철회한 사진의 작업 폴더를 그 사진 기준으로 지울 수 있게 한다
               MediaWorkspaceNames.prefix(asset.getId()),
               PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
       Path original = work.resolve("input");

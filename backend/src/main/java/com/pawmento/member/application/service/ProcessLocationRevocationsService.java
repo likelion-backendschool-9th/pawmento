@@ -68,7 +68,7 @@ public class ProcessLocationRevocationsService implements ProcessLocationRevocat
 
 	private boolean process(LocationRevocationJob job) {
 		Long memberId = job.memberId();
-		// 다른 처리기가 이 작업을 먼저 끝내고 회원이 재동의했으면, 이 처리기는 새로 저장한 위치를 지우지 않고 멈춘다 (#597-S5, #875 리뷰)
+		// 다른 처리기가 이 작업을 먼저 끝내고 회원이 재동의했으면, 이 처리기는 새로 저장한 위치를 지우지 않고 멈춘다 (#597-S5)
 		LocationRevocationGuard guard = () -> loadLocationRevocationPort.lockStillProcessing(memberId, job.id());
 		LocationErasureProgress diaries = attempt(job, "다이어리",
 				() -> eraseRevokedDiaryLocationsPort.eraseWrittenBy(memberId, guard));

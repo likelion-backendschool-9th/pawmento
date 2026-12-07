@@ -14,7 +14,7 @@ import lombok.RequiredArgsConstructor;
 // diary의 입력 포트로 작성자나 사진 하나를 기준으로 다이어리 위치·장소명·핀을 커서로 끝까지 지운다 (#597-S1·S2, #775).
 // 일기 한 건마다 트랜잭션을 따로 연다. 조회 뒤 바뀐 일기(STALE)나 다른 작성자의 독립 위치와 겹친 대상(unresolved)은
 // 지우지 않고 남긴 채 끝까지 돈 뒤 false를 돌려준다. 다음 실행에서 처음부터 다시 조회한다.
-// 각 트랜잭션은 guard를 먼저 확인한다. 작업이 이미 끝났으면(다른 처리기가 완료한 뒤 재동의) 더 지우지 않고 false다 (#875 리뷰)
+// 각 트랜잭션은 guard를 먼저 확인한다. 작업이 이미 끝났으면(다른 처리기가 완료한 뒤 재동의) 더 지우지 않고 false다
 @Component
 @RequiredArgsConstructor
 public class RevokedDiaryLocationEraser {

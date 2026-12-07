@@ -82,7 +82,7 @@ public class MediaLocationErasureService
       save.save(asset);
     }
     // 검증 중 프로세스가 끊겨 남은 작업 폴더(GPS가 든 복사본)까지 지워야 끝난다. 어느 자산 것인지 모르는 옛 폴더가 남았으면
-    // 고아 파일 정리가 지울 때까지 기다린다 (#597-R5, #875 리뷰)
+    // 고아 파일 정리가 지울 때까지 기다린다 (#597-R5)
     return workspaces.deleteFor(asset.getId()) ? Result.CLEANED : Result.CLEANUP_PENDING;
   }
 

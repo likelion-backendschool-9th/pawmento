@@ -517,7 +517,7 @@ class DiaryPhotoMemberConsentScenarioTest {
                 new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.6, 127.1, "놀이터")), "놀이"));
     assertThat(pins(auto.diaryId()) + pins(manual.diaryId())).as("철회 전 핀").isEqualTo(2);
     // 일반 미디어 작업자가 이미 지운 업로드 원본을 되살려, 이번 처리기가 원본을 지우는지 본다. 검증 중 끊겨 남은
-    // 작업 폴더(GPS가 든 복사본)도 하나 만든다 (#875 리뷰)
+    // 작업 폴더(GPS가 든 복사본)도 하나 만든다
     Path original = storage.root().resolve("tmp/uploads").resolve(photo.getTemporaryStorageKey() + ".upload");
     Files.write(original, new byte[] {1, 2, 3});
     jdbc.update("update media_assets set temporary_file_deleted = false where id = ?", photo.getId());
@@ -559,7 +559,7 @@ class DiaryPhotoMemberConsentScenarioTest {
     // 다시 불러도 결과가 같고 두 담당 모두 끝났다. 산책은 아직 연결 전이라 작업은 PROCESSING으로 남는다
     assertThat(diaryErasure.eraseWrittenBy(owner, () -> true)).isEqualTo(LocationErasureProgress.DONE);
     assertThat(photoErasure.eraseUploadedBy(owner, photo.getId(), () -> true)).isEqualTo(LocationErasureProgress.DONE);
-    // 작업이 이미 끝났다고 보면(다른 처리기가 먼저 완료) 더 지우지 않고 멈춘다. 그사이 저장된 위치는 남는다 (#875 리뷰)
+    // 작업이 이미 끝났다고 보면(다른 처리기가 먼저 완료) 더 지우지 않고 멈춘다. 그사이 저장된 위치는 남는다
     assertThat(diaryErasure.eraseWrittenBy(guardian, () -> false)).isEqualTo(LocationErasureProgress.PENDING);
     assertThat(location(theirs.diaryId())).containsEntry("location_mode", "MANUAL").containsEntry("location_place_name", "놀이터");
     assertThat(jdbc.queryForObject(
