@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createPetManagementApi } from "../features/pet/api/petManagementApi.ts";
-import { createPetRemovalFlow } from "../features/pet/utils/petManagementRemoval.ts";
+import { createPetRemovalFlow, needsSelectionRecheck, selectionRecheckFailed } from "../features/pet/utils/petManagementRemoval.ts";
 import { emptyPetEntry } from "../features/pet/utils/emptyPetEntry.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
@@ -247,25 +247,30 @@ test("#708-S7 기록 중인 아이를 제거해 접근을 잃거나, 목록 확�
 
 const serverPet = (id: string): ServerPet => ({ id, name: "친구", tag: "tag", species: "CAT", mode: "ACTIVE", accessRole: "OWNER", birthday: null, birthYear: null, ageByYear: null, profilePhoto: null });
 
-// 계정 선택은 current를 기억하고, remaining에 없는 아이의 조회는 403이다
+// 계정 선택은 current를 기억하고, remaining에 없는 아이의 조회는 403이다. fail에 넣은 요청은 통신 실패다
 function selectionFor(current: string, remaining: string[]) {
+  const fail = { account: false, pet: false };
   const values = new Map<string, string>();
   const hint = createPetSelectionHint(() => ({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => { values.delete(key); } }));
   const account: AccountSelectionSource = {
-    get: async () => ({ petId: current, version: 0 }),
+    get: async () => {
+      if (fail.account) throw new ApplicationError("REQUEST_FAILED", "연결 끊김");
+      return { petId: current, version: 0 };
+    },
     put: async (petId, version) => ({ petId, version: version + 1 }),
     list: async () => remaining.map(serverPet),
   };
   const selection = createServerPetSelection("a", async (id) => {
+    if (fail.pet) throw new ApplicationError("REQUEST_FAILED", "연결 끊김");
     if (!remaining.includes(id)) throw new ApplicationError("FORBIDDEN", "접근할 수 없어요");
     return serverPet(id);
   }, hint, () => undefined, () => true, Date.now, account);
   selection.activate();
-  return { selection, hint, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
+  return { selection, hint, fail, remove: (id: string) => remaining.splice(remaining.indexOf(id), 1) };
 }
 
-test("#870-S1 기록 중이 아닌 아이를 카드에서 제거하면 선택은 그대로 두고, 공통 선택 재확인이 끝날 때까지 기다린 뒤 목록을 다시 읽는다", async () => {
-  const { selection, hint, remove } = selectionFor("7", ["7", "21"]);
+test("#870-S1 기록 중이 아닌 아이를 카드에서 제거하면 공통 선택을 다시 확인하지 않고 선택을 그대로 둔 채, 목록을 다시 읽을 때까지 기다린다", async () => {
+  const { selection, hint, fail, remove } = selectionFor("7", ["7", "21"]);
   await selection.enter("/pets|");
   assert.equal(selection.getSnapshot().pet?.id, "7");
 
@@ -274,16 +279,17 @@ test("#870-S1 기록 중이 아닌 아이를 카드에서 제거하면 선택은
   actions.listAccessiblePetIds = listSequence(["7", "21"], ["7"]);
   actions.deletePet = async () => { effects.push("DELETE"); remove("21"); };
   actions.denyAccess = () => { effects.push("접근 무효화"); selection.denyAccess("21"); };
+  // 보리를 다시 조회하면 실패하는 상황이다. 다시 확인하지 않으므로 보리 선택이 사라지지 않는다 (#887 리뷰)
+  fail.pet = true;
   actions.onRemoved = async (destination) => {
-    effects.push(`${destination}에서 재확인`);
-    await selection.enter("/pets|");
+    effects.push(`${destination}에서 ${needsSelectionRecheck(selection.getSnapshot()) ? "재확인" : "목록만"}`);
     await settled.promise;
     effects.push("목록 다시 읽기");
   };
   const removal = flow.remove({ id: "21", name: "콩이" }, actions);
   await new Promise((done) => setImmediate(done));
   // 재확인이 끝나기 전에는 요청 중 표시가 남아 다른 카드의 삭제를 막는다
-  assert.deepEqual(effects, ["요청 중", "DELETE", "목록 확인 대기", "접근 무효화", "카드 빼기", "/pets에서 재확인"]);
+  assert.deepEqual(effects, ["요청 중", "DELETE", "목록 확인 대기", "접근 무효화", "카드 빼기", "/pets에서 목록만"]);
   settled.resolve();
   await removal;
   assert.deepEqual(effects.slice(-2), ["목록 다시 읽기", "요청 종료"]);
@@ -292,8 +298,8 @@ test("#870-S1 기록 중이 아닌 아이를 카드에서 제거하면 선택은
   assert.equal(hint.read("a"), "7", "선택 힌트 유지");
 });
 
-test("#870-S2 기록 중인 아이를 카드에서 제거해도 /pets는 확인 중에서 멈추지 않고, 같은 주소의 진입 재확인으로 남은 아이를 다시 확인한다", async () => {
-  const { selection, remove } = selectionFor("21", ["21", "7", "9"]);
+test("#870-S2 기록 중인 아이를 카드에서 제거해도 /pets는 확인 중에서 멈추지 않고, 같은 주소의 진입 재확인으로 남은 아이를 다시 확인한다. 재확인이 실패하면 목록을 연 채 다시 시도한다", async () => {
+  const { selection, fail, remove } = selectionFor("21", ["21", "7", "9"]);
   await selection.enter("/pets|");
   assert.equal(selection.getSnapshot().pet?.id, "21");
   const idle = { status: "idle" } as const;
@@ -302,7 +308,16 @@ test("#870-S2 기록 중인 아이를 카드에서 제거해도 /pets는 확인 
   remove("21");
   selection.denyAccess("21");
   assert.equal(selection.getSnapshot().status, "forbidden");
+  assert.equal(needsSelectionRecheck(selection.getSnapshot()), true, "제거한 아이를 가리키던 선택은 다시 확인한다");
   assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), idle, false, "21"), "open");
+
+  // 계정 선택 조회가 실패하면 재확인은 오류로 끝난다. 붙잡기를 풀지 않으므로 /pets는 열린 채 다시 시도할 수 있다 (#887 리뷰)
+  fail.account = true;
+  await selection.enter("/pets|");
+  assert.equal(selectionRecheckFailed(selection.getSnapshot()), true, "조회 실패");
+  assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), idle, false, "21"), "open", "실패해도 붙잡는 동안 연 채");
+  assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), idle), "failed", "붙잡기를 풀면 일반 오류 화면이라 풀지 않는다");
+  fail.account = false;
 
   // 같은 주소로 replace하는 대신 진입 확인을 다시 시작한다. 그 동안에도 붙잡기로 연 채 둔다
   const reentry = selection.enter("/pets|");
@@ -312,5 +327,7 @@ test("#870-S2 기록 중인 아이를 카드에서 제거해도 /pets는 확인 
   // 계정 선택에 남은 제거한 아이는 403이라 남은 목록으로 이어지고, 여러 마리면 고르지 않은 상태로 끝난다
   assert.equal(selection.getEntrySnapshot().pending, false);
   assert.equal(selection.getSnapshot().status, "unselected");
+  // 여러 마리라 고르지 않은 상태도 enter()는 false지만 실패가 아니다
+  assert.equal(selectionRecheckFailed(selection.getSnapshot()), false, "고르지 않음은 실패가 아님");
   assert.equal(emptyPetEntry("/pets", undefined, selection.getSnapshot(), idle, false), "open", "붙잡기를 푼 뒤");
 });

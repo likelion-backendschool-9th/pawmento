@@ -9,6 +9,25 @@ export type PetRemovalError = {
 // 마지막 반려동물이면 가족 유무로 삭제와 가족 승계를 나눠 확인한다 (#708-R1)
 export type LastPetRemoval = "delete" | "transfer";
 
+type SelectionState = { status: string; requestedId: string | null };
+
+// 제거 뒤 공통 선택을 다시 확인해야 하는지. 다른 아이를 확인해 둔 상태(ready)나 여러 마리라 고르지 않은 상태면
+// 다시 확인하지 않고 관리 목록만 다시 읽는다. 그 아이의 조회가 실패해 선택 표시가 사라지는 일을 막는다 (#870-S1, #887 리뷰)
+export function needsSelectionRecheck(state: SelectionState) {
+  return !(state.status === "ready" || (state.status === "unselected" && state.requestedId === null));
+}
+
+// 다시 확인한 공통 선택이 조회 실패로 끝났는지. enter()의 false는 여러 마리라 고르지 않은 경우에도 나와서 쓰지 않는다 (#870-S2, #887 리뷰)
+export function selectionRecheckFailed(state: SelectionState) {
+  return state.status === "error";
+}
+
+// 공통 선택을 다시 확인하지 못했다. 제거 요청은 다시 보내지 않고 '목록 다시 확인'으로 목록과 선택만 다시 확인한다 (#870-S2)
+export const selectionUnconfirmed: PetRemovalError = {
+  status: "list-unconfirmed",
+  message: "프로필은 제거했어요. 남은 반려동물 목록을 확인하지 못했어요.",
+};
+
 const listUnavailable = "반려동물 목록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
 // 제거는 끝났고 이동할 곳만 정하지 못한 상태다. 제거 요청을 다시 보내지 않는다 (#708-R2)
 const removedListUnconfirmed: PetRemovalError = {

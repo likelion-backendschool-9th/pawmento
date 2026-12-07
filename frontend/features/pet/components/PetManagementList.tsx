@@ -129,7 +129,7 @@ function ManagedPetCard({ pet, removal }: { pet: ManagedPet; removal: ReturnType
     managementActions={<>
       <Link className={`button secondary full ${listStyles.manageButton}`} href={petManagementModeHref(pet.id)} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
       {removal.button(pet)}
-      {removal.cardNotice(pet.id)}
+      {removal.cardNotice(pet)}
     </>}>
     <ServerPetSelectButton petId={pet.id} indicateCurrent />
   </PetManagementCard>;
