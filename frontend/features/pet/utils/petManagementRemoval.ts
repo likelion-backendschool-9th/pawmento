@@ -2,7 +2,7 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { messageOf } from "../../shell/utils/presentation.ts";
 
 export type PetRemovalError = {
-  status: "login-required" | "forbidden" | "missing" | "conflict" | "unconfirmed" | "list-unconfirmed";
+  status: "login-required" | "forbidden" | "missing" | "conflict" | "unconfirmed" | "list-unconfirmed" | "lost-list-unconfirmed";
   message: string;
 };
 
@@ -10,22 +10,54 @@ export type PetRemovalError = {
 export type LastPetRemoval = "delete" | "transfer";
 
 type SelectionState = { status: string; requestedId: string | null };
+type SelectionSource = {
+  getSnapshot: () => SelectionState;
+  getEntrySnapshot: () => { pending: boolean };
+  subscribe: (fn: () => void) => () => void;
+  reenter: () => Promise<unknown>;
+};
 
-// 제거 뒤 공통 선택을 다시 확인해야 하는지. 다른 아이를 확인해 둔 상태(ready)나 여러 마리라 고르지 않은 상태면
-// 다시 확인하지 않고 관리 목록만 다시 읽는다. 그 아이의 조회가 실패해 선택 표시가 사라지는 일을 막는다 (#870-S1, #887 리뷰)
-export function needsSelectionRecheck(state: SelectionState) {
-  return !(state.status === "ready" || (state.status === "unselected" && state.requestedId === null));
+// 제거한 아이와 상관없는 선택이다. 다른 아이를 확인해 뒀거나(ready), 여러 마리라 고르지 않았거나,
+// 다른 아이를 확인하는 중이면(‘이 아이와 기록하기’) 그 조회를 그대로 두고 관리 목록만 다시 읽는다 (#870-S1, #887 리뷰)
+function keepsSelection(state: SelectionState, removedId: string) {
+  if (state.status === "ready") return true;
+  if (state.status === "unselected") return state.requestedId === null;
+  return state.status === "loading" && state.requestedId !== null && state.requestedId !== removedId;
 }
 
-// 다시 확인한 공통 선택이 조회 실패로 끝났는지. enter()의 false는 여러 마리라 고르지 않은 경우에도 나와서 쓰지 않는다 (#870-S2, #887 리뷰)
-export function selectionRecheckFailed(state: SelectionState) {
-  return state.status === "error";
+// 진입 확인과 그 뒤 시작된 확인(탭 복귀 등)까지 모두 끝난 선택. enter()가 끝나도 탭 복귀 조회가 남아 있을 수 있다 (#887 리뷰)
+function selectionSettled(selection: SelectionSource) {
+  return selection.getSnapshot().status !== "loading" && !selection.getEntrySnapshot().pending;
 }
 
-// 공통 선택을 다시 확인하지 못했다. 제거 요청은 다시 보내지 않고 '목록 다시 확인'으로 목록과 선택만 다시 확인한다 (#870-S2)
+/** 제거로 접근을 잃은 뒤 공통 선택을 정리한다 (#870-S1·S2).
+ * kept: 다시 확인하지 않았다. settled: 다시 확인을 마쳤다. failed: 최신 확인이 조회 실패로 끝났다.
+ * 이미 진입·탭 복귀 확인이 진행 중이면 새로 시작하지 않고 그 결과를 기다린다.
+ * 실패는 enter()의 반환값이 아니라 상태로 판단한다. 여러 마리라 고르지 않은 경우도 false라서다 */
+export async function recheckSelectionAfterRemoval(selection: SelectionSource, removedId: string, isCurrent: () => boolean) {
+  if (keepsSelection(selection.getSnapshot(), removedId)) return "kept";
+  if (selection.getSnapshot().status !== "loading") void selection.reenter();
+  if (!selectionSettled(selection)) {
+    await new Promise<void>((done) => {
+      const stop = selection.subscribe(() => {
+        if (!isCurrent() || selectionSettled(selection)) { stop(); done(); }
+      });
+    });
+  }
+  return selection.getSnapshot().status === "error" ? "failed" : "settled";
+}
+
+// 204 뒤 공통 선택을 다시 확인하지 못했다. 제거 요청은 다시 보내지 않고 '목록 다시 확인'으로 목록과 선택만 다시 확인한다 (#870-S2)
 export const selectionUnconfirmed: PetRemovalError = {
   status: "list-unconfirmed",
   message: "프로필은 제거했어요. 남은 반려동물 목록을 확인하지 못했어요.",
+};
+
+// 404·권한 상실 뒤 '관리 목록 확인'에서 공통 선택을 다시 확인하지 못했다. 204를 받지 않았으므로 제거했다고 표시하지 않고,
+// 다시 시도해도 '관리 목록 확인'으로 이어 간다 (#85-S25·S26, #887 리뷰)
+export const lostListUnconfirmed: PetRemovalError = {
+  status: "lost-list-unconfirmed",
+  message: "반려동물 목록을 확인하지 못했어요. 관리 목록을 다시 확인해 주세요.",
 };
 
 const listUnavailable = "반려동물 목록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";

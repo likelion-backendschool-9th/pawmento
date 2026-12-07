@@ -9,7 +9,7 @@ import { Icon } from "@/components/Icon";
 import { useOptionalSelectedPetContext } from "../hooks/SelectedServerPet";
 import type { ManagedPet } from "../types/ManagedPet";
 import {
-  createPetRemovalFlow, needsSelectionRecheck, selectionRecheckFailed, selectionUnconfirmed,
+  createPetRemovalFlow, lostListUnconfirmed, recheckSelectionAfterRemoval, selectionUnconfirmed,
   type LastPetRemoval, type PetRemovalError,
 } from "../utils/petManagementRemoval";
 import { petRemovalHold } from "../utils/petRemovalHold";
@@ -104,16 +104,12 @@ export function usePetCardRemoval(reloadList: () => void) {
     setTarget((previous) => previous?.id === petId ? undefined : previous);
   }
 
-  // /pets에 머문 채, 제거로 공통 선택이 흔들렸을 때만 진입 때와 같이 다시 확인한다. 확인이 끝나면 붙잡기를 풀고 목록을 다시 읽는다.
-  // 다시 확인한 선택이 조회 실패면 /pets를 연 채 '목록 다시 확인'을 남긴다 (#870-S1·S2, #887 리뷰)
-  async function settleOnList(petId: string) {
-    if (selection && needsSelectionRecheck(selection.getSnapshot())) {
-      await selection.reenter();
-      if (!active.current) return false;
-      if (selectionRecheckFailed(selection.getSnapshot())) {
-        setFailureOf(petId, selectionUnconfirmed);
-        return false;
-      }
+  // /pets에 머문 채, 제거로 공통 선택이 흔들렸을 때만 진입 때와 같이 다시 확인한다. 최신 확인까지 끝나면 붙잡기를 풀고 목록을 다시 읽는다.
+  // 최신 확인이 조회 실패면 /pets를 연 채 다시 확인할 수 있게 남긴다. 204를 받은 경우에만 '프로필은 제거했어요'로 안내한다 (#870-S1·S2, #887 리뷰)
+  async function settleOnList(petId: string, removed: boolean) {
+    if (selection && await recheckSelectionAfterRemoval(selection, petId, () => active.current) === "failed") {
+      if (active.current) setFailureOf(petId, removed ? selectionUnconfirmed : lostListUnconfirmed);
+      return false;
     }
     if (!active.current) return false;
     release();
@@ -157,7 +153,7 @@ export function usePetCardRemoval(reloadList: () => void) {
         if (destination === "/welcome") {
           app.notify("내 관리 목록에서 제거했어요.");
           router.replace(destination);
-        } else if (await settleOnList(pet.id)) app.notify("내 관리 목록에서 제거했어요.");
+        } else if (await settleOnList(pet.id, true)) app.notify("내 관리 목록에서 제거했어요.");
       },
       // 최신 프로필이 있으면 관리 목록을 다시 읽는다. 다시 삭제하려면 확인부터 시작한다 (#85-S24)
       onReload: () => {
@@ -175,10 +171,11 @@ export function usePetCardRemoval(reloadList: () => void) {
     void flow.remove(pet, actionsFor(pet));
   }
 
-  // 대상 없음·권한 상실로 카드를 뺐으면 그 아이를 다시 조회하지 않고 관리 목록을 다시 확인한다 (#85-S25·S26)
+  // 대상 없음·권한 상실로 카드를 뺐으면 그 아이를 다시 조회하지 않고 관리 목록을 다시 확인한다.
+  // 204를 받지 않았으므로 완료 알림을 띄우지 않는다 (#85-S25·S26)
   function checkList(petId: string) {
     setBusy(true);
-    void settleOnList(petId).finally(() => { if (active.current) setBusy(false); });
+    void settleOnList(petId, false).finally(() => { if (active.current) setBusy(false); });
   }
 
   const removed = removedPet !== undefined;
@@ -226,7 +223,7 @@ export function usePetCardRemoval(reloadList: () => void) {
         {failure.status === "list-unconfirmed" &&
           <button type="button" className="text-link" disabled={busy}
             onClick={() => void flow.recheckList(actionsFor(removedPet))}>목록 다시 확인</button>}
-        {(failure.status === "missing" || failure.status === "forbidden") &&
+        {(failure.status === "missing" || failure.status === "forbidden" || failure.status === "lost-list-unconfirmed") &&
           <button type="button" className="text-link" disabled={busy} onClick={() => checkList(removedPet.id)}>관리 목록 확인</button>}
       </div>}
     </>;
