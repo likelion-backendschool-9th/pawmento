@@ -6,13 +6,8 @@
 
 - 끝나면: 관리자가 `GET /api/v1/admin/reports/{reportId}`로 신고 당시 내용과 현재 대상 상태를 비교하고, `PATCH /api/v1/admin/reports/{reportId}`로 신고를 처리(RESOLVED)하거나 기각(DISMISSED)한다. 처리하면 공개 글이 같은 트랜잭션에서 숨겨지고, 중복 처리나 숨김 실패에서는 신고와 글이 그대로 남는다.
 - 목록(#92-R1)은 #313에서 연결했다. 이번 계획은 상세(#92-R2)와 처리·기각(#92-R3)의 남은 결정, 담당, 작업 순서를 정한다. 계약은 아래 Q1~Q6을 그대로 쓰고, 구현에서 정하는 세부는 [상세·처리 구현 계약](#상세처리-구현-계약-92-r2r3)에 둔다.
-- 결정 필요: community 숨김 입력 포트 ②의 최종 확인(Q7), 기각 뒤 재신고 경합을 막는 방법(Q8). 새 질문은 기존 계약 절 Q1~Q6과 겹치지 않게 Q7부터 붙인다.
+- 결정 필요: 없음. 리뷰에서 물은 community 입력 포트 ②(Q7)와 재신고 고유 인덱스(Q8)는 community·신고 접수 담당이 동의해 [정한 것](#정한-것)으로 옮겼다.
 - 규모: 구현 PR 2개(상세 → 처리·기각). 관리자 화면은 #745·#746에서 따로 연결한다.
-
-## 질문
-
-- Q7 (community 담당): [community에 요청하는 입력 포트](#community에-요청하는-입력-포트) ②를 리뷰대로 고쳤습니다. 숨김이 관리자가 본 글 버전을 확인하고, 숨긴 글의 댓글·첨부 동작을 정했는데 이대로 동의하실까요? ①은 동의를 받아 정한 것으로 옮겼다. (답에 따라 #92-S3·S8·S15의 409 조건과 #864의 범위가 달라짐)
-- Q8 (신고 접수 담당): 기각 뒤 같은 버전 재신고 경합(#92-S6 마지막 항목)을 `(target_type, target_id, reporter_id, snapshot_target_version)` 고유 인덱스로 막을까요? 접수 저장(`ReportPersistenceAdapter.save`)이 409로 바꾸는 제약에 이 인덱스 이름 하나를 더한다. (답에 따라 #92-S6과 접수 코드의 변경 범위가 달라짐)
 
 ## 신고 목록 계약 (#92-R1)
 
@@ -49,7 +44,7 @@
 - 처리·기각 메모는 Post와 같은 JavaScript `trim()` 기준으로 앞뒤 공백을 제거한 뒤 1~500자다. 웹과 신고 도메인에서 같은 규칙과 문구를 적용한다. 메모는 신고 행에 저장하고 관리자 상세에서만 반환한다.
 - RESOLVED는 공개 글 숨김과 한 트랜잭션에서 저장한다. 이미 숨기거나 삭제한 글과 찾을 수 없는(MISSING) 대상은 신고만 처리하며, DISMISSED도 글을 변경하지 않는다. 상태는 삭제 시각이 있으면 DELETED, 다음으로 숨김 시각이 있으면 HIDDEN, 나머지는 VISIBLE이고, 대상 조회 결과에 없으면 MISSING이다. 숨김은 `report`가 community의 숨김 입력 포트를 같은 트랜잭션에서 불러 함께 성공하거나 함께 롤백한다. (고침 #112: report 도메인 분리)
 - 신고의 기대 버전 조건부 갱신과 게시글의 버전 증가를 적용하고 저장을 flush한다. 어느 쪽이든 버전 충돌로 실패하면 전체를 롤백한다. 기대 버전 불일치, 처리 완료 후 재요청, 숨김 중 글 버전 충돌은 409로 응답하며 관리자는 최신 상세를 다시 조회한다.
-- 숨긴 글은 공개 목록에서 제외하고, 상세는 비로그인·비작성자에게 404를 반환한다. 로그인한 작성자에게는 200과 `hidden: true`, 제목, “운영 정책에 따라 숨겨진 글이에요.”만 반환한다. 작성자 수정은 409, 소프트 삭제는 허용, 신고 접수는 404다. 숨김 해제·이의 제기·내 글 목록은 첫 버전 범위 밖이다.
+- 숨긴 글은 공개 목록에서 제외하고, 상세는 비로그인·비작성자에게 404를 반환한다. 로그인한 작성자에게는 200과 `hidden: true`, 제목, “운영 정책에 따라 숨겨진 글이에요.”만 반환한다. 작성자 수정은 409, 소프트 삭제는 허용, 신고 접수는 404다. 숨김 해제·이의 제기·내 글 목록은 첫 버전 범위 밖이다. (고침 #92: 범위 밖인 것은 숨긴 글만 모아 보는 새 목록이다. 이미 있는 작성자별 글 목록은 숨긴 글을 막는다, [community에 요청하는 입력 포트](#community에-요청하는-입력-포트))
 
 ### Q1·Q6 — 제공과 연결 범위
 
@@ -75,7 +70,7 @@
 
 ### 담당
 
-- report 패키지의 상세 조회, 처리 저장, 입력 포트·서비스·웹은 관리자 담당이 만든다. Q1·Q6에서 community 담당이 제공하기로 했던 `FindReportDetailPort`, `DecideReportUseCase`, 신고 저장의 처리 부분도 여기에 들어간다. report 접수 코드를 고치는 곳(Q8)은 신고 접수 담당의 리뷰를 받는다.
+- report 패키지의 상세 조회, 처리 저장, 입력 포트·서비스·웹은 관리자 담당이 만든다. Q1·Q6에서 community 담당이 제공하기로 했던 `FindReportDetailPort`, `DecideReportUseCase`, 신고 저장의 처리 부분도 여기에 들어간다. report 접수 코드를 고치는 곳(재신고 고유 인덱스의 409 변환)은 신고 접수 담당의 리뷰를 받는다.
 - community의 글 상태·버전 조회와 숨김 입력 포트, 숨긴 글의 공개·작성자 동작은 community 담당이 별도 이슈([#864](https://github.com/likelion-backendschool-9th/pawmento/issues/864))에서 만든다. report는 그 입력 포트를 `adapter/out/post` 어댑터로만 부르고 community 파일을 고치지 않는다.
 
 ### community에 요청하는 입력 포트
@@ -93,6 +88,7 @@
   - 댓글 목록과 댓글 작성은 작성자를 포함해 모두 404다. 작성자 상세도 제목과 숨김 안내만 보여 주기 때문이다.
   - 첨부 이미지 조회(원본·썸네일)도 작성자를 포함해 모두 404다. 신고 당시 이미지를 관리자가 보는 경로는 #865에서 따로 만든다.
   - 이미 달린 댓글은 그 댓글 작성자가 지울 수 있고, 고치면 404다. 글 작성자의 수정 409·삭제 허용과 같은 방향이다.
+  - 작성자별 글 목록(`GET /posts?authorId=`)에서 숨긴 글은 비작성자에게 빠진다. 작성자 본인 목록에는 남기되, 상세와 같이 제목과 숨김 표시만 주고 본문 미리보기·첫 첨부 id·댓글 수는 주지 않는다. 작성자가 숨긴 글을 찾아 지울 수 있어야 하기 때문이다. (고침 #92: PR #863 리뷰, 이 목록도 `deleted_at`만 보고 숨긴 글 내용을 돌려줌)
 
 ### 상세 응답
 
@@ -135,7 +131,7 @@ PATCH /api/v1/admin/reports/101
 
 - `resolution`은 `RESOLVED`나 `DISMISSED`만 받는다. 문구는 `resolution은 RESOLVED 또는 DISMISSED여야 해요.`다.
 - `version`은 0 이상의 JSON 정수다. 문자열이나 소수는 받지 않는다(접수 요청 `CreateReportRequest`의 `JsonLongOnly`와 같음). 문구는 `version은 0 이상의 정수여야 해요.`다. (고침 #92: PR #863 리뷰, 목록 요청이 아니라 접수 요청)
-- `targetVersion`은 관리자가 상세에서 본 현재 대상 버전이다. 0 이상의 JSON 정수이거나, 상세가 `MISSING`이라 버전이 없으면 `null`이다. 필드는 처리·기각 모두 필수로 보내고, 숨김 포트에 넘기는 것은 RESOLVED뿐이다. 문구는 `targetVersion은 0 이상의 정수이거나 null이어야 해요.`다. (고침 #92: PR #863 리뷰)
+- `targetVersion`은 관리자가 상세에서 본 현재 대상 버전이다. 0 이상의 JSON 정수이거나, 상세가 `MISSING`이라 버전이 없으면 `null`이다. 빠뜨리면 null과 같다. 빠뜨린 채 공개 글을 RESOLVED로 처리하면 버전이 달라 409로 실패한다. 숨김 포트에 넘기는 것은 RESOLVED뿐이다. 문구는 `targetVersion은 0 이상의 정수이거나 null이어야 해요.`다. (고침 #92: PR #863 리뷰)
 - `note`는 JSON 문자열이고 규칙은 위 처리 메모와 같다.
 - 경로의 `reportId`는 상세·처리 모두 양의 Long이다. 아니면 400 `VALIDATION`과 `reportId는 양의 정수 신고 ID여야 해요.`다.
 
@@ -216,7 +212,7 @@ PATCH /api/v1/admin/reports/101
 - When A의 결정이 먼저 커밋되고 C가 version0으로 처리한다
 - Then C는 409·CONFLICT이며 A의 결정·처리자·시각과 대상 조치가 유지된다
 - 별도 PostgreSQL 연결/트랜잭션과 latch/barrier로 같은 버전을 읽은 실제 경합을 확인하고, 커밋 종료 후 새 트랜잭션에서 결정·이력·대상 상태를 확인한다. 기대 버전 사전 비교만으로 완료 처리하지 않는다 (고침 #92: #89의 실제 경합·최종 DB 상태 검증 기준 반영)
-- 기각 뒤 같은 버전 재신고 경합([#112 범위 밖](../report/post-report.md#범위-밖)): 회원 A의 접수 요청이 별도 PostgreSQL 트랜잭션에서 "마지막 신고는 이전 버전 기각"을 읽고 대기하는 사이, A의 같은 대상 현재 버전 신고가 접수되고 관리자가 기각해 커밋한다. 대기하던 요청이 이어지면 409 `CONFLICT`이고, 커밋 뒤 새 트랜잭션에서 A의 같은 대상·같은 버전 신고는 한 건이다. 막는 방법은 기각 단계에서 고른다. (고침 #112: PR #276 리뷰) 같은 회원·같은 대상·같은 스냅샷 버전의 고유 인덱스로 막고, 접수 저장이 그 위반을 409로 바꾼다(Q8). (고침 #92: 막는 방법 제안)
+- 기각 뒤 같은 버전 재신고 경합([#112 범위 밖](../report/post-report.md#범위-밖)): 회원 A의 접수 요청이 별도 PostgreSQL 트랜잭션에서 "마지막 신고는 이전 버전 기각"을 읽고 대기하는 사이, A의 같은 대상 현재 버전 신고가 접수되고 관리자가 기각해 커밋한다. 대기하던 요청이 이어지면 409 `CONFLICT`이고, 커밋 뒤 새 트랜잭션에서 A의 같은 대상·같은 버전 신고는 한 건이다. 막는 방법은 기각 단계에서 고른다. (고침 #112: PR #276 리뷰) 같은 회원·같은 대상·같은 스냅샷 버전의 고유 인덱스로 막고, 접수 저장이 그 위반을 409로 바꾼다. (고침 #92: 막는 방법 확정, PR #863 리뷰에서 신고 접수 담당 동의)
 
 #92-S7 경계: 처리 완료 신고의 재요청 [테스트]
 - Given A가 신고101의 version0을 RESOLVED·메모 `확인 완료`로 처리해 커밋했으나 응답을 받지 못했다
@@ -238,14 +234,6 @@ PATCH /api/v1/admin/reports/101
 - 기대 결과: 늦은 작성자 수정 요청은409로 거절된다. 두 트랜잭션 종료 뒤 새 트랜잭션에서 관리자 숨김 상태와 숨김 커밋 시점의 기존 본문, 성공한 신고 처리 결과가 보존되고 작성자의 오래된 본문이 저장되지 않았음을 확인한다. 작성자 수정 실패로 이미 커밋된 관리자 처리를 롤백하거나 되돌리지 않는다 (고침 #92: 관리자 숨김 선커밋 뒤 오래된 작성자 수정의409·최종 상태 보존 검증 추가)
 - admin에서 community의 작성자 삭제 유스케이스를 관리자 권한 우회용으로 호출하거나 다른 도메인 JPA를 직접 수정하지 않는다
 
-#92-S15 실패: 상세를 본 뒤 고쳐진 글 [테스트]
-- Given 신고 101은 PENDING·version 0이고, 대상 글 7은 공개·version 3이다. 관리자 A가 상세에서 `targetVersion: 3`을 봤다
-- When 작성자가 글 7을 고쳐 version 4가 된 뒤, A가 `{"resolution":"RESOLVED","version":0,"targetVersion":3,...}`로 처리한다
-- Then 409 `CONFLICT`이고, 신고는 PENDING·version 0에 처리 컬럼이 비어 있으며, 글 7은 공개·version 4다
-- When A가 상세를 다시 읽고 `targetVersion: 4`로 처리한다
-- Then 200이고 신고는 RESOLVED, 글 7은 숨겨진다
-- DISMISSED는 `targetVersion`이 달라도 200이다. 글을 바꾸지 않기 때문이다. (고침 #92: PR #863 리뷰로 새로 생긴 동작)
-
 #92-S9 경계: 기존 글 동작과 구조 [테스트]
 - Given 관리자 운영 경로가 추가됐다
 - When 기존 작성자 글 수정·삭제, 일반 공개 조회, 권한 거절과 새 운영 요청을 실행한다
@@ -254,6 +242,14 @@ PATCH /api/v1/admin/reports/101
 - Then domain은 순수 자바 객체/`domain/exception`이며 JPA 엔티티는 `adapter/out/persistence`에 둔다
 - Then 다른 도메인 연결은 합의된 입력 포트를 사용하고 domain에 Spring·JPA·application·adapter 의존을 추가하지 않는다
 - 공용 아키텍처 검사와 기존 community/member 테스트 수정은 Q6에서 합의한 파일에 한정한다
+
+#92-S10 실패: 상세를 본 뒤 고쳐진 글 [테스트]
+- Given 신고 101은 PENDING·version 0이고, 대상 글 7은 공개·version 3이다. 관리자 A가 상세에서 `targetVersion: 3`을 봤다
+- When 작성자가 글 7을 고쳐 version 4가 된 뒤, A가 `{"resolution":"RESOLVED","version":0,"targetVersion":3,...}`로 처리한다
+- Then 409 `CONFLICT`이고, 신고는 PENDING·version 0에 처리 컬럼이 비어 있으며, 글 7은 공개·version 4다
+- When A가 상세를 다시 읽고 `targetVersion: 4`로 처리한다
+- Then 200이고 신고는 RESOLVED, 글 7은 숨겨진다
+- DISMISSED는 `targetVersion`이 달라도 200이다. 글을 바꾸지 않기 때문이다. (고침 #92: PR #863 리뷰로 새로 생긴 동작)
 
 ## 범위 밖
 
@@ -285,9 +281,9 @@ PATCH /api/v1/admin/reports/101
    - 선행: community 입력 포트 ①
    - 파일: `report/application/port/in/GetReportDetailUseCase.java`·`ReportDetailResult.java`, `report/application/port/out/FindReportDetailPort.java`·`FindTargetStatesPort.java`(버전), `report/application/service/GetReportDetailService.java`, `ReportPersistenceAdapter.java`·`ReportJpaRepository.java`(상세 읽기), `PostReportTargetAdapter.java`(버전 전달), `AdminReportController.java`·`ReportDetailResponse.java`
    - 확인: `./gradlew test --tests 'com.pawmento.report.*'`
-2. 처리·기각 — #92-S3, S4~S9·S15의 처리 범위
-   - 선행: 1, community 입력 포트 ②, Q7·Q8의 답
-   - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, Q8 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `PostReportTargetAdapter.java`(숨김 호출), `AdminReportController.java`·`DecideReportRequest.java`
+2. 처리·기각 — #92-S3, S4~S10의 처리 범위
+   - 선행: 1, community 입력 포트 ②(#864)
+   - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `PostReportTargetAdapter.java`(숨김 호출), `AdminReportController.java`·`DecideReportRequest.java`
    - 확인: 같은 명령. S6·S8은 실제 PostgreSQL의 별도 트랜잭션과 latch로 확인한다
 3. 1년 보관본 정리 — #649에서 `processed_at` 기준으로 한다.
 
@@ -299,14 +295,16 @@ PATCH /api/v1/admin/reports/101
 - 예외는 기존 공통 기본 예외를 사용한다. 도메인 예외 재포장·도메인별 Advice·전역 핸들러에 개별 도메인 등록을 추가하지 않는다
 - report 쪽 상세·처리는 관리자 담당이 구현하고, community 글 숨김은 community 담당이 별도 이슈로 만든다. 상세 조회 PR과 처리·기각 PR을 나눠 올린다. (2026-12-07 관리자 담당 결정)
 - community는 `ListPostStatesUseCase`의 결과에 현재 글 버전을 더한다(입력 포트 ①). (2026-12-07 community 담당 동의, PR #863 리뷰)
+- 숨김 입력 포트 ②는 [community에 요청하는 입력 포트](#community에-요청하는-입력-포트)대로 한다. 관리자가 본 글 버전을 확인하고, 숨긴 글의 댓글·첨부·작성자별 목록을 막는다. 작성자에게 댓글을 보이지 않고 댓글 수정을 404로 하는 것은, 작성자 상세가 제목과 안내만 보여 주고 댓글 작성자에게는 숨긴 글이 보이지 않기 때문이다. (2026-12-07 community 담당 동의, PR #863 리뷰 Q7)
+- 기각 뒤 같은 버전 재신고 경합은 `(target_type, target_id, reporter_id, snapshot_target_version)` 고유 인덱스로 막는다. 재신고 규칙상 같은 회원·대상·스냅샷 버전은 두 건 생기지 않고, `snapshot_target_version`이 not null이라 null로 인덱스를 빠져나가지 않는다. 인덱스 이름은 `PENDING_UNIQUE_INDEX`처럼 `ReportJpaEntity` 상수로 두고 `report-schema.sql` 주석과 맞춘다. 409 변환은 `ReportPersistenceAdapter.save`에 조건 하나를 더한다. (2026-12-07 신고 접수 담당 동의, PR #863 리뷰 Q8)
 - 처리 시각 컬럼은 `processed_at`(timestamptz, UTC)이다. 처리·기각할 때 한 번 쓰고 바꾸지 않으며, 1년 보관본 정리(#649)가 이 값을 기준으로 쓴다. (2026-12-07 #649 보관본 정리 담당 확인)
 
 ## 가정
 
 - 개발 서버의 `reports`에는 RESOLVED·DISMISSED 행이 없다. 처리 API가 없었기 때문이다. 처리 PR을 배포하기 전에 `select status, count(*) from reports group by status`로 확인하고, 있으면 CHECK 제약을 넣기 전에 알린다.
 - 관리자 권한은 경로 보호(`/api/v1/admin/**`)에 더해 서비스에서 DB 역할을 다시 본다. 집계 API(#747)와 같다.
-- Q8의 고유 인덱스를 만들 때 이미 같은 회원·대상·스냅샷 버전의 신고가 두 건 이상 있으면 인덱스 생성이 실패한다. 접수 규칙상 생기지 않지만, 배포 전에 같은 묶음으로 세어 확인한다.
-- Q8의 고유 인덱스는 대상 버전이 오르지 않는 복구가 없다는 전제에 기댄다. [게시글 신고 계획](../report/post-report.md#범위-밖)이 이 인덱스를 미룬 이유가 그 복구다. 지금은 숨김 해제가 범위 밖이라 문제가 없다. 나중에 숨김 해제처럼 글을 되살리는 기능을 만들면 그때 글 버전을 올려야 같은 회원이 다시 신고할 수 있다. (고침 #92: PR #863 리뷰)
+- 재신고 고유 인덱스를 만들 때 이미 같은 회원·대상·스냅샷 버전의 신고가 두 건 이상 있으면 인덱스 생성이 실패한다. 접수 규칙상 생기지 않지만, 배포 전에 같은 묶음으로 세어 확인한다.
+- 재신고 고유 인덱스는 대상 버전이 오르지 않는 복구가 없다는 전제에 기댄다. [게시글 신고 계획](../report/post-report.md#범위-밖)이 이 인덱스를 미룬 이유가 그 복구다. 지금은 숨김 해제가 범위 밖이라 문제가 없다. 나중에 숨김 해제처럼 글을 되살리는 기능을 만들면 그때 글 버전을 올려야 같은 회원이 다시 신고할 수 있다. (고침 #92: PR #863 리뷰)
 
 ## 참고
 
