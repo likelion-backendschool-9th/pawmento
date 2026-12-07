@@ -148,7 +148,7 @@ class AuthorPostsScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#361-S18 탈퇴 대기와 하드 삭제된 작성자의 글은 남고 작성자가 \"탈퇴한 회원입니다\"·태그 없음이며, 복구하면 원래대로다")
+	@DisplayName("#361-S18 탈퇴 대기이거나 회원 행이 없는 작성자의 글은 번호·태그 없이 \"탈퇴한 회원입니다\"로 보이고, 복구하면 원래대로다")
 	void withdrawnAuthorIsShownAsWithdrawn() throws Exception {
 		Member a = loginAsNewMember();
 		Member b = loginAsNewMember();
