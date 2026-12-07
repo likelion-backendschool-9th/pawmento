@@ -13,6 +13,8 @@ import { selectPlaceRepository } from "../features/map/placeSource.ts";
 import { DemoPlaceRepository } from "../mocks/handlers/DemoPlaceRepository.ts";
 import { DEMO_PLACES } from "../mocks/fixtures/demoPlaces.ts";
 import { isDevelopmentMockRequested } from "../mocks/setup.ts";
+import { startAreaPlaceRequest } from "../features/map/utils/areaPlaceRequest.ts";
+import type { PlaceQuery } from "../features/map/types/Place.ts";
 
 const SEOUL_FOREST: MapBounds = {
   minLatitude: 37.5407,
@@ -303,3 +305,31 @@ test("#172-S19 composition은 목업 플래그를 장소 저장소 선택에 실
   assert.equal(isDevelopmentMockRequested(false), false);
 });
 
+test("#510-S5 \"내 위치\"로 옮긴 영역의 요청에만 nearMe=true를 붙이고, 영역 요청 함수도 그 표시를 목록 요청에 그대로 넘긴다", async () => {
+  const seen: string[] = [];
+  const api = createPlaceApi(fakeApi({ places: [], truncated: false }, seen));
+
+  await api.list(SEOUL_FOREST, { nearMe: true });
+  await api.list(SEOUL_FOREST, { nearMe: false });
+  await api.list(SEOUL_FOREST);
+
+  assert.deepEqual(seen, [
+    "/maps/places?minLatitude=37.540700&minLongitude=127.031900&maxLatitude=37.548200&maxLongitude=127.042900&nearMe=true",
+    "/maps/places?minLatitude=37.540700&minLongitude=127.031900&maxLatitude=37.548200&maxLongitude=127.042900",
+    "/maps/places?minLatitude=37.540700&minLongitude=127.031900&maxLatitude=37.548200&maxLongitude=127.042900",
+  ]);
+
+  const queries: (PlaceQuery | undefined)[] = [];
+  const repository = {
+    list: async (_bounds: MapBounds, query?: PlaceQuery) => {
+      queries.push(query);
+      return { places: [], truncated: false, dataAsOf: null, sample: false };
+    },
+  };
+  await new Promise<void>((done) => startAreaPlaceRequest(repository, SEOUL_FOREST, ["HOSPITAL"], () => done(), true));
+  await new Promise<void>((done) => startAreaPlaceRequest(repository, SEOUL_FOREST, ["HOSPITAL"], () => done()));
+  assert.deepEqual(
+    queries.map((query) => query?.nearMe),
+    [true, false],
+  );
+});

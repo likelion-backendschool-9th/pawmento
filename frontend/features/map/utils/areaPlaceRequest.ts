@@ -11,12 +11,13 @@ export function startAreaPlaceRequest(
   bounds: MapBounds,
   categories: readonly PlaceCategory[],
   accept: (outcome: AreaPlaceOutcome) => void,
+  nearMe = false,
 ): () => void {
   let active = true;
   void (async () => {
     let outcome: AreaPlaceOutcome;
     try {
-      outcome = { result: await repository.list(bounds, { categories }) };
+      outcome = { result: await repository.list(bounds, { categories, nearMe }) };
     } catch (cause) {
       outcome = { error: cause instanceof Error ? cause.message : "장소를 불러오지 못했어요." };
     }
