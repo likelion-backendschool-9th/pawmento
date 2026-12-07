@@ -81,6 +81,6 @@ class LocationRevocationJpaEntity {
 	}
 
 	LocationRevocationJob toJob() {
-		return new LocationRevocationJob(id, expectedRevision, status, mediaUpperAssetId);
+		return new LocationRevocationJob(id, memberId, expectedRevision, status, mediaUpperAssetId);
 	}
 }

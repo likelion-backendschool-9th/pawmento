@@ -1,10 +1,13 @@
 package com.pawmento.member.adapter.out.persistence;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
 import com.pawmento.member.application.port.out.LocationRevocationJob;
@@ -38,6 +41,15 @@ class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort
 				.orElse(LocationRevocationStatus.NONE);
 	}
 
+	@Override
+	public List<LocationRevocationJob> findProcessingAfter(long afterId, int limit) {
+		return jpaRepository
+				.findByStatusAndIdGreaterThanOrderByIdAsc(LocationRevocationStatus.PROCESSING, afterId, Limit.of(limit))
+				.stream()
+				.map(LocationRevocationJpaEntity::toJob)
+				.toList();
+	}
+
 	// 바로 flush해 유니크 제약 위반이 이 트랜잭션 안에서 드러나게 한다
 	@Override
 	public LocationRevocationJob create(Long memberId, UUID idempotencyKey, long expectedRevision,
@@ -46,5 +58,13 @@ class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort
 				.saveAndFlush(LocationRevocationJpaEntity.processing(memberId, idempotencyKey, expectedRevision,
 						mediaUpperAssetId, now))
 				.toJob();
+	}
+
+	// 처리기는 트랜잭션 없이 부르므로 여기서 짧은 트랜잭션을 연다
+	@Override
+	@Transactional
+	public void complete(Long revocationId, Instant now) {
+		jpaRepository.complete(revocationId, LocationRevocationStatus.PROCESSING, LocationRevocationStatus.COMPLETED,
+				now);
 	}
 }
