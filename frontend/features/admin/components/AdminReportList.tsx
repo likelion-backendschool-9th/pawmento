@@ -88,7 +88,7 @@ export function AdminReportList({ source, href, rowHref, loginHref, selectedId }
       {loginHref && <Link className="button primary" href={loginHref}>로그인</Link>}
     </div>}
     {current?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
-    {page && (page.items.length ? <ReportRows rows={page.items} rowHref={rowHref} selectedId={selectedId} />
+    {page && (page.items.length ? <ReportRows rows={page.items} labelledBy="admin-report-list" rowHref={rowHref} selectedId={selectedId} />
       : <p role="status">조건에 맞는 신고가 없어요.</p>)}
     {page && <nav className={styles.pagination} aria-label="신고 목록 페이지">
       {query.cursor !== null && (previous !== undefined
@@ -103,12 +103,14 @@ export function AdminReportList({ source, href, rowHref, loginHref, selectedId }
   </section>;
 }
 
-function ReportRows({ rows, rowHref, selectedId }: {
+// 신고 목록과 운영 현황의 최근 신고가 같은 행 규칙을 쓴다. 표 이름은 쓰는 쪽의 제목 id로 받는다 (#666-R2, #752-R2)
+export function ReportRows({ rows, labelledBy, rowHref, selectedId }: {
   rows: AdminReportRow[];
+  labelledBy: string;
   rowHref?: (row: AdminReportRow) => string;
   selectedId?: string | null;
 }) {
-  return <div className={styles.tableWrap}><table className={styles.reportTable} aria-labelledby="admin-report-list">
+  return <div className={styles.tableWrap}><table className={styles.reportTable} aria-labelledby={labelledBy}>
     <thead><tr>{["신고 당시 제목", "사유", "접수 시각 (KST)", "신고 상태", "대상 상태"].map((label) =>
       <th key={label} scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => {
