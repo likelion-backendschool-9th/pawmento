@@ -139,7 +139,7 @@
 | 요청 | 응답 |
 | --- | --- |
 | `GET /api/v1/admin/reports` | #92의 상태별 목록과 다음 커서 |
-| `GET /api/v1/admin/members` | 회원 ID 또는 정확한 닉네임·태그 조회 결과, 계정 상태, 소유 반려동물 수 |
+| `POST /api/v1/admin/members/lookup` | 회원 ID 또는 정확한 닉네임·태그 조회 결과와 계정 상태([#665](member-lookup.md)). 소유 반려동물 수는 #748 (고침 #665: 회원 식별자가 nginx 오류 로그에 남지 않게 JSON 본문으로 보냄) |
 | `GET /api/v1/admin/members/{memberId}/reports` | 관련 신고 요약, 허용되는 조치 이력, 다음 커서 |
 | `GET /api/v1/admin/metrics/activation` | 일별 가입자 수와 첫 기록 저장 회원 수 |
 | `GET /api/v1/admin/metrics/errors` | 날짜·기능·단계별 완료 결과, 오류 분류와 최근 발생 시각, 수집 범위 상태 |
