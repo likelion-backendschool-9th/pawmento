@@ -27,7 +27,8 @@ public class GetDiaryLocationCandidateService implements GetDiaryLocationCandida
   @Transactional(propagation = Propagation.NEVER)
   public DiaryLocationCandidateResult get(GetDiaryLocationCandidateQuery q) {
     // 동의 확인 스위치가 켜져 있으면 미동의 회원은 후보를 읽기 전에 403이다. 외부 요청도 없다 (#678-S2)
-    consent.requireConsent(q.memberId(), consent.revision(q.memberId()));
+    // 스위치가 꺼진 동안에는 세대를 읽지 않아 후보 조회마다 회원 조회가 늘지 않는다 (#847 리뷰)
+    if (consent.enabled()) consent.requireConsent(q.memberId(), consent.revision(q.memberId()));
     var value = reader.select(q);
     if (!lookup.enabled()) return result(value, false, null);
     if (!value.hasCoordinates()) return result(value, true, value.placeName());
