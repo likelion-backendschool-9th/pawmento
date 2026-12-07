@@ -13,12 +13,15 @@
 
 - Q1 (community 담당): [community에 요청하는 입력 포트](#community에-요청하는-입력-포트)의 모양과 동작이 맞을까요? 상세 PR은 ①이, 처리 PR은 ②가 있어야 시작한다. (답에 따라 #92-S2의 현재 대상 버전, #92-S3·S8의 숨김 결과와 409 조건이 달라짐)
 - Q2 (신고 접수 담당): 기각 뒤 같은 버전 재신고 경합(#92-S6 마지막 항목)을 `(target_type, target_id, reporter_id, snapshot_target_version)` 고유 인덱스로 막을까요? 접수 저장(`ReportPersistenceAdapter.save`)이 409로 바꾸는 제약에 이 인덱스 이름 하나를 더한다. (답에 따라 #92-S6과 접수 코드의 변경 범위가 달라짐)
-- Q3 (#649 보관본 정리 담당): 1년 보관본 정리를 아래 기준으로 나눠 만들어도 될까요? 다른 항목만 알려 주시면 처리 PR 전에 고친다. (답에 따라 처리 컬럼과 정리 작업의 입력 포트가 달라짐)
-  - Q3-1 처리 시각: `processed_at`(timestamptz, UTC, 마이크로초)에 저장한다. RESOLVED·DISMISSED로 바꿀 때 한 번 쓰고 다시 바꾸지 않는다. PENDING이면 null이다.
-  - Q3-2 정리 대상: `status`가 RESOLVED·DISMISSED이고, `processed_at`이 실행 시각에서 1년을 뺀 시각 이전이며, `snapshot_cleared_at`이 null인 신고다.
-  - Q3-3 지우는 값: `snapshot_title`, `snapshot_body`, `reason_detail`, 스냅샷 이미지 참조이고 `snapshot_cleared_at`에 실행 시각을 적는다. 신고 행, `resolution_note`, `processed_by`, `processed_at`, `snapshot_target_version`, `target_author_id`는 남긴다.
-  - Q3-4 스케줄러가 부를 입력 포트: `ClearExpiredReportSnapshotsUseCase.clearExpired()`다. 정리 작업이 기준 시각을 정하고, 대상 신고를 한 트랜잭션에 최대 500건씩 지우며, 지운 건수를 돌려준다.
-  - Q3-5 실행: 매일 한국 시간 04:20(`0 20 4 * * *`)이다. 04:10 위치 확인자료 정리, 04:30 장소 동기화와 겹치지 않게 했다. 설정은 `pawmento.report.snapshot-cleanup.enabled`(기본 true)와 `.cron`이고, 스케줄러 진입점(`report/adapter/in/scheduling`)은 #649 담당이 만든다.
+- Q3 (#649 보관본 정리 담당): 처리할 때 `reports`에 더하는 컬럼 이름을 아래로 정해도 될까요? 1년 보관본 정리는 `processed_at`을 기준으로 쓴다. (답에 따라 컬럼 이름이 달라짐)
+
+  | 컬럼 | 타입 | 값 |
+  | --- | --- | --- |
+  | `processed_by` | bigint | 처리·기각한 관리자 회원 id. FK 없음 |
+  | `processed_at` | timestamptz | 처리·기각한 서버 시각(UTC, 마이크로초). 한 번 쓰고 바꾸지 않음 |
+  | `resolution_note` | varchar(500) | 앞뒤 공백을 지운 처리 메모 |
+
+  PENDING이면 셋 다 null이고, RESOLVED·DISMISSED면 셋 다 있다.
 
 ## 신고 목록 계약 (#92-R1)
 
