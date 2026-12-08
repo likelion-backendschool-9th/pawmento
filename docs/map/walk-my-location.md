@@ -216,6 +216,11 @@
 - Then  지도 칸의 "기억 핀" 제목(일반 모드)과 "산책 기록 / 추억 핀" 전환(기억의 정원)은 같은 높이를 차지해, 지도가 두 모드에서 같은 위치에서 시작한다
 - Then  모드에 따라 색만 바뀐다
 
+#1007-S28 산책이 없는 날은 선택해도 점이 없다 [직접]
+- Given 산책 기록 달력이다
+- When  산책이 없는 날(오늘 포함)을 누른다
+- Then  그날 칸은 선택 색으로 바뀌고 점은 보이지 않는다. 산책이 있는 날을 고르면 지금처럼 흰 점이 보인다
+
 ## 범위 밖
 - 예시 지도(네이버 지도를 못 쓸 때의 `StaticWalkCanvas`): 지도를 움직일 수 없어 따라가기와 버튼이 필요 없다. 지금처럼 경로를 칸에 맞춰 그린다.
 - 지도를 보는 방향으로 돌리기(헤딩 업): 이번에는 북쪽이 위인 지도에 빛줄기만 돌린다.
@@ -250,8 +255,8 @@
 9. 추억 지도 두 칸 맞추기 — S22~S25
    - 파일: `memoryMapTabs.ts`(첫 칸 주소·문구), 새 `MemoryMapHeader.tsx`(두 칸이 같이 쓰는 위쪽), `ArchiveNavigation.tsx`(`mapHref`)와 이를 쓰는 다이어리·질문·사진 화면, `navigation.ts`의 `shellLayout`·`SpaceShell.tsx`(본문 여백·하단 메뉴), 새 `features/pet/utils/shownPet.ts`·`SelectedServerPet.tsx`·`AuthenticatedLayout.tsx`·`useConfirmedMapPet.ts`(다시 확인하는 동안의 모드), `docs/map/walk-garden-mode.md`(#979-S2)·`docs/map/memory-map-walks.md`(#967-S1) 고침 표기
    - 확인: `node --experimental-strip-types --test tests/memory-map-tabs.test.ts tests/shown-pet.test.ts tests/mobile-design.test.ts`, `tsc --noEmit`, 실기기 직접 확인
-10. 산책 화면 메뉴와 다이어리 칸 틀 — S26, S27
-   - 파일: `navigation.ts`의 `shellLayout`(산책 화면의 선택 메뉴), `CollectionHeading.module.css`·`TodayQuestion.module.css`(제목 줄 높이), `TodayQuestion.tsx`(데모 질문 문구를 서버 화면과 같은 한 줄로), `MapScreen.module.css`(`.switchLabel` 높이)
+10. 산책 화면 메뉴와 다이어리 칸 틀, 달력 점 — S26~S28
+   - 파일: `navigation.ts`의 `shellLayout`(산책 화면의 선택 메뉴), `CollectionHeading.module.css`·`TodayQuestion.module.css`(제목 줄 높이), `TodayQuestion.tsx`(데모 질문 문구를 서버 화면과 같은 한 줄로), `MapScreen.module.css`(`.switchLabel` 높이), `WalkHistory.module.css`(선택한 날의 점)
    - 확인: `node --experimental-strip-types --test tests/memory-map-tabs.test.ts`, `tsc --noEmit`, 데모 430×900에서 두 모드·네 칸 위치 직접 확인
 
 ## 정한 것
