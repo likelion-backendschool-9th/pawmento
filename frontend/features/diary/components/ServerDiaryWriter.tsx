@@ -150,16 +150,6 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     });
     return () => { active = false; scope.cancel("diary-edit-load"); };
   }, [app.dependencies.diaryRead, diaryId, petId, ready, record, retry, scope, initializeAttachments]);
-  const shareConflict = mutation.failure === "location-share-conflict";
-  const refreshAutoLocation = autoLocation.retry;
-  useEffect(() => {
-    if (shareConflict && outgoingLocation?.mode === "AUTO") refreshAutoLocation();
-  }, [shareConflict, outgoingLocation?.mode, refreshAutoLocation]);
-  const [handledShareConflict, setHandledShareConflict] = useState(false);
-  if (shareConflict !== handledShareConflict) {
-    setHandledShareConflict(shareConflict);
-    if (shareConflict) { setConfirmedShareLocation(undefined); setSharePreview(undefined); }
-  }
   // 한 번 폐기한 초안은 재접근 성공 시 새 작성/최신 편집 데이터로 시작한다.
   const pet = ready ? state.pet : confirmedPet;
   if (!pet) return <><ServerPetStatus />{state.status === "forbidden" && <button type="button" className="button secondary" onClick={() => void selection.confirm(petId)}>접근 다시 확인</button>}</>;
@@ -199,7 +189,14 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
         router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
-      }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids)) });
+      }, () => remember(snapshot), (failure) => {
+        uploads.releaseSubmitted(snapshot.ids);
+        if (failure === "location-share-conflict") {
+          setConfirmedShareLocation(undefined);
+          setSharePreview(undefined);
+          if (snapshot.location?.mode === "AUTO") autoLocation.retry();
+        }
+      }) });
     } catch {
       if (mounted.current) setValidation("위치정보 동의 상태를 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요.");
       return;
