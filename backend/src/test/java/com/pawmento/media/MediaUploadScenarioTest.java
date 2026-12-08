@@ -44,6 +44,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -1168,7 +1169,7 @@ class MediaUploadScenarioTest {
     mvc.perform(
             multipart(contentUrl)
                 .file(new MockMultipartFile("file", "a.png", "image/png", data))
-                .param("petId", Long.toString(a.petId() + 1))
+                .part(new MockPart("petId", Long.toString(a.petId() + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 .cookie(a.cookie())
                 .header("Origin", "http://localhost")
                 .header("X-Pawmento-Upload", "1"))
@@ -1176,7 +1177,7 @@ class MediaUploadScenarioTest {
     mvc.perform(
             multipart(contentUrl)
                 .file(new MockMultipartFile("file", "a.png", "image/png", data))
-                .param("note", "extra form field")
+                .part(new MockPart("note", new byte[] {1}))
                 .cookie(a.cookie())
                 .header("Origin", "http://localhost")
                 .header("X-Pawmento-Upload", "1"))
@@ -1195,7 +1196,7 @@ class MediaUploadScenarioTest {
     var uploaded =
         HttpClient.newHttpClient()
             .send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + contentUrl))
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + contentUrl + "&note=url-only"))
                     .timeout(Duration.ofSeconds(10))
                     .header("Cookie", a.cookie().getName() + "=" + a.cookie().getValue())
                     .header("Origin", "http://localhost:" + port)
@@ -1229,7 +1230,7 @@ class MediaUploadScenarioTest {
               delete(URI.create(base + query)),
               multipart(URI.create(base + "/content" + query))
                   .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
-                  .param("petId", a.petId().toString())
+                  .part(new MockPart("petId", a.petId().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                   .header("Origin", "http://localhost")
                   .header("X-Pawmento-Upload", "1"));
       for (var request : requests)
@@ -1570,7 +1571,7 @@ class MediaUploadScenarioTest {
     mvc.perform(
             multipart(base + "/content")
                 .file(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2, 3}))
-                .param("petId", a.petId().toString())
+                .part(new MockPart("petId", a.petId().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
                 .cookie(a.cookie())
                 .header("Origin", "http://localhost")
                 .header("X-Pawmento-Upload", "1"))

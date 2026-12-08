@@ -47,8 +47,7 @@ public class QuestionController {
   @GetMapping("/prompts")
   QuestionPromptsPage prompts(@LoginMember Long member, HttpServletRequest request) {
     return promptHistory.list(
-        new QuestionQueryParameters(request.getQueryString(), "petId", "mode", "page", "size")
-            .prompts(member));
+        QuestionQueryParameters.prompts(member, request.getQueryString()));
   }
 
   @GetMapping("/prompts/{promptId}")

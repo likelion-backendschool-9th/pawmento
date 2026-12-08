@@ -73,7 +73,13 @@ final class QuestionQueryParameters {
         integer("size", 20, 1, 100));
   }
 
-  ListQuestionPromptsQuery prompts(Long member) {
+  static ListQuestionPromptsQuery prompts(Long member, String raw) {
+    var values = RawQuery.parse(raw, Set.of("petId", "mode", "page", "size"),
+        Set.of("mode"), (key, problem) -> new InvalidQuestionRequestException());
+    return new QuestionQueryParameters(values).prompts(member);
+  }
+
+  private ListQuestionPromptsQuery prompts(Long member) {
     return ListQuestionPromptsQuery.from(
         member,
         petId(),
