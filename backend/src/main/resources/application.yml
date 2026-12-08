@@ -64,6 +64,10 @@ pawmento:
       # 위치 동의 전체 철회 작업 처리기 (#775). 다이어리·사진·산책 파기가 모두 연결되고 QA를 마친 뒤 켠다
       enabled: ${PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED:false}
       cron: "0 */10 * * * *"
+  inquiry:
+    location-withdrawal:
+      # 문의하기의 위치정보 동의 철회 접수 (#956-R6). 회원 접수 화면과 관리자 처리 화면(작업 순서 5)을 배포할 때 켠다
+      enabled: ${PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED:false}
   media:
     root: ${PAWMENTO_MEDIA_ROOT:./.local/media}
     parser:

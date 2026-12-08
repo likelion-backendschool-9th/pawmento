@@ -6,10 +6,11 @@ import com.pawmento.global.web.StrictJson;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 // 유형·제목·내용의 규칙은 도메인(InquiryCategory, InquiryText)이 검사한다.
-// 1단계는 eraseStoredLocations를 받지 않으므로 모르는 키로 400이다 (#956 작업 순서 1)
+// eraseStoredLocations는 위치 철회 문의에서만 받고, 그 유형에서 빠지면 서비스가 400으로 거절한다 (#956-R6)
 @RejectUnknownJsonKeys
 record SubmitInquiryRequest(
 		@JsonDeserialize(using = StrictJson.class) String category,
 		@JsonDeserialize(using = StrictJson.class) String title,
-		@JsonDeserialize(using = StrictJson.class) String content) {
+		@JsonDeserialize(using = StrictJson.class) String content,
+		@JsonDeserialize(using = StrictJson.class) Boolean eraseStoredLocations) {
 }

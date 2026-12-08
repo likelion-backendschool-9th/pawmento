@@ -6,7 +6,8 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
-import { isDemoAccount } from "@/features/member/types/account";
+import { isDemoAccount, type Account } from "@/features/member/types/account";
+import { parseFeedHandle, type FeedProfileInfo } from "../api/feedApi";
 import type { FeedPost } from "../types/feed";
 import s from "./FeedScreen.module.css";
 import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
@@ -27,31 +28,118 @@ export function FeedScreen({ handle }: { handle?: string }) {
   }
   const own = !handle || handle === `${account.nickname}-${account.tag}`;
   const demo = isDemoAccount(account);
-  const visitor = dependencies.feedPreview.visitor;
-  if (!own && !(demo && handle === `${visitor.nickname}-${visitor.tag}`))
+  const key = `${account.id}:${own ? "me" : handle}`;
+  // 실제 계정은 서버에서 프로필과 글을 불러온다 (#607, #606)
+  if (!demo)
     return (
-      <section className={s.unavailable}>
-        <Icon name="user" size={32} />
-        <h1>프로필 연결을 준비하고 있어요</h1>
-        <p>다른 사람의 피드는 연결 후 확인할 수 있어요.</p>
-        <Link href="/community">커뮤니티로 돌아가기</Link>
-      </section>
+      <RealFeedProfile
+        key={key}
+        account={account}
+        handle={own ? undefined : handle}
+      />
+    );
+  const visitor = dependencies.feedPreview.visitor;
+  if (!own && handle !== `${visitor.nickname}-${visitor.tag}`)
+    return (
+      <FeedUnavailable
+        title="프로필 연결을 준비하고 있어요"
+        body="다른 사람의 피드는 연결 후 확인할 수 있어요."
+      />
     );
   const profile = own ? account : visitor;
-  const props = {
-    own,
-    demo,
-    nickname: profile.nickname,
-    tag: profile.tag ?? (demo ? "0724" : undefined),
-    authorId: profile.id,
-  };
-  return demo ? (
-    <DemoFeedProfile key={`${account.id}:${own ? "me" : handle}`} {...props} />
-  ) : (
+  return (
+    <DemoFeedProfile
+      key={key}
+      own={own}
+      demo={demo}
+      nickname={profile.nickname}
+      tag={profile.tag ?? "0724"}
+      authorId={profile.id}
+    />
+  );
+}
+
+function FeedUnavailable({ title, body }: { title: string; body: string }) {
+  return (
+    <section className={s.unavailable}>
+      <Icon name="user" size={32} />
+      <h1>{title}</h1>
+      <p>{body}</p>
+      <Link href="/community">커뮤니티로 돌아가기</Link>
+    </section>
+  );
+}
+
+type RealFeed = { profile: FeedProfileInfo; posts: FeedPost[] };
+
+// 내 피드는 내 계정으로, 남의 피드는 주소의 닉네임-태그로 공개 프로필을 찾아 글을 불러온다.
+// 없는 조합·탈퇴한 회원은 "피드를 찾을 수 없어요"다 (#361-S7)
+function RealFeedProfile({
+  account,
+  handle,
+}: {
+  account: Account;
+  handle?: string;
+}) {
+  const { dependencies } = useApp();
+  const [feed, setFeed] = useState<RealFeed | "missing" | "failed" | null>(
+    null,
+  );
+  useEffect(() => {
+    let active = true;
+    async function load(): Promise<RealFeed | "missing"> {
+      if (!handle) {
+        const profile = {
+          memberId: account.id,
+          nickname: account.nickname,
+          tag: account.tag ?? "",
+        };
+        return {
+          profile,
+          posts: await dependencies.feed.authorPosts(account.id, true),
+        };
+      }
+      const target = parseFeedHandle(handle);
+      const profile =
+        target && (await dependencies.feed.profile(target.nickname, target.tag));
+      if (!profile) return "missing";
+      return {
+        profile,
+        posts: await dependencies.feed.authorPosts(profile.memberId, false),
+      };
+    }
+    load().then(
+      (result) => {
+        if (active) setFeed(result);
+      },
+      () => {
+        if (active) setFeed("failed");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [account, dependencies, handle]);
+  if (feed === null) return <LifeStatus loading />;
+  if (feed === "missing")
+    return (
+      <FeedUnavailable
+        title="피드를 찾을 수 없어요"
+        body="주소가 바뀌었거나 더 이상 볼 수 없는 피드예요."
+      />
+    );
+  if (feed === "failed")
+    return (
+      <LifeStatus error="피드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." />
+    );
+  return (
     <FeedProfile
-      key={`${account.id}:${own ? "me" : handle}`}
-      {...props}
-      posts={null}
+      own={!handle}
+      demo={false}
+      nickname={feed.profile.nickname}
+      tag={feed.profile.tag}
+      authorId={feed.profile.memberId}
+      posts={feed.posts}
     />
   );
 }
@@ -123,7 +211,11 @@ function FeedProfile({
   const [opened, setOpened] = useState<FeedPost | null>(null);
   const uid = useId();
   const available = own ? tabs : [{ ...tabs[0], label: "게시글" }, tabs[1]];
-  const shown = posts?.filter((post) =>
+  // 실제 계정의 좋아요·북마크는 #364가 연결하기 전까지 준비 중으로 보인다
+  const shown =
+    !demo && (tab === "likes" || tab === "bookmarks")
+      ? undefined
+      : posts?.filter((post) =>
     tab === "likes"
       ? post.liked
       : tab === "bookmarks"
@@ -311,6 +403,8 @@ function FeedProfile({
                       <Icon name="comment" size={17} />
                       {post.commentCount}
                     </Link>
+                    {/* 실제 계정의 북마크 수는 #364 연결 전까지 숨긴다 (#992 리뷰) */}
+                    {demo && (
                     <button
                       type="button"
                       className={s.bookmarkCount}
@@ -322,6 +416,7 @@ function FeedProfile({
                       <Icon name="bookmark" size={17} />
                       {post.bookmarkCount}
                     </button>
+                    )}
                   </div>
                 </div>
               </article>
