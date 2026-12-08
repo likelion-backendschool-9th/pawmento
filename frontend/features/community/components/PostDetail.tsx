@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Photo } from "@/components/Photo";
 import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
@@ -9,6 +10,7 @@ import { useApp } from "@/app/AppProvider";
 import { categories } from "@/features/community/utils/categories";
 import { isMine } from "@/features/community/utils/ownership";
 import type { Post } from "@/features/community/types/community";
+import type { HiddenPostDetail } from "@/features/community/types/post";
 import type { CommentApi } from "@/features/community/api/commentApi";
 import type { PostApi } from "@/features/community/api/postApi";
 import {
@@ -294,6 +296,18 @@ export function PostNotFound() {
   );
 }
 
+export function HiddenPostNotice({ post, children }: { post: HiddenPostDetail; children?: ReactNode }) {
+  return (
+    <div className={s.reading}>
+      <article className={s.article}>
+        <h1>{post.title}</h1>
+        <p className={s.articleBody}>{post.hiddenNotice}</p>
+        {children}
+      </article>
+    </div>
+  );
+}
+
 // 가입·로그인한 회원의 상세(#104-S4). 작성자에게는 수정·삭제, 다른 회원에게는 신고하기를 보여 준다(#600).
 export function ServerPostDetail({
   posts: api,
@@ -347,6 +361,19 @@ export function ServerPostDetail({
       setBusy(false);
     }
   }
+  const deleteButton = (
+    <button type="button" disabled={busy} onClick={() => void remove(post.id)}>
+      삭제
+    </button>
+  );
+  if (post.hidden) {
+    return (
+      <HiddenPostNotice post={post}>
+        <div className={s.articleMeta}>{deleteButton}</div>
+        <LifeStatus error={error} />
+      </HiddenPostNotice>
+    );
+  }
   return (
     <div className={s.reading}>
       <Link href={listHref} className="text-link">
@@ -363,9 +390,7 @@ export function ServerPostDetail({
           {mine ? (
             <span>
               <Link href={`/community/${post.id}/edit`}>수정</Link>
-              <button disabled={busy} onClick={() => void remove(post.id)}>
-                삭제
-              </button>
+              {deleteButton}
             </span>
           ) : (
             <span>
@@ -391,6 +416,7 @@ export function ServerPostDetail({
         key={`${post.id}:${app.account?.id}`}
         api={comments}
         post={post}
+        checkForHiddenPost={loaded.checkForHiddenPost}
       />
       {!mine && (
         <PostReportDialog

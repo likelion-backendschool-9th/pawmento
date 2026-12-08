@@ -5,6 +5,7 @@ import test from "node:test";
 import { createCommentApi } from "../features/community/api/commentApi.ts";
 import { createPostApi } from "../features/community/api/postApi.ts";
 import { selectCommunitySource } from "../features/community/source.ts";
+import type { PostSummary } from "../features/community/types/post.ts";
 import { appendPosts, pickCategory } from "../features/community/utils/postList.ts";
 import type { Account } from "../features/member/types/account.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
@@ -39,6 +40,7 @@ function summaryDto(postId: number) {
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
     commentCount: 0,
+    hidden: false,
   };
 }
 
@@ -53,6 +55,8 @@ const detailDto = {
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
   commentCount: 0,
+  hidden: false,
+  hiddenNotice: null,
 };
 
 const detail = {
@@ -66,6 +70,7 @@ const detail = {
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
   commentCount: 0,
+  hidden: false,
 };
 
 test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 id와 커서를 문자열로 바꾼다", async () => {
@@ -89,6 +94,7 @@ test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
     commentCount: 0,
+    hidden: false,
   });
   assert.equal(page.nextCursor, "31");
 });
@@ -187,6 +193,35 @@ test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼�
   assert.deepEqual(await api.get("7"), detail);
   assert.equal(calls[0].url, "/api/v1/posts/7");
   assert.equal(calls[0].method, "GET");
+});
+
+test("#864-S13 숨긴 글 상세는 제목과 안내를 남기고, 공개 글의 null 댓글 수는 거절한다", async () => {
+  const hiddenNotice = "운영 정책에 따라 숨겨진 글이에요.";
+  const hiddenFields = { hidden: true, hiddenNotice, body: null, attachments: [], commentCount: null };
+  const { api: hiddenApi } = server(() => Response.json({ ...detailDto, ...hiddenFields }));
+  const { api: publicApi } = server(() => Response.json({ ...detailDto, commentCount: null }));
+
+  assert.deepEqual(await hiddenApi.get("7"), { ...detail, ...hiddenFields });
+  await assert.rejects(publicApi.get("7"), { code: "INVALID_RESPONSE" });
+});
+
+test("#864-S13 공개 글과 숨긴 글이 섞인 목록을 읽고, 공개 항목의 null 댓글 수는 거절한다", async () => {
+  const hiddenFields = { hidden: true, preview: null, thumbnailUrl: null, commentCount: null };
+  const hiddenDto = { ...summaryDto(7), ...hiddenFields };
+  const publicDto = { ...summaryDto(8), commentCount: 2 };
+  const { api } = server(() => Response.json({ posts: [publicDto, hiddenDto], nextCursor: null }));
+  const { api: invalidApi } = server(() =>
+    Response.json({ posts: [{ ...publicDto, commentCount: null }, hiddenDto], nextCursor: null }),
+  );
+
+  const page = await api.list({ category: "LIFE" });
+  assert.deepEqual(page.posts.map(({ id, title, hidden, preview, thumbnailUrl, commentCount }) => ({
+    id, title, hidden, preview, thumbnailUrl, commentCount,
+  })), [
+    { id: "8", title: "글 8", hidden: false, preview: "미리보기 8", thumbnailUrl: null, commentCount: 2 },
+    { id: "7", title: "글 7", ...hiddenFields },
+  ]);
+  await assert.rejects(invalidApi.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" });
 });
 
 test("#104-S5 수정은 PUT으로 수정값을 보내고 서버가 돌려준 수정된 글을 돌려준다", async () => {
@@ -318,8 +353,8 @@ test("#104-S12 주소의 카테고리가 서버에 있으면 그대로, 없거�
   assert.equal(pickCategory([], "CARE"), undefined);
 });
 
-function summaries(from: number, to: number) {
-  const posts = [];
+function summaries(from: number, to: number): PostSummary[] {
+  const posts: PostSummary[] = [];
   for (let postId = from; postId >= to; postId -= 1) {
     posts.push({
       id: String(postId),
@@ -331,6 +366,7 @@ function summaries(from: number, to: number) {
       createdAt: "2026-11-25T03:00:00Z",
       thumbnailUrl: null,
       commentCount: 0,
+      hidden: false,
     });
   }
   return posts;

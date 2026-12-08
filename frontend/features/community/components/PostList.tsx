@@ -289,17 +289,19 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
                 <div>
                   <span className="badge">{post.categoryName}</span>
                   <h2>{post.title}</h2>
-                  <p>{post.preview}</p>
+                  {!post.hidden && <p>{post.preview}</p>}
                   <footer>
                     <span>
                       {isMine(post.authorId, account?.id) ? "나" : "보호자"} ·{" "}
                       {new Date(post.createdAt).toLocaleDateString("ko-KR")}
                     </span>
-                    <span>
-                      <Icon name="comment" size={16} />
-                      <span className="visually-hidden">댓글 </span>
-                      {post.commentCount}
-                    </span>
+                    {!post.hidden && (
+                      <span>
+                        <Icon name="comment" size={16} />
+                        <span className="visually-hidden">댓글 </span>
+                        {post.commentCount}
+                      </span>
+                    )}
                   </footer>
                 </div>
               </Link>

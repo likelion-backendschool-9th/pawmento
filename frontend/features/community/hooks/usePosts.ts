@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
@@ -87,7 +87,7 @@ export function useLoginRedirect() {
 
 // 저장·삭제한 글을 화면끼리 나눈다. Next는 지나온 화면을 숨겨 두었다가 다시 보이므로,
 // 알리지 않으면 돌아간 목록과 상세에 고치기 전 글이나 지운 글이 남는다.
-// 값이 null이면 지운 글이다. 로그아웃 뒤 다른 계정으로 들어오면 남지 않게 계정별로 둔다.
+// 값이 null이면 서버에서 찾을 수 없는 글이다. 로그아웃 뒤 다른 계정으로 들어오면 남지 않게 계정별로 둔다.
 const changedPosts = new Map<string, PostDetail | null>();
 let revision = 0;
 const listeners = new Set<() => void>();
@@ -122,6 +122,7 @@ export function usePostCommentCountChange() {
   return useCallback((postId: string, delta: number) => {
     const key = changedKey(accountId, postId);
     const post = changedPosts.get(key);
+    if (post?.hidden) return;
     // 상세 사본이 없으면 새로 만들지 않고 목록에 갱신만 알린다.
     publish(key, post ? { ...post, commentCount: Math.max(0, post.commentCount + delta) } : undefined);
   }, [accountId]);
@@ -273,12 +274,13 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
 }
 
 type PostResult =
-  | { postId: string; kind: "found"; post: PostDetail }
-  | { postId: string; kind: "missing" }
-  | { postId: string; kind: "error"; message: string };
+  | { key: string; kind: "found"; post: PostDetail }
+  | { key: string; kind: "error"; message: string };
+
+export type PostVisibility = "public" | "hidden" | "missing";
 
 // 상세와 수정 폼이 쓰는 글 하나(#104-S4, S7). 404면 "missing"이다.
-// 이 탭에서 고치거나 지운 글은 서버에 다시 묻지 않고 그 결과를 쓴다.
+// 화면에 들어올 때마다 조회하고, 공개로 확인된 동안에만 공개 사본을 표시한다.
 export function usePost(api: PostApi, postId: string) {
   const key = changedKey(useApp().account?.id, postId);
   const [result, setResult] = useState<PostResult>();
@@ -286,61 +288,78 @@ export function usePost(api: PostApi, postId: string) {
   usePostRevision();
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
-  useEffect(() => {
-    // 이 탭에서 방금 고친 글은 PUT 응답을 그대로 쓰고 GET을 다시 부르지 않는다.
-    if (changedPosts.has(key)) return;
+  useLayoutEffect(() => {
+    if (changedPosts.get(key) === null) return;
     let cancelled = false;
     api
       .get(postId)
       .then((post) => {
-        if (!cancelled) setResult({ postId, kind: "found", post });
+        if (cancelled || changedPosts.get(key) === null) return;
+        if (post.hidden) {
+          publish(key, post);
+          return;
+        }
+        setResult({ key, kind: "found", post });
       })
       .catch((cause) => {
-        if (cancelled) return;
+        if (cancelled || changedPosts.get(key) === null) return;
+        if (isNotFound(cause)) {
+          publish(key, null);
+          return;
+        }
         return communityFailure(cause, {
           toLogin,
           recheckPet,
           showError: () => {
             if (cancelled) return;
-            if (isNotFound(cause)) {
-              setResult({ postId, kind: "missing" });
-            } else {
-              setResult({
-                postId,
-                kind: "error",
-                message: message(cause, "글을 불러오지 못했어요."),
-              });
-            }
+            setResult({ key, kind: "error", message: message(cause, "글을 불러오지 못했어요.") });
           },
         });
       });
     return () => {
       cancelled = true;
+      // Next가 화면을 숨길 때 조회 결과를 지워, 돌아왔을 때 다시 확인한다.
+      setResult(undefined);
     };
   }, [api, postId, key, attempt, toLogin, recheckPet]);
   const retry = useCallback(() => {
     setResult(undefined);
     setAttempt((value) => value + 1);
   }, []);
-  const current = result?.postId === postId ? result : undefined;
+  const checkForHiddenPost = useCallback(async (): Promise<PostVisibility> => {
+    const post = await api.get(postId).catch((cause: unknown) => {
+      if (!isNotFound(cause)) throw cause;
+      return null;
+    });
+    if (post === null) {
+      publish(key, null);
+      return "missing";
+    }
+    if (!post.hidden) return "public";
+    if (changedPosts.get(key) !== null) publish(key, post);
+    return "hidden";
+  }, [api, key, postId]);
+  const current = result?.key === key ? result : undefined;
   const changed = changedPosts.get(key);
-  const post =
-    changed === null
-      ? undefined
-      : (changed ?? (current?.kind === "found" ? current.post : undefined));
+  const post = changed?.hidden
+    ? changed
+    : current?.kind === "found" && changed !== null
+      ? changed ?? current.post
+      : undefined;
   const status: "loading" | "found" | "missing" | "error" =
-    changed === null || current?.kind === "missing"
+    changed === null
       ? "missing"
-      : post
-        ? "found"
-        : current?.kind === "error"
-          ? "error"
+      : current?.kind === "error"
+        ? "error"
+        : post
+          ? "found"
           : "loading";
   return {
     status,
     post,
     error: current?.kind === "error" ? current.message : "",
     retry,
+    checkForHiddenPost,
   };
 }
 
@@ -358,7 +377,9 @@ export function usePostActions(api: PostApi) {
   const update = useCallback(
     async (postId: string, input: Parameters<PostApi["update"]>[1]) => {
       const post = await api.update(postId, input);
-      publish(changedKey(accountId, postId), post);
+      const key = changedKey(accountId, postId);
+      const changed = changedPosts.get(key);
+      if (changed !== null && !changed?.hidden) publish(key, post);
       return post;
     },
     [api, accountId],
