@@ -149,6 +149,22 @@ test("#733-S2 steady slow out-and-back remains measurable with 25 m accuracy", (
   stop();
 });
 
+test("#733-S2 short 1 m/s out-and-back is recorded without accepting isolated jitter", () => {
+  for (const [offsets, moved] of [[[0, 15, 30, 15, 0], true], [[0, 24, 0, -24, 0], false]] as const) {
+    const tracker = fakeTracking();
+    const points: WalkPoint[] = [];
+    const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+    for (const offset of offsets) {
+      tracker.position({ longitude: 127 + offset * 0.00001134, accuracy: 25 });
+      tracker.step(15);
+    }
+    const meters = pathDistance(points);
+    if (moved) assert.ok(meters > 59 && meters < 62);
+    else assert.equal(meters, 0);
+    stop();
+  }
+});
+
 test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공백은 거리에서 제외한다", () => {
   const tracker = fakeTracking();
   const points: WalkPoint[] = [];

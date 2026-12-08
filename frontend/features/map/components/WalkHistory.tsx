@@ -109,7 +109,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
     ? walks.find((walk) => walk.walkId === (pickedId ?? open.id)) ?? null
     : null;
   const selectedId = selectedWalk?.walkId ?? null;
-  const { items: activities, status: activityStatus } = useWalkActivities(selectedId);
+  const { items: activities, status: activityStatus, retry: retryActivities } = useWalkActivities(selectedId);
   const canvasProps = { walks, selectedId, activities, onSelect: setPickedId };
   const first = history.dates[0];
   const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
@@ -216,7 +216,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
         {selectedWalk.status !== "IN_PROGRESS" && (
           <WalkShareButton
             key={selectedWalk.walkId}
-            activityStatus={activityStatus}
+            activityStatus={activityStatus} retryActivities={retryActivities}
             points={selectedWalk.points}
             activities={activities}
             date={formatMonthDay(selected)}

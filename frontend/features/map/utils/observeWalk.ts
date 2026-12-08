@@ -106,8 +106,10 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
       trend = advance >= 3 && advance >= step * 0.8
         ? { last: sample, length: (trend?.length ?? 0) + step, steps: (trend?.steps ?? 0) + 1 }
         : null;
-      if (displacement > jitterThreshold(sample) ||
-          (trend && trend.steps >= 4 && displacement >= trend.length * 0.85)) {
+      const threshold = jitterThreshold(sample);
+      const sustainedMotion = trend && displacement >= trend.length * 0.85 &&
+        (trend.steps >= 4 || (trend.steps >= 2 && displacement >= threshold * 0.85));
+      if (displacement > threshold || sustainedMotion) {
         anchor = sample;
         trend = null;
       }
