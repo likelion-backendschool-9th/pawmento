@@ -10,6 +10,9 @@ import {
   inquiryDraftProblem,
   inquiryFailure,
   inquiryLength,
+  LOCATION_WITHDRAWAL_QUERY,
+  LOCATION_WITHDRAWAL_TITLE,
+  titleForCategory,
 } from "../features/inquiry/utils/inquiryForm.ts";
 import {
   EMPTY_INQUIRY_HISTORY,
@@ -50,8 +53,8 @@ const codeOf = async (promise: Promise<unknown>) => {
   assert.fail("요청이 실패해야 한다");
 };
 
-test("#956-S1 유형·제목·내용을 앞뒤 공백을 지워 보내고, 받은 문의를 답변 대기로 읽으며 위치 철회 유형은 고를 수 없다", async () => {
-  assert.deepEqual(INQUIRY_CATEGORIES.map(([value]) => value), ["SERVICE", "BUG", "ACCOUNT", "ETC"]);
+test("#956-S1 유형·제목·내용을 앞뒤 공백을 지워 보내고, 받은 문의를 답변 대기로 읽으며 유형은 위치 철회를 더한 다섯 가지다", async () => {
+  assert.deepEqual(INQUIRY_CATEGORIES.map(([value]) => value), ["SERVICE", "BUG", "ACCOUNT", "LOCATION_WITHDRAWAL", "ETC"]);
   const { calls, api } = inquiryHttp(() => inquiryDto());
   const created = await api.submit({ category: "SERVICE", title: " 　앱 사용 문의\t", content: "\n산책 기록이 안 보여요 " });
   assert.deepEqual(calls, [{
@@ -245,4 +248,42 @@ test("#956-S1 응답 모양이 다르면 INVALID_RESPONSE이고, 잘못된 page�
   assert.equal(await codeOf(api.listMine(-1)), "VALIDATION");
   assert.equal(await codeOf(api.listMine(1.5)), "VALIDATION");
   assert.equal(calls.length, 1);
+});
+
+test("#956-S8 위치 철회 유형은 제목을 채워 두고 내용 없이 보낼 수 있으며, 저장된 위치 삭제 여부를 함께 보낸다", async () => {
+  assert.equal(LOCATION_WITHDRAWAL_QUERY, "location", "약관·정책 화면의 철회 카드가 여는 주소 값이다");
+  assert.equal(inquiryCategoryLabel("LOCATION_WITHDRAWAL"), "위치정보 동의 철회");
+  // 위치 철회로 바꾸면 빈 제목만 채우고, 다른 유형으로 바꾸면 채워 둔 제목만 비운다
+  assert.equal(titleForCategory("LOCATION_WITHDRAWAL", ""), LOCATION_WITHDRAWAL_TITLE);
+  assert.equal(titleForCategory("LOCATION_WITHDRAWAL", " "), LOCATION_WITHDRAWAL_TITLE);
+  assert.equal(titleForCategory("LOCATION_WITHDRAWAL", "직접 쓴 제목"), "직접 쓴 제목");
+  assert.equal(titleForCategory("SERVICE", LOCATION_WITHDRAWAL_TITLE), "");
+  assert.equal(titleForCategory("SERVICE", "직접 쓴 제목"), "직접 쓴 제목");
+
+  const withdrawal = { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE } as const;
+  assert.equal(inquiryDraftProblem({ ...withdrawal, content: "" }), null, "위치 철회는 내용을 비워도 된다");
+  assert.equal(inquiryDraftProblem({ ...withdrawal, content: "😀".repeat(2000) }), null);
+  assert.equal(inquiryDraftProblem({ ...withdrawal, content: "가".repeat(2001) }), "내용은 2,000자까지 입력해 주세요.");
+  assert.equal(inquiryDraftProblem({ ...withdrawal, title: " ", content: "" }), "제목은 1~100자로 입력해 주세요.");
+  assert.equal(inquiryDraftProblem({ category: "SERVICE", title: "문의", content: "" }), "내용은 1~2,000자로 입력해 주세요.",
+    "다른 유형은 지금처럼 내용이 필요하다");
+
+  const { calls, api } = inquiryHttp(() => inquiryDto({ category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "" }));
+  const created = await api.submit({ ...withdrawal, content: "  ", eraseStoredLocations: true });
+  await api.submit({ ...withdrawal, content: "", eraseStoredLocations: false });
+  await api.submit({ ...withdrawal, content: "" });
+  await api.submit({ category: "SERVICE", title: "문의", content: "내용", eraseStoredLocations: true });
+  assert.deepEqual(calls.map((call) => call.body), [
+    { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "", eraseStoredLocations: true },
+    { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "", eraseStoredLocations: false },
+    { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "", eraseStoredLocations: false },
+    { category: "SERVICE", title: "문의", content: "내용" },
+  ], "위치 철회만 eraseStoredLocations를 싣고, 고르지 않았으면 false다. 다른 유형에 실으면 서버가 400으로 거절한다");
+  assert.equal(created.status, "WAITING");
+  assert.equal(inquiryCategoryLabel(created.category), "위치정보 동의 철회");
+
+  // 서버 스위치가 꺼져 있으면 400과 서버 문구다. 입력은 화면에 남는다
+  const { api: off } = inquiryHttp(() => new ApiError(400, "VALIDATION", "문의 유형을 선택해 주세요."));
+  const failure = await off.submit({ ...withdrawal, content: "", eraseStoredLocations: true }).catch((cause) => cause);
+  assert.deepEqual(inquiryFailure(failure, "실패"), { kind: "message", message: "문의 유형을 선택해 주세요." });
 });

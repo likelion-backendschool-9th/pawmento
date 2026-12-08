@@ -1,4 +1,4 @@
-import { inquiryStatusFilters, type InquiryStatusFilter } from "../types/adminInquiry.ts";
+import { inquiryStatusFilters, type InquiryRevocationOutcome, type InquiryStatusFilter } from "../types/adminInquiry.ts";
 
 const ANSWER_MAX = 2000;
 // API의 page는 0부터 세고 107374182까지 받는다(오프셋 page × 20이 int에 들어가는 범위, PR #976 리뷰). 화면 쪽은 1부터 센다
@@ -45,4 +45,38 @@ export function normalizeAnswerInput(input: string) {
 
 export function answerLength(input: string) {
   return [...input.trim()].length;
+}
+
+// 위치 철회 처리 기한 (#956-R6, 위치정보 이용약관 제8조). 보낸 날(한국 시간 날짜)에 10일을 더한다.
+// 한국 시간으로 오늘이 기한 날짜보다 뒤이고 아직 답변 대기면 기한이 지난 것이다
+export const LOCATION_WITHDRAWAL_DAYS = 10;
+const kstDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+
+export function withdrawalDeadline(createdAt: string, status: string, now: Date = new Date()) {
+  const [year, month, day] = kstDate.format(new Date(createdAt)).split("-").map(Number);
+  const deadline = new Date(Date.UTC(year, month - 1, day + LOCATION_WITHDRAWAL_DAYS)).toISOString().slice(0, 10);
+  const today = kstDate.format(now);
+  return { deadline: deadline.replaceAll("-", "."), overdue: status === "WAITING" && today > deadline };
+}
+
+export const revocationOutcomeLabels: Record<InquiryRevocationOutcome, string> = {
+  ACCEPTED: "철회 처리함",
+  ON_HOLD: "처리 보류(재동의 확인)",
+  MEMBER_NOT_FOUND: "회원 탈퇴로 종료",
+};
+
+// 전체 철회의 저장 위치 삭제 작업 상태(member의 LocationRevocationStatus). 모르는 값은 그대로 보인다
+const revocationStatusLabels: Record<string, string> = { PROCESSING: "지우는 중", COMPLETED: "삭제 완료" };
+export function revocationStatusLabel(status: string) {
+  return revocationStatusLabels[status] ?? status;
+}
+
+// 철회 처리 결과에 맞춰 답변 입력칸에 채워 두는 문구 (#956-R6). 탈퇴로 종료된 문의는 답변하지 않으므로 없다
+export function revocationAnswerTemplate(outcome: InquiryRevocationOutcome, eraseStoredLocations: boolean): string | null {
+  if (outcome === "ON_HOLD")
+    return "문의를 보내신 뒤 위치 이용에 다시 동의하셔서 철회를 처리하지 않았어요. 지금도 철회를 원하시면 문의하기로 다시 요청해 주세요.";
+  if (outcome !== "ACCEPTED") return null;
+  return eraseStoredLocations
+    ? "요청하신 위치정보 이용 동의 철회를 처리했어요. 이제 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능은 쓸 수 없고, 다이어리와 사진의 위치·장소 이름과 산책 기록을 지우고 있어요. 다이어리 글과 사진은 그대로 남아요."
+    : "요청하신 위치정보 이용 동의 철회를 처리했어요. 이제 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능은 쓸 수 없고, 저장된 위치는 그대로 남아 있어요. 다른 기능은 그대로 쓸 수 있어요.";
 }

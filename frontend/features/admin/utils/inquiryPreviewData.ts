@@ -1,7 +1,9 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { inquiryCategoryLabel } from "../api/adminInquirySource.ts";
-import type { AdminInquiryDetailRow, AdminInquiryListResult, AdminInquirySource, InquiryStatusFilter } from "../types/adminInquiry.ts";
-import { normalizeAnswerInput } from "./inquiryListState.ts";
+import type {
+  AdminInquiryDetailRow, AdminInquiryListResult, AdminInquiryRevocationRow, AdminInquirySource, InquiryStatusFilter,
+} from "../types/adminInquiry.ts";
+import { normalizeAnswerInput, withdrawalDeadline } from "./inquiryListState.ts";
 import { formatReportTime } from "./reportListState.ts";
 
 // 관리자 데모(`/admin-preview?view=inquiries`)의 예시 문의. 실제 화면과 같은 출처 모양으로 넘긴다 (#956-R3)
@@ -18,9 +20,12 @@ export type PreviewInquiry = {
   answeredBy: string | null;
   answeredAt: string | null;
   version: number;
+  /** 위치 철회 문의만 둔다. 처리 시각은 UTC ISO-8601 (#956-R6) */
+  revocation?: Omit<AdminInquiryRevocationRow, "processedAt"> & { processedAt: string | null };
 };
 
 const PAGE_SIZE = 20;
+const notProcessed = { outcome: null, processedAt: null, processedBy: null, revocationId: null, revocationStatus: null };
 const PREVIEW_ADMIN_ID = "1";
 
 export const previewInquiries: PreviewInquiry[] = [
@@ -39,8 +44,25 @@ export const previewInquiries: PreviewInquiry[] = [
     answeredAt: "2026-12-03T05:00:00Z", version: 1 },
   { id: 2, category: "LOCATION_WITHDRAWAL", title: "위치정보 동의 철회 요청", content: "",
     memberId: "104", memberName: null, status: "CLOSED", createdAt: "2026-12-02T03:00:00Z",
-    answer: null, answeredBy: null, answeredAt: null, version: 1 },
+    answer: null, answeredBy: null, answeredAt: null, version: 1,
+    revocation: { eraseStoredLocations: false, outcome: "MEMBER_NOT_FOUND", processedAt: "2026-12-03T01:00:00Z",
+      processedBy: PREVIEW_ADMIN_ID, revocationId: null, revocationStatus: null } },
+  // 처리 기한이 지난 철회 요청과 아직 기한 안인 요청. 철회 처리와 결과별 답변 문구를 데모에서 본다 (#956-R6)
+  { id: 1, category: "LOCATION_WITHDRAWAL", title: "위치정보 동의 철회 요청", content: "",
+    memberId: "102", memberName: "보리보호자#0002", status: "WAITING", createdAt: "2026-11-20T02:00:00Z",
+    answer: null, answeredBy: null, answeredAt: null, version: 0,
+    revocation: { eraseStoredLocations: true, ...notProcessed } },
+  { id: 7, category: "LOCATION_WITHDRAWAL", title: "위치정보 동의 철회 요청", content: "위치 기능은 이제 쓰지 않을 것 같아요.",
+    memberId: "101", memberName: "예시회원#0001", status: "WAITING", createdAt: "2026-12-07T23:30:00Z",
+    answer: null, answeredBy: null, answeredAt: null, version: 0,
+    revocation: { eraseStoredLocations: false, ...notProcessed } },
 ];
+
+function toRevocation(item: PreviewInquiry): AdminInquiryRevocationRow | null {
+  if (!item.revocation) return null;
+  const { processedAt } = item.revocation;
+  return { ...item.revocation, processedAt: processedAt === null ? null : formatReportTime(processedAt) };
+}
 
 function toDetail(item: PreviewInquiry): AdminInquiryDetailRow {
   return {
@@ -57,6 +79,10 @@ function toDetail(item: PreviewInquiry): AdminInquiryDetailRow {
     answer: item.answer,
     answeredBy: item.answeredBy,
     version: item.version,
+    ...(item.category === "LOCATION_WITHDRAWAL"
+      ? withdrawalDeadline(item.createdAt, item.status)
+      : { deadline: null, overdue: false }),
+    locationRevocation: toRevocation(item),
   };
 }
 
@@ -81,10 +107,28 @@ export function createPreviewInquirySource(initial: PreviewInquiry[] = previewIn
       const current = find(id);
       const answer = normalizeAnswerInput(input);
       if (answer === null) return fail("VALIDATION", "답변은 1~2,000자로 입력해 주세요.");
-      if (current.status === "CLOSED" || current.version !== version)
+      // 서버와 같은 순서로 막는다: 종료 → 철회 미처리 → version (#956-R4·R6)
+      if (current.status === "CLOSED") return fail("INQUIRY_CLOSED", "회원이 탈퇴해 답변 없이 종료된 문의예요.");
+      if (current.revocation && current.revocation.outcome === null)
+        return fail("INQUIRY_REVOCATION_REQUIRED", "위치정보 동의 철회를 먼저 처리한 뒤 답해 주세요.");
+      if (current.version !== version)
         return fail("CONFLICT", "다른 관리자가 먼저 바꿨어요. 최신 문의를 불러와 주세요.");
       return toDetail(replace({ ...current, status: "ANSWERED", answer, answeredBy: PREVIEW_ADMIN_ID,
         answeredAt: new Date().toISOString(), version: current.version + 1 }));
+    },
+    // 데모는 늘 철회를 받아들인다. 저장 위치 삭제를 요청했으면 삭제 작업이 처리 중으로 생긴다. 다시 누르면 저장된 결과다
+    async processRevocation(id) {
+      const current = find(id);
+      if (!current.revocation) return fail("VALIDATION", "위치정보 동의 철회 문의만 철회를 처리할 수 있어요.");
+      const saved = current.revocation.outcome !== null ? current : replace({
+        ...current, version: current.version + 1,
+        revocation: { ...current.revocation, outcome: "ACCEPTED", processedAt: new Date().toISOString(), processedBy: PREVIEW_ADMIN_ID,
+          ...(current.revocation.eraseStoredLocations
+            ? { revocationId: String(9000 + current.id), revocationStatus: "PROCESSING" }
+            : { revocationId: null, revocationStatus: null }) },
+      });
+      const { outcome, processedBy, revocationId, revocationStatus, processedAt } = toRevocation(saved)!;
+      return { outcome: outcome!, processedAt, processedBy, revocationId, revocationStatus, status: saved.status, version: saved.version };
     },
     async simulateOtherAnswer(id) {
       const current = find(id);

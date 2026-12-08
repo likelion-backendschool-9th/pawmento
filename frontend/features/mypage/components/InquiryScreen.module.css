@@ -99,3 +99,30 @@
   margin: 0;
   color: var(--text-primary);
 }
+/* 위치정보 동의 철회 유형의 저장 위치 삭제 선택과 안내 (#956-R6) */
+.withdrawal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-muted, rgba(0, 0, 0, 0.04));
+}
+.withdrawal .check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.withdrawal .check input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+}
+.withdrawal ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}

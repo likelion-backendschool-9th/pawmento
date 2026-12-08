@@ -1,16 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
-import { LEGAL_CONTACT_EMAIL } from "@/features/legal/legalDocument";
-import {
-  locationWithdrawalMailto,
-  LOCATION_WITHDRAWAL_DAYS,
-} from "../utils/locationWithdrawalMail";
+import { LOCATION_WITHDRAWAL_QUERY } from "@/features/inquiry/utils/inquiryForm";
+import { LOCATION_WITHDRAWAL_DAYS } from "../utils/locationWithdrawalMail";
 import s from "./SettingsPages.module.css";
 
 export function SettingsPage({
@@ -36,7 +33,6 @@ export function SettingsPage({
   );
 }
 export function PoliciesScreen() {
-  const [eraseStoredLocations, setEraseStoredLocations] = useState(false);
   return (
     <SettingsPage title="약관·정책" body="PawMento의 이용 안내를 확인해요.">
       <div className={s.list}>
@@ -52,37 +48,18 @@ export function PoliciesScreen() {
           </Link>
         ))}
       </div>
-      {/* 위치정보 이용약관 제8조 ①: 철회는 제2조의 문의처로 요청한다 (#828-S6) */}
+      {/* 위치정보 이용약관 제8조 ①: 철회는 문의하기로 요청한다. 위치 철회 유형을 골라 둔 채 연다 (#956-R6) */}
       <section className={s.installPanel}>
         <h2>위치정보 동의 철회</h2>
         <p>
-          위치정보 이용 동의 철회는 메일로 요청할 수 있어요. 가입한 이메일로
-          보내 주시면 받은 날부터 {LOCATION_WITHDRAWAL_DAYS}일 안에 처리하고
-          답장드려요.
+          위치정보 이용 동의 철회는 문의하기로 요청할 수 있어요. 받은 날부터{" "}
+          {LOCATION_WITHDRAWAL_DAYS}일 안에 처리하고 내 문의 내역에서 알려
+          드려요.
         </p>
-        <label className={s.supportingText}>
-          <input
-            type="checkbox"
-            checked={eraseStoredLocations}
-            onChange={(event) => setEraseStoredLocations(event.target.checked)}
-          />{" "}
-          저장된 위치도 지워 주세요
-        </label>
-        <button
-          className={s.primaryButton}
-          type="button"
-          onClick={() =>
-            window.location.assign(
-              locationWithdrawalMailto(
-                LEGAL_CONTACT_EMAIL,
-                eraseStoredLocations,
-              ),
-            )
-          }
-        >
+        <Link className={s.primaryButton} href={`/inquiry?category=${LOCATION_WITHDRAWAL_QUERY}`}>
           <Icon name="mail" size={16} />
-          메일 앱으로 철회 요청하기
-        </button>
+          문의하기로 철회 요청하기
+        </Link>
       </section>
     </SettingsPage>
   );

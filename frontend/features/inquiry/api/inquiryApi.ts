@@ -2,6 +2,7 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type { ApiClient } from "../../../lib/http/apiClient.ts";
 import {
   inquiryDraftProblem,
+  inquiryRequestBody,
   type InquiryDraft,
   type InquiryStatus,
 } from "../utils/inquiryForm.ts";
@@ -66,8 +67,7 @@ export function createInquiryApi(http: ApiClient) {
     async submit(draft: InquiryDraft): Promise<MyInquiry> {
       const problem = inquiryDraftProblem(draft);
       if (problem) throw new ApplicationError("VALIDATION", problem);
-      const body = { category: draft.category, title: draft.title.trim(), content: draft.content.trim() };
-      return myInquiry(await http.post<unknown>("/inquiries", body));
+      return myInquiry(await http.post<unknown>("/inquiries", inquiryRequestBody(draft)));
     },
 
     // 내 문의 내역. 최신순 20건씩이고 page는 0부터 센다 (#956-R2)

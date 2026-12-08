@@ -4,6 +4,7 @@ import { createHttpInquirySource } from "../features/admin/api/adminInquirySourc
 import { createPreviewInquirySource, previewInquiries } from "../features/admin/utils/inquiryPreviewData.ts";
 import {
   answerLength, inquirySearch, normalizeAnswerInput, parseInquiryId, parseInquiryPage, readInquirySearch,
+  revocationAnswerTemplate, revocationStatusLabel, withdrawalDeadline,
 } from "../features/admin/utils/inquiryListState.ts";
 import { createAdminInquiryApi } from "../features/inquiry/api/adminInquiryApi.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -29,6 +30,7 @@ function inquiryHttp(respond: (method: string, path: string, body?: unknown) => 
   const http = {
     get: (path: string) => call("GET", path),
     put: (path: string, body?: unknown) => call("PUT", path, body),
+    post: (path: string, body?: unknown) => call("POST", path, body),
   } as unknown as ApiClient;
   return { calls, api: createAdminInquiryApi(http) };
 }
@@ -65,7 +67,7 @@ test("#956-S2 목록은 상태와 0부터 센 page로 읽고, 화면 행에는 �
   assert.deepEqual(calls, [["GET", "/admin/inquiries?status=WAITING&page=0"]]);
   assert.deepEqual(result.items[0], {
     id: 4, category: "오류 제보", title: "산책 기록이 저장되지 않아요", memberId: "101", memberName: "보리보호자#0002",
-    memberWithdrawn: false, createdAt: "2026.12.04 18:10", status: "WAITING", answeredAt: null,
+    memberWithdrawn: false, createdAt: "2026.12.04 18:10", status: "WAITING", answeredAt: null, deadline: null, overdue: false,
   });
   assert.equal(result.items[1].memberName, "탈퇴한 회원");
   assert.equal(result.items[1].memberWithdrawn, true);
@@ -119,9 +121,9 @@ test("#956-S5 오류 상태는 화면 코드로 바꾸고, 응답 모양이 다�
 test("#956-S5 데모 출처도 같은 version으로 늦게 저장하면 CONFLICT이고, 최신을 읽은 뒤 다시 저장하면 성공한다", async () => {
   const source = createPreviewInquirySource();
   const waiting = await source.list("WAITING", 1);
-  assert.deepEqual(waiting.items.map((item) => item.id), [4, 5, 6], "답변 대기는 먼저 온 순서다");
-  assert.equal(waiting.items[2].memberName, "탈퇴한 회원");
-  assert.deepEqual((await source.list("ALL", 1)).items.map((item) => item.id), [6, 5, 4, 3, 2], "전체는 최신순이다");
+  assert.deepEqual(waiting.items.map((item) => item.id), [1, 4, 5, 6, 7], "답변 대기는 먼저 온 순서다");
+  assert.equal(waiting.items[3].memberName, "탈퇴한 회원");
+  assert.deepEqual((await source.list("ALL", 1)).items.map((item) => item.id), [7, 6, 5, 4, 3, 2, 1], "전체는 최신순이다");
 
   const read = await source.get(4);
   await source.simulateOtherAnswer!(4);
@@ -131,9 +133,120 @@ test("#956-S5 데모 출처도 같은 version으로 늦게 저장하면 CONFLICT
   const saved = await source.answer(4, latest.version, "  최신을 보고 고친 답변  ");
   assert.equal(saved.answer, "최신을 보고 고친 답변");
   assert.equal(saved.version, latest.version + 1);
-  assert.deepEqual((await source.list("WAITING", 1)).items.map((item) => item.id), [5, 6], "답한 문의는 대기 목록에서 빠진다");
-  assert.equal(await codeOf(source.answer(2, 1, "종료된 문의")), "CONFLICT", "종료된 문의에는 답하지 않는다");
+  assert.deepEqual((await source.list("WAITING", 1)).items.map((item) => item.id), [1, 5, 6, 7], "답한 문의는 대기 목록에서 빠진다");
+  assert.equal(await codeOf(source.answer(2, 1, "종료된 문의")), "INQUIRY_CLOSED", "종료된 문의에는 답하지 않는다");
   assert.equal(await codeOf(source.answer(99, 0, "답")), "NOT_FOUND");
   assert.equal(await codeOf(source.answer(5, 0, "  ")), "VALIDATION");
   assert.equal(previewInquiries.find((item) => item.id === 4)?.answer, null, "예시 원본은 바뀌지 않는다");
+});
+
+const withdrawalDto = (revocation: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}) => detailDto({
+  inquiryId: 7, category: "LOCATION_WITHDRAWAL", title: "위치정보 동의 철회 요청", content: "",
+  locationRevocation: { eraseStoredLocations: true, outcome: null, processedAt: null, processedBy: null, revocationId: null,
+    revocationStatus: null, ...revocation },
+  ...overrides,
+});
+const processedDto = (overrides: Record<string, unknown> = {}) => ({
+  inquiryId: 7, outcome: "ACCEPTED", processedAt: "2026-12-08T06:30:00Z", processedBy: 1, revocationId: 55,
+  revocationStatus: "PROCESSING", status: "WAITING", version: 1, ...overrides,
+});
+
+test("#956-S9 위치 철회 상세는 저장 위치 삭제 요청과 처리 결과를 읽고, 철회 처리는 본문 없이 POST해 결과와 새 version을 받는다", async () => {
+  const { calls, api } = inquiryHttp((method) => method === "POST" ? processedDto() : withdrawalDto());
+  const source = createHttpInquirySource(api);
+  const before = await source.get(7);
+  assert.deepEqual(before.locationRevocation, { eraseStoredLocations: true, outcome: null, processedAt: null, processedBy: null,
+    revocationId: null, revocationStatus: null });
+  assert.equal(before.deadline, "2026.12.14", "보낸 날(한국 시간 12.04) + 10일");
+  const processed = await source.processRevocation(7);
+  assert.deepEqual(calls, [["GET", "/admin/inquiries/7"], ["POST", "/admin/inquiries/7/location-revocation"]]);
+  assert.deepEqual(processed, { outcome: "ACCEPTED", processedAt: "2026.12.08 15:30", processedBy: "1", revocationId: "55",
+    revocationStatus: "PROCESSING", status: "WAITING", version: 1 });
+
+  // 처리한 뒤의 상세. 동의만 철회면 작업 ID·상태가 없다
+  const { api: after } = inquiryHttp(() => withdrawalDto({ eraseStoredLocations: false, outcome: "ACCEPTED",
+    processedAt: "2026-12-08T06:30:00Z", processedBy: 1 }, { version: 1 }));
+  assert.deepEqual((await createHttpInquirySource(after).get(7)).locationRevocation, { eraseStoredLocations: false,
+    outcome: "ACCEPTED", processedAt: "2026.12.08 15:30", processedBy: "1", revocationId: null, revocationStatus: null });
+  // 다른 유형은 locationRevocation이 없다
+  const { api: other } = inquiryHttp(() => detailDto({ locationRevocation: null }));
+  assert.equal((await createHttpInquirySource(other).get(4)).locationRevocation, null);
+
+  for (const bad of [
+    detailDto({ locationRevocation: { eraseStoredLocations: true, outcome: null } }),
+    withdrawalDto({ eraseStoredLocations: "true" }),
+    withdrawalDto({ outcome: "DONE", processedAt: "2026-12-08T06:30:00Z", processedBy: 1 }),
+    withdrawalDto({ outcome: "ACCEPTED", processedAt: null, processedBy: 1 }),
+    withdrawalDto({ outcome: "ACCEPTED", processedAt: "2026-12-08T06:30:00Z", processedBy: 1, revocationId: 55 }),
+    withdrawalDto({ processedBy: 1 }),
+    withdrawalDto({}, { locationRevocation: null }),
+  ]) {
+    const { api: broken } = inquiryHttp(() => bad);
+    assert.equal(await codeOf(broken.get(7)), "INVALID_RESPONSE", JSON.stringify(bad));
+  }
+  for (const bad of [processedDto({ outcome: null }), processedDto({ version: -1 }), processedDto({ status: "DONE" })]) {
+    const { api: broken } = inquiryHttp(() => bad);
+    assert.equal(await codeOf(broken.processRevocation(7)), "INVALID_RESPONSE", JSON.stringify(bad));
+  }
+  const { api: elsewhere } = inquiryHttp(() => processedDto({ inquiryId: 8 }));
+  assert.equal(await codeOf(createHttpInquirySource(elsewhere).processRevocation(7)), "INVALID_RESPONSE",
+    "다른 문의의 결과를 이 문의에 덮어쓰지 않는다");
+});
+
+test("#956-S9 답변을 막는 409는 철회 미처리·종료 코드를 그대로 두고, 그 밖의 409는 CONFLICT다", async () => {
+  for (const [code, expected] of [["INQUIRY_REVOCATION_REQUIRED", "INQUIRY_REVOCATION_REQUIRED"], ["INQUIRY_CLOSED", "INQUIRY_CLOSED"],
+    ["CONFLICT", "CONFLICT"]] as const) {
+    const { api } = inquiryHttp(() => new ApiError(409, code, "막힘"));
+    assert.equal(await codeOf(api.answer(7, 0, "답")), expected, code);
+  }
+  const { api } = inquiryHttp(() => new ApiError(400, "VALIDATION", "위치정보 동의 철회 문의만 철회를 처리할 수 있어요."));
+  assert.equal(await codeOf(api.processRevocation(4)), "VALIDATION");
+});
+
+test("#956-S9 처리 기한은 한국 시간으로 보낸 날 + 10일이고, 그 날이 지난 답변 대기 문의만 기한 지남이다", () => {
+  // 한국 시간 11.20 11:00에 보낸 문의
+  const sent = "2026-11-20T02:00:00Z";
+  assert.deepEqual(withdrawalDeadline(sent, "WAITING", new Date("2026-11-30T14:59:59Z")), { deadline: "2026.11.30", overdue: false },
+    "기한 날 한국 시간 23:59:59까지는 기한 안이다");
+  assert.deepEqual(withdrawalDeadline(sent, "WAITING", new Date("2026-11-30T15:00:00Z")), { deadline: "2026.11.30", overdue: true });
+  assert.equal(withdrawalDeadline(sent, "ANSWERED", new Date("2026-12-31T00:00:00Z")).overdue, false, "답한 문의는 강조하지 않는다");
+  assert.equal(withdrawalDeadline(sent, "CLOSED", new Date("2026-12-31T00:00:00Z")).overdue, false);
+  // UTC로는 11.20이지만 한국 시간으로는 11.21에 보낸 문의
+  assert.equal(withdrawalDeadline("2026-11-20T15:30:00Z", "WAITING", new Date("2026-11-21T00:00:00Z")).deadline, "2026.12.01");
+});
+
+test("#956-S9 처리 결과에 맞는 답변 문구를 채우고, 탈퇴로 종료된 문의는 문구가 없다", () => {
+  assert.match(revocationAnswerTemplate("ACCEPTED", false)!, /위치 기능은 쓸 수 없고, 저장된 위치는 그대로 남아 있어요/);
+  assert.match(revocationAnswerTemplate("ACCEPTED", true)!, /위치·장소 이름과 산책 기록을 지우고 있어요/);
+  assert.equal(revocationAnswerTemplate("ON_HOLD", true),
+    "문의를 보내신 뒤 위치 이용에 다시 동의하셔서 철회를 처리하지 않았어요. 지금도 철회를 원하시면 문의하기로 다시 요청해 주세요.");
+  assert.equal(revocationAnswerTemplate("MEMBER_NOT_FOUND", false), null);
+  assert.deepEqual(["PROCESSING", "COMPLETED", "NONE"].map(revocationStatusLabel), ["지우는 중", "삭제 완료", "NONE"]);
+});
+
+test("#956-S9 데모 출처도 철회를 처리하기 전에는 답변을 막고, 처리하면 결과와 새 version으로 답할 수 있으며 다시 눌러도 같은 결과다", async () => {
+  const source = createPreviewInquirySource();
+  const waiting = await source.list("WAITING", 1);
+  const overdue = waiting.items.find((item) => item.id === 1)!;
+  assert.equal(overdue.deadline, "2026.11.30");
+  assert.equal(overdue.overdue, true, "기한이 지난 답변 대기 철회 요청은 강조한다");
+  assert.equal(waiting.items.find((item) => item.id === 7)!.deadline, "2026.12.18");
+  assert.equal(waiting.items.find((item) => item.id === 4)!.deadline, null);
+
+  const read = await source.get(7);
+  assert.equal(read.locationRevocation?.outcome, null);
+  assert.equal(await codeOf(source.answer(7, read.version, "답")), "INQUIRY_REVOCATION_REQUIRED");
+  const processed = await source.processRevocation(7);
+  assert.equal(processed.outcome, "ACCEPTED");
+  assert.equal(processed.revocationId, null, "동의만 철회면 삭제 작업이 없다");
+  assert.equal(processed.version, read.version + 1);
+  assert.deepEqual(await source.processRevocation(7), processed, "다시 눌러도 저장된 결과다");
+  assert.equal(await codeOf(source.answer(7, read.version, "처리 전 version")), "CONFLICT");
+  const saved = await source.answer(7, processed.version, revocationAnswerTemplate("ACCEPTED", false)!);
+  assert.equal(saved.status, "ANSWERED");
+
+  const erase = await source.processRevocation(1);
+  assert.deepEqual([erase.revocationId, erase.revocationStatus], ["9001", "PROCESSING"], "저장 위치 삭제는 작업이 생긴다");
+  assert.equal(await codeOf(source.processRevocation(4)), "VALIDATION", "위치 철회가 아닌 문의는 처리하지 않는다");
+  assert.equal((await source.get(2)).locationRevocation?.outcome, "MEMBER_NOT_FOUND");
 });
