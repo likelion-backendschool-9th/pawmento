@@ -2,6 +2,9 @@ package com.pawmento.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
@@ -31,10 +34,12 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
@@ -43,6 +48,7 @@ import com.pawmento.media.application.exception.MediaAssetNotFoundException;
 import com.pawmento.media.application.port.in.GetReportEvidenceMediaQuery;
 import com.pawmento.media.application.port.in.GetReportEvidenceMediaUseCase;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
+import com.pawmento.media.application.port.out.CheckReportEvidenceAccessPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.member.application.port.out.IssueTokenPort;
@@ -88,6 +94,9 @@ class AdminReportImageScenarioTest {
 	@Autowired ClearReportSnapshotsUseCase clearSnapshots;
 	@Autowired PurgeExpiredReportSnapshotsUseCase purgeSnapshots;
 	@Autowired PlatformTransactionManager transactionManager;
+
+	// 한 HTTP 요청 안에서 report의 확인과 media의 확인 사이에 역할을 회수하려고 media의 확인 포트를 감싼다
+	@MockitoSpyBean CheckReportEvidenceAccessPort evidenceAccess;
 
 	@Test
 	@DisplayName("#865-S1 상세는 신고 당시 이미지를 순서대로, 이미지 없는 신고는 빈 배열을 준다")
@@ -250,6 +259,35 @@ class AdminReportImageScenarioTest {
 		new TransactionTemplate(transactionManager)
 			.executeWithoutResult(status -> clearSnapshots.clearOfAuthor(author.id()));
 		assertThatThrownBy(() -> cleared.content().get()).isInstanceOf(MediaAssetNotFoundException.class);
+	}
+
+	@Test
+	@DisplayName("#865-S3 같은 요청에서 report 확인 뒤 media 확인 전에 관리자 역할이 회수되면 파일을 열지 않고 404다")
+	void rechecksCurrentRoleWithinSameRequest() throws Exception {
+		Member author = loginWithPet();
+		Member reporter = login();
+		long image = upload(author, "sample.png", "image/png");
+		drainWork();
+		long reportId = report(reporter, create(author, List.of(image)));
+		Long adminId = createMember(MemberRole.ADMIN);
+		Cookie admin = session(adminId, MemberRole.ADMIN);
+		String path = imagePath(reportId, image, "content");
+		mvc.perform(get(path).cookie(admin)).andExpect(status().isOk());
+		clearInvocations(evidenceAccess);
+
+		// 기본 웹 설정(요청 영속성 컨텍스트 유지)에서 report가 회원을 읽은 뒤, 따로 커밋된 변경으로 역할을 회수한다
+		doAnswer(invocation -> {
+			var revoke = new TransactionTemplate(transactionManager);
+			revoke.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+			revoke.executeWithoutResult(
+					status -> jdbc.update("UPDATE member SET role = 'USER' WHERE id = ?", adminId));
+			return invocation.callRealMethod();
+		}).when(evidenceAccess).canRead(adminId, reportId, image);
+
+		mvc.perform(get(path).cookie(admin))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		verify(evidenceAccess).canRead(adminId, reportId, image);
 	}
 
 	@Test

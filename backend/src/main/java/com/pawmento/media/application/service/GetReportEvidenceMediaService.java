@@ -49,8 +49,8 @@ public class GetReportEvidenceMediaService implements GetReportEvidenceMediaUseC
   }
 
   // 호출자가 먼저 확인했어도 파일을 열기 전 마지막으로 다시 본다. 권한이나 관계가 없으면 자산이 있는지도 알리지 않는다.
-  // get의 트랜잭션에서 처음 읽으므로 관리자 역할과 신고·이미지 관계는 지금 DB 값이다. 호출하는 report 서비스는 이 확인이
-  // 자기 트랜잭션에 참여하지 않게 트랜잭션을 열지 않는다. 다시 열 때는 트랜잭션 밖이라 각 조회가 새로 읽는다 (PR #1021 리뷰)
+  // report는 관리자 역할을 회원 엔티티가 아니라 값 조회로 읽고(GetCurrentMemberRoleUseCase), 신고·이미지 관계도 값 조회로 본다.
+  // 그래서 같은 요청에서 먼저 읽어 둔 회원 엔티티(요청 영속성 컨텍스트)와 상관없이 지금 DB 값으로 확인한다 (PR #1021 리뷰)
   private MediaAsset check(GetReportEvidenceMediaQuery q) {
     if (!reports.canRead(q.memberId(), q.reportId(), q.assetId()))
       throw new MediaAssetNotFoundException();
