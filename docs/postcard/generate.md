@@ -149,6 +149,7 @@
 - Given 콩이의 엽서 25장(완성·실패·만드는 중 섞임)이 있다
 - When  A가 `GET /api/v1/postcards?petId=10&size=20`을 부른다
 - Then  최근 요청 순으로 20장과 각 `status`, `nextCursor`를 받는다
+- 인코딩한 `size` 키도 받으며, 받지 않는 키의 잘못 인코딩된 값은 무시한다. 받는 키에 깨진 UTF-8·빈 값·중복이 있거나 커서에 부호가 붙으면 400·VALIDATION과 기존 안내 문구를 받는다. (고침 #141: 엽서 쿼리 공통 파서 적용)
 - When  A가 `cursor=<nextCursor>`로 다시 부른다
 - Then  나머지 5장과 `nextCursor: null`을 받는다
 - When  A가 `PROCESSING` 또는 `FAILED` 엽서의 이미지를 부른다
