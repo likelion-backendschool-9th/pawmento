@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
@@ -275,13 +275,12 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
 
 type PostResult =
   | { key: string; kind: "found"; post: PostDetail }
-  | { key: string; kind: "missing" }
-  | { key: string; kind: "error"; message: string; cached: PostDetail | undefined };
+  | { key: string; kind: "error"; message: string };
 
 export type PostVisibility = "public" | "hidden" | "missing";
 
 // 상세와 수정 폼이 쓰는 글 하나(#104-S4, S7). 404면 "missing"이다.
-// 이 탭에서 수정한 공개 글은 사본을 먼저 보여 주고 서버에서 숨김·삭제 여부를 확인한다.
+// 화면에 들어올 때마다 조회하고, 공개로 확인된 동안에만 공개 사본을 표시한다.
 export function usePost(api: PostApi, postId: string) {
   const key = changedKey(useApp().account?.id, postId);
   const [result, setResult] = useState<PostResult>();
@@ -289,46 +288,38 @@ export function usePost(api: PostApi, postId: string) {
   usePostRevision();
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
-  useEffect(() => {
-    const cached = changedPosts.get(key);
-    // 이미 숨겼거나 찾을 수 없는 글은 같은 탭에서 공유한 상태를 쓴다.
-    if (cached === null || cached?.hidden) return;
+  useLayoutEffect(() => {
+    if (changedPosts.get(key) === null) return;
     let cancelled = false;
-    // 요청을 보낸 뒤 이 글의 사본이 바뀌면 늦게 돌아온 응답을 버린다.
-    const isCurrent = () => !cancelled && changedPosts.get(key) === cached;
     api
       .get(postId)
       .then((post) => {
-        if (!isCurrent()) return;
-        if (cached && post.hidden) {
+        if (cancelled || changedPosts.get(key) === null) return;
+        if (post.hidden) {
           publish(key, post);
           return;
         }
-        setResult({ key, kind: "found", post: cached ?? post });
+        setResult({ key, kind: "found", post });
       })
       .catch((cause) => {
-        if (!isCurrent()) return;
+        if (cancelled || changedPosts.get(key) === null) return;
+        if (isNotFound(cause)) {
+          publish(key, null);
+          return;
+        }
         return communityFailure(cause, {
           toLogin,
           recheckPet,
           showError: () => {
-            if (!isCurrent()) return;
-            if (isNotFound(cause)) {
-              if (cached) publish(key, null);
-              else setResult({ key, kind: "missing" });
-            } else if (!cached || (cause instanceof ApplicationError && cause.code === "PET_REQUIRED")) {
-              setResult({
-                key,
-                kind: "error",
-                message: message(cause, "글을 불러오지 못했어요."),
-                cached,
-              });
-            }
+            if (cancelled) return;
+            setResult({ key, kind: "error", message: message(cause, "글을 불러오지 못했어요.") });
           },
         });
       });
     return () => {
       cancelled = true;
+      // Next가 화면을 숨길 때 조회 결과를 지워, 돌아왔을 때 다시 확인한다.
+      setResult(undefined);
     };
   }, [api, postId, key, attempt, toLogin, recheckPet]);
   const retry = useCallback(() => {
@@ -350,15 +341,15 @@ export function usePost(api: PostApi, postId: string) {
   }, [api, key, postId]);
   const current = result?.key === key ? result : undefined;
   const changed = changedPosts.get(key);
-  const error = current?.kind === "error" && current.cached === changed ? current : undefined;
-  const post =
-    changed === null
-      ? undefined
-      : (changed ?? (current?.kind === "found" ? current.post : undefined));
+  const post = changed?.hidden
+    ? changed
+    : current?.kind === "found" && changed !== null
+      ? changed ?? current.post
+      : undefined;
   const status: "loading" | "found" | "missing" | "error" =
-    changed === null || (changed === undefined && current?.kind === "missing")
+    changed === null
       ? "missing"
-      : error
+      : current?.kind === "error"
         ? "error"
         : post
           ? "found"
@@ -366,7 +357,7 @@ export function usePost(api: PostApi, postId: string) {
   return {
     status,
     post,
-    error: error?.message ?? "",
+    error: current?.kind === "error" ? current.message : "",
     retry,
     checkForHiddenPost,
   };
