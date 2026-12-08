@@ -1,0 +1,101 @@
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 99px;
+  background: var(--surface-card);
+}
+.tab,
+.activeTab {
+  min-height: 40px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.activeTab {
+  background: var(--brand-primary);
+  color: white;
+}
+.error {
+  margin: 0;
+  color: var(--text-danger);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.retry,
+.more {
+  border: 1px solid var(--border-default);
+  border-radius: 99px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.retry {
+  margin-top: 12px;
+  padding: 8px 16px;
+}
+.more {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.meta em {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-style: normal;
+  font-size: 11px;
+}
+.statusWAITING {
+  background: var(--surface-muted, rgba(0, 0, 0, 0.05));
+  color: var(--text-secondary);
+}
+.statusANSWERED {
+  background: var(--brand-primary);
+  color: white;
+}
+.statusCLOSED {
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+.answer {
+  margin: 0 17px 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-muted, rgba(0, 0, 0, 0.04));
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.answer strong {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.answer time {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+}
+.answer p {
+  margin: 0;
+  color: var(--text-primary);
+}
