@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.pawmento.postcard.domain.PostcardPolicy;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import com.pawmento.postcard.application.port.in.CleanupPostcardFilesUseCase;
 import com.pawmento.postcard.application.port.in.DeletePostcardCommand;
@@ -108,8 +109,15 @@ class PostcardArchiveScenarioTest extends PostcardScenarioSupport {
     var newest = new ArrayList<>(ids);
     Collections.reverse(newest);
 
+    String listUrl = "/api/v1/postcards?petId=" + pet;
+    for (String query : List.of("&size=%C3%28", "&cursor=%2B1", "&size=20&%73ize=10", "&size="))
+      call(a, get(URI.create(listUrl + query)))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("VALIDATION"))
+          .andExpect(jsonPath("$.message").value("요청 값이 올바르지 않아요."));
+
     String first =
-        call(a, get("/api/v1/postcards?petId=" + pet + "&size=20"))
+        call(a, get(URI.create(listUrl + "&%73ize=20&unknown=%C3%28")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items", hasSize(20)))
             .andExpect(jsonPath("$.items[0].postcardId").value(newest.get(0)))
