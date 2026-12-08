@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GetPostcardUsageService implements GetPostcardUsageUseCase {
   private final LoadPostcardPetPort pets;
   private final LoadPostcardPolicyPort policies;
+  private final CheckPostcardAdminPort admins;
   private final PostcardUsagePort usage;
   private final Clock clock;
 
@@ -21,7 +22,7 @@ public class GetPostcardUsageService implements GetPostcardUsageUseCase {
   @Transactional(readOnly = true)
   public GetPostcardUsageResult get(GetPostcardUsageQuery q) {
     pets.loadOwned(q.memberId(), q.petId());
-    var policy = policies.load();
+    var policy = policies.load().forMember(admins.isAdmin(q.memberId()));
     long used = usage.memberCount(LocalDate.ofInstant(clock.instant(), Postcard.ZONE), q.memberId());
     return new GetPostcardUsageResult(
         policy.beta(), policy.dailyLimitPerMember(), used, policy.remaining(used));

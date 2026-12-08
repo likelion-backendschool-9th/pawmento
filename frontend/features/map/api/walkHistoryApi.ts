@@ -3,6 +3,7 @@ import type { ApiClient } from "../../../lib/http/apiClient.ts";
 import type { WalkStatus } from "../types/Walk.ts";
 import type { WalkDayList, WalkDays } from "../types/WalkRecord.ts";
 import { isValidDate } from "../utils/walkRecord.ts";
+import { loadShareMap } from "./walkShareMapApi.ts";
 
 type WalksDto = {
   walks: {
@@ -81,6 +82,11 @@ export function createWalkHistoryApi(http: ApiClient) {
     async deleteWalk(walkId: string): Promise<void> {
       if (!/^[1-9]\d*$/.test(walkId)) throw new ApplicationError("VALIDATION", "산책 기록을 확인해 주세요.");
       await http.delete(`/maps/walks/${walkId}`);
+    },
+
+    // 공유 카드의 지도 바탕(#979-R5). 받지 못하면 null이다
+    loadShareMap(walkId: string) {
+      return loadShareMap(walkId);
     },
   };
 }

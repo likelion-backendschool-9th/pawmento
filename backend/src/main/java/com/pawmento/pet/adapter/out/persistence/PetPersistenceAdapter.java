@@ -12,18 +12,20 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.pet.application.exception.PetConcurrentModificationException;
 import com.pawmento.pet.application.exception.PetHasRecordsException;
 import com.pawmento.pet.application.port.out.DeletePetPort;
+import com.pawmento.pet.application.port.out.LoadPetModePort;
 import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LoadPetsByIdsPort;
 import com.pawmento.pet.application.port.out.LoadPetProfilePhotoReferencePort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
+import com.pawmento.pet.domain.PetMode;
 
 import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
 public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePetPort,
-		LoadPetProfilePhotoReferencePort, LoadPetsByIdsPort {
+		LoadPetProfilePhotoReferencePort, LoadPetsByIdsPort, LoadPetModePort {
 
 	private final PetJpaRepository petJpaRepository;
 	private final PetSelectionJpaRepository petSelections;
@@ -62,6 +64,11 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 	@Override
 	public Optional<Pet> findById(Long petId) {
 		return petJpaRepository.findById(petId).map(PetJpaEntity::toDomain);
+	}
+
+	@Override
+	public Optional<PetMode> loadCurrentMode(Long petId) {
+		return petJpaRepository.findModeById(petId);
 	}
 
 	@Override

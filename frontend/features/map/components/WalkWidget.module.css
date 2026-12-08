@@ -44,10 +44,6 @@
   --walk-distance: #547614;
   --walk-time: #303131;
   --walk-divider: #e2dace;
-  --walk-stool-paper: #fce9d1;
-  --walk-stool-ink: #804a0b;
-  --walk-urine-paper: #d8e8fc;
-  --walk-urine-ink: #074fe1;
   --walk-photo-paper: #e8efcf;
   --walk-photo-ink: #31531f;
   padding: 14px 14px max(10px, env(safe-area-inset-bottom));
@@ -62,8 +58,6 @@
 .events button, .pause { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .events button { border: 0; border-radius: 14px; min-height: 44px; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 700; }
 .events svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.events [data-kind="stool"] { background: var(--walk-stool-paper); color: var(--walk-stool-ink); }
-.events [data-kind="urine"] { background: var(--walk-urine-paper); color: var(--walk-urine-ink); }
 .events [data-kind="photo"] { background: var(--walk-photo-paper); color: var(--walk-photo-ink); }
 .controls { margin-top: 10px; }
 .controls .action, .pause { min-height: 48px; border-radius: 16px; font-weight: 700; }

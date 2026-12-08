@@ -18,6 +18,7 @@ import com.pawmento.map.application.port.out.RequireLocationConsentPort;
 import com.pawmento.map.application.port.out.RecordLocationUsagePort;
 import com.pawmento.map.application.port.out.SaveWalkPointsPort;
 import com.pawmento.map.application.port.out.SaveWalkPort;
+import com.pawmento.map.application.port.out.VerifyPetAccessPort;
 import com.pawmento.map.application.port.out.WalkOwnership;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.WalkPoint;
@@ -35,6 +36,7 @@ class AddWalkPointsService implements AddWalkPointsUseCase {
 	private final LoadWalkPointsPort loadWalkPointsPort;
 	private final SaveWalkPointsPort saveWalkPointsPort;
 	private final SaveWalkPort saveWalkPort;
+	private final VerifyPetAccessPort verifyPetAccessPort;
 	private final Clock clock;
 
 	/**
@@ -57,6 +59,8 @@ class AddWalkPointsService implements AddWalkPointsUseCase {
 		Walk.requireOwner(ownership.createdBy(), command.memberId());
 		requireLocationConsentPort.requireConsent(command.memberId());
 		lockPetWalksPort.lock(ownership.petId());
+		// 기억의 정원으로 바뀌기 전에 열린 채로 남은 산책에는 좌표를 더 쌓지 않는다. 끝내기는 막지 않는다 (#979-S7)
+		verifyPetAccessPort.requireWalkable(ownership.petId());
 		Walk walk = loadWalkPort.loadByIdForUpdate(command.walkId()).orElseThrow(WalkNotFoundException::new);
 		// 잠금을 기다린 시간까지 반영하려고 잠금을 얻은 뒤에 읽는다.
 		// DB가 마이크로초까지 저장하므로 처음부터 맞춘다. 같은 좌표를 다시 보내도 같은 값으로 비교된다
