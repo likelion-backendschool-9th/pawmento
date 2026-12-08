@@ -21,6 +21,8 @@
 - Given A가 관리자일 때 오늘 4장을 요청한 뒤 DB의 역할이 `USER`로 바뀌었다
 - When  A가 로그인을 새로 하지 않고 5번째를 요청한다
 - Then  409와 `message: "엽서는 베타 기간에 하루 3장까지 만들 수 있어요."`를 받고 엽서 행이 늘지 않는다
+- When  A가 같은 세션으로 `GET /api/v1/postcards/usage?petId=10`을 부른다
+- Then  `{"beta": true, "dailyLimit": 3, "usedToday": 4, "remainingToday": 0}`을 받는다
 
 ## 2. 전체 상한 유지 (#993-R2)
 서비스 전체 하루 상한은 역할과 상관없이 적용한다.
