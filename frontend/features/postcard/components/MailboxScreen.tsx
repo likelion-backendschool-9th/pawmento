@@ -187,9 +187,9 @@ function PostcardComposer({ pet }: { pet: Pet }) {
     }
   }
 
-  return <MailboxOpening archiveHref={`${garden}/mailbox`} gardenHref={garden} opening={opening}>
+  return <MailboxOpening archiveHref={`${garden}/mailbox`} opening={opening}>
     {!opening && <>
-      <h1>소중한 기억을 담은 편지가 도착했어요.</h1>
+      <h2>소중한 기억을 담은 편지가 도착했어요.</h2>
       <p>함께했던 순간 중 하나를 골라 한 장의 엽서에 담아요.</p>
     </>}
     {opening ? <MailboxWaiting>엽서 미리보기를 준비하고 있어요.</MailboxWaiting>

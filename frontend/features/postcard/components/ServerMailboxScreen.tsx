@@ -201,9 +201,9 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
   }
 
   const garden = `/pets/${petId}/garden`;
-  return <MailboxOpening archiveHref={`${garden}/mailbox`} gardenHref={garden} opening={submitting}>
+  return <MailboxOpening archiveHref={`${garden}/mailbox`} opening={submitting}>
     {!submitting && <>
-      <h1>소중한 기억을 담은 편지가 도착했어요.</h1>
+      <h2>소중한 기억을 담은 편지가 도착했어요.</h2>
       <p>함께했던 순간 중 하나를 골라 한 장의 엽서에 담아요.</p>
     </>}
     <div hidden={submitting}><MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? updateRemaining : undefined} /></div>

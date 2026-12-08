@@ -1,63 +1,45 @@
-.dialog {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  color: #514858;
-  background: #eee7ee;
+.mailboxPage {
+  width: min(100%, 480px);
+  margin-inline: auto;
+  color: var(--text-primary);
 }
-.dialog::backdrop { background: #372d40; }
-.garden {
-  position: fixed;
-  inset: -12px;
-  pointer-events: none;
-  background: linear-gradient(180deg, #eae2ed35, #efe8ef83 45%, #f8f1eb 95%), url("/images/watercolor-garden.png") center / cover;
-  filter: blur(6px);
-}
-.dialog[data-phase="intro"] { animation: appear .55s both; }
-.dialog[data-phase="intro"] .garden { animation: soften 4.1s both; }
 .scene {
   position: relative;
-  width: min(100%, 36rem);
-  min-height: 100dvh;
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  padding: max(12px, env(safe-area-inset-top)) clamp(16px, 5vw, 32px) max(22px, env(safe-area-inset-bottom));
+  isolation: isolate;
+  overflow: clip;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
 }
-.controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  z-index: 2;
+.garden {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #f1eaf36b, #fff9f1af), url("/images/watercolor-garden.png") center 48% / cover;
+  filter: blur(2px);
 }
-.controls a, .skip {
+.mailboxPage[data-phase="intro"] .garden { animation: soften 4.1s both; }
+.skip {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
   min-height: 44px;
-  min-width: 44px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid #fff9;
+  padding-inline: 12px;
+  border: 1px solid var(--border-default);
   border-radius: 999px;
-  background: #fffaf4e8;
-  color: #514858;
+  background: var(--surface-card);
+  color: var(--text-primary);
   font: inherit;
   font-size: .85rem;
-  padding-inline: 12px;
 }
 .art {
   position: relative;
   display: grid;
   place-items: center;
-  min-height: clamp(190px, 34dvh, 320px);
+  height: clamp(179px, 50vw, 231px);
   perspective: 750px;
   pointer-events: none;
 }
@@ -97,7 +79,7 @@
 .mailbox i { position: absolute; inset: 25px auto auto 148px; width: 30px; height: 12px; border-radius: 4px; background: #d3a194; }
 .envelope {
   position: relative;
-  width: min(64vw, 265px);
+  width: min(57vw, 228px);
   aspect-ratio: 1.62;
   border-radius: 8px;
   background: #f2dfcb;
@@ -135,22 +117,22 @@
   color: #a1889d;
   transform: translateY(16%);
 }
-.dialog[data-phase="intro"] .mailbox { animation: mailbox 4.1s both; }
-.dialog[data-phase="intro"] .mailbox span { animation: door 4.1s both; }
-.dialog[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
-.dialog[data-phase="opening"] .flap { animation: unfold .85s .1s both; }
-.dialog[data-phase="opening"] .seal { animation: appear .25s reverse both; }
-.dialog[data-phase="opening"] .insert { animation: lift .9s .35s both; }
-.content { animation: reveal .42s ease-out both; padding: 0 0 12px; }
-.content > h1 { font-size: clamp(1.2rem, 5vw, 1.65rem); margin: 0 0 6px; text-align: center; }
-.content > p { margin: 0 0 16px; text-align: center; line-height: 1.55; }
+.mailboxPage[data-phase="intro"] .mailbox { animation: mailbox 4.1s both; }
+.mailboxPage[data-phase="intro"] .mailbox span { animation: door 4.1s both; }
+.mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
+.mailboxPage[data-phase="opening"] .flap { animation: unfold .85s .1s both; }
+.mailboxPage[data-phase="opening"] .seal { animation: appear .25s reverse both; }
+.mailboxPage[data-phase="opening"] .insert { animation: lift .9s .35s both; }
+.content { animation: reveal .42s ease-out both; margin-top: 16px; }
+.content > h2 { font-size: 1.13rem; margin: 0 0 6px; line-height: 1.45; word-break: keep-all; }
+.content > p { margin: 0 0 12px; line-height: 1.55; color: var(--text-secondary); font-size: .9rem; }
 .form {
-  padding: clamp(14px, 4vw, 22px);
+  padding: 14px;
   display: grid;
   gap: 12px;
-  background: #fffdf8f5;
+  background: var(--surface-card);
   border: 1px solid var(--mode-border);
-  border-radius: 22px;
+  border-radius: 16px;
   box-shadow: var(--shadow-card);
 }
 .form label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
@@ -158,12 +140,11 @@
 .form details { font-size: .88rem; line-height: 1.55; }
 .form summary { cursor: pointer; padding: 8px 0; }
 .form p { margin: 0; }
-.skip { margin: auto auto 2vh; }
 .waiting { text-align: center; padding: 22px; border-radius: 22px; background: var(--mode-card); }
 .waiting span { display: inline-grid; place-items: center; color: var(--brand-primary); animation: breathe 2s ease-in-out infinite; }
 @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
 @keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes soften { 0%, 45% { filter: blur(0); } 100% { filter: blur(6px); } }
+@keyframes soften { 0%, 45% { filter: blur(0); } 100% { filter: blur(2px); } }
 @keyframes mailbox { 0% { opacity: 0; transform: translateY(18px); } 22%, 62% { opacity: 1; transform: translateY(18px); } 100% { opacity: 0; transform: translateY(30px) scale(.85); } }
 @keyframes door { 0%, 26% { transform: rotateX(0); } 45%, 100% { transform: rotateX(-75deg); } }
 @keyframes delivery {
@@ -176,7 +157,7 @@
 @keyframes lift { to { transform: translateY(-43%) rotate(-4deg); } }
 @keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {
-  .dialog, .dialog *, .dialog *::before, .dialog *::after, .waiting span { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
+  .mailboxPage, .mailboxPage *, .mailboxPage *::before, .mailboxPage *::after, .waiting span { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
 }
 .archive { margin-inline: auto; max-width: 50rem; }
 .archiveCard { position: relative; background: #fffaf0; }
