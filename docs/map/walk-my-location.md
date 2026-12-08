@@ -164,6 +164,34 @@
 - Then  지도 이미지는 424×280(`scale=2`로 848×560)이고, 확대 단계는 경로가 이 칸에 들어가게 고른다. `X-Map-Size`는 `424x280@2`다 (고침 #979-S12: 칸 848×334를 848×560으로 키움)
 - Then  화면은 같은 크기로 경로를 지도 위에 겹친다
 
+## 10. 추억 지도 두 칸을 한 화면처럼 (#1007-R10)
+기억의 정원의 추억 지도는 "산책 기록"과 "추억 핀" 두 칸인데, 두 칸이 다른 화면처럼 보인다. 다이어리 → 지도는 추억 핀부터 열리고, 산책 기록 칸만 본문 여백이 없어 제목·칸이 화면 끝에 붙고 폭이 다르며, 제목 아래 문구도 칸마다 다르다. 칸을 누르면 잠깐 일반 모드 색이 번쩍인 뒤 넘어간다.
+
+#1007-S22 지도를 누르면 산책 기록부터 [테스트]
+- Given 기억의 정원 반려동물의 일기·오늘의 질문·달력 화면이다
+- When  다이어리 칸의 "지도"를 누른다
+- Then  산책 기록(`/pets/{petId}/map/walks`)이 열리고 "산책 기록"이 선택되어 있다
+- Given 일반 모드 반려동물이다
+- Then  "지도"는 지금처럼 기억 핀(`/pets/{petId}/map`)을 연다
+
+#1007-S23 같은 틀 [테스트]
+- Given 기억의 정원의 추억 지도다
+- When  "산책 기록"과 "추억 핀"을 오간다
+- Then  두 칸 모두 본문 여백(좌우 18px)이 같고, 제목·문구·다이어리 칸·전환의 크기와 자리가 그대로다. 아래 본문만 바뀐다
+- Then  산책 기록에서도 하단 메뉴는 다이어리가 선택되어 있다. 일반 모드의 산책 기록(홈에서 들어옴)은 지금처럼 지도 메뉴가 선택되고 본문 여백을 둔다
+- Then  지도가 본문을 가득 채우는 화면은 정보 지도와 산책하기(`/map/walk`)뿐이다
+
+#1007-S24 제목 아래 문구 [테스트]
+- Given 추억 지도의 제목 "추억 지도"다
+- Then  기억의 정원은 두 칸 모두 "함께 걸은 길과 추억을 남긴 장소를 다시 만나요."를 쓴다
+- Then  일반 모드의 다이어리 지도는 기억 핀만 있어(산책 기록은 홈에서 연다) "추억을 남긴 장소를 지도에서 다시 만나요."를 쓴다
+
+#1007-S25 칸을 오갈 때 색이 번쩍이지 않는다 [테스트]
+- Given 기억의 정원 반려동물의 추억 지도다
+- When  "산책 기록"이나 "추억 핀"을 누른다(주소가 바뀌어 같은 아이를 다시 확인한다)
+- Then  다시 확인하는 동안에도 화면 틀은 정원 색 그대로이고, "아이의 공간을 확인하고 있어요…" 줄을 띄우지 않는다. 화면은 확인이 끝날 때까지 누를 수 없다
+- Then  다른 아이를 확인하거나 접근을 잃었으면 이전 아이의 모드를 보이지 않는다
+
 ## 범위 밖
 - 예시 지도(네이버 지도를 못 쓸 때의 `StaticWalkCanvas`): 지도를 움직일 수 없어 따라가기와 버튼이 필요 없다. 지금처럼 경로를 칸에 맞춰 그린다.
 - 지도를 보는 방향으로 돌리기(헤딩 업): 이번에는 북쪽이 위인 지도에 빛줄기만 돌린다.
@@ -195,7 +223,12 @@
    - 파일: `walkShareCard.ts`(지도 칸·거리 칸·카드 높이), `map/domain/ShareMapFrame.java`(`HEIGHT` 167 → 280), `ShareMapFrameTest`·`NaverStaticMapAdapterTest`·`tests/walk-share-map.test.ts`(크기 기대값), `docs/map/walk-garden-mode.md`(#979-S12 고침 표기)
    - 확인: `./gradlew test --tests '*ShareMap*' --tests '*NaverStaticMap*'`, `node --experimental-strip-types --test tests/walk-share*.test.ts`, 실기기 공유
 
+9. 추억 지도 두 칸 맞추기 — S22~S25
+   - 파일: `memoryMapTabs.ts`(첫 칸 주소·문구), 새 `MemoryMapHeader.tsx`(두 칸이 같이 쓰는 위쪽), `ArchiveNavigation.tsx`(`mapHref`)와 이를 쓰는 다이어리·질문·사진 화면, `navigation.ts`의 `shellLayout`·`SpaceShell.tsx`(본문 여백·하단 메뉴), 새 `features/pet/utils/shownPet.ts`·`SelectedServerPet.tsx`·`AuthenticatedLayout.tsx`·`useConfirmedMapPet.ts`(다시 확인하는 동안의 모드), `docs/map/walk-garden-mode.md`(#979-S2)·`docs/map/memory-map-walks.md`(#967-S1) 고침 표기
+   - 확인: `node --experimental-strip-types --test tests/memory-map-tabs.test.ts tests/shown-pet.test.ts tests/mobile-design.test.ts`, `tsc --noEmit`, 실기기 직접 확인
+
 ## 정한 것
+- 기억의 정원에서 다이어리 → 지도는 산책 기록을 먼저 연다. 추억 지도 제목 아래 문구는 "함께 걸은 길과 추억을 남긴 장소를 다시 만나요."이고, 일반 모드는 걸은 길을 빼고 "추억을 남긴 장소를 지도에서 다시 만나요."로 쓴다. (사용자 결정)
 - 버튼은 추억 지도의 "내 위치" 버튼(#226)과 같은 모양으로 산책 지도 오른쪽 아래에 둔다. 따라가는 중이면 연한 바탕, 멈추면 흰 바탕이다. (사용자 결정)
 - 방향은 빛줄기 하나로만 보인다. 나침반 표시와 "내 위치를 따라가요" 같은 문구는 두지 않는다. (사용자 결정)
 - GPS 신호가 약하면 작은 문구만 띄우고, 지도에 오차 범위나 대략적인 위치를 그리지 않는다. (사용자 결정)
