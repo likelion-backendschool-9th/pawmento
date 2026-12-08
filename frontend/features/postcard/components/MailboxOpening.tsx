@@ -37,13 +37,11 @@ export function MailboxOpening({ archiveHref, opening, children }: {
       </CollectionHeading>
       <div className={styles.scene}>
         <div className={styles.garden} aria-hidden="true" />
+        <div className={styles.closedDoor} aria-hidden="true" />
         <div className={styles.art} aria-hidden="true">
-          <div className={styles.mailbox}><span /><i /></div>
           <div className={styles.envelope}>
             <div className={styles.insert}><Icon name="paw" size={28} /></div>
-            <div className={styles.fold} />
-            <div className={styles.flap} />
-            <div className={styles.seal}><Icon name="leaf" size={19} /></div>
+            <div className={styles.envelopeArtwork} />
           </div>
         </div>
         {intro && <button className={styles.skip} type="button" onClick={() => setIntro(false)}>건너뛰기</button>}

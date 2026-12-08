@@ -6,20 +6,29 @@
 .scene {
   position: relative;
   isolation: isolate;
+  margin-top: clamp(20px, 5svh, 44px);
   overflow: clip;
   border: 1px solid var(--border-default);
   border-radius: 22px;
   background: var(--surface-card);
   box-shadow: var(--shadow-card);
 }
-.garden {
+.garden, .closedDoor {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, #f1eaf36b, #fff9f1af), url("/images/watercolor-garden.png") center 48% / cover;
-  filter: blur(2px);
+  background: #57445e url("/images/postcards/garden-mailbox.webp") center / cover;
+}
+.garden {
+  filter: brightness(.74) blur(2px);
+  scale: 1.03;
+}
+.closedDoor {
+  background-image: url("/images/postcards/garden-mailbox-closed.webp");
+  opacity: 0;
 }
 .mailboxPage[data-phase="intro"] .garden { animation: soften 4.1s both; }
+.mailboxPage[data-phase="intro"] .closedDoor { animation: openDoor 4.1s both; }
 .skip {
   position: absolute;
   right: 10px;
@@ -39,73 +48,21 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: clamp(179px, 50vw, 231px);
+  height: clamp(234px, 34svh, 326px);
   perspective: 750px;
   pointer-events: none;
 }
-.mailbox {
-  position: absolute;
-  width: 162px;
-  height: 112px;
-  border-radius: 65px 65px 16px 16px;
-  background: linear-gradient(110deg, #ab6f69, #c38e84 52%, #966269);
-  box-shadow: 0 18px 26px #46324733, inset 3px 4px 10px #fff4;
-  opacity: 0;
-}
-.mailbox::before {
-  content: "";
-  position: absolute;
-  inset: 13px 21px 17px;
-  border-radius: 55px 55px 11px 11px;
-  background: #563b4b;
-}
-.mailbox::after {
-  content: "";
-  position: absolute;
-  width: 18px;
-  height: 55px;
-  background: #8a6964;
-  left: 72px;
-  top: 100%;
-  border-radius: 0 0 5px 5px;
-}
-.mailbox span {
-  position: absolute;
-  inset: 13px 21px 17px;
-  border-radius: 55px 55px 10px 10px;
-  background: linear-gradient(150deg, #dfa99b, #ad716d);
-  transform-origin: bottom center;
-}
-.mailbox i { position: absolute; inset: 25px auto auto 148px; width: 30px; height: 12px; border-radius: 4px; background: #d3a194; }
 .envelope {
   position: relative;
-  width: min(57vw, 228px);
-  aspect-ratio: 1.62;
-  border-radius: 8px;
-  background: #f2dfcb;
-  box-shadow: 0 17px 40px #4e3c5233;
+  width: min(56vw, 220px);
+  aspect-ratio: 1.55;
   isolation: isolate;
 }
-.fold, .flap {
+.envelopeArtwork {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-}
-.fold { background: linear-gradient(140deg, #f6e5d3, #fff4e2); clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%); }
-.flap { background: linear-gradient(#fff8e9, #f0dac5); clip-path: polygon(0 0, 100% 0, 50% 64%); transform-origin: center top; }
-.seal {
-  position: absolute;
-  top: 52%;
-  left: 50%;
-  translate: -50% -37%;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 48% 52% 45% 52%;
-  background: #a77c8c;
-  color: #fff5ed;
-  box-shadow: inset 0 0 0 3px #f7d9d34d, 0 2px 5px #65464c50;
+  background: url("/images/postcards/garden-envelope.webp") center / contain no-repeat;
+  filter: drop-shadow(0 10px 12px #1d122c60);
 }
 .insert {
   position: absolute;
@@ -117,12 +74,9 @@
   color: #a1889d;
   transform: translateY(16%);
 }
-.mailboxPage[data-phase="intro"] .mailbox { animation: mailbox 4.1s both; }
-.mailboxPage[data-phase="intro"] .mailbox span { animation: door 4.1s both; }
 .mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
-.mailboxPage[data-phase="opening"] .flap { animation: unfold .85s .1s both; }
-.mailboxPage[data-phase="opening"] .seal { animation: appear .25s reverse both; }
-.mailboxPage[data-phase="opening"] .insert { animation: lift .9s .35s both; }
+.mailboxPage[data-phase="opening"] .envelopeArtwork { animation: unfold .9s ease both; }
+.mailboxPage[data-phase="opening"] .insert { animation: lift .9s .2s both; }
 .content { animation: reveal .42s ease-out both; margin-top: 16px; }
 .content > h2 { font-size: 1.13rem; margin: 0 0 6px; line-height: 1.45; word-break: keep-all; }
 .content > p { margin: 0 0 12px; line-height: 1.55; color: var(--text-secondary); font-size: .9rem; }
@@ -142,19 +96,22 @@
 .form p { margin: 0; }
 .waiting { text-align: center; padding: 22px; border-radius: 22px; background: var(--mode-card); }
 .waiting span { display: inline-grid; place-items: center; color: var(--brand-primary); animation: breathe 2s ease-in-out infinite; }
-@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
 @keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes soften { 0%, 45% { filter: blur(0); } 100% { filter: blur(2px); } }
-@keyframes mailbox { 0% { opacity: 0; transform: translateY(18px); } 22%, 62% { opacity: 1; transform: translateY(18px); } 100% { opacity: 0; transform: translateY(30px) scale(.85); } }
-@keyframes door { 0%, 26% { transform: rotateX(0); } 45%, 100% { transform: rotateX(-75deg); } }
+@keyframes soften {
+  0%, 48% { filter: brightness(1) blur(0); }
+  100% { filter: brightness(.74) blur(2px); }
+}
+@keyframes openDoor {
+  0%, 25% { opacity: 1; }
+  40%, 100% { opacity: 0; }
+}
 @keyframes delivery {
-  0%, 34% { opacity: 0; transform: translateY(38px) scale(.32) rotate(-9deg); }
-  52% { opacity: 1; transform: translateY(4px) scale(.48) rotate(-7deg); }
-  80% { opacity: 1; transform: translateY(-12px) scale(1.02) rotate(2deg); }
+  0%, 32% { opacity: 0; transform: translate(-9%, -8%) scale(.32) rotate(-7deg); }
+  51% { opacity: 1; transform: translate(-6%, -3%) scale(.48) rotate(-6deg); }
   100% { opacity: 1; transform: none; }
 }
-@keyframes unfold { to { transform: rotateX(165deg); } }
-@keyframes lift { to { transform: translateY(-43%) rotate(-4deg); } }
+@keyframes unfold { to { transform: translateY(14%) rotate(5deg); opacity: .92; } }
+@keyframes lift { to { transform: translateY(-48%) rotate(-5deg); } }
 @keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {
   .mailboxPage, .mailboxPage *, .mailboxPage *::before, .mailboxPage *::after, .waiting span { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
