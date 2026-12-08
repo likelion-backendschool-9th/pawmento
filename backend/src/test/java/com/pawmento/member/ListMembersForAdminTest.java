@@ -32,7 +32,12 @@ class ListMembersForAdminTest {
 	void firstPage() {
 		Long newest = member();
 
-		AdminMemberPage page = listMembersForAdmin.list(new ListMembersForAdminQuery(null, 1));
+		// 다른 테스트가 id를 직접 정해(9001 등) 넣은 회원이 있을 수 있어, 맨 앞이 방금 넣은 회원이라고 기대하지 않는다
+		AdminMemberPage first = listMembersForAdmin.list(new ListMembersForAdminQuery(null, 1));
+		assertThat(first.members()).singleElement()
+			.satisfies(result -> assertThat(result.memberId()).isGreaterThanOrEqualTo(newest));
+
+		AdminMemberPage page = listMembersForAdmin.list(new ListMembersForAdminQuery(newest + 1, 1));
 		assertThat(page.members()).singleElement().satisfies(result -> {
 			assertThat(result.memberId()).isEqualTo(newest);
 			assertThat(result.tag()).isEqualTo("0001");
