@@ -44,3 +44,5 @@
 .modeNote { margin:0; text-align:center; font-size:14px; line-height:1.9; color:var(--text-secondary); text-wrap:balance; word-break:keep-all; overflow-wrap:anywhere; }
 @media(max-width:359px) { .form .modeChoice { min-height:170px; padding:24px 20px; } .modeChoice strong { font-size:22px; } .modeChoice small { max-width:156px; font-size:14px; } }
 
+/* 데모에는 없는 오류 안의 동작(사진 다시 선택 등). 오류가 날 때만 보인다(#888-S5) */
+.error button { margin-left:8px; padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }

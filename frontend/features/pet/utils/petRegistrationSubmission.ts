@@ -7,16 +7,35 @@ import type { ServerPetState } from "../types/ServerPet.ts";
 type RegistrationSession = { source: SessionSource; accountId: string | null };
 
 export type RegistrationState =
-  | { status: "idle"; message?: string }
+  // photoFailed: 등록 요청을 보내기 전 사진 준비(전처리·업로드·검증)에서 실패했다. 저장되지 않은 것이 확실해 사진을 바꿔 다시 보낼 수 있다(#888-S5)
+  | { status: "idle"; message?: string; photoFailed?: true }
   | { status: "saving" | "saved" }
   | { status: "unconfirmed" | "login-required"; message: string };
+
+// 사진 준비에서 난 오류를 감싼다. 등록 요청은 아직 보내지 않았다
+export class PetPhotoPreparationError extends Error {
+  readonly original: unknown;
+
+  constructor(original: unknown) {
+    super(messageOf(original));
+    this.original = original;
+  }
+}
+
+async function preparePhoto(prepare: () => Promise<number | undefined>) {
+  try {
+    return await prepare();
+  } catch (cause) {
+    throw new PetPhotoPreparationError(cause);
+  }
+}
 
 export async function registerPetWithPreparedPhoto(
   cache: { current: number | undefined },
   prepare: () => Promise<number | undefined>,
   register: (assetId: number) => Promise<ManagedPet>,
 ): Promise<ManagedPet> {
-  const assetId = cache.current ?? await prepare();
+  const assetId = cache.current ?? await preparePhoto(prepare);
   if (assetId === undefined) throw new Error("사진 요청이 취소됐어요.");
   cache.current = assetId;
 
@@ -60,11 +79,13 @@ export function createPetRegistrationSubmission(getSession: () => RegistrationSe
       pet = await register(input);
     } catch (cause) {
       if (!isCurrent()) return;
-      const code = cause instanceof ApplicationError ? cause.code : undefined;
-      const message = messageOf(cause);
+      const photoFailed = cause instanceof PetPhotoPreparationError;
+      const original = photoFailed ? cause.original : cause;
+      const code = original instanceof ApplicationError ? original.code : undefined;
+      const message = messageOf(original);
       if (code === "PET_REGISTRATION_UNCONFIRMED") update({ status: "unconfirmed", message });
       else if (code === "UNAUTHORIZED") update({ status: "login-required", message });
-      else update({ status: "idle", message });
+      else update(photoFailed ? { status: "idle", message, photoFailed: true } : { status: "idle", message });
       return;
     }
 

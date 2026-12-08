@@ -130,6 +130,14 @@ function ServerRegistration({ accountId }: { accountId: string }) {
     ), setState, finish);
   }
 
+  // 사진 준비에서 실패하면 입력과 고른 모드는 두고 소개 단계에서 사진만 다시 고른다(#888-S5)
+  function reselectPhoto(message: string | undefined) {
+    selectPhoto(null);
+    if (message) setPhotoError(message);
+    setState({ status: "idle" });
+    setChoosingMode(false);
+  }
+
   function startInMode() {
     if (connectFailed) {
       void connect(connectFailed.pet, connectFailed.step === "unsaved");
@@ -158,6 +166,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
         : error && <>
           {error}
           {state.status === "login-required" && <> <Link href="/sign-in?returnTo=/pets/new">로그인</Link></>}
+          {state.status === "idle" && state.photoFailed && <button type="button" onClick={() => reselectPhoto(error)}>사진 다시 선택</button>}
         </>}
       submitLabel={connectFailed
         ? connectFailed.step === "unsaved" ? "다시 저장" : "다시 확인"
