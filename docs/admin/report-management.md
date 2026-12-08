@@ -115,7 +115,7 @@
 
 ### 처리 저장과 순서
 
-- `reports`에 `processed_by`(처리한 관리자 id, FK 없음), `processed_at`(서버 시각, 마이크로초), `resolution_note`(앞뒤 공백을 지운 메모, 500자)를 더한다. PENDING이면 셋 다 null이고 RESOLVED·DISMISSED면 셋 다 있다. 이 조건은 CHECK 제약(`ck_reports_processed`)으로 `db/report-schema.sql`에 더하고, 이미 있으면 건너뛴다. 제약은 `NOT VALID`로 걸어 새로 쓰는 행만 검사한다. 서버에 이미 있는 행 때문에 서버가 뜨지 않는 일을 막기 위해서다. 컬럼은 ddl-auto update가 더한다. (고침 #92: 처리 구현)
+- `reports`에 `processed_by`(처리한 관리자 id, FK 없음), `processed_at`(서버 시각, 마이크로초), `resolution_note`(앞뒤 공백을 지운 메모, 500자)를 더한다. 처리 API는 RESOLVED·DISMISSED로 바꿀 때 셋을 늘 함께 쓴다. CHECK 제약(`ck_reports_processed_fields`)은 셋이 함께 비거나 함께 있는지와 PENDING이면 비어 있는지만 본다. 처리 API가 생기기 전 DB에서 바꾼 RESOLVED·DISMISSED 행은 셋이 비어 있는데, 처리한 행에 셋을 요구하면 그 행의 보관본을 비우는 하드 삭제 갱신이 제약에 걸려 롤백되기 때문이다. 제약은 `db/report-schema.sql`에 더하고, 이미 있으면 건너뛴다. 처음 건 `ck_reports_processed`는 같은 파일에서 지운다. (고침 #92: #970 리뷰) 제약은 `NOT VALID`로 걸어 새로 쓰는 행만 검사한다. 서버에 이미 있는 행 때문에 서버가 뜨지 않는 일을 막기 위해서다. 컬럼은 ddl-auto update가 더한다. (고침 #92: 처리 구현)
 - 처리 메모는 신고 설명과 같은 `TextTrim` 기준으로 앞뒤 공백을 지운 뒤 1~500자다. NUL과 짝이 없는 서로게이트는 신고 설명처럼 거절한다. 문구는 `처리 메모는 1~500자로 입력해 주세요.`와 `메모에 쓸 수 없는 문자가 있어요.`다.
 - 처리 서비스는 한 트랜잭션에서 아래 순서로 본다.
   1. 요청한 회원이 지금 ADMIN인지 DB 역할로 확인한다. 집계 API와 같은 `CheckReportAdminAccessPort`다. 아니면 403.
@@ -123,8 +123,9 @@
   3. 신고를 읽는다. 없으면 404.
   4. 처리자가 신고자이거나 `target_author_id`면 403이다. 신고 상태와 상관없이 먼저 본다. 문구는 `본인이 신고했거나 본인 글에 대한 신고는 처리할 수 없어요.`다.
   5. 상태가 PENDING이 아니거나 기대 버전이 다르면 409다. 문구는 `이미 처리됐거나 다른 관리자가 먼저 바꾼 신고예요. 다시 불러와 주세요.`다.
-  6. `id`, 기대 `version`, `status = 'PENDING'`이 모두 맞을 때만 상태·처리자·시각·메모를 쓰고 `version`을 1 올리는 조건부 갱신을 한다. 바뀐 행이 없으면 그 사이 다른 처리가 커밋된 것이라 409다.
-  7. RESOLVED면 대상 상태와 상관없이 community 숨김 입력 포트를 요청의 `targetVersion`과 함께 부른다. 공개 글만 숨기고 나머지는 그대로 두는 판단은 community가 한다. 숨김이 409로 실패하면 예외가 그대로 올라가 신고 갱신까지 롤백된다. DISMISSED는 숨김 포트를 부르지 않는다. 숨김 호출은 report의 `HideReportTargetPort`와 그 어댑터 `PostHideAdapter`가 맡는다. 상세 조회용 `PostReportTargetAdapter`와 그 테스트는 바꾸지 않으려고 어댑터를 나눴다. (고침 #92: 처리 구현)
+  6. RESOLVED면 대상 상태와 상관없이 community 숨김 입력 포트를 요청의 `targetVersion`과 함께 부른다. 공개 글만 숨기고 나머지는 그대로 두는 판단은 community가 한다. 숨김이 409로 실패하면 예외가 그대로 올라가 트랜잭션 전체가 롤백된다. DISMISSED는 숨김 포트를 부르지 않는다. 숨김 호출은 report의 `HideReportTargetPort`와 그 어댑터 `PostHideAdapter`가 맡는다. 상세 조회용 `PostReportTargetAdapter`와 그 테스트는 바꾸지 않으려고 어댑터를 나눴다. (고침 #92: 처리 구현)
+  7. `id`, 기대 `version`, `status = 'PENDING'`이 모두 맞을 때만 상태·처리자·시각·메모를 쓰고 `version`을 1 올리는 조건부 갱신을 한다. 바뀐 행이 없으면 그 사이 다른 처리가 커밋된 것이라 409이고 숨김도 롤백된다.
+  - 숨김(6)을 신고 갱신(7)보다 먼저 한다. 회원 하드 삭제는 글을 먼저 잠가 지우고 같은 신고의 보관본을 갱신한다. 처리가 신고를 먼저 잠그면 두 트랜잭션이 서로의 다음 행을 기다려 PostgreSQL이 한쪽을 교착 상태로 중단한다. 글 → 신고로 순서를 맞추면 늦은 쪽이 기다렸다가 진행한다. 숨김 포트는 저장 직후 flush해 그 자리에서 글 행을 잠근다. (고침 #92: #970 리뷰, #92-S11)
   8. 갱신한 상세를 다시 읽어 200으로 돌려준다.
 
 ### 처리 요청
@@ -256,6 +257,13 @@ PATCH /api/v1/admin/reports/101
 - Then 200이고 신고는 RESOLVED, 글 7은 숨겨진다
 - DISMISSED는 `targetVersion`이 달라도 200이다. 글을 바꾸지 않기 때문이다. (고침 #92: PR #863 리뷰로 새로 생긴 동작)
 
+#92-S11 실패: 회원 하드 삭제와 겹친 처리 [테스트]
+- Given 신고 101은 PENDING이고, 대상 글 7의 작성자가 하드 삭제 중이다. 하드 삭제 트랜잭션이 글 7을 잠가 지웠고 아직 신고 보관본을 비우지 않았다
+- When 관리자 A가 신고 101을 RESOLVED로 처리한다
+- Then A의 처리는 글 숨김에서 하드 삭제를 기다리고, 기다리는 동안 신고 101을 잠그지 않는다. 하드 삭제는 교착 없이 보관본을 비우고 커밋한다. 그 뒤 A의 숨김은 글이 지워져 409이고, 신고 101은 PENDING에 보관본이 비어 있다
+- Given 처리 API가 생기기 전 DB에서 DISMISSED로 바꿔 처리 필드가 빈 신고가 있다
+- Then 그 글 작성자의 하드 삭제가 이 신고의 보관본을 비워도 제약에 걸리지 않는다. 배포 전 운영 DB에 처리 필드가 빈 RESOLVED·DISMISSED 행이 있는지 `SELECT count(*) FROM reports WHERE status <> 'PENDING' AND processed_at IS NULL;`로 확인하고, 있으면 그 행은 1년 정리(#649)에서 기준 시각을 따로 정한다 (고침 #92: #970 리뷰로 새로 생긴 동작)
+
 ## 범위 밖
 
 - 신고 접수 구현은 Q1에서 담당·이슈를 따로 정한다. 사용자 접수 API를 관리자 계획에서 임의 구현하지 않는다
@@ -287,7 +295,7 @@ PATCH /api/v1/admin/reports/101
    - 선행: community 입력 포트 ①
    - 파일: `report/application/port/in/GetReportDetailUseCase.java`·`ReportDetailResult.java`, `report/application/port/out/FindReportDetailPort.java`·`FindTargetStatesPort.java`(버전), `report/application/service/GetReportDetailService.java`, `ReportPersistenceAdapter.java`·`ReportJpaRepository.java`(상세 읽기), `PostReportTargetAdapter.java`(버전 전달), `AdminReportController.java`·`ReportDetailResponse.java`
    - 확인: `./gradlew test --tests 'com.pawmento.report.*'`
-2. 처리·기각 — #92-S3, S4~S10의 처리 범위
+2. 처리·기각 — #92-S3, S4~S11의 처리 범위
    - 선행: 1, community 입력 포트 ②(#864)
    - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `HideReportTargetPort.java`·`PostHideAdapter.java`(숨김 호출, 고침 #92: 처리 구현), `AdminReportController.java`·`DecideReportRequest.java`
    - 확인: 같은 명령. S6·S8은 실제 PostgreSQL의 별도 트랜잭션과 latch로 확인한다
