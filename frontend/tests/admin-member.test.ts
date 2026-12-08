@@ -229,10 +229,19 @@ test("#748-S7 관련 신고가 500이면 일시 오류로 같은 본문을 다�
     assert.equal(await denied.listReports({ memberId: "101", cursor: null }).catch(reportHistoryFailure), expected);
     type Load = MemberLookupLoad<AdminMemberLookup, AdminMemberRow>;
     const found: Load = { request: 3, query: { memberId: "101" }, result: { state: "found", member: memberDto() as AdminMemberRow } };
-    const cleared = memberLookupLoad(found, { type: "deny", state: expected });
+    const cleared = memberLookupLoad(found, { type: "deny", request: found.request, state: expected });
     assert.deepEqual(cleared.result, { state: expected }, "찾은 회원과 이력 대신 안내만 남는다");
     assert.equal(memberLookupLoad(cleared, { type: "settle", request: 3, result: found.result! }), cleared,
       "안내로 바꾼 뒤 온 이전 조회 응답은 결과를 되살리지 않는다");
+
+    // A의 이력을 읽는 중 B를 검색했고, 그 뒤 A의 401·403이 늦게 와도 B의 조회는 이어진다 (PR #962 리뷰)
+    const searchingB = memberLookupLoad(found, { type: "submit", query: { memberId: "102" } });
+    const lateDeny = memberLookupLoad(searchingB, { type: "deny", request: found.request, state: expected });
+    assert.equal(lateDeny, searchingB, "이전 회원의 거절은 새 검색을 덮지 않는다");
+    const foundB = memberLookupLoad(lateDeny, {
+      type: "settle", request: searchingB.request, result: { state: "found", member: memberDto({ memberId: "102" }) as AdminMemberRow },
+    });
+    assert.equal(foundB.result?.state === "found" && foundB.result.member.memberId, "102", "B의 응답은 버려지지 않는다");
   }
 
   for (const page of [{ items: [reportDto(1, { reportId: 1 })], nextCursor: null }, { items: [reportDto(1, { relation: "OWNER" })], nextCursor: null },

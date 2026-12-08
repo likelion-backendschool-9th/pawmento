@@ -20,7 +20,8 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   onSubmit?: (query: Q | null) => void;
   /**
    * 찾은 회원 아래에 덧붙일 영역(소유 수와 관련 신고, #748-R3). request는 이번 조회의 번호라 같은 회원을 다시 찾아도 바뀐다.
-   * deny는 덧붙인 조회가 401·403일 때 회원 결과를 비우고 로그인·권한 안내로 바꾼다
+   * deny는 덧붙인 조회가 401·403일 때 회원 결과를 비우고 로그인·권한 안내로 바꾼다. 이 회원을 찾은 조회 번호를 함께 넘겨
+   * 그 뒤에 새 검색을 시작했으면 버려진다
    */
   children?: (member: R, context: { request: number; deny: (state: "unauthorized" | "forbidden") => void }) => ReactNode;
 }) {
@@ -84,7 +85,7 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
         <div><dt>계정 생성 시각 (KST)</dt><dd>{result.member.createdAt}</dd></div>
         <div><dt>계정 상태</dt><dd>{memberStatusLabels[result.member.status]}</dd></div>
       </dl>
-      {children?.(result.member, { request: load.request, deny: (state) => run({ type: "deny", state }) })}
+      {children?.(result.member, { request: load.request, deny: (state) => run({ type: "deny", request: load.request, state }) })}
     </>}
   </section>;
 }
