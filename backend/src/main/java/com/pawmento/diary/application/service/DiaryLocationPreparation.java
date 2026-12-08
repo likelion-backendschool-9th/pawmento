@@ -100,7 +100,8 @@ public class DiaryLocationPreparation {
                 value.sourceAssetId(),
                 value.consentRevision());
       return new DiaryWriteFeatures(
-          f.attachmentIds(), new DiaryLocationChange(f.location().kind(), value), snapshots);
+          f.attachmentIds(), new DiaryLocationChange(f.location().kind(), value), snapshots,
+          f.locationShareToken(), f.locationShareCandidate());
     }
     var change = f.location();
     if (change.kind() != DiaryLocationChange.Kind.MANUAL || change.intent().placeName() != null)
@@ -108,7 +109,8 @@ public class DiaryLocationPreparation {
     var v = change.intent();
     var name = lookup(member, revision, false, v.latitude(), v.longitude());
     return new DiaryWriteFeatures(
-        f.attachmentIds(), DiaryLocationChange.manual(v.latitude(), v.longitude(), name));
+        f.attachmentIds(), DiaryLocationChange.manual(v.latitude(), v.longitude(), name),
+        null, f.locationShareToken(), f.locationShareCandidate());
   }
 
   private String address(Long member, Long revision, double latitude, double longitude) {

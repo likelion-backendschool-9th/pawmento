@@ -21,6 +21,7 @@ public enum ErrorCode {
 	CONSENT_REQUIRED,
 	// 위치정보 이용약관에 동의하지 않아 위치 기능을 쓸 수 없음. 화면은 동의 시트를 띄움 (403, #506-S15)
 	LOCATION_CONSENT_REQUIRED,
+	DIARY_LOCATION_SHARE_CONFLICT,
 	// 입력값이 규칙에 맞지 않음 (400)
 	VALIDATION,
 	// 서버 자체 요청량 제한 초과 (429)

@@ -23,11 +23,9 @@ class MapPinReader {
 
 	private final CheckMapPinReadAccessPort access;
 
-	// createdBy가 null이면 가족 모두의 핀을, 아니면 그 회원의 핀만 읽는다
-	@Transactional(readOnly = true)
-	List<DiaryLocation> load(ListMapPinsQuery query, MapArea area, Long createdBy, int limit) {
-		access.requireAccess(query.memberId(), query.petId());
-		return loadMapPinsPort.loadInArea(query.petId(), createdBy, area, limit);
-	}
-
+  @Transactional(readOnly = true)
+  List<DiaryLocation> load(ListMapPinsQuery query, MapArea area, boolean familySharing, int limit) {
+    access.requireAccess(query.memberId(), query.petId());
+    return loadMapPinsPort.loadInArea(query.petId(), query.memberId(), area, familySharing, limit);
+  }
 }

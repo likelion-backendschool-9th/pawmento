@@ -4,7 +4,7 @@ import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createDiaryLocationApi, diaryLocationFailure } from "../features/diary/api/diaryLocationApi.ts";
 import { diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
 import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
-import { locationPickStep, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
+import { locationPickStep, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, diaryShareLocationKey } from "../features/diary/utils/photoAutoLocation.ts";
 import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 import { createUnsavedChangesGuard } from "../lib/unsavedChanges.ts";
 
@@ -120,4 +120,16 @@ test("#678-S6 미동의 회원은 위치를 붙이거나 사진 위치를 쓸 �
   assert.equal(diaryWriteFailure(required, "create"), "location-consent");
   assert.equal(diaryLocationFailure(required), "location-consent");
   assert.equal(diaryWriteFailure(new ApiError(403, "FORBIDDEN", "권한 없음"), "create"), "forbidden", "다른 403은 접근 확인");
+});
+
+
+test("#938-S1 [경계] AUTO 위치 공유 동의는 확인한 첨부와 후보 좌표에만 연결된다", () => {
+  const auto = { mode: "AUTO" } as const;
+  const confirmed = diaryShareLocationKey(auto, candidate, 1);
+  assert.ok(confirmed);
+  assert.equal(diaryShareLocationKey(auto, { ...candidate }, 1), confirmed);
+  assert.equal(diaryShareLocationKey(auto, undefined, 1), undefined);
+  assert.notEqual(diaryShareLocationKey(auto, candidate, 2), confirmed);
+  assert.notEqual(diaryShareLocationKey(auto, { ...candidate, sourceAssetId: "82" }, 1), confirmed);
+  assert.notEqual(diaryShareLocationKey(auto, { ...candidate, latitude: 38 }, 1), confirmed);
 });

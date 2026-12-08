@@ -22,7 +22,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
+import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
 import com.pawmento.family.application.port.in.LeaveFamilyCommand;
+import java.time.LocalDate;
 import com.pawmento.family.application.port.in.LeaveFamilyUseCase;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
@@ -72,6 +75,7 @@ class MapPinScenarioTest {
 	@Autowired private PetRegistrationPhotos pets;
 	@Autowired private SavePetFamilyMemberPort family;
 	@Autowired private LeaveFamilyUseCase leave;
+	@Autowired private CreateDiaryEntryUseCase diaries;
 
 	private record Guardian(long id, Cookie cookie) {
 	}
@@ -195,16 +199,26 @@ class MapPinScenarioTest {
 		Guardian me = signUpAndLogin();
 		Guardian other = signUpAndLogin();
 		family.save(PetFamilyMember.join(pet, other.id(), Instant.now()));
-		long mine = saveLocation(me, pet, 37.5, 127.0, "내 기록");
-		long theirs = saveLocation(other, pet, 37.5, 127.0, "남의 기록");
+	jdbcTemplate.update("""
+		insert into diary_location
+		(diary_id, pet_id, created_by, latitude, longitude, source, created_at, updated_at)
+		select id, ?, ?, 37.5, 127.0, 'MANUAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+		from generate_series(1000000, 1000500) as hidden(id)
+		""", pet, me.id());
+		long mine = sharedPin(me, other, 37.5, 127.0, "내 기록", LocationSource.MANUAL, null);
+		long theirs = sharedPin(other, me, 37.5, 127.0, "남의 기록", LocationSource.MANUAL, null);
 
-		for (Guardian current : new Guardian[]{me, other}) {
-			mockMvc.perform(pins(current, pet, AREA))
+	mockMvc.perform(pins(other, pet, AREA))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.pins.length()").value(2))
 				.andExpect(jsonPath("$.pins[0].diaryId").value(mine))
-				.andExpect(jsonPath("$.pins[1].diaryId").value(theirs));
-		}
+				.andExpect(jsonPath("$.pins[1].diaryId").value(theirs))
+				.andExpect(jsonPath("$.truncated").value(false));
+	mockMvc.perform(pins(me, pet, AREA))
+		.andExpect(status().isOk())
+		.andExpect(jsonPath("$.pins.length()").value(500))
+		.andExpect(jsonPath("$.truncated").value(true));
+
 		Guardian outsider = signUpAndLogin();
 		mockMvc.perform(pins(outsider, pet, AREA)).andExpect(status().isForbidden());
 		mockMvc.perform(pins(me, Long.MAX_VALUE, AREA)).andExpect(status().isNotFound());
@@ -224,13 +238,9 @@ class MapPinScenarioTest {
 		Guardian owner = signUpAndLogin();
 		Guardian viewer = signUpAndLogin();
 		family.save(PetFamilyMember.join(pet, viewer.id(), Instant.now()));
-		saveLocation(owner, pet, 37.5, 127.0, "공원");
-		saveLocation(owner, pet, 37.55, 127.05, "공원 입구");
-		// 사진 위치 핀은 출처 자산이 필요하다. 검증을 마친 사진 하나를 만들어 쓴다
-		long diaryId = RECORD_IDS.incrementAndGet();
-		diaryLocationStore.lock(diaryId);
-		diaryLocationStore.write(diaryId, pet, owner.id(), 0,
-				new DiaryLocationValue(37.6, 127.1, "카페", LocationSource.PHOTO_EXIF, pets.ready(owner.id())));
+		sharedPin(owner, viewer, 37.5, 127.0, "공원", LocationSource.MANUAL, null);
+		sharedPin(owner, viewer, 37.55, 127.05, "공원 입구", LocationSource.MANUAL, null);
+		sharedPin(owner, viewer, 37.6, 127.1, "카페", LocationSource.PHOTO_EXIF, pets.ready(owner.id()));
 		saveLocation(viewer, pet, 37.7, 127.2, "산책로");
 
 		for (int call = 0; call < 3; call++) {
@@ -251,6 +261,18 @@ class MapPinScenarioTest {
 				from location_usage_records where member_id = ? and purpose = 'FAMILY_VIEW' order by id
 				""", String.class, ownerId);
 	}
+
+  private long sharedPin(Guardian author, Guardian recipient, double latitude, double longitude,
+      String placeName, LocationSource source, Long assetId) {
+    long diaryId = diaries.create(new CreateDiaryEntryCommand(
+        author.id(), pet, "함께 본 위치", LocalDate.now(), "지도 테스트")).diaryId();
+    diaryLocationStore.lock(diaryId);
+    diaryLocationStore.write(diaryId, pet, author.id(), 0,
+        new DiaryLocationValue(latitude, longitude, placeName, source, assetId));
+    jdbcTemplate.update("insert into diary_location_shares values (?,?,?,CURRENT_TIMESTAMP)",
+        diaryId, recipient.id(), "diary-family-location-v1");
+    return diaryId;
+  }
 
 	private long saveLocation(Guardian guardian, long petId, double latitude, double longitude, String placeName) {
 		long diaryId = RECORD_IDS.incrementAndGet();

@@ -156,7 +156,7 @@ class OwnerRecordDeletionScenarioTest {
     }
     mvc.perform(get(diaryPath).cookie(f.owner().cookie()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.location.mode").value("MANUAL"));
+        .andExpect(jsonPath("$.location").isEmpty());
     assertThat(
             jdbc.queryForObject(
                 "select created_by from diary_location where diary_id=?", Long.class, diary))
@@ -607,7 +607,7 @@ class OwnerRecordDeletionScenarioTest {
         .andExpect(jsonPath("$.version").value(version))
         .andExpect(jsonPath("$.content").value(
             version == 1 ? "이전과 겹친 수정" : "가족과 함께 쓴 일기"))
-        .andExpect(jsonPath("$.location.mode").value("MANUAL"));
+        .andExpect(jsonPath("$.location").isEmpty());
     mvc.perform(delete(path + "&version=" + version).cookie(f.owner().cookie()))
         .andExpect(status().is(withdrawal ? 401 : 403));
     assertDiaryResources(id, asset, 1);

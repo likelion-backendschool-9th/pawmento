@@ -1,6 +1,9 @@
 package com.pawmento.diary.adapter.in.web;
 
 import com.pawmento.diary.application.port.in.*;
+import com.pawmento.diary.application.exception.DiaryLocationShareConflictException;
+import com.pawmento.global.error.ErrorCode;
+import com.pawmento.global.error.ErrorResponse;
 import com.pawmento.global.security.LoginMember;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -24,6 +27,22 @@ public class DiaryController {
   private final RevokeDiaryLocationConsentUseCase consents;
 
   private final GetDiaryFileUseCase files;
+  private final IssueDiaryLocationSharePreviewUseCase sharePreview;
+
+  @ExceptionHandler(DiaryLocationShareConflictException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  ErrorResponse shareConflict(DiaryLocationShareConflictException cause) {
+    return new ErrorResponse(ErrorCode.DIARY_LOCATION_SHARE_CONFLICT, cause.getMessage());
+  }
+
+  @PostMapping("/location-share-preview")
+  ResponseEntity<DiaryLocationShareResponse> locationSharePreview(
+      @LoginMember Long memberId, HttpServletRequest http) {
+    Long petId = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(DiaryLocationShareResponse.from(
+            sharePreview.issue(new IssueDiaryLocationSharePreviewCommand(memberId, petId))));
+  }
 
   @PostMapping("/location-consents/{assetId}/revoke")
   @ResponseStatus(HttpStatus.NO_CONTENT)

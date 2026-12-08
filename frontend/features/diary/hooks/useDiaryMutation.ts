@@ -25,7 +25,7 @@ export function useDiaryMutation(petId: string, operation: "create" | "edit" | "
     if (event === "pet-access-lost" && id === petId) setFailure(null);
     if (event === "pet-confirmed" && id === petId) setFailure(old => old === "forbidden" ? null : old);
   }), [subscribeAccess, petId]);
-  async function run<T>(request: () => Promise<T>, success: (value: T) => void, uncertain?: () => void, rejected?: () => void) {
+  async function run<T>(request: () => Promise<T>, success: (value: T) => void, uncertain?: () => void, rejected?: (failure: DiaryWriteFailure) => void) {
     const selected = getSnapshot();
     if (pending.current || selected.status !== "ready" || selected.pet?.id !== petId || !app.isHttpSessionCurrent(accountId, generation)) return;
     const ticket = scope.begin("diary-write");
@@ -41,7 +41,7 @@ export function useDiaryMutation(petId: string, operation: "create" | "edit" | "
       const error = diaryWriteFailure(cause, operation);
       // 401은 같은 세션의 다른 화면에서도 공통 만료로 반영한다.
       if (error === "unauthorized") scope.reject(ticket, "session-lost");
-      if (visible()) { setFailure(error); if (error === "unknown") uncertain?.(); else rejected?.(); }
+      if (visible()) { setFailure(error); if (error === "unknown") uncertain?.(); else rejected?.(error); }
       else if (mounted.current && epoch === accessEpoch.current) { setFailure(operation !== "delete" ? "unknown" : "failed"); if (operation !== "delete") uncertain?.(); }
     } finally {
       pending.current = false;

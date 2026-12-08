@@ -7,11 +7,6 @@ import com.pawmento.map.domain.DiaryLocation;
 
 public interface LoadMapPinsPort {
 
-	/**
-	 * 접근이 확인된 반려동물 하나의 위치 중, 영역 안에 있는 것을 오래된 순(id 순)으로 돌려준다.
-	 * authorId가 null이면 가족 전체, 값이 있으면 그 작성자만 조회한다. 서비스가 배포 설정으로 결정한다.
-	 * 영역의 경계선 위에 있는 위치도 포함한다. 최대 limit개까지만 돌려준다.
-	 */
-	List<DiaryLocation> loadInArea(Long petId, Long authorId, MapArea area, int limit);
-
+  /** 현재 가족 접근이 확인된 회원에게 보이는 핀만 id 순으로 최대 limit개 읽는다. */
+  List<DiaryLocation> loadInArea(Long petId, Long viewerId, MapArea area, boolean familySharing, int limit);
 }

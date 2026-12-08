@@ -16,6 +16,7 @@ public class RevokeDiaryLocationConsentTransaction {
   private final LoadDiaryEntryPort load;
   private final SaveDiaryEntryPort save;
   private final DiaryLocationManager locations;
+  private final DiaryLocationSharing sharing;
   private final java.time.Clock clock;
 
   @Transactional
@@ -41,8 +42,10 @@ public class RevokeDiaryLocationConsentTransaction {
               media.locations(e.getCreatedBy(), c.petId(), linked, linked),
               e.getLocationIntent(),
               false);
-      if (e.refreshAutomaticLocation(next, clock.instant()))
+      if (e.refreshAutomaticLocation(next, clock.instant())) {
         locations.synchronize(save.save(e), old, true);
+        sharing.clear(e.getId());
+      }
     }
     return true;
   }
