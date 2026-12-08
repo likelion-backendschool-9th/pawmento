@@ -1,12 +1,14 @@
 package com.pawmento.media.adapter.out.access;
 
 import com.pawmento.community.application.port.in.HasPostAttachmentUseCase;
+import com.pawmento.diary.application.port.in.HasDiaryAttachmentQuery;
 import com.pawmento.diary.application.port.in.HasDiaryAttachmentUseCase;
 import com.pawmento.media.application.port.out.InspectMediaReferencesPort;
 import com.pawmento.media.application.port.out.InspectPetProfileReferencePort;
 import com.pawmento.media.application.port.out.InspectReportSnapshotPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.pet.application.port.in.HasPetProfilePhotoUseCase;
+import com.pawmento.question.application.port.in.HasQuestionAttachmentQuery;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentUseCase;
 import com.pawmento.report.application.port.in.HasReportSnapshotAttachmentUseCase;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +27,8 @@ public class MediaReferenceAdapter
 
   @Override
   public boolean isReferenced(Long id) {
-    return diary.exists(id)
-        || question.exists(id)
+    return diary.exists(new HasDiaryAttachmentQuery(id))
+        || question.exists(new HasQuestionAttachmentQuery(id))
         || petPhotos.exists(id)
         || posts.exists(id)
         || load.findById(id).map(a -> a.getReferenceCount() != 0).orElse(true);
