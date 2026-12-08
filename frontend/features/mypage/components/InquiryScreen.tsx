@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import type { MyInquiry } from "@/features/inquiry/api/inquiryApi";
@@ -17,20 +17,17 @@ import {
   inquiryLength,
   type InquiryCategory,
 } from "@/features/inquiry/utils/inquiryForm";
+import {
+  EMPTY_INQUIRY_HISTORY,
+  InquiryHistoryLoader,
+  needsFirstInquiryPage,
+  type InquiryHistory as History,
+} from "@/features/inquiry/utils/inquiryHistory";
 import { SettingsPage } from "./SettingsPages";
 import settings from "./SettingsPages.module.css";
 import s from "./InquiryScreen.module.css";
 
 type Tab = "write" | "history";
-type History = {
-  items: MyInquiry[];
-  page: number;
-  totalPages: number;
-  loading: boolean;
-  error: string;
-};
-
-const EMPTY_HISTORY: History = { items: [], page: -1, totalPages: 0, loading: false, error: "" };
 
 // 문의하기와 내 문의 내역 (#956-R1·R2). 서버 세션에서만 보내고 읽는다. 데모 계정은 서버에 회원이 없어 보내지 않는다
 export function InquiryScreen() {
@@ -44,65 +41,46 @@ export function InquiryScreen() {
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-  const [history, setHistory] = useState<History>(EMPTY_HISTORY);
+  const [history, setHistory] = useState<History>(EMPTY_INQUIRY_HISTORY);
   const [opened, setOpened] = useState<string | null>(null);
-  // "더 보기"의 늦게 온 응답을 버리려고 조회마다 번호를 붙인다. 목록을 처음부터 다시 읽을 때도 번호를 올린다
-  const request = useRef(0);
 
   const toLogin = useCallback(() => {
     const here = window.location.pathname + window.location.search;
     router.replace(`/sign-in?returnTo=${encodeURIComponent(here)}`);
   }, [router]);
 
-  const showFailure = useCallback(
-    (cause: unknown) => {
-      const failure = inquiryFailure(cause, "문의 내역을 불러오지 못했어요.");
-      if (failure.kind === "login-required") return toLogin();
-      setHistory((previous) => ({ ...previous, loading: false, error: failure.message }));
-    },
-    [toLogin],
+  // 첫 페이지와 "더 보기"를 같은 순서로 읽는다. 목록을 비우면 진행 중인 조회를 끊고 늦게 온 응답은 버린다 (#956-S1)
+  const loader = useMemo(
+    () =>
+      new InquiryHistoryLoader(
+        (page, signal) => api.listMine(page, signal),
+        setHistory,
+        (cause) => {
+          const failure = inquiryFailure(cause, "문의 내역을 불러오지 못했어요.");
+          if (failure.kind === "login-required") {
+            toLogin();
+            return null;
+          }
+          return failure.message;
+        },
+      ),
+    [api, toLogin],
   );
+  useEffect(() => () => loader.cancel(), [loader]);
 
-  // 목록을 비우면(page -1) 첫 페이지를 다시 읽는다. 내역 탭을 처음 열 때, 보내기에 성공했을 때, 첫 페이지를 다시 시도할 때다.
-  // 상태는 응답이 온 뒤에만 바꾼다. 읽는 동안 이 값이 바뀌지 않으므로 정리 함수가 진행 중인 요청을 끊지 않는다
-  const needsFirstPage = server && tab === "history" && history.page < 0 && !history.error;
+  // 목록이 비면(page -1) 첫 페이지를 읽는다. 내역 탭을 처음 열 때, 보내기에 성공했을 때, 첫 페이지를 다시 시도할 때다.
+  // 읽기 시작하면 loading이 켜져 다시 부르지 않고, 보내기 성공으로 비우면 loading이 꺼져 저장 뒤 목록을 새로 읽는다
+  const needsFirstPage = server && tab === "history" && needsFirstInquiryPage(history);
   useEffect(() => {
-    if (!needsFirstPage) return;
-    const controller = new AbortController();
-    api.listMine(0, controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted) return;
-        setHistory({ items: result.items, page: result.page, totalPages: result.totalPages, loading: false, error: "" });
-      },
-      (cause) => {
-        if (!controller.signal.aborted) showFailure(cause);
-      },
-    );
-    return () => controller.abort();
-  }, [needsFirstPage, api, showFailure]);
+    if (needsFirstPage) void loader.first();
+  }, [needsFirstPage, loader]);
 
   function resetHistory() {
-    request.current++;
-    setHistory(EMPTY_HISTORY);
+    loader.reset();
   }
 
-  async function loadMore() {
-    const current = ++request.current;
-    const next = history.page + 1;
-    setHistory((previous) => ({ ...previous, loading: true, error: "" }));
-    try {
-      const result = await api.listMine(next);
-      if (current !== request.current) return;
-      setHistory((previous) => ({
-        items: [...previous.items, ...result.items],
-        page: result.page,
-        totalPages: result.totalPages,
-        loading: false,
-        error: "",
-      }));
-    } catch (cause) {
-      if (current === request.current) showFailure(cause);
-    }
+  function loadMore() {
+    void loader.more(history.page + 1);
   }
 
   const problem = inquiryDraftProblem({ category, title, content });
@@ -228,8 +206,8 @@ export function InquiryScreen() {
           history={history}
           opened={opened}
           onToggle={(id, open) => setOpened(open ? id : opened === id ? null : opened)}
-          onMore={() => void loadMore()}
-          onRetry={() => (history.items.length ? void loadMore() : resetHistory())}
+          onMore={loadMore}
+          onRetry={() => (history.items.length ? loadMore() : resetHistory())}
         />
       )}
     </SettingsPage>
