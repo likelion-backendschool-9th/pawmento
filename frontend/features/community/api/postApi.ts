@@ -17,11 +17,12 @@ type PostSummaryDto = {
   category: string;
   categoryName: string;
   title: string;
-  preview: string;
+  preview: string | null;
   authorId: number | null;
   createdAt: string;
   thumbnailUrl: unknown;
   commentCount: unknown;
+  hidden?: boolean;
 };
 
 type PostDto = {
@@ -29,12 +30,14 @@ type PostDto = {
   category: string;
   categoryName: string;
   title: string;
-  body: string;
+  body: string | null;
   authorId: number | null;
   createdAt: string;
   updatedAt: string;
   attachments: unknown;
   commentCount: unknown;
+  hidden?: boolean;
+  hiddenNotice?: unknown;
 };
 
 type PostPageDto = {
@@ -118,32 +121,55 @@ function toCommentCount(value: unknown): number {
 }
 
 function toSummary(dto: PostSummaryDto): PostSummary {
-  return {
+  const fields = {
     id: toId(dto.postId, "글 id"),
     category: dto.category,
     categoryName: dto.categoryName,
     title: dto.title,
-    preview: dto.preview,
     authorId: toNullableId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
+  };
+  if (dto.hidden === true) {
+    return { ...fields, hidden: true, preview: null, thumbnailUrl: null, commentCount: null };
+  }
+  if (typeof dto.preview !== "string") {
+    throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
+  }
+  return {
+    ...fields,
+    hidden: false,
+    preview: dto.preview,
     thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
     commentCount: toCommentCount(dto.commentCount),
   };
 }
 
 function toDetail(dto: PostDto): PostDetail {
-  if (!Array.isArray(dto.attachments)) {
-    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 첨부 사진 목록을 읽을 수 없어요.");
-  }
-  return {
+  const fields = {
     id: toId(dto.postId, "글 id"),
     category: dto.category,
     categoryName: dto.categoryName,
     title: dto.title,
-    body: dto.body,
     authorId: toNullableId(dto.authorId, "작성자 id"),
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
+  };
+  if (dto.hidden === true) {
+    if (typeof dto.hiddenNotice !== "string" || !dto.hiddenNotice.trim()) {
+      throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
+    }
+    return { ...fields, hidden: true, hiddenNotice: dto.hiddenNotice, body: null, attachments: [], commentCount: null };
+  }
+  if (typeof dto.body !== "string") {
+    throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
+  }
+  if (!Array.isArray(dto.attachments)) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 첨부 사진 목록을 읽을 수 없어요.");
+  }
+  return {
+    ...fields,
+    hidden: false,
+    body: dto.body,
     attachments: dto.attachments.map(toAttachment),
     commentCount: toCommentCount(dto.commentCount),
   };

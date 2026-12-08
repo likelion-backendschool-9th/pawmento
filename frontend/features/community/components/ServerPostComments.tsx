@@ -11,9 +11,10 @@ import {
   useCommunityPetRecheck,
   useLoginRedirect,
   usePostCommentCountChange,
+  type PostVisibility,
 } from "@/features/community/hooks/usePosts";
 import type { Comment, CommentPage } from "@/features/community/types/comment";
-import type { PostDetail } from "@/features/community/types/post";
+import type { PublicPostDetail } from "@/features/community/types/post";
 import { isMine } from "@/features/community/utils/ownership";
 import { displayName } from "@/features/member/types/account";
 import { LifeStatus, lifeStyles as s } from "@/features/shell/components/LifeUi";
@@ -89,9 +90,10 @@ function CommentForm(props: CommentFormProps) {
   );
 }
 
-export function ServerPostComments({ api, post }: {
+export function ServerPostComments({ api, post, checkForHiddenPost }: {
   api: CommentApi;
-  post: Pick<PostDetail, "id" | "commentCount">;
+  post: Pick<PublicPostDetail, "id" | "commentCount">;
+  checkForHiddenPost: () => Promise<PostVisibility>;
 }) {
   const { account } = useApp();
   const postId = post.id;
@@ -150,7 +152,10 @@ export function ServerPostComments({ api, post }: {
 
   async function run(
     action: () => Promise<void>,
-    { showError = setActionError, commentId }: { showError?: ShowError; commentId?: string } = {},
+    { showError = setActionError, onNotFound }: {
+      showError?: ShowError;
+      onNotFound?: () => void | Promise<void>;
+    } = {},
   ) {
     if (pending.current) return false;
     pending.current = true;
@@ -160,13 +165,17 @@ export function ServerPostComments({ api, post }: {
       await action();
       return true;
     } catch (cause) {
-      if (commentId !== undefined && isNotFound(cause)) {
-        forgetComment(commentId);
-        setActionError("이미 삭제된 댓글이에요.");
-        return false;
+      let failure = cause;
+      if (onNotFound && isNotFound(cause)) {
+        try {
+          await onNotFound();
+          return false;
+        } catch (lookupFailure) {
+          failure = lookupFailure;
+        }
       }
-      await handleFailure(cause, () => {
-        showError(cause instanceof Error ? cause.message : "댓글을 처리하지 못했어요.");
+      await handleFailure(failure, () => {
+        showError(failure instanceof Error ? failure.message : "댓글을 처리하지 못했어요.");
       });
       return false;
     } finally {
@@ -223,12 +232,17 @@ export function ServerPostComments({ api, post }: {
     changeCommentCount(postId, -1);
   }
 
+  function showMissingComment(commentId: string) {
+    setActionError("이미 삭제된 댓글이에요.");
+    forgetComment(commentId);
+  }
+
   function remove(commentId: string) {
     if (!confirm("댓글을 삭제할까요?")) return;
     void run(async () => {
       await api.remove(postId, commentId);
       forgetComment(commentId);
-    }, { commentId });
+    }, { onNotFound: () => showMissingComment(commentId) });
   }
 
   return (
@@ -276,7 +290,12 @@ export function ServerPostComments({ api, post }: {
                 disabled={false}
                 busy={busy}
                 onCancel={() => setEditingId(undefined)}
-                onSave={(body, showError) => run(() => edit(item.id, body), { showError, commentId: item.id })}
+                onSave={(body, showError) => run(() => edit(item.id, body), {
+                  showError,
+                  onNotFound: async () => {
+                    if (await checkForHiddenPost() === "public") showMissingComment(item.id);
+                  },
+                })}
               />
             ) : <p>{item.body}</p>}
           </div>

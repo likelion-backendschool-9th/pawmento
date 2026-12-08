@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { WithdrawalDialog } from "@/features/member/components/WithdrawalDialog";
+import { SocialAccountsSection } from "@/features/member/components/SocialAccountsSection";
 import { canChangePassword } from "@/features/member/types/account";
 import { SettingsPage } from "./SettingsPages";
 import s from "./SettingsPages.module.css";
@@ -81,6 +82,8 @@ export function AccountScreen() {
             <Icon name="chevron" size={16} />
           </Link>
         )}
+        {/* 로그인 방법: 소셜 계정 연결·해제. 데모 계정은 서버가 없어 보이지 않는다 (#927) */}
+        {!demo && <SocialAccountsSection />}
         <button
           type="button"
           className={s.row}
