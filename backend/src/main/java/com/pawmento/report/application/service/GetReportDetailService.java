@@ -1,5 +1,6 @@
 package com.pawmento.report.application.service;
 
+import java.util.List;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import com.pawmento.report.application.port.out.CheckReportAdminAccessPort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportDetailPort.Detail;
 import com.pawmento.report.application.port.out.FindTargetStatesPort;
+import com.pawmento.report.application.port.out.LoadReportSnapshotAttachmentPort;
 import com.pawmento.report.domain.TargetType;
 
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ class GetReportDetailService implements GetReportDetailUseCase {
 	private final CheckReportAdminAccessPort access;
 	private final FindReportDetailPort reports;
 	private final FindTargetStatesPort targetStates;
+	private final LoadReportSnapshotAttachmentPort attachments;
 
 	// 역할은 토큰이 아니라 지금 DB 값으로 다시 본다. 대상 행이 없어도 신고는 보여 주고 MISSING으로 표시한다(#92-S2)
 	@Override
@@ -45,12 +48,13 @@ class GetReportDetailService implements GetReportDetailUseCase {
 				detail.processedBy(), detail.processedAt(), detail.resolutionNote());
 	}
 
-	private static ReportDetailResult.Snapshot snapshot(Detail detail) {
+	private ReportDetailResult.Snapshot snapshot(Detail detail) {
 		if (detail.snapshotExpired()) {
 			return null;
 		}
 		return new ReportDetailResult.Snapshot(detail.snapshotTitle(), detail.snapshotBody(),
-				detail.snapshotCategoryCode(), detail.snapshotTargetVersion());
+				detail.snapshotCategoryCode(), detail.snapshotTargetVersion(),
+				List.copyOf(attachments.findAssetIds(detail.reportId())));
 	}
 
 }

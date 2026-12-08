@@ -1,6 +1,7 @@
 package com.pawmento.report.application.port.in;
 
 import java.time.Instant;
+import java.util.List;
 
 import com.pawmento.report.application.port.in.ListReportItemResult.ReasonType;
 import com.pawmento.report.application.port.in.ListReportItemResult.TargetState;
@@ -28,8 +29,10 @@ public record ReportDetailResult(
 		Instant processedAt,
 		String resolutionNote) {
 
-	// 제목이 없는 대상이면 title이, 글이 아니면 categoryCode가 null이다
-	public record Snapshot(String title, String body, String categoryCode, Long targetVersion) {
+	// 제목이 없는 대상이면 title이, 글이 아니면 categoryCode가 null이다.
+	// imageAssetIds는 신고 당시 글 이미지 id를 신고 당시 순서대로 담고, 없으면 빈 목록이다 (#865-R1)
+	public record Snapshot(String title, String body, String categoryCode, Long targetVersion,
+			List<Long> imageAssetIds) {
 	}
 
 }
