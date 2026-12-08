@@ -42,7 +42,6 @@ export function MailboxOpening({ archiveHref, opening, children }: {
         </div>
         <div className={styles.art} aria-hidden="true">
           <div className={styles.envelope}>
-            <div className={styles.insert}><Icon name="paw" size={28} /></div>
             <div className={styles.envelopeArtwork} />
           </div>
         </div>
@@ -67,7 +66,7 @@ export function showEnvelopeOpening(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    const timer = window.setTimeout(finish, 1250);
+    const timer = window.setTimeout(finish, 520);
     signal.addEventListener("abort", finish, { once: true });
     function finish() {
       window.clearTimeout(timer);

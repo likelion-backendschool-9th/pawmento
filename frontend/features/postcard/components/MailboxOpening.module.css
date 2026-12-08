@@ -151,20 +151,8 @@
   background: url("/images/postcards/garden-envelope.webp") center / contain no-repeat;
   filter: drop-shadow(0 10px 12px #080d2a80);
 }
-.insert {
-  position: absolute;
-  inset: 5% 8% 9%;
-  display: grid;
-  place-items: center;
-  border: 1px solid #ddcacf;
-  background: #fffaf0;
-  color: #a1889d;
-  opacity: 0;
-  transform: translateY(16%);
-}
 .mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
-.mailboxPage[data-phase="opening"] .envelopeArtwork { animation: unfold .9s ease both; }
-.mailboxPage[data-phase="opening"] .insert { animation: lift .9s .2s both; }
+.mailboxPage[data-phase="opening"] .envelope { animation: liftAway .52s ease-in-out both; }
 .content {
   animation: reveal .42s ease-out both;
   margin-top: clamp(225px, 46svh, 400px);
@@ -214,16 +202,29 @@
   40%, 100% { opacity: 0; }
 }
 @keyframes delivery {
-  0%, 38% { opacity: 0; transform: translate(-8%, 75%); clip-path: inset(100% 0 0); }
-  50% { opacity: 1; transform: translate(-6%, 54%); clip-path: inset(48% 0 0); }
-  72% { opacity: 1; transform: translate(-3%, 17%); clip-path: inset(0); }
+  0%, 36% {
+    opacity: 0;
+    transform: translate(-8%, 86%) rotate(-8deg);
+    clip-path: inset(0 22% 100% 22%);
+  }
+  49% {
+    opacity: 1;
+    transform: translate(-7%, 63%) rotate(-7deg);
+    clip-path: inset(0 8% 58% 8%);
+    animation-timing-function: cubic-bezier(.22, .64, .37, 1);
+  }
+  79% {
+    opacity: 1;
+    transform: translate(3%, -9%) rotate(4deg);
+    clip-path: inset(0);
+    animation-timing-function: ease-out;
+  }
   100% { opacity: 1; transform: none; clip-path: inset(0); }
 }
-@keyframes unfold { to { transform: translateY(14%) rotate(5deg); opacity: .92; } }
-@keyframes lift {
-  0% { opacity: 0; }
-  28% { opacity: 1; }
-  100% { opacity: 1; transform: translateY(-48%) rotate(-5deg); }
+@keyframes liftAway {
+  0% { opacity: 1; transform: none; }
+  55% { opacity: 1; transform: translate(4%, -12%) rotate(3deg); }
+  100% { opacity: 0; transform: translate(6%, -23%) rotate(4deg); }
 }
 @keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {
