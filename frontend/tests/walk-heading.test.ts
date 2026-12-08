@@ -35,3 +35,14 @@ test("#1007-S7 3° 미만의 떨림은 다시 그리지 않는다", () => {
   assert.equal(headingChanged(null, 10), true);
   assert.equal(headingChanged(10, null), true);
 });
+
+test("#1007-S6 일시정지 뒤 재개한 첫 점은 멈춘 동안 옮긴 방향을 쓰지 않는다", () => {
+  const start = { latitude: 37.5, longitude: 127 };
+  // 북쪽으로 걷다가 멈추고, 멈춘 동안 동쪽으로 옮긴 뒤 재개했다
+  const walked = { latitude: 37.501, longitude: 127 };
+  const resumed = { latitude: 37.501, longitude: 127.001, breakBefore: true };
+  assert.equal(travelHeading([start, walked, resumed]), null);
+  // 재개한 뒤 걸으면 그 구간의 방향을 쓴다
+  const after = travelHeading([start, walked, resumed, { latitude: 37.501, longitude: 127.002 }]);
+  assert.ok(after !== null && Math.abs(after - 90) < 1);
+});

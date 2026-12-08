@@ -8,7 +8,7 @@ type OrientationPermission = { requestPermission?: () => Promise<"granted" | "de
 
 // 내 위치 점 앞 빛줄기의 방향(#1007-R2). 방향 센서 → GPS 진행 방향 → 없음 순서로 고른다.
 // iPhone은 방향 권한을 사용자가 누른 순간에만 물을 수 있어, "내 위치" 버튼을 누를 때 enable()로 묻는다.
-export function useWalkHeading(points: readonly MapPoint[]) {
+export function useWalkHeading(points: readonly (MapPoint & { breakBefore?: boolean })[]) {
   const [sensor, setSensor] = useState<number | null>(null);
   // iPhone에서 방향 권한을 받았는지. 권한을 묻지 않는 기기(안드로이드 등)는 처음부터 듣는다
   const [granted, setGranted] = useState(false);

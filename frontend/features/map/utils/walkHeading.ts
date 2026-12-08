@@ -31,11 +31,13 @@ export function sensorHeading(reading: OrientationReading, screenAngle = 0): num
 
 // 진행 방향. 마지막 점과, 그보다 앞서 3m 넘게 떨어진 가장 가까운 점을 잇는다.
 // 서 있는 동안 받은 점은 가까워서 건너뛰므로 마지막 방향이 그대로 남는다(#1007-S6). 그런 점이 없으면 없음이다.
-export function travelHeading(points: readonly MapPoint[]): number | null {
+// 일시정지·위치 끊김 뒤의 점(breakBefore)을 넘어가지 않는다. 멈춘 동안 옮긴 방향을 걷는 방향으로 보이지 않기 위해서다
+export function travelHeading(points: readonly (MapPoint & { breakBefore?: boolean })[]): number | null {
   const to = points[points.length - 1];
   if (!to) return null;
   let from: MapPoint | undefined;
   for (let i = points.length - 2; i >= Math.max(0, points.length - 30); i -= 1) {
+    if (points[i + 1].breakBefore) break;
     if (distanceBetween(points[i], to) >= TRAVEL_MIN_METERS) { from = points[i]; break; }
   }
   if (!from) return null;
