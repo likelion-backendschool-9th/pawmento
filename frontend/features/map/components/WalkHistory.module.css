@@ -203,7 +203,8 @@
 .hasWalk .dot {
   background: var(--brand-primary);
 }
-.day[aria-pressed="true"] .dot {
+/* 선택한 날도 산책이 있을 때만 점을 보인다(#1007-S28) */
+.hasWalk .day[aria-pressed="true"] .dot {
   background: var(--color-white);
 }
 
