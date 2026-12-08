@@ -5,6 +5,8 @@ import { Icon } from "@/components/Icon";
 import s from "@/features/mypage/components/SettingsPages.module.css";
 import type { SocialAccounts } from "../api/memberApi";
 import { startSocialLink, takeSocialLinkResult, type SocialProvider } from "../oauth";
+import logo from "./SocialAccountsSection.module.css";
+import { SocialProviderLogo } from "./SocialProviderLogo";
 
 const PROVIDERS: { provider: SocialProvider; name: string; clientId: string }[] = [
   { provider: "kakao", name: "카카오", clientId: process.env.NEXT_PUBLIC_KAKAO_CLIENT_ID ?? "" },
@@ -73,7 +75,7 @@ export function SocialAccountsSection() {
         const linked = accounts.linked.includes(provider);
         return (
           <div key={provider} className={s.row}>
-            <Icon name="user" size={20} />
+          <span className={`${logo.logo} ${logo[provider]}`}><SocialProviderLogo provider={provider} /></span>
             <div className={s.rowCopy}>
               <strong>{name}</strong>
               <small>{linked ? (methods <= 1 ? "연결됨 · 마지막 로그인 방법이라 해제할 수 없어요" : "연결됨") : "연결 안 됨"}</small>
