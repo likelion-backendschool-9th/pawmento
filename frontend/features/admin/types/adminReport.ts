@@ -44,5 +44,20 @@ export type AdminReportDetailItem = {
   resolutionNote: string | null;
 };
 
-// 상세도 데모와 실제가 같은 화면을 쓰고 진입점이 출처를 넘긴다 (#745-R4). 없는 신고는 NOT_FOUND 코드로 던진다
-export type AdminReportDetailSource = { detail: (reportId: string) => Promise<AdminReportDetailItem> };
+/** 처리 결과. 게시글 숨김(RESOLVED)과 기각(DISMISSED) (#92-R3) */
+export type AdminReportResolution = "RESOLVED" | "DISMISSED";
+
+/** 처리 요청 (#746-R1). version·targetVersion은 보고 있는 상세의 값이고 note는 앞뒤 공백을 지운 메모다 */
+export type AdminReportDecision = {
+  resolution: AdminReportResolution;
+  version: number;
+  targetVersion: number | null;
+  note: string;
+};
+
+// 상세도 데모와 실제가 같은 화면을 쓰고 진입점이 출처를 넘긴다 (#745-R4). 없는 신고는 NOT_FOUND 코드로 던진다.
+// decide는 처리한 뒤의 상세를 돌려준다. 실패는 VALIDATION·UNAUTHORIZED·FORBIDDEN·NOT_FOUND·CONFLICT·REQUEST_FAILED 코드다 (#746-R4)
+export type AdminReportDetailSource = {
+  detail: (reportId: string) => Promise<AdminReportDetailItem>;
+  decide: (reportId: string, decision: AdminReportDecision) => Promise<AdminReportDetailItem>;
+};

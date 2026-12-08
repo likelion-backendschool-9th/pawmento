@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import type { AdminReportListQuery } from "../types/adminReport";
 import { parseReportDetailId } from "../utils/reportDetailState";
@@ -28,6 +28,8 @@ export function AdminReportScreen({ onOpenMember }: { onOpenMember?: (memberId: 
   const query = parseReportListSearch(search) ?? { status: "PENDING" as const, cursor: null };
   const reportId = parseReportDetailId(search.get("report"));
   const listHref = adminReportHref(query);
+  // 처리 저장이 끝나면 목록을 같은 상태·커서로 다시 읽는다. 커서 방문 기록과 열린 상세는 그대로다 (#746-R2)
+  const [listRefresh, setListRefresh] = useState(0);
 
   // 신고 ID가 양의 Long 문자열이 아니면 요청하지 않고 `report`를 뺀 주소로 바꾼다 (#745-R1)
   useEffect(() => {
@@ -37,8 +39,9 @@ export function AdminReportScreen({ onOpenMember }: { onOpenMember?: (memberId: 
   const selectedId = reportId === "invalid" ? null : reportId;
   return <div className={selectedId ? styles.dashboardGrid : undefined}>
     <AdminReportList source={dependencies.adminReports} href={adminReportHref} loginHref={loginHref} selectedId={selectedId}
+      refresh={listRefresh}
       rowHref={(row) => adminReportHref({ ...query, reportId: row.reportId })} />
     {selectedId && <AdminReportDetail key={selectedId} source={dependencies.adminReports} reportId={selectedId}
-      listHref={listHref} loginHref={loginHref} onOpenMember={onOpenMember} />}
+      listHref={listHref} loginHref={loginHref} onOpenMember={onOpenMember} onDecided={() => setListRefresh((value) => value + 1)} />}
   </div>;
 }

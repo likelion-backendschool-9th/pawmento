@@ -18,13 +18,15 @@ type Result =
   | { state: "error" | "unauthorized" | "forbidden" };
 
 // 데모와 실제가 함께 쓰는 신고 목록. 출처와 주소 형식만 진입점에서 받는다 (#666-R1·R2·R3)
-export function AdminReportList({ source, href, rowHref, loginHref, selectedId }: {
+export function AdminReportList({ source, href, rowHref, loginHref, selectedId, refresh = 0 }: {
   source: AdminReportListSource;
   href: (query: AdminReportListQuery) => string;
   /** 행 제목의 상세 링크 (#745-R1) */
   rowHref?: (row: AdminReportRow) => string;
   loginHref?: string;
   selectedId?: string | null;
+  /** 바뀌면 같은 조건으로 다시 읽는다. 신고 처리 뒤에 쓴다 (#746-R2) */
+  refresh?: number;
 }) {
   const search = useSearchParams();
   const router = useRouter();
@@ -32,7 +34,7 @@ export function AdminReportList({ source, href, rowHref, loginHref, selectedId }
   const [attempt, setAttempt] = useState(0);
   const [history, setHistory] = useState<{ status: AdminReportStatus; cursors: CursorHistory }>(
     { status: query?.status ?? "PENDING", cursors: [null] });
-  const key = query ? `${query.status}:${query.cursor ?? ""}:${attempt}` : "";
+  const key = query ? `${query.status}:${query.cursor ?? ""}:${attempt}:${refresh}` : "";
   const [load, dispatch] = useReducer(
     reportListLoad<Result>, { key: "", request: 0 } as ReportListLoad<Result>);
   // 조건이 바뀐 렌더링에서 바로 새 조회를 시작해, 같은 조건으로 돌아와도 이전 결과를 그리지 않는다

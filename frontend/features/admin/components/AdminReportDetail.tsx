@@ -2,26 +2,39 @@ import Link from "next/link";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { REPORT_REASON_LABELS } from "@/features/report/api/reportApi";
 import type { AdminReportDetailItem, AdminReportDetailSource } from "../types/adminReport";
+import { REPORT_NOTE_ERROR, isDecided, reportDecideFailure, reportDecision } from "../utils/reportDecideState";
 import { reportCategoryLabel, reportDetailFailure, reportTargetNotices, type ReportDetailFailure } from "../utils/reportDetailState";
 import {
   formatReportTime, reportListLoad, reportStatusLabels, reportTargetStateLabels, type ReportListLoad, type ReportListLoadAction,
 } from "../utils/reportListState";
+import { AdminReportDecideForm, initialDecideInput, type ReportDecideInput } from "./AdminReportDecideForm";
 import styles from "./AdminWorkspace.module.css";
 
 type Result = { state: "ready"; detail: AdminReportDetailItem } | { state: ReportDetailFailure };
 
 // 데모와 실제가 함께 쓰는 신고 상세. 출처와 회원 조회로 넘기는 방법은 진입점에서 받는다 (#745-R2·R3·R4·R5).
-// 신고마다 key로 새로 그린다
-export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpenMember, children }: {
+// 대기 신고면 아래에 처리 영역을 둔다 (#746-R1). 신고마다 key로 새로 그린다
+export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpenMember, onDecided }: {
   source: AdminReportDetailSource;
   reportId: string;
   listHref: string;
   loginHref?: string;
   onOpenMember?: (memberId: string) => void;
-  /** 상세 아래에 덧붙일 영역. #746 전까지 데모만 처리·기각 입력을 넘긴다 */
-  children?: (detail: AdminReportDetailItem) => ReactNode;
+  /** 저장이 끝나면(성공·409·응답 확인 실패) 목록을 같은 조건으로 다시 읽게 한다 (#746-R2). 다른 신고로 옮긴 뒤에도 부른다 */
+  onDecided?: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
+  // 처리 입력은 상세를 다시 읽어도 남도록 상세 본문이 아니라 여기에 둔다 (#746-R3)
+  const [input, setInput] = useState<ReportDecideInput>(initialDecideInput);
+  const [saving, setSaving] = useState(false);
+  // 같은 렌더링 안의 두 번째 클릭도 막는다 (#746-S1)
+  const savingNow = useRef(false);
+  // 다른 신고를 열어 이 상세가 사라지면 늦은 저장 응답은 화면을 바꾸지 않는다 (#746-R3)
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const key = String(attempt);
   const [load, dispatch] = useReducer(reportListLoad<Result>, { key: "", request: 0 } as ReportListLoad<Result>);
   if (load.key !== key) dispatch({ type: "start", key } as ReportListLoadAction<Result>);
@@ -41,6 +54,52 @@ export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpe
   }, [load.request, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const result = load.key === key ? load.result : undefined;
+  const reload = () => setAttempt((value) => value + 1);
+
+  async function save(detail: AdminReportDetailItem) {
+    if (savingNow.current) return;
+    const decision = reportDecision(detail, input.resolution, input.note);
+    if (!decision) {
+      setInput({ ...input, message: REPORT_NOTE_ERROR, conflict: false });
+      return;
+    }
+    savingNow.current = true;
+    setSaving(true);
+    setInput({ ...input, message: null, conflict: false });
+    const { request } = load;
+    const show = (next: Result) => dispatch({ type: "settle", request, result: next });
+    try {
+      const decided = await source.decide(reportId, decision);
+      onDecided?.();
+      if (!mounted.current) return;
+      // 처리 API가 바뀐 상세를 돌려주므로 따로 다시 조회하지 않는다. 아직 대기면 결과를 확인하지 못한 것이라 다시 읽는다 (#746-R2)
+      if (isDecided(decided)) show({ state: "ready", detail: decided });
+      else reload();
+    } catch (cause) {
+      const failure = reportDecideFailure(cause);
+      if (failure.kind === "conflict" || failure.kind === "unconfirmed") onDecided?.();
+      if (!mounted.current) return;
+      if (failure.kind === "conflict") setInput((current) => ({ ...current, message: failure.message, conflict: true }));
+      else if (failure.kind === "message") setInput((current) => ({ ...current, message: failure.message, conflict: false }));
+      else if (failure.kind === "unconfirmed") reload();
+      else if (failure.kind === "unauthorized") show({ state: "unauthorized" });
+      else {
+        // 403은 본인 신고 금지와 권한 회수가 같은 코드라 상세를 한 번 다시 읽어 가른다 (#746-R3)
+        try {
+          const again = await source.detail(reportId);
+          if (!mounted.current) return;
+          show({ state: "ready", detail: again });
+          setInput((current) => ({ ...current, message: failure.message, conflict: false }));
+        } catch (recheck) {
+          if (mounted.current) show({ state: reportDetailFailure(recheck) });
+        }
+      }
+    } finally {
+      savingNow.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
   return <section className={styles.panel} aria-labelledby="admin-report-detail">
     <div className={styles.panelHeading}>
       <h2 id="admin-report-detail">신고 상세</h2>
@@ -50,21 +109,29 @@ export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpe
     {result?.state === "missing" && <p role="status">해당 신고를 찾을 수 없어요.</p>}
     {result?.state === "error" && <div role="alert">
       <p>일시적으로 신고 상세를 불러오지 못했어요.</p>
-      <button className="button primary" type="button" onClick={() => setAttempt((value) => value + 1)}>다시 시도</button>
+      <button className="button primary" type="button" onClick={reload}>다시 시도</button>
     </div>}
     {result?.state === "unauthorized" && <div role="alert">
       <p>로그인한 뒤에 이용할 수 있어요.</p>
       {loginHref && <Link className="button primary" href={loginHref}>로그인</Link>}
     </div>}
     {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
-    {result?.state === "ready" && <DetailBody detail={result.detail} onOpenMember={onOpenMember}>{children}</DetailBody>}
+    {result?.state === "ready" && <DetailBody detail={result.detail} onOpenMember={onOpenMember}>
+      {result.detail.status === "PENDING" && <AdminReportDecideForm detail={result.detail} input={input} saving={saving}
+        onChange={setInput} onSubmit={() => { void save(result.detail); }} onReload={() => {
+          // 409 뒤 ‘최신 불러오기’. 다시 읽은 신고가 대기면 입력이 남고 새 version으로 저장한다 (#746-R3)
+          setInput((current) => ({ ...current, message: null, conflict: false }));
+          reload();
+        }} />}
+    </DetailBody>}
   </section>;
 }
 
 function DetailBody({ detail, onOpenMember, children }: {
   detail: AdminReportDetailItem;
   onOpenMember?: (memberId: string) => void;
-  children?: (detail: AdminReportDetailItem) => ReactNode;
+  /** 대기 신고의 처리 영역 (#746-R1) */
+  children?: ReactNode;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const processedHeading = useRef<HTMLHeadingElement>(null);
@@ -74,7 +141,7 @@ function DetailBody({ detail, onOpenMember, children }: {
 
   // 상세가 열리면 제목에 초점을 옮긴다. 데모와 같다 (#745-R1)
   useEffect(() => { title.current?.focus(); }, []);
-  // 보고 있는 동안 처리되면 처리 정보로 초점을 옮긴다. 데모의 처리 저장 뒤 흐름이다
+  // 보고 있는 동안 처리되면 처리 정보로 초점을 옮긴다. 처리 저장 뒤 흐름이다 (#746-R2)
   useEffect(() => {
     if (detail.processedAt === null || wasProcessed.current) return;
     wasProcessed.current = true;
@@ -117,7 +184,7 @@ function DetailBody({ detail, onOpenMember, children }: {
       </dl>
       {reportTargetNotices(detail).map((notice) => <p key={notice}>{notice}</p>)}
     </div>
-    {/* 처리 정보는 processedAt이 있을 때만 보인다. 실제 API는 #746 전까지 늘 null이다 (#745-R2) */}
+    {/* 처리 정보는 processedAt이 있을 때만 보인다 (#745-R2) */}
     {detail.processedAt !== null && <div>
       <h3 ref={processedHeading} tabIndex={-1}>처리 정보</h3>
       <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
@@ -126,6 +193,6 @@ function DetailBody({ detail, onOpenMember, children }: {
         <div><dt>처리 메모</dt><dd>{detail.resolutionNote}</dd></div>
       </dl>
     </div>}
-    {children?.(detail)}
+    {children}
   </>;
 }

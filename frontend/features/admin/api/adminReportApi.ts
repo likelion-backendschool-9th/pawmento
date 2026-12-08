@@ -1,11 +1,11 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/reportApi.ts";
 import type { AdminReportSummary } from "../types/adminOverview.ts";
 import { isCount } from "../utils/overviewState.ts";
 import { adminGet } from "./adminApiError.ts";
 import {
-  adminReportStatuses, type AdminReportDetailItem, type AdminReportListQuery, type AdminReportPage, type AdminReportRow,
+  adminReportStatuses, type AdminReportDecision, type AdminReportDetailItem, type AdminReportListQuery, type AdminReportPage, type AdminReportRow,
   type AdminReportStatus, type AdminReportTargetState,
 } from "../types/adminReport.ts";
 
@@ -91,6 +91,14 @@ function toDetail(dto: DetailDto | null): AdminReportDetailItem {
   };
 }
 
+// 처리 요청의 HTTP 상태를 화면이 구분하는 코드로 바꾼다 (#746-R3). 400·403은 서버 문구를 그대로 넘긴다
+function toDecideError(cause: unknown): unknown {
+  if (!(cause instanceof ApiError)) return cause;
+  const code = cause.status === 400 ? "VALIDATION" : cause.status === 401 ? "UNAUTHORIZED" : cause.status === 403 ? "FORBIDDEN"
+    : cause.status === 404 ? "NOT_FOUND" : cause.status === 409 ? "CONFLICT" : "REQUEST_FAILED";
+  return new ApplicationError(code, cause.message);
+}
+
 export function createAdminReportApi(http: ApiClient) {
   return {
     async list({ status, cursor }: AdminReportListQuery, signal?: AbortSignal): Promise<AdminReportPage> {
@@ -107,6 +115,20 @@ export function createAdminReportApi(http: ApiClient) {
       const dto = await adminGet<DetailDto | null>(http, `/admin/reports/${reportId}`, signal, { notFound: true });
       const detail = toDetail(dto);
       // 형식이 맞아도 요청한 신고가 아니면 다른 신고의 원문·회원을 보이지 않도록 쓰지 않는다 (#745-S3, PR #955 리뷰)
+      return detail.reportId === reportId ? detail : invalidDetail();
+    },
+    // 처리·기각 (#92-R3, #746-R1). 응답은 처리한 뒤의 상세라 상세 조회와 같은 검사를 거친다 (#746-R2)
+    async decide(reportId: string, decision: AdminReportDecision): Promise<AdminReportDetailItem> {
+      let dto: DetailDto | null;
+      try {
+        dto = await http.patch<DetailDto | null>(`/admin/reports/${reportId}`, decision);
+      } catch (cause) {
+        // 2xx인데 본문 JSON이 깨졌으면 서버는 이미 처리했을 수 있다. 일반 저장 실패가 아니라 결과를 확인하지 못한 것으로
+        // 보고 상세를 다시 읽게 한다 (#746-R2, PR #1012 리뷰)
+        if (cause instanceof SyntaxError) invalidDetail();
+        throw toDecideError(cause);
+      }
+      const detail = toDetail(dto);
       return detail.reportId === reportId ? detail : invalidDetail();
     },
     // 상태별 신고 수 (#747). 다섯 값이 0 이상의 정수이고 total이 네 값의 합일 때만 쓴다 (#752-R2)
