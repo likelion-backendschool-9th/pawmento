@@ -403,6 +403,8 @@ function FeedProfile({
                       <Icon name="comment" size={17} />
                       {post.commentCount}
                     </Link>
+                    {/* 실제 계정의 북마크 수는 #364 연결 전까지 숨긴다 (#992 리뷰) */}
+                    {demo && (
                     <button
                       type="button"
                       className={s.bookmarkCount}
@@ -414,6 +416,7 @@ function FeedProfile({
                       <Icon name="bookmark" size={17} />
                       {post.bookmarkCount}
                     </button>
+                    )}
                   </div>
                 </div>
               </article>
