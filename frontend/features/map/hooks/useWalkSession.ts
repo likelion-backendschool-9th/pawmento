@@ -211,6 +211,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
   }, [phase, enabled, walk, closed, consentNeeded, send]);
 
   const atLimit = points.length >= MAX_POINTS_PER_WALK;
+  const [locationAttempt, setLocationAttempt] = useState(0);
   const walking = phase === "walking" && enabled && !closed && !atLimit && !paused && !pauseBusy && !pauseRecovery;
   useEffect(() => {
     if (!walking || !walk || !owner) return;
@@ -265,7 +266,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
       permission?.removeEventListener("change", onPermissionChange);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [walking, walk, owner, walks, send]);
+  }, [walking, walk, owner, walks, send, locationAttempt]);
 
   // 서버가 좌표 수신을 닫아도 사용자가 마무리할 때까지 경과 시간은 계속 표시한다.
   useEffect(() => {
@@ -488,6 +489,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     pauseBusy,
     pauseRecovery,
     changePause,
+    retryLocation: () => { if (walking) setLocationAttempt((attempt) => attempt + 1); },
     screenAwake: walking && screenAwake,
     location: supported ? location : ("unsupported" as LocationState),
     error,

@@ -58,14 +58,14 @@ export function MapScreen({
   );
   const activities = useWalkActivities(session?.walk?.walkId ?? null);
   const preparing = !!session && session.phase !== "walking" && session.phase !== "ending";
-  const preview = useWalkPreview(standaloneWalk && preparing && ready && !!account && !account.locationConsentRequired && !session?.consentNeeded);
+  const preview = useWalkPreview(standaloneWalk && ready && !!account && !account.locationConsentRequired && !session?.consentNeeded);
   const photos = activities.items.filter(({ kind }) => kind === "photo");
   const gpsStatus = preparing ? preview.state : session?.location;
   const gpsReady = gpsStatus === "ready" || gpsStatus === "ok";
   const walkCanvasProps = {
     activities: preparing ? [] : photos,
     points: preparing ? [] : session?.points ?? [],
-    current: preparing ? preview.fix?.point ?? null : session?.points.at(-1) ?? null,
+    current: (preparing ? null : session?.points.at(-1)) ?? preview.fix?.point ?? null,
   };
   const garden = pet.mode === "GARDEN";
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
@@ -175,10 +175,13 @@ export function MapScreen({
       {view === "outing" ? (
         <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
           {standaloneWalk && <div className={styles.walkLinks}>
-            <span className={styles.gpsBadge} role="img" data-ready={gpsReady}
-              aria-label={gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}>
+            <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
+              onClick={() => { preview.retry(); if (!preparing) session?.retryLocation(); }}
+              disabled={!account || !!account.locationConsentRequired || !!session?.consentNeeded}
+              aria-label={`${gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}, 내 위치 다시 확인`}
+              title="내 위치 다시 확인">
               <i aria-hidden="true"><b /><b /><b /><b /></i>
-            </span>
+            </button>
           </div>}
           <div className={styles.stage} data-mode={pet.mode}>
             {clientId && !naverFailed ? (

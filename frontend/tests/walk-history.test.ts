@@ -6,6 +6,7 @@ import { createWalkHistoryApi } from "../features/map/api/walkHistoryApi.ts";
 import { createMapSource } from "../features/map/source.ts";
 import type { WalkRecord } from "../features/map/types/WalkRecord.ts";
 import {
+  arrangeWalkList,
   datesEndingAt,
   followToday,
   formatClock,
@@ -381,4 +382,24 @@ test("#73-S16 중단된 산책 결과와 기록 목록은 마지막 위치 시�
   assert.equal(walkMinutes(interrupted), 2);
   assert.equal(walkSeconds({ ...interrupted, points: [] }), 0);
   assert.equal(walkSeconds({ ...interrupted, status: "ENDED", endedAt: "2026-11-26T15:10:00Z" }), 1200);
+});
+
+test("#73-S7 기록 목록은 최신순이고, 거리가 0m로 끝난 기록은 따로 접는다. 진행 중이거나 모두 빈 기록인 날은 접지 않는다", () => {
+  const moved = walkAt("moved", "2026-11-20T00:10:00Z", "2026-11-20T00:40:00Z", "2026-11-20T00:30:00Z");
+  const later = walkAt("later", "2026-11-20T03:10:00Z", "2026-11-20T03:30:00Z", "2026-11-20T03:20:00Z");
+  const empty = walkAt("empty", "2026-11-20T02:00:00Z", "2026-11-20T02:01:00Z");
+  const still = { ...walkAt("still", "2026-11-20T01:00:00Z", "2026-11-20T01:01:00Z"),
+    points: [
+      { latitude: 37.5, longitude: 127, recordedAt: "2026-11-20T01:00:00Z" },
+      { latitude: 37.5, longitude: 127, recordedAt: "2026-11-20T01:00:30Z" },
+    ] };
+  const live: WalkRecord = { ...walkAt("live", "2026-11-20T04:00:00Z", null), status: "IN_PROGRESS" };
+
+  const list = arrangeWalkList([moved, empty, still, later, live]);
+  assert.deepEqual(list.walks.map(({ walkId }) => walkId), ["live", "later", "moved"]);
+  assert.deepEqual(list.empty.map(({ walkId }) => walkId), ["empty", "still"]);
+
+  const onlyEmpty = arrangeWalkList([empty, still]);
+  assert.deepEqual(onlyEmpty.walks.map(({ walkId }) => walkId), ["empty", "still"]);
+  assert.deepEqual(onlyEmpty.empty, []);
 });

@@ -255,6 +255,8 @@
 .distance { color: var(--walk-route-ink); font-weight: 700; }
 .separator { width: 3px; height: 3px; flex: none; border-radius: 50%; background: #aaa493; }
 .photos { display: inline-flex; align-items: center; gap: 3px; color: #6b6a5e; font-size: 13px; }
+.listToggle { min-height: 44px; display: block; margin: 6px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--mode-ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.listToggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .detailAnchor { scroll-margin-top: 12px; }
 .sheet { margin-bottom: 20px; }
 @media (max-width: 359px) {

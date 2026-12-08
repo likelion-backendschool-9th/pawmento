@@ -144,3 +144,18 @@ export function walkHistoryPath(petId: string, date?: string | null): string {
   const base = `/pets/${petId}/map/walks`;
   return date && isValidDate(date) ? `${base}/${date}` : base;
 }
+
+// 기록 목록이 처음 보여 주는 최근 산책 수
+export const RECENT_WALK_COUNT = 3;
+
+// 걸은 거리가 0m로 표시되고 끝난 산책. 시작하자마자 끝낸 기록이라 목록에서 따로 접는다.
+export function isEmptyWalk(walk: WalkRecord): boolean {
+  return walk.status !== "IN_PROGRESS" && Math.round(pathDistance(walk.points)) === 0;
+}
+
+// 그날 산책을 최신순으로 나눈다. 모두 빈 기록이면 접지 않고 그대로 보여 준다.
+export function arrangeWalkList(walks: readonly WalkRecord[]): { walks: WalkRecord[]; empty: WalkRecord[] } {
+  const latest = [...walks].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const moved = latest.filter((walk) => !isEmptyWalk(walk));
+  return moved.length ? { walks: moved, empty: latest.filter(isEmptyWalk) } : { walks: latest, empty: [] };
+}

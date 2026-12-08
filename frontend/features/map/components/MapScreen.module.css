@@ -357,6 +357,9 @@
   border: 1px solid var(--border-default);
   background: var(--surface-card);
 }
+.gpsBadge { pointer-events: auto; cursor: pointer; }
+.gpsBadge:disabled { cursor: default; }
+.gpsBadge:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .gpsBadge i { display: flex; gap: 2px; align-items: end; color: var(--text-secondary); }
 .gpsBadge[data-ready="true"] i { color: var(--brand-primary); }
 .gpsBadge b { width: 4px; height: 5px; border-radius: 2px; background: currentColor; }
