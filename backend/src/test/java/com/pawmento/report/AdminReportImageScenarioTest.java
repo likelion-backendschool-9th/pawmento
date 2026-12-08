@@ -3,7 +3,9 @@ package com.pawmento.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,6 +52,7 @@ import com.pawmento.media.application.port.in.GetReportEvidenceMediaUseCase;
 import com.pawmento.media.application.port.in.ProcessMediaWorkUseCase;
 import com.pawmento.media.application.port.out.CheckReportEvidenceAccessPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
+import com.pawmento.media.application.port.out.ReadMediaFilePort;
 import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
@@ -97,6 +100,9 @@ class AdminReportImageScenarioTest {
 
 	// 한 HTTP 요청 안에서 report의 확인과 media의 확인 사이에 역할을 회수하려고 media의 확인 포트를 감싼다
 	@MockitoSpyBean CheckReportEvidenceAccessPort evidenceAccess;
+
+	// 본문을 보내지 않는 응답이 파일을 열지 않는지 본다
+	@MockitoSpyBean ReadMediaFilePort mediaFiles;
 
 	@Test
 	@DisplayName("#865-S1 상세는 신고 당시 이미지를 순서대로, 이미지 없는 신고는 빈 배열을 준다")
@@ -160,9 +166,11 @@ class AdminReportImageScenarioTest {
 			.andExpect(status().isNotFound());
 		mvc.perform(get(attachmentPath(postId, second, "content")).cookie(author.cookie()))
 			.andExpect(status().isNotFound());
+		clearInvocations(mediaFiles);
 		mvc.perform(head(imagePath(reportId, second, "content")).cookie(admin))
 			.andExpect(status().isOk())
 			.andExpect(header().longValue("Content-Length", secondContent.length));
+		verify(mediaFiles, never()).open(anyString(), anyString());
 	}
 
 	@Test
@@ -234,7 +242,7 @@ class AdminReportImageScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#865-S3 media는 확인한 자리에서 파일을 열고, 파일을 다시 열 때는 지금 권한과 보관본을 다시 확인한다")
+	@DisplayName("#865-S3 media는 파일을 미리 열지 않고, 열 때마다 지금 권한과 보관본을 확인한 뒤에 연다")
 	void opensFileWhereAccessIsChecked() throws Exception {
 		Member author = loginWithPet();
 		Member reporter = login();
@@ -244,18 +252,19 @@ class AdminReportImageScenarioTest {
 		Long adminId = createMember(MemberRole.ADMIN);
 		var query = new GetReportEvidenceMediaQuery(adminId, reportId, image, false);
 
-		// 확인한 뒤 응답을 쓰기 전에 역할이 회수돼도, 이미 확인하고 연 파일만 읽힌다. 다시 열려면 지금 역할로 거절된다 (PR #1021 리뷰)
+		// 확인한 뒤 응답이 스트림을 열기 전에 역할이 회수되면, 열 때 다시 확인해 거절하고 파일을 열지 않는다 (PR #1021 리뷰)
 		var revoked = evidence.get(query);
 		jdbc.update("UPDATE member SET role = 'USER' WHERE id = ?", adminId);
-		try (var in = revoked.content().get()) {
-			assertThat(in.readAllBytes()).isNotEmpty();
-		}
 		assertThatThrownBy(() -> revoked.content().get()).isInstanceOf(MediaAssetNotFoundException.class);
 
-		// 보관본이 정리된 뒤 다시 열려고 해도 거절된다
+		// 권한이 있으면 열 때마다 읽힌다. 보관본이 정리된 뒤에 열려고 하면 거절된다
 		jdbc.update("UPDATE member SET role = 'ADMIN' WHERE id = ?", adminId);
 		var cleared = evidence.get(query);
-		cleared.content().get().close();
+		for (int i = 0; i < 2; i++) {
+			try (var in = cleared.content().get()) {
+				assertThat(in.readAllBytes()).isNotEmpty();
+			}
+		}
 		new TransactionTemplate(transactionManager)
 			.executeWithoutResult(status -> clearSnapshots.clearOfAuthor(author.id()));
 		assertThatThrownBy(() -> cleared.content().get()).isInstanceOf(MediaAssetNotFoundException.class);

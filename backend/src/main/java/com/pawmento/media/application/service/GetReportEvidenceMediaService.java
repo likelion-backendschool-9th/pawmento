@@ -13,7 +13,6 @@ import com.pawmento.media.domain.MediaPurpose;
 import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.media.domain.exception.MediaStateConflictException;
 import java.io.InputStream;
-import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,18 +33,14 @@ public class GetReportEvidenceMediaService implements GetReportEvidenceMediaUseC
     String mime = q.thumbnail() ? "image/jpeg" : v.mimeType();
     // 파일 이름은 커뮤니티 첨부 경로(GetAttachedMediaService)와 같게 만든다
     String ext = mime.equals("image/jpeg") ? "jpg" : "png";
-    // 검사를 통과한 이 자리에서 파일을 연다. 열기를 응답을 쓸 때로 미루면 그사이 권한 회수나 보관본 정리를 다시 보지 않고
-    // 파일을 읽게 된다. 검사에 실패하면 위에서 예외라 파일을 열지 않는다. 받은 쪽은 스트림을 닫아야 한다.
-    // 응답이 스트림을 다시 달라고 하면(Range 요청 등) 같은 검사를 다시 한 뒤에 연다 (PR #1021 리뷰)
-    var opened = new AtomicReference<InputStream>(open(a, q));
+    // 파일은 미리 열지 않는다. 응답이 스트림을 달라고 할 때마다 지금 권한과 신고·이미지 관계를 다시 확인한 바로 뒤에 연다.
+    // 미리 열어 두면 응답이 스트림을 쓰지 않고 끝날 때(HEAD, 빈 Range 응답 등) 닫히지 않는다. 확인에 실패하면 예외라
+    // 파일을 열지 않는다. 받은 쪽은 연 스트림을 닫아야 한다 (PR #1021 리뷰)
     return new GetMediaPreviewResult(
         "media-" + a.getId() + "." + ext,
         mime,
         q.thumbnail() ? v.thumbnailSizeBytes() : v.sizeBytes(),
-        () -> {
-          InputStream first = opened.getAndSet(null);
-          return first != null ? first : open(check(q), q);
-        });
+        () -> open(check(q), q));
   }
 
   // 호출자가 먼저 확인했어도 파일을 열기 전 마지막으로 다시 본다. 권한이나 관계가 없으면 자산이 있는지도 알리지 않는다.
