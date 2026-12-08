@@ -309,6 +309,57 @@ class PostCommentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#864-S9 글을 숨기면 글쓴이와 다른 회원 모두 댓글을 읽거나 쓸 수 없다")
+	void rejectsListingAndCreatingCommentsOnHiddenPost() throws Exception {
+		Member author = loginWithPet("글쓴이");
+		Member commenter = loginWithPet("댓글 작성자");
+		Member withoutPet = login("반려동물 없는 회원");
+		long postId = createPost(author);
+		long commentId = createComment(commenter, postId, COMMENT_BODY);
+		jdbcTemplate.update("UPDATE posts SET hidden_at = CURRENT_TIMESTAMP WHERE id = ?", postId);
+
+		for (Member reader : List.of(author, commenter)) {
+			expectNotFound(mockMvc.perform(get(COMMENTS, postId).cookie(reader.cookie())));
+			expectNotFound(mockMvc.perform(commentRequest(postId, "새 댓글").cookie(reader.cookie())));
+		}
+		assertThat(jdbcTemplate.queryForList("SELECT id FROM comments WHERE post_id = ?", Long.class, postId))
+			.containsExactly(commentId);
+
+		mockMvc.perform(get(COMMENTS, postId)).andExpect(status().isUnauthorized());
+		mockMvc.perform(commentRequest(postId, "새 댓글")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get(COMMENTS, postId).cookie(withoutPet.cookie()))
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PET_REQUIRED"));
+		mockMvc.perform(commentRequest(postId, "새 댓글").cookie(withoutPet.cookie()))
+			.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PET_REQUIRED"));
+	}
+
+	@Test
+	@DisplayName("#864-S10 숨긴 글의 댓글 수정은 404이고 댓글 작성자만 지울 수 있다")
+	void allowsOnlyDeletionByCommentAuthorOnHiddenPost() throws Exception {
+		Member author = loginWithPet("글쓴이");
+		Member commenter = loginWithPet("댓글 작성자");
+		Member other = loginWithPet("다른 회원");
+		long postId = createPost(author);
+		long commentId = createComment(commenter, postId, COMMENT_BODY);
+		jdbcTemplate.update("UPDATE posts SET hidden_at = CURRENT_TIMESTAMP WHERE id = ?", postId);
+
+		expectNotFound(mockMvc.perform(editCommentRequest(postId, commentId, "고친 댓글").cookie(commenter.cookie())));
+		String selectComment = "SELECT * FROM comments WHERE id = ?";
+		var unchanged = jdbcTemplate.queryForMap(selectComment, commentId);
+		assertThat(unchanged.get("body")).isEqualTo(COMMENT_BODY);
+		assertThat(unchanged.get("edited_at")).isNull();
+		assertThat(unchanged.get("deleted_at")).isNull();
+
+		expectNotFound(mockMvc.perform(delete(COMMENT, postId, commentId).cookie(author.cookie())));
+		expectNotFound(mockMvc.perform(delete(COMMENT, postId, commentId).cookie(other.cookie())));
+		assertThat(jdbcTemplate.queryForMap(selectComment, commentId)).isEqualTo(unchanged);
+
+		mockMvc.perform(delete(COMMENT, postId, commentId).cookie(commenter.cookie())).andExpect(status().isNoContent());
+		assertThat(jdbcTemplate.queryForMap("SELECT deleted_at FROM comments WHERE id = ?", commentId).get("deleted_at"))
+			.isNotNull();
+	}
+
+	@Test
 	@DisplayName("#859-S2 복구하면 글·댓글에 원래 작성자 정보가 나오고 작성자가 고치고 지울 수 있다")
 	void restoresPostAndCommentAuthorAndPermissions() throws Exception {
 		String nickname = "복구할 회원";
@@ -423,7 +474,7 @@ class PostCommentScenarioTest {
 		Member commenter = loginWithPet("댓글 작성자");
 		long postId = createPost(author);
 
-		ResultActions response = overlapWhilePostIsLocked(() -> purge.deleteWrittenBy(author.id()),
+		ResultActions response = overlapWhilePostIsLocked(transaction, jdbcTemplate, () -> purge.deleteWrittenBy(author.id()),
 			() -> mockMvc.perform(commentRequest(postId, COMMENT_BODY).cookie(commenter.cookie())));
 
 		expectNotFound(response);
@@ -437,7 +488,7 @@ class PostCommentScenarioTest {
 		Member commenter = loginWithPet("댓글 작성자");
 		long postId = createPost(author);
 
-		overlapWhilePostIsLocked(() -> {
+		overlapWhilePostIsLocked(transaction, jdbcTemplate, () -> {
 			long commentId = createComment.create(new CreateCommentCommand(commenter.id(), postId, COMMENT_BODY));
 			assertThat(jdbcTemplate.queryForObject("SELECT body FROM comments WHERE id = ?", String.class, commentId))
 				.isEqualTo(COMMENT_BODY);
@@ -466,7 +517,8 @@ class PostCommentScenarioTest {
 		assertThat(commentRowCount()).isEqualTo(1L);
 	}
 
-	private <T> T overlapWhilePostIsLocked(Runnable first, Callable<T> second) throws Exception {
+	static <T> T overlapWhilePostIsLocked(TransactionTemplate transaction, JdbcTemplate jdbcTemplate, Runnable first,
+			Callable<T> second) throws Exception {
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		CompletableFuture<Integer> holderPid = new CompletableFuture<>();
 		CountDownLatch release = new CountDownLatch(1);

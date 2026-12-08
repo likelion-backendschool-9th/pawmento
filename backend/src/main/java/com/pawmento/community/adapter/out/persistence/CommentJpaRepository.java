@@ -12,15 +12,25 @@ import org.springframework.data.repository.query.Param;
 
 interface CommentJpaRepository extends JpaRepository<CommentJpaEntity, Long> {
 
-	// 댓글 목록과 집계가 같은 글 공개 조건을 쓴다. #92의 숨김 조건은 여기 더한다
+	// 댓글 목록·집계·수정 조회에 같은 글 공개 조건을 적용한다
 	String VISIBLE_COMMENTS = """
 			 from CommentJpaEntity c
 			 where c.deletedAt is null
-			   and exists (select p.id from PostJpaEntity p where p.id = c.postId and p.deletedAt is null)
+			   and exists (select p.id from PostJpaEntity p
+			               where p.id = c.postId and p.deletedAt is null and p.hiddenAt is null)
 			""";
 
 	@Query("select c" + VISIBLE_COMMENTS + " and c.postId = :postId and c.id = :commentId")
 	Optional<CommentJpaEntity> findVisibleComment(@Param("postId") Long postId, @Param("commentId") Long commentId);
+
+	@Query("""
+			select c from CommentJpaEntity c
+			where c.postId = :postId and c.id = :commentId and c.deletedAt is null
+				and exists (select p.id from PostJpaEntity p
+					where p.id = c.postId and p.deletedAt is null and (p.hiddenAt is null or c.authorId = :memberId))
+			""")
+	Optional<CommentJpaEntity> findCommentForDeletion(@Param("postId") Long postId, @Param("commentId") Long commentId,
+			@Param("memberId") Long memberId);
 
 	@Query("select c" + VISIBLE_COMMENTS + """
 			 and c.postId = :postId and c.id > :afterId

@@ -11,6 +11,7 @@ import com.pawmento.community.application.port.in.EditCommentCommand;
 import com.pawmento.community.application.port.in.EditCommentUseCase;
 import com.pawmento.community.application.port.out.LoadCommentPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
+import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.UpdateCommentPort;
 import com.pawmento.community.domain.Comment;
 
@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 public class EditCommentService implements EditCommentUseCase {
 
 	private final CommunityAccess communityAccess;
+	private final LoadPostPort loadPostPort;
 	private final LoadCommentPort loadCommentPort;
 	private final UpdateCommentPort updateCommentPort;
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
@@ -29,6 +31,7 @@ public class EditCommentService implements EditCommentUseCase {
 	@Transactional
 	public CommentResult edit(EditCommentCommand command) {
 		communityAccess.requireAccess(command.memberId());
+		loadPostPort.findByIdForCommentCreation(command.postId()).orElseThrow(CommentNotFoundException::new);
 		Comment comment = loadCommentPort.findVisibleComment(command.postId(), command.commentId())
 			.orElseThrow(CommentNotFoundException::new);
 		comment.edit(command.memberId(), command.body());

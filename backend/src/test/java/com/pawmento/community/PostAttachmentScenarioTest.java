@@ -151,6 +151,26 @@ class PostAttachmentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#864-S9 숨긴 글의 원본과 썸네일은 글쓴이와 다른 회원 모두 볼 수 없다")
+	void rejectsImagesOnHiddenPost() throws Exception {
+		Member author = loginWithPet();
+		Member reader = loginWithPet();
+		Member withoutPet = login();
+		var image = ready(author, null, PURPOSE);
+		long postId = create(author, List.of(image.id()));
+		jdbc.update("UPDATE posts SET hidden_at = CURRENT_TIMESTAMP WHERE id = ?", postId);
+
+		for (String variant : List.of("content", "thumbnail")) {
+			String url = path(postId, image.id(), variant);
+			mvc.perform(get(url).cookie(author.cookie())).andExpect(status().isNotFound());
+			mvc.perform(get(url).cookie(reader.cookie())).andExpect(status().isNotFound());
+			mvc.perform(get(url)).andExpect(status().isUnauthorized());
+			mvc.perform(get(url).cookie(withoutPet.cookie()))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PET_REQUIRED"));
+		}
+	}
+
+	@Test
 	@DisplayName("#361-S12 잘못된 첨부는 글과 참조를 저장하지 않는다")
 	void rejectInvalidAttachmentsAtomically() throws Exception {
 		Member author = loginWithPet();

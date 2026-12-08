@@ -17,14 +17,17 @@ public record PostSummaryResult(
 		String authorTag,
 		Instant createdAt,
 		Long firstAttachmentId,
-		long commentCount) {
+		Long commentCount,
+		boolean hidden) {
 
 	public static final int PREVIEW_LENGTH = 100;
 
 	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId, long commentCount) {
+		boolean hidden = post.isHidden();
 		return new PostSummaryResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
-				post.getTitle(), preview(post.getBody()), author.visibleId(post.getAuthorId()), author.nickname(), author.tag(),
-				post.getCreatedAt(), firstAttachmentId, commentCount);
+				post.getTitle(), hidden ? null : preview(post.getBody()), author.visibleId(post.getAuthorId()),
+				author.nickname(), author.tag(), post.getCreatedAt(), hidden ? null : firstAttachmentId,
+				hidden ? null : commentCount, hidden);
 	}
 
 	// 이모지처럼 두 칸을 쓰는 글자가 반으로 잘리지 않게 코드 포인트 기준으로 자른다

@@ -21,14 +21,15 @@ public record PostPageResponse(List<Item> posts, Long nextCursor, Long totalCoun
 			String authorTag,
 			Instant createdAt,
 			String thumbnailUrl,
-			long commentCount) {
+			Long commentCount,
+			boolean hidden) {
 
 		static Item from(PostSummaryResult result) {
 			return new Item(result.postId(), result.category(), result.categoryName(), result.title(),
 					result.preview(), result.authorId(), result.authorNickname(), result.authorTag(),
 					result.createdAt(), result.firstAttachmentId() == null ? null
 							: PostResponse.Attachment.from(result.postId(), result.firstAttachmentId()).thumbnailUrl(),
-					result.commentCount());
+					result.commentCount(), result.hidden());
 		}
 
 	}

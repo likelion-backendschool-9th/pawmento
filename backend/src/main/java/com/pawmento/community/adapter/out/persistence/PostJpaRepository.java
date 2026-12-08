@@ -56,48 +56,26 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndHiddenAtIsNullAndIdLessThanOrderByIdDesc(Long categoryId,
 			Long cursor, Limit limit);
 
-	// #361-S3 작성자별 목록. 카테고리와 상관없이 최신순(id 내림차순)이다
-	List<PostJpaEntity> findByAuthorIdAndDeletedAtIsNullOrderByIdDesc(Long authorId, Limit limit);
+	// 작성자별 페이지와 전체 개수에 같은 조건을 적용한다
+	String AUTHOR_POSTS = """
+			 from PostJpaEntity p
+			 where p.authorId = :authorId and p.deletedAt is null
+			   and (:includeHidden = true or p.hiddenAt is null)
+			   and (:withImage is null
+			     or (:withImage = true and exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id))
+			     or (:withImage = false and not exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)))
+			""";
 
-	List<PostJpaEntity> findByAuthorIdAndDeletedAtIsNullAndIdLessThanOrderByIdDesc(Long authorId, Long cursor,
-			Limit limit);
-
-	// #361-S3 내 피드의 게시물 수. 지운 글은 세지 않는다
-	long countByAuthorIdAndDeletedAtIsNull(Long authorId);
-
-	// #361-S15 첨부가 있는 글만. 첫 페이지는 before에 Long.MAX_VALUE를 넣어 같은 쿼리로 고른다
-	@Query("""
-			select p from PostJpaEntity p
-			where p.authorId = :authorId and p.deletedAt is null and p.id < :before
-				and exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
-			order by p.id desc
+	@Query("select p" + AUTHOR_POSTS + """
+			 and p.id < :before
+			 order by p.id desc
 			""")
-	List<PostJpaEntity> findWithImageByAuthor(@Param("authorId") Long authorId, @Param("before") Long before,
-			Limit limit);
+	List<PostJpaEntity> findPageByAuthor(@Param("authorId") Long authorId, @Param("includeHidden") boolean includeHidden,
+			@Param("withImage") Boolean withImage, @Param("before") Long before, Limit limit);
 
-	// #361-S15 첨부가 없는 글만
-	@Query("""
-			select p from PostJpaEntity p
-			where p.authorId = :authorId and p.deletedAt is null and p.id < :before
-				and not exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
-			order by p.id desc
-			""")
-	List<PostJpaEntity> findWithoutImageByAuthor(@Param("authorId") Long authorId, @Param("before") Long before,
-			Limit limit);
-
-	@Query("""
-			select count(p) from PostJpaEntity p
-			where p.authorId = :authorId and p.deletedAt is null
-				and exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
-			""")
-	long countWithImageByAuthor(@Param("authorId") Long authorId);
-
-	@Query("""
-			select count(p) from PostJpaEntity p
-			where p.authorId = :authorId and p.deletedAt is null
-				and not exists (select a.id from PostAttachmentJpaEntity a where a.post.id = p.id)
-			""")
-	long countWithoutImageByAuthor(@Param("authorId") Long authorId);
+	@Query("select count(p)" + AUTHOR_POSTS)
+	long countByAuthor(@Param("authorId") Long authorId, @Param("includeHidden") boolean includeHidden,
+			@Param("withImage") Boolean withImage);
 
 	@Query("""
 			select new com.pawmento.community.application.port.out.LoadPostStatesPort$PostStateRow(
@@ -114,7 +92,7 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	@Query(value = "select id from posts where id = :id for update", nativeQuery = true)
 	Optional<Long> lockForPurge(@Param("id") Long id);
 
-	// #365-S15 공유 잠금은 댓글 등록끼리 기다리지 않게 하고, 파기의 배타 잠금과는 순서대로 처리된다
+	// 댓글 작성·수정의 공유 잠금은 글 숨김·파기와 순서대로 처리된다
 	@Query(value = "select id from posts where id = :id for share", nativeQuery = true)
 	Optional<Long> lockForCommentCreation(@Param("id") Long id);
 

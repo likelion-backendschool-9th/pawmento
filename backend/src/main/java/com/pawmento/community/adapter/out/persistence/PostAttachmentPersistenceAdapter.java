@@ -36,7 +36,7 @@ class PostAttachmentPersistenceAdapter implements PostAttachmentsPort, HasPostAt
 
 	@Override
 	public boolean existsForVisiblePost(Long postId, Long assetId) {
-		return attachments.existsByPost_IdAndPost_DeletedAtIsNullAndAssetId(postId, assetId);
+		return attachments.existsByPost_IdAndPost_DeletedAtIsNullAndPost_HiddenAtIsNullAndAssetId(postId, assetId);
 	}
 
 	@Override
