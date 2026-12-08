@@ -1,14 +1,24 @@
 import Link from "next/link";
-import { useEffect, useReducer, useRef, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { AdminMemberRow, AdminMemberSource } from "../types/adminMember";
 import {
   lookupFailure, memberLookupLoad, memberStatusLabels, type MemberLookupAction, type MemberLookupLoad,
 } from "../utils/memberLookupState";
 import styles from "./AdminWorkspace.module.css";
 
+/** 검색 아래에 둘 전체 회원 목록에 넘기는 값 (#748-R5) */
+export type MemberLookupListContext = {
+  /** 지금 결과로 보이는 회원 ID. 목록은 이 행을 현재 행으로 표시한다 */
+  selected: string | null;
+  /** 그 회원 ID를 입력칸에 넣고 검색과 같은 조회를 시작한다 */
+  select: (memberId: string) => void;
+  /** 목록 조회가 401·403이면 회원 결과를 비우고 로그인·권한 안내로 바꾼다 */
+  deny: (state: "unauthorized" | "forbidden") => void;
+};
+
 // 데모와 실제가 함께 쓰는 회원 기본 조회. 입력 규칙과 출처는 진입점에서 받는다 (#665-R2, #794)
 export function AdminMemberLookup<Q, R extends AdminMemberRow>({
-  source, placeholder, loginHref, initialQuery = null, initialInput, onSubmit, children,
+  source, placeholder, loginHref, initialQuery = null, initialInput, onSubmit, children, list,
 }: {
   source: AdminMemberSource<Q, R>;
   placeholder: string;
@@ -24,6 +34,8 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
    * 그 뒤에 새 검색을 시작했으면 버려진다
    */
   children?: (member: R, context: { request: number; deny: (state: "unauthorized" | "forbidden") => void }) => ReactNode;
+  /** 조회 영역 아래에 둘 전체 회원 목록 (#748-R5) */
+  list?: (context: MemberLookupListContext) => ReactNode;
 }) {
   const [load, dispatch] = useReducer(
     memberLookupLoad<Q, R>, { request: 0, query: initialQuery } as MemberLookupLoad<Q, R>);
@@ -31,6 +43,8 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   // 마지막으로 보낸 조회 번호. 개발 서버의 Strict Mode가 마운트 Effect를 한 번 더 실행해도
   // 처음 조회 조건의 요청은 한 건만 나간다. 새 검색과 다시 시도는 번호가 바뀌어 요청이 나간다 (#745-R5)
   const sent = useRef<number | null>(null);
+  // 목록에서 회원을 고르면 그 회원 ID를 입력칸에 넣으므로 입력값을 상태로 둔다 (#748-R5)
+  const [input, setInput] = useState(initialInput ?? "");
 
   useEffect(() => {
     const { request, query } = load;
@@ -45,17 +59,22 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   const result = load.result;
   const loading = load.query !== null && !result;
   const invalid = result?.state === "invalid";
+  // 검색과 목록 고르기가 같은 조회를 시작한다
+  const submit = (text: string) => {
+    const query = source.parse(text);
+    onSubmit?.(query);
+    run(query === null ? { type: "reject" } : { type: "submit", query });
+  };
 
-  return <section className={styles.panel} aria-labelledby="admin-member-lookup">
+  return <><section className={styles.panel} aria-labelledby="admin-member-lookup">
     <h2 id="admin-member-lookup">회원 기본 조회</h2>
     <form className={styles.filters} onSubmit={(event) => {
       event.preventDefault();
-      const query = source.parse(String(new FormData(event.currentTarget).get("member") ?? ""));
-      onSubmit?.(query);
-      run(query === null ? { type: "reject" } : { type: "submit", query });
+      submit(input);
     }}>
       <label className={styles.memberLookupField}>회원 ID 또는 닉네임#태그
-        <input name="member" type="search" placeholder={placeholder} autoComplete="off" defaultValue={initialInput}
+        <input name="member" type="search" placeholder={placeholder} autoComplete="off" value={input}
+          onChange={(event) => setInput(event.target.value)}
           aria-invalid={invalid || undefined} aria-describedby={invalid ? "admin-member-input-error" : undefined} />
       </label>
       <button className="button primary" type="submit">검색</button>
@@ -87,5 +106,14 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
       </dl>
       {children?.(result.member, { request: load.request, deny: (state) => run({ type: "deny", request: load.request, state }) })}
     </>}
-  </section>;
+  </section>
+  {list?.({
+    selected: result?.state === "found" ? result.member.memberId : null,
+    select: (memberId) => {
+      setInput(memberId);
+      submit(memberId);
+    },
+    deny: (state) => run({ type: "block", state }),
+  })}
+  </>;
 }

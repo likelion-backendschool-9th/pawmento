@@ -50,3 +50,15 @@ export type AdminMemberReportQuery = { memberId: string; cursor: string | null }
 
 // 데모와 실제가 같은 이력 표를 쓰고 진입점에서 출처만 넘긴다 (#748-R3). 401·403은 UNAUTHORIZED·FORBIDDEN 코드로 던진다
 export type AdminMemberReportSource = { listReports: (query: AdminMemberReportQuery) => Promise<AdminMemberReportPage> };
+
+/** 전체 회원 목록 한 줄 (#748-R4). 기본 조회 응답에서 소유 수를 뺀 값이고 createdAt은 UTC ISO-8601이다 */
+export type AdminMemberListItem = Omit<AdminMember, "ownedPetCount">;
+export type AdminMemberListPage = { items: AdminMemberListItem[]; nextCursor: string | null };
+
+/** 화면에 보이는 목록 행. createdAt은 한국 시간으로 바꾼 값이다 */
+export type AdminMemberListRow = AdminMemberListItem;
+export type AdminMemberListRowPage = { items: AdminMemberListRow[]; nextCursor: string | null };
+
+// 데모와 실제가 같은 목록을 쓰고 진입점에서 출처만 넘긴다 (#748-R5). 커서가 null이면 첫 페이지다.
+// 401·403은 UNAUTHORIZED·FORBIDDEN 코드로 던진다
+export type AdminMemberListSource = { listMembers: (cursor: string | null) => Promise<AdminMemberListRowPage> };

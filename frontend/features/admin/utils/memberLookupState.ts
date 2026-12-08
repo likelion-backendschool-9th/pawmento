@@ -45,6 +45,7 @@ export type MemberLookupAction<Q, R> =
   | { type: "submit"; query: Q }
   | { type: "reject" }
   | { type: "deny"; request: number; state: "unauthorized" | "forbidden" }
+  | { type: "block"; state: "unauthorized" | "forbidden" }
   | { type: "settle"; request: number; result: NonNullable<MemberLookupLoad<Q, R>["result"]> };
 
 export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: MemberLookupAction<Q, R>): MemberLookupLoad<Q, R> {
@@ -58,5 +59,7 @@ export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: Me
     return action.request === state.request
       ? { request: state.request + 1, query: state.query, result: { state: action.state } } : state;
   }
+  // 회원 목록(#748-R5)이 401·403이면 어느 조회 중이든 결과를 비우고 안내로 바꾼다. 진행 중이던 조회의 응답도 버린다
+  if (action.type === "block") return { request: state.request + 1, query: state.query, result: { state: action.state } };
   return action.request === state.request ? { ...state, result: action.result } : state;
 }

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAdminMemberApi } from "../features/admin/api/adminMemberApi.ts";
-import { createHttpMemberSource, createPreviewMemberSource } from "../features/admin/api/adminMemberSource.ts";
+import {
+  createHttpMemberListSource, createHttpMemberSource, createPreviewMemberListSource, createPreviewMemberSource,
+} from "../features/admin/api/adminMemberSource.ts";
 import type { AdminMemberLookup, AdminMemberRow } from "../features/admin/types/adminMember.ts";
 import {
   currentReportCursor, initialReportHistory, memberReportHistory, memberReportRelationLabels, reportHistoryFailure,
@@ -10,6 +12,7 @@ import {
 import {
   lookupFailure, memberLookupLoad, memberStatusLabels, parseMemberLookup, type MemberLookupLoad,
 } from "../features/admin/utils/memberLookupState.ts";
+import { initialMemberList, memberListLoad, type MemberListLoad } from "../features/admin/utils/memberListState.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
 
@@ -249,4 +252,104 @@ test("#748-S7 관련 신고가 500이면 일시 오류로 같은 본문을 다�
     const { api: odd } = reportHttp(() => page);
     assert.equal(await odd.listReports({ memberId: "101", cursor: null }).catch((cause) => cause.code), "INVALID_RESPONSE");
   }
+});
+
+const listDto = (id: number, overrides: Record<string, unknown> = {}) => ({
+  memberId: String(id), nickname: `회원${id}`, tag: "0101", createdAt: "2026-12-05T00:00:00Z",
+  status: id === 124 ? "WITHDRAWN" : "ACTIVE", ...overrides,
+});
+
+// 회원 25명(101~125). 실제 API처럼 회원 ID 내림차순 20명씩 자르고 더 있을 때만 커서를 준다
+function listHttp(respond?: (call: Call) => unknown) {
+  return memberHttp((call) => {
+    const answer = respond?.(call);
+    if (answer !== undefined) return answer;
+    const cursor = (call.body as { cursor?: string }).cursor;
+    const ids = Array.from({ length: 25 }, (_, i) => 125 - i).filter((id) => cursor === undefined || id < Number(cursor));
+    const items = ids.slice(0, 20).map((id) => listDto(id));
+    return { items, nextCursor: ids.length > 20 ? items.at(-1)!.memberId : null };
+  });
+}
+
+test("#748-S9 전체 회원 목록은 빈 본문으로 최근 가입 순 20명을 읽고, 받은 커서로 다음 5명, 이전은 메모리의 앞 커서로 가며, 시각은 한국 시간이다", async () => {
+  const { calls, api } = listHttp();
+  const source = createHttpMemberListSource(api);
+  let load: MemberListLoad = initialMemberList;
+  const read = async () => {
+    const request = load.request;
+    const page = await source.listMembers(currentReportCursor(load));
+    load = memberListLoad(load, { type: "settle", request, result: { state: "ready", page } });
+    return page;
+  };
+
+  const first = await read();
+  assert.deepEqual(calls[0], { path: "/admin/members/list", body: {} }, "주소에 커서가 없고 첫 페이지는 빈 본문이다");
+  assert.deepEqual([first.items.length, first.nextCursor], [20, "106"]);
+  assert.deepEqual(first.items[1], {
+    memberId: "124", nickname: "회원124", tag: "0101", createdAt: "2026.12.05 09:00", status: "WITHDRAWN",
+  });
+  assert.equal(memberStatusLabels[first.items[1].status], "탈퇴 처리 중");
+
+  load = memberListLoad(load, { type: "next", cursor: first.nextCursor! });
+  const second = await read();
+  assert.deepEqual(calls[1].body, { cursor: "106" });
+  assert.deepEqual([second.items.map(({ memberId }) => memberId), second.nextCursor],
+    [["105", "104", "103", "102", "101"], null], "마지막 페이지라 ‘다음’이 꺼진다");
+
+  load = memberListLoad(load, { type: "previous" });
+  assert.equal((await read()).items[0].memberId, "125", "‘이전’은 첫 페이지를 다시 읽는다");
+  assert.deepEqual(calls[2].body, {});
+  assert.equal(memberListLoad(load, { type: "previous" }), load, "첫 페이지에서는 ‘이전’이 없다");
+
+  const { api: empty } = listHttp(() => ({ items: [], nextCursor: null }));
+  assert.deepEqual(await empty.listMembers(null), { items: [], nextCursor: null });
+});
+
+test("#748-S9 목록이 500이면 일시 오류로 같은 본문을 다시 읽고, 늦게 온 이전 페이지 응답은 버리며, 401·403은 목록과 회원 결과를 비우고 안내로 바꾼다", async () => {
+  let fail = true;
+  const { calls, api } = listHttp(() => (fail ? new ApiError(500, "X", "실패") : undefined));
+  assert.equal(await api.listMembers(null).catch(reportHistoryFailure), "error");
+  let load = memberListLoad(initialMemberList, { type: "settle", request: 0, result: { state: "error" } });
+  load = memberListLoad(load, { type: "retry" });
+  assert.deepEqual([load.request, load.result, currentReportCursor(load)], [1, undefined, null]);
+  fail = false;
+  await api.listMembers(currentReportCursor(load));
+  assert.deepEqual(calls.map(({ body }) => body), [{}, {}], "같은 본문으로 다시 읽는다");
+
+  const waiting = memberListLoad(initialMemberList, { type: "next", cursor: "106" });
+  const moved = memberListLoad(waiting, { type: "previous" });
+  assert.equal(memberListLoad(moved, {
+    type: "settle", request: waiting.request, result: { state: "ready", page: { items: [], nextCursor: null } },
+  }), moved);
+
+  type Load = MemberLookupLoad<AdminMemberLookup, AdminMemberRow>;
+  for (const [status, expected] of [[401, "unauthorized"], [403, "forbidden"]] as const) {
+    const { api: denied } = listHttp(() => new ApiError(status, "X", "거절"));
+    assert.equal(await denied.listMembers(null).catch(reportHistoryFailure), expected);
+    // 회원을 찾아 둔 뒤에도, 조회를 기다리는 중에도, 아무것도 찾지 않았어도 안내로 바뀐다
+    const found: Load = { request: 3, query: { memberId: "101" }, result: { state: "found", member: memberDto() as AdminMemberRow } };
+    const searching: Load = { request: 4, query: { memberId: "102" } };
+    for (const before of [found, searching, { request: 0, query: null } as Load]) {
+      const blocked = memberLookupLoad(before, { type: "block", state: expected });
+      assert.deepEqual(blocked.result, { state: expected });
+      assert.equal(memberLookupLoad(blocked, { type: "settle", request: before.request, result: found.result! }), blocked,
+        "안내로 바꾼 뒤 온 이전 조회 응답은 결과를 되살리지 않는다");
+    }
+  }
+
+  for (const page of [{ items: [listDto(101, { memberId: 101 })], nextCursor: null }, { items: [listDto(101, { status: "BANNED" })], nextCursor: null },
+    { items: [listDto(101, { tag: "1" })], nextCursor: null }, { items: [], nextCursor: 106 }, { items: null, nextCursor: null }]) {
+    const { api: odd } = listHttp(() => page);
+    assert.equal(await odd.listMembers(null).catch((cause) => cause.code), "INVALID_RESPONSE");
+  }
+});
+
+test("#748-S9 데모 목록은 업무 API 없이 예시 회원을 최근 가입 순으로 보여 주고, 고른 예시 회원 ID로 기본 조회가 찾는다", async () => {
+  const page = await createPreviewMemberListSource().listMembers(null);
+  assert.deepEqual(page.items.map(({ memberId }) => memberId), ["예시-102", "예시-101"]);
+  assert.equal(page.nextCursor, null);
+  const lookup = createPreviewMemberSource();
+  const query = lookup.parse(page.items[1].memberId);
+  assert.ok(query);
+  assert.equal((await lookup.lookup(query)).memberId, "예시-101", "목록의 행과 찾은 회원이 같은 ID라 현재 행으로 표시된다");
 });

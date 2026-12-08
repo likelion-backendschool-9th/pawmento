@@ -247,6 +247,8 @@
 }
 
 .panel > p:last-child { margin-bottom: 0; }
+/* 회원 조회 아래에 이어지는 전체 회원 목록 패널 (#748-R5) */
+.memberList { margin-top: 16px; }
 .panel h2 { font-size: 17px; }
 .panel h3 { font-size: 14px; }
 .panelHeading { margin-bottom: 9px; }
@@ -379,6 +381,18 @@
 /* 신고 목록은 열이 5개라 좁은 화면에서 글자 단위로 꺾이지 않게 최소 너비를 두고 가로로 넘긴다 (#666) */
 .reportTable { min-width: 560px; }
 .reportTable :is(th, td) { word-break: keep-all; overflow-wrap: anywhere; }
+/* 회원 목록의 회원 ID는 회원 주소가 없어 링크가 아니라 버튼이다. 고른 행은 배경으로 표시한다 (#748-R5) */
+.rowButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--admin-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tableWrap tr:has(.rowButton[aria-current="true"]) { background: var(--admin-wash); }
+.rowButton[aria-current="true"] { font-weight: 700; }
 
 .expired {
   display: block;

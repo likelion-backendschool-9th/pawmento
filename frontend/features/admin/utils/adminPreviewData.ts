@@ -9,7 +9,7 @@ import type {
 } from "../types/adminQuestion.ts";
 import type { ActivationDay, AdminOverviewSource } from "../types/adminOverview.ts";
 import type {
-  AdminMemberReportItem, AdminMemberReportPage, AdminMemberReportQuery, AdminMemberReportSource, MemberReportRelation,
+  AdminMemberListRow, AdminMemberListRowPage, AdminMemberReportItem, AdminMemberReportPage, AdminMemberReportQuery, AdminMemberReportSource, MemberReportRelation,
 } from "../types/adminMember.ts";
 import { normalizeQuestionInput } from "./questionListState.ts";
 import { addDays } from "./overviewState.ts";
@@ -180,6 +180,20 @@ export function lookupPreviewMember(input: string) {
 
   const ownedPetCount = member.petRoles.filter((role) => role === "소유").length;
   return { status: "found", member, ownedPetCount } as const;
+}
+
+// 예시 회원 목록도 실제 API처럼 최근 가입 순(회원 ID 내림차순)으로, 한 페이지 20명씩 커서로 나눈다 (#748-R5).
+// 예시 회원 ID는 `예시-` 뒤 숫자로 비교한다. 시각은 이미 한국 시간 표기다
+export function previewMemberListPage(cursor: string | null): AdminMemberListRowPage {
+  const number = (id: string) => BigInt(id.slice(memberIdPrefix.length));
+  const rows = members
+    .filter(({ id }) => cursor === null || number(id) < number(cursor))
+    .sort((a, b) => (number(b.id) > number(a.id) ? 1 : -1))
+    .map(({ id, nickname, tag, joinedAt }): AdminMemberListRow => ({
+      memberId: id, nickname, tag, createdAt: joinedAt, status: "ACTIVE",
+    }));
+  const items = rows.slice(0, 20);
+  return { items, nextCursor: rows.length > 20 ? items[items.length - 1].memberId : null };
 }
 
 // 예시 회원의 관련 신고도 실제 API처럼 신고 ID 내림차순으로, 한 페이지 2건씩 커서로 나눈다.
