@@ -3,6 +3,8 @@ import test from "node:test";
 import { createFeedApi, parseFeedHandle } from "../features/mypage/api/feedApi.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
+const invalidResponse = { code: "INVALID_RESPONSE" };
+
 function server(respond: (url: string) => Response) {
   const urls: string[] = [];
   const http = createApiClient({
@@ -47,6 +49,10 @@ test("#361-S6 #361-S7 피드 주소로 프로필을 찾고, 없는 피드는 nul
 
   const missing = server(() => json(404, { code: "MEMBER_NOT_FOUND", message: "회원을 찾을 수 없습니다." }));
   assert.equal(await missing.api.profile("없는", "0000"), null);
+
+  // 반올림된 Long id로 다른 회원 피드를 열지 않는다 (#990 리뷰)
+  const rounded = server(() => json(200, { memberId: Number.MAX_SAFE_INTEGER + 2, nickname: "초코", tag: "1234" }));
+  await assert.rejects(rounded.api.profile("초코", "1234"), invalidResponse);
 });
 
 test("#361-S3 작성자별 글을 피드 카드로 바꾸고 숨긴 글은 뺀다", async () => {
@@ -68,4 +74,10 @@ test("#361-S3 작성자별 글을 피드 카드로 바꾸고 숨긴 글은 뺀�
 
   const own = await api.authorPosts("3", true);
   assert.equal(own[0].handle, "me");
+
+  // 범위를 벗어난 글 id·작성자 id는 피드 카드로 바꾸지 않는다 (#990 리뷰)
+  const badPost = server(() => json(200, { posts: [postDto(Number.MAX_SAFE_INTEGER + 2)] }));
+  await assert.rejects(badPost.api.authorPosts("3", false), invalidResponse);
+  const badAuthor = server(() => json(200, { posts: [postDto(9, { authorId: Number.MAX_SAFE_INTEGER + 2 })] }));
+  await assert.rejects(badAuthor.api.authorPosts("3", false), invalidResponse);
 });
