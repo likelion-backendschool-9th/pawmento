@@ -1,0 +1,14 @@
+/* 산책 종료 확인 창(#1007-S15). 색은 디자인 토큰을 따르고, 기억의 정원에서는 --mode-* 가 보라로 바뀐다 */
+.dialog { box-sizing: border-box; width: calc(100% - 48px); max-width: 340px; margin: auto; padding: 0; border: 0; border-radius: 28px; background: transparent; color: var(--text-primary); font-family: var(--font-sans); }
+.dialog::backdrop { background: #2533224d; backdrop-filter: blur(3px); }
+.panel { padding: 22px 18px 18px; border: 1px solid var(--mode-border); border-radius: 28px; background: var(--surface-card); box-shadow: 0 24px 70px #25332233; }
+.panel h2 { margin: 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
+.panel p { margin: 8px 4px 0; color: var(--text-secondary); font-size: 15px; line-height: 1.5; }
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.actions button { min-height: 48px; border: 0; border-radius: 999px; background: var(--surface-subtle); color: var(--text-primary); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.actions .end { color: var(--text-danger); }
+.actions button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] .panel { animation: rise .16s ease-out; }
+  @keyframes rise { from { transform: translateY(8px) scale(.98); opacity: 0; } }
+}

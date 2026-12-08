@@ -108,3 +108,5 @@
   .metrics dl[data-long="true"] dd { font-size: 25px; }
   .controls .action, .pause { font-size: 13px; }
 }
+/* 일시정지를 보내는 짧은 동안에는 버튼을 흐리지 않는다 (#1007-S10) */
+.pause:disabled[data-quiet="true"], .action:disabled[data-quiet="true"] { opacity: 1; cursor: default; }

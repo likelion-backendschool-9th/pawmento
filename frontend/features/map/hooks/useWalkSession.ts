@@ -4,6 +4,7 @@ import { useApp } from "@/app/AppProvider";
 import type { Walk, WalkOutcome, WalkPauseState, WalkPoint } from "@/features/map/types/Walk";
 import { walkSeconds } from "../utils/walkRecord";
 import { keepWalkScreenAwake } from "../utils/keepWalkScreenAwake";
+import { keepsScreenAwake } from "../utils/walkPauseView";
 import { observeWalk } from "../utils/observeWalk";
 import type { WalkRecorder } from "@/features/map/utils/WalkRecorder";
 import {
@@ -275,9 +276,11 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     return () => clearInterval(timer);
   }, [phase, enabled, closed, atLimit]);
 
+  // 일시정지를 서버에 보내는 동안에도 화면 꺼짐 방지를 풀지 않는다. 풀었다 다시 잡으면 안내 문구가 번쩍인다 (#1007-S11)
+  const awake = keepsScreenAwake({ walking: phase === "walking" && enabled && !closed && !atLimit, paused, pauseRecovery });
   useEffect(() => {
-    if (walking) return keepWalkScreenAwake(document, navigator.wakeLock, setScreenAwake);
-  }, [walking]);
+    if (awake) return keepWalkScreenAwake(document, navigator.wakeLock, setScreenAwake);
+  }, [awake]);
 
   // 서버에 산책 시작을 보낸다. 서버가 위치정보 동의가 없다고 하면 시트를 띄운다 (#506-S15)
   const startWalk = useCallback(async () => {
@@ -490,7 +493,7 @@ export function useWalkSession(petId: string | null, owner: string | null, enabl
     pauseRecovery,
     changePause,
     retryLocation: () => { if (walking) setLocationAttempt((attempt) => attempt + 1); },
-    screenAwake: walking && screenAwake,
+    screenAwake: awake && screenAwake,
     location: supported ? location : ("unsupported" as LocationState),
     error,
     unsent,
