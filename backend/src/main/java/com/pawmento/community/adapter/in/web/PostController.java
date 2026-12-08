@@ -35,6 +35,10 @@ import com.pawmento.community.application.port.in.ListPostCategoriesQuery;
 import com.pawmento.community.application.port.in.ListPostCategoriesUseCase;
 import com.pawmento.community.application.port.in.ListPostsQuery;
 import com.pawmento.community.application.port.in.ListPostsUseCase;
+import com.pawmento.community.application.port.in.ListReactedPostsQuery;
+import com.pawmento.community.application.port.in.ListReactedPostsQuery.Reaction;
+import com.pawmento.community.application.port.in.ListReactedPostsUseCase;
+import com.pawmento.community.application.port.in.PostBookmarkUseCase;
 import com.pawmento.community.application.port.in.PostLikeUseCase;
 import com.pawmento.global.security.LoginMember;
 
@@ -48,11 +52,13 @@ public class PostController {
 
 	private final CreatePostUseCase createPostUseCase;
 	private final ListPostsUseCase listPostsUseCase;
+	private final ListReactedPostsUseCase listReactedPostsUseCase;
 	private final ListAuthorPostsUseCase listAuthorPostsUseCase;
 	private final GetPostUseCase getPostUseCase;
 	private final EditPostUseCase editPostUseCase;
 	private final DeletePostUseCase deletePostUseCase;
 	private final PostLikeUseCase postLikeUseCase;
+	private final PostBookmarkUseCase postBookmarkUseCase;
 	private final ListPostCategoriesUseCase listPostCategoriesUseCase;
 	private final CreateCommentUseCase createCommentUseCase;
 	private final ListCommentsUseCase listCommentsUseCase;
@@ -77,6 +83,18 @@ public class PostController {
 		}
 		return PostPageResponse.from(listPostsUseCase
 			.list(new ListPostsQuery(memberId, request.category(), request.sizeOrDefault(), request.cursor())));
+	}
+
+	@GetMapping("/liked")
+	PostPageResponse liked(@LoginMember Long memberId, @Valid ListReactedPostsRequest request) {
+		return PostPageResponse.from(listReactedPostsUseCase.listReacted(
+			new ListReactedPostsQuery(memberId, Reaction.LIKE, request.sizeOrDefault(), request.cursor())));
+	}
+
+	@GetMapping("/bookmarked")
+	PostPageResponse bookmarked(@LoginMember Long memberId, @Valid ListReactedPostsRequest request) {
+		return PostPageResponse.from(listReactedPostsUseCase.listReacted(
+			new ListReactedPostsQuery(memberId, Reaction.BOOKMARK, request.sizeOrDefault(), request.cursor())));
 	}
 
 	// 고정 경로라 Spring이 /{postId}보다 먼저 고른다
@@ -113,6 +131,16 @@ public class PostController {
 	@DeleteMapping("/{postId}/like")
 	PostLikeUseCase.Result unlike(@LoginMember Long memberId, @PathVariable Long postId) {
 		return postLikeUseCase.unlike(memberId, postId);
+	}
+
+	@PutMapping("/{postId}/bookmark")
+	PostBookmarkUseCase.Result bookmark(@LoginMember Long memberId, @PathVariable Long postId) {
+		return postBookmarkUseCase.bookmark(memberId, postId);
+	}
+
+	@DeleteMapping("/{postId}/bookmark")
+	PostBookmarkUseCase.Result unbookmark(@LoginMember Long memberId, @PathVariable Long postId) {
+		return postBookmarkUseCase.unbookmark(memberId, postId);
 	}
 
 	@PostMapping("/{postId}/comments")
