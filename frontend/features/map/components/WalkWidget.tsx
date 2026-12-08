@@ -13,6 +13,7 @@ export function WalkWidget({ session, actionRef, photoCount, addActivity }: Prop
   const active = phase === "walking" || phase === "ending";
   const moving = !paused && !pauseBusy && phase === "walking" && location === "ok" && !closed && !session.atLimit;
   // 위치 권한이 꺼졌거나 위치를 쓸 수 없거나 서버가 닫은 산책은 기록이 멈춘 상태다
+  const stopped = closed || session.atLimit || location === "denied" || location === "unsupported";
   const status = phase === "ended" ? "산책을 마쳤어요"
     : !active ? "산책을 떠나 볼까요?"
     : closed || session.atLimit ? "기록이 멈췄어요"
@@ -113,6 +114,8 @@ export function WalkWidget({ session, actionRef, photoCount, addActivity }: Prop
         <button className="button secondary" type="button" onClick={session.retryRestore}>다시 불러오기</button>
       </div>}
       {active && session.atLimit && <p className={styles.warning} role="status">기록할 수 있는 좌표 한도에 도달했어요.</p>}
+      {/* 화면 꺼짐 방지를 못 얻은 기기에서는 화면이 꺼지면 길이 기록되지 않는다 */}
+      {phase === "walking" && !paused && !stopped && !session.screenAwake && <p className={styles.note}>경로를 기록하려면 화면을 켜 두어 주세요.</p>}
       {active && (location === "denied" || location === "unsupported" || closed) && <p className={styles.warning} role="alert">{closed ? "서버가 산책을 닫았어요. 끝내기를 눌러 마무리해 주세요." : location === "denied" ? "위치 권한을 허용해야 길을 기록할 수 있어요." : "이 브라우저에서는 위치를 기록할 수 없어요."}</p>}
       {unsent && !closed && <p className={styles.warning} role="status">최근에 걸은 길을 아직 저장하지 못했어요. 기록을 잃지 않도록 이 화면을 새로고침하거나 탭을 닫지 말아 주세요.</p>}
       {phase === "ended" && (outcome?.status === "INTERRUPTED" || outcome?.complete === false) && <p className={styles.warning}>서버에 도착한 길만 저장됐어요.</p>}

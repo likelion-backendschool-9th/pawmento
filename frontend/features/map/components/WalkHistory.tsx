@@ -8,6 +8,8 @@ import { WalkActivitySummary } from "./WalkActivitySummary";
 import { Icon } from "@/components/Icon";
 import type { WalkRecord } from "@/features/map/types/WalkRecord";
 import {
+  RECENT_WALK_COUNT,
+  arrangeWalkList,
   dayOfMonth,
   formatMinutes,
   formatMonthDay,
@@ -103,8 +105,10 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
   const history = useWalkHistory(pet.id, initialDate, refreshKey);
   const { walks, selected } = history;
   const [listLimit, setListLimit] = useState<{ date: string; count: number } | null>(null);
-  const visibleCount = listLimit?.date === selected ? listLimit.count : 3;
-  const latestWalks = [...walks].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const visibleCount = listLimit?.date === selected ? listLimit.count : RECENT_WALK_COUNT;
+  const [emptyOpenDate, setEmptyOpenDate] = useState<string | null>(null);
+  const emptyOpen = emptyOpenDate === selected;
+  const { walks: latestWalks, empty: emptyWalks } = arrangeWalkList(walks);
   useEffect(() => { onDateChange?.(selected); }, [selected, onDateChange]);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [open, setOpen] = useState<{ date: string; id: string } | null>(null);
@@ -205,14 +209,29 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
             ))}
           </ul>
         )}
-        {walks.length > visibleCount && <button type="button" className={styles.listToggle}
+        {latestWalks.length > visibleCount && <button type="button" className={styles.listToggle}
           onClick={() => setListLimit({ date: selected, count: visibleCount + 5 })}>
-          이전 산책 더 보기 ({walks.length - visibleCount})
+          이전 산책 더 보기 ({latestWalks.length - visibleCount})
         </button>}
-        {visibleCount > 3 && <button type="button" className={styles.listToggle}
+        {visibleCount > RECENT_WALK_COUNT && <button type="button" className={styles.listToggle}
           onClick={() => setListLimit(null)}>
-          최근 3개만 보기
+          최근 {RECENT_WALK_COUNT}개만 보기
         </button>}
+        {emptyWalks.length > 0 && <>
+          <button type="button" className={styles.listToggle} aria-expanded={emptyOpen} aria-controls="walk-history-empty"
+            onClick={() => setEmptyOpenDate(emptyOpen ? null : selected)}>
+            {emptyOpen ? "거리 없이 끝난 기록 접기" : `거리 없이 끝난 기록 ${emptyWalks.length}개`}
+          </button>
+          {emptyOpen && <ul id="walk-history-empty" className={styles.list}>
+            {emptyWalks.map((walk) => (
+              <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
+                onSelect={() => {
+                  setPickedId(null);
+                  setOpen({ date: selected, id: walk.walkId });
+                }} />
+            ))}
+          </ul>}
+        </>}
         <div id="walk-history-details" className={styles.detailAnchor}>
         {selectedWalk && <section className={styles.details} aria-label="선택한 산책 상세">
           <h3>걸었던 길</h3>

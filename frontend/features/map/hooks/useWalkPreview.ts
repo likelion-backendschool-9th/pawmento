@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MapPoint } from "../types/MapBounds";
 import { MAX_ACCURACY_METERS } from "../utils/observeWalk";
+import { previewPermissionAction } from "../utils/walkPreview";
 
 export type WalkPreview = { point: MapPoint; accuracy: number };
 type PreviewState = "checking" | "permission" | "unavailable" | "weak" | "ready";
@@ -40,24 +41,26 @@ export function useWalkPreview(enabled: boolean) {
     const initialRequest = request.current;
     let permission: PermissionStatus | undefined;
     const update = (value: typeof reading) => { if (!cancelled) setReading(value); };
-    const read = () => {
-      if (permission?.state === "granted") retry();
-      else update({ state: permission?.state === "denied" ? "unavailable" : "permission" });
+    const read = (initial = false) => {
+      const action = previewPermissionAction(permission?.state, initial);
+      if (action === "request") { retry(); return; }
+      invalidate();
+      update({ state: action });
     };
+    const onChange = () => read();
     const setup = async () => {
       if (!navigator.geolocation) { update({ state: "unavailable" }); return; }
       try {
         permission = await navigator.permissions?.query({ name: "geolocation" });
       } catch {
-        if (request.current === initialRequest) update({ state: "permission" });
-        return;
+        permission = undefined;
       }
       if (cancelled) return;
-      permission?.addEventListener("change", read);
-      if (request.current === initialRequest) read();
+      permission?.addEventListener("change", onChange);
+      if (request.current === initialRequest) read(true);
     };
     void setup();
-    return () => { cancelled = true; invalidate(); permission?.removeEventListener("change", read); };
+    return () => { cancelled = true; invalidate(); permission?.removeEventListener("change", onChange); };
   }, [enabled, retry, invalidate]);
 
   return { ...(enabled ? reading : { state: "permission" as const }), retry };

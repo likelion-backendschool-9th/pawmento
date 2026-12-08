@@ -178,7 +178,7 @@ export function MapScreen({
             <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
               onClick={() => { preview.retry(); if (!preparing) session?.retryLocation(); }}
               disabled={!account || !!account.locationConsentRequired || !!session?.consentNeeded}
-              aria-label={gpsReady ? "GPS 좋음, 내 위치 다시 확인" : "내 위치 다시 확인"}
+              aria-label={`${gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}, 내 위치 다시 확인`}
               title="내 위치 다시 확인">
               <i aria-hidden="true"><b /><b /><b /><b /></i>
             </button>
