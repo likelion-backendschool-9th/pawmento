@@ -1,6 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
+import type { Pet } from "../types/Pet.ts";
 import { hasConfirmedPetSpecies, hasSupportedPetSpecies } from "../types/petSpecies.ts";
 import { birthSelectionError } from "../utils/birthDateSelection.ts";
 
@@ -128,7 +129,8 @@ export function createPetManagementApi(http: ApiClient) {
       return pets.map(toManagedPet);
     },
 
-    async register(input: RegisterPetInput, profilePhotoAssetId: number): Promise<ManagedPet> {
+    // mode는 첫 등록에서 고른 시작 공간이다. 없으면 본문에 넣지 않아 서버가 ACTIVE로 등록한다(#888-R1)
+    async register(input: RegisterPetInput, profilePhotoAssetId: number, mode?: Pet["mode"]): Promise<ManagedPet> {
       const { name, species, customSpeciesName, birthday } = input;
       if (!name.trim() || name.length > 20) {
         throw new ApplicationError("VALIDATION", "이름은 1~20자로 입력해 주세요.");
@@ -145,6 +147,7 @@ export function createPetManagementApi(http: ApiClient) {
           ...kind,
           ...birth,
           profilePhotoAssetId,
+          ...(mode ? { mode } : {}),
         });
         if (!pet?.petId || !pet.tag) throw new Error("반려동물 등록 응답이 비어 있습니다.");
         return toManagedPet(pet);

@@ -6,8 +6,10 @@ import type { ManagedPet, RegisterPetInput } from "../features/pet/types/Managed
 import {
   createPetRegistrationSubmission,
   registerPetWithPreparedPhoto,
+  registrationFlow,
   type RegistrationState,
 } from "../features/pet/utils/petRegistrationSubmission.ts";
+import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 const input: RegisterPetInput = { name: " 보리 ", species: "DOG", birthday: "" };
@@ -274,3 +276,86 @@ function registrationForm(register: (input: RegisterPetInput) => Promise<Managed
     submit: () => submit(input, register, (state) => states.push(state), (result) => saved.push(result)),
   };
 }
+
+test("#888-S4 첫 등록은 고른 시작 공간을 등록 본문에 담고, 고르지 않은 등록은 mode를 보내지 않는다", async () => {
+  const bodies: unknown[] = [];
+  const api = createPetManagementApi(createApiClient({
+    async fetch(_url, options) {
+      const body = JSON.parse(String(options?.body));
+      bodies.push(body);
+      return Response.json({ petId: 85, name: "보리", tag: "b0ri", species: "DOG", mode: body.mode ?? "ACTIVE" }, { status: 201 });
+    },
+  }));
+
+  const garden = await api.register(input, 14, "GARDEN");
+  await api.register(input, 15);
+  assert.equal(garden.mode, "GARDEN");
+  assert.deepEqual(bodies, [
+    { name: "보리", species: "DOG", profilePhotoAssetId: 14, mode: "GARDEN" },
+    { name: "보리", species: "DOG", profilePhotoAssetId: 15 },
+  ]);
+});
+
+test("#888-S5 결과를 확인하지 못한 등록은 같은 사진과 처음 고른 모드로 다시 보낸다", async () => {
+  const bodies: unknown[] = [];
+  const api = createPetManagementApi(createApiClient({
+    async fetch(_url, options) {
+      bodies.push(JSON.parse(String(options?.body)));
+      if (bodies.length === 1) throw new TypeError("network");
+      return Response.json({ petId: 85, name: "보리", tag: "b0ri", species: "DOG", mode: "GARDEN" });
+    },
+  }));
+  const cache = { current: undefined as number | undefined };
+  let prepared = 0;
+  const send = () => registerPetWithPreparedPhoto(cache, async () => { prepared += 1; return 14; }, (assetId) => api.register(input, assetId, "GARDEN"));
+
+  await assert.rejects(send(), { code: "PET_REGISTRATION_UNCONFIRMED" });
+  const pet = await send();
+  assert.equal(pet.mode, "GARDEN");
+  assert.equal(prepared, 1);
+  assert.deepEqual(bodies[0], bodies[1]);
+});
+
+test("#888-S6 진입 확인이 끝난 선택 상태로 시작 공간 단계를 정한다", () => {
+  const flow = (status: Parameters<typeof registrationFlow>[0]["status"], requestedId: string | null = null, entryPending = false) =>
+    registrationFlow({ status, requestedId }, entryPending);
+
+  assert.equal(flow("ready", "1"), "direct");
+  assert.equal(flow("unselected"), "direct");
+  assert.equal(flow("empty"), "mode");
+  for (const status of ["error", "forbidden", "missing"] as const) assert.equal(flow(status, "1"), "mode", status);
+  assert.equal(flow("loading"), "pending");
+  // 기억한 아이에 접근하지 못해 잠깐 unselected를 거쳐도 진입 확인 중이면 정하지 않는다
+  assert.equal(flow("unselected", "7", true), "pending");
+  assert.equal(flow("ready", "1", true), "pending");
+});
+
+test("#888-S5 사진 준비에서 실패하면 저장 전 실패로 표시해 사진을 다시 고르게 하고, 등록 요청의 실패는 표시하지 않는다", async () => {
+  let registered = 0;
+  const register = async () => { registered++; throw new ApplicationError("VALIDATION", "이름은 1~20자로 입력해 주세요."); };
+
+  const decodeFailed = registrationForm(() => registerPetWithPreparedPhoto(
+    { current: undefined },
+    async () => { throw new Error("사진에서 위치 정보를 제거하지 못했어요. 다른 사진을 선택하거나 다시 시도해 주세요."); },
+    () => register(),
+  ));
+  await decodeFailed.submit();
+  assert.deepEqual(decodeFailed.states.at(-1), {
+    status: "idle", message: "사진에서 위치 정보를 제거하지 못했어요. 다른 사진을 선택하거나 다시 시도해 주세요.", photoFailed: true,
+  });
+  assert.equal(registered, 0);
+
+  // 사진 업로드가 로그인 만료로 실패하면 사진 문제가 아니라 로그인 안내다
+  const loggedOut = registrationForm(() => registerPetWithPreparedPhoto(
+    { current: undefined },
+    async () => { throw new ApplicationError("UNAUTHORIZED", "로그인이 필요해요."); },
+    () => register(),
+  ));
+  await loggedOut.submit();
+  assert.deepEqual(loggedOut.states.at(-1), { status: "login-required", message: "로그인이 필요해요." });
+
+  // 사진은 준비됐고 등록 요청이 거절되면 사진을 바꿀 일이 아니다
+  const rejected = registrationForm(() => registerPetWithPreparedPhoto({ current: undefined }, async () => 14, () => register()));
+  await rejected.submit();
+  assert.deepEqual(rejected.states.at(-1), { status: "idle", message: "이름은 1~20자로 입력해 주세요." });
+});
