@@ -283,6 +283,47 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   }
 
   @Test
+  @DisplayName("#993-S1 #993-S2 관리자는 3장을 넘겨 만들고, 역할을 잃으면 같은 세션에서 요청과 남은 횟수에 3장 제한이 걸린다")
+  void adminMemberLimit() throws Exception {
+    long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
+    jdbc.update("update member set role='ADMIN' where id=?", a);
+
+    for (int i = 0; i < 4; i++)
+      request(a, pet, diarySource(diary)).andExpect(status().isAccepted());
+    assertThat(used(a)).isEqualTo(4);
+    call(a, get("/api/v1/postcards/usage?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.beta").value(true))
+        .andExpect(jsonPath("$.dailyLimit").value(100))
+        .andExpect(jsonPath("$.usedToday").value(4))
+        .andExpect(jsonPath("$.remainingToday").value(96));
+
+    jdbc.update("update member set role='USER' where id=?", a);
+    request(a, pet, diarySource(diary))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("엽서는 베타 기간에 하루 3장까지 만들 수 있어요."));
+    assertThat(rows(pet)).isEqualTo(4);
+    call(a, get("/api/v1/postcards/usage?petId=" + pet))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dailyLimit").value(3))
+        .andExpect(jsonPath("$.usedToday").value(4))
+        .andExpect(jsonPath("$.remainingToday").value(0));
+  }
+
+  @Test
+  @DisplayName("#993-S3 전체 하루 상한이 차면 관리자도 거절한다")
+  void adminTotalLimit() throws Exception {
+    long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
+    jdbc.update("update member set role='ADMIN' where id=?", a);
+    jdbc.update("insert into postcard_daily_total(usage_date, count) values (?, 100)", TODAY);
+
+    request(a, pet, diarySource(diary))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("오늘은 엽서를 더 만들 수 없어요. 내일 다시 시도해 주세요."));
+    assertThat(rows(pet)).isZero();
+  }
+
+  @Test
   @DisplayName("#103-S12 사진이 있는 일기는 첫 사진의 썸네일을 엽서에 복사한다")
   void copiesFirstPhoto() throws Exception {
     long a = member(), pet = pet(a, "GARDEN");
