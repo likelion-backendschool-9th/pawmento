@@ -30,7 +30,8 @@ test("#979-S13 지도가 없거나(204) 실패하거나 시간 안에 오지 않
   const urls: string[] = [];
   const noContent = async (url: string) => { urls.push(url); return new Response(null, { status: 204 }); };
   assert.equal(await loadShareMap("12", noContent), null);
-  assert.deepEqual(urls, ["/api/v1/maps/walks/12/share-map"]);
+  // 큰 지도를 명시해서 요청한다(#1007-S21)
+  assert.deepEqual(urls, ["/api/v1/maps/walks/12/share-map?size=large"]);
 
   assert.equal(await loadShareMap("12", async () => { throw new TypeError("offline"); }), null);
 
@@ -50,6 +51,10 @@ test("#1007-S21 카드 칸과 크기가 다른 지도(이전 서버의 424x167@2
   assert.equal(fitsShareMapArea(frame), true);
   assert.equal(fitsShareMapArea({ ...frame, height: 167 }), false);
   assert.equal(fitsShareMapArea({ ...frame, width: 848, height: 560, scale: 1 }), true);
+  // 새 화면 + 이전 서버: 이전 크기 응답은 지도 바탕으로 쓰지 않고 경로만 그린다
   const old = parseShareMapFrame(new Headers({ "X-Map-Center": "37.5446,127.0375", "X-Map-Level": "18", "X-Map-Size": "424x167@2" }));
   assert.ok(old && !fitsShareMapArea(old));
+  // 이전 화면 + 새 서버: 서버가 크기를 묻지 않은 요청에 이전 크기를 주므로, 이전 칸(848×334) 가운데에 지도 중심이 온다
+  const center = projectOnShareMap({ latitude: old.latitude, longitude: old.longitude }, old);
+  assert.ok(Math.abs(center.x - 424) < 1e-6 && Math.abs(center.y - 167) < 1e-6);
 });

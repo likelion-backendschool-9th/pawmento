@@ -32,6 +32,22 @@ class ShareMapFrameTest {
 	}
 
 	@Test
+	@DisplayName("#1007-S21 큰 칸(424×280)으로 맞추면 이미지 높이가 280이고, 세로로 긴 경로는 이전 칸(424×167)보다 크게 당긴다")
+	void largeFrameUsesLargeHeight() {
+		// 남북으로 약 700m
+		List<Coordinate> route = List.of(new Coordinate(37.5420, 127.0400), new Coordinate(37.5483, 127.0402));
+		ShareMapFrame classic = ShareMapFrame.fit(route);
+		ShareMapFrame large = ShareMapFrame.fit(route, ShareMapFrame.LARGE_HEIGHT);
+
+		assertThat(classic.height()).isEqualTo(ShareMapFrame.HEIGHT);
+		assertThat(large.height()).isEqualTo(ShareMapFrame.LARGE_HEIGHT);
+		assertThat(large.level()).isGreaterThan(classic.level());
+		double world = 256 * Math.pow(2, large.level());
+		double height = (ShareMapFrame.mercatorY(37.5420) - ShareMapFrame.mercatorY(37.5483)) * world;
+		assertThat(height).isLessThanOrEqualTo(ShareMapFrame.LARGE_HEIGHT - 2 * ShareMapFrame.PADDING);
+	}
+
+	@Test
 	@DisplayName("#979-S11 27m처럼 짧은 산책은 최대 확대 단계(18)로 당겨 경로가 칸 가운데에 온다")
 	void shortWalkUsesMaxLevel() {
 		ShareMapFrame frame = ShareMapFrame.fit(List.of(new Coordinate(37.5445, 127.0374), new Coordinate(37.5447, 127.0376)));

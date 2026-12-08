@@ -59,7 +59,7 @@ class NaverStaticMapAdapter implements LoadStaticMapPort {
 			byte[] image = restClient.get()
 				.uri(uriBuilder -> uriBuilder.path(PATH)
 					.queryParam("w", ShareMapFrame.WIDTH)
-					.queryParam("h", ShareMapFrame.HEIGHT)
+					.queryParam("h", frame.height())
 					.queryParam("center", center)
 					.queryParam("level", frame.level())
 					.queryParam("scale", ShareMapFrame.SCALE)

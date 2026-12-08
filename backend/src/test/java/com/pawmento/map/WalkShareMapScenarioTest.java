@@ -103,6 +103,24 @@ class WalkShareMapScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#1007-S21 크기를 묻지 않는 이전 화면은 이전 칸 크기(424x167@2)를, size=large를 보낸 화면은 큰 칸 크기(424x280@2)를 받는다")
+	void shareMapSizeFollowsRequest() throws Exception {
+		Guardian owner = signUpAndLogin();
+		long walk = walk(createPet(owner), owner.id());
+		doReturn(Optional.of(new byte[] {1})).when(staticMap).load(any());
+		try {
+			locationConsents.agree(owner.id());
+			shareMap(owner, walk).andExpect(status().isOk()).andExpect(header().string("X-Map-Size", "424x167@2"));
+			mockMvc.perform(get("/api/v1/maps/walks/" + walk + "/share-map").param("size", "large").cookie(owner.cookie()))
+				.andExpect(status().isOk())
+				.andExpect(header().string("X-Map-Size", "424x280@2"));
+		}
+		finally {
+			reset(staticMap);
+		}
+	}
+
+	@Test
 	@DisplayName("#979-S12 위치 동의를 철회한 회원은 지난 산책을 열어도 공유 지도가 204이고 외부 지도에 위치를 보내지 않는다")
 	void revokedConsentSendsNoLocationToStaticMap() throws Exception {
 		Guardian owner = signUpAndLogin();
