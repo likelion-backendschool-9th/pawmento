@@ -24,6 +24,7 @@ import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.LoadReactedPostsPort;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
@@ -41,7 +42,7 @@ class ListPostsServiceTest {
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
 	private final ListPostsService service = new ListPostsService(mock(CommunityAccess.class), categories, posts,
-			authors, attachments, postIds -> Map.of(3L, 0L), (postIds, memberId) -> Map.of(),
+			mock(LoadReactedPostsPort.class), authors, attachments, postIds -> Map.of(3L, 0L), (postIds, memberId) -> Map.of(),
 			(postIds, memberId) -> Map.of());
 
 	@Test

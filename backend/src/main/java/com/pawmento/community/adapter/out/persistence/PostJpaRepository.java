@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -55,6 +56,25 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 
 	List<PostJpaEntity> findByCategoryIdAndDeletedAtIsNullAndHiddenAtIsNullAndIdLessThanOrderByIdDesc(Long categoryId,
 			Long cursor, Limit limit);
+
+	String SELECT_REACTED_POST = "select p.*, r.id as reaction_id from ";
+	String REACTED_POST_PAGE = """
+			join posts p on p.id = r.post_id
+			where r.member_id = :memberId and r.id <= :maxId
+			  and p.deleted_at is null and p.hidden_at is null
+			order by r.id desc
+			limit :limit
+			""";
+
+	@NativeQuery(value = SELECT_REACTED_POST + "post_likes r\n" + REACTED_POST_PAGE,
+			sqlResultSetMapping = PostJpaEntity.REACTED_POST_ROW)
+	List<Object[]> findLikedPage(@Param("memberId") Long memberId, @Param("maxId") long maxId,
+			@Param("limit") int limit);
+
+	@NativeQuery(value = SELECT_REACTED_POST + "post_bookmarks r\n" + REACTED_POST_PAGE,
+			sqlResultSetMapping = PostJpaEntity.REACTED_POST_ROW)
+	List<Object[]> findBookmarkedPage(@Param("memberId") Long memberId, @Param("maxId") long maxId,
+			@Param("limit") int limit);
 
 	// 작성자별 페이지와 전체 개수에 같은 조건을 적용한다
 	String AUTHOR_POSTS = """
