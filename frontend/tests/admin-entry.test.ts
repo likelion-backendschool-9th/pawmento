@@ -4,7 +4,7 @@ import { adminLoginDestination } from "../features/member/utils/adminLoginDestin
 import { destinationAfterSocialLogin } from "../features/member/oauth.ts";
 import { isAdminPath } from "../features/shell/utils/httpEntryRoute.ts";
 import {
-  createAdminPreview, createPreviewQuestion, createPreviewReportSource, getPreviewMemberHistoryPage, getPreviewQuestionPage,
+  createAdminPreview, createPreviewQuestion, createPreviewReportSource, previewMemberReportPage, getPreviewQuestionPage,
   lookupPreviewMember, parseQuestionSearch, previewDays, previewReportPage, reportCounts, resolvePreviewReport, updatePreviewQuestion,
   type QuestionListFilter,
 } from "../features/admin/utils/adminPreviewData.ts";
@@ -94,7 +94,7 @@ test("#794-S1 회원 ID와 정확한 닉네임·태그로만 회원을 찾고 �
   assert.equal(lookupPreviewMember("예시-999").status, "missing");
 });
 
-test("#794-S2 직접 소유 수와 관계별 신고를 표시하고 허용된 조치만 공유 데이터에서 읽는다", () => {
+test("#794-S2 직접 소유 수와 관계별 신고를 표시하고 처리 메모 대신 처리 시각을 공유 데이터에서 읽는다 (고침 #748)", () => {
   const firstMember = lookupPreviewMember("예시-101");
   const secondMember = lookupPreviewMember("예시-102");
   assert.equal(firstMember.status, "found");
@@ -106,16 +106,21 @@ test("#794-S2 직접 소유 수와 관계별 신고를 표시하고 허용된 �
   reports = resolvePreviewReport(reports, "1004", "처리 완료", "공개 가능한 조치 사유");
   reports = resolvePreviewReport(reports, "1003", "기각", "이력 표에서 숨기는 사유");
 
-  const first = getPreviewMemberHistoryPage(firstMember.member, reports.toReversed(), 1);
-  assert.equal(first.pageCount, 2);
-  assert.deepEqual(first.items.map(({ id, role, status, memo }) => [id, role, status, memo]), [
-    ["1004", "신고자", "처리 완료", "공개 가능한 조치 사유"],
-    ["1003", "신고 대상 작성자", "기각", undefined],
+  // 예시 신고 순서와 상관없이 실제 API처럼 신고 ID 내림차순 2건씩 커서로 나눈다 (#748-R3)
+  const first = previewMemberReportPage(reports.toReversed(), { memberId: "예시-101", cursor: null });
+  assert.deepEqual(first.items.map(({ reportId, relation, status }) => [reportId, relation, status]), [
+    ["1004", "REPORTER", "RESOLVED"],
+    ["1003", "TARGET_AUTHOR", "DISMISSED"],
   ]);
+  assert.equal(first.nextCursor, "1003");
+  assert.ok(first.items.every((item) => item.processedAt !== null && !("memo" in item)), "처리 메모 없이 처리 시각만 둔다");
 
-  const second = getPreviewMemberHistoryPage(firstMember.member, reports, 2);
-  assert.deepEqual(second.items.map(({ id }) => id), ["1001"]);
-  assert.deepEqual(getPreviewMemberHistoryPage(secondMember.member, reports, 2), { page: 1, pageCount: 1, items: [] });
+  const second = previewMemberReportPage(reports, { memberId: "예시-101", cursor: first.nextCursor });
+  assert.deepEqual(second.items.map(({ reportId }) => reportId), ["1001"]);
+  assert.equal(second.nextCursor, null);
+  assert.deepEqual(previewMemberReportPage(reports, { memberId: "예시-102", cursor: null }), { items: [], nextCursor: null });
+  const pending = previewMemberReportPage(createAdminPreview().reports, { memberId: "예시-101", cursor: null });
+  assert.equal(pending.items[0].processedAt, null, "대기 신고는 처리 시각이 없다");
 });
 
 test("#800-S1 질문 문구·모드·상태를 함께 검색해 페이지를 나누고 검색어 규칙을 실제 API와 맞춘다", () => {

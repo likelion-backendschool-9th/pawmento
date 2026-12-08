@@ -4,13 +4,18 @@ import { createAdminMemberApi } from "../features/admin/api/adminMemberApi.ts";
 import { createHttpMemberSource, createPreviewMemberSource } from "../features/admin/api/adminMemberSource.ts";
 import type { AdminMemberLookup, AdminMemberRow } from "../features/admin/types/adminMember.ts";
 import {
+  currentReportCursor, initialReportHistory, memberReportHistory, memberReportRelationLabels, reportHistoryFailure,
+  type MemberReportHistory,
+} from "../features/admin/utils/memberReportHistoryState.ts";
+import {
   lookupFailure, memberLookupLoad, memberStatusLabels, parseMemberLookup, type MemberLookupLoad,
 } from "../features/admin/utils/memberLookupState.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
 
 const memberDto = (overrides: Record<string, unknown> = {}) => ({
-  memberId: "101", nickname: "콩이아빠", tag: "0101", createdAt: "2026-12-05T00:00:00Z", status: "ACTIVE", ...overrides,
+  memberId: "101", nickname: "콩이아빠", tag: "0101", createdAt: "2026-12-05T00:00:00Z", status: "ACTIVE", ownedPetCount: 2,
+  ...overrides,
 });
 
 type Call = { path: string; body: unknown };
@@ -61,7 +66,7 @@ test("#665-S4 숫자는 회원 ID 문자열로, `#`가 있으면 마지막 `#`�
   ]);
 
   assert.deepEqual(await source.lookup({ memberId: "101" }), {
-    memberId: "101", nickname: "콩이아빠", tag: "0101", createdAt: "2026.12.05 09:00", status: "ACTIVE",
+    memberId: "101", nickname: "콩이아빠", tag: "0101", createdAt: "2026.12.05 09:00", status: "ACTIVE", ownedPetCount: 2,
   });
   const withdrawn = await source.lookup({ memberId: "103" });
   assert.equal(memberStatusLabels[withdrawn.status], "탈퇴 처리 중");
@@ -87,7 +92,10 @@ test("#665-S4 닉네임만, 숫자 4자리가 아닌 태그, 빈 닉네임, 범�
 
 test("#665-S5 응답의 회원 ID가 숫자이거나 십진 문자열이 아니고 모르는 상태이면 일시 오류, 401·403은 로그인·권한 안내다", async () => {
   for (const dto of [memberDto({ memberId: 101 }), memberDto({ memberId: "0101" }), memberDto({ memberId: "abc" }),
-    memberDto({ status: "SUSPENDED" }), memberDto({ tag: "101" }), memberDto({ createdAt: "어제" }), null]) {
+    memberDto({ status: "SUSPENDED" }), memberDto({ tag: "101" }), memberDto({ createdAt: "어제" }),
+    // 소유 수가 없거나 0 이상 정수가 아니면 0으로 바꾸지 않는다 (#748-R1)
+    memberDto({ ownedPetCount: undefined }), memberDto({ ownedPetCount: -1 }), memberDto({ ownedPetCount: "2" }),
+    memberDto({ ownedPetCount: 1.5 }), null]) {
     const { source } = memberHttp(() => dto);
     const code = await codeOf(source.lookup({ memberId: "101" }));
     assert.equal(code, "INVALID_RESPONSE");
@@ -139,4 +147,97 @@ test("#794-S1 데모 출처는 `예시-101`·숫자 ID·정확한 닉네임·태
   assert.deepEqual(await source.lookup("예시회원#0101"), byId);
   assert.equal((await source.lookup("예시회원#0102")).ownedPetCount, 0);
   assert.equal(await codeOf(source.lookup("예시회원#9999")), "NOT_FOUND");
+});
+
+const reportDto = (reportId: number, overrides: Record<string, unknown> = {}) => ({
+  reportId: String(reportId), relation: reportId % 2 ? "TARGET_AUTHOR" : "REPORTER", status: "PENDING", reasonType: "SPAM",
+  targetType: "POST", createdAt: "2026-12-05T05:00:00Z", processedAt: null, ...overrides,
+});
+
+// 회원 A(101)의 관련 신고 25건(1025~1001)을 실제 API처럼 20건씩 커서로 나눈다
+function reportHttp(respond?: (call: Call) => unknown) {
+  return memberHttp((call) => {
+    const override = respond?.(call);
+    if (override !== undefined) return override;
+    const { memberId, cursor } = call.body as { memberId: string; cursor?: string };
+    if (memberId !== "101") return { items: [], nextCursor: null };
+    const ids = Array.from({ length: 25 }, (_, index) => 1025 - index).filter((id) => !cursor || id < Number(cursor));
+    const items = ids.slice(0, 20).map((id) => reportDto(id));
+    return { items, nextCursor: ids.length > 20 ? items[19].reportId : null };
+  });
+}
+
+test("#748-S6 관련 신고는 회원 ID만 본문으로 보내 첫 20건을 읽고, 받은 커서로 다음 5건, 이전은 메모리의 앞 커서로 가며, 다른 회원은 첫 페이지부터 읽는다", async () => {
+  const { calls, api } = reportHttp();
+  let history: MemberReportHistory = initialReportHistory;
+  const read = async (memberId: string) => {
+    const request = history.request;
+    const page = await api.listReports({ memberId, cursor: currentReportCursor(history) });
+    history = memberReportHistory(history, { type: "settle", request, result: { state: "ready", page } });
+    return page;
+  };
+
+  const first = await read("101");
+  assert.equal(first.items.length, 20);
+  assert.equal(first.nextCursor, "1006");
+  assert.deepEqual(first.items[0], {
+    reportId: "1025", relation: "TARGET_AUTHOR", status: "PENDING", reasonType: "SPAM",
+    createdAt: "2026-12-05T05:00:00Z", processedAt: null,
+  });
+  assert.deepEqual(calls[0], { path: "/admin/members/reports", body: { memberId: "101" } }, "주소에 회원 ID와 커서가 없다");
+
+  history = memberReportHistory(history, { type: "next", cursor: first.nextCursor! });
+  const second = await read("101");
+  assert.deepEqual(calls[1].body, { memberId: "101", cursor: "1006" });
+  assert.deepEqual([second.items.length, second.nextCursor], [5, null], "마지막 페이지라 ‘다음’이 꺼진다");
+
+  history = memberReportHistory(history, { type: "previous" });
+  assert.equal(currentReportCursor(history), null);
+  assert.equal((await read("101")).items[0].reportId, "1025", "‘이전’은 첫 페이지를 다시 읽는다");
+  assert.equal(memberReportHistory(history, { type: "previous" }), history, "첫 페이지에서는 ‘이전’이 없다");
+
+  // 화면은 조회마다 표를 새로 만들어 다른 회원(C)도, 다시 찾은 A도 첫 페이지부터 읽는다
+  history = initialReportHistory;
+  assert.deepEqual(await read("103"), { items: [], nextCursor: null });
+  assert.deepEqual(calls.at(-1)?.body, { memberId: "103" });
+  assert.equal(memberReportRelationLabels.REPORTER, "신고자");
+  assert.equal(memberReportRelationLabels.TARGET_AUTHOR, "신고 대상 작성자");
+});
+
+test("#748-S7 관련 신고가 500이면 일시 오류로 같은 본문을 다시 읽고, 늦게 온 이전 응답은 버리며, 401·403은 회원 결과를 비우고 안내로 바꾼다", async () => {
+  let fail = true;
+  const { calls, api } = reportHttp(() => (fail ? new ApiError(500, "X", "실패") : undefined));
+  const failure = await api.listReports({ memberId: "101", cursor: null }).catch(reportHistoryFailure);
+  assert.equal(failure, "error");
+  let history = memberReportHistory(initialReportHistory, { type: "settle", request: 0, result: { state: "error" } });
+  history = memberReportHistory(history, { type: "retry" });
+  assert.deepEqual([history.request, history.result, currentReportCursor(history)], [1, undefined, null]);
+  fail = false;
+  await api.listReports({ memberId: "101", cursor: currentReportCursor(history) });
+  assert.deepEqual(calls.map(({ body }) => body), [{ memberId: "101" }, { memberId: "101" }], "같은 본문으로 다시 읽는다");
+
+  // A의 둘째 페이지를 기다리는 사이 다른 페이지로 옮기면 그 응답은 버린다
+  const waiting = memberReportHistory(initialReportHistory, { type: "next", cursor: "1006" });
+  const moved = memberReportHistory(waiting, { type: "previous" });
+  const late = memberReportHistory(moved, {
+    type: "settle", request: waiting.request, result: { state: "ready", page: { items: [], nextCursor: null } },
+  });
+  assert.equal(late, moved);
+
+  for (const [status, expected] of [[401, "unauthorized"], [403, "forbidden"]] as const) {
+    const { api: denied } = reportHttp(() => new ApiError(status, "X", "거절"));
+    assert.equal(await denied.listReports({ memberId: "101", cursor: null }).catch(reportHistoryFailure), expected);
+    type Load = MemberLookupLoad<AdminMemberLookup, AdminMemberRow>;
+    const found: Load = { request: 3, query: { memberId: "101" }, result: { state: "found", member: memberDto() as AdminMemberRow } };
+    const cleared = memberLookupLoad(found, { type: "deny", state: expected });
+    assert.deepEqual(cleared.result, { state: expected }, "찾은 회원과 이력 대신 안내만 남는다");
+    assert.equal(memberLookupLoad(cleared, { type: "settle", request: 3, result: found.result! }), cleared,
+      "안내로 바꾼 뒤 온 이전 조회 응답은 결과를 되살리지 않는다");
+  }
+
+  for (const page of [{ items: [reportDto(1, { reportId: 1 })], nextCursor: null }, { items: [reportDto(1, { relation: "OWNER" })], nextCursor: null },
+    { items: [reportDto(1, { processedAt: "어제" })], nextCursor: null }, { items: [], nextCursor: 1006 }, { items: null, nextCursor: null }]) {
+    const { api: odd } = reportHttp(() => page);
+    assert.equal(await odd.listReports({ memberId: "101", cursor: null }).catch((cause) => cause.code), "INVALID_RESPONSE");
+  }
 });

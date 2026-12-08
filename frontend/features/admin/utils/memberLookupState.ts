@@ -44,11 +44,15 @@ export type MemberLookupLoad<Q, R> = {
 export type MemberLookupAction<Q, R> =
   | { type: "submit"; query: Q }
   | { type: "reject" }
+  | { type: "deny"; state: "unauthorized" | "forbidden" }
   | { type: "settle"; request: number; result: NonNullable<MemberLookupLoad<Q, R>["result"]> };
 
 export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: MemberLookupAction<Q, R>): MemberLookupLoad<Q, R> {
   if (action.type === "submit") return { request: state.request + 1, query: action.query };
   // 형식 오류는 요청하지 않는다. 진행 중이던 요청의 응답도 이 번호에서 버려진다
   if (action.type === "reject") return { request: state.request + 1, query: null, result: { state: "invalid" } };
+  // 덧붙인 조회(관련 신고)가 401·403이면 찾은 회원을 비우고 로그인·권한 안내로 바꾼다 (#748-R3).
+  // 번호를 새로 붙여 진행 중이던 조회의 응답도 버린다. 다시 검색하면 새로 조회한다
+  if (action.type === "deny") return { request: state.request + 1, query: state.query, result: { state: action.state } };
   return action.request === state.request ? { ...state, result: action.result } : state;
 }
