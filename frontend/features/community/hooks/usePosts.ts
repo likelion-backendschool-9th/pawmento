@@ -467,27 +467,39 @@ export function usePostActions(api: PostApi) {
 
 // 글을 다시 열어도 먼저 보낸 반응이 끝날 때까지 기다린다. null이면 표시를 되돌리고 오류를 처리 중이다.
 const pendingReactions = new Map<string, PostLike | PostBookmark | null>();
-const savingReactions = new Set<Promise<PostLike | PostBookmark>>();
+const savingReactions = new Map<string, Set<Promise<PostLike | PostBookmark>>>();
 type ReactablePost = PostLike & PostBookmark & { id: string };
+type ReactionSession = { accountId: string | undefined; sessionGeneration: number };
+type ReactionKind = "like" | "bookmark";
 
 export function savePostReaction(
   api: Pick<PostApi, "setLike" | "setBookmark">,
   postId: string,
   reaction: PostLike | PostBookmark,
+  { accountId, sessionGeneration }: ReactionSession,
 ) {
-  const request = "liked" in reaction
+  const isLike = "liked" in reaction;
+  const key = changedKey(accountId, sessionGeneration, isLike ? "like" : "bookmark");
+  const request = isLike
     ? api.setLike(postId, reaction.liked)
     : api.setBookmark(postId, reaction.bookmarked);
-  savingReactions.add(request);
-  const forget = () => { savingReactions.delete(request); };
+  const requests = savingReactions.get(key) ?? new Set<Promise<PostLike | PostBookmark>>();
+  requests.add(request);
+  savingReactions.set(key, requests);
+  const forget = () => {
+    if (requests.delete(request) && requests.size === 0) savingReactions.delete(key);
+  };
   void request.then(forget, forget);
   return request;
 }
 
-export async function waitForPendingReactions() {
-  // 기다리는 동안 시작한 저장도 끝난 뒤에 반응 목록을 조회한다.
-  while (savingReactions.size > 0) {
-    await Promise.allSettled(savingReactions);
+export async function waitForPendingReactions({ accountId, sessionGeneration }: ReactionSession, kind: ReactionKind) {
+  const key = changedKey(accountId, sessionGeneration, kind);
+  // 같은 계정·세션·종류에서 기다리는 동안 시작한 저장도 끝나야 목록을 조회한다.
+  let requests = savingReactions.get(key);
+  while (requests) {
+    await Promise.allSettled(requests);
+    requests = savingReactions.get(key);
   }
 }
 
@@ -507,7 +519,7 @@ export function usePostReactionActions(api: PostApi) {
     return pendingReactions.has(changedKey(accountId, sessionGeneration, postId));
   }
 
-  async function toggle(post: ReactablePost, kind: "like" | "bookmark", {
+  async function toggle(post: ReactablePost, kind: ReactionKind, {
     requestedAt = revision,
     checkForHiddenPost,
   }: { requestedAt?: number; checkForHiddenPost?: () => Promise<PostVisibility> } = {}) {
@@ -524,7 +536,7 @@ export function usePostReactionActions(api: PostApi) {
     notifyPostListeners();
 
     try {
-      const saved = await savePostReaction(api, post.id, optimistic);
+      const saved = await savePostReaction(api, post.id, optimistic, { accountId, sessionGeneration });
       if (sessionCurrent()) {
         const confirmed = changedPosts.get(key);
         if ("liked" in saved) changedLikes.set(key, { value: saved, revision: postRevision + 1 });
@@ -567,6 +579,6 @@ export function usePostReactions(api: PostApi, post: PublicPostDetail, checkForH
   return {
     reaction: actions.reactionFor(post),
     busy: actions.isBusy(post.id),
-    toggle: (kind: "like" | "bookmark") => actions.toggle(post, kind, { checkForHiddenPost }),
+    toggle: (kind: ReactionKind) => actions.toggle(post, kind, { checkForHiddenPost }),
   };
 }

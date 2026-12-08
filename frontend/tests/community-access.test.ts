@@ -51,28 +51,46 @@ register(`data:text/javascript,${encodeURIComponent(resolveClientImports)}`, {
 const { communityFailure, recheckCommunityPet, savePostReaction, waitForPendingReactions } =
   await import("../features/community/hooks/usePosts.ts");
 
-test("#364-S7 [동시성] 기다리는 동안 시작한 반응을 포함해 성공·실패 응답이 모두 올 때까지 기다린다", async () => {
-  const like = Promise.withResolvers<PostLike>();
-  const bookmark = Promise.withResolvers<PostBookmark>();
-  const api = { setLike: () => like.promise, setBookmark: () => bookmark.promise };
+test("#364-S7 [동시성] 같은 계정·세션·반응 종류의 저장만 끝날 때까지 기다린다", async () => {
+  const session = { accountId: "1", sessionGeneration: 3 };
   const liked = { liked: false, likeCount: 1 };
-  const savingLike = savePostReaction(api, "1", liked);
-  let ready = false;
-  const waiting = waitForPendingReactions().then(() => { ready = true; });
+  const bookmarked = { bookmarked: false, bookmarkCount: 0 };
+  const first = Promise.withResolvers<PostLike>();
+  const later = Promise.withResolvers<PostLike>();
+  const otherAccount = Promise.withResolvers<PostLike>();
+  const olderSession = Promise.withResolvers<PostLike>();
+  const bookmark = Promise.withResolvers<PostBookmark>();
+  const setBookmark = () => bookmark.promise;
+  const savingFirst = savePostReaction({ setLike: () => first.promise, setBookmark }, "1", liked, session);
+  void savePostReaction({ setLike: () => otherAccount.promise, setBookmark }, "1", liked, { ...session, accountId: "2" });
+  void savePostReaction({ setLike: () => olderSession.promise, setBookmark }, "1", liked, { ...session, sessionGeneration: 2 });
+  void savePostReaction({ setLike: () => first.promise, setBookmark }, "2", bookmarked, session);
 
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(ready, false);
-  const savingBookmark = savePostReaction(api, "2", { bookmarked: false, bookmarkCount: 0 });
-  like.resolve(liked);
-  assert.deepEqual(await savingLike, liked);
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(ready, false);
+  try {
+    let ready = false;
+    const waiting = waitForPendingReactions(session, "like").then(() => { ready = true; });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(ready, false);
 
-  const failure = new Error("북마크 취소 실패");
-  bookmark.reject(failure);
-  await assert.rejects(savingBookmark, failure);
-  await waiting;
-  assert.equal(ready, true);
+    const savingLater = savePostReaction({ setLike: () => later.promise, setBookmark }, "3", liked, session);
+    first.resolve(liked);
+    assert.deepEqual(await savingFirst, liked);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(ready, false);
+
+    const failure = new Error("좋아요 취소 실패");
+    later.reject(failure);
+    await assert.rejects(savingLater, failure);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(ready, true);
+    await waiting;
+  } finally {
+    first.resolve(liked);
+    later.resolve(liked);
+    otherAccount.resolve(liked);
+    olderSession.resolve(liked);
+    bookmark.resolve(bookmarked);
+  }
 });
 
 test("#790-S7 임시 글은 같은 계정·세션·글에서 한 번만 복원하고 저장 뒤 지운다", () => {

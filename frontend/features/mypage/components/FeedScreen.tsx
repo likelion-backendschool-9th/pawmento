@@ -161,7 +161,8 @@ type ServerFeedPosts =
   | { list: FeedList; kind: "error" };
 
 function useServerFeedPosts(list: FeedList | null, authorId: string, own: boolean) {
-  const { dependencies: { feed } } = useApp();
+  const { account, sessionGeneration, dependencies: { feed } } = useApp();
+  const accountId = account?.id;
   const [result, setResult] = useState<ServerFeedPosts>();
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
@@ -170,7 +171,9 @@ function useServerFeedPosts(list: FeedList | null, authorId: string, own: boolea
     if (!list) return;
     let active = true;
     async function load(list: FeedList) {
-      if (list !== "author") await waitForPendingReactions();
+      if (list !== "author") {
+        await waitForPendingReactions({ accountId, sessionGeneration }, list === "liked" ? "like" : "bookmark");
+      }
       if (!active) return;
       const requestedAt = getPostRevision();
       const page = list === "author"
@@ -193,7 +196,7 @@ function useServerFeedPosts(list: FeedList | null, authorId: string, own: boolea
       // 탭을 바꾸거나 Next가 화면을 숨기면 돌아올 때 새 목록을 받는다.
       setResult(undefined);
     };
-  }, [list, authorId, own, feed, toLogin, recheckPet]);
+  }, [list, accountId, sessionGeneration, authorId, own, feed, toLogin, recheckPet]);
 
   return result?.list === list ? result : undefined;
 }
