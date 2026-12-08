@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MapPoint } from "../types/MapBounds";
 import { MAX_ACCURACY_METERS } from "../utils/observeWalk";
-import { previewPermissionAction } from "../utils/walkPreview";
+import { previewAfterError, previewPermissionAction } from "../utils/walkPreview";
 
 export type WalkPreview = { point: MapPoint; accuracy: number };
 type PreviewState = "checking" | "permission" | "unavailable" | "weak" | "ready";
@@ -31,7 +31,7 @@ export function useWalkPreview(enabled: boolean) {
       });
     }, (error) => {
       if (request.current !== id) return;
-      setReading((value) => ({ ...value, state: error.code === 1 ? "unavailable" : "weak" }));
+      setReading((value) => previewAfterError(value, error.code));
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10_000 });
   }, [enabled]);
 

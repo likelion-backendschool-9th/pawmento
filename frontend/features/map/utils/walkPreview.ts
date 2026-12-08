@@ -5,6 +5,16 @@
 //   성공 응답이 위치를 다시 띄우지 않게 하기 위해서다.
 export type PreviewPermissionAction = "request" | "unavailable" | "permission";
 
+// 위치 요청이 실패했을 때의 미리보기. 권한 거부(code 1)는 지난 좌표를 지운다. Permissions API가 없거나
+// change를 받지 못하는 브라우저는 거부를 이 오류로만 알리기 때문이다. 신호 약함·타임아웃은 지난 좌표를 둔다.
+export function previewAfterError<F>(reading: { fix?: F }, code: number): { state: "unavailable" | "weak"; fix?: F } {
+  if (code === PERMISSION_DENIED) return { state: "unavailable" };
+  return reading.fix ? { state: "weak", fix: reading.fix } : { state: "weak" };
+}
+
+// GeolocationPositionError.PERMISSION_DENIED. 서버 렌더링과 테스트에는 이 전역이 없어 값으로 둔다.
+const PERMISSION_DENIED = 1;
+
 export function previewPermissionAction(state: PermissionState | undefined, initial: boolean): PreviewPermissionAction {
   if (state === "granted") return "request";
   if (state === "denied") return "unavailable";
