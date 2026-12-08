@@ -19,6 +19,7 @@
 
 - `POST /api/v1/admin/members/reports`는 JSON 본문으로 `{"memberId": "101", "cursor": "1003", "size": 20}`을 받는다. `cursor`와 `size`는 빠뜨릴 수 있다. 회원 ID를 주소에 두지 않는 이유는 #665와 같다(nginx 오류 로그에 회원 식별자가 남지 않게).
 - 그 회원이 신고자(`reporter_id`)이거나 신고 대상 작성자(`target_author_id`)인 신고를 `reportId` 내림차순으로 돌려준다. 상태는 거르지 않고 PENDING·RESOLVED·DISMISSED를 모두 준다.
+- 회원이 지금 있는지는 보지 않는다. 회원 기본 조회(#665)에서 404인 회원(보관 기한이 지난 탈퇴, 동의 거절 탈퇴, 하드 삭제)도 그 ID의 신고 행이 남아 있으면 돌려준다. 신고 행이 없으면 빈 목록이다. [정한 것](#정한-것) 참고.
 - 항목은 `reportId`(십진 문자열), `relation`(`REPORTER`·`TARGET_AUTHOR`), `status`, `reasonType`, `targetType`, `createdAt`, `processedAt`(처리 전이면 null)이다. 사유 상세, 스냅샷 제목·본문, 처리 메모, 처리자 ID, 상대 회원 ID는 넣지 않는다. 이 값들은 신고 상세(#92-R2)에서 본다.
 - 페이지는 신고 목록(#92-R1)과 같다. `size` 생략 시 20, 허용 1~50. `cursor`는 마지막으로 받은 `reportId`의 양의 십진 문자열이고 `reportId < cursor`로 다음 페이지를 읽는다. 더 있을 때만 `nextCursor`에 마지막 항목의 ID를 주고, 마지막 페이지와 빈 목록은 `nextCursor: null`이다.
 - 다음은 400 `VALIDATION`이다: `memberId`가 #665-R1의 범위 밖이거나 문자열이 아님, `cursor`가 양의 Long 십진 문자열이 아님, `size`가 1~50 정수가 아님, JSON이 깨짐. `Content-Type: application/json`이 아니면 415다.
@@ -73,6 +74,9 @@
 - Then 항목에 `reasonDetail`, `snapshot`, `resolutionNote`, `processedBy`, `reporterId`, `authorId` 필드가 없다. `reportId`와 `nextCursor`는 문자열이다.
 - When 관련 신고가 없는 회원 C나 신고 행이 없는 회원 ID `999999`로 읽는다.
 - Then 200과 `{"items": [], "nextCursor": null}`이다.
+- Given 회원 D(ID 202)가 신고 1005를 하고 글이 신고된 1006의 작성자다. 그 뒤 D가 탈퇴해 하드 삭제됐고, 두 신고 행은 남아 있다(#511 Q6·Q7).
+- When `{"memberId": "202"}`로 회원 기본 조회와 관련 신고를 각각 읽는다.
+- Then 기본 조회는 404 `NOT_FOUND`이고, 관련 신고는 200과 1006(`TARGET_AUTHOR`)·1005(`REPORTER`)다.
 
 ### #748-S3 입력 오류 [테스트]
 
@@ -91,7 +95,7 @@
 - Given 신고 1004를 관리자가 2026-12-06T01:00:00Z에 처리했다(#92 처리·기각 API).
 - When A의 관련 신고를 읽는다.
 - Then 1004는 `processedAt: "2026-12-06T01:00:00Z"`, PENDING인 1003은 `processedAt: null`이다.
-- 처리 시각 컬럼은 #92 처리·기각 PR이 더한다. 그 전에는 키만 두고 늘 null이며, 이 시나리오는 그 PR에서 확인한다.
+- 처리 시각 컬럼은 #92 처리·기각 PR이 더한다. 이 시나리오는 #748 백엔드 PR과 #92 처리·기각 PR 중 나중에 머지되는 PR이 확인한다. 자세한 나눔은 [작업 순서](#작업-순서)에 둔다. (고침 #748: PR #948 리뷰, 컬럼만 더해서는 조회 매핑이 바뀌지 않으므로 맡을 PR을 정함)
 
 ### #748-S6 실제 화면에서 소유 수와 이력 이동 (R3) [테스트·직접]
 
@@ -138,7 +142,12 @@
    - 파일: `features/admin/api/adminMemberApi.ts`, `features/admin/api/adminMemberSource.ts`, `features/admin/types/adminMember.ts`, `features/admin/utils/memberReportHistoryState.ts`, `features/admin/utils/adminPreviewData.ts`, `features/admin/components/AdminMemberPreview.tsx`, `features/admin/components/AdminMemberScreen.tsx`, `features/admin/components/AdminWorkspace.tsx`, `tests/admin-member.test.ts`
    - 확인: `node --experimental-strip-types --test tests/admin-member.test.ts tests/admin-entry.test.ts tests/dependency-boundaries.test.ts`, `npx tsc --noEmit`, `npm run lint`
 
-1·2단계는 백엔드 PR 하나, 3단계는 프론트 PR 하나로 올린다. S5는 #92 처리·기각 PR에서 확인한다.
+1·2단계는 백엔드 PR 하나, 3단계는 프론트 PR 하나로 올린다.
+
+`processedAt`을 실제 값으로 읽는 일(S5)은 #92 처리·기각 PR과의 머지 순서로 맡을 PR을 정한다. `processed_at` 컬럼을 더하는 것만으로는 2단계의 조회 매핑이 바뀌지 않기 때문이다.
+
+- #748 백엔드 PR이 먼저 머지되면: 2단계는 `processedAt`을 늘 null로 매핑한다. #92 처리·기각 PR이 `processed_at`을 더하면서 `FindMemberReportPagePort`의 조회와 `ReportPersistenceAdapter` 매핑을 그 컬럼에 잇고, S5 테스트를 더한다. [#92 작업 순서](report-management.md#작업-순서) 2단계에도 적어 둔다.
+- #92 처리·기각 PR이 먼저 머지되면: 2단계가 처음부터 `processed_at`을 읽고 S5를 같은 PR에서 확인한다.
 
 ## 정한 것
 
@@ -146,13 +155,13 @@
 - 관련 신고는 회원 기본 조회와 따로 읽는다. 이력은 페이지가 있고, 기본 조회는 #665 계약 그대로 한 번에 끝나야 하기 때문이다. [#645-R2](README.md#645-r2-회원-조회)의 ‘페이지가 필요한 신고 이력은 별도 페이지로 조회한다’를 따른다.
 - 관련 신고 조회도 회원 ID를 주소가 아니라 POST JSON 본문으로 받는다. #665에서 정한 이유(nginx 오류 로그)가 같다. README의 `GET /api/v1/admin/members/{memberId}/reports` 안은 이것으로 바꾼다.
 - 회원 화면의 ‘조치 이력’은 상태와 처리 시각까지만 보인다. 처리 메모는 신고 상세에서만 반환한다는 #92 Q3·Q5를 지키고, 판단에 필요한 내용은 신고 ID로 상세를 열어 본다. 데모의 메모 칸은 이에 맞춰 바꾼다.
+- 관련 신고 API는 회원이 지금 있는지 보지 않고 신고 행의 회원 ID로만 읽는다. 탈퇴 회원의 신고 행과 `reporter_id`·`target_author_id`는 하드 삭제 뒤에도 남기로 했고([회원 탈퇴](../member/withdrawal.md) Q6·Q7, #511), 관리자는 신고 목록과 상세에서 이미 같은 신고와 회원 ID를 본다. 그래서 회원 ID로 모아 보는 것이 새로 드러내는 정보는 없다. report가 member를 다시 확인하려면 도메인 간 호출이 하나 더 생기는데, 얻는 것이 없어 두지 않는다. 화면은 기본 조회가 성공한 회원만 이력을 읽는다. (고침 #748: PR #948 리뷰, 가정에서 정한 것으로 옮기고 R2·S2에 명시)
 - 한 신고에서 같은 회원이 신고자이면서 대상 작성자일 수는 없다. 자기 글 신고는 접수에서 막는다(`OwnTargetReportException`). 그래서 `relation`은 하나다.
 
 ## 가정
 
-- 관련 신고 API는 회원이 있는지 보지 않는다. 신고 행의 회원 ID로만 읽고, 없으면 빈 목록이다. 화면은 기본 조회가 성공한 회원만 이력을 읽는다. 하드 삭제된 회원의 신고도 신고 행이 남아 있으면 ID로 읽힌다. 관리자는 신고 목록에서 이미 같은 신고를 볼 수 있다.
 - 소유 수는 지금 소유자 기준이다. 탈퇴해 소유권이 넘어간 반려동물은 새 소유자에게 센다.
-- 처리 시각(`processed_at`)이 들어오기 전 배포에서는 `processedAt`이 늘 null이다. 화면은 null이면 ‘—’로 보인다.
+- 처리 시각이 연결되기 전 배포에서는 `processedAt`이 늘 null이다. 화면은 null이면 ‘—’로 보인다.
 
 ## 참고
 

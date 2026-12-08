@@ -289,6 +289,7 @@ PATCH /api/v1/admin/reports/101
    - 선행: 1, community 입력 포트 ②(#864)
    - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `PostReportTargetAdapter.java`(숨김 호출), `AdminReportController.java`·`DecideReportRequest.java`
    - 확인: 같은 명령. S6·S8은 실제 PostgreSQL의 별도 트랜잭션과 latch로 확인한다
+   - #748 관련 신고 조회가 먼저 머지됐으면 그 조회의 `processedAt`을 `processed_at`에 잇고 #748-S5를 함께 확인한다. ([#748 작업 순서](member-pets-reports.md#작업-순서), 고침 #748: PR #948 리뷰)
 3. 1년 보관본 정리 — #649에서 `processed_at` 기준으로 한다.
 
 ## 정한 것
