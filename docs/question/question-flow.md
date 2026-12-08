@@ -46,6 +46,7 @@
 
 - 초기 질문은 기존 시작 시 SQL 방식에 맞춰 `adapter/out/persistence`의 초기화 어댑터가 실행한다. 다이어리의 `DiarySchemaConfiguration`과 같은 `InitializingBean` 방식으로 실행한다. `EntityManagerFactory` 의존성으로 Hibernate의 스키마 준비 이후 순서를 보장하고, HTTP 요청을 받기 전 빈 초기화 단계에서 `TransactionTemplate`로 하나의 트랜잭션을 열어 `db/question-seed-v1.sql`을 적용하는 안으로 정한다. 새 이관 도구·이력 관리 프레임워크를 선행 도입하지 않는다. 사용자의 첫 GET에서 데이터를 생성하지 않는다. (고침 #31: ApplicationRunner 대신 요청 수신 전 빈 초기화로 질문 풀이 비는 구간 방지)
 - 모든 인스턴스는 검사·삽입 전에 동일한 고정 키 `pawmento-question-seed`의 PostgreSQL advisory transaction lock을 획득한다. v1별 키로 나누지 않고 초기화 전체에 같은 키를 사용한다. 잠금·기존 행의 모드 검증·누락 질문 삽입은 같은 연결·트랜잭션에서 수행하며, 잠금은 커밋/롤백 때 해제한다.
+- 이미 있는 seed는 삽입을 시도하지 않는다(`WHERE NOT EXISTS`). `ON CONFLICT DO NOTHING`만 두면 시도할 때마다 ID 번호를 써 버려, 서버를 켤 때마다 관리자가 등록하는 질문의 ID가 4씩 건너뛴다. `ON CONFLICT`는 마지막 안전장치로 남긴다 (고침 #31: 개발 서버에서 초기 질문 1~4번 다음 관리자 질문 ID가 1800번대로 건너뜀, 확인 `QuestionSeedScenarioTest`의 #31-S21 [이관])
 - SQL 파일의 v1은 배포 리소스 버전이다. 실행 완료를 메모리 플래그로 기록하지 않고 매번 잠금 안에서 DB의 seed_key를 확인한다. UNIQUE(seed_key)와 누락 키만 넣는 충돌 무시 삽입으로 재실행·여러 인스턴스의 중복 생성을 막는다. 기존 모드 충돌은 삽입 전에 검사하며 충돌·SQL 실패 시 전체 롤백 후 애플리케이션 시작을 실패시킨다.
 - 같은 seed_key가 이미 있으면 중복 삽입하지 않고 기존 본문·활성 여부·version을 유지한다. 재시작으로 관리자 수정·비활성화를 되돌리지 않는다.
 - 같은 seed_key의 기존 모드가 다르면 임의로 이동시키지 않고 이관 실패로 드러낸다. 초기화는 한 트랜잭션으로 적용한다.

@@ -71,6 +71,11 @@ class QuestionSeedScenarioTest {
     initialize(V1);
   }
 
+  private Long lastIssuedId() {
+    return jdbc.queryForObject(
+        "select pg_sequence_last_value(pg_get_serial_sequence('question', 'id')::regclass)", Long.class);
+  }
+
   private void initialize(Resource seed) throws Exception {
     new QuestionSeedInitializer(jdbc, manager, seed).initialize();
   }
@@ -114,7 +119,7 @@ class QuestionSeedScenarioTest {
   }
 
   @Test
-  @DisplayName("#31-S21 [이관] 재적용은 ID·수정 본문·비활성·버전·일반 질문을 덮어쓰지 않는다")
+  @DisplayName("#31-S21 [이관] 재적용은 ID·수정 본문·비활성·버전·일반 질문을 덮어쓰지 않고, 이미 있는 seed에 ID 번호도 쓰지 않는다")
   void reapplicationPreservesChanges() throws Exception {
     jdbc.update(
         "update question set content='보존할 질문', enabled=false, version=7,"
@@ -123,9 +128,12 @@ class QuestionSeedScenarioTest {
         "insert into question(mode,content,enabled,created_at,updated_at,version)"
             + " values('ACTIVE','일반 질문',true,now(),now(),0)");
     var before = jdbc.queryForList("select * from question order by id");
+    Long lastId = lastIssuedId();
     initialize(V1);
     initialize(V1);
     assertThat(jdbc.queryForList("select * from question order by id")).isEqualTo(before);
+    // 서버를 켤 때마다 다시 적용하므로, 이미 있는 seed가 번호를 쓰면 다음 관리자 질문 ID가 건너뛴다
+    assertThat(lastIssuedId()).as("재적용 뒤 마지막으로 발급한 질문 ID").isEqualTo(lastId);
     assertThat(adapter.loadByMode(QuestionMode.ACTIVE))
         .extracting(Question::getContent)
         .containsExactly("오늘 우리 아이가 가장 신났던 순간은 언제인가요?", "일반 질문");
