@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.global.security.JwtClaims;
+import com.pawmento.report.application.port.in.DecideReportUseCase;
 import com.pawmento.report.application.port.in.GetReportDetailUseCase;
 import com.pawmento.report.application.port.in.ListReportsUseCase;
 
@@ -38,6 +39,7 @@ class AdminReportControllerTest {
 	@Autowired MockMvc mvc;
 	@MockitoBean ListReportsUseCase listReports;
 	@MockitoBean GetReportDetailUseCase getReportDetail;
+	@MockitoBean DecideReportUseCase decideReport;
 	@MockitoBean JwtDecoder jwtDecoder;
 
 	@ParameterizedTest

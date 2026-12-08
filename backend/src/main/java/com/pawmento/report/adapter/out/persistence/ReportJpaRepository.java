@@ -51,6 +51,19 @@ interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 
 	}
 
+	// #92 처리 저장과 순서 5: 읽은 뒤 다른 처리가 먼저 커밋됐으면 바뀐 행이 없다. 같은 행을 기다린 갱신도 커밋 뒤 조건을 다시 본다.
+	// 이 트랜잭션에서 읽어 둔 신고를 비워 처리 뒤 상세가 새 값을 읽게 한다
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("""
+			update ReportJpaEntity r
+			set r.status = :status, r.processedBy = :processedBy, r.processedAt = :processedAt,
+			  r.resolutionNote = :resolutionNote, r.version = r.version + 1
+			where r.id = :id and r.version = :expectedVersion and r.status = 'PENDING'
+			""")
+	int decide(@Param("id") Long id, @Param("expectedVersion") Long expectedVersion, @Param("status") String status,
+			@Param("processedBy") Long processedBy, @Param("processedAt") Instant processedAt,
+			@Param("resolutionNote") String resolutionNote);
+
 	// #155-S35 그 회원 글에 대한 신고의 보관본을 비운다. 관리자가 먼저 읽어 둔 신고를 저장하면
 	// 옛 보관본으로 되살리지 않고 @Version 충돌로 거절되도록 버전을 올린다
 	@Modifying(flushAutomatically = true)
