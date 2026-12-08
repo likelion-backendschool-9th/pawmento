@@ -20,6 +20,7 @@
 | [#824](https://github.com/likelion-backendschool-9th/pawmento/issues/824) | 관리자 화면에서 일반 홈으로 가기 | [홈 이동 계획](home-link.md) |
 | [#752](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 운영 현황 화면 연동 | [운영 현황 화면 계획](dashboard-screen.md) |
 | [#956](https://github.com/likelion-backendschool-9th/pawmento/issues/956) | 문의 관리(문의 답변·위치 동의 철회 처리) | [문의하기 저장과 관리자 답변](../inquiry/inquiry.md) |
+| [#1017](https://github.com/likelion-backendschool-9th/pawmento/issues/1017) | 회원 기간 정지와 정지 중 쓰기 제한 | [회원 제재 계획](member-sanction.md) |
 
 ## 구현 작업과 의존 관계
 
@@ -29,7 +30,7 @@
 | --- | --- | --- | --- |
 | 운영 현황 `/admin` | [대시보드](dashboard.md) · [가입·첫 기록 집계](activation-metrics.md) · [화면 연동](dashboard-screen.md) | [#744 공통 진입·데모](https://github.com/likelion-backendschool-9th/pawmento/issues/744) · [#747 신고 상태 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/747) · [#751 가입·첫 기록 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/751) · [#752 현황 연결](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 요약 카드는 각 집계 준비 후 연결한다. 최근 신고는 #666, 오류 요약은 #754를 사용한다. |
 | 신고 관리 `/admin/reports` | [report-management.md](report-management.md#관리자-신고-화면-연동) · [목록 화면](report-list.md) · [상세 화면](report-detail.md) · [처리·기각 화면](report-decide.md) · [신고 당시 이미지](report-snapshot-images.md) · [합의 기준](#645-r1-신고-관리) | [#92 신고 계약](https://github.com/likelion-backendschool-9th/pawmento/issues/92) · [#666 목록](https://github.com/likelion-backendschool-9th/pawmento/issues/666) · [#745 상세](https://github.com/likelion-backendschool-9th/pawmento/issues/745) · [#746 처리·기각](https://github.com/likelion-backendschool-9th/pawmento/issues/746) | 상세와 처리는 #92의 해당 API가 연결되는 배포부터 연다. |
-| 회원 조회 `/admin/members` | [members.md](members.md) · [기본 조회 API·화면](member-lookup.md) · [목록·소유 수·관련 신고](member-pets-reports.md) · [합의 기준](#645-r2-회원-조회) | [#665 기본 API·화면](https://github.com/likelion-backendschool-9th/pawmento/issues/665) · [#748 목록·소유 수·관련 신고](https://github.com/likelion-backendschool-9th/pawmento/issues/748) | [#794 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/794)에서 검색과 이력 동선을 확인한다. 실제 화면은 #665에서 기본 조회부터 연결하고(#749는 데모 완료로 닫힘) #748에 따라 전체 회원 목록, 소유 수와 신고·조치 이력을 연다. |
+| 회원 조회 `/admin/members` | [members.md](members.md) · [기본 조회 API·화면](member-lookup.md) · [목록·소유 수·관련 신고](member-pets-reports.md) · [기간 정지](member-sanction.md) · [합의 기준](#645-r2-회원-조회) | [#665 기본 API·화면](https://github.com/likelion-backendschool-9th/pawmento/issues/665) · [#748 목록·소유 수·관련 신고](https://github.com/likelion-backendschool-9th/pawmento/issues/748) · [#1017 기간 정지](https://github.com/likelion-backendschool-9th/pawmento/issues/1017) | [#794 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/794)에서 검색과 이력 동선을 확인한다. 실제 화면은 #665에서 기본 조회부터 연결하고(#749는 데모 완료로 닫힘) #748에 따라 전체 회원 목록, 소유 수와 신고·조치 이력을 연다. |
 | 질문 관리 `/admin/questions` | [questions.md](questions.md) · [실제 화면](question-screen.md) · [#31 계약](../question/question-flow.md#권한과-도메인-경계-31-r1) | [#750 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/750) | [#800 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/800)에서 목록·상세와 변경 동선을 확인한다. 실제 화면은 기존 #31 API를 연결한다. |
 | 유입·활성 `/admin/traffic` · `/admin/feature-usage` · `/admin/retention` | `activity.md` · [합의 기준](#645-r6-트래픽기능-사용리텐션) | [#756 브라우저 행동](https://github.com/likelion-backendschool-9th/pawmento/issues/756) · [#757 수신·수집](https://github.com/likelion-backendschool-9th/pawmento/issues/757) · [#758 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/758) · [#759 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/759) | 수신 계약 후 브라우저 이벤트를 연결하고 수집·집계가 준비되면 방문·단계 이탈·리텐션·활성 시간을 연다. |
 | 서비스 오류 `/admin/errors` | `errors.md` · [합의 기준](#645-r4-서비스-오류-현황) | [#753 수집](https://github.com/likelion-backendschool-9th/pawmento/issues/753) · [#754 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/754) · [#755 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/755) | 등록과 사진 단계별 결과를 수집한 뒤 오류율·수집 상태·추적 ID를 연결한다. |
@@ -47,7 +48,7 @@
 
 ### #645-R2 회원 조회
 
-회원 조회는 운영 문의나 신고를 확인하는 읽기 전용 메뉴다. 전체 회원 목록에서 고르거나 회원 ID 또는 정확한 닉네임·태그 조합으로 회원을 찾고, 계정 정보와 해당 회원의 관련 신고·조치 이력을 확인한다. (고침 #748: 전체 회원 목록을 더함, [#748-R4](member-pets-reports.md#748-r4-전체-회원-목록-api))
+회원 조회는 운영 문의나 신고를 확인하는 메뉴다. 계정 정보는 읽기만 하고, 바꾸는 것은 기간 정지와 해제뿐이다. (고침 #1017: 회원 기간 정지를 더함, [회원 제재 계획](member-sanction.md)) 전체 회원 목록에서 고르거나 회원 ID 또는 정확한 닉네임·태그 조합으로 회원을 찾고, 계정 정보와 해당 회원의 관련 신고·조치 이력을 확인한다. (고침 #748: 전체 회원 목록을 더함, [#748-R4](member-pets-reports.md#748-r4-전체-회원-목록-api))
 
 | 구분 | 원본과 응답 범위 |
 | --- | --- |
@@ -55,7 +56,7 @@
 | 소유 반려동물 수 | pet에서 해당 회원이 현재 소유한 반려동물 수를 제공한다. 가족으로만 참여한 반려동물은 집계에서 제외한다. |
 | 관련 신고·조치 | report에서 해당 회원이 신고자 또는 대상 작성자인 신고의 ID·관계·상태·시각을 제공한다. 접근 가능한 조치 이력은 기존 #92 권한과 스냅샷 보존 규칙을 적용한다. |
 
-회원 화면은 이메일, 인증 정보, 개인 일기와 사진 원본을 조회하지 않는다. 화면에서는 계정 상태 변경이나 권한 부여를 제공하지 않는다. 페이지가 필요한 신고 이력은 별도 페이지로 조회한다. 세부 API 경로·조회 포트·조회 가능한 계정 상태는 각 데이터 소유 담당과 합의한다.
+회원 화면은 이메일, 인증 정보, 개인 일기와 사진 원본을 조회하지 않는다. 화면에서는 기간 정지·해제 말고는 계정 상태 변경이나 권한 부여를 제공하지 않는다. (고침 #1017) 페이지가 필요한 신고 이력은 별도 페이지로 조회한다. 세부 API 경로·조회 포트·조회 가능한 계정 상태는 각 데이터 소유 담당과 합의한다.
 
 #### #645-S2 회원과 관련 신고 조회 [테스트]
 
