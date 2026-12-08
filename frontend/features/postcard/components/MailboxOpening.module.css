@@ -114,7 +114,7 @@
   );
   opacity: 0;
 }
-.mailboxPage[data-phase="intro"] .closedDoor { animation: openDoor 4.1s both; }
+.mailboxPage[data-phase="intro"] .closedDoor { animation: openDoor var(--delivery-duration) both; }
 .skip {
   position: absolute;
   right: 18px;
@@ -151,33 +151,35 @@
   background: url("/images/postcards/garden-envelope.webp") center / contain no-repeat;
   filter: drop-shadow(0 10px 12px #080d2a80);
 }
-.mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
+.mailboxPage[data-phase="intro"] .envelope { animation: delivery var(--delivery-duration) both; }
 .mailboxPage[data-phase="opening"] .envelope { animation: liftAway .52s ease-in-out both; }
 .content {
   animation: reveal .42s ease-out both;
-  margin-top: clamp(225px, 46svh, 400px);
-  padding: 14px 16px 12px;
-  background: linear-gradient(180deg, transparent, var(--mailbox-paper) 42px);
+  margin: clamp(225px, 46svh, 400px) 12px 10px;
+  padding: 14px;
+  color: #312d4b;
+  background: #f4f0fa;
+  border: 1px solid #e6ddef;
+  border-radius: 20px;
+  box-shadow: 0 10px 30px #10193638;
 }
-.content > h2, .content > p { position: relative; }
-
-.content > h2 { font-size: 1.13rem; margin: 0 0 6px; line-height: 1.45; word-break: keep-all; }
-.content > p { margin: 0 0 12px; line-height: 1.55; color: var(--text-secondary); font-size: .9rem; }
+.content > h2 { font-size: 1.13rem; margin: 0 0 5px; line-height: 1.4; word-break: keep-all; }
+.content > p { margin: 0 0 10px; line-height: 1.45; color: #5a5269; font-size: .9rem; }
 .form {
   padding: 9px 12px;
   display: grid;
   gap: 4px;
-  background: #fffaf9;
-  border: 1px solid #d9def0;
+  background: #fffdfb;
+  border: 1px solid #dfd6e9;
   border-radius: 16px;
-  box-shadow: var(--shadow-card);
+  color: #39334b;
 }
 .form label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .form label:has(input[type="checkbox"]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   padding-block: 5px;
-  border-bottom: 1px solid #e0e4f0;
+  border-bottom: 1px solid #e8e0ee;
   cursor: pointer;
   font-size: .84rem;
   line-height: 1.35;
@@ -190,7 +192,8 @@
   margin: 0 0 0 4px;
   accent-color: #655a93;
 }
-.form :global(.button.primary) { margin-top: 6px; }
+.form :global(.button.primary) { margin-top: 6px; background: #5c4d79; color: #fff; }
+.form :global(.button.primary):disabled { background: #e8e1ee; color: #60566c; opacity: 1; }
 .form details { font-size: .88rem; line-height: 1.55; }
 .form summary { cursor: pointer; padding: 5px 0; }
 .form p { margin: 0; }

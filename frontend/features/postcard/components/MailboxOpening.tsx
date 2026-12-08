@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import styles from "./MailboxOpening.module.css";
+
+const deliveryDuration = 2100;
 
 export function MailboxOpening({ archiveHref, opening, children }: {
   archiveHref: string;
@@ -16,7 +18,7 @@ export function MailboxOpening({ archiveHref, opening, children }: {
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const start = window.setTimeout(() => setIntro(!motion.matches), 0);
-    const timer = window.setTimeout(() => setIntro(false), motion.matches ? 0 : 4100);
+    const timer = window.setTimeout(() => setIntro(false), motion.matches ? 0 : deliveryDuration);
     return () => {
       window.clearTimeout(start);
       window.clearTimeout(timer);
@@ -30,6 +32,7 @@ export function MailboxOpening({ archiveHref, opening, children }: {
 
   return (
     <section className={styles.mailboxPage} aria-label="기억의 우체통"
+      style={{ "--delivery-duration": `${deliveryDuration}ms` } as CSSProperties}
       data-phase={intro ? "intro" : opening ? "opening" : "ready"}>
       <div className={styles.scene}>
         <Link className={styles.album} href={archiveHref}>
