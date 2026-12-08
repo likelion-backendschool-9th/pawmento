@@ -25,6 +25,16 @@ export function activeNavigation(
     return "diary";
   return null;
 }
+// 화면 틀이 하단 메뉴에서 켤 칸과 본문 여백을 정한다.
+// 산책하기(/map/walk)는 지도가 본문을 가득 채운다. 산책 기록(/map/walks)은 여백을 둔 기록 화면이다(#1007-S23):
+// 일반 모드는 "지도" 메뉴 아래에서, 기억의 정원은 다이어리 → 추억 지도 안에서 연다
+export function shellLayout(route: string, petId?: string, mode: string = "ACTIVE") {
+  const walkScreen = /^\/pets\/[^/]+\/map\/walk\/?$/.test(route);
+  const walkHistory = /^\/pets\/[^/]+\/map\/walks(?:\/|$)/.test(route);
+  const base = activeNavigation(route, petId);
+  const active = walkScreen || (walkHistory && mode !== "GARDEN") ? "places" : base;
+  return { active, walkScreen, fillMap: base === "places" || walkScreen };
+}
 export function appNavigation(
   petId?: string,
   mode: "ACTIVE" | "GARDEN" = "ACTIVE",

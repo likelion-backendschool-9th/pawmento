@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { memoryMapTabs } from "../features/map/utils/memoryMapTabs.ts";
+import { memoryMapEntryHref, memoryMapIntro, memoryMapTabs } from "../features/map/utils/memoryMapTabs.ts";
+import { shellLayout } from "../features/shell/utils/navigation.ts";
 
 test("#979-S3 일반 모드의 다이어리 지도는 기억 핀 하나뿐이고 산책 기록 주소를 담지 않는다", () => {
   const tabs = memoryMapTabs("7", "ACTIVE");
@@ -13,4 +14,26 @@ test("#979-S3 기억의 정원은 산책 기록이 왼쪽, 추억 핀이 오른�
     ["산책 기록", "/pets/7/map/walks"],
     ["추억 핀", "/pets/7/map"],
   ]);
+});
+
+test("#1007-S22 기억의 정원에서 다이어리 → 지도는 산책 기록을 먼저 열고, 일반 모드는 기억 핀을 연다", () => {
+  assert.equal(memoryMapEntryHref("7", "GARDEN"), "/pets/7/map/walks");
+  assert.equal(memoryMapEntryHref("7", "ACTIVE"), "/pets/7/map");
+});
+
+test("#1007-S23 산책 기록은 본문 여백을 두고, 산책하기만 지도가 본문을 가득 채운다", () => {
+  const gardenWalks = shellLayout("/pets/7/map/walks/2026-12-08", "7", "GARDEN");
+  assert.equal(gardenWalks.fillMap, false);
+  assert.equal(gardenWalks.active, "diary");
+  assert.equal(shellLayout("/pets/7/map", "7", "GARDEN").fillMap, false);
+  const dailyWalks = shellLayout("/pets/7/map/walks", "7", "ACTIVE");
+  assert.equal(dailyWalks.fillMap, false);
+  assert.equal(dailyWalks.active, "places");
+  assert.equal(shellLayout("/pets/7/map/walk", "7", "ACTIVE").fillMap, true);
+  assert.equal(shellLayout("/places", undefined).fillMap, true);
+});
+
+test("#1007-S24 두 칸이 같은 문구를 쓰고, 일반 모드는 걸은 길을 말하지 않는다", () => {
+  assert.equal(memoryMapIntro("GARDEN"), "함께 걸은 길과 추억을 남긴 장소를 다시 만나요.");
+  assert.ok(!memoryMapIntro("ACTIVE").includes("걸은 길"));
 });

@@ -14,6 +14,7 @@ import { useUnsavedChanges } from "@/features/shell/hooks/useUnsavedChanges";
 import { useCurrentQuestion } from "../hooks/useCurrentQuestion";
 import { questionNumber } from "../utils/questionNumber";
 import s from "./TodayQuestion.module.css";
+import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
 
 export function TodayQuestion({ pet }: { pet: Pet }) {
   const app = useApp();
@@ -61,7 +62,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
           <Icon name="book" size={15} /> 이전 질문
         </Link>
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" />
+      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
       {prompt.error ? (
         <div className={s.status} role="alert">
           <p>{prompt.error}</p>

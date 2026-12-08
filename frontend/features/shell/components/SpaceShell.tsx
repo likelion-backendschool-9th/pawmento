@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import { WalkReturnBar } from "@/features/map/components/WalkReturnBar";
 import { HomeProfileControl } from "./HomeProfileControl";
 import type { NavigationPet } from "./NavPetPortrait";
-import { activeNavigation, appNavigation } from "../utils/navigation";
+import { appNavigation, shellLayout } from "../utils/navigation";
 import s from "./SpaceShell.module.css";
 
 export type ShellPet = NavigationPet;
@@ -23,11 +23,12 @@ export function SpaceShell({
 }) {
   const garden = pet?.mode === "GARDEN";
   const petalAngles = garden ? [0, 72, 144, 216, 288] : [45, 135, 225, 315];
-  const active = /\/map\/walks?(?:\/|$)/.test(route) ? "places" : activeNavigation(route, pet?.id);
+  // 정보 지도(#317-S1)와 산책하기는 지도가 머리글 아래부터 하단 메뉴 위까지 본문을 가득 채운다. 본문 여백만 없앤다
+  const layout = shellLayout(route, pet?.id, pet?.mode);
+  const active = layout.active;
   const immersive = garden && active === "home";
-  // 정보 지도(#317-S1)는 지도가 머리글 아래부터 하단 메뉴 위까지 본문을 가득 채운다. 본문 여백만 없앤다
-  const walkScreen = !bare && /^\/pets\/[^/]+\/map\/walk\/?$/.test(route);
-  const fillMap = active === "places" || walkScreen;
+  const walkScreen = !bare && layout.walkScreen;
+  const fillMap = layout.fillMap && (!layout.walkScreen || walkScreen);
   return (
     <div
       className={s.space}

@@ -24,6 +24,7 @@ import { SavedDiaryLocation } from "./SavedDiaryLocation";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
 import mediaStyles from "./ServerDiary.module.css";
+import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
 export { DiaryReadBoundary } from "../hooks/DiaryReadContext";
 
 export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNullable<ReturnType<typeof diaryReadRoute>> }) {
@@ -32,7 +33,7 @@ export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNu
     <DiarySubmissionNotice petId={pet.id} />
     <CollectionHeading title={route.kind === "calendar" ? "캘린더" : "다이어리"}
       body={route.kind === "calendar" ? "함께한 순간을 날짜마다 간직해요." : "우리의 일상을 기록해요."}><RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink></CollectionHeading>
-    <ArchiveNavigation petId={pet.id} active={route.kind === "calendar" ? "calendar" : "diary"} />
+    <ArchiveNavigation petId={pet.id} active={route.kind === "calendar" ? "calendar" : "diary"} mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
     {route.kind === "calendar" ? <ServerCalendar petId={pet.id} /> : <ServerDiaryList petId={pet.id} />}
   </>;
 }

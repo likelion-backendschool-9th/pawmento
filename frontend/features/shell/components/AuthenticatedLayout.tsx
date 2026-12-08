@@ -111,7 +111,7 @@ export function AuthenticatedLayout({
 
 function HttpExperience({ pathname, children }: { pathname: string; children: React.ReactNode }) {
   const { dependencies } = useApp();
-  const { state, recheckState, explicitPetId, entryPending } = useSelectedPetContext();
+  const { state, shownPet, recheckState, explicitPetId, entryPending } = useSelectedPetContext();
   const removalHeldPetId = useSyncExternalStore(petRemovalHold.subscribe, petRemovalHold.get, () => null);
   const modePetId = legacyPetModeId(pathname);
   if (modePetId) redirect(petManagementModeHref(modePetId, "direct"));
@@ -132,7 +132,8 @@ function HttpExperience({ pathname, children }: { pathname: string; children: Re
   const mailbox = pet ? mailboxRoute(pathname, pet.id) : null;
   const question = pet ? questionReadRoute(pathname, pet.id) : null;
   const home = pathname === "/home" || /^\/pets\/[1-9]\d*(?:\/garden)?$/.test(pathname);
-  return <Shell pet={pet} route={pathname} bare={bare}>
+  // 화면 틀은 같은 아이를 다시 확인하는 동안에도 그 아이의 모드로 둔다(#1007-S25). 본문은 확인을 마친 아이로만 연다
+  return <Shell pet={shownPet ?? undefined} route={pathname} bare={bare}>
     {walkMap ? <ServerWalkScreen key={pathname} route={walkMap} /> : isHttpEntryRoute(pathname) ? children : memoryMap ? <ServerMemoryPinScreen key={memoryMap.petId} petId={memoryMap.petId} /> : questionWrite ? <ServerQuestionWriter key={`${questionWrite.petId}:${pathname}`} route={questionWrite} /> : write ? <ServerDiaryWriter key={`${write.petId}:${pathname}`} petId={write.petId} diaryId={write.diaryId} /> : diary && pet ? <ServerDiaryScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={diary} /> :
       question && pet ? <ServerQuestionScreen key={`${pet.id}:${pet.mode}:${pathname}`} pet={pet} route={question} /> :
       mailbox && pet ? <ServerMailboxScreen key={`${pet.id}:${pet.mode}:${pet.accessRole}:${pathname}`} pet={pet} route={mailbox} api={dependencies.postcards} member={dependencies.member} diaryRead={dependencies.diaryRead} /> : home ? <ServerHomeScreen /> :
