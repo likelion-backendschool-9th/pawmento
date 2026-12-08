@@ -20,6 +20,22 @@ interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 
 	List<ReportJpaEntity> findByStatusAndIdLessThanOrderByIdDesc(String status, Long beforeId, Limit limit);
 
+	// 회원 관련 신고(#748-R2): ix_reports_reporter_id와 ix_reports_target_author_id를 BitmapOr로 합쳐 읽는다
+	@Query("""
+			select r from ReportJpaEntity r
+			where r.reporterId = :memberId or r.targetAuthorId = :memberId
+			order by r.id desc
+			""")
+	List<ReportJpaEntity> findOfMember(@Param("memberId") Long memberId, Limit limit);
+
+	@Query("""
+			select r from ReportJpaEntity r
+			where (r.reporterId = :memberId or r.targetAuthorId = :memberId) and r.id < :beforeId
+			order by r.id desc
+			""")
+	List<ReportJpaEntity> findOfMemberBefore(@Param("memberId") Long memberId, @Param("beforeId") Long beforeId,
+			Limit limit);
+
 	@Query("""
 			select r.status as status, count(r) as reportCount
 			from ReportJpaEntity r

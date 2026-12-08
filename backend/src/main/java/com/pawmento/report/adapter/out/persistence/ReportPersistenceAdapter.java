@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.ClearReportSnapshotsPort;
 import com.pawmento.report.application.port.out.CountReportsByStatusPort;
+import com.pawmento.report.application.port.out.FindMemberReportPagePort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
@@ -34,7 +35,8 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
-		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort, FindReportDetailPort {
+		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort, FindReportDetailPort,
+		FindMemberReportPagePort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -90,6 +92,17 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 		boolean hasMore = found.size() > criteria.size();
 		List<Item> items = found.stream().limit(criteria.size()).map(ReportJpaEntity::toPageItem).toList();
 		return new Match(items, hasMore);
+	}
+
+	@Override
+	public MemberMatch findOfMember(MemberCriteria criteria) {
+		Limit limit = Limit.of(criteria.size() + 1);
+		List<ReportJpaEntity> found = criteria.beforeReportId() == null
+				? reportJpaRepository.findOfMember(criteria.memberId(), limit)
+				: reportJpaRepository.findOfMemberBefore(criteria.memberId(), criteria.beforeReportId(), limit);
+		boolean hasMore = found.size() > criteria.size();
+		var items = found.stream().limit(criteria.size()).map(ReportJpaEntity::toMemberReportItem).toList();
+		return new MemberMatch(items, hasMore);
 	}
 
 	@Override
