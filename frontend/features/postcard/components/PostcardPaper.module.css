@@ -409,3 +409,22 @@
 }
 .caption > div { min-width: 0; flex: 1; }
 .caption h2 { overflow-wrap: anywhere; word-break: normal; }
+
+.stage { perspective: 1100px; }
+.paper[data-turned="true"] { animation: turn .36s ease-out both; }
+.paper[data-turned="true"].front { --turn-start: -86deg; }
+.paper[data-turned="true"].back { --turn-start: 86deg; }
+@keyframes turn {
+  from { transform: rotateY(var(--turn-start)); opacity: .55; }
+  to { transform: rotateY(0); opacity: 1; }
+}
+.letter .aiLabel {
+  background: none;
+  font: .8rem/1.5 var(--font-sans);
+  color: #665972;
+  margin: 8px 0;
+}
+.toolbar button, .under button { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+  .paper, .paper[data-turned="true"] { animation: none; }
+}

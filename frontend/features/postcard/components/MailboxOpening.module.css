@@ -1,0 +1,199 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #514858;
+  background: #eee7ee;
+}
+.dialog::backdrop { background: #372d40; }
+.garden {
+  position: fixed;
+  inset: -12px;
+  pointer-events: none;
+  background: linear-gradient(180deg, #eae2ed35, #efe8ef83 45%, #f8f1eb 95%), url("/images/watercolor-garden.png") center / cover;
+  filter: blur(6px);
+}
+.dialog[data-phase="intro"] { animation: appear .55s both; }
+.dialog[data-phase="intro"] .garden { animation: soften 4.1s both; }
+.scene {
+  position: relative;
+  width: min(100%, 36rem);
+  min-height: 100dvh;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  padding: max(12px, env(safe-area-inset-top)) clamp(16px, 5vw, 32px) max(22px, env(safe-area-inset-bottom));
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2;
+}
+.controls a, .skip {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #fff9;
+  border-radius: 999px;
+  background: #fffaf4e8;
+  color: #514858;
+  font: inherit;
+  font-size: .85rem;
+  padding-inline: 12px;
+}
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: clamp(190px, 34dvh, 320px);
+  perspective: 750px;
+  pointer-events: none;
+}
+.mailbox {
+  position: absolute;
+  width: 162px;
+  height: 112px;
+  border-radius: 65px 65px 16px 16px;
+  background: linear-gradient(110deg, #ab6f69, #c38e84 52%, #966269);
+  box-shadow: 0 18px 26px #46324733, inset 3px 4px 10px #fff4;
+  opacity: 0;
+}
+.mailbox::before {
+  content: "";
+  position: absolute;
+  inset: 13px 21px 17px;
+  border-radius: 55px 55px 11px 11px;
+  background: #563b4b;
+}
+.mailbox::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 55px;
+  background: #8a6964;
+  left: 72px;
+  top: 100%;
+  border-radius: 0 0 5px 5px;
+}
+.mailbox span {
+  position: absolute;
+  inset: 13px 21px 17px;
+  border-radius: 55px 55px 10px 10px;
+  background: linear-gradient(150deg, #dfa99b, #ad716d);
+  transform-origin: bottom center;
+}
+.mailbox i { position: absolute; inset: 25px auto auto 148px; width: 30px; height: 12px; border-radius: 4px; background: #d3a194; }
+.envelope {
+  position: relative;
+  width: min(64vw, 265px);
+  aspect-ratio: 1.62;
+  border-radius: 8px;
+  background: #f2dfcb;
+  box-shadow: 0 17px 40px #4e3c5233;
+  isolation: isolate;
+}
+.fold, .flap {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.fold { background: linear-gradient(140deg, #f6e5d3, #fff4e2); clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%); }
+.flap { background: linear-gradient(#fff8e9, #f0dac5); clip-path: polygon(0 0, 100% 0, 50% 64%); transform-origin: center top; }
+.seal {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  translate: -50% -37%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 48% 52% 45% 52%;
+  background: #a77c8c;
+  color: #fff5ed;
+  box-shadow: inset 0 0 0 3px #f7d9d34d, 0 2px 5px #65464c50;
+}
+.insert {
+  position: absolute;
+  inset: 5% 8% 9%;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ddcacf;
+  background: #fffaf0;
+  color: #a1889d;
+  transform: translateY(16%);
+}
+.dialog[data-phase="intro"] .mailbox { animation: mailbox 4.1s both; }
+.dialog[data-phase="intro"] .mailbox span { animation: door 4.1s both; }
+.dialog[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
+.dialog[data-phase="opening"] .flap { animation: unfold .85s .1s both; }
+.dialog[data-phase="opening"] .seal { animation: appear .25s reverse both; }
+.dialog[data-phase="opening"] .insert { animation: lift .9s .35s both; }
+.content { animation: reveal .42s ease-out both; padding: 0 0 12px; }
+.content > h1 { font-size: clamp(1.2rem, 5vw, 1.65rem); margin: 0 0 6px; text-align: center; }
+.content > p { margin: 0 0 16px; text-align: center; line-height: 1.55; }
+.form {
+  padding: clamp(14px, 4vw, 22px);
+  display: grid;
+  gap: 12px;
+  background: #fffdf8f5;
+  border: 1px solid var(--mode-border);
+  border-radius: 22px;
+  box-shadow: var(--shadow-card);
+}
+.form label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.form input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--brand-primary); }
+.form details { font-size: .88rem; line-height: 1.55; }
+.form summary { cursor: pointer; padding: 8px 0; }
+.form p { margin: 0; }
+.skip { margin: auto auto 2vh; }
+.waiting { text-align: center; padding: 22px; border-radius: 22px; background: var(--mode-card); }
+.waiting span { display: inline-grid; place-items: center; color: var(--brand-primary); animation: breathe 2s ease-in-out infinite; }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes soften { 0%, 45% { filter: blur(0); } 100% { filter: blur(6px); } }
+@keyframes mailbox { 0% { opacity: 0; transform: translateY(18px); } 22%, 62% { opacity: 1; transform: translateY(18px); } 100% { opacity: 0; transform: translateY(30px) scale(.85); } }
+@keyframes door { 0%, 26% { transform: rotateX(0); } 45%, 100% { transform: rotateX(-75deg); } }
+@keyframes delivery {
+  0%, 34% { opacity: 0; transform: translateY(38px) scale(.32) rotate(-9deg); }
+  52% { opacity: 1; transform: translateY(4px) scale(.48) rotate(-7deg); }
+  80% { opacity: 1; transform: translateY(-12px) scale(1.02) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes unfold { to { transform: rotateX(165deg); } }
+@keyframes lift { to { transform: translateY(-43%) rotate(-4deg); } }
+@keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
+@media (prefers-reduced-motion: reduce) {
+  .dialog, .dialog *, .dialog *::before, .dialog *::after, .waiting span { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
+}
+.archive { margin-inline: auto; max-width: 50rem; }
+.archiveCard { position: relative; background: #fffaf0; }
+.archiveCard h2 { padding-inline-end: 34px; overflow-wrap: anywhere; }
+.archiveStamp {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 39px;
+  background: #eee2ed;
+  border: 3px dotted #fffaf0;
+  color: #786785;
+  transform: rotate(6deg);
+}
+.form details p { margin-block: .5rem; }
+.form section { min-width: 0; }
+.form textarea { max-width: 100%; }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useApp } from "@/app/AppProvider";
+import { MailboxWaiting } from "./MailboxOpening";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { Icon } from "@/components/Icon";
 import { registrationDate } from "@/lib/date";
@@ -12,6 +14,7 @@ import { mailboxDetailView, watchPostcard } from "../utils/mailboxDetail";
 import { loadMailboxUsage } from "../utils/mailboxView";
 import { PostcardPaperLayout } from "./PostcardPaper";
 
+const originalFailure = (cause: unknown) => mailboxRequestFailure(cause, "원본 기록을 불러오지 못했어요.");
 const imageError = "엽서 그림을 불러오지 못했어요.";
 
 export function MailboxUsage({ petId, api, onRemaining }: {
@@ -109,6 +112,7 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, compose
     <MailboxUsage key={usageVersion} petId={petId} api={api} />
     {card && detail ? <>
       <div role="status"><span className="badge">{detail.label}</span></div>
+      {detail.kind === "PROCESSING" && <MailboxWaiting>소중한 기억을 한 장의 엽서에 담고 있어요.</MailboxWaiting>}
       {detail.kind === "COMPLETED" && <CompletedPostcard key={detail.card.imageUrl} card={detail.card} pet={pet} imageAlt={detail.imageAlt} />}
       {detail.kind === "FAILED" && <div className={lifeStyles.panel}>
         <LifeStatus error={detail.message} />
@@ -132,6 +136,16 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, compose
 
 function CompletedPostcard({ card, pet, imageAlt }: { card: ServerPostcard; pet: ServerPet; imageAlt: string }) {
   const request = useMailboxRequest(pet.id);
+  const { dependencies: { diaryRead, questionRead } } = useApp();
+  const loadRecordedDate = useCallback(async (signal: AbortSignal) => {
+    const id = String(card.source.id);
+    if (card.source.kind === "DIARY") return (await diaryRead.get(pet.id, id)).recordedDate;
+    return (await questionRead.answer(pet.id, id, signal)).answeredDate;
+  }, [card.source.id, card.source.kind, diaryRead, pet.id, questionRead]);
+  const original = useMailboxQuery(pet.id, loadRecordedDate, originalFailure);
+  const originalDate = original && "data" in original ? original.data : undefined;
+  const originalHref = `/pets/${pet.id}/${card.source.kind === "DIARY" ? "diary" : "questions/answers"}/${card.source.id}`;
+  const sourceAction = originalDate ? <Link className="text-link" href={originalHref}>원본 기록 보기</Link> : undefined;
   const downloadRequest = useRef<AbortController | null>(null);
   const [image, setImage] = useState<{ url: string; blob: Blob } | { error: string }>();
   const [downloading, setDownloading] = useState(false);
@@ -193,6 +207,9 @@ function CompletedPostcard({ card, pet, imageAlt }: { card: ServerPostcard; pet:
       card={{ ...card, createdAt: date }}
       petName={pet.name}
       illustrated
+      aiGenerated
+      recordedDate={originalDate}
+      sourceAction={sourceAction}
       imageUrl={artwork?.url}
       imageAlt={imageAlt}
       artworkStatus={<LifeStatus loading={imageUrl !== null && !image} error={imageUrl === null ? imageError : error} />}
@@ -200,8 +217,13 @@ function CompletedPostcard({ card, pet, imageAlt }: { card: ServerPostcard; pet:
     {artwork && <div className={lifeStyles.inlineActions}>
       <button className="button primary" type="button" disabled={downloading} onClick={() => void download()}>
         <Icon name="download" size={16} />
-        {downloading ? "엽서 파일 준비 중…" : "엽서 내려받기"}
+        {downloading ? "엽서 파일 준비 중…" : "엽서 저장하기"}
       </button>
+      <a className="button secondary" href={artwork.url} download={`PawMento-${card.postcardId}.${artwork.blob.type === "image/webp" ? "webp" : artwork.blob.type === "image/jpeg" ? "jpg" : "png"}`}>
+        <Icon name="download" size={16} />이미지 다운로드
+      </a>
+      {sourceAction}
+      <Link className="text-link" href={`/pets/${pet.id}/garden`}>정원으로 돌아가기</Link>
     </div>}
     <LifeStatus error={downloadError} />
   </>;
