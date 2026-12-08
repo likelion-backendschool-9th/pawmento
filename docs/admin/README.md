@@ -26,7 +26,7 @@
 | --- | --- | --- | --- |
 | 운영 현황 `/admin` | [대시보드](dashboard.md) · [가입·첫 기록 집계](activation-metrics.md) · [화면 연동](dashboard-screen.md) | [#744 공통 진입·데모](https://github.com/likelion-backendschool-9th/pawmento/issues/744) · [#747 신고 상태 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/747) · [#751 가입·첫 기록 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/751) · [#752 현황 연결](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 요약 카드는 각 집계 준비 후 연결한다. 최근 신고는 #666, 오류 요약은 #754를 사용한다. |
 | 신고 관리 `/admin/reports` | [report-management.md](report-management.md#관리자-신고-화면-연동) · [목록 화면](report-list.md) · [상세 화면](report-detail.md) · [합의 기준](#645-r1-신고-관리) | [#92 신고 계약](https://github.com/likelion-backendschool-9th/pawmento/issues/92) · [#666 목록](https://github.com/likelion-backendschool-9th/pawmento/issues/666) · [#745 상세](https://github.com/likelion-backendschool-9th/pawmento/issues/745) · [#746 처리·기각](https://github.com/likelion-backendschool-9th/pawmento/issues/746) | 상세와 처리는 #92의 해당 API가 연결되는 배포부터 연다. |
-| 회원 조회 `/admin/members` | [members.md](members.md) · [기본 조회 API·화면](member-lookup.md) · [합의 기준](#645-r2-회원-조회) | [#665 기본 API·화면](https://github.com/likelion-backendschool-9th/pawmento/issues/665) · [#748 소유 수·관련 신고](https://github.com/likelion-backendschool-9th/pawmento/issues/748) | [#794 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/794)에서 검색과 이력 동선을 확인한다. 실제 화면은 #665에서 기본 조회부터 연결하고(#749는 데모 완료로 닫힘) #748에 따라 소유 수와 신고·조치 이력을 연다. |
+| 회원 조회 `/admin/members` | [members.md](members.md) · [기본 조회 API·화면](member-lookup.md) · [목록·소유 수·관련 신고](member-pets-reports.md) · [합의 기준](#645-r2-회원-조회) | [#665 기본 API·화면](https://github.com/likelion-backendschool-9th/pawmento/issues/665) · [#748 목록·소유 수·관련 신고](https://github.com/likelion-backendschool-9th/pawmento/issues/748) | [#794 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/794)에서 검색과 이력 동선을 확인한다. 실제 화면은 #665에서 기본 조회부터 연결하고(#749는 데모 완료로 닫힘) #748에 따라 전체 회원 목록, 소유 수와 신고·조치 이력을 연다. |
 | 질문 관리 `/admin/questions` | [questions.md](questions.md) · [실제 화면](question-screen.md) · [#31 계약](../question/question-flow.md#권한과-도메인-경계-31-r1) | [#750 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/750) | [#800 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/800)에서 목록·상세와 변경 동선을 확인한다. 실제 화면은 기존 #31 API를 연결한다. |
 | 유입·활성 `/admin/traffic` · `/admin/feature-usage` · `/admin/retention` | `activity.md` · [합의 기준](#645-r6-트래픽기능-사용리텐션) | [#756 브라우저 행동](https://github.com/likelion-backendschool-9th/pawmento/issues/756) · [#757 수신·수집](https://github.com/likelion-backendschool-9th/pawmento/issues/757) · [#758 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/758) · [#759 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/759) | 수신 계약 후 브라우저 이벤트를 연결하고 수집·집계가 준비되면 방문·단계 이탈·리텐션·활성 시간을 연다. |
 | 서비스 오류 `/admin/errors` | `errors.md` · [합의 기준](#645-r4-서비스-오류-현황) | [#753 수집](https://github.com/likelion-backendschool-9th/pawmento/issues/753) · [#754 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/754) · [#755 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/755) | 등록과 사진 단계별 결과를 수집한 뒤 오류율·수집 상태·추적 ID를 연결한다. |
@@ -44,7 +44,7 @@
 
 ### #645-R2 회원 조회
 
-회원 조회는 운영 문의나 신고를 확인하는 읽기 전용 메뉴다. 회원 ID 또는 정확한 닉네임·태그 조합으로 회원을 찾고, 계정 정보와 해당 회원의 관련 신고·조치 이력을 확인한다.
+회원 조회는 운영 문의나 신고를 확인하는 읽기 전용 메뉴다. 전체 회원 목록에서 고르거나 회원 ID 또는 정확한 닉네임·태그 조합으로 회원을 찾고, 계정 정보와 해당 회원의 관련 신고·조치 이력을 확인한다. (고침 #748: 전체 회원 목록을 더함, [#748-R4](member-pets-reports.md#748-r4-전체-회원-목록-api))
 
 | 구분 | 원본과 응답 범위 |
 | --- | --- |
@@ -140,8 +140,9 @@
 | 요청 | 응답 |
 | --- | --- |
 | `GET /api/v1/admin/reports` | #92의 상태별 목록과 다음 커서 |
-| `POST /api/v1/admin/members/lookup` | 회원 ID 또는 정확한 닉네임·태그 조회 결과와 계정 상태([#665](member-lookup.md)). 소유 반려동물 수는 #748 (고침 #665: 회원 식별자가 nginx 오류 로그에 남지 않게 JSON 본문으로 보냄) |
-| `GET /api/v1/admin/members/{memberId}/reports` | 관련 신고 요약, 허용되는 조치 이력, 다음 커서 |
+| `POST /api/v1/admin/members/lookup` | 회원 ID 또는 정확한 닉네임·태그 조회 결과와 계정 상태([#665](member-lookup.md)), 소유 반려동물 수([#748](member-pets-reports.md)) (고침 #665: 회원 식별자가 nginx 오류 로그에 남지 않게 JSON 본문으로 보냄) |
+| `POST /api/v1/admin/members/list` | 전체 회원 목록(기본 조회와 같은 필드)과 다음 커서([#748](member-pets-reports.md)) (고침 #748: 전체 회원 목록을 더함, 커서가 회원 ID라 JSON 본문으로 보냄) |
+| `POST /api/v1/admin/members/reports` | 관련 신고 요약(관계·상태·접수·처리 시각)과 다음 커서([#748](member-pets-reports.md)) (고침 #748: 회원 ID를 주소가 아니라 JSON 본문으로 보냄, 처리 메모는 신고 상세에서만 봄) |
 | `GET /api/v1/admin/metrics/activation` | 일별 가입자 수와 첫 기록 저장 회원 수 |
 | `GET /api/v1/admin/metrics/errors` | 날짜·기능·단계별 완료 결과, 오류 분류와 최근 발생 시각, 수집 범위 상태 |
 
