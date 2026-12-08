@@ -20,9 +20,12 @@ BEGIN
     RAISE EXCEPTION 'Question seed mode conflicts with existing data';
   END IF;
 
+  -- 이미 있는 seed는 넣으려고 하지 않는다. ON CONFLICT만 두면 시도할 때마다 ID 번호를 써 버려,
+  -- 서버를 켤 때마다 관리자 질문 ID가 4씩 건너뛴다 (#31)
   INSERT INTO question(seed_key, mode, content, enabled, created_at, updated_at, version)
   SELECT seed_key, mode, content, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
   FROM jsonb_to_recordset(seeds) AS expected(seed_key text, mode text, content text)
+  WHERE NOT EXISTS (SELECT 1 FROM question stored WHERE stored.seed_key = expected.seed_key)
   ORDER BY seed_key
   ON CONFLICT (seed_key) DO NOTHING;
 END;
