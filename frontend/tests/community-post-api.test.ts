@@ -9,7 +9,7 @@ import type { PostSummary } from "../features/community/types/post.ts";
 import { appendPosts, pickCategory } from "../features/community/utils/postList.ts";
 import type { Account } from "../features/member/types/account.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
-import { authorLabel } from "../features/community/utils/author.ts";
+import { authorFeedHref, authorLabel } from "../features/community/utils/author.ts";
 
 type Call = { url: string; method?: string; body?: unknown };
 
@@ -371,6 +371,11 @@ test("#607-S1 #607-S3 글 목록과 상세는 작성자 닉네임·태그를 받
 
   // 화면 표시: 닉네임#태그, 탈퇴한 작성자는 안내 문구
   assert.deepEqual(page.posts.map(({ author }) => authorLabel(author)), ["보리 보호자#0101", "탈퇴한 회원입니다"]);
+
+  // 작성자를 누르면 갈 피드: 남의 글은 /feed/닉네임-태그, 내 글은 /me, 탈퇴한 작성자는 링크 없음 (#361-S6)
+  assert.equal(authorFeedHref({ nickname: "보리 보호자", tag: "0101" }, false), "/feed/%EB%B3%B4%EB%A6%AC%20%EB%B3%B4%ED%98%B8%EC%9E%90-0101");
+  assert.equal(authorFeedHref({ nickname: "보리 보호자", tag: "0101" }, true), "/me");
+  assert.equal(authorFeedHref(null, false), null);
 });
 
 function summaries(from: number, to: number): PostSummary[] {

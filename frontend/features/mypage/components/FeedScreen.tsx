@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
@@ -27,6 +28,8 @@ export function FeedScreen({ handle }: { handle?: string }) {
     /* 잘못된 경로는 준비 화면으로 처리한다. */
   }
   const own = !handle || handle === `${account.nickname}-${account.tag}`;
+    // 내 피드 주소로 들어오면 /me로 보낸다 (#361-S6)
+  if (handle && own) return <RedirectToMe />;
   const demo = isDemoAccount(account);
   const key = `${account.id}:${own ? "me" : handle}`;
   // 실제 계정은 서버에서 프로필과 글을 불러온다 (#607, #606)
@@ -57,6 +60,14 @@ export function FeedScreen({ handle }: { handle?: string }) {
       authorId={profile.id}
     />
   );
+}
+
+function RedirectToMe() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace("/me");
+  }, [router]);
+  return null;
 }
 
 function FeedUnavailable({ title, body }: { title: string; body: string }) {
