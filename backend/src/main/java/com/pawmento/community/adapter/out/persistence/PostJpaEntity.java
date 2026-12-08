@@ -72,6 +72,25 @@ class PostJpaEntity {
 
 	// 불러온 글의 바뀐 값을 옮긴다. 도메인이 들고 온 버전을 그대로 넣어, 그사이 다른 요청이 저장했으면 충돌하게 한다
 	static PostJpaEntity changed(Post post, Instant now) {
+		PostJpaEntity entity = withCurrentVersion(post);
+		if (post.isDeleted()) {
+			// 지울 때는 고친 시각을 바꾸지 않는다
+			entity.deletedAt = now;
+		}
+		else {
+			// 내용이 그대로인 첨부 수정도 같은 마이크로초 안에서 버전을 올린다.
+			entity.updatedAt = now.isAfter(post.getUpdatedAt()) ? now : post.getUpdatedAt().plus(1, ChronoUnit.MICROS);
+		}
+		return entity;
+	}
+
+	static PostJpaEntity hidden(Post post, Instant now) {
+		PostJpaEntity entity = withCurrentVersion(post);
+		entity.hiddenAt = now;
+		return entity;
+	}
+
+	private static PostJpaEntity withCurrentVersion(Post post) {
 		PostJpaEntity entity = new PostJpaEntity();
 		entity.id = post.getId();
 		entity.authorId = post.getAuthorId();
@@ -79,17 +98,9 @@ class PostJpaEntity {
 		entity.title = post.getTitle();
 		entity.body = post.getBody();
 		entity.createdAt = post.getCreatedAt();
+		entity.updatedAt = post.getUpdatedAt();
 		entity.hiddenAt = post.getHiddenAt();
 		entity.version = post.getVersion();
-		if (post.isDeleted()) {
-			// 지울 때는 고친 시각을 바꾸지 않는다
-			entity.updatedAt = post.getUpdatedAt();
-			entity.deletedAt = now;
-		}
-		else {
-			// 내용이 그대로인 첨부 수정도 같은 마이크로초 안에서 버전을 올린다.
-			entity.updatedAt = now.isAfter(post.getUpdatedAt()) ? now : post.getUpdatedAt().plus(1, ChronoUnit.MICROS);
-		}
 		return entity;
 	}
 
