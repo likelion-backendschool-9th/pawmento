@@ -5,8 +5,8 @@
 ## 한눈에
 
 - 끝나면: 관리자가 실제 `/admin/members`를 열면 전체 회원 목록을 최근 가입 순으로 보고, 목록에서 고르거나 회원 ID·`닉네임#태그`로 찾은 회원의 직접 소유한 반려동물 수와 그 회원이 신고자이거나 신고 대상 작성자인 신고 목록(관계·상태·접수 시각·처리 시각)을 최근 것부터 본다. 신고 ID를 누르면 신고 상세(#745)가 열린다.
-- 결정 필요: member 담당 — 전체 회원 목록을 읽는 member 입력 포트([#748-R4](#748-r4-전체-회원-목록-api)). 이름·패키지는 member 담당이 정한다.
-- 규모: 5단계(member 포트 PR 1, 백엔드 PR 1, 프론트 PR 1)
+- 정함: 전체 회원 목록을 읽는 member 입력 포트([#748-R4](#748-r4-전체-회원-목록-api))는 member 담당이 [#959](https://github.com/likelion-backendschool-9th/pawmento/issues/959)에서 새로 만든다. 이름·패키지는 member 담당이 정한다. (고침 #748: member 담당 확인)
+- 규모: 5단계(member 포트 PR 1, 백엔드 PR 2, 프론트 PR 2)
 
 ## 요구사항
 
@@ -29,7 +29,7 @@
 
 - 실제 `/admin/members`에서 회원을 찾으면(검색, 목록에서 고르기, 신고 상세의 ‘회원 보기’ 모두 같다) 기본 정보 아래에 ‘직접 소유한 반려동물 n마리’와 ‘관련 신고와 조치’ 표를 연다. 표 칸은 신고 ID, 회원 관계(신고자·신고 대상 작성자), 접수 시각, 상태, 처리 시각이고 시각은 한국 시간이다.
 - 신고 이력은 회원을 찾은 뒤 R2 API로 첫 페이지를 따로 읽는다. ‘다음’은 받은 `nextCursor`로, ‘이전’은 화면 메모리에 둔 앞 커서로 간다. `nextCursor`가 null이면 ‘다음’을 끈다. 커서는 주소에 두지 않는다(회원을 주소에 두지 않으므로). 다른 회원을 찾으면 첫 페이지부터 다시 읽는다.
-- 신고 ID를 누르면 그 신고의 상세 화면(#745)을 연다. #745가 신고 상세에서 회원 조회를 여는 것처럼 ID는 주소가 아니라 `AdminWorkspace` 상태로 넘긴다.
+- 신고 ID를 누르면 그 신고의 상세 화면(#745)을 연다. 신고 화면은 신고 ID와 상태를 주소에서 읽으므로(#745-R1) 그 신고의 상태 첫 페이지 옆에 상세를 여는 주소(`/admin/reports?status=…&report=…`)로 간다. 회원 ID와 커서는 이 주소에 넣지 않는다. (고침 #748: 신고 화면이 신고 ID를 주소에서만 읽어 상태로 넘길 자리가 없고, 신고 ID는 #745에서 이미 주소에 둔다)
 - 이력이 없으면 ‘이 회원과 관련된 신고가 없어요.’를 보여 준다. 이력 조회만 실패하면 기본 정보와 소유 수는 그대로 두고 표 자리에 일시 오류와 ‘다시 시도’를 둔다. 다시 시도는 실패한 커서로 한 번 더 읽는다.
 - 401은 로그인 안내, 403은 권한 안내로 바꾸고 결과를 비운다. 다른 회원이나 다른 페이지를 고른 뒤 이전 요청의 응답이 늦게 오면 버린다.
 - 데모 `/admin-preview?view=members`도 같은 표를 쓴다. 데모의 ‘조치 이력’ 칸(처리 메모)은 ‘처리 시각’으로 바뀌고, 예시 데이터에서 같은 커서 방식으로 이동한다. (고침 #748: 실제 API가 처리 메모를 주지 않으므로 같은 칸을 쓴다)
@@ -190,7 +190,7 @@
    - 파일: `report/application/port/in/ListMemberReportsUseCase.java`·`ListMemberReportsQuery.java`·`MemberReportItemResult.java`, `report/application/port/out/FindMemberReportPagePort.java`, `report/application/service/ListMemberReportsService.java`, `ReportPersistenceAdapter.java`·`ReportJpaRepository.java`, `db/report-schema.sql`(인덱스 둘), `report/adapter/in/web/AdminMemberReportController.java`·`ListMemberReportsRequest.java`·`MemberReportListResponse.java`
    - 확인: `./gradlew test --tests 'com.pawmento.report.*'`
 3. member가 전체 회원 목록 입력 포트를 제공한다 — S8의 조회 대상
-   - 담당: member 담당. #665의 `FindMemberForAdminUseCase`처럼 member PR로 먼저 올린다
+   - 담당: member 담당([#959](https://github.com/likelion-backendschool-9th/pawmento/issues/959)). #665의 `FindMemberForAdminUseCase`처럼 member PR로 먼저 올린다
 4. admin에 회원 목록 API를 더한다 — S8
    - 선행: 3
    - 파일: `admin/application/port/in/ListMembersUseCase.java`·`ListMembersQuery.java`·`MemberListResult.java`, `admin/application/port/out/` 목록 포트, `admin/adapter/out/member/` 어댑터, `admin/application/service/ListMembersService.java`, `admin/adapter/in/web/AdminMemberController.java`·`ListMembersRequest.java`·`MemberListResponse.java`
@@ -199,8 +199,9 @@
    - 선행: #745 상세 화면(신고 ID 링크)
    - 파일: `features/admin/api/adminMemberApi.ts`, `features/admin/api/adminMemberSource.ts`, `features/admin/types/adminMember.ts`, `features/admin/utils/memberReportHistoryState.ts`, `features/admin/utils/memberListState.ts`, `features/admin/utils/adminPreviewData.ts`, `features/admin/components/AdminMemberList.tsx`, `features/admin/components/AdminMemberPreview.tsx`, `features/admin/components/AdminMemberScreen.tsx`, `features/admin/components/AdminWorkspace.tsx`, `tests/admin-member.test.ts`
    - 확인: `node --experimental-strip-types --test tests/admin-member.test.ts tests/admin-entry.test.ts tests/dependency-boundaries.test.ts`, `npx tsc --noEmit`, `npm run lint`
+   - 나눔: 소유 수·이력 표(S6, S7, #794)는 목록 API를 기다리지 않고 먼저 올리고, 전체 목록(S9)은 4단계가 머지된 뒤 같은 화면에 더한다. (고침 #748: 3단계 member 포트(#959)를 기다리는 동안 화면을 먼저 연결)
 
-3단계는 member 담당 PR, 1·2·4단계는 백엔드 PR 하나, 5단계는 프론트 PR 하나로 올린다. 3단계 전에는 1·2단계만 먼저 올릴 수 있다.
+3단계는 member 담당 PR로 올린다. 백엔드는 1·2단계를 먼저 올리고 4단계는 3단계 뒤에 따로 올린다. 프론트는 5단계의 나눔대로 두 번 올린다. (고침 #748: 3단계를 기다리는 동안 먼저 올릴 수 있는 것을 나눔)
 
 `processedAt`을 실제 값으로 읽는 일(S5)은 #92 처리·기각 PR과의 머지 순서로 맡을 PR을 정한다. `processed_at` 컬럼을 더하는 것만으로는 2단계의 조회 매핑이 바뀌지 않기 때문이다.
 
