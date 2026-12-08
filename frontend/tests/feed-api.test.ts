@@ -33,6 +33,8 @@ function postDto(postId: number, overrides: Record<string, unknown> = {}) {
     commentCount: 2,
     likeCount: 0,
     liked: false,
+    bookmarkCount: 0,
+    bookmarked: false,
     hidden: false,
     ...overrides,
   };
@@ -55,6 +57,41 @@ test("#361-S6 #361-S7 피드 주소로 프로필을 찾고, 없는 피드는 nul
   // 반올림된 Long id로 다른 회원 피드를 열지 않는다 (#990 리뷰)
   const rounded = server(() => json(200, { memberId: Number.MAX_SAFE_INTEGER + 2, nickname: "초코", tag: "1234" }));
   await assert.rejects(rounded.api.profile("초코", "1234"), invalidResponse);
+});
+
+test("#364-S7 좋아요·북마크 목록의 경로와 서버 순서, 북마크 값과 다음 커서를 받는다", async () => {
+  const { api, urls } = server((url) => json(200, {
+    nextCursor: url.includes("/liked") ? 17 : null,
+    posts: url.includes("/liked")
+      ? [
+          postDto(2, { createdAt: "2026-11-25T10:00:00Z", liked: true, bookmarked: true, bookmarkCount: 4 }),
+          postDto(8, { liked: true, bookmarkCount: 7 }),
+        ]
+      : [
+          postDto(8, { bookmarked: true, bookmarkCount: 7 }),
+          postDto(2, { createdAt: "2026-12-01T10:00:00Z", bookmarked: true, bookmarkCount: 4, authorId: null, authorTag: null }),
+        ],
+  }));
+
+  const liked = await api.reactionPosts("liked", "3");
+  const bookmarked = await api.reactionPosts("bookmarked", "3");
+
+  assert.deepEqual(urls, ["/api/v1/posts/liked?size=50", "/api/v1/posts/bookmarked?size=50"]);
+  assert.deepEqual(liked.posts.map(({ id, bookmarked, bookmarkCount }) => [id, bookmarked, bookmarkCount]), [
+    ["2", true, 4], ["8", false, 7],
+  ]);
+  assert.deepEqual(bookmarked.posts.map(({ id, bookmarked, bookmarkCount }) => [id, bookmarked, bookmarkCount]), [
+    ["8", true, 7], ["2", true, 4],
+  ]);
+  assert.equal(liked.nextCursor, "17");
+  assert.equal(bookmarked.nextCursor, null);
+  assert.equal(bookmarked.posts[1].handle, null);
+  assert.equal(bookmarked.posts[1].author, "탈퇴한 회원입니다");
+});
+
+test("#364-S7 숨긴 글을 걸러 반응 목록이 비어도 다음 커서를 유지한다", async () => {
+  const { api } = server(() => json(200, { posts: [postDto(1, { hidden: true })], nextCursor: 3 }));
+  assert.deepEqual(await api.reactionPosts("bookmarked", "3"), { posts: [], nextCursor: "3" });
 });
 
 test("#361-S3 작성자별 글을 피드 카드로 바꾸고 숨긴 글은 뺀다", async () => {

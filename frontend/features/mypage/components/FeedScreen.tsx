@@ -1,18 +1,27 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
 import { isDemoAccount, type Account } from "@/features/member/types/account";
+import {
+  communityFailure,
+  getPostRevision,
+  useCommunityPetRecheck,
+  useLoginRedirect,
+  usePostReactionActions,
+  waitForPendingReactions,
+} from "@/features/community/hooks/usePosts";
 import { parseFeedHandle, type FeedProfileInfo } from "../api/feedApi";
-import type { FeedPost } from "../types/feed";
+import type { FeedPost, ServerFeedPost } from "../types/feed";
 import s from "./FeedScreen.module.css";
 import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
 type Tab = "posts" | "likes" | "bookmarks" | "photos";
+type TabControl = { tab: Tab; select: (tab: Tab) => void };
 const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "posts", label: "내 글", icon: "book" },
   { id: "photos", label: "앨범", icon: "camera" },
@@ -20,23 +29,21 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
   { id: "bookmarks", label: "북마크", icon: "bookmark" },
 ];
 export function FeedScreen({ handle }: { handle?: string }) {
-  const { account, dependencies } = useApp();
+  const { account, dependencies, sessionGeneration } = useApp();
   if (!account) return null;
   // handle은 Next.js가 이미 한 번 디코딩해 준 값이다. 다시 풀면 닉네임 속 '%20' 같은 글자가 바뀐다 (#1004 리뷰)
   const own = !handle || handle === `${account.nickname}-${account.tag}`;
-    // 내 피드 주소로 들어오면 /me로 보낸다 (#361-S6)
+  // 내 피드 주소로 들어오면 /me로 보낸다 (#361-S6)
   if (handle && own) return <RedirectToMe />;
   const demo = isDemoAccount(account);
   const key = `${account.id}:${own ? "me" : handle}`;
   // 실제 계정은 서버에서 프로필과 글을 불러온다 (#607, #606)
-  if (!demo)
-    return (
-      <RealFeedProfile
-        key={key}
-        account={account}
-        handle={own ? undefined : handle}
-      />
-    );
+  if (!demo) {
+    const realKey = `${sessionGeneration}:${key}`;
+    return handle
+      ? <VisitorFeedProfile key={realKey} handle={handle} />
+      : <OwnFeedProfile key={realKey} account={account} />;
+  }
   const visitor = dependencies.feedPreview.visitor;
   if (!own && handle !== `${visitor.nickname}-${visitor.tag}`)
     return (
@@ -77,79 +84,123 @@ function FeedUnavailable({ title, body }: { title: string; body: string }) {
   );
 }
 
-type RealFeed = { profile: FeedProfileInfo; posts: FeedPost[] };
+function OwnFeedProfile({ account }: { account: Account }) {
+  const requested = useSearchParams().get("tab");
+  const tab = requested === "likes" || requested === "bookmarks" || requested === "photos"
+    ? requested
+    : "posts";
 
-// 내 피드는 내 계정으로, 남의 피드는 주소의 닉네임-태그로 공개 프로필을 찾아 글을 불러온다.
-// 없는 조합·탈퇴한 회원은 "피드를 찾을 수 없어요"다 (#361-S7)
-function RealFeedProfile({
-  account,
-  handle,
-}: {
-  account: Account;
-  handle?: string;
-}) {
-  const { dependencies } = useApp();
-  const [feed, setFeed] = useState<RealFeed | "missing" | "failed" | null>(
-    null,
+  function select(next: Tab) {
+    const url = new URL(window.location.href);
+    if (next === "posts") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
+  }
+
+  return (
+    <FeedProfile
+      own
+      demo={false}
+      nickname={account.nickname}
+      tag={account.tag ?? ""}
+      authorId={account.id}
+      tabControl={{ tab, select }}
+    />
   );
+}
+
+// 남의 피드는 주소의 닉네임-태그로 공개 프로필을 찾는다.
+// 없는 조합·탈퇴한 회원은 "피드를 찾을 수 없어요"다 (#361-S7)
+function VisitorFeedProfile({ handle }: { handle: string }) {
+  const { dependencies } = useApp();
+  const [profile, setProfile] = useState<FeedProfileInfo | "missing" | "failed" | null>(null);
   useEffect(() => {
     let active = true;
-    async function load(): Promise<RealFeed | "missing"> {
-      if (!handle) {
-        const profile = {
-          memberId: account.id,
-          nickname: account.nickname,
-          tag: account.tag ?? "",
-        };
-        return {
-          profile,
-          posts: await dependencies.feed.authorPosts(account.id, true),
-        };
-      }
+    async function load() {
       const target = parseFeedHandle(handle);
-      const profile =
-        target && (await dependencies.feed.profile(target.nickname, target.tag));
-      if (!profile) return "missing";
-      return {
-        profile,
-        posts: await dependencies.feed.authorPosts(profile.memberId, false),
-      };
+      return target && dependencies.feed.profile(target.nickname, target.tag);
     }
     load().then(
       (result) => {
-        if (active) setFeed(result);
+        if (active) setProfile(result ?? "missing");
       },
       () => {
-        if (active) setFeed("failed");
+        if (active) setProfile("failed");
       },
     );
     return () => {
       active = false;
     };
-  }, [account, dependencies, handle]);
-  if (feed === null) return <LifeStatus loading />;
-  if (feed === "missing")
+  }, [dependencies, handle]);
+  if (profile === null) return <LifeStatus loading />;
+  if (profile === "missing")
     return (
       <FeedUnavailable
         title="피드를 찾을 수 없어요"
         body="주소가 바뀌었거나 더 이상 볼 수 없는 피드예요."
       />
     );
-  if (feed === "failed")
+  if (profile === "failed")
     return (
       <LifeStatus error="피드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." />
     );
   return (
     <FeedProfile
-      own={!handle}
+      own={false}
       demo={false}
-      nickname={feed.profile.nickname}
-      tag={feed.profile.tag}
-      authorId={feed.profile.memberId}
-      posts={feed.posts}
+      nickname={profile.nickname}
+      tag={profile.tag}
+      authorId={profile.memberId}
     />
   );
 }
+
+type FeedList = "author" | "liked" | "bookmarked";
+type ServerFeedPosts =
+  | { list: FeedList; kind: "ready"; posts: ServerFeedPost[]; nextCursor: string | null; requestedAt: number }
+  | { list: FeedList; kind: "error" };
+
+function useServerFeedPosts(list: FeedList | null, authorId: string, own: boolean) {
+  const { account, sessionGeneration, dependencies: { feed } } = useApp();
+  const accountId = account?.id;
+  const [result, setResult] = useState<ServerFeedPosts>();
+  const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
+
+  useLayoutEffect(() => {
+    if (!list) return;
+    let active = true;
+    async function load(list: FeedList) {
+      if (list !== "author") {
+        await waitForPendingReactions({ accountId, sessionGeneration }, list === "liked" ? "like" : "bookmark");
+      }
+      if (!active) return;
+      const requestedAt = getPostRevision();
+      const page = list === "author"
+        ? { posts: await feed.authorPosts(authorId, own), nextCursor: null }
+        : await feed.reactionPosts(list, authorId);
+      if (active) setResult({ list, kind: "ready", ...page, requestedAt });
+    }
+    void load(list).catch((cause: unknown) => {
+      if (!active) return;
+      return communityFailure(cause, {
+        toLogin,
+        recheckPet,
+        showError: () => {
+          if (active) setResult({ list, kind: "error" });
+        },
+      });
+    });
+    return () => {
+      active = false;
+      // 탭을 바꾸거나 Next가 화면을 숨기면 돌아올 때 새 목록을 받는다.
+      setResult(undefined);
+    };
+  }, [list, accountId, sessionGeneration, authorId, own, feed, toLogin, recheckPet]);
+
+  return result?.list === list ? result : undefined;
+}
+
 function DemoFeedProfile(props: {
   own: boolean;
   demo: boolean;
@@ -187,6 +238,7 @@ function FeedProfile({
   tag,
   authorId,
   posts,
+  tabControl,
   busy = false,
   actionError,
   onToggle,
@@ -196,7 +248,8 @@ function FeedProfile({
   nickname: string;
   tag?: string;
   authorId: string;
-  posts: FeedPost[] | null;
+  posts?: FeedPost[];
+  tabControl?: TabControl;
   busy?: boolean;
   actionError?: string;
   onToggle?: (postId: string, kind: "likes" | "bookmarks") => Promise<void>;
@@ -214,24 +267,35 @@ function FeedProfile({
       : "",
   });
   const shownName = appearance.nickname;
-  const [tab, setTab] = useState<Tab>("posts");
-  const [opened, setOpened] = useState<FeedPost | null>(null);
+  const [localTab, setLocalTab] = useState<Tab>("posts");
+  const tab = tabControl?.tab ?? localTab;
+  const setTab = tabControl?.select ?? setLocalTab;
+  const [opened, setOpened] = useState<ServerFeedPost | null>(null);
   const uid = useId();
   const available = own ? tabs : [{ ...tabs[0], label: "게시글" }, tabs[1]];
-  // 실제 계정의 좋아요·북마크는 #364가 연결하기 전까지 준비 중으로 보인다
-  const shown =
-    !demo && (tab === "likes" || tab === "bookmarks")
-      ? undefined
-      : posts?.filter((post) =>
+  const reactionList = tab === "likes" ? "liked" : tab === "bookmarks" ? "bookmarked" : null;
+  const loaded = useServerFeedPosts(demo ? null : reactionList ?? "author", authorId, own);
+  const reactions = usePostReactionActions(app.dependencies.posts);
+  const shown = demo ? posts?.filter((post) =>
     tab === "likes"
       ? post.liked
       : tab === "bookmarks"
         ? post.bookmarked
         : post.authorId === authorId &&
           (tab !== "photos" || Boolean(post.photo)),
-  );
-  const href = (post: FeedPost) =>
-    post.handle === "me" ? "/me" : `/feed/${encodeURIComponent(post.handle)}`;
+  ) : loaded?.kind === "ready"
+    ? tab === "photos" ? loaded.posts.filter((post) => Boolean(post.photo)) : loaded.posts
+    : undefined;
+  const requestedAt = loaded?.kind === "ready" ? loaded.requestedAt : undefined;
+
+  function displayAuthor(post: ServerFeedPost, useProfile = true) {
+    const ownPost = useProfile && own && post.handle === "me";
+    return {
+      authorName: ownPost ? shownName : post.author,
+      authorTag: ownPost ? tag : post.authorTag,
+    };
+  }
+
   return (
     <section
       className={s.feed}
@@ -314,14 +378,9 @@ function FeedProfile({
         tabIndex={0}
       >
         {shown === undefined ? (
-          <div className={s.empty}>
-            <Icon name={tabs.find((item) => item.id === tab)!.icon} size={28} />
-            <h2>
-              {available.find((item) => item.id === tab)!.label} 연결을 준비하고
-              있어요
-            </h2>
-            <p>연결이 완료되면 이곳에서 모아 볼 수 있어요.</p>
-          </div>
+          loaded?.kind === "error"
+            ? <LifeStatus error="글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." />
+            : <LifeStatus loading />
         ) : !shown.length ? (
           <div className={s.empty}>
             <Icon name="book" size={28} />
@@ -346,89 +405,90 @@ function FeedProfile({
           </div>
         ) : (
           <div>
-            {shown.map((post) => (
-              <article className={s.post} key={post.id}>
-                <Link
-                  href={href(post)}
-                  className={s.avatarLink}
-                  aria-label={`${post.author}님의 피드`}
-                >
-                  <Avatar
-                    name={post.handle === "me" && own ? shownName : post.author}
-                    photo={
-                      post.handle === "me" && own
-                        ? appearance.avatar
-                        : undefined
-                    }
-                  />
-                </Link>
-                <div className={s.postContent}>
-                  <div className={s.byline}>
-                    <Link href={href(post)}>
-                      <span className={s.postAuthorName}>
-                        {post.handle === "me" && own ? shownName : post.author}
-                      </span>
-                      {(post.handle === "me" && own ? tag : post.authorTag) && (
-                        <span className={s.postAuthorTag}>
-                          #{post.handle === "me" && own ? tag : post.authorTag}
-                        </span>
+            {shown.map((post) => {
+              const href = post.handle === null ? null
+                : post.handle === "me" ? "/me" : `/feed/${encodeURIComponent(post.handle)}`;
+              const ownPost = post.handle === "me" && own;
+              const { authorName, authorTag } = displayAuthor(post);
+              const avatar = <Avatar name={authorName} photo={ownPost ? appearance.avatar : undefined} />;
+              const author = (
+                <>
+                  <span className={s.postAuthorName}>{authorName}</span>
+                  {authorTag && <span className={s.postAuthorTag}>#{authorTag}</span>}
+                </>
+              );
+              const reaction = demo ? post : reactions.reactionFor(post, requestedAt);
+              const disabled = demo ? busy || !onToggle : reactions.isBusy(post.id);
+              return (
+                <article className={s.post} key={post.id}>
+                  {href ? (
+                    <Link href={href} className={s.avatarLink} aria-label={`${demo ? post.author : authorName}님의 피드`}>
+                      {avatar}
+                    </Link>
+                  ) : <span className={s.avatarLink}>{avatar}</span>}
+                  <div className={s.postContent}>
+                    <div className={s.byline}>
+                      {href ? <Link href={href}>{author}</Link> : <span>{author}</span>}
+                      <time dateTime={post.date.replaceAll(".", "-")}>
+                        {post.date}
+                      </time>
+                    </div>
+                    <Link
+                      className={s.postOpen}
+                      href={`/community/${encodeURIComponent(post.id)}`}
+                    >
+                      <h2>{post.title}</h2>
+                      <p>{post.body}</p>
+                      {post.photo && (
+                        <Photo
+                          src={post.photo}
+                          alt={post.title}
+                          className={s.postPhoto}
+                        />
                       )}
                     </Link>
-                    <time dateTime={post.date.replaceAll(".", "-")}>
-                      {post.date}
-                    </time>
+                    <div className={s.postMeta}>
+                      <button
+                        type="button"
+                        aria-label={`좋아요 ${reaction.likeCount}개`}
+                        aria-pressed={reaction.liked}
+                        disabled={disabled}
+                        onClick={() => void (demo
+                          ? onToggle?.(post.id, "likes")
+                          : reactions.toggle(post, "like", { requestedAt }))}
+                      >
+                        <Icon name="heart" size={17} />
+                        {reaction.likeCount}
+                      </button>
+                      <Link
+                        href={`/community/${encodeURIComponent(post.id)}#comments`}
+                        aria-label={`댓글 ${post.commentCount}개 보기`}
+                      >
+                        <Icon name="comment" size={17} />
+                        {post.commentCount}
+                      </Link>
+                      <button
+                        type="button"
+                        className={s.bookmarkCount}
+                        aria-label={`북마크 ${reaction.bookmarkCount}개`}
+                        aria-pressed={reaction.bookmarked}
+                        disabled={disabled}
+                        onClick={() => void (demo
+                          ? onToggle?.(post.id, "bookmarks")
+                          : reactions.toggle(post, "bookmark", { requestedAt }))}
+                      >
+                        <Icon name="bookmark" size={17} />
+                        {reaction.bookmarkCount}
+                      </button>
+                    </div>
                   </div>
-                  <Link
-                    className={s.postOpen}
-                    href={`/community/${encodeURIComponent(post.id)}`}
-                  >
-                    <h2>{post.title}</h2>
-                    <p>{post.body}</p>
-                    {post.photo && (
-                      <Photo
-                        src={post.photo}
-                        alt={post.title}
-                        className={s.postPhoto}
-                      />
-                    )}
-                  </Link>
-                  <div className={s.postMeta}>
-                    <button
-                      type="button"
-                      aria-label={`좋아요 ${post.likeCount}개`}
-                      aria-pressed={post.liked}
-                      disabled={busy || !onToggle}
-                      onClick={() => void onToggle?.(post.id, "likes")}
-                    >
-                      <Icon name="heart" size={17} />
-                      {post.likeCount}
-                    </button>
-                    <Link
-                      href={`/community/${encodeURIComponent(post.id)}#comments`}
-                      aria-label={`댓글 ${post.commentCount}개 보기`}
-                    >
-                      <Icon name="comment" size={17} />
-                      {post.commentCount}
-                    </Link>
-                    {/* 실제 계정의 북마크 수는 #364 연결 전까지 숨긴다 (#992 리뷰) */}
-                    {demo && (
-                    <button
-                      type="button"
-                      className={s.bookmarkCount}
-                      aria-label={`북마크 ${post.bookmarkCount}개`}
-                      aria-pressed={post.bookmarked}
-                      disabled={busy || !onToggle}
-                      onClick={() => void onToggle?.(post.id, "bookmarks")}
-                    >
-                      <Icon name="bookmark" size={17} />
-                      {post.bookmarkCount}
-                    </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
+        )}
+        {own && !demo && reactionList && loaded?.kind === "ready" && loaded.nextCursor !== null && (
+          <p className={s.reactionLimit}>최근 50개까지만 보여요.</p>
         )}
       </div>
       {demo && (
@@ -451,7 +511,13 @@ function FeedProfile({
           }}
         />
       )}
-      {opened && <PostPreview post={opened} onClose={() => setOpened(null)} />}
+      {opened && (
+        <PostPreview
+          post={opened}
+          {...displayAuthor(opened, !demo)}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </section>
   );
 }
@@ -479,9 +545,13 @@ function Avatar({
 }
 function PostPreview({
   post,
+  authorName,
+  authorTag,
   onClose,
 }: {
-  post: FeedPost;
+  post: ServerFeedPost;
+  authorName: string;
+  authorTag?: string;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -512,8 +582,8 @@ function PostPreview({
         <h2 id={titleId}>{post.title}</h2>
         <p>{post.body}</p>
         <footer>
-          {post.author}
-          {post.authorTag ? `#${post.authorTag}` : ""} · {post.date}
+          {authorName}
+          {authorTag ? `#${authorTag}` : ""} · {post.date}
         </footer>
       </div>
     </dialog>
