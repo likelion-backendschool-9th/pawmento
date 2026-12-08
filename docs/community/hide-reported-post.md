@@ -115,7 +115,7 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - Given 글 7을 숨기는 트랜잭션이 커밋 직전에 멈춰 있다
 - When  B의 댓글 수정이 시작되고, 숨김이 커밋된다
 - Then  댓글 수정은 404이고, 새 트랜잭션에서 읽은 댓글 본문은 수정 전 그대로다
-- 댓글 수정은 댓글을 읽기 전에 부모 글 행을 공유 잠금(`FOR SHARE`)으로 읽는다. 댓글 작성(`findByIdForCommentCreation`)과 같은 방식이다. 그래서 숨김이 먼저 잡으면 수정이 기다렸다 숨김을 보고, 수정이 먼저 잡으면 숨김이 수정 커밋을 기다린다
+- 댓글 수정은 댓글을 읽기 전에 부모 글 행을 공유 잠금(`FOR SHARE`)으로 읽는다. 댓글 작성(`findVisibleByIdForInteraction`)과 같은 방식이다. 그래서 숨김이 먼저 잡으면 수정이 기다렸다 숨김을 보고, 수정이 먼저 잡으면 숨김이 수정 커밋을 기다린다
 - 실제 PostgreSQL의 별도 트랜잭션과 latch로 순서를 맞추고, 숨김은 2b단계에서 `hidden_at`과 `version`을 바꾸는 SQL로 대신한다
 
 ## 7. 작성자별 글 목록 (#864-R7)

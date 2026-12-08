@@ -214,5 +214,5 @@
 - [#606](https://github.com/likelion-backendschool-9th/pawmento/issues/606)(내 피드 화면)은 이 계획을 쓸 때 열려 있고, 연결된 PR·브랜치·`작업 중` 라벨이 없다. 담당은 LuvZian·lakesole이다. 선행인 이미지 필터는 #625로 머지됐다. 지금 `FeedScreen`은 서버 세션의 내 피드에 `posts={null}`을 넘겨 좋아요·북마크 탭에 연결 준비 안내를 띄운다. 그래서 #946은 같은 파일을 고치는 #606이 머지된 뒤 시작한다. #942~#945는 #606과 상관없이 진행한다.
 - 스키마는 Flyway 없이 Hibernate `ddl-auto: update`와 도메인별 기동 SQL(`backend/src/main/resources/db/`)로 만든다. 유니크 제약은 기동 SQL에 둔다.
 - 동시 등록 처리의 선례는 산책 좌표다. `(walk_id, recorded_at)` 유니크 제약과 `ON CONFLICT DO NOTHING`으로 중복이면 0, 새 행이면 1을 받는다(`map/adapter/out/persistence/WalkPointJpaRepository.java`).
-- 글 행 잠금의 선례는 댓글 작성(`PostJpaRepository.lockForCommentCreation`, `for share`)과 하드 삭제(`lockForPurge`, `for update`)다.
+- 글 행 잠금의 선례는 댓글 작성(`PostJpaRepository.lockForInteraction`, `for share`)과 하드 삭제(`lockForPurge`, `for update`)다.
 - 하드 삭제 스케줄러는 저장소 기본값이 꺼짐이다(`application.yml`의 `hard-delete`). #364-S8·S9는 스케줄러를 켜지 않고 파기 서비스를 직접 불러 확인한다(`PostPurgeScenarioTest`).
