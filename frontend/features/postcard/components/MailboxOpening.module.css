@@ -1,5 +1,5 @@
 .mailboxPage {
-  --mailbox-paper: #f3edf4;
+  --mailbox-paper: #eeeff8;
   width: min(100%, 480px);
   margin-inline: auto;
   overflow: clip;
@@ -10,17 +10,17 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  background: #43344e;
+  background: #0b163a;
 }
 .scene::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, #1f152bbb, transparent 30%, transparent 76%, var(--mailbox-paper));
+  background: linear-gradient(180deg, #091433d9, transparent 30%, transparent 76%, var(--mailbox-paper));
 }
 .mailboxPage[data-phase="intro"] .scene::after {
-  background: linear-gradient(180deg, #1f152bbb, transparent 33%, transparent 76%, #261a36a8);
+  background: linear-gradient(180deg, #091433d9, transparent 33%, transparent 76%, #0a183ba8);
 }
 .heading {
   position: absolute;
@@ -30,8 +30,8 @@
 }
 .heading h1 { color: var(--text-primary); }
 .heading a {
-  background: #30233bdd;
-  border-color: #e3d5ec4d;
+  background: #111d41e8;
+  border-color: #b9cef052;
   color: #fff8f3;
 }
 @container app (max-width: 540px) {
@@ -44,7 +44,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: #57445e url("/images/postcards/garden-mailbox.webp") center / cover;
+  background: #10285a url("/images/postcards/garden-mailbox.webp") center 73% / cover;
 }
 .garden {
   filter: brightness(.74) blur(2px);
@@ -67,7 +67,7 @@
   padding-inline: 12px;
   border: 1px solid var(--border-default);
   border-radius: 999px;
-  background: #30233be8;
+  background: #121f45ed;
   color: #fff8f3;
   font: inherit;
   font-size: .85rem;
@@ -87,14 +87,14 @@
 .envelope {
   position: relative;
   width: min(64vw, 274px);
-  aspect-ratio: 1.55;
+  aspect-ratio: 1.88;
   isolation: isolate;
 }
 .envelopeArtwork {
   position: absolute;
   inset: 0;
   background: url("/images/postcards/garden-envelope.webp") center / contain no-repeat;
-  filter: drop-shadow(0 10px 12px #1d122c60);
+  filter: drop-shadow(0 10px 12px #080d2a80);
 }
 .insert {
   position: absolute;
@@ -104,6 +104,7 @@
   border: 1px solid #ddcacf;
   background: #fffaf0;
   color: #a1889d;
+  opacity: 0;
   transform: translateY(16%);
 }
 .mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
@@ -117,7 +118,7 @@
   display: grid;
   gap: 12px;
   background: #fffaf9;
-  border: 1px solid #ded1e3;
+  border: 1px solid #d9def0;
   border-radius: 16px;
   box-shadow: var(--shadow-card);
 }
@@ -126,7 +127,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   padding-block: 8px;
-  border-bottom: 1px solid #e8dde9;
+  border-bottom: 1px solid #e0e4f0;
   cursor: pointer;
   line-height: 1.45;
 }
@@ -136,7 +137,7 @@
   width: 21px;
   height: 21px;
   margin: 0 0 0 4px;
-  accent-color: #756083;
+  accent-color: #655a93;
 }
 .form :global(.button.primary) { margin-top: 8px; }
 .form details { font-size: .88rem; line-height: 1.55; }
@@ -154,12 +155,16 @@
   40%, 100% { opacity: 0; }
 }
 @keyframes delivery {
-  0%, 32% { opacity: 0; transform: translate(-9%, -8%) scale(.32) rotate(-7deg); }
-  51% { opacity: 1; transform: translate(-6%, -3%) scale(.48) rotate(-6deg); }
+  0%, 32% { opacity: 0; transform: translate(-6%, 20%) scale(.32) rotate(-7deg); }
+  51% { opacity: 1; transform: translate(-4%, 10%) scale(.48) rotate(-6deg); }
   100% { opacity: 1; transform: none; }
 }
 @keyframes unfold { to { transform: translateY(14%) rotate(5deg); opacity: .92; } }
-@keyframes lift { to { transform: translateY(-48%) rotate(-5deg); } }
+@keyframes lift {
+  0% { opacity: 0; }
+  28% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(-48%) rotate(-5deg); }
+}
 @keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {
   .art { transition: none; }
