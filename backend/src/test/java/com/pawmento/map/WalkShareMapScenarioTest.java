@@ -1,10 +1,18 @@
 package com.pawmento.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +26,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.global.security.AccessTokenCookie;
+import com.pawmento.map.application.port.out.LoadStaticMapPort;
+import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
+import com.pawmento.support.LocationConsents;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
@@ -47,6 +58,15 @@ class WalkShareMapScenarioTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired
+	private LocationConsents locationConsents;
+
+	@Autowired
+	private RevokeLocationConsentUseCase revokeLocationConsent;
+
+	@Autowired
+	private LoadStaticMapPort staticMap;
+
 	private record Guardian(long id, Cookie cookie) {
 	}
 
@@ -60,6 +80,26 @@ class WalkShareMapScenarioTest {
 		shareMap(other, walk).andExpect(status().isForbidden());
 		shareMap(owner, Long.MAX_VALUE).andExpect(status().isNotFound());
 		shareMap(owner, walk).andExpect(status().isNoContent());
+	}
+
+	@Test
+	@DisplayName("#979-S12 위치 동의를 철회한 회원은 지난 산책을 열어도 공유 지도가 204이고 외부 지도에 위치를 보내지 않는다")
+	void revokedConsentSendsNoLocationToStaticMap() throws Exception {
+		Guardian owner = signUpAndLogin();
+		long walk = walk(createPet(owner), owner.id());
+		doReturn(Optional.of(new byte[] {1})).when(staticMap).load(any());
+		try {
+			locationConsents.agree(owner.id());
+			shareMap(owner, walk).andExpect(status().isOk()).andExpect(header().exists("X-Map-Center"));
+
+			revokeLocationConsent.revoke(owner.id());
+			clearInvocations(staticMap);
+			shareMap(owner, walk).andExpect(status().isNoContent());
+			verify(staticMap, never()).load(any());
+		}
+		finally {
+			reset(staticMap);
+		}
 	}
 
 	private ResultActions shareMap(Guardian guardian, long walkId) throws Exception {
