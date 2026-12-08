@@ -1,7 +1,4 @@
 "use client";
-import Link from "next/link";
-import { Icon } from "@/components/Icon";
-import type { useWalkPreview } from "../hooks/useWalkPreview";
 import { useRef, useState, type Ref } from "react";
 import { activityIconPaths, activityLabels, type WalkActivity, type WalkActivityKind } from "../utils/walkActivities";
 import { formatDistance, formatDuration, pathDistance } from "../utils/walk";
@@ -9,9 +6,9 @@ import type { useWalkSession } from "../hooks/useWalkSession";
 import { WalkLocationConsentSheet } from "./WalkLocationConsentSheet";
 import styles from "./WalkWidget.module.css";
 
-type Props = { session: ReturnType<typeof useWalkSession>; actionRef?: Ref<HTMLButtonElement>; preview: ReturnType<typeof useWalkPreview>; historyHref: string; addActivity: (activity: WalkActivity) => Promise<"server" | "local" | "failed" | "consent"> };
+type Props = { session: ReturnType<typeof useWalkSession>; actionRef?: Ref<HTMLButtonElement>; photoCount: number; addActivity: (activity: WalkActivity) => Promise<"server" | "local" | "failed" | "consent"> };
 
-export function WalkWidget({ session, actionRef, preview, historyHref, addActivity }: Props) {
+export function WalkWidget({ session, actionRef, photoCount, addActivity }: Props) {
   const { phase, location, closed, points, seconds, error, unsent, outcome, paused, pauseBusy, pauseRecovery } = session;
   const active = phase === "walking" || phase === "ending";
   const moving = !paused && !pauseBusy && phase === "walking" && location === "ok" && !closed && !session.atLimit;
@@ -63,33 +60,25 @@ export function WalkWidget({ session, actionRef, preview, historyHref, addActivi
         <div>
           <h1>산책 준비</h1>
         </div>
-        {preview.fix && <span aria-label="위치 확인됨"><i aria-hidden="true">✓</i>위치 확인됨</span>}
+
       </div>}
       {active && <div className={styles.summary}>
         <div className={styles.metrics}>
           <p className={styles.status} data-compact={moving || paused} role="status"><i data-active={moving} aria-hidden="true" />{status}</p>
-          <dl>
-            <div><dt>걸은 거리</dt><dd>{distance.value}<small>{distance.unit}</small></dd></div>
-            <div><dt>산책 시간</dt><dd>{formatDuration(seconds)}</dd></div>
+          <dl data-long={seconds >= 3600}>
+            <div><dt>거리</dt><dd>{distance.value}<small>{distance.unit}</small></dd></div>
+            <div><dt>시간 {moving && <span className={styles.recording}>● 기록 중</span>}{paused && <span className={styles.recording}>일시정지</span>}</dt><dd>{formatDuration(seconds).replace(/^00:/, "")}</dd></div>
           </dl>
         </div>
       </div>}
       {active && <div className={styles.events} aria-label="산책 활동">
-        <button type="button" disabled={!canRecord} onClick={() => record("stool")} data-kind="stool">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={activityIconPaths.stool} /></svg>
-          배변
-        </button>
-        <button type="button" disabled={!canRecord} onClick={() => record("urine")} data-kind="urine">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={activityIconPaths.urine} /></svg>
-          소변
-        </button>
         <button type="button" disabled={!canRecord} onClick={() => {
           const point = points.at(-1);
           photoCapture.current = point ? { point, recordedAt: new Date().toISOString() } : null;
           picker.current?.click();
         }} data-kind="photo">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={activityIconPaths.photo} /></svg>
-          사진
+          사진 남기기 {photoCount > 0 && <small>· {photoCount}장</small>}
         </button>
       </div>}
       {active && <input ref={picker} type="file" accept="image/jpeg,image/png" hidden onChange={(event) => {
@@ -120,9 +109,6 @@ export function WalkWidget({ session, actionRef, preview, historyHref, addActivi
         {phase === "checking" ? "산책 확인 중…" : phase === "starting" ? "시작하는 중…" : phase === "ending" ? "끝내는 중…" : active ? "산책 종료" : "산책 시작"}
       </button>
       </div>
-      {!active && <Link className={styles.historyLink} href={historyHref}>
-        <Icon name="calendar" size={18} />산책 기록<Icon name="chevron" size={16} />
-      </Link>}
       {session.restoreFailed && <div className={styles.warning} role="alert">
         <p>산책 상태를 불러오지 못했어요.</p>
         <button className="button secondary" type="button" onClick={session.retryRestore}>다시 불러오기</button>
