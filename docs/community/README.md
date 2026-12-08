@@ -15,6 +15,7 @@
 | [#790](https://github.com/likelion-backendschool-9th/pawmento/issues/790) | 글·댓글 접근을 로그인과 반려동물 보유 회원으로 제한 | [access.md](access.md) |
 | [#859](https://github.com/likelion-backendschool-9th/pawmento/issues/859) | 탈퇴 대기 작성자의 회원 번호를 글·댓글 응답에서 숨기기 | [hide-withdrawn-author-id.md](hide-withdrawn-author-id.md) |
 | [#864](https://github.com/likelion-backendschool-9th/pawmento/issues/864) | 신고 처리용 글 숨김과 글 상태 버전 제공 | [hide-reported-post.md](hide-reported-post.md) |
+| [#364](https://github.com/likelion-backendschool-9th/pawmento/issues/364) | 글 좋아요와 북마크, 내 피드의 좋아요·북마크 탭 | [reaction.md](reaction.md) |
 
 ## 정한 것
 
@@ -26,6 +27,7 @@
 - 목록은 커서 기반이다(`cursor` = 마지막 글 id). 프론트엔드의 더 불러오기와 맞고, 글이 새로 올라와도 다음 페이지가 밀리지 않는다. (#21)
 - 신고는 별도 도메인 `report`가 맡는다. community는 `report`가 부르는 입력 포트만 제공한다: 신고용 글 조회(지운 글은 빈 결과), 글 id 목록의 현재 상태 조회, 이후 처리 단계의 글 숨김. 신고 규칙과 운영 계약은 [report README](../report/README.md#정한-것)에 있다. (고침 #112: community가 신고 데이터와 관리자 API를 맡던 결정을 report 도메인 분리로 바꿈, #92 관리자 담당 동의)
 - 숨긴 글은 공개 목록에서 빠지고, 상세는 비로그인·비작성자에게 404, 작성자에게만 200과 숨김 안내를 준다. 글은 관리자가 신고를 RESOLVED로 처리할 때만 숨긴다. ([관리자 계획 Q3·Q5](../admin/report-management.md#q3q5--처리기각과-게시글-숨김), #92)
+- 좋아요는 커뮤니티 화면에서 "좋아요" 글자 없이 하트 아이콘과 수만 보인다. 추모 글을 포함한 모든 카테고리가 같다. 추모 글에 "좋아요"라는 말이 어울리지 않는 문제를 카테고리별 문구 없이 피하기 위해서다. ([reaction.md](reaction.md#정한-것)) (고침 #364: "함께 기억해요" 같은 문구 변경 검토를 대체)
 
 ## 데이터 구조 요약
 
@@ -59,7 +61,6 @@
 - **업체 후기 카테고리**: README의 핵심 기능에는 있고 프론트엔드 데모에는 없다. 넣는 것은 `post_categories`에 행을 더하면 되고, 광고·비방 신고 사유를 함께 정한다.
 - **카테고리 관리의 책임**: 카테고리 관리 화면을 community와 admin 중 어디가 데이터·API를 맡을지, 누가 만들지 관리자 설계(#45)에서 합의한다. 그전까지 카테고리는 DB에서 직접 바꾼다. (고침 #112: 신고·숨김의 책임은 정한 것으로 옮김)
 - **작성자 닉네임**: 다른 도메인(`member`) 기능을 부르는 방식이 구조 문서에서 정해지면 목록·상세 응답에 더한다.
-- **좋아요 표현**: 데모는 좋아요·북마크다. 추모 글에 "좋아요"가 어울리지 않아 화면 문구를 "함께 기억해요"처럼 바꿀지 정한다. API는 같다.
 - **사진**: 파일 업로드(#33)가 생기고 multipart CSRF 처리가 정해진 뒤 더한다. 저장 방식은 정해졌다([배포 문서](../deploy.md#사진-저장-방식)).
 - **편집 시작 버전 비교**: 글 수정(`PUT /posts/{id}`)은 요청이 들어올 때의 최신 글을 고치므로, 두 탭에서 차례로 저장하면 나중 저장이 앞 저장을 덮어쓴다. 409는 두 요청이 서버에서 겹칠 때만 난다(#21-S14). 응답에 `version`을 주고 수정 요청이 편집을 시작할 때의 `version`을 보내 다르면 409로 막을지 [#260](https://github.com/likelion-backendschool-9th/pawmento/issues/260)에서 정한다. (#104, #257 리뷰)
 - **기억 나누기와 기록 연결**: 기록을 글에 붙일 때 원본을 참조할지 복사(스냅샷)할지. 복사하면 원본 기록의 공개 범위와 상관없이 글이 관리된다.
