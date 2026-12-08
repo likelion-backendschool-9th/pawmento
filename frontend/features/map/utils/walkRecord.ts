@@ -1,4 +1,4 @@
-import type { WalkRecord, WalkDayNavigation } from "../types/WalkRecord.ts";
+import type { WalkDayList, WalkRecord, WalkDayNavigation } from "../types/WalkRecord.ts";
 import { formatDistance, pathDistance } from "./walk.ts";
 
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -158,4 +158,12 @@ export function arrangeWalkList(walks: readonly WalkRecord[]): { walks: WalkReco
   const latest = [...walks].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const moved = latest.filter((walk) => !isEmptyWalk(walk));
   return moved.length ? { walks: moved, empty: latest.filter(isEmptyWalk) } : { walks: latest, empty: [] };
+}
+
+// 날짜별 산책에서 지운 산책을 뺀다(#967-S11). 지우기 전에 보낸 조회가 지운 뒤에 도착해도 지운 기록이 다시 보이지 않게
+// 읽어 둔 목록과 새로 받은 응답 모두에 적용한다. 바뀐 날만 새 객체로 바꾼다
+export function withoutDeletedWalks(byDate: Record<string, WalkDayList>, deleted: ReadonlySet<string>): Record<string, WalkDayList> {
+  if (deleted.size === 0) return byDate;
+  return Object.fromEntries(Object.entries(byDate).map(([date, day]) =>
+    [date, day.walks.some((walk) => deleted.has(walk.walkId)) ? { ...day, walks: day.walks.filter((walk) => !deleted.has(walk.walkId)) } : day]));
 }
