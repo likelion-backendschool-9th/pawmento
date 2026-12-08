@@ -77,8 +77,6 @@ class InquiryScenarioTest {
 				Map.entry("{\"title\":\"제목\",\"content\":\"내용\"}", "문의 유형을 선택해 주세요."),
 				Map.entry(body("NOTICE", "제목", "내용"), "문의 유형을 선택해 주세요."),
 				Map.entry(body("service", "제목", "내용"), "문의 유형을 선택해 주세요."),
-				// 위치 철회는 4단계에서 설정 스위치 뒤로 연다 (#956 작업 순서 1)
-				Map.entry(body("LOCATION_WITHDRAWAL", "제목", "내용"), "문의 유형을 선택해 주세요."),
 				Map.entry(body("SERVICE", "제목\u0000", "내용"), "쓸 수 없는 문자가 있어요."),
 				Map.entry(body("SERVICE", "제목", "내용\\ud800"), "쓸 수 없는 문자가 있어요."));
 		for (var entry : invalid.entrySet()) {
@@ -107,6 +105,23 @@ class InquiryScenarioTest {
 		// 오프셋 107374182 × 20이 int에 들어가는 마지막 페이지는 빈 목록이다 (PR #976 리뷰)
 		assertThat(JsonPath.<List<Object>>read(json(call(get(MINE + "?page=107374182").cookie(user), 200)),
 				"$.items")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("#956-S8 위치 철회 접수 스위치가 꺼진 기본 설정에서는 위치 철회 문의가 400이고 문의가 생기지 않는다")
+	void locationWithdrawalSwitchOff() throws Exception {
+		long a = member("USER");
+		Cookie user = cookie(a, MemberRole.USER);
+		for (String body : new String[] {
+				"{\"category\":\"LOCATION_WITHDRAWAL\",\"title\":\"위치정보 동의 철회 요청\",\"eraseStoredLocations\":true}",
+				"{\"category\":\"LOCATION_WITHDRAWAL\",\"title\":\"위치정보 동의 철회 요청\",\"content\":\"내용\","
+						+ "\"eraseStoredLocations\":false}",
+				body("LOCATION_WITHDRAWAL", "제목", "내용")}) {
+			assertThat(json(call(post(SUBMIT).cookie(user).contentType(MediaType.APPLICATION_JSON).content(body),
+					400))).as("body=%s", body).containsEntry("code", "VALIDATION")
+					.containsEntry("message", "문의 유형을 선택해 주세요.");
+		}
+		assertThat(countOf(a)).isZero();
 	}
 
 	@Test
@@ -139,8 +154,9 @@ class InquiryScenarioTest {
 
 		Map<String, Object> detail = json(call(get(ADMIN + "/" + first).cookie(admin), 200));
 		assertThat(detail).containsOnlyKeys("inquiryId", "category", "title", "content", "member", "createdAt",
-				"status", "answer", "answeredBy", "answeredAt", "version");
-		assertThat(detail).containsEntry("content", "내용 1").containsEntry("version", 0);
+				"status", "answer", "answeredBy", "answeredAt", "version", "locationRevocation");
+		assertThat(detail).containsEntry("content", "내용 1").containsEntry("version", 0)
+				.containsEntry("locationRevocation", null);
 
 		Map<String, Object> saved = answer(admin, first, "  확인해 보니 고쳐졌어요.  ", 0, 200);
 		assertThat(saved).containsEntry("status", "ANSWERED").containsEntry("answer", "확인해 보니 고쳐졌어요.")

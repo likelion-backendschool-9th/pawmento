@@ -13,6 +13,9 @@ public interface LoadLocationRevocationPort {
 
 	Optional<LocationRevocationJob> findByRevision(Long memberId, long expectedRevision);
 
+	// 문의 철회 기록이 가리키는 작업의 지금 상태를 읽는다 (#956-R6)
+	Optional<LocationRevocationJob> findById(Long revocationId);
+
 	// 가장 최근 작업의 상태. 작업이 없으면 NONE
 	LocationRevocationStatus latestStatus(Long memberId);
 
