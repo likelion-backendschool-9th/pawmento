@@ -33,7 +33,7 @@ class EditPostServiceTest {
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
 	private final EditPostService service = new EditPostService(mock(CommunityAccess.class), posts, categories, update,
 			authors, attachments, mock(PostAttachmentService.class), mock(CountPostCommentsPort.class),
-			(postIds, memberId) -> Map.of());
+			(postIds, memberId) -> Map.of(), (postIds, memberId) -> Map.of());
 
 	@Test
 	@DisplayName("#21-S9 없는 글이나 지운 글을 고치면 404 예외다")

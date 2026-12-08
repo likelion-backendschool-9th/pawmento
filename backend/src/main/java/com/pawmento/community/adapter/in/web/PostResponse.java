@@ -22,6 +22,8 @@ public record PostResponse(
 		Long commentCount,
 		Long likeCount,
 		Boolean liked,
+		Long bookmarkCount,
+		Boolean bookmarked,
 		boolean hidden,
 		String hiddenNotice) {
 
@@ -30,7 +32,7 @@ public record PostResponse(
 				result.body(), result.authorId(), result.authorNickname(), result.authorTag(), result.createdAt(),
 				result.updatedAt(), result.attachmentIds().stream()
 						.map(id -> Attachment.from(result.postId(), id)).toList(), result.commentCount(), result.likeCount(),
-				result.liked(), result.hidden(), result.hiddenNotice());
+				result.liked(), result.bookmarkCount(), result.bookmarked(), result.hidden(), result.hiddenNotice());
 	}
 
 	public record Attachment(Long assetId, String contentUrl, String thumbnailUrl) {

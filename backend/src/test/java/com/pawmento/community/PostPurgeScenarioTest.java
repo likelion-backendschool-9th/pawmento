@@ -30,6 +30,7 @@ import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.GetPostQuery;
 import com.pawmento.community.application.port.in.GetPostUseCase;
+import com.pawmento.community.application.port.in.PostBookmarkUseCase;
 import com.pawmento.community.application.port.in.PostLikeUseCase;
 import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
@@ -88,6 +89,7 @@ class PostPurgeScenarioTest {
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired private PostLikeUseCase likes;
+	@Autowired private PostBookmarkUseCase bookmarks;
 	@Autowired private GetPostUseCase getPost;
 	@Autowired private WithdrawMemberUseCase withdraw;
 	@Autowired private HardDeleteWithdrawnMembersUseCase hardDelete;
@@ -123,57 +125,76 @@ class PostPurgeScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#364-S8 탈퇴 보관 중에는 좋아요가 남고 하드 삭제하면 누른 좋아요와 작성한 글의 좋아요가 지워진다")
-	void removesLikesGivenAndReceivedOnlyAtHardDelete() {
+	@DisplayName("#364-S8 탈퇴 보관 중에는 반응이 남고 하드 삭제하면 누른 반응과 작성한 글의 반응이 지워진다")
+	void removesReactionsGivenAndReceivedOnlyAtHardDelete() {
 		Instant now = Instant.parse("2025-01-01T00:00:00Z");
 		clock.setInstant(now);
 		long writer = memberWithPet();
 		long other = memberWithPet();
 		long removed = createPost.create(new CreatePostCommand(writer, "LIFE", "탈퇴할 회원의 글", "본문"));
 		long kept = createPost.create(new CreatePostCommand(other, "LIFE", "남는 글", "본문"));
+		GetPostQuery keptPost = new GetPostQuery(other, kept);
 		try {
 			likes.like(writer, kept);
 			likes.like(other, removed);
 			likes.like(other, kept);
+			bookmarks.bookmark(writer, kept);
+			bookmarks.bookmark(other, removed);
+			bookmarks.bookmark(other, kept);
 			withdraw.withdraw(new WithdrawMemberCommand(writer, writer, PASSWORD, null, List.of()));
 
 			clock.setInstant(now.plus(29, ChronoUnit.DAYS));
 			hardDelete.deleteExpired();
 			assertThat(postExists(removed)).isTrue();
-			assertThat(likeRowsForPurge(writer, removed)).isEqualTo(2);
-			assertThat(getPost.get(new GetPostQuery(other, kept)).likeCount()).isEqualTo(2L);
+			assertThat(reactionRowsForPurge("post_likes", writer, removed)).isEqualTo(2);
+			assertThat(reactionRowsForPurge("post_bookmarks", writer, removed)).isEqualTo(2);
+			var retained = getPost.get(keptPost);
+			assertThat(retained.likeCount()).isEqualTo(2L);
+			assertThat(retained.bookmarkCount()).isEqualTo(2L);
 
 			clock.setInstant(now.plus(30, ChronoUnit.DAYS));
 			hardDelete.deleteExpired();
 			assertThat(jdbcTemplate.queryForObject("select count(*) from member where id = ?", Long.class, writer)).isZero();
 			assertThat(postExists(removed)).isFalse();
-			assertThat(likeRowsForPurge(writer, removed)).isZero();
-			assertThat(getPost.get(new GetPostQuery(other, kept)).likeCount()).isEqualTo(1L);
+			assertThat(reactionRowsForPurge("post_likes", writer, removed)).isZero();
+			assertThat(reactionRowsForPurge("post_bookmarks", writer, removed)).isZero();
+			var remaining = getPost.get(keptPost);
+			assertThat(remaining.likeCount()).isEqualTo(1L);
+			assertThat(remaining.bookmarkCount()).isEqualTo(1L);
+			assertThat(remaining.bookmarked()).isTrue();
 		}
 		finally {
 			jdbcTemplate.update("delete from post_likes where post_id in (?, ?)", kept, removed);
+			jdbcTemplate.update("delete from post_bookmarks where post_id in (?, ?)", kept, removed);
 		}
 	}
 
 	@Test
-	@DisplayName("#364-S8 [이관] 회원이나 글을 직접 지우면 DB가 연관된 좋아요만 지운다")
-	void cascadesLikesWhenMemberOrPostIsDeletedDirectly() {
+	@DisplayName("#364-S8 [이관] 회원이나 글을 직접 지우면 DB가 연관된 좋아요와 북마크만 지운다")
+	void cascadesReactionsWhenMemberOrPostIsDeletedDirectly() {
 		transaction.executeWithoutResult(status -> {
 			status.setRollbackOnly();
-			long liker = insertMemberWithoutPet();
+			long reader = insertMemberWithoutPet();
 			long author = insertMemberWithoutPet();
 			long removed = insertPostWithoutCommentsOrAttachments(author);
 			long kept = insertPostWithoutCommentsOrAttachments(author);
-			jdbcTemplate.update("insert into post_likes (post_id, member_id) values (?, ?), (?, ?), (?, ?)",
-				kept, liker, removed, author, kept, author);
+			List<String> tables = List.of("post_likes", "post_bookmarks");
+			for (String table : tables) {
+				jdbcTemplate.update("insert into " + table + " (post_id, member_id) values (?, ?), (?, ?), (?, ?)",
+					kept, reader, removed, author, kept, author);
+			}
 
-			assertThat(jdbcTemplate.update("delete from member where id = ?", liker)).isEqualTo(1);
-			assertThat(likeMemberIds(kept)).containsExactly(author);
-			assertThat(likeMemberIds(removed)).containsExactly(author);
+			assertThat(jdbcTemplate.update("delete from member where id = ?", reader)).isEqualTo(1);
+			for (String table : tables) {
+				assertThat(reactionMemberIds(table, kept)).as("%s의 남는 글", table).containsExactly(author);
+				assertThat(reactionMemberIds(table, removed)).as("%s의 지우기 전 글", table).containsExactly(author);
+			}
 
 			assertThat(jdbcTemplate.update("delete from posts where id = ?", removed)).isEqualTo(1);
-			assertThat(likeMemberIds(removed)).isEmpty();
-			assertThat(likeMemberIds(kept)).containsExactly(author);
+			for (String table : tables) {
+				assertThat(reactionMemberIds(table, removed)).as("%s의 지운 글", table).isEmpty();
+				assertThat(reactionMemberIds(table, kept)).as("%s의 남는 글", table).containsExactly(author);
+			}
 		});
 	}
 
@@ -247,8 +268,8 @@ class PostPurgeScenarioTest {
 		return jdbcTemplate.queryForObject("select count(*) from posts where id = ?", Long.class, postId) > 0;
 	}
 
-	private long likeRowsForPurge(long memberId, long postId) {
-		return jdbcTemplate.queryForObject("select count(*) from post_likes where member_id = ? or post_id = ?",
+	private long reactionRowsForPurge(String table, long memberId, long postId) {
+		return jdbcTemplate.queryForObject("select count(*) from " + table + " where member_id = ? or post_id = ?",
 			Long.class, memberId, postId);
 	}
 
@@ -258,7 +279,7 @@ class PostPurgeScenarioTest {
 			insert into member (email, nickname, tag, role, created_at)
 			values (?, ?, '0001', 'USER', now())
 			returning id
-			""", Long.class, unique + "@test.example", "좋아요" + unique.substring(0, 8));
+			""", Long.class, unique + "@test.example", "반응" + unique.substring(0, 8));
 	}
 
 	private long insertPostWithoutCommentsOrAttachments(long authorId) {
@@ -269,8 +290,8 @@ class PostPurgeScenarioTest {
 			""", Long.class, authorId);
 	}
 
-	private List<Long> likeMemberIds(long postId) {
-		return jdbcTemplate.queryForList("select member_id from post_likes where post_id = ?", Long.class, postId);
+	private List<Long> reactionMemberIds(String table, long postId) {
+		return jdbcTemplate.queryForList("select member_id from " + table + " where post_id = ?", Long.class, postId);
 	}
 
 }
