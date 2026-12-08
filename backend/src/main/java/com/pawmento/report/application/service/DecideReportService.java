@@ -36,8 +36,10 @@ class DecideReportService implements DecideReportUseCase {
 	private final HideReportTargetPort targets;
 	private final GetReportDetailUseCase details;
 
-	// 한 트랜잭션에서 권한 → 입력 → 신고 → 본인 여부 → 상태·버전 → 조건부 갱신 → 숨김 순서로 본다 (#92 처리 저장과 순서).
-	// 숨김이 409로 실패하면 예외가 그대로 올라가 신고 갱신까지 롤백된다
+	// 한 트랜잭션에서 권한 → 입력 → 신고 → 본인 여부 → 상태·버전 → 숨김 → 조건부 갱신 순서로 본다 (#92 처리 저장과 순서).
+	// 회원 하드 삭제는 글을 먼저 잠그고 신고 보관본을 갱신한다. 처리도 글(숨김)을 먼저 쓰고 신고를 갱신해 잠금 순서를 맞춘다.
+	// 반대 순서면 두 트랜잭션이 서로의 다음 행을 기다려 교착 상태가 된다 (#92-S11, #970 리뷰).
+	// 숨김이나 조건부 갱신이 409로 실패하면 예외가 그대로 올라가 숨김까지 롤백된다
 	@Override
 	@Transactional
 	public ReportDetailResult decide(DecideReportCommand command) {
@@ -52,13 +54,13 @@ class DecideReportService implements DecideReportUseCase {
 		if (!PENDING.equals(report.status()) || !report.version().equals(command.expectedVersion())) {
 			throw new ReportDecisionConflictException();
 		}
+		if (decision.resolution() == Resolution.RESOLVED) {
+			targets.hide(TargetType.valueOf(report.targetType()), report.targetId(), command.targetVersion());
+		}
 		var processedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		if (!decisions.decide(report.reportId(), command.expectedVersion(), decision.resolution().name(),
 				command.processorId(), processedAt, decision.note())) {
 			throw new ReportDecisionConflictException();
-		}
-		if (decision.resolution() == Resolution.RESOLVED) {
-			targets.hide(TargetType.valueOf(report.targetType()), report.targetId(), command.targetVersion());
 		}
 		return details.get(command.processorId(), report.reportId());
 	}

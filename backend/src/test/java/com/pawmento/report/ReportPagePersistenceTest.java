@@ -92,7 +92,7 @@ class ReportPagePersistenceTest {
 				VALUES (?, 'POST', ?, 9, ?, ?, 'SPAM', NULL, ?, ?, 'LIFE', 0, ?, ?, 0, ?, ?, ?)
 				""", id, 100 + id, 1000 + id, status, cleared ? null : "제목 " + id, cleared ? null : "본문 " + id,
 				cleared ? Timestamp.from(BASE) : null, Timestamp.from(BASE.plusSeconds(id)),
-				// 처리 완료·기각 행은 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed)
+				// 처리 완료·기각 행은 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed_fields)
 				processed(status) ? 1L : null, processed(status) ? Timestamp.from(BASE) : null,
 				processed(status) ? "처리" : null);
 		// 직접 넣은 id 뒤에서 IDENTITY가 시작하게 한다

@@ -204,7 +204,7 @@ class ReportScenarioTest {
 		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		Long first = reportId(a, postId, "SPAM");
-		// 기각은 DB에서 바꾼다. 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed)
+		// 기각은 DB에서 바꾼다. 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed_fields)
 		jdbcTemplate.update("""
 				UPDATE reports SET status = 'DISMISSED', processed_by = 1, processed_at = now(), resolution_note = '기각'
 				WHERE id = ?""", first);

@@ -17,13 +17,17 @@ BEGIN
   -- 이름은 ReportJpaEntity.VERSION_UNIQUE_INDEX와 같다
   CREATE UNIQUE INDEX IF NOT EXISTS ux_reports_target_reporter_version
     ON reports(target_type, target_id, reporter_id, snapshot_target_version);
-  -- 처리 필드(#92 처리 저장과 순서): PENDING이면 셋 다 null이고 RESOLVED·DISMISSED면 셋 다 있다.
-  -- NOT VALID라 이미 있는 행은 검사하지 않고 새로 쓰거나 고치는 행만 검사한다. 기존 행 때문에 앱 시작이 막히지 않게 한다
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reports_processed'
+  -- 처리 필드(#92 처리 저장과 순서): 셋은 함께 비거나 함께 있고, PENDING이면 셋 다 null이다.
+  -- 처리 API가 생기기 전에 DB에서 바꾼 RESOLVED·DISMISSED 행은 처리 필드가 비어 있다. 그 행도 하드 삭제의 보관본 정리 같은
+  -- 갱신을 할 수 있게, 처리한 행에 셋을 요구하지 않고 셋이 함께 있는지만 본다. 처리 API는 늘 셋을 함께 쓴다 (#970 리뷰).
+  -- NOT VALID라 이미 있는 행은 검사하지 않고 새로 쓰거나 고치는 행만 검사한다. 기존 행 때문에 앱 시작이 막히지 않게 한다.
+  -- 처음 건 ck_reports_processed는 처리 필드가 빈 기존 처리 행의 갱신을 막아서 지운다
+  ALTER TABLE reports DROP CONSTRAINT IF EXISTS ck_reports_processed;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reports_processed_fields'
       AND conrelid = 'reports'::regclass) THEN
-    ALTER TABLE reports ADD CONSTRAINT ck_reports_processed CHECK (
-      (status <> 'PENDING' OR (processed_by IS NULL AND processed_at IS NULL AND resolution_note IS NULL))
-      AND (status NOT IN ('RESOLVED', 'DISMISSED')
-        OR (processed_by IS NOT NULL AND processed_at IS NOT NULL AND resolution_note IS NOT NULL))) NOT VALID;
+    ALTER TABLE reports ADD CONSTRAINT ck_reports_processed_fields CHECK (
+      ((processed_by IS NULL AND processed_at IS NULL AND resolution_note IS NULL)
+        OR (processed_by IS NOT NULL AND processed_at IS NOT NULL AND resolution_note IS NOT NULL))
+      AND (status <> 'PENDING' OR processed_at IS NULL)) NOT VALID;
   END IF;
 END $$;

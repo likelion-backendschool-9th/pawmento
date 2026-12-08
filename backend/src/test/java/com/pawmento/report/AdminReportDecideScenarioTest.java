@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,6 +33,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
@@ -39,6 +42,7 @@ import com.pawmento.community.application.port.in.CreatePostCommand;
 import com.pawmento.community.application.port.in.CreatePostUseCase;
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
+import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
@@ -46,6 +50,7 @@ import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.exception.ReportDecisionConflictException;
+import com.pawmento.report.application.port.in.ClearReportSnapshotsUseCase;
 import com.pawmento.report.application.port.in.CreateReportCommand;
 import com.pawmento.report.application.port.in.CreateReportUseCase;
 import com.pawmento.report.application.port.in.DecideReportCommand;
@@ -80,6 +85,9 @@ class AdminReportDecideScenarioTest {
 	@Autowired FindReportDetailPort reportDetails;
 	@Autowired LoadLatestReportPort latestReports;
 	@Autowired LoadPostPort loadPostPort;
+	@Autowired PurgeMemberPostsUseCase purgePosts;
+	@Autowired ClearReportSnapshotsUseCase clearSnapshots;
+	@Autowired PlatformTransactionManager transactionManager;
 
 	private final AtomicReference<Runnable> afterNextPostLoad = new AtomicReference<>();
 	private final AtomicReference<Runnable> afterNextLatestLoad = new AtomicReference<>();
@@ -370,6 +378,102 @@ class AdminReportDecideScenarioTest {
 		decide(admin, reportId, "RESOLVED", 0, 1L, "숨김").andExpect(status().isOk())
 			.andExpect(jsonPath("$.targetState").value("HIDDEN"));
 		assertThat(postRow(postId).get("hidden_at")).isNotNull();
+	}
+
+	@Test
+	@DisplayName("#92-S11 [동시성] 하드 삭제가 글을 지우고 신고 보관본을 비우기 전에 처리가 들어와도, 처리는 글 잠금을 기다리는 동안 신고를 잡지 않아 교착 없이 하드 삭제가 먼저 끝나고 처리는 409다")
+	void decideWaitsBehindHardDeleteWithoutDeadlock() throws Exception {
+		long author = author();
+		long postId = newPost(author);
+		long reportId = report(postId, author, member(MemberRole.USER));
+		long admin = member(MemberRole.ADMIN);
+		CountDownLatch postDeleted = new CountDownLatch(1);
+		CountDownLatch decideWaiting = new CountDownLatch(1);
+		AtomicReference<Throwable> purgeError = new AtomicReference<>();
+		// 하드 삭제(MemberRecordsPurgeAdapter.deleteWrittenBy)와 같은 순서로 한 트랜잭션에서 글을 지운 뒤 신고 보관본을 비운다
+		Thread purge = new Thread(() -> {
+			try {
+				new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+					purgePosts.deleteWrittenBy(author);
+					postDeleted.countDown();
+					awaitLatch(decideWaiting);
+					clearSnapshots.clearOfAuthor(author);
+				});
+			}
+			catch (Throwable e) {
+				purgeError.set(e);
+			}
+		}, "hard-delete");
+		purge.start();
+		assertThat(postDeleted.await(10, TimeUnit.SECONDS)).as("하드 삭제가 글을 잠그고 지워야 한다").isTrue();
+
+		List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+		List<String> committed = Collections.synchronizedList(new ArrayList<>());
+		Thread decider = decideInThread("admin-a", errors, committed,
+				new DecideReportCommand(reportId, admin, "RESOLVED", 0L, 0L, "숨김 처리"));
+		awaitPostUpdateBlocked();
+		// 처리는 글 숨김에서 기다리는 동안 신고 행을 잠그지 않았다. 예전 순서(신고 갱신 → 숨김)면 여기서 잠금 오류가 난다
+		assertThat(jdbc.queryForList("SELECT id FROM reports WHERE id = ? FOR UPDATE NOWAIT", Long.class, reportId))
+			.containsExactly(reportId);
+		decideWaiting.countDown();
+		purge.join(15_000);
+		decider.join(15_000);
+
+		assertThat(purge.isAlive()).isFalse();
+		assertThat(decider.isAlive()).isFalse();
+		assertThat(purgeError.get()).as("하드 삭제는 교착 없이 커밋돼야 한다").isNull();
+		assertThat(committed).isEmpty();
+		assertThat(errors).singleElement().isInstanceOf(PostConcurrentModificationException.class);
+		assertThat(row(reportId)).containsEntry("status", "PENDING").containsEntry("processed_at", null);
+		assertThat(jdbc.queryForMap("SELECT snapshot_title, snapshot_cleared_at FROM reports WHERE id = ?", reportId))
+			.containsEntry("snapshot_title", null).extractingByKey("snapshot_cleared_at").isNotNull();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM posts WHERE id = ?", Long.class, postId)).isZero();
+	}
+
+	@Test
+	@DisplayName("#92-S11 처리 API가 생기기 전 DB에서 바꾼, 처리 필드가 빈 기각 신고도 하드 삭제에서 보관본을 비울 수 있다")
+	void legacyDecidedReportWithoutProcessFieldsCanBeCleared() {
+		long author = author();
+		long postId = newPost(author);
+		long reportId = report(postId, author, member(MemberRole.USER));
+		jdbc.update("UPDATE reports SET status = 'DISMISSED' WHERE id = ?", reportId);
+
+		new TransactionTemplate(transactionManager)
+			.executeWithoutResult(status -> clearSnapshots.clearOfAuthor(author));
+
+		assertThat(jdbc.queryForMap("""
+				SELECT status, processed_at, snapshot_title, snapshot_cleared_at FROM reports WHERE id = ?
+				""", reportId))
+			.containsEntry("status", "DISMISSED").containsEntry("processed_at", null)
+			.containsEntry("snapshot_title", null).extractingByKey("snapshot_cleared_at").isNotNull();
+	}
+
+	// 처리 요청이 지운 글 행의 잠금을 기다리기 시작할 때까지 본다
+	private void awaitPostUpdateBlocked() throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (System.nanoTime() < deadline) {
+			Integer waiting = jdbc.queryForObject("""
+					SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE 'update posts%'
+					""", Integer.class);
+			if (waiting != null && waiting > 0) {
+				return;
+			}
+			Thread.sleep(20);
+		}
+		throw new AssertionError("처리 요청이 10초 안에 글 잠금을 기다리지 않았다");
+	}
+
+	private static void awaitLatch(CountDownLatch latch) {
+		try {
+			if (!latch.await(10, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("처리 요청이 들어오지 않았다");
+			}
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
+		}
 	}
 
 	private Thread decideInThread(String name, List<Throwable> errors, List<String> committed,
