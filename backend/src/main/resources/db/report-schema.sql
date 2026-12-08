@@ -21,8 +21,13 @@ BEGIN
   -- 처리 API가 생기기 전에 DB에서 바꾼 RESOLVED·DISMISSED 행은 처리 필드가 비어 있다. 그 행도 하드 삭제의 보관본 정리 같은
   -- 갱신을 할 수 있게, 처리한 행에 셋을 요구하지 않고 셋이 함께 있는지만 본다. 처리 API는 늘 셋을 함께 쓴다 (#970 리뷰).
   -- NOT VALID라 이미 있는 행은 검사하지 않고 새로 쓰거나 고치는 행만 검사한다. 기존 행 때문에 앱 시작이 막히지 않게 한다.
-  -- 처음 건 ck_reports_processed는 처리 필드가 빈 기존 처리 행의 갱신을 막아서 지운다
-  ALTER TABLE reports DROP CONSTRAINT IF EXISTS ck_reports_processed;
+  -- 처음 건 ck_reports_processed는 처리 필드가 빈 기존 처리 행의 갱신을 막아서 지운다.
+  -- DROP CONSTRAINT IF EXISTS는 제약이 없어도 AccessExclusiveLock을 잡으므로, 있을 때만 지워 이관이 끝난 DB의
+  -- 재시작에서 조회를 막지 않는다 (#970 리뷰)
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reports_processed'
+      AND conrelid = 'reports'::regclass) THEN
+    ALTER TABLE reports DROP CONSTRAINT ck_reports_processed;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_reports_processed_fields'
       AND conrelid = 'reports'::regclass) THEN
     ALTER TABLE reports ADD CONSTRAINT ck_reports_processed_fields CHECK (
