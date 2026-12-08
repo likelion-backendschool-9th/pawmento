@@ -21,6 +21,7 @@ import {
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
 import { authorLabel } from "../utils/author";
+import reactionStyles from "./PostReaction.module.css";
 export function PostList({
   life,
   activity = false,
@@ -217,7 +218,7 @@ export function PostList({
 }
 
 // 가입·로그인한 회원의 목록. 서버 카테고리 탭과 최신순 글, "더 보기"(#104-S2, S3).
-// 검색·정렬·좋아요는 서버 API가 없어 그리지 않는다(#104-S10).
+// 카드는 좋아요·댓글 수를 보여 준다. 좋아요·북마크 버튼은 상세에 둔다(#364-S13).
 export function ServerPostList({ posts: api }: { posts: PostApi }) {
   const router = useRouter();
   const search = useSearchParams();
@@ -297,10 +298,17 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
                       {new Date(post.createdAt).toLocaleDateString("ko-KR")}
                     </span>
                     {!post.hidden && (
-                      <span>
-                        <Icon name="comment" size={16} />
-                        <span className="visually-hidden">댓글 </span>
-                        {post.commentCount}
+                      <span className={reactionStyles.counts}>
+                        <span className={reactionStyles.count} data-liked={post.liked}>
+                          <Icon name="heart" size={16} />
+                          <span className="visually-hidden">좋아요{post.liked ? " (내가 누름)" : ""}{" "}</span>
+                          {post.likeCount}
+                        </span>{" "}
+                        <span className={reactionStyles.count}>
+                          <Icon name="comment" size={16} />
+                          <span className="visually-hidden">댓글 </span>
+                          {post.commentCount}
+                        </span>
                       </span>
                     )}
                   </footer>

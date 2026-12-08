@@ -1,0 +1,47 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 25px;
+  border-top: 1px solid #e5eadc;
+  padding-top: 22px;
+}
+
+.actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #dfe6d3;
+  background: var(--mode-card, #fcfdf8);
+  border-radius: 7px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--mode-muted, #6f7d62);
+  min-height: 44px;
+}
+
+.actions > button:is([aria-pressed="true"], [data-liked="true"]) {
+  background: #eaf1de;
+  color: #526d35;
+  border-color: #cfddbb;
+}
+
+.actions > button[aria-disabled="true"] {
+  cursor: wait;
+}
+
+.actions > button:is([aria-pressed="true"], [data-liked="true"]) > svg,
+.count[data-liked="true"] > svg {
+  fill: currentColor;
+}
+
+.counts .count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.counts .count > svg {
+  flex-shrink: 0;
+  margin-left: 0;
+}

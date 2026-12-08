@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Photo } from "@/components/Photo";
 import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
@@ -10,15 +10,17 @@ import { useApp } from "@/app/AppProvider";
 import { categories } from "@/features/community/utils/categories";
 import { isMine } from "@/features/community/utils/ownership";
 import type { Post } from "@/features/community/types/community";
-import type { HiddenPostDetail } from "@/features/community/types/post";
+import type { HiddenPostDetail, PublicPostDetail } from "@/features/community/types/post";
 import type { CommentApi } from "@/features/community/api/commentApi";
 import type { PostApi } from "@/features/community/api/postApi";
 import {
   communityFailure,
+  type PostVisibility,
   useCommunityPetRecheck,
   useLoginRedirect,
   usePost,
   usePostActions,
+  usePostReactions,
 } from "@/features/community/hooks/usePosts";
 import type { ReportApi } from "@/features/report/api/reportApi";
 import { PostReportDialog } from "@/features/report/components/PostReportDialog";
@@ -30,6 +32,7 @@ import {
 } from "@/features/shell/components/LifeUi";
 import { ServerPostComments } from "./ServerPostComments";
 import styles from "./PostDetail.module.css";
+import reactionStyles from "./PostReaction.module.css";
 import { authorFeedHref, authorLabel } from "../utils/author";
 export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
@@ -309,6 +312,39 @@ export function HiddenPostNotice({ post, children }: { post: HiddenPostDetail; c
   );
 }
 
+function ServerPostReactions({ api, post, checkForHiddenPost }: {
+  api: PostApi;
+  post: PublicPostDetail;
+  checkForHiddenPost: () => Promise<PostVisibility>;
+}) {
+  const { reaction, busy, toggle } = usePostReactions(api, post, checkForHiddenPost);
+  const likeCountId = useId();
+  return (
+    <div className={reactionStyles.actions}>
+      <button
+        type="button"
+        aria-label={reaction.liked ? "좋아요 취소" : "좋아요"}
+        aria-describedby={likeCountId}
+        data-liked={reaction.liked}
+        aria-disabled={busy}
+        onClick={() => void toggle("like")}
+      >
+        <Icon name="heart" />
+        <span id={likeCountId}>{reaction.likeCount}</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={reaction.bookmarked}
+        aria-disabled={busy}
+        onClick={() => void toggle("bookmark")}
+      >
+        <Icon name="bookmark" />
+        {reaction.bookmarked ? "북마크됨" : "북마크"} {reaction.bookmarkCount}
+      </button>
+    </div>
+  );
+}
+
 // 가입·로그인한 회원의 상세(#104-S4). 작성자에게는 수정·삭제, 다른 회원에게는 신고하기를 보여 준다(#600).
 export function ServerPostDetail({
   posts: api,
@@ -325,7 +361,7 @@ export function ServerPostDetail({
   const router = useRouter();
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
-  const loaded = usePost(api, postId);
+  const loaded = usePost(api, postId, { refreshOnCommentChange: true });
   const actions = usePostActions(api);
   const reportDialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
@@ -417,12 +453,21 @@ export function ServerPostDetail({
           </div>
         )}
         <p className={s.articleBody}>{post.body}</p>
+        <ServerPostReactions
+          key={`${app.sessionGeneration}:${post.id}`}
+          api={api}
+          post={post}
+          checkForHiddenPost={loaded.checkForHiddenPost}
+        />
       </article>
       <LifeStatus error={error} />
       <ServerPostComments
         key={`${post.id}:${app.account?.id}`}
         api={comments}
         post={post}
+        commentRefresh={loaded.commentRefresh}
+        getCommentRefresh={loaded.getCommentRefresh}
+        countRevision={loaded.commentCountRevision}
         checkForHiddenPost={loaded.checkForHiddenPost}
       />
       {!mine && (

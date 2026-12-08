@@ -29,6 +29,7 @@ export type ApiClient = {
 };
 
 export type MultipartApiClient = ApiClient & { postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => Promise<T> };
+export type JsonDeleteApiClient = ApiClient & { deleteJson: <T>(path: string) => Promise<T> };
 
 type FetchLike = typeof fetch;
 
@@ -37,7 +38,7 @@ export function createApiClient(options?: {
   fetch?: FetchLike;
   // 서버가 오류로 답하면 던지기 전에 알린다. 앱 전체에서 같은 오류를 한곳에서 처리할 때 쓴다(#506-S12의 동의 화면 이동)
   onError?: (error: ApiError) => void;
-}): MultipartApiClient {
+}): MultipartApiClient & JsonDeleteApiClient {
   const baseUrl = options?.baseUrl ?? "/api/v1";
   const fetchImpl = options?.fetch ?? fetch;
 
@@ -100,6 +101,7 @@ export function createApiClient(options?: {
       }),
     delete: (path: string, body?: unknown) =>
       request<void>(path, { method: "DELETE", ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, true),
+    deleteJson: <T>(path: string) => request<T>(path, { method: "DELETE" }),
     postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) =>
       request<void>(
         path,
