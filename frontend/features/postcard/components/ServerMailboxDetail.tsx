@@ -33,10 +33,13 @@ export function MailboxUsage({ petId, api, compact = false, onRemaining }: {
   if (!result || "error" in result) return <LifeStatus loading={!result} error={result?.error} />;
 
   const { showBeta, remainingToday, dailyLimit, remainingLabel, limitNotice } = result.data;
-  if (compact) return <div className={openingStyles.usageCount} role="status">
-    {showBeta && <span className="badge">베타</span>}
-    <strong aria-label={`오늘 남은 횟수 ${remainingToday}회, 전체 ${dailyLimit}회`}>{remainingToday} / {dailyLimit}</strong>
-  </div>;
+  if (compact) return <>
+    <div className={openingStyles.usageCount} role="status">
+      {showBeta && <span className="badge">베타</span>}
+      <strong><span>오늘 남은 횟수</span> {remainingToday} / {dailyLimit}</strong>
+    </div>
+    <small className={openingStyles.usageNotice}>{limitNotice}</small>
+  </>;
   return <div className={lifeStyles.toolbar} role="status">
     {showBeta && <span className="badge">베타</span>}
     <strong>{remainingLabel}</strong>

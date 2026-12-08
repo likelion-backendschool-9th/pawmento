@@ -204,7 +204,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
       <section aria-label="보낼 기록">
         <h2>기억 뽑기</h2>
 
-        {memory?.kind !== "empty" && <button className="button secondary full" type="button" disabled={restoring || drawing} onClick={() => void draw()}>
+        {!conflict && memory?.kind !== "empty" && <button className="button secondary full" type="button" disabled={restoring || drawing} onClick={() => void draw()}>
           <Icon name="shuffle" size={18} />
           {drawing ? "기억을 뽑는 중…" : drawLabel}
         </button>}
@@ -286,10 +286,13 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
         setCheckingUsage(true);
         refreshUsage();
       }}>남은 횟수 다시 확인</button>}
-      {conflict && source && canRetry && <button className="button secondary" type="button" onClick={() => {
-        setExplanation((current) => ({ text: current?.text ?? "", required: true }));
-        noteInput.current?.focus();
-      }}>{conflict.noteLabel}</button>}
+      {conflict && source && canRetry && <div className={lifeStyles.inlineActions}>
+        <button className="button secondary" type="button" onClick={() => void draw()}>{conflict.redrawLabel}</button>
+        <button className="button secondary" type="button" onClick={() => {
+          setExplanation((current) => ({ text: current?.text ?? "", required: true }));
+          noteInput.current?.focus();
+        }}>{conflict.noteLabel}</button>
+      </div>}
     </form>}
   </MailboxOpening>;
 }

@@ -239,13 +239,16 @@
 }
 .form :global(.button.primary):disabled { background: #e5dceb; color: #594d66; opacity: 1; }
 .requestActions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   margin-top: 8px;
 }
-.requestActions :global(.button.primary) { flex: 1; margin-top: 0; }
-.usageCount { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.requestActions :global(.button.primary) { margin-top: 0; }
+.usageCount { display: flex; align-items: center; gap: 6px; font-size: .82rem; }
+.usageCount strong span { display: block; }
+.usageNotice { grid-column: 1 / -1; color: #5e506c; }
 .form details { color: #5e506c; font-size: .84rem; line-height: 1.55; }
 .form summary { cursor: pointer; padding: 5px 9px; }
 .form p { margin: 0; }
