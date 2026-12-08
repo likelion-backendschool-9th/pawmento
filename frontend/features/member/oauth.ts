@@ -40,21 +40,26 @@ export function startSocialLogin(input: {
   const stored: StoredRequest = { provider: input.provider, state, returnTo: input.returnTo };
   input.storage.setItem(STORAGE_KEY, JSON.stringify(stored));
 
+  return authorizeUrl(input.provider, input.clientId, input.origin, state);
+}
+
+// 로그인과 연결이 같은 인가 주소를 쓴다. 콜백 주소도 같아서 제공자 콘솔에 주소를 더 등록하지 않는다 (#927)
+function authorizeUrl(provider: SocialProvider, clientId: string, origin: string, state: string): string {
   const params = new URLSearchParams({
     response_type: "code",
-    client_id: input.clientId,
-    redirect_uri: callbackUri(input.origin, input.provider),
+    client_id: clientId,
+    redirect_uri: callbackUri(origin, provider),
     state,
     // 브라우저에 로그인된 제공자 계정으로 바로 넘어가지 않고 계정을 고르게 한다. 카카오·구글 모두 같은 값이다 (#455)
     prompt: "select_account",
   });
   // 카카오는 동의 항목을 콘솔에서 정하고, 구글은 요청에 범위를 적는다
-  if (input.provider === "google") {
+  if (provider === "google") {
     params.set("scope", "openid email profile");
     // 탈퇴 회원을 하드 삭제할 때 연결을 끊으려면 refresh 토큰이 필요하다. 구글은 처음 동의할 때만 준다 (#155-S28)
     params.set("access_type", "offline");
   }
-  return `${AUTHORIZE_URL[input.provider]}?${params}`;
+  return `${AUTHORIZE_URL[provider]}?${params}`;
 }
 
 // 콜백에서 한 번만 부른다. 맞든 틀리든 저장한 값은 지워서 같은 state를 다시 쓸 수 없게 한다
@@ -145,4 +150,39 @@ export async function destinationAfterSocialLogin(
   } catch {
     return returnTo;
   }
+}
+
+// 소셜 계정 연결 (#927). state는 화면이 만들지 않고 서버가 준 값을 쓴다. 서버가 회원·브라우저와 묶어 확인한다 (#109-R4).
+// 콜백 화면은 이 탭에 남긴 연결 요청을 보고 로그인과 구분한다
+const LINK_STORAGE_KEY = "pawmento.socialLink";
+
+export function startSocialLink(input: { provider: SocialProvider; clientId: string; origin: string; state: string; storage: KeyValueStorage }): string {
+  input.storage.setItem(LINK_STORAGE_KEY, JSON.stringify({ provider: input.provider, state: input.state }));
+  return authorizeUrl(input.provider, input.clientId, input.origin, input.state);
+}
+
+// 콜백에서 한 번만 부른다. 연결 요청이 있으면 맞든 틀리든 지운다. 연결 요청이 없으면 로그인 콜백이다
+export function consumeSocialLink(input: { provider: SocialProvider; state: string | null; storage: KeyValueStorage }): "link" | "mismatch" | null {
+  const raw = input.storage.getItem(LINK_STORAGE_KEY);
+  if (!raw) return null;
+  input.storage.removeItem(LINK_STORAGE_KEY);
+  try {
+    const stored = JSON.parse(raw) as { provider?: string; state?: string };
+    return stored.provider === input.provider && !!input.state && stored.state === input.state ? "link" : "mismatch";
+  } catch {
+    return "mismatch";
+  }
+}
+
+// 연결 결과 문구. 콜백이 남기고 내 계정 설정이 한 번 꺼내 보여 준다 (#927)
+const LINK_RESULT_STORAGE_KEY = "pawmento.socialLinkResult";
+
+export function rememberSocialLinkResult(storage: KeyValueStorage, message: string) {
+  storage.setItem(LINK_RESULT_STORAGE_KEY, message);
+}
+
+export function takeSocialLinkResult(storage: KeyValueStorage): string | null {
+  const message = storage.getItem(LINK_RESULT_STORAGE_KEY);
+  storage.removeItem(LINK_RESULT_STORAGE_KEY);
+  return message;
 }

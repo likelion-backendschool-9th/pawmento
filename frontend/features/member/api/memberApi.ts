@@ -1,8 +1,18 @@
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
-import type { SocialProvider } from "../oauth.ts";
+import { isSocialProvider, type SocialProvider } from "../oauth.ts";
 import type { Account, Credentials, WithdrawalRequest } from "../types/account.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { locationConsentVersion, type ConsentPolicy, type SignUpConsent } from "../consent.ts";
+
+type SocialAccountsDto = { hasPassword: boolean; socialAccounts: { provider: string; linkedAt: string }[] };
+
+// 내 로그인 방법. 연결된 제공자는 화면이 쓰는 소문자 이름으로 바꾼다 (#927, #109-S5)
+export type SocialAccounts = { hasPassword: boolean; linked: SocialProvider[] };
+
+function toSocialAccounts(dto: SocialAccountsDto): SocialAccounts {
+  const linked = dto.socialAccounts.map((account) => account.provider.toLowerCase()).filter(isSocialProvider);
+  return { hasPassword: dto.hasPassword, linked };
+}
 
 type MemberDto = {
   id: number | string;
@@ -112,6 +122,29 @@ export function createMemberApi(http: ApiClient) {
     // 이메일 인증 토큰으로 비밀번호를 바꾼다. 204라 돌려받을 값이 없고, 로그인 상태로 만들지 않는다 (#280)
     async resetPassword(input: { email: string; verificationToken: string; newPassword: string }) {
       await http.post<void>("/auth/password-reset", input);
+    },
+    // 내 로그인 방법 목록 (#927, #109-S5)
+    async socialAccounts(): Promise<SocialAccounts> {
+      return toSocialAccounts(await http.get<SocialAccountsDto>("/members/me/social-accounts"));
+    },
+    // 연결 시작. 서버가 준 state를 제공자 인가 주소에 싣는다. 브라우저 확인값은 SOCIAL_LINK 쿠키로 온다 (#109-R4)
+    async startSocialLink(provider: SocialProvider): Promise<string> {
+      return (await http.post<{ state: string }>(`/members/me/social-accounts/${provider}/link-state`)).state;
+    },
+    // 연결 완료. 제공자가 거절하면 401, 연결 요청 확인이 안 맞으면 403이다. 로그인 만료가 아니라 다시 연결할 일이라
+    // SOCIAL_LINK_RETRY로 알린다. 다른 계정에 이미 연결된 계정(409)은 서버 문구를 그대로 둔다 (#109-S10·S17·S20)
+    async linkSocial(provider: SocialProvider, input: { code: string; state: string; redirectUri: string }): Promise<SocialAccounts> {
+      try {
+        return toSocialAccounts(await http.post<SocialAccountsDto>(`/members/me/social-accounts/${provider}`, input));
+      } catch (cause) {
+        if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403))
+          throw new ApplicationError("SOCIAL_LINK_RETRY", "연결하지 못했어요. 다시 연결해 주세요.");
+        throw cause;
+      }
+    },
+    // 연결 해제. 본문은 없지만 서버가 JSON 형식을 요구해 빈 객체를 보낸다. 마지막 로그인 방법이면 409다 (#109-S12·S13)
+    async unlinkSocial(provider: SocialProvider): Promise<void> {
+      await http.delete(`/members/me/social-accounts/${provider}`, {});
     },
     // 본인 확인 값(비밀번호, 소셜로만 가입했으면 가입 이메일)으로 탈퇴한다. 204면 서버가 로그인 쿠키를 이미 지웠다 (#155-S1·S27, #701-S2·S3).
     // 400·409는 서버가 탈퇴를 거절한 것이라 WITHDRAWAL_REJECTED로 알린다. 그 밖의 실패(네트워크·401·5xx)는 탈퇴됐는지 알 수 없어 그대로 던진다 (#701-S4·S5)
