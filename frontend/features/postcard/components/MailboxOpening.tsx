@@ -32,10 +32,12 @@ export function MailboxOpening({ archiveHref, opening, children }: {
   return (
     <section className={styles.mailboxPage} aria-label="기억의 우체통"
       data-phase={intro ? "intro" : opening ? "opening" : "ready"}>
-      <CollectionHeading title="기억의 우체통">
-        <RecordActionLink href={archiveHref} icon="bookmark">보관함</RecordActionLink>
-      </CollectionHeading>
       <div className={styles.scene}>
+        <div className={styles.heading}>
+          <CollectionHeading title="기억의 우체통">
+            <RecordActionLink href={archiveHref} icon="bookmark">보관함</RecordActionLink>
+          </CollectionHeading>
+        </div>
         <div className={styles.garden} aria-hidden="true" />
         <div className={styles.closedDoor} aria-hidden="true" />
         <div className={styles.art} aria-hidden="true">
