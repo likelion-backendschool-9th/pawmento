@@ -11,12 +11,17 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.pawmento.member.domain.MemberRole;
 import com.pawmento.member.domain.MemberStatus;
 
 import jakarta.persistence.LockModeType;
 
 interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 	Optional<MemberJpaEntity> findByEmail(String email);
+
+	// 엔티티가 아닌 값 조회라 영속성 컨텍스트에 있는 회원을 쓰지 않고 지금 DB 역할을 읽는다 (#865 리뷰)
+	@Query("select m.role from MemberJpaEntity m where m.id = :id")
+	Optional<MemberRole> findCurrentRole(@Param("id") Long id);
 
 	boolean existsByEmail(String email);
 	boolean existsByNicknameAndTag(String nickname, String tag);

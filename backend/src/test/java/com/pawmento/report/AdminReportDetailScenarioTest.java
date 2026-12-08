@@ -100,7 +100,7 @@ class AdminReportDetailScenarioTest {
 				"createdAt", "version", "snapshotExpired", "snapshot", "targetState", "targetVersion", "processedBy",
 				"processedAt", "resolutionNote");
 		assertThat(json.get("snapshot").properties().stream().map(Map.Entry::getKey).toList())
-			.containsExactlyInAnyOrder("title", "body", "categoryCode", "targetVersion");
+			.containsExactlyInAnyOrder("title", "body", "categoryCode", "targetVersion", "images");
 
 		// 작성자가 글을 지워도 상세는 열리고, 공개 상세는 404다
 		mvc.perform(delete(POSTS + "/" + postId).cookie(author.cookie())).andExpect(status().isNoContent());

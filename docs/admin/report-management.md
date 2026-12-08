@@ -33,7 +33,7 @@
 ### Q4 — 접수 스냅샷과 운영 상세
 
 - #112의 접수 트랜잭션에서 글 한 행을 읽어 `snapshot_title`, `snapshot_body`, `snapshot_category_code`, `snapshot_target_version`과 대상 작성자 ID `target_author_id`를 함께 저장한다. 캡처 시각은 `created_at`과 같다. 상세의 `authorId`와 작성자 본인 처리 판정은 `target_author_id`를 사용하므로, 대상 행을 찾을 수 없어도 작성자 ID가 남는다. (고침 #112: 대상 행 없는 신고에서도 작성자 확인, PR #276 리뷰) 신고 전용 데이터에 닉네임·이메일·연락처·IP·요청 헤더를 복제하지 않는다.
-- 상세는 `reportId`, `targetType`, `targetId`, `reporterId`, `authorId`, `status`, `reasonType`, `reasonDetail`, `createdAt`, 신고 `version`, `snapshot`(당시 `title`(제목 없는 대상은 null), `body`, `targetVersion`, 글이면 `categoryCode`), 현재 `targetState`와 `targetVersion`을 반환한다. 현재 대상을 찾을 수 없으면 `targetState: MISSING`, `targetVersion: null`이다. (고침 #112: 대상 일반화) 처리 뒤에는 `processedBy`, `processedAt`, `resolutionNote`를 반환한다. 신고자·작성자 정보는 내부 ID까지만 제공하고, 판단 자료는 신고 당시 내용으로 한정한다.
+- 상세는 `reportId`, `targetType`, `targetId`, `reporterId`, `authorId`, `status`, `reasonType`, `reasonDetail`, `createdAt`, 신고 `version`, `snapshot`(당시 `title`(제목 없는 대상은 null), `body`, `targetVersion`, 글이면 `categoryCode`, 신고 당시 이미지 `images`(고침 #865: [신고 당시 이미지](report-snapshot-images.md#865-r1-상세에-신고-당시-이미지-목록-싣기))), 현재 `targetState`와 `targetVersion`을 반환한다. 현재 대상을 찾을 수 없으면 `targetState: MISSING`, `targetVersion: null`이다. (고침 #112: 대상 일반화) 처리 뒤에는 `processedBy`, `processedAt`, `resolutionNote`를 반환한다. 신고자·작성자 정보는 내부 ID까지만 제공하고, 판단 자료는 신고 당시 내용으로 한정한다.
 - 작성자가 삭제한 글의 만료 전 스냅샷은 유지하고 현재 상태를 DELETED로 표시한다. 공개 상세는 404다. 작성자가 회원 탈퇴하고 30일 보관이 끝나면 글 행까지 지워지고(현재 상태 `MISSING`), 처리 대기 여부와 상관없이 스냅샷(제목·본문·이미지 참조)을 지우고 `snapshot_cleared_at`을 적는다. 신고 행과 `target_author_id`·`snapshot_target_version`은 유지한다([회원 탈퇴](../member/withdrawal.md) Q6·#155-S29, [#511](https://github.com/likelion-backendschool-9th/pawmento/issues/511)).
 - RESOLVED 또는 DISMISSED 처리 시점부터 1년이 지나면 `snapshot_title`, `snapshot_body`, `reason_detail`을 지운다. 신고 행과 재신고 판정에 쓰는 `snapshot_target_version`, 작성자 본인 판정에 쓰는 `target_author_id`는 유지한다. (고침 #112: 컬럼 이름 통일) PENDING은 처리 전에 정리하지 않는다. 다만 작성자 탈퇴 30일 뒤 지우는 경우(위의 탈퇴 규칙)는 PENDING도 정리하고, 관리자는 대상 없음으로 처리한다 (고침 #511). 만료 상세는 `snapshot: null`, `snapshotExpired: true`로 반환한다. 정리 작업은 첫 만료 전에 별도 PR로 진행한다.
 - 만료된 신고는 목록에도 남고, 위 목록 계약에 따라 `snapshotTitle: null`과 `snapshotExpired: true`를 반환한다.
@@ -101,7 +101,9 @@
   "status": "RESOLVED", "reasonType": "OTHER", "reasonDetail": "광고 링크가 반복돼요",
   "createdAt": "2026-12-05T05:00:00Z", "version": 1,
   "snapshotExpired": false,
-  "snapshot": { "title": "신고 당시 제목", "body": "신고 당시 본문", "categoryCode": "FREE", "targetVersion": 2 },
+  "snapshot": { "title": "신고 당시 제목", "body": "신고 당시 본문", "categoryCode": "FREE", "targetVersion": 2,
+    "images": [{ "assetId": 11, "contentUrl": "/api/v1/admin/reports/101/images/11/content",
+      "thumbnailUrl": "/api/v1/admin/reports/101/images/11/thumbnail" }] },
   "targetState": "HIDDEN", "targetVersion": 4,
   "processedBy": 1, "processedAt": "2026-12-08T01:00:00Z", "resolutionNote": "광고 글 확인"
 }

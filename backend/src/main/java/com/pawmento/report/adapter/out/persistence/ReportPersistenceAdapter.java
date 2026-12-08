@@ -78,6 +78,16 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	}
 
 	@Override
+	public List<Long> findAssetIds(Long reportId) {
+		return snapshotAttachments.findAssetIdsOf(reportId);
+	}
+
+	@Override
+	public boolean existsInSnapshot(Long reportId, Long assetId) {
+		return snapshotAttachments.existsInLiveSnapshot(reportId, assetId);
+	}
+
+	@Override
 	public Optional<PreviousReport> findLatest(TargetType targetType, Long targetId, Long reporterId) {
 		return reportJpaRepository
 			.findFirstByTargetTypeAndTargetIdAndReporterIdOrderByIdDesc(targetType.name(), targetId, reporterId)
