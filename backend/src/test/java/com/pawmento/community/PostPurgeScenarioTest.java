@@ -156,6 +156,28 @@ class PostPurgeScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#364-S8 [이관] 회원이나 글을 직접 지우면 DB가 연관된 좋아요만 지운다")
+	void cascadesLikesWhenMemberOrPostIsDeletedDirectly() {
+		transaction.executeWithoutResult(status -> {
+			status.setRollbackOnly();
+			long liker = insertMemberWithoutPet();
+			long author = insertMemberWithoutPet();
+			long removed = insertPostWithoutCommentsOrAttachments(author);
+			long kept = insertPostWithoutCommentsOrAttachments(author);
+			jdbcTemplate.update("insert into post_likes (post_id, member_id) values (?, ?), (?, ?), (?, ?)",
+				kept, liker, removed, author, kept, author);
+
+			assertThat(jdbcTemplate.update("delete from member where id = ?", liker)).isEqualTo(1);
+			assertThat(likeMemberIds(kept)).containsExactly(author);
+			assertThat(likeMemberIds(removed)).containsExactly(author);
+
+			assertThat(jdbcTemplate.update("delete from posts where id = ?", removed)).isEqualTo(1);
+			assertThat(likeMemberIds(removed)).isEmpty();
+			assertThat(likeMemberIds(kept)).containsExactly(author);
+		});
+	}
+
+	@Test
 	@DisplayName("#155-S34 [동시성] 작성자가 글 사진을 바꾸는 중에 하드 삭제가 시작되면 수정이 끝나기를 기다린 뒤 지워, 새로 붙인 사진까지 참조가 풀려 DELETING이다")
 	void waitsForEditInFlight() throws Exception {
 		long writer = memberWithPet();
@@ -228,6 +250,27 @@ class PostPurgeScenarioTest {
 	private long likeRowsForPurge(long memberId, long postId) {
 		return jdbcTemplate.queryForObject("select count(*) from post_likes where member_id = ? or post_id = ?",
 			Long.class, memberId, postId);
+	}
+
+	private long insertMemberWithoutPet() {
+		String unique = UUID.randomUUID().toString();
+		return jdbcTemplate.queryForObject("""
+			insert into member (email, nickname, tag, role, created_at)
+			values (?, ?, '0001', 'USER', now())
+			returning id
+			""", Long.class, unique + "@test.example", "좋아요" + unique.substring(0, 8));
+	}
+
+	private long insertPostWithoutCommentsOrAttachments(long authorId) {
+		return jdbcTemplate.queryForObject("""
+			insert into posts (author_id, category_id, title, body, created_at, updated_at, version)
+			select ?, id, '제목', '본문', now(), now(), 0 from post_categories where code = 'LIFE'
+			returning id
+			""", Long.class, authorId);
+	}
+
+	private List<Long> likeMemberIds(long postId) {
+		return jdbcTemplate.queryForList("select member_id from post_likes where post_id = ?", Long.class, postId);
 	}
 
 }
