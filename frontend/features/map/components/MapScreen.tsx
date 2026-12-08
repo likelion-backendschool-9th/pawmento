@@ -250,7 +250,8 @@ export function MapScreen({
         )}
 
         {/* 핀이 없는 지역에도 지도를 가리는 안내를 띄우지 않는다(#967-S3) */}
-        {locate.button}
+        {/* 내 위치는 실제 지도에서만 옮길 수 있다. 예시 지도에서는 버튼을 숨겨 위치를 읽지 않는다(#967-S4) */}
+        {clientId && !naverFailed && locate.button}
         {locate.notice}
       </div>
         {selected && (
