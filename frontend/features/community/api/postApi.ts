@@ -1,6 +1,7 @@
 import type { ApiClient } from "../../../lib/http/apiClient.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
+  PostAuthor,
   PostAttachment,
   PostCategory,
   PostDetail,
@@ -23,6 +24,8 @@ type PostSummaryDto = {
   thumbnailUrl: unknown;
   commentCount: unknown;
   hidden?: boolean;
+  authorNickname?: string | null;
+  authorTag?: string | null;
 };
 
 type PostDto = {
@@ -38,6 +41,8 @@ type PostDto = {
   commentCount: unknown;
   hidden?: boolean;
   hiddenNotice?: unknown;
+  authorNickname?: string | null;
+  authorTag?: string | null;
 };
 
 type PostPageDto = {
@@ -120,6 +125,13 @@ function toCommentCount(value: unknown): number {
   return value;
 }
 
+// 서버는 탈퇴한 작성자의 태그를 null로 준다. 그때는 닉네임도 보여 주지 않는다 (#607-S3)
+function toAuthor(dto: { authorNickname?: string | null; authorTag?: string | null }): PostAuthor {
+  return typeof dto.authorNickname === "string" && typeof dto.authorTag === "string"
+    ? { nickname: dto.authorNickname, tag: dto.authorTag }
+    : null;
+}
+
 function toSummary(dto: PostSummaryDto): PostSummary {
   const fields = {
     id: toId(dto.postId, "글 id"),
@@ -127,6 +139,7 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     categoryName: dto.categoryName,
     title: dto.title,
     authorId: toNullableId(dto.authorId, "작성자 id"),
+    author: toAuthor(dto),
     createdAt: dto.createdAt,
   };
   if (dto.hidden === true) {
@@ -151,6 +164,7 @@ function toDetail(dto: PostDto): PostDetail {
     categoryName: dto.categoryName,
     title: dto.title,
     authorId: toNullableId(dto.authorId, "작성자 id"),
+    author: toAuthor(dto),
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
   };

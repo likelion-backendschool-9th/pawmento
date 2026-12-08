@@ -20,6 +20,7 @@ import {
   DemoNote,
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
+import { authorLabel } from "../utils/author";
 export function PostList({
   life,
   activity = false,
@@ -292,7 +293,7 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
                   {!post.hidden && <p>{post.preview}</p>}
                   <footer>
                     <span>
-                      {isMine(post.authorId, account?.id) ? "나" : "보호자"} ·{" "}
+                      {authorLabel(post.author)} ·{" "}
                       {new Date(post.createdAt).toLocaleDateString("ko-KR")}
                     </span>
                     {!post.hidden && (
