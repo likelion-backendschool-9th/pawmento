@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.community.application.exception.PostConcurrentModificationException;
@@ -33,6 +34,7 @@ import com.pawmento.community.application.port.in.DeletePostCommand;
 import com.pawmento.community.application.port.in.DeletePostUseCase;
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
+import com.pawmento.community.application.port.in.HidePostForReportUseCase;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
 import com.pawmento.community.domain.Post;
@@ -73,6 +75,12 @@ class PostConcurrentUpdateTest {
 
 	@Autowired
 	private DeletePostUseCase deletePostUseCase;
+
+	@Autowired
+	private HidePostForReportUseCase hidePostForReportUseCase;
+
+	@Autowired
+	private TransactionTemplate transaction;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -127,6 +135,28 @@ class PostConcurrentUpdateTest {
 		assertThat(row.get("title")).isEqualTo("먼저 고친 제목");
 		assertThat(row.get("body")).isEqualTo("먼저 고친 본문");
 		assertThat(row.get("deleted_at")).isNull();
+	}
+
+	@Test
+	@DisplayName("#864-S5 [동시성] 글을 읽은 수정 요청보다 숨김이 먼저 커밋하면 수정은 409이고 원래 본문이 남는다")
+	void editAfterConcurrentHideIsRejected() throws Exception {
+		Member author = loginAsNewMember();
+		Long postId = createPostUseCase.create(new CreatePostCommand(author.id(), "CARE", "원래 제목", "원래 본문"));
+		jdbcTemplate.update("UPDATE posts SET version = 3 WHERE id = ?", postId);
+		afterNextLoad.set(() -> inOtherThread(() -> transaction
+			.executeWithoutResult(status -> hidePostForReportUseCase.hide(postId, 3L))));
+
+		editPost(author.cookie(), postId, "늦은 수정", "늦은 본문").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONFLICT"))
+			.andExpect(result -> assertThat(result.getResolvedException())
+				.isInstanceOf(PostConcurrentModificationException.class));
+
+		transaction.executeWithoutResult(status -> {
+			Map<String, Object> row = jdbcTemplate.queryForMap("SELECT hidden_at, version, body FROM posts WHERE id = ?",
+					postId);
+			assertThat(row.get("hidden_at")).isNotNull();
+			assertThat(row).containsEntry("version", 4L).containsEntry("body", "원래 본문");
+		});
 	}
 
 	@Test
