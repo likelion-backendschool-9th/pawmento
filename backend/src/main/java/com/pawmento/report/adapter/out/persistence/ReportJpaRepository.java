@@ -74,4 +74,17 @@ interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 			""")
 	int clearSnapshotsOfAuthor(@Param("targetAuthorId") Long targetAuthorId, @Param("clearedAt") Instant clearedAt);
 
+	// #649 처리·기각한 지 1년 지난 신고의 보관본과 상세 사유를 지운다. 처리 시각이 없는 예전 처리 행은 접수 시각으로 본다.
+	// 하드 삭제로 보관본만 먼저 비운 신고는 비운 시각을 그대로 두고 남은 상세 사유만 지운다. 이미 다 지운 신고는 다시 갱신하지 않는다.
+	// 관리자가 먼저 읽어 둔 신고를 저장하면 @Version 충돌로 거절되도록 버전을 올린다
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update ReportJpaEntity r
+			set r.snapshotTitle = null, r.snapshotBody = null, r.reasonDetail = null,
+			  r.snapshotClearedAt = coalesce(r.snapshotClearedAt, :clearedAt), r.version = r.version + 1
+			where r.status in ('RESOLVED', 'DISMISSED') and coalesce(r.processedAt, r.createdAt) <= :cutoff
+			  and (r.snapshotClearedAt is null or r.reasonDetail is not null)
+			""")
+	int clearSnapshotsOfDecidedBefore(@Param("cutoff") Instant cutoff, @Param("clearedAt") Instant clearedAt);
+
 }

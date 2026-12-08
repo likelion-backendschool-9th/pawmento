@@ -257,6 +257,18 @@
   background: var(--brand-primary);
   color: var(--color-white);
 }
+/* 일반 모드의 다이어리 지도는 칸 전환 없이 기억 핀 제목만 둔다(#979-S1) */
+.switchLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 12px;
+  color: var(--mode-ink);
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+}
+.switchLabel svg { color: var(--brand-primary); }
 .switch button:focus-visible,
 .switch a:focus-visible {
   outline: 2px solid var(--focus-ring);

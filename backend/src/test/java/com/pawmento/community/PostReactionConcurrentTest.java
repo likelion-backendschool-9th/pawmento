@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,8 +37,8 @@ class PostReactionConcurrentTest extends PostReactionFixtures {
 		long postId = lifePost(member);
 
 		ResultActions second = overlapWhilePostIsLocked(transaction, jdbc,
-			() -> assertThatCode(() -> expectLiked(putLike(member, postId))).doesNotThrowAnyException(),
-			() -> putLike(member, postId));
+			() -> assertThatCode(() -> expectLiked(putReaction(LIKE, member, postId))).doesNotThrowAnyException(),
+			() -> putReaction(LIKE, member, postId));
 		expectLiked(second);
 		assertThat(jdbc.queryForList("select member_id from post_likes where post_id = ?", Long.class, postId))
 			.containsExactly(member.id());
@@ -51,31 +53,39 @@ class PostReactionConcurrentTest extends PostReactionFixtures {
 	}
 
 	@Test
-	@DisplayName("#364-S9 [동시성] 하드 삭제가 먼저 잠그면 기다리던 좋아요는 404이고 행이 남지 않는다")
-	void rejectsLikeAfterInFlightPurge() throws Exception {
-		Member author = loginWithPet();
-		Member liker = loginWithPet();
-		long postId = lifePost(author);
+	@DisplayName("#364-S9 [동시성] 하드 삭제가 먼저 잠그면 기다리던 좋아요·북마크는 404이고 행이 남지 않는다")
+	void rejectsReactionsAfterInFlightPurge() throws Exception {
+		Member reader = loginWithPet();
+		for (String path : List.of(LIKE, BOOKMARK)) {
+			Member author = loginWithPet();
+			long postId = lifePost(author);
 
-		overlapWhilePostIsLocked(transaction, jdbc, () -> purge.deleteWrittenBy(author.id()), () -> putLike(liker, postId))
-			.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
-		assertThat(likeRows(postId)).isZero();
+			overlapWhilePostIsLocked(transaction, jdbc, () -> purge.deleteWrittenBy(author.id()),
+				() -> putReaction(path, reader, postId))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
+			assertThat(likeRows(postId)).as("%s 요청 뒤 좋아요 행", path).isZero();
+			assertThat(bookmarkRows(postId)).as("%s 요청 뒤 북마크 행", path).isZero();
+		}
 	}
 
 	@Test
-	@DisplayName("#364-S9 [동시성] 숨김이 먼저 잠그면 기다리던 좋아요는 404이고 행이 남지 않는다")
-	void rejectsLikeAfterInFlightHide() throws Exception {
+	@DisplayName("#364-S9 [동시성] 숨김이 먼저 잠그면 기다리던 좋아요·북마크는 404이고 행이 남지 않는다")
+	void rejectsReactionsAfterInFlightHide() throws Exception {
 		Member author = loginWithPet();
-		long postId = lifePost(author);
-		long versionBefore = version(postId);
+		for (String path : List.of(LIKE, BOOKMARK)) {
+			long postId = lifePost(author);
+			long versionBefore = version(postId);
 
-		overlapWhilePostIsLocked(transaction, jdbc, () -> hidePost.hide(postId, versionBefore), () -> putLike(author, postId))
-			.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
-		assertThat(likeRows(postId)).isZero();
+			overlapWhilePostIsLocked(transaction, jdbc, () -> hidePost.hide(postId, versionBefore),
+				() -> putReaction(path, author, postId))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
+			assertThat(likeRows(postId)).as("%s 요청 뒤 좋아요 행", path).isZero();
+			assertThat(bookmarkRows(postId)).as("%s 요청 뒤 북마크 행", path).isZero();
+		}
 	}
 
-	private ResultActions putLike(Member member, long postId) throws Exception {
-		return mvc.perform(put(LIKE, postId).cookie(member.cookie()));
+	private ResultActions putReaction(String path, Member member, long postId) throws Exception {
+		return mvc.perform(put(path, postId).cookie(member.cookie()));
 	}
 
 	private static void expectLiked(ResultActions response) throws Exception {

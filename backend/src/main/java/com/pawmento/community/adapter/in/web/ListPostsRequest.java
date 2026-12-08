@@ -26,12 +26,13 @@ record ListPostsRequest(
 		@Max(value = MAX_SIZE, message = SIZE_MESSAGE)
 		Integer size,
 
-		@Min(value = 1, message = "cursor는 1 이상으로 보내 주세요.")
+		@Min(value = 1, message = CURSOR_MESSAGE)
 		Long cursor) {
 
 	static final int DEFAULT_SIZE = 20;
 	static final int MAX_SIZE = 50;
-	private static final String SIZE_MESSAGE = "size는 1~50 사이로 보내 주세요.";
+	static final String SIZE_MESSAGE = "size는 1~50 사이로 보내 주세요.";
+	static final String CURSOR_MESSAGE = "cursor는 1 이상으로 보내 주세요.";
 
 	// size를 보내지 않으면 20개씩 준다
 	int sizeOrDefault() {

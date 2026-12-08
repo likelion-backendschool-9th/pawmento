@@ -1,13 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createWalkShareCard } from "./walkShareCard";
+import { useApp } from "@/app/AppProvider";
+import type { ShareMap } from "../utils/walkShareMap";
 import styles from "./WalkShareButton.module.css";
 
-type Props = Parameters<typeof createWalkShareCard>[0] & { activityStatus: "ready" | "loading" | "failed"; retryActivities: () => void };
+type Props = Omit<Parameters<typeof createWalkShareCard>[0], "map"> & {
+  activityStatus: "ready" | "loading" | "failed";
+  retryActivities: () => void;
+  // 서버 산책이면 지도 바탕을 받는다. 데모·예시 산책은 null이다(#979-R5)
+  mapWalkId?: string | null;
+};
 
-export function WalkShareButton({ activityStatus, retryActivities, ...props }: Props) {
+export function WalkShareButton({ activityStatus, retryActivities, mapWalkId = null, ...props }: Props) {
   const pending = useRef(false);
+  // 공유 창은 누른 직후에 열어야 해서(iOS는 기다리면 막는다) 지도는 버튼이 보일 때 미리 받아 둔다
+  const { dependencies } = useApp();
+  const map = useRef<Promise<ShareMap | null> | null>(null);
+  useEffect(() => {
+    map.current = mapWalkId ? dependencies.walkHistory.loadShareMap(mapWalkId).catch(() => null) : Promise.resolve(null);
+  }, [dependencies, mapWalkId]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -17,7 +30,7 @@ export function WalkShareButton({ activityStatus, retryActivities, ...props }: P
     setBusy(true);
     setStatus("");
     try {
-      const file = await createWalkShareCard(props);
+      const file = await createWalkShareCard({ ...props, map: await (map.current ?? Promise.resolve(null)) });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "PawMento 산책 기록" });
       } else {

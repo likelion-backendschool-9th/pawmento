@@ -35,7 +35,7 @@ export function WalkReturnBar({ pathname }: { pathname: string }) {
           active.openOuting();
         }}
       >
-        {action} <Icon name="chevron" size={16} />
+        <span>{action}</span><Icon name="chevron" size={16} />
       </Link>
     </aside>
   );

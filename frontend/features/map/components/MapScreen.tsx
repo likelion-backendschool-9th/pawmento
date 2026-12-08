@@ -80,6 +80,7 @@ export function MapScreen({
   const request = useRef(0);
   // 산책 세션은 탭을 바꿔도 유지하고, 각 탭의 표시 내용만 나눈다.
   const view = initialView;
+  const diaryMap = view === "pins" || (view === "walks" && garden);
   const router = useRouter();
   const openOuting = useCallback(() => router.push(`/pets/${pet.id}/map/walk`), [router, pet.id]);
   useWalkMapView(pet.id, view === "outing", openOuting);
@@ -150,12 +151,13 @@ export function MapScreen({
 
   return (
     <>
-      {view !== "outing" && <CollectionHeading
+      {/* 일반 모드의 산책 기록은 홈에서 들어오므로 다이어리 칸 없이 자체 제목을 쓴다(#979-S1) */}
+      {diaryMap && <CollectionHeading
         title="추억 지도"
         body="추억을 남긴 장소를 지도에서 찾아봐요."
       />}
-      {view !== "outing" && <ArchiveNavigation petId={pet.id} active="map" />}
-      {view !== "outing" && <MemoryMapSwitch petId={pet.id} view={view} />}
+      {diaryMap && <ArchiveNavigation petId={pet.id} active="map" />}
+      {diaryMap && <MemoryMapSwitch petId={pet.id} mode={pet.mode} view={view} />}
       {ready && view === "outing" && completed && <WalkResultDialog
         key={completed.walk.walkId}
         walkId={completed.walk.walkId}
@@ -198,7 +200,7 @@ export function MapScreen({
           ) : <p role="status">산책을 확인하고 있어요…</p>}
         </div>
       ) : view === "walks" ? (
-        <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />
+        <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} standalone={!garden} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />
       ) : (
       <>
       <div className={styles.stage} data-mode={pet.mode} aria-busy={loading}>

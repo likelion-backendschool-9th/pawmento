@@ -6,7 +6,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public interface WalkActivityUseCase {
-	enum Kind { STOOL, URINE, PHOTO }
+	// 산책 중 남기는 기록은 사진만 쓴다. 배변·소변은 없앴다 (#979-R6)
+	enum Kind { PHOTO }
 
 	record Activity(UUID id, Kind kind, double latitude, double longitude, Instant recordedAt, boolean hasPhoto) {}
 
