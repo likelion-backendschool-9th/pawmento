@@ -46,10 +46,12 @@ class AdminReportControllerTest {
 	@CsvSource(delimiter = '|', textBlock = """
 			status=            | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
 			status=pending     | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
+			status=%C3%28     | status는 PENDING, RESOLVED, DISMISSED 중 하나여야 해요.
 			size=              | size는 1 이상 50 이하의 정수여야 해요.
 			size=0             | size는 1 이상 50 이하의 정수여야 해요.
 			cursor=            | cursor는 양의 정수 신고 ID여야 해요.
 			cursor=abc         | cursor는 양의 정수 신고 ID여야 해요.
+			cursor=%2B1        | cursor는 양의 정수 신고 ID여야 해요.
 			size=5&%73ize=6    | size는 1 이상 50 이하의 정수여야 해요.
 			""")
 	@DisplayName("#92-S5 비었거나 잘못된 목록 입력과 인코딩된 중복 키는 400 코드와 안내 문구를 반환한다")
