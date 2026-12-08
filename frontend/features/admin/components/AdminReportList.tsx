@@ -21,7 +21,7 @@ type Result =
 export function AdminReportList({ source, href, rowHref, loginHref, selectedId }: {
   source: AdminReportListSource;
   href: (query: AdminReportListQuery) => string;
-  /** 상세가 있는 데모에서만 넘긴다. 실제 화면은 #745 전까지 상세 링크를 두지 않는다 */
+  /** 행 제목의 상세 링크 (#745-R1) */
   rowHref?: (row: AdminReportRow) => string;
   loginHref?: string;
   selectedId?: string | null;

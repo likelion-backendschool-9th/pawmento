@@ -127,7 +127,7 @@ function OverviewSections({ source, links, onDenied }: {
           <Link href={links.reports}>신고 목록 <Icon name="chevron" size={14} /></Link></div>
         <SectionState result={recent} loading="최근 신고를 불러오고 있어요…" failed="일시적으로 최근 신고를 불러오지 못했어요."
           retry={() => retry("recent")}>
-          {(rows) => <RecentReports rows={rows} />}
+          {(rows) => <RecentReports rows={rows} detailHref={links.reportDetail} />}
         </SectionState>
       </section>
       {errors && <section className={styles.panel}>
@@ -168,10 +168,10 @@ function ReportStatus({ summary }: { summary: AdminReportSummary }) {
   </>;
 }
 
-// 행은 신고 목록과 같은 컴포넌트로 그린다. 상세는 #745 연결 전까지 링크를 두지 않는다 (#752-R2)
-function RecentReports({ rows }: { rows: AdminReportRow[] }) {
+// 행은 신고 목록과 같은 컴포넌트로 그리고, 행 제목은 대기 목록 옆에 그 신고를 여는 링크다 (#752-R2, #745-R1)
+function RecentReports({ rows, detailHref }: { rows: AdminReportRow[]; detailHref: (reportId: string) => string }) {
   if (!rows.length) return <p role="status">처리 대기 신고가 없어요.</p>;
-  return <ReportRows rows={rows} labelledBy="admin-overview-recent" />;
+  return <ReportRows rows={rows} labelledBy="admin-overview-recent" rowHref={(row) => detailHref(row.reportId)} />;
 }
 
 function ActivationChart({ days }: { days: ActivationDay[] }) {

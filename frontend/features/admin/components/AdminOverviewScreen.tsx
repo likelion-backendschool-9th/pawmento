@@ -16,6 +16,8 @@ export function AdminOverviewScreen() {
   return <AdminOverview source={source} links={{
     reports: adminReportHref({ status: "PENDING", cursor: null }),
     pendingReports: adminReportHref({ status: "PENDING", cursor: null }),
+    // 최근 신고는 대기 목록 첫 페이지에서 오므로 대기 목록 옆에 연다 (#745-R1)
+    reportDetail: (reportId) => adminReportHref({ status: "PENDING", cursor: null, reportId }),
     login: `/sign-in?returnTo=${encodeURIComponent("/admin")}`,
   }} />;
 }

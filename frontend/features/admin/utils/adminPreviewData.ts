@@ -1,6 +1,7 @@
 import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/reportApi.ts";
 import type {
-  AdminReportListQuery, AdminReportListSource, AdminReportPage, AdminReportRow, AdminReportStatus, AdminReportTargetState,
+  AdminReportDetailItem, AdminReportDetailSource, AdminReportListQuery, AdminReportListSource, AdminReportPage, AdminReportRow,
+  AdminReportStatus, AdminReportTargetState,
 } from "../types/adminReport.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
@@ -24,6 +25,14 @@ export type PreviewReport = {
   targetStatus: "공개" | "숨김" | "삭제됨";
   snapshot: { title: string; body: string } | null;
   memo?: string;
+  /** 상세 API 모양을 위한 예시 값 (#745-R4). 회원 ID는 데모 회원 조회에서 열리는 `예시-101` 표기다 (#745-R5) */
+  reporterId: string;
+  authorId: string;
+  reasonDetail: string | null;
+  categoryCode: string;
+  snapshotVersion: number;
+  targetVersion: number;
+  processedAt?: string;
 };
 
 export type { QuestionListFilter, QuestionMode } from "../types/adminQuestion.ts";
@@ -36,23 +45,30 @@ export type PreviewQuestion = AdminQuestionRow;
 const reportRows: Omit<PreviewReport, "reason">[] = [
   {
     id: "1004", title: "반복 광고 게시글", reasonType: "SPAM", createdAt: "2026-12-05T05:02:00Z", received: "12.05 14:02", status: "대기",
-    targetStatus: "공개",
+    targetStatus: "공개", reporterId: "예시-101", authorId: "예시-102", reasonDetail: "같은 홍보 글을 하루에 여러 번 올려요",
+    // 접수 뒤 버전이 오른 공개 글. 버전 안내를 데모에서 보이게 한다 (#745-R4)
+    categoryCode: "LIFE", snapshotVersion: 2, targetVersion: 4,
     snapshot: { title: "반복 광고 게시글", body: "반려동물 용품을 할인 중입니다. 구매 문의는 홍보 계정에 남겨 주세요." },
   },
   {
     id: "1003", title: "비방성 표현이 포함된 게시글", reasonType: "ABUSE", createdAt: "2026-12-05T04:41:00Z", received: "12.05 13:41", status: "대기",
-    targetStatus: "공개",
+    targetStatus: "공개", reporterId: "예시-102", authorId: "예시-101", reasonDetail: null,
+    categoryCode: "MEMORY", snapshotVersion: 1, targetVersion: 1,
     snapshot: { title: "비방성 표현이 포함된 게시글", body: "이 사진을 올린 보호자는 배려가 없네요. 다음 모임에는 부르지 마세요." },
   },
   {
     id: "1002", title: "보관 기간이 지난 신고", reasonType: "HARMFUL", createdAt: "2026-12-05T03:58:00Z", received: "12.05 12:58", status: "대기",
-    targetStatus: "삭제됨", snapshot: null,
+    targetStatus: "삭제됨", snapshot: null, reporterId: "예시-102", authorId: "예시-103", reasonDetail: null,
+    categoryCode: "CARE", snapshotVersion: 1, targetVersion: 2,
   },
   {
     id: "1001", title: "커뮤니티 이용 수칙을 위반한 게시글", reasonType: "SPAM", createdAt: "2026-12-05T02:20:00Z", received: "12.05 11:20", status: "처리 완료",
     targetStatus: "숨김",
     snapshot: { title: "커뮤니티 이용 수칙을 위반한 게시글", body: "동물용품 공동구매 안내를 다시 올립니다." },
     memo: "반복 광고 게시글을 숨김 처리했어요.",
+    // 신고 처리용 숨김으로 버전만 오른 글. 숨김 안내를 데모에서 보이게 한다 (#745-R4)
+    reporterId: "예시-102", authorId: "예시-101", reasonDetail: "광고예요",
+    categoryCode: "LIFE", snapshotVersion: 3, targetVersion: 4, processedAt: "2026-12-05T03:10:00Z",
   },
 ];
 // 사유 문구는 사용자 신고 화면의 사유 이름을 그대로 쓴다 (#666-R2)
@@ -90,8 +106,35 @@ export function previewReportPage(reports: PreviewReport[], { status, cursor }: 
   return { items, nextCursor: rows.length > 2 ? items[items.length - 1].reportId : null };
 }
 
-export function createPreviewReportSource(reports: PreviewReport[]): AdminReportListSource {
-  return { list: async (query) => previewReportPage(reports, query) };
+export function createPreviewReportSource(reports: PreviewReport[]): AdminReportListSource & AdminReportDetailSource {
+  return {
+    list: async (query) => previewReportPage(reports, query),
+    async detail(reportId) {
+      const report = reports.find(({ id }) => id === reportId);
+      if (!report) throw new ApplicationError("NOT_FOUND", "신고를 찾을 수 없어요.");
+      return toPreviewReportDetail(report);
+    },
+  };
+}
+
+const PREVIEW_ADMIN_ID = "예시-1";
+
+// 예시 신고를 상세 API 모양으로 바꾼다 (#745-R4). 만료면 스냅샷과 사유 상세가 없다 (#92-R2)
+export function toPreviewReportDetail(report: PreviewReport): AdminReportDetailItem {
+  const processed = report.status !== "대기";
+  return {
+    reportId: report.id, targetId: `${report.id}0`, reporterId: report.reporterId, authorId: report.authorId,
+    status: previewStatus[report.status], reasonType: report.reasonType,
+    reasonDetail: report.snapshot ? report.reasonDetail : null, createdAt: report.createdAt, version: processed ? 1 : 0,
+    snapshotExpired: !report.snapshot,
+    snapshot: report.snapshot && {
+      title: report.snapshot.title, body: report.snapshot.body, categoryCode: report.categoryCode, targetVersion: report.snapshotVersion,
+    },
+    targetState: previewTargetState[report.targetStatus], targetVersion: report.targetVersion,
+    processedBy: processed ? PREVIEW_ADMIN_ID : null,
+    processedAt: processed ? report.processedAt ?? report.createdAt : null,
+    resolutionNote: processed ? report.memo ?? "" : null,
+  };
 }
 
 export type MemberStatus = "정상";
@@ -270,7 +313,10 @@ export function resolvePreviewReport(reports: PreviewReport[], id: string, statu
       ...report,
       status,
       memo,
-      targetStatus: status === "처리 완료" && report.targetStatus === "공개" ? "숨김" : report.targetStatus,
+      processedAt: new Date().toISOString(),
+      // 공개 글을 숨기면 실제 숨김처럼 글 버전도 오른다 (#864-R2)
+      ...(status === "처리 완료" && report.targetStatus === "공개"
+        ? { targetStatus: "숨김" as const, targetVersion: report.targetVersion + 1 } : {}),
     }
     : report);
 }
