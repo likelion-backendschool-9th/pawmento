@@ -556,7 +556,7 @@ class DiaryPhotoMemberConsentScenarioTest {
         .as("GPS 후보")
         .isZero();
 
-    // 다시 불러도 결과가 같고 두 담당 모두 끝났다. 산책은 아직 연결 전이라 작업은 PROCESSING으로 남는다
+    // 다시 불러도 결과가 같고 두 담당 모두 끝났다. 산책·확인자료도 끝나 처리기가 작업을 완료했다 (#775)
     assertThat(diaryErasure.eraseWrittenBy(owner, () -> true)).isEqualTo(LocationErasureProgress.DONE);
     assertThat(photoErasure.eraseUploadedBy(owner, photo.getId(), () -> true)).isEqualTo(LocationErasureProgress.DONE);
     // 작업이 이미 끝났다고 보면(다른 처리기가 먼저 완료) 더 지우지 않고 멈춘다. 그사이 저장된 위치는 남는다
@@ -564,7 +564,7 @@ class DiaryPhotoMemberConsentScenarioTest {
     assertThat(location(theirs.diaryId())).containsEntry("location_mode", "MANUAL").containsEntry("location_place_name", "놀이터");
     assertThat(jdbc.queryForObject(
             "select status from location_revocation where member_id = ?", String.class, owner))
-        .isEqualTo("PROCESSING");
+        .isEqualTo("COMPLETED");
   }
 
   @Test
