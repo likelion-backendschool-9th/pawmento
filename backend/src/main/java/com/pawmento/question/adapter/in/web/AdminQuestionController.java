@@ -42,7 +42,7 @@ public class AdminQuestionController {
   @GetMapping
   AdminQuestionResponse.Page list(@LoginMember Long member, HttpServletRequest request) {
     return AdminQuestionResponse.Page.from(
-        list.list(QuestionAdminQuery.parse(member, request.getQueryString())));
+        list.list(QuestionQueryParameters.admin(member, request.getQueryString())));
   }
 
   @GetMapping("/{questionId}")

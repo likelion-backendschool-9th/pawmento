@@ -1,36 +1,52 @@
 package com.pawmento.question.adapter.in.web;
 
+import com.pawmento.global.web.RawQuery;
 import com.pawmento.question.adapter.in.web.exception.InvalidQuestionRequestException;
 import com.pawmento.question.application.port.in.GetQuestionPromptQuery;
+import com.pawmento.question.application.port.in.ListAdminQuestionsQuery;
 import com.pawmento.question.application.port.in.ListQuestionAnswersQuery;
 import com.pawmento.question.application.port.in.ListQuestionPromptsQuery;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.Map;
+import java.util.Set;
 
-final class QuestionAnswerQuery {
-  private final Map<String, String> values = new HashMap<>();
+final class QuestionQueryParameters {
+  private final Map<String, String> values;
 
-  QuestionAnswerQuery(String raw, String... allowedKeys) {
-    Set<String> knownKeys = Set.of(allowedKeys);
-    if (raw == null) return;
-    for (String pair : raw.split("&", -1)) {
-      var parts = pair.split("=", 2);
-      String key;
-      try {
-        key = URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
-      } catch (IllegalArgumentException e) {
-        continue;
-      }
-      if (!knownKeys.contains(key)) continue;
-      if (parts.length != 2 || values.containsKey(key)) throw new InvalidQuestionRequestException();
-      try {
-        values.put(key, URLDecoder.decode(parts[1], StandardCharsets.UTF_8));
-      } catch (IllegalArgumentException e) {
+  QuestionQueryParameters(String raw, String... allowedKeys) {
+    this(RawQuery.parse(raw, Set.of(allowedKeys), (key, problem) -> new InvalidQuestionRequestException()));
+  }
+
+  private QuestionQueryParameters(Map<String, String> values) {
+    this.values = values;
+  }
+
+  static Long petId(String raw) {
+    return new QuestionQueryParameters(raw, "petId").petId();
+  }
+
+  static ListAdminQuestionsQuery admin(Long member, String raw) {
+    var values = RawQuery.parse(raw, Set.of("mode", "enabled", "q", "page", "size"),
+        Set.of("q"), (key, problem) -> new InvalidQuestionRequestException());
+    return new QuestionQueryParameters(values).admin(member);
+  }
+
+  private ListAdminQuestionsQuery admin(Long member) {
+    String mode = values.get("mode"), enabled = values.get("enabled");
+    if (mode != null && !Set.of("ACTIVE", "GARDEN").contains(mode))
+      throw new InvalidQuestionRequestException();
+    if (enabled != null && !Set.of("true", "false").contains(enabled))
+      throw new InvalidQuestionRequestException();
+    String search = values.get("q");
+    if (search != null) {
+      search = search.strip();
+      if (search.length() > 300 || search.indexOf('\0') >= 0)
         throw new InvalidQuestionRequestException();
-      }
     }
+    return ListAdminQuestionsQuery.from(member, mode,
+        enabled == null ? null : Boolean.valueOf(enabled), search,
+        integer("page", 0, 0, Integer.MAX_VALUE),
+        integer("size", 20, 1, 100));
   }
 
   Long petId() {
@@ -57,7 +73,13 @@ final class QuestionAnswerQuery {
         integer("size", 20, 1, 100));
   }
 
-  ListQuestionPromptsQuery prompts(Long member) {
+  static ListQuestionPromptsQuery prompts(Long member, String raw) {
+    var values = RawQuery.parse(raw, Set.of("petId", "mode", "page", "size"),
+        Set.of("mode"), (key, problem) -> new InvalidQuestionRequestException());
+    return new QuestionQueryParameters(values).prompts(member);
+  }
+
+  private ListQuestionPromptsQuery prompts(Long member) {
     return ListQuestionPromptsQuery.from(
         member,
         petId(),

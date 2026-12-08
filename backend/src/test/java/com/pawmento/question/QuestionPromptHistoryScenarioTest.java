@@ -276,9 +276,11 @@ class QuestionPromptHistoryScenarioTest {
             .prompt()
             .promptId();
     read(owner, item(foreign)).andExpect(status().isNotFound());
+    read(owner, "?petId=" + pet + "&mode=")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("답변 본문·작성자·등록 시각·버전을 확인해 주세요."));
     for (String invalid :
         List.of(
-            "mode=",
             "mode=active",
             "mode=null",
             "mode=OTHER",

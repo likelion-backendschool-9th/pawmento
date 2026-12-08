@@ -44,6 +44,15 @@ public final class RawQuery {
       String rawQuery,
       Set<String> accepted,
       BiFunction<String, Problem, ? extends RuntimeException> failure) {
+    return parse(rawQuery, accepted, Set.of(), failure);
+  }
+
+  /** Allows an explicit empty value (key=) only for the selected keys. A bare key still fails. */
+  public static Map<String, String> parse(
+      String rawQuery,
+      Set<String> accepted,
+      Set<String> allowEmpty,
+      BiFunction<String, Problem, ? extends RuntimeException> failure) {
     Map<String, String> values = new HashMap<>();
     if (rawQuery == null || rawQuery.isEmpty()) return Map.of();
     for (String pair : rawQuery.split("&", -1)) {
@@ -52,7 +61,7 @@ public final class RawQuery {
       if (key == null || !accepted.contains(key)) continue;
       String value = parts.length == 2 ? decode(parts[1]) : "";
       if (value == null) throw failure.apply(key, Problem.MALFORMED_ENCODING);
-      if (value.isEmpty()) throw failure.apply(key, Problem.EMPTY_VALUE);
+      if (value.isEmpty() && (parts.length != 2 || !allowEmpty.contains(key))) throw failure.apply(key, Problem.EMPTY_VALUE);
       if (values.putIfAbsent(key, value) != null) throw failure.apply(key, Problem.DUPLICATED_KEY);
     }
     return Map.copyOf(values);

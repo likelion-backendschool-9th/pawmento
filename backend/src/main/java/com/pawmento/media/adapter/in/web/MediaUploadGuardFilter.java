@@ -42,7 +42,7 @@ class MediaUploadGuardFilter extends OncePerRequestFilter {
       check.check(
           new CheckMediaUploadQuery(
               Long.valueOf(request.getUserPrincipal().getName()),
-              MediaPetRequest.fromQuery(request.getQueryString()).petId(),
+              MediaQueryParameters.fromQuery(request.getQueryString()).petId(),
               positiveId(match.getUriVariables().get("assetId"))));
     } catch (RuntimeException e) {
       if (errors.resolveException(request, response, null, e) == null) throw e;

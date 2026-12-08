@@ -14,14 +14,15 @@ class QuestionAdminQueryTest {
   void validatesQueriesAndDirectFilters() {
     for (String query : new String[]{"q=" + "x".repeat(301), "q=%00", "q=a%00b",
         "size=0", "size=101", "page=-1", "page=2147483648"}) {
-      assertThatThrownBy(() -> QuestionAdminQuery.parse(1L, query))
+      assertThatThrownBy(() -> QuestionQueryParameters.admin(1L, query))
           .as("input=%s", query).isInstanceOf(InvalidQuestionRequestException.class);
     }
-    assertThat(QuestionAdminQuery.parse(1L, "q=" + "x".repeat(300)).filter().search()).hasSize(300);
-    assertThat(QuestionAdminQuery.parse(1L, "q=+++").filter().search()).isEmpty();
+    assertThat(QuestionQueryParameters.admin(1L, "q=" + "x".repeat(300)).filter().search()).hasSize(300);
+    assertThat(QuestionQueryParameters.admin(1L, "q=&%zz=ignored").filter().search()).isEmpty();
+    assertThat(QuestionQueryParameters.admin(1L, "q=+++").filter().search()).isEmpty();
     for (String query : new String[]{"mode=", "mode=OTHER", "enabled=", "enabled=TRUE",
         "page=", "q", "q=a&q=b", "q=%", "q=%GG", "q=%E3%81", "q=abc%00def"}) {
-      assertThatThrownBy(() -> QuestionAdminQuery.parse(1L, query))
+      assertThatThrownBy(() -> QuestionQueryParameters.admin(1L, query))
           .as("input=%s", query).isInstanceOf(InvalidQuestionRequestException.class);
     }
     assertThatThrownBy(() -> new QuestionFilter(null, null, "\0", 0, 20))
