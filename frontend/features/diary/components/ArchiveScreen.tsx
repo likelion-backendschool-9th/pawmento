@@ -21,6 +21,7 @@ import type { Pet } from "../../pet/types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { JournalCard, EmptyState } from "../../shell/components/WorkspaceUi";
 import { messageOf } from "../../shell/utils/presentation";
+import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
 
 export function Calendar({ pet, selected, onSelect }: { pet: Pet; selected?: string; onSelect?: (date: string) => void }) {
   const app = useApp();
@@ -115,6 +116,7 @@ export function ArchiveScreen({
       <ArchiveNavigation
         petId={pet.id}
         active={calendar ? "calendar" : "diary"}
+        mapHref={memoryMapEntryHref(pet.id, pet.mode)}
       />
       <div className={calendar ? styles.calendarArchive : ""}>
         {calendar && (

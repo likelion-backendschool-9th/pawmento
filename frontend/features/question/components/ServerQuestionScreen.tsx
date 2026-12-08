@@ -15,6 +15,7 @@ import { QuestionAttachment } from "./QuestionAttachment";
 import s from "./QuestionHistory.module.css";
 import today from "./TodayQuestion.module.css";
 import layout from "./ServerQuestion.module.css";
+import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
 
 type Route = NonNullable<ReturnType<typeof questionReadRoute>>;
 export function ServerQuestionScreen({ pet, route }: { pet: ServerPet; route: Route }) {
@@ -43,7 +44,7 @@ function History({ pet }: { pet: ServerPet }) {
   const setMode = (next: QuestionMode) => router.replace(`/pets/${pet.id}/questions/history?mode=${next}`, { scroll: false });
   return <>
     <QuestionHeading title="이전 질문" body="우리 가족이 남긴 서로 다른 시선을 만나요."><Link className="button secondary" href={`/pets/${pet.id}/questions`}>오늘의 질문</Link></QuestionHeading>
-    <ArchiveNavigation petId={pet.id} active="questions" />
+    <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
     {pet.mode === "GARDEN" && <div className={layout.modeFilter} role="group" aria-label="질문 모드 선택">
       <button type="button" aria-pressed={mode === "ACTIVE"} onClick={() => setMode("ACTIVE")}>일상 질문</button>
       <button type="button" aria-pressed={mode === "GARDEN"} onClick={() => setMode("GARDEN")}>기억 질문</button>

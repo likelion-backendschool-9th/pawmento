@@ -6,9 +6,10 @@ import { createPetSelectionHint } from "../utils/petSelectionHint";
 import { createSelectionRuns, entryCheckPending } from "../utils/selectionRuns";
 import { createServerPetSelection, type AccessRecheckState, type SelectionSaveState } from "../utils/serverPetSelection";
 import { legacyPetModeId } from "../utils/petManagementMode";
-import type { ServerPetState } from "../types/ServerPet";
+import type { ServerPet, ServerPetState } from "../types/ServerPet";
+import { shownPet } from "../utils/shownPet";
 
-const Context = createContext<({ state: ServerPetState; saveState: SelectionSaveState; recheckState: AccessRecheckState; explicitPetId: string | undefined; entryPending: boolean; reenter: () => Promise<boolean>; settled: () => Promise<void> } & ReturnType<typeof createServerPetSelection>) | null>(null);
+const Context = createContext<({ state: ServerPetState; shownPet: ServerPet | null; saveState: SelectionSaveState; recheckState: AccessRecheckState; explicitPetId: string | undefined; entryPending: boolean; reenter: () => Promise<boolean>; settled: () => Promise<void> } & ReturnType<typeof createServerPetSelection>) | null>(null);
 export function SelectedServerPetProvider({ children }: { children: React.ReactNode }) {
   const { account, dependencies, invalidateSession, sessionGeneration, isHttpSessionCurrent } = useApp();
   const [selection] = useState(() => createServerPetSelection(account!.id, dependencies.accessiblePets.get,
@@ -52,9 +53,12 @@ export function SelectedServerPetProvider({ children }: { children: React.ReactN
   // URL 변경 직후 effect가 시작되기 전에도 이전 아이와 모드를 표시하지 않는다.
   const state: ServerPetState = explicit !== undefined && snapshot.requestedId !== explicit
     ? { status: "loading", pet: null, requestedId: explicit } : snapshot;
+  // 마지막으로 확인한 아이. 같은 아이를 다시 확인하는 동안 화면 틀의 모드 색을 유지한다(#1007-S25)
+  const [lastConfirmed, setLastConfirmed] = useState<ServerPet | null>(null);
+  if (snapshot.status === "ready" && snapshot.pet && snapshot.pet !== lastConfirmed) setLastConfirmed(snapshot.pet);
   // 주소가 바뀐 첫 렌더링(진입 확인 시작 전)도 확인 중으로 본다(#694 리뷰). 대체된 진입 확인은 최신 확인이 한 번 끝나면 끝난 것으로 본다(#887 재리뷰)
   const entryPending = entryCheckPending(entry, entryKey, entrySettled);
-  return <Context.Provider value={{ ...selection, state, saveState, recheckState, explicitPetId: explicit, entryPending, reenter, settled: runs.settled }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...selection, state, shownPet: shownPet(state, lastConfirmed), saveState, recheckState, explicitPetId: explicit, entryPending, reenter, settled: runs.settled }}>{children}</Context.Provider>;
 }
 export function useOptionalSelectedPetContext() { return useContext(Context); }
 export function useSelectedPetContext() {

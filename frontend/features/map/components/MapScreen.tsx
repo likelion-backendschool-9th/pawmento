@@ -4,9 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
-import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { Icon } from "@/components/Icon";
-import { CollectionHeading } from "@/components/CollectionHeading";
 import type { MapBounds } from "@/features/map/types/MapBounds";
 import type { MapPinList } from "@/features/map/types/MapPin";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
@@ -17,13 +15,16 @@ import { pinMarkup, type PinMode } from "../utils/pinMarkup";
 import { usePetWalkSession, useWalkMapView } from "../hooks/WalkSessionProvider";
 import { useWalkActivities } from "../hooks/useWalkActivities";
 import { useWalkPreview } from "../hooks/useWalkPreview";
+import { useWalkHeading } from "../hooks/useWalkHeading";
+import { followAfter, INITIAL_FOLLOWING } from "../utils/walkFollow";
+import { MyLocationButton } from "./MyLocationButton";
 import { WalkWidget } from "./WalkWidget";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
 import { StaticWalkCanvas } from "./StaticWalkCanvas";
 import { seoulDate, walkSeconds } from "../utils/walkRecord";
 import { WalkResultDialog } from "./WalkResultDialog";
 import { WalkHistory } from "./WalkHistory";
-import { MemoryMapSwitch } from "./MemoryMapSwitch";
+import { MemoryMapHeader } from "./MemoryMapHeader";
 import { useMemoryMapLocation } from "./MemoryMapLocation";
 import styles from "./MapScreen.module.css";
 
@@ -67,6 +68,11 @@ export function MapScreen({
     points: preparing ? [] : session?.points ?? [],
     current: (preparing ? null : session?.points.at(-1)) ?? preview.fix?.point ?? null,
   };
+  // 산책 지도가 내 위치를 따라가는지(#1007-R1)와 점 앞 빛줄기 방향(#1007-R2)
+  const [following, setFollowing] = useState(INITIAL_FOLLOWING);
+  const [recenter, setRecenter] = useState(0);
+  const walkHeading = useWalkHeading(walkCanvasProps.points);
+  const gpsBlocked = gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported";
   const garden = pet.mode === "GARDEN";
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
@@ -152,12 +158,7 @@ export function MapScreen({
   return (
     <>
       {/* 일반 모드의 산책 기록은 홈에서 들어오므로 다이어리 칸 없이 자체 제목을 쓴다(#979-S1) */}
-      {diaryMap && <CollectionHeading
-        title="추억 지도"
-        body="추억을 남긴 장소를 지도에서 찾아봐요."
-      />}
-      {diaryMap && <ArchiveNavigation petId={pet.id} active="map" />}
-      {diaryMap && <MemoryMapSwitch petId={pet.id} mode={pet.mode} view={view} />}
+      {diaryMap && <MemoryMapHeader pet={pet} view={view === "walks" ? "walks" : "pins"} />}
       {ready && view === "outing" && completed && <WalkResultDialog
         key={completed.walk.walkId}
         walkId={completed.walk.walkId}
@@ -189,7 +190,23 @@ export function MapScreen({
           </div>}
           <div className={styles.stage} data-mode={pet.mode}>
             {clientId && !naverFailed ? (
-              <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
+              <>
+                <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)}
+                  following={following} recenter={recenter} heading={walkHeading.heading}
+                  onUserMove={() => setFollowing((value) => followAfter(value, "userMove"))} />
+                <div className={styles.locateDock}>
+                  <MyLocationButton
+                    reading={following && !walkCanvasProps.current && !gpsBlocked}
+                    located={following && !!walkCanvasProps.current}
+                    supported={gpsStatus !== "unsupported"}
+                    onPress={() => {
+                      setFollowing((value) => followAfter(value, "locate"));
+                      setRecenter((value) => value + 1);
+                      walkHeading.enable();
+                    }}
+                  />
+                </div>
+              </>
             ) : <StaticWalkCanvas {...walkCanvasProps} />}
           </div>
           {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (

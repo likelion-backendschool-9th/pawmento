@@ -7,11 +7,11 @@ import { MapScreen } from "./MapScreen";
 
 export function ServerWalkScreen({ route }: { route: NonNullable<ReturnType<typeof serverWalkMapRoute>> }) {
   const { petId, view, date } = route;
-  const { pet, ready } = useConfirmedMapPet(petId);
+  const { pet, ready, rechecking } = useConfirmedMapPet(petId);
   if (!pet) return <ServerPetStatus />;
   return (
     <>
-      {!ready && <ServerPetStatus />}
+      {!ready && !rechecking && <ServerPetStatus />}
       <div inert={!ready}>
         <MapScreen pet={pet} server ready={ready} initialView={view} initialDate={date} canOpenDiary={() => false} />
       </div>

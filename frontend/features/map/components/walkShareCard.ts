@@ -1,26 +1,27 @@
 import type { WalkPoint } from "../types/Walk";
 import type { WalkActivity } from "../utils/walkActivities";
 import { fitPoints, routeSegments } from "../utils/walkRoutes";
-import { projectOnShareMap, type ShareMap } from "../utils/walkShareMap";
+import { fitsShareMapArea, projectOnShareMap, SHARE_MAP_AREA, type ShareMap } from "../utils/walkShareMap";
 
 type WalkShareSummary = { date: string; distance: string; duration: string; points: readonly WalkPoint[]; activities: readonly WalkActivity[]; map?: ShareMap | null };
 
-// 경로 칸. 지도 바탕(#979-R5)도 이 크기(848×334)로 받는다
-const AREA = { x: 56, y: 250, width: 848, height: 334, radius: 34 };
+// 경로 칸. 지도 바탕(#979-R5)도 이 크기(848×560)로 받는다. 지도를 크게, 거리·시간 칸은 작게 둔다(#1007-S20)
+const AREA = { x: 56, y: 250, ...SHARE_MAP_AREA, radius: 34 };
+const METRICS_HEIGHT = 180;
 
 export async function createWalkShareCard({ date, distance, duration, points, activities, map }: WalkShareSummary) {
   const canvas = document.createElement("canvas");
   canvas.width = 960;
-  canvas.height = points.length ? 930 : 576;
+  canvas.height = points.length ? 1070 : 486;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Canvas unavailable");
 
   context.fillStyle = "#fffaf2";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  const metricsTop = points.length ? 608 : 250;
+  const metricsTop = points.length ? AREA.y + AREA.height + 24 : 250;
   context.fillStyle = "#e8efcf";
   context.beginPath();
-  context.roundRect(56, metricsTop, 848, 268, 44);
+  context.roundRect(56, metricsTop, 848, METRICS_HEIGHT, 36);
   context.fill();
 
   const font = 'system-ui, "Malgun Gothic", sans-serif';
@@ -34,22 +35,24 @@ export async function createWalkShareCard({ date, distance, duration, points, ac
   context.fillText(date, 66, 210, 826);
 
   if (points.length) {
-    const background = map ? await decode(map.image) : null;
-    drawRoute(context, points, activities, font, background && map ? { image: background, map } : null);
+    // 크기가 다른 지도(이전 서버의 848×334 등)는 경로와 자리가 맞지 않아 쓰지 않는다(#1007-S21)
+    const usable = map && fitsShareMapArea(map.frame) ? map : null;
+    const background = usable ? await decode(usable.image) : null;
+    drawRoute(context, points, activities, font, background && usable ? { image: background, map: usable } : null);
   }
 
   context.textAlign = "center";
   context.fillStyle = "#547614";
-  context.font = `750 64px ${font}`;
-  context.fillText(distance, 272, metricsTop + 134, 320);
+  context.font = `750 48px ${font}`;
+  context.fillText(distance, 272, metricsTop + 88, 320);
   context.fillStyle = "#303131";
-  context.fillText(duration, 688, metricsTop + 134, 320);
-  context.font = `600 30px ${font}`;
-  context.fillText("걸은 거리", 272, metricsTop + 192);
-  context.fillText("산책 시간", 688, metricsTop + 192);
+  context.fillText(duration, 688, metricsTop + 88, 320);
+  context.font = `600 24px ${font}`;
+  context.fillText("걸은 거리", 272, metricsTop + 134);
+  context.fillText("산책 시간", 688, metricsTop + 134);
   context.beginPath();
-  context.moveTo(480, metricsTop + 70);
-  context.lineTo(480, metricsTop + 206);
+  context.moveTo(480, metricsTop + 40);
+  context.lineTo(480, metricsTop + 140);
   context.strokeStyle = "#b9c99e";
   context.lineWidth = 2;
   context.stroke();
@@ -79,7 +82,7 @@ function drawRoute(context: CanvasRenderingContext2D, points: readonly WalkPoint
       const at = projectOnShareMap(point, background.map.frame);
       return { ...("breakBefore" in point && point.breakBefore ? { breakBefore: true } : {}), x: AREA.x + at.x, y: AREA.y + at.y };
     })
-    : fitPoints(all).map((point) => ({ ...point, x: 480 + (point.x - 50) * 3.5, y: 422 + (point.y - 50) * 3.5 }));
+    : fitPoints(all).map((point) => ({ ...point, x: 480 + (point.x - 50) * 4.8, y: AREA.y + AREA.height / 2 + (point.y - 50) * 4.8 }));
   const path = projected.slice(0, points.length);
   const x = (value: number) => value;
   const y = (value: number) => value;

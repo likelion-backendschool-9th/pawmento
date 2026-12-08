@@ -22,20 +22,20 @@ import com.pawmento.map.domain.ShareMapFrame;
 // 시나리오는 docs/map/walk-garden-mode.md의 5절(#979-R5)에 있다. 외부 서비스(네이버)는 가짜 서버로 대신한다
 class NaverStaticMapAdapterTest {
 
-	private static final ShareMapFrame FRAME = new ShareMapFrame(37.5445, 127.0374, 17);
+	private static final ShareMapFrame FRAME = new ShareMapFrame(37.5445, 127.0374, 17, ShareMapFrame.LARGE_HEIGHT);
 
 	private static NaverMapProperties properties(String id, String secret) {
 		return new NaverMapProperties(id, secret, "http://naver.test", Duration.ofSeconds(1), Duration.ofSeconds(2));
 	}
 
 	@Test
-	@DisplayName("#979-S12 정적 지도를 키 헤더와 함께 카드 칸 크기·중심(경도,위도)·확대 단계·2배 해상도로 요청하고 PNG를 돌려준다")
+	@DisplayName("#1007-S21 #979-S12 정적 지도를 키 헤더와 함께 받은 칸 크기(큰 카드 424×280)·중심(경도,위도)·확대 단계·2배 해상도로 요청하고 PNG를 돌려준다")
 	void requestsStaticMap() {
 		RestClient.Builder builder = RestClient.builder();
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 		server.expect(requestTo(startsWith("http://naver.test/map-static/v2/raster")))
 			.andExpect(queryParam("w", "424"))
-			.andExpect(queryParam("h", "167"))
+			.andExpect(queryParam("h", "280"))
 			.andExpect(queryParam("center", "127.0374,37.5445"))
 			.andExpect(queryParam("level", "17"))
 			.andExpect(queryParam("scale", "2"))

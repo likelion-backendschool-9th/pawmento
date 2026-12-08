@@ -257,12 +257,14 @@
   background: var(--brand-primary);
   color: var(--color-white);
 }
-/* 일반 모드의 다이어리 지도는 칸 전환 없이 기억 핀 제목만 둔다(#979-S1) */
+/* 일반 모드의 다이어리 지도는 칸 전환 없이 기억 핀 제목만 둔다(#979-S1).
+   정원 모드의 칸 전환과 같은 높이를 차지해 지도가 같은 위치에서 시작한다(#1007-S27). */
 .switchLabel {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 2px 12px;
+  min-height: 54px;
+  margin: 0 2px 14px;
   color: var(--mode-ink);
   font-size: 16px;
   font-weight: 750;

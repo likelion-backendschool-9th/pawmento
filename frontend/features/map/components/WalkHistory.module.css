@@ -203,7 +203,8 @@
 .hasWalk .dot {
   background: var(--brand-primary);
 }
-.day[aria-pressed="true"] .dot {
+/* 선택한 날도 산책이 있을 때만 점을 보인다(#1007-S28) */
+.hasWalk .day[aria-pressed="true"] .dot {
   background: var(--color-white);
 }
 
@@ -240,7 +241,11 @@
   background: var(--walk-route-casing);
   color: #2f312c;
   text-decoration: none;
+  font: inherit;
   font-variant-numeric: tabular-nums;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
 }
 .item[aria-current="true"] { border-color: var(--walk-route-ink); }
 .item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -259,7 +264,6 @@
 .photos { display: inline-flex; align-items: center; gap: 3px; color: #6b6a5e; font-size: 13px; }
 .listToggle { min-height: 44px; display: block; margin: 6px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--mode-ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .listToggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.detailAnchor { scroll-margin-top: 12px; }
 .sheet { margin-bottom: 20px; }
 @media (max-width: 359px) {
   .item { gap: 6px; padding-inline: 7px; }
@@ -310,9 +314,6 @@
 .day:disabled { color: var(--text-secondary); opacity: .45; cursor: default; }
 .hasWalk .day:not([aria-pressed="true"]) { background: var(--mode-subtle); }
 .sheet { padding: 14px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.details { margin-top: 14px; padding: 12px; border: 1px solid var(--mode-border); border-radius: 20px; background: var(--surface-card); }
-.details h3 { margin: 0 0 10px; color: var(--mode-ink); font-size: 15px; }
-.details .mapFrame { aspect-ratio: 5 / 4; border-width: 0; border-radius: 14px; box-shadow: none; }
 /* 산책 기록 삭제(#967-S11). 공유 버튼 아래에 눈에 덜 띄게 둔다 */
 .deleteButton { display: block; min-height: 44px; margin: 8px auto 0; padding: 0 16px; border: 0; background: transparent; color: var(--text-danger); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .deleteButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

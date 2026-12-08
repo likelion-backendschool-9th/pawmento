@@ -1,10 +1,8 @@
 "use client";
 import Link from "next/link";
 import { PetDescription } from "@/features/pet/components/PetDescription";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWalkActivities } from "../hooks/useWalkActivities";
-import { WalkShareButton } from "./WalkShareButton";
-import { WalkActivitySummary } from "./WalkActivitySummary";
 import { Icon } from "@/components/Icon";
 import type { WalkRecord } from "@/features/map/types/WalkRecord";
 import {
@@ -14,17 +12,14 @@ import {
   formatMinutes,
   formatMonthDay,
   formatYearMonth,
-  walkDistanceText,
   walkEndedAt,
   walkMinutes,
   weekdayLabel,
 } from "@/features/map/utils/walkRecord";
-import { NaverWalkRoutesCanvas } from "./NaverWalkRoutesCanvas";
-import { StaticWalkRoutesCanvas } from "./StaticWalkRoutesCanvas";
 import { useWalkHistory } from "../hooks/useWalkHistory";
-import { isDemoWalkId } from "../utils/walk";
-import { WalkDeleteButton } from "./WalkDeleteButton";
-import { pathDistance } from "../utils/walk";
+import { isDemoWalkId, pathDistance } from "../utils/walk";
+import { walkTimeRange } from "../utils/walkRecordDialog";
+import { WalkRecordDialog } from "./WalkRecordDialog";
 import { fitPoints, routeSegments } from "../utils/walkRoutes";
 import styles from "./WalkHistory.module.css";
 
@@ -38,9 +33,6 @@ type Props = {
   standalone?: boolean;
 };
 
-const clock = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hour12: true,
-});
 const spokenClock = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", hour: "numeric", minute: "numeric", hour12: true,
 });
@@ -51,16 +43,14 @@ function spokenTime(date: Date) {
   return `${part("dayPeriod")} ${part("hour")}시 ${Number(part("minute"))}분`;
 }
 
-function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; selected: boolean; onSelect: () => void }) {
+function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; selected: boolean; onSelect: (row: HTMLButtonElement) => void }) {
   const { items } = useWalkActivities(walk.walkId);
   const photos = items.filter(({ kind }) => kind === "photo");
   const points = fitPoints([...walk.points, ...photos.map(({ point }) => point)]);
   const route = points.slice(0, walk.points.length);
   const start = new Date(walk.startedAt);
   const end = new Date(walkEndedAt(walk));
-  const from = clock.format(start);
-  const to = clock.format(end);
-  const range = `${from} – ${from.slice(0, 2) === to.slice(0, 2) ? to.slice(3) : to}`;
+  const range = walkTimeRange(walk);
   const meters = pathDistance(walk.points);
   const distance = meters < 100 ? String(Math.round(meters)) : (meters / 1000).toFixed(2);
   const duration = formatMinutes(walkMinutes(walk));
@@ -69,8 +59,8 @@ function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; select
   const coords = (point: { x: number; y: number }) => ({ cx: 6 + point.x * .4, cy: 6 + point.y * .4 });
   return (
     <li>
-      <a className={styles.item} href="#walk-history-details" aria-label={label}
-        aria-current={selected ? "true" : undefined} onClick={onSelect}>
+      <button type="button" className={styles.item} aria-label={label} aria-haspopup="dialog"
+        aria-current={selected ? "true" : undefined} onClick={(event) => onSelect(event.currentTarget)}>
         <svg className={styles.thumbnail} data-empty={!route.length} viewBox="0 0 52 52" aria-hidden="true">
           {route.length ? <>
             {routeSegments(route).filter(({ gap }) => !gap).map(({ points: segment }, index) => (
@@ -97,12 +87,12 @@ function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; select
           </span>
         </span>
         <Icon name="chevron" size={14} />
-      </a>
+      </button>
     </li>
   );
 }
 
-// 달력 아래에 선택한 날짜의 기록을 보여 주고, 지도는 기록을 열었을 때 표시한다.
+// 달력 아래에 선택한 날짜의 기록을 보여 주고, 기록 하나를 누르면 창으로 띄운다(#1007-S17).
 export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standalone = false }: Props) {
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
   const [naverFailed, setNaverFailed] = useState(false);
@@ -114,14 +104,20 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standa
   const emptyOpen = emptyOpenDate === selected;
   const { walks: latestWalks, empty: emptyWalks } = arrangeWalkList(walks);
   useEffect(() => { onDateChange?.(selected); }, [selected, onDateChange]);
-  const [pickedId, setPickedId] = useState<string | null>(null);
   const [open, setOpen] = useState<{ date: string; id: string } | null>(null);
-  const selectedWalk = open?.date === selected
-    ? walks.find((walk) => walk.walkId === (pickedId ?? open.id)) ?? null
-    : null;
+  // 창을 닫으면 누른 산책 줄로 초점을 돌린다
+  const opener = useRef<HTMLButtonElement | null>(null);
+  // 지운 산책은 목록에서 빠지므로 창도 함께 닫힌다(#1007-S18)
+  const selectedWalk = open?.date === selected ? walks.find((walk) => walk.walkId === open.id) ?? null : null;
   const selectedId = selectedWalk?.walkId ?? null;
-  const { items: activities, status: activityStatus, retry: retryActivities } = useWalkActivities(selectedId);
-  const canvasProps = { walks, selectedId, activities, onSelect: setPickedId };
+  const openWalk = (walk: WalkRecord) => (row: HTMLButtonElement) => {
+    opener.current = row;
+    setOpen({ date: selected, id: walk.walkId });
+  };
+  const closeWalk = () => {
+    setOpen(null);
+    opener.current?.focus({ preventScroll: true });
+  };
   const first = history.dates[0];
   const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -207,10 +203,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standa
           <ul className={styles.list}>
             {latestWalks.slice(0, visibleCount).map((walk) => (
               <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
-                onSelect={() => {
-                  setPickedId(null);
-                  setOpen({ date: selected, id: walk.walkId });
-                }} />
+                onSelect={openWalk(walk)} />
             ))}
           </ul>
         )}
@@ -230,41 +223,14 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standa
           {emptyOpen && <ul id="walk-history-empty" className={styles.list}>
             {emptyWalks.map((walk) => (
               <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
-                onSelect={() => {
-                  setPickedId(null);
-                  setOpen({ date: selected, id: walk.walkId });
-                }} />
+                onSelect={openWalk(walk)} />
             ))}
           </ul>}
         </>}
-        <div id="walk-history-details" className={styles.detailAnchor}>
-        {selectedWalk && <section className={styles.details} aria-label="선택한 산책 상세">
-          <h3>걸었던 길</h3>
-          <div className={styles.mapFrame}>
-        {clientId && !naverFailed ? (
-          <NaverWalkRoutesCanvas {...canvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
-        ) : (
-          <StaticWalkRoutesCanvas {...canvasProps} />
-        )}
-      </div>
-        <WalkActivitySummary activities={activities} />
-        {selectedWalk.status !== "IN_PROGRESS" && (
-          <WalkShareButton
-            key={selectedWalk.walkId}
-            activityStatus={activityStatus} retryActivities={retryActivities}
-            points={selectedWalk.points}
-            activities={activities}
-            date={formatMonthDay(selected)}
-            distance={walkDistanceText(selectedWalk)}
-            duration={formatMinutes(walkMinutes(selectedWalk))}
-            mapWalkId={!history.sample && !isDemoWalkId(selectedWalk.walkId) ? selectedWalk.walkId : null}
-          />
-        )}
-        {selectedWalk.status !== "IN_PROGRESS" && !history.sample && !isDemoWalkId(selectedWalk.walkId) && (
-          <WalkDeleteButton key={`delete-${selectedWalk.walkId}`} onDelete={() => history.removeWalk(selectedWalk.walkId)} />
-        )}
-        </section>}
-        </div>
+        {selectedWalk && <WalkRecordDialog key={selectedWalk.walkId} walk={selectedWalk} mode={pet.mode}
+          demo={history.sample || isDemoWalkId(selectedWalk.walkId)} clientId={clientId}
+          mapUnavailable={naverFailed} onMapUnavailable={() => setNaverFailed(true)}
+          onDelete={() => history.removeWalk(selectedWalk.walkId)} onClose={closeWalk} />}
         {history.sample && (
           <p className={styles.note}>
             데모 계정에서는 예시 산책을 보여 드려요. 로그인하면 내 산책 기록이 나타나요.

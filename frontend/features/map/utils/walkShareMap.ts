@@ -20,6 +20,15 @@ export function parseShareMapFrame(headers: Pick<Headers, "get">): ShareMapFrame
   return { latitude: center[0], longitude: center[1], level, width: Number(size[1]), height: Number(size[2]), scale: Number(size[3]) };
 }
 
+// 카드의 지도 칸(#1007-S20). 서버(ShareMapFrame.java)가 424×280@2로 같은 크기를 보낸다
+export const SHARE_MAP_AREA = { width: 848, height: 560 };
+
+// 받은 지도 이미지가 카드 칸과 같은 크기인가(#1007-S21). 배포 중 화면과 서버 버전이 섞여 크기가 다르면
+// 이미지를 칸에 늘려 그리는 동안 경로는 원래 픽셀 자리에 그려져 어긋나므로, 지도 바탕 없이 경로만 그린다
+export function fitsShareMapArea(frame: ShareMapFrame): boolean {
+  return frame.width * frame.scale === SHARE_MAP_AREA.width && frame.height * frame.scale === SHARE_MAP_AREA.height;
+}
+
 // 지도 이미지 안의 픽셀 위치(이미지 실제 크기 기준, 즉 논리 크기 × scale)
 export function projectOnShareMap(point: { latitude: number; longitude: number }, frame: ShareMapFrame) {
   const world = 256 * 2 ** frame.level;
