@@ -76,5 +76,11 @@ export function createWalkHistoryApi(http: ApiClient) {
     listDays(petId: string, dates: readonly string[]): Promise<WalkDays> {
       return loadWalkDays(petId, dates, (date) => requestDay(http, petId, date));
     },
+
+    // 산책 기록 하나를 지운다(#967-S11). 서버가 좌표·활동·사진을 함께 지운다
+    async deleteWalk(walkId: string): Promise<void> {
+      if (!/^[1-9]\d*$/.test(walkId)) throw new ApplicationError("VALIDATION", "산책 기록을 확인해 주세요.");
+      await http.delete(`/maps/walks/${walkId}`);
+    },
   };
 }

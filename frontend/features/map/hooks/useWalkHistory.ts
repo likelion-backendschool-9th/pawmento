@@ -106,8 +106,16 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     [],
   );
 
+  // 산책 기록을 지우고 읽어 둔 날짜 목록에서도 뺀다. 그날 남은 산책이 없으면 달력의 점도 사라진다(#967-S11)
+  const removeWalk = useCallback(async (walkId: string) => {
+    await dependencies.walkHistory.deleteWalk(walkId);
+    setDays((current) => Object.fromEntries(Object.entries(current).map(([date, day]) =>
+      [date, day.walks.some((walk) => walk.walkId === walkId) ? { ...day, walks: day.walks.filter((walk) => walk.walkId !== walkId) } : day])));
+  }, [dependencies]);
+
   const current = days[selected];
   return {
+    removeWalk,
     today,
     dates,
     days,

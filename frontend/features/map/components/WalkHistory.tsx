@@ -1,6 +1,5 @@
 "use client";
 import { PetDescription } from "@/features/pet/components/PetDescription";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useWalkActivities } from "../hooks/useWalkActivities";
 import { WalkShareButton } from "./WalkShareButton";
@@ -22,6 +21,8 @@ import {
 import { NaverWalkRoutesCanvas } from "./NaverWalkRoutesCanvas";
 import { StaticWalkRoutesCanvas } from "./StaticWalkRoutesCanvas";
 import { useWalkHistory } from "../hooks/useWalkHistory";
+import { isDemoWalkId } from "../utils/walk";
+import { WalkDeleteButton } from "./WalkDeleteButton";
 import { pathDistance } from "../utils/walk";
 import { fitPoints, routeSegments } from "../utils/walkRoutes";
 import styles from "./WalkHistory.module.css";
@@ -123,10 +124,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
 
   return (
     <div className={styles.stage} data-mode={pet.mode} aria-busy={history.pending}>
-      <header className={styles.historyHeading}>
-        <Link href="/home" className={styles.back} aria-label="홈으로 돌아가기"><Icon name="chevron" size={20} /></Link>
-        <h1>산책 기록</h1>
-      </header>
+      {/* 제목과 다이어리 칸, "추억 핀 / 산책 기록" 전환은 추억 지도(MapScreen)가 그린다(#967-S1) */}
       <section className={styles.week} aria-label="월간 산책 달력">
         <div className={styles.weekHead}>
           <span>{formatYearMonth(first)}</span>
@@ -253,6 +251,9 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
             distance={walkDistanceText(selectedWalk)}
             duration={formatMinutes(walkMinutes(selectedWalk))}
           />
+        )}
+        {selectedWalk.status !== "IN_PROGRESS" && !history.sample && !isDemoWalkId(selectedWalk.walkId) && (
+          <WalkDeleteButton key={`delete-${selectedWalk.walkId}`} onDelete={() => history.removeWalk(selectedWalk.walkId)} />
         )}
         </section>}
         </div>
