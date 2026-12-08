@@ -17,10 +17,10 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, #091433d9, transparent 30%, transparent 76%, var(--mailbox-paper));
+  background: linear-gradient(180deg, #091433d9, transparent 30%, transparent 88%, var(--mailbox-paper));
 }
 .mailboxPage[data-phase="intro"] .scene::after {
-  background: linear-gradient(180deg, #091433d9, transparent 33%, transparent 76%, #0a183ba8);
+  background: linear-gradient(180deg, #091433d9, transparent 33%, transparent 91%, #0a183b70);
 }
 .heading {
   position: absolute;
@@ -44,11 +44,12 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: #10285a url("/images/postcards/garden-mailbox.webp") center 73% / cover;
+  background: #10285a url("/images/postcards/garden-mailbox.webp") center bottom / cover;
 }
 .garden {
   filter: brightness(.74) blur(2px);
-  scale: 1.03;
+  scale: 1.01;
+  transform-origin: bottom center;
 }
 .closedDoor {
   background-image: url("/images/postcards/garden-mailbox-closed.webp");
@@ -76,7 +77,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: clamp(320px, 58svh, 510px);
+  height: clamp(340px, 66svh, 590px);
   transition: height .48s ease;
   perspective: 750px;
   pointer-events: none;
