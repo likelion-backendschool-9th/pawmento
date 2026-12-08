@@ -11,6 +11,7 @@ export function useWalkPreview(enabled: boolean) {
   const [reading, setReading] = useState<{ state: PreviewState; fix?: WalkPreview }>({ state: "checking" });
 
   const request = useRef(0);
+  const invalidate = useCallback(() => { request.current++; }, []);
   const retry = useCallback(() => {
     if (!enabled || !navigator.geolocation) return;
     const id = ++request.current;
@@ -36,6 +37,7 @@ export function useWalkPreview(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
+    const initialRequest = request.current;
     let permission: PermissionStatus | undefined;
     const update = (value: typeof reading) => { if (!cancelled) setReading(value); };
     const read = () => {
@@ -47,16 +49,16 @@ export function useWalkPreview(enabled: boolean) {
       try {
         permission = await navigator.permissions?.query({ name: "geolocation" });
       } catch {
-        update({ state: "permission" });
+        if (request.current === initialRequest) update({ state: "permission" });
         return;
       }
       if (cancelled) return;
       permission?.addEventListener("change", read);
-      read();
+      if (request.current === initialRequest) read();
     };
     void setup();
-    return () => { cancelled = true; request.current++; permission?.removeEventListener("change", read); };
-  }, [enabled, retry]);
+    return () => { cancelled = true; invalidate(); permission?.removeEventListener("change", read); };
+  }, [enabled, retry, invalidate]);
 
   return { ...(enabled ? reading : { state: "permission" as const }), retry };
 }
