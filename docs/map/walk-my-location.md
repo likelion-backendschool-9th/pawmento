@@ -46,6 +46,8 @@
 - Given 방향 센서가 없거나 방향 권한을 거절했다
 - When  걸어서 GPS가 진행 방향을 알려 준다
 - Then  빛줄기가 걷는 방향을 가리킨다. 서 있으면 마지막 방향을 그대로 둔다
+- Given 일시정지한 동안 자리를 옮긴 뒤 산책을 재개했다
+- Then  멈춘 동안 옮긴 방향을 걷는 방향으로 보이지 않는다. 재개한 뒤 다시 걸으면 그 방향을 가리킨다
 - Given PC 웹처럼 방향도 진행 방향도 없다
 - Then  빛줄기 없이 점만 보인다
 
@@ -93,8 +95,12 @@
 
 #1007-S12 큰 사진 남기기 [직접]
 - Given 산책 중이다
-- When  "사진 남기기"에서 카메라로 찍거나 사진첩의 사진(최대 15MB, JPG·PNG·HEIC)을 고른다
+- When  "사진 남기기"에서 카메라로 찍거나 사진첩의 사진(최대 15MB, JPG·PNG)을 고른다
 - Then  사진이 들어가고 "사진 남기기 · 1장"처럼 수가 늘어난다. 산책 기록 상세에서 그 사진이 바로 선 방향으로 보인다
+- Given iPhone 사진첩의 HEIC 사진이다
+- Then  파일 선택이 HEIC를 요청하지 않으므로 iPhone이 JPEG로 바꿔 넘기고, 위와 같이 들어간다
+- Given Chrome·Firefox처럼 HEIC를 그리지 못하는 브라우저에서 HEIC 원본 파일을 골랐다
+- Then  "이 브라우저에서는 HEIC 사진을 열 수 없어요. JPG로 바꾸거나 카메라 설정에서 '높은 호환성'으로 찍은 사진을 선택해 주세요."가 뜨고 저장하지 않는다
 - Given 15MB를 넘거나 사진으로 읽을 수 없는 파일이다
 - Then  "15MB 이하의 사진을 선택해 주세요." 또는 "사진을 읽지 못했어요. 다른 사진을 선택해 주세요."가 뜨고 저장하지 않는다
 
@@ -163,6 +169,8 @@
 - Given 서버가 공유 지도의 범위를 고른다
 - Then  지도 이미지는 424×280(`scale=2`로 848×560)이고, 확대 단계는 경로가 이 칸에 들어가게 고른다. `X-Map-Size`는 `424x280@2`다 (고침 #979-S12: 칸 848×334를 848×560으로 키움)
 - Then  화면은 같은 크기로 경로를 지도 위에 겹친다
+- Given 배포 중 화면과 서버 버전이 섞여 받은 지도 크기가 칸과 다르다(이전 서버의 `424x167@2` 등)
+- Then  지도 바탕 없이 경로만 그린 카드로 공유한다. 늘린 지도 위에 경로가 어긋나게 그려지지 않는다
 
 ## 10. 추억 지도 두 칸을 한 화면처럼 (#1007-R10)
 기억의 정원의 추억 지도는 "산책 기록"과 "추억 핀" 두 칸인데, 두 칸이 다른 화면처럼 보인다. 다이어리 → 지도는 추억 핀부터 열리고, 산책 기록 칸만 본문 여백이 없어 제목·칸이 화면 끝에 붙고 폭이 다르며, 제목 아래 문구도 칸마다 다르다. 칸을 누르면 잠깐 일반 모드 색이 번쩍인 뒤 넘어간다.
@@ -211,7 +219,7 @@
    - 파일: `useWalkSession.ts`(화면 꺼짐 방지 조건에서 `pauseBusy` 빼기), `WalkWidget.tsx`(문구 조건, 늦게 뜨는 "확인 중…", 종료 버튼 흐림), 새 `features/map/utils/walkPauseView.ts`(문구·버튼 상태 고르기)
    - 확인: `node --experimental-strip-types --test tests/walk-pause-view.test.ts`, 프론트 `walk*` 테스트, 실기기 직접 확인
 5. 산책 사진 용량 — S12, S13
-   - 파일: `WalkWidget.tsx`(파일 확인·문구, `accept`에 HEIC 추가), 새 `features/map/utils/walkPhoto.ts`(줄일 크기 계산)와 `features/map/hooks/prepareWalkPhoto.ts`(그리기·인코딩, `media/hooks/preparePhoto.ts`의 해독 방식 재사용)
+   - 파일: `WalkWidget.tsx`(파일 확인·문구, `accept`는 JPG·PNG만 두어 iPhone이 HEIC를 JPEG로 바꿔 넘기게 함), 새 `features/map/utils/walkPhoto.ts`(줄일 크기 계산)와 `features/map/hooks/prepareWalkPhoto.ts`(그리기·인코딩, `media/hooks/preparePhoto.ts`의 해독 방식 재사용)
    - 확인: `node --experimental-strip-types --test tests/walk-photo.test.ts`, `tsc --noEmit`, 실기기(iPhone 카메라·사진첩, Android) 직접 확인
 6. 재개 문구와 종료 확인 — S14~S16
    - 파일: `WalkWidget.tsx`(문구, 종료 버튼이 확인 창 열기), 새 `WalkEndConfirm.tsx`·`.module.css`(`<dialog>`, 기존 `WalkDeleteButton`의 확인 방식 참고), `docs/map/walk-pause.md`(#809-R1 고침 표기)
