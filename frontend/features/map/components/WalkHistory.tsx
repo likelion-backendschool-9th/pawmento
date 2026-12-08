@@ -180,6 +180,8 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
         {selectedWalk.status !== "IN_PROGRESS" && (
           <WalkShareButton
             key={selectedWalk.walkId}
+            points={selectedWalk.points}
+            activities={activities}
             date={formatMonthDay(selected)}
             distance={walkDistanceText(selectedWalk)}
             duration={formatMinutes(walkMinutes(selectedWalk))}
