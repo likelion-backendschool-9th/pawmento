@@ -98,7 +98,6 @@ class SmtpVerificationMailAdapter implements SendVerificationMailPort, SendPassw
 		return switch (purpose) {
 			case SIGNUP -> "회원가입";
 			case PASSWORD_RESET -> "비밀번호 재설정";
-			case SET_PASSWORD -> "비밀번호 설정";
 		};
 	}
 

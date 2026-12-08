@@ -267,7 +267,7 @@ class PasswordResetScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#280-S11 소셜로만 가입한 회원은 비밀번호 찾기로 비밀번호를 만들 수 없다. 보내기는 같은 202이지만 메일이 없고, 남아 있던 처음 설정 토큰으로도 400이다 (고침 #891)")
+	@DisplayName("#280-S11 [이관] 소셜로만 가입한 회원은 비밀번호 찾기로 비밀번호를 만들 수 없다. 보내기는 같은 202이지만 번호 줄도 메일도 없고, #891 전에 남은 처음 설정(SET_PASSWORD) 토큰으로 바꾸어도 400이다 (고침 #891)")
 	void socialOnlyMemberCannotCreatePassword() throws Exception {
 		String email = newEmail();
 		String nickname = "s" + UUID.randomUUID().toString().substring(0, 8);
@@ -280,17 +280,27 @@ class PasswordResetScenarioTest {
 		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?",
 				Integer.class, email)).isZero();
 
-		// 배포 전에 받아 확인까지 마친 처음 설정(SET_PASSWORD) 토큰이 남아 있어도 바꾸지 않는다
+		// #891 전 DB에는 SET_PASSWORD 줄이 남아 있을 수 있다. 지금 스키마는 그 용도를 받지 않아, 옛 DB처럼 용도 검사를 잠시 풀고 넣는다
 		String leftover = verificationCodes.newToken();
-		jdbcTemplate.update("""
-				insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at,
-					sent_at, verified_at, token_hash, token_expires_at)
-				values (?, 'SET_PASSWORD', ?, ?, 0, now() + interval '5 minutes', now(), now(), ?,
-					now() + interval '30 minutes')
-				""", email, verificationCodes.hash("000000"), UUID.randomUUID().toString(), verificationCodes.hash(leftover));
-		reset(email, leftover, NEW)
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
+		jdbcTemplate.execute("alter table email_verification drop constraint if exists email_verification_purpose_check");
+		try {
+			jdbcTemplate.update("""
+					insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at,
+						sent_at, verified_at, token_hash, token_expires_at)
+					values (?, 'SET_PASSWORD', ?, ?, 0, now() + interval '5 minutes', now(), now(), ?,
+						now() + interval '30 minutes')
+					""", email, verificationCodes.hash("000000"), UUID.randomUUID().toString(),
+					verificationCodes.hash(leftover));
+			reset(email, leftover, NEW)
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
+		} finally {
+			jdbcTemplate.update("delete from email_verification where purpose = 'SET_PASSWORD'");
+			jdbcTemplate.execute("""
+					alter table email_verification add constraint email_verification_purpose_check
+						check (purpose in ('SIGNUP', 'PASSWORD_RESET'))
+					""");
+		}
 
 		login(email, NEW).andExpect(status().isUnauthorized());
 		assertThat(mailbox.changedTo(email)).isEmpty();

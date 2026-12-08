@@ -171,14 +171,12 @@ class EmailVerificationSendScenarioTest {
 		assertThat(text).contains("인증번호: " + code).contains(SEOUL_TIME.format(expiresAt) + "까지");
 		assertThat(storedHash()).hasSize(64).isNotEqualTo(code).isEqualTo(verificationCodes.hash(code));
 
-		// 화면에서 직접 요청할 수 없는 SET_PASSWORD도 같은 어댑터에서 제목을 만든다.
+		// 비밀번호 찾기 메일도 같은 어댑터에서 제목을 만든다.
 		MailRequestOrigin origin = new MailRequestOrigin(expiresAt.minusSeconds(300), "");
 		verificationMail.send(email, VerificationPurpose.PASSWORD_RESET, "111111", expiresAt, origin);
-		verificationMail.send(email, VerificationPurpose.SET_PASSWORD, "222222", expiresAt, origin);
-		assertThat(mails).hasSize(3);
-		assertThat(List.of(mails.get(1).getSubject(), mails.get(2).getSubject()))
-				.as("용도 순서=%s, %s", VerificationPurpose.PASSWORD_RESET, VerificationPurpose.SET_PASSWORD)
-				.containsExactly("[PawMento] 비밀번호 재설정 인증번호", "[PawMento] 비밀번호 설정 인증번호");
+		assertThat(mails).hasSize(2);
+		assertThat(mails.get(1).getSubject()).as("용도=%s", VerificationPurpose.PASSWORD_RESET)
+				.isEqualTo("[PawMento] 비밀번호 재설정 인증번호");
 	}
 
 	@Test
@@ -281,7 +279,7 @@ class EmailVerificationSendScenarioTest {
 		send("not-an-email", "SIGNUP")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"));
-		// SET_PASSWORD는 화면이 보내지 않고 서버가 정한다 (#280 Q4)
+		// 없어진 용도(SET_PASSWORD, #891)도 지원하지 않는 용도로 거절한다
 		send(email, "SET_PASSWORD")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION"))
