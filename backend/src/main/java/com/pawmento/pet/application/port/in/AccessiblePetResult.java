@@ -13,6 +13,7 @@ public record AccessiblePetResult(Long petId, String name, String tag, String sp
                 pet.getCustomSpeciesName(),
                 pet.getMode().name(), owner ? "OWNER" : "FAMILY", pet.getBirthday(), pet.effectiveBirthYear(),
                 pet.effectiveBirthMonth(), pet.birthPrecision(), pet.ageByYear(today),
-                owner ? pet.getProfilePhotoAssetId() : null);
+                // 가족도 프로필 사진을 본다. 사진 파일 열람도 현재 가족에게 열려 있다 (#916)
+                pet.getProfilePhotoAssetId());
     }
 }

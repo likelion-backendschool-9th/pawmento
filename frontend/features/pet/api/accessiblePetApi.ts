@@ -24,7 +24,8 @@ function map(dto: Dto): ServerPet {
   const petId = id(dto.petId);
   let photo: ServerPet["profilePhoto"] = null;
   if (dto.profilePhoto !== null) {
-    if (!dto.profilePhoto || dto.accessRole !== "OWNER") return invalid();
+    // 소유자와 가족 모두 같은 인증 사진 주소를 받는다 (#916)
+    if (!dto.profilePhoto) return invalid();
     const assetId = id(dto.profilePhoto.assetId);
     const path = `/api/v1/pets/${petId}/profile-photo/${assetId}`;
     if (dto.profilePhoto.contentUrl !== path + "/content" || dto.profilePhoto.thumbnailUrl !== path + "/thumbnail") return invalid();

@@ -114,7 +114,7 @@ class AccessiblePetScenarioTest {
     }
 
     @Test
-    @DisplayName("#394-S3 소유자만 사진 URL을 받고 가족의 기존 관리·사진 접근은 차단한다")
+    @DisplayName("#394-S3 #916-S1 소유자와 가족 모두 사진 URL을 받고, 가족의 기존 관리 접근은 차단한다")
     void photoAndManagementIsolation() throws Exception {
         long owner = MEMBERS.incrementAndGet();
         long family = MEMBERS.incrementAndGet();
@@ -128,17 +128,15 @@ class AccessiblePetScenarioTest {
                     .andExpect(jsonPath(prefix + ".profilePhoto.assetId").value(1234567))
                     .andExpect(jsonPath(prefix + ".profilePhoto.contentUrl").value(photo + "/content"))
                     .andExpect(jsonPath(prefix + ".profilePhoto.thumbnailUrl").value(photo + "/thumbnail"));
+            // 가족도 같은 사진 주소를 받는다. 실제 파일 열람은 PetProfilePhotoScenarioTest #916-S1이 본다 (#916)
             mvc.perform(get(path).with(as(family))).andExpect(status().isOk())
-                    .andExpect(jsonPath(prefix + ".profilePhoto").value(nullValue()));
+                    .andExpect(jsonPath(prefix + ".profilePhoto.thumbnailUrl").value(photo + "/thumbnail"));
         }
         mvc.perform(get("/api/v1/pets/" + id).with(as(family))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/pets").with(as(family))).andExpect(content().json("[]"));
         mvc.perform(patch("/api/v1/pets/" + id + "/mode").with(as(family))
                 .contentType("application/json").content("{\"mode\":\"GARDEN\"}"))
                 .andExpect(status().isForbidden());
-        for (String suffix : List.of("/content", "/thumbnail")) {
-            mvc.perform(get(photo + suffix).with(as(family))).andExpect(status().isForbidden());
-        }
         assertThat(loadPet.findById(id).orElseThrow().getMode()).isEqualTo(PetMode.ACTIVE);
     }
 
@@ -171,12 +169,12 @@ class AccessiblePetScenarioTest {
         });
         mvc.perform(get(ROOT + "/" + id).with(as(owner)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.accessRole").value("FAMILY"))
-                .andExpect(jsonPath("$.profilePhoto").value(nullValue()));
+                .andExpect(jsonPath("$.profilePhoto.assetId").value(1234567));
         mvc.perform(get(ROOT).with(as(owner)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].petId").value(id))
                 .andExpect(jsonPath("$[0].accessRole").value("FAMILY"))
-                .andExpect(jsonPath("$[0].profilePhoto").value(nullValue()));
+                .andExpect(jsonPath("$[0].profilePhoto.assetId").value(1234567));
         mvc.perform(get(ROOT).with(as(next)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].petId").value(id))
