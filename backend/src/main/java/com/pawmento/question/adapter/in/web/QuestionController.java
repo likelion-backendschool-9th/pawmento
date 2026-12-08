@@ -26,20 +26,22 @@ public class QuestionController {
   private final GetQuestionPromptUseCase promptDetails;
 
   @GetMapping("/prompts/current")
-  CurrentQuestionPromptResult current(@LoginMember Long memberId, HttpServletRequest request) {
-    return currentQuestions.get(
-        new GetCurrentQuestionPromptQuery(
-            memberId, QuestionPetQuery.petId(request.getQueryString())));
+  CurrentQuestionPromptResponse current(@LoginMember Long memberId, HttpServletRequest request) {
+    return CurrentQuestionPromptResponse.from(
+        currentQuestions.get(
+            new GetCurrentQuestionPromptQuery(
+                memberId, QuestionPetQuery.petId(request.getQueryString()))));
   }
 
   @PostMapping("/prompts/current")
-  ResponseEntity<CurrentQuestionPromptResult> ensure(
+  ResponseEntity<CurrentQuestionPromptResponse> ensure(
       @LoginMember Long memberId, HttpServletRequest request) {
     var result =
         ensure.ensure(
             new EnsureCurrentQuestionPromptCommand(
                 memberId, QuestionPetQuery.petId(request.getQueryString())));
-    return ResponseEntity.status(result.created() ? 201 : 200).body(result.current());
+    return ResponseEntity.status(result.created() ? 201 : 200)
+        .body(CurrentQuestionPromptResponse.from(result.current()));
   }
 
   @GetMapping("/prompts")

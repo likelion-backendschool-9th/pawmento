@@ -1,6 +1,7 @@
 package com.pawmento.question;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -86,14 +87,20 @@ class CurrentQuestionPromptScenarioTest {
     long pet = pet(), other = pet();
     call(9001, get(path(pet)))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.petId").value(pet))
         .andExpect(jsonPath("$.mode").value("ACTIVE"))
-        .andExpect(jsonPath("$.prompt").isEmpty());
+        .andExpect(jsonPath("$.prompt").hasJsonPath())
+        .andExpect(jsonPath("$.prompt").value(nullValue()));
     assertThat(
             jdbc.queryForObject(
                 "select count(*) from question_progress where pet_id=?", Long.class, pet))
         .isZero();
-    long id = promptId(ensure(pet, 201));
-    assertThat(promptId(ensure(pet, 200))).isEqualTo(id);
+    var assigned = ensure(pet, 201);
+    assertThat(assigned).containsOnlyKeys("petId", "mode", "prompt");
+    Map<String, Object> prompt = JsonPath.read(assigned, "$.prompt");
+    assertThat(prompt).containsOnlyKeys("promptId", "questionId", "question", "sequence", "assignedAt");
+    long id = promptId(assigned);
+    assertThat(ensure(pet, 200)).isEqualTo(assigned);
     call(9001, get(path(pet)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.prompt.promptId").value(id));
