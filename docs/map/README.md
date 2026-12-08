@@ -14,6 +14,7 @@
 | [#636](https://github.com/likelion-backendschool-9th/pawmento/issues/636) | 산책이 화면을 옮겨도 이어지게 하기 | [walk-session-keep.md](walk-session-keep.md) |
 | [#809](https://github.com/likelion-backendschool-9th/pawmento/issues/809) | 산책 일시정지와 재개 | [walk-pause.md](walk-pause.md) |
 | [#733](https://github.com/likelion-backendschool-9th/pawmento/issues/733) | 산책 GPS 품질과 기록 공백 처리 | [walk-gps-quality.md](walk-gps-quality.md) |
+| [#967](https://github.com/likelion-backendschool-9th/pawmento/issues/967) | 추억 지도에서 산책 기록 보기, 산책 삭제, 사진 크게 보기 | [memory-map-walks.md](memory-map-walks.md) |
 | [#172](https://github.com/likelion-backendschool-9th/pawmento/issues/172) | 정보 지도: 동물병원·동물미용·동물보호센터           | [animal-places.md](animal-places.md)     |
 | [#195](https://github.com/likelion-backendschool-9th/pawmento/issues/195) | 정보 지도 검색: 장소 이름·주소, 지역·지하철역       | [place-search.md](place-search.md)       |
 | [#226](https://github.com/likelion-backendschool-9th/pawmento/issues/226) | 정보 지도 내 위치 주변 보기와 가까운 순 목록        | [near-me.md](near-me.md)                 |
