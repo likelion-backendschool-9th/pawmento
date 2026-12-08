@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { AdminMemberRow, AdminMemberSource } from "../types/adminMember";
 import {
-  lookupFailure, memberLookupLoad, memberStatusLabels, type MemberLookupAction, type MemberLookupLoad,
+  lookupFailure, memberAccessDenied, memberLookupLoad, memberStatusLabels, type MemberLookupAction, type MemberLookupLoad,
 } from "../utils/memberLookupState";
 import styles from "./AdminWorkspace.module.css";
 
@@ -107,7 +107,8 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
       {children?.(result.member, { request: load.request, deny: (state) => run({ type: "deny", request: load.request, state }) })}
     </>}
   </section>
-  {list?.({
+  {/* 401·403 안내 중에는 앞서 불러온 목록도 보이지 않게 내린다. 다시 검색하면 목록은 첫 페이지부터 새로 읽는다 (PR #1008 리뷰) */}
+  {!memberAccessDenied(load) && list?.({
     selected: result?.state === "found" ? result.member.memberId : null,
     select: (memberId) => {
       setInput(memberId);

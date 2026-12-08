@@ -10,7 +10,7 @@ import {
   type MemberReportHistory,
 } from "../features/admin/utils/memberReportHistoryState.ts";
 import {
-  lookupFailure, memberLookupLoad, memberStatusLabels, parseMemberLookup, type MemberLookupLoad,
+  lookupFailure, memberAccessDenied, memberLookupLoad, memberStatusLabels, parseMemberLookup, type MemberLookupLoad,
 } from "../features/admin/utils/memberLookupState.ts";
 import { initialMemberList, memberListLoad, type MemberListLoad } from "../features/admin/utils/memberListState.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
@@ -341,6 +341,28 @@ test("#748-S9 목록이 500이면 일시 오류로 같은 본문을 다시 읽�
     { items: [listDto(101, { tag: "1" })], nextCursor: null }, { items: [], nextCursor: 106 }, { items: null, nextCursor: null }]) {
     const { api: odd } = listHttp(() => page);
     assert.equal(await odd.listMembers(null).catch((cause) => cause.code), "INVALID_RESPONSE");
+  }
+});
+
+test("#748-S9 목록을 연 뒤 회원 조회나 관련 신고가 401·403이면 이미 불러온 목록도 내리고, 다시 검색하면 목록을 새로 연다", () => {
+  type Load = MemberLookupLoad<AdminMemberLookup, AdminMemberRow>;
+  const member = memberDto() as AdminMemberRow;
+  const found: Load = { request: 3, query: { memberId: "101" }, result: { state: "found", member } };
+  assert.equal(memberAccessDenied(found), false, "회원을 찾았으면 목록을 함께 보여 준다");
+  for (const state of ["missing", "error", "invalid"] as const)
+    assert.equal(memberAccessDenied({ result: { state } }), false, "권한과 상관없는 실패는 목록을 그대로 둔다");
+
+  for (const state of ["unauthorized", "forbidden"] as const) {
+    // 목록에서 고른 회원의 관련 신고가 거절됐다
+    const denied = memberLookupLoad(found, { type: "deny", request: found.request, state });
+    assert.equal(memberAccessDenied(denied), true, "관련 신고 거절은 목록도 내린다");
+    // 목록에서 다른 회원을 고른 조회 자체가 거절됐다
+    const searching = memberLookupLoad(found, { type: "submit", query: { memberId: "102" } });
+    assert.equal(memberAccessDenied(searching), false, "조회를 기다리는 동안은 목록이 남는다");
+    const rejected = memberLookupLoad(searching, { type: "settle", request: searching.request, result: { state } });
+    assert.equal(memberAccessDenied(rejected), true, "회원 조회 거절도 목록을 내린다");
+    // 다시 로그인하거나 권한을 받은 뒤 새로 검색하면 목록을 다시 연다
+    assert.equal(memberAccessDenied(memberLookupLoad(rejected, { type: "submit", query: { memberId: "101" } })), false);
   }
 });
 

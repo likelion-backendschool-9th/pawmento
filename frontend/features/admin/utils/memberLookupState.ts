@@ -63,3 +63,9 @@ export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: Me
   if (action.type === "block") return { request: state.request + 1, query: state.query, result: { state: action.state } };
   return action.request === state.request ? { ...state, result: action.result } : state;
 }
+
+// 지금 조회 결과가 로그인·권한 안내인지. 회원 조회·관련 신고·회원 목록 중 어느 요청이 401·403을 받았든
+// 이 결과로 바뀌므로, 화면은 이때 이미 불러온 회원 목록도 함께 내린다 (#748-R5, PR #1008 리뷰)
+export function memberAccessDenied(load: Pick<MemberLookupLoad<unknown, unknown>, "result">): boolean {
+  return load.result?.state === "unauthorized" || load.result?.state === "forbidden";
+}
