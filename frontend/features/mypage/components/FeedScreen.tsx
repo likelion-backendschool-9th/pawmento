@@ -281,6 +281,15 @@ function FeedProfile({
     ? tab === "photos" ? loaded.posts.filter((post) => Boolean(post.photo)) : loaded.posts
     : undefined;
   const requestedAt = loaded?.kind === "ready" ? loaded.requestedAt : undefined;
+
+  function displayAuthor(post: ServerFeedPost, useProfile = true) {
+    const ownPost = useProfile && own && post.handle === "me";
+    return {
+      authorName: ownPost ? shownName : post.author,
+      authorTag: ownPost ? tag : post.authorTag,
+    };
+  }
+
   return (
     <section
       className={s.feed}
@@ -394,8 +403,7 @@ function FeedProfile({
               const href = post.handle === null ? null
                 : post.handle === "me" ? "/me" : `/feed/${encodeURIComponent(post.handle)}`;
               const ownPost = post.handle === "me" && own;
-              const authorName = ownPost ? shownName : post.author;
-              const authorTag = ownPost ? tag : post.authorTag;
+              const { authorName, authorTag } = displayAuthor(post);
               const avatar = <Avatar name={authorName} photo={ownPost ? appearance.avatar : undefined} />;
               const author = (
                 <>
@@ -408,7 +416,7 @@ function FeedProfile({
               return (
                 <article className={s.post} key={post.id}>
                   {href ? (
-                    <Link href={href} className={s.avatarLink} aria-label={`${post.author}님의 피드`}>
+                    <Link href={href} className={s.avatarLink} aria-label={`${demo ? post.author : authorName}님의 피드`}>
                       {avatar}
                     </Link>
                   ) : <span className={s.avatarLink}>{avatar}</span>}
@@ -494,7 +502,13 @@ function FeedProfile({
           }}
         />
       )}
-      {opened && <PostPreview post={opened} onClose={() => setOpened(null)} />}
+      {opened && (
+        <PostPreview
+          post={opened}
+          {...displayAuthor(opened, !demo)}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </section>
   );
 }
@@ -522,9 +536,13 @@ function Avatar({
 }
 function PostPreview({
   post,
+  authorName,
+  authorTag,
   onClose,
 }: {
   post: ServerFeedPost;
+  authorName: string;
+  authorTag?: string;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -555,8 +573,8 @@ function PostPreview({
         <h2 id={titleId}>{post.title}</h2>
         <p>{post.body}</p>
         <footer>
-          {post.author}
-          {post.authorTag ? `#${post.authorTag}` : ""} · {post.date}
+          {authorName}
+          {authorTag ? `#${authorTag}` : ""} · {post.date}
         </footer>
       </div>
     </dialog>
