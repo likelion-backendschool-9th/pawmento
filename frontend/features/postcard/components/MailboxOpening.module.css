@@ -79,11 +79,29 @@
   height: max(100cqh, 150cqw);
   background: #10285a url("/images/postcards/garden-mailbox.webp") center / 100% 100%;
 }
-.closedDoor {
+/* Both frames share one painting. Only the door and the footprint of its open flap crossfade. */
+.garden::before, .closedDoor {
   position: absolute;
   inset: 0;
+  filter: saturate(.56) brightness(.91);
+}
+.garden::before {
+  content: "";
+  background: inherit;
+  clip-path: polygon(
+    47% 45.2%, 49.1% 45.2%, 49.6% 47.8%, 59.8% 48.5%, 64.4% 49.3%,
+    67.6% 53.8%, 67.8% 61.9%, 56.2% 63.2%, 54.5% 65.2%, 49.2% 67.8%,
+    34% 68.1%, 30.3% 66.7%, 30.3% 64.8%, 36.7% 61.3%, 36.9% 53.9%,
+    38.8% 50.2%, 43.1% 48.4%, 46.9% 47.7%
+  );
+}
+.closedDoor {
   background: url("/images/postcards/garden-mailbox-closed.webp") center / 100% 100%;
-  clip-path: inset(46% 30% 32% 30%);
+  clip-path: polygon(
+    46.4% 47.9%, 51.1% 48.3%, 54% 50.6%, 56.1% 54.8%, 56.1% 62.4%,
+    54.5% 65.4%, 49.1% 67.9%, 34% 68.1%, 30.3% 66.7%, 30.3% 64.8%,
+    37.1% 61.4%, 37.1% 54%, 39.4% 50.2%, 43% 48.5%
+  );
   opacity: 0;
 }
 .mailboxPage[data-phase="intro"] .closedDoor { animation: openDoor 4.1s both; }
