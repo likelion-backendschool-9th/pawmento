@@ -8,6 +8,7 @@ import java.util.Set;
 
 import com.pawmento.global.web.RawQuery;
 import com.pawmento.inquiry.adapter.in.web.exception.InvalidInquiryRequestException;
+import com.pawmento.inquiry.application.port.in.InquiryPage;
 
 // 문의 목록의 page·status. 화면은 모르는 값을 고쳐서 보내므로 서버는 틀린 값을 400으로 거절한다 (#956-R2·R3)
 final class InquiryQueryParameters {
@@ -39,7 +40,8 @@ final class InquiryQueryParameters {
 		if (page == null) return 0;
 		if (!page.matches("[0-9]{1,10}")) throw new InvalidInquiryRequestException(PAGE);
 		long value = Long.parseLong(page);
-		if (value > Integer.MAX_VALUE) throw new InvalidInquiryRequestException(PAGE);
+		// int 범위여도 page × 20이 int를 넘으면 JPA가 오프셋을 거부해 500이 되므로 여기서 막는다 (PR #976 리뷰)
+		if (value > InquiryPage.MAX_PAGE) throw new InvalidInquiryRequestException(PAGE);
 		return (int) value;
 	}
 }

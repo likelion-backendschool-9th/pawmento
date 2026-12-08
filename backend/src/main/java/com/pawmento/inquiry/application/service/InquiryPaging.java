@@ -8,8 +8,7 @@ import com.pawmento.inquiry.application.port.out.LoadInquiryPagePort.Slice;
 import com.pawmento.inquiry.domain.Inquiry;
 
 final class InquiryPaging {
-	// 한 페이지는 20건이다 (#956-R2·R3)
-	static final int SIZE = 20;
+	static final int SIZE = InquiryPage.SIZE;
 
 	private InquiryPaging() {
 	}

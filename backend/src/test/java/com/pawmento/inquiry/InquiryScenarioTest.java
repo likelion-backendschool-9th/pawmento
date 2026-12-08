@@ -97,12 +97,16 @@ class InquiryScenarioTest {
 		call(get(MINE), 401);
 		assertThat(countOf(a)).isEqualTo(before);
 
-		for (String query : new String[] {"?page=-1", "?page=a", "?page=", "?page=1&page=2", "?page=2147483648"}) {
+		for (String query : new String[] {"?page=-1", "?page=a", "?page=", "?page=1&page=2", "?page=2147483648",
+				"?page=107374183", "?page=2147483647"}) {
 			assertThat(json(call(get(MINE + query).cookie(user), 400))).as("query=%s", query)
-					.containsEntry("message", "page는 0 이상의 정수여야 해요.");
+					.containsEntry("message", "page는 0 이상 107374182 이하의 정수여야 해요.");
 		}
 		assertThat(JsonPath.<List<Object>>read(json(call(get(MINE + "?page=1").cookie(user), 200)), "$.items"))
 				.isEmpty();
+		// 오프셋 107374182 × 20이 int에 들어가는 마지막 페이지는 빈 목록이다 (PR #976 리뷰)
+		assertThat(JsonPath.<List<Object>>read(json(call(get(MINE + "?page=107374182").cookie(user), 200)),
+				"$.items")).isEmpty();
 	}
 
 	@Test
@@ -178,9 +182,16 @@ class InquiryScenarioTest {
 	void adminInvalidInput() throws Exception {
 		Cookie admin = cookie(member("ADMIN"), MemberRole.ADMIN);
 		long inquiry = submit(cookie(member("USER"), MemberRole.USER), "ETC", "제목", "내용");
-		for (String query : new String[] {"?status=DONE", "?status=waiting", "?status=", "?page=-1", "?page=x"}) {
+		for (String query : new String[] {"?status=DONE", "?status=waiting", "?status=", "?page=-1", "?page=x",
+				"?page=107374183", "?status=WAITING&page=2147483647"}) {
 			assertThat(json(call(get(ADMIN + query).cookie(admin), 400))).as("query=%s", query)
 					.containsEntry("code", "VALIDATION");
+		}
+		assertThat(json(call(get(ADMIN + "?page=107374183").cookie(admin), 400)))
+				.containsEntry("message", "page는 0 이상 107374182 이하의 정수여야 해요.");
+		for (String query : new String[] {"?page=107374182", "?status=WAITING&page=107374182"}) {
+			assertThat(JsonPath.<List<Object>>read(json(call(get(ADMIN + query).cookie(admin), 200)), "$.items"))
+					.as("query=%s", query).isEmpty();
 		}
 		for (String id : new String[] {"0", "-1", "abc", "01", "9223372036854775808"}) {
 			assertThat(json(call(get(ADMIN + "/" + id).cookie(admin), 400))).as("id=%s", id)
