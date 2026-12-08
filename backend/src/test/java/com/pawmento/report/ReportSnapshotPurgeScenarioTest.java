@@ -12,7 +12,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -204,6 +207,91 @@ class ReportSnapshotPurgeScenarioTest {
 		purgeExpired.purgeExpired();
 		for (long id : new long[] { expired, legacy, clearedByHardDelete }) {
 			assertThat(row(id).get("version")).as("다시 돌려도 그대로 id=%d", id).isEqualTo(1L);
+		}
+	}
+
+	@Test
+	@DisplayName("#649-S1 [동시성] 이미지가 있는 만료 신고를 회원 하드 삭제와 만료 정리가 동시에 비워도, 둘 다 신고 행을 먼저 잠가 교착 없이 끝나고 보관본·상세 사유·이미지 참조가 모두 지워진다")
+	void purgeAndHardDeleteShareLockOrder() throws Exception {
+		long author = newId();
+		long reportId = report(author, newId(), "RESOLVED");
+		decidedAgo(reportId, "2 years");
+		jdbcTemplate.update("update reports set reason_detail = '상세 사유' where id = ?", reportId);
+		attachSnapshotImage(reportId, retainedImage(author, Instant.now().truncatedTo(ChronoUnit.SECONDS)).id(), 0);
+
+		CountDownLatch reportLocked = new CountDownLatch(1);
+		CountDownLatch purgeWaiting = new CountDownLatch(1);
+		AtomicReference<Throwable> hardDeleteError = new AtomicReference<>();
+		AtomicReference<Throwable> purgeError = new AtomicReference<>();
+		// 하드 삭제(clearOfAuthor)는 신고 행을 먼저 갱신한다. 그 첫 단계를 끝낸 상태를 행 잠금으로 붙잡아 둔다
+		Thread hardDelete = new Thread(() -> {
+			try {
+				transaction.executeWithoutResult(status -> {
+					jdbcTemplate.queryForList("select id from reports where id = ? for update", Long.class, reportId);
+					reportLocked.countDown();
+					await(purgeWaiting);
+					clear.clearOfAuthor(author);
+				});
+			}
+			catch (Throwable e) {
+				hardDeleteError.set(e);
+			}
+		}, "hard-delete");
+		hardDelete.start();
+		assertThat(reportLocked.await(10, TimeUnit.SECONDS)).as("하드 삭제가 신고 행을 잠가야 한다").isTrue();
+
+		Thread purge = new Thread(() -> {
+			try {
+				purgeExpired.purgeExpired();
+			}
+			catch (Throwable e) {
+				purgeError.set(e);
+			}
+		}, "purge-expired");
+		purge.start();
+		// 만료 정리가 신고 행 잠금을 기다리기 시작한 뒤 하드 삭제가 이미지 참조를 지운다.
+		// 예전 순서(이미지 참조 → 신고 행)면 만료 정리가 이미지 참조를 쥔 채 기다려 여기서 교착된다
+		awaitReportUpdateBlocked();
+		purgeWaiting.countDown();
+		hardDelete.join(15_000);
+		purge.join(15_000);
+
+		assertThat(hardDelete.isAlive()).isFalse();
+		assertThat(purge.isAlive()).isFalse();
+		assertThat(hardDeleteError.get()).as("하드 삭제는 교착 없이 커밋돼야 한다").isNull();
+		assertThat(purgeError.get()).as("만료 정리는 교착 없이 커밋돼야 한다").isNull();
+		assertThat(row(reportId)).containsEntry("snapshot_title", null).containsEntry("snapshot_body", null)
+			.containsEntry("reason_detail", null).containsEntry("status", "RESOLVED")
+			.extractingByKey("snapshot_cleared_at").isNotNull();
+		assertThat(jdbcTemplate.queryForObject("select count(*) from report_snapshot_attachment where report_id = ?",
+				Long.class, reportId)).isZero();
+	}
+
+	// 만료 정리가 신고 행 잠금을 기다리기 시작할 때까지 본다
+	private void awaitReportUpdateBlocked() throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (System.nanoTime() < deadline) {
+			Integer waiting = jdbcTemplate.queryForObject("""
+					select count(*) from pg_stat_activity
+					where datname = current_database() and wait_event_type = 'Lock' and query ilike 'update reports%'
+					""", Integer.class);
+			if (waiting != null && waiting > 0) {
+				return;
+			}
+			Thread.sleep(20);
+		}
+		throw new AssertionError("만료 정리가 10초 안에 신고 행 잠금을 기다리지 않았다");
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			if (!latch.await(10, TimeUnit.SECONDS)) {
+				throw new AssertionError("다른 스레드를 10초 안에 만나지 못했다");
+			}
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
 		}
 	}
 
