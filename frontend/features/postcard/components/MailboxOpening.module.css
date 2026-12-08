@@ -12,6 +12,27 @@
   overflow: clip;
   background: #0b163a;
 }
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: 10% 6% 54%;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 8% 16%, #fff4d8 0 .8px, #f7dc9a62 1.4px, transparent 3px),
+    radial-gradient(circle at 17% 60%, #eff4ff 0 1px, #aacaeb65 1.6px, transparent 3px),
+    radial-gradient(circle at 25% 33%, #f5f2ff 0 .65px, transparent 1.7px),
+    radial-gradient(circle at 31% 83%, #e7f0ff 0 .75px, transparent 2px),
+    radial-gradient(circle at 38% 9%, #fff6df 0 1px, #f7dc9a50 1.65px, transparent 3px),
+    radial-gradient(circle at 45% 52%, #eff4ff 0 .65px, transparent 2px),
+    radial-gradient(circle at 55% 27%, #e7f0ff 0 .85px, #aacaeb55 1.45px, transparent 3px),
+    radial-gradient(circle at 61% 77%, #fff4d8 0 .7px, transparent 2px),
+    radial-gradient(circle at 68% 43%, #f5f2ff 0 1px, #d4bded65 1.6px, transparent 3px),
+    radial-gradient(circle at 75% 15%, #e7f0ff 0 .65px, transparent 1.8px),
+    radial-gradient(circle at 85% 66%, #fff6df 0 1.15px, #f7dc9a66 1.8px, transparent 3.3px),
+    radial-gradient(circle at 94% 36%, #eff4ff 0 .8px, transparent 2px);
+  opacity: .9;
+}
 .scene::after {
   content: "";
   position: absolute;
