@@ -1,5 +1,6 @@
 package com.pawmento.diary.application.service;
 
+import com.pawmento.diary.application.exception.DiaryLocationShareConflictException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.*;
 import com.pawmento.diary.domain.DiaryEntry;
@@ -17,6 +18,7 @@ public class CreateDiaryEntryTransaction {
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
   private final DiaryResults results;
+  private final DiaryLocationSharing sharing;
   private final SaveDiaryEntryPort save;
   private final java.time.Clock clock;
   private final DiaryLocationManager location;
@@ -61,6 +63,11 @@ public class CreateDiaryEntryTransaction {
     var intent = entry.getLocationIntent();
     if (intent != null && intent.hasCoordinates())
       usage.recordDiaryLocation(c.memberId(), intent.mode() == DiaryLocationIntent.Mode.AUTO);
+    String shareToken = c.features().locationShareToken();
+    if (shareToken != null && (shareToken.isEmpty() || (intent != null && intent.hasCoordinates())))
+      sharing.replace(c.memberId(), c.petId(), entry.getId(), shareToken);
+    else if (shareToken != null)
+      throw new DiaryLocationShareConflictException();
     return results.one(entry);
   }
 }

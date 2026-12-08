@@ -7,7 +7,12 @@ import java.util.List;
 public record DiaryWriteFeatures(
     List<Long> attachmentIds,
     DiaryLocationChange location,
-    List<DiaryPhotoLocation> expectedLocations) {
+    List<DiaryPhotoLocation> expectedLocations,
+    String locationShareToken) {
+  public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location,
+      List<DiaryPhotoLocation> expectedLocations) {
+    this(attachmentIds, location, expectedLocations, null);
+  }
   public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location) {
     this(attachmentIds, location, null);
   }

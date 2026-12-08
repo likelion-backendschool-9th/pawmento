@@ -400,6 +400,8 @@ class DiaryLocationScenarioTest {
   void authorAndVersion() throws Exception {
     long p = pet(), id = createManual(p);
     jdbc.update("update diary_entries set created_by=9002 where id=?", id);
+    jdbc.update("insert into diary_location_shares values (?,?,?,CURRENT_TIMESTAMP)",
+        id, 9001L, "diary-family-location-v1");
     var before = pin(id);
     call(9001, get(path(p, id)))
         .andExpect(status().isOk())

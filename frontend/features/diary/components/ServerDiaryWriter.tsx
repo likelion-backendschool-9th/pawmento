@@ -14,6 +14,7 @@ import { useDiaryConflictReview } from "../hooks/useDiaryConflictReview";
 import { consentBlocksEdit, useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { useDiaryReadScope } from "../hooks/DiaryReadContext";
+import type { DiarySharePreview } from "../api/diaryWriteApi";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
 import { diaryActions, diaryDraftError, diaryTitleLength, type DiaryDraft } from "../utils/diaryWriteView";
 import type { DiaryReadEntry } from "../types/DiaryRead";
@@ -89,12 +90,21 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const withLocation = savesLocation({ sent: outgoingLocation, savedMode: record?.location?.mode, attachmentsChanged: uploads.changed });
   const recomputesOnly = withLocation && !outgoingLocation;
   const [locationSaveNotice, setLocationSaveNotice] = useState(false);
+  const [sharePreview, setSharePreview] = useState<DiarySharePreview>();
+  const [shareChecked, setShareChecked] = useState(false);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareError, setShareError] = useState("");
+  const [revokeShare, setRevokeShare] = useState(false);
+  const canOfferShare = !diaryId && (outgoingLocation?.mode === "MANUAL"
+    || (outgoingLocation?.mode === "AUTO" && !!autoLocation.candidate));
+  const shareToken = diaryId ? (revokeShare ? "" : undefined)
+    : canOfferShare && shareChecked ? sharePreview?.token ?? undefined : undefined;
   // 동의 확인부터 저장까지 한 번의 제출이다. 확인하는 동안 편집과 다시 저장을 잠그고, 그래도 입력이 바뀌면 그 제출을 버린다(#716 리뷰)
   const [checkingConsent, setCheckingConsent] = useState(false);
   const checking = useRef(false);
   const submitting = mutation.busy || checkingConsent;
   // 반려동물·계정·일기가 바뀌어도 입력이 바뀐 것으로 본다. 화면을 떠나면(언마운트) 대기 중인 제출은 저장을 보내지 않는다
-  const inputKey = JSON.stringify({ petId, accountId: app.account?.id, diaryId, draft, ids: uploads.ids, changed: uploads.changed, location, outgoingLocation });
+  const inputKey = JSON.stringify({ petId, accountId: app.account?.id, diaryId, draft, ids: uploads.ids, changed: uploads.changed, location, outgoingLocation, shareToken });
   const latestInput = useRef(inputKey);
   useEffect(() => { latestInput.current = inputKey; }, [inputKey]);
   const mounted = useRef(true);
@@ -106,7 +116,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const consentFailure = mutation.failure === "location-consent" || autoLocation.error === "location-consent";
   const [shownConsentFailure, setShownConsentFailure] = useState(false);
   if (consentFailure !== shownConsentFailure) { setShownConsentFailure(consentFailure); if (consentFailure) { setConsentSheet(true); setConsentFor("save"); } }
-  const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || voice.recording || voice.requesting || !!voice.clip);
+  const dirty = !saved && (JSON.stringify(draft) !== JSON.stringify(baseline) || location !== undefined || uploads.changed || shareToken !== undefined || voice.recording || voice.requesting || !!voice.clip);
   // 동의를 확인하는 동안은 입력이 그대로여도 미저장으로 등록해, 어떤 경로로 나가든 나가기 확정을 거치게 한다
   useUnsavedChanges(dirty || checkingConsent, () => { abandoned.current = true; });
   // 접근 상실에는 숨김만 하지 않고 메모리의 초안/상세를 즉시 폐기한다.
@@ -118,6 +128,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     const empty = { title: "", content: "", recordedDate: today() };
     setConfirmedPet(null); setDraft(empty); setBaseline(empty); setRecord(null); setLocation(undefined);
     setLoadError(""); setValidation(""); setSaved(false);
+    setSharePreview(undefined); setShareChecked(false); setRevokeShare(false);
   }), [subscribe, getSnapshot, petId]);
   const initializeAttachments = uploads.initialize;
   useEffect(() => {
@@ -136,6 +147,12 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     });
     return () => { active = false; scope.cancel("diary-edit-load"); };
   }, [app.dependencies.diaryRead, diaryId, petId, ready, record, retry, scope, initializeAttachments]);
+  const shareConflict = mutation.failure === "location-share-conflict";
+  const [handledShareConflict, setHandledShareConflict] = useState(false);
+  if (shareConflict !== handledShareConflict) {
+    setHandledShareConflict(shareConflict);
+    if (shareConflict) { setShareChecked(false); setSharePreview(undefined); }
+  }
   // 한 번 폐기한 초안은 재접근 성공 시 새 작성/최신 편집 데이터로 시작한다.
   const pet = ready ? state.pet : confirmedPet;
   if (!pet) return <><ServerPetStatus />{state.status === "forbidden" && <button type="button" className="button secondary" onClick={() => void selection.confirm(petId)}>접근 다시 확인</button>}</>;
@@ -143,9 +160,22 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   if (diaryId && !record) return <div role={loadError ? "alert" : "status"}>{loadError || "기록을 불러오고 있어요…"}{loadError && <button className="button secondary" onClick={() => setRetry(v => v + 1)}>다시 시도</button>}<Link href={`/pets/${petId}/diary`}>다이어리</Link></div>;
   if (record && !diaryActions(app.account!.id, pet.accessRole === "OWNER", record).edit) return <div role="alert">직접 남긴 기록만 다듬을 수 있어요.<Link href={`/pets/${petId}/diary/${diaryId}`}>기록 보기</Link></div>;
   function change(field: keyof DiaryDraft, value: string) { setSaved(false); setDraft(old => ({ ...old, [field]: value })); setValidation(""); }
+  async function reviewShare() {
+    const ticket = scope.begin("diary-share-preview");
+    if (!ticket) return;
+    setShareLoading(true); setShareError(""); setShareChecked(false); setSharePreview(undefined);
+    try {
+      const preview = await app.dependencies.diaryWrite.sharePreview(petId);
+      if (mounted.current && scope.isCurrent(ticket)) setSharePreview(preview);
+    } catch {
+      if (mounted.current && scope.isCurrent(ticket)) setShareError("가족 목록을 확인하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      if (mounted.current) setShareLoading(false);
+    }
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (checking.current || consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || voice.clip) return;
+    if (shareLoading || checking.current || consentBlocked || !ready || mutation.busy || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || voice.clip) return;
     if ((checkAuto || autoDefault) && (document.hidden || !navigator.onLine)) return;
     const error = diaryDraftError(draft, today(), uploads.count > 0);
     if (error) { setValidation(error); return; }
@@ -158,7 +188,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       step = await saveAfterLocationCheck({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current, active: () => mounted.current && !abandoned.current, save: () =>
       mutation.run(() => {
         uploads.markSubmitted();
-        return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent);
+        return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, shareToken) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent, shareToken);
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
         router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
@@ -198,7 +228,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     return true;
   }
   function openConsentSheet() { setConsentError(""); setConsentSheet(true); }
-  function changeLocation(value: DiaryLocationInput | undefined) { setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }
+  function changeLocation(value: DiaryLocationInput | undefined) { setShareChecked(false); setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }
   async function agreeLocation() {
     setConsentBusy(true); setConsentError("");
     try {
@@ -234,6 +264,25 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
           <MemoryDateField value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
           <ServerDiaryLocation autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={!ready || conflictReview.busy || submitting || confirming} onChange={changeLocation} />
+          {canOfferShare && <div>
+            <button type="button" className="button secondary" disabled={shareLoading}
+              onClick={() => void reviewShare()}>{shareLoading ? "가족 확인 중…" : "공유할 가족 확인"}</button>
+            {sharePreview?.token && <>
+              <ul>{sharePreview.recipients.map(member => <li key={member.memberId}>
+                {member.nickname ?? "가족"} ({member.tag ?? member.memberId})
+              </li>)}</ul>
+              <label><input type="checkbox" checked={shareChecked}
+                onChange={event => setShareChecked(event.target.checked)} />
+                이 다이어리의 지도를 표시된 가족과 공유할게요.
+              </label>
+            </>}
+            {sharePreview && !sharePreview.token && <p role="status">지금은 지도를 가족에게 공유할 수 없어요.</p>}
+            {shareError && <p role="alert">{shareError}</p>}
+          </div>}
+          {diaryId && record?.location && record.location.latitude !== null && <label>
+            <input type="checkbox" checked={revokeShare} onChange={event => setRevokeShare(event.target.checked)} />
+            이 다이어리의 지도 가족 공유 해제
+          </label>}
           {locationSaveNotice && withLocation && <p role="status">{recomputesOnly ? "사진을 바꾸면 일기 위치를 남은 사진에서 다시 골라요. " : ""}위치를 저장하려면 위치정보 이용에 동의해야 해요. 동의하거나 위치를 빼고 저장해 주세요. <button type="button" className="text-link" onClick={() => { setConsentFor("save"); openConsentSheet(); }}>동의하기</button> <button type="button" className="text-link" onClick={() => changeLocation({ mode: "NONE" })}>위치 빼기</button></p>}
           {consentNotice && locationConsentRequired && <p role="status">위치정보 이용에 동의해야 위치를 붙일 수 있어요. 위치 없이도 기록할 수 있어요. <button type="button" className="text-link" onClick={openConsentSheet}>동의하기</button></p>}
           {strippedPhotoNotice && <p role="status">동의 전에 올린 사진은 위치가 지워져 있어요. 다시 추가하면 촬영 위치를 쓸 수 있어요.</p>}
@@ -249,7 +298,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         {confirming && !mutation.failure && <div className="error" role="status">저장 결과 확인이 필요해요.<button type="button" className="text-link" onClick={inspect}>저장 결과 확인</button></div>}
         <div className={styles.editorActions}>
           <Link className="button secondary" href={`/pets/${petId}/diary${diaryId ? `/${diaryId}` : ""}`}>취소</Link>
-        <button className="button primary" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || submitting || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit"><Icon name="check" size={17} />{submitting ? "저장하는 중…" : diaryId ? "수정한 이야기 저장" : "이 순간 저장하기"}</button>
+        <button className="button primary" disabled={!ready || conflictReview.busy || confirming || uploads.blocked || autoLocation.blocked || voice.recording || voice.requesting || !!voice.clip || submitting || shareLoading || mutation.failure === "forbidden" || mutation.failure === "missing" || mutation.failure === "conflict"} type="submit"><Icon name="check" size={17} />{submitting ? "저장하는 중…" : diaryId ? "수정한 이야기 저장" : "이 순간 저장하기"}</button>
         </div>
       </section>
     </form>

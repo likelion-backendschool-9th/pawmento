@@ -1,5 +1,6 @@
 package com.pawmento.map.application.service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -8,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.map.application.port.in.ListMapPinsQuery;
 import com.pawmento.map.application.port.out.CheckMapPinReadAccessPort;
 import com.pawmento.map.application.port.out.LoadMapPinsPort;
+import com.pawmento.map.application.port.out.LoadSharedDiaryPinsPort;
 import com.pawmento.map.domain.DiaryLocation;
 import com.pawmento.map.domain.MapArea;
 
@@ -23,11 +25,31 @@ class MapPinReader {
 
 	private final CheckMapPinReadAccessPort access;
 
-	// createdBy가 null이면 가족 모두의 핀을, 아니면 그 회원의 핀만 읽는다
-	@Transactional(readOnly = true)
-	List<DiaryLocation> load(ListMapPinsQuery query, MapArea area, Long createdBy, int limit) {
-		access.requireAccess(query.memberId(), query.petId());
-		return loadMapPinsPort.loadInArea(query.petId(), createdBy, area, limit);
-	}
+	private final LoadSharedDiaryPinsPort shares;
+
+  @Transactional(readOnly = true)
+  List<DiaryLocation> load(ListMapPinsQuery query, MapArea area, boolean familySharing, int limit) {
+    access.requireAccess(query.memberId(), query.petId());
+    if (!familySharing)
+      return loadMapPinsPort.loadInArea(query.petId(), query.memberId(), area, limit);
+
+    // 보이지 않는 핀이 결과 한도나 truncated에 포함되지 않도록 공개 판정 뒤에 센다.
+    long afterId = 0;
+    var visible = new ArrayList<DiaryLocation>();
+    while (visible.size() < limit) {
+      var page = loadMapPinsPort.loadInArea(query.petId(), null, area, afterId, limit);
+      var shared = shares.sharedDiaryIds(query.memberId(), query.petId(), page.stream()
+          .filter(pin -> !pin.getCreatedBy().equals(query.memberId()))
+          .map(DiaryLocation::getDiaryId).toList());
+      for (var pin : page) {
+        if (pin.getCreatedBy().equals(query.memberId()) || shared.contains(pin.getDiaryId()))
+          visible.add(pin);
+        if (visible.size() == limit) return visible;
+      }
+      if (page.size() < limit) return visible;
+      afterId = page.getLast().getId();
+    }
+    return visible;
+  }
 
 }

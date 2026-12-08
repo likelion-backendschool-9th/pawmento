@@ -67,3 +67,23 @@ test("#413-S4 POST 502·504·응답 유실은 결과 불명확으로 분류하�
   assert.equal(diaryWriteFailure(new ApplicationError("INVALID_RESPONSE", "invalid"), "create"), "unknown");
   for (const [status, failure] of [[400, "invalid"], [401, "unauthorized"], [403, "forbidden"], [404, "missing"], [409, "conflict"]] as const) assert.equal(diaryWriteFailure(new ApiError(status, "ERROR", "error"), "create"), failure);
 });
+
+test("#938-S6 공유 확인값을 저장 요청에 연결하고 명단 변경 오류를 구분한다", async () => {
+  const requests: { path: string; body: unknown }[] = [];
+  const preview = { token: "preview-token", recipients: [{ memberId: 12, nickname: "가족", tag: "1234" }] };
+  const api = createDiaryWriteApi(createApiClient({ fetch: async (url, init) => {
+    const path = String(url);
+    requests.push({ path, body: JSON.parse(String(init?.body)) });
+    return path.includes("location-share-preview") ? Response.json(preview) : Response.json(record);
+  } }));
+  const confirmed = await api.sharePreview(record.petId);
+  assert.deepEqual(confirmed, preview);
+  await api.create(record.petId, draft, undefined, undefined, confirmed.token ?? undefined);
+  await api.edit(record.petId, record.diaryId, 4, draft, undefined, undefined, "");
+  assert.deepEqual(requests.map(r => r.body), [
+    {}, { ...draft, locationShareToken: preview.token }, { ...draft, version: 4, locationShareToken: "" },
+  ]);
+  assert.equal(diaryWriteFailure(
+    new ApiError(409, "DIARY_LOCATION_SHARE_CONFLICT", "가족이 바뀌었어요."), "create",
+  ), "location-share-conflict");
+});

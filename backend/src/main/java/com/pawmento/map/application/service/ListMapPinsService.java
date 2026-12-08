@@ -36,7 +36,7 @@ class ListMapPinsService implements ListMapPinsUseCase {
 	public ListMapPinsResult list(ListMapPinsQuery query) {
 		MapArea area = toArea(query);
 		// 하나를 더 읽어, 최대 개수를 넘는 핀이 있는지 알아낸다
-		List<DiaryLocation> found = reader.load(query, area, familySharingEnabled ? null : query.memberId(),
+		List<DiaryLocation> found = reader.load(query, area, familySharingEnabled,
 				MAX_PINS + 1);
 		List<DiaryLocation> shown = found.stream().limit(MAX_PINS).toList();
 		recordFamilyView(query.memberId(), shown);

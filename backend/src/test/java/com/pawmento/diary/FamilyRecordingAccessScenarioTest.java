@@ -112,6 +112,8 @@ class FamilyRecordingAccessScenarioTest {
         diary(
             writer,
             new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, "산책길")));
+    jdbc.update("insert into diary_location_shares values (?,?,?,CURRENT_TIMESTAMP)",
+        written.diaryId(), owner, "diary-family-location-v1");
     assertThat(written.createdBy()).isEqualTo(writer);
     assertThat(written.author().memberId()).isEqualTo(writer);
     assertThat(written.author().displayName()).isEqualTo("작성 가족");

@@ -13,22 +13,30 @@ function fields(draft: DiaryDraft, attachments?: string[], location?: DiaryLocat
   const value = locationValue(location);
   return { title: draft.title, content: draft.content, recordedDate: draft.recordedDate, ...(attachmentIds !== undefined ? { attachmentIds } : {}), ...(value !== undefined ? { location: value } : {}) };
 }
+export type DiarySharePreview = {
+  token: string | null;
+  recipients: { memberId: number; nickname: string | null; tag: string | null }[];
+};
+
 export function createDiaryWriteApi(http: ApiClient) {
   return {
-    async create(pet: string, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput) {
-      const petId = inputId(pet);
-      return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, fields(draft, attachments, location)), petId);
+    async sharePreview(pet: string) {
+      return http.post<DiarySharePreview>(`/diaries/location-share-preview?petId=${inputId(pet)}`, {});
     },
-    async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput) {
+    async create(pet: string, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string) {
+      const petId = inputId(pet);
+      return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken }), petId);
+    },
+    async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string) {
       const petId = inputId(pet), diaryId = inputId(diary);
-      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, { ...fields(draft, attachments, location), version: versionValue(version) }), petId, diaryId);
+      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, version: versionValue(version) }), petId, diaryId);
     },
     async delete(pet: string, diary: string, version: number) {
       await http.delete(`/diaries/${inputId(diary)}?petId=${inputId(pet)}&version=${versionValue(version)}`);
     },
   };
 }
-export type DiaryWriteFailure = "unauthorized" | "forbidden" | "location-consent" | "missing" | "conflict" | "invalid" | "unknown" | "failed";
+export type DiaryWriteFailure = "unauthorized" | "forbidden" | "location-consent" | "location-share-conflict" | "missing" | "conflict" | "invalid" | "unknown" | "failed";
 export function diaryWriteFailure(cause: unknown, operation: "create" | "edit" | "delete"): DiaryWriteFailure {
   if (cause instanceof ApiError) {
     if (cause.status === 401) return "unauthorized";
@@ -36,6 +44,7 @@ export function diaryWriteFailure(cause: unknown, operation: "create" | "edit" |
     if (cause.code === "LOCATION_CONSENT_REQUIRED") return "location-consent";
     if (cause.status === 403) return "forbidden";
     if (cause.status === 404) return "missing";
+    if (cause.code === "DIARY_LOCATION_SHARE_CONFLICT") return "location-share-conflict";
     if (cause.status === 409) return "conflict";
     if (cause.status === 400) return "invalid";
     if (cause.status >= 500 && operation !== "delete") return "unknown";

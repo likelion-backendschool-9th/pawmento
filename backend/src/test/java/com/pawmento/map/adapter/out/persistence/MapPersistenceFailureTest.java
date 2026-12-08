@@ -101,7 +101,7 @@ class MapPersistenceFailureTest {
 
 			when(locations.findByDiaryId(anyLong())).thenThrow(dbDown);
 			when(locations.findInArea(anyLong(), nullable(Long.class), anyDouble(), anyDouble(), anyDouble(), anyDouble(),
-					any(Pageable.class)))
+					anyLong(), any(Pageable.class)))
 				.thenThrow(dbDown);
 
 			MapArea area = MapArea.of(37.0, 126.0, 38.0, 128.0);

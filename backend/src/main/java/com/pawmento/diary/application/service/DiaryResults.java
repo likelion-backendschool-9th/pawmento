@@ -15,7 +15,7 @@ public class DiaryResults {
   private final DiaryAttachmentsPort attachments;
   private final DiaryMediaPort media;
   private final LoadWithdrawnDiaryAuthorsPort withdrawnAuthors;
-  private final CheckDiaryFamilyLocationSharingPort familyLocationSharing;
+  private final ListSharedDiaryLocationIdsUseCase familyLocationSharing;
   private final LoadRevokingDiaryAuthorsPort revokingAuthors;
 
   public GetDiaryEntryResult one(DiaryEntry entry) {
@@ -34,7 +34,9 @@ public class DiaryResults {
             ? Map.<Long, DiaryAttachment>of()
             : media.metadata(pet, ids).stream()
                 .collect(Collectors.toMap(DiaryAttachment::assetId, Function.identity()));
-    boolean familySharingEnabled = familyLocationSharing.enabled();
+    Set<Long> shared = familyLocationSharing.list(new ListSharedDiaryLocationIdsQuery(
+        requester, pet, entries.stream().filter(e -> !e.getCreatedBy().equals(requester))
+            .map(DiaryEntry::getId).toList()));
     // 작성자 중 탈퇴한 사람을 한 번에 묻는다. 저장된 이름은 그대로 두고 보여 줄 때만 가린다 (#155-R7)
     Set<Long> withdrawn =
         withdrawnAuthors.findWithdrawn(entries.stream().map(DiaryEntry::getCreatedBy).toList());
@@ -52,7 +54,7 @@ public class DiaryResults {
                     e,
                     links.getOrDefault(e.getId(), List.of()).stream().map(meta::get).toList(),
                     requester,
-                    familySharingEnabled,
+                    shared.contains(e.getId()),
                     withdrawn.contains(e.getCreatedBy()),
                     revoking.contains(e.getCreatedBy())))
         .toList();

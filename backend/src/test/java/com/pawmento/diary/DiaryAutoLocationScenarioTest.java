@@ -144,7 +144,7 @@ class DiaryAutoLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#448-S3 과거 v1 AUTO·수동 위치는 실제 가입 뒤 함께 조회하고 나가기/제외 후 차단되며 남은 가족에게 보존된다")
+  @DisplayName("#448-S3 #938-S5 [권한] 가족 공유 설정을 켜도 기존 기록은 작성자만 조회하고 나간 가족은 접근을 잃는다")
   void familyLocationLifecycle() throws Exception {
     long oldPhoto = photo(owner, true, true, 37.5, true);
     var automatic = diary(owner, List.of(oldPhoto));
@@ -159,11 +159,15 @@ class DiaryAutoLocationScenarioTest {
         .andExpect(status().isOk());
     String detail = "/api/v1/diaries/" + automatic.diaryId() + "?petId=" + pet;
     mvc.perform(get(detail).with(readNew)).andExpect(status().isOk())
-        .andExpect(jsonPath("$.location.latitude").value(37.5))
-        .andExpect(jsonPath("$.location.sourceAssetId").isEmpty())
-        .andExpect(jsonPath("$.location.consentRevision").doesNotExist());
+        .andExpect(jsonPath("$.location").isEmpty());
+    mvc.perform(get("/api/v1/diaries?petId=" + pet).with(readNew))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].location").isEmpty());
+    mvc.perform(get("/api/v1/diaries?petId=" + pet + "&date=" + LocalDate.now()).with(readNew))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].location").isEmpty());
     mvc.perform(get(pinPath).with(readNew)).andExpect(status().isOk())
-        .andExpect(jsonPath("$.pins[0].diaryId").value(automatic.diaryId()));
+        .andExpect(jsonPath("$.pins").isEmpty());
+    mvc.perform(get(detail).with(jwt().jwt(j -> j.subject("" + owner))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.location.latitude").value(37.5));
     mvc.perform(post("/api/v1/diaries/location-candidates?petId=" + pet).with(readNew)
         .contentType("application/json").content("{\"attachmentIds\":[" + oldPhoto + "],\"diaryId\":" + automatic.diaryId() + ",\"version\":0}"))
         .andExpect(status().isForbidden());
@@ -178,9 +182,9 @@ class DiaryAutoLocationScenarioTest {
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/diaries/" + manual.diaryId() + "?petId=" + pet)
         .with(jwt().jwt(j -> j.subject("" + owner)))).andExpect(status().isOk())
-        .andExpect(jsonPath("$.location.placeName").value("함께 걷던 길"));
+        .andExpect(jsonPath("$.location").isEmpty());
     mvc.perform(get(pinPath).with(jwt().jwt(j -> j.subject("" + owner))))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.pins.length()").value(2));
+        .andExpect(status().isOk()).andExpect(jsonPath("$.pins.length()").value(1));
     code = issueFamilyCode();
     mvc.perform(post("/api/v1/families/members").with(readNew).contentType("application/json")
         .content("{\"code\":\"" + code + "\"}")).andExpect(status().isOk());
@@ -193,6 +197,91 @@ class DiaryAutoLocationScenarioTest {
     assertThat(stored.granted()).isTrue();
     assertThat(stored.revision()).isEqualTo(1);
     assertThat(jdbc.queryForObject("select version from diary_entries where id=?", Long.class, automatic.diaryId())).isEqualTo(automatic.version());
+  }
+
+  @Test
+  @DisplayName("#938-S1 #938-S2 #938-S3 동의 대상만 위치를 받고 공유 해제 뒤에는 작성자만 조회한다")
+  void sharedLocationAndRevocation() throws Exception {
+    long recipient = member();
+    family.save(PetFamilyMember.join(pet, recipient, Instant.now()));
+    long asset = photo(owner, true, true, 37.5);
+    String today = LocalDate.now().toString();
+    var auth = jwt().jwt(j -> j.subject("" + owner));
+    String createPath = "/api/v1/diaries?petId=" + pet;
+    var payload = new java.util.HashMap<String, Object>(java.util.Map.of(
+        "title", "함께 본 지도", "content", "사진의 위치", "recordedDate", today,
+        "attachmentIds", List.of(asset), "location", java.util.Map.of("mode", "AUTO")));
+    var privateDiary = json.readTree(mvc.perform(post(createPath).with(auth)
+        .contentType("application/json").content(body(payload)))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    var viewer = jwt().jwt(j -> j.subject("" + recipient));
+    mvc.perform(get("/api/v1/diaries/" + privateDiary.get("diaryId").asLong() + "?petId=" + pet).with(viewer))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.location").isEmpty());
+
+    String preview = locationSharePreview(owner, recipient);
+    payload.put("locationShareToken", preview);
+    var sharedDiary = json.readTree(mvc.perform(post(createPath).with(auth)
+        .contentType("application/json").content(body(payload)))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    long id = sharedDiary.get("diaryId").asLong();
+    String path = "/api/v1/diaries/" + id + "?petId=" + pet;
+    String pins = "/api/v1/maps/pins?petId=" + pet
+        + "&minLatitude=30&maxLatitude=40&minLongitude=120&maxLongitude=130";
+    mvc.perform(get(path).with(viewer)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.location.latitude").value(37.5))
+        .andExpect(jsonPath("$.location.sourceAssetId").isEmpty());
+    mvc.perform(get(pins).with(viewer)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.pins.length()").value(1))
+        .andExpect(jsonPath("$.pins[0].diaryId").value(id));
+
+    long newcomer = member();
+    family.save(PetFamilyMember.join(pet, newcomer, Instant.now()));
+    mvc.perform(get(path).with(jwt().jwt(j -> j.subject("" + newcomer))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.location").isEmpty());
+    mvc.perform(patch(path).with(auth).contentType("application/json")
+        .content(body(java.util.Map.of("version", sharedDiary.get("version").asLong(), "locationShareToken", ""))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.location.latitude").value(37.5));
+    mvc.perform(get(path).with(viewer)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.location").isEmpty());
+    mvc.perform(get(pins).with(viewer)).andExpect(status().isOk()).andExpect(jsonPath("$.pins").isEmpty());
+  }
+
+  @Test
+  @DisplayName("#938-S6 [동시성] 명단 확인 뒤 가족 합류 시 동의와 일기를 저장하지 않고 다시 동의받는다")
+  void staleFamilySharePreview() throws Exception {
+    long recipient = member();
+    family.save(PetFamilyMember.join(pet, recipient, Instant.now()));
+    String stale = locationSharePreview(owner, recipient);
+    long newcomer = member();
+    family.save(PetFamilyMember.join(pet, newcomer, Instant.now()));
+    var auth = jwt().jwt(j -> j.subject("" + owner));
+    String path = "/api/v1/diaries?petId=" + pet;
+    var payload = new java.util.HashMap<String, Object>(java.util.Map.of(
+        "title", "가족과 공유", "content", "공유 위치", "recordedDate", LocalDate.now().toString(),
+        "location", java.util.Map.of("mode", "MANUAL", "latitude", 37.5, "longitude", 127.0, "placeName", "공원"),
+        "locationShareToken", stale));
+    mvc.perform(post(path).with(auth).contentType("application/json").content(body(payload)))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DIARY_LOCATION_SHARE_CONFLICT"));
+    assertThat(jdbc.queryForObject("select count(*) from diary_entries where pet_id=?", Long.class, pet))
+        .isZero();
+
+    payload.put("locationShareToken", locationSharePreview(owner, recipient, newcomer));
+    long id = json.readTree(mvc.perform(post(path).with(auth).contentType("application/json").content(body(payload)))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+        .get("diaryId").asLong();
+    assertThat(jdbc.queryForList(
+        "select recipient_id from diary_location_shares where diary_id=?", Long.class, id))
+        .containsExactlyInAnyOrder(recipient, newcomer);
+  }
+
+  private String locationSharePreview(long author, Long... recipients) throws Exception {
+    var response = json.readTree(mvc.perform(post("/api/v1/diaries/location-share-preview?petId=" + pet)
+        .with(jwt().jwt(j -> j.subject("" + author))))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    var ids = new java.util.ArrayList<Long>();
+    response.get("recipients").forEach(value -> ids.add(value.get("memberId").asLong()));
+    assertThat(ids).containsExactlyInAnyOrder(recipients);
+    return response.get("token").asText();
   }
 
   @Test
@@ -256,6 +345,8 @@ class DiaryAutoLocationScenarioTest {
             new CreateDiaryEntryCommand(
                 owner, pet, "고른 곳", LocalDate.now(),
                 new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(36.5, 127.5, "공원")), "고름"));
+    jdbc.update("insert into diary_location_shares values (?,?,?,CURRENT_TIMESTAMP)",
+        manual.diaryId(), viewer, "diary-family-location-v1");
     var readViewer = jwt().jwt(j -> j.subject("" + viewer));
 
     // 목록만 먼저 불러, 상세가 남긴 줄에 가려지지 않고 목록 경로도 기록하는지 본다
