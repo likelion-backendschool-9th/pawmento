@@ -7,7 +7,7 @@ import type { MyInquiry } from "@/features/inquiry/api/inquiryApi";
 import {
   CLOSED_INQUIRY_NOTICE,
   formatInquiryTime,
-  INQUIRY_CATEGORIES,
+  memberInquiryCategories,
   INQUIRY_CONTENT_MAX,
   INQUIRY_STATUS_LABELS,
   INQUIRY_TITLE_MAX,
@@ -15,8 +15,11 @@ import {
   inquiryDraftProblem,
   inquiryFailure,
   inquiryLength,
+  isLocationWithdrawal,
+  titleForCategory,
   type InquiryCategory,
 } from "@/features/inquiry/utils/inquiryForm";
+import { LOCATION_WITHDRAWAL_DAYS } from "../utils/locationWithdrawalMail";
 import {
   EMPTY_INQUIRY_HISTORY,
   InquiryHistoryLoader,
@@ -29,15 +32,19 @@ import s from "./InquiryScreen.module.css";
 
 type Tab = "write" | "history";
 
-// 문의하기와 내 문의 내역 (#956-R1·R2). 서버 세션에서만 보내고 읽는다. 데모 계정은 서버에 회원이 없어 보내지 않는다
-export function InquiryScreen() {
+// 문의하기와 내 문의 내역 (#956-R1·R2). 서버 세션에서만 보내고 읽는다. 데모 계정은 서버에 회원이 없어 보내지 않는다.
+// 약관·정책 화면의 철회 카드는 위치 철회 유형을 골라 둔 채 연다 (#956-R6)
+export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory?: InquiryCategory }) {
   const app = useApp();
   const router = useRouter();
   const server = app.sessionSource === "http";
   const api = app.dependencies.inquiries;
   const [tab, setTab] = useState<Tab>("write");
-  const [category, setCategory] = useState<InquiryCategory>("SERVICE");
-  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<InquiryCategory>(initialCategory);
+  const [title, setTitle] = useState(() => titleForCategory(initialCategory, ""));
+  // 저장된 위치도 지울지. 기본은 꺼져 있다 (#956-R6)
+  const [eraseStoredLocations, setEraseStoredLocations] = useState(false);
+  const withdrawal = isLocationWithdrawal(category);
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -84,7 +91,8 @@ export function InquiryScreen() {
     void loader.more(history.page + 1);
   }
 
-  const problem = inquiryDraftProblem({ category, title, content });
+  const draft = { category, title, content, eraseStoredLocations };
+  const problem = inquiryDraftProblem(draft);
 
   async function submit() {
     if (!server || submitting) return;
@@ -95,10 +103,11 @@ export function InquiryScreen() {
     setSubmitting(true);
     setFormError("");
     try {
-      const created = await api.submit({ category, title, content });
+      const created = await api.submit(draft);
       setTitle("");
       setContent("");
       setCategory("SERVICE");
+      setEraseStoredLocations(false);
       setOpened(created.inquiryId);
       setTab("history");
       restartHistory();
@@ -147,9 +156,13 @@ export function InquiryScreen() {
             <select
               value={category}
               disabled={submitting}
-              onChange={(event) => setCategory(event.target.value as InquiryCategory)}
+              onChange={(event) => {
+                const next = event.target.value as InquiryCategory;
+                setCategory(next);
+                setTitle((current) => titleForCategory(next, current));
+              }}
             >
-              {INQUIRY_CATEGORIES.map(([value, label]) => (
+              {memberInquiryCategories().map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -168,14 +181,33 @@ export function InquiryScreen() {
               {inquiryLength(title)} / {INQUIRY_TITLE_MAX}
             </small>
           </label>
+          {withdrawal && (
+            <div className={s.withdrawal}>
+              <label className={s.check}>
+                <input
+                  type="checkbox"
+                  checked={eraseStoredLocations}
+                  disabled={submitting}
+                  onChange={(event) => setEraseStoredLocations(event.target.checked)}
+                />
+                저장된 위치도 지워 주세요
+              </label>
+              {/* 위치정보 이용약관 제8조 ①·③·④ (#956-R6) */}
+              <ul>
+                <li>철회하면 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능만 쓸 수 없고 다른 기능은 그대로 쓸 수 있어요.</li>
+                <li>저장된 위치도 지우면 다이어리와 사진의 위치·장소 이름과 산책 기록을 지워요. 다이어리 글과 사진은 남아요.</li>
+                <li>받은 날부터 {LOCATION_WITHDRAWAL_DAYS}일 안에 처리하고 내 문의 내역에서 알려 드려요.</li>
+              </ul>
+            </div>
+          )}
           <label>
-            문의 내용
+            {withdrawal ? "문의 내용 (선택)" : "문의 내용"}
             <textarea
               value={content}
               disabled={submitting}
               rows={6}
               onChange={(event) => setContent(event.target.value)}
-              placeholder="어떤 도움이 필요하신가요?"
+              placeholder={withdrawal ? "더 전하고 싶은 내용이 있으면 적어 주세요." : "어떤 도움이 필요하신가요?"}
             />
             <small>
               {inquiryLength(content).toLocaleString("ko-KR")} / {INQUIRY_CONTENT_MAX.toLocaleString("ko-KR")}

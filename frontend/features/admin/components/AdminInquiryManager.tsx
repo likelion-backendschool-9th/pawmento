@@ -6,7 +6,10 @@ import {
   inquiryStatusFilters, type AdminInquiryDetailRow, type AdminInquiryListResult, type AdminInquirySource,
   type InquiryStatusFilter,
 } from "../types/adminInquiry";
-import { answerLength, normalizeAnswerInput, parseInquiryId, readInquirySearch } from "../utils/inquiryListState";
+import {
+  answerLength, normalizeAnswerInput, parseInquiryId, readInquirySearch, revocationAnswerTemplate, revocationOutcomeLabels,
+  revocationStatusLabel,
+} from "../utils/inquiryListState";
 import { PreviewPagination } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
@@ -16,6 +19,7 @@ type ListResult = { state: "ready"; data: AdminInquiryListResult } | { state: "e
 
 const answerError = "답변은 앞뒤 공백을 빼고 1~2,000자로 입력해 주세요.";
 const notFound = "해당 문의를 찾을 수 없어요.";
+const versionConflict = "다른 관리자가 먼저 바꿨어요. 최신 문의를 불러와 확인한 뒤 다시 저장해 주세요.";
 const statusLabels: Record<AdminInquiryDetailRow["status"], string> = { WAITING: "답변 대기", ANSWERED: "답변 완료", CLOSED: "종료" };
 
 const errorCode = (cause: unknown) => cause instanceof ApplicationError ? cause.code : "";
@@ -89,7 +93,12 @@ export function AdminInquiryManager({ source, href, loginHref, onOpenMember }: {
           className={label === "제목" ? undefined : styles.nowrap}>{label}</th>)}</tr></thead>
         <tbody>{data.items.map((item) => <tr key={item.id}>
           <th scope="row">{item.id}</th>
-          <td className={styles.nowrap}>{item.category}</td>
+          <td className={styles.nowrap}>{item.category}
+            {/* 위치 철회 문의는 처리 기한을 함께 보이고, 기한이 지난 답변 대기는 강조한다 (#956-R6) */}
+            {item.deadline && <><br />{item.overdue
+              ? <span className={styles.badge} data-pending>기한 지남 · {item.deadline}</span>
+              : <span className={styles.muted}>기한 {item.deadline}</span>}</>}
+          </td>
           <td><Link href={link(item.id)} scroll={false} aria-current={item.id === selectedId ? "true" : undefined}>{item.title}</Link></td>
           <td className={styles.nowrap}>{item.memberName}</td>
           <td className={styles.nowrap}>{item.createdAt}</td>
@@ -170,7 +179,8 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
   // 상세가 읽은 원본. 저장할 때 이 version을 보내고, 최신 불러오기 전에는 다른 관리자의 변경을 반영하지 않는다 (#956-R4)
   const [loaded, setLoaded] = useState(inquiry);
   const [draft, setDraft] = useState(inquiry.answer ?? "");
-  const [conflict, setConflict] = useState(false);
+  // 저장을 막은 충돌 안내. version 충돌은 기본 문구, 종료·철회 미처리는 서버 문구다. 어느 쪽이든 최신 불러오기로 지금 상태를 읽는다
+  const [conflict, setConflict] = useState<string | null>(null);
   const [latestShown, setLatestShown] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -186,8 +196,41 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
     if (!mounted.current) return;
     setPending(false);
     if (code === "VALIDATION") return setError(cause instanceof ApplicationError && cause.message ? cause.message : answerError);
-    if (code === "CONFLICT") return setConflict(true);
+    if (code === "CONFLICT") return setConflict(versionConflict);
+    // 종료됐거나 철회를 먼저 처리해야 하는 문의는 서버 문구를 보이고, 최신 불러오기로 지금 상태를 읽게 한다 (#956-R4·R6)
+    if (code === "INQUIRY_CLOSED" || code === "INQUIRY_REVOCATION_REQUIRED")
+      return setConflict(cause instanceof ApplicationError && cause.message ? cause.message : versionConflict);
     setMessage(code === "NOT_FOUND" ? notFound : fallback);
+  }
+
+  // 위치 철회 처리 (#956-R6). 결과를 상세에 반영하고, 답할 수 있는 결과면 결과에 맞는 문구를 빈 입력칸에 채운다.
+  // 처리하면 version이 오르므로 이어서 답변할 때는 응답의 version을 쓴다. 실패는 자동으로 다시 보내지 않는다
+  function processRevocation() {
+    const revocation = loaded.locationRevocation;
+    if (pending || !revocation) return;
+    setPending(true);
+    setMessage("");
+    source.processRevocation(loaded.id).then((result) => {
+      // 탈퇴 회원이면 종료로 바뀌어 목록에서 빠지므로 상세를 닫았어도 목록을 다시 읽는다
+      onChanged();
+      if (!mounted.current) return;
+      setPending(false);
+      const { status, version, ...processed } = result;
+      setLoaded((current) => ({ ...current, status, version,
+        locationRevocation: { eraseStoredLocations: revocation.eraseStoredLocations, ...processed } }));
+      const template = revocationAnswerTemplate(processed.outcome, revocation.eraseStoredLocations);
+      if (template) setDraft((current) => (current.trim() ? current : template));
+      setMessage(`철회 처리 결과: ${revocationOutcomeLabels[processed.outcome]}`);
+    }, (cause) => {
+      const code = errorCode(cause);
+      const block = deniedCode(code);
+      if (block) return onDenied(block);
+      if (!mounted.current) return;
+      setPending(false);
+      setMessage(code === "NOT_FOUND" ? notFound
+        : code === "VALIDATION" && cause instanceof ApplicationError && cause.message ? cause.message
+          : "일시적으로 철회를 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    });
   }
 
   function save() {
@@ -204,7 +247,7 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       setPending(false);
       setLoaded(saved);
       setDraft((current) => (current === draft ? saved.answer ?? "" : current));
-      setConflict(false);
+      setConflict(null);
       setLatestShown(false);
       setMessage(loaded.status === "ANSWERED" ? "답변을 수정했어요." : "답변을 저장했어요.");
     }, (cause) => fail(cause, "일시적으로 답변을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."));
@@ -218,7 +261,7 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       if (!mounted.current) return;
       setPending(false);
       setLoaded(latest);
-      setConflict(false);
+      setConflict(null);
       setLatestShown(true);
       // 목록의 상태·답변 시각도 최신으로 맞춘다
       onChanged();
@@ -227,6 +270,9 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
 
   const simulate = source.simulateOtherAnswer;
   const closed = loaded.status === "CLOSED";
+  const revocation = loaded.locationRevocation;
+  // 위치 철회 문의는 철회를 처리하기 전에는 답변 입력칸을 열지 않는다. 서버도 409로 막는다 (#956-R4·R6)
+  const awaitingRevocation = revocation !== null && revocation.outcome === null;
   return <>
     <h3 ref={title} tabIndex={-1}>{loaded.title}</h3>
     {/* 신고 상세와 같은 정보 칸이다. 보낸 회원은 회원 조회로 넘긴다 (#956-R3, #745-R5) */}
@@ -246,16 +292,39 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       <h3 id="admin-inquiry-content">문의 내용</h3>
       <p>{loaded.content || "내용 없이 보낸 문의예요."}</p>
     </section>
+    {revocation && <section className={styles.reportSnapshot} aria-labelledby="admin-inquiry-revocation">
+      <h3 id="admin-inquiry-revocation">위치정보 동의 철회</h3>
+      <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
+        <div><dt>저장 위치 삭제</dt><dd>{revocation.eraseStoredLocations ? "요청함" : "요청하지 않음"}</dd></div>
+        {loaded.deadline && <div><dt>처리 기한 (KST)</dt><dd>{loaded.deadline}{loaded.overdue && " · 기한 지남"}</dd></div>}
+        {revocation.outcome && <>
+          <div><dt>처리 결과</dt><dd>{revocationOutcomeLabels[revocation.outcome]}</dd></div>
+          <div><dt>처리 시각 (KST)</dt><dd>{revocation.processedAt}</dd></div>
+          <div><dt>처리한 관리자 ID</dt><dd>{revocation.processedBy}</dd></div>
+          {/* 작업 상태는 철회를 처리할 때 문의에 저장한 값이라 삭제가 끝나도 바뀌지 않는다 (PR #1011 리뷰) */}
+          {revocation.revocationId && <div><dt>삭제 작업 (처리 당시)</dt><dd>ID {revocation.revocationId} · {revocationStatusLabel(revocation.revocationStatus ?? "")}</dd></div>}
+        </>}
+      </dl>
+      {revocation.revocationId && revocation.revocationStatus !== "COMPLETED" && <p className={styles.muted}>
+        삭제 작업 상태는 철회를 처리한 때의 값이에요. 삭제가 끝났는지는 메일 철회 처리 절차 6번으로 확인해 주세요.
+      </p>}
+      {awaitingRevocation && !closed && <>
+        <p className={styles.muted}>철회를 처리한 뒤 답변할 수 있어요. 처리 결과에 맞는 답변 문구가 입력칸에 채워져요.</p>
+        <div className={styles.filters}>
+          <button className="button primary" type="button" disabled={pending} onClick={processRevocation}>철회 처리</button>
+        </div>
+      </>}
+    </section>}
     {latestShown && <section className={styles.reportSnapshot} aria-labelledby="admin-inquiry-latest">
       <h3 id="admin-inquiry-latest">최신 답변</h3>
       <p>{loaded.answer ?? "아직 저장된 답변이 없어요."}</p>
       {loaded.answeredAt && <p className={styles.muted}>{statusLabels[loaded.status]} · 답변 {loaded.answeredAt} (KST)</p>}
     </section>}
     {conflict && <div role="alert">
-      <p className="error">다른 관리자가 먼저 바꿨어요. 최신 문의를 불러와 확인한 뒤 다시 저장해 주세요.</p>
+      <p className="error">{conflict}</p>
       <button className={styles.control} type="button" disabled={pending} onClick={loadLatest}>최신 불러오기</button>
     </div>}
-    {closed ? <p role="status">회원이 탈퇴해 답변 없이 종료된 문의예요.</p> : <form className={styles.form} onSubmit={(event) => {
+    {closed ? <p role="status">회원이 탈퇴해 답변 없이 종료된 문의예요.</p> : awaitingRevocation ? null : <form className={styles.form} onSubmit={(event) => {
       event.preventDefault();
       save();
     }}>
@@ -270,7 +339,7 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       </div>
     </form>}
     {message && <p role="status">{message}</p>}
-    {simulate && !closed && <p className={styles.muted}>
+    {simulate && !closed && !awaitingRevocation && <p className={styles.muted}>
       <button className={styles.control} type="button" disabled={pending} onClick={() => {
         void simulate(loaded.id).then(() => {
           onChanged();
