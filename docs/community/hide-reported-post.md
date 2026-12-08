@@ -145,6 +145,9 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - Then  오류 없이 숨긴 글로 바뀌고 제목과 안내 문구가 남는다
 - Given 공개 글 응답(`hidden: false`)의 `commentCount`가 null이다
 - Then  지금처럼 `INVALID_RESPONSE`다
+- Given 목록 응답에 공개 항목(`hidden: false`)과 숨긴 항목(`hidden: true`, 제목, `preview`·`thumbnailUrl`·`commentCount`는 null)이 섞여 있다
+- When  화면에서 쓰는 모양으로 바꾼다
+- Then  오류 없이 두 항목이 모두 남고, 숨긴 항목은 숨긴 글로 구분된다. 공개 항목의 `commentCount`가 null이면 `INVALID_RESPONSE`다 (고침 #912: 작성자별 목록이 숨긴 항목의 댓글 수를 null로 줌)
 - 지금 변환은 `commentCount: null`이면 오류를 던져, 작성자가 숨긴 글을 열면 오류 화면이 나온다
 
 #864-S14 정상: 작성자 화면 [직접]
@@ -166,7 +169,7 @@ report가 자기 트랜잭션 안에서 `HidePostForReportUseCase.hide(postId, e
 - 숨김 해제, 이의 제기, 숨긴 글만 모아 보는 "내 글 목록", 댓글 자체를 숨기는 기능(#603).
 - 신고 당시 이미지를 관리자가 보는 경로. #865에서 한다.
 - report 쪽 상세 조회·처리 유스케이스, `FindTargetStatesPort`로 버전을 넘기는 것, 신고 처리와 숨김을 함께 도는 원자성·경합 검사(#92-S8). 관리자 담당의 #92 상세·처리 PR에서 한다.
-- 내 피드의 숨김 표시. 내 피드는 아직 서버의 작성자별 목록에 연결되지 않고 데모 데이터만 그린다([피드](../mypage/feed.md)). 피드를 서버에 연결하는 이슈가 #864-S12의 응답(`hidden`, null인 미리보기·썸네일·댓글 수)을 그린다.
+- 내 피드의 숨김 표시. 내 피드는 아직 서버의 작성자별 목록에 연결되지 않고 데모 데이터만 그린다([피드](../mypage/feed.md)). #864-S12의 응답(`hidden`, null인 미리보기·썸네일·댓글 수)을 읽는 변환은 3단계가 맡고, 피드를 서버에 연결하는 이슈가 그 숨긴 항목을 화면에 그린다. (고침 #912: 변환이 빠지면 숨긴 항목 하나 때문에 목록 전체를 읽지 못함)
 - 데모 세션의 숨긴 글. 데모는 지금도 숨긴 글을 작성자에게도 "게시글을 찾을 수 없어요"로 보여 주고, 서버 응답 타입을 쓰지 않는다.
 
 ## 작업 순서
@@ -197,9 +200,9 @@ PR 5개를 각각 #864의 서브 이슈로 올린다. 숨김 입력 포트(4단�
 ### 3단계 #913 숨긴 글 화면 (PR 4, S13, S14)
 
 - 2a단계 #911 배포 뒤, 4단계 #914보다 먼저 배포한다. 수정 폼 저장 409 뒤 다시 읽어 숨김 안내로 바꾸는 흐름을 포함한다
-- 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`), `types/post.ts`(`PostDetail`의 공개·숨김 구분), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만), `frontend/features/community/components/ServerPostComments.tsx`(댓글 수정 404 처리)
+- 파일: `frontend/features/community/api/postApi.ts`(`PostDto`, `toDetail`, 목록 항목의 `PostSummaryDto`, `toSummary`), `types/post.ts`(`PostDetail`과 `PostSummary`의 공개·숨김 구분), `components/PostList.tsx`(바뀐 `PostSummary` 타입에 맞춤), `components/PostDetail.tsx`(`ServerPostDetail`의 숨김 분기, 댓글 컴포넌트를 그리지 않음), `components/PostEditor.tsx`(`ServerPostEditForm`에서 숨긴 글이면 폼 대신 안내, 저장 409 뒤 다시 읽기), `hooks/usePosts.ts`(댓글 수 갱신은 공개 글에만), `frontend/features/community/components/ServerPostComments.tsx`(댓글 수정 404 처리)
 - 지금 화면은 댓글 수정이 404를 받으면 "이미 삭제된 댓글이에요."를 표시하고 댓글을 목록에서 지운다. 수정이 404를 받으면 글 상세를 다시 읽어 숨김 응답일 때 숨김 안내로 바꾼다. 댓글만 삭제됐으면 기존 메시지를 표시하고 댓글을 목록에서 지운다.
-- 테스트: `tests/community-post-api.test.ts`에 S13을 더한다
+- 테스트: `tests/community-post-api.test.ts`에 S13을 더한다. 공개·숨김 항목이 섞인 목록 응답을 포함한다
 - 확인: `frontend/`에서 `npm run lint`, `npx tsc --noEmit`, `node --experimental-strip-types --test tests/community-post-api.test.ts`. S14는 로컬에서 DB에 숨김 시각을 넣고 본다
 
 ### 4단계 #914 숨김 입력 포트 (PR 5, S2~S5)
