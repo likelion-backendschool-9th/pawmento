@@ -4,6 +4,7 @@ import java.time.Instant;
 
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.domain.Post;
+import com.pawmento.community.domain.PostLikeState;
 
 // 목록 한 줄. 본문은 앞부분(preview)만 준다. 작성자 표시 정보는 LoadPostAuthorsPort가 채운다 (#361-S3, #361-S18)
 public record PostSummaryResult(
@@ -18,16 +19,19 @@ public record PostSummaryResult(
 		Instant createdAt,
 		Long firstAttachmentId,
 		Long commentCount,
+		Long likeCount,
+		Boolean liked,
 		boolean hidden) {
 
 	public static final int PREVIEW_LENGTH = 100;
 
-	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId, long commentCount) {
+	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId, long commentCount,
+			PostLikeState likes) {
 		boolean hidden = post.isHidden();
 		return new PostSummaryResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), hidden ? null : preview(post.getBody()), author.visibleId(post.getAuthorId()),
 				author.nickname(), author.tag(), post.getCreatedAt(), hidden ? null : firstAttachmentId,
-				hidden ? null : commentCount, hidden);
+				hidden ? null : commentCount, hidden ? null : likes.likeCount(), hidden ? null : likes.liked(), hidden);
 	}
 
 	// 이모지처럼 두 칸을 쓰는 글자가 반으로 잘리지 않게 코드 포인트 기준으로 자른다
