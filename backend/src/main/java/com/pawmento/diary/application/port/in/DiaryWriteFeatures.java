@@ -8,10 +8,11 @@ public record DiaryWriteFeatures(
     List<Long> attachmentIds,
     DiaryLocationChange location,
     List<DiaryPhotoLocation> expectedLocations,
-    String locationShareToken) {
+    String locationShareToken,
+    DiaryLocationShareCandidate locationShareCandidate) {
   public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location,
       List<DiaryPhotoLocation> expectedLocations) {
-    this(attachmentIds, location, expectedLocations, null);
+    this(attachmentIds, location, expectedLocations, null, null);
   }
   public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location) {
     this(attachmentIds, location, null);

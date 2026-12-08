@@ -78,10 +78,17 @@ test("#938-S6 공유 확인값을 저장 요청에 연결하고 명단 변경 �
   } }));
   const confirmed = await api.sharePreview(record.petId);
   assert.deepEqual(confirmed, preview);
-  await api.create(record.petId, draft, undefined, undefined, confirmed.token ?? undefined);
+  const auto = { mode: "AUTO" } as const;
+  const candidate = { sourceAssetId: "81", latitude: 37.5, longitude: 127, placeName: "공원" };
+  await api.create(record.petId, draft, ["81"], auto, confirmed.token ?? undefined, candidate);
+  await api.create(record.petId, draft, ["81"], auto, undefined, candidate);
   await api.edit(record.petId, record.diaryId, 4, draft, undefined, undefined, "");
   assert.deepEqual(requests.map(r => r.body), [
-    {}, { ...draft, locationShareToken: preview.token }, { ...draft, version: 4, locationShareToken: "" },
+    {},
+    { ...draft, attachmentIds: [81], location: auto, locationShareToken: preview.token,
+      locationShareCandidate: { sourceAssetId: 81, latitude: 37.5, longitude: 127 } },
+    { ...draft, attachmentIds: [81], location: auto },
+    { ...draft, version: 4, locationShareToken: "" },
   ]);
   assert.equal(diaryWriteFailure(
     new ApiError(409, "DIARY_LOCATION_SHARE_CONFLICT", "가족이 바뀌었어요."), "create",

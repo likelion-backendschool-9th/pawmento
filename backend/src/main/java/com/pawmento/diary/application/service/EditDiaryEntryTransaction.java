@@ -1,6 +1,5 @@
 package com.pawmento.diary.application.service;
 
-import com.pawmento.diary.application.exception.DiaryLocationShareConflictException;
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.*;
 import com.pawmento.diary.domain.DiaryLocationIntent;
@@ -64,6 +63,7 @@ public class EditDiaryEntryTransaction {
     entry.edit(c.memberId(), c.content(), c.recordedDate(), clock.instant(), !next.isEmpty());
     if (explicit || c.features().expectedLocations() != null)
       entry.changeLocation(c.memberId(), c.features().location().intent(), clock.instant());
+    sharing.requireConfirmedLocation(c.features(), entry.getLocationIntent());
     var saved = save.save(entry);
     attachments.replace(entry.getId(), next);
     media.change(c.memberId(), c.petId(), previous, next);
@@ -73,10 +73,8 @@ public class EditDiaryEntryTransaction {
     if ((explicit || c.features().expectedLocations() != null) && intent != null && intent.hasCoordinates())
       usage.recordDiaryLocation(c.memberId(), intent.mode() == DiaryLocationIntent.Mode.AUTO);
     String shareToken = c.features().locationShareToken();
-    if (shareToken != null && (shareToken.isEmpty() || (intent != null && intent.hasCoordinates())))
+    if (shareToken != null)
       sharing.replace(c.memberId(), c.petId(), saved.getId(), shareToken);
-    else if (shareToken != null)
-      throw new DiaryLocationShareConflictException();
     if (shareToken == null && !java.util.Objects.equals(previousLocation, intent))
       sharing.clear(saved.getId());
     return results.one(saved);

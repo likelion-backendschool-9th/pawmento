@@ -220,6 +220,8 @@ class DiaryAutoLocationScenarioTest {
 
     String preview = locationSharePreview(owner, recipient);
     payload.put("locationShareToken", preview);
+    payload.put("locationShareCandidate",
+        java.util.Map.of("sourceAssetId", asset, "latitude", 37.5, "longitude", 127.5));
     var sharedDiary = json.readTree(mvc.perform(post(createPath).with(auth)
         .contentType("application/json").content(body(payload)))
         .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
@@ -244,6 +246,43 @@ class DiaryAutoLocationScenarioTest {
     mvc.perform(get(path).with(viewer)).andExpect(status().isOk())
         .andExpect(jsonPath("$.location").isEmpty());
     mvc.perform(get(pins).with(viewer)).andExpect(status().isOk()).andExpect(jsonPath("$.pins").isEmpty());
+  }
+
+  @Test
+  @DisplayName("#938-S1 [동시성] 확인한 AUTO 사진을 저장 전에 철회하면 대체 후보 동의 전에는 일기와 공유를 저장하지 않는다")
+  void staleAutomaticShareCandidate() throws Exception {
+    long recipient = member();
+    family.save(PetFamilyMember.join(pet, recipient, Instant.now()));
+    long first = photo(owner, true, true, 37.5), replacement = photo(owner, true, true, 38.5);
+    var auth = jwt().jwt(j -> j.subject("" + owner));
+    var payload = new java.util.HashMap<String, Object>(java.util.Map.of(
+        "title", "가족과 공유", "content", "공유 위치", "recordedDate", LocalDate.now().toString(),
+        "attachmentIds", List.of(first, replacement), "location", java.util.Map.of("mode", "AUTO"),
+        "locationShareToken", locationSharePreview(owner, recipient)));
+    String path = "/api/v1/diaries?petId=" + pet;
+    mvc.perform(post(path).with(auth).contentType("application/json").content(body(payload)))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DIARY_LOCATION_SHARE_CONFLICT"));
+
+    payload.put("locationShareCandidate",
+        java.util.Map.of("sourceAssetId", first, "latitude", 37.5, "longitude", 127.5));
+    revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, first));
+    mvc.perform(post(path).with(auth).contentType("application/json").content(body(payload)))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DIARY_LOCATION_SHARE_CONFLICT"));
+    assertThat(jdbc.queryForObject("select count(*) from diary_entries where pet_id=?", Long.class, pet))
+        .as("이전 후보로 제출한 일기는 저장되지 않는다").isZero();
+    assertThat(jdbc.queryForObject("select count(*) from diary_location where pet_id=?", Long.class, pet))
+        .as("이전 후보로 제출한 핀은 저장되지 않는다").isZero();
+
+    payload.put("locationShareToken", locationSharePreview(owner, recipient));
+    payload.put("locationShareCandidate",
+        java.util.Map.of("sourceAssetId", replacement, "latitude", 38.5, "longitude", 127.5));
+    long id = json.readTree(mvc.perform(post(path).with(auth).contentType("application/json").content(body(payload)))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+        .get("diaryId").asLong();
+    mvc.perform(get("/api/v1/diaries/" + id + "?petId=" + pet)
+        .with(jwt().jwt(j -> j.subject("" + recipient))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.location.latitude").value(38.5))
+        .andExpect(jsonPath("$.location.sourceAssetId").isEmpty());
   }
 
   @Test

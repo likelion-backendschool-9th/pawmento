@@ -151,6 +151,10 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     return () => { active = false; scope.cancel("diary-edit-load"); };
   }, [app.dependencies.diaryRead, diaryId, petId, ready, record, retry, scope, initializeAttachments]);
   const shareConflict = mutation.failure === "location-share-conflict";
+  const refreshAutoLocation = autoLocation.retry;
+  useEffect(() => {
+    if (shareConflict && outgoingLocation?.mode === "AUTO") refreshAutoLocation();
+  }, [shareConflict, outgoingLocation?.mode, refreshAutoLocation]);
   const [handledShareConflict, setHandledShareConflict] = useState(false);
   if (shareConflict !== handledShareConflict) {
     setHandledShareConflict(shareConflict);
@@ -191,7 +195,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
       step = await saveAfterLocationCheck({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current, active: () => mounted.current && !abandoned.current, save: () =>
       mutation.run(() => {
         uploads.markSubmitted();
-        return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, shareToken) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent, shareToken);
+        return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, shareToken) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent, shareToken, autoLocation.candidate);
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
         router.replace(`/pets/${petId}/diary/${entry.diaryId}`);

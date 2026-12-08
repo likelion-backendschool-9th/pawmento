@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { useDiaryReadScope } from "./DiaryReadContext";
@@ -40,10 +40,11 @@ export function useDiaryAutoLocation(input: {
     });
     return () => { active = false; controller.abort(); scope.cancel("diary-auto-candidate"); };
   }, [dependencies.diaryLocation, scope, enabled, blocked, petId, diaryId, version, idsKey, key]);
+  const retry = useCallback(() => { setResult({ key: "" }); refresh(); }, []);
   const current = result.key === key && !blocked ? result : undefined;
   const candidate = current?.candidate;
   const error = current?.error;
   return { candidate, error, loading: enabled && candidate === undefined && !error,
     blocked: enabled && (blocked || !current || candidate === undefined || !!error || (candidate === null && explicitAuto && !eligibleWithoutCandidate)),
-    retry: () => { setResult({ key: "" }); refresh(); } };
+    retry };
 }

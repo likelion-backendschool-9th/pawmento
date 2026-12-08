@@ -3,9 +3,9 @@ import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import { mapEntry, type EntryDto } from "./diaryReadApi.ts";
 import type { DiaryDraft } from "../utils/diaryWriteView.ts";
 
-import { inputId, attachmentValues, versionValue } from "./diaryRequestValues.ts";
+import { inputId, jsonId, attachmentValues, versionValue } from "./diaryRequestValues.ts";
 import { locationValue } from "./diaryLocationValues.ts";
-import type { DiaryLocationInput } from "../types/DiaryLocation.ts";
+import type { DiaryLocationCandidate, DiaryLocationInput } from "../types/DiaryLocation.ts";
 
 // 생략은 유지, NONE은 명시적 해제다. 작성자와 초안의 임의 필드는 보내지 않는다.
 function fields(draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput) {
@@ -23,9 +23,12 @@ export function createDiaryWriteApi(http: ApiClient) {
     async sharePreview(pet: string) {
       return http.post<DiarySharePreview>(`/diaries/location-share-preview?petId=${inputId(pet)}`, {});
     },
-    async create(pet: string, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string) {
+    async create(pet: string, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string, confirmedCandidate?: DiaryLocationCandidate) {
       const petId = inputId(pet);
-      return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken }), petId);
+      const locationShareCandidate = location?.mode === "AUTO" && locationShareToken && confirmedCandidate
+        ? { sourceAssetId: jsonId(confirmedCandidate.sourceAssetId), latitude: confirmedCandidate.latitude, longitude: confirmedCandidate.longitude }
+        : undefined;
+      return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, locationShareCandidate }), petId);
     },
     async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string) {
       const petId = inputId(pet), diaryId = inputId(diary);
