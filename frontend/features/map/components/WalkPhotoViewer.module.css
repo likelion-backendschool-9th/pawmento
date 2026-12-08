@@ -1,0 +1,61 @@
+/* 산책 사진 크게 보기(#967-S6). 화면 전체를 어둡게 덮고 사진을 비율대로 보인다 */
+.viewer {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  border: 0;
+  background: rgb(20 18 24 / 0.94);
+  color: #fff;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.viewer:not([open]) { display: none; }
+.viewer::backdrop { background: rgb(20 18 24 / 0.6); }
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 18px;
+}
+.count { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.close,
+.nav button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+.close:focus-visible,
+.nav button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.frame {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 8px 12px;
+  touch-action: pan-y;
+}
+.frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  user-select: none;
+}
+.nav {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 10px 0 18px;
+}
+.nav button:first-child svg { transform: rotate(180deg); }
+.nav button:disabled { opacity: 0.35; cursor: default; }

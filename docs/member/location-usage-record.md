@@ -55,7 +55,7 @@
 | 다이어리 위치 저장(직접 고름) | 같음 | 저장과 같은 트랜잭션 | `DIARY_LOCATION` · `MANUAL` · `OPERATOR` |
 | 좌표를 장소 이름으로 바꾸기 | 주소 변환을 부르는 다이어리 쪽(`DiaryMapAdapter` → map `ResolveLocationAddressUseCase`). map의 변환 서비스는 회원을 모르므로 부르는 쪽이 남긴다. 후보 조회(`GetDiaryLocationCandidateService`, #678)와 저장 때 이름이 없는 위치(`DiaryLocationPreparation`의 사진 위치·고른 위치) 두 곳이 같은 `RecordDiaryLocationUsagePort.recordAddressLookup`을 부른다 (고침 #510: 작업 순서 4) | 보내기 전 별도 트랜잭션 | `ADDRESS_LOOKUP` · 위치의 출처 · `NAVER` |
 | 가족에게 위치 표시 | `ListMapPinsService`(지도 핀), 다이어리 상세·목록 결과(`GetDiaryEntryService`, `ListDiaryEntriesService`가 함께 쓰는 `DiaryResults`). 지도 핀이 먼저 연결됐고 다이어리는 다음 PR에서 한다 (고침 #510: 작업 순서 4 — 목록도 가족 위치를 담음) | 조회 뒤 응답 전, 별도 트랜잭션 | `FAMILY_VIEW` · 위치의 출처 · `FAMILY` |
-| 정보 지도 내 위치(`nearMe=true`) | `ListPlacesService` | 보내기 전 별도 트랜잭션 | `NEAR_ME` · `DEVICE` · `OPERATOR` |
+| 정보 지도·추억 지도 내 위치(`nearMe=true`). 추억 지도도 같은 `reportNearMe`로 보낸다 (고침 #967: 추억 지도 내 위치 추가) | `ListPlacesService` | 보내기 전 별도 트랜잭션 | `NEAR_ME` · `DEVICE` · `OPERATOR` |
 
 - 같은 회원 본인이 자기 위치를 다시 보는 것(내 다이어리 상세, 내 산책 다시 보기)은 기록하지 않는다. 이미 저장할 때 남겼고, 새로 쓰거나 남에게 준 것이 아니다. 산책은 조회가 회원 번호로만 읽어 가족도 볼 수 없다(`ListWalksService`의 `loadStartedBetween(memberId, …)`). 도메인(`LocationUsage`)도 주인과 받은 회원이 같은 기록을 거절한다(#667 리뷰).
 - 집 위치(산책 끝내기 제안)는 기기에만 있고 서버로 오지 않아 기록할 것이 없다.

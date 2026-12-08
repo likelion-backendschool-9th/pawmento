@@ -11,17 +11,17 @@ const FLOWER = `<g>${[0, 72, 144, 216, 288]
   )
   .join("")}<circle r="3.6" fill="var(--color-apricot-300)"/></g>`;
 
-// 끝(좌표 위치)이 아래 가운데인 40x58 핀. 선택하면 후광이 생긴다.
+// 핀의 화면 크기. 끝(좌표 위치)이 아래 가운데다. 발자국과 꽃이 같은 크기를 쓴다(#967-S5).
+// 선택한 핀은 후광 없이 조금만 커진다. 두 겹 후광은 지도와 어울리지 않아 없앴다(고침 #967)
+export const PIN_SIZE = { width: 28, height: 40 } as const;
+export const SELECTED_PIN_SIZE = { width: 32, height: 46 } as const;
+
 export function pinMarkup(mode: PinMode, selected = false): string {
   const glyph = mode === "GARDEN" ? FLOWER : PAW;
-  // 선택한 핀은 "채운 원 + 얇은 고리" 두 겹의 후광을 두른다(시안 02)
-  const halo = selected
-    ? `<circle cx="0" cy="-34" r="30" fill="var(--brand-primary)" opacity=".16"/><circle cx="0" cy="-34" r="43" fill="none" stroke="var(--brand-primary)" stroke-width="1.6" opacity=".28"/>`
-    : "";
-  return `<svg width="${selected ? 58 : 40}" height="${selected ? 84 : 58}" viewBox="-20 -58 40 60" style="overflow:visible;display:block" aria-hidden="true">
-    ${halo}
+  const { width, height } = selected ? SELECTED_PIN_SIZE : PIN_SIZE;
+  return `<svg width="${width}" height="${height}" viewBox="-20 -58 40 60" preserveAspectRatio="xMidYMax meet" style="overflow:visible;display:block" aria-hidden="true">
     <ellipse cx="0" cy="1" rx="8" ry="3" fill="#39452f" opacity=".22"/>
-    <path d="M0 0 C -4 -9 -18 -20 -18 -34 A18 18 0 1 1 18 -34 C 18 -20 4 -9 0 0 Z" fill="var(--brand-primary)" stroke="#fffefb" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M0 0 C -4 -9 -18 -20 -18 -34 A18 18 0 1 1 18 -34 C 18 -20 4 -9 0 0 Z" fill="var(--brand-primary)" stroke="#fffefb" stroke-width="${selected ? 3.6 : 3}" stroke-linejoin="round"/>
     <g transform="translate(0 -34) scale(.82)">${glyph}</g>
   </svg>`;
 }

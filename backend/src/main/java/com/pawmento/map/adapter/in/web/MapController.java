@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.map.adapter.in.web.exception.InvalidMapRequestException;
 import com.pawmento.map.application.port.in.AddWalkPointsUseCase;
+import com.pawmento.map.application.port.in.DeleteWalkCommand;
+import com.pawmento.map.application.port.in.DeleteWalkUseCase;
 import com.pawmento.map.domain.exception.WalkPausedException;
 import com.pawmento.map.application.port.in.EndWalkCommand;
 import com.pawmento.map.application.port.in.EndWalkUseCase;
@@ -49,6 +52,7 @@ class MapController {
 	private final SearchPlacesUseCase searchPlacesUseCase;
 	private final StartWalkUseCase startWalkUseCase;
 	private final AddWalkPointsUseCase addWalkPointsUseCase;
+	private final DeleteWalkUseCase deleteWalkUseCase;
 	private final EndWalkUseCase endWalkUseCase;
 	private final ListWalksUseCase listWalksUseCase;
 	private final GetCurrentWalkUseCase getCurrentWalkUseCase;
@@ -138,6 +142,13 @@ class MapController {
 	@PostMapping("/walks/{walkId}/end")
 	EndWalkResponse endWalk(@LoginMember Long memberId, @PathVariable Long walkId) {
 		return EndWalkResponse.from(endWalkUseCase.end(new EndWalkCommand(memberId, walkId)));
+	}
+
+	// 산책 기록을 지운다(#967-R6). 만든 회원만, 끝나거나 중단된 산책만 지울 수 있다
+	@DeleteMapping("/walks/{walkId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void deleteWalk(@LoginMember Long memberId, @PathVariable Long walkId) {
+		deleteWalkUseCase.delete(new DeleteWalkCommand(memberId, walkId));
 	}
 
 }

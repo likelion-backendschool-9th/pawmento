@@ -24,6 +24,7 @@ import {
   walkMinutes,
   walkSeconds,
   weekdayLabel,
+  withoutDeletedWalks,
 } from "../features/map/utils/walkRecord.ts";
 import { fitPoints, fitRoutes, routeMarks } from "../features/map/utils/walkRoutes.ts";
 import { DemoMapPinRepository } from "../mocks/handlers/DemoMapPinRepository.ts";
@@ -244,6 +245,7 @@ test("#73-S7 서버 반려동물(양의 정수 id)은 서버에서, 데모는 �
     history: {
       listDay: async (pet, date, options) => (calls.push(`server:${pet}:${date}`), seen.push(options), { walks: [], sample: false }),
       listDays: async (_pet, _dates, options) => (seen.push(options), { byDate: {}, failed: [] }),
+      deleteWalk: async () => {},
     },
     demoPins: new DemoMapPinRepository(),
     demoWalks: new DemoWalkRepository(() => NOW),
@@ -402,4 +404,33 @@ test("#73-S7 기록 목록은 최신순이고, 거리가 0m로 끝난 기록은 
   const onlyEmpty = arrangeWalkList([empty, still]);
   assert.deepEqual(onlyEmpty.walks.map(({ walkId }) => walkId), ["empty", "still"]);
   assert.deepEqual(onlyEmpty.empty, []);
+});
+
+test("#967-S11 산책 삭제는 DELETE /maps/walks/{id}로 보내고, 잘못된 id나 예시 산책은 요청을 보내지 않는다", async () => {
+  const deleted: string[] = [];
+  const http = { delete: async (path: string) => void deleted.push(path) } as unknown as ApiClient;
+  const api = createWalkHistoryApi(http);
+  await api.deleteWalk("10");
+  assert.deepEqual(deleted, ["/maps/walks/10"]);
+  await assert.rejects(api.deleteWalk("../10"), ApplicationError);
+  const source = createMapSource({
+    pins: { listPins: async () => ({ pins: [], truncated: false, sample: false }) },
+    walks: new DemoWalkRepository(),
+    history: api,
+    demoPins: new DemoMapPinRepository(),
+    demoWalks: new DemoWalkRepository(),
+  });
+  const demo = await new DemoWalkRepository().start("demo-pet");
+  await assert.rejects(source.walkHistory.deleteWalk(demo.walkId), ApplicationError);
+  assert.deepEqual(deleted, ["/maps/walks/10"], "잘못된 id와 예시 산책은 서버에 묻지 않는다");
+});
+
+test("#967-S11 지우기 전에 보낸 월간 조회가 지운 뒤에 도착해도 지운 산책은 다시 보이지 않는다", () => {
+  const walk = (walkId: string) => ({ walkId, startedAt: "2026-12-08T01:00:00Z", endedAt: "2026-12-08T01:20:00Z", status: "ENDED" as const, points: [] });
+  const late = { "2026-12-08": { walks: [walk("10"), walk("11")], sample: false }, "2026-12-07": { walks: [walk("9")], sample: false } };
+  const result = withoutDeletedWalks(late, new Set(["10"]));
+  assert.deepEqual(result["2026-12-08"].walks.map(({ walkId }) => walkId), ["11"]);
+  assert.equal(result["2026-12-07"], late["2026-12-07"], "지운 산책이 없는 날은 그대로 둔다");
+  // 그날 남은 산책이 없으면 달력 점이 사라지도록 빈 목록이 된다
+  assert.deepEqual(withoutDeletedWalks(late, new Set(["9"]))["2026-12-07"].walks, []);
 });

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
 import type { WalkDayList, WalkDayNavigation } from "@/features/map/types/WalkRecord";
@@ -10,6 +10,7 @@ import {
   msUntilNextSeoulMidnight,
   seoulDate,
   shiftDate,
+  withoutDeletedWalks,
 } from "@/features/map/utils/walkRecord";
 
 function monthStart(date: string, offset = 0) {
@@ -34,6 +35,8 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  // 이 화면에서 지운 산책. 지우기 전에 보낸 월간 조회가 늦게 와도 다시 보이지 않게 응답에서 뺀다(#967-S11)
+  const deleted = useRef(new Set<string>());
   const dates = useMemo(() => datesEndingAt(last, dayOfMonth(last)), [last]);
   const queryDates = useMemo(() => dates.filter((date) => date <= through), [dates, through]);
 
@@ -76,7 +79,7 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
         .listDays(petId, queryDates, { sample })
         .then((result) => {
           if (cancelled) return;
-          setDays((current) => ({ ...current, ...result.byDate }));
+          setDays((current) => ({ ...current, ...withoutDeletedWalks(result.byDate, deleted.current) }));
           setFailed(result.failed);
         })
         .catch((cause) => {
@@ -106,8 +109,16 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     [],
   );
 
+  // 산책 기록을 지우고 읽어 둔 날짜 목록에서도 뺀다. 그날 남은 산책이 없으면 달력의 점도 사라진다(#967-S11)
+  const removeWalk = useCallback(async (walkId: string) => {
+    await dependencies.walkHistory.deleteWalk(walkId);
+    deleted.current.add(walkId);
+    setDays((current) => withoutDeletedWalks(current, deleted.current));
+  }, [dependencies]);
+
   const current = days[selected];
   return {
+    removeWalk,
     today,
     dates,
     days,

@@ -9,6 +9,7 @@ import type { MapPinList, MapPinOptions } from "./types/MapPin.ts";
 import type { Walk, WalkEnd, WalkPoint } from "./types/Walk.ts";
 import type { WalkDayList, WalkDays, WalkHistoryOptions } from "./types/WalkRecord.ts";
 import { isDemoWalkId, isServerPetId } from "./utils/walk.ts";
+import { ApplicationError } from "../../lib/application/ApplicationError.ts";
 
 type PinApi = {
   listPins(petId: string, bounds: MapBounds, options?: MapPinOptions): Promise<MapPinList>;
@@ -23,6 +24,7 @@ type WalkApi = {
 type HistoryApi = {
   listDay(petId: string, date: string, options?: WalkHistoryOptions): Promise<WalkDayList>;
   listDays(petId: string, dates: readonly string[], options?: WalkHistoryOptions): Promise<WalkDays>;
+  deleteWalk(walkId: string): Promise<void>;
 };
 
 type DemoPins = {
@@ -70,6 +72,11 @@ export function createMapSource(input: {
       listDays(petId: string, dates: readonly string[], options?: WalkHistoryOptions) {
         if (isServerPetId(petId)) return history.listDays(petId, dates, options);
         return loadWalkDays(petId, dates, (date) => demoWalks.listByDate(petId, date, options));
+      },
+      // 데모 산책은 이 기기에만 있는 예시라 지우지 않는다. 화면도 서버 산책에만 삭제 버튼을 보인다
+      async deleteWalk(walkId: string) {
+        if (isDemoWalkId(walkId)) throw new ApplicationError("VALIDATION", "예시 산책은 지울 수 없어요.");
+        return history.deleteWalk(walkId);
       },
     },
   };
