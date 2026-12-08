@@ -56,13 +56,24 @@ public class Pet {
 	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species,
 			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today,
 			String customSpeciesName) {
+		return create(ownerMemberId, name, tag, species, birthday, birthYear, birthMonth, birthPrecision, today,
+				customSpeciesName, PetMode.ACTIVE);
+	}
+
+	// 첫 등록에서 고른 시작 모드로 만든다 (#888-R1)
+	public static Pet create(Long ownerMemberId, String name, String tag, PetSpecies species,
+			LocalDate birthday, Integer birthYear, Integer birthMonth, String birthPrecision, LocalDate today,
+			String customSpeciesName, PetMode mode) {
 		String trimmedName = requireName(name);
 		requireOwner(ownerMemberId);
 		requireTag(tag);
 		requireSpecies(species);
 		String speciesName = normalizeSpeciesName(species, customSpeciesName);
 		requireBirthInformation(birthday, birthYear, birthMonth, birthPrecision, today);
-		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, birthday, PetMode.ACTIVE);
+		if (mode == null) {
+			throw InvalidPetProfileException.invalidMode();
+		}
+		Pet pet = new Pet(ownerMemberId, trimmedName, tag, species, birthday, mode);
 		pet.birthYear = birthday == null ? birthYear : null;
 		pet.birthMonth = birthMonth;
 		pet.customSpeciesName = speciesName;

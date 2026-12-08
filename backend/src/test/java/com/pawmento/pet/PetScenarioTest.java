@@ -458,6 +458,77 @@ class PetScenarioTest {
 		joinInvite(guest, preservedCode).andExpect(status().isOk());
 	}
 
+	@Test
+	@DisplayName("#888-S1 시작 모드를 담아 등록하면 그 모드로, 생략하면 ACTIVE로 등록된다")
+	void createPetWithStartMode() throws Exception {
+		Cookie cookie = loginAsNewMember();
+
+		Long gardenId = readLong(createPet(cookie, """
+				{"name":"콩이","species":"DOG","mode":"GARDEN"}
+				""")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.mode").value("GARDEN"))
+			.andReturn(), "$.petId");
+		mockMvc.perform(get("/api/v1/pets/{petId}", gardenId).cookie(cookie))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.mode").value("GARDEN"));
+
+		createPet(cookie, """
+				{"name":"보리","species":"DOG"}
+				""")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.mode").value("ACTIVE"));
+		createPet(cookie, """
+				{"name":"두부","species":"DOG","mode":null}
+				""")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.mode").value("ACTIVE"));
+	}
+
+	@Test
+	@DisplayName("#888-S2 잘못된 시작 모드는 400이고 아이가 생기지 않으며, 이미 쓴 사진이어도 400이다")
+	void createPetWithInvalidStartMode() throws Exception {
+		Cookie cookie = loginAsNewMember();
+		long memberId = memberId(cookie);
+		long photo = registrationPhotos.ready(memberId);
+
+		for (String mode : List.of("\"PARK\"", "\"garden\"", "\"\"")) {
+			assertThatCode(() -> assertValidation(createPetWithPhoto(cookie, photo, "콩이", mode), "모드를 선택해 주세요."))
+				.as("등록 모드 입력: %s", mode).doesNotThrowAnyException();
+		}
+		assertThat(listSize(cookie)).isZero();
+
+		// 거절된 요청은 사진을 연결하지 않아 같은 사진으로 다시 등록할 수 있다
+		createPetWithPhoto(cookie, photo, "콩이", "\"ACTIVE\"").andExpect(status().isCreated());
+		assertValidation(createPetWithPhoto(cookie, photo, "콩이", "\"PARK\""), "모드를 선택해 주세요.");
+		assertThat(listSize(cookie)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#888-S3 같은 사진으로 다시 보낸 등록은 처음 아이를 돌려주고 모드를 바꾸지 않는다")
+	void retriedCreateKeepsStartMode() throws Exception {
+		Cookie cookie = loginAsNewMember();
+		long photo = registrationPhotos.ready(memberId(cookie));
+
+		Long petId = readLong(createPetWithPhoto(cookie, photo, "콩이", "\"GARDEN\"")
+			.andExpect(status().isCreated()).andReturn(), "$.petId");
+
+		createPetWithPhoto(cookie, photo, "콩이", "\"ACTIVE\"")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.petId").value(petId))
+			.andExpect(jsonPath("$.mode").value("GARDEN"));
+		mockMvc.perform(get("/api/v1/pets/{petId}", petId).cookie(cookie))
+			.andExpect(jsonPath("$.mode").value("GARDEN"));
+		assertThat(listSize(cookie)).isEqualTo(1);
+	}
+
+	private ResultActions createPetWithPhoto(Cookie cookie, long photo, String name, String modeJson) throws Exception {
+		return mockMvc.perform(post("/api/v1/pets").cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"%s\",\"species\":\"DOG\",\"profilePhotoAssetId\":%d,\"mode\":%s}"
+				.formatted(name, photo, modeJson)));
+	}
+
 	private long memberId(Cookie cookie) throws Exception {
 		return readLong(mockMvc.perform(get("/api/v1/members/me").cookie(cookie))
 			.andExpect(status().isOk()).andReturn(), "$.id");

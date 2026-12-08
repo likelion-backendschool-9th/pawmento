@@ -24,5 +24,8 @@ public record CreatePetRequest(
 		JsonNode birthMonth,
 		JsonNode birthPrecision,
 		JsonNode birthDay,
-		@NotNull(message = "프로필 사진을 선택해 주세요.") @Positive Long profilePhotoAssetId) {
+		@NotNull(message = "프로필 사진을 선택해 주세요.") @Positive Long profilePhotoAssetId,
+
+		// 첫 등록에서 고른 시작 모드(ACTIVE·GARDEN). 생략하거나 null이면 ACTIVE다 (#888-R1)
+		String mode) {
 }
