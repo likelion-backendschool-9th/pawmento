@@ -115,16 +115,17 @@
 
 ### 처리 저장과 순서
 
-- `reports`에 `processed_by`(처리한 관리자 id, FK 없음), `processed_at`(서버 시각, 마이크로초), `resolution_note`(앞뒤 공백을 지운 메모, 500자)를 더한다. PENDING이면 셋 다 null이고 RESOLVED·DISMISSED면 셋 다 있다. 이 조건은 CHECK 제약으로 `db/report-schema.sql`에 더하고, 이미 있으면 건너뛴다. 컬럼은 ddl-auto update가 더한다.
+- `reports`에 `processed_by`(처리한 관리자 id, FK 없음), `processed_at`(서버 시각, 마이크로초), `resolution_note`(앞뒤 공백을 지운 메모, 500자)를 더한다. PENDING이면 셋 다 null이고 RESOLVED·DISMISSED면 셋 다 있다. 이 조건은 CHECK 제약(`ck_reports_processed`)으로 `db/report-schema.sql`에 더하고, 이미 있으면 건너뛴다. 제약은 `NOT VALID`로 걸어 새로 쓰는 행만 검사한다. 서버에 이미 있는 행 때문에 서버가 뜨지 않는 일을 막기 위해서다. 컬럼은 ddl-auto update가 더한다. (고침 #92: 처리 구현)
 - 처리 메모는 신고 설명과 같은 `TextTrim` 기준으로 앞뒤 공백을 지운 뒤 1~500자다. NUL과 짝이 없는 서로게이트는 신고 설명처럼 거절한다. 문구는 `처리 메모는 1~500자로 입력해 주세요.`와 `메모에 쓸 수 없는 문자가 있어요.`다.
 - 처리 서비스는 한 트랜잭션에서 아래 순서로 본다.
   1. 요청한 회원이 지금 ADMIN인지 DB 역할로 확인한다. 집계 API와 같은 `CheckReportAdminAccessPort`다. 아니면 403.
-  2. 신고를 읽는다. 없으면 404.
-  3. 처리자가 신고자이거나 `target_author_id`면 403이다. 신고 상태와 상관없이 먼저 본다.
-  4. 상태가 PENDING이 아니거나 기대 버전이 다르면 409다.
-  5. `id`, 기대 `version`, `status = 'PENDING'`이 모두 맞을 때만 상태·처리자·시각·메모를 쓰고 `version`을 1 올리는 조건부 갱신을 한다. 바뀐 행이 없으면 그 사이 다른 처리가 커밋된 것이라 409다.
-  6. RESOLVED면 대상 상태와 상관없이 community 숨김 입력 포트를 요청의 `targetVersion`과 함께 부른다. 공개 글만 숨기고 나머지는 그대로 두는 판단은 community가 한다. 숨김이 409로 실패하면 예외가 그대로 올라가 신고 갱신까지 롤백된다. DISMISSED는 숨김 포트를 부르지 않는다.
-  7. 갱신한 상세를 다시 읽어 200으로 돌려준다.
+  2. `resolution`과 메모를 검사한다. 틀리면 신고를 읽기 전에 400이다. (고침 #92: 처리 구현)
+  3. 신고를 읽는다. 없으면 404.
+  4. 처리자가 신고자이거나 `target_author_id`면 403이다. 신고 상태와 상관없이 먼저 본다. 문구는 `본인이 신고했거나 본인 글에 대한 신고는 처리할 수 없어요.`다.
+  5. 상태가 PENDING이 아니거나 기대 버전이 다르면 409다. 문구는 `이미 처리됐거나 다른 관리자가 먼저 바꾼 신고예요. 다시 불러와 주세요.`다.
+  6. `id`, 기대 `version`, `status = 'PENDING'`이 모두 맞을 때만 상태·처리자·시각·메모를 쓰고 `version`을 1 올리는 조건부 갱신을 한다. 바뀐 행이 없으면 그 사이 다른 처리가 커밋된 것이라 409다.
+  7. RESOLVED면 대상 상태와 상관없이 community 숨김 입력 포트를 요청의 `targetVersion`과 함께 부른다. 공개 글만 숨기고 나머지는 그대로 두는 판단은 community가 한다. 숨김이 409로 실패하면 예외가 그대로 올라가 신고 갱신까지 롤백된다. DISMISSED는 숨김 포트를 부르지 않는다. 숨김 호출은 report의 `HideReportTargetPort`와 그 어댑터 `PostHideAdapter`가 맡는다. 상세 조회용 `PostReportTargetAdapter`와 그 테스트는 바꾸지 않으려고 어댑터를 나눴다. (고침 #92: 처리 구현)
+  8. 갱신한 상세를 다시 읽어 200으로 돌려준다.
 
 ### 처리 요청
 
@@ -160,7 +161,7 @@ PATCH /api/v1/admin/reports/101
 
 - `GET /api/v1/admin/reports`는 200과 기존 목록 계약의 페이지를 반환한다.
 - `GET /api/v1/admin/reports/{reportId}`는 200과 Q4의 상세를 반환한다. 없는 신고는 404다.
-- `PATCH /api/v1/admin/reports/{reportId}`의 웹 요청은 `resolution`, `version`, `note`를 받아 처리 명령에 매핑한다. 처리자는 인증에서 얻는다. 성공하면 변경 뒤 상세를 200으로 반환한다. 미존재는 404, 인증·권한 위반은 401·403, 입력 오류는 400, 처리 충돌은 409다. (고침 #92: 요청 필드 이름 확정, [처리 요청](#처리-요청))
+- `PATCH /api/v1/admin/reports/{reportId}`의 웹 요청은 `resolution`, `version`, `targetVersion`, `note`를 받아 처리 명령에 매핑한다. 처리자는 인증에서 얻는다. 성공하면 변경 뒤 상세를 200으로 반환한다. 미존재는 404, 인증·권한 위반은 401·403, 입력 오류는 400, 처리 충돌은 409다. (고침 #92: 요청 필드 이름 확정, [처리 요청](#처리-요청))
 
 ## 1. 권한 있는 운영자의 신고 목록 (#92-R1)
 
@@ -288,7 +289,7 @@ PATCH /api/v1/admin/reports/101
    - 확인: `./gradlew test --tests 'com.pawmento.report.*'`
 2. 처리·기각 — #92-S3, S4~S10의 처리 범위
    - 선행: 1, community 입력 포트 ②(#864)
-   - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `PostReportTargetAdapter.java`(숨김 호출), `AdminReportController.java`·`DecideReportRequest.java`
+   - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `HideReportTargetPort.java`·`PostHideAdapter.java`(숨김 호출, 고침 #92: 처리 구현), `AdminReportController.java`·`DecideReportRequest.java`
    - 확인: 같은 명령. S6·S8은 실제 PostgreSQL의 별도 트랜잭션과 latch로 확인한다
    - #748 관련 신고 조회가 먼저 머지됐으면 그 조회의 `processedAt`을 `processed_at`에 잇고 #748-S5를 함께 확인한다. ([#748 작업 순서](member-pets-reports.md#작업-순서), 고침 #748: PR #948 리뷰)
 3. 1년 보관본 정리 — #649에서 `processed_at` 기준으로 한다.
