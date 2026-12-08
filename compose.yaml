@@ -55,6 +55,8 @@ services:
       PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED: ${PAWMENTO_LOCATION_FAMILY_SHARING_ENABLED:-false}
       # 6개월 지난 위치정보 확인자료 정리(#510). 기본 켜짐
       PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:-true}
+      # 약관 동의 전 막기(#506). 켜기 전 확인 항목(docs/member/signup-consent.md 작업 순서 5)을 마친 뒤 .env에서 true로 켠다
+      PAWMENTO_MEMBER_CONSENT_GATE_ENABLED: ${PAWMENTO_MEMBER_CONSENT_GATE_ENABLED:-false}
       # 탈퇴 30일 지난 회원 하드 삭제(#155). 켜기 전 확인 항목(docs/member/withdrawal.md 작업 순서 6)을 마친 뒤 .env에서 true로 켠다
       PAWMENTO_MEMBER_HARD_DELETE_ENABLED: ${PAWMENTO_MEMBER_HARD_DELETE_ENABLED:-false}
       PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED: ${PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED:-false}
