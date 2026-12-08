@@ -31,7 +31,7 @@ export function WalkResultDialog({ walkId, date, points, seconds, outcome, clien
   const distance = formatDistance(pathDistance(points));
   const partial = outcome.status === "INTERRUPTED" || !outcome.complete;
   const hasGap = points.slice(1).some((point) => point.breakBefore);
-  const { items } = useWalkActivities(walkId);
+  const { items, status: activityStatus } = useWalkActivities(walkId);
   const canvas = { points, activities: items, current: points.at(-1) ?? null };
   useEffect(() => {
     const element = dialog.current;
@@ -59,7 +59,7 @@ export function WalkResultDialog({ walkId, date, points, seconds, outcome, clien
       {partial && <p className={s.warning} role="status">일부 경로는 서버에 저장되지 않았을 수 있어요.</p>}
     </div>
     <footer className={s.actions}>
-      <WalkShareButton points={points} activities={items} date={formatMonthDay(date)} distance={`${distance.value} ${distance.unit}`} duration={formatDuration(seconds)} />
+      <WalkShareButton activityStatus={activityStatus} points={points} activities={items} date={formatMonthDay(date)} distance={`${distance.value} ${distance.unit}`} duration={formatDuration(seconds)} />
       <button className={s.confirm} type="button" onClick={onClose}>확인</button>
     </footer>
   </dialog>, document.body);

@@ -24,6 +24,7 @@ export function useWalkActivities(walkId: string | null) {
   const server = !!account && !isDemoAccount(account) && !!walkId && /^[1-9]\d*$/.test(walkId);
   const [snapshot, setSnapshot] = useState<{ key: string; items: WalkActivity[] } | null>(null);
   const [remote, setRemote] = useState<{ key: string; items: WalkActivity[] } | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   const local = !server && key ? snapshot?.key === key ? snapshot.items : readActivities(key) : [];
   const items = server ? remote?.key === key ? remote.items : [] : local;
 
@@ -37,7 +38,7 @@ export function useWalkActivities(walkId: string | null) {
         const justSaved = previous?.key === key ? previous.items.filter(({ id }) => !fetchedIds.has(id)) : [];
         return { key, items: [...items, ...justSaved] };
       });
-    }).catch(() => {});
+    }).catch(() => { if (current) setFailedKey(key); });
     return () => { current = false; };
   }, [dependencies, key, server, walkId]);
 
@@ -66,5 +67,6 @@ export function useWalkActivities(walkId: string | null) {
     }
   }
 
-  return { items, add };
+  const status = !server || remote?.key === key ? "ready" : failedKey === key ? "failed" : "loading";
+  return { items, add, status } as const;
 }

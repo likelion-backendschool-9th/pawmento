@@ -137,6 +137,18 @@ test("#733-S2 inaccurate stationary drift adds no distance, while a clear step s
   stop();
 });
 
+test("#733-S2 steady slow out-and-back remains measurable with 25 m accuracy", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  for (const step of [0, 1, 2, 3, 4, 3, 2, 1, 0]) {
+    tracker.position({ longitude: 127 + step * 0.000085, accuracy: 25 });
+    tracker.step(15);
+  }
+  assert.ok(pathDistance(points) > 59 && pathDistance(points) < 62);
+  stop();
+});
+
 test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공백은 거리에서 제외한다", () => {
   const tracker = fakeTracking();
   const points: WalkPoint[] = [];

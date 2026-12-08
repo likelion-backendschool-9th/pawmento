@@ -58,7 +58,8 @@ function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; select
   const meters = pathDistance(walk.points);
   const distance = meters < 100 ? String(Math.round(meters)) : (meters / 1000).toFixed(2);
   const duration = formatMinutes(walkMinutes(walk));
-  const label = `${spokenTime(start)}부터 ${spokenTime(end)}까지, ${distance}${meters < 100 ? "미터" : "킬로미터"}, ${duration}${photos.length ? `, 사진 ${photos.length}장` : ""}`;
+  const state = walk.status === "ENDED" ? "종료" : walk.status === "IN_PROGRESS" ? "진행 중" : "중단";
+  const label = `${spokenTime(start)}부터 ${spokenTime(end)}까지, ${distance}${meters < 100 ? "미터" : "킬로미터"}, ${duration}, ${state}${photos.length ? `, 사진 ${photos.length}장` : ""}`;
   const coords = (point: { x: number; y: number }) => ({ cx: 6 + point.x * .4, cy: 6 + point.y * .4 });
   return (
     <li>
@@ -78,7 +79,7 @@ function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; select
           </> : <circle cx="26" cy="26" r="4" strokeDasharray="1.6 2.2" />}
         </svg>
         <span className={styles.times}>
-          <strong>{range}</strong>
+          <strong>{range}<small className={styles.rowState}>{state}</small></strong>
           <span className={styles.stats}>
             <span className={styles.distance}>{distance}{meters < 100 ? "m" : "km"}</span>
             <span className={styles.separator} />
@@ -108,7 +109,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
     ? walks.find((walk) => walk.walkId === (pickedId ?? open.id)) ?? null
     : null;
   const selectedId = selectedWalk?.walkId ?? null;
-  const { items: activities } = useWalkActivities(selectedId);
+  const { items: activities, status: activityStatus } = useWalkActivities(selectedId);
   const canvasProps = { walks, selectedId, activities, onSelect: setPickedId };
   const first = history.dates[0];
   const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
@@ -215,6 +216,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
         {selectedWalk.status !== "IN_PROGRESS" && (
           <WalkShareButton
             key={selectedWalk.walkId}
+            activityStatus={activityStatus}
             points={selectedWalk.points}
             activities={activities}
             date={formatMonthDay(selected)}

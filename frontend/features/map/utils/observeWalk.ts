@@ -24,6 +24,7 @@ type Options = {
 export function observeWalk({ geolocation, previousPoint, breakOnResume = false, now, interval, onTick, onLocation, onPoint }: Options) {
   let latest: Sample | null = null;
   let anchor: (MapPoint & { accuracy?: number }) | null = previousPoint ?? null;
+  let trend: { last: MapPoint; length: number; steps: number } | null = null;
   let lastSampleAt: number | null = null;
   let lastFixAt = previousPoint ? Date.parse(previousPoint.recordedAt) : null;
   let pendingBreak = Boolean(previousPoint && breakOnResume);
@@ -94,8 +95,22 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
     if (lastFixAt !== null && sample.timestamp <= lastFixAt) return;
     const recordedAt = new Date(sample.timestamp).toISOString();
     const startsSegment = startsNewSegment(sample.timestamp);
-    if (startsSegment || !anchor || distanceBetween(anchor, sample) > jitterThreshold(sample)) {
+    if (startsSegment || !anchor) {
       anchor = sample;
+      trend = null;
+    } else {
+      const displacement = distanceBetween(anchor, sample);
+      const step = distanceBetween(trend?.last ?? anchor, sample);
+      const advance = displacement - distanceBetween(anchor, trend?.last ?? anchor);
+      // A single uncertain fix is not enough. Repeated, mostly direct advances can establish motion within the error radius.
+      trend = advance >= 3 && advance >= step * 0.8
+        ? { last: sample, length: (trend?.length ?? 0) + step, steps: (trend?.steps ?? 0) + 1 }
+        : null;
+      if (displacement > jitterThreshold(sample) ||
+          (trend && trend.steps >= 4 && displacement >= trend.length * 0.85)) {
+        anchor = sample;
+        trend = null;
+      }
     }
     pendingBreak = false;
     lastFixAt = sample.timestamp;

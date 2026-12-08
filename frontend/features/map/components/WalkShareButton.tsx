@@ -4,15 +4,15 @@ import { useRef, useState } from "react";
 import { createWalkShareCard } from "./walkShareCard";
 import styles from "./WalkShareButton.module.css";
 
-type Props = Parameters<typeof createWalkShareCard>[0];
+type Props = Parameters<typeof createWalkShareCard>[0] & { activityStatus: "ready" | "loading" | "failed" };
 
-export function WalkShareButton(props: Props) {
+export function WalkShareButton({ activityStatus, ...props }: Props) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
   async function share() {
-    if (pending.current) return;
+    if (pending.current || activityStatus !== "ready") return;
     pending.current = true;
     setBusy(true);
     setStatus("");
@@ -43,8 +43,8 @@ export function WalkShareButton(props: Props) {
 
   return (
     <div className={styles.share}>
-      <button type="button" disabled={busy} onClick={() => void share()}>
-        {busy ? "산책 카드 만드는 중…" : "산책 카드 공유"}
+      <button type="button" disabled={busy || activityStatus !== "ready"} onClick={() => void share()}>
+        {busy ? "산책 카드 만드는 중…" : activityStatus === "loading" ? "사진 확인 중…" : activityStatus === "failed" ? "사진을 불러오지 못했어요" : "산책 카드 공유"}
       </button>
       {status && <p role="status">{status}</p>}
     </div>
