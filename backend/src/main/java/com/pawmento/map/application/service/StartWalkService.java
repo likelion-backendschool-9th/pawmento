@@ -42,6 +42,8 @@ class StartWalkService implements StartWalkUseCase {
 		requireLocationConsentPort.requireConsent(command.memberId());
 		// 같은 반려동물의 산책 시작이 겹쳐도 진행 중인 산책이 둘이 되지 않도록 먼저 잠근다
 		lockPetWalksPort.lock(command.petId());
+		// 잠근 뒤에 모드를 읽는다. 모드 변경도 같은 잠금을 잡으므로, 먼저 커밋된 기억의 정원 전환을 여기서 본다 (#979-S6, S7)
+		verifyPetAccessPort.requireWalkable(command.petId());
 		// DB가 마이크로초까지 저장하므로 처음부터 맞춘다. 응답의 시각과 나중에 읽은 시각이 같아진다
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		if (loadWalkPort.existsOpenWalkActiveSince(command.petId(), now.minus(Walk.INTERRUPTED_AFTER))) {

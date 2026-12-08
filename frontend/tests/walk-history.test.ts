@@ -246,6 +246,7 @@ test("#73-S7 서버 반려동물(양의 정수 id)은 서버에서, 데모는 �
       listDay: async (pet, date, options) => (calls.push(`server:${pet}:${date}`), seen.push(options), { walks: [], sample: false }),
       listDays: async (_pet, _dates, options) => (seen.push(options), { byDate: {}, failed: [] }),
       deleteWalk: async () => {},
+      loadShareMap: async () => null,
     },
     demoPins: new DemoMapPinRepository(),
     demoWalks: new DemoWalkRepository(() => NOW),

@@ -58,6 +58,7 @@ function mapSource(pins: {
       listDay: async () => ({ walks: [], sample: false }),
       listDays: async () => ({ byDate: {}, failed: [] }),
       deleteWalk: async () => {},
+      loadShareMap: async () => null,
     },
     demoPins: new DemoMapPinRepository(),
     demoWalks: new DemoWalkRepository(),
