@@ -36,8 +36,6 @@ export function createLifeUseCases(
   generator: PostcardGenerator,
   runtime: RuntimePort,
 ) {
-  const dayKey = (timestamp: string) =>
-    new Date(Date.parse(timestamp) + 9 * 3600000).toISOString().slice(0, 10);
   let queue: Promise<unknown> = Promise.resolve();
   const mutate = <T>(
     operation: (state: LifeState) => T,
@@ -244,15 +242,6 @@ export function createLifeUseCases(
             )
           : undefined;
         if (retryId && !old) throw Error("엽서를 찾을 수 없어요.");
-        if (
-          state.postcards.filter(
-            (item) =>
-              item.ownerId === actor.id &&
-              dayKey(item.createdAt) === dayKey(runtime.now()),
-          ).length >= 5 &&
-          !old
-        )
-          throw Error("데모에서는 하루 5장까지 만들 수 있어요.");
         const card: Postcard = {
           id: old?.id ?? runtime.id(),
           petId,
