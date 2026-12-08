@@ -33,6 +33,7 @@ import { createFamilyApi } from "../features/family/api/familyApi.ts";
 import { createPostApi } from "../features/community/api/postApi.ts";
 import { createCommentApi } from "../features/community/api/commentApi.ts";
 import { createReportApi } from "../features/report/api/reportApi.ts";
+import { createInquiryApi } from "../features/inquiry/api/inquiryApi.ts";
 import { createAdminReportApi } from "../features/admin/api/adminReportApi.ts";
 import { createAdminMetricsApi } from "../features/admin/api/adminMetricsApi.ts";
 import { createAdminMemberApi } from "../features/admin/api/adminMemberApi.ts";
@@ -126,6 +127,8 @@ export function createDependencies() {
     posts: createPostApi(http),
     comments: createCommentApi(http),
     reports: createReportApi(http),
+    // 문의하기와 내 문의 내역(#956). 서버 세션의 /inquiry에서만 부른다
+    inquiries: createInquiryApi(http),
     // 관리자 신고 목록(#666). 서버 세션의 /admin/reports에서만 부른다
     adminReports: createAdminReportApi(http),
     // 관리자 가입·첫 기록 집계(#752). 서버 세션의 /admin 운영 현황에서만 부른다

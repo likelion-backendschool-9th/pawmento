@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createInquiryApi } from "../features/inquiry/api/inquiryApi.ts";
+import {
+  CLOSED_INQUIRY_NOTICE,
+  formatInquiryTime,
+  INQUIRY_CATEGORIES,
+  INQUIRY_STATUS_LABELS,
+  inquiryCategoryLabel,
+  inquiryDraftProblem,
+  inquiryFailure,
+  inquiryLength,
+} from "../features/inquiry/utils/inquiryForm.ts";
+import { ApplicationError } from "../lib/application/ApplicationError.ts";
+import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
+
+const inquiryDto = (overrides: Record<string, unknown> = {}) => ({
+  inquiryId: 31, category: "SERVICE", title: "앱 사용 문의", content: "산책 기록이 안 보여요", status: "WAITING",
+  answer: null, answeredAt: null, createdAt: "2026-12-08T05:03:00Z", ...overrides,
+});
+
+function inquiryHttp(respond: (method: string, path: string, body?: unknown) => unknown) {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const call = async (method: string, path: string, body?: unknown) => {
+    calls.push({ method, path, ...(body === undefined ? {} : { body }) });
+    const result = respond(method, path, body);
+    if (result instanceof Error) throw result;
+    return result;
+  };
+  const http = {
+    get: (path: string) => call("GET", path),
+    post: (path: string, body?: unknown) => call("POST", path, body),
+  } as unknown as ApiClient;
+  return { calls, api: createInquiryApi(http) };
+}
+
+const codeOf = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (cause) {
+    return cause instanceof ApplicationError ? cause.code : "unknown";
+  }
+  assert.fail("요청이 실패해야 한다");
+};
+
+test("#956-S1 유형·제목·내용을 앞뒤 공백을 지워 보내고, 받은 문의를 답변 대기로 읽으며 위치 철회 유형은 고를 수 없다", async () => {
+  assert.deepEqual(INQUIRY_CATEGORIES.map(([value]) => value), ["SERVICE", "BUG", "ACCOUNT", "ETC"]);
+  const { calls, api } = inquiryHttp(() => inquiryDto());
+  const created = await api.submit({ category: "SERVICE", title: " 　앱 사용 문의\t", content: "\n산책 기록이 안 보여요 " });
+  assert.deepEqual(calls, [{
+    method: "POST", path: "/inquiries",
+    body: { category: "SERVICE", title: "앱 사용 문의", content: "산책 기록이 안 보여요" },
+  }]);
+  assert.deepEqual(created, {
+    inquiryId: "31", category: "SERVICE", title: "앱 사용 문의", content: "산책 기록이 안 보여요", status: "WAITING",
+    answer: null, answeredAt: null, createdAt: "2026-12-08T05:03:00Z",
+  });
+  assert.equal(INQUIRY_STATUS_LABELS[created.status], "답변 대기");
+
+  const { calls: listCalls, api: listApi } = inquiryHttp(() => ({
+    items: [inquiryDto(), inquiryDto({ inquiryId: 30, title: "예전 문의" })], page: 0, size: 20,
+    totalElements: 2, totalPages: 1,
+  }));
+  const page = await listApi.listMine(0);
+  assert.deepEqual(listCalls, [{ method: "GET", path: "/inquiries/me?page=0" }]);
+  assert.deepEqual(page.items.map((item) => item.inquiryId), ["31", "30"], "서버가 준 최신순 그대로 보인다");
+  assert.equal(page.totalPages, 1);
+});
+
+test("#956-S1 공백만 있는 제목과 2,001자 내용은 보내지 않고, 길이는 서버처럼 코드 포인트로 센다", async () => {
+  const draft = { category: "SERVICE" as const, title: "제목", content: "내용" };
+  assert.equal(inquiryDraftProblem(draft), null);
+  assert.equal(inquiryDraftProblem({ ...draft, title: " 　 " }), "제목은 1~100자로 입력해 주세요.");
+  assert.equal(inquiryDraftProblem({ ...draft, title: "😀".repeat(100) }), null, "이모지 100개는 100자다");
+  assert.equal(inquiryDraftProblem({ ...draft, title: "😀".repeat(101) }), "제목은 1~100자로 입력해 주세요.");
+  assert.equal(inquiryDraftProblem({ ...draft, content: "가".repeat(2000) }), null);
+  assert.equal(inquiryDraftProblem({ ...draft, content: "가".repeat(2001) }), "내용은 1~2,000자로 입력해 주세요.");
+  assert.equal(inquiryDraftProblem({ ...draft, content: "\n \n" }), "내용은 1~2,000자로 입력해 주세요.");
+  assert.equal(inquiryLength("  😀가 "), 2);
+
+  const { calls, api } = inquiryHttp(() => inquiryDto());
+  assert.equal(await codeOf(api.submit({ ...draft, title: "   " })), "VALIDATION");
+  assert.equal(await codeOf(api.submit({ ...draft, content: "가".repeat(2001) })), "VALIDATION");
+  assert.deepEqual(calls, [], "틀린 입력은 요청하지 않는다");
+});
+
+test("#956-S3 답변 완료 문의는 답변과 답변 시각을 한국 시간으로 보이고, 종료된 문의는 종료 안내를 쓴다", async () => {
+  const { api } = inquiryHttp(() => ({
+    items: [
+      inquiryDto({ status: "ANSWERED", answer: "확인해 보니 고쳐졌어요.", answeredAt: "2026-12-08T06:30:00Z" }),
+      inquiryDto({ inquiryId: 29, category: "LOCATION_WITHDRAWAL", status: "CLOSED" }),
+    ],
+    page: 0, size: 20, totalElements: 2, totalPages: 1,
+  }));
+  const [answered, closed] = (await api.listMine(0)).items;
+  assert.equal(answered.status, "ANSWERED");
+  assert.equal(answered.answer, "확인해 보니 고쳐졌어요.");
+  assert.equal(formatInquiryTime(answered.answeredAt!), "2026.12.08 15:30");
+  assert.equal(formatInquiryTime(answered.createdAt), "2026.12.08 14:03");
+  assert.equal(INQUIRY_STATUS_LABELS[closed.status], "답변 없이 종료");
+  assert.equal(inquiryCategoryLabel(closed.category), "위치정보 동의 철회", "나중에 받을 유형도 내역에서는 이름으로 보인다");
+  assert.equal(CLOSED_INQUIRY_NOTICE, "탈퇴 처리 중이라 답변 없이 종료된 문의예요. 필요하면 다시 문의해 주세요.");
+});
+
+test("#956-S6 보내기 실패는 401이면 로그인 안내, 400이면 서버 문구, 나머지는 다시 보내기 안내이고 다시 보내면 같은 본문을 보낸다", async () => {
+  const fallback = "문의를 보내지 못했어요. 잠시 뒤 다시 보내 주세요.";
+  assert.deepEqual(inquiryFailure(new ApiError(401, "UNAUTHORIZED", "로그인이 필요합니다."), fallback),
+    { kind: "login-required" });
+  assert.deepEqual(inquiryFailure(new ApiError(400, "VALIDATION", "쓸 수 없는 문자가 있어요."), fallback),
+    { kind: "message", message: "쓸 수 없는 문자가 있어요." });
+  for (const cause of [new ApiError(500, "INTERNAL_ERROR", "서버 오류"), new TypeError("Failed to fetch"),
+    new ApiError(403, "FORBIDDEN", "권한 없음")]) {
+    assert.deepEqual(inquiryFailure(cause, fallback), { kind: "message", message: fallback });
+  }
+
+  let attempt = 0;
+  const { calls, api } = inquiryHttp(() => (++attempt === 1 ? new ApiError(500, "INTERNAL_ERROR", "서버 오류") : inquiryDto()));
+  const draft = { category: "BUG" as const, title: "오류 제보", content: "사진이 안 올라가요" };
+  assert.equal(await codeOf(api.submit(draft)), "INTERNAL_ERROR");
+  await api.submit(draft);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], calls[0], "다시 보내기는 같은 유형·제목·내용으로 요청한다");
+});
+
+test("#956-S1 응답 모양이 다르면 INVALID_RESPONSE이고, 잘못된 page는 요청하지 않는다", async () => {
+  for (const bad of [
+    inquiryDto({ inquiryId: "31" }), inquiryDto({ inquiryId: 0 }), inquiryDto({ status: "DONE" }),
+    inquiryDto({ title: null }), inquiryDto({ createdAt: "어제" }), inquiryDto({ answer: 1 }), null, [],
+  ]) {
+    const { api } = inquiryHttp(() => bad);
+    assert.equal(await codeOf(api.submit({ category: "ETC", title: "제목", content: "내용" })), "INVALID_RESPONSE",
+      JSON.stringify(bad));
+  }
+  const { calls, api } = inquiryHttp(() => ({ items: "x", page: 0, totalPages: 0 }));
+  assert.equal(await codeOf(api.listMine(0)), "INVALID_RESPONSE");
+  assert.equal(await codeOf(api.listMine(-1)), "VALIDATION");
+  assert.equal(await codeOf(api.listMine(1.5)), "VALIDATION");
+  assert.equal(calls.length, 1);
+});
