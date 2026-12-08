@@ -28,7 +28,7 @@ class LocationRevocationRequestPersistenceAdapter implements LocationRevocationR
 		return jpaRepository.findById(requestId).map(LocationRevocationRequestJpaEntity::toRequest);
 	}
 
-	// 철회를 받아들인 트랜잭션 안에서만 남긴다. ID를 정해 넣으므로 save(merge) 대신 persist로 넣어, 같은 요청 ID가 있으면 덮지 않고 실패한다
+	// 회원 행을 잠근 판정 트랜잭션 안에서만 남긴다. ID를 정해 넣으므로 save(merge) 대신 persist로 넣어, 같은 요청 ID가 있으면 덮지 않고 실패한다
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void save(LocationRevocationRequest request) {

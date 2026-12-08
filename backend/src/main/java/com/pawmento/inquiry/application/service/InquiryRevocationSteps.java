@@ -44,8 +44,10 @@ class InquiryRevocationSteps {
 			case ACCEPTED -> new InquiryRevocation(InquiryRevocationOutcome.ACCEPTED, result.processedAt(),
 					result.processedBy(), result.revocationId(), result.revocationStatus());
 			case STALE -> new InquiryRevocation(InquiryRevocationOutcome.ON_HOLD, now, adminId, null, null);
-			case MEMBER_NOT_FOUND -> new InquiryRevocation(InquiryRevocationOutcome.MEMBER_NOT_FOUND, now, adminId,
-					null, null);
+			// member가 탈퇴를 판정한 최초 값이 있으면 그것을 쓴다. 회원 행이 없는 경우만 지금 값이다
+			case MEMBER_NOT_FOUND -> new InquiryRevocation(InquiryRevocationOutcome.MEMBER_NOT_FOUND,
+					result.processedAt() != null ? result.processedAt() : now,
+					result.processedBy() != null ? result.processedBy() : adminId, null, null);
 		};
 		// 탈퇴한 회원은 답을 볼 수 없으므로 답변 없이 종료한다
 		InquiryStatus status = revocation.outcome() == InquiryRevocationOutcome.MEMBER_NOT_FOUND ? InquiryStatus.CLOSED

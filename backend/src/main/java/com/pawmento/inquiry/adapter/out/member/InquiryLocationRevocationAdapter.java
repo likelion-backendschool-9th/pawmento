@@ -14,7 +14,8 @@ import com.pawmento.member.application.port.in.RevokeLocationConsentForInquiryUs
 
 import lombok.RequiredArgsConstructor;
 
-// member의 문의 철회 유스케이스를 부른다 (#956-R6). 탈퇴했거나 없는 회원은 MEMBER_NOT_FOUND로 바꾼다
+// member의 문의 철회 유스케이스를 부른다 (#956-R6). 탈퇴 판정은 member가 남긴 최초 처리 값과 함께 오고,
+// 회원 행이 없는(하드 삭제) 경우만 예외라 처리 값 없이 MEMBER_NOT_FOUND로 바꾼다
 @Component
 @RequiredArgsConstructor
 class InquiryLocationRevocationAdapter implements RevokeMemberLocationConsentPort {
@@ -33,7 +34,9 @@ class InquiryLocationRevocationAdapter implements RevokeMemberLocationConsentPor
 			throw new InquiryAdminDeniedException();
 		}
 		if (result.outcome() == InquiryLocationRevocationResult.Outcome.STALE) return Result.of(Outcome.STALE);
-		return new Result(Outcome.ACCEPTED, result.revocationId(),
+		Outcome outcome = result.outcome() == InquiryLocationRevocationResult.Outcome.MEMBER_NOT_FOUND
+				? Outcome.MEMBER_NOT_FOUND : Outcome.ACCEPTED;
+		return new Result(outcome, result.revocationId(),
 				result.revocationStatus() == null ? null : result.revocationStatus().name(), result.processedBy(),
 				result.processedAt());
 	}

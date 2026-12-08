@@ -108,7 +108,7 @@ class InquiryLocationRevocationScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#956-S9 처리 전 답변은 409이고, 동의만 철회·전체 철회·기존 작업 연결을 처리하며, 결과 저장이 실패한 뒤 다시 눌러도 작업은 하나이고 최초 처리자와 시각이 남는다. 응답과 로그에 이메일이 없고, 요청 ID별 기록은 하드 삭제 때 지워진다")
+	@DisplayName("#956-S9 처리 전 답변은 409이고, 동의만 철회·전체 철회·기존 작업 연결을 처리하며, 결과 저장이 실패한 뒤 다시 눌러도 작업은 하나이고 최초 처리자와 시각이 남는다. 결과 저장 실패 뒤 회원이 탈퇴해도 원래 결과다. 응답과 로그에 이메일이 없고, 요청 ID별 기록은 하드 삭제 때 지워진다")
 	void adminProcessesRevocation(CapturedOutput output) throws Exception {
 		long a = consentedMember();
 		long b = consentedMember();
@@ -182,6 +182,21 @@ class InquiryLocationRevocationScenarioTest {
 		assertThat(revocationsOf(d)).isEqualTo(1);
 		assertThat(locationConsentVersionOf(d)).as("재동의는 지우지 않는다").isEqualTo(1);
 
+		// 철회와 요청 ID 기록이 커밋된 뒤 결과 저장만 실패하고 회원이 탈퇴해도, 다시 누르면 원래 결과다 (#996 리뷰)
+		for (boolean erase : new boolean[] {false, true}) {
+			long g = consentedMember();
+			long inquiryG = submitWithdrawal(g, erase);
+			doThrow(new IllegalStateException("결과 저장 실패")).doCallRealMethod().when(revocationPort)
+					.record(eq(inquiryG), any(), any());
+			failsToRecord(adminX, inquiryG);
+			jdbc.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", g);
+			Map<String, Object> resultG = process(adminY, inquiryG, 200);
+			assertThat(resultG).as("erase=%s", erase).containsEntry("outcome", "ACCEPTED")
+					.containsEntry("processedBy", id(x)).containsEntry("status", "WAITING");
+			assertThat(resultG.get("revocationId") != null).as("erase=%s", erase).isEqualTo(erase);
+			assertThat(revocationsOf(g)).isEqualTo(erase ? 1 : 0);
+		}
+
 		// 결과가 있으면 답할 수 있다
 		Map<String, Object> answered = answer(adminX, inquiryA, ((Number) resultA.get("version")).longValue(), 200);
 		assertThat(answered).containsEntry("status", "ANSWERED");
@@ -206,7 +221,7 @@ class InquiryLocationRevocationScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#956-S10 접수 뒤 재동의면 보류이고 다시 눌러도 같은 보류이며, 위치 철회가 아닌 문의는 400, 탈퇴한 회원은 종료되어 답변이 409이고 복구하면 종료로 보이며, 일반 회원은 403이다")
+	@DisplayName("#956-S10 접수 뒤 재동의면 보류이고 다시 눌러도 같은 보류이며, 위치 철회가 아닌 문의는 400, 탈퇴한 회원은 종료되어 답변이 409이고 복구하면 종료로 보이며, 탈퇴 판정 뒤 결과 저장 전에 복구해도 철회되지 않고 종료이며, 일반 회원은 403이다")
 	void holdAndReject() throws Exception {
 		long c = consentedMember();
 		Cookie userC = cookie(c, MemberRole.USER);
@@ -261,6 +276,26 @@ class InquiryLocationRevocationScenarioTest {
 		jdbc.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", e);
 		assertThat(JsonPath.<Map<String, Object>>read(json(call(get(MINE).cookie(cookie(e, MemberRole.USER)), 200)),
 				"$.items[0]")).containsEntry("inquiryId", id(inquiryE)).containsEntry("status", "CLOSED");
+
+		// 탈퇴 판정 뒤 결과 저장 전에 회원이 복구해도, 같은 요청 ID는 철회를 실행하지 않고 처음 판정대로 종료된다 (#996 리뷰)
+		long h = consentedMember();
+		long inquiryH = submitWithdrawal(h, true);
+		jdbc.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?", h);
+		doThrow(new IllegalStateException("결과 저장 실패")).doCallRealMethod().when(revocationPort)
+				.record(eq(inquiryH), any(), any());
+		failsToRecord(admin, inquiryH);
+		assertThat(jdbc.queryForObject("SELECT outcome FROM location_revocation_request WHERE member_id = ?",
+				String.class, h)).isEqualTo("MEMBER_NOT_FOUND");
+		jdbc.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", h);
+		long otherAdmin = member("ADMIN");
+		Map<String, Object> closedH = process(cookie(otherAdmin, MemberRole.ADMIN), inquiryH, 200);
+		assertThat(closedH).containsEntry("outcome", "MEMBER_NOT_FOUND").containsEntry("status", "CLOSED")
+				.containsEntry("processedBy", id(adminId)).containsEntry("revocationId", null);
+		assertThat(Instant.parse((String) closedH.get("processedAt"))).isEqualTo(jdbc.queryForObject(
+				"SELECT processed_at FROM location_revocation_request WHERE member_id = ?", Timestamp.class, h)
+				.toInstant());
+		assertThat(locationConsentVersionOf(h)).as("복구한 회원의 동의는 그대로다").isEqualTo(1);
+		assertThat(revocationsOf(h)).isZero();
 
 		// 일반 회원은 403이고 문의는 그대로다
 		long f = consentedMember();

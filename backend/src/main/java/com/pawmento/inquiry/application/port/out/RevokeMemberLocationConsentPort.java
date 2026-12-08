@@ -12,7 +12,7 @@ public interface RevokeMemberLocationConsentPort {
 		ACCEPTED, STALE, MEMBER_NOT_FOUND
 	}
 
-	// ACCEPTED만 processedBy·processedAt이 있고, 전체 철회면 revocationId·revocationStatus가 있다
+	// ACCEPTED와 member가 판정한 MEMBER_NOT_FOUND는 processedBy·processedAt이 있다. 전체 철회의 ACCEPTED면 revocationId·revocationStatus가 있다
 	record Result(Outcome outcome, Long revocationId, String revocationStatus, Long processedBy, Instant processedAt) {
 		public static Result of(Outcome outcome) {
 			return new Result(outcome, null, null, null, null);
