@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -66,4 +67,15 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 			order by m.signupCompletedAt
 			""")
 	List<Instant> findSignupCompletedAtBetween(@Param("from") Instant from, @Param("toExclusive") Instant toExclusive);
+
+	// #959 관리자 회원 목록. 탈퇴하지 않았거나 탈퇴 시각이 cutoff보다 뒤인 회원을 id 내림차순으로 읽는다.
+	// 보관 기한을 쿼리에서 걸러, 읽은 뒤 거르느라 페이지가 덜 차는 일이 없게 한다
+	@Query("""
+			select m from MemberJpaEntity m
+			where m.id < :beforeId and (m.status <> :withdrawn or m.withdrawnAt > :cutoff)
+			order by m.id desc
+			""")
+	List<MemberJpaEntity> findRetainedBefore(@Param("beforeId") long beforeId, @Param("withdrawn") MemberStatus withdrawn,
+			@Param("cutoff") Instant cutoff, Pageable pageable);
 }
+
