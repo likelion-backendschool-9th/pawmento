@@ -305,6 +305,7 @@ PATCH /api/v1/admin/reports/101
 - 숨김 입력 포트 ②는 [community에 요청하는 입력 포트](#community에-요청하는-입력-포트)대로 한다. 관리자가 본 글 버전을 확인하고, 숨긴 글의 댓글·첨부·작성자별 목록을 막는다. 작성자에게 댓글을 보이지 않고 댓글 수정을 404로 하는 것은, 작성자 상세가 제목과 안내만 보여 주고 댓글 작성자에게는 숨긴 글이 보이지 않기 때문이다. (2026-12-07 community 담당 동의, PR #863 리뷰 Q7)
 - 기각 뒤 같은 버전 재신고 경합은 `(target_type, target_id, reporter_id, snapshot_target_version)` 고유 인덱스로 막는다. 재신고 규칙상 같은 회원·대상·스냅샷 버전은 두 건 생기지 않고, `snapshot_target_version`이 not null이라 null로 인덱스를 빠져나가지 않는다. 인덱스 이름은 `PENDING_UNIQUE_INDEX`처럼 `ReportJpaEntity` 상수로 두고 `report-schema.sql` 주석과 맞춘다. 409 변환은 `ReportPersistenceAdapter.save`에 조건 하나를 더한다. (2026-12-07 신고 접수 담당 동의, PR #863 리뷰 Q8)
 - 처리 시각 컬럼은 `processed_at`(timestamptz, UTC)이다. 처리·기각할 때 한 번 쓰고 바꾸지 않으며, 1년 보관본 정리(#649)가 이 값을 기준으로 쓴다. (2026-12-07 #649 보관본 정리 담당 확인)
+- 처리 정보 CHECK 때문에, 다른 담당 테스트가 RESOLVED·DISMISSED 신고 행을 직접 넣거나 바꿀 때는 `processed_by`, `processed_at`, `resolution_note`를 함께 채운다. 처리 PR은 검증 내용은 두고 이 데이터만 고쳤다. (2026-12-08 회원 담당 확인, `HardDeleteWithdrawnMembersTest`, PR #970)
 
 ## 가정
 
