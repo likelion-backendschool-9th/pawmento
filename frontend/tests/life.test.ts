@@ -286,21 +286,14 @@ test("#12-S12 운영 질문·공지·회원은 관리자만 변경", async () =>
   await assert.rejects(uc.toggleMember(admin, admin.id), /자신/);
 });
 
-test("#12-S9 하루 생성 한도는 한국 날짜의 자정에 갱신", async () => {
+test("#12-S9 데모 엽서는 하루 생성 한도 없이 만든다", async () => {
   const env = setup();
-  env.setTime("2026-11-15T14:59:00.000Z");
-  for (let i = 0; i < 5; i++)
-    await env.uc.requestPostcard(alice, "pet-a", "보리", [source], true);
-  await assert.rejects(
-    env.uc.requestPostcard(alice, "pet-a", "보리", [source], true),
-    /하루 5장/,
-  );
-  env.setTime("2026-11-15T15:00:00.000Z");
-  assert.equal(
-    (await env.uc.requestPostcard(alice, "pet-a", "보리", [source], true))
-      .status,
-    "COMPLETED",
-  );
+  for (let i = 0; i < 6; i++)
+    assert.equal(
+      (await env.uc.requestPostcard(alice, "pet-a", "보리", [source], true))
+        .status,
+      "COMPLETED",
+    );
 });
 test("#12-S9 새로고침으로 중단된 PROCESSING 데모를 같은 엽서 ID로 재시도", async () => {
   const env = setup();

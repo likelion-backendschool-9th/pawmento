@@ -30,7 +30,8 @@ class InquiryController {
 	@ResponseStatus(HttpStatus.CREATED)
 	MyInquiryResponse submit(@LoginMember Long memberId, @RequestBody SubmitInquiryRequest request) {
 		return MyInquiryResponse.from(submit.submit(
-				new SubmitInquiryCommand(memberId, request.category(), request.title(), request.content())));
+				new SubmitInquiryCommand(memberId, request.category(), request.title(), request.content(),
+						request.eraseStoredLocations())));
 	}
 
 	@GetMapping("/me")

@@ -8,6 +8,7 @@ import type { MapBounds } from "./types/MapBounds.ts";
 import type { MapPinList, MapPinOptions } from "./types/MapPin.ts";
 import type { Walk, WalkEnd, WalkPoint } from "./types/Walk.ts";
 import type { WalkDayList, WalkDays, WalkHistoryOptions } from "./types/WalkRecord.ts";
+import type { ShareMap } from "./utils/walkShareMap.ts";
 import { isDemoWalkId, isServerPetId } from "./utils/walk.ts";
 import { ApplicationError } from "../../lib/application/ApplicationError.ts";
 
@@ -25,6 +26,7 @@ type HistoryApi = {
   listDay(petId: string, date: string, options?: WalkHistoryOptions): Promise<WalkDayList>;
   listDays(petId: string, dates: readonly string[], options?: WalkHistoryOptions): Promise<WalkDays>;
   deleteWalk(walkId: string): Promise<void>;
+  loadShareMap(walkId: string): Promise<ShareMap | null>;
 };
 
 type DemoPins = {
@@ -77,6 +79,10 @@ export function createMapSource(input: {
       async deleteWalk(walkId: string) {
         if (isDemoWalkId(walkId)) throw new ApplicationError("VALIDATION", "예시 산책은 지울 수 없어요.");
         return history.deleteWalk(walkId);
+      },
+      // 데모 산책은 서버에 없으니 지도 없이 공유한다
+      async loadShareMap(walkId: string) {
+        return isDemoWalkId(walkId) ? null : history.loadShareMap(walkId);
       },
     },
   };

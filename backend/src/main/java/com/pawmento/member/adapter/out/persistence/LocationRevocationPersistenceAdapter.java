@@ -38,6 +38,11 @@ class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort
 	}
 
 	@Override
+	public Optional<LocationRevocationJob> findById(Long revocationId) {
+		return jpaRepository.findById(revocationId).map(LocationRevocationJpaEntity::toJob);
+	}
+
+	@Override
 	public LocationRevocationStatus latestStatus(Long memberId) {
 		return jpaRepository.findFirstByMemberIdOrderByIdDesc(memberId)
 				.map(LocationRevocationJpaEntity::getStatus)

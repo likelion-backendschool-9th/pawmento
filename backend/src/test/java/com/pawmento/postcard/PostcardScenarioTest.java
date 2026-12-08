@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
+import com.pawmento.global.security.JwtClaims;
 import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import com.pawmento.postcard.domain.PostcardConsentPolicy;
 import com.pawmento.postcard.domain.PostcardPolicy;
@@ -20,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   @Autowired SavePetFamilyMemberPort families;
@@ -280,6 +284,58 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
     request(a, pet, diarySource(diary)).andExpect(status().isAccepted());
     request(a, pet, diarySource(diary)).andExpect(status().isAccepted());
     request(a, pet, diarySource(diary)).andExpect(status().isConflict());
+  }
+
+  @Test
+  @DisplayName("#993-S1 #993-S2 관리자는 3장을 넘겨 만들고, 역할을 잃으면 같은 세션에서 요청과 남은 횟수에 3장 제한이 걸린다")
+  void adminMemberLimit() throws Exception {
+    long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
+    jdbc.update("update member set role='ADMIN' where id=?", a);
+    // 역할을 회수한 뒤에도 토큰에는 ADMIN이 남는다. 앞뒤 요청에 같은 토큰을 쓴다.
+    var token =
+        jwt()
+            .jwt(t -> t.subject("" + a).claim(JwtClaims.ROLE, "ADMIN"))
+            .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    var postcardRequest =
+        post("/api/v1/postcards?petId=" + pet)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(diarySource(diary))
+            .with(token);
+    var usageRequest = get("/api/v1/postcards/usage?petId=" + pet).with(token);
+
+    for (int i = 0; i < 4; i++)
+      mvc.perform(postcardRequest).andExpect(status().isAccepted());
+    assertThat(used(a)).isEqualTo(4);
+    mvc.perform(usageRequest)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.beta").value(true))
+        .andExpect(jsonPath("$.dailyLimit").value(100))
+        .andExpect(jsonPath("$.usedToday").value(4))
+        .andExpect(jsonPath("$.remainingToday").value(96));
+
+    jdbc.update("update member set role='USER' where id=?", a);
+    mvc.perform(postcardRequest)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("엽서는 베타 기간에 하루 3장까지 만들 수 있어요."));
+    assertThat(rows(pet)).isEqualTo(4);
+    mvc.perform(usageRequest)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dailyLimit").value(3))
+        .andExpect(jsonPath("$.usedToday").value(4))
+        .andExpect(jsonPath("$.remainingToday").value(0));
+  }
+
+  @Test
+  @DisplayName("#993-S3 전체 하루 상한이 차면 관리자도 거절한다")
+  void adminTotalLimit() throws Exception {
+    long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
+    jdbc.update("update member set role='ADMIN' where id=?", a);
+    jdbc.update("insert into postcard_daily_total(usage_date, count) values (?, 100)", TODAY);
+
+    request(a, pet, diarySource(diary))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message").value("오늘은 엽서를 더 만들 수 없어요. 내일 다시 시도해 주세요."));
+    assertThat(rows(pet)).isZero();
   }
 
   @Test

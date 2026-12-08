@@ -3,30 +3,29 @@ import type { WalkActivity } from "../utils/walkActivities";
 
 type ActivityDto = {
   id: string;
-  kind: "STOOL" | "URINE" | "PHOTO";
+  kind: string;
   latitude: number;
   longitude: number;
   recordedAt: string;
   hasPhoto: boolean;
 };
 
-const kinds = { STOOL: "stool", URINE: "urine", PHOTO: "photo" } as const;
-const serverKinds = { stool: "STOOL", urine: "URINE", photo: "PHOTO" } as const;
 
 export function createWalkActivityApi(http: ApiClient) {
   const path = (walkId: string) => `/maps/walks/${encodeURIComponent(walkId)}/activities`;
   return {
     async list(walkId: string): Promise<WalkActivity[]> {
       const items = await http.get<ActivityDto[]>(path(walkId));
-      return items.map(({ id, kind, latitude, longitude, recordedAt, hasPhoto }) => ({
-        id, kind: kinds[kind], point: { latitude, longitude }, recordedAt,
+      // 사진만 받는다. 서버가 배변·소변을 지웠지만, 배포가 엇갈려 다른 값이 와도 화면에 그리지 않는다(#979-S16)
+      return items.filter(({ kind }) => kind === "PHOTO").map(({ id, latitude, longitude, recordedAt, hasPhoto }) => ({
+        id, kind: "photo" as const, point: { latitude, longitude }, recordedAt,
         ...(hasPhoto && { photo: `/api/v1${path(walkId)}/${encodeURIComponent(id)}/photo` }),
       }));
     },
     async add(walkId: string, activity: WalkActivity & { id: string; recordedAt: string }) {
       await http.post<void>(path(walkId), {
         id: activity.id,
-        kind: serverKinds[activity.kind],
+        kind: "PHOTO",
         latitude: activity.point.latitude,
         longitude: activity.point.longitude,
         recordedAt: activity.recordedAt,

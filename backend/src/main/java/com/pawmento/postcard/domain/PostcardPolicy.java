@@ -10,6 +10,11 @@ public record PostcardPolicy(boolean beta, int dailyLimitPerMember, int dailyLim
       throw new InvalidPostcardException("엽서 하루 제한은 0 이상이어야 해요.");
   }
 
+  // 관리자는 회원당 상한이 전체 상한과 같다. 전체 상한은 그대로 걸린다 (#993)
+  public PostcardPolicy forMember(boolean admin) {
+    return admin ? new PostcardPolicy(beta, dailyLimitTotal, dailyLimitTotal) : this;
+  }
+
   // 전체 상한을 먼저 본다. 둘 다 넘으면 내일 다시 하라는 안내가 맞다.
   public void requireRoom(long memberUsed, long totalUsed) {
     if (totalUsed >= dailyLimitTotal) throw PostcardLimitExceededException.total();

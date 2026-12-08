@@ -12,7 +12,7 @@ export function WalkActivitySummary({ activities }: Props) {
   const [viewing, setViewing] = useState<number | null>(null);
   const thumbnails = useRef<Array<HTMLButtonElement | null>>([]);
   if (activities.length === 0) return null;
-  const counts = { stool: 0, urine: 0, photo: 0 };
+  const counts = { photo: 0 };
   for (const { kind } of activities) counts[kind] += 1;
   const entries = activities.map((activity) => ({
     ...activity,
@@ -28,7 +28,7 @@ export function WalkActivitySummary({ activities }: Props) {
     <section className={styles.summary} aria-label="선택한 산책의 활동">
       <h3>산책 중 남긴 기록</h3>
       <ul className={styles.counts} aria-label="활동 횟수">
-        {(["stool", "urine", "photo"] as const).filter((kind) => counts[kind] > 0).map((kind) => (
+        {(["photo"] as const).filter((kind) => counts[kind] > 0).map((kind) => (
           <li key={kind} data-kind={kind}>{activityLabels[kind]} <strong>{counts[kind]}</strong></li>
         ))}
       </ul>

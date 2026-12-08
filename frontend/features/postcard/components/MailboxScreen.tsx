@@ -313,7 +313,7 @@ function PostcardComposer({ pet }: { pet: Pet }) {
             </label>
             <p id={adultConfirmationNoticeId}>AI 엽서는 만 18세 이상만 만들 수 있어요</p>
             <p className={s.meta}>
-              기억 한 장 · 수채화 엽서 한 장 · 하루 최대 5장
+              기억 한 장 · 수채화 엽서 한 장
             </p>
             <LifeStatus error={life.error} />
             <button

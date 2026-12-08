@@ -2,6 +2,7 @@ package com.pawmento.inquiry.adapter.out.persistence;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -10,10 +11,12 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.inquiry.application.port.out.AnswerInquiryPort;
 import com.pawmento.inquiry.application.port.out.DeleteInquiriesPort;
+import com.pawmento.inquiry.application.port.out.InquiryRevocationPort;
 import com.pawmento.inquiry.application.port.out.LoadInquiryPagePort;
 import com.pawmento.inquiry.application.port.out.LoadInquiryPort;
 import com.pawmento.inquiry.application.port.out.SaveInquiryPort;
 import com.pawmento.inquiry.domain.Inquiry;
+import com.pawmento.inquiry.domain.InquiryRevocation;
 import com.pawmento.inquiry.domain.InquiryStatus;
 
 import lombok.RequiredArgsConstructor;
@@ -21,7 +24,8 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 class InquiryPersistenceAdapter
-		implements SaveInquiryPort, LoadInquiryPort, LoadInquiryPagePort, AnswerInquiryPort, DeleteInquiriesPort {
+		implements SaveInquiryPort, LoadInquiryPort, LoadInquiryPagePort, AnswerInquiryPort, DeleteInquiriesPort,
+		InquiryRevocationPort {
 
 	private static final Sort NEWEST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 	// 답변 대기는 먼저 온 문의부터 답하도록 오래된 순이다 (#956-R3)
@@ -54,6 +58,22 @@ class InquiryPersistenceAdapter
 	@Override
 	public boolean answer(Long inquiryId, long expectedVersion, String answer, Long answeredBy, Instant answeredAt) {
 		return repository.answer(inquiryId, expectedVersion, answer, answeredBy, answeredAt) == 1;
+	}
+
+	@Override
+	public Optional<Inquiry> lock(Long inquiryId) {
+		return repository.findForUpdate(inquiryId).map(InquiryJpaEntity::toDomain);
+	}
+
+	@Override
+	public void assignRequestId(Long inquiryId, UUID requestId) {
+		repository.assignRequestId(inquiryId, requestId);
+	}
+
+	@Override
+	public void record(Long inquiryId, InquiryRevocation revocation, InquiryStatus status) {
+		repository.recordRevocation(inquiryId, revocation.outcome(), revocation.processedAt(),
+				revocation.processedBy(), revocation.revocationId(), revocation.revocationStatus(), status);
 	}
 
 	@Override

@@ -33,6 +33,15 @@ class AdminInquiryResults {
 		return new AdminInquiryResult(inquiry.id(), inquiry.category().name(), inquiry.title(), inquiry.content(),
 				inquiry.memberId(), sender.nickname(), sender.tag(), sender.withdrawn(), inquiry.createdAt(),
 				inquiry.status().name(), inquiry.answer(), inquiry.answeredBy(), inquiry.answeredAt(),
-				inquiry.version());
+				inquiry.version(), locationRevocation(inquiry));
+	}
+
+	private static AdminInquiryResult.LocationRevocation locationRevocation(Inquiry inquiry) {
+		if (!inquiry.isLocationWithdrawal()) return null;
+		var revocation = inquiry.revocation();
+		boolean erase = Boolean.TRUE.equals(inquiry.eraseStoredLocations());
+		if (revocation == null) return new AdminInquiryResult.LocationRevocation(erase, null, null, null, null, null);
+		return new AdminInquiryResult.LocationRevocation(erase, revocation.outcome().name(), revocation.processedAt(),
+				revocation.processedBy(), revocation.revocationId(), revocation.revocationStatus());
 	}
 }
