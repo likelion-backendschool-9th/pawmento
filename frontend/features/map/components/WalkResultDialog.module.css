@@ -22,3 +22,6 @@
 .confirm { width:100%; min-height:46px; padding:9px 12px; border:0; border-radius:999px; background:var(--brand-primary); color:white; font:600 16px/1.5 var(--font-sans); cursor:pointer; }
 .dialog button:focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
 @media(max-width:359px) { .dialog { width:calc(100% - 24px); padding:14px; } .metrics > div + div { padding-left:10px; } }
+/* 산책 기록 창(#1007-S17)의 시간 범위와 "중단" 표시 */
+.header p.range { display:flex; align-items:center; gap:8px; margin:6px 0 0; color:var(--text-secondary); font-size:14px; font-variant-numeric:tabular-nums; }
+.badge { padding:2px 8px; border-radius:999px; background:var(--surface-subtle); color:var(--text-secondary); font-size:12px; font-weight:600; }

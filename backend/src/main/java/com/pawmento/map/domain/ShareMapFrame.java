@@ -12,9 +12,9 @@ import java.util.List;
  */
 public record ShareMapFrame(double latitude, double longitude, int level) {
 
-	// 카드 지도 칸(848×334)을 정적 지도 2배 해상도로 받는다. 논리 크기는 그 절반이다
+	// 카드 지도 칸(848×560)을 정적 지도 2배 해상도로 받는다. 논리 크기는 그 절반이다
 	public static final int WIDTH = 424;
-	public static final int HEIGHT = 167;
+	public static final int HEIGHT = 280;
 	public static final int SCALE = 2;
 
 	// 경로가 칸 가장자리에 붙지 않게 남기는 여백(논리 px)

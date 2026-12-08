@@ -3,22 +3,22 @@ import assert from "node:assert/strict";
 import { parseShareMapFrame, projectOnShareMap } from "../features/map/utils/walkShareMap.ts";
 import { loadShareMap } from "../features/map/api/walkShareMapApi.ts";
 
-const frame = { latitude: 37.5446, longitude: 127.0375, level: 18, width: 424, height: 167, scale: 2 };
+const frame = { latitude: 37.5446, longitude: 127.0375, level: 18, width: 424, height: 280, scale: 2 };
 
-test("#979-S12 서버가 보낸 중심·확대 단계·크기를 읽고, 지도 중심은 카드 지도 칸 가운데에 온다", () => {
-  const headers = new Headers({ "X-Map-Center": "37.5446,127.0375", "X-Map-Level": "18", "X-Map-Size": "424x167@2" });
+test("#1007-S21 #979-S12 서버가 보낸 중심·확대 단계·크기(424x280@2)를 읽고, 지도 중심은 카드 지도 칸 가운데에 온다", () => {
+  const headers = new Headers({ "X-Map-Center": "37.5446,127.0375", "X-Map-Level": "18", "X-Map-Size": "424x280@2" });
   assert.deepEqual(parseShareMapFrame(headers), frame);
   assert.equal(parseShareMapFrame(new Headers({ "X-Map-Level": "18" })), null);
 
   const center = projectOnShareMap({ latitude: 37.5446, longitude: 127.0375 }, frame);
-  assert.ok(Math.abs(center.x - 424) < 1e-6 && Math.abs(center.y - 167) < 1e-6);
+  assert.ok(Math.abs(center.x - 424) < 1e-6 && Math.abs(center.y - 280) < 1e-6);
 });
 
 test("#979-S11 짧은 산책(약 27m)의 양 끝은 최대 확대에서 지도 칸 안에 들어오고 동쪽·북쪽이 각각 오른쪽·위로 그려진다", () => {
   const start = projectOnShareMap({ latitude: 37.5445, longitude: 127.0374 }, frame);
   const end = projectOnShareMap({ latitude: 37.5447, longitude: 127.0376 }, frame);
   for (const point of [start, end]) {
-    assert.ok(point.x > 0 && point.x < 848 && point.y > 0 && point.y < 334, JSON.stringify(point));
+    assert.ok(point.x > 0 && point.x < 848 && point.y > 0 && point.y < 560, JSON.stringify(point));
   }
   assert.ok(end.x > start.x, "동쪽이 오른쪽");
   assert.ok(end.y < start.y, "북쪽이 위");
@@ -40,7 +40,7 @@ test("#979-S13 지도가 없거나(204) 실패하거나 시간 안에 오지 않
   assert.equal(await loadShareMap("12", slow, 20), null);
 
   const ok = async () => new Response(new Blob([new Uint8Array([137, 80, 78, 71])]), {
-    status: 200, headers: { "X-Map-Center": "37.5446,127.0375", "X-Map-Level": "18", "X-Map-Size": "424x167@2" },
+    status: 200, headers: { "X-Map-Center": "37.5446,127.0375", "X-Map-Level": "18", "X-Map-Size": "424x280@2" },
   });
   const loaded = await loadShareMap("12", ok);
   assert.deepEqual(loaded?.frame, frame);
