@@ -1,0 +1,61 @@
+package com.pawmento.inquiry.adapter.in.web;
+
+import static com.pawmento.inquiry.adapter.in.web.exception.InvalidInquiryRequestException.INQUIRY_ID;
+
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.pawmento.global.security.LoginMember;
+import com.pawmento.inquiry.adapter.in.web.exception.InvalidInquiryRequestException;
+import com.pawmento.inquiry.application.port.in.AnswerInquiryCommand;
+import com.pawmento.inquiry.application.port.in.AnswerInquiryUseCase;
+import com.pawmento.inquiry.application.port.in.GetAdminInquiryQuery;
+import com.pawmento.inquiry.application.port.in.GetAdminInquiryUseCase;
+import com.pawmento.inquiry.application.port.in.ListAdminInquiriesQuery;
+import com.pawmento.inquiry.application.port.in.ListAdminInquiriesUseCase;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+// 관리자 문의 목록·상세·답변 (#956-R3·R4). 경로 보호에 더해 유스케이스가 DB 역할을 다시 본다
+@RestController
+@RequestMapping("/admin/inquiries")
+@RequiredArgsConstructor
+class AdminInquiryController {
+	private final ListAdminInquiriesUseCase list;
+	private final GetAdminInquiryUseCase get;
+	private final AnswerInquiryUseCase answer;
+
+	@GetMapping
+	AdminInquiryResponse.Page list(@LoginMember Long adminId, HttpServletRequest request) {
+		var query = InquiryQueryParameters.admin(request.getQueryString());
+		return AdminInquiryResponse.Page.from(list.list(new ListAdminInquiriesQuery(adminId, query.status(), query.page())));
+	}
+
+	@GetMapping("/{inquiryId}")
+	AdminInquiryResponse get(@LoginMember Long adminId, @PathVariable String inquiryId) {
+		return AdminInquiryResponse.from(get.get(new GetAdminInquiryQuery(adminId, parseId(inquiryId))));
+	}
+
+	@PutMapping(path = "/{inquiryId}/answer", consumes = MediaType.APPLICATION_JSON_VALUE)
+	AdminInquiryResponse answer(@LoginMember Long adminId, @PathVariable String inquiryId,
+			@Valid @RequestBody AnswerInquiryRequest request) {
+		return AdminInquiryResponse.from(answer.answer(
+				new AnswerInquiryCommand(adminId, parseId(inquiryId), request.answer(), request.version())));
+	}
+
+	private static Long parseId(String raw) {
+		if (raw == null || !raw.matches("[1-9][0-9]{0,18}")) throw new InvalidInquiryRequestException(INQUIRY_ID);
+		try {
+			return Long.parseLong(raw);
+		} catch (NumberFormatException overflow) {
+			throw new InvalidInquiryRequestException(INQUIRY_ID);
+		}
+	}
+}
