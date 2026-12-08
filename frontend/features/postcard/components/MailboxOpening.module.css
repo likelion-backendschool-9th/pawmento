@@ -142,7 +142,8 @@
 .envelope {
   position: relative;
   width: min(53vw, 218px);
-  aspect-ratio: 1.75;
+  aspect-ratio: 1.8;
+  perspective: 540px;
   isolation: isolate;
 }
 .envelopeArtwork {
@@ -152,7 +153,44 @@
   filter: drop-shadow(0 10px 12px #080d2a80);
 }
 .mailboxPage[data-phase="intro"] .envelope { animation: delivery var(--delivery-duration) both; }
-.mailboxPage[data-phase="opening"] .envelope { animation: liftAway .72s ease-in-out both; }
+.envelopeInterior {
+  position: absolute;
+  inset: 0;
+  animation: exposeEnvelope var(--envelope-opening-duration) linear both;
+}
+.envelopeLining, .envelopeFlap, .envelopePocket {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+}
+.envelopeLining { background: linear-gradient(180deg, #bc9fbe, #eee0ed 46%, #f2e6db); }
+.envelopeFlap {
+  background: url("/images/postcards/garden-envelope.webp") center / 100% 100%;
+  clip-path: polygon(0 0, 100% 0, 100% 19%, 50% 69%, 0 17%);
+  transform-origin: top center;
+  z-index: 3;
+  animation: openEnvelopeFlap var(--envelope-opening-duration) cubic-bezier(.35, .04, .21, 1) both;
+}
+.envelopeCard {
+  position: absolute;
+  inset: 11% 9% 8%;
+  display: grid;
+  place-items: start end;
+  padding: 8px;
+  border: 1px solid #d1bdcf;
+  border-radius: 5px;
+  background: #fffaf2;
+  color: #8f779a;
+  box-shadow: 0 2px 8px #432b4f30;
+  opacity: 0;
+  z-index: 1;
+  animation: raiseEnvelopeCard var(--envelope-opening-duration) ease-out both;
+}
+.envelopePocket {
+  background: url("/images/postcards/garden-envelope.webp") center / 100% 100%;
+  clip-path: polygon(0 17%, 44% 63%, 42% 68%, 43% 74%, 47% 78%, 53% 78%, 57% 74%, 58% 68%, 56% 63%, 100% 19%, 100% 100%, 0 100%);
+  z-index: 2;
+}
 .content {
   animation: reveal .42s ease-out both;
   margin: clamp(225px, 46svh, 400px) 12px 10px;
@@ -236,10 +274,20 @@
   79% { opacity: 1; translate: 2% -7%; animation-timing-function: ease-out; }
   100% { opacity: 1; translate: 0 0; }
 }
-@keyframes liftAway {
-  0% { opacity: 1; translate: 0 0; }
-  55% { opacity: 1; translate: 0 -7%; }
-  100% { opacity: .15; translate: 0 -14%; }
+@keyframes exposeEnvelope {
+  0% { opacity: 0; }
+  17%, 100% { opacity: 1; }
+}
+@keyframes openEnvelopeFlap {
+  0%, 10% { transform: rotateX(0); z-index: 3; }
+  39% { transform: rotateX(88deg); z-index: 3; }
+  40% { z-index: 0; }
+  63%, 100% { transform: rotateX(164deg); z-index: 0; }
+}
+@keyframes raiseEnvelopeCard {
+  0%, 48% { opacity: 0; translate: 0 8%; }
+  50% { opacity: 1; }
+  100% { opacity: 1; translate: 0 -29%; }
 }
 @keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {

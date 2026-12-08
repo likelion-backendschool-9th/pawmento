@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import styles from "./MailboxOpening.module.css";
 
 const deliveryDuration = 2650;
+const envelopeOpeningDuration = 1050;
 
 export function MailboxOpening({ archiveHref, opening, children }: {
   archiveHref: string;
@@ -32,7 +33,7 @@ export function MailboxOpening({ archiveHref, opening, children }: {
 
   return (
     <section className={styles.mailboxPage} aria-label="기억의 우체통"
-      style={{ "--delivery-duration": `${deliveryDuration}ms` } as CSSProperties}
+      style={{ "--delivery-duration": `${deliveryDuration}ms`, "--envelope-opening-duration": `${envelopeOpeningDuration}ms` } as CSSProperties}
       data-phase={intro ? "intro" : opening ? "opening" : "ready"}>
       <div className={styles.scene}>
         <Link className={styles.album} href={archiveHref}>
@@ -46,6 +47,12 @@ export function MailboxOpening({ archiveHref, opening, children }: {
         <div className={styles.art} aria-hidden="true">
           <div className={styles.envelope}>
             <div className={styles.envelopeArtwork} />
+            {opening && <div className={styles.envelopeInterior}>
+              <div className={styles.envelopeLining} />
+              <div className={styles.envelopeFlap} />
+              <div className={styles.envelopeCard}><Icon name="leaf" size={22} /></div>
+              <div className={styles.envelopePocket} />
+            </div>}
           </div>
         </div>
         {intro && <button className={styles.skip} type="button" onClick={() => setIntro(false)}>건너뛰기</button>}
@@ -69,7 +76,7 @@ export function showEnvelopeOpening(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    const timer = window.setTimeout(finish, 720);
+    const timer = window.setTimeout(finish, envelopeOpeningDuration);
     signal.addEventListener("abort", finish, { once: true });
     function finish() {
       window.clearTimeout(timer);
