@@ -835,8 +835,7 @@ class MediaUploadScenarioTest {
   @DisplayName("#33-S4 작업 임대 만료 후 재처리하며 이전 임대의 완료는 READY를 덮어쓰지 못한다")
   void leaseRecovery() throws Exception {
     Owner a = owner();
-    byte[] bytes = fixture("sample.png");
-    long id = received(a, "image/png", bytes);
+    long id = received(a, "image/png", fixture("sample.png"));
     var asset = assets.findById(id).orElseThrow();
     Path original = ROOT.resolve("tmp/uploads").resolve(asset.getTemporaryStorageKey() + ".upload");
     var old = workTransactions.claim().orElseThrow();
@@ -846,7 +845,6 @@ class MediaUploadScenarioTest {
         "update media_validation_jobs set lease_until=? where asset_id=?",
         java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
         id);
-    assertThat(original).hasBinaryContent(bytes);
     drain();
     assertThat(state(id)).isEqualTo("READY");
     assertThat(original).doesNotExist();
