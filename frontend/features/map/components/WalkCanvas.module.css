@@ -21,7 +21,7 @@
 }
 .casing {
   fill: none;
-  stroke: var(--color-white);
+  stroke: var(--walk-route-casing);
   stroke-width: 2.8;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -33,7 +33,7 @@
 }
 .route {
   fill: none;
-  stroke: var(--brand-primary);
+  stroke: var(--walk-route-ink);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -96,3 +96,12 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+.activityMarker[data-kind="photo"] {
+  width: 24px;
+  height: 24px;
+  background: var(--walk-photo-pin);
+  color: var(--color-white);
+}
+.activityMarker[data-kind="photo"]::after { display: none; }
+.activityMarker[data-kind="photo"] svg { width: 14px; height: 14px; }

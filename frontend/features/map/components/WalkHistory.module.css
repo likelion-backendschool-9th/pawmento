@@ -60,14 +60,14 @@
 }
 .casing {
   fill: none;
-  stroke: var(--color-white);
+  stroke: var(--walk-route-casing);
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .line {
   fill: none;
-  stroke: var(--brand-primary);
+  stroke: var(--walk-route-ink);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;

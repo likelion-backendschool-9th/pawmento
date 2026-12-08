@@ -61,7 +61,8 @@ export function NaverWalkRoutesCanvas({
   useEffect(() => {
     const maps = api.current;
     const current = map.current;
-    if (!ready || !maps || !current) return;
+    if (!ready || !maps || !current || !element.current) return;
+    const colors = getComputedStyle(element.current);
     shapes.current.forEach((shape) => shape.setMap(null));
     shapes.current = [];
     let bounds: ReturnType<NaverMapsApi["LatLngBounds"]["prototype"]["extend"]> | null = null;
@@ -72,12 +73,19 @@ export function NaverWalkRoutesCanvas({
       const paused = marks.pausedTag;
       const active = selectedId === null || walk.walkId === selectedId;
       routeSegments(walk.points).forEach(({ points: segment, gap }) => {
+        const segmentPath = segment.map((p) => new maps.LatLng(p.latitude, p.longitude));
+        if (active && !gap) shapes.current.push(new maps.Polyline({
+          map: current, path: segmentPath,
+          strokeColor: colors.getPropertyValue("--walk-route-casing").trim(),
+          strokeWeight: 10, strokeOpacity: 1, strokeLineCap: "round", strokeLineJoin: "round", zIndex: 2,
+        }));
         const line = new maps.Polyline({
           map: current,
-          path: segment.map((p) => new maps.LatLng(p.latitude, p.longitude)),
-          strokeColor: paused ? "#bf8a5b" : "#688647",
+          path: segmentPath,
+          strokeColor: paused ? "#bf8a5b" : colors.getPropertyValue("--walk-route-ink").trim(),
+          zIndex: active ? 3 : 1,
           strokeWeight: paused ? 4 : 5,
-          strokeOpacity: active ? 0.95 : 0.4,
+          strokeOpacity: active ? (gap ? 0.65 : 1) : 0.4,
           strokeStyle: gap ? "shortdot" : "solid",
           strokeLineCap: "round",
           strokeLineJoin: "round",
