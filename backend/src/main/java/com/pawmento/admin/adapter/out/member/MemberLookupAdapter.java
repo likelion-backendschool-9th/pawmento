@@ -1,7 +1,7 @@
 package com.pawmento.admin.adapter.out.member;
 
-import com.pawmento.admin.application.port.in.MemberLookupResult;
 import com.pawmento.admin.application.port.out.LoadMemberForAdminPort;
+import com.pawmento.admin.application.port.out.MemberForAdmin;
 import com.pawmento.member.application.port.in.AdminMemberResult;
 import com.pawmento.member.application.port.in.FindMemberForAdminQuery;
 import com.pawmento.member.application.port.in.FindMemberForAdminUseCase;
@@ -15,15 +15,15 @@ import org.springframework.stereotype.Component;
 class MemberLookupAdapter implements LoadMemberForAdminPort {
   private final FindMemberForAdminUseCase members;
 
-  public Optional<MemberLookupResult> byId(Long memberId) {
+  public Optional<MemberForAdmin> byId(Long memberId) {
     return members.find(new FindMemberForAdminQuery(memberId, null, null)).map(MemberLookupAdapter::toResult);
   }
 
-  public Optional<MemberLookupResult> byNicknameAndTag(String nickname, String tag) {
+  public Optional<MemberForAdmin> byNicknameAndTag(String nickname, String tag) {
     return members.find(new FindMemberForAdminQuery(null, nickname, tag)).map(MemberLookupAdapter::toResult);
   }
 
-  private static MemberLookupResult toResult(AdminMemberResult member) {
-    return new MemberLookupResult(member.memberId(), member.nickname(), member.tag(), member.createdAt(), member.status());
+  private static MemberForAdmin toResult(AdminMemberResult member) {
+    return new MemberForAdmin(member.memberId(), member.nickname(), member.tag(), member.createdAt(), member.status());
   }
 }

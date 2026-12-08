@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -40,6 +41,7 @@ class AdminMemberLookupScenarioTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired SignUpMemberUseCase members;
   @Autowired SignUpTokens tokens;
+  @Autowired PetRegistrationPhotos pets;
 
   @Test
   @DisplayName("#665-S1 회원 ID와 닉네임·태그로 같은 회원을 찾아 문자열 ID와 기본 정보만 주고, 태그가 다르거나 없는 ID는 404다")
@@ -53,7 +55,8 @@ class AdminMemberLookupScenarioTest {
         "{\"memberId\":\"%d\"}".formatted(a), "{\"nickname\":\"%s\",\"tag\":\"0101\"}".formatted(nickname)})
     {
       Map<String, Object> found = response(admin, body, 200);
-      assertThat(found).as("body=%s", body).containsOnlyKeys("memberId", "nickname", "tag", "createdAt", "status")
+      assertThat(found).as("body=%s", body)
+          .containsOnlyKeys("memberId", "nickname", "tag", "createdAt", "status", "ownedPetCount")
           .containsEntry("memberId", String.valueOf(a)).containsEntry("nickname", nickname)
           .containsEntry("tag", "0101").containsEntry("status", "ACTIVE");
       assertThat((String) found.get("createdAt")).as("body=%s", body).matches(ISO_UTC);
@@ -106,6 +109,26 @@ class AdminMemberLookupScenarioTest {
 
     jdbc.update("update member set role='USER' where id=?", admin);
     lookup(admin, body).andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("#748-S1 소유 반려동물 수는 직접 소유한 반려동물만 세고 가족으로 참여한 반려동물은 세지 않는다")
+  void ownedPetCountExcludesFamilyPets() throws Exception {
+    long admin = admin();
+    long a = member(nickname(), "0101");
+    long b = member(nickname(), "0101");
+    long c = member(nickname(), "0101");
+    pets.createReadyPet(a, "콩이", "DOG", null);
+    pets.createReadyPet(a, "보리", "CAT", null);
+    long bPet = pets.createReadyPet(b, "하루", "DOG", null).petId();
+    for (long family : new long[] {a, c})
+      jdbc.update("insert into pet_family_members (pet_id, member_id, joined_at) values (?, ?, now())", bPet, family);
+
+    for (long[] expected : new long[][] {{a, 2}, {b, 1}, {c, 0}}) {
+      Map<String, Object> found = response(admin, "{\"memberId\":\"%d\"}".formatted(expected[0]), 200);
+      assertThat(found).as("member=%d", expected[0]).containsEntry("memberId", String.valueOf(expected[0]))
+          .containsEntry("ownedPetCount", (int) expected[1]);
+    }
   }
 
   // 반복문에서 쓴다. 실패 메시지에 어떤 본문이었는지 남긴다
