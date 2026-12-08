@@ -30,7 +30,7 @@ public class QuestionController {
     return CurrentQuestionPromptResponse.from(
         currentQuestions.get(
             new GetCurrentQuestionPromptQuery(
-                memberId, QuestionPetQuery.petId(request.getQueryString()))));
+                memberId, QuestionQueryParameters.petId(request.getQueryString()))));
   }
 
   @PostMapping("/prompts/current")
@@ -39,7 +39,7 @@ public class QuestionController {
     var result =
         ensure.ensure(
             new EnsureCurrentQuestionPromptCommand(
-                memberId, QuestionPetQuery.petId(request.getQueryString())));
+                memberId, QuestionQueryParameters.petId(request.getQueryString())));
     return ResponseEntity.status(result.created() ? 201 : 200)
         .body(CurrentQuestionPromptResponse.from(result.current()));
   }
@@ -47,7 +47,7 @@ public class QuestionController {
   @GetMapping("/prompts")
   QuestionPromptsPage prompts(@LoginMember Long member, HttpServletRequest request) {
     return promptHistory.list(
-        new QuestionAnswerQuery(request.getQueryString(), "petId", "mode", "page", "size")
+        new QuestionQueryParameters(request.getQueryString(), "petId", "mode", "page", "size")
             .prompts(member));
   }
 
@@ -56,7 +56,7 @@ public class QuestionController {
       @LoginMember Long member, @PathVariable String promptId, HttpServletRequest request) {
     return QuestionPromptResponse.from(
         promptDetails.get(
-            new QuestionAnswerQuery(request.getQueryString(), "petId", "page", "size")
+            new QuestionQueryParameters(request.getQueryString(), "petId", "page", "size")
                 .prompt(member, promptId)));
   }
 
@@ -70,7 +70,7 @@ public class QuestionController {
         create.create(
             new CreateQuestionAnswerCommand(
                 member,
-                QuestionPetQuery.petId(request.getQueryString()),
+                QuestionQueryParameters.petId(request.getQueryString()),
                 promptId,
                 values.content(),
                 values.attachmentIds()));
@@ -81,7 +81,7 @@ public class QuestionController {
   QuestionAnswerResponse.Page list(@LoginMember Long member, HttpServletRequest request) {
     return QuestionAnswerResponse.Page.from(
         list.list(
-            new QuestionAnswerQuery(
+            new QuestionQueryParameters(
                     request.getQueryString(),
                     "petId",
                     "mode",
@@ -100,7 +100,7 @@ public class QuestionController {
     return QuestionAnswerResponse.from(
         get.get(
             new GetQuestionAnswerQuery(
-                member, QuestionPetQuery.petId(request.getQueryString()), answerId)));
+                member, QuestionQueryParameters.petId(request.getQueryString()), answerId)));
   }
 
   @PatchMapping("/answers/{answerId}")
@@ -113,7 +113,7 @@ public class QuestionController {
         edit.edit(
             new EditQuestionAnswerCommand(
                 member,
-                QuestionPetQuery.petId(request.getQueryString()),
+                QuestionQueryParameters.petId(request.getQueryString()),
                 answerId,
                 values.content(),
                 values.version(),
@@ -123,7 +123,7 @@ public class QuestionController {
   @DeleteMapping("/answers/{answerId}")
   ResponseEntity<Void> delete(
       @LoginMember Long member, @PathVariable Long answerId, HttpServletRequest request) {
-    var query = new QuestionAnswerQuery(request.getQueryString(), "petId", "version");
+    var query = new QuestionQueryParameters(request.getQueryString(), "petId", "version");
     delete.delete(
         new DeleteQuestionAnswerCommand(member, query.petId(), answerId, query.version()));
     return ResponseEntity.noContent().build();
@@ -138,7 +138,7 @@ public class QuestionController {
       @PathVariable Long answerId,
       @PathVariable Long assetId,
       HttpServletRequest request) {
-    var pet = QuestionPetQuery.petId(request.getQueryString());
+    var pet = QuestionQueryParameters.petId(request.getQueryString());
 
     var r =
         files.get(
