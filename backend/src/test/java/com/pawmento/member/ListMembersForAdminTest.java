@@ -61,11 +61,17 @@ class ListMembersForAdminTest {
 		AdminMemberPage next = listMembersForAdmin.list(new ListMembersForAdminQuery(cursor, 1));
 		assertThat(next.members()).extracting(AdminMemberResult::memberId).containsExactly(oldest);
 
-		// 가장 작은 회원 ID보다 앞에는 아무도 없다
-		Long smallest = jdbcTemplate.queryForObject("select min(id) from member", Long.class);
-		AdminMemberPage last = listMembersForAdmin.list(new ListMembersForAdminQuery(smallest, 5));
-		assertThat(last.members()).isEmpty();
-		assertThat(last.hasMore()).isFalse();
+		// 끝까지 넘겨 마지막 페이지의 시작 커서와 항목 수를 찾는다. 첫 호출은 oldest를 포함해 page는 항상 1명 이상이다
+		Long pageCursor = cursor;
+		AdminMemberPage page = listMembersForAdmin.list(new ListMembersForAdminQuery(pageCursor, ListMembersForAdminQuery.MAX_SIZE));
+		while (page.hasMore()) {
+			pageCursor = page.members().get(page.members().size() - 1).memberId();
+			page = listMembersForAdmin.list(new ListMembersForAdminQuery(pageCursor, ListMembersForAdminQuery.MAX_SIZE));
+		}
+		// 마지막 페이지를 딱 그 수로 다시 부르면 남은 회원이 정확히 size명이다
+		AdminMemberPage exact = listMembersForAdmin.list(new ListMembersForAdminQuery(pageCursor, page.members().size()));
+		assertThat(exact.members()).hasSize(page.members().size());
+		assertThat(exact.hasMore()).as("정확히 size명 남으면 마지막 페이지").isFalse();
 	}
 
 	private Long member() {

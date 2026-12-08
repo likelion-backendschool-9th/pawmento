@@ -32,7 +32,6 @@ public class ListMembersForAdminService implements ListMembersForAdminUseCase {
 		Instant cutoff = Instant.now(clock).minus(Member.RETENTION);
 		List<Member> found = loadRetainedMembersPort.loadRetainedBefore(beforeId, cutoff, query.size() + 1);
 		List<AdminMemberResult> members = found.stream().limit(query.size()).map(AdminMemberResult::from).toList();
-		return new  AdminMemberPage(members, found.size() > query.size());
+		return new AdminMemberPage(members, found.size() > query.size());
 	}
-	
 }
