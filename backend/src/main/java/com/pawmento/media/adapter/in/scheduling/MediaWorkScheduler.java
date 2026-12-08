@@ -18,6 +18,7 @@ import org.springframework.scheduling.annotation.*;
 public class MediaWorkScheduler {
   private final ProcessMediaWorkUseCase worker;
   private final CleanupMediaUseCase cleanup;
+  private final ReconcileMediaReferencesUseCase reconciliation;
 
   @Scheduled(fixedDelayString = "${pawmento.media.worker.delay-ms:2000}")
   public void process() {
@@ -34,6 +35,15 @@ public class MediaWorkScheduler {
       cleanup.cleanup();
     } catch (RuntimeException e) {
       log.error("Media cleanup temporarily unavailable", e);
+    }
+  }
+
+  @Scheduled(fixedDelayString = "${pawmento.media.worker.cleanup-delay-ms:60000}")
+  public void reconcileReferences() {
+    try {
+      reconciliation.reconcileNextBatch();
+    } catch (RuntimeException failure) {
+      log.error("Media reference reconciliation unavailable: {}", failure.getClass().getSimpleName());
     }
   }
 }

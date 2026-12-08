@@ -17,4 +17,10 @@ public class HasDiaryAttachmentService implements HasDiaryAttachmentUseCase {
   public boolean exists(HasDiaryAttachmentQuery query) {
     return attachments.existsByAssetId(query.assetId());
   }
+
+  @Override
+  @Transactional(readOnly = true)
+  public long countByAssetId(Long assetId) {
+    return attachments.countByAssetId(assetId);
+  }
 }

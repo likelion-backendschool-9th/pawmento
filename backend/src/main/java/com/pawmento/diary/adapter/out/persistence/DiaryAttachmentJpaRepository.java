@@ -19,4 +19,6 @@ interface DiaryAttachmentJpaRepository
   List<Long> autoLinkedDiaryIds(@Param("petId") Long petId, @Param("assetId") Long assetId);
 
   boolean existsById_AssetId(Long assetId);
+
+  long countById_AssetId(Long assetId);
 }

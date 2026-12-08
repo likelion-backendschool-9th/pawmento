@@ -24,6 +24,8 @@ interface PostAttachmentJpaRepository extends JpaRepository<PostAttachmentJpaEnt
 
 	boolean existsByAssetId(Long assetId);
 
+	long countByAssetId(Long assetId);
+
 	@Modifying
 	@Query("delete from PostAttachmentJpaEntity a where a.post.id = :postId")
 	void deleteForPost(Long postId);

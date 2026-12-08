@@ -12,6 +12,8 @@ import com.pawmento.media.application.port.in.ChangeMediaReferencesCommand;
 import com.pawmento.media.application.port.in.ChangeMediaReferencesUseCase;
 import com.pawmento.media.application.port.in.GetAttachedMediaQuery;
 import com.pawmento.media.application.port.in.GetAttachedMediaUseCase;
+import com.pawmento.media.application.port.in.LockMediaReferencesCommand;
+import com.pawmento.media.application.port.in.LockMediaReferencesUseCase;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,11 +24,17 @@ class PostMediaAdapter implements PostMediaPort {
 	private static final String PURPOSE = "COMMUNITY_POST_ATTACHMENT";
 
 	private final ChangeMediaReferencesUseCase references;
+	private final LockMediaReferencesUseCase locks;
 	private final GetAttachedMediaUseCase files;
 
 	@Override
 	public void changeReferences(Long memberId, List<Long> previous, List<Long> requested) {
 		references.change(new ChangeMediaReferencesCommand(memberId, null, previous, requested, PURPOSE));
+	}
+
+	@Override
+	public void lockReferences(Long memberId, List<Long> previous, List<Long> requested) {
+		locks.lock(new LockMediaReferencesCommand(memberId, null, previous, requested, PURPOSE));
 	}
 
 	@Override

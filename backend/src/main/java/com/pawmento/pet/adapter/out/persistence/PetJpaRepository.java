@@ -17,6 +17,8 @@ public interface PetJpaRepository extends JpaRepository<PetJpaEntity, Long> {
 
 	boolean existsByProfilePhotoAssetId(Long assetId);
 
+	long countByProfilePhotoAssetId(Long assetId);
+
 	boolean existsByIdAndProfilePhotoAssetId(Long petId, Long assetId);
 
 	// 값만 고르는 조회라 영속성 컨텍스트의 엔티티가 아니라 DB의 커밋된 값을 돌려준다

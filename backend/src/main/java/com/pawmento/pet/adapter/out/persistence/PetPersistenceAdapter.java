@@ -88,6 +88,11 @@ public class PetPersistenceAdapter implements SavePetPort, LoadPetPort, DeletePe
 	}
 
 	@Override
+	public long countByProfilePhotoAssetId(Long assetId) {
+		return petJpaRepository.countByProfilePhotoAssetId(assetId);
+	}
+
+	@Override
 	public boolean existsByIdAndProfilePhotoAssetId(Long petId, Long assetId) {
 		return petJpaRepository.existsByIdAndProfilePhotoAssetId(petId, assetId);
 	}

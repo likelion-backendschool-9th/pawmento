@@ -447,6 +447,13 @@ public class MediaAsset {
     };
   }
 
+  public void correctReferenceCount(int actualCount) {
+    if (status != MediaUploadStatus.READY || actualCount < 0
+        || (purpose == MediaPurpose.PET_PROFILE && petId == null && actualCount != 0))
+      throw new IllegalStateException("Cannot correct media reference count");
+    referenceCount = actualCount;
+  }
+
   public void requestDeletion(Instant now) {
     if (referenceCount != 0)
       throw new MediaStateConflictException(MediaStateConflictException.Reason.FILE_REFERENCED);
