@@ -92,7 +92,7 @@ export function useLoginRedirect() {
 // 알리지 않으면 돌아간 목록과 상세에 고치기 전 글이나 지운 글이 남는다.
 // 값이 null이면 서버에서 찾을 수 없는 글이다. 사본은 로그인 세션별로 둔다.
 const changedPosts = new Map<string, PostDetail | null>();
-type PostChange = "edit" | "comments" | "like" | "bookmark";
+type PostChange = "edit" | "like" | "bookmark";
 const changeRevisions = new Map<string, Partial<Record<PostChange, number>>>();
 let postRevision = 0;
 let listRevision = 0;
@@ -126,7 +126,7 @@ function mergePostResponse(key: string, post: PublicPostDetail, {
   if (!latest || latest.hidden || !revisions) return post;
   const changed = (field: PostChange) => (revisions[field] ?? 0) > requestedAt;
 
-  // 응답을 기다리는 동안 저장한 필드만 사본에서 가져온다.
+  // 응답을 기다리는 동안 저장한 글 수정과 반응만 사본에서 가져온다.
   return {
     ...post,
     ...(preserveEdit && changed("edit") && {
@@ -137,7 +137,6 @@ function mergePostResponse(key: string, post: PublicPostDetail, {
       attachments: latest.attachments,
       updatedAt: latest.updatedAt,
     }),
-    ...(changed("comments") && { commentCount: latest.commentCount }),
     ...(changed("like") && { liked: latest.liked, likeCount: latest.likeCount }),
     ...(changed("bookmark") && { bookmarked: latest.bookmarked, bookmarkCount: latest.bookmarkCount }),
   };
@@ -153,13 +152,11 @@ function subscribe(listener: () => void) {
 export function usePostCommentCountChange() {
   const { account, sessionGeneration, isHttpSessionCurrent } = useApp();
   const accountId = account?.id;
-  return useCallback((post: PublicPostDetail, delta: number) => {
+  return useCallback((postId: string) => {
     if (!accountId || !isHttpSessionCurrent(accountId, sessionGeneration)) return;
-    const key = changedKey(accountId, sessionGeneration, post.id);
-    const latest = changedPosts.get(key);
-    if (latest === null || latest?.hidden) return;
-    const current = latest ?? post;
-    publish(key, { ...current, commentCount: Math.max(0, current.commentCount + delta) }, { change: "comments" });
+    // 목록을 다시 받도록 알린다. 상세의 댓글 수는 서버 조회 결과를 쓴다.
+    const key = changedKey(accountId, sessionGeneration, postId);
+    publish(key, undefined);
   }, [accountId, sessionGeneration, isHttpSessionCurrent]);
 }
 
@@ -220,7 +217,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<{ category: string; message: string }>();
   const category = categories && pickCategory(categories, requestedCategory);
-  // 글이나 댓글·반응 수가 바뀌면 목록을 첫 페이지부터 다시 받는다.
+  // 글, 댓글 수, 좋아요가 바뀌면 목록을 첫 페이지부터 다시 받는다.
   const changes = useSyncExternalStore(subscribe, () => listRevision, () => 0);
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
