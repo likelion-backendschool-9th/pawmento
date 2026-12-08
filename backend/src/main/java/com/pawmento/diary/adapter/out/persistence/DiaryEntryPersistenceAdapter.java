@@ -266,6 +266,11 @@ public class DiaryEntryPersistenceAdapter
     return read(() -> attachmentRows.existsById_AssetId(id));
   }
 
+  @Override
+  public long countByAssetId(Long id) {
+    return read(() -> attachmentRows.countById_AssetId(id));
+  }
+
   private static <T> T read(Supplier<T> query) {
     try {
       return query.get();

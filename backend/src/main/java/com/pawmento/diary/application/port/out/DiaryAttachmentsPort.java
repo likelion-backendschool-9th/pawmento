@@ -11,6 +11,8 @@ public interface DiaryAttachmentsPort {
 
   boolean existsByAssetId(Long assetId);
 
+  long countByAssetId(Long assetId);
+
   default List<Long> find(Long diaryId) {
     return findAll(List.of(diaryId)).getOrDefault(diaryId, List.of());
   }

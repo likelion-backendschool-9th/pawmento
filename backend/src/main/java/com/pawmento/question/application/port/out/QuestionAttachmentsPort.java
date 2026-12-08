@@ -9,6 +9,8 @@ public interface QuestionAttachmentsPort {
 
   boolean existsByAssetId(Long assetId);
 
+  long countByAssetId(Long assetId);
+
   default List<Long> find(Long id) {
     return findAll(List.of(id)).getOrDefault(id, List.of());
   }

@@ -17,4 +17,10 @@ public class HasQuestionAttachmentService implements HasQuestionAttachmentUseCas
   public boolean exists(HasQuestionAttachmentQuery query) {
     return links.existsByAssetId(query.assetId());
   }
+
+  @Override
+  @Transactional(readOnly = true)
+  public long countByAssetId(Long assetId) {
+    return links.countByAssetId(assetId);
+  }
 }

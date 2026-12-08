@@ -14,4 +14,6 @@ interface QuestionAttachmentJpaRepository
   void deleteById_AnswerId(Long parentId);
 
   boolean existsById_AssetId(Long assetId);
+
+  long countById_AssetId(Long assetId);
 }

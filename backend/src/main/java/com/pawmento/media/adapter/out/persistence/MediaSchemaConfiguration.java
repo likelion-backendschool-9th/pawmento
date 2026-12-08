@@ -34,6 +34,10 @@ class MediaSchemaConfiguration {
                 jdbc.execute(sql);
                 jdbc.execute(locationSql);
                 jdbc.execute(candidateSql);
+                jdbc.update("""
+                    insert into media_reconciliation_cursor (id, after_id, revision)
+                    values (1, 0, 0) on conflict (id) do nothing
+                    """);
               });
     };
   }

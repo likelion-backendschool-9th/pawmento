@@ -45,6 +45,11 @@ class PostAttachmentPersistenceAdapter implements PostAttachmentsPort, HasPostAt
 	}
 
 	@Override
+	public long countByAssetId(Long assetId) {
+		return attachments.countByAssetId(assetId);
+	}
+
+	@Override
 	public void replace(Long postId, List<Long> attachmentIds) {
 		attachments.deleteForPost(postId);
 		if (attachmentIds.isEmpty()) {

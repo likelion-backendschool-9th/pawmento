@@ -171,6 +171,11 @@ class QuestionAnswerPersistenceAdapter
     return run(() -> attachmentRows.existsById_AssetId(id));
   }
 
+  @Override
+  public long countByAssetId(Long id) {
+    return run(() -> attachmentRows.countById_AssetId(id));
+  }
+
   private static <T> T run(Supplier<T> action) {
     return QuestionPersistenceOperations.execute(
         () -> {

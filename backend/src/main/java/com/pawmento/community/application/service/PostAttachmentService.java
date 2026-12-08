@@ -21,11 +21,12 @@ class PostAttachmentService implements GetPostAttachmentUseCase {
 	private final PostAttachmentsPort attachments;
 	private final PostMediaPort media;
 
-	// 글을 저장한 트랜잭션에서 연결을 먼저 바꾼 뒤 참조 수를 갱신한다.
+	// 글을 저장한 트랜잭션에서 미디어 자산을 잠근 뒤 연결과 참조 수를 바꾼다.
 	void replace(Long memberId, Long postId, List<Long> previous, List<Long> requested) {
 		if (previous.equals(requested)) {
 			return;
 		}
+		media.lockReferences(memberId, previous, requested);
 		attachments.replace(postId, requested);
 		media.changeReferences(memberId, previous, requested);
 	}

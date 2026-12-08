@@ -19,6 +19,11 @@ public class HasPetProfilePhotoService implements HasPetProfilePhotoUseCase {
 	}
 
 	@Override
+	public long countByProfilePhotoAssetId(Long assetId) {
+		return references.countByProfilePhotoAssetId(assetId);
+	}
+
+	@Override
 	public boolean existsForPet(Long petId, Long assetId) {
 		return references.existsByIdAndProfilePhotoAssetId(petId, assetId);
 	}

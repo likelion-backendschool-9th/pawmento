@@ -3,10 +3,12 @@ package com.pawmento.media.adapter.out.access;
 import com.pawmento.community.application.port.in.HasPostAttachmentUseCase;
 import com.pawmento.diary.application.port.in.HasDiaryAttachmentQuery;
 import com.pawmento.diary.application.port.in.HasDiaryAttachmentUseCase;
+import com.pawmento.media.application.port.out.CountMediaReferencesPort;
 import com.pawmento.media.application.port.out.InspectMediaReferencesPort;
 import com.pawmento.media.application.port.out.InspectPetProfileReferencePort;
 import com.pawmento.media.application.port.out.InspectReportSnapshotPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
+import com.pawmento.media.domain.MediaPurpose;
 import com.pawmento.pet.application.port.in.HasPetProfilePhotoUseCase;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentQuery;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentUseCase;
@@ -17,7 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MediaReferenceAdapter
-    implements InspectMediaReferencesPort, InspectPetProfileReferencePort, InspectReportSnapshotPort {
+    implements CountMediaReferencesPort, InspectMediaReferencesPort, InspectPetProfileReferencePort, InspectReportSnapshotPort {
   private final LoadMediaAssetPort load;
   private final HasPostAttachmentUseCase posts;
   private final HasDiaryAttachmentUseCase diary;
@@ -32,6 +34,16 @@ public class MediaReferenceAdapter
         || petPhotos.exists(id)
         || posts.exists(id)
         || load.findById(id).map(a -> a.getReferenceCount() != 0).orElse(true);
+  }
+
+  @Override
+  public long count(Long assetId, MediaPurpose purpose) {
+    return switch (purpose) {
+      case DIARY_ATTACHMENT -> diary.countByAssetId(assetId);
+      case QUESTION_ANSWER_ATTACHMENT -> question.countByAssetId(assetId);
+      case PET_PROFILE -> petPhotos.countByProfilePhotoAssetId(assetId);
+      case COMMUNITY_POST_ATTACHMENT -> posts.countByAssetId(assetId);
+    };
   }
 
   @Override
