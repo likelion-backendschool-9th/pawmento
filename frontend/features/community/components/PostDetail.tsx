@@ -459,6 +459,9 @@ export function ServerPostDetail({
         key={`${post.id}:${app.account?.id}`}
         api={comments}
         post={post}
+        commentRefresh={loaded.commentRefresh}
+        getCommentRefresh={loaded.getCommentRefresh}
+        countRevision={loaded.commentCountRevision}
         checkForHiddenPost={loaded.checkForHiddenPost}
       />
       {!mine && (

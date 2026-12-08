@@ -307,7 +307,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
 }
 
 type PostResult =
-  | { key: string; kind: "found"; post: PostDetail }
+  | { key: string; kind: "found"; post: PostDetail; commentRefresh: number }
   | { key: string; kind: "error"; message: string };
 
 export type PostVisibility = "public" | "hidden" | "missing";
@@ -322,35 +322,39 @@ export function usePost(api: PostApi, postId: string, {
   const [result, setResult] = useState<PostResult>();
   const [attempt, setAttempt] = useState(0);
   useSyncExternalStore(subscribe, () => postRevision, () => 0);
-  const commentRefresh = useSyncExternalStore(
-    subscribe,
+  const getCommentRefresh = useCallback(
     () => refreshOnCommentChange ? commentRefreshRevisions.get(key) ?? 0 : 0,
-    () => 0,
+    [key, refreshOnCommentChange],
   );
-  // 이전 조회 결과를 지우면 댓글 영역도 새 댓글 수와 목록으로 다시 시작한다.
-  const resultKey = `${key}:${commentRefresh}`;
+  const commentRefresh = useSyncExternalStore(subscribe, getCommentRefresh, () => 0);
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
+  useLayoutEffect(() => () => {
+    // Next가 화면을 숨겼다가 다시 열면 글을 새로 확인한다.
+    setResult(undefined);
+  }, [key]);
+
   useLayoutEffect(() => {
     const before = changedPosts.get(key);
     if (before === null) return;
     const requestedAt = postRevision;
     let cancelled = false;
+    const isCurrent = () => !cancelled && getCommentRefresh() === commentRefresh;
     api
       .get(postId)
       .then((post) => {
         const latest = changedPosts.get(key);
-        if (cancelled || latest === null || (latest?.hidden && latest !== before)) return;
+        if (!isCurrent() || latest === null || (latest?.hidden && latest !== before)) return;
         if (post.hidden) {
           publish(key, post);
           return;
         }
         const refreshed = mergePostResponse(key, post, { requestedAt, preserveEdit: true });
         if (latest) publish(key, refreshed, { refreshList: false });
-        setResult({ key: resultKey, kind: "found", post: refreshed });
+        setResult({ key, kind: "found", post: refreshed, commentRefresh });
       })
       .catch((cause) => {
-        if (cancelled || changedPosts.get(key) === null) return;
+        if (!isCurrent() || changedPosts.get(key) === null) return;
         if (isNotFound(cause)) {
           publish(key, null);
           return;
@@ -359,17 +363,17 @@ export function usePost(api: PostApi, postId: string, {
           toLogin,
           recheckPet,
           showError: () => {
-            if (cancelled) return;
-            setResult({ key: resultKey, kind: "error", message: message(cause, "글을 불러오지 못했어요.") });
+            if (!isCurrent()) return;
+            setResult((current) => current?.key === key && current.kind === "found"
+              ? current
+              : { key, kind: "error", message: message(cause, "글을 불러오지 못했어요.") });
           },
         });
       });
     return () => {
       cancelled = true;
-      // Next가 화면을 숨길 때 조회 결과를 지워, 돌아왔을 때 다시 확인한다.
-      setResult(undefined);
     };
-  }, [api, postId, key, resultKey, attempt, toLogin, recheckPet]);
+  }, [api, postId, key, commentRefresh, getCommentRefresh, attempt, toLogin, recheckPet]);
   const retry = useCallback(() => {
     setResult(undefined);
     setAttempt((value) => value + 1);
@@ -387,7 +391,7 @@ export function usePost(api: PostApi, postId: string, {
     if (changedPosts.get(key) !== null) publish(key, post);
     return "hidden";
   }, [api, key, postId]);
-  const current = result?.key === resultKey ? result : undefined;
+  const current = result?.key === key ? result : undefined;
   const changed = changedPosts.get(key);
   const post = changed?.hidden
     ? changed
@@ -405,6 +409,9 @@ export function usePost(api: PostApi, postId: string, {
   return {
     status,
     post,
+    commentRefresh,
+    getCommentRefresh,
+    commentCountRevision: current?.kind === "found" ? current.commentRefresh : 0,
     error: current?.kind === "error" ? current.message : "",
     retry,
     checkForHiddenPost,

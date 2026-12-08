@@ -90,9 +90,12 @@ function CommentForm(props: CommentFormProps) {
   );
 }
 
-export function ServerPostComments({ api, post, checkForHiddenPost }: {
+export function ServerPostComments({ api, post, commentRefresh, getCommentRefresh, countRevision, checkForHiddenPost }: {
   api: CommentApi;
   post: Pick<PublicPostDetail, "id" | "commentCount">;
+  commentRefresh: number;
+  getCommentRefresh: () => number;
+  countRevision: number;
   checkForHiddenPost: () => Promise<PostVisibility>;
 }) {
   const { account } = useApp();
@@ -106,14 +109,20 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
   const viewGeneration = useRef(0);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<CommentPage>();
-  const [count, setCount] = useState(post.commentCount);
+  const [loadedRevision, setLoadedRevision] = useState<number>();
+  const [count, setCount] = useState({ revision: countRevision, value: post.commentCount });
   const [editingId, setEditingId] = useState<string>();
   const [listError, setListError] = useState("");
   const [actionError, setActionError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const loaded = page !== undefined;
+  // 새 상세와 댓글 목록을 모두 받으면 머리의 댓글 수도 바꾼다.
+  if (loadedRevision === countRevision && count.revision !== countRevision) {
+    setCount({ revision: countRevision, value: post.commentCount });
+  }
   // 글 상세와 댓글 목록의 응답 시점이 달라서 댓글을 다 읽으면 목록의 개수를 표시한다.
-  const displayedCount = page?.nextCursor === null ? page.comments.length : count;
+  const displayedCount = page?.nextCursor === null ? page.comments.length : count.value;
+  const listRefresh = !loaded || countRevision === commentRefresh ? commentRefresh : undefined;
 
   const handleFailure = useCallback(
     (cause: unknown, showError: () => void) =>
@@ -137,23 +146,34 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
   }, []);
 
   useEffect(() => {
-    if (loaded) return;
+    if (listRefresh === undefined || loadedRevision === listRefresh) return;
     let cancelled = false;
+    const isCurrent = () => !cancelled && getCommentRefresh() === listRefresh;
     api.list({ postId })
       .then((first) => {
-        if (cancelled) return;
+        if (!isCurrent()) return;
         setPage({ ...first, comments: mergeComments([], first.comments) });
+        setLoadedRevision(listRefresh);
         setListError("");
       })
-      .catch((cause) => {
-        if (cancelled) return;
-        return handleFailure(cause, () => {
-          if (cancelled) return;
-          setListError(cause instanceof Error ? cause.message : "댓글을 불러오지 못했어요.");
+      .catch(async (cause: unknown) => {
+        if (!isCurrent()) return;
+        let failure = cause;
+        if (isNotFound(cause)) {
+          try {
+            if (await checkForHiddenPost() !== "public") return;
+          } catch (lookupFailure) {
+            failure = lookupFailure;
+          }
+        }
+        if (!isCurrent()) return;
+        return handleFailure(failure, () => {
+          if (!isCurrent() || loadedRevision !== undefined) return;
+          setListError(failure instanceof Error ? failure.message : "댓글을 불러오지 못했어요.");
         });
       });
     return () => { cancelled = true; };
-  }, [api, postId, loaded, attempt, handleFailure]);
+  }, [api, postId, loadedRevision, listRefresh, getCommentRefresh, attempt, checkForHiddenPost, handleFailure]);
 
   async function run(
     action: () => Promise<void>,
@@ -189,13 +209,25 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
     }
   }
 
-  async function create(body: string) {
+  function startCommentWrite() {
     const generation = viewGeneration.current;
+    const revision = getCommentRefresh();
+    const refreshPending = countRevision !== revision || loadedRevision !== revision;
+    return ({ countChanged = true }: { countChanged?: boolean } = {}) => {
+      const leftView = generation !== viewGeneration.current;
+      // 저장과 겹친 조회는 댓글 변경이 반영되기 전 결과일 수 있다.
+      const refreshDetail = leftView || refreshPending || getCommentRefresh() !== revision;
+      if (countChanged || refreshDetail) notifyCommentCountChange(postId, refreshDetail);
+      return { leftView, refreshDetail };
+    };
+  }
+
+  async function create(body: string) {
+    const finish = startCommentWrite();
     const id = await api.create(postId, body);
-    const leftView = generation !== viewGeneration.current;
-    notifyCommentCountChange(postId, leftView);
+    const { leftView, refreshDetail } = finish();
     if (leftView) return;
-    setCount((current) => current + 1);
+    if (!refreshDetail) setCount((current) => ({ ...current, value: current.value + 1 }));
     if (!account) return;
     const created: Comment = {
       id,
@@ -211,18 +243,21 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
 
   function loadMore() {
     const cursor = page?.nextCursor;
-    if (!cursor) return;
+    if (!cursor || getCommentRefresh() !== commentRefresh) return;
     void run(async () => {
-      const next = await api.list({ postId, cursor });
-      setPage((current) => current && {
-        ...next,
-        comments: mergeComments(current.comments, next.comments),
+      const next = await api.list({ postId, cursor }).catch((cause: unknown) => {
+        if (getCommentRefresh() === commentRefresh) throw cause;
       });
+      if (!next || getCommentRefresh() !== commentRefresh) return;
+      setPage((current) => current && current === page
+        ? { ...next, comments: mergeComments(current.comments, next.comments) }
+        : current);
     });
   }
 
-  async function edit(commentId: string, body: string) {
+  async function edit(commentId: string, body: string, finish: ReturnType<typeof startCommentWrite>) {
     const updated = await api.edit(postId, commentId, body);
+    if (finish({ countChanged: false }).leftView) return;
     setPage((current) => current && {
       ...current,
       comments: current.comments.map((comment) => comment.id === commentId ? updated : comment),
@@ -230,30 +265,30 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
     setEditingId(undefined);
   }
 
-  function forgetComment(commentId: string) {
+  function forgetComment(commentId: string, { refreshDetail }: { refreshDetail: boolean }) {
     setPage((current) => current && {
       ...current,
       comments: current.comments.filter((comment) => comment.id !== commentId),
     });
     setEditingId((current) => current === commentId ? undefined : current);
-    setCount((current) => Math.max(0, current - 1));
+    if (!refreshDetail) setCount((current) => ({ ...current, value: Math.max(0, current.value - 1) }));
   }
 
-  function showMissingComment(commentId: string) {
+  function showMissingComment(commentId: string, finish: ReturnType<typeof startCommentWrite>) {
+    const saved = finish();
+    if (saved.leftView) return;
     setActionError("이미 삭제된 댓글이에요.");
-    forgetComment(commentId);
-    notifyCommentCountChange(postId);
+    forgetComment(commentId, saved);
   }
 
   function remove(commentId: string) {
     if (!confirm("댓글을 삭제할까요?")) return;
+    const finish = startCommentWrite();
     void run(async () => {
-      const generation = viewGeneration.current;
       await api.remove(postId, commentId);
-      const leftView = generation !== viewGeneration.current;
-      notifyCommentCountChange(postId, leftView);
-      if (!leftView) forgetComment(commentId);
-    }, { onNotFound: () => showMissingComment(commentId) });
+      const saved = finish();
+      if (!saved.leftView) forgetComment(commentId, saved);
+    }, { onNotFound: () => showMissingComment(commentId, finish) });
   }
 
   return (
@@ -301,12 +336,15 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
                 disabled={false}
                 busy={busy}
                 onCancel={() => setEditingId(undefined)}
-                onSave={(body, showError) => run(() => edit(item.id, body), {
-                  showError,
-                  onNotFound: async () => {
-                    if (await checkForHiddenPost() === "public") showMissingComment(item.id);
-                  },
-                })}
+                onSave={(body, showError) => {
+                  const finish = startCommentWrite();
+                  return run(() => edit(item.id, body, finish), {
+                    showError,
+                    onNotFound: async () => {
+                      if (await checkForHiddenPost() === "public") showMissingComment(item.id, finish);
+                    },
+                  });
+                }}
               />
             ) : <p>{item.body}</p>}
           </div>
