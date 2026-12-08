@@ -24,6 +24,10 @@ const postDto = {
   title: "하루의 일상",
   authorId: 5,
   createdAt: commentDto.createdAt,
+  liked: false,
+  likeCount: 0,
+  bookmarked: false,
+  bookmarkCount: 0,
 };
 
 test("#365-S13 #859-S4 댓글 목록 20개와 작성자·커서, 글 목록·상세의 댓글 수를 변환하고 탈퇴 작성자 번호는 null로 둔다", async () => {

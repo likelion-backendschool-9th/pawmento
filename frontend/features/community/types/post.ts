@@ -18,9 +18,14 @@ type PostMetadata = {
   createdAt: string;
 };
 
+export type PostLike = { liked: boolean; likeCount: number };
+export type PostBookmark = { bookmarked: boolean; bookmarkCount: number };
+type PostReactions = PostLike & PostBookmark;
+type HiddenPostReactions = { [Field in keyof PostReactions]: null };
+
 export type PostSummary = PostMetadata & (
-  | { hidden: false; preview: string; thumbnailUrl: string | null; commentCount: number }
-  | { hidden: true; preview: null; thumbnailUrl: null; commentCount: null }
+  | (PostReactions & { hidden: false; preview: string; thumbnailUrl: string | null; commentCount: number })
+  | (HiddenPostReactions & { hidden: true; preview: null; thumbnailUrl: null; commentCount: null })
 );
 
 export type PostAttachment = {
@@ -31,14 +36,14 @@ export type PostAttachment = {
 
 type PostDetailMetadata = PostMetadata & { updatedAt: string };
 
-export type PublicPostDetail = PostDetailMetadata & {
+export type PublicPostDetail = PostDetailMetadata & PostReactions & {
   hidden: false;
   body: string;
   attachments: PostAttachment[];
   commentCount: number;
 };
 
-export type HiddenPostDetail = PostDetailMetadata & {
+export type HiddenPostDetail = PostDetailMetadata & HiddenPostReactions & {
   hidden: true;
   hiddenNotice: string;
   body: null;

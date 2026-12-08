@@ -12,6 +12,8 @@ import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { authorLabel } from "../features/community/utils/author.ts";
 
 type Call = { url: string; method?: string; body?: unknown };
+const reactions = { liked: true, likeCount: 2, bookmarked: false, bookmarkCount: 5 };
+const hiddenReactions = { liked: null, likeCount: null, bookmarked: null, bookmarkCount: null };
 
 function server(respond: (call: Call) => Response) {
   const calls: Call[] = [];
@@ -43,6 +45,7 @@ function summaryDto(postId: number) {
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
     commentCount: 0,
+    ...reactions,
     hidden: false,
   };
 }
@@ -60,6 +63,7 @@ const detailDto = {
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
   commentCount: 0,
+  ...reactions,
   hidden: false,
   hiddenNotice: null,
 };
@@ -76,6 +80,7 @@ const detail = {
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
   commentCount: 0,
+  ...reactions,
   hidden: false,
 };
 
@@ -101,6 +106,7 @@ test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
     commentCount: 0,
+    ...reactions,
     hidden: false,
   });
   assert.equal(page.nextCursor, "31");
@@ -204,7 +210,7 @@ test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼�
 
 test("#864-S13 숨긴 글 상세는 제목과 안내를 남기고, 공개 글의 null 댓글 수는 거절한다", async () => {
   const hiddenNotice = "운영 정책에 따라 숨겨진 글이에요.";
-  const hiddenFields = { hidden: true, hiddenNotice, body: null, attachments: [], commentCount: null };
+  const hiddenFields = { hidden: true, hiddenNotice, body: null, attachments: [], commentCount: null, ...hiddenReactions };
   const { api: hiddenApi } = server(() => Response.json({ ...detailDto, ...hiddenFields }));
   const { api: publicApi } = server(() => Response.json({ ...detailDto, commentCount: null }));
 
@@ -214,7 +220,7 @@ test("#864-S13 숨긴 글 상세는 제목과 안내를 남기고, 공개 글의
 
 test("#864-S13 공개 글과 숨긴 글이 섞인 목록을 읽고, 공개 항목의 null 댓글 수는 거절한다", async () => {
   const hiddenFields = { hidden: true, preview: null, thumbnailUrl: null, commentCount: null };
-  const hiddenDto = { ...summaryDto(7), ...hiddenFields };
+  const hiddenDto = { ...summaryDto(7), ...hiddenFields, ...hiddenReactions };
   const publicDto = { ...summaryDto(8), commentCount: 2 };
   const { api } = server(() => Response.json({ posts: [publicDto, hiddenDto], nextCursor: null }));
   const { api: invalidApi } = server(() =>
@@ -229,6 +235,45 @@ test("#864-S13 공개 글과 숨긴 글이 섞인 목록을 읽고, 공개 항�
     { id: "7", title: "글 7", ...hiddenFields },
   ]);
   await assert.rejects(invalidApi.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" });
+});
+
+test("#364-S13 목록과 상세에서 반응 수와 내 상태를 읽고 잘못된 공개 글 반응 값을 거절한다", async () => {
+  const fields = ({ liked, likeCount, bookmarked, bookmarkCount }: Pick<PostSummary, keyof typeof reactions>) =>
+    ({ liked, likeCount, bookmarked, bookmarkCount });
+  const listWith = (overrides: object) => server(() => Response.json({
+    posts: [{ ...summaryDto(7), ...overrides }, { ...summaryDto(8), ...hiddenReactions, hidden: true }],
+    nextCursor: null,
+  })).api.list({ category: "LIFE" });
+  const getWith = (overrides: object) => server(() => Response.json({ ...detailDto, ...overrides })).api.get("7");
+
+  assert.deepEqual((await listWith({})).posts.map(fields), [reactions, hiddenReactions]);
+  assert.deepEqual(fields(await getWith({ liked: false, bookmarked: true })), { ...reactions, liked: false, bookmarked: true });
+
+  for (const invalid of [{ liked: undefined }, { likeCount: "2" }, { bookmarked: 1 }, { bookmarkCount: -1 }]) {
+    const label = Object.keys(invalid)[0];
+    await assert.rejects(listWith(invalid), { code: "INVALID_RESPONSE" }, label);
+    await assert.rejects(getWith(invalid), { code: "INVALID_RESPONSE" }, label);
+  }
+});
+
+test("#364-S13 좋아요와 북마크를 PUT·DELETE로 보내고 서버의 반응 수를 받는다", async () => {
+  const { api, calls } = server(({ url, method }) => {
+    const active = method === "PUT";
+    return url.endsWith("/like")
+      ? Response.json({ liked: active, likeCount: active ? 4 : 3 })
+      : Response.json({ bookmarked: active, bookmarkCount: active ? 8 : 6 });
+  });
+
+  assert.deepEqual(await api.setLike("7", true), { liked: true, likeCount: 4 });
+  assert.deepEqual(await api.setLike("7", false), { liked: false, likeCount: 3 });
+  assert.deepEqual(await api.setBookmark("7", true), { bookmarked: true, bookmarkCount: 8 });
+  assert.deepEqual(await api.setBookmark("7", false), { bookmarked: false, bookmarkCount: 6 });
+  assert.deepEqual(calls, [
+    { url: "/api/v1/posts/7/like", method: "PUT", body: {} },
+    { url: "/api/v1/posts/7/like", method: "DELETE", body: undefined },
+    { url: "/api/v1/posts/7/bookmark", method: "PUT", body: {} },
+    { url: "/api/v1/posts/7/bookmark", method: "DELETE", body: undefined },
+  ]);
 });
 
 test("#104-S5 수정은 PUT으로 수정값을 보내고 서버가 돌려준 수정된 글을 돌려준다", async () => {
@@ -387,6 +432,7 @@ function summaries(from: number, to: number): PostSummary[] {
       createdAt: "2026-11-25T03:00:00Z",
       thumbnailUrl: null,
       commentCount: 0,
+      ...reactions,
       hidden: false,
     });
   }

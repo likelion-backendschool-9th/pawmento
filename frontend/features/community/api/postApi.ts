@@ -1,11 +1,13 @@
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import type { JsonDeleteApiClient } from "../../../lib/http/apiClient.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
   PostAuthor,
   PostAttachment,
+  PostBookmark,
   PostCategory,
   PostDetail,
   PostInput,
+  PostLike,
   PostPage,
   PostSummary,
 } from "../types/post.ts";
@@ -13,7 +15,10 @@ import { toId, toNullableId } from "./responseId.ts";
 
 const PAGE_SIZE = 20;
 
-type PostSummaryDto = {
+type PostReactionsDto = { [Field in keyof (PostLike & PostBookmark)]: unknown };
+const hiddenReactions = { liked: null, likeCount: null, bookmarked: null, bookmarkCount: null };
+
+type PostSummaryDto = PostReactionsDto & {
   postId: number;
   category: string;
   categoryName: string;
@@ -28,7 +33,7 @@ type PostSummaryDto = {
   authorTag?: string | null;
 };
 
-type PostDto = {
+type PostDto = PostReactionsDto & {
   postId: number;
   category: string;
   categoryName: string;
@@ -50,7 +55,7 @@ type PostPageDto = {
   nextCursor: number | null;
 };
 
-export function createPostApi(http: ApiClient) {
+export function createPostApi(http: JsonDeleteApiClient) {
   return {
     async categories(): Promise<PostCategory[]> {
       const categories = await http.get<PostCategory[]>("/posts/categories");
@@ -82,6 +87,14 @@ export function createPostApi(http: ApiClient) {
     },
     async remove(postId: string): Promise<void> {
       await http.delete(`/posts/${encodeURIComponent(postId)}`);
+    },
+    async setLike(postId: string, liked: boolean): Promise<PostLike> {
+      const path = `/posts/${encodeURIComponent(postId)}/like`;
+      return toLike(liked ? await http.put<unknown>(path) : await http.deleteJson<unknown>(path));
+    },
+    async setBookmark(postId: string, bookmarked: boolean): Promise<PostBookmark> {
+      const path = `/posts/${encodeURIComponent(postId)}/bookmark`;
+      return toBookmark(bookmarked ? await http.put<unknown>(path) : await http.deleteJson<unknown>(path));
     },
   };
 }
@@ -118,11 +131,25 @@ function toAttachment(dto: unknown): PostAttachment {
   };
 }
 
-function toCommentCount(value: unknown): number {
+function toCount(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 댓글 수를 읽을 수 없어요.");
+    throw new ApplicationError("INVALID_RESPONSE", `서버가 보낸 ${label} 수를 읽을 수 없어요.`);
   }
   return value;
+}
+
+function toLike(dto: unknown): PostLike {
+  if (typeof dto !== "object" || dto === null || !("liked" in dto) || typeof dto.liked !== "boolean" || !("likeCount" in dto)) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 좋아요 정보를 읽을 수 없어요.");
+  }
+  return { liked: dto.liked, likeCount: toCount(dto.likeCount, "좋아요") };
+}
+
+function toBookmark(dto: unknown): PostBookmark {
+  if (typeof dto !== "object" || dto === null || !("bookmarked" in dto) || typeof dto.bookmarked !== "boolean" || !("bookmarkCount" in dto)) {
+    throw new ApplicationError("INVALID_RESPONSE", "서버가 보낸 북마크 정보를 읽을 수 없어요.");
+  }
+  return { bookmarked: dto.bookmarked, bookmarkCount: toCount(dto.bookmarkCount, "북마크") };
 }
 
 // 서버는 탈퇴한 작성자의 태그를 null로 준다. 그때는 닉네임도 보여 주지 않는다 (#607-S3)
@@ -143,7 +170,7 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     createdAt: dto.createdAt,
   };
   if (dto.hidden === true) {
-    return { ...fields, hidden: true, preview: null, thumbnailUrl: null, commentCount: null };
+    return { ...fields, hidden: true, preview: null, thumbnailUrl: null, commentCount: null, ...hiddenReactions };
   }
   if (typeof dto.preview !== "string") {
     throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
@@ -153,7 +180,9 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     hidden: false,
     preview: dto.preview,
     thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
-    commentCount: toCommentCount(dto.commentCount),
+    commentCount: toCount(dto.commentCount, "댓글"),
+    ...toLike(dto),
+    ...toBookmark(dto),
   };
 }
 
@@ -172,7 +201,7 @@ function toDetail(dto: PostDto): PostDetail {
     if (typeof dto.hiddenNotice !== "string" || !dto.hiddenNotice.trim()) {
       throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
     }
-    return { ...fields, hidden: true, hiddenNotice: dto.hiddenNotice, body: null, attachments: [], commentCount: null };
+    return { ...fields, hidden: true, hiddenNotice: dto.hiddenNotice, body: null, attachments: [], commentCount: null, ...hiddenReactions };
   }
   if (typeof dto.body !== "string") {
     throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
@@ -185,6 +214,8 @@ function toDetail(dto: PostDto): PostDetail {
     hidden: false,
     body: dto.body,
     attachments: dto.attachments.map(toAttachment),
-    commentCount: toCommentCount(dto.commentCount),
+    commentCount: toCount(dto.commentCount, "댓글"),
+    ...toLike(dto),
+    ...toBookmark(dto),
   };
 }

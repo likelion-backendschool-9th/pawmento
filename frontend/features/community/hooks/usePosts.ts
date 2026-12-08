@@ -6,9 +6,12 @@ import { ApplicationError } from "@/lib/application/ApplicationError";
 import type { PostApi } from "@/features/community/api/postApi";
 import { selectCommunitySource } from "@/features/community/source";
 import type {
+  PostBookmark,
   PostCategory,
   PostDetail,
+  PostLike,
   PostSummary,
+  PublicPostDetail,
 } from "@/features/community/types/post";
 import { appendPosts, pickCategory } from "@/features/community/utils/postList";
 import { useOptionalSelectedPetContext } from "@/features/pet/hooks/SelectedServerPet";
@@ -87,19 +90,57 @@ export function useLoginRedirect() {
 
 // 저장·삭제한 글을 화면끼리 나눈다. Next는 지나온 화면을 숨겨 두었다가 다시 보이므로,
 // 알리지 않으면 돌아간 목록과 상세에 고치기 전 글이나 지운 글이 남는다.
-// 값이 null이면 서버에서 찾을 수 없는 글이다. 로그아웃 뒤 다른 계정으로 들어오면 남지 않게 계정별로 둔다.
+// 값이 null이면 서버에서 찾을 수 없는 글이다. 사본은 로그인 세션별로 둔다.
 const changedPosts = new Map<string, PostDetail | null>();
-let revision = 0;
+type PostChange = "edit" | "comments" | "like" | "bookmark";
+const changeRevisions = new Map<string, Partial<Record<PostChange, number>>>();
+let postRevision = 0;
+let listRevision = 0;
 const listeners = new Set<() => void>();
 
-function changedKey(accountId: string | undefined, postId: string) {
-  return `${accountId ?? ""}:${postId}`;
+function changedKey(accountId: string | undefined, generation: number, postId: string) {
+  return `${generation}:${accountId ?? ""}:${postId}`;
 }
 
-function publish(key: string, post: PostDetail | null | undefined) {
-  if (post !== undefined) changedPosts.set(key, post);
-  revision += 1;
+function notifyPostListeners() {
   for (const listener of listeners) listener();
+}
+
+function publish(key: string, post: PostDetail | null | undefined, {
+  change,
+  refreshList = true,
+}: { change?: PostChange; refreshList?: boolean } = {}) {
+  if (post !== undefined) changedPosts.set(key, post);
+  postRevision += 1;
+  if (change) changeRevisions.set(key, { ...changeRevisions.get(key), [change]: postRevision });
+  if (refreshList) listRevision += 1;
+  notifyPostListeners();
+}
+
+function mergePostResponse(key: string, post: PublicPostDetail, {
+  requestedAt,
+  preserveEdit,
+}: { requestedAt: number; preserveEdit: boolean }): PublicPostDetail {
+  const latest = changedPosts.get(key);
+  const revisions = changeRevisions.get(key);
+  if (!latest || latest.hidden || !revisions) return post;
+  const changed = (field: PostChange) => (revisions[field] ?? 0) > requestedAt;
+
+  // 응답을 기다리는 동안 저장한 필드만 사본에서 가져온다.
+  return {
+    ...post,
+    ...(preserveEdit && changed("edit") && {
+      category: latest.category,
+      categoryName: latest.categoryName,
+      title: latest.title,
+      body: latest.body,
+      attachments: latest.attachments,
+      updatedAt: latest.updatedAt,
+    }),
+    ...(changed("comments") && { commentCount: latest.commentCount }),
+    ...(changed("like") && { liked: latest.liked, likeCount: latest.likeCount }),
+    ...(changed("bookmark") && { bookmarked: latest.bookmarked, bookmarkCount: latest.bookmarkCount }),
+  };
 }
 
 function subscribe(listener: () => void) {
@@ -109,23 +150,17 @@ function subscribe(listener: () => void) {
   };
 }
 
-function usePostRevision() {
-  return useSyncExternalStore(
-    subscribe,
-    () => revision,
-    () => 0,
-  );
-}
-
 export function usePostCommentCountChange() {
-  const accountId = useApp().account?.id;
-  return useCallback((postId: string, delta: number) => {
-    const key = changedKey(accountId, postId);
-    const post = changedPosts.get(key);
-    if (post?.hidden) return;
-    // 상세 사본이 없으면 새로 만들지 않고 목록에 갱신만 알린다.
-    publish(key, post ? { ...post, commentCount: Math.max(0, post.commentCount + delta) } : undefined);
-  }, [accountId]);
+  const { account, sessionGeneration, isHttpSessionCurrent } = useApp();
+  const accountId = account?.id;
+  return useCallback((post: PublicPostDetail, delta: number) => {
+    if (!accountId || !isHttpSessionCurrent(accountId, sessionGeneration)) return;
+    const key = changedKey(accountId, sessionGeneration, post.id);
+    const latest = changedPosts.get(key);
+    if (latest === null || latest?.hidden) return;
+    const current = latest ?? post;
+    publish(key, { ...current, commentCount: Math.max(0, current.commentCount + delta) }, { change: "comments" });
+  }, [accountId, sessionGeneration, isHttpSessionCurrent]);
 }
 
 // 서버 카테고리. 받지 못하면 하드코딩한 값으로 대신하지 않고 오류와 "다시 시도"를 보인다.
@@ -185,8 +220,8 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<{ category: string; message: string }>();
   const category = categories && pickCategory(categories, requestedCategory);
-  // 글이나 댓글 수가 바뀌면 목록을 첫 페이지부터 다시 받는다.
-  const changes = usePostRevision();
+  // 글이나 댓글·반응 수가 바뀌면 목록을 첫 페이지부터 다시 받는다.
+  const changes = useSyncExternalStore(subscribe, () => listRevision, () => 0);
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
 
@@ -282,24 +317,30 @@ export type PostVisibility = "public" | "hidden" | "missing";
 // 상세와 수정 폼이 쓰는 글 하나(#104-S4, S7). 404면 "missing"이다.
 // 화면에 들어올 때마다 조회하고, 공개로 확인된 동안에만 공개 사본을 표시한다.
 export function usePost(api: PostApi, postId: string) {
-  const key = changedKey(useApp().account?.id, postId);
+  const { account, sessionGeneration } = useApp();
+  const key = changedKey(account?.id, sessionGeneration, postId);
   const [result, setResult] = useState<PostResult>();
   const [attempt, setAttempt] = useState(0);
-  usePostRevision();
+  useSyncExternalStore(subscribe, () => postRevision, () => 0);
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
   useLayoutEffect(() => {
-    if (changedPosts.get(key) === null) return;
+    const before = changedPosts.get(key);
+    if (before === null) return;
+    const requestedAt = postRevision;
     let cancelled = false;
     api
       .get(postId)
       .then((post) => {
-        if (cancelled || changedPosts.get(key) === null) return;
+        const latest = changedPosts.get(key);
+        if (cancelled || latest === null || (latest?.hidden && latest !== before)) return;
         if (post.hidden) {
           publish(key, post);
           return;
         }
-        setResult({ key, kind: "found", post });
+        const refreshed = mergePostResponse(key, post, { requestedAt, preserveEdit: true });
+        if (latest) publish(key, refreshed, { refreshList: false });
+        setResult({ key, kind: "found", post: refreshed });
       })
       .catch((cause) => {
         if (cancelled || changedPosts.get(key) === null) return;
@@ -365,31 +406,95 @@ export function usePost(api: PostApi, postId: string) {
 
 // 글쓰기·수정·삭제. 성공하면 다른 화면에 알려 목록과 상세를 맞춘다.
 export function usePostActions(api: PostApi) {
-  const accountId = useApp().account?.id;
+  const { account, sessionGeneration } = useApp();
+  const accountId = account?.id;
   const create = useCallback(
     async (input: Parameters<PostApi["create"]>[0]) => {
       const postId = await api.create(input);
-      publish(changedKey(accountId, postId), undefined);
+      publish(changedKey(accountId, sessionGeneration, postId), undefined);
       return postId;
     },
-    [api, accountId],
+    [api, accountId, sessionGeneration],
   );
   const update = useCallback(
     async (postId: string, input: Parameters<PostApi["update"]>[1]) => {
+      const requestedAt = postRevision;
       const post = await api.update(postId, input);
-      const key = changedKey(accountId, postId);
+      const key = changedKey(accountId, sessionGeneration, postId);
       const changed = changedPosts.get(key);
-      if (changed !== null && !changed?.hidden) publish(key, post);
-      return post;
+      const saved = post.hidden ? post : mergePostResponse(key, post, { requestedAt, preserveEdit: false });
+      if (changed !== null && !changed?.hidden) publish(key, saved, { change: "edit" });
+      return saved;
     },
-    [api, accountId],
+    [api, accountId, sessionGeneration],
   );
   const remove = useCallback(
     async (postId: string) => {
       await api.remove(postId);
-      publish(changedKey(accountId, postId), null);
+      publish(changedKey(accountId, sessionGeneration, postId), null);
     },
-    [api, accountId],
+    [api, accountId, sessionGeneration],
   );
   return { create, update, remove };
+}
+
+// 글을 다시 열어도 먼저 보낸 반응이 끝날 때까지 기다린다. null이면 표시를 되돌리고 오류를 처리 중이다.
+const pendingReactions = new Map<string, PostLike | PostBookmark | null>();
+
+export function usePostReactions(api: PostApi, post: PublicPostDetail, checkForHiddenPost: () => Promise<PostVisibility>) {
+  const { account, sessionGeneration, isHttpSessionCurrent, notify } = useApp();
+  const accountId = account?.id;
+  const key = changedKey(accountId, sessionGeneration, post.id);
+  const pending = useSyncExternalStore(subscribe, () => pendingReactions.get(key), () => undefined);
+  const toLogin = useLoginRedirect();
+  const recheckPet = useCommunityPetRecheck();
+
+  async function toggle(kind: "like" | "bookmark") {
+    const sessionCurrent = () => accountId !== undefined && isHttpSessionCurrent(accountId, sessionGeneration);
+    if (pendingReactions.has(key) || !sessionCurrent()) return;
+    const latest = changedPosts.get(key);
+    if (latest === null || latest?.hidden) return;
+    const current = latest ?? post;
+    const optimistic: PostLike | PostBookmark = kind === "like"
+      ? { liked: !current.liked, likeCount: Math.max(0, current.likeCount + (current.liked ? -1 : 1)) }
+      : { bookmarked: !current.bookmarked, bookmarkCount: Math.max(0, current.bookmarkCount + (current.bookmarked ? -1 : 1)) };
+    pendingReactions.set(key, optimistic);
+    if (!latest) changedPosts.set(key, current);
+    notifyPostListeners();
+
+    try {
+      const saved = "liked" in optimistic
+        ? await api.setLike(post.id, optimistic.liked)
+        : await api.setBookmark(post.id, optimistic.bookmarked);
+      const confirmed = changedPosts.get(key);
+      if (sessionCurrent() && confirmed && !confirmed.hidden) {
+        publish(key, { ...confirmed, ...saved }, { change: kind, refreshList: kind === "like" });
+      }
+    } catch (cause) {
+      pendingReactions.set(key, null);
+      notifyPostListeners();
+      if (!sessionCurrent()) return;
+      let failure = cause;
+      if (isNotFound(cause)) {
+        try {
+          if (await checkForHiddenPost() !== "public") return;
+        } catch (lookupFailure) {
+          failure = lookupFailure;
+        }
+      }
+      if (!sessionCurrent()) return;
+      await communityFailure(failure, {
+        toLogin,
+        recheckPet,
+        showError: () => {
+          if (sessionCurrent()) notify(message(failure, "반응을 변경하지 못했어요."));
+        },
+      });
+    } finally {
+      pendingReactions.delete(key);
+      notifyPostListeners();
+    }
+  }
+
+  return { reaction: { ...post, ...pending }, busy: pending !== undefined, toggle };
 }

@@ -92,7 +92,7 @@ function CommentForm(props: CommentFormProps) {
 
 export function ServerPostComments({ api, post, checkForHiddenPost }: {
   api: CommentApi;
-  post: Pick<PublicPostDetail, "id" | "commentCount">;
+  post: PublicPostDetail;
   checkForHiddenPost: () => Promise<PostVisibility>;
 }) {
   const { account } = useApp();
@@ -187,7 +187,7 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
   async function create(body: string) {
     const id = await api.create(postId, body);
     setCount((current) => current + 1);
-    changeCommentCount(postId, 1);
+    changeCommentCount(post, 1);
     if (!account) return;
     const created: Comment = {
       id,
@@ -229,7 +229,7 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
     });
     setEditingId((current) => current === commentId ? undefined : current);
     setCount((current) => Math.max(0, current - 1));
-    changeCommentCount(postId, -1);
+    changeCommentCount(post, -1);
   }
 
   function showMissingComment(commentId: string) {
