@@ -98,9 +98,10 @@ class HidePostForReportScenarioTest {
 	}
 
 	private long insertPost(long version) {
+		// 작성자 id -1은 실제 회원과 겹치지 않는다. 1이면 나중에 가입한 회원의 글로 남는다
 		return jdbcTemplate.queryForObject("""
 				INSERT INTO posts (author_id, category_id, title, body, created_at, updated_at, version)
-				SELECT 1, c.id, '원래 제목', '원래 본문', now(), now(), ?
+				SELECT -1, c.id, '원래 제목', '원래 본문', now(), now(), ?
 				FROM post_categories c WHERE c.code = 'CARE'
 				RETURNING id
 				""", Long.class, version);
