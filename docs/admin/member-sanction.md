@@ -4,7 +4,7 @@
 
 ## 한눈에
 
-- 끝나면: 관리자가 실제 `/admin/members`에서 회원을 찾아 기간(3일·7일·30일)과 사유를 적어 정지하고, 기간 중에 사유를 적어 해제할 수 있다. 정지 중인 회원을 찾으면 기본 정보에 ‘정지 중’ 표시가 보인다. 정지된 회원은 로그인과 자기 기록은 그대로 쓰지만, 커뮤니티 글·댓글 쓰기와 고치기, 좋아요, 신고를 하면 정지가 끝나는 시각과 사유를 담은 403 안내를 받는다. 기간이 지나면 따로 처리하지 않아도 풀린다. 관리자는 회원 조회에서 지금 정지 상태와 지난 정지·해제 이력을 본다.
+- 끝나면: 관리자가 실제 `/admin/members`에서 회원을 찾아 기간(3일·7일·30일)과 사유를 적어 정지하고, 기간 중에 사유를 적어 해제할 수 있다. 정지 중인 회원을 찾으면 기본 정보에 ‘정지 중’ 표시가 보인다. 정지된 회원은 로그인과 자기 기록은 그대로 쓰지만, 커뮤니티 글·댓글 쓰기와 고치기, 좋아요, 신고를 하면 정지가 끝나는 시각과 사유를 담은 403 안내를 받는다. 정지되면 회원에게 사유·끝나는 시각·이의 신청 경로를 담은 메일이 가고, 마이페이지에도 같은 내용이 보인다. 기간이 지나면 따로 처리하지 않아도 풀린다. 관리자는 회원 조회에서 지금 정지 상태와 지난 정지·해제 이력을 본다. 정지 API는 쓰기 제한(R3)이 배포된 것을 확인한 뒤 서버 스위치로 연다.
 - 결정 필요: 다른 담당 확인 세 가지. 아래 [확인할 것](#확인할-것)에 둔다.
 - 규모: 백엔드 PR 2개(member·admin, community·report), 프론트 PR 1개.
 
@@ -15,7 +15,7 @@
 - `POST /api/v1/admin/members/suspensions`는 JSON 본문 `{"memberId": "101", "days": 7, "reason": "광고 글 반복 게시"}`를 받는다. 회원 ID는 회원 조회(#665-R1)처럼 주소에 두지 않고 본문으로 받는다(nginx 오류 로그에 회원 식별자가 남지 않게).
 - `days`는 1~365 정수다. 화면은 3·7·30일만 고르게 하지만 서버는 범위만 확인한다. 정지는 요청을 처리한 시각에 시작하고 `days × 24시간` 뒤에 끝난다.
 - `reason`은 앞뒤 공백을 지운 뒤 1~500자다. 이 사유는 정지된 회원에게 그대로 보인다(R3). 관리자 메모가 아니라 회원에게 알리는 문구라는 것을 화면에 적는다.
-- 성공하면 201과 새 정지(`suspensionId`, `startsAt`, `endsAt`, `reason`, `suspendedBy`)를 돌려준다. ID는 십진 문자열, 시각은 UTC ISO-8601이다.
+- 성공하면 201과 새 정지(`suspensionId`, `startsAt`, `endsAt`, `reason`, `suspendedBy`)와 `mailSent`(회원에게 메일을 보냈는지)를 돌려준다. ID는 십진 문자열, 시각은 UTC ISO-8601이다.
 - 다음은 거절한다.
   - 지금 정지 중인 회원: 409 `CONFLICT`, ‘이미 정지된 회원이에요. 해제한 뒤 다시 정지해 주세요.’ 기간을 늘리거나 줄이려면 해제하고 새로 정지한다.
   - 관리자 계정: 409 `CONFLICT`, ‘관리자 계정은 정지할 수 없어요.’ 관리자가 자기 자신을 정지하는 경우도 여기에 걸린다.
@@ -23,6 +23,8 @@
   - 입력 오류: 400 `VALIDATION`. `memberId`가 #665-R1 범위 밖이거나 문자열이 아님, `days`가 1~365 정수가 아님, `reason`이 비었거나 500자를 넘음, JSON이 깨짐. `Content-Type: application/json`이 아니면 415다.
 - 탈퇴 처리 중(보관 기한 안)인 회원은 정지할 수 있다. 복구하면 남은 기간 동안 정지가 이어진다.
 - 같은 회원에 대한 두 정지 요청이 동시에 와도 정지는 하나만 생긴다. member가 회원 행을 잠그고 지금 정지가 있는지 확인한 뒤 저장한다.
+- 정지하기는 서버 스위치 `pawmento.member.suspension.enabled`(`${PAWMENTO_MEMBER_SUSPENSION_ENABLED:false}`, `compose.yaml`도 기본 `false`로 넘김)가 켜져 있을 때만 받는다. 꺼져 있으면 409 `CONFLICT`, ‘이용 정지는 아직 쓸 수 없어요.’이고 정지를 저장하지 않으며 메일도 보내지 않는다. 해제와 조회(R2·R4)는 스위치와 관계없이 열려 있다(꺼져 있으면 정지가 없다). 켜는 조건은 [작업 순서](#작업-순서) 4다. 1단계 API가 먼저 배포돼도 쓰기 제한(R3) 없이 정지가 접수되지 않게 하기 위해서다. (PR #1018 리뷰)
+- 정지를 저장한 뒤 회원에게 메일을 보낸다(R7). 메일을 보내지 못해도 정지는 그대로이고, 응답의 `mailSent`가 false다.
 
 ### #1017-R2 해제하기
 
@@ -43,7 +45,7 @@
 | 좋아요 누르기 | `PUT /posts/{postId}/like` |
 | 신고하기 | `POST /reports` |
 
-- 문구는 끝나는 시각(한국 시간)과 사유를 담는다: ‘이용이 제한된 계정이라 2026.12.16 14:00까지 글·댓글·좋아요·신고를 할 수 없어요. 사유: 광고 글 반복 게시. 이의가 있으면 문의하기로 알려 주세요.’ 이용약관 제12조 ②의 ‘이유와 기간을 알린다’를 이 안내로 채운다.
+- 문구는 끝나는 시각(한국 시간)과 사유를 담는다: ‘이용이 제한된 계정이라 2026.12.16 14:00까지 글·댓글·좋아요·신고를 할 수 없어요. 사유: 광고 글 반복 게시. 이의가 있으면 문의하기나 문의 이메일(pawmentoteam@gmail.com)로 알려 주세요.’ 메일 주소는 약관의 문의 이메일(프론트 `LEGAL_CONTACT_EMAIL`)과 같아야 한다. 백엔드에는 이 값을 둔 설정이 없으므로 1단계에서 `pawmento.legal.contact-email`(기본 `pawmentoteam@gmail.com`)을 더해 거절 안내와 정지 메일이 함께 쓴다. 이용약관 제12조 ②의 ‘이유와 기간을 알린다’는 정지할 때 보내는 메일과 마이페이지 표시(R7)로 채우고, 이 거절 안내는 쓰려고 할 때 다시 알려 주는 것이다. (PR #1018 리뷰)
 - 다음은 막지 않는다: 로그인, 커뮤니티 읽기, 자기 글·댓글 지우기, 좋아요 취소, 북마크, 일기·질문 답변·산책·반려동물·가족·엽서 등 자기 기록, 닉네임 바꾸기, 문의하기, 탈퇴. 지우기와 좋아요 취소는 남에게 보이는 것을 늘리지 않고, 문의하기는 이의 신청 통로라서 남긴다.
 - 정지 여부는 요청을 처리할 때 다시 읽는다. 끝나는 시각이 지난 정지와 해제된 정지는 막지 않는다. 기간이 끝났다고 따로 행을 바꾸는 작업은 없다.
 - 확인 순서: 커뮤니티는 기존 반려동물 보유 확인(`CommunityAccess`, #790) 뒤에 정지를 본다. 반려동물이 없으면 지금처럼 `PET_REQUIRED`다. 신고는 대상 확인보다 먼저 정지를 본다.
@@ -75,19 +77,28 @@
 
 - 커뮤니티 글·댓글 편집기, 좋아요 버튼, 신고 창은 `MEMBER_SUSPENDED`를 받으면 서버 문구를 그대로 보인다. 쓰던 글·댓글 입력은 지우지 않는다.
 - 지금 화면이 서버 문구를 보이는지 구현 PR에서 확인하고, 문구가 가려지는 곳만 고친다. 고칠 곳이 커뮤니티·신고 화면이면 그 담당 리뷰를 받는다.
-- 회원 화면에 정지 상태를 미리 알리는 배너는 두지 않는다. 쓰려고 할 때 안내한다. 정지 중 표시는 관리자 회원 조회에만 있다(R5).
+- 화면 위에 떠 있는 배너나 앱을 열 때의 안내 창은 두지 않는다. 회원에게 알리는 것은 R7의 메일과 마이페이지 표시이고, 쓰려고 할 때는 위 거절 안내가 보인다. (PR #1018 리뷰)
+
+### #1017-R7 정지된 회원에게 알리기
+
+- 정지를 저장한 뒤 가입 이메일로 메일을 한 통 보낸다. 내용은 정지 사유, 끝나는 시각(한국 시간), 막히는 기능(글·댓글 쓰기와 고치기, 좋아요, 신고)과 계속 되는 기능(로그인, 읽기, 자기 기록, 문의하기), 이의 신청 경로(앱의 문의하기, 문의 이메일)다. 이용약관 제12조 ②의 ‘이유와 기간을 알린다’를 이 메일로 채운다. 쓰기를 시도하지 않는 회원과 반려동물이 없어 커뮤니티에서 `PET_REQUIRED`가 먼저 보이는 회원도 이 메일로 안다.
+- 메일은 정지를 커밋한 뒤 보낸다. 보내지 못하면 정지는 되돌리지 않고 응답 `mailSent: false`로 알리고, 관리자 화면은 ‘회원에게 메일을 보내지 못했어요. 문의 이메일로 직접 알려 주세요.’를 보인다. 다시 보내기 버튼은 두지 않는다. 해제할 때는 메일을 보내지 않는다.
+- 메일은 member가 비밀번호 변경 메일(`SendPasswordChangeMailPort`)과 같은 방식으로 새 out 포트(`SendSuspensionMailPort`)와 SMTP 어댑터로 보낸다. 받는 주소는 회원의 가입 이메일이다.
+- 회원 정보 `GET /api/v1/members/me` 응답에 `suspension`(지금 정지면 `{endsAt, reason}`, 아니면 null)을 더한다. 마이페이지는 이 값이 있으면 ‘이용 제한 중’ 카드에 사유, 끝나는 시각(한국 시간), 막히는 기능, ‘문의하기로 이의 신청’ 링크와 문의 이메일을 보인다. 기간이 지나거나 해제되면 다음 조회부터 카드가 사라진다.
+- 탈퇴 처리 중인 회원은 메일만 받는다(로그인하지 않으므로 마이페이지를 보지 않는다).
 
 ## 화면과 데이터 흐름
 
 | 위치 | 하는 일 |
 | --- | --- |
-| member | 새 테이블 `member_suspension`과 도메인. 입력 포트 `SuspendMemberUseCase`(회원 행 잠금 → 지금 정지 확인 → 저장), `LiftMemberSuspensionUseCase`, `ListMemberSuspensionsUseCase`, `CheckMemberSuspensionUseCase`(지금 정지 또는 없음). 하드 삭제 때 회원의 정지 행을 먼저 지운다 |
+| member | 새 테이블 `member_suspension`과 도메인. 입력 포트 `SuspendMemberUseCase`(스위치 확인 → 회원 행 잠금 → 지금 정지 확인 → 저장 → 커밋 뒤 메일), `LiftMemberSuspensionUseCase`, `ListMemberSuspensionsUseCase`, `CheckMemberSuspensionUseCase`(지금 정지 또는 없음). 메일은 새 out 포트 `SendSuspensionMailPort`와 `adapter/out/mail/` 어댑터. `GET /members/me` 응답에 `suspension`. 하드 삭제 때 회원의 정지 행을 먼저 지운다 |
 | admin 백엔드 | `AdminMemberController`에 세 API를 더한다. 서비스가 `CheckAdminAccessPort`로 관리자를 확인하고, `adapter/out/member/` 어댑터가 member 입력 포트를 부른다. 회원 찾기는 기본 조회와 같은 대상 기준을 쓴다 |
 | community | `CommunityAccess`에 쓰기 확인을 더해 글·댓글 쓰기·고치기와 좋아요 누르기 서비스가 부른다. 새 out 포트의 어댑터가 member의 `CheckMemberSuspensionUseCase`를 부른다 |
 | report | `CreateReportService`가 새 out 포트로 같은 확인을 한다 |
 | 공통 | `ErrorCode`에 `MEMBER_SUSPENDED`(403)를 더한다. 정지 예외를 어디에 둘지(공통 또는 도메인마다)는 구현 PR에서 정한다 |
 | admin 프론트 | `adminMemberApi.ts`에 세 요청, 새 `AdminMemberSuspension` 영역을 `AdminMemberExtras` 아래에 두고, 기본 정보의 계정 상태 옆 ‘정지 중’ 표시를 그 상태로 그린다. 데모 출처도 같은 모양 |
 | 커뮤니티·신고 프론트 | R6대로 서버 문구가 보이는지 확인한다 |
+| 마이페이지 프론트 | 회원 정보의 `suspension`으로 ‘이용 제한 중’ 카드를 그린다(R7) |
 
 ```json
 {
@@ -184,6 +195,26 @@
 - When `{"memberId": 101, ...}`, `{"memberId": "0101", ...}`, `days` 0·366·`"7"`, 빈 사유·공백 사유·501자 사유, 깨진 JSON으로 정지한다. 해제도 사유 없이, 공백 사유, 501자 사유로 부른다.
 - Then 모두 400 `VALIDATION`이다. `Content-Type: text/plain`은 415다. 없는 회원은 404다.
 
+### #1017-S9 정지된 회원에게 알린다 (R7) [테스트·직접]
+
+- Given 반려동물이 없는 회원 A를 관리자가 7일, 사유 ‘광고 글 반복 게시’로 정지한다.
+- Then A의 가입 이메일로 메일이 한 통 가고, 본문에 사유, 끝나는 시각(한국 시간), 막히는 기능, 문의하기와 문의 이메일이 있다. 응답의 `mailSent`는 true다.
+- When A가 로그인해 마이페이지를 연다.
+- Then ‘이용 제한 중’ 카드에 같은 사유와 끝나는 시각, ‘문의하기로 이의 신청’ 링크와 문의 이메일이 보인다. `GET /members/me`의 `suspension`은 `{endsAt, reason}`이다.
+- Given 메일 발송이 실패한다.
+- Then 정지는 저장되고 201이며 `mailSent`는 false다. 관리자 화면에 ‘회원에게 메일을 보내지 못했어요. 문의 이메일로 직접 알려 주세요.’가 보인다.
+- When 관리자가 정지를 해제하거나 기간이 지난다.
+- Then 메일은 가지 않고, 마이페이지의 카드가 사라지며 `suspension`은 null이다.
+
+### #1017-S10 정지 스위치가 꺼져 있으면 접수하지 않는다 (R1) [테스트·직접]
+
+- Given 서버 스위치 `PAWMENTO_MEMBER_SUSPENSION_ENABLED`가 꺼져 있다(기본).
+- When 관리자가 회원 A를 정지한다.
+- Then 409 ‘이용 정지는 아직 쓸 수 없어요.’이고 정지 행과 메일이 생기지 않는다. A의 쓰기는 그대로 된다. 해제·조회 API는 지금처럼 응답한다.
+- Given 스위치를 켠 배포 환경이다(작업 순서 4).
+- When 시험 계정을 정지한다.
+- Then 그 계정의 글 쓰기·신고가 403 `MEMBER_SUSPENDED`이고, 메일이 오며, 마이페이지에 카드가 보인다. 확인한 뒤 해제한다.
+
 ### #1017-S8 화면 오류와 데모 [테스트·직접]
 
 - Given 실제 `/admin/members`에서 A를 찾았다.
@@ -200,7 +231,7 @@
 
 - 경고, 영구 정지, 이용계약 해지(강제 탈퇴), 로그인 차단.
 - 신고 처리 화면(#746)에서 바로 정지하기. 신고 상세의 ‘회원 보기’로 회원 조회에 가서 정지한다.
-- 정지·해제 알림(메일·푸시)과 회원 화면에서 정지 중임을 미리 알리는 배너. 쓰려고 할 때 안내한다(R6).
+- 해제 알림 메일, 푸시 알림, 화면 위에 떠 있는 정지 배너. 정지 알림은 정지할 때의 메일과 마이페이지 카드(R7)로 한다.
 - 정지 기간 고치기. 해제하고 새로 정지한다.
 - 50건을 넘는 이력 페이지.
 - 회원 목록(#748)에서 정지 회원 거르기·표시.
@@ -208,39 +239,43 @@
 
 ## 작업 순서
 
-1. member에 정지 테이블·도메인·입력 포트와 하드 삭제 정리를 더하고, admin에 세 API를 더한다 — S1, S4(조회 부분), S5, S6, S7
-   - 파일: `member/domain/MemberSuspension.java`, `member/application/port/in/`의 네 유스케이스와 명령·결과, `member/application/service/`, `member/adapter/out/persistence/`의 엔티티·저장소·어댑터, `MemberHardDeleteAdapter.java`(한 줄), `db/member-suspension-schema.sql`, `admin/adapter/in/web/AdminMemberController.java`와 요청·응답, `admin/application/` 유스케이스·서비스, `admin/application/port/out/`, `admin/adapter/out/member/`
-   - 확인: `./gradlew test --tests '*MemberSuspension*' --tests '*AdminMember*' --tests '*HardDelete*' --tests '*HexagonalArchitectureTest'`
+1. member에 정지 테이블·도메인·입력 포트, 정지 메일, 회원 정보의 `suspension`, 하드 삭제 정리를 더하고, admin에 세 API와 정지 스위치(기본 꺼짐)를 더한다 — S1, S4(조회 부분), S5, S6, S7, S9(서버), S10(꺼짐)
+   - 파일: `member/domain/MemberSuspension.java`, `member/application/port/in/`의 네 유스케이스와 명령·결과, `member/application/service/`, `member/adapter/out/persistence/`의 엔티티·저장소·어댑터, `member/application/port/out/SendSuspensionMailPort.java`와 `member/adapter/out/mail/` 어댑터, `GET /members/me` 응답, `MemberHardDeleteAdapter.java`(한 줄), `db/member-suspension-schema.sql`, `application.yml`·`compose.yaml`(스위치 한 줄씩, 기본 `false`), `admin/adapter/in/web/AdminMemberController.java`와 요청·응답, `admin/application/` 유스케이스·서비스, `admin/application/port/out/`, `admin/adapter/out/member/`
+   - 확인: `./gradlew test --tests '*MemberSuspension*' --tests '*AdminMember*' --tests '*HardDelete*' --tests '*HexagonalArchitectureTest'`. 정지 테스트는 스위치를 켠 설정으로 돌리고, 꺼진 설정에서 409와 정지·메일 없음도 확인한다
    - 리뷰: member 변경은 member 담당
 2. community·report에 정지 확인을 더한다 — S2, S3, S4
    - 선행: 1
    - 파일: `global/error/ErrorCode.java`(`MEMBER_SUSPENDED`), `community/application/service/CommunityAccess.java`와 쓰기 서비스 다섯 곳, `community/application/port/out/`·`community/adapter/out/member/`, `report/application/service/CreateReportService.java`, `report/application/port/out/`·`report/adapter/out/member/`
    - 확인: `./gradlew test --tests 'com.pawmento.community.*' --tests 'com.pawmento.report.*' --tests '*MemberSuspension*'`
    - 리뷰: community·report 담당
-3. 관리자 화면에 이용 정지 영역을 붙이고 데모를 같은 화면으로 둔다. 커뮤니티·신고 화면이 서버 문구를 보이는지 확인한다 — S1, S5, S6, S8, S2(화면)
+3. 관리자 화면에 이용 정지 영역을 붙이고 데모를 같은 화면으로 둔다. 마이페이지에 ‘이용 제한 중’ 카드를 둔다. 커뮤니티·신고 화면이 서버 문구를 보이는지 확인한다 — S1, S5, S6, S8, S9(화면), S2(화면)
    - 선행: 1(실제 연결 확인은 1·2 머지 뒤)
    - 파일: `features/admin/api/adminMemberApi.ts`·`adminMemberSource.ts`, `features/admin/types/adminMember.ts`, `features/admin/utils/memberSuspensionState.ts`, `features/admin/utils/adminPreviewData.ts`, `features/admin/components/AdminMemberSuspension.tsx`·`AdminMemberScreen.tsx`·`AdminMemberPreview.tsx`, `tests/admin-member-suspension.test.ts`
    - 확인: `node --experimental-strip-types --test tests/admin-member-suspension.test.ts tests/admin-member.test.ts tests/dependency-boundaries.test.ts`, `npx tsc --noEmit`, `npm run lint`
+4. 정지 열기: 1·2·3이 같은 배포 환경에 올라간 것을 확인한 뒤 서버 `.env`에 `PAWMENTO_MEMBER_SUSPENSION_ENABLED=true`를 넣고 다시 띄운다. 켠 뒤 시험 계정으로 S10의 [직접] 확인(정지 → 글 쓰기·신고 403, 메일 도착, 마이페이지 카드 → 해제)을 하고, 결과를 3단계 PR이나 이슈에 남긴다. 2가 배포되기 전에는 켜지 않는다. (PR #1018 리뷰)
+   - 선행: 1, 2, 3
 
-PR을 세 번 올리므로 서브 이슈로 나눈다.
+PR을 세 번 올리므로 서브 이슈로 나눈다. 4는 코드 변경 없이 배포 설정과 확인만 한다.
 
 ## 정한 것
 
 - 제재는 기간 정지만 둔다. 경고·영구 정지·해지는 두지 않는다. (12/9 결정)
 - 정지는 로그인을 막지 않고 남에게 보이는 쓰기만 막는다. 정지 중에도 자기 반려동물 기록을 보고 쓸 수 있어야 하기 때문이다. (12/9 결정)
 - 관리자는 회원 조회 화면에서 바로 정지·해제한다. 회원 조회는 읽기 전용이 아니게 된다. (12/9 결정)
-- 정지 중인 회원은 관리자 회원 조회의 기본 정보에 ‘정지 중’으로 표시한다. 회원 화면에는 배너를 두지 않는다. (12/9 결정)
+- 정지 중인 회원은 관리자 회원 조회의 기본 정보에 ‘정지 중’으로 표시한다. 회원 화면에는 떠 있는 배너를 두지 않는다. (12/9 결정)
+- 정지 사유·기간·이의 신청 경로는 정지할 때 메일로 알리고, 마이페이지에 ‘이용 제한 중’ 카드로 보인다. 쓰기 거절 안내만으로는 쓰기를 시도하지 않거나 반려동물이 없는 회원이 알 수 없기 때문이다. (12/9 결정, PR #1018 리뷰)
+- 정지 API는 서버 스위치(기본 꺼짐) 뒤에 두고, 쓰기 제한이 배포된 것을 확인한 뒤 켠다. (PR #1018 리뷰)
 - 해제할 때도 사유를 받는다. 해제 사유는 관리자만 본다. (12/9 결정)
 - member 변경도 admin 담당이 만들고 member 담당 리뷰를 받는다. #956의 위치 철회 처리와 같은 방식이다. (12/9 결정)
 - 기간이 끝났을 때 상태를 바꾸는 스케줄러를 두지 않는다. 지금 정지는 끝나는 시각과 지금 시각을 비교해 정한다.
-- 정지 사유는 회원에게 그대로 보인다. 약관 제12조 ②의 ‘이유와 기간을 알린다’를 쓰기 거절 안내로 채우고, 이의 신청은 문의하기로 받는다. 정지할 때 관리자만 보는 메모는 따로 두지 않는다.
+- 정지 사유는 회원에게 그대로 보인다. 약관 제12조 ②의 ‘이유와 기간을 알린다’는 정지 메일과 마이페이지 카드로 채운다. 이의 신청은 문의하기와 문의 이메일 둘 다로 받는다. 문의하기는 정지 중에도 쓸 수 있고, 앱에 들어오지 않는 회원은 메일로 신청할 수 있다. 정지할 때 관리자만 보는 메모는 따로 두지 않는다. (12/9 결정, PR #1018 리뷰)
 - 회원 식별자는 세 API 모두 주소가 아니라 본문으로 받는다(#665와 같음).
 
 ## 확인할 것
 
-- **member 담당**: 정지 테이블과 네 입력 포트를 member에 두는 것, 회원 행 잠금으로 지금 정지를 하나로 지키는 것, 하드 삭제 어댑터에 한 줄 더하는 것. 탈퇴 처리 중 회원을 정지할 수 있게 둔 것(R1).
+- **member 담당**: 정지 테이블과 네 입력 포트를 member에 두는 것, 회원 행 잠금으로 지금 정지를 하나로 지키는 것, 하드 삭제 어댑터에 한 줄 더하는 것. 탈퇴 처리 중 회원을 정지할 수 있게 둔 것(R1). 정지 메일 out 포트·SMTP 어댑터와 `GET /members/me`의 `suspension`(R7).
 - **community·report 담당**: 막는 요청 목록(R3), 확인 위치(`CommunityAccess` 뒤, 신고는 대상 확인 전), 공통 `ErrorCode`에 `MEMBER_SUSPENDED`를 더하는 것.
-- **약관 담당**: 이용약관 제12조 ②의 ‘알림’을 쓰기 거절 안내로 채우는 것과, 제12조 ① 확인할 것 5번(정지 기능이 생기면 맞춘다)을 이 이슈 머지 때 고치는 것.
+- **약관 담당**: 이용약관 제12조 ②의 ‘알림’을 정지 메일과 마이페이지 카드로 채우는 것. 게시된 제12조 ②의 이의 신청 경로 ‘문의 이메일’을 ‘앱의 문의하기 또는 문의 이메일’로 고치는 것(R3·R7 안내와 맞춤, PR #1018 리뷰). 제12조 ① 확인할 것 5번(정지 기능이 생기면 맞춘다)을 이 이슈 머지 때 고치는 것.
 
 ## 참고
 
