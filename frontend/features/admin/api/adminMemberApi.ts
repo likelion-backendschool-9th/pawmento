@@ -2,14 +2,15 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/reportApi.ts";
 import {
-  adminMemberStatuses, memberReportRelations, type AdminMember, type AdminMemberLookup, type AdminMemberReportItem,
-  type AdminMemberReportPage, type AdminMemberReportQuery,
+  adminMemberStatuses, memberReportRelations, type AdminMember, type AdminMemberListItem, type AdminMemberListPage,
+  type AdminMemberLookup, type AdminMemberReportItem, type AdminMemberReportPage, type AdminMemberReportQuery,
 } from "../types/adminMember.ts";
 import { adminReportStatuses } from "../types/adminReport.ts";
 import { isMemberIdText } from "../utils/memberLookupState.ts";
 
 const invalid = (): never => { throw new ApplicationError("INVALID_RESPONSE", "회원 정보를 확인하지 못했어요."); };
 const invalidReports = (): never => { throw new ApplicationError("INVALID_RESPONSE", "관련 신고를 확인하지 못했어요."); };
+const invalidList = (): never => { throw new ApplicationError("INVALID_RESPONSE", "회원 목록을 확인하지 못했어요."); };
 const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 // 401은 로그인, 403은 권한, 404는 결과 없음, 400은 입력 오류, 그 밖은 일시 오류다 (#665-R2)
@@ -32,6 +33,17 @@ function toMember(dto: Partial<Record<keyof AdminMember, unknown>> | null | unde
   };
 }
 
+// 목록 항목은 기본 조회 응답에서 소유 수만 뺀 모양이다 (#748-R4)
+function toListItem(dto: Partial<Record<keyof AdminMemberListItem, unknown>> | null | undefined): AdminMemberListItem {
+  if (!dto || !isMemberIdText(dto.memberId) || typeof dto.nickname !== "string" || !dto.nickname
+    || typeof dto.tag !== "string" || !/^\d{4}$/.test(dto.tag) || !isTime(dto.createdAt)
+    || !adminMemberStatuses.includes(dto.status as never)) return invalidList();
+  return {
+    memberId: dto.memberId, nickname: dto.nickname, tag: dto.tag, createdAt: dto.createdAt,
+    status: dto.status as AdminMemberListItem["status"],
+  };
+}
+
 type ReportItemDto = Partial<Record<keyof AdminMemberReportItem | "targetType", unknown>> | null;
 
 // 신고 ID는 십진 문자열이다. 대상은 지금 글(POST)만 있다 (#748-R2)
@@ -47,7 +59,7 @@ function toReportItem(dto: ReportItemDto): AdminMemberReportItem {
   };
 }
 
-// 이력 표는 401·403만 구분하고 그 밖은 일시 오류다 (#748-R3)
+// 이력 표와 회원 목록은 401·403만 구분하고 그 밖은 일시 오류다 (#748-R3·R5)
 function toReportsError(cause: unknown): unknown {
   if (!(cause instanceof ApiError)) return cause;
   const code = cause.status === 401 ? "UNAUTHORIZED" : cause.status === 403 ? "FORBIDDEN" : "REQUEST_FAILED";
@@ -77,6 +89,18 @@ export function createAdminMemberApi(http: ApiClient) {
       if (!dto || !Array.isArray(dto.items)) return invalidReports();
       if (!(dto.nextCursor === null || isMemberIdText(dto.nextCursor))) return invalidReports();
       return { items: dto.items.map((item) => toReportItem(item as ReportItemDto)), nextCursor: dto.nextCursor };
+    },
+    // 전체 회원 목록 (#748-R4). 커서가 회원 ID라 본문으로 보내고, 첫 페이지는 빈 본문이다. 크기는 서버 기본값(20)을 쓴다
+    async listMembers(cursor: string | null, signal?: AbortSignal): Promise<AdminMemberListPage> {
+      let dto: { items?: unknown; nextCursor?: unknown } | null;
+      try {
+        dto = await http.post(`/admin/members/list`, cursor === null ? {} : { cursor }, signal);
+      } catch (cause) {
+        throw toReportsError(cause);
+      }
+      if (!dto || !Array.isArray(dto.items)) return invalidList();
+      if (!(dto.nextCursor === null || isMemberIdText(dto.nextCursor))) return invalidList();
+      return { items: dto.items.map((item) => toListItem(item as Parameters<typeof toListItem>[0])), nextCursor: dto.nextCursor };
     },
   };
 }

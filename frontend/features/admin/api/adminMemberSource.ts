@@ -1,6 +1,8 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { AdminMember, AdminMemberLookup, AdminMemberRow, AdminMemberSource } from "../types/adminMember.ts";
-import { lookupPreviewMember, type PreviewMember } from "../utils/adminPreviewData.ts";
+import type {
+  AdminMember, AdminMemberListSource, AdminMemberLookup, AdminMemberRow, AdminMemberSource,
+} from "../types/adminMember.ts";
+import { lookupPreviewMember, previewMemberListPage, type PreviewMember } from "../utils/adminPreviewData.ts";
 import { parseMemberLookup } from "../utils/memberLookupState.ts";
 import { formatReportTime } from "../utils/reportListState.ts";
 import type { AdminMemberApi } from "./adminMemberApi.ts";
@@ -31,4 +33,19 @@ export function createPreviewMemberSource(): AdminMemberSource<string, PreviewMe
       };
     },
   };
+}
+
+// 실제 전체 회원 목록 출처 (#748-R5). 시각은 한국 시간으로 바꾼다
+export function createHttpMemberListSource(api: Pick<AdminMemberApi, "listMembers">): AdminMemberListSource {
+  return {
+    async listMembers(cursor) {
+      const page = await api.listMembers(cursor);
+      return { items: page.items.map((item) => ({ ...item, createdAt: formatReportTime(item.createdAt) })), nextCursor: page.nextCursor };
+    },
+  };
+}
+
+// 데모 목록 출처. 업무 API 없이 예시 회원을 보여 준다 (#748-R5)
+export function createPreviewMemberListSource(): AdminMemberListSource {
+  return { listMembers: async (cursor) => previewMemberListPage(cursor) };
 }

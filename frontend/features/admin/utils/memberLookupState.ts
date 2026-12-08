@@ -45,6 +45,7 @@ export type MemberLookupAction<Q, R> =
   | { type: "submit"; query: Q }
   | { type: "reject" }
   | { type: "deny"; request: number; state: "unauthorized" | "forbidden" }
+  | { type: "block"; state: "unauthorized" | "forbidden" }
   | { type: "settle"; request: number; result: NonNullable<MemberLookupLoad<Q, R>["result"]> };
 
 export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: MemberLookupAction<Q, R>): MemberLookupLoad<Q, R> {
@@ -58,5 +59,13 @@ export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: Me
     return action.request === state.request
       ? { request: state.request + 1, query: state.query, result: { state: action.state } } : state;
   }
+  // 회원 목록(#748-R5)이 401·403이면 어느 조회 중이든 결과를 비우고 안내로 바꾼다. 진행 중이던 조회의 응답도 버린다
+  if (action.type === "block") return { request: state.request + 1, query: state.query, result: { state: action.state } };
   return action.request === state.request ? { ...state, result: action.result } : state;
+}
+
+// 지금 조회 결과가 로그인·권한 안내인지. 회원 조회·관련 신고·회원 목록 중 어느 요청이 401·403을 받았든
+// 이 결과로 바뀌므로, 화면은 이때 이미 불러온 회원 목록도 함께 내린다 (#748-R5, PR #1008 리뷰)
+export function memberAccessDenied(load: Pick<MemberLookupLoad<unknown, unknown>, "result">): boolean {
+  return load.result?.state === "unauthorized" || load.result?.state === "forbidden";
 }
