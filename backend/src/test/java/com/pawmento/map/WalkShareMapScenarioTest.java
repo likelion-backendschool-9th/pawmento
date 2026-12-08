@@ -1,8 +1,11 @@
 package com.pawmento.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -12,8 +15,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +36,11 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.map.application.port.out.LoadStaticMapPort;
+import com.pawmento.map.application.port.out.LoadWalkPointsPort;
+import com.pawmento.member.application.port.in.GetLocationConsentQuery;
+import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
+import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.support.LocationConsents;
 import com.pawmento.support.PawmentoSpringTest;
@@ -67,6 +81,12 @@ class WalkShareMapScenarioTest {
 	@Autowired
 	private LoadStaticMapPort staticMap;
 
+	@Autowired
+	private LoadWalkPointsPort walkPoints;
+
+	@Autowired
+	private GetLocationConsentUseCase getLocationConsent;
+
 	private record Guardian(long id, Cookie cookie) {
 	}
 
@@ -99,6 +119,51 @@ class WalkShareMapScenarioTest {
 		}
 		finally {
 			reset(staticMap);
+		}
+	}
+
+	@Test
+	@DisplayName("#979-S12 [동시성] 공유 지도가 좌표를 읽는 중이면 전체 철회는 회원 위치 게이트에서 기다리고, 외부 지도 전송은 철회 수락 전에 끝난다")
+	void revokeAllWaitsForShareMapTransfer() throws Exception {
+		Guardian owner = signUpAndLogin();
+		long walk = walk(createPet(owner), owner.id());
+		locationConsents.agree(owner.id());
+		long revision = getLocationConsent.get(new GetLocationConsentQuery(owner.id())).revision();
+		CountDownLatch reading = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicBoolean revokedBeforeTransfer = new AtomicBoolean();
+		var executor = Executors.newFixedThreadPool(2);
+		Future<RevokeAllLocationConsentResult>[] revoking = new Future[1];
+		doAnswer(invocation -> {
+			reading.countDown();
+			assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+			return invocation.callRealMethod();
+		}).when(walkPoints).loadByWalkId(anyLong());
+		doAnswer(invocation -> {
+			revokedBeforeTransfer.set(revoking[0].isDone());
+			return Optional.of(new byte[] {1});
+		}).when(staticMap).load(any());
+		try {
+			Future<ResultActions> sharing = executor.submit(() -> shareMap(owner, walk));
+			assertThat(reading.await(10, TimeUnit.SECONDS)).as("좌표를 읽기 시작").isTrue();
+			revoking[0] = executor.submit(() -> revokeLocationConsent
+				.revokeAll(new RevokeAllLocationConsentCommand(owner.id(), UUID.randomUUID(), revision)));
+			await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !revoking[0].isDone());
+
+			release.countDown();
+			sharing.get(10, TimeUnit.SECONDS).andExpect(status().isOk());
+			assertThat(revoking[0].get(10, TimeUnit.SECONDS).outcome())
+				.isEqualTo(RevokeAllLocationConsentResult.Outcome.ACCEPTED);
+			assertThat(revokedBeforeTransfer).as("외부 전송 때 철회가 이미 수락됨").isFalse();
+
+			clearInvocations(staticMap);
+			shareMap(owner, walk).andExpect(status().isNoContent());
+			verify(staticMap, never()).load(any());
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+			reset(staticMap, walkPoints);
 		}
 	}
 
