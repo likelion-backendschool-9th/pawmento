@@ -16,6 +16,7 @@ import com.pawmento.pet.application.port.out.LoadPetPort;
 import com.pawmento.pet.application.port.out.LockPetRegistrationPhotoPort;
 import com.pawmento.pet.application.port.out.SavePetPort;
 import com.pawmento.pet.domain.Pet;
+import com.pawmento.pet.domain.PetMode;
 import com.pawmento.pet.domain.PetSpecies;
 
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,8 @@ public class CreatePetService implements CreatePetUseCase {
 	@Override
 	@Transactional
 	public CreatePetResult create(CreatePetCommand command) {
+		// 잘못된 모드는 이미 등록에 쓴 사진이어도 400이다. 그래서 사진을 잠그기 전에 정한다 (#888-S2)
+		PetMode mode = command.mode() == null ? PetMode.ACTIVE : PetModeParser.require(command.mode());
 		Long assetId = command.profilePhotoAssetId();
 		Long registeredPetId = lockPhoto.lockForRegistration(command.memberId(), assetId);
 		LocalDate today = PetDates.today(clock);
@@ -44,18 +47,18 @@ public class CreatePetService implements CreatePetUseCase {
 			return new CreatePetResult(PetResult.from(pet, today), false);
 		}
 
-		Pet pet = newPet(command, today);
+		Pet pet = newPet(command, mode, today);
 		pet.changeProfilePhoto(assetId);
 		Long petId = savePetPort.save(pet);
 		attachPhoto.attachToNewPet(command.memberId(), assetId, petId);
 		return new CreatePetResult(PetResult.from(petId, pet, today), true);
 	}
 
-	private Pet newPet(CreatePetCommand command, LocalDate today) {
+	private Pet newPet(CreatePetCommand command, PetMode mode, LocalDate today) {
 		PetSpecies species = PetSpeciesParser.require(command.species());
 		String tag = petTagGenerator.nextTag(command.memberId());
 		return Pet.create(command.memberId(), command.name(), tag, species,
-				command.birthday(), command.birthYear(), command.birthMonth(), command.birthPrecision(), today, command.customSpeciesName());
+				command.birthday(), command.birthYear(), command.birthMonth(), command.birthPrecision(), today, command.customSpeciesName(), mode);
 	}
 
 }
