@@ -30,7 +30,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 관리자 전체 회원 목록 API (docs/admin/member-pets-reports.md #748-R4).
 // 보관 기한 경계(정확히 30일 전, 동의 거절 탈퇴)와 hasMore 경계는 member 포트 테스트 RetainedMembersQueryTest·ListMembersForAdminTest가 본다.
-// 테스트 DB를 다른 테스트와 같이 쓰므로, 이 테스트가 만든 회원이 가장 최근 가입이라는 점만 기대고 마지막 페이지는 끝까지 넘겨 확인한다
+// 테스트 DB를 다른 테스트와 같이 쓰고, 회원 ID를 직접 정해 넣는 테스트(DiaryFixtures의 9001·9002 등)도 있어 이 테스트의 회원이
+// 가장 최근 가입이라고 기댈 수 없다. 그래서 순서는 이 테스트가 만든 마지막 ID 바로 뒤의 커서부터 보고, 커서 없는 첫 페이지와
+// 마지막 페이지는 끝까지 넘겨 확인한다
 @PawmentoSpringTest
 @AutoConfigureMockMvc
 class AdminListMembersScenarioTest {
@@ -56,7 +58,7 @@ class AdminListMembersScenarioTest {
     // 하드 삭제 작업이 돌기 전이라 행은 남아 있다
     withdrawDaysAgo(m105, 31);
 
-    Map<String, Object> first = response(admin, "{\"size\":2}", 200);
+    Map<String, Object> first = response(admin, "{\"cursor\":\"%d\",\"size\":2}".formatted(m106 + 1), 200);
     assertThat(ids(first)).containsExactly(id(m104), id(m103));
     assertThat(first.get("nextCursor")).isEqualTo(id(m103));
     List<Map<String, Object>> items = items(first);
@@ -70,9 +72,12 @@ class AdminListMembersScenarioTest {
     // 관리자와 다른 테스트의 회원이 더 앞에 있어 다음이 있다
     assertThat(second.get("nextCursor")).isEqualTo(id(m101));
 
+    // 커서 없이 읽으면 가장 큰 ID부터 최대 20명이다
     Map<String, Object> defaults = response(admin, "{}", 200);
-    assertThat(ids(defaults)).hasSizeLessThanOrEqualTo(20).startsWith(id(m104), id(m103), id(m102), id(m101))
-        .doesNotContain(id(m105), id(m106));
+    assertThat(ids(defaults)).hasSizeLessThanOrEqualTo(20)
+        .isSortedAccordingTo((a, b) -> Long.compare(Long.parseLong(b), Long.parseLong(a)));
+    assertThat(jdbc.queryForObject("select max(id) from member where status <> 'WITHDRAWN'", Long.class))
+        .as("탈퇴하지 않은 가장 큰 ID가 첫 페이지에 있다").satisfies(max -> assertThat(ids(defaults)).contains(id(max)));
     assertThat(ids(response(admin, "{\"cursor\":null,\"size\":null}", 200))).as("명시적 null은 생략과 같다")
         .isEqualTo(ids(defaults));
 
@@ -85,7 +90,8 @@ class AdminListMembersScenarioTest {
       seen.addAll(ids(last));
     }
     assertThat(items(last)).as("마지막 페이지는 비어 있지 않다").isNotEmpty();
-    assertThat(seen).contains(id(admin)).doesNotContain(id(m105), id(m106)).doesNotHaveDuplicates();
+    assertThat(seen).contains(id(admin), id(m101), id(m102), id(m103), id(m104)).doesNotContain(id(m105), id(m106))
+        .doesNotHaveDuplicates();
 
     Map<String, Object> empty = response(admin, "{\"cursor\":\"1\"}", 200);
     assertThat(items(empty)).isEmpty();
