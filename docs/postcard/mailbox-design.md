@@ -3,7 +3,7 @@
 관련 이슈: [#966](https://github.com/likelion-backendschool-9th/pawmento/issues/966)
 
 ## 한눈에
-- 끝나면: 정원 모드 보호자가 우체통, 엽서 만들기, 엽서 앞면·뒷면을 와이어프레임대로 바뀐 화면으로 본다. 엽서 뒷면은 왼쪽에 편지, 오른쪽에 우리 로고 우표와 받는 사람·주소 줄이 있는 실제 엽서 모양이다. 요청·동의·생성 상태 흐름과 서버 API는 그대로다.
+- 끝나면: 정원 모드 보호자가 우체통, 엽서 만들기, 엽서 앞면·뒷면을 와이어프레임대로 바뀐 화면으로 본다. 엽서 뒷면은 왼쪽에 편지, 오른쪽에 우리 로고 우표와 받는 사람·주소 줄이 있는 실제 엽서 모양이다. "엽서 내려받기"는 HTML 파일 대신 앞면과 뒷면을 담은 PNG 이미지 한 장을 저장한다. 요청·동의·생성 상태 흐름과 서버 API는 그대로다.
 - 결정 필요: 없음
 - 규모: 4단계
 
@@ -64,16 +64,17 @@
 - Then  편지와 주소 사이에 세로선이 있다
 - Then  앞면과 뒷면의 종이, 테두리, 사선 띠가 정원 모드의 크림·보라·라벤더 색이다
 - When  어느 면에서든 "엽서 내려받기"를 누른다
-- Then  양면 HTML이 저장된다
-- When  네트워크를 끊고 로그인하지 않은 브라우저에서 그 파일을 연다
-- Then  화면과 같은 앞면·뒷면 모양으로 그림, 편지, 로고 우표가 보인다
+- Then  `PawMento-<엽서 번호>.png` 한 장이 저장된다
+- When  네트워크를 끊고 그 이미지를 연다
+- Then  위에 앞면, 아래에 뒷면이 화면과 같은 모양으로 있고 그림, 제목, 편지, 로고 우표가 보인다
+- Then  한글이 Pretendard 글꼴로 보인다
 
-#966-S7 내려받은 파일은 밖에서 아무것도 불러오지 않음 [테스트]
-- Given 완성 엽서의 그림을 받았다
-- When  내려받을 양면 HTML을 만든다
-- Then  그림과 로고 우표가 모두 `data:` 주소로 파일 안에 들어 있다
-- Then  파일의 이미지 `src`·`href`와 CSS `url()`은 모두 `data:`로 시작한다. `/images/...`, `./logo.png`, `//cdn...`, `http...` 같은 파일 밖 주소가 없다
-- 지금 #129-S9는 그림만 확인한다. 머리글 로고는 `/images/...` 경로라서, 그대로 섞이면 오프라인에서 우표가 조용히 빈칸이 되므로 따로 확인한다
+#966-S7 긴 편지가 이미지에서 잘리지 않음 [테스트]
+- Given 제목이 30자이고 편지가 빈 줄을 포함한 여러 줄이며 띄어쓰기 없는 긴 낱말이 있다
+- When  이미지에 그릴 줄 배치를 계산한다
+- Then  모든 줄의 폭이 편지 칸을 넘지 않는다
+- Then  줄을 이으면 원래 제목과 편지의 글자가 빠짐없이 남고, 줄바꿈이 유지된다
+- Then  편지가 길수록 뒷면 높이가 늘어나 마지막 줄이 이미지 안에 있다
 
 #966-S8 생성 실패 [테스트: postcard-api.test.ts #129-S5, #129-S7]
 - 생성 실패 문구와 다시 만들기, 원본 내용 채우기, 동의 다시 받기는 지금처럼 동작한다
@@ -105,8 +106,8 @@
 2. 엽서 만들기 다섯 영역과 기억 카드 — S3, S4, S5
    - 파일: `ServerMailboxScreen.tsx`, `frontend/features/postcard/utils/mailboxMemory.ts`, `frontend/features/postcard/api/postcardApi.ts`(질문 답변 날짜), 엽서 CSS 모듈
    - 확인: 1단계와 같은 명령, S3 직접 확인
-3. 엽서 양면과 내려받은 파일 — S6, S7, S8
-   - 파일: `frontend/features/postcard/components/PostcardPaper.tsx`, `PostcardPaper.module.css`, `ServerMailboxDetail.tsx`, `frontend/features/postcard/utils/downloadPostcard.ts`
+3. 엽서 양면과 PNG 내려받기 — S6, S7, S8
+   - 파일: `frontend/features/postcard/components/PostcardPaper.tsx`, `PostcardPaper.module.css`, `ServerMailboxDetail.tsx`, `frontend/features/postcard/utils/downloadPostcard.ts`, PNG를 그리는 새 파일(`utils/`), `frontend/tests/postcard-api.test.ts`, `docs/postcard/mailbox-screen.md`(#129-S9에 `(고침 #966)` 표기), `docs/testing-coverage.md`
    - 확인: `cd frontend && npx tsc --noEmit && npm run lint && node --experimental-strip-types --test tests/postcard-api.test.ts tests/postcard-demo.test.ts`, S6 직접 확인
 4. 화면 폭 — S9
    - 파일: 1~3단계의 CSS 모듈
@@ -120,7 +121,7 @@
 - 뒷면은 실제 엽서처럼 왼쪽에 편지, 오른쪽에 우표·소인·받는 사람·주소를 두고 세로선으로 나눈다. 편지가 잘 읽히도록 왼쪽을 약 60%로 넓게 둔다. (12/8 결정)
 - 뒷면 우표에는 머리글 로고와 같은 이미지(`frontend/components/Brand.tsx`)를 톱니 테두리 안에 넣는다. (12/8 결정)
 - 엽서 만들기의 기억 카드에 고른 기록의 사진을 크게 보여 준다. (12/8 결정)
-- 내려받는 양면 HTML에도 화면과 같은 엽서 모양을 입힌다. 로고 우표도 파일 안에 담아 오프라인에서 보이게 한다. (12/8 결정)
+- "엽서 내려받기"는 HTML 대신 PNG 이미지를 저장한다. 사진첩에 저장하고 바로 보낼 수 있게 하기 위해서다. 이미지에도 화면과 같은 엽서 모양을 입힌다. [#129](mailbox-screen.md)의 양면 HTML을 대신한다. (12/8 결정)
 - 데모 계정 화면은 이번에 다루지 않는다. (12/8 결정)
 - "다른 기억 뽑기"는 지금처럼 전체 기록에서 무작위로 뽑는다. 방금 본 기록이 다시 나와도 된다. (12/8 결정)
 - 글꼴 종류와 크기, 세부 색감, 사선 띠 색, 우표·소인 크기는 구현하면서 화면을 보고 정한다. (12/8 결정)
@@ -132,7 +133,11 @@
 - 기억에 쓸 수 있는 사진이 없으면 사진 자리를 두지 않는다.
 - 새 스타일은 `Life.module.css`에 더하지 않고 `frontend/features/postcard/components/`의 CSS 모듈에 둔다. `Life.module.css`는 여러 화면이 함께 써서 고치면 다른 화면까지 다시 봐야 한다.
 - 토큰에 없는 크기와 간격(우표, 열 간격, 구분선 두께)은 엽서 CSS 모듈 안에 둔다. 새 색 값은 쓰지 않는다.
-- 내려받는 파일은 앱 밖에서 열려 `tokens.css` 변수를 읽지 못한다. 그래서 파일의 CSS에는 화면이 쓰는 정원 모드 토큰의 값을 그대로 옮겨 적는다. 지금 파일이 글꼴과 배경을 `data:` 주소로 담는 방식(`downloadPostcard.ts`)을 로고에도 쓴다.
+- PNG는 한 장이고 위에 앞면, 아래에 뒷면을 둔다. 휴대폰 브라우저는 파일을 두 개 연달아 받으면 막을 수 있다.
+- 새 라이브러리를 더하지 않고 브라우저의 Canvas로 직접 그린다. 색은 화면이 쓰는 정원 모드 토큰의 값을 옮겨 적는다.
+- 화면 폭과 상관없이 이미지는 항상 같은 너비이고, 뒷면은 왼쪽 편지·오른쪽 주소 배치다.
+- HTML 파일에 있던 A5 앞뒤 2쪽 인쇄 맞춤은 없어진다.
+- 데모 계정의 내려받기는 지금처럼 HTML이다. 서버 화면용 HTML 코드와 그 테스트(#129-S9)는 지우고, 빠지는 확인 범위를 `docs/testing-coverage.md`에 적는다.
 
 ## 참고
 - 정원 모드 색과 접근성 기준은 [디자인 토큰](../Frontend/PawMento_Design_Tokens_Hexagonal.md#색상-변수)과 [접근성과 상태 표현](../Frontend/PawMento_Design_Tokens_Hexagonal.md#접근성과-상태-표현)을 따른다.
