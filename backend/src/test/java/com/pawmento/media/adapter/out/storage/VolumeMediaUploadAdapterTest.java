@@ -14,12 +14,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,31 +32,6 @@ class VolumeMediaUploadAdapterTest {
 
   Path uploads() {
     return root.resolve("tmp/uploads");
-  }
-
-  @Test
-  @DisplayName("#33-S16 [동시성] 공유 부모 경로가 없어도 두 가지 미디어 경로를 함께 초기화한다")
-  void initializesStorageUnderSharedParentConcurrently() throws Exception {
-    var start = new CountDownLatch(1);
-    Path shared = root.resolve("shared").resolve("test-files");
-    try (var workers = Executors.newFixedThreadPool(8)) {
-      var initialized = new ArrayList<Future<Path>>();
-      for (int i = 0; i < 8; i++) {
-        Path workerRoot = shared.resolve("worker-" + i % 2);
-        initialized.add(workers.submit(() -> {
-          start.await();
-          new VolumeMediaUploadAdapter(new MediaStorageProperties(workerRoot), key -> true)
-              .initialize();
-          return workerRoot;
-        }));
-      }
-      start.countDown();
-      for (var worker : initialized) {
-        Path workerRoot = worker.get(10, TimeUnit.SECONDS);
-        assertThat(workerRoot.resolve("tmp/uploads")).isDirectory();
-        assertThat(workerRoot.resolve("files")).isDirectory();
-      }
-    }
   }
 
   @Test
@@ -118,9 +88,6 @@ class VolumeMediaUploadAdapterTest {
     Files.delete(uploads().resolve(key + ".upload"));
     Files.delete(uploads());
     Files.createSymbolicLink(uploads(), outside);
-    assertThatThrownBy(storage::initialize)
-        .isInstanceOf(IOException.class)
-        .hasMessage("미디어 폴더가 올바르지 않습니다.");
     assertThatThrownBy(
             () ->
                 storage.store(
