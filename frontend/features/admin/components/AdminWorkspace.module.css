@@ -365,6 +365,10 @@
 .statusCounts dd, .detailList dd { margin-inline-start: 0; font-weight: 700; }
 .statusCounts dd { font-size: 17px; }
 .detailList { margin: 12px 0 18px; }
+/* 신고 상세는 목록 옆 좁은 칸에 열리므로 항목마다 최소 너비를 두고 줄을 바꾼다 (#745-R2) */
+.reportDetailList div { flex: 1 1 140px; }
+.reportDetailList dd { overflow-wrap: anywhere; }
+.reportDetailList button { margin-top: 6px; white-space: nowrap; }
 
 .tableWrap { overflow-x: auto; }
 .tableWrap table { width: 100%; border-collapse: collapse; font-size: 13px; }

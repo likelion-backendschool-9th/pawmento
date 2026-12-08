@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useEffect, useReducer, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, type ReactNode } from "react";
 import type { AdminMemberRow, AdminMemberSource } from "../types/adminMember";
 import {
   lookupFailure, memberLookupLoad, memberStatusLabels, type MemberLookupAction, type MemberLookupLoad,
@@ -24,10 +24,14 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   const [load, dispatch] = useReducer(
     memberLookupLoad<Q, R>, { request: 0, query: initialQuery } as MemberLookupLoad<Q, R>);
   const run = (action: MemberLookupAction<Q, R>) => dispatch(action);
+  // 마지막으로 보낸 조회 번호. 개발 서버의 Strict Mode가 마운트 Effect를 한 번 더 실행해도
+  // 처음 조회 조건의 요청은 한 건만 나간다. 새 검색과 다시 시도는 번호가 바뀌어 요청이 나간다 (#745-R5)
+  const sent = useRef<number | null>(null);
 
   useEffect(() => {
     const { request, query } = load;
-    if (query === null || load.result) return;
+    if (query === null || load.result || sent.current === request) return;
+    sent.current = request;
     // 새 검색이나 다시 시도로 번호가 바뀌면 이 요청의 늦은 응답은 reducer가 버린다
     source.lookup(query).then(
       (member) => run({ type: "settle", request, result: { state: "found", member } }),

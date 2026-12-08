@@ -1,0 +1,131 @@
+import Link from "next/link";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { REPORT_REASON_LABELS } from "@/features/report/api/reportApi";
+import type { AdminReportDetailItem, AdminReportDetailSource } from "../types/adminReport";
+import { reportCategoryLabel, reportDetailFailure, reportTargetNotices, type ReportDetailFailure } from "../utils/reportDetailState";
+import {
+  formatReportTime, reportListLoad, reportStatusLabels, reportTargetStateLabels, type ReportListLoad, type ReportListLoadAction,
+} from "../utils/reportListState";
+import styles from "./AdminWorkspace.module.css";
+
+type Result = { state: "ready"; detail: AdminReportDetailItem } | { state: ReportDetailFailure };
+
+// 데모와 실제가 함께 쓰는 신고 상세. 출처와 회원 조회로 넘기는 방법은 진입점에서 받는다 (#745-R2·R3·R4·R5).
+// 신고마다 key로 새로 그린다
+export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpenMember, children }: {
+  source: AdminReportDetailSource;
+  reportId: string;
+  listHref: string;
+  loginHref?: string;
+  onOpenMember?: (memberId: string) => void;
+  /** 상세 아래에 덧붙일 영역. #746 전까지 데모만 처리·기각 입력을 넘긴다 */
+  children?: (detail: AdminReportDetailItem) => ReactNode;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const key = String(attempt);
+  const [load, dispatch] = useReducer(reportListLoad<Result>, { key: "", request: 0 } as ReportListLoad<Result>);
+  if (load.key !== key) dispatch({ type: "start", key } as ReportListLoadAction<Result>);
+  // 마지막으로 보낸 조회. 개발 서버의 Strict Mode가 Effect를 한 번 더 실행해도 상세 요청은 한 건만 나간다 (#745-S1).
+  // 데모에서 처리해 출처가 바뀌면 같은 번호로 다시 읽는다
+  const sent = useRef<{ request: number; source: AdminReportDetailSource } | null>(null);
+
+  useEffect(() => {
+    if (load.key !== key) return;
+    const { request } = load;
+    if (sent.current?.request === request && sent.current.source === source) return;
+    sent.current = { request, source };
+    // 다시 시도하면 번호가 바뀌어 이전 요청의 늦은 응답은 reducer가 버린다. 다른 신고를 열면 key로 새로 그려진다
+    source.detail(reportId).then(
+      (detail) => dispatch({ type: "settle", request, result: { state: "ready", detail } }),
+      (cause) => dispatch({ type: "settle", request, result: { state: reportDetailFailure(cause) } }));
+  }, [load.request, source]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const result = load.key === key ? load.result : undefined;
+  return <section className={styles.panel} aria-labelledby="admin-report-detail">
+    <div className={styles.panelHeading}>
+      <h2 id="admin-report-detail">신고 상세</h2>
+      <Link href={listHref} scroll={false}>신고 목록으로</Link>
+    </div>
+    {!result && <p role="status">신고 상세를 불러오고 있어요…</p>}
+    {result?.state === "missing" && <p role="status">해당 신고를 찾을 수 없어요.</p>}
+    {result?.state === "error" && <div role="alert">
+      <p>일시적으로 신고 상세를 불러오지 못했어요.</p>
+      <button className="button primary" type="button" onClick={() => setAttempt((value) => value + 1)}>다시 시도</button>
+    </div>}
+    {result?.state === "unauthorized" && <div role="alert">
+      <p>로그인한 뒤에 이용할 수 있어요.</p>
+      {loginHref && <Link className="button primary" href={loginHref}>로그인</Link>}
+    </div>}
+    {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
+    {result?.state === "ready" && <DetailBody detail={result.detail} onOpenMember={onOpenMember}>{children}</DetailBody>}
+  </section>;
+}
+
+function DetailBody({ detail, onOpenMember, children }: {
+  detail: AdminReportDetailItem;
+  onOpenMember?: (memberId: string) => void;
+  children?: (detail: AdminReportDetailItem) => ReactNode;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const processedHeading = useRef<HTMLHeadingElement>(null);
+  const wasProcessed = useRef(detail.processedAt !== null);
+  const { snapshot } = detail;
+  const headline = detail.snapshotExpired ? "보관 기간이 지난 신고" : snapshot?.title ?? "제목 없음";
+
+  // 상세가 열리면 제목에 초점을 옮긴다. 데모와 같다 (#745-R1)
+  useEffect(() => { title.current?.focus(); }, []);
+  // 보고 있는 동안 처리되면 처리 정보로 초점을 옮긴다. 데모의 처리 저장 뒤 흐름이다
+  useEffect(() => {
+    if (detail.processedAt === null || wasProcessed.current) return;
+    wasProcessed.current = true;
+    processedHeading.current?.focus();
+  }, [detail.processedAt]);
+
+  const member = (label: string, memberId: string) => <div><dt>{label} 회원 ID</dt><dd>
+    {memberId}{onOpenMember && <> <button type="button" className={styles.control} aria-label={`${label} 회원 ${memberId} 보기`}
+      onClick={() => onOpenMember(memberId)}>회원 보기</button></>}
+  </dd></div>;
+
+  return <>
+    <h3 ref={title} tabIndex={-1}>{headline}</h3>
+    <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
+      <div><dt>신고 사유</dt><dd>{REPORT_REASON_LABELS[detail.reasonType]}</dd></div>
+      {/* 사유 상세는 사유 유형과 관계없이 값이 있으면 보인다 (#745-R2) */}
+      {detail.reasonDetail !== null && <div><dt>사유 상세</dt><dd>{detail.reasonDetail}</dd></div>}
+      <div><dt>접수 시각 (KST)</dt><dd>{formatReportTime(detail.createdAt)}</dd></div>
+      <div><dt>신고 상태</dt><dd>{reportStatusLabels[detail.status]}</dd></div>
+      {member("신고자", detail.reporterId)}
+      {member("작성자", detail.authorId)}
+    </dl>
+    <div className={styles.reportSnapshot}>
+      <h3>접수 당시 글</h3>
+      {/* 만료 여부는 스냅샷이 비었는지가 아니라 snapshotExpired로 판단한다 (#745-R2) */}
+      {detail.snapshotExpired || !snapshot ? <p>보관 기간이 지나 접수 당시 원문을 볼 수 없어요.</p> : <>
+        <strong>{snapshot.title ?? "제목 없음"}</strong>
+        {snapshot.body !== null && <p>{snapshot.body}</p>}
+        <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
+          {snapshot.categoryCode !== null && <div><dt>카테고리</dt><dd>{reportCategoryLabel(snapshot.categoryCode)}</dd></div>}
+          <div><dt>접수 당시 글 버전</dt><dd>{snapshot.targetVersion}</dd></div>
+        </dl>
+      </>}
+    </div>
+    <div>
+      <h3>현재 글</h3>
+      <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
+        <div><dt>대상 상태</dt><dd>{reportTargetStateLabels[detail.targetState]}</dd></div>
+        {detail.targetVersion !== null && <div><dt>현재 글 버전</dt><dd>{detail.targetVersion}</dd></div>}
+      </dl>
+      {reportTargetNotices(detail).map((notice) => <p key={notice}>{notice}</p>)}
+    </div>
+    {/* 처리 정보는 processedAt이 있을 때만 보인다. 실제 API는 #746 전까지 늘 null이다 (#745-R2) */}
+    {detail.processedAt !== null && <div>
+      <h3 ref={processedHeading} tabIndex={-1}>처리 정보</h3>
+      <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
+        <div><dt>처리한 관리자 ID</dt><dd>{detail.processedBy}</dd></div>
+        <div><dt>처리 시각 (KST)</dt><dd>{formatReportTime(detail.processedAt)}</dd></div>
+        <div><dt>처리 메모</dt><dd>{detail.resolutionNote}</dd></div>
+      </dl>
+    </div>}
+    {children?.(detail)}
+  </>;
+}

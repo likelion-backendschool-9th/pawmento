@@ -24,7 +24,8 @@ export type AdminOverviewSource = {
   errors?: (period: ActivationPeriod) => OverviewErrorRow[];
 };
 
-// errors는 운영 현황에서 고른 기간을 상세에 이어 준다
+// errors는 운영 현황에서 고른 기간을 상세에 이어 준다. reportDetail은 최근 신고 행의 상세 주소다 (#745-R1)
 export type AdminOverviewLinks = {
-  reports: string; pendingReports: string; errors?: (period: ActivationPeriod) => string; login?: string;
+  reports: string; pendingReports: string; reportDetail: (reportId: string) => string;
+  errors?: (period: ActivationPeriod) => string; login?: string;
 };

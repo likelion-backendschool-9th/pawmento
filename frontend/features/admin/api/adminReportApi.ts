@@ -5,7 +5,8 @@ import type { AdminReportSummary } from "../types/adminOverview.ts";
 import { isCount } from "../utils/overviewState.ts";
 import { adminGet } from "./adminApiError.ts";
 import {
-  adminReportStatuses, type AdminReportListQuery, type AdminReportPage, type AdminReportRow, type AdminReportTargetState,
+  adminReportStatuses, type AdminReportDetailItem, type AdminReportListQuery, type AdminReportPage, type AdminReportRow,
+  type AdminReportStatus, type AdminReportTargetState,
 } from "../types/adminReport.ts";
 
 type ItemDto = {
@@ -37,6 +38,59 @@ function toRow(dto: ItemDto): AdminReportRow {
   };
 }
 
+type DetailDto = {
+  reportId: unknown; targetType: unknown; targetId: unknown; reporterId: unknown; authorId: unknown; status: unknown;
+  reasonType: unknown; reasonDetail: unknown; createdAt: unknown; version: unknown; snapshotExpired: unknown;
+  snapshot: { title: unknown; body: unknown; categoryCode: unknown; targetVersion: unknown } | null;
+  targetState: unknown; targetVersion: unknown; processedBy: unknown; processedAt: unknown; resolutionNote: unknown;
+};
+
+const invalidDetail = (): never => { throw new ApplicationError("INVALID_RESPONSE", "신고 상세를 확인하지 못했어요."); };
+const isVersion = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+
+function toSnapshot(dto: DetailDto): AdminReportDetailItem["snapshot"] {
+  // 만료면 스냅샷이 없어야 하고, 만료가 아니면 있어야 한다 (#92-R2)
+  if (dto.snapshotExpired) return dto.snapshot === null ? null : invalidDetail();
+  const snapshot = dto.snapshot;
+  if (!snapshot || typeof snapshot !== "object" || !isTextOrNull(snapshot.title) || !isTextOrNull(snapshot.body)
+    || !isTextOrNull(snapshot.categoryCode) || !isVersion(snapshot.targetVersion)) return invalidDetail();
+  return { title: snapshot.title, body: snapshot.body, categoryCode: snapshot.categoryCode, targetVersion: snapshot.targetVersion };
+}
+
+function toDetail(dto: DetailDto | null): AdminReportDetailItem {
+  if (!dto || typeof dto !== "object" || !positiveId(dto.reportId) || dto.targetType !== "POST" || !positiveId(dto.targetId)
+    || !positiveId(dto.reporterId) || !positiveId(dto.authorId) || !adminReportStatuses.includes(dto.status as never)
+    || typeof dto.reasonType !== "string" || !(dto.reasonType in REPORT_REASON_LABELS) || !isTextOrNull(dto.reasonDetail)
+    || !isTime(dto.createdAt) || !isVersion(dto.version) || typeof dto.snapshotExpired !== "boolean"
+    || !targetStates.includes(dto.targetState as never)
+    // 대상이 없을 때만 현재 버전이 없다
+    || (dto.targetState === "MISSING" ? dto.targetVersion !== null : !isVersion(dto.targetVersion))) return invalidDetail();
+  // 처리 필드 셋은 모두 null이거나 모두 있다
+  const processed = dto.processedAt !== null;
+  if (processed ? !positiveId(dto.processedBy) || !isTime(dto.processedAt) || typeof dto.resolutionNote !== "string"
+    : dto.processedBy !== null || dto.resolutionNote !== null) return invalidDetail();
+  return {
+    reportId: String(dto.reportId),
+    targetId: String(dto.targetId),
+    reporterId: String(dto.reporterId),
+    authorId: String(dto.authorId),
+    status: dto.status as AdminReportStatus,
+    reasonType: dto.reasonType as ReportReasonType,
+    reasonDetail: dto.reasonDetail,
+    createdAt: dto.createdAt,
+    version: dto.version,
+    snapshotExpired: dto.snapshotExpired,
+    snapshot: toSnapshot(dto),
+    targetState: dto.targetState as AdminReportTargetState,
+    targetVersion: dto.targetVersion as number | null,
+    processedBy: processed ? String(dto.processedBy) : null,
+    processedAt: processed ? dto.processedAt as string : null,
+    resolutionNote: processed ? dto.resolutionNote as string : null,
+  };
+}
+
 export function createAdminReportApi(http: ApiClient) {
   return {
     async list({ status, cursor }: AdminReportListQuery, signal?: AbortSignal): Promise<AdminReportPage> {
@@ -47,6 +101,13 @@ export function createAdminReportApi(http: ApiClient) {
       const next = dto.nextCursor === null ? null : String(dto.nextCursor);
       if (next !== null && !isReportCursor(next)) return invalid();
       return { items: dto.items.map(toRow), nextCursor: next };
+    },
+    // 신고 상세 (#92-R2, #745-R2). 모양이 계약과 다르면 일시 오류로 안내하도록 INVALID_RESPONSE로 던진다 (#745-R3)
+    async detail(reportId: string, signal?: AbortSignal): Promise<AdminReportDetailItem> {
+      const dto = await adminGet<DetailDto | null>(http, `/admin/reports/${reportId}`, signal, { notFound: true });
+      const detail = toDetail(dto);
+      // 형식이 맞아도 요청한 신고가 아니면 다른 신고의 원문·회원을 보이지 않도록 쓰지 않는다 (#745-S3, PR #955 리뷰)
+      return detail.reportId === reportId ? detail : invalidDetail();
     },
     // 상태별 신고 수 (#747). 다섯 값이 0 이상의 정수이고 total이 네 값의 합일 때만 쓴다 (#752-R2)
     async summary(signal?: AbortSignal): Promise<AdminReportSummary> {

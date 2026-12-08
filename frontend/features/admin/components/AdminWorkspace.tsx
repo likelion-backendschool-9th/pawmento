@@ -1,6 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { AdminMemberScreen } from "./AdminMemberScreen";
 import { AdminOverviewScreen } from "./AdminOverviewScreen";
@@ -90,6 +93,10 @@ export function AdminWorkspace(props: WorkspaceProps) {
   const denied = !props.preview && props.allowed === false;
   const unavailable = !props.preview && !realSection;
   const title = denied ? "관리자 권한이 필요해요" : unavailable ? "아직 연결되지 않은 화면이에요" : current?.label;
+  const router = useRouter();
+  // 신고 상세의 ‘회원 보기’가 회원 조회로 넘길 회원 ID. 주소에 두지 않고 회원 조회가 열릴 때 한 번 넘기고 비운다.
+  // 로그아웃·계정 전환 때는 이 화면이 세션마다 새로 그려져 함께 비워진다 (#745-R5)
+  const [memberHandoff, setMemberHandoff] = useState<string | null>(null);
 
   if (denied) {
     return <main id="main" className={styles.access}>
@@ -138,8 +145,11 @@ export function AdminWorkspace(props: WorkspaceProps) {
         <div className={styles.heading}>
           <h1>{title}</h1>
         </div>
-        {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen />
-          : realSection === "members" ? <AdminMemberScreen />
+        {props.preview ? props.children : realSection === "reports" ? <AdminReportScreen onOpenMember={(memberId) => {
+          setMemberHandoff(memberId);
+          router.push(realHref("members"));
+        }} />
+          : realSection === "members" ? <AdminMemberScreen handoff={memberHandoff} onTake={() => setMemberHandoff(null)} />
           : realSection === "questions" ? <AdminQuestionScreen /> : realSection === "overview" ? <AdminOverviewScreen />
           : <section className={styles.panel}>
             <p>업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요.</p>

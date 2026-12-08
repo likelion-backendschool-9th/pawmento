@@ -56,10 +56,15 @@ export function AdminPreview() {
       : <div key={revision}>
         {section === "overview" && <AdminOverview source={overviewSource} links={{
           reports: previewHref("reports"), pendingReports: previewReportHref({ status: "PENDING" }),
+          reportDetail: (reportId) => previewReportHref({ status: "PENDING", reportId }),
           errors: (days) => `${previewHref("errors")}&period=${days}`,
         }} />}
         {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
           setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
+        }} onOpenMember={(memberId) => {
+          // 데모도 회원 ID를 주소에 넣지 않고 화면 상태로 넘긴다 (#745-R5)
+          setMemberQuery(memberId);
+          router.push(previewHref("members"));
         }} />}
         {section === "questions" && <AdminQuestionManager source={questionSource} href={previewQuestionHref} />}
         {section === "members" && <AdminMemberPreview reports={data.reports} query={memberQuery} onSearch={setMemberQuery} />}
