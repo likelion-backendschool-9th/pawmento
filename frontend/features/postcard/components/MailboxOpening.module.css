@@ -115,22 +115,6 @@
   opacity: 0;
 }
 .mailboxPage[data-phase="intro"] .closedDoor { animation: openDoor var(--delivery-duration) both; }
-.skip {
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  z-index: 1;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  padding-inline: 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: #121f45ed;
-  color: #fff8f3;
-  font: inherit;
-  font-size: .85rem;
-}
 .art {
   position: relative;
   display: grid;

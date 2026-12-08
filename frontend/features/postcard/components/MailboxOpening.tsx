@@ -55,7 +55,6 @@ export function MailboxOpening({ archiveHref, opening, children }: {
             </div>}
           </div>
         </div>
-        {intro && <button className={styles.skip} type="button" onClick={() => setIntro(false)}>건너뛰기</button>}
       </div>
       {!intro && <div ref={content} tabIndex={-1} className={styles.content}>{children}</div>}
     </section>
