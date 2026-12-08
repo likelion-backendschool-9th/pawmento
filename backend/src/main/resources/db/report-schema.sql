@@ -10,4 +10,7 @@ BEGIN
   CREATE INDEX IF NOT EXISTS ix_reports_status_id ON reports(status, id DESC);
   -- 재신고 판정: 같은 회원의 같은 대상 신고 중 가장 최근 것
   CREATE INDEX IF NOT EXISTS ix_reports_target_reporter ON reports(target_type, target_id, reporter_id, id DESC);
+  -- 관리자 회원 관련 신고(#748-R2): 신고자와 대상 작성자 기준 id 내림차순. 두 인덱스를 BitmapOr로 합쳐 읽는다
+  CREATE INDEX IF NOT EXISTS ix_reports_reporter_id ON reports(reporter_id, id DESC);
+  CREATE INDEX IF NOT EXISTS ix_reports_target_author_id ON reports(target_author_id, id DESC);
 END $$;

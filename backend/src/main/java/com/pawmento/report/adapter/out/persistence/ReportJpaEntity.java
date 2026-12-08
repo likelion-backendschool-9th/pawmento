@@ -2,6 +2,7 @@ package com.pawmento.report.adapter.out.persistence;
 
 import java.time.Instant;
 
+import com.pawmento.report.application.port.out.FindMemberReportPagePort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.domain.PreviousReport;
@@ -110,6 +111,11 @@ class ReportJpaEntity {
 	FindReportPagePort.Item toPageItem() {
 		return new FindReportPagePort.Item(id, targetType, targetId, status, reasonType, createdAt, snapshotTitle,
 				snapshotClearedAt != null);
+	}
+
+	// 처리 시각 컬럼이 생기기 전까지 processedAt은 null이다 (#748 작업 순서)
+	FindMemberReportPagePort.MemberItem toMemberReportItem() {
+		return new FindMemberReportPagePort.MemberItem(id, reporterId, status, reasonType, targetType, createdAt, null);
 	}
 
 	FindReportDetailPort.Detail toDetail() {
