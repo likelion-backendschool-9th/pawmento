@@ -1,12 +1,12 @@
 import type { WalkPoint } from "../types/Walk";
 import type { WalkActivity } from "../utils/walkActivities";
 import { fitPoints, routeSegments } from "../utils/walkRoutes";
-import { projectOnShareMap, type ShareMap } from "../utils/walkShareMap";
+import { fitsShareMapArea, projectOnShareMap, SHARE_MAP_AREA, type ShareMap } from "../utils/walkShareMap";
 
 type WalkShareSummary = { date: string; distance: string; duration: string; points: readonly WalkPoint[]; activities: readonly WalkActivity[]; map?: ShareMap | null };
 
 // 경로 칸. 지도 바탕(#979-R5)도 이 크기(848×560)로 받는다. 지도를 크게, 거리·시간 칸은 작게 둔다(#1007-S20)
-const AREA = { x: 56, y: 250, width: 848, height: 560, radius: 34 };
+const AREA = { x: 56, y: 250, ...SHARE_MAP_AREA, radius: 34 };
 const METRICS_HEIGHT = 180;
 
 export async function createWalkShareCard({ date, distance, duration, points, activities, map }: WalkShareSummary) {
@@ -35,8 +35,10 @@ export async function createWalkShareCard({ date, distance, duration, points, ac
   context.fillText(date, 66, 210, 826);
 
   if (points.length) {
-    const background = map ? await decode(map.image) : null;
-    drawRoute(context, points, activities, font, background && map ? { image: background, map } : null);
+    // 크기가 다른 지도(이전 서버의 848×334 등)는 경로와 자리가 맞지 않아 쓰지 않는다(#1007-S21)
+    const usable = map && fitsShareMapArea(map.frame) ? map : null;
+    const background = usable ? await decode(usable.image) : null;
+    drawRoute(context, points, activities, font, background && usable ? { image: background, map: usable } : null);
   }
 
   context.textAlign = "center";

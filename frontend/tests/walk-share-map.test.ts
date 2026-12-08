@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseShareMapFrame, projectOnShareMap } from "../features/map/utils/walkShareMap.ts";
+import { fitsShareMapArea, parseShareMapFrame, projectOnShareMap } from "../features/map/utils/walkShareMap.ts";
 import { loadShareMap } from "../features/map/api/walkShareMapApi.ts";
 
 const frame = { latitude: 37.5446, longitude: 127.0375, level: 18, width: 424, height: 280, scale: 2 };
@@ -44,4 +44,12 @@ test("#979-S13 지도가 없거나(204) 실패하거나 시간 안에 오지 않
   });
   const loaded = await loadShareMap("12", ok);
   assert.deepEqual(loaded?.frame, frame);
+});
+
+test("#1007-S21 카드 칸과 크기가 다른 지도(이전 서버의 424x167@2)는 지도 바탕으로 쓰지 않는다", () => {
+  assert.equal(fitsShareMapArea(frame), true);
+  assert.equal(fitsShareMapArea({ ...frame, height: 167 }), false);
+  assert.equal(fitsShareMapArea({ ...frame, width: 848, height: 560, scale: 1 }), true);
+  const old = parseShareMapFrame(new Headers({ "X-Map-Center": "37.5446,127.0375", "X-Map-Level": "18", "X-Map-Size": "424x167@2" }));
+  assert.ok(old && !fitsShareMapArea(old));
 });
