@@ -42,7 +42,7 @@ class GetReportDetailService implements GetReportDetailUseCase {
 				detail.targetId(), detail.reporterId(), detail.targetAuthorId(), ReportStatus.valueOf(detail.status()),
 				ReasonType.valueOf(detail.reasonType()), detail.reasonDetail(), detail.createdAt(), detail.version(),
 				detail.snapshotExpired(), snapshot(detail), targetState, target == null ? null : target.version(),
-				null, null, null);
+				detail.processedBy(), detail.processedAt(), detail.resolutionNote());
 	}
 
 	private static ReportDetailResult.Snapshot snapshot(Detail detail) {

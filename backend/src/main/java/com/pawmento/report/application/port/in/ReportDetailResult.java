@@ -8,7 +8,7 @@ import com.pawmento.report.application.port.in.ListReportItemResult.TargetType;
 
 // 관리자 상세에 허용된 정보만 담는다. 신고자·작성자는 내부 id까지만 준다.
 // 보관본을 정리했으면 snapshot은 null이다. 대상이 없으면(MISSING) targetVersion은 null이다.
-// 처리 필드 셋은 처리 전에 null이다. 처리 저장은 처리·기각 단계에서 더하므로 지금은 늘 null이다
+// 처리 필드 셋은 처리 전에 null이다
 public record ReportDetailResult(
 		Long reportId,
 		TargetType targetType,

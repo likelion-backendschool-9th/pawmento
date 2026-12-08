@@ -17,7 +17,7 @@ public interface PostPurgePort {
 	// 글 행을 잠근 뒤 부른다. 이미 지운 댓글도 행까지 지운다
 	void deleteCommentsByPost(Long postId);
 
-	// 첨부 연결과 댓글을 먼저 지운 뒤 부른다
+	// 첨부 연결과 댓글, 좋아요를 먼저 지운 뒤 부른다
 	void delete(Long postId);
 
 }

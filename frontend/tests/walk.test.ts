@@ -419,6 +419,7 @@ test("#73-S1 서버 반려동물(양의 정수 id)은 서버로, 데모는 메�
       listDay: async () => ({ walks: [], sample: false }),
       listDays: async () => ({ byDate: {}, failed: [] }),
       deleteWalk: async () => {},
+      loadShareMap: async () => null,
     },
     demoPins: { list: async () => ({ pins: [], truncated: false, sample: false }) },
     demoWalks: demo,

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.diary.application.port.in.PurgeDiariesUseCase;
+import com.pawmento.inquiry.application.port.in.PurgeInquiriesUseCase;
 import com.pawmento.map.application.port.in.PurgeWalksUseCase;
 import com.pawmento.member.application.port.out.PurgeMemberRecordsPort;
 import com.pawmento.pet.application.port.in.PurgePetUseCase;
@@ -26,6 +27,7 @@ class MemberRecordsPurgeAdapter implements PurgeMemberRecordsPort {
 	private final ClearReportSnapshotsUseCase reports;
 	private final PurgePostcardsUseCase postcards;
 	private final PurgePetUseCase pets;
+	private final PurgeInquiriesUseCase inquiries;
 
 	// 신고 보관본은 그 회원의 글을 지운 뒤에 비운다
 	@Override
@@ -36,6 +38,7 @@ class MemberRecordsPurgeAdapter implements PurgeMemberRecordsPort {
 		posts.deleteWrittenBy(memberId);
 		reports.clearOfAuthor(memberId);
 		postcards.deleteWrittenBy(memberId);
+		inquiries.deleteWrittenBy(memberId);
 	}
 
 	// 반려동물 행은 마지막이다. 다이어리·질문 답변·질문 배정·엽서가 외래 키로 pets를 참조한다.

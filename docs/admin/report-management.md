@@ -115,16 +115,18 @@
 
 ### 처리 저장과 순서
 
-- `reports`에 `processed_by`(처리한 관리자 id, FK 없음), `processed_at`(서버 시각, 마이크로초), `resolution_note`(앞뒤 공백을 지운 메모, 500자)를 더한다. PENDING이면 셋 다 null이고 RESOLVED·DISMISSED면 셋 다 있다. 이 조건은 CHECK 제약으로 `db/report-schema.sql`에 더하고, 이미 있으면 건너뛴다. 컬럼은 ddl-auto update가 더한다.
+- `reports`에 `processed_by`(처리한 관리자 id, FK 없음), `processed_at`(서버 시각, 마이크로초), `resolution_note`(앞뒤 공백을 지운 메모, 500자)를 더한다. 처리 API는 RESOLVED·DISMISSED로 바꿀 때 셋을 늘 함께 쓴다. CHECK 제약(`ck_reports_processed_fields`)은 셋이 함께 비거나 함께 있는지와 PENDING이면 비어 있는지만 본다. 처리 API가 생기기 전 DB에서 바꾼 RESOLVED·DISMISSED 행은 셋이 비어 있는데, 처리한 행에 셋을 요구하면 그 행의 보관본을 비우는 하드 삭제 갱신이 제약에 걸려 롤백되기 때문이다. 제약은 `db/report-schema.sql`에 더하고, 이미 있으면 건너뛴다. 처음 건 `ck_reports_processed`는 같은 파일에서 지운다. (고침 #92: #970 리뷰) 제약은 `NOT VALID`로 걸어 새로 쓰는 행만 검사한다. 서버에 이미 있는 행 때문에 서버가 뜨지 않는 일을 막기 위해서다. 컬럼은 ddl-auto update가 더한다. (고침 #92: 처리 구현)
 - 처리 메모는 신고 설명과 같은 `TextTrim` 기준으로 앞뒤 공백을 지운 뒤 1~500자다. NUL과 짝이 없는 서로게이트는 신고 설명처럼 거절한다. 문구는 `처리 메모는 1~500자로 입력해 주세요.`와 `메모에 쓸 수 없는 문자가 있어요.`다.
 - 처리 서비스는 한 트랜잭션에서 아래 순서로 본다.
   1. 요청한 회원이 지금 ADMIN인지 DB 역할로 확인한다. 집계 API와 같은 `CheckReportAdminAccessPort`다. 아니면 403.
-  2. 신고를 읽는다. 없으면 404.
-  3. 처리자가 신고자이거나 `target_author_id`면 403이다. 신고 상태와 상관없이 먼저 본다.
-  4. 상태가 PENDING이 아니거나 기대 버전이 다르면 409다.
-  5. `id`, 기대 `version`, `status = 'PENDING'`이 모두 맞을 때만 상태·처리자·시각·메모를 쓰고 `version`을 1 올리는 조건부 갱신을 한다. 바뀐 행이 없으면 그 사이 다른 처리가 커밋된 것이라 409다.
-  6. RESOLVED면 대상 상태와 상관없이 community 숨김 입력 포트를 요청의 `targetVersion`과 함께 부른다. 공개 글만 숨기고 나머지는 그대로 두는 판단은 community가 한다. 숨김이 409로 실패하면 예외가 그대로 올라가 신고 갱신까지 롤백된다. DISMISSED는 숨김 포트를 부르지 않는다.
-  7. 갱신한 상세를 다시 읽어 200으로 돌려준다.
+  2. `resolution`과 메모를 검사한다. 틀리면 신고를 읽기 전에 400이다. (고침 #92: 처리 구현)
+  3. 신고를 읽는다. 없으면 404.
+  4. 처리자가 신고자이거나 `target_author_id`면 403이다. 신고 상태와 상관없이 먼저 본다. 문구는 `본인이 신고했거나 본인 글에 대한 신고는 처리할 수 없어요.`다.
+  5. 상태가 PENDING이 아니거나 기대 버전이 다르면 409다. 문구는 `이미 처리됐거나 다른 관리자가 먼저 바꾼 신고예요. 다시 불러와 주세요.`다.
+  6. RESOLVED면 대상 상태와 상관없이 community 숨김 입력 포트를 요청의 `targetVersion`과 함께 부른다. 공개 글만 숨기고 나머지는 그대로 두는 판단은 community가 한다. 숨김이 409로 실패하면 예외가 그대로 올라가 트랜잭션 전체가 롤백된다. DISMISSED는 숨김 포트를 부르지 않는다. 숨김 호출은 report의 `HideReportTargetPort`와 그 어댑터 `PostHideAdapter`가 맡는다. 상세 조회용 `PostReportTargetAdapter`와 그 테스트는 바꾸지 않으려고 어댑터를 나눴다. (고침 #92: 처리 구현)
+  7. `id`, 기대 `version`, `status = 'PENDING'`이 모두 맞을 때만 상태·처리자·시각·메모를 쓰고 `version`을 1 올리는 조건부 갱신을 한다. 바뀐 행이 없으면 그 사이 다른 처리가 커밋된 것이라 409이고 숨김도 롤백된다.
+  - 숨김(6)을 신고 갱신(7)보다 먼저 한다. 회원 하드 삭제는 글을 먼저 잠가 지우고 같은 신고의 보관본을 갱신한다. 처리가 신고를 먼저 잠그면 두 트랜잭션이 서로의 다음 행을 기다려 PostgreSQL이 한쪽을 교착 상태로 중단한다. 글 → 신고로 순서를 맞추면 늦은 쪽이 기다렸다가 진행한다. 숨김 포트는 저장 직후 flush해 그 자리에서 글 행을 잠근다. (고침 #92: #970 리뷰, #92-S11)
+  8. 갱신한 상세를 다시 읽어 200으로 돌려준다.
 
 ### 처리 요청
 
@@ -160,7 +162,7 @@ PATCH /api/v1/admin/reports/101
 
 - `GET /api/v1/admin/reports`는 200과 기존 목록 계약의 페이지를 반환한다.
 - `GET /api/v1/admin/reports/{reportId}`는 200과 Q4의 상세를 반환한다. 없는 신고는 404다.
-- `PATCH /api/v1/admin/reports/{reportId}`의 웹 요청은 `resolution`, `version`, `note`를 받아 처리 명령에 매핑한다. 처리자는 인증에서 얻는다. 성공하면 변경 뒤 상세를 200으로 반환한다. 미존재는 404, 인증·권한 위반은 401·403, 입력 오류는 400, 처리 충돌은 409다. (고침 #92: 요청 필드 이름 확정, [처리 요청](#처리-요청))
+- `PATCH /api/v1/admin/reports/{reportId}`의 웹 요청은 `resolution`, `version`, `targetVersion`, `note`를 받아 처리 명령에 매핑한다. 처리자는 인증에서 얻는다. 성공하면 변경 뒤 상세를 200으로 반환한다. 미존재는 404, 인증·권한 위반은 401·403, 입력 오류는 400, 처리 충돌은 409다. (고침 #92: 요청 필드 이름 확정, [처리 요청](#처리-요청))
 
 ## 1. 권한 있는 운영자의 신고 목록 (#92-R1)
 
@@ -255,6 +257,21 @@ PATCH /api/v1/admin/reports/101
 - Then 200이고 신고는 RESOLVED, 글 7은 숨겨진다
 - DISMISSED는 `targetVersion`이 달라도 200이다. 글을 바꾸지 않기 때문이다. (고침 #92: PR #863 리뷰로 새로 생긴 동작)
 
+#92-S11 실패: 회원 하드 삭제와 겹친 처리 [테스트]
+- Given 신고 101은 PENDING이고, 대상 글 7의 작성자가 하드 삭제 중이다. 하드 삭제 트랜잭션이 글 7을 잠가 지웠고 아직 신고 보관본을 비우지 않았다
+- When 관리자 A가 신고 101을 RESOLVED로 처리한다
+- Then A의 처리는 글 숨김에서 하드 삭제를 기다리고, 기다리는 동안 신고 101을 잠그지 않는다. 하드 삭제는 교착 없이 보관본을 비우고 커밋한다. 그 뒤 A의 숨김은 글이 지워져 409이고, 신고 101은 PENDING에 보관본이 비어 있다
+- Given 처리 API가 생기기 전 DB에서 DISMISSED로 바꿔 처리 필드가 빈 신고가 있다
+- Then 그 글 작성자의 하드 삭제가 이 신고의 보관본을 비워도 제약에 걸리지 않는다. 배포 전 운영 DB에 처리 필드가 빈 RESOLVED·DISMISSED 행이 있는지 `SELECT count(*) FROM reports WHERE status <> 'PENDING' AND processed_at IS NULL;`로 확인하고, 있으면 그 행은 1년 정리(#649)에서 접수 시각을 기준으로 지운다(#649-S1) (고침 #92: #970 리뷰로 새로 생긴 동작)
+
+#649-S1 정상·경계: 처리 1년 뒤 보관본 정리 [테스트]
+- Given 처리한 지 1년 1일 된 RESOLVED 신고(보관본 이미지 1장), 기각한 지 364일 된 신고(이미지 1장), 2년 전 접수한 PENDING 신고, 2년 전 기각했고 하드 삭제로 보관본만 비운 신고, 처리 필드 없이 2년 전 DB에서 기각한 예전 신고가 있다. 모두 상세 사유가 있다
+- When 매일 도는 정리 작업이 돈다
+- Then 1년 지난 신고와 예전 신고는 보관본 제목·본문·상세 사유가 비고 `snapshot_cleared_at`이 적히며 `version`이 1 오른다. 신고 행과 상태·처리자·처리 시각·처리 메모·대상 작성자는 남는다. 이미지 참조가 지워져 media 정리가 다른 신고가 가리키지 않는 파일을 회수한다
+- Then 하드 삭제로 보관본만 비운 신고는 상세 사유만 지우고 비운 시각은 그대로다. 364일 된 신고와 PENDING 신고는 보관본·상세 사유·이미지가 그대로다
+- When 정리 작업이 다시 돈다
+- Then 이미 지운 신고는 다시 갱신하지 않는다
+
 ## 범위 밖
 
 - 신고 접수 구현은 Q1에서 담당·이슈를 따로 정한다. 사용자 접수 API를 관리자 계획에서 임의 구현하지 않는다
@@ -286,12 +303,12 @@ PATCH /api/v1/admin/reports/101
    - 선행: community 입력 포트 ①
    - 파일: `report/application/port/in/GetReportDetailUseCase.java`·`ReportDetailResult.java`, `report/application/port/out/FindReportDetailPort.java`·`FindTargetStatesPort.java`(버전), `report/application/service/GetReportDetailService.java`, `ReportPersistenceAdapter.java`·`ReportJpaRepository.java`(상세 읽기), `PostReportTargetAdapter.java`(버전 전달), `AdminReportController.java`·`ReportDetailResponse.java`
    - 확인: `./gradlew test --tests 'com.pawmento.report.*'`
-2. 처리·기각 — #92-S3, S4~S10의 처리 범위
+2. 처리·기각 — #92-S3, S4~S11의 처리 범위
    - 선행: 1, community 입력 포트 ②(#864)
-   - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `PostReportTargetAdapter.java`(숨김 호출), `AdminReportController.java`·`DecideReportRequest.java`
+   - 파일: `ReportJpaEntity.java`·`db/report-schema.sql`(세 컬럼과 CHECK, 재신고 고유 인덱스), report 도메인의 처리 규칙, `DecideReportUseCase.java`·`DecideReportCommand.java`·`DecideReportService.java`, 조건부 갱신 출력 포트와 `ReportPersistenceAdapter.java`, `HideReportTargetPort.java`·`PostHideAdapter.java`(숨김 호출, 고침 #92: 처리 구현), `AdminReportController.java`·`DecideReportRequest.java`
    - 확인: 같은 명령. S6·S8은 실제 PostgreSQL의 별도 트랜잭션과 latch로 확인한다
    - #748 관련 신고 조회가 먼저 머지됐으면 그 조회의 `processedAt`을 `processed_at`에 잇고 #748-S5를 함께 확인한다. ([#748 작업 순서](member-pets-reports.md#작업-순서), 고침 #748: PR #948 리뷰)
-3. 1년 보관본 정리 — #649에서 `processed_at` 기준으로 한다.
+3. 1년 보관본 정리 — #649에서 `processed_at` 기준으로 한다. 정리 유스케이스(`PurgeExpiredReportSnapshotsUseCase`)는 report에 두고, 새 스케줄러를 만들지 않고 기존 `LocationUsageCleanupScheduler`(매일 04:10 KST, 기본 켜짐)에서 함께 부른다. #649-S1
 
 ## 정한 것
 
@@ -304,6 +321,10 @@ PATCH /api/v1/admin/reports/101
 - 숨김 입력 포트 ②는 [community에 요청하는 입력 포트](#community에-요청하는-입력-포트)대로 한다. 관리자가 본 글 버전을 확인하고, 숨긴 글의 댓글·첨부·작성자별 목록을 막는다. 작성자에게 댓글을 보이지 않고 댓글 수정을 404로 하는 것은, 작성자 상세가 제목과 안내만 보여 주고 댓글 작성자에게는 숨긴 글이 보이지 않기 때문이다. (2026-12-07 community 담당 동의, PR #863 리뷰 Q7)
 - 기각 뒤 같은 버전 재신고 경합은 `(target_type, target_id, reporter_id, snapshot_target_version)` 고유 인덱스로 막는다. 재신고 규칙상 같은 회원·대상·스냅샷 버전은 두 건 생기지 않고, `snapshot_target_version`이 not null이라 null로 인덱스를 빠져나가지 않는다. 인덱스 이름은 `PENDING_UNIQUE_INDEX`처럼 `ReportJpaEntity` 상수로 두고 `report-schema.sql` 주석과 맞춘다. 409 변환은 `ReportPersistenceAdapter.save`에 조건 하나를 더한다. (2026-12-07 신고 접수 담당 동의, PR #863 리뷰 Q8)
 - 처리 시각 컬럼은 `processed_at`(timestamptz, UTC)이다. 처리·기각할 때 한 번 쓰고 바꾸지 않으며, 1년 보관본 정리(#649)가 이 값을 기준으로 쓴다. (2026-12-07 #649 보관본 정리 담당 확인)
+- 1년 보관본 정리(#649)는 report의 정리 유스케이스를 기존 member `LocationUsageCleanupScheduler`에 연결해 돌린다. 새 스케줄러를 만들지 않는다. 보유기간이 지난 것을 매일 지우는 같은 성격의 작업이고, 기본으로 켜져 있어 따로 켤 일이 없다. 두 정리는 서로 실패해도 따로 돌고, 이 스케줄러를 끄면(`PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED=false`) 보관본 정리도 멈춘다. 스케줄러 파일은 member 담당 리뷰를 받는다. (2026-12-08 신고 담당과 결정)
+- 1년은 처리 시각에서 한국 날짜 기준 1년이다(`Asia/Seoul`의 `minusYears(1)`). 처리 필드가 빈 예전 RESOLVED·DISMISSED 행은 처리 시각을 모르므로 접수 시각으로 본다. 접수는 처리보다 늦을 수 없어 1년보다 일찍 지울 수는 있어도 늦게 지우지는 않는다. (#649)
+- 정리는 보관본 제목·본문, 상세 사유(`reason_detail`), 보관본 이미지 참조를 지우고 `snapshot_cleared_at`을 적는다. 하드 삭제로 보관본만 먼저 비운 신고(비운 시각 있음, 상세 사유 남음)도 1년이 지나면 상세 사유를 지운다. 이때 비운 시각은 처음 값을 둔다. 관리자가 먼저 읽어 둔 신고가 옛 내용으로 저장되지 않게 `version`을 올린다. (#649)
+- 처리 정보 CHECK 때문에, 다른 담당 테스트가 RESOLVED·DISMISSED 신고 행을 직접 넣거나 바꿀 때는 `processed_by`, `processed_at`, `resolution_note`를 함께 채운다. 처리 PR은 검증 내용은 두고 이 데이터만 고쳤다. (2026-12-08 회원 담당 확인, `HardDeleteWithdrawnMembersTest`, PR #970)
 
 ## 가정
 

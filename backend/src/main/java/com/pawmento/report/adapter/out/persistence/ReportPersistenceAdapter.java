@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.ClearReportSnapshotsPort;
 import com.pawmento.report.application.port.out.CountReportsByStatusPort;
+import com.pawmento.report.application.port.out.DecideReportPort;
 import com.pawmento.report.application.port.out.FindMemberReportPagePort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
@@ -36,7 +37,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
 		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort, FindReportDetailPort,
-		FindMemberReportPagePort {
+		FindMemberReportPagePort, DecideReportPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -61,8 +62,10 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 			return saved.getId();
 		}
 		catch (DataIntegrityViolationException e) {
-			// 중복 확인 뒤 같은 회원의 같은 대상 신고가 먼저 저장됐다. 다른 제약 위반은 그대로 올린다
-			if (isViolation(e, ReportJpaEntity.PENDING_UNIQUE_INDEX)) {
+			// 중복 확인 뒤 같은 회원의 같은 대상 신고가 먼저 저장됐다. 같은 버전 신고가 기각된 뒤 재신고가 겹친 경우도 같다(#92-S6).
+			// 다른 제약 위반은 그대로 올린다
+			if (isViolation(e, ReportJpaEntity.PENDING_UNIQUE_INDEX)
+					|| isViolation(e, ReportJpaEntity.VERSION_UNIQUE_INDEX)) {
 				throw new DuplicateReportException(e);
 			}
 			throw e;
@@ -106,6 +109,13 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	}
 
 	@Override
+	public boolean decide(Long reportId, Long expectedVersion, String status, Long processedBy, Instant processedAt,
+			String resolutionNote) {
+		return reportJpaRepository.decide(reportId, expectedVersion, status, processedBy, processedAt,
+				resolutionNote) == 1;
+	}
+
+	@Override
 	public Optional<Detail> find(Long reportId) {
 		return reportJpaRepository.findById(reportId).map(ReportJpaEntity::toDetail);
 	}
@@ -126,6 +136,16 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 	public void clearOfAuthor(Long targetAuthorId, Instant clearedAt) {
 		reportJpaRepository.clearSnapshotsOfAuthor(targetAuthorId, clearedAt);
 		snapshotAttachments.deleteSnapshotsOfAuthor(targetAuthorId);
+	}
+
+	// 회원 하드 삭제(clearOfAuthor)와 같은 순서로 신고 행을 먼저 갱신하고 이미지 참조를 지운다. 순서가 다르면 같은 신고를
+	// 동시에 비울 때 서로 상대가 잡은 행을 기다려 교착된다. 이미지 참조 조건은 상태·처리 시각만 보므로 갱신 뒤에도 대상이 같다.
+	// 참조가 없어진 파일은 media 정리가 회수한다
+	@Override
+	public int clearDecidedBefore(Instant cutoff, Instant clearedAt) {
+		int cleared = reportJpaRepository.clearSnapshotsOfDecidedBefore(cutoff, clearedAt);
+		snapshotAttachments.deleteSnapshotsOfDecidedBefore(cutoff);
+		return cleared;
 	}
 
 }

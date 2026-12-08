@@ -88,12 +88,19 @@ class ReportPagePersistenceTest {
 		jdbcTemplate.update("""
 				INSERT INTO reports (id, target_type, target_id, target_author_id, reporter_id, status, reason_type,
 				  reason_detail, snapshot_title, snapshot_body, snapshot_category_code, snapshot_target_version,
-				  snapshot_cleared_at, created_at, version)
-				VALUES (?, 'POST', ?, 9, ?, ?, 'SPAM', NULL, ?, ?, 'LIFE', 0, ?, ?, 0)
+				  snapshot_cleared_at, created_at, version, processed_by, processed_at, resolution_note)
+				VALUES (?, 'POST', ?, 9, ?, ?, 'SPAM', NULL, ?, ?, 'LIFE', 0, ?, ?, 0, ?, ?, ?)
 				""", id, 100 + id, 1000 + id, status, cleared ? null : "제목 " + id, cleared ? null : "본문 " + id,
-				cleared ? Timestamp.from(BASE) : null, Timestamp.from(BASE.plusSeconds(id)));
+				cleared ? Timestamp.from(BASE) : null, Timestamp.from(BASE.plusSeconds(id)),
+				// 처리 완료·기각 행은 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed_fields)
+				processed(status) ? 1L : null, processed(status) ? Timestamp.from(BASE) : null,
+				processed(status) ? "처리" : null);
 		// 직접 넣은 id 뒤에서 IDENTITY가 시작하게 한다
 		jdbcTemplate.queryForObject("SELECT setval(pg_get_serial_sequence('reports', 'id'), 1000)", Long.class);
+	}
+
+	private static boolean processed(String status) {
+		return !"PENDING".equals(status);
 	}
 
 }

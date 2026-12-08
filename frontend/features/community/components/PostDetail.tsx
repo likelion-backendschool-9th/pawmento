@@ -30,6 +30,7 @@ import {
 } from "@/features/shell/components/LifeUi";
 import { ServerPostComments } from "./ServerPostComments";
 import styles from "./PostDetail.module.css";
+import { authorLabel } from "../utils/author";
 export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
   const router = useRouter();
@@ -384,7 +385,7 @@ export function ServerPostDetail({
         <h1>{post.title}</h1>
         <div className={s.articleMeta}>
           <span>
-            {mine ? "나" : "보호자"} ·{" "}
+            {authorLabel(post.author)} ·{" "}
             {new Date(post.createdAt).toLocaleString("ko-KR")}
           </span>
           {mine ? (

@@ -7,6 +7,7 @@ import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.domain.PreviousReport;
 import com.pawmento.report.domain.Report;
+import com.pawmento.report.domain.ReportDecision;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,6 +30,10 @@ class ReportJpaEntity {
 
 	// 같은 회원의 같은 대상 PENDING 신고는 하나다. 위반하면 DuplicateReportException으로 바꾼다
 	static final String PENDING_UNIQUE_INDEX = "ux_reports_pending";
+
+	// 같은 회원의 같은 대상·같은 스냅샷 버전 신고는 하나다. 기각 뒤 같은 버전 재신고 경합을 막는다(#92-S6).
+	// 위반하면 DuplicateReportException으로 바꾼다
+	static final String VERSION_UNIQUE_INDEX = "ux_reports_target_reporter_version";
 
 	static final String PENDING = "PENDING";
 	static final String DISMISSED = "DISMISSED";
@@ -87,9 +92,18 @@ class ReportJpaEntity {
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt;
 
-	// 처리·기각 단계가 쓴다
+	// 처리·기각할 때 조건부 갱신이 1 올린다
 	@Version
 	private Long version;
+
+	// 처리·기각한 관리자 id. 탈퇴 회원의 하드 삭제를 막지 않도록 FK로 묶지 않는다. PENDING이면 처리 필드 셋이 모두 null이다
+	private Long processedBy;
+
+	// 처리·기각한 서버 시각(마이크로초). 한 번 쓰고 바꾸지 않으며 1년 보관본 정리(#649)가 이 값을 기준으로 쓴다
+	private Instant processedAt;
+
+	@Column(length = ReportDecision.NOTE_MAX_LENGTH)
+	private String resolutionNote;
 
 	static ReportJpaEntity pending(Report report, Instant now) {
 		ReportJpaEntity entity = new ReportJpaEntity();
@@ -113,15 +127,15 @@ class ReportJpaEntity {
 				snapshotClearedAt != null);
 	}
 
-	// 처리 시각 컬럼이 생기기 전까지 processedAt은 null이다 (#748 작업 순서)
 	FindMemberReportPagePort.MemberItem toMemberReportItem() {
-		return new FindMemberReportPagePort.MemberItem(id, reporterId, status, reasonType, targetType, createdAt, null);
+		return new FindMemberReportPagePort.MemberItem(id, reporterId, status, reasonType, targetType, createdAt,
+				processedAt);
 	}
 
 	FindReportDetailPort.Detail toDetail() {
 		return new FindReportDetailPort.Detail(id, targetType, targetId, targetAuthorId, reporterId, status, reasonType,
 				reasonDetail, createdAt, version, snapshotTitle, snapshotBody, snapshotCategoryCode,
-				snapshotTargetVersion, snapshotClearedAt != null);
+				snapshotTargetVersion, snapshotClearedAt != null, processedBy, processedAt, resolutionNote);
 	}
 
 	PreviousReport toPrevious() {

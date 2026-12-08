@@ -41,10 +41,11 @@ class AdminReportSummaryScenarioTest {
 		// 대기 3건, 완료 1건, 기각 0건, 현재 계약에서 해석할 수 없는 상태 1건.
 		jdbc.update("""
 				INSERT INTO reports (target_type, target_id, target_author_id, reporter_id, status, reason_type,
-				  snapshot_target_version, created_at, version)
+				  snapshot_target_version, created_at, version, processed_by, processed_at, resolution_note)
 				SELECT 'POST', 900000000 + n, 90, 100 + n,
 				  CASE n WHEN 4 THEN 'RESOLVED' WHEN 5 THEN 'LEGACY' ELSE 'PENDING' END,
-				  'SPAM', 0, now(), 0
+				  'SPAM', 0, now(), 0,
+				  CASE n WHEN 4 THEN 1 END, CASE n WHEN 4 THEN now() END, CASE n WHEN 4 THEN '처리' END
 				FROM generate_series(1, 5) AS input(n)
 				""");
 		var admin = createSession(MemberRole.ADMIN);

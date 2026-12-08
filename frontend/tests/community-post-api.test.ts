@@ -9,6 +9,7 @@ import type { PostSummary } from "../features/community/types/post.ts";
 import { appendPosts, pickCategory } from "../features/community/utils/postList.ts";
 import type { Account } from "../features/member/types/account.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
+import { authorLabel } from "../features/community/utils/author.ts";
 
 type Call = { url: string; method?: string; body?: unknown };
 
@@ -37,6 +38,8 @@ function summaryDto(postId: number) {
     title: `글 ${postId}`,
     preview: `미리보기 ${postId}`,
     authorId: 3,
+    authorNickname: "보리 보호자",
+    authorTag: "0101",
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
     commentCount: 0,
@@ -51,6 +54,8 @@ const detailDto = {
   title: "고친 제목",
   body: "고친 본문",
   authorId: 3,
+  authorNickname: "보리 보호자",
+  authorTag: "0101",
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
@@ -66,6 +71,7 @@ const detail = {
   title: "고친 제목",
   body: "고친 본문",
   authorId: "3",
+  author: { nickname: "보리 보호자", tag: "0101" },
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
@@ -91,6 +97,7 @@ test("#104-S1 목록은 카테고리와 20개씩 요청하고, 서버의 숫자 
     title: "글 50",
     preview: "미리보기 50",
     authorId: "3",
+    author: { nickname: "보리 보호자", tag: "0101" },
     createdAt: "2026-11-25T03:00:00Z",
     thumbnailUrl: null,
     commentCount: 0,
@@ -353,6 +360,19 @@ test("#104-S12 주소의 카테고리가 서버에 있으면 그대로, 없거�
   assert.equal(pickCategory([], "CARE"), undefined);
 });
 
+test("#607-S1 #607-S3 글 목록과 상세는 작성자 닉네임·태그를 받고, 태그가 없는 탈퇴한 작성자는 작성자 없음(null)으로 둔다", async () => {
+  const withdrawn = { authorId: null, authorNickname: null, authorTag: null };
+  const { api } = server(() => Response.json({ posts: [summaryDto(50), { ...summaryDto(49), ...withdrawn }], nextCursor: null }));
+  const page = await api.list({ category: "LIFE" });
+  assert.deepEqual(page.posts.map(({ author }) => author), [{ nickname: "보리 보호자", tag: "0101" }, null]);
+
+  const { api: detailApi } = server(() => Response.json({ ...detailDto, ...withdrawn }));
+  assert.equal((await detailApi.get("7")).author, null);
+
+  // 화면 표시: 닉네임#태그, 탈퇴한 작성자는 안내 문구
+  assert.deepEqual(page.posts.map(({ author }) => authorLabel(author)), ["보리 보호자#0101", "탈퇴한 회원입니다"]);
+});
+
 function summaries(from: number, to: number): PostSummary[] {
   const posts: PostSummary[] = [];
   for (let postId = from; postId >= to; postId -= 1) {
@@ -363,6 +383,7 @@ function summaries(from: number, to: number): PostSummary[] {
       title: `글 ${postId}`,
       preview: `미리보기 ${postId}`,
       authorId: "3",
+      author: { nickname: "보리 보호자", tag: "0101" },
       createdAt: "2026-11-25T03:00:00Z",
       thumbnailUrl: null,
       commentCount: 0,

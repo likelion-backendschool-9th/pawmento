@@ -20,6 +20,10 @@ public record PostResponse(
 		Instant updatedAt,
 		List<Attachment> attachments,
 		Long commentCount,
+		Long likeCount,
+		Boolean liked,
+		Long bookmarkCount,
+		Boolean bookmarked,
 		boolean hidden,
 		String hiddenNotice) {
 
@@ -27,8 +31,8 @@ public record PostResponse(
 		return new PostResponse(result.postId(), result.category(), result.categoryName(), result.title(),
 				result.body(), result.authorId(), result.authorNickname(), result.authorTag(), result.createdAt(),
 				result.updatedAt(), result.attachmentIds().stream()
-						.map(id -> Attachment.from(result.postId(), id)).toList(), result.commentCount(), result.hidden(),
-				result.hiddenNotice());
+						.map(id -> Attachment.from(result.postId(), id)).toList(), result.commentCount(), result.likeCount(),
+				result.liked(), result.bookmarkCount(), result.bookmarked(), result.hidden(), result.hiddenNotice());
 	}
 
 	public record Attachment(Long assetId, String contentUrl, String thumbnailUrl) {

@@ -181,7 +181,7 @@
 
 - `(post_id, member_id)` 유니크 제약을 둔다. 등록은 `INSERT … ON CONFLICT DO NOTHING`으로 하고, 이미 있으면 아무것도 하지 않는다.
 - 내 목록용으로 `(member_id, id)` 인덱스를 둔다.
-- 외래 키의 `ON DELETE CASCADE`는 쓰지 않는다. 글 행은 하드 삭제 때만 지우고, 그때 반응 행을 먼저 지운다(정한 것). 하드 삭제와 동시에 들어온 등록은 글 행 잠금으로 막는다(#364-S9).
+- `posts`·`member`에 `ON DELETE CASCADE` 외래 키를 건다. 이전 버전으로 되돌려 반응 행을 모르는 코드가 회원·글을 지워도 DB가 함께 지우게 하기 위해서다. 글 행은 하드 삭제 때만 지우고, 그때 반응 행을 먼저 지운다(정한 것). 하드 삭제와 동시에 들어온 등록은 글 행 잠금으로 막는다(#364-S9).
 
 ## API
 
@@ -214,5 +214,5 @@
 - [#606](https://github.com/likelion-backendschool-9th/pawmento/issues/606)(내 피드 화면)은 이 계획을 쓸 때 열려 있고, 연결된 PR·브랜치·`작업 중` 라벨이 없다. 담당은 LuvZian·lakesole이다. 선행인 이미지 필터는 #625로 머지됐다. 지금 `FeedScreen`은 서버 세션의 내 피드에 `posts={null}`을 넘겨 좋아요·북마크 탭에 연결 준비 안내를 띄운다. 그래서 #946은 같은 파일을 고치는 #606이 머지된 뒤 시작한다. #942~#945는 #606과 상관없이 진행한다.
 - 스키마는 Flyway 없이 Hibernate `ddl-auto: update`와 도메인별 기동 SQL(`backend/src/main/resources/db/`)로 만든다. 유니크 제약은 기동 SQL에 둔다.
 - 동시 등록 처리의 선례는 산책 좌표다. `(walk_id, recorded_at)` 유니크 제약과 `ON CONFLICT DO NOTHING`으로 중복이면 0, 새 행이면 1을 받는다(`map/adapter/out/persistence/WalkPointJpaRepository.java`).
-- 글 행 잠금의 선례는 댓글 작성(`PostJpaRepository.lockForCommentCreation`, `for share`)과 하드 삭제(`lockForPurge`, `for update`)다.
+- 글 행 잠금의 선례는 댓글 작성(`PostJpaRepository.lockForInteraction`, `for share`)과 하드 삭제(`lockForPurge`, `for update`)다.
 - 하드 삭제 스케줄러는 저장소 기본값이 꺼짐이다(`application.yml`의 `hard-delete`). #364-S8·S9는 스케줄러를 켜지 않고 파기 서비스를 직접 불러 확인한다(`PostPurgeScenarioTest`).

@@ -26,6 +26,7 @@ import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostForReportPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.LoadPostStatesPort;
+import com.pawmento.community.application.port.out.LoadReactedPostsPort;
 import com.pawmento.community.application.port.out.PostPurgePort;
 import com.pawmento.community.application.port.out.SaveCommentPort;
 import com.pawmento.community.application.port.out.SavePostPort;
@@ -41,7 +42,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, HidePostPort, LoadPostPort, LoadPostCategoryPort,
 		LoadPostStatesPort, LoadPostForReportPort, PostPurgePort, SaveCommentPort, UpdateCommentPort, LoadCommentPort,
-		CountPostCommentsPort {
+		CountPostCommentsPort, LoadReactedPostsPort {
 
 	private final PostJpaRepository postJpaRepository;
 	private final PostCategoryJpaRepository postCategoryJpaRepository;
@@ -135,8 +136,8 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, HidePostPo
 	}
 
 	@Override
-	public Optional<Post> findByIdForCommentCreation(Long postId) {
-		return postJpaRepository.lockForCommentCreation(postId).flatMap(this::findById).filter(post -> !post.isHidden());
+	public Optional<Post> findVisibleByIdForInteraction(Long postId) {
+		return postJpaRepository.lockForInteraction(postId).flatMap(this::findById).filter(post -> !post.isHidden());
 	}
 
 	@Override
@@ -183,12 +184,37 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, HidePostPo
 		long before = cursor == null ? Long.MAX_VALUE : cursor;
 		List<PostJpaEntity> found = postJpaRepository.findPageByAuthor(authorId, includeHidden, withImage, before,
 				Limit.of(limit));
+		Map<Long, PostCategory> categories = loadCategories(found);
+		return found.stream().map(entity -> entity.toDomain(categories.get(entity.getCategoryId()))).toList();
+	}
+
+	@Override
+	public List<ReactedPost> findLikedPage(Long memberId, Long cursor, int limit) {
+		long maxId = cursor == null ? Long.MAX_VALUE : cursor - 1;
+		return toReactedPosts(postJpaRepository.findLikedPage(memberId, maxId, limit));
+	}
+
+	@Override
+	public List<ReactedPost> findBookmarkedPage(Long memberId, Long cursor, int limit) {
+		long maxId = cursor == null ? Long.MAX_VALUE : cursor - 1;
+		return toReactedPosts(postJpaRepository.findBookmarkedPage(memberId, maxId, limit));
+	}
+
+	private List<ReactedPost> toReactedPosts(List<Object[]> rows) {
+		// 결과 매핑 순서는 글 엔티티, 반응 행 id다.
+		Map<Long, PostCategory> categories = loadCategories(rows.stream().map(row -> (PostJpaEntity) row[0]).toList());
+		return rows.stream().map(row -> {
+			PostJpaEntity entity = (PostJpaEntity) row[0];
+			return new ReactedPost(entity.toDomain(categories.get(entity.getCategoryId())), (Long) row[1]);
+		}).toList();
+	}
+
+	private Map<Long, PostCategory> loadCategories(List<PostJpaEntity> posts) {
 		// 카테고리가 섞여 있어 글마다 읽지 않고, 쓰인 카테고리를 한 번에 읽어 붙인다
-		Map<Long, PostCategory> categories = postCategoryJpaRepository
-			.findAllById(found.stream().map(PostJpaEntity::getCategoryId).collect(Collectors.toSet()))
+		return postCategoryJpaRepository
+			.findAllById(posts.stream().map(PostJpaEntity::getCategoryId).collect(Collectors.toSet()))
 			.stream()
 			.collect(Collectors.toMap(PostCategoryJpaEntity::getId, PostCategoryJpaEntity::toDomain));
-		return found.stream().map(entity -> entity.toDomain(categories.get(entity.getCategoryId()))).toList();
 	}
 
 	@Override

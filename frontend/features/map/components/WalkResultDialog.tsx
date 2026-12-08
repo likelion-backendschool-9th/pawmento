@@ -3,7 +3,7 @@ import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import type { WalkOutcome, WalkPoint } from "../types/Walk";
-import { formatDistance, formatDuration, pathDistance } from "../utils/walk";
+import { formatDistance, formatDuration, isDemoWalkId, pathDistance } from "../utils/walk";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
 import { StaticWalkCanvas } from "./StaticWalkCanvas";
 import { useWalkActivities } from "../hooks/useWalkActivities";
@@ -59,7 +59,7 @@ export function WalkResultDialog({ walkId, date, points, seconds, outcome, clien
       {partial && <p className={s.warning} role="status">일부 경로는 서버에 저장되지 않았을 수 있어요.</p>}
     </div>
     <footer className={s.actions}>
-      <WalkShareButton activityStatus={activityStatus} retryActivities={retryActivities} points={points} activities={items} date={formatMonthDay(date)} distance={`${distance.value} ${distance.unit}`} duration={formatDuration(seconds)} />
+      <WalkShareButton activityStatus={activityStatus} retryActivities={retryActivities} mapWalkId={isDemoWalkId(walkId) ? null : walkId} points={points} activities={items} date={formatMonthDay(date)} distance={`${distance.value} ${distance.unit}`} duration={formatDuration(seconds)} />
       <button className={s.confirm} type="button" onClick={onClose}>확인</button>
     </footer>
   </dialog>, document.body);

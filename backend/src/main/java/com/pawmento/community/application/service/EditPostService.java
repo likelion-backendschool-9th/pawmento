@@ -10,7 +10,9 @@ import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.community.application.port.in.PostResult;
 import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
+import com.pawmento.community.application.port.out.LoadPostBookmarksPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
+import com.pawmento.community.application.port.out.LoadPostLikesPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.application.port.out.UpdatePostPort;
@@ -31,6 +33,8 @@ public class EditPostService implements EditPostUseCase {
 	private final PostAttachmentsPort postAttachmentsPort;
 	private final PostAttachmentService attachments;
 	private final CountPostCommentsPort countPostCommentsPort;
+	private final LoadPostLikesPort loadPostLikesPort;
+	private final LoadPostBookmarksPort loadPostBookmarksPort;
 
 	@Override
 	@Transactional
@@ -50,7 +54,9 @@ public class EditPostService implements EditPostUseCase {
 		long commentCount = countPostCommentsPort.countByPostIds(List.of(saved.getId())).getOrDefault(saved.getId(), 0L);
 		return PostResult.from(saved,
 				loadPostAuthorsPort.loadAuthors(List.of(saved.getAuthorId())).get(saved.getAuthorId()),
-				requested == null ? previous : requested, commentCount);
+				requested == null ? previous : requested, commentCount,
+				loadPostLikesPort.load(saved.getId(), command.memberId()),
+				loadPostBookmarksPort.load(saved.getId(), command.memberId()));
 	}
 
 }

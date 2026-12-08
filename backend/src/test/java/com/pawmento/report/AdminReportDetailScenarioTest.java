@@ -119,9 +119,9 @@ class AdminReportDetailScenarioTest {
 		Long reportId = jdbc.queryForObject("""
 				INSERT INTO reports (target_type, target_id, target_author_id, reporter_id, status, reason_type,
 				  reason_detail, snapshot_title, snapshot_body, snapshot_category_code, snapshot_target_version,
-				  created_at, version)
+				  created_at, version, processed_by, processed_at, resolution_note)
 				VALUES ('POST', 987654321987, 90, 91, 'DISMISSED', 'OTHER', '사유', '사라진 글', '본문', 'FREE', 2,
-				  now(), 1)
+				  now(), 1, 1, now(), '기각')
 				RETURNING id
 				""", Long.class);
 		Cookie admin = adminSession();

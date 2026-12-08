@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { PetDescription } from "@/features/pet/components/PetDescription";
 import { useEffect, useState } from "react";
 import { useWalkActivities } from "../hooks/useWalkActivities";
@@ -33,6 +34,8 @@ type Props = {
   initialDate?: string | null;
   refreshKey?: string;
   onDateChange?: (date: string) => void;
+  // 일반 모드는 홈 카드에서 들어오므로 홈으로 돌아가는 제목을 직접 그린다(#979-S1)
+  standalone?: boolean;
 };
 
 const clock = new Intl.DateTimeFormat("ko-KR", {
@@ -100,7 +103,7 @@ function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; select
 }
 
 // 달력 아래에 선택한 날짜의 기록을 보여 주고, 지도는 기록을 열었을 때 표시한다.
-export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Props) {
+export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standalone = false }: Props) {
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
   const [naverFailed, setNaverFailed] = useState(false);
   const history = useWalkHistory(pet.id, initialDate, refreshKey);
@@ -124,7 +127,11 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
 
   return (
     <div className={styles.stage} data-mode={pet.mode} aria-busy={history.pending}>
-      {/* 제목과 다이어리 칸, "추억 핀 / 산책 기록" 전환은 추억 지도(MapScreen)가 그린다(#967-S1) */}
+      {/* 기억의 정원은 제목과 다이어리 칸, "산책 기록 / 추억 핀" 전환을 추억 지도(MapScreen)가 그린다(#979-S2) */}
+      {standalone && <header className={styles.historyHeading}>
+        <Link href="/home" className={styles.back} aria-label="홈으로 돌아가기"><Icon name="chevron" size={20} /></Link>
+        <h1>산책 기록</h1>
+      </header>}
       <section className={styles.week} aria-label="월간 산책 달력">
         <div className={styles.weekHead}>
           <span>{formatYearMonth(first)}</span>
@@ -250,6 +257,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
             date={formatMonthDay(selected)}
             distance={walkDistanceText(selectedWalk)}
             duration={formatMinutes(walkMinutes(selectedWalk))}
+            mapWalkId={!history.sample && !isDemoWalkId(selectedWalk.walkId) ? selectedWalk.walkId : null}
           />
         )}
         {selectedWalk.status !== "IN_PROGRESS" && !history.sample && !isDemoWalkId(selectedWalk.walkId) && (

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +32,8 @@ class EditPostServiceTest {
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
 	private final EditPostService service = new EditPostService(mock(CommunityAccess.class), posts, categories, update,
-			authors, attachments, mock(PostAttachmentService.class), mock(CountPostCommentsPort.class));
+			authors, attachments, mock(PostAttachmentService.class), mock(CountPostCommentsPort.class),
+			(postIds, memberId) -> Map.of(), (postIds, memberId) -> Map.of());
 
 	@Test
 	@DisplayName("#21-S9 없는 글이나 지운 글을 고치면 404 예외다")

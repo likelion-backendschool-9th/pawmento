@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,6 +57,7 @@ import jakarta.servlet.http.Cookie;
 class CommunityAccessScenarioTest {
 
 	private static final String POSTS = "/api/v1/posts";
+	private static final List<String> REACTION_PATHS = List.of(POSTS + "/{postId}/like", POSTS + "/{postId}/bookmark");
 	private static final String PASSWORD = "correct-password";
 	private static final String POST_BODY = """
 		{"category":"CARE","title":"콩이 돌봄 이야기","body":"본문"}
@@ -103,7 +105,7 @@ class CommunityAccessScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#790-S2 쿠키 없음과 만료 쿠키는 카테고리·글 목록·작성자 목록·상세에서 401이다")
+	@DisplayName("#790-S2 쿠키 없음과 만료 쿠키는 카테고리와 글 조회 경로에서 401이다")
 	void missingOrExpiredCookieIsUnauthorized() throws Exception {
 		Member author = login("보호자");
 		createPet(author);
@@ -115,6 +117,31 @@ class CommunityAccessScenarioTest {
 				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 			mvc.perform(get(path).cookie(expired)).andExpect(statusForRequest(401));
 		}
+	}
+
+	@Test
+	@DisplayName("#364-S6 [권한] 로그인하지 않은 좋아요·북마크 등록은 401이다")
+	void reactionsRequireLogin() throws Exception {
+		for (String path : REACTION_PATHS) {
+			mvc.perform(put(path, 1L)).andExpect(statusForRequest(401))
+				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		}
+	}
+
+	@Test
+	@DisplayName("#364-S6 [권한] 반려동물이 없는 회원의 좋아요·북마크 등록은 403 PET_REQUIRED다")
+	void reactionsRequirePetAccess() throws Exception {
+		Member author = login("보호자");
+		createPet(author);
+		long postId = createdPostId(writePost(author, POST_BODY));
+		Member reader = login("반려동물 없는 회원");
+
+		for (String path : REACTION_PATHS) {
+			expectPetRequired(mvc.perform(put(path, postId).cookie(reader.cookie())));
+		}
+		assertThat(jdbc.queryForObject("select count(*) from post_likes where post_id = ?", Long.class, postId)).isZero();
+		assertThat(jdbc.queryForObject("select count(*) from post_bookmarks where post_id = ?", Long.class, postId))
+			.isZero();
 	}
 
 	@Test
@@ -231,7 +258,7 @@ class CommunityAccessScenarioTest {
 
 	private static List<String> postReads(long authorId, long postId) {
 		return List.of(POSTS + "/categories", POSTS + "?category=CARE", POSTS + "?authorId=" + authorId,
-			POSTS + "/" + postId);
+			POSTS + "/" + postId, PostReactionFixtures.LIKED, PostReactionFixtures.BOOKMARKED);
 	}
 
 	private static String attachmentUrl(long postId, long assetId, String variant) {

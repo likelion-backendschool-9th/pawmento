@@ -16,6 +16,7 @@ import com.pawmento.map.application.port.in.WalkActivityUseCase;
 import com.pawmento.map.application.port.out.LoadWalkPort;
 import com.pawmento.map.application.port.out.RecordLocationUsagePort;
 import com.pawmento.map.application.port.out.RequireLocationConsentPort;
+import com.pawmento.map.application.port.out.VerifyPetAccessPort;
 import com.pawmento.map.application.port.out.WalkActivityStore;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.WalkPoint;
@@ -31,6 +32,7 @@ class WalkActivityService implements WalkActivityUseCase {
 	private final WalkActivityStore activities;
 	private final RequireLocationConsentPort consent;
 	private final RecordLocationUsagePort usage;
+	private final VerifyPetAccessPort pets;
 	private final Clock clock;
 
 	@Override
@@ -43,13 +45,12 @@ class WalkActivityService implements WalkActivityUseCase {
 	@Override
 	@Transactional
 	public void add(Long memberId, Long walkId, Activity activity, Supplier<byte[]> photoSource) {
-		requireOwner(memberId, walkId);
+		var ownership = requireOwner(memberId, walkId);
 		consent.requireConsent(memberId);
+		// 산책 중 전환은 진행 중인 산책이 있으면 막히므로, 여기서 정원을 보는 경우는 전환 전부터 열려 있던 산책뿐이다 (#979-S7)
+		pets.requireWalkable(ownership.petId());
 		byte[] photo = photoSource.get();
 		Walk walk = walks.loadByIdForUpdate(walkId).orElseThrow(WalkNotFoundException::new);
-        if (photo != null && activity.kind() != Kind.PHOTO) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사진 활동에만 사진을 저장할 수 있어요.");
-        }
         var existing = activities.listActivities(walkId);
 		if (existing.stream().anyMatch(item -> item.id().equals(activity.id()))) return;
 		var now = clock.instant();
@@ -74,8 +75,9 @@ class WalkActivityService implements WalkActivityUseCase {
 		return activities.loadPhoto(walkId, activityId);
 	}
 
-	private void requireOwner(Long memberId, Long walkId) {
+	private com.pawmento.map.application.port.out.WalkOwnership requireOwner(Long memberId, Long walkId) {
 		var ownership = walks.loadOwnership(walkId).orElseThrow(WalkNotFoundException::new);
 		Walk.requireOwner(ownership.createdBy(), memberId);
+		return ownership;
 	}
 }

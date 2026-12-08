@@ -7,6 +7,7 @@ import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import type { Pet } from "@/features/pet/types/Pet";
 import { LifeHeading, DemoNote, lifeStyles as s } from "@/features/shell/components/LifeUi";
+import { useActiveWalk } from "@/features/map/hooks/WalkSessionProvider";
 export function ModeScreen({ pet }: { pet: Pet }) {
   const app = useApp();
   const router = useRouter();
@@ -58,7 +59,7 @@ export function PetModeForm({
   feedback,
   server = false,
 }: {
-  pet: Pick<Pet, "name" | "mode">;
+  pet: Pick<Pet, "id" | "name" | "mode">;
   mode: Pet["mode"];
   onSelect: (mode: Pet["mode"]) => void;
   busy: boolean;
@@ -68,6 +69,11 @@ export function PetModeForm({
   server?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
+  // 이 반려동물과 산책 중이면(일시정지 포함) 기억의 정원으로 바꾸지 못한다. 서버도 409로 막는다(#979-S4, S5)
+  const active = useActiveWalk();
+  const walking = !!active && active.pet.id === pet.id && !active.closed
+    && (active.phase === "starting" || active.phase === "walking" || active.phase === "ending");
+  const walkBlocks = walking && mode === "GARDEN" && pet.mode !== "GARDEN";
   return (
     <>
       <LifeHeading
@@ -114,7 +120,15 @@ export function PetModeForm({
         되돌릴 수 있고, 정원에서도 새 기록을 남길 수 있어요.
       </DemoNote>
       {feedback}
-      {confirming ? (
+      {walkBlocks && (
+        <div className={s.panel} role="status">
+          <p>산책을 끝낸 뒤 기억의 정원으로 바꿀 수 있어요.</p>
+          <div className={s.inlineActions}>
+            <Link className="button primary" href={`/pets/${pet.id}/map/walk`}>진행 중인 산책으로</Link>
+          </div>
+        </div>
+      )}
+      {confirming && !walkBlocks ? (
         <div className={s.panel}>
           <h2>
             {mode === "GARDEN"
@@ -142,7 +156,7 @@ export function PetModeForm({
       ) : (
         <button
           className="button primary"
-          disabled={mode === pet.mode || blocked}
+          disabled={mode === pet.mode || blocked || walkBlocks}
           onClick={() => setConfirming(true)}
         >
           선택한 모드 적용

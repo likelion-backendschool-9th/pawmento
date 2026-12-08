@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -27,15 +28,23 @@ import com.pawmento.community.application.port.in.DeletePostCommand;
 import com.pawmento.community.application.port.in.DeletePostUseCase;
 import com.pawmento.community.application.port.in.EditPostCommand;
 import com.pawmento.community.application.port.in.EditPostUseCase;
+import com.pawmento.community.application.port.in.GetPostQuery;
+import com.pawmento.community.application.port.in.GetPostUseCase;
+import com.pawmento.community.application.port.in.PostBookmarkUseCase;
+import com.pawmento.community.application.port.in.PostLikeUseCase;
 import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
+import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.member.application.port.in.WithdrawMemberCommand;
+import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 
 // 시나리오는 docs/member/withdrawal.md의 6. 하드 삭제(#155-R6)의 도메인별 정리 포트(#155-S34, #511)에 있다.
 // 글은 반려동물에 딸리지 않아 작성자 기준만 있다. 회원 삭제와 묶는 것은 member의 마지막 PR이 한다.
@@ -44,6 +53,7 @@ import com.pawmento.support.SignUpTokens;
 class PostPurgeScenarioTest {
 
 	private static final String SHA = "a".repeat(64);
+	private static final String PASSWORD = "Password123!";
 
 	@Autowired
 	private SignUpTokens signUpTokens;
@@ -78,6 +88,13 @@ class PostPurgeScenarioTest {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
+	@Autowired private PostLikeUseCase likes;
+	@Autowired private PostBookmarkUseCase bookmarks;
+	@Autowired private GetPostUseCase getPost;
+	@Autowired private WithdrawMemberUseCase withdraw;
+	@Autowired private HardDeleteWithdrawnMembersUseCase hardDelete;
+	@Autowired private TestClock clock;
+
 	@Test
 	@DisplayName("#155-S34 작성자 기준으로 지우면 이미 지운 글과 그 댓글까지 없어지고 첨부 참조가 풀린다. 다른 회원의 글은 남고 하드 삭제 트랜잭션 밖에서는 호출할 수 없다")
 	void deleteWrittenBy() {
@@ -105,6 +122,80 @@ class PostPurgeScenarioTest {
 		assertThat(jdbcTemplate.queryForObject("select status from media_assets where id = ?", String.class, photo))
 			.as("첨부 사진").isEqualTo("DELETING");
 		assertThat(postExists(kept)).as("다른 회원의 글").isTrue();
+	}
+
+	@Test
+	@DisplayName("#364-S8 탈퇴 보관 중에는 반응이 남고 하드 삭제하면 누른 반응과 작성한 글의 반응이 지워진다")
+	void removesReactionsGivenAndReceivedOnlyAtHardDelete() {
+		Instant now = Instant.parse("2025-01-01T00:00:00Z");
+		clock.setInstant(now);
+		long writer = memberWithPet();
+		long other = memberWithPet();
+		long removed = createPost.create(new CreatePostCommand(writer, "LIFE", "탈퇴할 회원의 글", "본문"));
+		long kept = createPost.create(new CreatePostCommand(other, "LIFE", "남는 글", "본문"));
+		GetPostQuery keptPost = new GetPostQuery(other, kept);
+		try {
+			likes.like(writer, kept);
+			likes.like(other, removed);
+			likes.like(other, kept);
+			bookmarks.bookmark(writer, kept);
+			bookmarks.bookmark(other, removed);
+			bookmarks.bookmark(other, kept);
+			withdraw.withdraw(new WithdrawMemberCommand(writer, writer, PASSWORD, null, List.of()));
+
+			clock.setInstant(now.plus(29, ChronoUnit.DAYS));
+			hardDelete.deleteExpired();
+			assertThat(postExists(removed)).isTrue();
+			assertThat(reactionRowsForPurge("post_likes", writer, removed)).isEqualTo(2);
+			assertThat(reactionRowsForPurge("post_bookmarks", writer, removed)).isEqualTo(2);
+			var retained = getPost.get(keptPost);
+			assertThat(retained.likeCount()).isEqualTo(2L);
+			assertThat(retained.bookmarkCount()).isEqualTo(2L);
+
+			clock.setInstant(now.plus(30, ChronoUnit.DAYS));
+			hardDelete.deleteExpired();
+			assertThat(jdbcTemplate.queryForObject("select count(*) from member where id = ?", Long.class, writer)).isZero();
+			assertThat(postExists(removed)).isFalse();
+			assertThat(reactionRowsForPurge("post_likes", writer, removed)).isZero();
+			assertThat(reactionRowsForPurge("post_bookmarks", writer, removed)).isZero();
+			var remaining = getPost.get(keptPost);
+			assertThat(remaining.likeCount()).isEqualTo(1L);
+			assertThat(remaining.bookmarkCount()).isEqualTo(1L);
+			assertThat(remaining.bookmarked()).isTrue();
+		}
+		finally {
+			jdbcTemplate.update("delete from post_likes where post_id in (?, ?)", kept, removed);
+			jdbcTemplate.update("delete from post_bookmarks where post_id in (?, ?)", kept, removed);
+		}
+	}
+
+	@Test
+	@DisplayName("#364-S8 [이관] 회원이나 글을 직접 지우면 DB가 연관된 좋아요와 북마크만 지운다")
+	void cascadesReactionsWhenMemberOrPostIsDeletedDirectly() {
+		transaction.executeWithoutResult(status -> {
+			status.setRollbackOnly();
+			long reader = insertMemberWithoutPet();
+			long author = insertMemberWithoutPet();
+			long removed = insertPostWithoutCommentsOrAttachments(author);
+			long kept = insertPostWithoutCommentsOrAttachments(author);
+			List<String> tables = List.of("post_likes", "post_bookmarks");
+			for (String table : tables) {
+				jdbcTemplate.update("insert into " + table + " (post_id, member_id) values (?, ?), (?, ?), (?, ?)",
+					kept, reader, removed, author, kept, author);
+			}
+
+			assertThat(jdbcTemplate.update("delete from member where id = ?", reader)).isEqualTo(1);
+			for (String table : tables) {
+				assertThat(reactionMemberIds(table, kept)).as("%s의 남는 글", table).containsExactly(author);
+				assertThat(reactionMemberIds(table, removed)).as("%s의 지우기 전 글", table).containsExactly(author);
+			}
+
+			assertThat(jdbcTemplate.update("delete from posts where id = ?", removed)).isEqualTo(1);
+			for (String table : tables) {
+				assertThat(reactionMemberIds(table, removed)).as("%s의 지운 글", table).isEmpty();
+				assertThat(reactionMemberIds(table, kept)).as("%s의 남는 글", table).containsExactly(author);
+			}
+		});
 	}
 
 	@Test
@@ -155,7 +246,7 @@ class PostPurgeScenarioTest {
 	}
 
 	private long memberWithPet() {
-		long memberId = members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", "Password123!", "글쓴이"))
+		long memberId = members.signUp(signUpTokens.command(UUID.randomUUID() + "@test.example", PASSWORD, "글쓴이"))
 			.id();
 		pets.createReadyPet(memberId, "콩이", "DOG", null);
 		return memberId;
@@ -175,6 +266,32 @@ class PostPurgeScenarioTest {
 
 	private boolean postExists(long postId) {
 		return jdbcTemplate.queryForObject("select count(*) from posts where id = ?", Long.class, postId) > 0;
+	}
+
+	private long reactionRowsForPurge(String table, long memberId, long postId) {
+		return jdbcTemplate.queryForObject("select count(*) from " + table + " where member_id = ? or post_id = ?",
+			Long.class, memberId, postId);
+	}
+
+	private long insertMemberWithoutPet() {
+		String unique = UUID.randomUUID().toString();
+		return jdbcTemplate.queryForObject("""
+			insert into member (email, nickname, tag, role, created_at)
+			values (?, ?, '0001', 'USER', now())
+			returning id
+			""", Long.class, unique + "@test.example", "반응" + unique.substring(0, 8));
+	}
+
+	private long insertPostWithoutCommentsOrAttachments(long authorId) {
+		return jdbcTemplate.queryForObject("""
+			insert into posts (author_id, category_id, title, body, created_at, updated_at, version)
+			select ?, id, '제목', '본문', now(), now(), 0 from post_categories where code = 'LIFE'
+			returning id
+			""", Long.class, authorId);
+	}
+
+	private List<Long> reactionMemberIds(String table, long postId) {
+		return jdbcTemplate.queryForList("select member_id from " + table + " where post_id = ?", Long.class, postId);
 	}
 
 }

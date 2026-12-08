@@ -19,6 +19,7 @@ public class RequestPostcardService implements RequestPostcardUseCase {
   private final LoadPostcardPetPort pets;
   private final List<LoadPostcardSourcePort> sources;
   private final LoadPostcardPolicyPort policies;
+  private final CheckPostcardAdminPort admins;
   private final PostcardUsagePort usage;
   private final SavePostcardPort save;
   private final StorePostcardFilePort files;
@@ -72,8 +73,10 @@ public class RequestPostcardService implements RequestPostcardUseCase {
             generator.name(),
             receivedAt);
     var today = postcard.getRequestedOn();
+    // 전체 횟수 행을 잠그는 시간을 늘리지 않게 잠그기 전에 읽는다.
+    var policy = policies.load().forMember(admins.isAdmin(c.memberId()));
     var counts = usage.lock(today, c.memberId());
-    policies.load().requireRoom(counts.memberCount(), counts.totalCount());
+    policy.requireRoom(counts.memberCount(), counts.totalCount());
     usage.increment(today, c.memberId());
     Long id = save.save(postcard);
     // 실패하면 횟수와 엽서 행을 함께 되돌린다. DB에 키가 남지 않은 복사 사진은 정리 작업이 지운다.
