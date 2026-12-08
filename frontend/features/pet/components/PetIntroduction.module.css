@@ -7,9 +7,9 @@
 .fields input::placeholder { font-size:14px; }
 .photo { width:112px; max-width:112px; min-width:0; margin:0 auto 8px; padding:0; border:0; }
 .photo :global(.photo-picker) { width:112px; }
-.photo :global(.photo-picker) > button:first-child { aspect-ratio:1; height:auto; min-height:112px; border-radius:34px; }
+.photo :global(.photo-picker) > button:first-child { aspect-ratio:1; height:auto; min-height:112px; border-radius:50%; }
 .photo :global(.photo-picker) button > span:has(> strong) { min-height:112px; padding:12px; gap:8px; }
-.photo :global(.photo-picker) button > :global(.photo),.photo :global(.photo-picker) > :global(.photo) { display:block; width:112px; height:112px; min-height:0; overflow:hidden; border-radius:34px; }
+.photo :global(.photo-picker) button > :global(.photo),.photo :global(.photo-picker) > :global(.photo) { display:block; width:112px; height:112px; min-height:0; overflow:hidden; border-radius:50%; }
 .photo :global(.photo-picker) button strong + span,.photo :global(.photo-picker) > small { display:none; }
 .photo :global(.photo-placeholder) { min-height:0; padding:0; }
 .photo :global(.photo-placeholder) > span { display:none; }
@@ -26,6 +26,6 @@
 
 .photo.largePhoto { width:160px; max-width:160px; margin-bottom:12px; }
 .photo.largePhoto :global(.photo-picker) { width:160px; }
-.photo.largePhoto :global(.photo-picker) > button:first-child { min-height:160px; border-radius:44px; }
-.photo.largePhoto :global(.photo-picker) button > :global(.photo), .photo.largePhoto :global(.photo-picker) > :global(.photo) { width:160px; height:160px; border-radius:44px; }
+.photo.largePhoto :global(.photo-picker) > button:first-child { min-height:160px; border-radius:50%; }
+.photo.largePhoto :global(.photo-picker) button > :global(.photo), .photo.largePhoto :global(.photo-picker) > :global(.photo) { width:160px; height:160px; border-radius:50%; }
 .photo.largePhoto :global(.photo-picker) button > span:has(> strong) { min-height:160px; }
