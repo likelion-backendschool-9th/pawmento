@@ -17,6 +17,7 @@
 | [#750](https://github.com/likelion-backendschool-9th/pawmento/issues/750) | 질문 관리 화면 연동 | [질문 관리 화면 계획](question-screen.md) |
 | [#824](https://github.com/likelion-backendschool-9th/pawmento/issues/824) | 관리자 화면에서 일반 홈으로 가기 | [홈 이동 계획](home-link.md) |
 | [#752](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 운영 현황 화면 연동 | [운영 현황 화면 계획](dashboard-screen.md) |
+| [#956](https://github.com/likelion-backendschool-9th/pawmento/issues/956) | 문의 관리(문의 답변·위치 동의 철회 처리) | [문의하기 저장과 관리자 답변](../inquiry/inquiry.md) |
 
 ## 구현 작업과 의존 관계
 
