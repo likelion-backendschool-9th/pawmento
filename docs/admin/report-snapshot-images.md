@@ -45,7 +45,9 @@
 
 - Given S1의 신고 101이 있다.
 - When 작성자 B가 글 7에서 이미지 11을 빼고 media 작업 처리가 돈다. 이어서 관리자가 101을 `RESOLVED`로 처리해 글 7이 숨겨진다. 다른 경우로 B가 글 7을 지운다.
-- Then 관리자 경로로 11·12의 원본과 썸네일이 200이고 업로드한 파일과 바이트가 같다. 같은 때 일반 첨부 경로(`/posts/7/attachments/11/content`)는 404다.
+- Given 이미지를 빼거나 글을 숨기·지우기 전에, 일반 첨부 경로로 11·12의 `/posts/7/attachments/{id}/content`와 `/thumbnail` 응답 바이트를 각각 받아 둔다.
+- Then 관리자 경로 `/admin/reports/101/images/{id}/content`는 200이고 받아 둔 같은 이미지의 `/content` 바이트와 같다. `/thumbnail`은 200·`image/jpeg`이고 받아 둔 같은 이미지의 `/thumbnail` 바이트와 같다. 같은 이미지의 원본과 썸네일 바이트는 서로 다르고, 11과 12의 바이트도 서로 다르다. 두 경로가 같은 파일이나 다른 이미지의 파일을 내보내는 경우를 잡기 위해서다. (고침 #865: PR #1001 리뷰, 썸네일은 업로드 파일이 아니라 따로 만든 JPEG라 업로드 파일과 비교하지 않는다)
+- Then 같은 때 일반 첨부 경로(`/posts/7/attachments/11/content`)는 404다.
 - Then 화면에서 101의 상세를 열면 썸네일 두 장이 순서대로 보이고 누르면 원본이 열린다.
 
 ### #865-S3 권한과 관계 없는 이미지 [테스트]
@@ -53,6 +55,8 @@
 - Given S1의 신고 101(이미지 11, 12)과 신고 102(이미지 없음), 신고되지 않은 글의 이미지 21이 있다.
 - When 비로그인, 일반 회원, 역할을 회수한 관리자, 관리자가 각각 `/admin/reports/101/images/11/content`를 요청한다. 관리자가 `/admin/reports/102/images/11/content`, `/admin/reports/101/images/21/content`, 없는 신고 `/admin/reports/999/images/11/content`를 요청한다.
 - Then 비로그인 401, 일반 회원·회수한 관리자 403, 관리자 200이다. 102의 11, 101의 21, 없는 신고는 모두 404이고 파일을 읽지 않는다.
+- When report의 검사를 거치지 않고 media 입력 포트를 직접 부른다. 일반 회원 id로 (101, 11)을, 관리자 id로 (102, 11)과 (101, 21)을, 보관본이 정리된 신고로 (101, 11)을 요청한다.
+- Then 모두 media의 없음(404)과 같이 거절되고 파일을 열지 않는다. 관리자 id로 (101, 11)을 요청하면 읽는다. (고침 #865: PR #1001 리뷰, 포트가 스스로 읽기 권한을 확인)
 
 ### #865-S4 보관본이 정리된 신고 [테스트]
 
@@ -80,8 +84,9 @@
 
 ## 작업 순서
 
-1. media 입력 포트와 서비스 — S3의 media 부분, S5
-   - 파일: `media/application/port/in` 새 포트, `media/application/service` 새 서비스와 테스트. 기존 media 파일은 바꾸지 않는다
+1. media 입력 포트와 서비스, 읽기 권한 확인 — S3의 media 부분, S5
+   - 파일: `media/application/port/in` 새 입력 포트, `media/application/port/out` 새 출력 포트 `CheckReportEvidenceAccessPort`, `media/adapter/out/access` 새 어댑터, `media/application/service` 새 서비스와 테스트. 기존 media 파일은 바꾸지 않는다
+   - report의 새 입력 포트 `CanReadReportEvidenceUseCase`와 서비스도 이 단계에서 더한다. 새 media 어댑터가 부르기 때문이다
    - 확인: media 서비스 단위 테스트, `MediaUploadScenarioTest`의 #498-S5
 2. report 상세에 이미지 목록, 관리자 이미지 경로 — S1, S2, S3, S4
    - 파일: `LoadReportSnapshotAttachmentPort`와 `ReportPersistenceAdapter`, `ReportDetailResult`·`ReportDetailResponse`, 상세 서비스, 새 이미지 조회 서비스와 media 어댑터, `AdminReportController` 또는 새 관리자 이미지 컨트롤러
@@ -93,10 +98,13 @@
 
 ## 정한 것
 
-- media 입력 포트 `GetReportEvidenceMediaUseCase`(가칭)를 더한다. 입력은 `assetId`와 `thumbnail`이고 결과는 기존 `GetMediaPreviewResult`다. (media 담당 확인, PR #1001)
+- media 입력 포트 `GetReportEvidenceMediaUseCase`(가칭)를 더한다. 입력은 `memberId`(요청한 회원), `reportId`, `assetId`, `thumbnail`이고 결과는 기존 `GetMediaPreviewResult`다. (media 담당 확인, PR #1001) (고침 #865: PR #1001 리뷰, 포트가 읽기 권한을 스스로 확인하도록 회원·신고 id를 받는다)
   - 목적이 `COMMUNITY_POST_ATTACHMENT`이고 상태가 `READY`, `DELETING`, `files_retained_at`이 있는 `DELETED` 중 하나이며 검증된 원본(`verified`)이 있을 때만 읽는다. 그 밖은 기존 예외(없음 404, 상태 409)와 같게 거절한다.
   - `DELETING`도 읽는다. 작성자가 이미지를 뺀 직후 작업 처리가 돌기 전에도 파일은 있고, 스냅샷이 가리키면 작업 처리가 파일을 보존하기 때문이다(#498-R2).
-  - 신고와의 관계(이 신고가 이 이미지를 가리키는지)는 report가 먼저 확인한다. media는 기존 `InspectReportSnapshotPort.isInReportSnapshot(assetId)`로 어떤 신고 스냅샷이든 가리키는지 한 번 더 확인한다. 포트가 다른 곳에서 잘못 불려도 신고와 상관없는 파일이 나가지 않게 하기 위해서다.
+  - 포트가 읽기 권한을 스스로 확인한다. 파일을 열기 전에 새 출력 포트 `CheckReportEvidenceAccessPort.canRead(memberId, reportId, assetId)`를 부르고, 거짓이면 없음(404)과 같이 거절한다. 이 출력 포트는 새 media 어댑터가 report의 새 입력 포트 `CanReadReportEvidenceUseCase`를 불러 구현한다. 기존 `MediaReferenceAdapter`가 report의 `HasReportSnapshotAttachmentUseCase`를 부르는 것과 같은 방향이다. (고침 #865: PR #1001 리뷰)
+  - `CanReadReportEvidenceUseCase`는 한 트랜잭션에서 요청한 회원이 지금 DB 역할로 ADMIN인지(`CheckReportAdminAccessPort`), 신고가 있고 보관본이 정리되지 않았는지, 그 신고의 스냅샷 이미지에 `assetId`가 있는지를 모두 볼 때만 참이다. 예외를 던지지 않고 참·거짓만 돌려준다.
+  - 그래서 다른 호출자가 report의 관리자 경로를 거치지 않고 이 포트를 불러도, 관리자 권한과 이 신고·이미지 관계가 없으면 보존 이미지를 읽을 수 없다. 호출자를 구조 검사로 제한하지는 않는다. 처음에는 report가 먼저 확인하고 media는 `InspectReportSnapshotPort.isInReportSnapshot(assetId)`로 어떤 신고든 가리키는지만 다시 보려 했는데, 그 검사로는 권한 없는 호출을 막지 못해 바꿨다.
+  - report의 관리자 경로는 지금처럼 먼저 확인해 403(관리자 아님)과 404(관계 없음)를 가른다. media의 확인은 마지막 관문이라 두 번 확인한다. 두 확인 사이에 보관본이 정리되면 media가 404로 거절한다.
   - 업로더·가족이 쓰는 기존 경로(`GetAttachedMediaUseCase`, 미리보기, 상태 조회)는 바꾸지 않는다. 그래서 작성자에게 보이는 응답은 지금과 같다(#498-S5).
 - media 쪽 새 포트·서비스·테스트는 이 기능 PR에서 관리자 담당이 만들고 media 담당의 리뷰를 받는다. 기존 media 파일은 바꾸지 않는다. (media 담당 확인, PR #1001)
 - `LoadReportSnapshotAttachmentPort`에 신고 하나의 이미지 id 목록(순서대로)과 이 신고가 이 이미지를 가리키는지 두 조회를 더한다. `report_snapshot_attachment` 테이블·저장·정리 코드는 바꾸지 않는다. (신고 접수 담당 확인, PR #1001)
