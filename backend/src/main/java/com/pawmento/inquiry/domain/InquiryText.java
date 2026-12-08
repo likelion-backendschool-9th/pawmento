@@ -19,6 +19,14 @@ public final class InquiryText {
 		return check(raw, CONTENT_MAX, "내용은 1~2,000자로 입력해 주세요.");
 	}
 
+	// 위치 철회 문의의 내용은 0~2,000자다. 비우면 빈 문자열로 저장한다 (#956-R6)
+	public static String optionalContent(String raw) {
+		if (raw == null) return "";
+		String value = strip(raw);
+		if (value.isEmpty()) return value;
+		return check(value, CONTENT_MAX, "내용은 2,000자까지 입력해 주세요.");
+	}
+
 	public static String answer(String raw) {
 		return check(raw, ANSWER_MAX, "답변은 1~2,000자로 입력해 주세요.");
 	}

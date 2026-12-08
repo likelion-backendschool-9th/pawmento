@@ -63,6 +63,10 @@ class MemberHardDeleteAdapter implements LoadExpiredWithdrawalsPort, LockMemberF
 			.setParameter("memberId", memberId)
 			.executeUpdate();
 		queueUnlinks(memberId, now);
+		// 문의 철회의 요청 ID별 기록은 작업을 가리키므로 작업보다 먼저 지운다 (#956-R6)
+		entityManager.createQuery("delete from LocationRevocationRequestJpaEntity r where r.memberId = :memberId")
+			.setParameter("memberId", memberId)
+			.executeUpdate();
 		// 전체 철회 작업도 회원과 함께 지운다. 위치는 담겨 있지 않다 (#774)
 		entityManager.createQuery("delete from LocationRevocationJpaEntity r where r.memberId = :memberId")
 			.setParameter("memberId", memberId)
