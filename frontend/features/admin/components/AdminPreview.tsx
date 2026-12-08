@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
-  PREVIEW_TODAY, createAdminPreview, createPreviewOverviewSource, createPreviewQuestionSource, previewErrors, resolvePreviewReport,
+  PREVIEW_TODAY, createAdminPreview, createPreviewOverviewSource, createPreviewQuestionSource, previewErrors, type PreviewReport,
 } from "../utils/adminPreviewData";
 import { createPreviewInquirySource } from "../utils/inquiryPreviewData";
 import { activationRange, errorPeriod, formatActivationRange } from "../utils/overviewState";
@@ -22,6 +22,8 @@ export function AdminPreview() {
   const router = useRouter();
   const section = previewSection(search.get("view"));
   const [data, setData] = useState(createAdminPreview);
+  // 데모 신고 처리로 바뀐 예시 신고를 저장한다 (#746-R4). 출처가 렌더링마다 새로 만들어지지 않게 고정한다
+  const setReports = useCallback((reports: PreviewReport[]) => setData((current) => ({ ...current, reports })), []);
   // 예시 질문은 실제 화면과 같은 출처로 넘긴다. 초기화하면 새 출처로 바꾼다 (#750 화면과 데이터 흐름)
   const [questionSource, setQuestionSource] = useState(() => createPreviewQuestionSource());
   const [inquirySource, setInquirySource] = useState(() => createPreviewInquirySource());
@@ -64,9 +66,7 @@ export function AdminPreview() {
           reportDetail: (reportId) => previewReportHref({ status: "PENDING", reportId }),
           errors: (days) => `${previewHref("errors")}&period=${days}`,
         }} />}
-        {section === "reports" && <AdminReportPreview reports={data.reports} resolve={(id, status, memo) => {
-          setData((current) => ({ ...current, reports: resolvePreviewReport(current.reports, id, status, memo) }));
-        }} onOpenMember={(memberId) => {
+        {section === "reports" && <AdminReportPreview reports={data.reports} onChange={setReports} onOpenMember={(memberId) => {
           // 데모도 회원 ID를 주소에 넣지 않고 화면 상태로 넘긴다 (#745-R5)
           setMemberQuery(memberId);
           router.push(previewHref("members"));

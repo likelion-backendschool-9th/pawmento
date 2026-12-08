@@ -109,13 +109,24 @@ export function previewReportPage(reports: PreviewReport[], { status, cursor }: 
   return { items, nextCursor: rows.length > 2 ? items[items.length - 1].reportId : null };
 }
 
-export function createPreviewReportSource(reports: PreviewReport[]): AdminReportListSource & AdminReportDetailSource {
+// onChange는 데모 처리로 바뀐 예시 신고를 받는다. 업무 API는 부르지 않는다 (#746-R4)
+export function createPreviewReportSource(
+  reports: PreviewReport[], onChange?: (reports: PreviewReport[]) => void,
+): AdminReportListSource & AdminReportDetailSource {
+  const find = (reportId: string) => {
+    const report = reports.find(({ id }) => id === reportId);
+    if (!report) throw new ApplicationError("NOT_FOUND", "신고를 찾을 수 없어요.");
+    return report;
+  };
   return {
     list: async (query) => previewReportPage(reports, query),
-    async detail(reportId) {
-      const report = reports.find(({ id }) => id === reportId);
-      if (!report) throw new ApplicationError("NOT_FOUND", "신고를 찾을 수 없어요.");
-      return toPreviewReportDetail(report);
+    detail: async (reportId) => toPreviewReportDetail(find(reportId)),
+    async decide(reportId, { resolution, note }) {
+      // 실제 API처럼 대기 신고만 처리하고, 이미 처리됐으면 409와 같은 코드다
+      if (find(reportId).status !== "대기") throw new ApplicationError("CONFLICT", "이미 처리된 신고예요.");
+      const next = resolvePreviewReport(reports, reportId, resolution === "DISMISSED" ? "기각" : "처리 완료", note);
+      onChange?.(next);
+      return toPreviewReportDetail(next.find(({ id }) => id === reportId)!);
     },
   };
 }
