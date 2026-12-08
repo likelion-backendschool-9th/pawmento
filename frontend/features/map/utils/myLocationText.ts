@@ -12,6 +12,17 @@ export const LOCATION_INTRO = {
   later: "나중에",
 };
 
+// 추억 지도의 "내 위치"(#967-S12). 기기 위치 근처의 지도 범위를 핀 조회 서버에 보내므로, 쓴 사실을 위치 없이
+// 위치정보 이용 확인자료로 남긴다(#510-S5). 정보 지도와 같은 흐름이고 쓰임과 기록만 알린다
+export const MEMORY_LOCATION_INTRO = {
+  ...LOCATION_INTRO,
+  title: "내 위치 근처의 기억을 볼까요?",
+  body: "내 위치 근처의 기억을 보려고 현재 위치를 써요. 위치는 앱에 저장하지 않아요.",
+  note: "보는 동안 내 위치 근처의 지도 범위가 서버로 전송되고, 서버 접속 기록에 남을 수 있어요. 이 기능을 쓴 사실은 위치를 빼고 위치정보 이용 확인자료로 남겨요.",
+};
+
+export const MEMORY_LOCATION_DENIED_REASON = "내 위치 근처의 기억을 보려면 위치가 필요해요.";
+
 export const LOCATION_DENIED = {
   title: "위치 권한이 꺼져 있어요",
   reason: "내 주변을 가까운 순으로 보려면 위치가 필요해요.",

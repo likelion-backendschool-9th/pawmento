@@ -57,6 +57,7 @@ function mapSource(pins: {
     history: {
       listDay: async () => ({ walks: [], sample: false }),
       listDays: async () => ({ byDate: {}, failed: [] }),
+      deleteWalk: async () => {},
     },
     demoPins: new DemoMapPinRepository(),
     demoWalks: new DemoWalkRepository(),
@@ -212,7 +213,7 @@ test("#19-S9 예시 지도의 위치 비율은 북쪽이 위쪽이다", () => {
   );
 });
 
-test("#19-S9 핀 모양은 일상은 발자국, 정원은 꽃이고, 선택하면 채운 원과 얇은 고리의 두 겹 후광이 생긴다", () => {
+test("#19-S9 핀 모양은 일상은 발자국, 정원은 꽃이다", () => {
   const paw = pinMarkup("ACTIVE");
   const flower = pinMarkup("GARDEN");
   assert.match(paw, /rx="7.4"/);
@@ -220,16 +221,17 @@ test("#19-S9 핀 모양은 일상은 발자국, 정원은 꽃이고, 선택하�
   assert.match(flower, /rotate\(72\)/);
   assert.doesNotMatch(flower, /rx="7.4"/);
   assert.match(paw, /var\(--brand-primary\)/);
-  assert.doesNotMatch(paw, /opacity="\.16"/);
-  assert.match(pinMarkup("ACTIVE", true), /opacity="\.16"/);
+});
 
-  // 선택한 핀은 채운 원과 얇은 고리의 두 겹 후광을 두르고, 선택하지 않은 핀에는 후광이 없다
-  const plain = pinMarkup("ACTIVE", false);
-  const selected = pinMarkup("ACTIVE", true);
-  assert.equal((plain.match(/<circle/g) ?? []).length, 0);
-  assert.equal((selected.match(/<circle[^>]*fill="var\(--brand-primary\)"/g) ?? []).length, 1);
-  assert.equal((selected.match(/<circle[^>]*fill="none"[^>]*stroke="var\(--brand-primary\)"/g) ?? []).length, 1);
-  assert.notEqual(pinMarkup("GARDEN", true), selected, "정원 모드는 꽃 모양이다");
+test("#967-S5 발자국과 꽃 핀은 28×40으로 같고, 선택하면 후광 없이 32×46으로만 커진다", () => {
+  for (const mode of ["ACTIVE", "GARDEN"] as const) {
+    assert.match(pinMarkup(mode), /width="28" height="40"/, mode);
+    const selected = pinMarkup(mode, true);
+    assert.match(selected, /width="32" height="46"/, mode);
+    // 후광은 브랜드 색 원이었다. 꽃의 가운데 원(살구색)만 남는다
+    assert.doesNotMatch(selected, /<circle[^>]*--brand-primary/, mode);
+    assert.doesNotMatch(selected, /opacity="\.16"|opacity="\.28"/, mode);
+  }
 });
 
 test("#19-R6 지도 비밀 키는 프론트엔드 코드에 두지 않는다", () => {

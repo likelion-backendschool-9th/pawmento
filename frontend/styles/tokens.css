@@ -57,4 +57,7 @@
   --border-default: #ded9dc;
   --text-primary: #5c5966;
   --text-secondary: #7e7987;
+  /* 기억의 정원에서 다시 보는 산책 기록의 경로·사진 핀(#967-S2). 지도 위에서 읽히도록 브랜드 색보다 한 단계 짙다 */
+  --walk-route-ink: #6f6385;
+  --walk-photo-pin: #615677;
 }

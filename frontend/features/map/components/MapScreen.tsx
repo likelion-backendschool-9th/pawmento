@@ -1,6 +1,4 @@
 "use client";
-import { RecordActionLink } from "@/components/RecordAction";
-import { PetDescription } from "@/features/pet/components/PetDescription";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,6 +23,8 @@ import { StaticWalkCanvas } from "./StaticWalkCanvas";
 import { seoulDate, walkSeconds } from "../utils/walkRecord";
 import { WalkResultDialog } from "./WalkResultDialog";
 import { WalkHistory } from "./WalkHistory";
+import { MemoryMapSwitch } from "./MemoryMapSwitch";
+import { useMemoryMapLocation } from "./MemoryMapLocation";
 import styles from "./MapScreen.module.css";
 
 type Props = {
@@ -92,6 +92,7 @@ export function MapScreen({
     setHistory((current) => current.date === date ? current : { ...current, date });
   }, []);
   const walkAction = useRef<HTMLButtonElement>(null);
+  const locate = useMemoryMapLocation();
   const sheet = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -149,11 +150,12 @@ export function MapScreen({
 
   return (
     <>
-      {view === "pins" && <CollectionHeading
+      {view !== "outing" && <CollectionHeading
         title="추억 지도"
         body="추억을 남긴 장소를 지도에서 찾아봐요."
       />}
-      {view === "pins" && <ArchiveNavigation petId={pet.id} active="map" />}
+      {view !== "outing" && <ArchiveNavigation petId={pet.id} active="map" />}
+      {view !== "outing" && <MemoryMapSwitch petId={pet.id} view={view} />}
       {ready && view === "outing" && completed && <WalkResultDialog
         key={completed.walk.walkId}
         walkId={completed.walk.walkId}
@@ -205,6 +207,7 @@ export function MapScreen({
             {...canvasProps}
             clientId={clientId}
             onUnavailable={() => setNaverFailed(true)}
+            me={locate.me}
           />
         ) : (
           <StaticMapCanvas {...canvasProps} />
@@ -246,24 +249,9 @@ export function MapScreen({
           </div>
         )}
 
-        {result && !error && pins.length === 0 && !loading && (
-          <div className={styles.message}>
-            <span className={styles.emptyArt} aria-hidden="true">
-              <span className={styles.emptyCircle}>
-                <Icon name="paw" size={34} />
-              </span>
-              <span className={styles.emptyBadge}>
-                <Icon name="pin" size={16} />
-              </span>
-            </span>
-            <strong>이 지역에는 붙인 기억이 아직 없어요</strong>
-            <p>
-              <PetDescription name={pet.name} suffix="와 함께한 곳,">기록에 위치를 붙이면 여기에 모여요.</PetDescription>
-            </p>
-            <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 쓰러 가기</RecordActionLink>
-          </div>
-        )}
-
+        {/* 핀이 없는 지역에도 지도를 가리는 안내를 띄우지 않는다(#967-S3) */}
+        {locate.button}
+        {locate.notice}
       </div>
         {selected && (
           <aside ref={sheet} className={styles.sheet} aria-label="선택한 기억">

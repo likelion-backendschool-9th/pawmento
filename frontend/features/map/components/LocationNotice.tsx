@@ -20,14 +20,19 @@ export function LocationNotice({
   onContinue,
   onDismiss,
   onRetry,
+  intro = LOCATION_INTRO,
+  deniedReason = LOCATION_DENIED.reason,
 }: {
   status: MyLocationState["status"];
   onContinue: () => void;
   onDismiss: () => void;
   onRetry: () => void;
+  // 화면마다 쓰임이 달라 안내 글만 바꾼다(정보 지도 #226-S1, 추억 지도 #967-S12)
+  intro?: typeof LOCATION_INTRO;
+  deniedReason?: string;
 }) {
-  if (status === "intro") return <IntroSheet onContinue={onContinue} onDismiss={onDismiss} />;
-  if (status === "denied") return <DeniedSheet onRetry={onRetry} onDismiss={onDismiss} />;
+  if (status === "intro") return <IntroSheet intro={intro} onContinue={onContinue} onDismiss={onDismiss} />;
+  if (status === "denied") return <DeniedSheet reason={deniedReason} onRetry={onRetry} onDismiss={onDismiss} />;
   if (status === "failed") return <Toast variant="alert" message={LOCATION_FAILED} onDismiss={onDismiss} />;
   if (status === "unsupported") return <Toast variant="off" message={LOCATION_UNSUPPORTED} onDismiss={onDismiss} />;
   return null;
@@ -72,14 +77,14 @@ export function Badge({ tone, variant }: { tone: "brand" | "warm"; variant: "paw
   );
 }
 
-function IntroSheet({ onContinue, onDismiss }: { onContinue: () => void; onDismiss: () => void }) {
+function IntroSheet({ intro, onContinue, onDismiss }: { intro: typeof LOCATION_INTRO; onContinue: () => void; onDismiss: () => void }) {
   return (
-    <Sheet label={LOCATION_INTRO.title} onDismiss={onDismiss}>
+    <Sheet label={intro.title} onDismiss={onDismiss}>
       <Badge tone="brand" variant="paw" />
-      <h2 className={styles.title}>{LOCATION_INTRO.title}</h2>
-      <p className={styles.body}>{LOCATION_INTRO.body}</p>
+      <h2 className={styles.title}>{intro.title}</h2>
+      <p className={styles.body}>{intro.body}</p>
       <ul className={styles.points}>
-        {LOCATION_INTRO.points.map((point) => (
+        {intro.points.map((point) => (
           <li key={point}>
             <span className={styles.tick} aria-hidden="true">
               <Icon name="check" size={13} />
@@ -88,12 +93,12 @@ function IntroSheet({ onContinue, onDismiss }: { onContinue: () => void; onDismi
           </li>
         ))}
       </ul>
-      <p className={styles.note}>{LOCATION_INTRO.note}</p>
+      <p className={styles.note}>{intro.note}</p>
       <button type="button" className={styles.cta} autoFocus onClick={onContinue}>
-        {LOCATION_INTRO.confirm}
+        {intro.confirm}
       </button>
       <button type="button" className={styles.ghost} onClick={onDismiss}>
-        {LOCATION_INTRO.later}
+        {intro.later}
       </button>
     </Sheet>
   );
@@ -105,7 +110,7 @@ function firstDevice(): string {
   return iPhone ? "iPhone" : "Android";
 }
 
-function DeniedSheet({ onRetry, onDismiss }: { onRetry: () => void; onDismiss: () => void }) {
+function DeniedSheet({ reason, onRetry, onDismiss }: { reason: string; onRetry: () => void; onDismiss: () => void }) {
   const [guide, setGuide] = useState(false);
   const [device, setDevice] = useState(firstDevice);
   const ids = useId();
@@ -125,7 +130,7 @@ function DeniedSheet({ onRetry, onDismiss }: { onRetry: () => void; onDismiss: (
     <Sheet label={LOCATION_DENIED.title} onDismiss={onDismiss}>
       <Badge tone="warm" variant="off" />
       <h2 className={styles.title}>{LOCATION_DENIED.title}</h2>
-      <p className={styles.body}>{LOCATION_DENIED.reason}</p>
+      <p className={styles.body}>{reason}</p>
       <p className={styles.body}>{LOCATION_DENIED.fix}</p>
       <button
         type="button"
