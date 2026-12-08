@@ -1,4 +1,5 @@
 import { registrationDate } from "../../../lib/date.ts";
+import { toId } from "../../community/api/responseId.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { FeedPost } from "../types/feed.ts";
 
@@ -34,8 +35,9 @@ function toFeedPost(dto: AuthorPostDto, own: boolean): FeedPost {
   const nickname = dto.authorNickname ?? "";
   const tag = dto.authorTag ?? "";
   return {
-    id: String(dto.postId),
-    authorId: String(dto.authorId),
+    // 반올림된 Long id로 다른 글·작성자를 열지 않게 안전한 정수만 쓴다 (#990 리뷰)
+    id: toId(dto.postId, "글 id"),
+    authorId: toId(dto.authorId, "작성자 id"),
     author: nickname,
     authorTag: tag || undefined,
     likeCount: 0,
@@ -59,7 +61,7 @@ export function createFeedApi(http: ApiClient) {
     async profile(nickname: string, tag: string): Promise<FeedProfileInfo | null> {
       try {
         const dto = await http.get<ProfileDto>(`/members/profile?${new URLSearchParams({ nickname, tag })}`);
-        return { memberId: String(dto.memberId), nickname: dto.nickname, tag: dto.tag };
+        return { memberId: toId(dto.memberId, "회원 id"), nickname: dto.nickname, tag: dto.tag };
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 404) return null;
         throw cause;
