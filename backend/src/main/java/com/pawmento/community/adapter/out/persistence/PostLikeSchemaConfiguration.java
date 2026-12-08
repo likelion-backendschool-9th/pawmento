@@ -12,15 +12,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import jakarta.persistence.EntityManagerFactory;
-
 @Configuration(proxyBeanMethods = false)
 class PostLikeSchemaConfiguration {
 
-	// Hibernate가 외래 키로 참조할 글과 회원 테이블을 만든 뒤 실행한다
+	// 외래 키를 걸지 않아 회원·글 하드 삭제를 막지 않는다
 	@Bean
-	InitializingBean postLikeSchema(EntityManagerFactory entityManagerFactory, DataSource dataSource,
-			PlatformTransactionManager transactionManager) {
+	InitializingBean postLikeSchema(DataSource dataSource, PlatformTransactionManager transactionManager) {
 		return () -> {
 			String sql = new ClassPathResource("db/post-like-schema.sql").getContentAsString(StandardCharsets.UTF_8);
 			new TransactionTemplate(transactionManager)
