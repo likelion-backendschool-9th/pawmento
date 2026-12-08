@@ -49,6 +49,13 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 - 대상: 탈퇴하지 않았거나 보관 기한(탈퇴 시각 + 30일) 안인 회원. 기한이 지난 회원은 하드 삭제 전이라도 비어 있고, 동의 거절 탈퇴는 탈퇴 시각이 지금−30일이라 처음부터 빠진다. 권한은 보지 않는다(관리자 쪽이 지금 ADMIN 역할을 확인).
 - 확인: `FindMemberForAdminTest`의 #665-S2 [경계]. 시계를 고정하고 기한 1분 전 탈퇴(찾음)와 정확히 30일 전 동의 거절 탈퇴(빠짐)로 직전·직후를 함께 본다
 
+### 관리자 전체 회원 목록 포트 (#959)
+관리자 전체 회원 목록(#748-R4, [계획](../admin/member-pets-reports.md#748-r4-전체-회원-목록-api))은 member 입력 포트 `ListMembersForAdminUseCase.list(ListMembersForAdminQuery)`를 부른다. 한 명 찾기 포트(#883)와 같은 방식이다.
+- 입력: `beforeMemberId`(없으면 첫 페이지, 있으면 1 이상)와 `size`(1~50). 범위를 벗어나면 `IllegalArgumentException`(형식 검증은 관리자 컨트롤러가 먼저 한다).
+- 결과: `AdminMemberPage(members, hasMore)`. 항목은 `AdminMemberResult`(한 명 찾기와 같은 모양)이고, `hasMore`는 마지막 항목 뒤에 더 있는지다.
+- 대상과 정렬: 한 명 찾기와 같은 대상(탈퇴하지 않았거나 보관 기한 안)을 `memberId` 내림차순으로, `memberId < beforeMemberId`부터 준다. 보관 기한은 쿼리 조건(탈퇴 시각이 지금−`Member.RETENTION`보다 뒤)으로 걸러 페이지가 덜 차지 않는다. 권한은 보지 않는다.
+- 나눠 올린다: ① 입력 포트 계약 ② 조회 쿼리와 출력 포트 ③ 서비스 연결과 시나리오 테스트
+
 ### 공개 경로
 
 아래 경로만 로그인 없이 부를 수 있다. 나머지는 모두 로그인이 필요하다. 새 경로를 공개하려면 [`PublicEndpoints`](../../backend/src/main/java/com/pawmento/global/security/PublicEndpoints.java)와 이 표를 함께 고친다. (#14)
