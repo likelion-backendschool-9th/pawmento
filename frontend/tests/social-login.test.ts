@@ -100,12 +100,12 @@ test("#339-S2 인가 코드·state·콜백 주소를 제공자 경로로 보내�
 });
 
 test("#339-S6 다른 방법으로 가입된 이메일(409)은 서버 문구를 그대로 전달하고 로그인 상태가 되지 않는다", async () => {
-  const { http } = server(() => Response.json({ code: "CONFLICT", message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요." }, { status: 409 }));
+  const { http } = server(() => Response.json({ code: "CONFLICT", message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인한 뒤 내 계정 설정에서 소셜 계정을 연결해 주세요." }, { status: 409 }));
   const auth = createMemberSession(http, new DemoAuthRepository());
 
   await assert.rejects(auth.signInSocial("google", { ...CALLBACK, redirectUri: "http://localhost:3000/auth/callback/google" }), {
     status: 409,
-    message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.",
+    message: "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인한 뒤 내 계정 설정에서 소셜 계정을 연결해 주세요.",
   });
   assert.equal(auth.sessionSource(), null);
 });
@@ -114,9 +114,9 @@ test("#440-S2 콜백에서 적어 둔 실패 문구는 로그인 화면이 한 �
   const storage = memoryStorage();
   startSocialLogin({ provider: "kakao", clientId: "k", origin, returnTo: "/home", storage, createState: () => "s-1" });
 
-  rememberSocialLoginError(storage, "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.");
+  rememberSocialLoginError(storage, "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인한 뒤 내 계정 설정에서 소셜 계정을 연결해 주세요.");
 
-  assert.equal(takeSocialLoginError(storage), "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요.");
+  assert.equal(takeSocialLoginError(storage), "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인한 뒤 내 계정 설정에서 소셜 계정을 연결해 주세요.");
   assert.equal(takeSocialLoginError(storage), null);
   // state 저장 칸과 섞이지 않는다
   assert.deepEqual(consumeSocialLogin({ provider: "kakao", state: "s-1", storage }), { returnTo: "/home" });

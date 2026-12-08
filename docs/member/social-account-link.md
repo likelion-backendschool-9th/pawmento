@@ -179,7 +179,7 @@
 #109-S15 안내 문구 [테스트]
 - Given 이메일 회원 A와 같은 이메일의 구글 계정
 - When  그 구글 계정으로 처음 소셜 로그인한다
-- Then  409이고 메시지에 "로그인한 뒤 마이페이지에서 연결" 안내가 있다
+- Then  409이고 메시지에 "로그인한 뒤 내 계정 설정에서 소셜 계정을 연결" 안내가 있다(화면 메뉴 이름에 맞춤)
 - 기존 #40-S5의 문구를 바꾸는 것이다(docs/member/social-login.md에 고침 표시). 고칠 검사: `SocialLoginScenarioTest`의 #40-S5(409·`CONFLICT`·쿠키 미발급 검증은 그대로 두고 `containsString` 문구만 바꿈), 문구 원본은 `SocialEmailConflictException`
 
 ## 범위 밖
