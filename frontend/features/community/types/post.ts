@@ -5,17 +5,19 @@ export type PostCategory = {
   name: string;
 };
 
-export type PostSummary = {
+type PostMetadata = {
   id: string;
   category: string;
   categoryName: string;
   title: string;
-  preview: string;
   authorId: string | null;
   createdAt: string;
-  thumbnailUrl: string | null;
-  commentCount: number;
 };
+
+export type PostSummary = PostMetadata & (
+  | { hidden: false; preview: string; thumbnailUrl: string | null; commentCount: number }
+  | { hidden: true; preview: null; thumbnailUrl: null; commentCount: null }
+);
 
 export type PostAttachment = {
   assetId: string;
@@ -23,18 +25,24 @@ export type PostAttachment = {
   thumbnailUrl: string;
 };
 
-export type PostDetail = {
-  id: string;
-  category: string;
-  categoryName: string;
-  title: string;
+type PostDetailMetadata = PostMetadata & { updatedAt: string };
+
+export type PublicPostDetail = PostDetailMetadata & {
+  hidden: false;
   body: string;
-  authorId: string | null;
-  createdAt: string;
-  updatedAt: string;
   attachments: PostAttachment[];
   commentCount: number;
 };
+
+export type HiddenPostDetail = PostDetailMetadata & {
+  hidden: true;
+  hiddenNotice: string;
+  body: null;
+  attachments: [];
+  commentCount: null;
+};
+
+export type PostDetail = PublicPostDetail | HiddenPostDetail;
 
 export type PostPage = {
   posts: PostSummary[];

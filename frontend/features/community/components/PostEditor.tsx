@@ -20,7 +20,7 @@ import { pickCategory } from "@/features/community/utils/postList";
 import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE } from "@/features/community/utils/postPhotos";
 import type { Post, Category } from "@/features/community/types/community";
 import type { PostApi } from "@/features/community/api/postApi";
-import type { PostDetail } from "@/features/community/types/post";
+import type { PublicPostDetail } from "@/features/community/types/post";
 import { usePostPhotos } from "@/features/community/hooks/usePostPhotos";
 import {
   communityFailure,
@@ -29,8 +29,9 @@ import {
   usePost,
   usePostActions,
   usePostCategories,
+  type PostVisibility,
 } from "@/features/community/hooks/usePosts";
-import { PostNotFound } from "@/features/community/components/PostDetail";
+import { HiddenPostNotice, PostNotFound } from "@/features/community/components/PostDetail";
 import { useLife } from "@/features/shell/hooks/useLife";
 import {
   LifeHeading,
@@ -151,6 +152,13 @@ export function ServerPostEditor({
   postId?: string;
 }) {
   const app = useApp();
+  if (!postId) return <ServerPostFormWithCategories posts={api} />;
+  return <ServerPostEditForm posts={api} postId={postId} accountId={app.account?.id} />;
+}
+
+type PostEdit = { post: PublicPostDetail; checkForHiddenPost: () => Promise<PostVisibility> };
+
+function ServerPostFormWithCategories({ posts: api, edit }: { posts: PostApi; edit?: PostEdit }) {
   const categories = usePostCategories(api);
   if (categories.error)
     return (
@@ -162,27 +170,16 @@ export function ServerPostEditor({
       </div>
     );
   if (!categories.categories) return <LifeStatus loading />;
-  if (!postId)
-    return <ServerPostForm posts={api} categories={categories.categories} />;
-  return (
-    <ServerPostEditForm
-      posts={api}
-      postId={postId}
-      categories={categories.categories}
-      accountId={app.account?.id}
-    />
-  );
+  return <ServerPostForm posts={api} categories={categories.categories} edit={edit} />;
 }
 
 function ServerPostEditForm({
   posts: api,
   postId,
-  categories,
   accountId,
 }: {
   posts: PostApi;
   postId: string;
-  categories: { code: string; name: string }[];
   accountId: string | undefined;
 }) {
   const loaded = usePost(api, postId);
@@ -206,12 +203,12 @@ function ServerPostEditForm({
         action="돌아가기"
       />
     );
+  if (loaded.post.hidden) return <HiddenPostNotice post={loaded.post} />;
   return (
-    <ServerPostForm
+    <ServerPostFormWithCategories
       key={loaded.post.id}
       posts={api}
-      categories={categories}
-      post={loaded.post}
+      edit={{ post: loaded.post, checkForHiddenPost: loaded.checkForHiddenPost }}
     />
   );
 }
@@ -228,12 +225,13 @@ function readPostFields(form: HTMLFormElement) {
 function ServerPostForm({
   posts: api,
   categories,
-  post,
+  edit,
 }: {
   posts: PostApi;
   categories: { code: string; name: string }[];
-  post?: PostDetail;
+  edit?: PostEdit;
 }) {
+  const post = edit?.post;
   const app = useApp();
   const accountId = app.account?.id;
   const draftKey = accountId && postDraftKey(accountId, app.sessionGeneration, post?.id);
@@ -285,13 +283,23 @@ function ServerPostForm({
       }
     } catch (cause) {
       releaseSubmitted();
-      const errorMessage = cause instanceof ApplicationError && "status" in cause && cause.status === 409
+      let failure = cause;
+      let conflict = cause instanceof ApplicationError && "status" in cause && cause.status === 409;
+      if (conflict && edit) {
+        try {
+          if (await edit.checkForHiddenPost() !== "public") return;
+        } catch (lookupFailure) {
+          failure = lookupFailure;
+          conflict = false;
+        }
+      }
+      const errorMessage = conflict
         ? "사진을 다시 올려 주세요."
-        : cause instanceof Error ? cause.message : "저장에 실패했어요.";
+        : failure instanceof Error ? failure.message : "저장에 실패했어요.";
       let failedDraft: ReturnType<typeof savePostDraft> | undefined;
       if (
         draftKey && accountId &&
-        cause instanceof ApplicationError && cause.code === "PET_REQUIRED" &&
+        failure instanceof ApplicationError && failure.code === "PET_REQUIRED" &&
         app.isHttpSessionCurrent(accountId, app.sessionGeneration)
       ) {
         const saved = savedAttachments.current;
@@ -302,7 +310,7 @@ function ServerPostForm({
           error: photosChanged ? `${errorMessage} 사진 변경 사항은 다시 적용해 주세요.` : errorMessage,
         });
       }
-      communityFailure(cause, {
+      communityFailure(failure, {
         toLogin,
         recheckPet,
         showError: () => {
