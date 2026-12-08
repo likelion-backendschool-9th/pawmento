@@ -7,4 +7,7 @@ public interface DeleteWalksPort {
 
 	void deleteOfPet(Long petId);
 
+	// 산책 하나를 지운다. 부르는 쪽이 산책 행을 이미 잠갔다(#967-R6)
+	void deleteById(Long walkId);
+
 }

@@ -197,6 +197,22 @@ class WalkPersistenceAdapter
 		});
 	}
 
+	@Override
+	public void deleteById(Long walkId) {
+		execute(() -> {
+			// 좌표 → 일시정지 구간 → 산책 순서로 지운다. 활동(사진 포함)은 외래 키 ON DELETE CASCADE로 함께 지워진다
+			entityManager.createNativeQuery("delete from walk_points where walk_id = :walkId")
+				.setParameter("walkId", walkId)
+				.executeUpdate();
+			entityManager.createNativeQuery("delete from walk_pause_intervals where walk_id = :walkId")
+				.setParameter("walkId", walkId)
+				.executeUpdate();
+			return entityManager.createNativeQuery("delete from walks where id = :walkId")
+				.setParameter("walkId", walkId)
+				.executeUpdate();
+		});
+	}
+
 	// 이 어댑터의 모든 저장소 호출은 같은 응용 예외로 바꾼다
 	private static <T> T execute(Supplier<T> action) {
 		return MapPersistenceOperations.execute(action, WalkPersistenceUnavailableException::new);
