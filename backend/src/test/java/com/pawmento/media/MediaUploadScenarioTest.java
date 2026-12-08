@@ -835,7 +835,10 @@ class MediaUploadScenarioTest {
   @DisplayName("#33-S4 작업 임대 만료 후 재처리하며 이전 임대의 완료는 READY를 덮어쓰지 못한다")
   void leaseRecovery() throws Exception {
     Owner a = owner();
-    long id = received(a, "image/png", fixture("sample.png"));
+    byte[] bytes = fixture("sample.png");
+    long id = received(a, "image/png", bytes);
+    var asset = assets.findById(id).orElseThrow();
+    Path original = ROOT.resolve("tmp/uploads").resolve(asset.getTemporaryStorageKey() + ".upload");
     var old = workTransactions.claim().orElseThrow();
     assertThat(old.assetId()).isEqualTo(id);
     assertThat(workTransactions.claim()).isEmpty();
@@ -843,8 +846,10 @@ class MediaUploadScenarioTest {
         "update media_validation_jobs set lease_until=? where asset_id=?",
         java.sql.Timestamp.from(Instant.now().minusSeconds(1)),
         id);
+    assertThat(original).hasBinaryContent(bytes);
     drain();
     assertThat(state(id)).isEqualTo("READY");
+    assertThat(original).doesNotExist();
     workTransactions.rejected(old, "STALE_FAILURE");
     assertThat(state(id)).isEqualTo("READY");
     assertThat(jobs.findById(id).orElseThrow().getAttempts()).isEqualTo(2);
@@ -998,7 +1003,8 @@ class MediaUploadScenarioTest {
     assertThat(state(id)).isEqualTo("PROCESSING");
     assertThat(jobs.findById(id).orElseThrow().getStatus()).isEqualTo("RETRY");
     Path original = ROOT.resolve("tmp/uploads").resolve(asset.getTemporaryStorageKey() + ".upload");
-    assertThat(Files.readAllBytes(original)).isEqualTo(bytes);
+    assertThat(original).hasBinaryContent(bytes);
+    assertThat(ROOT.resolve("tmp/work")).isEmptyDirectory();
     jdbc.update(
         "update media_validation_jobs set next_attempt_at=? where asset_id=?",
         java.sql.Timestamp.from(Instant.now().minusSeconds(1)),

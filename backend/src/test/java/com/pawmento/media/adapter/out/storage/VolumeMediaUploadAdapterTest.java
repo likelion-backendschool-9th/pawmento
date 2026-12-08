@@ -1,6 +1,7 @@
 package com.pawmento.media.adapter.out.storage;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.pawmento.media.application.exception.MediaContentLimitExceededException;
 import com.pawmento.media.application.exception.MediaStorageUnavailableException;
@@ -9,6 +10,7 @@ import com.pawmento.media.domain.exception.InvalidMediaException;
 import com.pawmento.media.domain.exception.MediaSizeLimitExceededException;
 import java.io.ByteArrayInputStream;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
@@ -110,6 +112,41 @@ class VolumeMediaUploadAdapterTest {
         .isInstanceOf(MediaStorageUnavailableException.class);
     assertThatThrownBy(() -> storage.open("../escape", "content"))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("#33-S16 [장애] 서비스본 쓰기 권한이 없으면 원본과 기존 서비스본을 보존한다")
+  void deniedServiceWritePreservesFiles() throws Exception {
+    String uploadKey = UUID.randomUUID().toString();
+    String existingKey = UUID.randomUUID().toString();
+    String outputKey = UUID.randomUUID().toString();
+    byte[] input = {1, 2, 3};
+    byte[] existing = {4, 5, 6};
+    storage.store(uploadKey, new ByteArrayInputStream(input), 10);
+    storage.write(existingKey, "content", new ByteArrayInputStream(existing), 10);
+
+    Path files = root.resolve("files");
+    var permissions = Files.getPosixFilePermissions(files);
+    Path output = files.resolve(outputKey + ".media");
+    try {
+      Files.setPosixFilePermissions(files, PosixFilePermissions.fromString("r-x------"));
+      assumeFalse(Files.isWritable(files), "테스트 프로세스가 POSIX 쓰기 제한을 우회합니다.");
+      try (var source = storage.open(uploadKey, "upload")) {
+        assertThatThrownBy(() -> storage.write(outputKey, "content", source, 10))
+            .isInstanceOf(MediaStorageUnavailableException.class)
+            .hasCauseInstanceOf(AccessDeniedException.class);
+      }
+      assertThat(output).doesNotExist();
+      assertThat(uploads().resolve(uploadKey + ".upload")).hasBinaryContent(input);
+      assertThat(files.resolve(existingKey + ".media")).hasBinaryContent(existing);
+    } finally {
+      Files.setPosixFilePermissions(files, permissions);
+    }
+
+    try (var source = storage.open(uploadKey, "upload")) {
+      storage.write(outputKey, "content", source, 10);
+    }
+    assertThat(output).hasBinaryContent(input);
   }
 
   @Test
