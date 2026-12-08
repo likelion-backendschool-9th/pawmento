@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
+import com.pawmento.global.security.JwtClaims;
 import com.pawmento.postcard.application.port.in.RequestPostcardCommand;
 import com.pawmento.postcard.domain.PostcardConsentPolicy;
 import com.pawmento.postcard.domain.PostcardPolicy;
@@ -20,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   @Autowired SavePetFamilyMemberPort families;
@@ -287,11 +291,22 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
   void adminMemberLimit() throws Exception {
     long a = member(), pet = pet(a, "GARDEN"), diary = diary(a, pet, "공원");
     jdbc.update("update member set role='ADMIN' where id=?", a);
+    // 역할을 회수한 뒤에도 토큰에는 ADMIN이 남는다. 앞뒤 요청에 같은 토큰을 쓴다.
+    var token =
+        jwt()
+            .jwt(t -> t.subject("" + a).claim(JwtClaims.ROLE, "ADMIN"))
+            .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    var postcardRequest =
+        post("/api/v1/postcards?petId=" + pet)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(diarySource(diary))
+            .with(token);
+    var usageRequest = get("/api/v1/postcards/usage?petId=" + pet).with(token);
 
     for (int i = 0; i < 4; i++)
-      request(a, pet, diarySource(diary)).andExpect(status().isAccepted());
+      mvc.perform(postcardRequest).andExpect(status().isAccepted());
     assertThat(used(a)).isEqualTo(4);
-    call(a, get("/api/v1/postcards/usage?petId=" + pet))
+    mvc.perform(usageRequest)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.beta").value(true))
         .andExpect(jsonPath("$.dailyLimit").value(100))
@@ -299,11 +314,11 @@ class PostcardScenarioTest extends QuestionAnswerPostcardScenarioSupport {
         .andExpect(jsonPath("$.remainingToday").value(96));
 
     jdbc.update("update member set role='USER' where id=?", a);
-    request(a, pet, diarySource(diary))
+    mvc.perform(postcardRequest)
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").value("엽서는 베타 기간에 하루 3장까지 만들 수 있어요."));
     assertThat(rows(pet)).isEqualTo(4);
-    call(a, get("/api/v1/postcards/usage?petId=" + pet))
+    mvc.perform(usageRequest)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.dailyLimit").value(3))
         .andExpect(jsonPath("$.usedToday").value(4))
