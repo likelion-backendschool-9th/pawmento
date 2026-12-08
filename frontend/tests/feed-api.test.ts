@@ -31,6 +31,8 @@ function postDto(postId: number, overrides: Record<string, unknown> = {}) {
     createdAt: "2026-11-30T16:00:00Z",
     thumbnailUrl: null,
     commentCount: 2,
+    likeCount: 0,
+    liked: false,
     hidden: false,
     ...overrides,
   };
@@ -57,7 +59,7 @@ test("#361-S6 #361-S7 피드 주소로 프로필을 찾고, 없는 피드는 nul
 
 test("#361-S3 작성자별 글을 피드 카드로 바꾸고 숨긴 글은 뺀다", async () => {
   const { api, urls } = server(() =>
-    json(200, { posts: [postDto(9, { thumbnailUrl: "https://img/9.jpg" }), postDto(8, { hidden: true }), postDto(7)] }),
+    json(200, { posts: [postDto(9, { thumbnailUrl: "https://img/9.jpg", likeCount: 3, liked: true }), postDto(8, { hidden: true }), postDto(7)] }),
   );
 
   const visited = await api.authorPosts("3", false);
@@ -71,6 +73,10 @@ test("#361-S3 작성자별 글을 피드 카드로 바꾸고 숨긴 글은 뺀�
   // UTC 11/30 16:00은 한국 날짜로 12/1이다
   assert.equal(visited[0].date, "2026.12.01");
   assert.equal(visited[0].commentCount, 2);
+  // 좋아요 수와 내가 눌렀는지는 서버 값을 쓴다 (#992 리뷰)
+  assert.equal(visited[0].likeCount, 3);
+  assert.equal(visited[0].liked, true);
+  assert.equal(visited[1].liked, false);
 
   const own = await api.authorPosts("3", true);
   assert.equal(own[0].handle, "me");

@@ -15,6 +15,8 @@ type AuthorPostDto = {
   createdAt: string;
   thumbnailUrl: string | null;
   commentCount: number | null;
+  likeCount: number | null;
+  liked: boolean | null;
   hidden?: boolean;
 };
 
@@ -30,7 +32,7 @@ export function feedHandle(nickname: string, tag: string): string {
   return `${nickname}-${tag}`;
 }
 
-// 작성자별 글을 피드 카드 모양으로 바꾼다. 좋아요·북마크는 #364가 연결하기 전까지 0이다
+// 작성자별 글을 피드 카드 모양으로 바꾼다. 좋아요 수는 서버 값을 쓰고, 북마크는 #364가 연결하기 전까지 카드에서 숨긴다
 function toFeedPost(dto: AuthorPostDto, own: boolean): FeedPost {
   const nickname = dto.authorNickname ?? "";
   const tag = dto.authorTag ?? "";
@@ -40,7 +42,7 @@ function toFeedPost(dto: AuthorPostDto, own: boolean): FeedPost {
     authorId: toId(dto.authorId, "작성자 id"),
     author: nickname,
     authorTag: tag || undefined,
-    likeCount: 0,
+    likeCount: dto.likeCount ?? 0,
     commentCount: dto.commentCount ?? 0,
     bookmarkCount: 0,
     handle: own ? "me" : feedHandle(nickname, tag),
@@ -49,7 +51,7 @@ function toFeedPost(dto: AuthorPostDto, own: boolean): FeedPost {
     photo: dto.thumbnailUrl ?? "",
     // 한국 날짜로 보여 준다(서버 시각은 UTC)
     date: registrationDate(dto.createdAt).replaceAll("-", "."),
-    liked: false,
+    liked: dto.liked === true,
     bookmarked: false,
   };
 }
