@@ -82,7 +82,7 @@ test("#233-S2 (고침 #633: 중앙 프로필 홈, 고침 #819: 더보기 메뉴 
   assert.deepEqual(garden.map((x) => x.label), ["다이어리", "우체통", "홈", "커뮤니티", "피드"]);
   assert.equal(garden.at(-1)?.key, "mypage");
   assert.equal(garden[1].key, "mailbox");
-  assert.equal(garden[1].href, "/pets/bori/garden/mailbox");
+  assert.equal(garden[1].href, "/pets/bori/garden/mailbox/new");
   assert.equal(
     activeNavigation("/pets/bori/garden/mailbox/new", "bori"),
     "mailbox",

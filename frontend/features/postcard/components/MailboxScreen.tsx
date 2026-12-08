@@ -1,20 +1,20 @@
 "use client";
-import { PetDescription } from "@/features/pet/components/PetDescription";
+import type { JournalItem } from "@/features/diary/types/JournalItem";
 import { journalItems } from "@/features/diary/utils/journalItems";
 
 import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
-import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
-import { QuestionAnswer } from "@/components/QuestionAnswer";
 import {
   drawJournalItem,
-  postcardScenes,
 } from "@/features/postcard/utils/postcardScenes";
 import type { Pet } from "@/features/pet/types/Pet";
 import type { Postcard } from "@/features/postcard/types/Postcard";
+import { MailboxOpening, MailboxWaiting, showEnvelopeOpening } from "./MailboxOpening";
+import openingStyles from "./MailboxOpening.module.css";
 import { PostcardPaper } from "./PostcardPaper";
 import { downloadPostcard } from "../utils/downloadPostcard";
 import { useLife } from "@/features/shell/hooks/useLife";
@@ -72,14 +72,14 @@ export function MailboxScreen({
   return (
     <>
       <LifeHeading
-        label="MEMORY MAILBOX"
-        title="기억의 우체통"
-        body="우연히 펼친 기억 하나가, 새로운 수채화 장면이 되어 도착해요."
+        label="PAWMENTO"
+        title="엽서 보관함"
+        body="한 장씩 받아 모은 기억을 다시 펼쳐봐요."
       >
         <RecordActionLink icon="mail"
           href={`/pets/${pet.id}/garden/mailbox/new`}
         >
-          데모 엽서 만들기
+          새 편지 열기
         </RecordActionLink>
       </LifeHeading>
       <DemoNote>
@@ -152,194 +152,85 @@ export function MailboxScreen({
 function PostcardComposer({ pet }: { pet: Pet }) {
   const life = useLife();
   const router = useRouter();
-  const [selectedId, setSelectedId] = useState("");
+  const [selected, setSelected] = useState<JournalItem>();
   const [consent, setConsent] = useState(false);
   const [adultConfirmed, setAdultConfirmed] = useState(false);
-  const adultConfirmationNoticeId = useId();
-  const records = journalItems(life.app.state).filter(
-    (record) => record.petId === pet.id,
-  );
-  const selected = records.find((record) => record.id === selectedId);
-  const canGenerate = !life.busy && selected !== undefined && consent && adultConfirmed;
-  const referencePhoto = pet.photoUrl || selected?.photoUrl;
+  const inFlight = useRef<AbortController | null>(null);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => () => inFlight.current?.abort(), []);
+  const garden = `/pets/${pet.id}/garden`;
+  const records = journalItems(life.app.state).filter((record) => record.petId === pet.id);
+
   function draw() {
-    const pool =
-      records.length > 1
-        ? records.filter((record) => record.id !== selectedId)
-        : records;
-    setSelectedId(drawJournalItem(pool)?.id ?? "");
-  }
-  async function generate(event: React.FormEvent) {
-    event.preventDefault();
-    if (!canGenerate) return;
-    const result = await life.run(() =>
-      life.app.dependencies.life.requestPostcard(
-        life.actor,
-        pet.id,
-        pet.name,
-        [selected],
-        consent,
-        undefined,
-        pet.photoUrl,
-      ),
-    );
+    setSelected(drawJournalItem(records));
     setConsent(false);
     setAdultConfirmed(false);
-    if (result) {
-      setSelectedId("");
-      router.push(`/pets/${pet.id}/garden/mailbox/${result.id}`);
+  }
+
+  async function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || !consent || !adultConfirmed || life.busy || inFlight.current) return;
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setOpening(true);
+    const motion = showEnvelopeOpening(controller.signal);
+    try {
+      const result = await life.run(() => life.app.dependencies.life.requestPostcard(
+        life.actor, pet.id, pet.name, [selected], consent, undefined, pet.photoUrl,
+      ));
+      if (result) {
+        await motion;
+        if (!controller.signal.aborted) {
+          setSelected(undefined);
+          setConsent(false);
+          setAdultConfirmed(false);
+          router.push(`${garden}/mailbox/${result.id}?opened=1`);
+        }
+      }
+    } finally {
+      inFlight.current = null;
+      if (!controller.signal.aborted) setOpening(false);
+      controller.abort();
     }
   }
-  return (
-    <>
-      <Link className="text-link" href={`/pets/${pet.id}/garden/mailbox`}>
-        ← 기억의 우체통
-      </Link>
-      <LifeHeading
-        label="A MEMORY BECOMES A SCENE"
-        title="우연히 펼친 기억 한 장"
-        body="기록 하나를 랜덤으로 뽑고, 그날의 우리 아이를 새로운 그림 속에서 만나요."
-      />
-      <form onSubmit={generate}>
-        <div className={s.twoGrid}>
-          <section className={s.panel}>
-            <h2>1. 어떤 기억이 찾아올까요?</h2>
-            <p className={s.meta}>
-              <PetDescription name={pet.name} suffix="의 기억들 중,">일기와 기록 {records.length}개에서 한 장을 뽑아요.</PetDescription>
-            </p>
-            <button
-              type="button"
-              className="button secondary full"
-              disabled={life.busy || !records.length}
-              onClick={draw}
-            >
-              <Icon name="shuffle" size={18} />
-              {selected ? "다른 기억 랜덤으로 뽑기" : "랜덤으로 기억 뽑기"}
-            </button>
-            {selected ? (
-              <div className={s.drawnMemory} aria-live="polite">
-                <span className="badge">
-                  이번에 찾아온 기억 · {selected.recordedDate}
-                </span>
-                {selected.type === "QUESTION_ANSWER" ? (
-                  <QuestionAnswer
-                    question={selected.question}
-                    answer={selected.body}
-                  />
-                ) : (
-                  <p>{selected.body || "사진으로 남긴 소중한 순간"}</p>
-                )}
-                {selected.photoUrl && (
-                  <div className={s.sourcePhoto}>
-                    <Photo
-                      src={selected.photoUrl}
-                      alt="뽑힌 기록의 원본 사진"
-                    />
-                  </div>
-                )}
-                <small>이 기록의 상황을 바탕으로 장면을 구성해요.</small>
-              </div>
-            ) : records.length ? (
-              <div className={s.drawEmpty}>
-                <Icon name="mail" size={42} />
-                <p>
-                  어느 날의 기억이
-                  <br />
-                  작은 엽서가 되어 올까요?
-                </p>
-              </div>
-            ) : (
-              <LifeEmpty
-                title="원본 기록이 필요해요"
-                body="기억을 먼저 남긴 뒤 엽서를 만들어보세요."
-                href={`/pets/${pet.id}/diary/new`}
-                action="기록 남기기"
-                actionIcon="edit"
-              />
-            )}
-          </section>
-          <section className={s.panel}>
-            <h2>2. 그날의 장면을 수채화로</h2>
-            <div className={s.petReference}>
-              <div>
-                <Photo
-                  src={referencePhoto}
-                  alt={`${pet.name}의 외형 참고 사진`}
-                />
-              </div>
-              <section>
-                <strong>{pet.name}</strong>
-                <p>반려견 외형 참고 사진</p>
-                <small>
-                  {pet.photoUrl
-                    ? "프로필 사진"
-                    : selected?.photoUrl
-                      ? "기록에 담긴 사진"
-                      : "등록된 사진이 없어요"}
-                </small>
-              </section>
-            </div>
-            <ol className={s.creationSteps}>
-              <li>랜덤으로 뽑은 기억의 상황 읽기</li>
-              <li>반려견 사진과 상황을 함께 참조하기</li>
-              <li>그 장면 속 반려견을 새 엽서 그림으로 표현하기</li>
-            </ol>
-            <DemoNote>
-              지금은 프론트엔드 데모예요. 기록 내용에 따라 미리 준비한 코기
-              수채화 3종 중 하나를 보여줍니다. 사진을 분석하거나 새로운 이미지를
-              실시간 생성하지 않습니다. 다른 반려동물을 등록해도 코기 샘플이
-              표시돼요.
-            </DemoNote>
-            <label className={s.checkLabel}>
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(event) => setConsent(event.target.checked)}
-                required
-                disabled={life.busy}
-              />
-              <span>샘플 그림으로 보여주는 데모임을 확인했어요.</span>
-            </label>
-            <label className={s.checkLabel}>
-              <input
-                type="checkbox"
-                checked={adultConfirmed}
-                onChange={(event) => setAdultConfirmed(event.target.checked)}
-                aria-describedby={adultConfirmationNoticeId}
-                required
-                disabled={life.busy}
-              />
-              <span>만 18세 이상이에요</span>
-            </label>
-            <p id={adultConfirmationNoticeId}>AI 엽서는 만 18세 이상만 만들 수 있어요</p>
-            <p className={s.meta}>
-              기억 한 장 · 수채화 엽서 한 장
-            </p>
-            <LifeStatus error={life.error} />
-            <button
-              className="button primary full"
-              disabled={!canGenerate}
-            >
-              <Icon name="mail" size={17} />
-              {life.busy
-                ? "기억을 그림으로 옮기는 중…"
-                : "이 기억으로 데모 엽서 만들기"}
-            </button>
-            {life.busy && (
-              <div role="status" className={s.progress}>
-                <progress />
-                뽑은 기억과 참고 사진으로 엽서 미리보기를 준비해요.
-              </div>
-            )}
-          </section>
-        </div>
-      </form>
-    </>
-  );
+
+  return <MailboxOpening archiveHref={`${garden}/mailbox`} opening={opening}>
+    {!opening && <>
+      <h2>소중한 기억을 담은 편지가 도착했어요.</h2>
+      <p>함께했던 순간 중 하나를 골라 한 장의 엽서에 담아요.</p>
+    </>}
+    {opening ? <MailboxWaiting>엽서 미리보기를 준비하고 있어요.</MailboxWaiting>
+      : records.length === 0 ? <LifeEmpty title="아직 펼쳐 볼 기록이 없어요"
+        body="기억을 한 편 남기면 엽서에 담을 수 있어요." href={`/pets/${pet.id}/diary/new`} action="기록 남기기" />
+      : <form onSubmit={generate} className={openingStyles.form}>
+        <button className="button secondary full" type="button" disabled={life.busy} onClick={draw}>
+          <Icon name="shuffle" size={18} />{selected ? "다시 뽑기" : "기억 뽑기"}
+        </button>
+        {selected && <>
+          <div className={s.drawnMemory}>
+            {selected.question && <strong>{selected.question}</strong>}
+            <p>{selected.body}</p>
+            {selected.photoUrl && <div className={s.sourcePhoto}>
+              <Photo src={selected.photoUrl} alt="뽑힌 기억의 사진" />
+            </div>}
+          </div>
+          <label><input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} />
+            <span>본인은 만 18세 이상입니다. (필수)</span></label>
+          <label><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+            <span>샘플 엽서 미리보기에 동의해요. (필수)</span></label>
+          <button className="button primary full" type="submit" disabled={!consent || !adultConfirmed}>
+            <Icon name="mail" size={17} />편지 열기
+          </button>
+        </>}
+        <LifeStatus error={life.error} />
+      </form>}
+  </MailboxOpening>;
 }
+
 function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
   const life = useLife();
   const router = useRouter();
+  const justOpened = useSearchParams().get("opened") === "1";
   const current =
     life.state?.postcards.find((item) => item.id === card.id) ?? card;
   const sources = journalItems(life.app.state).filter(
@@ -350,7 +241,11 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
       ),
   );
   return (
-    <div className={s.reading}>
+    <div className={justOpened ? `${s.reading} ${openingStyles.result}` : s.reading}>
+      {justOpened ? <div className={openingStyles.resultHeader}>
+        <h1>도착한 엽서</h1>
+        <Link className="text-link" href={`/pets/${pet.id}/garden/mailbox`}>엽서 앨범</Link>
+      </div> : <>
       <Link className="text-link" href={`/pets/${pet.id}/garden/mailbox`}>
         ← 기억의 우체통
       </Link>
@@ -359,6 +254,7 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
         title={current.title}
         body="우리의 기록에서 꺼낸 작은 이야기."
       />
+      </>}
       {current.status === "PROCESSING" ? (
         <div className={s.empty} role="status">
           <progress />
@@ -411,36 +307,8 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
         </div>
       ) : (
         <>
-          <PostcardPaper card={current} petName={pet.name} />
-          {current.demoArtwork && (
-            <section className={`${s.panel} ${s.artworkProvenance}`}>
-              <span className="badge">
-                수채화 샘플 · {postcardScenes[current.demoArtwork.scene].title}
-              </span>
-              <h2>이 기억이 한 장의 그림으로</h2>
-              <p>
-                <PetDescription name={pet.name} suffix="의 사진과 기록으로,">엽서를 만드는 데모예요. 그림은 준비된 코기 샘플입니다.</PetDescription>
-              </p>
-              {current.demoArtwork.referencePhotoUrl && (
-                <div className={s.petReference}>
-                  <div>
-                    <Photo
-                      src={current.demoArtwork.referencePhotoUrl}
-                      alt="엽서에 연결한 반려견 참고 사진"
-                    />
-                  </div>
-                  <section>
-                    <strong>{pet.name}의 참고 사진</strong>
-                    <small>새 장면 속 외형을 참고할 사진</small>
-                  </section>
-                </div>
-              )}
-              <details>
-                <summary>이 기록으로 구성한 장면 설명</summary>
-                <p>{current.demoArtwork.prompt}</p>
-              </details>
-            </section>
-          )}
+          <div className={justOpened ? openingStyles.revealCard : undefined}><PostcardPaper card={current} petName={pet.name} recordedDate={sources[0]?.recordedDate}
+            sourceAction={sources[0] && <Link className="text-link" href={`/pets/${pet.id}/${sources[0].type === "QUESTION_ANSWER" ? "questions/answers" : "diary"}/${sources[0].id}`}>원본 기록 보기</Link>} /></div>
           <div className={s.inlineActions}>
             <button
               className="button secondary"
@@ -462,14 +330,18 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
               className="button primary"
               onClick={() =>
                 void life.run(
-                  () => downloadPostcard(current, pet.name),
+                  () => downloadPostcard(current, pet.name, sources[0]?.recordedDate),
                   "엽서 파일을 준비했어요.",
                 )
               }
             >
               <Icon name="download" size={16} />
-              엽서 다운로드
+              엽서 파일 저장
             </button>
+            {current.imageUrl && <a className="button secondary" href={current.imageUrl} download>
+              <Icon name="download" size={16} />이미지 다운로드
+            </a>}
+            <Link className="text-link" href={`/pets/${pet.id}/garden`}>정원으로 돌아가기</Link>
             <button
               className="text-link danger"
               onClick={() => {

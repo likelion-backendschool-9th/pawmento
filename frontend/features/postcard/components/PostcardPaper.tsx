@@ -8,13 +8,19 @@ import s from "./PostcardPaper.module.css";
 export function PostcardPaper({
   card,
   petName,
+  recordedDate,
+  sourceAction,
 }: {
   card: Postcard;
+  recordedDate?: string;
+  sourceAction?: ReactNode;
   petName: string;
 }) {
   return (
     <PostcardPaperLayout
       card={card}
+      recordedDate={recordedDate}
+      sourceAction={sourceAction}
       petName={petName}
       illustrated={Boolean(card.demoArtwork)}
       imageUrl={card.imageUrl}
@@ -33,6 +39,9 @@ export function PostcardPaperLayout({
   imageUrl,
   imageAlt,
   artworkStatus,
+  recordedDate,
+  sourceAction,
+  aiGenerated,
   note,
 }: {
   card: Pick<Postcard, "title" | "text" | "createdAt">;
@@ -41,9 +50,19 @@ export function PostcardPaperLayout({
   imageUrl?: string;
   imageAlt: string;
   artworkStatus?: ReactNode;
+  recordedDate?: string;
+  sourceAction?: ReactNode;
+  aiGenerated?: boolean;
   note?: string;
 }) {
   const [back, setBack] = useState(false);
+  const [turned, setTurned] = useState(false);
+  const date = (recordedDate ?? card.createdAt).slice(0, 10);
+  function turn(next: boolean) {
+    if (next === back) return;
+    setTurned(true);
+    setBack(next);
+  }
   return (
     <section className={s.stationery} aria-label="기억 엽서">
       <div className={s.toolbar}>
@@ -54,14 +73,14 @@ export function PostcardPaperLayout({
           <button
             type="button"
             aria-pressed={!back}
-            onClick={() => setBack(false)}
+            onClick={() => turn(false)}
           >
             그림 앞면
           </button>
           <button
             type="button"
             aria-pressed={back}
-            onClick={() => setBack(true)}
+            onClick={() => turn(true)}
           >
             편지 뒷면
           </button>
@@ -69,6 +88,8 @@ export function PostcardPaperLayout({
       </div>
       <div className={s.stage}>
         <article
+          key={back ? "back" : "front"}
+          data-turned={turned}
           className={`${s.paper} ${back ? s.back : s.front}`}
           aria-label={back ? "엽서 뒷면" : "엽서 앞면"}
         >
@@ -79,9 +100,10 @@ export function PostcardPaperLayout({
                 <h2>{card.title}</h2>
                 <p>{card.text}</p>
                 <small>
-                  {card.createdAt.slice(0, 10).replaceAll("-", ". ")} · 함께
-                  남긴 기억에서
+                  {date.replaceAll("-", ". ")} · {recordedDate ? "기록 날짜" : "엽서 날짜"}
                 </small>
+                {aiGenerated && <p className={s.aiLabel}>AI가 기록을 바탕으로 재구성한 엽서</p>}
+                {sourceAction}
               </div>
               <div className={s.address}>
                 <div className={s.postage} aria-label="발자국 기념 우표와 소인">
@@ -90,7 +112,7 @@ export function PostcardPaperLayout({
                     <br />
                     <small>MEMORY POST</small>
                     <br />
-                    {card.createdAt.slice(0, 10)}
+                    {date}
                   </span>
                   <span className={s.stamp}>
                     <Icon name="paw" size={31} />
@@ -126,11 +148,11 @@ export function PostcardPaperLayout({
               </div>
               <div className={s.caption}>
                 <div>
-                  <span>OUR LITTLE POSTCARD</span>
+                  <span>{recordedDate ? "기록 날짜" : "엽서 날짜"}</span>
                   <h2>{card.title}</h2>
                 </div>
                 <small>
-                  {card.createdAt.slice(0, 10).replaceAll("-", ". ")}
+                  {date.replaceAll("-", ". ")}
                   <br />
                   PawMento
                 </small>
@@ -141,7 +163,7 @@ export function PostcardPaperLayout({
       </div>
       <div className={s.under}>
         <span>{back ? "02 / 02 · 편지와 주소" : "01 / 02 · 추억의 그림"}</span>
-        <button type="button" onClick={() => setBack(!back)}>
+        <button type="button" onClick={() => turn(!back)}>
           <Icon name="shuffle" size={16} />
           엽서 뒤집기
         </button>

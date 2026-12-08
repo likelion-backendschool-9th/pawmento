@@ -51,7 +51,7 @@ async function readPostcardAssets(signal?: AbortSignal) {
   return { background, font, license };
 }
 
-export async function downloadPostcard(card: Postcard, petName: string) {
+export async function downloadPostcard(card: Postcard, petName: string, recordedDate?: string) {
   let image: PostcardImage | undefined;
   if (card.imageUrl) {
     if (card.imageUrl.startsWith("data:"))
@@ -85,7 +85,7 @@ export async function downloadPostcard(card: Postcard, petName: string) {
   savePostcardHtml(card.id, postcardHtml({
     title: card.title,
     text: card.text,
-    date: card.createdAt.slice(0, 10),
+    date: (recordedDate ?? card.createdAt).slice(0, 10),
     petName,
     image,
     variant: card.demoArtwork ? "demo-artwork" : "demo-photo",

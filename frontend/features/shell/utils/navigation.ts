@@ -40,7 +40,7 @@ export function appNavigation(
     mode === "GARDEN"
       ? {
           key: "mailbox",
-          href: base ? `${base}/garden/mailbox` : "/pets",
+          href: base ? `${base}/garden/mailbox/new` : "/pets",
           label: "우체통",
           icon: "mail",
         }

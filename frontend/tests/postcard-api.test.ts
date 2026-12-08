@@ -392,7 +392,7 @@ test("#129-S7 회원 한도와 전체 한도에서 서버 안내와 갱신된 �
       assert.equal(updatedUsage, undefined);
     } else {
       assert.deepEqual(updatedUsage, {
-        showBeta: true, remainingToday, remainingLabel: `오늘 내 남은 횟수 ${remainingToday}장`, limitNotice,
+        showBeta: true, remainingToday, dailyLimit: usage.dailyLimit, remainingLabel: `오늘 내 남은 횟수 ${remainingToday}장`, limitNotice,
       }, message);
     }
     const remainingAfterConflict = updatedUsage?.remainingToday;
@@ -530,6 +530,7 @@ test("#129-S1 우체통과 작성 경로를 판정하고 서버 사용량을 표
   assert.deepEqual(await loadMailboxUsage(access, owner.id, api), {
     showBeta: true,
     remainingToday: 2,
+    dailyLimit: usage.dailyLimit,
     remainingLabel: "오늘 내 남은 횟수 2장",
     limitNotice: "서비스 전체 한도가 차면 남은 횟수가 있어도 만들 수 없어요",
   });
