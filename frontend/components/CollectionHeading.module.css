@@ -2,6 +2,8 @@
   margin: 5px 0 22px;
 }
 .titleRow {
+  /* 다이어리 탭마다 오른쪽 버튼 유무와 상관없이 같은 높이(#1007-S27) */
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;

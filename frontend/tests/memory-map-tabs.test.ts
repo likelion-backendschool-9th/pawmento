@@ -28,7 +28,7 @@ test("#1007-S23 산책 기록은 본문 여백을 두고, 산책하기만 지도
   assert.equal(shellLayout("/pets/7/map", "7", "GARDEN").fillMap, false);
   const dailyWalks = shellLayout("/pets/7/map/walks", "7", "ACTIVE");
   assert.equal(dailyWalks.fillMap, false);
-  assert.equal(dailyWalks.active, "places");
+  assert.equal(dailyWalks.fillMap, false);
   assert.equal(shellLayout("/pets/7/map/walk", "7", "ACTIVE").fillMap, true);
   assert.equal(shellLayout("/places", undefined).fillMap, true);
 });
@@ -36,4 +36,12 @@ test("#1007-S23 산책 기록은 본문 여백을 두고, 산책하기만 지도
 test("#1007-S24 두 칸이 같은 문구를 쓰고, 일반 모드는 걸은 길을 말하지 않는다", () => {
   assert.equal(memoryMapIntro("GARDEN"), "함께 걸은 길과 추억을 남긴 장소를 다시 만나요.");
   assert.ok(!memoryMapIntro("ACTIVE").includes("걸은 길"));
+});
+
+test("#1007-S26 일반 모드의 산책하기·산책 기록은 하단 메뉴의 지도를 켜지 않는다", () => {
+  assert.equal(shellLayout("/pets/7/map/walk", "7", "ACTIVE").active, null);
+  assert.equal(shellLayout("/pets/7/map/walks", "7", "ACTIVE").active, null);
+  assert.equal(shellLayout("/pets/7/map/walks/2026-12-08", "7", "ACTIVE").active, null);
+  assert.equal(shellLayout("/places", undefined).active, "places");
+  assert.equal(shellLayout("/pets/7/map/walks", "7", "GARDEN").active, "diary");
 });
