@@ -135,8 +135,8 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, HidePostPo
 	}
 
 	@Override
-	public Optional<Post> findByIdForCommentCreation(Long postId) {
-		return postJpaRepository.lockForCommentCreation(postId).flatMap(this::findById).filter(post -> !post.isHidden());
+	public Optional<Post> findVisibleByIdForInteraction(Long postId) {
+		return postJpaRepository.lockForInteraction(postId).flatMap(this::findById).filter(post -> !post.isHidden());
 	}
 
 	@Override

@@ -35,6 +35,7 @@ import com.pawmento.community.application.port.in.ListPostCategoriesQuery;
 import com.pawmento.community.application.port.in.ListPostCategoriesUseCase;
 import com.pawmento.community.application.port.in.ListPostsQuery;
 import com.pawmento.community.application.port.in.ListPostsUseCase;
+import com.pawmento.community.application.port.in.PostLikeUseCase;
 import com.pawmento.global.security.LoginMember;
 
 import jakarta.validation.Valid;
@@ -51,6 +52,7 @@ public class PostController {
 	private final GetPostUseCase getPostUseCase;
 	private final EditPostUseCase editPostUseCase;
 	private final DeletePostUseCase deletePostUseCase;
+	private final PostLikeUseCase postLikeUseCase;
 	private final ListPostCategoriesUseCase listPostCategoriesUseCase;
 	private final CreateCommentUseCase createCommentUseCase;
 	private final ListCommentsUseCase listCommentsUseCase;
@@ -101,6 +103,16 @@ public class PostController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void delete(@LoginMember Long memberId, @PathVariable Long postId) {
 		deletePostUseCase.delete(new DeletePostCommand(memberId, postId));
+	}
+
+	@PutMapping("/{postId}/like")
+	PostLikeUseCase.Result like(@LoginMember Long memberId, @PathVariable Long postId) {
+		return postLikeUseCase.like(memberId, postId);
+	}
+
+	@DeleteMapping("/{postId}/like")
+	PostLikeUseCase.Result unlike(@LoginMember Long memberId, @PathVariable Long postId) {
+		return postLikeUseCase.unlike(memberId, postId);
 	}
 
 	@PostMapping("/{postId}/comments")

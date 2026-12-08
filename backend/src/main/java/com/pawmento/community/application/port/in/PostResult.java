@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.domain.Post;
+import com.pawmento.community.domain.PostLikeState;
 
 // 작성자 표시 정보는 LoadPostAuthorsPort가 채운다 (#361-S3, #361-S18)
 public record PostResult(
@@ -20,17 +21,21 @@ public record PostResult(
 		Instant updatedAt,
 		List<Long> attachmentIds,
 		Long commentCount,
+		Long likeCount,
+		Boolean liked,
 		boolean hidden,
 		String hiddenNotice) {
 
 	private static final String HIDDEN_NOTICE = "운영 정책에 따라 숨겨진 글이에요.";
 
-	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds, Long commentCount) {
+	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds, Long commentCount,
+			PostLikeState likes) {
 		boolean hidden = post.isHidden();
 		return new PostResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), hidden ? null : post.getBody(), author.visibleId(post.getAuthorId()), author.nickname(),
 				author.tag(), post.getCreatedAt(), post.getUpdatedAt(), hidden ? List.of() : attachmentIds,
-				hidden ? null : commentCount, hidden, hidden ? HIDDEN_NOTICE : null);
+				hidden ? null : commentCount, hidden ? null : likes.likeCount(), hidden ? null : likes.liked(),
+				hidden, hidden ? HIDDEN_NOTICE : null);
 	}
 
 }

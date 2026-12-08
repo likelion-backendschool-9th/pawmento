@@ -14,10 +14,12 @@ import com.pawmento.community.application.port.out.CountPostCommentsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort;
 import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAuthor;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
+import com.pawmento.community.application.port.out.LoadPostLikesPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
+import com.pawmento.community.domain.PostLikeState;
 
 import lombok.RequiredArgsConstructor;
 
@@ -31,6 +33,7 @@ public class ListPostsService implements ListPostsUseCase {
 	private final LoadPostAuthorsPort loadPostAuthorsPort;
 	private final PostAttachmentsPort postAttachmentsPort;
 	private final CountPostCommentsPort countPostCommentsPort;
+	private final LoadPostLikesPort loadPostLikesPort;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -50,10 +53,12 @@ public class ListPostsService implements ListPostsUseCase {
 		List<Long> postIds = page.stream().map(Post::getId).toList();
 		Map<Long, Long> firstAttachments = postAttachmentsPort.findFirstIds(postIds);
 		Map<Long, Long> commentCounts = countPostCommentsPort.countByPostIds(postIds);
+		Map<Long, PostLikeState> likes = loadPostLikesPort.loadByPostIds(postIds, query.memberId());
 		return new PostPageResult(
 				page.stream()
 					.map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()),
-							firstAttachments.get(post.getId()), commentCounts.getOrDefault(post.getId(), 0L)))
+							firstAttachments.get(post.getId()), commentCounts.getOrDefault(post.getId(), 0L),
+							likes.getOrDefault(post.getId(), PostLikeState.EMPTY)))
 					.toList(),
 				nextCursor);
 	}

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -115,6 +116,25 @@ class CommunityAccessScenarioTest {
 				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 			mvc.perform(get(path).cookie(expired)).andExpect(statusForRequest(401));
 		}
+	}
+
+	@Test
+	@DisplayName("#364-S6 [권한] 로그인하지 않은 좋아요 등록은 401이다")
+	void likeRequiresLogin() throws Exception {
+		mvc.perform(put(POSTS + "/{postId}/like", 1L)).andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+	}
+
+	@Test
+	@DisplayName("#364-S6 [권한] 반려동물이 없는 회원의 좋아요 등록은 403 PET_REQUIRED다")
+	void likeRequiresPetAccess() throws Exception {
+		Member author = login("보호자");
+		createPet(author);
+		long postId = createdPostId(writePost(author, POST_BODY));
+		Member reader = login("반려동물 없는 회원");
+
+		expectPetRequired(mvc.perform(put(POSTS + "/{postId}/like", postId).cookie(reader.cookie())));
+		assertThat(jdbc.queryForObject("select count(*) from post_likes where post_id = ?", Long.class, postId)).isZero();
 	}
 
 	@Test
