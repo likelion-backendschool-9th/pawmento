@@ -225,6 +225,34 @@ class AdminReportImageScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#865-S3 media는 확인한 자리에서 파일을 열고, 파일을 다시 열 때는 지금 권한과 보관본을 다시 확인한다")
+	void opensFileWhereAccessIsChecked() throws Exception {
+		Member author = loginWithPet();
+		Member reporter = login();
+		long image = upload(author, "sample.png", "image/png");
+		drainWork();
+		long reportId = report(reporter, create(author, List.of(image)));
+		Long adminId = createMember(MemberRole.ADMIN);
+		var query = new GetReportEvidenceMediaQuery(adminId, reportId, image, false);
+
+		// 확인한 뒤 응답을 쓰기 전에 역할이 회수돼도, 이미 확인하고 연 파일만 읽힌다. 다시 열려면 지금 역할로 거절된다 (PR #1021 리뷰)
+		var revoked = evidence.get(query);
+		jdbc.update("UPDATE member SET role = 'USER' WHERE id = ?", adminId);
+		try (var in = revoked.content().get()) {
+			assertThat(in.readAllBytes()).isNotEmpty();
+		}
+		assertThatThrownBy(() -> revoked.content().get()).isInstanceOf(MediaAssetNotFoundException.class);
+
+		// 보관본이 정리된 뒤 다시 열려고 해도 거절된다
+		jdbc.update("UPDATE member SET role = 'ADMIN' WHERE id = ?", adminId);
+		var cleared = evidence.get(query);
+		cleared.content().get().close();
+		new TransactionTemplate(transactionManager)
+			.executeWithoutResult(status -> clearSnapshots.clearOfAuthor(author.id()));
+		assertThatThrownBy(() -> cleared.content().get()).isInstanceOf(MediaAssetNotFoundException.class);
+	}
+
+	@Test
 	@DisplayName("#865-S3 양의 정수가 아닌 신고·이미지 id는 400 VALIDATION이다")
 	void rejectsInvalidIds() throws Exception {
 		Cookie admin = adminSession();

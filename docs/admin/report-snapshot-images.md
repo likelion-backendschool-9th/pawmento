@@ -102,6 +102,7 @@
   - 목적이 `COMMUNITY_POST_ATTACHMENT`이고 상태가 `READY`, `DELETING`, `files_retained_at`이 있는 `DELETED` 중 하나이며 검증된 원본(`verified`)이 있을 때만 읽는다. 그 밖은 기존 예외(없음 404, 상태 409)와 같게 거절한다.
   - `DELETING`도 읽는다. 작성자가 이미지를 뺀 직후 작업 처리가 돌기 전에도 파일은 있고, 스냅샷이 가리키면 작업 처리가 파일을 보존하기 때문이다(#498-R2).
   - 포트가 읽기 권한을 스스로 확인한다. 파일을 열기 전에 새 출력 포트 `CheckReportEvidenceAccessPort.canRead(memberId, reportId, assetId)`를 부르고, 거짓이면 없음(404)과 같이 거절한다. 이 출력 포트는 새 media 어댑터가 report의 새 입력 포트 `CanReadReportEvidenceUseCase`를 불러 구현한다. 기존 `MediaReferenceAdapter`가 report의 `HasReportSnapshotAttachmentUseCase`를 부르는 것과 같은 방향이다. (고침 #865: PR #1001 리뷰)
+  - 포트는 확인을 통과한 그 자리에서 파일을 열어 결과에 담는다. 열기를 응답을 쓸 때(`getInputStream`)로 미루면 그사이 권한 회수나 보관본 정리를 다시 보지 않고 파일을 읽게 되기 때문이다. 응답이 스트림을 다시 달라고 하면(Range 요청 등) 같은 확인을 다시 한 뒤에 연다. HEAD는 열어 둔 스트림을 닫고 본문 없이 답한다. 관리자 경로의 report 서비스(`GetReportImageService`)는 트랜잭션을 열지 않는다. 열면 media의 확인이 그 트랜잭션에 참여해 report가 먼저 읽은 회원을 다시 쓸 수 있어서, media의 확인이 자기 트랜잭션에서 지금 DB 값을 읽게 한다. (고침 #865: PR #1021 리뷰)
   - `CanReadReportEvidenceUseCase`는 한 트랜잭션에서 요청한 회원이 지금 DB 역할로 ADMIN인지(`CheckReportAdminAccessPort`), 신고가 있고 보관본이 정리되지 않았는지, 그 신고의 스냅샷 이미지에 `assetId`가 있는지를 모두 볼 때만 참이다. 예외를 던지지 않고 참·거짓만 돌려준다.
   - 그래서 다른 호출자가 report의 관리자 경로를 거치지 않고 이 포트를 불러도, 관리자 권한과 이 신고·이미지 관계가 없으면 보존 이미지를 읽을 수 없다. 호출자를 구조 검사로 제한하지는 않는다. 처음에는 report가 먼저 확인하고 media는 `InspectReportSnapshotPort.isInReportSnapshot(assetId)`로 어떤 신고든 가리키는지만 다시 보려 했는데, 그 검사로는 권한 없는 호출을 막지 못해 바꿨다.
   - report의 관리자 경로는 지금처럼 먼저 확인해 403(관리자 아님)과 404(관계 없음)를 가른다. media의 확인은 마지막 관문이라 두 번 확인한다. 두 확인 사이에 보관본이 정리되면 media가 404로 거절한다.

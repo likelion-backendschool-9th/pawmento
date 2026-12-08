@@ -1,5 +1,6 @@
 package com.pawmento.report.adapter.in.web;
 
+import java.io.IOException;
 import java.io.InputStream;
 
 import org.springframework.core.io.AbstractResource;
@@ -78,9 +79,20 @@ class AdminReportImageController {
 			.header(HttpHeaders.CONTENT_DISPOSITION,
 					ContentDisposition.inline().filename(file.filename()).build().toString());
 		if (request.getMethod().equals("HEAD")) {
+			// media가 확인과 함께 파일을 열어 두므로 본문을 보내지 않을 때는 닫는다
+			closeQuietly(file);
 			return response.contentLength(file.sizeBytes()).build();
 		}
 		return response.body(new ImageResource(file));
+	}
+
+	private static void closeQuietly(File file) {
+		try (InputStream ignored = file.content().get()) {
+			// 닫기만 한다
+		}
+		catch (IOException ignored) {
+			// 이미 응답 헤더만 보내므로 닫기 실패는 응답에 영향이 없다
+		}
 	}
 
 	private static final class ImageResource extends AbstractResource {

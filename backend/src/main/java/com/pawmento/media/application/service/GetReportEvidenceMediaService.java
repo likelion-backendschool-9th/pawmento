@@ -12,6 +12,8 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.MediaPurpose;
 import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.media.domain.exception.MediaStateConflictException;
+import java.io.InputStream;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,24 +29,42 @@ public class GetReportEvidenceMediaService implements GetReportEvidenceMediaUseC
   @Override
   @Transactional(readOnly = true)
   public GetMediaPreviewResult get(GetReportEvidenceMediaQuery q) {
-    // 호출자가 먼저 확인했어도 파일을 열기 전 마지막으로 다시 본다. 권한이나 관계가 없으면 자산이 있는지도 알리지 않는다
+    var a = check(q);
+    var v = a.getVerified();
+    String mime = q.thumbnail() ? "image/jpeg" : v.mimeType();
+    // 파일 이름은 커뮤니티 첨부 경로(GetAttachedMediaService)와 같게 만든다
+    String ext = mime.equals("image/jpeg") ? "jpg" : "png";
+    // 검사를 통과한 이 자리에서 파일을 연다. 열기를 응답을 쓸 때로 미루면 그사이 권한 회수나 보관본 정리를 다시 보지 않고
+    // 파일을 읽게 된다. 검사에 실패하면 위에서 예외라 파일을 열지 않는다. 받은 쪽은 스트림을 닫아야 한다.
+    // 응답이 스트림을 다시 달라고 하면(Range 요청 등) 같은 검사를 다시 한 뒤에 연다 (PR #1021 리뷰)
+    var opened = new AtomicReference<InputStream>(open(a, q));
+    return new GetMediaPreviewResult(
+        "media-" + a.getId() + "." + ext,
+        mime,
+        q.thumbnail() ? v.thumbnailSizeBytes() : v.sizeBytes(),
+        () -> {
+          InputStream first = opened.getAndSet(null);
+          return first != null ? first : open(check(q), q);
+        });
+  }
+
+  // 호출자가 먼저 확인했어도 파일을 열기 전 마지막으로 다시 본다. 권한이나 관계가 없으면 자산이 있는지도 알리지 않는다.
+  // get의 트랜잭션에서 처음 읽으므로 관리자 역할과 신고·이미지 관계는 지금 DB 값이다. 호출하는 report 서비스는 이 확인이
+  // 자기 트랜잭션에 참여하지 않게 트랜잭션을 열지 않는다. 다시 열 때는 트랜잭션 밖이라 각 조회가 새로 읽는다 (PR #1021 리뷰)
+  private MediaAsset check(GetReportEvidenceMediaQuery q) {
     if (!reports.canRead(q.memberId(), q.reportId(), q.assetId()))
       throw new MediaAssetNotFoundException();
     var a = load.findById(q.assetId()).orElseThrow(MediaAssetNotFoundException::new);
     if (!readable(a))
       throw new MediaStateConflictException(
           MediaStateConflictException.Reason.ATTACHMENT_UNAVAILABLE);
-    var v = a.getVerified();
-    if (q.thumbnail() && v.thumbnailSizeBytes() == null)
+    if (q.thumbnail() && a.getVerified().thumbnailSizeBytes() == null)
       throw new MediaThumbnailNotFoundException();
-    String mime = q.thumbnail() ? "image/jpeg" : v.mimeType();
-    // 파일 이름은 커뮤니티 첨부 경로(GetAttachedMediaService)와 같게 만든다
-    String ext = mime.equals("image/jpeg") ? "jpg" : "png";
-    return new GetMediaPreviewResult(
-        "media-" + a.getId() + "." + ext,
-        mime,
-        q.thumbnail() ? v.thumbnailSizeBytes() : v.sizeBytes(),
-        () -> files.open(v.storageKey(), q.thumbnail() ? "thumbnail" : "content"));
+    return a;
+  }
+
+  private InputStream open(MediaAsset a, GetReportEvidenceMediaQuery q) {
+    return files.open(a.getVerified().storageKey(), q.thumbnail() ? "thumbnail" : "content");
   }
 
   // DELETING은 작업 처리가 돌기 전이라 파일이 있고, 스냅샷이 가리키면 처리가 파일을 보존한다 (#498-R2)
