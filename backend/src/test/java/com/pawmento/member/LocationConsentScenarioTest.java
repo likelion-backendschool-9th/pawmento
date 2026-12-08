@@ -13,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -33,6 +35,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
+import com.pawmento.diary.application.port.in.CreateDiaryEntryCommand;
+import com.pawmento.diary.application.port.in.CreateDiaryEntryUseCase;
+import com.pawmento.diary.application.port.in.DiaryLocationChange;
+import com.pawmento.diary.application.port.in.DiaryWriteFeatures;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
@@ -44,6 +50,7 @@ import com.pawmento.member.application.port.in.GetLocationConsentQuery;
 import com.pawmento.member.application.port.in.GetLocationConsentUseCase;
 import com.pawmento.member.application.port.in.MemberLocationGateUseCase;
 import com.pawmento.member.application.port.in.ProcessLocationRevocationsUseCase;
+import com.pawmento.member.application.port.in.RecordLegacyLocationRevocationUseCase;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
@@ -51,7 +58,9 @@ import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 import com.pawmento.member.domain.LocationRevocationStatus;
 import com.pawmento.member.application.service.RevokedLocationUsageEraser;
 import com.pawmento.support.PawmentoSpringTest;
+import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
+import com.pawmento.support.TestClock;
 
 import jakarta.servlet.http.Cookie;
 
@@ -97,6 +106,18 @@ class LocationConsentScenarioTest {
 
 	@Autowired
 	private SaveLocationRevocationPort saveLocationRevocationPort;
+
+	@Autowired
+	private RecordLegacyLocationRevocationUseCase recordLegacyLocationRevocation;
+
+	@Autowired
+	private PetRegistrationPhotos pets;
+
+	@Autowired
+	private CreateDiaryEntryUseCase createDiary;
+
+	@Autowired
+	private TestClock clock;
 
 	@Test
 	@DisplayName("#506-S13 위치정보에 동의하지 않고 가입했거나 옛 버전에 동의한 회원은 locationConsentRequired가 true이고 위치 기능 확인에서 LocationConsentRequiredException으로 막힌다. 지금 버전에 동의한 회원은 false이고 통과한다. 동의 조회(#678)는 예외 없이 같은 판단과 지금 약관 버전을 돌려준다. 403 응답은 위치 기능 API를 막는 8단계(#506-S15)에서 확인한다")
@@ -156,6 +177,47 @@ class LocationConsentScenarioTest {
 		me(email).andExpect(jsonPath("$.locationConsentRequired").value(true));
 		assertThatThrownBy(() -> checkLocationConsent.requireConsent(idOf(email)))
 			.isInstanceOf(LocationConsentRequiredException.class);
+	}
+
+	@Test
+	@DisplayName("#597-S6·S10 구 철회 뒤 재동의한 회원의 늦은 요청은 새 접수 ID로 대조 기록에 남고, 현재 동의·세대·지도 핀을 바꾸거나 파기 작업을 만들지 않는다")
+	void recordDelayedLegacyRevocationWithoutTouchingCurrentConsent() throws Exception {
+		String email = signUp(true);
+		Long memberId = idOf(email);
+		Cookie cookie = cookie(email);
+		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie))
+			.andExpect(status().isNoContent());
+		agree(cookie, "{\"version\":1}").andExpect(status().isNoContent());
+		long petId = pets.createReadyPet(memberId, "보리", "DOG", null).petId();
+		long diaryId = createDiary.create(new CreateDiaryEntryCommand(memberId, petId, "재동의 뒤에 남긴 기록",
+				LocalDate.now(clock), new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.5, 127.0, "공원")),
+				"산책")).diaryId();
+		var pinBefore = jdbcTemplate.queryForMap("select * from diary_location where diary_id = ?", diaryId);
+		Instant receivedAt = Instant.parse("2026-12-09T02:03:04.123456Z");
+		clock.setInstant(receivedAt);
+
+		UUID first = new TransactionTemplate(transactionManager).execute(status -> {
+			UUID receiptId = recordLegacyLocationRevocation.record(memberId);
+			status.setRollbackOnly();
+			return receiptId;
+		});
+		UUID repeated = recordLegacyLocationRevocation.record(memberId);
+
+		assertThat(repeated).isNotEqualTo(first);
+		var recorded = jdbcTemplate.query("""
+				select receipt_id, match_status, received_at from legacy_location_revocation_receipt
+				where member_id = ?
+				""", (rs, row) -> {
+			assertThat(rs.getString("match_status")).isEqualTo("UNMATCHED");
+			assertThat(rs.getTimestamp("received_at").toInstant()).isEqualTo(receivedAt);
+			return rs.getObject("receipt_id", UUID.class);
+		}, memberId);
+		assertThat(recorded).containsExactlyInAnyOrder(first, repeated);
+		assertThat(locationConsentVersionOf(email)).isEqualTo(1);
+		assertThat(revisionOf(email)).isEqualTo(2);
+		assertThat(jdbcTemplate.queryForMap("select * from diary_location where diary_id = ?", diaryId))
+			.isEqualTo(pinBefore);
+		assertThat(revocations(memberId)).isZero();
 	}
 
 	@Test
