@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { createHttpMemberSource } from "../api/adminMemberSource";
+import { AdminMemberExtras } from "./AdminMemberExtras";
 import { AdminMemberLookup } from "./AdminMemberLookup";
+import { adminReportHref } from "./AdminReportScreen";
 
-// 실제 /admin/members. 검색어는 화면 주소에도 두지 않는다. 소유 수와 신고 이력은 #748이 연결될 때 연다 (#665-R2).
+// 실제 /admin/members. 검색어는 화면 주소에도 두지 않는다 (#665-R2). 찾은 회원 아래에 소유 수와 관련 신고를 연다 (#748-R3).
+// 신고 ID를 누르면 그 신고의 상태 목록 옆에 상세가 열린다. 신고 화면은 신고 ID를 주소에 둔다 (#745-R1).
 // 신고 상세의 ‘회원 보기’로 열리면 넘겨받은 회원 ID로 바로 조회하고, 받은 ID는 바로 비운다 (#745-R5)
 export function AdminMemberScreen({ handoff = null, onTake }: { handoff?: string | null; onTake?: () => void }) {
   const { dependencies } = useApp();
@@ -16,5 +19,8 @@ export function AdminMemberScreen({ handoff = null, onTake }: { handoff?: string
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <AdminMemberLookup source={source} placeholder="101 또는 닉네임#0101"
     initialQuery={initial === null ? null : { memberId: initial }} initialInput={initial ?? undefined}
-    loginHref={`/sign-in?returnTo=${encodeURIComponent("/admin/members")}`} />;
+    loginHref={`/sign-in?returnTo=${encodeURIComponent("/admin/members")}`}>
+    {(member, { request, deny }) => <AdminMemberExtras key={request} member={member} source={dependencies.adminMembers}
+      reportHref={(item) => adminReportHref({ status: item.status, cursor: null, reportId: item.reportId })} onDenied={deny} />}
+  </AdminMemberLookup>;
 }

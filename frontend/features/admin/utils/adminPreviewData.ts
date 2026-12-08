@@ -8,6 +8,9 @@ import type {
   AdminQuestionRow, AdminQuestionSource, QuestionListFilter, QuestionMode,
 } from "../types/adminQuestion.ts";
 import type { ActivationDay, AdminOverviewSource } from "../types/adminOverview.ts";
+import type {
+  AdminMemberReportItem, AdminMemberReportPage, AdminMemberReportQuery, AdminMemberReportSource, MemberReportRelation,
+} from "../types/adminMember.ts";
 import { normalizeQuestionInput } from "./questionListState.ts";
 import { addDays } from "./overviewState.ts";
 export type ReportStatus = "대기" | "처리 완료" | "기각";
@@ -138,7 +141,6 @@ export function toPreviewReportDetail(report: PreviewReport): AdminReportDetailI
 }
 
 export type MemberStatus = "정상";
-export type MemberReportRole = "신고자" | "신고 대상 작성자";
 
 export type PreviewMember = {
   id: string;
@@ -147,26 +149,14 @@ export type PreviewMember = {
   joinedAt: string;
   status: MemberStatus;
   petRoles: ("소유" | "가족")[];
-  reportRelations: Partial<Record<string, { role: MemberReportRole; showMemo: boolean }>>;
-};
-
-export type PreviewMemberHistoryItem = {
-  id: string;
-  role: MemberReportRole;
-  status: ReportStatus;
-  received: string;
-  memo?: string;
+  reportRelations: Partial<Record<string, MemberReportRelation>>;
 };
 
 const members: PreviewMember[] = [
   {
     id: "예시-101", nickname: "예시회원", tag: "0101",
     joinedAt: "2026.12.01 09:10", status: "정상", petRoles: ["소유", "가족"],
-    reportRelations: {
-      "1004": { role: "신고자", showMemo: true },
-      "1003": { role: "신고 대상 작성자", showMemo: false },
-      "1001": { role: "신고 대상 작성자", showMemo: true },
-    },
+    reportRelations: { "1004": "REPORTER", "1003": "TARGET_AUTHOR", "1001": "TARGET_AUTHOR" },
   },
   {
     id: "예시-102", nickname: "예시회원", tag: "0102",
@@ -192,20 +182,25 @@ export function lookupPreviewMember(input: string) {
   return { status: "found", member, ownedPetCount } as const;
 }
 
-export function getPreviewMemberHistoryPage(member: PreviewMember, reports: PreviewReport[], requestedPage: number) {
-  const history = reports.flatMap((report): PreviewMemberHistoryItem[] => {
-    const relation = member.reportRelations[report.id];
-    if (!relation) return [];
+// 예시 회원의 관련 신고도 실제 API처럼 신고 ID 내림차순으로, 한 페이지 2건씩 커서로 나눈다.
+// 처리 메모는 회원 화면에 보이지 않고 처리 시각만 보인다 (#748-R3)
+export function previewMemberReportPage(reports: PreviewReport[], { memberId, cursor }: AdminMemberReportQuery): AdminMemberReportPage {
+  const member = members.find(({ id }) => id === memberId);
+  const rows = reports.flatMap((report): AdminMemberReportItem[] => {
+    const relation = member?.reportRelations[report.id];
+    if (!relation || (cursor !== null && BigInt(report.id) >= BigInt(cursor))) return [];
+    const processed = report.status !== "대기";
     return [{
-      id: report.id,
-      role: relation.role,
-      status: report.status,
-      received: report.received,
-      memo: relation.showMemo ? report.memo : undefined,
+      reportId: report.id, relation, status: previewStatus[report.status], reasonType: report.reasonType,
+      createdAt: report.createdAt, processedAt: processed ? report.processedAt ?? report.createdAt : null,
     }];
-  }).sort((a, b) => b.received.localeCompare(a.received));
+  }).sort((a, b) => (BigInt(b.reportId) > BigInt(a.reportId) ? 1 : -1));
+  const items = rows.slice(0, 2);
+  return { items, nextCursor: rows.length > 2 ? items[items.length - 1].reportId : null };
+}
 
-  return getPreviewPage(history, requestedPage);
+export function createPreviewMemberReportSource(reports: PreviewReport[]): AdminMemberReportSource {
+  return { listReports: async (query) => previewMemberReportPage(reports, query) };
 }
 
 const questionRows: [number, QuestionMode, boolean, string, string][] = [

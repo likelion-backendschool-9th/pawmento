@@ -1,9 +1,16 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
-import { adminMemberStatuses, type AdminMember, type AdminMemberLookup } from "../types/adminMember.ts";
+import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/reportApi.ts";
+import {
+  adminMemberStatuses, memberReportRelations, type AdminMember, type AdminMemberLookup, type AdminMemberReportItem,
+  type AdminMemberReportPage, type AdminMemberReportQuery,
+} from "../types/adminMember.ts";
+import { adminReportStatuses } from "../types/adminReport.ts";
 import { isMemberIdText } from "../utils/memberLookupState.ts";
 
 const invalid = (): never => { throw new ApplicationError("INVALID_RESPONSE", "회원 정보를 확인하지 못했어요."); };
+const invalidReports = (): never => { throw new ApplicationError("INVALID_RESPONSE", "관련 신고를 확인하지 못했어요."); };
+const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 // 401은 로그인, 403은 권한, 404는 결과 없음, 400은 입력 오류, 그 밖은 일시 오류다 (#665-R2)
 function toLookupError(cause: unknown): unknown {
@@ -13,16 +20,38 @@ function toLookupError(cause: unknown): unknown {
   return new ApplicationError(code, cause.message);
 }
 
-// 응답 모양이 다르면(회원 ID가 숫자이거나 모르는 상태 등) 기본값으로 바꾸지 않고 일시 오류로 다룬다 (#665-S5)
+// 응답 모양이 다르면(회원 ID가 숫자이거나 모르는 상태, 소유 수가 없는 등) 기본값으로 바꾸지 않고 일시 오류로 다룬다 (#665-S5, #748-R1)
 function toMember(dto: Partial<Record<keyof AdminMember, unknown>> | null | undefined): AdminMember {
   if (!dto || !isMemberIdText(dto.memberId) || typeof dto.nickname !== "string" || !dto.nickname
-    || typeof dto.tag !== "string" || !/^\d{4}$/.test(dto.tag)
-    || typeof dto.createdAt !== "string" || Number.isNaN(Date.parse(dto.createdAt))
-    || !adminMemberStatuses.includes(dto.status as never)) return invalid();
+    || typeof dto.tag !== "string" || !/^\d{4}$/.test(dto.tag) || !isTime(dto.createdAt)
+    || !adminMemberStatuses.includes(dto.status as never)
+    || typeof dto.ownedPetCount !== "number" || !Number.isSafeInteger(dto.ownedPetCount) || dto.ownedPetCount < 0) return invalid();
   return {
     memberId: dto.memberId, nickname: dto.nickname, tag: dto.tag, createdAt: dto.createdAt,
-    status: dto.status as AdminMember["status"],
+    status: dto.status as AdminMember["status"], ownedPetCount: dto.ownedPetCount,
   };
+}
+
+type ReportItemDto = Partial<Record<keyof AdminMemberReportItem | "targetType", unknown>> | null;
+
+// 신고 ID는 십진 문자열이다. 대상은 지금 글(POST)만 있다 (#748-R2)
+function toReportItem(dto: ReportItemDto): AdminMemberReportItem {
+  if (!dto || !isMemberIdText(dto.reportId) || !memberReportRelations.includes(dto.relation as never)
+    || !adminReportStatuses.includes(dto.status as never) || typeof dto.reasonType !== "string"
+    || !(dto.reasonType in REPORT_REASON_LABELS) || dto.targetType !== "POST" || !isTime(dto.createdAt)
+    || !(dto.processedAt === null || isTime(dto.processedAt))) return invalidReports();
+  return {
+    reportId: dto.reportId, relation: dto.relation as AdminMemberReportItem["relation"],
+    status: dto.status as AdminMemberReportItem["status"], reasonType: dto.reasonType as ReportReasonType,
+    createdAt: dto.createdAt, processedAt: dto.processedAt,
+  };
+}
+
+// 이력 표는 401·403만 구분하고 그 밖은 일시 오류다 (#748-R3)
+function toReportsError(cause: unknown): unknown {
+  if (!(cause instanceof ApiError)) return cause;
+  const code = cause.status === 401 ? "UNAUTHORIZED" : cause.status === 403 ? "FORBIDDEN" : "REQUEST_FAILED";
+  return new ApplicationError(code, cause.message);
 }
 
 export function createAdminMemberApi(http: ApiClient) {
@@ -36,6 +65,18 @@ export function createAdminMemberApi(http: ApiClient) {
         throw toLookupError(cause);
       }
       return toMember(dto);
+    },
+    // 관련 신고 (#748-R2). 회원 ID와 커서도 본문으로 보낸다. 크기는 서버 기본값(20)을 쓴다
+    async listReports({ memberId, cursor }: AdminMemberReportQuery, signal?: AbortSignal): Promise<AdminMemberReportPage> {
+      let dto: { items?: unknown; nextCursor?: unknown } | null;
+      try {
+        dto = await http.post(`/admin/members/reports`, cursor === null ? { memberId } : { memberId, cursor }, signal);
+      } catch (cause) {
+        throw toReportsError(cause);
+      }
+      if (!dto || !Array.isArray(dto.items)) return invalidReports();
+      if (!(dto.nextCursor === null || isMemberIdText(dto.nextCursor))) return invalidReports();
+      return { items: dto.items.map((item) => toReportItem(item as ReportItemDto)), nextCursor: dto.nextCursor };
     },
   };
 }

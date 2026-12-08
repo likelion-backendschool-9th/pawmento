@@ -15,7 +15,7 @@ export function createHttpMemberSource(api: Pick<AdminMemberApi, "lookup">): Adm
   };
 }
 
-export type PreviewMemberRow = AdminMemberRow & { ownedPetCount: number; preview: PreviewMember };
+export type PreviewMemberRow = AdminMemberRow & { preview: PreviewMember };
 
 // 데모 출처. 입력 규칙은 기존 데모(#794-S1) 그대로이고, 소유 수와 신고 이력에 쓸 예시 회원을 함께 돌려준다
 export function createPreviewMemberSource(): AdminMemberSource<string, PreviewMemberRow> {
