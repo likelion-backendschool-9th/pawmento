@@ -301,9 +301,13 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
           <div><dt>처리 결과</dt><dd>{revocationOutcomeLabels[revocation.outcome]}</dd></div>
           <div><dt>처리 시각 (KST)</dt><dd>{revocation.processedAt}</dd></div>
           <div><dt>처리한 관리자 ID</dt><dd>{revocation.processedBy}</dd></div>
-          {revocation.revocationId && <div><dt>삭제 작업</dt><dd>ID {revocation.revocationId} · {revocationStatusLabel(revocation.revocationStatus ?? "")}</dd></div>}
+          {/* 작업 상태는 철회를 처리할 때 문의에 저장한 값이라 삭제가 끝나도 바뀌지 않는다 (PR #1011 리뷰) */}
+          {revocation.revocationId && <div><dt>삭제 작업 (처리 당시)</dt><dd>ID {revocation.revocationId} · {revocationStatusLabel(revocation.revocationStatus ?? "")}</dd></div>}
         </>}
       </dl>
+      {revocation.revocationId && revocation.revocationStatus !== "COMPLETED" && <p className={styles.muted}>
+        삭제 작업 상태는 철회를 처리한 때의 값이에요. 삭제가 끝났는지는 메일 철회 처리 절차 6번으로 확인해 주세요.
+      </p>}
       {awaitingRevocation && !closed && <>
         <p className={styles.muted}>철회를 처리한 뒤 답변할 수 있어요. 처리 결과에 맞는 답변 문구가 입력칸에 채워져요.</p>
         <div className={styles.filters}>

@@ -10,6 +10,16 @@ export const INQUIRY_CATEGORIES = [
 ] as const;
 
 export type InquiryCategory = (typeof INQUIRY_CATEGORIES)[number][0];
+
+// 회원에게 위치 철회 접수를 여는지. 서버 스위치(PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED)는 위치 동의 확인과
+// 저장 위치 삭제 처리기가 배포 환경에서 동작하는 것을 확인한 뒤 켠다. 그때 이 값도 true로 바꾼다. 꺼져 있으면 유형 목록에
+// 위치 철회가 없고, 약관·정책 화면의 철회 카드는 메일 앱 열기(#828)를 그대로 쓴다. 관리자 처리 화면은 이 값과 관계없다 (PR #1011 리뷰)
+export const LOCATION_WITHDRAWAL_OPEN = false;
+
+// 회원 문의 화면의 유형 목록. 접수를 열기 전에는 위치 철회를 고를 수 없다. 내 문의 내역의 유형 이름은 INQUIRY_CATEGORIES로 읽는다
+export function memberInquiryCategories(open: boolean = LOCATION_WITHDRAWAL_OPEN) {
+  return INQUIRY_CATEGORIES.filter(([value]) => open || value !== "LOCATION_WITHDRAWAL");
+}
 export type InquiryStatus = "WAITING" | "ANSWERED" | "CLOSED";
 
 export const INQUIRY_TITLE_MAX = 100;

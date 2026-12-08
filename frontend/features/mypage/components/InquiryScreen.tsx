@@ -7,7 +7,7 @@ import type { MyInquiry } from "@/features/inquiry/api/inquiryApi";
 import {
   CLOSED_INQUIRY_NOTICE,
   formatInquiryTime,
-  INQUIRY_CATEGORIES,
+  memberInquiryCategories,
   INQUIRY_CONTENT_MAX,
   INQUIRY_STATUS_LABELS,
   INQUIRY_TITLE_MAX,
@@ -162,7 +162,7 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
                 setTitle((current) => titleForCategory(next, current));
               }}
             >
-              {INQUIRY_CATEGORIES.map(([value, label]) => (
+              {memberInquiryCategories().map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>

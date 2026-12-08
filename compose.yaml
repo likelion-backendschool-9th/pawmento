@@ -62,8 +62,9 @@ services:
       PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED: ${PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED:-false}
       # 위치 기능의 위치정보 동의 확인(#730). 켜기 전 확인 항목(docs/diary/photo-location-auto.md 작업 순서 6)을 마친 뒤 .env에서 true로 켠다
       PAWMENTO_LOCATION_CONSENT_GATE_ENABLED: ${PAWMENTO_LOCATION_CONSENT_GATE_ENABLED:-false}
-      # 문의하기의 위치정보 동의 철회 접수(#956-R6). 회원 접수·관리자 처리 화면(#1009)과 함께 켜져 있다. 급히 막을 때만 .env에서 false로 둔다
-      PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED: ${PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED:-true}
+      # 문의하기의 위치정보 동의 철회 접수(#956-R6). 위치 동의 확인(PAWMENTO_LOCATION_CONSENT_GATE_ENABLED)과 저장 위치 삭제 처리기가
+      # 배포 환경에서 동작하는 것을 확인한 뒤 .env에서 true로 켜고, 프론트의 LOCATION_WITHDRAWAL_OPEN도 함께 켠다 (PR #1011 리뷰)
+      PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED: ${PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED:-false}
       # 인증번호 메일(SMTP). HOST·PORT를 비우면 Gmail이다. 값은 .env에만 둔다
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}

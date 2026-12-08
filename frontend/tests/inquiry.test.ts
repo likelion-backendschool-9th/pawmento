@@ -5,11 +5,13 @@ import {
   CLOSED_INQUIRY_NOTICE,
   formatInquiryTime,
   INQUIRY_CATEGORIES,
+  memberInquiryCategories,
   INQUIRY_STATUS_LABELS,
   inquiryCategoryLabel,
   inquiryDraftProblem,
   inquiryFailure,
   inquiryLength,
+  LOCATION_WITHDRAWAL_OPEN,
   LOCATION_WITHDRAWAL_QUERY,
   LOCATION_WITHDRAWAL_TITLE,
   titleForCategory,
@@ -250,8 +252,12 @@ test("#956-S1 응답 모양이 다르면 INVALID_RESPONSE이고, 잘못된 page�
   assert.equal(calls.length, 1);
 });
 
-test("#956-S8 위치 철회 유형은 제목을 채워 두고 내용 없이 보낼 수 있으며, 저장된 위치 삭제 여부를 함께 보낸다", async () => {
+test("#956-S8 위치 철회 유형은 접수를 연 뒤에만 회원이 고를 수 있고, 제목을 채워 두고 내용 없이 보낼 수 있으며, 저장된 위치 삭제 여부를 함께 보낸다", async () => {
   assert.equal(LOCATION_WITHDRAWAL_QUERY, "location", "약관·정책 화면의 철회 카드가 여는 주소 값이다");
+  // 서버 접수 스위치를 켜기 전에는 회원이 위치 철회를 고를 수 없다. 켜면 유형 목록에 더해진다 (PR #1011 리뷰)
+  assert.equal(LOCATION_WITHDRAWAL_OPEN, false, "위치 동의 확인과 삭제 처리기를 배포 환경에서 확인하기 전에는 닫아 둔다");
+  assert.deepEqual(memberInquiryCategories().map(([value]) => value), ["SERVICE", "BUG", "ACCOUNT", "ETC"]);
+  assert.deepEqual(memberInquiryCategories(true).map(([value]) => value), ["SERVICE", "BUG", "ACCOUNT", "LOCATION_WITHDRAWAL", "ETC"]);
   assert.equal(inquiryCategoryLabel("LOCATION_WITHDRAWAL"), "위치정보 동의 철회");
   // 위치 철회로 바꾸면 빈 제목만 채우고, 다른 유형으로 바꾸면 채워 둔 제목만 비운다
   assert.equal(titleForCategory("LOCATION_WITHDRAWAL", ""), LOCATION_WITHDRAWAL_TITLE);
