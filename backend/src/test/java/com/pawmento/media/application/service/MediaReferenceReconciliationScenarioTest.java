@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
+import com.pawmento.community.application.port.in.CreatePostCommand;
+import com.pawmento.community.application.port.in.CreatePostUseCase;
+import com.pawmento.community.application.port.in.EditPostCommand;
+import com.pawmento.community.application.port.in.EditPostUseCase;
 import com.pawmento.media.application.port.out.CountMediaReferencesPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.application.port.out.LockMediaAssetPort;
@@ -16,12 +20,16 @@ import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
+import com.pawmento.support.TestClock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +53,9 @@ class MediaReferenceReconciliationScenarioTest {
   @Autowired PlatformTransactionManager transactions;
   @Autowired JdbcTemplate jdbc;
   @Autowired PetRegistrationPhotos profiles;
+  @Autowired CreatePostUseCase createPost;
+  @Autowired EditPostUseCase editPost;
+  @Autowired TestClock clock;
   @MockitoSpyBean CountMediaReferencesPort counts;
 
   @BeforeEach
@@ -64,7 +75,7 @@ class MediaReferenceReconciliationScenarioTest {
     attach(under.getId(), newDiary());
     attach(under.getId(), newDiary());
     var over = ready(3);
-    var pending = save.save(newAsset());
+    var pending = save.save(newAsset(MediaPurpose.DIARY_ATTACHMENT));
     attach(pending.getId(), newDiary());
     var matching = ready(0);
 
@@ -137,6 +148,54 @@ class MediaReferenceReconciliationScenarioTest {
   }
 
   @Test
+  @DisplayName("#969-S3 게시글 사진을 빼면 보정의 자산 잠금을 기다린 뒤 남은 연결만 센다")
+  void serializesPostAttachmentRemovalWithReconciliation() throws Exception {
+    clock.setInstant(NOW);
+    var asset = ready(0, MediaPurpose.COMMUNITY_POST_ATTACHMENT);
+    var removedFrom = createPost.create(
+        new CreatePostCommand(memberId, "LIFE", "사진을 뺄 글", "본문", List.of(asset.getId())));
+    var retainedIn = createPost.create(
+        new CreatePostCommand(memberId, "LIFE", "사진을 남길 글", "본문", List.of(asset.getId())));
+    jdbc.update("update media_assets set reference_count = 3 where id = ?", asset.getId());
+
+    var counting = new CompletableFuture<Integer>();
+    var release = new CountDownLatch(1);
+    doAnswer(invocation -> {
+      counting.complete(jdbc.queryForObject("select pg_backend_pid()", Integer.class));
+      await(release);
+      return invocation.callRealMethod();
+    }).when(counts).count(asset.getId(), MediaPurpose.COMMUNITY_POST_ATTACHMENT);
+
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+      var reconciler = threads.submit(() -> assetTransaction.reconcile(asset.getId()));
+      try {
+        int pid = counting.get(10, TimeUnit.SECONDS);
+        var editor = threads.submit(() -> editPost.edit(
+            new EditPostCommand(memberId, removedFrom, "LIFE", "사진을 뺀 글", "본문", List.of())));
+        Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> jdbc.queryForObject("""
+            select exists (select 1 from pg_stat_activity where ? = any(pg_blocking_pids(pid)))
+            """, Boolean.class, pid));
+
+        // 단순 조회는 미커밋 삭제도 이전 행으로 읽는다. NOWAIT로 첨부 행이 아직 수정되지 않았는지 확인한다.
+        assertThat(jdbc.queryForObject("""
+            select asset_id from post_attachment where post_id = ? for update nowait
+            """, Long.class, removedFrom)).isEqualTo(asset.getId());
+
+        release.countDown();
+        assertThat(reconciler.get(10, TimeUnit.SECONDS).actualCount()).isEqualTo(2);
+        editor.get(10, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+      }
+    }
+
+    assertThat(jdbc.queryForList(
+        "select post_id from post_attachment where asset_id = ?", Long.class, asset.getId()))
+        .containsExactly(retainedIn);
+    assertThat(fresh(asset).getReferenceCount()).isEqualTo(1);
+  }
+
+  @Test
   @DisplayName("#969-S5 #969-S6 묶음 실패를 격리하고 새 실행에서 DB 커서 뒤를 이어 보정한다")
   void resumesDespiteFailure() {
     var first = ready(1);
@@ -174,17 +233,23 @@ class MediaReferenceReconciliationScenarioTest {
     }
   }
 
-  private MediaAsset newAsset() {
-    return MediaAsset.create(memberId, petId, "DIARY_ATTACHMENT", "photo.jpg", "image/jpeg",
+  private MediaAsset newAsset(MediaPurpose purpose) {
+    Long assetPetId = purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT ? null : petId;
+    return MediaAsset.create(memberId, assetPetId, purpose.name(), "photo.jpg", "image/jpeg",
         1024, UUID.randomUUID().toString(), NOW);
   }
 
   private MediaAsset ready(int referenceCount) {
-    var asset = newAsset();
+    return ready(referenceCount, MediaPurpose.DIARY_ATTACHMENT);
+  }
+
+  private MediaAsset ready(int referenceCount, MediaPurpose purpose) {
+    var asset = newAsset(purpose);
     asset.begin(NOW);
     asset.received(new StoredUpload(1024, "a".repeat(64)), NOW);
     asset.validated(new VerifiedMedia(UUID.randomUUID().toString(), "image/jpeg", 1024,
         "a".repeat(64), null, 80, 40, 1024L), NOW);
+    if (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT) asset.temporaryRemoved(NOW);
     for (int index = 0; index < referenceCount; index++) asset.acquireReference(NOW);
     return save.save(asset);
   }
