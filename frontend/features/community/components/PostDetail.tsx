@@ -385,7 +385,7 @@ export function ServerPostDetail({
         <h1>{post.title}</h1>
         <div className={s.articleMeta}>
           <span>
-            {authorLabel(post.author)} ·{" "}{mine ? "나" : "보호자"} ·{" "}
+            {authorLabel(post.author)} ·{" "}
             {new Date(post.createdAt).toLocaleString("ko-KR")}
           </span>
           {mine ? (
