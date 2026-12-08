@@ -2,6 +2,7 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type { SessionSource } from "../../member/types/account.ts";
 import { messageOf } from "../../shell/utils/presentation.ts";
 import type { ManagedPet, RegisterPetInput } from "../types/ManagedPet.ts";
+import type { ServerPetState } from "../types/ServerPet.ts";
 
 type RegistrationSession = { source: SessionSource; accountId: string | null };
 
@@ -71,4 +72,16 @@ export function createPetRegistrationSubmission(getSession: () => RegistrationSe
     update({ status: "saved" });
     onSaved(pet);
   };
+}
+
+/** 등록 화면의 흐름(#888-S6). pending: 진입 확인 중이라 아직 정하지 않는다, mode: 첫 등록이라 시작 공간을 고른다,
+ * direct: 함께하는 아이가 한 마리 이상 확인돼 지금처럼 바로 등록한다. 화면은 pending이 아닌 첫 값으로 한 번 정한다 */
+export type RegistrationFlow = "pending" | "mode" | "direct";
+
+export function registrationFlow(state: Pick<ServerPetState, "status" | "requestedId">, entryPending: boolean): RegistrationFlow {
+  if (entryPending || state.status === "loading") return "pending";
+  if (state.status === "ready") return "direct";
+  if (state.status === "unselected" && state.requestedId === null) return "direct";
+  // empty와, 마리 수를 확인하지 못한 상태(error·forbidden·missing 등)는 시작 공간을 고르게 한다
+  return "mode";
 }

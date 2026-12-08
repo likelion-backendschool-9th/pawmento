@@ -6,6 +6,7 @@ import type { ManagedPet, RegisterPetInput } from "../features/pet/types/Managed
 import {
   createPetRegistrationSubmission,
   registerPetWithPreparedPhoto,
+  registrationFlow,
   type RegistrationState,
 } from "../features/pet/utils/petRegistrationSubmission.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
@@ -274,3 +275,56 @@ function registrationForm(register: (input: RegisterPetInput) => Promise<Managed
     submit: () => submit(input, register, (state) => states.push(state), (result) => saved.push(result)),
   };
 }
+
+test("#888-S4 첫 등록은 고른 시작 공간을 등록 본문에 담고, 고르지 않은 등록은 mode를 보내지 않는다", async () => {
+  const bodies: unknown[] = [];
+  const api = createPetManagementApi(createApiClient({
+    async fetch(_url, options) {
+      const body = JSON.parse(String(options?.body));
+      bodies.push(body);
+      return Response.json({ petId: 85, name: "보리", tag: "b0ri", species: "DOG", mode: body.mode ?? "ACTIVE" }, { status: 201 });
+    },
+  }));
+
+  const garden = await api.register(input, 14, "GARDEN");
+  await api.register(input, 15);
+  assert.equal(garden.mode, "GARDEN");
+  assert.deepEqual(bodies, [
+    { name: "보리", species: "DOG", profilePhotoAssetId: 14, mode: "GARDEN" },
+    { name: "보리", species: "DOG", profilePhotoAssetId: 15 },
+  ]);
+});
+
+test("#888-S5 결과를 확인하지 못한 등록은 같은 사진과 처음 고른 모드로 다시 보낸다", async () => {
+  const bodies: unknown[] = [];
+  const api = createPetManagementApi(createApiClient({
+    async fetch(_url, options) {
+      bodies.push(JSON.parse(String(options?.body)));
+      if (bodies.length === 1) throw new TypeError("network");
+      return Response.json({ petId: 85, name: "보리", tag: "b0ri", species: "DOG", mode: "GARDEN" });
+    },
+  }));
+  const cache = { current: undefined as number | undefined };
+  let prepared = 0;
+  const send = () => registerPetWithPreparedPhoto(cache, async () => { prepared += 1; return 14; }, (assetId) => api.register(input, assetId, "GARDEN"));
+
+  await assert.rejects(send(), { code: "PET_REGISTRATION_UNCONFIRMED" });
+  const pet = await send();
+  assert.equal(pet.mode, "GARDEN");
+  assert.equal(prepared, 1);
+  assert.deepEqual(bodies[0], bodies[1]);
+});
+
+test("#888-S6 진입 확인이 끝난 선택 상태로 시작 공간 단계를 정한다", () => {
+  const flow = (status: Parameters<typeof registrationFlow>[0]["status"], requestedId: string | null = null, entryPending = false) =>
+    registrationFlow({ status, requestedId }, entryPending);
+
+  assert.equal(flow("ready", "1"), "direct");
+  assert.equal(flow("unselected"), "direct");
+  assert.equal(flow("empty"), "mode");
+  for (const status of ["error", "forbidden", "missing"] as const) assert.equal(flow(status, "1"), "mode", status);
+  assert.equal(flow("loading"), "pending");
+  // 기억한 아이에 접근하지 못해 잠깐 unselected를 거쳐도 진입 확인 중이면 정하지 않는다
+  assert.equal(flow("unselected", "7", true), "pending");
+  assert.equal(flow("ready", "1", true), "pending");
+});
