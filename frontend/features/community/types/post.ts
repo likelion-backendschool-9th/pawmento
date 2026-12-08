@@ -5,12 +5,16 @@ export type PostCategory = {
   name: string;
 };
 
+// 작성자의 닉네임#태그. null이면 탈퇴한 작성자다 (#607-S3, #361-S18)
+export type PostAuthor = { nickname: string; tag: string } | null;
+
 type PostMetadata = {
   id: string;
   category: string;
   categoryName: string;
   title: string;
   authorId: string | null;
+  author: PostAuthor;
   createdAt: string;
 };
 

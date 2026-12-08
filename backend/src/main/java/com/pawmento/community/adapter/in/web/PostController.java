@@ -35,6 +35,7 @@ import com.pawmento.community.application.port.in.ListPostCategoriesQuery;
 import com.pawmento.community.application.port.in.ListPostCategoriesUseCase;
 import com.pawmento.community.application.port.in.ListPostsQuery;
 import com.pawmento.community.application.port.in.ListPostsUseCase;
+import com.pawmento.community.application.port.in.PostBookmarkUseCase;
 import com.pawmento.community.application.port.in.PostLikeUseCase;
 import com.pawmento.global.security.LoginMember;
 
@@ -53,6 +54,7 @@ public class PostController {
 	private final EditPostUseCase editPostUseCase;
 	private final DeletePostUseCase deletePostUseCase;
 	private final PostLikeUseCase postLikeUseCase;
+	private final PostBookmarkUseCase postBookmarkUseCase;
 	private final ListPostCategoriesUseCase listPostCategoriesUseCase;
 	private final CreateCommentUseCase createCommentUseCase;
 	private final ListCommentsUseCase listCommentsUseCase;
@@ -113,6 +115,16 @@ public class PostController {
 	@DeleteMapping("/{postId}/like")
 	PostLikeUseCase.Result unlike(@LoginMember Long memberId, @PathVariable Long postId) {
 		return postLikeUseCase.unlike(memberId, postId);
+	}
+
+	@PutMapping("/{postId}/bookmark")
+	PostBookmarkUseCase.Result bookmark(@LoginMember Long memberId, @PathVariable Long postId) {
+		return postBookmarkUseCase.bookmark(memberId, postId);
+	}
+
+	@DeleteMapping("/{postId}/bookmark")
+	PostBookmarkUseCase.Result unbookmark(@LoginMember Long memberId, @PathVariable Long postId) {
+		return postBookmarkUseCase.unbookmark(memberId, postId);
 	}
 
 	@PostMapping("/{postId}/comments")

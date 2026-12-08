@@ -41,7 +41,8 @@ class ListPostsServiceTest {
 	private final LoadPostAuthorsPort authors = mock(LoadPostAuthorsPort.class);
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
 	private final ListPostsService service = new ListPostsService(mock(CommunityAccess.class), categories, posts,
-			authors, attachments, postIds -> Map.of(3L, 0L), (postIds, memberId) -> Map.of());
+			authors, attachments, postIds -> Map.of(3L, 0L), (postIds, memberId) -> Map.of(),
+			(postIds, memberId) -> Map.of());
 
 	@Test
 	@DisplayName("#21-S4 목록은 본문 앞 100자만 준다")

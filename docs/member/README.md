@@ -54,7 +54,9 @@ List<PetResponse> myPets(@LoginMember Long memberId) {
 - 입력: `beforeMemberId`(없으면 첫 페이지, 있으면 1 이상)와 `size`(1~50). 범위를 벗어나면 `IllegalArgumentException`(형식 검증은 관리자 컨트롤러가 먼저 한다).
 - 결과: `AdminMemberPage(members, hasMore)`. 항목은 `AdminMemberResult`(한 명 찾기와 같은 모양)이고, `hasMore`는 마지막 항목 뒤에 더 있는지다.
 - 대상과 정렬: 한 명 찾기와 같은 대상(탈퇴하지 않았거나 보관 기한 안)을 `memberId` 내림차순으로, `memberId < beforeMemberId`부터 준다. 보관 기한은 쿼리 조건(탈퇴 시각이 지금−`Member.RETENTION`보다 뒤)으로 걸러 페이지가 덜 차지 않는다. 권한은 보지 않는다.
-- 나눠 올린다: ① 입력 포트 계약 ② 조회 쿼리와 출력 포트 ③ 서비스 연결과 시나리오 테스트
+- 서비스: `ListMembersForAdminService`가 커서가 없으면 `Long.MAX_VALUE`로 바꾸고, size보다 한 명 더 읽어 `hasMore`를 정한다. 기준 시각은 `Clock` 지금 − `Member.RETENTION`.
+- 나눠 올렸다: ① 입력 포트 계약(#977) ② 조회 쿼리와 출력 포트(#978) ③ 서비스 연결
+- 확인: `RetainedMembersQueryTest`의 #959-S1·S3 [경계], `ListMembersForAdminTest`의 #959-S1·S2
 
 ### 공개 경로
 
