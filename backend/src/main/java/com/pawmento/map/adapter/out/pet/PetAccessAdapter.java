@@ -4,8 +4,7 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.map.application.port.out.VerifyPetAccessPort;
 import com.pawmento.map.domain.exception.GardenPetWalkException;
-import com.pawmento.pet.application.port.in.GetPetOwnerQuery;
-import com.pawmento.pet.application.port.in.GetPetOwnerUseCase;
+import com.pawmento.pet.application.port.in.GetPetModeUseCase;
 import com.pawmento.pet.application.port.in.GetPetQuery;
 import com.pawmento.pet.application.port.in.GetPetUseCase;
 
@@ -22,7 +21,7 @@ class PetAccessAdapter implements VerifyPetAccessPort {
 	private static final String GARDEN = "GARDEN";
 
 	private final GetPetUseCase getPetUseCase;
-	private final GetPetOwnerUseCase getPetOwnerUseCase;
+	private final GetPetModeUseCase getPetModeUseCase;
 
 	@Override
 	public void requireAccess(Long memberId, Long petId) {
@@ -31,10 +30,9 @@ class PetAccessAdapter implements VerifyPetAccessPort {
 
 	@Override
 	public void requireWalkable(Long petId) {
+		// 잠금 뒤 DB에서 다시 읽는다. 앞선 권한 확인이 읽어 둔 반려동물은 잠금 전 값이라 먼저 커밋된 전환을 놓친다 (#979-S6).
 		// 반려동물이 없어졌으면 모드를 볼 것도 없다. 없는 반려동물의 처리는 각 요청의 기존 확인에 맡긴다
-		getPetOwnerUseCase.get(new GetPetOwnerQuery(petId)).ifPresent(pet -> {
-			if (GARDEN.equals(pet.mode())) throw new GardenPetWalkException();
-		});
+		if (getPetModeUseCase.currentMode(petId).filter(GARDEN::equals).isPresent()) throw new GardenPetWalkException();
 	}
 
 }

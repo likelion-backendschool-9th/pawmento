@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.pawmento.global.security.LoginMember;
 import com.pawmento.map.application.port.in.LoadWalkShareMapUseCase;
-import com.pawmento.map.domain.ShareMapFrame;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,9 +28,9 @@ class WalkShareMapController {
 			.map(map -> ResponseEntity.ok()
 				.cacheControl(CacheControl.noStore())
 				.contentType(MediaType.IMAGE_PNG)
-				.header("X-Map-Center", map.frame().latitude() + "," + map.frame().longitude())
-				.header("X-Map-Level", String.valueOf(map.frame().level()))
-				.header("X-Map-Size", ShareMapFrame.WIDTH + "x" + ShareMapFrame.HEIGHT + "@" + ShareMapFrame.SCALE)
+				.header("X-Map-Center", map.latitude() + "," + map.longitude())
+				.header("X-Map-Level", String.valueOf(map.level()))
+				.header("X-Map-Size", map.width() + "x" + map.height() + "@" + map.scale())
 				.body(map.image()))
 			.orElseGet(() -> ResponseEntity.noContent().build());
 	}

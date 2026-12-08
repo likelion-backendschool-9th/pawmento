@@ -38,7 +38,8 @@ class LoadWalkShareMapService implements LoadWalkShareMapUseCase {
 		// 사진 위치도 칸 안에 들어오게 함께 맞춘다. 화면도 경로와 사진을 함께 그린다
 		activities.listActivities(walkId).forEach(a -> coordinates.add(new Coordinate(a.latitude(), a.longitude())));
 		ShareMapFrame frame = ShareMapFrame.fit(coordinates);
-		return staticMap.load(frame).map(image -> new WalkShareMap(image, frame));
+		return staticMap.load(frame).map(image -> new WalkShareMap(image, frame.latitude(), frame.longitude(),
+				frame.level(), ShareMapFrame.WIDTH, ShareMapFrame.HEIGHT, ShareMapFrame.SCALE));
 	}
 
 }
