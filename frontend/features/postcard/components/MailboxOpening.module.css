@@ -1,13 +1,23 @@
 .mailboxPage {
   --mailbox-paper: #eeeff8;
+  --mailbox-scene-height: calc(100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px));
   width: min(100%, 480px);
   margin-inline: auto;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: var(--mailbox-scene-height);
   overflow: clip;
   color: var(--text-primary);
   background: var(--mailbox-paper);
 }
 .scene {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--mailbox-scene-height);
+  z-index: -1;
   isolation: isolate;
   overflow: clip;
   background: #0b163a;
@@ -125,7 +135,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: clamp(180px, calc(100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px) - 327px), 370px);
+  height: 100%;
+  padding-bottom: min(22svh, 180px);
   pointer-events: none;
 }
 .envelope {
@@ -154,7 +165,14 @@
 .mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
 .mailboxPage[data-phase="opening"] .envelopeArtwork { animation: unfold .9s ease both; }
 .mailboxPage[data-phase="opening"] .insert { animation: lift .9s .2s both; }
-.content { animation: reveal .42s ease-out both; padding: 8px 16px 12px; }
+.content {
+  animation: reveal .42s ease-out both;
+  margin-top: clamp(225px, 46svh, 400px);
+  padding: 14px 16px 12px;
+  background: linear-gradient(180deg, transparent, var(--mailbox-paper) 42px);
+}
+.content > h2, .content > p { position: relative; }
+
 .content > h2 { font-size: 1.13rem; margin: 0 0 6px; line-height: 1.45; word-break: keep-all; }
 .content > p { margin: 0 0 12px; line-height: 1.55; color: var(--text-secondary); font-size: .9rem; }
 .form {
@@ -196,9 +214,9 @@
   40%, 100% { opacity: 0; }
 }
 @keyframes delivery {
-  0%, 38% { opacity: 0; transform: translate(-8%, 32%) scale(.35); clip-path: inset(100% 0 0); }
-  50% { opacity: 1; transform: translate(-6%, 22%) scale(.48); clip-path: inset(48% 0 0); }
-  72% { opacity: 1; transform: translate(-3%, 8%) scale(.76); clip-path: inset(0); }
+  0%, 38% { opacity: 0; transform: translate(-8%, 75%); clip-path: inset(100% 0 0); }
+  50% { opacity: 1; transform: translate(-6%, 54%); clip-path: inset(48% 0 0); }
+  72% { opacity: 1; transform: translate(-3%, 17%); clip-path: inset(0); }
   100% { opacity: 1; transform: none; clip-path: inset(0); }
 }
 @keyframes unfold { to { transform: translateY(14%) rotate(5deg); opacity: .92; } }
