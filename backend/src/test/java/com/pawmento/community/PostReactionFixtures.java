@@ -27,6 +27,7 @@ abstract class PostReactionFixtures {
 	static final String POSTS = "/api/v1/posts";
 	static final String DETAIL = POSTS + "/{postId}";
 	static final String LIKE = DETAIL + "/like";
+	static final String BOOKMARK = DETAIL + "/bookmark";
 	private static final String PASSWORD = "correct-password";
 
 	@Autowired MockMvc mvc;
@@ -39,9 +40,10 @@ abstract class PostReactionFixtures {
 	private final List<Long> postIds = new ArrayList<>();
 
 	@AfterEach
-	void clearFixtureLikes() {
+	void clearFixtureReactions() {
 		for (Long postId : postIds) {
 			jdbc.update("delete from post_likes where post_id = ?", postId);
+			jdbc.update("delete from post_bookmarks where post_id = ?", postId);
 		}
 	}
 
@@ -65,6 +67,10 @@ abstract class PostReactionFixtures {
 
 	long likeRows(long postId) {
 		return jdbc.queryForObject("select count(*) from post_likes where post_id = ?", Long.class, postId);
+	}
+
+	long bookmarkRows(long postId) {
+		return jdbc.queryForObject("select count(*) from post_bookmarks where post_id = ?", Long.class, postId);
 	}
 
 	long version(long postId) {
