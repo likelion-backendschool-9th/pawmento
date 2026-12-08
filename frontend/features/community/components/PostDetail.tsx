@@ -30,7 +30,7 @@ import {
 } from "@/features/shell/components/LifeUi";
 import { ServerPostComments } from "./ServerPostComments";
 import styles from "./PostDetail.module.css";
-import { authorLabel } from "../utils/author";
+import { authorFeedHref, authorLabel } from "../utils/author";
 export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
   const router = useRouter();
@@ -343,6 +343,7 @@ export function ServerPostDetail({
   const post = loaded.post;
   if (!post) return <LifeStatus loading />;
   const mine = isMine(post.authorId, app.account?.id);
+  const authorHref = authorFeedHref(post.author, mine);
   const listHref = `/community?category=${encodeURIComponent(post.category)}`;
   async function remove(postId: string) {
     if (!confirm("이 게시글을 삭제할까요?")) return;
@@ -385,7 +386,12 @@ export function ServerPostDetail({
         <h1>{post.title}</h1>
         <div className={s.articleMeta}>
           <span>
-            {authorLabel(post.author)} ·{" "}
+            {authorHref ? (
+              <Link href={authorHref}>{authorLabel(post.author)}</Link>
+            ) : (
+              authorLabel(post.author)
+            )}{" "}
+            ·{" "}
             {new Date(post.createdAt).toLocaleString("ko-KR")}
           </span>
           {mine ? (
