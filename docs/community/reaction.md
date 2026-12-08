@@ -8,7 +8,7 @@
 - 규모: 5단계 (서브 이슈 #942~#946이 한 단계씩 맡는다)
 
 ## 질문
-- Q1 (법무·동의 담당): 수집·이용 동의 본문에 좋아요·북마크 기록을 더하면(정한 것의 개인정보 안내) 서버 `ConsentPolicy`의 PRIVACY 버전을 올리고 기존 회원에게 다시 동의를 받아야 할까요? 서비스 이용 중 자동으로 생기는 기록이라 처리방침만 고치고 동의 버전은 그대로 두는 안도 있다. (답에 따라 #364-S11과 작업 순서 4단계의 파일이 달라짐)
+- Q1 (법무·동의 담당): 수집·이용 동의 본문에 좋아요·북마크 기록을 더하면(정한 것의 개인정보 안내) 서버 `ConsentPolicy`의 PRIVACY 버전을 올리고 기존 회원에게 다시 동의를 받아야 할까요? 서비스 이용 중 자동으로 생기는 기록이라 처리방침만 고치고 동의 버전은 그대로 두는 안도 있다. #942를 머지하기 전에 답이 필요하다. (답에 따라 #364-S11과 작업 순서 1단계의 파일이 달라짐)
 
 ## 1. 좋아요 (#364-R1)
 글을 볼 수 있는 회원은 글에 좋아요를 누르고 취소한다. 같은 회원은 한 글에 한 번만 센다.
@@ -64,11 +64,13 @@
 회원은 자기가 좋아요하거나 북마크한 글을 따로 모아 본다. 다른 회원의 목록은 볼 수 없다.
 
 #364-S5 최근 누른 순 [테스트]
-- Given A가 글 1, 2, 3을 이 순서로 북마크했다. 글 1이 가장 먼저 쓴 글이다
+- Given 글 1, 2, 3이 이 순서로 쓰였다
+- Given A가 글 2, 3, 1 순서로 북마크했다
 - When  A가 `GET /api/v1/posts/bookmarked?size=2`를 부른다
-- Then  글 3, 2를 받고 `nextCursor`가 있다
+- Then  글 1, 3을 이 순서로 받고 `nextCursor`가 있다
 - When  그 커서로 다시 부른다
-- Then  글 1을 받고 `nextCursor: null`이다
+- Then  글 2를 받고 `nextCursor: null`이다
+- 글 작성 순서와 반응 순서를 다르게 두어, 글 작성 순서로 잘못 정렬하면 실패하게 한다
 - `GET /api/v1/posts/liked`도 같은 모양이다. 요청한 회원 자신의 목록만 주며 회원 번호를 받는 인자는 없다
 
 #364-S12 지우거나 숨긴 글은 목록에서 빠짐 [테스트]
@@ -83,6 +85,7 @@
 - Then  `post_likes`·`post_bookmarks`에서 회원 A의 행과 글 20의 행이 모두 지워진다
 - Then  글 10의 `likeCount`는 1 줄어든다
 - 보관 중 30일 동안에는 행을 그대로 둔다(정한 것)
+- `post_likes` 정리는 #942가, `post_bookmarks` 정리는 #943이 각 테이블의 쓰기 API와 함께 넣는다
 
 #364-S9 하드 삭제와 동시에 누른 좋아요 [테스트]
 - Given A의 글 20을 하드 삭제하는 트랜잭션이 글 20 행을 잠갔다
@@ -90,6 +93,7 @@
 - Then  B의 요청은 하드 삭제가 끝날 때까지 기다린 뒤 404를 받는다
 - Then  `post_likes`에 글 20을 가리키는 행이 없다
 - 글 숨김과 동시에 누른 좋아요도 같은 잠금으로 순서가 정해진다. 숨김이 먼저 커밋되면 404다
+- 좋아요 경로는 #942가, 북마크 경로는 #943이 확인한다
 
 ## 5. 글 화면 연결 (#364-R5)
 서버 세션의 커뮤니티 글 목록과 상세에서 좋아요·북마크를 토글하고 수를 본다. [#104-S10](post-screen.md)에서 숨긴 것을 다시 붙인다.
@@ -142,17 +146,18 @@
 - 글 조회수: 세는 규칙과 저장 방식이 좋아요·북마크와 달라 별도 이슈에서 다룬다.
 
 ## 작업 순서
-1. 좋아요 등록·취소와 수 — S1, S2, S3, S6의 좋아요 경로 (#942)
-   - 파일: `post_likes` 스키마 SQL(`backend/src/main/resources/db/`), `community/domain`, `community/application/service`(좋아요 서비스, `ListPostsService`·`GetPostService`의 수 집계), `community/adapter/out/persistence`(글 행 공유 잠금 재사용), `PostController`, `PostResponse`
-   - 확인: `./gradlew test --tests '*PostReactionScenarioTest' --tests '*PostReactionConcurrentTest' --tests '*CommunityAccessScenarioTest'`
-2. 북마크 등록·해제와 수 — S4, S6의 북마크 경로 (#943)
-   - 파일: `post_bookmarks` 스키마 SQL, 1단계와 같은 계층의 북마크 파일
-   - 확인: 같은 명령
-3. 내가 누른 글 목록과 하드 삭제 정리 — S5, S8, S9, S12 (#944)
-   - 파일: `PostController`(`/posts/liked`, `/posts/bookmarked`), 목록 서비스·포트, `PurgeMemberPostsService`
-   - 확인: `./gradlew test --tests '*PostReaction*' --tests '*PostPurgeScenarioTest'`
-4. 글 목록·상세 화면과 개인정보 안내 — S10, S11, S13 (#945)
-   - 파일: `frontend/features/community/api/postApi.ts`, `PostList.tsx`, `PostDetail.tsx`, `frontend/features/legal/privacyConsent.ts`, `privacyPolicy.ts`, `docs/legal/privacy-consent.md`
+1. 좋아요 등록·취소와 수, 하드 삭제 정리, 개인정보 안내 — S1, S2, S3, S11, S6·S8·S9의 좋아요 부분 (#942)
+   - 머지 조건: 질문 Q1의 답을 받고, 그 답에 따른 안내 개정(과 필요하면 동의 절차)을 같은 PR에 넣는다. 이 PR이 머지되면 쓰기 API가 열려 기록이 저장되기 시작하기 때문이다
+   - 파일: `post_likes` 스키마 SQL(`backend/src/main/resources/db/`), `community/domain`, `community/application/service`(좋아요 서비스, `ListPostsService`·`GetPostService`의 수 집계, `PurgeMemberPostsService`), `community/adapter/out/persistence`(글 행 공유 잠금 재사용), `PostController`, `PostResponse`, `frontend/features/legal/privacyConsent.ts`, `privacyPolicy.ts`, `docs/legal/privacy-consent.md`
+   - 확인: `./gradlew test --tests '*PostReactionScenarioTest' --tests '*PostReactionConcurrentTest' --tests '*CommunityAccessScenarioTest' --tests '*PostPurgeScenarioTest'`, S11 직접 확인
+2. 북마크 등록·해제와 수, 하드 삭제 정리 — S4, S6·S8·S9의 북마크 부분 (#943)
+   - 파일: `post_bookmarks` 스키마 SQL, 1단계와 같은 계층의 북마크 파일, `PurgeMemberPostsService`
+   - 확인: 1단계와 같은 `./gradlew` 명령
+3. 내가 누른 글 목록 — S5, S12 (#944)
+   - 파일: `PostController`(`/posts/liked`, `/posts/bookmarked`), 목록 서비스·포트
+   - 확인: `./gradlew test --tests '*PostReaction*'`
+4. 글 목록·상세 화면 — S10, S13 (#945)
+   - 파일: `frontend/features/community/api/postApi.ts`, `PostList.tsx`, `PostDetail.tsx`
    - 확인: `cd frontend && npx tsc --noEmit && npm test && npm run lint`, 직접 확인
 5. 내 피드 탭 연결 — S7 (#946, #606 머지 뒤)
    - 파일: `frontend/features/mypage/components/FeedScreen.tsx`, `frontend/app/(app)/me/activity/page.tsx`
@@ -162,8 +167,8 @@
 - 커뮤니티 화면에는 "좋아요" 글자를 쓰지 않고 하트 아이콘과 수만 둔다. 추모 글을 포함한 모든 카테고리가 같다. 글자를 빼면 추모 글에 "좋아요"가 어울리지 않는 문제가 없어지고, 카테고리마다 문구를 나눌 필요도 없다. 내 피드의 탭 이름 "좋아요"는 커뮤니티 화면 밖이라 그대로 둔다. (12/8 결정)
 - 내 피드의 좋아요·북마크 탭은 두 탭 모두 내가 누른 시각의 최신순이다. 커서는 반응 행의 id다. 오래된 글에 방금 누른 반응이 목록 뒤쪽에 묻히지 않는다. (12/8 결정)
 - 글을 지우거나 숨기면 반응 행은 그대로 두고, 반응 요청과 내 목록에서만 뺀다. 댓글 행을 보존하는 [글 삭제](post-comment.md) 방식과 같고, 글 삭제 트랜잭션을 키우지 않는다. 그 대신 지운 글의 반응 행은 글 작성자가 하드 삭제될 때까지 남는다. 글 숨김을 푸는 경로는 없다. (12/8 결정)
-- 회원이 탈퇴해 30일 보관 중이면 그 회원의 좋아요·북마크도 그대로 두고 수에 센다. 복구하면 그대로 돌아온다. 누가 눌렀는지는 공개하지 않으므로 탈퇴 사실이 드러나지 않는다. 보관이 끝나 하드 삭제할 때는 그 회원이 누른 행과, 그 회원의 글에 다른 회원이 누른 행을 커뮤니티 작성물 파기(`PurgeMemberPostsService`)와 같은 트랜잭션에서 지운다. (12/8 결정)
-- 개인정보 안내를 고친다. 좋아요·북마크는 회원 번호·글 번호·누른 시각을 서버에 새로 저장하기 때문이다. 수집·이용 동의(`/terms/privacy`), 처리방침(`/privacy-policy`), [privacy-consent.md](../legal/privacy-consent.md)의 이용 중 수집 항목과 탈퇴 때 파기 절에 더한다. 화면에서 처음 누를 수 있게 되는 #945에서 함께 고친다. 동의 버전을 올릴지는 질문 Q1이다. (12/8 결정)
+- 회원이 탈퇴해 30일 보관 중이면 그 회원의 좋아요·북마크도 그대로 두고 수에 센다. 복구하면 그대로 돌아온다. 누가 눌렀는지는 공개하지 않으므로 탈퇴 사실이 드러나지 않는다. 보관이 끝나 하드 삭제할 때는 그 회원이 누른 행과, 그 회원의 글에 다른 회원이 누른 행을 커뮤니티 작성물 파기(`PurgeMemberPostsService`)와 같은 트랜잭션에서 지운다. 각 테이블의 정리는 그 테이블에 쓰는 API와 같은 PR에 넣는다. (12/8 결정)
+- 개인정보 안내를 고친다. 좋아요·북마크는 회원 번호·글 번호·누른 시각을 서버에 새로 저장하기 때문이다. 수집·이용 동의(`/terms/privacy`), 처리방침(`/privacy-policy`), [privacy-consent.md](../legal/privacy-consent.md)의 이용 중 수집 항목과 탈퇴 때 파기 절에 더한다. 기록이 처음 저장될 수 있는 #942에서 쓰기 API와 함께 고친다. 동의 버전을 올릴지는 질문 Q1이다. (12/8 결정)
 
 ## 데이터 구조
 
