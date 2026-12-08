@@ -10,6 +10,7 @@ import { appendPosts, pickCategory } from "../features/community/utils/postList.
 import type { Account } from "../features/member/types/account.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { authorFeedHref, authorLabel } from "../features/community/utils/author.ts";
+import { parseFeedHandle } from "../features/mypage/api/feedApi.ts";
 
 type Call = { url: string; method?: string; body?: unknown };
 
@@ -376,6 +377,11 @@ test("#607-S1 #607-S3 글 목록과 상세는 작성자 닉네임·태그를 받
   assert.equal(authorFeedHref({ nickname: "보리 보호자", tag: "0101" }, false), "/feed/%EB%B3%B4%EB%A6%AC%20%EB%B3%B4%ED%98%B8%EC%9E%90-0101");
   assert.equal(authorFeedHref({ nickname: "보리 보호자", tag: "0101" }, true), "/me");
   assert.equal(authorFeedHref(null, false), null);
+
+  // Next.js가 [handle]을 한 번 디코딩해 넘기므로, 닉네임 속 '%20' 글자도 그대로 돌아와 같은 회원을 찾는다 (#1004 리뷰)
+  const literal = authorFeedHref({ nickname: "보리%20보호자", tag: "0101" }, false)!;
+  const handle = decodeURIComponent(literal.slice("/feed/".length));
+  assert.deepEqual(parseFeedHandle(handle), { nickname: "보리%20보호자", tag: "0101" });
 });
 
 function summaries(from: number, to: number): PostSummary[] {

@@ -22,11 +22,7 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
 export function FeedScreen({ handle }: { handle?: string }) {
   const { account, dependencies } = useApp();
   if (!account) return null;
-  try {
-    if (handle) handle = decodeURIComponent(handle);
-  } catch {
-    /* 잘못된 경로는 준비 화면으로 처리한다. */
-  }
+  // handle은 Next.js가 이미 한 번 디코딩해 준 값이다. 다시 풀면 닉네임 속 '%20' 같은 글자가 바뀐다 (#1004 리뷰)
   const own = !handle || handle === `${account.nickname}-${account.tag}`;
     // 내 피드 주소로 들어오면 /me로 보낸다 (#361-S6)
   if (handle && own) return <RedirectToMe />;
