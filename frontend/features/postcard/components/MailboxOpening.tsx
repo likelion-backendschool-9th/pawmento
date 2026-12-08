@@ -18,12 +18,8 @@ export function MailboxOpening({ archiveHref, opening, children }: {
 
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const start = window.setTimeout(() => setIntro(!motion.matches), 0);
     const timer = window.setTimeout(() => setIntro(false), motion.matches ? 0 : deliveryDuration);
-    return () => {
-      window.clearTimeout(start);
-      window.clearTimeout(timer);
-    };
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -39,6 +35,9 @@ export function MailboxOpening({ archiveHref, opening, children }: {
         <Link className={styles.album} href={archiveHref}>
           <Icon name="book" size={19} /> 엽서 앨범
         </Link>
+        {intro && <button className={`${styles.album} ${styles.skip}`} type="button" onClick={() => setIntro(false)}>
+          연출 건너뛰기
+        </button>}
         <div className={styles.scenery} aria-hidden="true">
           <div className={styles.garden}>
             <div className={styles.closedDoor} />

@@ -24,6 +24,7 @@ export function mailboxUsageView(usage: PostcardUsage) {
   return {
     showBeta: usage.beta === true,
     remainingToday: usage.remainingToday,
+    dailyLimit: usage.dailyLimit,
     remainingLabel: `오늘 내 남은 횟수 ${usage.remainingToday}장`,
     limitNotice: usage.remainingToday === 0
       ? "오늘 내 한도를 모두 써서 더 만들 수 없어요"

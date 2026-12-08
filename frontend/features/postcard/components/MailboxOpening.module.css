@@ -67,6 +67,7 @@
   font-size: .85rem;
   font-weight: 600;
 }
+.skip { left: 16px; right: auto; }
 .album:hover { background: #29365b; color: #fff; }
 @container app (max-width: 540px) {
   .mailboxPage {
@@ -237,6 +238,14 @@
   color: #fff;
 }
 .form :global(.button.primary):disabled { background: #e5dceb; color: #594d66; opacity: 1; }
+.requestActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.requestActions :global(.button.primary) { flex: 1; margin-top: 0; }
+.usageCount { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .form details { color: #5e506c; font-size: .84rem; line-height: 1.55; }
 .form summary { cursor: pointer; padding: 5px 9px; }
 .form p { margin: 0; }

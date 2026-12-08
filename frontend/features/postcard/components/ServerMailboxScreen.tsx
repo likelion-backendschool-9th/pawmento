@@ -104,7 +104,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
         setExplanation(result.note === undefined ? undefined : { text: result.note, required: false });
         setThirdPartyConsent(result.thirdPartyConsent);
         setOverseasTransferConsent(result.overseasTransferConsent);
-        // The new screen asks for explicit confirmation of its displayed age threshold.
+        setAdultConfirmed(result.adultConfirmed);
       } else {
         setMemory(result);
       }
@@ -148,14 +148,12 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     source, thirdPartyConsent, overseasTransferConsent, adultConfirmed,
     note: explanation?.text, noteRequired: explanation?.required, remainingAfterConflict,
   };
-  const hasConsent = adultConfirmed && thirdPartyConsent && overseasTransferConsent;
-  const canSubmit = canRequestPostcard(draft) || (retryPostcardId === null && !source && hasConsent
-    && canRetryPostcardRequest(remainingAfterConflict) && memory?.kind !== "empty");
+  const canSubmit = canRequestPostcard(draft);
   const canRetry = canRetryPostcardRequest(remainingAfterConflict);
   const drawLabel = memory?.kind === "missing" ? memory.action : source ? "다시 뽑기" : "기억 뽑기";
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current || restoring || !canSubmit) return;
+    if (active.current || restoring || drawing || !canSubmit) return;
     const controller = new AbortController();
     const scope = request(controller.signal);
     if (!scope.current()) return;
@@ -165,11 +163,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
     setError(undefined);
     setConflict(undefined);
     try {
-      const chosen = source ? memory : await drawMailboxMemory({ api, member, diaryRead }, petId, controller.signal);
-      if (!scope.current()) return;
-      setMemory(chosen);
-      if (chosen?.kind !== "memory") return;
-      const pending = submit({ ...draft, source: chosen.source }, () => {
+      const pending = submit(draft, () => {
         if (!scope.current()) return;
         setRemainingAfterConflict(undefined);
         refreshUsage();
@@ -206,43 +200,42 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
       <h2>소중한 기억을 담은 편지가 도착했어요.</h2>
       <p>함께했던 순간 중 하나를 골라 한 장의 엽서에 담아요.</p>
     </>}
-    <div hidden={!checkingUsage && !conflict}><MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? updateRemaining : undefined} /></div>
-    {submitting ? <MailboxWaiting>함께했던 순간을 찾고 있어요.</MailboxWaiting> : <>
-    <form onSubmit={generate} className={openingStyles.form}>
-      {(restoring || drawing || memory) && <section>
-          <h2>기억 뽑기</h2>
+    {submitting ? <MailboxWaiting>엽서 만들기를 요청하고 있어요.</MailboxWaiting> : <form onSubmit={generate} className={openingStyles.form}>
+      <section aria-label="보낼 기록">
+        <h2>기억 뽑기</h2>
 
-          {(retryPostcardId !== null || conflict) && <button className="button secondary full" type="button" disabled={restoring || drawing || submitting} onClick={() => void draw()}>
-            <Icon name="shuffle" size={18} />
-            {drawing ? "기억을 뽑는 중…" : drawLabel}
-          </button>}
-          <div aria-live="polite">
-            <LifeStatus loading={restoring} error={memory?.kind === "missing" ? memory.message : undefined} />
-            {memory?.kind === "empty" && <div className={lifeStyles.drawnMemory}>
-              <p>{memory.title}</p>
-              <div className={lifeStyles.inlineActions}>
-                {memory.links.map(({ href, label }) => <Link className="text-link" key={href} href={href}>{label}</Link>)}
-              </div>
+        {memory?.kind !== "empty" && <button className="button secondary full" type="button" disabled={restoring || drawing} onClick={() => void draw()}>
+          <Icon name="shuffle" size={18} />
+          {drawing ? "기억을 뽑는 중…" : drawLabel}
+        </button>}
+        <div aria-live="polite">
+          <LifeStatus loading={restoring} error={memory?.kind === "missing" ? memory.message : undefined} />
+          {memory?.kind === "empty" && <div className={lifeStyles.drawnMemory}>
+            <p>{memory.title}</p>
+            <div className={lifeStyles.inlineActions}>
+              {memory.links.map(({ href, label }) => <Link className="text-link" key={href} href={href}>{label}</Link>)}
+            </div>
+          </div>}
+          {memory?.kind === "memory" && <div className={lifeStyles.drawnMemory}>
+            {"question" in memory && memory.question !== undefined
+              ? <QuestionAnswer question={renderQuestion(pet.name, memory.question)} answer={memory.content} />
+              : <p>{memory.content}</p>}
+            {memory.photoUrl && <div className={lifeStyles.sourcePhoto}>
+              <Photo src={memory.photoUrl} alt="뽑힌 기억의 사진" />
             </div>}
-            {memory?.kind === "memory" && <div className={lifeStyles.drawnMemory}>
-              {"question" in memory && memory.question !== undefined
-                ? <QuestionAnswer question={renderQuestion(pet.name, memory.question)} answer={memory.content} />
-                : <p>{memory.content}</p>}
-              {memory.photoUrl && <div className={lifeStyles.sourcePhoto}>
-                <Photo src={memory.photoUrl} alt="뽑힌 기억의 사진" />
-              </div>}
-            </div>}
-          </div>
-        </section>}
-        <section>
-          {explanation && <label>
-            추가 설명
-            <textarea ref={noteInput} value={explanation.text} maxLength={postcardNoteLimit} required={explanation.required} disabled={submitting}
-              onChange={(event) => setExplanation({ ...explanation, text: event.target.value })} />
-          </label>}
-          <details>
-          <summary>AI 이용 및 개인정보 안내</summary>
-          <p>AI가 기록을 바탕으로 재구성한 그림은 실제 모습과 다를 수 있어요.</p>
+          </div>}
+        </div>
+      </section>
+      {source && <section aria-label="엽서 이용 약관 및 동의">
+        {explanation && <label>
+          추가 설명
+          <textarea ref={noteInput} value={explanation.text} maxLength={postcardNoteLimit} required={explanation.required} disabled={submitting}
+            onChange={(event) => setExplanation({ ...explanation, text: event.target.value })} />
+        </label>}
+        <details>
+          <summary>이용약관 및 개인정보 안내</summary>
+          <p><Link className="text-link" href="/terms/service" target="_blank" rel="noopener noreferrer">서비스 이용약관 제9조의2 보기 (새 탭)</Link></p>
+          <p>위에 표시한 기록의 글과 첫 사진, 추가 설명, 반려동물 종류를 Google에 보내요. AI가 재구성한 그림은 실제 모습과 다를 수 있어요.</p>
           <p id={thirdPartyNoticeId}>
             <strong>제공받는 자 · {postcardThirdPartyConsentNotice.recipients.join(", ")}</strong><br />
             <strong>이용 목적 · {postcardThirdPartyConsentNotice.purpose}</strong><br />
@@ -263,42 +256,41 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
             <strong>보유·이용 기간 · {postcardOverseasTransferConsentNotice.retention}</strong>
           </p>
           <p id={overseasTransferRefusalId}>{postcardOverseasTransferConsentNotice.refusal}</p>
-          </details>
-          <label>
-            <input type="checkbox" checked={adultConfirmed} disabled={restoring || drawing}
-              aria-describedby={adultConfirmationNoticeId} onChange={(event) => setAdultConfirmed(event.target.checked)} />
-            <span>본인은 만 19세 이상입니다. (필수)</span>
-          </label>
-          <span id={adultConfirmationNoticeId} className="sr-only">편지를 열려면 연령 확인이 필요해요.</span>
-          <label>
-            <input type="checkbox" checked={thirdPartyConsent} disabled={restoring || drawing}
-              aria-describedby={`${thirdPartyNoticeId} ${thirdPartyRefusalId}`} onChange={(event) => setThirdPartyConsent(event.target.checked)} />
-            <span>기록을 활용한 AI 이미지 생성 및 개인정보 제3자 제공에 동의해요. (필수)</span>
-          </label>
-          <label>
-            <input type="checkbox" checked={overseasTransferConsent} disabled={restoring || drawing}
-              aria-describedby={`${overseasTransferNoticeId} ${overseasTransferRefusalId}`} onChange={(event) => setOverseasTransferConsent(event.target.checked)} />
-            <span>개인정보 국외 이전에 동의해요. (필수)</span>
-          </label>
-          <button className="button primary full" type="submit" disabled={restoring || drawing || submitting || !canSubmit}>
-            <Icon name="mail" size={17} />
-            편지 열기
-          </button>
-          <LifeStatus error={conflict?.message ?? error} />
-          {!canRetry && <button className="button secondary" type="button" disabled={checkingUsage} onClick={() => {
-            setCheckingUsage(true);
-            refreshUsage();
-          }}>남은 횟수 다시 확인</button>}
-          {conflict && canRetry && <div className={lifeStyles.inlineActions}>
-            <button className="button secondary" type="button" onClick={() => void draw()}>{conflict.redrawLabel}</button>
-            <button className="button secondary" type="button" onClick={() => {
-              setExplanation((current) => ({ text: current?.text ?? "", required: true }));
-              noteInput.current?.focus();
-            }}>{conflict.noteLabel}</button>
-          </div>}
-        </section>
-    </form>
-    </>}
+        </details>
+        <label>
+          <input type="checkbox" checked={adultConfirmed} disabled={restoring || drawing}
+            aria-describedby={adultConfirmationNoticeId} onChange={(event) => setAdultConfirmed(event.target.checked)} />
+          <span>본인은 만 18세 이상입니다. (필수)</span>
+        </label>
+        <span id={adultConfirmationNoticeId} className="sr-only">편지를 열려면 연령 확인이 필요해요.</span>
+        <label>
+          <input type="checkbox" checked={thirdPartyConsent} disabled={restoring || drawing}
+            aria-describedby={`${thirdPartyNoticeId} ${thirdPartyRefusalId}`} onChange={(event) => setThirdPartyConsent(event.target.checked)} />
+          <span>기록을 활용한 AI 이미지 생성 및 개인정보 제3자 제공에 동의해요. (필수)</span>
+        </label>
+        <label>
+          <input type="checkbox" checked={overseasTransferConsent} disabled={restoring || drawing}
+            aria-describedby={`${overseasTransferNoticeId} ${overseasTransferRefusalId}`} onChange={(event) => setOverseasTransferConsent(event.target.checked)} />
+          <span>개인정보 국외 이전에 동의해요. (필수)</span>
+        </label>
+      </section>}
+      <div className={openingStyles.requestActions}>
+        <button className="button primary" type="submit" disabled={restoring || drawing || !canSubmit}>
+          <Icon name="mail" size={17} />
+          편지 열기
+        </button>
+        <MailboxUsage key={usageVersion} petId={petId} api={api} compact onRemaining={updateRemaining} />
+      </div>
+      <LifeStatus error={conflict?.message ?? error} />
+      {!canRetry && <button className="button secondary" type="button" disabled={checkingUsage} onClick={() => {
+        setCheckingUsage(true);
+        refreshUsage();
+      }}>남은 횟수 다시 확인</button>}
+      {conflict && source && canRetry && <button className="button secondary" type="button" onClick={() => {
+        setExplanation((current) => ({ text: current?.text ?? "", required: true }));
+        noteInput.current?.focus();
+      }}>{conflict.noteLabel}</button>}
+    </form>}
   </MailboxOpening>;
 }
 

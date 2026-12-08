@@ -1,4 +1,5 @@
 "use client";
+import type { JournalItem } from "@/features/diary/types/JournalItem";
 import { journalItems } from "@/features/diary/utils/journalItems";
 
 import Link from "next/link";
@@ -151,6 +152,7 @@ export function MailboxScreen({
 function PostcardComposer({ pet }: { pet: Pet }) {
   const life = useLife();
   const router = useRouter();
+  const [selected, setSelected] = useState<JournalItem>();
   const [consent, setConsent] = useState(false);
   const [adultConfirmed, setAdultConfirmed] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
@@ -159,11 +161,15 @@ function PostcardComposer({ pet }: { pet: Pet }) {
   const garden = `/pets/${pet.id}/garden`;
   const records = journalItems(life.app.state).filter((record) => record.petId === pet.id);
 
+  function draw() {
+    setSelected(drawJournalItem(records));
+    setConsent(false);
+    setAdultConfirmed(false);
+  }
+
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!consent || !adultConfirmed || life.busy || inFlight.current) return;
-    const selected = drawJournalItem(records);
-    if (!selected) return;
+    if (!selected || !consent || !adultConfirmed || life.busy || inFlight.current) return;
     const controller = new AbortController();
     inFlight.current = controller;
     setOpening(true);
@@ -175,6 +181,7 @@ function PostcardComposer({ pet }: { pet: Pet }) {
       if (result) {
         await motion;
         if (!controller.signal.aborted) {
+          setSelected(undefined);
           setConsent(false);
           setAdultConfirmed(false);
           router.push(`${garden}/mailbox/${result.id}?opened=1`);
@@ -196,13 +203,25 @@ function PostcardComposer({ pet }: { pet: Pet }) {
       : records.length === 0 ? <LifeEmpty title="아직 펼쳐 볼 기록이 없어요"
         body="기억을 한 편 남기면 엽서에 담을 수 있어요." href={`/pets/${pet.id}/diary/new`} action="기록 남기기" />
       : <form onSubmit={generate} className={openingStyles.form}>
-        <label><input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} />
-          <span>본인은 만 19세 이상입니다. (필수)</span></label>
-        <label><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          <span>샘플 엽서 미리보기에 동의해요. (필수)</span></label>
-        <button className="button primary full" type="submit" disabled={!consent || !adultConfirmed}>
-          <Icon name="mail" size={17} />편지 열기
+        <button className="button secondary full" type="button" disabled={life.busy} onClick={draw}>
+          <Icon name="shuffle" size={18} />{selected ? "다시 뽑기" : "기억 뽑기"}
         </button>
+        {selected && <>
+          <div className={s.drawnMemory}>
+            {selected.question && <strong>{selected.question}</strong>}
+            <p>{selected.body}</p>
+            {selected.photoUrl && <div className={s.sourcePhoto}>
+              <Photo src={selected.photoUrl} alt="뽑힌 기억의 사진" />
+            </div>}
+          </div>
+          <label><input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} />
+            <span>본인은 만 18세 이상입니다. (필수)</span></label>
+          <label><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+            <span>샘플 엽서 미리보기에 동의해요. (필수)</span></label>
+          <button className="button primary full" type="submit" disabled={!consent || !adultConfirmed}>
+            <Icon name="mail" size={17} />편지 열기
+          </button>
+        </>}
         <LifeStatus error={life.error} />
       </form>}
   </MailboxOpening>;
@@ -311,7 +330,7 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
               className="button primary"
               onClick={() =>
                 void life.run(
-                  () => downloadPostcard(current, pet.name),
+                  () => downloadPostcard(current, pet.name, sources[0]?.recordedDate),
                   "엽서 파일을 준비했어요.",
                 )
               }
