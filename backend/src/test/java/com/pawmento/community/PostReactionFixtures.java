@@ -28,6 +28,8 @@ abstract class PostReactionFixtures {
 	static final String DETAIL = POSTS + "/{postId}";
 	static final String LIKE = DETAIL + "/like";
 	static final String BOOKMARK = DETAIL + "/bookmark";
+	static final String LIKED = POSTS + "/liked";
+	static final String BOOKMARKED = POSTS + "/bookmarked";
 	private static final String PASSWORD = "correct-password";
 
 	@Autowired MockMvc mvc;

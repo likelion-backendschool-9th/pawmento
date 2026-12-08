@@ -105,7 +105,7 @@ class CommunityAccessScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#790-S2 쿠키 없음과 만료 쿠키는 카테고리·글 목록·작성자 목록·상세에서 401이다")
+	@DisplayName("#790-S2 쿠키 없음과 만료 쿠키는 카테고리와 글 조회 경로에서 401이다")
 	void missingOrExpiredCookieIsUnauthorized() throws Exception {
 		Member author = login("보호자");
 		createPet(author);
@@ -258,7 +258,7 @@ class CommunityAccessScenarioTest {
 
 	private static List<String> postReads(long authorId, long postId) {
 		return List.of(POSTS + "/categories", POSTS + "?category=CARE", POSTS + "?authorId=" + authorId,
-			POSTS + "/" + postId);
+			POSTS + "/" + postId, PostReactionFixtures.LIKED, PostReactionFixtures.BOOKMARKED);
 	}
 
 	private static String attachmentUrl(long postId, long assetId, String variant) {

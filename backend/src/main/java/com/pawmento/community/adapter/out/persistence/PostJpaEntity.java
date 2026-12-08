@@ -7,11 +7,14 @@ import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostCategory;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ColumnResult;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityResult;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.SqlResultSetMapping;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -24,9 +27,14 @@ import lombok.NoArgsConstructor;
 @Table(name = "posts", indexes = {
 		@Index(name = "idx_posts_category_id", columnList = "category_id, id"),
 		@Index(name = "idx_posts_author_id", columnList = "author_id, id") })
+@SqlResultSetMapping(name = PostJpaEntity.REACTED_POST_ROW,
+		entities = @EntityResult(entityClass = PostJpaEntity.class),
+		columns = @ColumnResult(name = "reaction_id", type = Long.class))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class PostJpaEntity {
+
+	static final String REACTED_POST_ROW = "ReactedPostRow";
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)

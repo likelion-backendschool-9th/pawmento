@@ -19,6 +19,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.json.JsonCompareMode;
 
+import com.jayway.jsonpath.JsonPath;
 import com.pawmento.community.application.port.in.DeletePostCommand;
 import com.pawmento.community.application.port.in.DeletePostUseCase;
 import com.pawmento.community.application.port.in.HidePostForReportUseCase;
@@ -121,6 +122,74 @@ class PostReactionScenarioTest extends PostReactionFixtures {
 				.andExpect(content().json("{\"bookmarked\":false,\"bookmarkCount\":0}", JsonCompareMode.STRICT));
 		}
 		assertThat(version(postId)).isEqualTo(versionBefore);
+	}
+
+	@Test
+	@DisplayName("#364-S5 내가 반응한 글을 최근 누른 순서대로 조회하고 반응 행 id로 다음 페이지를 읽는다")
+	void listsMyReactionsInReactionOrder() throws Exception {
+		Member author = loginWithPet();
+		Member viewer = loginWithPet();
+		long first = lifePost(author);
+		long second = lifePost(author);
+		long third = lifePost(author);
+		for (long postId : List.of(second, third, first)) {
+			mvc.perform(put(BOOKMARK, postId).cookie(viewer.cookie())).andExpect(status().isOk());
+		}
+		mvc.perform(put(BOOKMARK, third).cookie(author.cookie())).andExpect(status().isOk());
+		mvc.perform(put(LIKE, first).cookie(viewer.cookie())).andExpect(status().isOk());
+		mvc.perform(put(LIKE, first).cookie(author.cookie())).andExpect(status().isOk());
+		mvc.perform(put(LIKE, second).cookie(author.cookie())).andExpect(status().isOk());
+		Long thirdBookmarkId = jdbc.queryForObject("select id from post_bookmarks where member_id = ? and post_id = ?",
+			Long.class, viewer.id(), third);
+
+		var firstPage = mvc.perform(get(BOOKMARKED).param("size", "2").cookie(viewer.cookie())).andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts.length()").value(2))
+			.andExpect(jsonPath("$.posts[0].postId").value(first))
+			.andExpect(jsonPath("$.posts[1].postId").value(third))
+			.andExpect(jsonPath("$.posts[1].bookmarkCount").value(2))
+			.andExpect(jsonPath("$.posts[1].bookmarked").value(true))
+			.andExpect(jsonPath("$.totalCount").value(nullValue())).andReturn().getResponse();
+		Number cursor = JsonPath.read(firstPage.getContentAsString(), "$.nextCursor");
+		assertThat(cursor.longValue()).isEqualTo(thirdBookmarkId);
+		mvc.perform(get(BOOKMARKED).param("size", "2").param("cursor", cursor.toString()).cookie(viewer.cookie()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.posts.length()").value(1))
+			.andExpect(jsonPath("$.posts[0].postId").value(second))
+			.andExpect(jsonPath("$.nextCursor").value(nullValue()));
+
+		mvc.perform(get(LIKED).cookie(viewer.cookie())).andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts.length()").value(1))
+			.andExpect(jsonPath("$.posts[0].postId").value(first))
+			.andExpect(jsonPath("$.posts[0].authorId").value(author.id()))
+			.andExpect(jsonPath("$.posts[0].likeCount").value(2))
+			.andExpect(jsonPath("$.posts[0].liked").value(true))
+			.andExpect(jsonPath("$.nextCursor").value(nullValue()));
+	}
+
+	@Test
+	@DisplayName("#364-S12 지운 글과 숨긴 글은 내 목록에서 빠지고 반응 행은 남는다")
+	void excludesUnavailablePostsWithoutRemovingReactions() throws Exception {
+		Member author = loginWithPet();
+		Member viewer = loginWithPet();
+		long visible = lifePost(author);
+		long deleted = lifePost(author);
+		long hidden = lifePost(author);
+		for (long postId : List.of(visible, deleted, hidden)) {
+			mvc.perform(put(LIKE, postId).cookie(viewer.cookie())).andExpect(status().isOk());
+			mvc.perform(put(BOOKMARK, postId).cookie(viewer.cookie())).andExpect(status().isOk());
+		}
+		deletePost.delete(new DeletePostCommand(author.id(), deleted));
+		hidePost.hide(hidden, version(hidden));
+
+		for (String path : List.of(LIKED, BOOKMARKED)) {
+			mvc.perform(get(path).param("size", "1").cookie(viewer.cookie())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.posts.length()").value(1))
+				.andExpect(jsonPath("$.posts[0].postId").value(visible))
+				.andExpect(jsonPath("$.nextCursor").value(nullValue()));
+		}
+		for (long postId : List.of(deleted, hidden)) {
+			assertThat(likeRows(postId)).as("글 %s에 남은 좋아요", postId).isEqualTo(1);
+			assertThat(bookmarkRows(postId)).as("글 %s에 남은 북마크", postId).isEqualTo(1);
+		}
 	}
 
 	@Test
