@@ -57,9 +57,14 @@ public class VolumeMediaUploadAdapter
   }
 
   private static void ensureDirectory(Path path) throws IOException {
-    if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS))
-      Files.createDirectory(
-          path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+    if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+      try {
+        Files.createDirectory(
+            path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+      } catch (FileAlreadyExistsException existing) {
+        // 다른 프로세스가 먼저 만들었을 수 있으므로 아래에서 실제 디렉터리인지 확인한다.
+      }
+    }
     if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
       throw new IOException("미디어 폴더가 올바르지 않습니다.");
   }

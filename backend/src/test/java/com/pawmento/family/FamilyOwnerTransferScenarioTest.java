@@ -277,7 +277,7 @@ class FamilyOwnerTransferScenarioTest {
 	private long member() {
 		long id = uniqueMemberId();
 		jdbc.update("insert into member(id,email,nickname,tag,role,created_at) values(?,?,?,?,'USER',now())",
-				id, "transfer-" + id + "@test.example", "이전 가족", String.format("%04d", id % 10000));
+				id, "transfer-" + id + "@test.example", "이전가족" + Long.toString(id, 36), "0000");
 		return id;
 	}
 
