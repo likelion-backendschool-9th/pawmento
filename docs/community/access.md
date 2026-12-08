@@ -23,19 +23,19 @@
 
 #790-S2 비로그인 [테스트]
 - Given 글 1이 있다
-- When  쿠키 없이 `GET /api/v1/posts/categories`, `GET /api/v1/posts?category=CARE`, `GET /api/v1/posts?authorId=1`, `GET /api/v1/posts/1`을 부른다
-- Then  네 경로 모두 401과 `code: "UNAUTHORIZED"`를 받는다
+- When  쿠키 없이 `GET /api/v1/posts/categories`, `GET /api/v1/posts?category=CARE`, `GET /api/v1/posts?authorId=1`, `GET /api/v1/posts/1`, `GET /api/v1/posts/liked`, `GET /api/v1/posts/bookmarked`를 부른다
+- Then  여섯 경로 모두 401과 `code: "UNAUTHORIZED"`를 받는다
 - When  만료된 토큰이 든 쿠키로 같은 경로를 부른다
-- Then  네 경로 모두 401을 받는다 (고침 #790: #21-S7·#21-S12는 만료 쿠키나 쿠키 없이도 200이었다)
+- Then  여섯 경로 모두 401을 받는다 (고침 #790: #21-S7·#21-S12는 만료 쿠키나 쿠키 없이도 200이었다) (고침 #944: 내가 누른 글 목록 두 경로 추가)
 
 ## 3. 반려동물이 없으면 403 (#790-R3)
 로그인했지만 접근 가능한 반려동물이 없는 회원은 커뮤니티 글 API 전부에서 403과 전용 에러 코드를 받는다.
 
 #790-S3 반려동물 없음 [테스트]
 - Given 회원 C는 로그인했고, 소유한 반려동물도 참여한 가족도 없다
-- When  C가 `GET /api/v1/posts/categories`, `GET /api/v1/posts?category=CARE`, `GET /api/v1/posts?authorId=1`, `GET /api/v1/posts/1`, `POST /api/v1/posts`를 부른다
-- Then  다섯 경로 모두 403과 `code: "PET_REQUIRED"`를 받는다
-- Then  `POST`로 보낸 글은 `posts`에 저장되지 않는다
+- When  C가 `GET /api/v1/posts/categories`, `GET /api/v1/posts?category=CARE`, `GET /api/v1/posts?authorId=1`, `GET /api/v1/posts/1`, `GET /api/v1/posts/liked`, `GET /api/v1/posts/bookmarked`, `POST /api/v1/posts`를 부른다
+- Then  일곱 경로 모두 403과 `code: "PET_REQUIRED"`를 받는다
+- Then  `POST`로 보낸 글은 `posts`에 저장되지 않는다 (고침 #944: 내가 누른 글 목록 두 경로 추가)
 - When  C가 글 1의 사진 10을 `GET /api/v1/posts/1/attachments/10/content`와 `/thumbnail`로 부른다
 - Then  둘 다 403과 `code: "PET_REQUIRED"`를 받고 파일 내용은 오지 않는다
 - When  같은 두 경로를 `HEAD`로 부른다
