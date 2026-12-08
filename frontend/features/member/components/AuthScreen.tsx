@@ -3,10 +3,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { startSocialLogin, takeSocialLoginError, takeSocialRestore, takeSocialRestoreDates } from "../oauth";
+import { startSocialLogin, takeSocialLoginError, takeSocialRestore } from "../oauth";
 import type { Account } from "../types/account";
 import { adminLoginDestination } from "../utils/adminLoginDestination";
-import { restoreDatesOf, restoreDatesText, restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
+import { restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
@@ -14,6 +14,7 @@ import { ConsentChecklist } from "./ConsentChecklist";
 import { consentPath, DEMO_CONSENT_POLICY, requiredAgreed, toSignUpConsent, type ConsentPolicy } from "../consent";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Brand } from "@/components/Brand";
+import { SocialProviderLogo } from "./SocialProviderLogo";
 
 import { Icon } from "@/components/Icon";
 import styles from "./AuthScreen.module.css";
@@ -48,7 +49,6 @@ export function AuthScreen({
   const restoreDialog = useRef<HTMLDialogElement>(null);
   // 창을 연 로그인 시도의 복구 키. 복구 요청에 실어 이 시도의 계정만 복구한다(다른 탭이 복구 쿠키를 바꿔도) (#777 리뷰)
   const restoreKey = useRef<string | null>(null);
-  const restoreDatesMessage = useRef<HTMLParagraphElement>(null);
   const restoreTitleId = useId();
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState("");
@@ -97,11 +97,9 @@ export function AuthScreen({
   useEffect(() => {
     const dialog = restoreDialog.current;
     if (!dialog || dialog.open) return;
-    const dates = takeSocialRestoreDates(window.sessionStorage);
     const key = takeSocialRestore(window.sessionStorage);
     if (!key) return;
     restoreKey.current = key;
-    if (restoreDatesMessage.current) restoreDatesMessage.current.textContent = restoreDatesText(dates);
     dialog.showModal();
   }, [app.sessionReady, app.account]);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
@@ -213,7 +211,6 @@ export function AuthScreen({
       const key = signUp ? null : restoreKeyOf(cause);
       if (key) {
         restoreKey.current = key;
-        if (restoreDatesMessage.current) restoreDatesMessage.current.textContent = restoreDatesText(restoreDatesOf(cause));
         setRestoreError("");
         restoreDialog.current?.showModal();
         return;
@@ -323,7 +320,7 @@ export function AuthScreen({
             catch (cause) { setError(cause instanceof Error ? cause.message : "로그인하지 못했어요."); }
             finally { setBusy(false); }
           }}>
-            {key === "kakao" ? <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.48 3 2 6.58 2 11c0 2.84 1.85 5.33 4.64 6.74l-.9 3.3a.35.35 0 0 0 .54.38l3.85-2.55c.61.09 1.24.13 1.87.13 5.52 0 10-3.58 10-8S17.52 3 12 3Z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.89-1.74 2.98-4.3 2.98-7.36Z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.05.96-3.38.96-2.6 0-4.8-1.76-5.59-4.12H3.07v2.59A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.41 13.92a6 6 0 0 1 0-3.84V7.49H3.07a10 10 0 0 0 0 9.02l3.34-2.59Z"/><path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.82 1.51l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.49l3.34 2.59A5.99 5.99 0 0 1 12 5.96Z"/></svg>}
+            <SocialProviderLogo provider={key} />
           </button>)}
         </div>
         {(socialDemo.kakao || socialDemo.google) && <p className={styles.socialNote}>소셜 로그인은 현재 데모로 동작해요.</p>}
@@ -340,7 +337,6 @@ export function AuthScreen({
       {/* 복구 요청 중에는 Esc(cancel)로도 닫지 않는다. 닫혀도 응답이 오면 복구·로그인·이동이 이어지기 때문이다 (#777 리뷰) */}
       <dialog ref={restoreDialog} className="dialog" aria-labelledby={restoreTitleId} aria-busy={restoreBusy} onCancel={(event) => { if (restoreBusy) event.preventDefault(); }}>
         <h2 id={restoreTitleId}>탈퇴를 신청한 계정이에요. 복구할까요?</h2>
-        <p ref={restoreDatesMessage} />
         {restoreError && <p role="alert">{restoreError}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" disabled={restoreBusy} onClick={() => restoreDialog.current?.close()}>닫기</button>
