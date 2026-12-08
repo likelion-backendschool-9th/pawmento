@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Icon } from "@/components/Icon";
 import styles from "./MailboxOpening.module.css";
 
-const deliveryDuration = 2100;
+const deliveryDuration = 2650;
 
 export function MailboxOpening({ archiveHref, opening, children }: {
   archiveHref: string;
@@ -69,7 +69,7 @@ export function showEnvelopeOpening(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    const timer = window.setTimeout(finish, 520);
+    const timer = window.setTimeout(finish, 720);
     signal.addEventListener("abort", finish, { once: true });
     function finish() {
       window.clearTimeout(timer);

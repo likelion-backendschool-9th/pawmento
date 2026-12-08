@@ -185,7 +185,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
           setAdultConfirmed(false);
           setThirdPartyConsent(false);
           setOverseasTransferConsent(false);
-          router.push(outcome.href);
+          router.push(`${outcome.href}?opened=1`);
         }
         return;
       }

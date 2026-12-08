@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import openingStyles from "./MailboxOpening.module.css";
 import { useApp } from "@/app/AppProvider";
 import { MailboxWaiting } from "./MailboxOpening";
 import { CollectionHeading } from "@/components/CollectionHeading";
@@ -45,6 +47,7 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, compose
   composePath: string;
   onRemoved: (postcardId: number) => void;
 }) {
+  const justOpened = useSearchParams().get("opened") === "1";
   const petId = pet.id;
   const request = useMailboxRequest(petId);
   const [result, setResult] = useState<{ card: ServerPostcard } | { error: string; retryLabel: string }>();
@@ -106,14 +109,19 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, compose
   const detail = card ? mailboxDetailView(card, composePath) : undefined;
   const lookupError = result && "error" in result ? result : undefined;
 
-  return <div className={lifeStyles.reading}>
+  return <div className={justOpened ? `${lifeStyles.reading} ${openingStyles.result}` : lifeStyles.reading}>
+    {justOpened ? <div className={openingStyles.resultHeader}>
+      <h1>{detail?.kind === "COMPLETED" ? "도착한 엽서" : detail?.kind === "FAILED" || lookupError ? "엽서 확인" : "기억을 엽서에 담는 중"}</h1>
+      <Link className="text-link" href={mailboxPath} replace>엽서 앨범</Link>
+    </div> : <>
     <Link className="text-link" href={mailboxPath} replace>← 보관함으로</Link>
     <CollectionHeading title={card?.title || "엽서 상세"} />
     <MailboxUsage key={usageVersion} petId={petId} api={api} />
+    </>}
     {card && detail ? <>
       <div role="status"><span className="badge">{detail.label}</span></div>
       {detail.kind === "PROCESSING" && <MailboxWaiting>소중한 기억을 한 장의 엽서에 담고 있어요.</MailboxWaiting>}
-      {detail.kind === "COMPLETED" && <CompletedPostcard key={detail.card.imageUrl} card={detail.card} pet={pet} imageAlt={detail.imageAlt} />}
+      {detail.kind === "COMPLETED" && <div className={justOpened ? openingStyles.revealCard : undefined}><CompletedPostcard key={detail.card.imageUrl} card={detail.card} pet={pet} imageAlt={detail.imageAlt} /></div>}
       {detail.kind === "FAILED" && <div className={lifeStyles.panel}>
         <LifeStatus error={detail.message} />
         <Link className="button primary" href={detail.recreate.href}>{detail.recreate.label}</Link>
@@ -125,7 +133,7 @@ export function ServerMailboxDetail({ pet, api, postcardId, mailboxPath, compose
       </div>
       <LifeStatus error={deleteError} />
     </> : <>
-      <LifeStatus loading={!result} error={lookupError?.error} />
+      {justOpened && !result ? <MailboxWaiting>편지 속 엽서를 확인하고 있어요.</MailboxWaiting> : <LifeStatus loading={!result} error={lookupError?.error} />}
       {lookupError && <button className="button secondary" type="button" onClick={() => {
         setResult(undefined);
         setAttempt((value) => value + 1);

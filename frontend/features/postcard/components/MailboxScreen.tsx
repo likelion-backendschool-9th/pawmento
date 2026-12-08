@@ -3,7 +3,7 @@ import { journalItems } from "@/features/diary/utils/journalItems";
 
 import Link from "next/link";
 import { RecordActionLink } from "@/components/RecordAction";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
@@ -177,7 +177,7 @@ function PostcardComposer({ pet }: { pet: Pet }) {
         if (!controller.signal.aborted) {
           setConsent(false);
           setAdultConfirmed(false);
-          router.push(`${garden}/mailbox/${result.id}`);
+          router.push(`${garden}/mailbox/${result.id}?opened=1`);
         }
       }
     } finally {
@@ -211,6 +211,7 @@ function PostcardComposer({ pet }: { pet: Pet }) {
 function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
   const life = useLife();
   const router = useRouter();
+  const justOpened = useSearchParams().get("opened") === "1";
   const current =
     life.state?.postcards.find((item) => item.id === card.id) ?? card;
   const sources = journalItems(life.app.state).filter(
@@ -221,7 +222,11 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
       ),
   );
   return (
-    <div className={s.reading}>
+    <div className={justOpened ? `${s.reading} ${openingStyles.result}` : s.reading}>
+      {justOpened ? <div className={openingStyles.resultHeader}>
+        <h1>도착한 엽서</h1>
+        <Link className="text-link" href={`/pets/${pet.id}/garden/mailbox`}>엽서 앨범</Link>
+      </div> : <>
       <Link className="text-link" href={`/pets/${pet.id}/garden/mailbox`}>
         ← 기억의 우체통
       </Link>
@@ -230,6 +235,7 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
         title={current.title}
         body="우리의 기록에서 꺼낸 작은 이야기."
       />
+      </>}
       {current.status === "PROCESSING" ? (
         <div className={s.empty} role="status">
           <progress />
@@ -282,8 +288,8 @@ function PostcardDetail({ pet, card }: { pet: Pet; card: Postcard }) {
         </div>
       ) : (
         <>
-          <PostcardPaper card={current} petName={pet.name} recordedDate={sources[0]?.recordedDate}
-            sourceAction={sources[0] && <Link className="text-link" href={`/pets/${pet.id}/${sources[0].type === "QUESTION_ANSWER" ? "questions/answers" : "diary"}/${sources[0].id}`}>원본 기록 보기</Link>} />
+          <div className={justOpened ? openingStyles.revealCard : undefined}><PostcardPaper card={current} petName={pet.name} recordedDate={sources[0]?.recordedDate}
+            sourceAction={sources[0] && <Link className="text-link" href={`/pets/${pet.id}/${sources[0].type === "QUESTION_ANSWER" ? "questions/answers" : "diary"}/${sources[0].id}`}>원본 기록 보기</Link>} /></div>
           <div className={s.inlineActions}>
             <button
               className="button secondary"
