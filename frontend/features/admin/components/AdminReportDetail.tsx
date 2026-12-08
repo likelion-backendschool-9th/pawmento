@@ -88,7 +88,7 @@ function DetailBody({ detail, onOpenMember, children }: {
 
   return <>
     <h3 ref={title} tabIndex={-1}>{headline}</h3>
-    <dl className={styles.detailList}>
+    <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
       <div><dt>신고 사유</dt><dd>{REPORT_REASON_LABELS[detail.reasonType]}</dd></div>
       {/* 사유 상세는 사유 유형과 관계없이 값이 있으면 보인다 (#745-R2) */}
       {detail.reasonDetail !== null && <div><dt>사유 상세</dt><dd>{detail.reasonDetail}</dd></div>}
@@ -103,7 +103,7 @@ function DetailBody({ detail, onOpenMember, children }: {
       {detail.snapshotExpired || !snapshot ? <p>보관 기간이 지나 접수 당시 원문을 볼 수 없어요.</p> : <>
         <strong>{snapshot.title ?? "제목 없음"}</strong>
         {snapshot.body !== null && <p>{snapshot.body}</p>}
-        <dl className={styles.detailList}>
+        <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
           {snapshot.categoryCode !== null && <div><dt>카테고리</dt><dd>{reportCategoryLabel(snapshot.categoryCode)}</dd></div>}
           <div><dt>접수 당시 글 버전</dt><dd>{snapshot.targetVersion}</dd></div>
         </dl>
@@ -111,7 +111,7 @@ function DetailBody({ detail, onOpenMember, children }: {
     </div>
     <div>
       <h3>현재 글</h3>
-      <dl className={styles.detailList}>
+      <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
         <div><dt>대상 상태</dt><dd>{reportTargetStateLabels[detail.targetState]}</dd></div>
         {detail.targetVersion !== null && <div><dt>현재 글 버전</dt><dd>{detail.targetVersion}</dd></div>}
       </dl>
@@ -120,7 +120,7 @@ function DetailBody({ detail, onOpenMember, children }: {
     {/* 처리 정보는 processedAt이 있을 때만 보인다. 실제 API는 #746 전까지 늘 null이다 (#745-R2) */}
     {detail.processedAt !== null && <div>
       <h3 ref={processedHeading} tabIndex={-1}>처리 정보</h3>
-      <dl className={styles.detailList}>
+      <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
         <div><dt>처리한 관리자 ID</dt><dd>{detail.processedBy}</dd></div>
         <div><dt>처리 시각 (KST)</dt><dd>{formatReportTime(detail.processedAt)}</dd></div>
         <div><dt>처리 메모</dt><dd>{detail.resolutionNote}</dd></div>
