@@ -102,6 +102,9 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
   const [naverFailed, setNaverFailed] = useState(false);
   const history = useWalkHistory(pet.id, initialDate, refreshKey);
   const { walks, selected } = history;
+  const [listLimit, setListLimit] = useState<{ date: string; count: number } | null>(null);
+  const visibleCount = listLimit?.date === selected ? listLimit.count : 3;
+  const latestWalks = [...walks].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   useEffect(() => { onDateChange?.(selected); }, [selected, onDateChange]);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [open, setOpen] = useState<{ date: string; id: string } | null>(null);
@@ -193,7 +196,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
         )}
         {walks.length > 0 && (
           <ul className={styles.list}>
-            {walks.map((walk) => (
+            {latestWalks.slice(0, visibleCount).map((walk) => (
               <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
                 onSelect={() => {
                   setPickedId(null);
@@ -202,6 +205,14 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
             ))}
           </ul>
         )}
+        {walks.length > visibleCount && <button type="button" className={styles.listToggle}
+          onClick={() => setListLimit({ date: selected, count: visibleCount + 5 })}>
+          이전 산책 더 보기 ({walks.length - visibleCount})
+        </button>}
+        {visibleCount > 3 && <button type="button" className={styles.listToggle}
+          onClick={() => setListLimit(null)}>
+          최근 3개만 보기
+        </button>}
         <div id="walk-history-details" className={styles.detailAnchor}>
         {selectedWalk && <section className={styles.details} aria-label="선택한 산책 상세">
           <h3>걸었던 길</h3>
