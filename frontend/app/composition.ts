@@ -19,6 +19,7 @@ import { createWorkspaceUseCases } from "../mocks/handlers/workspaceUseCases.ts"
 import { BrowserWorkspaceRepository } from "../mocks/handlers/BrowserWorkspaceRepository.ts";
 import { createMemberSession } from "../features/member/session.ts";
 import { createMemberApi } from "../features/member/api/memberApi.ts";
+import { createFeedApi } from "../features/mypage/api/feedApi.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 import { createDiaryWriteApi } from "../features/diary/api/diaryWriteApi.ts";
 import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
@@ -103,6 +104,7 @@ export function createDependencies() {
     },
     auth: createMemberSession(http, new DemoAuthRepository()),
     member: createMemberApi(http),
+    feed: createFeedApi(http),
     diaryRead: createDiaryReadApi(http),
     memoryPins,
     walkActivities: createWalkActivityApi(http),
