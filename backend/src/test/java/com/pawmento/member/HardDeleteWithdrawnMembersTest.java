@@ -427,7 +427,10 @@ class HardDeleteWithdrawnMembersTest {
 		long pendingPost = createPost.create(new CreatePostCommand(a, "LIFE", "또 신고된 글", "본문"));
 		long otherPost = createPost.create(new CreatePostCommand(x, "CARE", "A가 신고한 글", "본문"));
 		long resolved = report(r, resolvedPost);
-		jdbcTemplate.update("update reports set status = 'RESOLVED' where id = ?", resolved);
+		// 처리 완료 행은 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed_fields)
+		jdbcTemplate.update("""
+				update reports set status = 'RESOLVED', processed_by = 1, processed_at = now(), resolution_note = '처리'
+				where id = ?""", resolved);
 		long pending = report(s, pendingPost);
 		long byA = report(a, otherPost);
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));

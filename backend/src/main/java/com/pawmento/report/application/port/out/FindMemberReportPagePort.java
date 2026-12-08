@@ -16,7 +16,7 @@ public interface FindMemberReportPagePort {
 	record MemberMatch(List<MemberItem> items, boolean hasMore) {
 	}
 
-	// processedAt은 처리 시각 컬럼이 생기기 전까지 늘 null이다 (#748 작업 순서)
+	// processedAt은 처리 전이면 null이다
 	record MemberItem(Long reportId, Long reporterId, String status, String reasonType, String targetType,
 			Instant createdAt, Instant processedAt) {
 	}

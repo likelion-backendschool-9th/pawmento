@@ -50,11 +50,14 @@ class AdminReportListScenarioTest {
 	void readsReportPagesThroughAdminRoute() throws Exception {
 		jdbc.update("""
 				INSERT INTO reports (id, target_type, target_id, target_author_id, reporter_id, status, reason_type,
-				  reason_detail, snapshot_title, snapshot_body, snapshot_target_version, created_at, version)
+				  reason_detail, snapshot_title, snapshot_body, snapshot_target_version, created_at, version,
+				  processed_by, processed_at, resolution_note)
 				SELECT id, 'POST', 900000000 + id, 90, 100 + id,
 				  CASE id WHEN 52 THEN 'RESOLVED' WHEN 53 THEN 'DISMISSED' ELSE 'PENDING' END,
 				  CASE id WHEN 51 THEN 'PRIVACY' WHEN 50 THEN 'OTHER' ELSE 'SPAM' END,
-				  CASE WHEN id = 50 THEN '신고 사유 상세' END, '제목', '본문', 0, '2026-11-21 00:00:00+00', 0
+				  CASE WHEN id = 50 THEN '신고 사유 상세' END, '제목', '본문', 0, '2026-11-21 00:00:00+00', 0,
+				  CASE WHEN id > 51 THEN 1 END, CASE WHEN id > 51 THEN '2026-11-22 00:00:00+00'::timestamptz END,
+				  CASE WHEN id > 51 THEN '처리' END
 				FROM generate_series(1, 53) AS series(id)
 				""");
 		// IDENTITY가 직접 넣은 신고 ID 뒤에서 시작하도록 맞춘다.

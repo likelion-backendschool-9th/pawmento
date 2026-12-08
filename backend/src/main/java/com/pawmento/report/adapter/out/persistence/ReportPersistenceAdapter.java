@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.report.application.exception.DuplicateReportException;
 import com.pawmento.report.application.port.out.ClearReportSnapshotsPort;
 import com.pawmento.report.application.port.out.CountReportsByStatusPort;
+import com.pawmento.report.application.port.out.DecideReportPort;
 import com.pawmento.report.application.port.out.FindMemberReportPagePort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
@@ -36,7 +37,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
 		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort, FindReportDetailPort,
-		FindMemberReportPagePort {
+		FindMemberReportPagePort, DecideReportPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -61,8 +62,10 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 			return saved.getId();
 		}
 		catch (DataIntegrityViolationException e) {
-			// 중복 확인 뒤 같은 회원의 같은 대상 신고가 먼저 저장됐다. 다른 제약 위반은 그대로 올린다
-			if (isViolation(e, ReportJpaEntity.PENDING_UNIQUE_INDEX)) {
+			// 중복 확인 뒤 같은 회원의 같은 대상 신고가 먼저 저장됐다. 같은 버전 신고가 기각된 뒤 재신고가 겹친 경우도 같다(#92-S6).
+			// 다른 제약 위반은 그대로 올린다
+			if (isViolation(e, ReportJpaEntity.PENDING_UNIQUE_INDEX)
+					|| isViolation(e, ReportJpaEntity.VERSION_UNIQUE_INDEX)) {
 				throw new DuplicateReportException(e);
 			}
 			throw e;
@@ -103,6 +106,13 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 		boolean hasMore = found.size() > criteria.size();
 		var items = found.stream().limit(criteria.size()).map(ReportJpaEntity::toMemberReportItem).toList();
 		return new MemberMatch(items, hasMore);
+	}
+
+	@Override
+	public boolean decide(Long reportId, Long expectedVersion, String status, Long processedBy, Instant processedAt,
+			String resolutionNote) {
+		return reportJpaRepository.decide(reportId, expectedVersion, status, processedBy, processedAt,
+				resolutionNote) == 1;
 	}
 
 	@Override

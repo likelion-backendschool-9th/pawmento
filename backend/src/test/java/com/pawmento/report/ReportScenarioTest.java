@@ -204,8 +204,10 @@ class ReportScenarioTest {
 		Member b = loginAsNewMemberWithPet();
 		Long postId = writePost(b, "산책 후기", "공원 한 바퀴");
 		Long first = reportId(a, postId, "SPAM");
-		// 기각 기능은 #92 처리 단계에서 만든다. 여기서는 DB에서 상태만 바꾼다
-		jdbcTemplate.update("UPDATE reports SET status = 'DISMISSED' WHERE id = ?", first);
+		// 기각은 DB에서 바꾼다. 처리 필드 셋이 함께 있어야 한다(#92 ck_reports_processed_fields)
+		jdbcTemplate.update("""
+				UPDATE reports SET status = 'DISMISSED', processed_by = 1, processed_at = now(), resolution_note = '기각'
+				WHERE id = ?""", first);
 
 		expectDuplicate(report(a, postId, "SPAM"));
 

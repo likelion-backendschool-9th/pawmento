@@ -172,10 +172,13 @@ class ReportSnapshotPurgeScenarioTest {
 	private long report(long targetAuthorId, long reporterId, String status) {
 		return jdbcTemplate.queryForObject("""
 				insert into reports (target_type, target_id, target_author_id, reporter_id, status, reason_type,
-					snapshot_title, snapshot_body, snapshot_category_code, snapshot_target_version, created_at, version)
-				values ('POST', ?, ?, ?, ?, 'SPAM', '신고된 글', '신고된 본문', 'CARE', 0, now(), 0)
+					snapshot_title, snapshot_body, snapshot_category_code, snapshot_target_version, created_at, version,
+					processed_by, processed_at, resolution_note)
+				values ('POST', ?, ?, ?, ?, 'SPAM', '신고된 글', '신고된 본문', 'CARE', 0, now(), 0,
+					case when ? = 'PENDING' then null else 1 end, case when ? = 'PENDING' then null else now() end,
+					case when ? = 'PENDING' then null else '처리' end)
 				returning id
-				""", Long.class, newId(), targetAuthorId, reporterId, status);
+				""", Long.class, newId(), targetAuthorId, reporterId, status, status, status, status);
 	}
 
 	private Map<String, Object> row(long id) {

@@ -63,8 +63,9 @@ class AdminMemberReportScenarioTest {
 		}
 		assertThat(items.get(0)).containsEntry("status", "RESOLVED").containsEntry("reasonType", "SPAM")
 				.containsEntry("targetType", "POST").containsEntry("createdAt", "2026-12-05T05:00:00Z");
-		// 처리 시각 컬럼이 생기기 전까지는 처리된 신고도 null이다 (#748 작업 순서)
-		assertThat(items.get(0)).containsEntry("processedAt", null);
+		// 처리된 신고는 처리 시각을, 처리 전 신고는 null을 준다 (#748-S5는 AdminReportDecideScenarioTest에서 처리 API로 확인)
+		assertThat(items.get(0)).containsEntry("processedAt", "2026-12-06T01:00:00Z");
+		assertThat(items.get(1)).containsEntry("processedAt", null);
 
 		Map<String, Object> second = response(admin,
 				"{\"memberId\":\"%d\",\"cursor\":\"%d\",\"size\":2}".formatted(a, r1003), 200);
@@ -175,9 +176,13 @@ class AdminMemberReportScenarioTest {
 		long targetId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
 		return jdbc.queryForObject("""
 				INSERT INTO reports (target_type, target_id, target_author_id, reporter_id, status, reason_type,
-				  snapshot_title, snapshot_body, snapshot_target_version, created_at, version)
-				VALUES ('POST', ?, ?, ?, ?, ?, '제목', '본문', 0, '2026-12-05 05:00:00+00', 0)
+				  snapshot_title, snapshot_body, snapshot_target_version, created_at, version,
+				  processed_by, processed_at, resolution_note)
+				VALUES ('POST', ?, ?, ?, ?, ?, '제목', '본문', 0, '2026-12-05 05:00:00+00', 0,
+				  CASE WHEN ? = 'PENDING' THEN NULL ELSE 1 END,
+				  CASE WHEN ? = 'PENDING' THEN NULL ELSE '2026-12-06 01:00:00+00'::timestamptz END,
+				  CASE WHEN ? = 'PENDING' THEN NULL ELSE '처리' END)
 				RETURNING id
-				""", Long.class, targetId, targetAuthor, reporter, status, reasonType);
+				""", Long.class, targetId, targetAuthor, reporter, status, reasonType, status, status, status);
 	}
 }
