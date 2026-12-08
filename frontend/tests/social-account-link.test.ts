@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemberApi } from "../features/member/api/memberApi.ts";
-import { consumeSocialLink, consumeSocialLogin, rememberSocialLinkResult, startSocialLink, takeSocialLinkResult } from "../features/member/oauth.ts";
+import { consumeSocialLink, consumeSocialLogin, rememberSocialLinkResult, startSocialLink, startSocialLogin, takeSocialLinkResult } from "../features/member/oauth.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
@@ -65,6 +65,22 @@ test("#927-S2 연결은 서버가 준 state로 로그인과 같은 콜백 주소
   rememberSocialLinkResult(storage, "구글 계정을 연결했어요.");
   assert.equal(takeSocialLinkResult(storage), "구글 계정을 연결했어요.");
   assert.equal(takeSocialLinkResult(storage), null);
+});
+
+test("#927-S2 [경계] 연결을 제공자 화면에서 그만둔 탭에서 다시 소셜 로그인을 하면 로그인으로 처리하고, 로그인을 그만두고 연결을 시작하면 연결로 처리한다 (#949 리뷰)", () => {
+  const storage = memoryStorage();
+  const origin = "http://localhost:3000";
+  // 연결을 시작했다가 콜백 없이 뒤로 가기로 나갔다
+  startSocialLink({ provider: "google", clientId: "google-key", origin, state: "link-state", storage });
+  startSocialLogin({ provider: "google", clientId: "google-key", origin, returnTo: "/home", storage, createState: () => "login-state" });
+  assert.equal(consumeSocialLink({ provider: "google", state: "login-state", storage }), null, "남은 연결 요청은 로그인 시작 때 지워진다");
+  assert.deepEqual(consumeSocialLogin({ provider: "google", state: "login-state", storage }), { returnTo: "/home" });
+
+  // 반대로 로그인을 그만두고 연결을 시작하면 그 콜백은 연결이다
+  startSocialLogin({ provider: "kakao", clientId: "kakao-key", origin, returnTo: "/home", storage, createState: () => "login-2" });
+  startSocialLink({ provider: "kakao", clientId: "kakao-key", origin, state: "link-2", storage });
+  assert.equal(consumeSocialLink({ provider: "kakao", state: "link-2", storage }), "link");
+  assert.equal(consumeSocialLogin({ provider: "kakao", state: "link-2", storage }), null, "남은 로그인 요청은 연결 시작 때 지워진다");
 });
 
 test("#927-S2 제공자 거절(401)과 연결 요청 확인 실패(403)는 로그인 만료가 아니라 다시 연결하라는 안내다", async () => {

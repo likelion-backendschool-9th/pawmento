@@ -39,6 +39,8 @@ export function startSocialLogin(input: {
   const state = (input.createState ?? (() => crypto.randomUUID()))();
   const stored: StoredRequest = { provider: input.provider, state, returnTo: input.returnTo };
   input.storage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  // 그만둔 연결 요청이 남아 있으면 이 로그인의 콜백을 연결로 읽는다. 로그인을 시작할 때 지운다 (#949 리뷰)
+  input.storage.removeItem(LINK_STORAGE_KEY);
 
   return authorizeUrl(input.provider, input.clientId, input.origin, state);
 }
@@ -158,6 +160,8 @@ const LINK_STORAGE_KEY = "pawmento.socialLink";
 
 export function startSocialLink(input: { provider: SocialProvider; clientId: string; origin: string; state: string; storage: KeyValueStorage }): string {
   input.storage.setItem(LINK_STORAGE_KEY, JSON.stringify({ provider: input.provider, state: input.state }));
+    // 반대로 그만둔 로그인 요청도 지워, 탭에는 마지막에 시작한 흐름 하나만 남긴다 (#949 리뷰)
+  input.storage.removeItem(STORAGE_KEY);
   return authorizeUrl(input.provider, input.clientId, input.origin, input.state);
 }
 
