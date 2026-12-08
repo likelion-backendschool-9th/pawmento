@@ -78,7 +78,7 @@ public class EditDiaryEntryTransaction {
     else if (shareToken != null)
       throw new DiaryLocationShareConflictException();
     if (shareToken == null && !java.util.Objects.equals(previousLocation, intent))
-      sharing.replace(c.memberId(), c.petId(), saved.getId(), "");
+      sharing.clear(saved.getId());
     return results.one(saved);
   }
 }

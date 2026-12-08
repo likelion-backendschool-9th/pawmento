@@ -29,6 +29,9 @@ BEGIN
     consented_at TIMESTAMP WITH TIME ZONE NOT NULL,
     PRIMARY KEY (diary_id, recipient_id)
   );
+  -- 추억 지도는 이 뷰의 수신자 조건을 적용한 뒤 핀 조회 한도를 건다.
+  CREATE OR REPLACE VIEW diary_location_share_read_access AS
+    SELECT diary_id, recipient_id FROM diary_location_shares;
   -- 기존 행은 미이관(NULL)으로 남겨 NONE으로 기존 지도 값을 덮어쓰지 않는다.
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_mode VARCHAR(16);
   ALTER TABLE diary_entries ADD COLUMN IF NOT EXISTS location_latitude DOUBLE PRECISION;

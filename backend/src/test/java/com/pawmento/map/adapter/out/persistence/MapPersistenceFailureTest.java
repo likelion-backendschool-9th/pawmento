@@ -100,15 +100,15 @@ class MapPersistenceFailureTest {
 			reset(walks, points, locations);
 
 			when(locations.findByDiaryId(anyLong())).thenThrow(dbDown);
-			when(locations.findInArea(anyLong(), nullable(Long.class), anyDouble(), anyDouble(), anyDouble(), anyDouble(),
-					anyLong(), any(Pageable.class)))
+			when(locations.findInArea(anyLong(), anyLong(), anyDouble(), anyDouble(), anyDouble(), anyDouble(),
+					anyBoolean(), any(Pageable.class)))
 				.thenThrow(dbDown);
 
 			MapArea area = MapArea.of(37.0, 126.0, 38.0, 128.0);
 			expectLocationUnavailable(() -> locationAdapter.write(1L, 10L, 1L, 0, new com.pawmento.map.domain.DiaryLocationValue(37.5, 127, null)));
 			expectLocationUnavailable(() -> locationAdapter.read(1L));
 			expectLocationUnavailable(() -> locationAdapter.remove(1L));
-			expectLocationUnavailable(() -> locationAdapter.loadInArea(10L, null, area, 10));
+			expectLocationUnavailable(() -> locationAdapter.loadInArea(10L, 1L, area, true, 10));
 		}
 		// 일시적인 장애(연결 장애, 쿼리 타임아웃, 잠금 대기 초과, 일시적 JDBC 오류)만 저장소 일시 장애로 바꾼다
 		{

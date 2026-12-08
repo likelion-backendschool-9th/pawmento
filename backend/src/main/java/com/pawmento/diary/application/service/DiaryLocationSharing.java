@@ -21,13 +21,17 @@ class DiaryLocationSharing {
   private final LoadDiaryLocationShareRecipientsPort family;
   private final Clock clock;
 
+  void clear(Long diaryId) {
+    shares.replace(diaryId, List.of(), DiaryLocationShareNotice.VERSION, clock.instant());
+  }
+
   // 호출자는 같은 쓰기 트랜잭션에서 가족 변경과 동일한 반려동물 잠금을 잡는다.
   void replace(Long memberId, Long petId, Long diaryId, String token) {
-    var now = clock.instant();
     if (token.isEmpty()) {
-      shares.replace(diaryId, List.of(), DiaryLocationShareNotice.VERSION, now);
+      clear(diaryId);
       return;
     }
+    var now = clock.instant();
     var recipients = family.recipients(memberId, petId);
     UUID id;
     try {

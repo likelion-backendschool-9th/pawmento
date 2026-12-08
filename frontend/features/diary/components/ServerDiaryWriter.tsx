@@ -28,7 +28,7 @@ import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
-import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, type LocationConsentCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
+import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, type LocationConsentCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, diaryShareLocationKey, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
 import styles from "../../shell/components/Workspace.module.css";
 import editorStyles from "./JournalEditor.module.css";
 
@@ -91,12 +91,15 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const recomputesOnly = withLocation && !outgoingLocation;
   const [locationSaveNotice, setLocationSaveNotice] = useState(false);
   const [sharePreview, setSharePreview] = useState<DiarySharePreview>();
-  const [shareChecked, setShareChecked] = useState(false);
+  const [confirmedShareLocation, setConfirmedShareLocation] = useState<string>();
   const [shareLoading, setShareLoading] = useState(false);
   const [shareError, setShareError] = useState("");
   const [revokeShare, setRevokeShare] = useState(false);
-  const canOfferShare = !diaryId && (outgoingLocation?.mode === "MANUAL"
-    || (outgoingLocation?.mode === "AUTO" && !!autoLocation.candidate));
+  const shareLocation = diaryId ? undefined
+    : diaryShareLocationKey(outgoingLocation, autoLocation.candidate, uploads.compositionRevision);
+  const canOfferShare = shareLocation !== undefined;
+  const shareChecked = canOfferShare && confirmedShareLocation === shareLocation;
+  if (confirmedShareLocation !== undefined && !shareChecked) setConfirmedShareLocation(undefined);
   const shareToken = diaryId ? (revokeShare ? "" : undefined)
     : canOfferShare && shareChecked ? sharePreview?.token ?? undefined : undefined;
   // 동의 확인부터 저장까지 한 번의 제출이다. 확인하는 동안 편집과 다시 저장을 잠그고, 그래도 입력이 바뀌면 그 제출을 버린다(#716 리뷰)
@@ -128,7 +131,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     const empty = { title: "", content: "", recordedDate: today() };
     setConfirmedPet(null); setDraft(empty); setBaseline(empty); setRecord(null); setLocation(undefined);
     setLoadError(""); setValidation(""); setSaved(false);
-    setSharePreview(undefined); setShareChecked(false); setRevokeShare(false);
+    setSharePreview(undefined); setConfirmedShareLocation(undefined); setRevokeShare(false);
   }), [subscribe, getSnapshot, petId]);
   const initializeAttachments = uploads.initialize;
   useEffect(() => {
@@ -151,7 +154,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [handledShareConflict, setHandledShareConflict] = useState(false);
   if (shareConflict !== handledShareConflict) {
     setHandledShareConflict(shareConflict);
-    if (shareConflict) { setShareChecked(false); setSharePreview(undefined); }
+    if (shareConflict) { setConfirmedShareLocation(undefined); setSharePreview(undefined); }
   }
   // 한 번 폐기한 초안은 재접근 성공 시 새 작성/최신 편집 데이터로 시작한다.
   const pet = ready ? state.pet : confirmedPet;
@@ -163,7 +166,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   async function reviewShare() {
     const ticket = scope.begin("diary-share-preview");
     if (!ticket) return;
-    setShareLoading(true); setShareError(""); setShareChecked(false); setSharePreview(undefined);
+    setShareLoading(true); setShareError(""); setConfirmedShareLocation(undefined); setSharePreview(undefined);
     try {
       const preview = await app.dependencies.diaryWrite.sharePreview(petId);
       if (mounted.current && scope.isCurrent(ticket)) setSharePreview(preview);
@@ -228,7 +231,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     return true;
   }
   function openConsentSheet() { setConsentError(""); setConsentSheet(true); }
-  function changeLocation(value: DiaryLocationInput | undefined) { setShareChecked(false); setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }
+  function changeLocation(value: DiaryLocationInput | undefined) { setConfirmedShareLocation(undefined); setSaved(false); setLocationRevision(n => n + 1); setLocation(value); }
   async function agreeLocation() {
     setConsentBusy(true); setConsentError("");
     try {
@@ -272,7 +275,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
                 {member.nickname ?? "가족"} ({member.tag ?? member.memberId})
               </li>)}</ul>
               <label><input type="checkbox" checked={shareChecked}
-                onChange={event => setShareChecked(event.target.checked)} />
+                onChange={event => setConfirmedShareLocation(event.target.checked ? shareLocation : undefined)} />
                 이 다이어리의 지도를 표시된 가족과 공유할게요.
               </label>
             </>}

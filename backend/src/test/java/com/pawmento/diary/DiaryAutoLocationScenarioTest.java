@@ -496,6 +496,14 @@ class DiaryAutoLocationScenarioTest {
                 new DiaryWriteFeatures(
                     List.of(a), DiaryLocationChange.manual(35.0, 126.0, "수동 공원")),
                 "수동 기록"));
+    long recipient = member();
+    family.save(PetFamilyMember.join(pet, recipient, Instant.now()));
+    jdbc.update("insert into diary_location_shares values (?,?,?,CURRENT_TIMESTAMP)",
+        first.diaryId(), recipient, "diary-family-location-v1");
+    String path = "/api/v1/diaries/" + first.diaryId() + "?petId=" + pet;
+    var viewer = jwt().jwt(j -> j.subject("" + recipient));
+    mvc.perform(get(path).with(viewer)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.location.latitude").value(37.5));
     clearInvocations(address);
     revoke.revoke(new RevokeDiaryLocationConsentCommand(owner, pet, a));
     assertThat(
@@ -504,6 +512,13 @@ class DiaryAutoLocationScenarioTest {
                 Long.class,
                 first.diaryId()))
         .isEqualTo(b);
+    mvc.perform(get(path).with(jwt().jwt(j -> j.subject("" + owner))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.location.latitude").value(38.5));
+    mvc.perform(get(path).with(viewer)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.location").isEmpty());
+    mvc.perform(get("/api/v1/maps/pins?petId=" + pet
+        + "&minLatitude=30&maxLatitude=40&minLongitude=120&maxLongitude=130").with(viewer))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.pins").isEmpty());
     assertThat(countPin(second.diaryId())).isZero();
     assertThat(countPin(manual.diaryId())).isEqualTo(1);
     assertThat(assets.findById(a).orElseThrow().getLocationConsent().granted()).isFalse();

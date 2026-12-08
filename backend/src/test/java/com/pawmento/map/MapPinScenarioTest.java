@@ -199,16 +199,26 @@ class MapPinScenarioTest {
 		Guardian me = signUpAndLogin();
 		Guardian other = signUpAndLogin();
 		family.save(PetFamilyMember.join(pet, other.id(), Instant.now()));
+	jdbcTemplate.update("""
+		insert into diary_location
+		(diary_id, pet_id, created_by, latitude, longitude, source, created_at, updated_at)
+		select id, ?, ?, 37.5, 127.0, 'MANUAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+		from generate_series(1000000, 1000500) as hidden(id)
+		""", pet, me.id());
 		long mine = sharedPin(me, other, 37.5, 127.0, "내 기록", LocationSource.MANUAL, null);
 		long theirs = sharedPin(other, me, 37.5, 127.0, "남의 기록", LocationSource.MANUAL, null);
 
-		for (Guardian current : new Guardian[]{me, other}) {
-			mockMvc.perform(pins(current, pet, AREA))
+	mockMvc.perform(pins(other, pet, AREA))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.pins.length()").value(2))
 				.andExpect(jsonPath("$.pins[0].diaryId").value(mine))
-				.andExpect(jsonPath("$.pins[1].diaryId").value(theirs));
-		}
+				.andExpect(jsonPath("$.pins[1].diaryId").value(theirs))
+				.andExpect(jsonPath("$.truncated").value(false));
+	mockMvc.perform(pins(me, pet, AREA))
+		.andExpect(status().isOk())
+		.andExpect(jsonPath("$.pins.length()").value(500))
+		.andExpect(jsonPath("$.truncated").value(true));
+
 		Guardian outsider = signUpAndLogin();
 		mockMvc.perform(pins(outsider, pet, AREA)).andExpect(status().isForbidden());
 		mockMvc.perform(pins(me, Long.MAX_VALUE, AREA)).andExpect(status().isNotFound());
