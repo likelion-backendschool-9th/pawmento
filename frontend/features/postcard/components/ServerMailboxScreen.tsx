@@ -206,7 +206,7 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
       <h2>소중한 기억을 담은 편지가 도착했어요.</h2>
       <p>함께했던 순간 중 하나를 골라 한 장의 엽서에 담아요.</p>
     </>}
-    <div hidden={submitting}><MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? updateRemaining : undefined} /></div>
+    <div hidden={!checkingUsage && !conflict}><MailboxUsage key={usageVersion} petId={petId} api={api} onRemaining={usageVersion > 0 ? updateRemaining : undefined} /></div>
     {submitting ? <MailboxWaiting>함께했던 순간을 찾고 있어요.</MailboxWaiting> : <>
     <form onSubmit={generate} className={openingStyles.form}>
       {(restoring || drawing || memory) && <section>
@@ -241,7 +241,8 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
               onChange={(event) => setExplanation({ ...explanation, text: event.target.value })} />
           </label>}
           <details>
-          <summary>AI 이미지 생성에 쓰이는 데이터와 개인정보 안내</summary>
+          <summary>AI 이용 및 개인정보 안내</summary>
+          <p>AI가 기록을 바탕으로 재구성한 그림은 실제 모습과 다를 수 있어요.</p>
           <p id={thirdPartyNoticeId}>
             <strong>제공받는 자 · {postcardThirdPartyConsentNotice.recipients.join(", ")}</strong><br />
             <strong>이용 목적 · {postcardThirdPartyConsentNotice.purpose}</strong><br />
@@ -263,7 +264,6 @@ function MailboxComposer({ pet, api, member, diaryRead, retryPostcardId }: Mailb
           </p>
           <p id={overseasTransferRefusalId}>{postcardOverseasTransferConsentNotice.refusal}</p>
           </details>
-          <p>AI가 실제 기록을 바탕으로 재구성한 그림은 실제 모습과 다를 수 있어요.</p>
           <label>
             <input type="checkbox" checked={adultConfirmed} disabled={restoring || drawing}
               aria-describedby={adultConfirmationNoticeId} onChange={(event) => setAdultConfirmed(event.target.checked)} />

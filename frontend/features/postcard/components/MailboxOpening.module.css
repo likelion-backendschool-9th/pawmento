@@ -40,43 +40,52 @@
   pointer-events: none;
   background: linear-gradient(180deg, #091433d9, transparent 30%, transparent 88%, var(--mailbox-paper));
 }
-.mailboxPage[data-phase="intro"] .scene::after {
-  background: linear-gradient(180deg, #091433d9, transparent 33%, transparent 91%, #0a183b70);
-}
-.heading {
+.album {
   position: absolute;
-  inset: 16px 18px auto;
-  z-index: 1;
-  --text-primary: #fff8f3;
+  top: 12px;
+  right: 16px;
+  z-index: 2;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 13px;
+  border: 1px solid #fff3;
+  border-radius: 999px;
+  background: #182445f2;
+  color: #fff9f1;
+  font-size: .85rem;
+  font-weight: 600;
 }
-.heading h1 { color: var(--text-primary); }
-.heading a {
-  background: #111d41e8;
-  border-color: #b9cef052;
-  color: #fff8f3;
-}
+.album:hover { background: #29365b; color: #fff; }
 @container app (max-width: 540px) {
   .mailboxPage {
     width: auto;
     margin: -24px -18px;
   }
 }
-.garden, .closedDoor {
+.scenery {
   position: absolute;
   inset: 0;
+  container-type: size;
   pointer-events: none;
-  background: #10285a url("/images/postcards/garden-mailbox.webp") center bottom / cover;
 }
 .garden {
-  filter: brightness(.74) blur(2px);
-  scale: 1.01;
-  transform-origin: bottom center;
+  position: absolute;
+  top: calc((100cqh - max(100cqh, 150cqw)) * .67);
+  left: 50%;
+  translate: -50%;
+  width: max(100cqw, 66.667cqh);
+  height: max(100cqh, 150cqw);
+  background: #10285a url("/images/postcards/garden-mailbox.webp") center / 100% 100%;
 }
 .closedDoor {
-  background-image: url("/images/postcards/garden-mailbox-closed.webp");
+  position: absolute;
+  inset: 0;
+  background: url("/images/postcards/garden-mailbox-closed.webp") center / 100% 100%;
+  clip-path: inset(46% 30% 32% 30%);
   opacity: 0;
 }
-.mailboxPage[data-phase="intro"] .garden { animation: soften 4.1s both; }
 .mailboxPage[data-phase="intro"] .closedDoor { animation: openDoor 4.1s both; }
 .skip {
   position: absolute;
@@ -98,18 +107,13 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: clamp(340px, 66svh, 590px);
-  transition: height .48s ease;
-  perspective: 750px;
+  height: clamp(180px, calc(100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px) - 327px), 370px);
   pointer-events: none;
-}
-.mailboxPage[data-phase="intro"] .art {
-  height: max(320px, calc(100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px)));
 }
 .envelope {
   position: relative;
-  width: min(64vw, 274px);
-  aspect-ratio: 1.88;
+  width: min(53vw, 218px);
+  aspect-ratio: 1.75;
   isolation: isolate;
 }
 .envelopeArtwork {
@@ -132,26 +136,27 @@
 .mailboxPage[data-phase="intro"] .envelope { animation: delivery 4.1s both; }
 .mailboxPage[data-phase="opening"] .envelopeArtwork { animation: unfold .9s ease both; }
 .mailboxPage[data-phase="opening"] .insert { animation: lift .9s .2s both; }
-.content { animation: reveal .42s ease-out both; padding: 14px 18px 24px; }
+.content { animation: reveal .42s ease-out both; padding: 8px 16px 12px; }
 .content > h2 { font-size: 1.13rem; margin: 0 0 6px; line-height: 1.45; word-break: keep-all; }
 .content > p { margin: 0 0 12px; line-height: 1.55; color: var(--text-secondary); font-size: .9rem; }
 .form {
-  padding: 14px;
+  padding: 9px 12px;
   display: grid;
-  gap: 12px;
+  gap: 4px;
   background: #fffaf9;
   border: 1px solid #d9def0;
   border-radius: 16px;
   box-shadow: var(--shadow-card);
 }
-.form label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.form label { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .form label:has(input[type="checkbox"]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  padding-block: 8px;
+  padding-block: 5px;
   border-bottom: 1px solid #e0e4f0;
   cursor: pointer;
-  line-height: 1.45;
+  font-size: .84rem;
+  line-height: 1.35;
 }
 .form label:has(input[type="checkbox"]) span { grid-area: 1 / 1; }
 .form input[type="checkbox"] {
@@ -161,25 +166,22 @@
   margin: 0 0 0 4px;
   accent-color: #655a93;
 }
-.form :global(.button.primary) { margin-top: 8px; }
+.form :global(.button.primary) { margin-top: 6px; }
 .form details { font-size: .88rem; line-height: 1.55; }
-.form summary { cursor: pointer; padding: 8px 0; }
+.form summary { cursor: pointer; padding: 5px 0; }
 .form p { margin: 0; }
 .waiting { text-align: center; padding: 22px; border-radius: 22px; background: var(--mode-card); }
 .waiting span { display: inline-grid; place-items: center; color: var(--brand-primary); animation: breathe 2s ease-in-out infinite; }
 @keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes soften {
-  0%, 48% { filter: brightness(1) blur(0); }
-  100% { filter: brightness(.74) blur(2px); }
-}
 @keyframes openDoor {
   0%, 25% { opacity: 1; }
   40%, 100% { opacity: 0; }
 }
 @keyframes delivery {
-  0%, 32% { opacity: 0; transform: translate(-6%, 20%) scale(.32) rotate(-7deg); }
-  51% { opacity: 1; transform: translate(-4%, 10%) scale(.48) rotate(-6deg); }
-  100% { opacity: 1; transform: none; }
+  0%, 38% { opacity: 0; transform: translate(-8%, 32%) scale(.35); clip-path: inset(100% 0 0); }
+  50% { opacity: 1; transform: translate(-6%, 22%) scale(.48); clip-path: inset(48% 0 0); }
+  72% { opacity: 1; transform: translate(-3%, 8%) scale(.76); clip-path: inset(0); }
+  100% { opacity: 1; transform: none; clip-path: inset(0); }
 }
 @keyframes unfold { to { transform: translateY(14%) rotate(5deg); opacity: .92; } }
 @keyframes lift {
@@ -189,7 +191,6 @@
 }
 @keyframes breathe { 50% { transform: translateY(-4px); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {
-  .art { transition: none; }
   .mailboxPage, .mailboxPage *, .mailboxPage *::before, .mailboxPage *::after, .waiting span { animation-duration: 0.01ms !important; animation-delay: 0s !important; }
 }
 .archive { margin-inline: auto; max-width: 50rem; }

@@ -1,7 +1,6 @@
 "use client";
 
-import { CollectionHeading } from "@/components/CollectionHeading";
-import { RecordActionLink } from "@/components/RecordAction";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import styles from "./MailboxOpening.module.css";
@@ -33,13 +32,14 @@ export function MailboxOpening({ archiveHref, opening, children }: {
     <section className={styles.mailboxPage} aria-label="기억의 우체통"
       data-phase={intro ? "intro" : opening ? "opening" : "ready"}>
       <div className={styles.scene}>
-        <div className={styles.heading}>
-          <CollectionHeading title="기억의 우체통">
-            <RecordActionLink href={archiveHref} icon="bookmark">보관함</RecordActionLink>
-          </CollectionHeading>
+        <Link className={styles.album} href={archiveHref}>
+          <Icon name="book" size={19} /> 엽서 앨범
+        </Link>
+        <div className={styles.scenery} aria-hidden="true">
+          <div className={styles.garden}>
+            <div className={styles.closedDoor} />
+          </div>
         </div>
-        <div className={styles.garden} aria-hidden="true" />
-        <div className={styles.closedDoor} aria-hidden="true" />
         <div className={styles.art} aria-hidden="true">
           <div className={styles.envelope}>
             <div className={styles.insert}><Icon name="paw" size={28} /></div>

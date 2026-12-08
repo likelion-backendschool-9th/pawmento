@@ -196,11 +196,10 @@ function PostcardComposer({ pet }: { pet: Pet }) {
       : records.length === 0 ? <LifeEmpty title="아직 펼쳐 볼 기록이 없어요"
         body="기억을 한 편 남기면 엽서에 담을 수 있어요." href={`/pets/${pet.id}/diary/new`} action="기록 남기기" />
       : <form onSubmit={generate} className={openingStyles.form}>
-        <DemoNote>데모에서는 미리 준비한 수채화 그림을 보여줘요. 실제 AI 생성 요청은 보내지 않아요.</DemoNote>
         <label><input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} />
           <span>본인은 만 19세 이상입니다. (필수)</span></label>
         <label><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          <span>샘플 그림으로 엽서를 미리 보는 데 동의해요. (필수)</span></label>
+          <span>샘플 엽서 미리보기에 동의해요. (필수)</span></label>
         <button className="button primary full" type="submit" disabled={!consent || !adultConfirmed}>
           <Icon name="mail" size={17} />편지 열기
         </button>
