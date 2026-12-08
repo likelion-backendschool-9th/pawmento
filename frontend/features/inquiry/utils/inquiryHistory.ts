@@ -22,8 +22,10 @@ type Update = (change: (previous: InquiryHistory) => InquiryHistory) => void;
 type Failure = (cause: unknown) => string | null;
 
 // 내 문의 내역 조회 순서 (#956-S1). 첫 페이지와 "더 보기"는 같은 세대 번호를 쓴다.
-// reset()은 진행 중인 조회를 끊고 목록을 비운다. 보내기 중 내역 탭을 열어 저장 전에 시작한 조회가
-// 저장 뒤에 도착해도 버려지고, 비운 목록은 첫 페이지를 다시 읽어 새 문의가 맨 위에 보인다
+// restart()는 진행 중인 조회를 끊고 목록을 비운 뒤 첫 페이지를 바로 다시 읽는다. 보내기 중 내역 탭을 열어
+// 저장 전에 시작한 조회가 저장 뒤에 도착해도 버려지고, 새로 읽은 목록에서 새 문의가 맨 위에 보인다.
+// 다시 읽기를 화면 effect에 맡기지 않는다. effect가 첫 페이지를 시작한 렌더가 커밋되기 전에 비우면
+// effect 의존성이 그대로라 다시 실행되지 않고 '불러오고 있어요'에 멈추기 때문이다 (PR #982 리뷰)
 export class InquiryHistoryLoader {
   private generation = 0;
   private controller: AbortController | null = null;
@@ -61,9 +63,8 @@ export class InquiryHistoryLoader {
     );
   }
 
-  reset() {
-    this.cancel();
-    this.update(() => EMPTY_INQUIRY_HISTORY);
+  restart() {
+    return this.first();
   }
 
   // 화면을 떠날 때 진행 중인 조회를 끊는다

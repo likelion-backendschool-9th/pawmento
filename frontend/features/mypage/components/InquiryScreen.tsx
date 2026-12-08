@@ -68,15 +68,16 @@ export function InquiryScreen() {
   );
   useEffect(() => () => loader.cancel(), [loader]);
 
-  // 목록이 비면(page -1) 첫 페이지를 읽는다. 내역 탭을 처음 열 때, 보내기에 성공했을 때, 첫 페이지를 다시 시도할 때다.
-  // 읽기 시작하면 loading이 켜져 다시 부르지 않고, 보내기 성공으로 비우면 loading이 꺼져 저장 뒤 목록을 새로 읽는다
+  // 내역 탭을 처음 열어 목록이 비었으면(page -1) 첫 페이지를 읽는다. 읽기 시작하면 loading이 켜져 다시 부르지 않는다.
+  // 보내기 성공과 첫 페이지 다시 시도는 이 effect를 기다리지 않고 restartHistory()가 바로 다시 읽는다
   const needsFirstPage = server && tab === "history" && needsFirstInquiryPage(history);
   useEffect(() => {
     if (needsFirstPage) void loader.first();
   }, [needsFirstPage, loader]);
 
-  function resetHistory() {
-    loader.reset();
+  // 진행 중인 조회를 끊고 첫 페이지를 새로 읽는다. 저장 전에 시작한 조회의 늦은 응답은 버린다 (#956-S1)
+  function restartHistory() {
+    void loader.restart();
   }
 
   function loadMore() {
@@ -100,7 +101,7 @@ export function InquiryScreen() {
       setCategory("SERVICE");
       setOpened(created.inquiryId);
       setTab("history");
-      resetHistory();
+      restartHistory();
       app.notify("문의를 보냈어요.");
     } catch (cause) {
       // 입력은 그대로 두어 같은 유형·제목·내용으로 다시 보낼 수 있다 (#956-S6)
@@ -207,7 +208,7 @@ export function InquiryScreen() {
           opened={opened}
           onToggle={(id, open) => setOpened(open ? id : opened === id ? null : opened)}
           onMore={loadMore}
-          onRetry={() => (history.items.length ? loadMore() : resetHistory())}
+          onRetry={() => (history.items.length ? loadMore() : restartHistory())}
         />
       )}
     </SettingsPage>

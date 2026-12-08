@@ -74,18 +74,28 @@ test("#956-S1 유형·제목·내용을 앞뒤 공백을 지워 보내고, 받�
   assert.equal(page.totalPages, 1);
 });
 
-// 내역 화면처럼 상태를 들고, 조회는 테스트가 원하는 순서로 끝낸다
+// 내역 화면처럼 상태를 들고, 조회는 테스트가 원하는 순서로 끝낸다.
+// React처럼 상태 변경은 commit()에서 화면에 반영되고, effect는 needsFirstPage가 바뀐 커밋에서만 다시 실행된다
 function historyScreen() {
-  let history: InquiryHistory = EMPTY_INQUIRY_HISTORY;
+  let pending: InquiryHistory = EMPTY_INQUIRY_HISTORY;
+  let committed = pending;
+  let needs: boolean | null = null;
   const requests: { page: number; signal?: AbortSignal; resolve: (page: MyInquiryPage) => void }[] = [];
   const loader = new InquiryHistoryLoader(
     (page, signal) => new Promise((resolve) => requests.push({ page, signal, resolve })),
-    (change) => { history = change(history); },
+    (change) => { pending = change(pending); },
     () => "문의 내역을 불러오지 못했어요.",
   );
-  // 화면의 effect처럼, 목록이 비었고 읽는 중이 아니면 첫 페이지를 읽는다
-  const render = () => { if (needsFirstInquiryPage(history)) void loader.first(); };
-  return { loader, requests, render, history: () => history };
+  // 렌더를 커밋하고, 화면의 effect처럼 목록이 비었고 읽는 중이 아니면 첫 페이지를 읽는다
+  const commit = () => {
+    committed = pending;
+    const next = needsFirstInquiryPage(committed);
+    if (next !== needs) {
+      needs = next;
+      if (next) void loader.first();
+    }
+  };
+  return { loader, requests, commit, history: () => committed };
 }
 
 const mine = (id: number, title: string): MyInquiry => ({
@@ -98,18 +108,19 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 test("#956-S1 보내기 중 내역 탭을 열어 저장 전에 시작한 조회가 저장 성공 뒤 도착해도 버리고, 다시 읽은 목록에서 새 문의가 맨 위에 보인다", async () => {
   for (const order of ["옛 응답이 나중", "옛 응답이 먼저"] as const) {
     const screen = historyScreen();
-    screen.render();
+    screen.commit();
     assert.equal(screen.requests.length, 1, order);
+    screen.commit();
     assert.equal(screen.history().loading, true);
-    screen.render();
+    screen.commit();
     assert.equal(screen.requests.length, 1, "읽는 동안은 다시 부르지 않는다");
 
-    // 보내기 성공: 목록을 비우면 진행 중인 조회를 끊고 첫 페이지를 다시 읽는다
-    screen.loader.reset();
+    // 보내기 성공: 진행 중인 조회를 끊고 첫 페이지를 바로 다시 읽는다
+    void screen.loader.restart();
     assert.equal(screen.requests[0].signal?.aborted, true);
-    assert.ok(needsFirstInquiryPage(screen.history()), "비운 뒤에는 첫 페이지를 다시 읽어야 한다");
-    screen.render();
     assert.equal(screen.requests.length, 2);
+    screen.commit();
+    assert.equal(screen.requests.length, 2, "다시 읽는 동안 effect가 또 부르지 않는다");
 
     const [stale, fresh] = screen.requests;
     const before = pageOf(mine(30, "예전 문의"));
@@ -124,23 +135,44 @@ test("#956-S1 보내기 중 내역 탭을 열어 저장 전에 시작한 조회�
       fresh.resolve(after);
     }
     await settle();
+    screen.commit();
     assert.deepEqual(screen.history().items.map((item) => item.title), ["새 문의", "예전 문의"], order);
     assert.equal(screen.history().loading, false);
   }
 });
 
+test("#956-S1 effect가 첫 페이지를 시작한 렌더가 커밋되기 전에 보내기에 성공해도 첫 페이지를 새로 읽고 멈추지 않는다", async () => {
+  const screen = historyScreen();
+  // 내역 탭을 열어 effect가 첫 페이지를 시작했지만, loading=true가 커밋되기 전에 저장 성공이 같은 렌더에 반영된다
+  screen.commit();
+  assert.equal(screen.requests.length, 1);
+  void screen.loader.restart();
+  screen.commit();
+  assert.equal(screen.requests[0].signal?.aborted, true);
+  assert.equal(screen.requests.length, 2, "effect 의존성이 그대로여도 새 첫 페이지 요청이 나간다");
+  assert.equal(screen.requests[1].signal?.aborted, false);
+
+  screen.requests[1].resolve(pageOf(mine(31, "새 문의")));
+  await settle();
+  screen.commit();
+  assert.deepEqual(screen.history().items.map((item) => item.title), ["새 문의"]);
+  assert.equal(screen.history().loading, false, "‘불러오고 있어요’에 멈추지 않는다");
+});
+
 test("#956-S1 목록을 비운 뒤 늦게 온 \"더 보기\" 응답은 새 목록 뒤에 붙지 않는다", async () => {
   const screen = historyScreen();
-  screen.render();
+  screen.commit();
   screen.requests[0].resolve({ items: [mine(30, "예전 문의")], page: 0, totalPages: 2 });
   await settle();
   void screen.loader.more(1);
-  screen.loader.reset();
-  screen.render();
+  void screen.loader.restart();
+  screen.commit();
+  assert.equal(screen.requests.length, 3);
   screen.requests[2].resolve(pageOf(mine(31, "새 문의"), mine(30, "예전 문의")));
   await settle();
   screen.requests[1].resolve({ items: [mine(20, "둘째 페이지")], page: 1, totalPages: 2 });
   await settle();
+  screen.commit();
   assert.deepEqual(screen.history().items.map((item) => item.title), ["새 문의", "예전 문의"]);
 });
 
