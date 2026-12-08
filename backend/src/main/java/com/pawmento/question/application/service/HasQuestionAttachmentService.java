@@ -1,5 +1,6 @@
 package com.pawmento.question.application.service;
 
+import com.pawmento.question.application.port.in.HasQuestionAttachmentQuery;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentUseCase;
 import com.pawmento.question.application.port.out.QuestionAttachmentsPort;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class HasQuestionAttachmentService implements HasQuestionAttachmentUseCase {
   private final QuestionAttachmentsPort links;
 
+  @Override
   @Transactional(readOnly = true)
-  public boolean exists(Long id) {
-    return links.existsByAssetId(id);
+  public boolean exists(HasQuestionAttachmentQuery query) {
+    return links.existsByAssetId(query.assetId());
   }
 }

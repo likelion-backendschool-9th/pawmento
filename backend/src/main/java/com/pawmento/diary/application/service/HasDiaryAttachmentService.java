@@ -1,5 +1,6 @@
 package com.pawmento.diary.application.service;
 
+import com.pawmento.diary.application.port.in.HasDiaryAttachmentQuery;
 import com.pawmento.diary.application.port.in.HasDiaryAttachmentUseCase;
 import com.pawmento.diary.application.port.out.DiaryAttachmentsPort;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class HasDiaryAttachmentService implements HasDiaryAttachmentUseCase {
   private final DiaryAttachmentsPort attachments;
 
+  @Override
   @Transactional(readOnly = true)
-  public boolean exists(Long id) {
-    return attachments.existsByAssetId(id);
+  public boolean exists(HasDiaryAttachmentQuery query) {
+    return attachments.existsByAssetId(query.assetId());
   }
 }
