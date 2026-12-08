@@ -123,6 +123,9 @@ export function createAdminReportApi(http: ApiClient) {
       try {
         dto = await http.patch<DetailDto | null>(`/admin/reports/${reportId}`, decision);
       } catch (cause) {
+        // 2xx인데 본문 JSON이 깨졌으면 서버는 이미 처리했을 수 있다. 일반 저장 실패가 아니라 결과를 확인하지 못한 것으로
+        // 보고 상세를 다시 읽게 한다 (#746-R2, PR #1012 리뷰)
+        if (cause instanceof SyntaxError) invalidDetail();
         throw toDecideError(cause);
       }
       const detail = toDetail(dto);

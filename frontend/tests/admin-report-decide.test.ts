@@ -8,7 +8,7 @@ import {
   reportResolutionLabels,
 } from "../features/admin/utils/reportDecideState.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
-import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
+import { ApiError, createApiClient, type ApiClient } from "../lib/http/apiClient.ts";
 
 const detailDto = (overrides: Record<string, unknown> = {}) => ({
   reportId: 101, targetType: "POST", targetId: 7, reporterId: 12, authorId: 3,
@@ -134,6 +134,35 @@ test("#746-S4 400은 서버 문구, 401은 로그인, 403은 상세를 다시 �
     const failure = reportDecideFailure(await failureOf(decideHttp(() => dto).api.decide("101", decision)));
     assert.deepEqual(failure, { kind: "unconfirmed" }, JSON.stringify(dto).slice(0, 60));
   }
+
+  // 처리 상태인데 처리 정보가 모두 없는 200도 저장 결과를 확인하지 못한 것이다. 상세 조회는 처리 API 전의 기존 행이라 그대로 받는다 (PR #1012 리뷰)
+  const bare = { processedBy: null, processedAt: null, resolutionNote: null };
+  for (const status of ["RESOLVED", "DISMISSED"]) {
+    const saved = await decideHttp(() => processedDto({ status, ...bare })).api.decide("101", decision);
+    assert.equal(isDecided(saved), false, `${status}인데 처리 정보가 없으면 상세를 다시 읽는다`);
+    assert.equal((await decideHttp(() => processedDto({ status, ...bare })).api.detail("101")).processedAt, null,
+      "상세 조회는 처리 정보 없는 기존 처리 행을 계속 보여 준다");
+  }
+  assert.equal(isDecided(await decideHttp(() => processedDto()).api.decide("101", decision)), true);
+});
+
+test("#746-S4 실제 응답 파서를 거쳐 200의 본문 JSON이 깨졌으면 일반 저장 실패가 아니라 결과를 확인하지 못한 것으로 보고 상세를 다시 읽는다", async () => {
+  const decision = { resolution: "RESOLVED" as const, version: 0, targetVersion: 3, note: "광고" };
+  const sent: string[] = [];
+  const respondWith = (body: string, status = 200) => createAdminReportApi(createApiClient({ baseUrl: "", fetch: async (url, init) => {
+    sent.push(`${init?.method} ${url}`);
+    return new Response(body, { status, headers: { "Content-Type": "application/json" } });
+  } }));
+  const truncated = JSON.stringify(processedDto()).slice(0, 40);
+  assert.deepEqual(reportDecideFailure(await failureOf(respondWith(truncated).decide("101", decision))), { kind: "unconfirmed" });
+  assert.deepEqual(sent, ["PATCH /admin/reports/101"]);
+  // 같은 파서로 온전한 200은 처리된 상세가 되고, 처리 정보가 빠진 200은 다시 읽을 대상이다
+  assert.equal(isDecided(await respondWith(JSON.stringify(processedDto())).decide("101", decision)), true);
+  assert.equal(isDecided(await respondWith(JSON.stringify(processedDto({ processedBy: null, processedAt: null, resolutionNote: null })))
+    .decide("101", decision)), false);
+  // 오류 응답은 지금처럼 HTTP 상태로 가른다
+  assert.deepEqual(reportDecideFailure(await failureOf(respondWith(JSON.stringify({ code: "CONFLICT", message: "충돌" }), 409)
+    .decide("101", decision))), { kind: "conflict", message: REPORT_CONFLICT_MESSAGE });
 });
 
 test("#746-S5 데모는 업무 API 없이 대기 예시 신고를 처리해 바뀐 예시 데이터를 넘기고, 이미 처리된 신고는 409와 같다", async () => {

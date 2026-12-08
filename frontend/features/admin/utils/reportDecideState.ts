@@ -18,8 +18,10 @@ export function reportDecision(
 // 공개 글만 숨기고 나머지는 신고만 처리한다 (#92-S3). ‘게시글 숨김’ 옆 안내
 export const hidesOnlyReport = (detail: AdminReportDetailItem) => detail.targetState !== "VISIBLE";
 
-// 저장 응답이 처리된 상세일 때만 화면에 쓴다. 아직 대기면 저장 결과를 확인하지 못한 것이다 (#746-R2)
-export const isDecided = (detail: AdminReportDetailItem) => detail.status !== "PENDING";
+// 저장 응답이 처리된 상세일 때만 화면에 쓴다. 아직 대기이거나 처리 정보(처리자·처리 시각·메모)가 없으면 저장 결과를
+// 확인하지 못한 것이다. 상세 조회는 처리 API 전의 기존 행 때문에 처리 정보 없는 처리 상태도 받지만, 새 저장 응답은
+// 처리 정보를 꼭 가진다 (#746-R2, PR #1012 리뷰). 처리 정보 셋은 toDetail이 모두 있거나 모두 없게 맞춘다
+export const isDecided = (detail: AdminReportDetailItem) => detail.status !== "PENDING" && detail.processedAt !== null;
 
 export const REPORT_CONFLICT_MESSAGE = "이미 처리됐거나 다른 관리자가 먼저 바꾼 신고예요. 다시 불러와 주세요.";
 
