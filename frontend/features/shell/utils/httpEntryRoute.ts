@@ -7,5 +7,7 @@ export function isHttpEntryRoute(pathname: string) {
   if (["/pets", "/pets/new", "/family/join", "/places", "/more", "/account", "/settings", "/policies", "/notices", "/inquiry", "/me", "/me/activity"].includes(pathname)) return true;
   return /^\/pets\/manage\/[^/]+(?:\/family)?\/?$/.test(pathname) ||
     /^\/family\/invite\/[^/]+\/?$/.test(pathname) ||
+    // 남의 피드와 내 피드 주소. 내 주소는 FeedScreen이 /me로 보낸다 (#361-S6, #1004 리뷰)
+    /^\/feed\/[^/]+\/?$/.test(pathname) ||
     pathname === "/community" || pathname.startsWith("/community/");
 }
