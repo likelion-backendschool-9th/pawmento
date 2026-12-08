@@ -138,4 +138,12 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 		snapshotAttachments.deleteSnapshotsOfAuthor(targetAuthorId);
 	}
 
+	// 이미지 참조를 먼저 지운다. 신고 갱신 뒤에는 대상 조건(비운 시각·상세 사유)이 바뀌기 때문이다.
+	// 참조가 없어진 파일은 media 정리가 회수한다
+	@Override
+	public int clearDecidedBefore(Instant cutoff, Instant clearedAt) {
+		snapshotAttachments.deleteSnapshotsOfDecidedBefore(cutoff);
+		return reportJpaRepository.clearSnapshotsOfDecidedBefore(cutoff, clearedAt);
+	}
+
 }
