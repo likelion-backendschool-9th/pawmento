@@ -60,14 +60,14 @@
 }
 .casing {
   fill: none;
-  stroke: var(--color-white);
+  stroke: var(--walk-route-casing);
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .line {
   fill: none;
-  stroke: var(--brand-primary);
+  stroke: var(--walk-route-ink);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -225,74 +225,43 @@
   font-size: 14px;
   font-weight: 500;
 }
-.list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--mode-border);
-  border-radius: 18px;
-  background: var(--surface-card);
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.item[aria-expanded="true"] {
-  border-color: var(--brand-primary);
-  background: var(--mode-card);
-}
-.badgeIcon {
   display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--mode-subtle);
-  color: var(--brand-primary);
-}
-.paused .badgeIcon {
-  background: var(--color-apricot-100);
-  color: var(--walk-paused);
-}
-.times {
-  flex: 1;
-  min-width: 0;
-}
-.times strong {
-  display: block;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 650;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 74px;
+  padding: 8px 10px;
+  border: 1px solid #e7e1d3;
+  border-radius: 18px;
+  background: var(--walk-route-casing);
+  color: #2f312c;
+  text-decoration: none;
   font-variant-numeric: tabular-nums;
 }
-.times span {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-secondary);
-  font-size: 12.5px;
-}
-.badge {
-  flex: none;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--mode-subtle);
-  color: var(--mode-ink);
-  font-size: 12px;
-  font-weight: 650;
-}
-.paused .badge {
-  background: var(--color-apricot-100);
-  color: #a9714a;
+.item[aria-current="true"] { border-color: var(--walk-route-ink); }
+.item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.thumbnail { width: 52px; height: 52px; border-radius: 14px; background: #eef2e2; }
+.thumbnail[data-empty="true"] { background: #f1efe6; color: #a19d8d; }
+.thumbnail polyline { fill: none; stroke: var(--walk-route-ink); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.thumbnail circle { fill: #eef2e2; stroke: var(--walk-route-ink); stroke-width: 1.8; }
+.thumbnail .finishDot { fill: var(--walk-photo-pin); stroke: var(--walk-photo-pin); }
+.thumbnail[data-empty="true"] circle { fill: none; stroke: currentColor; }
+.times { min-width: 0; white-space: nowrap; }
+.times strong { display: block; font-size: 15px; font-weight: 650; }
+.rowState { margin-inline-start: 5px; color: var(--text-secondary); font-size: 10px; font-weight: 650; }
+.stats { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 14px; }
+.distance { color: var(--walk-route-ink); font-weight: 700; }
+.separator { width: 3px; height: 3px; flex: none; border-radius: 50%; background: #aaa493; }
+.photos { display: inline-flex; align-items: center; gap: 3px; color: #6b6a5e; font-size: 13px; }
+.detailAnchor { scroll-margin-top: 12px; }
+.sheet { margin-bottom: 20px; }
+@media (max-width: 359px) {
+  .item { gap: 6px; padding-inline: 7px; }
+  .thumbnail { width: 48px; height: 48px; }
+  .stats { gap: 4px; font-size: 13px; }
+  .photos { font-size: 12px; }
 }
 .empty {
   margin: 0 4px 12px;
@@ -342,9 +311,6 @@
 .day:disabled { color: var(--text-secondary); opacity: .45; cursor: default; }
 .hasWalk .day:not([aria-pressed="true"]) { background: var(--mode-subtle); }
 .sheet { padding: 14px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.item { gap: 9px; padding-inline: 10px; }
-.item > svg { flex: none; }
-.item[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .details { margin-top: 14px; padding: 12px; border: 1px solid var(--mode-border); border-radius: 20px; background: var(--surface-card); }
 .details h3 { margin: 0 0 10px; color: var(--mode-ink); font-size: 15px; }
 .details .mapFrame { aspect-ratio: 5 / 4; border-width: 0; border-radius: 14px; box-shadow: none; }

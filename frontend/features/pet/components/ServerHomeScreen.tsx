@@ -20,7 +20,7 @@ export function ServerHomeScreen() {
       <button type="button" className="text-link" onClick={retrySave}>다시 시도</button>
     </p>
   );
-  if (pet.mode === "GARDEN") return <>{saveNotice}<HomeWalkLinks petId={pet.id} petName={pet.name} /><GardenSky key={pet.id} pet={{ id: pet.id, name: pet.name, photoUrl: pet.profilePhoto?.thumbnailUrl ?? "" }} /></>;
+  if (pet.mode === "GARDEN") return <>{saveNotice}<GardenSky key={pet.id} pet={{ id: pet.id, name: pet.name, photoUrl: pet.profilePhoto?.thumbnailUrl ?? "" }} /></>;
   return <>
     {saveNotice}
     <section className={styles.welcomeCard}>

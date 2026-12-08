@@ -59,8 +59,11 @@ export function MapScreen({
   const activities = useWalkActivities(session?.walk?.walkId ?? null);
   const preparing = !!session && session.phase !== "walking" && session.phase !== "ending";
   const preview = useWalkPreview(standaloneWalk && preparing && ready && !!account && !account.locationConsentRequired && !session?.consentNeeded);
+  const photos = activities.items.filter(({ kind }) => kind === "photo");
+  const gpsStatus = preparing ? preview.state : session?.location;
+  const gpsReady = gpsStatus === "ready" || gpsStatus === "ok";
   const walkCanvasProps = {
-    activities: preparing ? [] : activities.items,
+    activities: preparing ? [] : photos,
     points: preparing ? [] : session?.points ?? [],
     current: preparing ? preview.fix?.point ?? null : session?.points.at(-1) ?? null,
   };
@@ -171,23 +174,18 @@ export function MapScreen({
       />}
       {view === "outing" ? (
         <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
-          {standaloneWalk && <nav className={styles.walkLinks} aria-label="산책 메뉴">
-            <Link href="/home" aria-label="홈으로 돌아가기"><Icon name="chevron" size={18} /></Link>
-            {session?.phase === "walking" || session?.phase === "ending" ? (
-              <span role="status">{session.paused ? "일시정지 중" : "산책 중"}</span>
-            ) : (
-              <span className={styles.gpsBadge} role="status" data-ready={preview.state === "ready"}>
-                <i aria-hidden="true"><b /><b /><b /><b /></i>
-                {preview.state === "ready" ? "GPS 좋음" : preview.state === "checking" ? "GPS 확인 중" : preview.state === "weak" ? "GPS 신호 약함" : preview.state === "unavailable" ? "GPS 사용 불가" : "GPS 대기"}
-              </span>
-            )}
-          </nav>}
+          {standaloneWalk && <div className={styles.walkLinks}>
+            <span className={styles.gpsBadge} role="img" data-ready={gpsReady}
+              aria-label={gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}>
+              <i aria-hidden="true"><b /><b /><b /><b /></i>
+            </span>
+          </div>}
           <div className={styles.stage} data-mode={pet.mode}>
             {clientId && !naverFailed ? (
               <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
             ) : <StaticWalkCanvas {...walkCanvasProps} />}
           </div>
-          {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} preview={preview} historyHref={`/pets/${pet.id}/map/walks`} /> : otherPetId ? (
+          {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (
             <div role="status">
               <p>다른 반려동물과 산책 중이에요.</p>
               <Link href={`/pets/${otherPetId}/map/walk`}>진행 중인 산책으로 돌아가기</Link>

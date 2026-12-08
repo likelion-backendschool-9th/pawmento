@@ -24,6 +24,7 @@ type Options = {
 export function observeWalk({ geolocation, previousPoint, breakOnResume = false, now, interval, onTick, onLocation, onPoint }: Options) {
   let latest: Sample | null = null;
   let anchor: (MapPoint & { accuracy?: number }) | null = previousPoint ?? null;
+  let trend: { last: MapPoint; length: number; steps: number } | null = null;
   let lastSampleAt: number | null = null;
   let lastFixAt = previousPoint ? Date.parse(previousPoint.recordedAt) : null;
   let pendingBreak = Boolean(previousPoint && breakOnResume);
@@ -38,7 +39,7 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
   const startsNewSegment = (timestamp: number) =>
     pendingBreak || (lastFixAt !== null && timestamp - lastFixAt >= BREAK_AFTER_MS);
   const jitterThreshold = (sample: Sample) =>
-    Math.max(5, Math.min(12, ((anchor?.accuracy ?? sample.accuracy) + sample.accuracy) / 2));
+    Math.max(5, Math.hypot(anchor?.accuracy ?? sample.accuracy, sample.accuracy) - 2);
   const watch = geolocation?.watchPosition(
     ({ coords: { latitude, longitude, accuracy }, timestamp }) => {
       if (stopped) return;
@@ -71,7 +72,7 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
         reportLocation("weak");
       }
     },
-    { enableHighAccuracy: true, maximumAge: 5000 },
+    { enableHighAccuracy: true, maximumAge: 0 },
   );
   const stopTimer = interval(() => {
     if (stopped) return;
@@ -94,8 +95,24 @@ export function observeWalk({ geolocation, previousPoint, breakOnResume = false,
     if (lastFixAt !== null && sample.timestamp <= lastFixAt) return;
     const recordedAt = new Date(sample.timestamp).toISOString();
     const startsSegment = startsNewSegment(sample.timestamp);
-    if (startsSegment || !anchor || distanceBetween(anchor, sample) > jitterThreshold(sample)) {
+    if (startsSegment || !anchor) {
       anchor = sample;
+      trend = null;
+    } else {
+      const displacement = distanceBetween(anchor, sample);
+      const step = distanceBetween(trend?.last ?? anchor, sample);
+      const advance = displacement - distanceBetween(anchor, trend?.last ?? anchor);
+      // A single uncertain fix is not enough. Repeated, mostly direct advances can establish motion within the error radius.
+      trend = advance >= 3 && advance >= step * 0.8
+        ? { last: sample, length: (trend?.length ?? 0) + step, steps: (trend?.steps ?? 0) + 1 }
+        : null;
+      const threshold = jitterThreshold(sample);
+      const sustainedMotion = trend && displacement >= trend.length * 0.85 &&
+        (trend.steps >= 4 || (trend.steps >= 2 && displacement >= threshold * 0.85));
+      if (displacement > threshold || sustainedMotion) {
+        anchor = sample;
+        trend = null;
+      }
     }
     pendingBreak = false;
     lastFixAt = sample.timestamp;

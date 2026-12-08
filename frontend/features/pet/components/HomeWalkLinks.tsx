@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
@@ -32,8 +33,9 @@ export function HomeWalkLinks({ petId, petName }: { petId: string; petName: stri
     <section className={styles.walk} aria-labelledby="home-walk-title">
       <div className={styles.card}>
         {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
-        <h2 id="home-walk-title">{petName}와 함께<br />산책 갈까요?</h2>
+        <h2 id="home-walk-title">{petName}와 함께 산책 갈까요?</h2>
         <Link className={styles.start} href={`${base}/walk`}><span aria-hidden="true" />산책하기</Link>
+        <Link className={styles.history} href={`${base}/walks`}><Icon name="calendar" size={17} />산책 기록<Icon name="chevron" size={15} /></Link>
       </div>
     </section>
   );

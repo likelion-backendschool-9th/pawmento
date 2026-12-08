@@ -21,7 +21,7 @@ import { GardenSky } from "./GardenSky";
 export function HomeScreen({ pet }: { pet: Pet }) {
   const app = useApp();
   if (pet.mode === "GARDEN")
-    return <><HomeWalkLinks petId={pet.id} petName={pet.name} /><GardenSky key={`${app.account?.id}:${pet.id}`} pet={pet} /></>;
+    return <GardenSky key={`${app.account?.id}:${pet.id}`} pet={pet} />;
   return <DailyHome pet={pet} />;
 }
 

@@ -27,6 +27,9 @@
   --text-muted: var(--color-brown-500);
   --brand-primary: #688647;
   --brand-hover: #587638;
+  --walk-route-ink: #5b7a3c;
+  --walk-route-casing: #fffdf8;
+  --walk-photo-pin: #4e6b32;
   --border-default: #dce5ce;
   --focus-ring: #385e46;
   --text-danger: var(--color-danger-600);

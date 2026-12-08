@@ -23,7 +23,7 @@ export function SpaceShell({
 }) {
   const garden = pet?.mode === "GARDEN";
   const petalAngles = garden ? [0, 72, 144, 216, 288] : [45, 135, 225, 315];
-  const active = activeNavigation(route, pet?.id);
+  const active = /\/map\/walks?(?:\/|$)/.test(route) ? "places" : activeNavigation(route, pet?.id);
   const immersive = garden && active === "home";
   // 정보 지도(#317-S1)는 지도가 머리글 아래부터 하단 메뉴 위까지 본문을 가득 채운다. 본문 여백만 없앤다
   const walkScreen = !bare && /^\/pets\/[^/]+\/map\/walk\/?$/.test(route);
@@ -35,12 +35,13 @@ export function SpaceShell({
       data-immersive={immersive}
       data-fill-map={fillMap}
       data-bare={bare}
+      data-walk-screen={walkScreen}
     >
       <div className={s.contentFrame}>
         <a className="skip-link" href="#main">
           본문으로 바로가기
         </a>
-        {!walkScreen && <header className={s.header}>
+        <header className={s.header}>
           <Brand href="/home" />
           {!bare && <Link
             href="/more"
@@ -50,13 +51,13 @@ export function SpaceShell({
           >
             <Icon name="menu" size={22} />
           </Link>}
-        </header>}
+        </header>
         <main id="main" className={s.main}>
           {children}
         </main>
       </div>
       {/* 최초 설정·확인 중(bare)에는 일반 메뉴처럼 산책 돌아가기 표시도 열지 않는다(#626-S3) */}
-      {!bare && <WalkReturnBar pathname={route} />}
+      {!bare && !walkScreen && <WalkReturnBar pathname={route} />}
       {!bare && <nav className={s.bottomNav} aria-label="주요 메뉴">
         {appNavigation(pet?.id, pet?.mode).map((link) => link.key === "home"
           ? <HomeProfileControl key={link.key} pet={pet} active={active === "home"} /> : (

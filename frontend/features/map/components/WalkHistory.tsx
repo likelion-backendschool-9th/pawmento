@@ -9,10 +9,8 @@ import { Icon } from "@/components/Icon";
 import type { WalkRecord } from "@/features/map/types/WalkRecord";
 import {
   dayOfMonth,
-  formatHourMinute,
   formatMinutes,
   formatMonthDay,
-  formatTimeRange,
   formatYearMonth,
   walkDistanceText,
   walkEndedAt,
@@ -22,6 +20,8 @@ import {
 import { NaverWalkRoutesCanvas } from "./NaverWalkRoutesCanvas";
 import { StaticWalkRoutesCanvas } from "./StaticWalkRoutesCanvas";
 import { useWalkHistory } from "../hooks/useWalkHistory";
+import { pathDistance } from "../utils/walk";
+import { fitPoints, routeSegments } from "../utils/walkRoutes";
 import styles from "./WalkHistory.module.css";
 
 type Props = {
@@ -32,17 +32,68 @@ type Props = {
   onDateChange?: (date: string) => void;
 };
 
-const STATUS_LABEL: Record<WalkRecord["status"], string> = {
-  ENDED: "끝냄",
-  INTERRUPTED: "중단됨",
-  IN_PROGRESS: "산책 중",
-};
+const clock = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hour12: true,
+});
+const spokenClock = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul", hour: "numeric", minute: "numeric", hour12: true,
+});
 
-function summary(walk: WalkRecord): string {
-  const base = `${formatMinutes(walkMinutes(walk))} · ${walkDistanceText(walk)}`;
-  return walk.status === "INTERRUPTED"
-    ? `${base} · 마지막 기록 ${formatHourMinute(walkEndedAt(walk))}`
-    : base;
+function spokenTime(date: Date) {
+  const parts = spokenClock.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value;
+  return `${part("dayPeriod")} ${part("hour")}시 ${Number(part("minute"))}분`;
+}
+
+function WalkHistoryRow({ walk, selected, onSelect }: { walk: WalkRecord; selected: boolean; onSelect: () => void }) {
+  const { items } = useWalkActivities(walk.walkId);
+  const photos = items.filter(({ kind }) => kind === "photo");
+  const points = fitPoints([...walk.points, ...photos.map(({ point }) => point)]);
+  const route = points.slice(0, walk.points.length);
+  const start = new Date(walk.startedAt);
+  const end = new Date(walkEndedAt(walk));
+  const from = clock.format(start);
+  const to = clock.format(end);
+  const range = `${from} – ${from.slice(0, 2) === to.slice(0, 2) ? to.slice(3) : to}`;
+  const meters = pathDistance(walk.points);
+  const distance = meters < 100 ? String(Math.round(meters)) : (meters / 1000).toFixed(2);
+  const duration = formatMinutes(walkMinutes(walk));
+  const state = walk.status === "ENDED" ? "종료" : walk.status === "IN_PROGRESS" ? "진행 중" : "중단";
+  const label = `${spokenTime(start)}부터 ${spokenTime(end)}까지, ${distance}${meters < 100 ? "미터" : "킬로미터"}, ${duration}, ${state}${photos.length ? `, 사진 ${photos.length}장` : ""}`;
+  const coords = (point: { x: number; y: number }) => ({ cx: 6 + point.x * .4, cy: 6 + point.y * .4 });
+  return (
+    <li>
+      <a className={styles.item} href="#walk-history-details" aria-label={label}
+        aria-current={selected ? "true" : undefined} onClick={onSelect}>
+        <svg className={styles.thumbnail} data-empty={!route.length} viewBox="0 0 52 52" aria-hidden="true">
+          {route.length ? <>
+            {routeSegments(route).filter(({ gap }) => !gap).map(({ points: segment }, index) => (
+              <polyline key={index} points={segment.map((point) => {
+                const { cx, cy } = coords(point);
+                return `${cx},${cy}`;
+              }).join(" ")} />
+            ))}
+            {points.slice(route.length).map((point, index) => <circle key={index} {...coords(point)} r="2.1" />)}
+            <circle {...coords(route[0])} r="2.7" />
+            <circle className={styles.finishDot} {...coords(route[route.length - 1])} r="2.7" />
+          </> : <circle cx="26" cy="26" r="4" strokeDasharray="1.6 2.2" />}
+        </svg>
+        <span className={styles.times}>
+          <strong>{range}<small className={styles.rowState}>{state}</small></strong>
+          <span className={styles.stats}>
+            <span className={styles.distance}>{distance}{meters < 100 ? "m" : "km"}</span>
+            <span className={styles.separator} />
+            <span>{duration}</span>
+            {photos.length > 0 && <>
+              <span className={styles.separator} />
+              <span className={styles.photos}><Icon name="camera" size={13} />{photos.length}</span>
+            </>}
+          </span>
+        </span>
+        <Icon name="chevron" size={14} />
+      </a>
+    </li>
+  );
 }
 
 // 달력 아래에 선택한 날짜의 기록을 보여 주고, 지도는 기록을 열었을 때 표시한다.
@@ -58,7 +109,7 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
     ? walks.find((walk) => walk.walkId === (pickedId ?? open.id)) ?? null
     : null;
   const selectedId = selectedWalk?.walkId ?? null;
-  const { items: activities } = useWalkActivities(selectedId);
+  const { items: activities, status: activityStatus, retry: retryActivities } = useWalkActivities(selectedId);
   const canvasProps = { walks, selectedId, activities, onSelect: setPickedId };
   const first = history.dates[0];
   const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
@@ -143,30 +194,15 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
         {walks.length > 0 && (
           <ul className={styles.list}>
             {walks.map((walk) => (
-              <li key={walk.walkId}>
-                <button
-                  type="button"
-                  className={styles.item + (walk.status === "INTERRUPTED" ? " " + styles.paused : "")}
-                  aria-expanded={walk.walkId === selectedId}
-                  onClick={() => {
-                    setPickedId(null);
-                    setOpen(walk.walkId === selectedId ? null : { date: selected, id: walk.walkId });
-                  }}
-                >
-                  <span className={styles.badgeIcon}>
-                    <Icon name={walk.status === "INTERRUPTED" ? "clock" : "route"} size={22} />
-                  </span>
-                  <span className={styles.times}>
-                    <strong>{formatTimeRange(walk)}</strong>
-                    <span>{summary(walk)}</span>
-                  </span>
-                  <span className={styles.badge}>{STATUS_LABEL[walk.status]}</span>
-                  <Icon name="chevron" size={16} />
-                </button>
-              </li>
+              <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
+                onSelect={() => {
+                  setPickedId(null);
+                  setOpen({ date: selected, id: walk.walkId });
+                }} />
             ))}
           </ul>
         )}
+        <div id="walk-history-details" className={styles.detailAnchor}>
         {selectedWalk && <section className={styles.details} aria-label="선택한 산책 상세">
           <h3>걸었던 길</h3>
           <div className={styles.mapFrame}>
@@ -180,12 +216,16 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey }: Prop
         {selectedWalk.status !== "IN_PROGRESS" && (
           <WalkShareButton
             key={selectedWalk.walkId}
+            activityStatus={activityStatus} retryActivities={retryActivities}
+            points={selectedWalk.points}
+            activities={activities}
             date={formatMonthDay(selected)}
             distance={walkDistanceText(selectedWalk)}
             duration={formatMinutes(walkMinutes(selectedWalk))}
           />
         )}
         </section>}
+        </div>
         {history.sample && (
           <p className={styles.note}>
             데모 계정에서는 예시 산책을 보여 드려요. 로그인하면 내 산책 기록이 나타나요.

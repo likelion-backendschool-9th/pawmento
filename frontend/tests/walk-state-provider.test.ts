@@ -122,6 +122,49 @@ test("#733-S2 신선한 정지 표본은 같은 좌표를 쓰고 작은 이동�
   stop();
 });
 
+test("#733-S2 inaccurate stationary drift adds no distance, while a clear step still records", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  tracker.position({ accuracy: 25 });
+  tracker.step(15);
+  tracker.position({ longitude: 127.00027, accuracy: 25 });
+  tracker.step(15);
+  assert.equal(pathDistance(points), 0);
+  tracker.position({ longitude: 127.0005, accuracy: 5 });
+  tracker.step(15);
+  assert.ok(pathDistance(points) > 40);
+  stop();
+});
+
+test("#733-S2 steady slow out-and-back remains measurable with 25 m accuracy", () => {
+  const tracker = fakeTracking();
+  const points: WalkPoint[] = [];
+  const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+  for (const step of [0, 1, 2, 3, 4, 3, 2, 1, 0]) {
+    tracker.position({ longitude: 127 + step * 0.000085, accuracy: 25 });
+    tracker.step(15);
+  }
+  assert.ok(pathDistance(points) > 59 && pathDistance(points) < 62);
+  stop();
+});
+
+test("#733-S2 short 1 m/s out-and-back is recorded without accepting isolated jitter", () => {
+  for (const [offsets, moved] of [[[0, 15, 30, 15, 0], true], [[0, 24, 0, -24, 0], false]] as const) {
+    const tracker = fakeTracking();
+    const points: WalkPoint[] = [];
+    const stop = observeWalk({ ...tracker, onTick() {}, onLocation() {}, onPoint: (point) => points.push(point) });
+    for (const offset of offsets) {
+      tracker.position({ longitude: 127 + offset * 0.00001134, accuracy: 25 });
+      tracker.step(15);
+    }
+    const meters = pathDistance(points);
+    if (moved) assert.ok(meters > 59 && meters < 62);
+    else assert.equal(meters, 0);
+    stop();
+  }
+});
+
 test("#733-S3 45초 공백과 권한 상실 뒤 새 구간만 연결하고 공백은 거리에서 제외한다", () => {
   const tracker = fakeTracking();
   const points: WalkPoint[] = [];
