@@ -7,7 +7,19 @@ import { routeSegments } from "../utils/walkRoutes";
 import { createNaverWalkActivityPins } from "./naverWalkActivityPins";
 import styles from "./WalkCanvas.module.css";
 
-const HERE = `<span class="${styles.hereMarker}"></span>`;
+// 내 위치 점과 그 앞의 빛줄기(#1007-S5, S9). 빛줄기는 방향이 없으면 숨기고, 있으면 그 각도로 돌린다.
+const HERE_BOX = 96;
+function createHere(): { root: HTMLElement; beam: HTMLElement } {
+  const root = document.createElement("span");
+  root.className = styles.hereMarker;
+  const beam = document.createElement("span");
+  beam.className = styles.hereBeam;
+  beam.hidden = true;
+  const dot = document.createElement("span");
+  dot.className = styles.hereDot;
+  root.append(beam, dot);
+  return { root, beam };
+}
 const START = `<span class="${styles.startMarker}"></span>`;
 
 export function NaverWalkCanvas({
@@ -17,18 +29,34 @@ export function NaverWalkCanvas({
   current,
   fitRoute = false,
   activities,
-}: WalkCanvasProps & { clientId: string; onUnavailable: () => void; fitRoute?: boolean }) {
+  following = true,
+  recenter = 0,
+  heading = null,
+  onUserMove,
+}: WalkCanvasProps & {
+  clientId: string;
+  onUnavailable: () => void;
+  fitRoute?: boolean;
+  // 새 위치마다 지도를 내 위치로 옮길지(#1007-S1, S2)
+  following?: boolean;
+  // 값이 바뀌면 내 위치로 돌아간다(확대 단계 16). "내 위치" 버튼이 올린다
+  recenter?: number;
+  heading?: number | null;
+  // 사용자가 지도를 끌거나 두 손가락으로 확대·축소했다. 코드가 옮긴 것은 알리지 않는다(#1007-S3)
+  onUserMove?: () => void;
+}) {
   const element = useRef<HTMLDivElement>(null);
   const api = useRef<NaverMapsApi | null>(null);
   const map = useRef<NaverMap | null>(null);
   const lines = useRef<{ stroke: NaverPolyline; casing: NaverPolyline }[]>([]);
   const marker = useRef<NaverMarker | null>(null);
   const startMarker = useRef<NaverMarker | null>(null);
+  const beam = useRef<HTMLElement | null>(null);
   // 지도가 만들어진 뒤에만 길을 그릴 수 있다. 준비되면 그동안 쌓인(또는 복원된) 좌표를 다시 적용한다.
   const [ready, setReady] = useState(false);
-  const latestProps = useRef({ onUnavailable });
+  const latestProps = useRef({ onUnavailable, onUserMove });
   useEffect(() => {
-    latestProps.current = { onUnavailable };
+    latestProps.current = { onUnavailable, onUserMove };
   });
 
   useEffect(() => {
@@ -46,11 +74,18 @@ export function NaverWalkCanvas({
           scaleControl: false,
           mapDataControl: false,
         });
+        const here = createHere();
+        beam.current = here.beam;
         marker.current = new maps.Marker({
           map: map.current,
           position: new maps.LatLng(start.latitude, start.longitude),
-          icon: { content: HERE, anchor: new maps.Point(14, 14) },
+          icon: { content: here.root, anchor: new maps.Point(HERE_BOX / 2, HERE_BOX / 2) },
+          clickable: false,
         });
+        // 끌기·두 손가락 확대는 사용자 손으로만 일어난다. setCenter·morph는 이 이벤트를 내지 않는다
+        const moved = () => latestProps.current.onUserMove?.();
+        maps.Event.addListener(map.current, "dragstart", moved);
+        maps.Event.addListener(map.current, "pinchstart", moved);
         startMarker.current = new maps.Marker({
           map: map.current,
           position: new maps.LatLng(start.latitude, start.longitude),
@@ -127,9 +162,25 @@ export function NaverWalkCanvas({
         const bounds = new maps.LatLngBounds(first, first);
         points.forEach((point) => bounds.extend(new maps.LatLng(point.latitude, point.longitude)));
         map.current.fitBounds(bounds, { top: 28, right: 28, bottom: 28, left: 28 });
-      } else map.current.setCenter(position);
+      } else if (following) map.current.setCenter(position);
     }
-  }, [ready, points, current, fitRoute]);
+  }, [ready, points, current, fitRoute, following]);
+
+  // "내 위치" 버튼. 위치가 아직 없으면 기본 위치로 옮기지 않고, 따라가기로 위치를 받는 순간 그 자리로 간다(#1007-S4)
+  useEffect(() => {
+    const maps = api.current;
+    const here = current ?? points[points.length - 1];
+    if (!recenter || !maps || !map.current || !here) return;
+    map.current.morph(new maps.LatLng(here.latitude, here.longitude), 16);
+    // 버튼을 누른 순간에만 옮긴다. 이후 위치는 위 효과가 따라간다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recenter, ready]);
+
+  useEffect(() => {
+    if (!beam.current) return;
+    beam.current.hidden = heading === null;
+    if (heading !== null) beam.current.style.setProperty("--heading", `${heading}deg`);
+  }, [ready, heading]);
 
   useEffect(() => {
     const maps = api.current;

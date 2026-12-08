@@ -17,6 +17,9 @@ import { pinMarkup, type PinMode } from "../utils/pinMarkup";
 import { usePetWalkSession, useWalkMapView } from "../hooks/WalkSessionProvider";
 import { useWalkActivities } from "../hooks/useWalkActivities";
 import { useWalkPreview } from "../hooks/useWalkPreview";
+import { useWalkHeading } from "../hooks/useWalkHeading";
+import { followAfter, INITIAL_FOLLOWING } from "../utils/walkFollow";
+import { MyLocationButton } from "./MyLocationButton";
 import { WalkWidget } from "./WalkWidget";
 import { NaverWalkCanvas } from "./NaverWalkCanvas";
 import { StaticWalkCanvas } from "./StaticWalkCanvas";
@@ -67,6 +70,11 @@ export function MapScreen({
     points: preparing ? [] : session?.points ?? [],
     current: (preparing ? null : session?.points.at(-1)) ?? preview.fix?.point ?? null,
   };
+  // 산책 지도가 내 위치를 따라가는지(#1007-R1)와 점 앞 빛줄기 방향(#1007-R2)
+  const [following, setFollowing] = useState(INITIAL_FOLLOWING);
+  const [recenter, setRecenter] = useState(0);
+  const walkHeading = useWalkHeading(walkCanvasProps.points);
+  const gpsBlocked = gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported";
   const garden = pet.mode === "GARDEN";
   // Client ID는 공개되는 값이다. 빌드할 때 번들에 들어간다.
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID ?? "";
@@ -189,7 +197,23 @@ export function MapScreen({
           </div>}
           <div className={styles.stage} data-mode={pet.mode}>
             {clientId && !naverFailed ? (
-              <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)} />
+              <>
+                <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)}
+                  following={following} recenter={recenter} heading={walkHeading.heading}
+                  onUserMove={() => setFollowing((value) => followAfter(value, "userMove"))} />
+                <div className={styles.locateDock}>
+                  <MyLocationButton
+                    reading={following && !walkCanvasProps.current && !gpsBlocked}
+                    located={following && !!walkCanvasProps.current}
+                    supported={gpsStatus !== "unsupported"}
+                    onPress={() => {
+                      setFollowing((value) => followAfter(value, "locate"));
+                      setRecenter((value) => value + 1);
+                      walkHeading.enable();
+                    }}
+                  />
+                </div>
+              </>
             ) : <StaticWalkCanvas {...walkCanvasProps} />}
           </div>
           {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (
