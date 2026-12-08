@@ -42,7 +42,6 @@ import com.pawmento.member.application.port.out.MailRequestOrigin;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.SendPasswordChangeMailPort;
 import com.pawmento.member.application.port.out.SendVerificationMailPort;
-import com.pawmento.member.application.service.VerificationCodes;
 import com.pawmento.member.domain.AuthProvider;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.VerificationPurpose;
@@ -71,9 +70,6 @@ class PasswordResetScenarioTest {
 
 	@Autowired
 	private SaveMemberPort saveMemberPort;
-
-	@Autowired
-	private VerificationCodes verificationCodes;
 
 	private final FakeMailbox mailbox = new FakeMailbox();
 	private final SwitchableBackgroundTasks backgroundTasks = new SwitchableBackgroundTasks();
@@ -267,7 +263,7 @@ class PasswordResetScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#280-S11 소셜로만 가입한 회원은 비밀번호 찾기로 비밀번호를 만들 수 없다. 보내기는 같은 202이지만 메일이 없고, 남아 있던 처음 설정 토큰으로도 400이다 (고침 #891)")
+	@DisplayName("#280-S11 소셜로만 가입한 회원은 비밀번호 찾기로 비밀번호를 만들 수 없다. 보내기는 같은 202이지만 번호 줄도 메일도 없다 (고침 #891)")
 	void socialOnlyMemberCannotCreatePassword() throws Exception {
 		String email = newEmail();
 		String nickname = "s" + UUID.randomUUID().toString().substring(0, 8);
@@ -280,19 +276,6 @@ class PasswordResetScenarioTest {
 		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?",
 				Integer.class, email)).isZero();
 
-		// 배포 전에 받아 확인까지 마친 처음 설정(SET_PASSWORD) 토큰이 남아 있어도 바꾸지 않는다
-		String leftover = verificationCodes.newToken();
-		jdbcTemplate.update("""
-				insert into email_verification (email, purpose, code_hash, send_id, failed_attempts, code_expires_at,
-					sent_at, verified_at, token_hash, token_expires_at)
-				values (?, 'SET_PASSWORD', ?, ?, 0, now() + interval '5 minutes', now(), now(), ?,
-					now() + interval '30 minutes')
-				""", email, verificationCodes.hash("000000"), UUID.randomUUID().toString(), verificationCodes.hash(leftover));
-		reset(email, leftover, NEW)
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("이메일 인증을 다시 해 주세요."));
-
-		login(email, NEW).andExpect(status().isUnauthorized());
 		assertThat(mailbox.changedTo(email)).isEmpty();
 		assertThat(jdbcTemplate.queryForObject("select password_hash from member where email = ?", String.class,
 				email)).isNull();

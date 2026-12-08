@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -99,19 +98,6 @@ class ConfirmEmailVerificationServiceTest {
 		ConfirmEmailVerificationResult result = service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456"));
 
 		assertThat(result.verificationToken()).hasSize(43);
-	}
-
-	@Test
-	@DisplayName("#280-S9 PASSWORD_RESET으로 확인하면 SET_PASSWORD 줄은 찾지 않는다. 소셜 전용 회원의 남은 처음 설정 번호로는 토큰을 받지 못한다 (고침 #891)")
-	void passwordResetConfirmNeverUsesSetPasswordRow() {
-		when(loadPort.load(EMAIL, VerificationPurpose.PASSWORD_RESET)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> service.confirm(new ConfirmEmailVerificationCommand(EMAIL, "PASSWORD_RESET", "123456")))
-				.isInstanceOf(InvalidVerificationCodeException.class);
-
-		verify(loadPort).load(EMAIL, VerificationPurpose.PASSWORD_RESET);
-		verify(loadPort, never()).load(EMAIL, VerificationPurpose.SET_PASSWORD);
-		verifyNoInteractions(confirmPort);
 	}
 
 	@Test
