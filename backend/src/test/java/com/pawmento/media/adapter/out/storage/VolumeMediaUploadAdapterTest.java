@@ -1,6 +1,7 @@
 package com.pawmento.media.adapter.out.storage;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.pawmento.media.application.exception.MediaContentLimitExceededException;
 import com.pawmento.media.application.exception.MediaStorageUnavailableException;
@@ -8,7 +9,10 @@ import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.exception.InvalidMediaException;
 import com.pawmento.media.domain.exception.MediaSizeLimitExceededException;
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
 import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.*;
@@ -110,6 +114,76 @@ class VolumeMediaUploadAdapterTest {
         .isInstanceOf(MediaStorageUnavailableException.class);
     assertThatThrownBy(() -> storage.open("../escape", "content"))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("#33-S16 [장애] 서비스본 쓰기 실패는 원본과 기존 서비스본을 보존하고 부분 파일을 정리한다")
+  void failedServiceWritePreservesFiles() throws Exception {
+    String uploadKey = UUID.randomUUID().toString();
+    String existingKey = UUID.randomUUID().toString();
+    String outputKey = UUID.randomUUID().toString();
+    byte[] input = {1, 2, 3};
+    byte[] existing = {4, 5, 6};
+    storage.store(uploadKey, new ByteArrayInputStream(input), 10);
+    storage.write(existingKey, "content", new ByteArrayInputStream(existing), 10);
+
+    Path files = root.resolve("files");
+    var permissions = Files.getPosixFilePermissions(files);
+    Path output = files.resolve(outputKey + ".media");
+    try {
+      Files.setPosixFilePermissions(files, PosixFilePermissions.fromString("r-x------"));
+      assumeFalse(Files.isWritable(files), "테스트 프로세스가 POSIX 쓰기 제한을 우회합니다.");
+      try (var source = storage.open(uploadKey, "upload")) {
+        assertThatThrownBy(() -> storage.write(outputKey, "content", source, 10))
+            .isInstanceOf(MediaStorageUnavailableException.class)
+            .hasCauseInstanceOf(AccessDeniedException.class);
+      }
+      assertThat(output)
+          .as("출력 파일 생성이 거부된 뒤 서비스본 출력")
+          .doesNotExist();
+      assertThat(uploads().resolve(uploadKey + ".upload"))
+          .as("출력 파일 생성이 거부된 뒤 업로드 원본")
+          .hasBinaryContent(input);
+      assertThat(files.resolve(existingKey + ".media"))
+          .as("출력 파일 생성이 거부된 뒤 기존 서비스본")
+          .hasBinaryContent(existing);
+    } finally {
+      Files.setPosixFilePermissions(files, permissions);
+    }
+
+    var readFailure = new IOException("서비스본 입력 읽기 중단");
+    try (var source =
+        new FilterInputStream(storage.open(uploadKey, "upload")) {
+          private boolean firstRead = true;
+
+          @Override
+          public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (firstRead) {
+              firstRead = false;
+              return super.read(buffer, offset, 1);
+            }
+            assertThat(output).hasBinaryContent(new byte[] {input[0]});
+            throw readFailure;
+          }
+        }) {
+      assertThatThrownBy(() -> storage.write(outputKey, "content", source, 10))
+          .isInstanceOf(MediaStorageUnavailableException.class)
+          .hasCause(readFailure);
+    }
+    assertThat(output)
+        .as("부분 출력 쓰기가 실패한 뒤 서비스본 출력")
+        .doesNotExist();
+    assertThat(uploads().resolve(uploadKey + ".upload"))
+        .as("부분 출력 쓰기가 실패한 뒤 업로드 원본")
+        .hasBinaryContent(input);
+    assertThat(files.resolve(existingKey + ".media"))
+        .as("부분 출력 쓰기가 실패한 뒤 기존 서비스본")
+        .hasBinaryContent(existing);
+
+    try (var source = storage.open(uploadKey, "upload")) {
+      storage.write(outputKey, "content", source, 10);
+    }
+    assertThat(output).hasBinaryContent(input);
   }
 
   @Test
