@@ -145,7 +145,7 @@ com.pawmento
 
 ### 쿼리 문자열을 직접 읽는 조건
 
-쿼리 문자열을 받는 GET도 기본은 Request `record`와 `@Valid`다. 스프링의 모델 바인딩이 계약과 다르게 동작하는 아래 경우에만, 컨트롤러가 `HttpServletRequest.getQueryString()`의 원본을 읽고 같은 웹 어댑터의 `<도메인>QueryParameters` 클래스가 해석한다. 지금 쓰는 곳은 다이어리(`DiaryQueryParameters`), 지도(`MapQueryParameters`), 질문(`QuestionQueryParameters`), 미디어(`MediaQueryParameters`)다. (고침 #141: 질문·미디어 공통 파서 적용)
+쿼리 문자열을 받는 GET도 기본은 Request `record`와 `@Valid`다. 스프링의 모델 바인딩이 계약과 다르게 동작하는 아래 경우에만, 컨트롤러가 `HttpServletRequest.getQueryString()`의 원본을 읽고 같은 웹 어댑터의 `<도메인>QueryParameters` 클래스가 해석한다. 공통 파서 사용처는 다이어리(`DiaryQueryParameters`), 지도(`MapQueryParameters`), 질문(`QuestionQueryParameters`), 미디어(`MediaQueryParameters`), 엽서(`PostcardQueryParameters`), 신고 목록(`ReportListQueryParameters`), 문의 목록(`InquiryQueryParameters`)이다. (고침 #141: 엽서·신고 이전과 문의 목록 사용처 반영)
 
 | 조건 | 모델 바인딩의 동작 |
 | --- | --- |
@@ -154,7 +154,7 @@ com.pawmento
 | 값을 정확한 형식으로만 받아야 한다 | `ISO.DATE`는 `2026-11-17Z`도 받고 `Double`은 `NaN`·`0x1p3`·`37d`도 받는다 |
 
 - 받는 키만 해석한다. 받지 않는 키(추적용 파라미터 등)는 값과 인코딩을 보지 않고 지나간다. 인코딩한 키(`%70etId`)는 읽고 같은 키로 센다.
-- 쌍 나누기·디코딩·빈 값·중복 검사는 공통 파서 `global.web.RawQuery.parse(rawQuery, 받는 키, 실패 예외 만들기)`가 한다. 받는 키마다 값 디코딩 → 빈 값 → 중복 순서로 보고, 처음 실패한 키와 원인(`MALFORMED_ENCODING`·`EMPTY_VALUE`·`DUPLICATED_KEY`)으로 도메인이 만든 예외를 던진다. 날짜·숫자 같은 값의 형식과 응답 문구는 각 `<도메인>QueryParameters`가 정한다. 관리자 질문 검색처럼 빈 값을 허용하는 경우 허용 키를 명시해 `q=`만 받고 값이 생략된 `q`는 거절한다. 엽서·신고는 [#141](https://github.com/likelion-backendschool-9th/pawmento/issues/141)의 다음 단계에서 옮긴다. (#676)
+- 쌍 나누기·디코딩·빈 값·중복 검사는 공통 파서 `global.web.RawQuery.parse(rawQuery, 받는 키, 실패 예외 만들기)`가 한다. 받는 키마다 값 디코딩 → 빈 값 → 중복 순서로 보고, 처음 실패한 키와 원인(`MALFORMED_ENCODING`·`EMPTY_VALUE`·`DUPLICATED_KEY`)으로 도메인이 만든 예외를 던진다. 각 API가 받는 키와 빈 값 허용 여부는 웹 어댑터가 지정한다. 필수 값과 기본값, 날짜·숫자의 형식과 범위, 오류 예외와 응답 문구는 각 도메인의 웹 어댑터에서 정한다. 관리자 질문 검색처럼 빈 값을 허용하는 경우 허용 키를 명시해 `q=`만 받고 값이 생략된 `q`는 거절한다. (고침 #141: 공통 검사와 도메인별 계약의 역할 정리)
 - 오류는 `adapter/in/web/exception`의 `RuleViolationException` 하위 예외로 던지고 응답은 400이다. 문구는 예외 생성자에 둔다.
 - 서블릿 타입을 Command·Query로 넘기지 않는다. 요청 본문(JSON)은 계속 `record`와 `@Valid`로 받는다.
 - 같은 값 범위(예: 위도·경도)를 직접 해석과 Bean Validation 양쪽에서 쓰면 범위와 문구를 상수 한 곳에 두어 어긋나지 않게 한다(지도의 `CoordinateRange`).
