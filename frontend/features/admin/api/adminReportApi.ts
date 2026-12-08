@@ -105,7 +105,9 @@ export function createAdminReportApi(http: ApiClient) {
     // 신고 상세 (#92-R2, #745-R2). 모양이 계약과 다르면 일시 오류로 안내하도록 INVALID_RESPONSE로 던진다 (#745-R3)
     async detail(reportId: string, signal?: AbortSignal): Promise<AdminReportDetailItem> {
       const dto = await adminGet<DetailDto | null>(http, `/admin/reports/${reportId}`, signal, { notFound: true });
-      return toDetail(dto);
+      const detail = toDetail(dto);
+      // 형식이 맞아도 요청한 신고가 아니면 다른 신고의 원문·회원을 보이지 않도록 쓰지 않는다 (#745-S3, PR #955 리뷰)
+      return detail.reportId === reportId ? detail : invalidDetail();
     },
     // 상태별 신고 수 (#747). 다섯 값이 0 이상의 정수이고 total이 네 값의 합일 때만 쓴다 (#752-R2)
     async summary(signal?: AbortSignal): Promise<AdminReportSummary> {

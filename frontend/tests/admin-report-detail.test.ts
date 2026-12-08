@@ -127,6 +127,7 @@ test("#745-S3 404·일시 오류·모양이 다른 응답·401·403을 구분하
     detailDto({ targetState: "MISSING" }),
     detailDto({ targetVersion: null }),
     detailDto({ processedAt: "2026-12-08T01:00:00Z" }),
+    detailDto({ reportId: 102 }),
     null,
   ]) {
     assert.equal(await codeOf(detailHttp(() => broken).api.detail("101")), "INVALID_RESPONSE", JSON.stringify(broken));
