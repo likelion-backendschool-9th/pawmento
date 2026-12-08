@@ -467,7 +467,29 @@ export function usePostActions(api: PostApi) {
 
 // 글을 다시 열어도 먼저 보낸 반응이 끝날 때까지 기다린다. null이면 표시를 되돌리고 오류를 처리 중이다.
 const pendingReactions = new Map<string, PostLike | PostBookmark | null>();
+const savingReactions = new Set<Promise<PostLike | PostBookmark>>();
 type ReactablePost = PostLike & PostBookmark & { id: string };
+
+export function savePostReaction(
+  api: Pick<PostApi, "setLike" | "setBookmark">,
+  postId: string,
+  reaction: PostLike | PostBookmark,
+) {
+  const request = "liked" in reaction
+    ? api.setLike(postId, reaction.liked)
+    : api.setBookmark(postId, reaction.bookmarked);
+  savingReactions.add(request);
+  const forget = () => { savingReactions.delete(request); };
+  void request.then(forget, forget);
+  return request;
+}
+
+export async function waitForPendingReactions() {
+  // 기다리는 동안 시작한 저장도 끝난 뒤에 반응 목록을 조회한다.
+  while (savingReactions.size > 0) {
+    await Promise.allSettled(savingReactions);
+  }
+}
 
 export function usePostReactionActions(api: PostApi) {
   const { account, sessionGeneration, isHttpSessionCurrent, notify } = useApp();
@@ -502,9 +524,7 @@ export function usePostReactionActions(api: PostApi) {
     notifyPostListeners();
 
     try {
-      const saved = "liked" in optimistic
-        ? await api.setLike(post.id, optimistic.liked)
-        : await api.setBookmark(post.id, optimistic.bookmarked);
+      const saved = await savePostReaction(api, post.id, optimistic);
       if (sessionCurrent()) {
         const confirmed = changedPosts.get(key);
         if ("liked" in saved) changedLikes.set(key, { value: saved, revision: postRevision + 1 });

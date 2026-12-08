@@ -10,9 +10,10 @@ import {
 } from "../features/community/utils/postDraft.ts";
 import type { ServerPet, ServerPetState } from "../features/pet/types/ServerPet.ts";
 import type { AccessRecheckState } from "../features/pet/utils/serverPetSelection.ts";
+import type { PostLike, PostBookmark } from "../features/community/types/post.ts";
 import { ApiError } from "../lib/http/apiClient.ts";
 
-// Node에서 화면 훅을 실행하지 않고 usePosts의 실제 오류 처리 함수만 불러온다.
+// Node에서 화면 훅을 실행하지 않고 usePosts의 오류 처리와 반응 저장 함수를 불러온다.
 const resolveClientImports = `
   let frontend;
   let usePostsUrl;
@@ -47,7 +48,32 @@ register(`data:text/javascript,${encodeURIComponent(resolveClientImports)}`, {
   },
 });
 
-const { communityFailure, recheckCommunityPet } = await import("../features/community/hooks/usePosts.ts");
+const { communityFailure, recheckCommunityPet, savePostReaction, waitForPendingReactions } =
+  await import("../features/community/hooks/usePosts.ts");
+
+test("#364-S7 [동시성] 기다리는 동안 시작한 반응을 포함해 성공·실패 응답이 모두 올 때까지 기다린다", async () => {
+  const like = Promise.withResolvers<PostLike>();
+  const bookmark = Promise.withResolvers<PostBookmark>();
+  const api = { setLike: () => like.promise, setBookmark: () => bookmark.promise };
+  const liked = { liked: false, likeCount: 1 };
+  const savingLike = savePostReaction(api, "1", liked);
+  let ready = false;
+  const waiting = waitForPendingReactions().then(() => { ready = true; });
+
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(ready, false);
+  const savingBookmark = savePostReaction(api, "2", { bookmarked: false, bookmarkCount: 0 });
+  like.resolve(liked);
+  assert.deepEqual(await savingLike, liked);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(ready, false);
+
+  const failure = new Error("북마크 취소 실패");
+  bookmark.reject(failure);
+  await assert.rejects(savingBookmark, failure);
+  await waiting;
+  assert.equal(ready, true);
+});
 
 test("#790-S7 임시 글은 같은 계정·세션·글에서 한 번만 복원하고 저장 뒤 지운다", () => {
   const newPost = postDraftKey("1", 3);

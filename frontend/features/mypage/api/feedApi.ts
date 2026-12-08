@@ -60,9 +60,12 @@ function toFeedPost(dto: FeedPostDto, memberId?: string): ServerFeedPost {
 
 // 피드 화면이 쓰는 서버 API (#607, #606)
 export function createFeedApi(http: ApiClient) {
-  async function firstPage(path: string, memberId?: string): Promise<ServerFeedPost[]> {
-    const page = await http.get<{ posts: FeedPostDto[] }>(path);
-    return page.posts.filter((post) => !post.hidden).map((post) => toFeedPost(post, memberId));
+  async function firstPage(path: string, memberId?: string) {
+    const page = await http.get<{ posts: FeedPostDto[]; nextCursor: number | null }>(path);
+    return {
+      posts: page.posts.filter((post) => !post.hidden).map((post) => toFeedPost(post, memberId)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   return {
@@ -77,11 +80,13 @@ export function createFeedApi(http: ApiClient) {
       }
     },
     // 작성자별 글 첫 페이지(최신순, 최대 50개). 숨겨진 글은 피드에 보이지 않는다 (#361-S3)
-    authorPosts(authorId: string, own: boolean) {
-      return firstPage(`/posts?${new URLSearchParams({ authorId, size: "50" })}`, own ? authorId : undefined);
+    async authorPosts(authorId: string, own: boolean) {
+      const { posts } = await firstPage(`/posts?${new URLSearchParams({ authorId, size: "50" })}`, own ? authorId : undefined);
+      return posts;
     },
-    reactionPosts(reaction: "liked" | "bookmarked", memberId: string) {
-      return firstPage(`/posts/${reaction}?size=50`, memberId);
+    async reactionPosts(reaction: "liked" | "bookmarked", memberId: string) {
+      const { posts, nextCursor } = await firstPage(`/posts/${reaction}?size=50`, memberId);
+      return { posts, nextCursor: toNullableId(nextCursor, "커서") };
     },
   };
 }

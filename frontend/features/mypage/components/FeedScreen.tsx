@@ -14,6 +14,7 @@ import {
   useCommunityPetRecheck,
   useLoginRedirect,
   usePostReactionActions,
+  waitForPendingReactions,
 } from "@/features/community/hooks/usePosts";
 import { parseFeedHandle, type FeedProfileInfo } from "../api/feedApi";
 import type { FeedPost, ServerFeedPost } from "../types/feed";
@@ -156,7 +157,7 @@ function VisitorFeedProfile({ handle }: { handle: string }) {
 
 type FeedList = "author" | "liked" | "bookmarked";
 type ServerFeedPosts =
-  | { list: FeedList; kind: "ready"; posts: ServerFeedPost[]; requestedAt: number }
+  | { list: FeedList; kind: "ready"; posts: ServerFeedPost[]; nextCursor: string | null; requestedAt: number }
   | { list: FeedList; kind: "error" };
 
 function useServerFeedPosts(list: FeedList | null, authorId: string, own: boolean) {
@@ -168,23 +169,25 @@ function useServerFeedPosts(list: FeedList | null, authorId: string, own: boolea
   useLayoutEffect(() => {
     if (!list) return;
     let active = true;
-    const requestedAt = getPostRevision();
-    const request = list === "author" ? feed.authorPosts(authorId, own) : feed.reactionPosts(list, authorId);
-    request.then(
-      (posts) => {
-        if (active) setResult({ list, kind: "ready", posts, requestedAt });
-      },
-      (cause) => {
-        if (!active) return;
-        return communityFailure(cause, {
-          toLogin,
-          recheckPet,
-          showError: () => {
-            if (active) setResult({ list, kind: "error" });
-          },
-        });
-      },
-    );
+    async function load(list: FeedList) {
+      if (list !== "author") await waitForPendingReactions();
+      if (!active) return;
+      const requestedAt = getPostRevision();
+      const page = list === "author"
+        ? { posts: await feed.authorPosts(authorId, own), nextCursor: null }
+        : await feed.reactionPosts(list, authorId);
+      if (active) setResult({ list, kind: "ready", ...page, requestedAt });
+    }
+    void load(list).catch((cause: unknown) => {
+      if (!active) return;
+      return communityFailure(cause, {
+        toLogin,
+        recheckPet,
+        showError: () => {
+          if (active) setResult({ list, kind: "error" });
+        },
+      });
+    });
     return () => {
       active = false;
       // 탭을 바꾸거나 Next가 화면을 숨기면 돌아올 때 새 목록을 받는다.
@@ -480,6 +483,9 @@ function FeedProfile({
               );
             })}
           </div>
+        )}
+        {own && !demo && reactionList && loaded?.kind === "ready" && loaded.nextCursor !== null && (
+          <p className={s.reactionLimit}>최근 50개까지만 보여요.</p>
         )}
       </div>
       {demo && (

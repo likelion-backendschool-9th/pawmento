@@ -326,7 +326,8 @@
   font-size: 14px;
   text-decoration: underline;
 }
-.previewNote {
+.previewNote,
+.reactionLimit {
   text-align: center;
   color: var(--text-secondary);
   font-size: 11px;
