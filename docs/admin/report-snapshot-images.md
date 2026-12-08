@@ -5,19 +5,8 @@
 ## 한눈에
 
 - 끝나면: 관리자가 신고 상세를 열면 접수 당시 글 아래에 그때 붙어 있던 이미지가 순서대로 썸네일로 보이고, 누르면 원본이 열린다. 작성자가 글을 지웠거나 이미지를 뺐거나, 관리자가 처리해 글을 숨긴 뒤에도 보인다. 관리자가 아니거나 그 신고가 가리키지 않는 이미지, 보관본이 정리된 신고의 이미지는 이 경로로 열리지 않는다.
-- 결정 필요: media 담당 — 보존 파일을 읽는 입력 포트의 모양과 허용 상태(Q1·Q2), 누가 만들지(Q3). 신고 접수 담당 — 스냅샷 이미지 조회 메서드 추가(Q4).
+- 결정 필요: 없음. media 입력 포트와 스냅샷 이미지 조회는 각 담당이 확인했다([정한 것](#정한-것)).
 - 규모: 4단계, PR 1개. 화면 단계는 #746 처리 화면이 머지된 뒤 한다. 같은 상세 컴포넌트를 고치기 때문이다.
-
-## 질문
-
-- Q1 (media 담당): 관리자 신고 경로가 쓸 media 입력 포트를 아래 모양으로 더해도 될까요? (#865-S3·S4·S5가 달라짐)
-  - 이름은 `GetReportEvidenceMediaUseCase`(가칭), 입력은 `assetId`와 `thumbnail`이고, 결과는 기존 `GetMediaPreviewResult`다.
-  - 허용 조건: 목적이 `COMMUNITY_POST_ATTACHMENT`이고, 상태가 `READY`이거나 `DELETING`이거나 `files_retained_at`이 있는 `DELETED`다. 검증된 원본(`verified`)이 있어야 한다. 그 밖은 기존 예외(없음 404, 상태 409)와 같게 거절한다.
-  - 신고와의 관계(이 신고가 이 이미지를 가리키는지)는 report가 먼저 확인한다. media는 기존 `InspectReportSnapshotPort.isInReportSnapshot(assetId)`로 어떤 신고 스냅샷이든 가리키는지 한 번 더 확인한다. 포트가 다른 곳에서 잘못 불려도 신고와 상관없는 파일이 나가지 않게 하기 위해서다.
-  - 업로더·가족이 쓰는 기존 경로(`GetAttachedMediaUseCase`, 미리보기, 상태 조회)는 바꾸지 않는다. 그래서 작성자에게 보이는 응답은 지금과 같다(#498-S5).
-- Q2 (media 담당): `DELETING` 자산도 읽게 해도 될까요? 작성자가 이미지를 뺀 직후 작업 처리가 돌기 전에는 `DELETING`이고 파일은 아직 있다. 스냅샷이 가리키면 작업 처리가 파일을 지우지 않고 보존하므로(#498-R2), 이 사이에도 관리자가 볼 수 있게 하려는 것이다. 안 된다면 그 사이에는 ‘이미지를 볼 수 없어요’로 보인다.
-- Q3 (media 담당): media 쪽 포트·서비스·테스트를 이 PR에서 관리자 담당이 만들고 리뷰를 받을까요, media 담당이 따로 만들까요? 이쪽에서 만들면 media 파일은 새 포트와 서비스, 그 테스트만 더하고 기존 파일은 바꾸지 않는다.
-- Q4 (신고 접수 담당): `report_snapshot_attachment`를 읽는 출력 포트에 두 조회를 더해도 될까요? 신고 하나의 이미지 id 목록(순서대로)과, 이 신고가 이 이미지를 가리키는지다. 지금 `LoadReportSnapshotAttachmentPort`에는 `existsByAssetId`만 있다. 테이블·저장·정리 코드는 바꾸지 않는다.
 
 ## 요구사항
 
@@ -31,7 +20,7 @@
 ### #865-R2 관리자 이미지 경로
 
 - `GET`·`HEAD /api/v1/admin/reports/{reportId}/images/{assetId}/content`와 `/thumbnail`을 더한다. report의 관리자 웹 어댑터에 둔다.
-- 순서: 상세와 같은 `CheckReportAdminAccessPort`로 지금 DB 역할이 ADMIN인지 본다(아니면 403) → 신고가 있고 보관본이 정리되지 않았으며 그 스냅샷 이미지에 `assetId`가 있는지 본다(아니면 404) → Q1의 media 포트로 파일을 읽는다.
+- 순서: 상세와 같은 `CheckReportAdminAccessPort`로 지금 DB 역할이 ADMIN인지 본다(아니면 403) → 신고가 있고 보관본이 정리되지 않았으며 그 스냅샷 이미지에 `assetId`가 있는지 본다(아니면 404) → [media 입력 포트](#정한-것)로 파일을 읽는다.
 - 응답 헤더는 커뮤니티 첨부 경로와 같다: 저장된 MIME, `nosniff`, `Cache-Control: private, no-store`, `inline` 파일 이름. 썸네일이 없는 이미지의 `/thumbnail`은 404다.
 - 경로의 `reportId`·`assetId`는 양의 Long이다. 아니면 400 `VALIDATION`이다. 상세와 같은 `reportId` 문구를 쓴다.
 - 이 경로로 신고와 상관없는 이미지나 다른 신고의 이미지는 열리지 않는다. 숨김·삭제된 글의 일반 첨부 경로는 지금처럼 404다(#92 Q3).
@@ -91,11 +80,11 @@
 
 ## 작업 순서
 
-1. media 입력 포트와 서비스 — S3의 media 부분, S5 (Q1·Q2·Q3 답에 따름)
+1. media 입력 포트와 서비스 — S3의 media 부분, S5
    - 파일: `media/application/port/in` 새 포트, `media/application/service` 새 서비스와 테스트. 기존 media 파일은 바꾸지 않는다
    - 확인: media 서비스 단위 테스트, `MediaUploadScenarioTest`의 #498-S5
 2. report 상세에 이미지 목록, 관리자 이미지 경로 — S1, S2, S3, S4
-   - 파일: `LoadReportSnapshotAttachmentPort`(Q4)와 `ReportPersistenceAdapter`, `ReportDetailResult`·`ReportDetailResponse`, 상세 서비스, 새 이미지 조회 서비스와 media 어댑터, `AdminReportController` 또는 새 관리자 이미지 컨트롤러
+   - 파일: `LoadReportSnapshotAttachmentPort`와 `ReportPersistenceAdapter`, `ReportDetailResult`·`ReportDetailResponse`, 상세 서비스, 새 이미지 조회 서비스와 media 어댑터, `AdminReportController` 또는 새 관리자 이미지 컨트롤러
    - 확인: `ReportScenarioTest` 또는 관리자 신고 시나리오 테스트의 #865-S1~S4 (Linux 컨테이너)
 3. 화면 — S2의 화면 부분, S6 (#746 머지 뒤)
    - 파일: admin `adminReportApi.ts`(응답 검사), `types/adminReport.ts`, `AdminReportDetail.tsx`, `adminPreviewData.ts`, 예시 이미지
@@ -104,6 +93,13 @@
 
 ## 정한 것
 
+- media 입력 포트 `GetReportEvidenceMediaUseCase`(가칭)를 더한다. 입력은 `assetId`와 `thumbnail`이고 결과는 기존 `GetMediaPreviewResult`다. (media 담당 확인, PR #1001)
+  - 목적이 `COMMUNITY_POST_ATTACHMENT`이고 상태가 `READY`, `DELETING`, `files_retained_at`이 있는 `DELETED` 중 하나이며 검증된 원본(`verified`)이 있을 때만 읽는다. 그 밖은 기존 예외(없음 404, 상태 409)와 같게 거절한다.
+  - `DELETING`도 읽는다. 작성자가 이미지를 뺀 직후 작업 처리가 돌기 전에도 파일은 있고, 스냅샷이 가리키면 작업 처리가 파일을 보존하기 때문이다(#498-R2).
+  - 신고와의 관계(이 신고가 이 이미지를 가리키는지)는 report가 먼저 확인한다. media는 기존 `InspectReportSnapshotPort.isInReportSnapshot(assetId)`로 어떤 신고 스냅샷이든 가리키는지 한 번 더 확인한다. 포트가 다른 곳에서 잘못 불려도 신고와 상관없는 파일이 나가지 않게 하기 위해서다.
+  - 업로더·가족이 쓰는 기존 경로(`GetAttachedMediaUseCase`, 미리보기, 상태 조회)는 바꾸지 않는다. 그래서 작성자에게 보이는 응답은 지금과 같다(#498-S5).
+- media 쪽 새 포트·서비스·테스트는 이 기능 PR에서 관리자 담당이 만들고 media 담당의 리뷰를 받는다. 기존 media 파일은 바꾸지 않는다. (media 담당 확인, PR #1001)
+- `LoadReportSnapshotAttachmentPort`에 신고 하나의 이미지 id 목록(순서대로)과 이 신고가 이 이미지를 가리키는지 두 조회를 더한다. `report_snapshot_attachment` 테이블·저장·정리 코드는 바꾸지 않는다. (신고 접수 담당 확인, PR #1001)
 - 이미지 경로는 media가 아니라 report의 관리자 경로(`/admin/reports/{reportId}/images/{assetId}`)에 둔다. 신고와 이미지의 관계는 report만 알고, 관리자 경로 보호와 DB 역할 확인을 상세와 같이 쓰기 위해서다. 커뮤니티 첨부 경로가 글과 첨부 관계를 확인한 뒤 media 포트를 부르는 방식([media README](../media/README.md#다른-도메인이-쓰는-방법) 4)과 같다.
 - 이미지 주소는 서버가 상세 응답에 싣고 화면은 그대로 쓴다. 커뮤니티 첨부와 같고, 경로를 바꿔도 화면을 고치지 않아도 된다.
 - 이미지는 쿠키 인증이라 `<img src>`로 읽는다. 따로 fetch해 blob으로 바꾸지 않는다.
