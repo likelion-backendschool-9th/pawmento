@@ -361,7 +361,7 @@ export function ServerPostDetail({
   const router = useRouter();
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
-  const loaded = usePost(api, postId);
+  const loaded = usePost(api, postId, { refreshOnCommentChange: true });
   const actions = usePostActions(api);
   const reportDialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);

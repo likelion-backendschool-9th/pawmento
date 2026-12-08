@@ -94,6 +94,7 @@ export function useLoginRedirect() {
 const changedPosts = new Map<string, PostDetail | null>();
 type PostChange = "edit" | "like" | "bookmark";
 const changeRevisions = new Map<string, Partial<Record<PostChange, number>>>();
+const commentRefreshRevisions = new Map<string, number>();
 let postRevision = 0;
 let listRevision = 0;
 const listeners = new Set<() => void>();
@@ -152,10 +153,10 @@ function subscribe(listener: () => void) {
 export function usePostCommentCountChange() {
   const { account, sessionGeneration, isHttpSessionCurrent } = useApp();
   const accountId = account?.id;
-  return useCallback((postId: string) => {
+  return useCallback((postId: string, refreshDetail = false) => {
     if (!accountId || !isHttpSessionCurrent(accountId, sessionGeneration)) return;
-    // 목록을 다시 받도록 알린다. 상세의 댓글 수는 서버 조회 결과를 쓴다.
     const key = changedKey(accountId, sessionGeneration, postId);
+    if (refreshDetail) commentRefreshRevisions.set(key, (commentRefreshRevisions.get(key) ?? 0) + 1);
     publish(key, undefined);
   }, [accountId, sessionGeneration, isHttpSessionCurrent]);
 }
@@ -313,12 +314,21 @@ export type PostVisibility = "public" | "hidden" | "missing";
 
 // 상세와 수정 폼이 쓰는 글 하나(#104-S4, S7). 404면 "missing"이다.
 // 화면에 들어올 때마다 조회하고, 공개로 확인된 동안에만 공개 사본을 표시한다.
-export function usePost(api: PostApi, postId: string) {
+export function usePost(api: PostApi, postId: string, {
+  refreshOnCommentChange = false,
+}: { refreshOnCommentChange?: boolean } = {}) {
   const { account, sessionGeneration } = useApp();
   const key = changedKey(account?.id, sessionGeneration, postId);
   const [result, setResult] = useState<PostResult>();
   const [attempt, setAttempt] = useState(0);
   useSyncExternalStore(subscribe, () => postRevision, () => 0);
+  const commentRefresh = useSyncExternalStore(
+    subscribe,
+    () => refreshOnCommentChange ? commentRefreshRevisions.get(key) ?? 0 : 0,
+    () => 0,
+  );
+  // 이전 조회 결과를 지우면 댓글 영역도 새 댓글 수와 목록으로 다시 시작한다.
+  const resultKey = `${key}:${commentRefresh}`;
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
   useLayoutEffect(() => {
@@ -337,7 +347,7 @@ export function usePost(api: PostApi, postId: string) {
         }
         const refreshed = mergePostResponse(key, post, { requestedAt, preserveEdit: true });
         if (latest) publish(key, refreshed, { refreshList: false });
-        setResult({ key, kind: "found", post: refreshed });
+        setResult({ key: resultKey, kind: "found", post: refreshed });
       })
       .catch((cause) => {
         if (cancelled || changedPosts.get(key) === null) return;
@@ -350,7 +360,7 @@ export function usePost(api: PostApi, postId: string) {
           recheckPet,
           showError: () => {
             if (cancelled) return;
-            setResult({ key, kind: "error", message: message(cause, "글을 불러오지 못했어요.") });
+            setResult({ key: resultKey, kind: "error", message: message(cause, "글을 불러오지 못했어요.") });
           },
         });
       });
@@ -359,7 +369,7 @@ export function usePost(api: PostApi, postId: string) {
       // Next가 화면을 숨길 때 조회 결과를 지워, 돌아왔을 때 다시 확인한다.
       setResult(undefined);
     };
-  }, [api, postId, key, attempt, toLogin, recheckPet]);
+  }, [api, postId, key, resultKey, attempt, toLogin, recheckPet]);
   const retry = useCallback(() => {
     setResult(undefined);
     setAttempt((value) => value + 1);
@@ -377,7 +387,7 @@ export function usePost(api: PostApi, postId: string) {
     if (changedPosts.get(key) !== null) publish(key, post);
     return "hidden";
   }, [api, key, postId]);
-  const current = result?.key === key ? result : undefined;
+  const current = result?.key === resultKey ? result : undefined;
   const changed = changedPosts.get(key);
   const post = changed?.hidden
     ? changed

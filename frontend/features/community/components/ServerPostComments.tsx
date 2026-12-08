@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import { useApp } from "@/app/AppProvider";
 import type { CommentApi } from "@/features/community/api/commentApi";
@@ -103,6 +103,7 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
   const commentsSection = useRef<HTMLElement>(null);
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef(false);
+  const viewGeneration = useRef(0);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<CommentPage>();
   const [count, setCount] = useState(post.commentCount);
@@ -119,6 +120,10 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
       communityFailure(cause, { toLogin, recheckPet, showError }),
     [toLogin, recheckPet],
   );
+
+  useLayoutEffect(() => () => {
+    viewGeneration.current += 1;
+  }, []);
 
   useEffect(() => {
     const focusComments = () => {
@@ -185,9 +190,12 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
   }
 
   async function create(body: string) {
+    const generation = viewGeneration.current;
     const id = await api.create(postId, body);
+    const leftView = generation !== viewGeneration.current;
+    notifyCommentCountChange(postId, leftView);
+    if (leftView) return;
     setCount((current) => current + 1);
-    notifyCommentCountChange(postId);
     if (!account) return;
     const created: Comment = {
       id,
@@ -229,19 +237,22 @@ export function ServerPostComments({ api, post, checkForHiddenPost }: {
     });
     setEditingId((current) => current === commentId ? undefined : current);
     setCount((current) => Math.max(0, current - 1));
-    notifyCommentCountChange(postId);
   }
 
   function showMissingComment(commentId: string) {
     setActionError("이미 삭제된 댓글이에요.");
     forgetComment(commentId);
+    notifyCommentCountChange(postId);
   }
 
   function remove(commentId: string) {
     if (!confirm("댓글을 삭제할까요?")) return;
     void run(async () => {
+      const generation = viewGeneration.current;
       await api.remove(postId, commentId);
-      forgetComment(commentId);
+      const leftView = generation !== viewGeneration.current;
+      notifyCommentCountChange(postId, leftView);
+      if (!leftView) forgetComment(commentId);
     }, { onNotFound: () => showMissingComment(commentId) });
   }
 
