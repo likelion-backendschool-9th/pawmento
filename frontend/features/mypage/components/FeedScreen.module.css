@@ -185,7 +185,7 @@
   gap: 8px;
   min-width: 0;
 }
-.byline a {
+.byline > :is(a, span) {
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 400;

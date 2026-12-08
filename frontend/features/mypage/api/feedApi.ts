@@ -1,11 +1,11 @@
 import { registrationDate } from "../../../lib/date.ts";
-import { toId } from "../../community/api/responseId.ts";
+import { toId, toNullableId } from "../../community/api/responseId.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
-import type { FeedPost } from "../types/feed.ts";
+import type { ServerFeedPost } from "../types/feed.ts";
 
 type ProfileDto = { memberId: number; nickname: string; tag: string };
 
-type AuthorPostDto = {
+type FeedPostDto = {
   postId: number;
   title: string;
   preview: string | null;
@@ -17,6 +17,8 @@ type AuthorPostDto = {
   commentCount: number | null;
   likeCount: number | null;
   liked: boolean | null;
+  bookmarkCount: number | null;
+  bookmarked: boolean | null;
   hidden?: boolean;
 };
 
@@ -32,32 +34,37 @@ export function feedHandle(nickname: string, tag: string): string {
   return `${nickname}-${tag}`;
 }
 
-// 작성자별 글을 피드 카드 모양으로 바꾼다. 좋아요 수는 서버 값을 쓰고, 북마크는 #364가 연결하기 전까지 카드에서 숨긴다
-function toFeedPost(dto: AuthorPostDto, own: boolean): FeedPost {
+function toFeedPost(dto: FeedPostDto, memberId?: string): ServerFeedPost {
+  const authorId = toNullableId(dto.authorId, "작성자 id");
   const nickname = dto.authorNickname ?? "";
   const tag = dto.authorTag ?? "";
   return {
     // 반올림된 Long id로 다른 글·작성자를 열지 않게 안전한 정수만 쓴다 (#990 리뷰)
     id: toId(dto.postId, "글 id"),
-    authorId: toId(dto.authorId, "작성자 id"),
-    author: nickname,
-    authorTag: tag || undefined,
+    authorId,
+    author: authorId === null ? "탈퇴한 회원입니다" : nickname,
+    authorTag: authorId === null ? undefined : tag || undefined,
     likeCount: dto.likeCount ?? 0,
     commentCount: dto.commentCount ?? 0,
-    bookmarkCount: 0,
-    handle: own ? "me" : feedHandle(nickname, tag),
+    bookmarkCount: dto.bookmarkCount ?? 0,
+    handle: authorId === null ? null : authorId === memberId ? "me" : feedHandle(nickname, tag),
     title: dto.title,
     body: dto.preview ?? "",
     photo: dto.thumbnailUrl ?? "",
     // 한국 날짜로 보여 준다(서버 시각은 UTC)
     date: registrationDate(dto.createdAt).replaceAll("-", "."),
     liked: dto.liked === true,
-    bookmarked: false,
+    bookmarked: dto.bookmarked === true,
   };
 }
 
 // 피드 화면이 쓰는 서버 API (#607, #606)
 export function createFeedApi(http: ApiClient) {
+  async function firstPage(path: string, memberId?: string): Promise<ServerFeedPost[]> {
+    const page = await http.get<{ posts: FeedPostDto[] }>(path);
+    return page.posts.filter((post) => !post.hidden).map((post) => toFeedPost(post, memberId));
+  }
+
   return {
     // 없거나 탈퇴 대기 회원이면 서버가 404다. 화면은 "피드를 찾을 수 없어요"로 보여 준다 (#361-S7)
     async profile(nickname: string, tag: string): Promise<FeedProfileInfo | null> {
@@ -70,9 +77,11 @@ export function createFeedApi(http: ApiClient) {
       }
     },
     // 작성자별 글 첫 페이지(최신순, 최대 50개). 숨겨진 글은 피드에 보이지 않는다 (#361-S3)
-    async authorPosts(authorId: string, own: boolean): Promise<FeedPost[]> {
-      const page = await http.get<{ posts: AuthorPostDto[] }>(`/posts?${new URLSearchParams({ authorId, size: "50" })}`);
-      return page.posts.filter((post) => !post.hidden).map((post) => toFeedPost(post, own));
+    authorPosts(authorId: string, own: boolean) {
+      return firstPage(`/posts?${new URLSearchParams({ authorId, size: "50" })}`, own ? authorId : undefined);
+    },
+    reactionPosts(reaction: "liked" | "bookmarked", memberId: string) {
+      return firstPage(`/posts/${reaction}?size=50`, memberId);
     },
   };
 }

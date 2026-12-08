@@ -14,3 +14,8 @@ export type FeedPost = {
   liked: boolean;
   bookmarked: boolean;
 };
+
+export type ServerFeedPost = Omit<FeedPost, "authorId" | "handle"> & {
+  authorId: string | null;
+  handle: string | null;
+};

@@ -92,30 +92,46 @@ export function useLoginRedirect() {
 // 알리지 않으면 돌아간 목록과 상세에 고치기 전 글이나 지운 글이 남는다.
 // 값이 null이면 서버에서 찾을 수 없는 글이다. 사본은 로그인 세션별로 둔다.
 const changedPosts = new Map<string, PostDetail | null>();
-type PostChange = "edit" | "like" | "bookmark";
-const changeRevisions = new Map<string, Partial<Record<PostChange, number>>>();
+const editRevisions = new Map<string, number>();
+type ReactionChange<T> = { value: T; revision: number };
+const changedLikes = new Map<string, ReactionChange<PostLike>>();
+const changedBookmarks = new Map<string, ReactionChange<PostBookmark>>();
 const commentRefreshRevisions = new Map<string, number>();
 let postRevision = 0;
 let listRevision = 0;
 const listeners = new Set<() => void>();
+
+export function getPostRevision() {
+  return postRevision;
+}
 
 function changedKey(accountId: string | undefined, generation: number, postId: string) {
   return `${generation}:${accountId ?? ""}:${postId}`;
 }
 
 function notifyPostListeners() {
+  postRevision += 1;
   for (const listener of listeners) listener();
 }
 
 function publish(key: string, post: PostDetail | null | undefined, {
-  change,
+  edited,
   refreshList = true,
-}: { change?: PostChange; refreshList?: boolean } = {}) {
+}: { edited?: boolean; refreshList?: boolean } = {}) {
   if (post !== undefined) changedPosts.set(key, post);
-  postRevision += 1;
-  if (change) changeRevisions.set(key, { ...changeRevisions.get(key), [change]: postRevision });
+  if (edited) editRevisions.set(key, postRevision + 1);
   if (refreshList) listRevision += 1;
   notifyPostListeners();
+}
+
+// 조회 요청을 보낸 뒤 확정된 반응만 서버 응답에 덧씌운다.
+function reactionChangesSince(key: string, requestedAt: number) {
+  const like = changedLikes.get(key);
+  const bookmark = changedBookmarks.get(key);
+  return {
+    ...(like && like.revision > requestedAt && like.value),
+    ...(bookmark && bookmark.revision > requestedAt && bookmark.value),
+  };
 }
 
 function mergePostResponse(key: string, post: PublicPostDetail, {
@@ -123,14 +139,9 @@ function mergePostResponse(key: string, post: PublicPostDetail, {
   preserveEdit,
 }: { requestedAt: number; preserveEdit: boolean }): PublicPostDetail {
   const latest = changedPosts.get(key);
-  const revisions = changeRevisions.get(key);
-  if (!latest || latest.hidden || !revisions) return post;
-  const changed = (field: PostChange) => (revisions[field] ?? 0) > requestedAt;
-
-  // 응답을 기다리는 동안 저장한 글 수정과 반응만 사본에서 가져온다.
   return {
     ...post,
-    ...(preserveEdit && changed("edit") && {
+    ...(preserveEdit && latest && !latest.hidden && (editRevisions.get(key) ?? 0) > requestedAt && {
       category: latest.category,
       categoryName: latest.categoryName,
       title: latest.title,
@@ -138,8 +149,7 @@ function mergePostResponse(key: string, post: PublicPostDetail, {
       attachments: latest.attachments,
       updatedAt: latest.updatedAt,
     }),
-    ...(changed("like") && { liked: latest.liked, likeCount: latest.likeCount }),
-    ...(changed("bookmark") && { bookmarked: latest.bookmarked, bookmarkCount: latest.bookmarkCount }),
+    ...reactionChangesSince(key, requestedAt),
   };
 }
 
@@ -307,7 +317,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
 }
 
 type PostResult =
-  | { key: string; kind: "found"; post: PostDetail; commentRefresh: number }
+  | { key: string; kind: "found"; post: PostDetail; commentRefresh: number; requestedAt: number }
   | { key: string; kind: "error"; message: string };
 
 export type PostVisibility = "public" | "hidden" | "missing";
@@ -321,7 +331,7 @@ export function usePost(api: PostApi, postId: string, {
   const key = changedKey(account?.id, sessionGeneration, postId);
   const [result, setResult] = useState<PostResult>();
   const [attempt, setAttempt] = useState(0);
-  useSyncExternalStore(subscribe, () => postRevision, () => 0);
+  useSyncExternalStore(subscribe, getPostRevision, () => 0);
   const getCommentRefresh = useCallback(
     () => refreshOnCommentChange ? commentRefreshRevisions.get(key) ?? 0 : 0,
     [key, refreshOnCommentChange],
@@ -351,7 +361,7 @@ export function usePost(api: PostApi, postId: string, {
         }
         const refreshed = mergePostResponse(key, post, { requestedAt, preserveEdit: true });
         if (latest) publish(key, refreshed, { refreshList: false });
-        setResult({ key, kind: "found", post: refreshed, commentRefresh });
+        setResult({ key, kind: "found", post: refreshed, commentRefresh, requestedAt });
       })
       .catch((cause) => {
         if (!isCurrent() || changedPosts.get(key) === null) return;
@@ -396,7 +406,10 @@ export function usePost(api: PostApi, postId: string, {
   const post = changed?.hidden
     ? changed
     : current?.kind === "found" && changed !== null
-      ? changed ?? current.post
+      ? changed ?? (current.post.hidden ? current.post : {
+          ...current.post,
+          ...reactionChangesSince(key, current.requestedAt),
+        })
       : undefined;
   const status: "loading" | "found" | "missing" | "error" =
     changed === null
@@ -437,7 +450,7 @@ export function usePostActions(api: PostApi) {
       const key = changedKey(accountId, sessionGeneration, postId);
       const changed = changedPosts.get(key);
       const saved = post.hidden ? post : mergePostResponse(key, post, { requestedAt, preserveEdit: false });
-      if (changed !== null && !changed?.hidden) publish(key, saved, { change: "edit" });
+      if (changed !== null && !changed?.hidden) publish(key, saved, { edited: true });
       return saved;
     },
     [api, accountId, sessionGeneration],
@@ -454,42 +467,58 @@ export function usePostActions(api: PostApi) {
 
 // 글을 다시 열어도 먼저 보낸 반응이 끝날 때까지 기다린다. null이면 표시를 되돌리고 오류를 처리 중이다.
 const pendingReactions = new Map<string, PostLike | PostBookmark | null>();
+type ReactablePost = PostLike & PostBookmark & { id: string };
 
-export function usePostReactions(api: PostApi, post: PublicPostDetail, checkForHiddenPost: () => Promise<PostVisibility>) {
+export function usePostReactionActions(api: PostApi) {
   const { account, sessionGeneration, isHttpSessionCurrent, notify } = useApp();
   const accountId = account?.id;
-  const key = changedKey(accountId, sessionGeneration, post.id);
-  const pending = useSyncExternalStore(subscribe, () => pendingReactions.get(key), () => undefined);
+  const revision = useSyncExternalStore(subscribe, getPostRevision, () => 0);
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
 
-  async function toggle(kind: "like" | "bookmark") {
+  function reactionFor(post: ReactablePost, requestedAt = revision) {
+    const key = changedKey(accountId, sessionGeneration, post.id);
+    return { ...post, ...reactionChangesSince(key, requestedAt), ...pendingReactions.get(key) };
+  }
+
+  function isBusy(postId: string) {
+    return pendingReactions.has(changedKey(accountId, sessionGeneration, postId));
+  }
+
+  async function toggle(post: ReactablePost, kind: "like" | "bookmark", {
+    requestedAt = revision,
+    checkForHiddenPost,
+  }: { requestedAt?: number; checkForHiddenPost?: () => Promise<PostVisibility> } = {}) {
+    const key = changedKey(accountId, sessionGeneration, post.id);
     const sessionCurrent = () => accountId !== undefined && isHttpSessionCurrent(accountId, sessionGeneration);
     if (pendingReactions.has(key) || !sessionCurrent()) return;
     const latest = changedPosts.get(key);
-    if (latest === null || latest?.hidden) return;
-    const current = latest ?? post;
+    if (checkForHiddenPost && (latest === null || latest?.hidden)) return;
+    const current = reactionFor(post, requestedAt);
     const optimistic: PostLike | PostBookmark = kind === "like"
       ? { liked: !current.liked, likeCount: Math.max(0, current.likeCount + (current.liked ? -1 : 1)) }
       : { bookmarked: !current.bookmarked, bookmarkCount: Math.max(0, current.bookmarkCount + (current.bookmarked ? -1 : 1)) };
     pendingReactions.set(key, optimistic);
-    if (!latest) changedPosts.set(key, current);
     notifyPostListeners();
 
     try {
       const saved = "liked" in optimistic
         ? await api.setLike(post.id, optimistic.liked)
         : await api.setBookmark(post.id, optimistic.bookmarked);
-      const confirmed = changedPosts.get(key);
-      if (sessionCurrent() && confirmed && !confirmed.hidden) {
-        publish(key, { ...confirmed, ...saved }, { change: kind, refreshList: kind === "like" });
+      if (sessionCurrent()) {
+        const confirmed = changedPosts.get(key);
+        if ("liked" in saved) changedLikes.set(key, { value: saved, revision: postRevision + 1 });
+        else changedBookmarks.set(key, { value: saved, revision: postRevision + 1 });
+        publish(key, confirmed && !confirmed.hidden ? { ...confirmed, ...saved } : undefined, {
+          refreshList: kind === "like",
+        });
       }
     } catch (cause) {
       pendingReactions.set(key, null);
       notifyPostListeners();
       if (!sessionCurrent()) return;
       let failure = cause;
-      if (isNotFound(cause)) {
+      if (checkForHiddenPost && isNotFound(cause)) {
         try {
           if (await checkForHiddenPost() !== "public") return;
         } catch (lookupFailure) {
@@ -510,5 +539,14 @@ export function usePostReactions(api: PostApi, post: PublicPostDetail, checkForH
     }
   }
 
-  return { reaction: { ...post, ...pending }, busy: pending !== undefined, toggle };
+  return { reactionFor, isBusy, toggle };
+}
+
+export function usePostReactions(api: PostApi, post: PublicPostDetail, checkForHiddenPost: () => Promise<PostVisibility>) {
+  const actions = usePostReactionActions(api);
+  return {
+    reaction: actions.reactionFor(post),
+    busy: actions.isBusy(post.id),
+    toggle: (kind: "like" | "bookmark") => actions.toggle(post, kind, { checkForHiddenPost }),
+  };
 }
