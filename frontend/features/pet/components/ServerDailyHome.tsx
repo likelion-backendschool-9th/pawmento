@@ -48,8 +48,10 @@ export function ServerDailyHome({ pet, accountId }: { pet: ServerPet; accountId:
         <p>{photo.title || "제목 없는 일기"}</p>
       </Link>
     )) : undefined}>
-      {summary.status === "failed" && retry("summary")}
-      {summary.status === "ready" && summary.value.count === 0 && <LifeEmpty title="아직 쌓인 기억이 없어요" body="첫 기억부터 천천히 담아보세요." href={`/pets/${pet.id}/diary/new`} action="기억 남기기" actionIcon="edit" />}
+      {summary.status === "loading" ? <p className={g.diaryStatus} role="status">일기를 불러오고 있어요…</p>
+        : summary.status === "failed" ? retry("summary")
+        : summary.value.count === 0 ? <LifeEmpty title="아직 쌓인 기억이 없어요" body="첫 기억부터 천천히 담아보세요." href={`/pets/${pet.id}/diary/new`} action="기억 남기기" actionIcon="edit" />
+        : undefined}
     </HomeDiarySection>
     {/* 배정 전이면 질문 화면에서 배정한다. 홈은 배정하지 않는다(#692-S4) */}
     <HomeQuestionSection petId={pet.id}

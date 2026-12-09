@@ -69,7 +69,7 @@ function DailyHome({ pet }: { pet: Pet }) {
           <p>{record.title || "제목 없는 일기"}</p>
         </Link>
       )) : undefined}>
-        {records.length === 0 && <LifeEmpty title="아직 쌓인 기억이 없어요" body="첫 기억부터 천천히 담아보세요." href={`/pets/${pet.id}/diary/new`} action="기억 남기기" actionIcon="edit" />}
+        {records.length === 0 ? <LifeEmpty title="아직 쌓인 기억이 없어요" body="첫 기억부터 천천히 담아보세요." href={`/pets/${pet.id}/diary/new`} action="기억 남기기" actionIcon="edit" /> : undefined}
       </HomeDiarySection>
       <HomeQuestionSection petId={pet.id}
         href={answer ? `/pets/${pet.id}/questions/prompts/${prompt.id}` : `/pets/${pet.id}/questions`}
