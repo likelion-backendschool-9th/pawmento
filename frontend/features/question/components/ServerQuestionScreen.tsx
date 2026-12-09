@@ -8,6 +8,7 @@ import { QuestionHeading } from "./QuestionHeading";
 import { useQuestionQuery } from "../hooks/useQuestionQuery";
 import { questionReadRoute } from "../api/questionReadApi";
 import { renderQuestion } from "../utils/renderQuestion";
+import { questionActions } from "../utils/questionWriteView";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import type { ServerAnswer, PromptSummary, QuestionMode } from "../types/QuestionRead";
 import { QuestionAnswerActions } from "./QuestionAnswerActions";
@@ -110,12 +111,13 @@ function AnswerCard({ pet, answer, onDeleted, onRefresh }: {
 }) {
   const { account } = useApp();
   const mine = answer.author.memberId === account?.id;
+  const actions = account ? questionActions(account.id, pet, answer) : null;
   return <article className={s.card} aria-label={`${answer.author.displayName}의 답변`}>
     <div className={s.author}><span className={s.avatar} data-mine={mine}>{Array.from(answer.author.displayName)[0]}</span><div><strong>{answer.author.displayName}{mine && <span className={s.me}>나</span>}</strong><time>{answer.answeredDate}</time></div></div>
     <p className={s.answerBody}>{answer.content}</p>
     {answer.attachments.map((file, index) => <QuestionAttachment key={`${answer.answerId}:${file.assetId}`} file={file} index={index} />)}
-    {mine && (
-      <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} onDeleted={onDeleted} onRefresh={onRefresh} />
+    {(actions?.edit || actions?.delete) && (
+      <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} onDeleted={onDeleted} onRefresh={onRefresh} />
     )}
   </article>;
 }
