@@ -1,12 +1,20 @@
 "use client";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
 import { LEGAL_CONTACT_EMAIL } from "@/features/legal/legalDocument";
+import {
+  EMPTY_NOTICE_LIST,
+  formatNoticeDate,
+  formatNoticeTime,
+  NoticeListLoader,
+  type NoticeList,
+} from "@/features/notice/utils/noticeList";
 import { LOCATION_WITHDRAWAL_OPEN, LOCATION_WITHDRAWAL_QUERY } from "@/features/inquiry/utils/inquiryForm";
 import {
   locationWithdrawalMailto,
@@ -115,14 +123,83 @@ export function NoticesScreen() {
   const { sessionSource } = useApp();
   return (
     <SettingsPage title="공지사항" body="PawMento의 새로운 소식을 전해요.">
-      {sessionSource === "demo" ? (
-        <DemoNotices />
-      ) : (
-        <p className={s.empty}>공지사항 연결을 준비하고 있어요.</p>
-      )}
+      {sessionSource === "demo" ? <DemoNotices /> : <ServerNotices />}
     </SettingsPage>
   );
 }
+// 서버 공지 목록 (#1065-R7). 최신순 20건씩 읽고, 누르면 그 자리에서 펼친다. 내용은 글자 그대로 보인다
+function ServerNotices() {
+  const app = useApp();
+  const router = useRouter();
+  const api = app.dependencies.notices;
+  const [list, setList] = useState<NoticeList>(EMPTY_NOTICE_LIST);
+  const toLogin = useCallback(() => {
+    const here = window.location.pathname + window.location.search;
+    router.replace(`/sign-in?returnTo=${encodeURIComponent(here)}`);
+  }, [router]);
+  const loader = useMemo(
+    () => new NoticeListLoader((cursor, signal) => api.list(cursor, signal), setList, toLogin),
+    [api, toLogin],
+  );
+  useEffect(() => {
+    void loader.first();
+    return () => loader.cancel();
+  }, [loader]);
+
+  if (!list.loaded && list.loading) return <p className={s.empty}>공지사항을 불러오고 있어요.</p>;
+  const retry = (
+    <p className={s.empty} role="alert">
+      {list.error}{" "}
+      <button type="button" className={s.retry} onClick={() => void loader.retry(list)}>
+        다시 시도
+      </button>
+    </p>
+  );
+  if (!list.loaded) return list.error ? retry : null;
+  if (!list.items.length) return <p className={s.empty}>아직 공지가 없어요.</p>;
+  return (
+    <>
+      <div className={s.list}>
+        {list.items.map((notice) => (
+          <details key={notice.noticeId} className={s.notice}>
+            <summary>
+              <span>
+                {notice.title}
+                <time dateTime={notice.createdAt}>
+                  {formatNoticeDate(notice.createdAt)}
+                  {notice.updatedAt && " · 수정됨"}
+                </time>
+              </span>
+              <Icon name="chevron" size={16} />
+            </summary>
+            <p className={s.noticeTimes}>
+              등록 <time dateTime={notice.createdAt}>{formatNoticeTime(notice.createdAt)}</time>
+              {notice.updatedAt && (
+                <>
+                  {" · "}수정 <time dateTime={notice.updatedAt}>{formatNoticeTime(notice.updatedAt)}</time>
+                </>
+              )}
+            </p>
+            <p>{notice.body}</p>
+          </details>
+        ))}
+      </div>
+      {list.error
+        ? retry
+        : list.nextCursor !== null && (
+            <button
+              type="button"
+              className={s.more}
+              disabled={list.loading}
+              onClick={() => list.nextCursor !== null && void loader.more(list.nextCursor)}
+            >
+              {list.loading ? "불러오는 중…" : "더 보기"}
+            </button>
+          )}
+    </>
+  );
+}
+
 function DemoNotices() {
   const life = useLife();
   if (!life.state)
