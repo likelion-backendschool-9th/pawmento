@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
-import { RecordActionButton } from "@/components/RecordAction";
+import { Icon } from "@/components/Icon";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
 import s from "./ServerFamilyScreen.module.css";
@@ -160,7 +160,6 @@ function FamilyBody({ petId }: { petId: string }) {
     return <p className="loading-bar" role="status">가족을 불러오고 있어요…</p>;
   }
 
-  // 새로: 내가 소유주인지에 따라 버튼이 달라진다
   const isOwner = family.owner.memberId === account?.id;
 
   function actionFor(member: FamilyMemberRow) {
@@ -170,7 +169,7 @@ function FamilyBody({ petId }: { petId: string }) {
     return (
       <button
         type="button"
-        className="text-link"
+        className={`${s.action} ${s.memberAction}`}
         disabled={busy}
         onClick={() => {
           setActionError("");
@@ -195,38 +194,49 @@ function FamilyBody({ petId }: { petId: string }) {
             <h2>{pet?.name ?? "반려동물"}</h2>
             <span className={s.count}>{1 + family.members.length}명</span>
           </div>
-          <PersonRow person={family.owner} note="기록과 가족을 관리해요." badge="소유주" />
+          <PersonRow person={family.owner} role="보호자" />
           {family.members.map((member, index) => (
             <PersonRow
               key={member.memberId ?? `unknown-${index}`}
               person={member}
               note={`${dateTime(member.joinedAt)}부터 함께`}
-              badge="가족"
+              role="가족"
               action={actionFor(member)}
             />
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
         </section>
-        <section className={s.card}>
-          <h2>가족 초대</h2>
+        <section className={`${s.card} ${s.invite}`} aria-labelledby="family-invite-heading">
+          <div className={s.inviteHeading}>
+            <h2 id="family-invite-heading">가족 초대</h2>
+            {!code && (
+              <button
+                type="button"
+                className={`${s.action} ${s.inviteAction}`}
+                disabled={busy}
+                onClick={() => void issue()}
+              >
+                <Icon name="plus" size={16} />
+                초대 코드 만들기
+              </button>
+            )}
+          </div>
           {code ? (
             <>
-              <strong className={s.code}>{code.code}</strong>
+              <div className={s.codeBox}>
+                <code>{code.code}</code>
+                <button type="button" className={s.action} onClick={() => copy(code.code)}>
+                  <Icon name="copy" size={15} />
+                  코드 복사
+                </button>
+              </div>
               <p>
                 {dateTime(code.expiresAt)}까지 한 번만 쓸 수 있어요.
                 이 화면을 나가면 코드를 다시 볼 수 없어요.
               </p>
-              <RecordActionButton icon="copy" full onClick={() => copy(code.code)}>
-                코드 복사
-              </RecordActionButton>
             </>
           ) : (
-            <>
-              <p>코드를 만들어 가족에게 전해 주세요. 받은 사람은 ‘초대 코드로 참여’에서 입력할 수 있어요.</p>
-              <RecordActionButton icon="plus" full disabled={busy} onClick={() => void issue()}>
-                초대 코드 만들기
-              </RecordActionButton>
-            </>
+            <p>8자리 코드를 가족에게 보내면 ‘초대 코드로 참여’에서 입력할 수 있어요.</p>
           )}
           {notice && <p role="status">{notice}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}
@@ -286,21 +296,23 @@ function FamilyBody({ petId }: { petId: string }) {
   );
 }
 
-function PersonRow({ person, note, badge, action }: {
+function PersonRow({ person, note, role, action }: {
   person: FamilyPerson;
-  note: string;
-  badge: string;
+  note?: string;
+  role: "보호자" | "가족";
   action?: React.ReactNode;
 }) {
   const name = person.nickname ?? "알 수 없는 회원";
   return (
     <div className={s.member}>
-      <span className={s.avatar} aria-hidden="true">{name.slice(0, 1)}</span>
-      <div>
-        <strong>{name}{person.tag ? ` #${person.tag}` : ""}</strong>
-        <small>{note}</small>
+      <span className={s.avatar} aria-hidden="true">{Array.from(name)[0]}</span>
+      <div className={s.memberInfo}>
+        <strong className={s.memberName}>{name}{person.tag && <span> #{person.tag}</span>}</strong>
+        <div className={s.memberDetails}>
+          <span className={s.role}>{role}</span>
+          {note && <small>{note}</small>}
+        </div>
       </div>
-      <span className="badge">{badge}</span>
       {action}
     </div>
   );
