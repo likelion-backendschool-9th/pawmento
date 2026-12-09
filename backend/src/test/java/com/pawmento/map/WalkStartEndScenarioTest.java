@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +26,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.pawmento.family.application.port.in.LeaveFamilyCommand;
+import com.pawmento.family.application.port.in.LeaveFamilyUseCase;
+import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
+import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.support.LocationConsents;
 import com.pawmento.support.PawmentoSpringTest;
@@ -58,6 +63,12 @@ class WalkStartEndScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private SavePetFamilyMemberPort family;
+
+	@Autowired
+	private LeaveFamilyUseCase leave;
 
 	private record Guardian(long id, Cookie cookie) {
 	}
@@ -131,6 +142,24 @@ class WalkStartEndScenarioTest {
 		startWalk(me, 999_999_999L).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
 		assertThat(walkCountOf(me)).isZero();
+	}
+
+	@Test
+	@DisplayName("#1121-S1 초대받은 가족은 그 반려동물로 산책을 시작하고 산책은 가족 이름으로 저장되며, 가족에서 나가면 403이다")
+	void familyStartsWalk() throws Exception {
+		Guardian owner = signUpAndLogin();
+		Guardian member = signUpAndLogin();
+		long pet = createPet(owner);
+		family.save(PetFamilyMember.join(pet, member.id(), Instant.now()));
+
+		long walk = readBody(startWalk(member, pet).andExpect(status().isCreated()).andReturn()).get("walkId").asLong();
+		assertThat(jdbcTemplate.queryForObject("select created_by from walks where id = ?", Long.class, walk))
+			.isEqualTo(member.id());
+		endWalk(member, walk).andExpect(status().isOk());
+
+		leave.leave(new LeaveFamilyCommand(member.id(), pet));
+		startWalk(member, pet).andExpect(status().isForbidden());
+		assertThat(walkCountOf(member)).isEqualTo(1);
 	}
 
 	@Test
