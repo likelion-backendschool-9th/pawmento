@@ -6,7 +6,9 @@ import {
   answerLength, inquirySearch, normalizeAnswerInput, parseInquiryId, parseInquiryPage, readInquirySearch,
   revocationAnswerTemplate, revocationStatusLabel, withdrawalDeadline,
 } from "../features/admin/utils/inquiryListState.ts";
-import { processRevocationAndReload, revocationJobView } from "../features/admin/utils/inquiryRevocationProcess.ts";
+import {
+  processRevocationAndReload, REVOCATION_STATUS_UNKNOWN, revocationJobView,
+} from "../features/admin/utils/inquiryRevocationProcess.ts";
 import { createAdminInquiryApi } from "../features/inquiry/api/adminInquiryApi.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
@@ -284,6 +286,7 @@ test("#1019-S6 철회를 다시 처리하면 결과는 처리 응답으로 정�
   assert.deepEqual(calls, ["POST 1", "GET 1"], "처리한 뒤 상세를 한 번 다시 읽는다");
   assert.equal(reloaded.processed.outcome, "ACCEPTED", "결과 안내는 처리 응답으로 정한다");
   assert.equal(reloaded.fromProcessResponse, false);
+  assert.equal(reloaded.changedAfterProcess, false);
   assert.deepEqual(revocationJobView(reloaded.inquiry.locationRevocation!, reloaded.fromProcessResponse),
     { label: "삭제 작업", value: "ID 50 · 삭제 완료", note: null });
 
@@ -293,6 +296,16 @@ test("#1019-S6 철회를 다시 처리하면 결과는 처리 응답으로 정�
   assert.equal(failed.inquiry.locationRevocation!.eraseStoredLocations, before.locationRevocation!.eraseStoredLocations);
   assert.deepEqual(revocationJobView(failed.inquiry.locationRevocation!, failed.fromProcessResponse)?.value, "ID 50 · 지우는 중");
   assert.equal(revocationJobView(failed.inquiry.locationRevocation!, true)!.label, "삭제 작업 (처리 당시)");
+  // 다시 읽기가 실패하면 그 사이 작업이 끝났는지 모르므로 지우는 중이라고 단정하지 않는다 (PR #1085 리뷰)
+  assert.equal(revocationJobView(failed.inquiry.locationRevocation!, true)!.note, REVOCATION_STATUS_UNKNOWN);
+  assert.equal(failed.changedAfterProcess, false);
+
+  // 처리와 다시 읽기 사이에 다른 관리자가 먼저 답했으면 다시 읽은 version이 처리 응답보다 크다.
+  // 화면은 이 표시로 답변 문구를 채우지 않고 최신 답변과 충돌 안내를 보인다 (PR #1085 리뷰)
+  const answered = { ...current, version: processed.version + 1, status: "ANSWERED" as const, answer: "먼저 단 답변" };
+  const raced = await processRevocationAndReload(source(async () => answered), before);
+  assert.equal(raced.changedAfterProcess, true);
+  assert.equal(raced.inquiry.answer, "먼저 단 답변");
 
   const denied = await processRevocationAndReload(source(async () => { throw new ApplicationError("FORBIDDEN", ""); }), before);
   assert.equal((denied.reloadError as ApplicationError).code, "FORBIDDEN", "권한 거절은 화면이 다른 요청과 같이 처리한다");
