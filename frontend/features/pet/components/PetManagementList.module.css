@@ -1,7 +1,13 @@
 .heading { display:flex; flex-direction:column; gap:12px; margin-bottom:12px; }
 .heading > header { margin:0; }
 .heading h1 { white-space:nowrap; }
-.join { display:flex; align-items:center; justify-content:flex-end; gap:5px; min-height:44px; color:var(--text-secondary); font-size:12px; }
+.registrationChoices { margin-top:20px; }
+.familyRemovalDialog { word-break:keep-all; overflow-wrap:anywhere; }
+.familyRemovalDialog h2 { margin-bottom:16px; text-wrap:balance; }
+.familyRemovalDialog h2 span { white-space:nowrap; }
+.familyRemovalCopy { display:grid; gap:10px; }
+.familyRemovalCopy p { margin:0; text-wrap:balance; }
+.familyRemovalCopy p span { display:inline-block; max-width:100%; }
 .cards { display:grid; gap:16px; margin-bottom:16px; }
 .card { min-width:0; padding:18px 18px 14px; border:1px solid var(--border-default); border-radius:23px; background:var(--surface-card); }
 .profile { display:flex; align-items:center; gap:15px; padding:4px 0 20px; color:var(--text-primary); border-radius:12px; }
@@ -20,7 +26,7 @@
 @container app (max-width:359px) {
   .heading header > div { gap:8px; }
   .heading h1 { font-size:22px; }
-  .heading header a { padding-inline:10px; }
+  .heading header :is(a, button) { padding-inline:10px; }
   .card { padding-inline:14px; }
   .profile { gap:11px; }
   .portrait { display:block; overflow:hidden; width:62px; height:62px; }

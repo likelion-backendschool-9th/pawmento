@@ -1,19 +1,22 @@
-// 제거를 마치고 남은 목록을 확인하기 전인 관리 상세의 아이. 이 동안 탭 복귀 재조회가 선택 상태를 바꿔도
-// 그 관리 상세를 내리지 않아 제거 완료 상태와 '목록 다시 확인'이 남는다 (#708-S7, #814 재리뷰).
-// 관리 상세가 닫히면(목록 확인 뒤 이동 포함) 푼다
-let heldPetId: string | null = null;
+// 제거를 마치고 남은 목록을 확인 중인 아이. 소유 카드 제거와 가족 탈퇴가 겹쳐도
+// 각 흐름의 목록 확인이나 화면 이탈이 끝날 때까지 관리 화면을 열어 둔다 (#708-S7, #133-S11).
+const heldPetIds = new Set<string>();
 const listeners = new Set<() => void>();
 
-function set(next: string | null) {
-  if (heldPetId === next) return;
-  heldPetId = next;
+function publish() {
   listeners.forEach((fn) => fn());
 }
 
 export const petRemovalHold = {
-  hold: (petId: string) => set(petId),
-  release: (petId: string) => { if (heldPetId === petId) set(null); },
-  get: () => heldPetId,
+  hold(petId: string) {
+    if (heldPetIds.has(petId)) return;
+    heldPetIds.add(petId);
+    publish();
+  },
+  release(petId: string) {
+    if (heldPetIds.delete(petId)) publish();
+  },
+  get: () => heldPetIds.values().next().value ?? null,
   subscribe(fn: () => void) {
     listeners.add(fn);
     return () => { listeners.delete(fn); };
