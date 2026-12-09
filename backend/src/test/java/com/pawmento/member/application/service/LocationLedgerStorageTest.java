@@ -85,10 +85,16 @@ class LocationLedgerStorageTest {
 		byte[] anchorEvent = store.events.remove(1L);
 		assertThatThrownBy(() -> ledger.verifyAfter(first)).as("체크포인트 본문 누락")
 			.isInstanceOf(IllegalStateException.class);
-		store.events.put(1L, bytes("훼손된 체크포인트"));
-		assertThatThrownBy(() -> ledger.append(first, bytes("새 이벤트"))).as("체크포인트 본문 변조")
-			.isInstanceOf(IllegalStateException.class);
 		store.events.put(1L, anchorEvent);
+
+		// 다음 순번에 기존 객체가 없어야 체크포인트 본문 검사만으로 실패하는지 확인할 수 있다.
+		store.events.put(second.sequence(), bytes("훼손된 마지막 체크포인트"));
+		assertThatThrownBy(() -> ledger.append(second, bytes("새 이벤트"))).as("마지막 체크포인트 본문 변조")
+			.isInstanceOf(IllegalStateException.class);
+		assertThat(store.events).doesNotContainKey(3L);
+		assertThat(store.manifests).doesNotContainKey(3L);
+		assertThat(store.confirmed).isEqualTo(second.sequence());
+		store.events.put(second.sequence(), lostEvent);
 
 		var secondManifest = store.manifests.remove(2L);
 		assertThatThrownBy(() -> ledger.verifyAfter(first)).as("manifest 누락").isInstanceOf(IllegalStateException.class);
