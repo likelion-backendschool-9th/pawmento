@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
-import { Icon } from "@/components/Icon";
+import { RecordActionLink } from "@/components/RecordAction";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import type { ServerPet } from "../../pet/types/ServerPet";
@@ -154,7 +154,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const history = `/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && loaded?.prompt ? `?mode=${loaded.prompt.mode}` : ""}`;
   return <div className={styles.page}>
     <QuestionHeading label="DAILY QUESTION" title={route.kind === "current" ? "오늘의 질문" : route.kind === "edit" ? "답변 다듬기" : "질문에 답변 남기기"}>
-      <Link className={styles.historyLink} href={history}><Icon name="book" size={15} /> 이전 질문</Link>
+      <RecordActionLink icon="book" href={history}>이전 질문</RecordActionLink>
     </QuestionHeading>
     <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
     {!loaded ? <div className={styles.status} role={loadError ? "alert" : "status"}>{loadError || "질문을 불러오고 있어요…"}{loadError && <button type="button" className="button secondary" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}</div>
@@ -175,7 +175,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           </div>
           <textarea id="server-question-content" required maxLength={3000} rows={5} value={body} disabled={!ready || mutation.busy || reviewing || !!saved} readOnly={mutation.failure === "unknown"} onChange={event => { setBody(event.target.value); dirty.current = uploads.changed || event.target.value !== (loaded.answer?.content ?? ""); if (mutation.failure === "invalid") mutation.clearAfterReview(); }} placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
           <div className={styles.media}>
-            <ServerDiaryAttachments uploads={uploads} voice={voice} showLocationNotice={false} onDraftChange={() => { dirty.current = true; }} disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} />
+            <ServerDiaryAttachments uploads={uploads} voice={voice} showLocationNotice={false} reorderPhotos onDraftChange={() => { dirty.current = true; }} disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} />
           </div>
           {mutation.failure && <div role="alert"><p>{writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={!ready || reviewing} onClick={() => void review()}>{reviewing ? "저장된 답변 확인 중…" : "저장된 답변 확인"}</button></div>}
           {reviewMessage && <p role="status">{reviewMessage}</p>}

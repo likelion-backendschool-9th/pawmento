@@ -26,4 +26,31 @@
 .pagination button > span { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--border-default); transition: width .18s; }
 .pagination button[aria-current="true"] > span { width: 18px; border-radius: 8px; background: var(--brand-primary); }
 .carousel button:focus-visible, .track:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
+.editable .track {
+  grid-auto-columns: min(46%, 176px);
+  grid-auto-rows: max-content;
+  align-items: start;
+  gap: 8px;
+  border-radius: 0;
+  padding: 2px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.editable .track[data-reordering] { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; }
+.editable .slide { aspect-ratio: 1; border-radius: 8px; touch-action: manipulation; }
+.editable .slide:has(.details) { aspect-ratio: auto; }
+.editable .slide .frame { aspect-ratio: 1; }
+.editable .slide:focus-visible, .editable .slide[data-drop-target] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.editable .slide[data-drag-source] { opacity: .6; }
+.editable .remove {
+  inset: 4px 4px auto auto;
+  width: 36px;
+  height: 36px;
+  background: #191914c4;
+  border: 0;
+  color: #fff;
+}
+.pendingPhoto { display: grid; height: 100%; place-items: center; color: var(--text-secondary); }
 @media (prefers-reduced-motion: reduce) { .track { scroll-behavior: auto; } .pagination button > span { transition: none; } }

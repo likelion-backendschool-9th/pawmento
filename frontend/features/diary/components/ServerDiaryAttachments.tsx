@@ -3,12 +3,13 @@ import Image from "next/image";
 import { FILE_BYTES } from "../../media/utils/photoInput";
 import { useEffect, useRef, useState } from "react";
 import { RecordActionButton } from "@/components/RecordAction";
+import { PhotoAttachmentCarousel, type PhotoSlide } from "@/components/PhotoAttachmentCarousel";
 import type { useDiaryAttachments, AttachmentInput } from "../hooks/useDiaryAttachments";
 import type { useDiaryRecording } from "../hooks/useDiaryRecording";
 import styles from "./ServerDiaryAttachments.module.css";
 type Uploads = ReturnType<typeof useDiaryAttachments>;
 const stageText = { preparing: "사진을 안전하게 준비하는 중…", queued: "전송 대기", uploading: "업로드 중…", checking: "파일 검증 중…", ready: "첨부 준비 완료", failed: "파일을 다시 선택해 주세요", unknown: "결과 확인 필요", waiting: "전송 상태 확인 완료" };
-export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelection, showLocationNotice = true, onDraftChange }: { uploads: Uploads; voice: ReturnType<typeof useDiaryRecording>; disabled: boolean; acceptSelection: boolean; showLocationNotice?: boolean; onDraftChange?: () => void }) {
+export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelection, showLocationNotice = true, reorderPhotos = false, onDraftChange }: { uploads: Uploads; voice: ReturnType<typeof useDiaryRecording>; disabled: boolean; acceptSelection: boolean; showLocationNotice?: boolean; reorderPhotos?: boolean; onDraftChange?: () => void }) {
   const [photoError, setPhotoError] = useState("");
   const photo = useRef<HTMLInputElement>(null), audio = useRef<HTMLInputElement>(null);
   const clipAudio = useRef<HTMLAudioElement>(null);
@@ -19,6 +20,20 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
     return () => document.removeEventListener("visibilitychange", stopHidden);
   }, []);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const photos: PhotoSlide[] = reorderPhotos ? uploads.items.filter(item => item.type === "IMAGE" && !item.removed).map(item => {
+    const needsCheck = item.asset && item.stage === "unknown";
+    const canRetry = item.stage === "waiting";
+    return {
+      id: item.key, src: previewSource(item) ?? "", label: "",
+      remove: () => { onDraftChange?.(); uploads.remove(item.key); },
+      status: item.stage === "failed" || item.stage === "unknown" || canRetry
+        ? item.message ?? stageText[item.stage]
+        : item.existing && !item.existing.available ? "사진을 불러올 수 없어요." : undefined,
+      retry: needsCheck ? () => uploads.check(item) : canRetry ? () => uploads.retry(item) : undefined,
+      retryLabel: needsCheck ? "상태 확인" : "다시 전송",
+    };
+  }) : [];
+  const otherItems = reorderPhotos ? uploads.items.filter(item => item.type !== "IMAGE" || item.removed) : uploads.items;
   return <section className={styles.root} aria-label="사진과 목소리 첨부">
     <div className={styles.buttons}>
       <RecordActionButton icon="image" disabled={disabled || voice.recording || voice.requesting} onClick={() => photo.current?.click()}>사진 추가</RecordActionButton>
@@ -43,8 +58,12 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
       {voice.clip && <><audio ref={clipAudio} key={voice.clip.url} controls preload="none" src={voice.clip.url} aria-label="녹음 미리듣기" /><div className={styles.buttons}><button type="button" className="button secondary" disabled={disabled || uploads.count >= 5} onClick={() => { void uploads.add([voice.clip!.file], "AUDIO").then(() => voice.discard()); }}>이 목소리 첨부</button><button type="button" className="text-link" disabled={disabled} onClick={voice.discard}>녹음 지우기</button></div></>}
     </div>}
     {uploads.notice && <p role="status" className={styles.notice}>{uploads.notice}</p>}
-    {uploads.items.length > 0 && <ul className={styles.list} aria-label="첨부 파일 슬라이드">
-      {uploads.items.map(item => <li key={item.key} className={styles.item}>
+    {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={disabled} onReorder={(from, to) => {
+      onDraftChange?.();
+      uploads.movePhoto(from, to);
+    }} />}
+    {otherItems.length > 0 && <ul className={reorderPhotos ? `${styles.list} ${styles.hideScrollbar}` : styles.list} aria-label="첨부 파일 슬라이드">
+      {otherItems.map(item => <li key={item.key} className={styles.item}>
         {item.removed ? <><p>기존 첨부를 제외했어요.</p><button type="button" className="text-link" disabled={disabled} onClick={() => { onDraftChange?.(); uploads.restore(item.key); }}>제거 취소</button></> : <>
           <Preview item={item} disabled={disabled} /><span className={styles.name}>{item.name}</span>
           <p className={styles.stage} role="status">{item.message ?? (item.existing && !item.existing.available ? "기존 첨부를 이용할 수 없어요. 저장할 때는 유지해요." : stageText[item.stage])}</p>
@@ -58,6 +77,11 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
     </ul>}
   </section>;
 }
+function previewSource(item: AttachmentInput) {
+  if (item.existing) return item.existing.available ? item.existing.thumbnailUrl ?? item.existing.contentUrl : undefined;
+  return item.localUrl ?? item.asset?.previewPath ?? undefined;
+}
+
 function Preview({ item, disabled }: { item: AttachmentInput; disabled: boolean }) {
   const src = item.existing ? (item.existing.available ? item.existing.contentUrl : null) : item.stage === "ready" ? item.asset?.previewPath : item.localUrl;
   const [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);

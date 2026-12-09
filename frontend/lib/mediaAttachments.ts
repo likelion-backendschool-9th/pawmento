@@ -44,3 +44,15 @@ export function checkVoiceFile(file: SelectedFile, attachmentCount: number) {
 export function clampSlide(position: number, count: number) {
   return Math.max(0, Math.min(position, count - 1));
 }
+
+/** Move a photo among the photo slots, leaving audio and removed items in place. */
+export function movePhoto<T>(items: T[], from: string, to: string, photoId: (item: T) => string | undefined): T[] {
+  const photos = items.filter(item => photoId(item) !== undefined);
+  const origin = photos.findIndex(item => photoId(item) === from);
+  const destination = photos.findIndex(item => photoId(item) === to);
+  if (origin < 0 || destination < 0 || origin === destination) return items;
+  const [photo] = photos.splice(origin, 1);
+  photos.splice(destination, 0, photo);
+  let slot = 0;
+  return items.map(item => photoId(item) === undefined ? item : photos[slot++]);
+}

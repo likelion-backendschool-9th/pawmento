@@ -1,9 +1,8 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { Icon } from "@/components/Icon";
+import { RecordActionLink } from "@/components/RecordAction";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { QuestionHeading } from "./QuestionHeading";
 import { MediaAttachments } from "@/components/MediaAttachments";
@@ -25,12 +24,11 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
   const number = questionNumber(pet.id, prompt.id, app.state.questionPrompts)
     ?? app.state.questionPrompts.filter(p => p.petId === pet.id).length + 1;
   const [body, setBody] = useState("");
-  const [photo, setPhoto] = useState("");
   const [attachments, setAttachments] = useState<MediaAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  useUnsavedChanges(!saved && Boolean(body || photo || attachments.length));
+  useUnsavedChanges(!saved && Boolean(body || attachments.length));
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -38,13 +36,14 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
     setBusy(true);
     setError("");
     try {
+      const firstPhoto = attachments.find(file => file.type === "PHOTO");
       await app.dependencies.workspace.questions.save(app.account.id, {
-        petId: pet.id, promptId: prompt.id, body, photoUrl: photo, attachments,
+        petId: pet.id, promptId: prompt.id, body, photoUrl: firstPhoto?.url ?? "",
+        attachments: attachments.filter(file => file.id !== firstPhoto?.id),
         authorName: app.account.nickname,
       });
       setSaved(true);
       setBody("");
-      setPhoto("");
       setAttachments([]);
       await app.refresh();
       app.notify("질문에 답변을 남겼어요.");
@@ -57,9 +56,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
   return (
     <div className={s.page}>
       <QuestionHeading label="DAILY QUESTION" title="오늘의 질문">
-        <Link className={s.historyLink} href={`/pets/${pet.id}/questions/history`}>
-          <Icon name="book" size={15} /> 이전 질문
-        </Link>
+        <RecordActionLink icon="book" href={`/pets/${pet.id}/questions/history`}>이전 질문</RecordActionLink>
       </QuestionHeading>
       <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
       {prompt.error ? (
@@ -88,8 +85,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
                 onChange={event => { setBody(event.target.value); setSaved(false); }}
                 placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
               <div className={s.media}>
-                <MediaAttachments photo={photo} onPhotoChange={value => { setPhoto(value); setSaved(false); }}
-                  value={attachments} onChange={value => { setAttachments(value); setSaved(false); }} />
+                <MediaAttachments reorderPhotos value={attachments} onChange={value => { setAttachments(value); setSaved(false); }} />
               </div>
               {error && <p role="alert" className="error">{error}</p>}
               <button className={`button primary full ${s.save}`} disabled={busy || !body.trim()}>

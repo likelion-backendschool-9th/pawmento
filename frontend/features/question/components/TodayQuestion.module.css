@@ -5,18 +5,16 @@
 }
 
 .card {
-  --question-padding: clamp(14px, 4cqi, 22px);
+  --question-padding: clamp(2px, 1.2cqi, 10px);
   min-width: 0;
-  background: var(--surface-card);
 }
 
 .question {
   display: grid;
   gap: 8px;
   min-width: 0;
-  padding: 18px var(--question-padding);
+  padding: 16px var(--question-padding) 18px;
   border-block-end: 1px solid var(--mode-border, var(--border-default));
-  background: var(--surface-subtle);
 }
 
 .number {
@@ -28,7 +26,7 @@
 
 .question h2 {
   margin: 0;
-  font-size: clamp(18px, 4.8cqi, 22px);
+  font-size: clamp(20px, 5.5cqi, 25px);
   font-weight: 650;
   line-height: 1.55;
   letter-spacing: -.025em;
@@ -48,7 +46,7 @@
   display: grid;
   gap: 12px;
   min-width: 0;
-  padding: 16px var(--question-padding);
+  padding: 18px var(--question-padding) 0;
 }
 
 .answerLabel {
@@ -150,18 +148,6 @@
   letter-spacing: -.6px;
 }
 
-.historyLink {
-  display: inline-flex;
+.writerHeading .headingRow > a {
   flex-shrink: 0;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  color: var(--brand-primary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.historyLink:hover {
-  text-decoration: underline;
 }

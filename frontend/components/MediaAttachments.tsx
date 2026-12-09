@@ -1,6 +1,6 @@
 "use client";
 import { createId } from "../lib/id";
-import { checkVoiceFile, planPhotoSelection } from "../lib/mediaAttachments";
+import { checkVoiceFile, movePhoto, planPhotoSelection } from "../lib/mediaAttachments";
 import { useEffect, useId, useRef, useState } from "react";
 import type { MediaAttachment } from "@/types/MediaAttachment";
 import { RecordActionButton } from "./RecordAction";
@@ -36,11 +36,13 @@ export function MediaAttachments({
   onChange,
   photo,
   onPhotoChange,
+  reorderPhotos = false,
 }: {
   value: MediaAttachment[];
   onChange: (value: MediaAttachment[]) => void;
   photo?: string;
   onPhotoChange?: (value: string) => void;
+  reorderPhotos?: boolean;
 }) {
   const id = useId();
   const photoInput = useRef<HTMLInputElement>(null);
@@ -184,7 +186,7 @@ export function MediaAttachments({
   const photos: PhotoSlide[] = [
     ...(photo ? [{ id: "primary", src: photo, label: "대표 사진", remove: () => onPhotoChange?.("") }] : []),
     ...value.filter(file => file.type === "PHOTO").map(file => ({
-      id: `attachment-${file.id}`, src: file.url, label: file.name,
+      id: file.id, src: file.url, label: file.name,
       remove: () => onChange(value.filter(item => item.id !== file.id)),
     })),
   ];
@@ -221,7 +223,8 @@ export function MediaAttachments({
         </p>
       )}
       {reading && <p role="status">첨부를 불러오고 있어요…</p>}
-      {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={busy} />}
+      {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={busy}
+        onReorder={reorderPhotos ? (from, to) => onChange(movePhoto(latest.current, from, to, item => item.type === "PHOTO" ? item.id : undefined)) : undefined} />}
       {otherMedia.length > 0 && <div className={`attachments-list ${s.previews}`}>
         {otherMedia.map((file) => (
           <div key={file.id}>
