@@ -2,7 +2,8 @@
 
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerPetSelectButton } from "../../pet/components/ServerPetSelectButton";
-import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { EmptyPetMode } from "../../pet/components/PetManagementTabs";
@@ -10,10 +11,14 @@ import { PetManagementCard } from "../../pet/components/PetManagementCard";
 import s from "../../pet/components/PetManagementList.module.css";
 import { messageOf } from "../../shell/utils/presentation";
 import type { ServerPet } from "../../pet/types/ServerPet";
+import { lostListUnconfirmed, selectionUnconfirmed } from "../../pet/utils/petManagementRemoval";
+import { petRemovalHold } from "../../pet/utils/petRemovalHold";
 import { ApplicationError } from "@/lib/application/ApplicationError";
+import { leaveFamilyPet, reloadAfterFamilyLeave } from "../utils/leaveFamilyPet";
 
 export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mode"]; showEmpty?: boolean }) {
   const { account, dependencies, isHttpSessionCurrent, notify, sessionGeneration } = useApp();
+  const router = useRouter();
   const selection = useSelectedPetContext();
   const { expire } = selection;
   const [pets, setPets] = useState<ServerPet[] | null>(null);
@@ -22,9 +27,22 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
   const [target, setTarget] = useState<ServerPet | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState("");
+  const [listFailure, setListFailure] = useState<{ pet: ServerPet; removed: boolean } | null>(null);
+  const active = useRef(false);
+  const pending = useRef(false);
+  const held = useRef<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      if (held.current !== null) petRemovalHold.release(held.current);
+      held.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -43,34 +61,62 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
     if (target) dialog.current?.showModal();
   }, [target]);
 
-  async function leave(pet: ServerPet) {
-    if (leaving || !account || !isHttpSessionCurrent(account.id, sessionGeneration)) return;
-    const isCurrent = () => dialog.current && isHttpSessionCurrent(account.id, sessionGeneration);
+  async function run(operation: (isCurrent: () => boolean) => Promise<void>) {
+    const accountId = account?.id;
+    const isCurrent = () => active.current && accountId !== undefined && isHttpSessionCurrent(accountId, sessionGeneration);
+    if (pending.current || !isCurrent()) return;
+    pending.current = true;
     setLeaving(true);
-    setLeaveError("");
     try {
-      await dependencies.family.leave(pet.id);
-    } catch (cause) {
-      if (isCurrent()) {
-        if (cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") expire();
-        else setLeaveError(messageOf(cause));
-        setLeaving(false);
+      await operation(isCurrent);
+    } finally {
+      pending.current = false;
+      if (isCurrent()) setLeaving(false);
+    }
+  }
+
+  async function recheckList(pet: ServerPet, removed: boolean, isCurrent: () => boolean) {
+    const result = await reloadAfterFamilyLeave(selection, pet.id, isCurrent, async () => {
+      try {
+        return await dependencies.accessiblePets.list();
+      } catch (cause) {
+        if (isCurrent() && cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") expire();
+        throw cause;
       }
+    });
+    if (!isCurrent()) return;
+    if (result === null) {
+      setListFailure({ pet, removed });
       return;
     }
-    if (!isCurrent()) return;
+    setListFailure(null);
+    setPets(result.filter((item) => item.accessRole === "FAMILY"));
+    if (removed) notify(`${pet.name}의 프로필을 내 목록에서 삭제했어요.`);
+    if (result.length === 0) router.replace("/welcome");
+    held.current = null;
+    petRemovalHold.release(pet.id);
+  }
 
-    dialog.current?.close();
-    setTarget(null);
-    setLeaving(false);
-    setPets((previous) => previous?.filter(({ id }) => id !== pet.id) ?? null);
-    notify(`${pet.name}의 프로필을 내 목록에서 삭제했어요.`);
-
-    const current = selection.getSnapshot();
-    selection.denyAccess(pet.id);
-    if (current.requestedId === pet.id || current.status === "unselected") {
-      void selection.reenter();
-    }
+  function finishLeave(pet: ServerPet, confirmed: boolean) {
+    void run((isCurrent) => {
+      if (confirmed) setLeaveError("");
+      return leaveFamilyPet(confirmed, {
+        isCurrent,
+        leave: () => dependencies.family.leave(pet.id),
+        closeDialog: () => dialog.current?.close(),
+        expire,
+        showError: setLeaveError,
+        onAccessLost: async (removed) => {
+          held.current = pet.id;
+          petRemovalHold.hold(pet.id);
+          selection.denyAccess(pet.id);
+          dialog.current?.close();
+          setTarget(null);
+          setPets((previous) => previous?.filter(({ id }) => id !== pet.id) ?? null);
+          await recheckList(pet, removed, isCurrent);
+        },
+      });
+    });
   }
 
   if (error) return <div className="error" role="alert">{error}
@@ -78,9 +124,13 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
   </div>;
   if (pets === null) return <p className="loading-bar" role="status">함께하는 가족을 확인하고 있어요…</p>;
   const visible = pets.filter((pet) => pet.mode === mode);
-  if (!visible.length) return showEmpty ? <EmptyPetMode mode={mode} /> : null;
-  return (
-    <div className={s.cards}>
+  return (<>
+    {listFailure && <div className="error" role="alert">
+      <p>{(listFailure.removed ? selectionUnconfirmed : lostListUnconfirmed).message}</p>
+      <button type="button" className="text-link" disabled={leaving}
+        onClick={() => void run((isCurrent) => recheckList(listFailure.pet, listFailure.removed, isCurrent))}>목록 다시 확인</button>
+    </div>}
+    {visible.length ? <div className={s.cards}>
       {visible.map((pet) => (
         <PetManagementCard key={pet.id} name={pet.name}
           photo={pet.profilePhoto?.thumbnailUrl}
@@ -88,7 +138,7 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
           birth={pet.birthday?.replaceAll("-", ".") ?? (pet.birthYear ? `${pet.birthYear}년생` : "생일 미등록")}
           managementActions={
             <button type="button" className={`button secondary full ${s.manageButton} ${s.deleteButton}`}
-              aria-label={`${pet.name} · 내 목록에서 삭제`} aria-haspopup="dialog" onClick={() => {
+              aria-label={`${pet.name} · 내 목록에서 삭제`} aria-haspopup="dialog" disabled={leaving || listFailure !== null} onClick={() => {
                 setLeaveError("");
                 setTarget(pet);
               }}>
@@ -98,8 +148,9 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
           <ServerPetSelectButton petId={pet.id} indicateCurrent />
         </PetManagementCard>
       ))}
+    </div> : showEmpty && <EmptyPetMode mode={mode} />}
       <dialog ref={dialog} className={`dialog ${s.familyRemovalDialog}`} aria-labelledby={titleId} aria-describedby={descriptionId}
-        onClose={() => setTarget(null)} onCancel={(event) => { if (leaving) event.preventDefault(); }}>
+        onClose={() => setTarget(null)} onCancel={(event) => { if (pending.current) event.preventDefault(); }}>
         <h2 id={titleId}>{target?.name}의 프로필을 <span>내 목록에서</span> 삭제할까요?</h2>
         <div id={descriptionId} className={s.familyRemovalCopy}>
           <p>
@@ -114,13 +165,12 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
         {leaveError && <p className="error" role="alert">{leaveError}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" autoFocus disabled={leaving}
-            onClick={() => dialog.current?.close()}>취소</button>
+            onClick={() => { if (target) finishLeave(target, false); }}>취소</button>
           <button type="button" className="button destructive" disabled={leaving || !target}
-            onClick={() => { if (target) void leave(target); }}>
+            onClick={() => { if (target) finishLeave(target, true); }}>
             {leaving ? "삭제 중…" : "삭제하기"}
           </button>
         </div>
       </dialog>
-    </div>
-  );
+  </>);
 }
