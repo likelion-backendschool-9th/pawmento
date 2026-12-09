@@ -17,9 +17,11 @@ export function HomeQuestionSection({ petId, href, action, children }: {
       </div>
       <Link href={`/pets/${petId}/questions/history`}>지난 질문과 답변 <Icon name="chevron" size={14} /></Link>
     </header>
-    {children}
-    <div className={styles.homeActions}>
-      <Link className={styles.homePrimary} href={href}>{action} <Icon name="arrow" size={15} /></Link>
+    <div className={styles.questionDetails}>
+      {children}
+      <div className={styles.homeActions}>
+        <Link className={styles.homePrimary} href={href}>{action} <Icon name="arrow" size={15} /></Link>
+      </div>
     </div>
   </section>;
 }
