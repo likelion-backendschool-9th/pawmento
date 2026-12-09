@@ -21,7 +21,6 @@ import { PolaroidDiaryCards } from "./PolaroidDiaryList";
 import { useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { DiaryConsentStatus } from "./PhotoLocationConsent";
 import { DiaryDetailHeader } from "./DiaryDetailHeader";
-import { SavedDiaryLocation } from "./SavedDiaryLocation";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
 import mediaStyles from "./ServerDiary.module.css";
@@ -106,11 +105,10 @@ function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
     <DiaryConsentStatus petId={petId} diaryId={diaryId} refreshFailed={!!result.error} retry={result.retry} />
     {result.error ? (request?.status === "refreshing" ? null : <ReadError code={result.error} retry={result.error === "FORBIDDEN" ? () => void selection.confirm(petId) : result.retry} />) : !record ? <p className={styles.empty} role="status">기억을 펼치는 중…</p> : <>
       <DiaryDetailHeader title={record.title} author={record.author.displayName.trim() || "작성자 미상"} createdAt={record.createdAt}
-        actions={<ServerDiaryActions record={record} latest={result.retry} />} />
+        location={record.location} actions={<ServerDiaryActions record={record} latest={result.retry} />} />
       <article className={mediaStyles.article}>
         {record.content.trim() && <p className={mediaStyles.body}>{record.content}</p>}
         <ServerDiaryMedia files={record.attachments} />
-        <SavedDiaryLocation location={record.location} />
       </article>
       <DiarySubmissionNotice petId={petId} record={record} />
     </>}
