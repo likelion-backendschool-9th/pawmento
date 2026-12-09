@@ -50,7 +50,7 @@ export function SpaceShell({
             aria-label="설정"
             aria-current={route === "/more" ? "page" : undefined}
           >
-            <Icon name="settings" size={22} />
+            <Icon name="menu" size={22} />
           </Link>}
         </header>
         <main id="main" className={s.main}>
