@@ -1,6 +1,13 @@
 .page {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  min-height: calc(
+    100dvh - var(--app-header-height) - var(--app-nav-height) -
+      var(--walk-return-space) - 24px
+  );
+  /* 본문 하단 패딩을 상쇄해 이미지가 하단 메뉴 바로 위까지 닿게 한다. */
+  margin-bottom: -24px;
 }
 .label {
   margin: 0 0 4px;
@@ -144,6 +151,7 @@
 }
 .developerLineup {
   display: block;
+  margin-top: auto;
   width: 100%;
   height: auto;
   object-fit: contain;
