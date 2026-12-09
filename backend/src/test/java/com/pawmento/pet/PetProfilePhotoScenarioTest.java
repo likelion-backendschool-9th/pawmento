@@ -598,7 +598,7 @@ class PetProfilePhotoScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#130-S1 #361-S9 기존 PostgreSQL 용도 제약을 갱신하면 기존 자산·새 프로필 사진·반려동물 없는 커뮤니티 이미지를 저장하고 용도와 맞지 않는 pet_id는 거절한다")
+	@DisplayName("#130-S1 #361-S9 기존 PostgreSQL 용도 제약을 갱신하면 기존 자산·새 프로필 사진·반려동물 없는 커뮤니티 이미지를 저장하고 용도와 맞지 않는 pet_id는 거절한다 (고침 #1116: 다시 실행해도 v2 제약이 되살아나지 않고, 남아 있던 v2는 지우며, 회원 프로필 사진을 받는다)")
 	void upgradesExistingPurposeConstraint() throws Exception {
 		String schema = new ClassPathResource("db/media-schema.sql").getContentAsString(StandardCharsets.UTF_8);
 		transactions.executeWithoutResult(transaction -> {
@@ -625,7 +625,38 @@ class PetProfilePhotoScenarioTest {
 			// 일기·답변은 petId가 있어야 하고 커뮤니티는 없어야 한다.
 			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('COMMUNITY_POST_ATTACHMENT', 1)");
 			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('DIARY_ATTACHMENT', null)");
+			// 두 번 실행해도 v3만 남고 v2는 되살아나지 않는다 (고침 #1116)
+			assertThat(oldMediaChecks()).isEmpty();
+
+			// #1116 전 재기동으로 v2가 v3와 함께 되살아난 DB도, 다음 기동에서 v2를 지운다
+			jdbc.execute("""
+					alter table pg_temp.media_assets add constraint ck_media_assets_purpose_v2 check (purpose in
+						('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT', 'PET_PROFILE', 'COMMUNITY_POST_ATTACHMENT'))
+					""");
+			jdbc.execute("""
+					alter table pg_temp.media_assets add constraint ck_media_assets_pet_v2 check (
+						purpose = 'PET_PROFILE'
+						or (purpose = 'COMMUNITY_POST_ATTACHMENT' and pet_id is null)
+						or (purpose in ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT') and pet_id is not null))
+					""");
+			jdbc.execute(schema);
+			assertThat(oldMediaChecks()).isEmpty();
+
+			// 회원 프로필 사진은 반려동물 없이 저장하고, 그 행이 있는 채로 다시 실행해도 멈추지 않는다
+			jdbc.update("insert into pg_temp.media_assets (purpose, pet_id) values ('MEMBER_PROFILE', null)");
+			jdbc.execute(schema);
+			assertThat(oldMediaChecks()).isEmpty();
+			assertCheckViolation("insert into pg_temp.media_assets (purpose, pet_id) values ('MEMBER_PROFILE', 1)");
 		});
+	}
+
+	// MEMBER_PROFILE을 막는 옛 v2 제약 (#1116)
+	private java.util.List<String> oldMediaChecks() {
+		return jdbc.queryForList("""
+				select conname from pg_constraint
+				where conrelid = 'pg_temp.media_assets'::regclass
+				  and conname in ('ck_media_assets_purpose_v2', 'ck_media_assets_pet_v2')
+				""", String.class);
 	}
 
 	// 실패한 문장이 트랜잭션 전체를 멈추지 않도록 세이브포인트로 되돌린다
