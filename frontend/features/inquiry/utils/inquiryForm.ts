@@ -62,8 +62,7 @@ export function inquiryLength(value: string) {
   return [...value.trim()].length;
 }
 
-/** eraseStoredLocations는 위치 철회 문의에서만 보낸다 (#956-R6) */
-export type InquiryDraft = { category: InquiryCategory; title: string; content: string; eraseStoredLocations?: boolean };
+export type InquiryDraft = { category: InquiryCategory; title: string; content: string };
 
 // 보내기 전에 서버와 같은 규칙으로 본다. 틀리면 문구를, 맞으면 null을 돌려준다.
 // 위치 철회 문의는 내용이 0~2,000자다 (#956-R6)
@@ -77,11 +76,11 @@ export function inquiryDraftProblem({ category, title, content }: InquiryDraft):
   return null;
 }
 
-// 서버에 보내는 본문. 위치 철회만 eraseStoredLocations를 싣는다. 다른 유형에 실으면 서버가 400으로 거절한다 (#956-R6)
+// 전환 전 서버와도 호환되도록 위치 철회에만 전체 파기 범위를 보낸다 (#1049-R4).
 export function inquiryRequestBody(draft: InquiryDraft) {
   const body = { category: draft.category, title: draft.title.trim(), content: draft.content.trim() };
   return isLocationWithdrawal(draft.category)
-    ? { ...body, eraseStoredLocations: draft.eraseStoredLocations === true }
+    ? { ...body, eraseStoredLocations: true }
     : body;
 }
 

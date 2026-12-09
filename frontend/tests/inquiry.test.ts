@@ -252,7 +252,7 @@ test("#956-S1 응답 모양이 다르면 INVALID_RESPONSE이고, 잘못된 page�
   assert.equal(calls.length, 1);
 });
 
-test("#956-S8 위치 철회 유형은 접수를 연 뒤에만 회원이 고를 수 있고, 제목을 채워 두고 내용 없이 보낼 수 있으며, 저장된 위치 삭제 여부를 함께 보낸다", async () => {
+test("#956-S8 (고침 #1049) 위치 철회 유형은 접수를 연 뒤에만 고르고, 내용이나 삭제 선택 없이 전체 철회로 보낸다", async () => {
   assert.equal(LOCATION_WITHDRAWAL_QUERY, "location", "접수를 연 뒤 문의 주소에서 위치 철회 유형을 미리 고르는 값이다");
   // 서버 접수 스위치를 켜기 전에는 회원이 위치 철회를 고를 수 없다. 켜면 유형 목록에 더해진다 (PR #1011 리뷰)
   assert.equal(LOCATION_WITHDRAWAL_OPEN, false, "위치 동의 확인과 삭제 처리기를 배포 환경에서 확인하기 전에는 닫아 둔다");
@@ -275,21 +275,17 @@ test("#956-S8 위치 철회 유형은 접수를 연 뒤에만 회원이 고를 �
     "다른 유형은 지금처럼 내용이 필요하다");
 
   const { calls, api } = inquiryHttp(() => inquiryDto({ category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "" }));
-  const created = await api.submit({ ...withdrawal, content: "  ", eraseStoredLocations: true });
-  await api.submit({ ...withdrawal, content: "", eraseStoredLocations: false });
-  await api.submit({ ...withdrawal, content: "" });
-  await api.submit({ category: "SERVICE", title: "문의", content: "내용", eraseStoredLocations: true });
+  const created = await api.submit({ ...withdrawal, content: "  " });
+  await api.submit({ category: "SERVICE", title: "문의", content: "내용" });
   assert.deepEqual(calls.map((call) => call.body), [
     { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "", eraseStoredLocations: true },
-    { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "", eraseStoredLocations: false },
-    { category: "LOCATION_WITHDRAWAL", title: LOCATION_WITHDRAWAL_TITLE, content: "", eraseStoredLocations: false },
     { category: "SERVICE", title: "문의", content: "내용" },
-  ], "위치 철회만 eraseStoredLocations를 싣고, 고르지 않았으면 false다. 다른 유형에 실으면 서버가 400으로 거절한다");
+  ], "위치 철회는 항상 전체 철회로 보내고 일반 문의에는 파기 범위를 보내지 않는다");
   assert.equal(created.status, "WAITING");
   assert.equal(inquiryCategoryLabel(created.category), "위치정보 동의 철회");
 
   // 서버 스위치가 꺼져 있으면 400과 서버 문구다. 입력은 화면에 남는다
   const { api: off } = inquiryHttp(() => new ApiError(400, "VALIDATION", "문의 유형을 선택해 주세요."));
-  const failure = await off.submit({ ...withdrawal, content: "", eraseStoredLocations: true }).catch((cause) => cause);
+  const failure = await off.submit({ ...withdrawal, content: "" }).catch((cause) => cause);
   assert.deepEqual(inquiryFailure(failure, "실패"), { kind: "message", message: "문의 유형을 선택해 주세요." });
 });

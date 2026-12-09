@@ -41,8 +41,6 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
   const [tab, setTab] = useState<Tab>("write");
   const [category, setCategory] = useState<InquiryCategory>(initialCategory);
   const [title, setTitle] = useState(() => titleForCategory(initialCategory, ""));
-  // 저장된 위치도 지울지. 기본은 꺼져 있다 (#956-R6)
-  const [eraseStoredLocations, setEraseStoredLocations] = useState(false);
   const withdrawal = isLocationWithdrawal(category);
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -90,7 +88,7 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
     void loader.more(history.page + 1);
   }
 
-  const draft = { category, title, content, eraseStoredLocations };
+  const draft = { category, title, content };
   const problem = inquiryDraftProblem(draft);
 
   async function submit() {
@@ -106,7 +104,6 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
       setTitle("");
       setContent("");
       setCategory("SERVICE");
-      setEraseStoredLocations(false);
       setOpened(created.inquiryId);
       setTab("history");
       restartHistory();
@@ -182,19 +179,10 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
           </label>
           {withdrawal && (
             <div className={s.withdrawal}>
-              <label className={s.check}>
-                <input
-                  type="checkbox"
-                  checked={eraseStoredLocations}
-                  disabled={submitting}
-                  onChange={(event) => setEraseStoredLocations(event.target.checked)}
-                />
-                저장된 위치도 지워 주세요
-              </label>
               {/* 위치정보 이용약관 제8조 ①·③·④ (#956-R6) */}
               <ul>
                 <li>철회하면 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능만 쓸 수 없고 다른 기능은 그대로 쓸 수 있어요.</li>
-                <li>저장된 위치도 지우면 다이어리와 사진의 위치·장소 이름과 산책 기록을 지워요. 다이어리 글과 사진은 남아요.</li>
+                <li>철회하면 다이어리와 사진의 위치·장소 이름, 기억핀, 산책 기록을 지워요. 다이어리 글과 위치정보가 제거된 사진은 남아요.</li>
                 <li>받은 날부터 {LOCATION_WITHDRAWAL_DAYS}일 안에 처리하고 내 문의 내역에서 알려 드려요.</li>
               </ul>
             </div>

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.exception.ConsentOutdatedException;
+import com.pawmento.member.application.exception.InvalidOperatorRevocationException;
 import com.pawmento.member.application.exception.LocationConsentChangedException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.exception.LocationRevocationInProgressException;
@@ -18,6 +19,7 @@ import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.CheckLocationConsentUseCase;
+import com.pawmento.member.application.port.in.GetFamilyLocationReadPolicyUseCase;
 import com.pawmento.member.application.port.in.MemberLocationGateUseCase;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
@@ -58,6 +60,8 @@ public class LocationConsentService
 	private final MemberLocationGateUseCase memberLocationGate;
 
 	private final LocationRevocationAcceptor locationRevocationAcceptor;
+
+	private final GetFamilyLocationReadPolicyUseCase familyLocation;
 
 	private final Clock clock;
 
@@ -108,6 +112,9 @@ public class LocationConsentService
 		if (loadLocationRevocationPort.findByKey(memberId, requestId).isPresent()) {
 			throw new LocationRevocationKeyConflictException();
 		}
+		if (familyLocation.get().accountBased()) {
+			throw InvalidOperatorRevocationException.confirmedTargetRequired();
+		}
 		// 회원 행을 잠근 트랜잭션에서 철회와 요청 ID를 함께 기록한다. 재시도는 재동의 뒤에도 위에서 끝난다.
 		Instant now = clock.instant();
 		revoke(member, now);
@@ -129,9 +136,10 @@ public class LocationConsentService
 		return memberLocationGate.execute(command.memberId(), () -> locationRevocationAcceptor.accept(command));
 	}
 
-	public RevokeAllLocationConsentResult revokeAllByOperator(Long operatorId, RevokeAllLocationConsentCommand command) {
-		return memberLocationGate.execute(command.memberId(),
-				() -> locationRevocationAcceptor.acceptByOperator(operatorId, command));
+	public RevokeAllLocationConsentResult revokeAllByOperator(Long operatorId, Long memberId, UUID requestId,
+			Long expectedRevision) {
+		return memberLocationGate.execute(memberId,
+				() -> locationRevocationAcceptor.acceptByOperator(operatorId, memberId, requestId, expectedRevision));
 	}
 
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.

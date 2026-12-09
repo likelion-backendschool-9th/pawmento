@@ -45,11 +45,18 @@ class SubmitInquiryService implements SubmitInquiryUseCase {
 			return MyInquiryResult.from(inquiries.save(
 					Inquiry.submit(command.memberId(), category, command.title(), command.content(), now)));
 		}
-		if (command.eraseStoredLocations() == null)
+		boolean accountWithdrawal = consentRevisions.accountWithdrawalEnabled();
+		Boolean eraseStoredLocations = command.eraseStoredLocations();
+		if (accountWithdrawal && Boolean.FALSE.equals(eraseStoredLocations)) {
+			throw new InvalidLocationWithdrawalException(
+					"최신 문의 화면에서 위치정보 동의 철회를 다시 요청해 주세요.");
+		}
+		if (!accountWithdrawal && eraseStoredLocations == null) {
 			throw new InvalidLocationWithdrawalException(InvalidLocationWithdrawalException.MISSING);
+		}
 		// 세대를 읽은 뒤 저장 전에 동의가 끼면 저장한 세대가 더 작아 처리 때 보류로 간다. 새 동의를 지우는 쪽으로 틀리지 않는다
 		long revision = consentRevisions.currentRevision(command.memberId());
 		return MyInquiryResult.from(inquiries.save(Inquiry.submitLocationWithdrawal(command.memberId(),
-				command.title(), command.content(), command.eraseStoredLocations(), revision, now)));
+				command.title(), command.content(), accountWithdrawal || Boolean.TRUE.equals(eraseStoredLocations), revision, now)));
 	}
 }
