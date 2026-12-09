@@ -18,7 +18,8 @@ class DiaryEntryReader {
   private final CountDiaryEntriesPort counts;
   private final DiaryResults results;
 
-  @Transactional(readOnly = true)
+  // 위치 본문과 계정 제공 근거도 같은 스냅샷에서 읽는다.
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   GetDiaryEntryResult one(GetDiaryEntryQuery c) {
     access.requireAccess(c.memberId(), c.petId());
     return results.one(DiaryEntryAccess.load(load, c.petId(), c.diaryId()), c.memberId());

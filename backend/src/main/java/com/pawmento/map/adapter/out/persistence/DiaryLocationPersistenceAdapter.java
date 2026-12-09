@@ -1,6 +1,7 @@
 package com.pawmento.map.adapter.out.persistence;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
 import com.pawmento.map.application.exception.DiaryLocationPersistenceUnavailableException;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.application.port.out.FindDiaryLocationErasureIdsPort;
+import com.pawmento.map.application.port.out.LoadMapFamilyLocationReadPolicyPort;
 import com.pawmento.map.application.port.out.LoadMapPinsPort;
 import com.pawmento.map.domain.DiaryLocation;
 import com.pawmento.map.domain.DiaryLocationState;
@@ -28,9 +30,13 @@ class DiaryLocationPersistenceAdapter
 
 	private final EntityManager entityManager;
 
-	DiaryLocationPersistenceAdapter(DiaryLocationJpaRepository diaryLocationJpaRepository, EntityManager entityManager) {
+	private final LoadMapFamilyLocationReadPolicyPort readPolicy;
+
+	DiaryLocationPersistenceAdapter(DiaryLocationJpaRepository diaryLocationJpaRepository, EntityManager entityManager,
+			LoadMapFamilyLocationReadPolicyPort readPolicy) {
 		this.diaryLocationJpaRepository = diaryLocationJpaRepository;
 		this.entityManager = entityManager;
+		this.readPolicy = readPolicy;
 	}
 
 	@Override
@@ -109,9 +115,11 @@ class DiaryLocationPersistenceAdapter
 		if (limit < 1) {
 			throw new IllegalArgumentException("limit은 1 이상이어야 합니다.");
 		}
+		var policy = readPolicy.load();
 		return execute(() -> diaryLocationJpaRepository
 			.findInArea(petId, viewerId, area.getMinLatitude(), area.getMinLongitude(), area.getMaxLatitude(),
-					area.getMaxLongitude(), familySharing, PageRequest.of(0, limit))
+					area.getMaxLongitude(), familySharing, policy.accountBased(), policy.consentVersion(),
+					Objects.toString(policy.verifiedHistorySince(), null), PageRequest.of(0, limit))
 			.stream()
 			.map(DiaryLocationJpaEntity::toDomain)
 			.toList());

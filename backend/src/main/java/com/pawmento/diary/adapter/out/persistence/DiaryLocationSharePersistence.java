@@ -4,14 +4,17 @@ import com.pawmento.diary.application.port.out.SaveDiaryLocationSharePreviewPort
 import com.pawmento.diary.application.port.out.ConsumeDiaryLocationSharePreviewPort;
 import com.pawmento.diary.application.port.out.ReplaceDiaryLocationSharesPort;
 import com.pawmento.diary.application.port.out.LoadDiaryLocationSharesPort;
+import com.pawmento.diary.application.port.out.LoadDiaryFamilyLocationReadPolicyPort;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +25,7 @@ class DiaryLocationSharePersistence implements
     ReplaceDiaryLocationSharesPort, LoadDiaryLocationSharesPort {
   private final JdbcTemplate jdbc;
   private final NamedParameterJdbcTemplate named;
+  private final LoadDiaryFamilyLocationReadPolicyPort readPolicy;
 
   @Override
   public void issue(Long memberId, Long petId, UUID token, String roster, String version,
@@ -55,6 +59,19 @@ class DiaryLocationSharePersistence implements
 
   @Override
   public Set<Long> sharedDiaryIds(Long memberId, Long petId, List<Long> diaryIds) {
+    var policy = readPolicy.load();
+    if (policy.accountBased()) {
+      var params = new MapSqlParameterSource()
+          .addValue("petId", petId)
+          .addValue("diaryIds", diaryIds)
+          .addValue("consentVersion", policy.consentVersion())
+          .addValue("historySince", Objects.toString(policy.verifiedHistorySince(), null));
+      return Set.copyOf(named.queryForList("""
+          select d.id from diary_entries d
+          where d.pet_id=:petId and d.id in (:diaryIds)
+            and diary_location_account_readable(d.id, :consentVersion, cast(:historySince as timestamptz))
+          """, params, Long.class));
+    }
     return Set.copyOf(named.queryForList("""
         select s.diary_id from diary_location_shares s join diary_entries d on d.id=s.diary_id
         where s.recipient_id=:memberId and d.pet_id=:petId and s.diary_id in (:diaryIds)

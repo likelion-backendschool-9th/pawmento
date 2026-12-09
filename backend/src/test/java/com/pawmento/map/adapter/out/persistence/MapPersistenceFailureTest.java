@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
@@ -29,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import com.pawmento.global.exception.StorageUnavailableException;
 import com.pawmento.map.application.exception.DiaryLocationPersistenceUnavailableException;
 import com.pawmento.map.application.exception.WalkPersistenceUnavailableException;
+import com.pawmento.map.application.port.out.LoadMapFamilyLocationReadPolicyPort.Policy;
 import com.pawmento.map.domain.MapArea;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.WalkPoint;
@@ -51,7 +53,8 @@ class MapPersistenceFailureTest {
 	private final WalkPersistenceAdapter walkAdapter = new WalkPersistenceAdapter(walks, points,
 			mock(EntityManager.class));
 
-	private final DiaryLocationPersistenceAdapter locationAdapter = new DiaryLocationPersistenceAdapter(locations, mock(EntityManager.class));
+	private final DiaryLocationPersistenceAdapter locationAdapter = new DiaryLocationPersistenceAdapter(locations,
+			mock(EntityManager.class), () -> new Policy(false, 0, null));
 
 	private final DataAccessResourceFailureException dbDown = new DataAccessResourceFailureException(
 			"internal database details");
@@ -101,7 +104,7 @@ class MapPersistenceFailureTest {
 
 			when(locations.findByDiaryId(anyLong())).thenThrow(dbDown);
 			when(locations.findInArea(anyLong(), anyLong(), anyDouble(), anyDouble(), anyDouble(), anyDouble(),
-					anyBoolean(), any(Pageable.class)))
+					anyBoolean(), anyBoolean(), anyInt(), nullable(String.class), any(Pageable.class)))
 				.thenThrow(dbDown);
 
 			MapArea area = MapArea.of(37.0, 126.0, 38.0, 128.0);
