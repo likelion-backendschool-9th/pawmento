@@ -33,7 +33,7 @@ export function CalendarDayList({ date, busy, children }: { date: string; busy: 
     <section aria-busy={busy} aria-labelledby="calendar-day-heading">
       <h2 className={s.dayHeading} id="calendar-day-heading">
         <time dateTime={date}>{formatDate(date)}</time>
-        <Icon name="paw" size={15} />
+        <Icon name="paw" size={19} />
       </h2>
       {children}
     </section>

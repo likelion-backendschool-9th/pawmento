@@ -179,7 +179,7 @@ export function CalendarView({
             >
               <span className={calendarStyles.dayFace}>
                 <span>{i + 1}</span>
-                {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={10} /></span>}
+                {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={15} /></span>}
               </span>
             </button>
           );
