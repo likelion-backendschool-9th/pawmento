@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFeedApi, parseFeedHandle } from "../features/mypage/api/feedApi.ts";
+import { createFeedApi, decodeFeedHandle, parseFeedHandle } from "../features/mypage/api/feedApi.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 const invalidResponse = { code: "INVALID_RESPONSE" };
@@ -57,6 +57,17 @@ test("#361-S6 #361-S7 피드 주소로 프로필을 찾고, 없는 피드는 nul
   // 반올림된 Long id로 다른 회원 피드를 열지 않는다 (#990 리뷰)
   const rounded = server(() => json(200, { memberId: Number.MAX_SAFE_INTEGER + 2, nickname: "초코", tag: "1234" }));
   await assert.rejects(rounded.api.profile("초코", "1234"), invalidResponse);
+});
+
+test("#361-S6 운영에서 인코딩된 채로 온 피드 주소를 한 번만 풀어 한글 닉네임을 읽는다 (12/9 QA)", () => {
+  const korean = encodeURIComponent("김선아-9730");
+  assert.deepEqual(parseFeedHandle(decodeFeedHandle(korean)), { nickname: "김선아", tag: "9730" });
+  // 닉네임에 '%20'이 있으면 링크가 %2520으로 만든다. 한 번만 풀어야 원래 닉네임이 남는다
+  const percent = encodeURIComponent("초코%20-1234");
+  assert.equal(percent, "%EC%B4%88%EC%BD%94%2520-1234");
+  assert.deepEqual(parseFeedHandle(decodeFeedHandle(percent)), { nickname: "초코%20", tag: "1234" });
+  assert.equal(decodeFeedHandle("초코-맛-1234"), "초코-맛-1234");
+  assert.equal(decodeFeedHandle("%E0%A4%A-1234"), "%E0%A4%A-1234");
 });
 
 test("#364-S7 좋아요·북마크 목록의 경로와 서버 순서, 북마크 값과 다음 커서를 받는다", async () => {
