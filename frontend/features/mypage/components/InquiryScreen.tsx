@@ -16,10 +16,10 @@ import {
   inquiryFailure,
   inquiryLength,
   isLocationWithdrawal,
+  LOCATION_WITHDRAWAL_DAYS,
   titleForCategory,
   type InquiryCategory,
 } from "@/features/inquiry/utils/inquiryForm";
-import { LOCATION_WITHDRAWAL_DAYS } from "../utils/locationWithdrawalMail";
 import {
   EMPTY_INQUIRY_HISTORY,
   InquiryHistoryLoader,
@@ -33,7 +33,6 @@ import s from "./InquiryScreen.module.css";
 type Tab = "write" | "history";
 
 // 문의하기와 내 문의 내역 (#956-R1·R2). 서버 세션에서만 보내고 읽는다. 데모 계정은 서버에 회원이 없어 보내지 않는다.
-// 약관·정책 화면의 철회 카드는 위치 철회 유형을 골라 둔 채 연다 (#956-R6)
 export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory?: InquiryCategory }) {
   const app = useApp();
   const router = useRouter();
