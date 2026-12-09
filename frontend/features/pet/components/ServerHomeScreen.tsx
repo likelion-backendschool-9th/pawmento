@@ -1,7 +1,6 @@
 "use client";
 import { useSelectedPetContext } from "../hooks/SelectedServerPet";
 import { ServerPetStatus } from "./ServerPetStatus";
-import { HomeWalkLinks } from "./HomeWalkLinks";
 import { GardenSky } from "./GardenSky";
 import { ServerDailyHome } from "./ServerDailyHome";
 import { useApp } from "@/app/AppProvider";
@@ -21,21 +20,21 @@ export function ServerHomeScreen() {
     </p>
   );
   if (pet.mode === "GARDEN") return <>{saveNotice}<GardenSky key={pet.id} pet={{ id: pet.id, name: pet.name, photoUrl: pet.profilePhoto?.thumbnailUrl ?? "" }} /></>;
-  return <>
+  return <div className={styles.dailyHome}>
     {saveNotice}
     <section className={styles.welcomeCard}>
       <div className={styles.welcomeIdentity}>
         <div className={styles.welcomePortrait}><Photo src={pet.profilePhoto?.thumbnailUrl} alt={`${pet.name} 프로필`} /></div>
         <div className={styles.welcomeHeading}>
           <h1 className={styles.welcomeName}>{pet.name}</h1>
-          <div className={styles.welcomeFacts}>
+          {(pet.ageByYear !== null || pet.birthday) && <div className={styles.welcomeFacts}>
             {pet.ageByYear !== null && <span>{pet.ageByYear}살</span>}
-            {pet.birthday && <time dateTime={pet.birthday}>{pet.birthday}</time>}
-          </div>
+            {pet.ageByYear !== null && pet.birthday && <span aria-hidden="true">·</span>}
+            {pet.birthday && <time dateTime={pet.birthday}>{pet.birthday.replaceAll("-", ".")}</time>}
+          </div>}
         </div>
       </div>
     </section>
-    <HomeWalkLinks petId={pet.id} petName={pet.name} />
     {account && <ServerDailyHome pet={pet} accountId={account.id} />}
-  </>;
+  </div>;
 }
