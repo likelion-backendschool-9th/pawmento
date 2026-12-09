@@ -76,7 +76,7 @@
 
 *데스크톱의 추억 지도에 데모용 기억 핀을 표시한 화면입니다.*
 
-- **추억 지도** · 일기에 장소를 직접 표시해 지도에 핀을 남깁니다. 사진 GPS 연동은 설계 중입니다. [사진 위치 연동 설계](docs/map/photo-location.md)
+- **추억 지도** · 일기에 장소를 직접 표시하거나, 위치 사용에 동의하면 사진에 담긴 위치(GPS)로 장소를 붙여 지도에 핀을 남깁니다. [사진 위치 연동 설계](docs/map/photo-location.md)
 - **산책 기록** · 산책을 시작하고 끝내면 그사이 수집한 GPS 좌표를 경로로 저장합니다. 저장한 경로는 날짜별로 다시 볼 수 있습니다.
 
 지도 화면은 `/pets/[petId]/map`에 있습니다. 로컬에서 네이버 지도 키를 설정하면 실제 지도를 볼 수 있고, 키가 없으면 예시 지도가 표시됩니다. [지도 기능과 로컬 설정](docs/map/README.md)
@@ -90,26 +90,49 @@
   <img src="docs/Frontend/screenshots/postcard-scene-desktop.png" width="48%" alt="반려동물의 추억을 수채화풍 이미지로 담은 기억 엽서 화면">
 </p>
 
+#### 가족이 함께 쓰는 기록
+
+반려동물 한 마리를 여러 보호자가 함께 기록합니다. 소유주가 초대 코드를 만들면 10분 동안 여러 가족이 같은 코드로 들어올 수 있고, 들어온 가족은 일기와 질문 답변을 함께 쓰고 봅니다. 소유주는 가족 중 한 명에게 반려동물을 넘길 수 있고, 소유주가 탈퇴하면 가장 먼저 가족이 된 회원에게 넘어갑니다. 일기에 남긴 장소는 위치 공유에 동의한 가족에게만 보입니다. [가족](docs/family/README.md)
+
+#### 커뮤니티와 피드
+
+반려동물이 있는 회원끼리 글과 사진, 댓글로 이야기를 나눕니다. 글에 좋아요와 북마크를 남기고, 불편한 글은 신고합니다. 작성자 이름(`닉네임#태그`)을 누르면 그 회원의 피드로 가서 쓴 글을 모아 보고, 내 피드에서는 내가 좋아요·북마크한 글도 다시 찾습니다. 탈퇴한 작성자의 글은 이름 대신 "탈퇴한 회원"으로 보입니다. [커뮤니티](docs/community/README.md), [피드](docs/mypage/feed.md)
+
+#### 계정과 위치정보 보호
+
+이메일 인증번호로 가입하고, Google·카카오 계정을 연결해 로그인할 수도 있습니다. 비밀번호를 잊으면 로그인 화면에서 인증번호로 다시 정합니다. 탈퇴하면 30일 동안 기다렸다가 지우고, 그사이 다시 로그인하면 복구할 수 있습니다. 산책·사진 위치·지도처럼 위치를 쓰는 기능은 위치정보 이용약관에 동의해야 열리고, 동의를 철회하면 그동안 쌓인 위치 기록을 파기합니다. [회원](docs/member/README.md), [탈퇴](docs/member/withdrawal.md), [위치정보 이용약관](docs/legal/location-terms.md)
+
+#### 운영자 화면
+
+관리자는 데스크톱 전용 화면에서 가입·첫 기록 같은 운영 현황을 보고, 회원을 조회해 기간 정지하고, 신고를 처리하거나 기각합니다. 오늘의 질문을 등록·수정하고, 문의하기로 들어온 문의와 위치정보 철회 요청에 답합니다. [관리자](docs/admin/README.md)
+
 ### 현재 구현 범위
 
-- 회원가입·로그인, 여러 반려동물의 등록·목록·상세 조회, 추억 지도와 산책 기록 화면은 백엔드 API에 연결되어 있습니다.
-- 정보 지도(`/places`)는 백엔드 API로 공공데이터에서 수집한 동물병원·미용업소·동물보호센터를 조회합니다. [정보 지도 설계](docs/map/animal-places.md)
-- 백엔드는 일기·질문 답변의 사진과 음성 첨부, 날짜별 일기 조회와 커뮤니티 게시글 관리 API를 제공합니다.
-- 일기·질문·엽서 등 일부 화면은 브라우저 목업으로 동작합니다. 기억 엽서 백엔드는 로컬 기본 설정에서 외부 AI 키 없이 생성 흐름을 확인할 수 있습니다. [앱 데모 문서](docs/app-demo/README.md), [엽서 생성 설계](docs/postcard/generate.md)
+아래 기능은 실제 계정에서 백엔드 API에 연결되어 동작합니다. 개발 서버에서 바로 써 볼 수 있습니다.
+
+- **계정** · 이메일 인증번호로 가입하고, 로그인 화면에서 비밀번호를 다시 정할 수 있습니다. 소셜 계정을 연결·해제할 수 있고, 탈퇴한 뒤 30일 안에 다시 로그인하면 계정을 복구할 수 있습니다. [회원](docs/member/README.md)
+- **반려동물과 가족** · 여러 반려동물을 등록·관리합니다. 10분 동안 쓸 수 있는 초대 코드로 가족을 맞아 함께 기록하고, 반려동물을 가족에게 넘길 수 있습니다. [반려동물](docs/pet/README.md), [가족](docs/family/README.md)
+- **기록** · 일기와 오늘의 질문 답변을 사진·음성과 함께 남기고, 목록과 달력에서 다시 봅니다. 홈에서는 최근 기록을 모아 보여 줍니다. [다이어리](docs/diary/README.md), [질문](docs/question/README.md)
+- **지도** · 일기에 남긴 장소를 추억 지도의 핀으로 보고, 산책을 시작해 경로를 저장한 뒤 날짜별로 다시 봅니다. 정보 지도(`/places`)에서는 공공데이터에서 수집한 동물병원·미용업소·동물보호센터를 찾습니다. [지도](docs/map/README.md), [정보 지도 설계](docs/map/animal-places.md)
+- **기억의 정원과 엽서** · 정원에서는 남겨 둔 기억을 무작위로 다시 만나고, 일기를 골라 AI(Gemini)로 기억 엽서를 만들어 우체통에 보관하고 내려받습니다. [정원](docs/garden/README.md), [엽서 생성 설계](docs/postcard/generate.md)
+- **커뮤니티와 피드** · 반려동물이 있는 회원은 글·댓글·사진을 올리고 좋아요·북마크·신고를 할 수 있습니다. 작성자를 누르면 그 회원의 피드에서 글을 모아 봅니다. [커뮤니티](docs/community/README.md), [피드](docs/mypage/feed.md)
+- **운영** · 관리자 화면에서 운영 현황, 회원 조회와 정지, 신고 처리, 질문, 문의 답변을 관리합니다. 위치정보 동의와 철회, 확인자료 보관도 처리합니다. [관리자](docs/admin/README.md), [위치정보 이용약관](docs/legal/location-terms.md)
+
+타임라인과 미디어 모아 보기는 실제 계정에서 아직 준비 중이고, 데모 계정에서 목업으로 볼 수 있습니다. [앱 데모 문서](docs/app-demo/README.md)
 
 ## 기술 스택과 코드 구조
 
 **프론트엔드**
 
-![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Next.js 16](https://img.shields.io/badge/Next.js%2016-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React%2019-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
 
 **백엔드**
 
 ![Java 21](https://img.shields.io/badge/Java%2021-ED8B00?style=flat-square)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-6DB33F?style=flat-square&logo=springboot&logoColor=black)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot%204-6DB33F?style=flat-square&logo=springboot&logoColor=black)
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-6DB33F?style=flat-square&logo=springsecurity&logoColor=black)
 ![Spring Data JPA](https://img.shields.io/badge/Spring%20Data%20JPA-6DB33F?style=flat-square&logo=spring&logoColor=black)
 
@@ -125,7 +148,24 @@
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=black)
 ![GHCR](https://img.shields.io/badge/GHCR-181717?style=flat-square&logo=github&logoColor=white)
 
-미디어 파일은 파일시스템에 저장합니다.
+**테스트**
+
+![JUnit 5](https://img.shields.io/badge/JUnit%205-25A162?style=flat-square&logo=junit5&logoColor=white)
+![Testcontainers](https://img.shields.io/badge/Testcontainers-291A3F?style=flat-square)
+![ArchUnit](https://img.shields.io/badge/ArchUnit-555555?style=flat-square)
+![node:test](https://img.shields.io/badge/node%3Atest-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+
+미디어 파일은 파일시스템에 저장하고, 올릴 때 FFmpeg로 사진·음성 형식을 검사합니다.
+
+**함께 쓰는 외부 서비스**
+
+| 서비스 | 쓰는 곳 | 키가 없을 때 |
+| --- | --- | --- |
+| 네이버 지도 | 추억 지도·산책·정보 지도 화면, 장소 이름과 주소 확인 | 예시 지도로 보입니다 |
+| 공공데이터포털 | 동물병원·미용업소·동물보호센터 수집 | 장소를 새로 수집하지 못합니다 |
+| Google Gemini | 기억 엽서 그림 생성 | 로컬 기본 설정은 외부 호출 없이 생성 흐름을 확인합니다 |
+| Google·카카오 로그인 | 소셜 로그인과 계정 연결 | 그 제공자만 막히고 이메일 로그인은 됩니다 |
+| SMTP 메일(Gmail) | 가입·비밀번호 찾기 인증번호, 정지 안내 메일 | 인증번호 메일을 보내지 못합니다 |
 
 ### 코드 구조
 
@@ -139,14 +179,32 @@ pawmento/
 ├── backend/
 │   └── src/main/java/com/pawmento/
 │       ├── global/   공통 보안, 예외 처리, 웹 설정
-│       ├── diary/    일기 도메인
-│       └── …         member, pet, question, media, map 등
+│       └── <도메인>/  도메인마다 domain · application · adapter
 ├── nginx/            웹·API 요청 분기
 ├── docs/             도메인별 요구사항과 설계 결정
 └── compose.yaml      전체 서비스 구성
 ```
 
-[문서 안내](docs/README.md), [프론트엔드 구조](docs/frontend-structure/README.md)
+백엔드와 프론트엔드, 문서는 같은 도메인 이름을 씁니다.
+
+| 도메인 | 맡는 일 |
+| --- | --- |
+| `member` | 가입·로그인·인증번호 메일, 소셜 계정, 약관·위치정보 동의, 탈퇴와 복구 |
+| `pet` | 반려동물 등록·관리, 함께하는 오늘·기억의 정원 모드, 마지막 선택 |
+| `family` | 초대 코드, 가족 들어오기·나가기, 소유주 넘기기 |
+| `diary` | 일기 작성·조회, 사진 위치와 가족 위치 공유 |
+| `question` | 오늘의 질문 배정과 답변 |
+| `media` | 사진·음성 업로드, 형식 검사, 보관과 정리 |
+| `map` | 추억 지도 핀, 산책 경로, 정보 지도 장소 수집 |
+| `garden` | 정원 홈, 무작위 기억 |
+| `postcard` | 기억 엽서 생성·보관·내려받기 |
+| `community` | 글·댓글·사진, 좋아요·북마크 |
+| `mypage` | 내 피드와 작성자 피드 (프론트엔드·문서) |
+| `report` | 게시글 신고 접수와 신고 당시 기록 |
+| `inquiry` | 문의하기, 위치정보 철회 요청 |
+| `admin` | 운영 현황, 회원 조회·정지, 신고·질문·문의 관리 |
+
+[문서 안내](docs/README.md), [백엔드 구조 규칙](docs/backend-architecture.md), [프론트엔드 구조](docs/frontend-structure/README.md)
 
 ### 헥사고날 아키텍처 · 일기 작성 예시
 
@@ -230,6 +288,52 @@ erDiagram
 
 [반려동물](docs/pet/README.md), [다이어리](docs/diary/README.md), [미디어](docs/media/README.md), [가족](docs/family/README.md), [지도](docs/map/README.md)
 
+### 핵심 ERD · 커뮤니티와 운영
+
+회원이 쓰는 글과 반응, 신고·문의를 보여 줍니다.
+
+```mermaid
+erDiagram
+    member ||--o{ posts : "작성"
+    post_categories ||--o{ posts : "분류"
+    posts ||--o{ post_attachment : "사진"
+    posts ||--o{ comments : "댓글"
+    member ||--o{ comments : "작성"
+    posts ||--o{ post_likes : "좋아요"
+    posts ||--o{ post_bookmarks : "북마크"
+    member ||--o{ reports : "신고"
+    posts ||--o{ reports : "신고 대상"
+    reports ||--o{ report_snapshot_attachment : "신고 당시 사진"
+    member ||--o{ inquiry : "문의"
+    member ||--o{ member_suspension : "정지"
+    member {
+        bigint id PK
+        string nickname
+        string tag
+    }
+    posts {
+        bigint id PK
+        bigint author_id
+        bigint category_id
+    }
+    comments {
+        bigint id PK
+        bigint post_id
+        bigint author_id
+    }
+    reports {
+        bigint id PK
+        bigint target_id
+        bigint reporter_id
+    }
+    inquiry {
+        bigint id PK
+        bigint member_id
+    }
+```
+
+[커뮤니티](docs/community/README.md), [신고](docs/report/README.md), [관리자](docs/admin/README.md)
+
 ## 실행과 확인
 
 ### Docker로 전체 실행
@@ -265,11 +369,26 @@ npm run dev
 
 사진·음성 처리를 직접 확인하려면 `ffmpeg`, `ffprobe`, `prlimit`가 필요합니다. 전체 실행용 Docker 이미지에는 이 도구가 포함되어 있습니다. [미디어 실행 환경](docs/media/runtime.md)
 
+### 환경 변수
+
+키가 없어도 실행됩니다. 키가 필요한 기능만 꺼지거나 예시로 보입니다. Docker로 실행할 때는 저장소 루트의 `.env`에, 서버에서는 `.env.prod.example`을 보고 값을 채웁니다.
+
+| 변수 | 쓰는 곳 |
+| --- | --- |
+| `NAVER_MAP_CLIENT_ID`, `NAVER_MAP_CLIENT_SECRET`, `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` | 네이버 지도와 주소 확인 |
+| `PUBLIC_DATA_SERVICE_KEY` | 정보 지도 장소 수집 |
+| `GEMINI_API_KEY` | 기억 엽서 그림 생성 |
+| `GOOGLE_CLIENT_ID`, `KAKAO_CLIENT_ID` 등 | 소셜 로그인 ([소셜 로그인](docs/member/social-login.md)) |
+| `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | 인증번호 메일 (비우면 Gmail SMTP 기본값) |
+
+약관 동의 확인, 탈퇴 회원 정리, 위치정보 동의 확인 같은 운영 스위치는 `compose.yaml`의 주석에 켜기 전 확인할 문서가 적혀 있습니다.
+
 ### 검사 명령
 
 | 실행 위치 | 명령 | 확인 범위 |
 | --- | --- | --- |
 | `backend/` | `./gradlew test` | 백엔드 테스트. Testcontainers가 테스트용 PostgreSQL을 띄웁니다. |
+| `backend/` | `./gradlew test --tests '*HexagonalArchitectureTest'` | 도메인 사이와 계층 사이의 의존 방향 검사 |
 | `frontend/` | `npm run lint` | ESLint 검사 |
 | `frontend/` | `npm test` | 프론트엔드 테스트 |
 | `frontend/` | `npm run build` | 프론트엔드 빌드 |
@@ -279,6 +398,15 @@ npm run dev
 ## 배포와 협업
 
 `develop`에 머지하면 GitHub Actions가 검사와 이미지 빌드를 거쳐 이미지를 GHCR에 올리고 공용 개발 서버에 배포합니다. 운영 서버 배포는 계획 단계입니다. [개발 서버](https://pawmento.newlecture.com), [배포와 DB 구성](docs/deploy.md)
+
+| GitHub Actions | 하는 일 |
+| --- | --- |
+| CI · Frontend lint·build | ESLint, 프론트엔드 테스트, 빌드 |
+| CI · Backend test | 백엔드 전체 테스트(Testcontainers PostgreSQL, 미디어 도구 포함) |
+| CI · Test budget | 시나리오별 테스트 수가 기준을 넘지 않는지 확인 ([테스트 기준](docs/testing.md)) |
+| CI · Image build · 배포 | 이미지를 만들어 GHCR에 올리고, `develop`이면 개발 서버에 배포 |
+| PR path labels · Issue·PR meta | 바뀐 경로로 `frontend`·`backend` 라벨, 제목 머리말(`Feat:`·`Fix:`)로 종류 라벨을 붙이고 작성자를 담당자로 지정 |
+| Notion todo sync | 이슈와 PR 상태를 팀 Notion 할 일과 맞춤 |
 
 - **Compose 설정** · 루트의 `compose.yaml`은 공통 서비스를 정의합니다. 로컬에서는 `compose.override.yaml`이 자동으로 적용되고, 서버에서는 `compose.prod.yaml`을 명시해 GHCR 이미지를 실행합니다. [Compose 파일과 서버 설정](docs/deploy.md#docker-compose-파일)
 - **기능 변경** · 이슈를 만들고 해당 도메인의 계획 문서에서 요구사항과 시나리오를 검토합니다. [협업 규칙](CONTRIBUTING.md)
@@ -294,15 +422,15 @@ npm run dev
       <a href="https://github.com/LuvZian"><strong>김선아</strong></a><br>
       <sub>@LuvZian<br>👑 팀 리더</sub><br><br>
       <strong>일기와 질문</strong><br>
-      <sub>다이어리·질문 조회<br>가족 기록 권한 검증</sub><br><br>
+      <sub>일기·질문 기록과 첨부<br>홈 요약·정원 나비 기억<br>사진 위치·가족 위치 공유</sub><br><br>
       <a href="https://github.com/likelion-backendschool-9th/pawmento/pulls?q=is%3Apr+author%3ALuvZian">PR 보기 ↗</a>
     </td>
     <td align="center" valign="top">
       <a href="https://github.com/jangabc3"><img src="https://github.com/jangabc3.png?size=128" width="64" height="64" alt="장준영 GitHub 프로필 사진"></a><br>
       <a href="https://github.com/jangabc3"><strong>장준영</strong></a><br>
       <sub>@jangabc3</sub><br><br>
-      <strong>정보 지도</strong><br>
-      <sub>장소 조회·화면 연동<br>공공데이터 수집</sub><br><br>
+      <strong>정보 지도와 산책</strong><br>
+      <sub>정보 지도 장소 조회·지역 탐색<br>산책 GPS 경로와 기록<br>공공데이터 수집</sub><br><br>
       <a href="https://github.com/likelion-backendschool-9th/pawmento/pulls?q=is%3Apr+author%3Ajangabc3">PR 보기 ↗</a>
     </td>
     <td align="center" valign="top">
@@ -310,23 +438,23 @@ npm run dev
       <a href="https://github.com/lakesole"><strong>곽다윗</strong></a><br>
       <sub>@lakesole</sub><br><br>
       <strong>회원과 가족</strong><br>
-      <sub>계정 태그·소셜 계정<br>가족 초대 코드 개발 중</sub><br><br>
+      <sub>가입·인증 메일·탈퇴와 복구<br>소셜 계정·약관과 위치정보 동의<br>가족 초대·작성자 피드</sub><br><br>
       <a href="https://github.com/likelion-backendschool-9th/pawmento/pulls?q=is%3Apr+author%3Alakesole">PR 보기 ↗</a>
     </td>
     <td align="center" valign="top">
       <a href="https://github.com/D-Gyun103"><img src="https://github.com/D-Gyun103.png?size=128" width="64" height="64" alt="김도균 GitHub 프로필 사진"></a><br>
       <a href="https://github.com/D-Gyun103"><strong>김도균</strong></a><br>
       <sub>@D-Gyun103</sub><br><br>
-      <strong>반려동물 관리</strong><br>
-      <sub>등록·관리 화면 API<br>소유주 이전</sub><br><br>
+      <strong>반려동물과 관리자</strong><br>
+      <sub>반려동물 등록·관리·소유주 이전<br>관리자 운영 현황·회원·신고<br>질문 관리·문의하기</sub><br><br>
       <a href="https://github.com/likelion-backendschool-9th/pawmento/pulls?q=is%3Apr+author%3AD-Gyun103">PR 보기 ↗</a>
     </td>
     <td align="center" valign="top">
       <a href="https://github.com/isle-blu"><img src="https://github.com/isle-blu.png?size=128" width="64" height="64" alt="양덕관 GitHub 프로필 사진"></a><br>
       <a href="https://github.com/isle-blu"><strong>양덕관</strong></a><br>
       <sub>@isle-blu</sub><br><br>
-      <strong>엽서와 프론트엔드</strong><br>
-      <sub>AI 이미지 생성<br>기능별 폴더와 목업</sub><br><br>
+      <strong>커뮤니티와 엽서</strong><br>
+      <sub>글·댓글·좋아요·북마크<br>신고와 글 숨김<br>AI 엽서와 프론트엔드 구조</sub><br><br>
       <a href="https://github.com/likelion-backendschool-9th/pawmento/pulls?q=is%3Apr+author%3Aisle-blu">PR 보기 ↗</a>
     </td>
   </tr>
