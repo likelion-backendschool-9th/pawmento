@@ -1,28 +1,35 @@
-.gallery {
-  margin: 40px 0;
+.dailyHome {
+  display: grid;
+  gap: clamp(20px, 5.5cqw, 30px);
+  min-width: 0;
 }
 .galleryHeading {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
-  margin-bottom: 20px;
+  gap: 10px;
+  margin-bottom: 13px;
 }
 .galleryHeading > div > span {
   font:
     9px Georgia,
     serif;
   letter-spacing: 3px;
-  color: var(--text-secondary);
+  color: #71634c;
 }
 .galleryHeading h2 {
   font-size: 21px;
   font-weight: 500;
   margin: 7px 0 0;
+  word-break: keep-all;
   color: var(--text-primary);
 }
 .galleryHeading a {
-  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: #665c4b;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -83,14 +90,11 @@
   }
 }
 @container app (max-width: 600px) {
-  .gallery {
-    margin: 33px 0;
-  }
   .galleryHeading h2 {
     font-size: 18px;
   }
   .galleryHeading a {
-    font-size: 10px;
+    font-size: 11px;
   }
   .galleryGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -114,68 +118,134 @@
   }
 }
 
-.questionActions {
+.homeSection {
   display: grid;
-  gap: 14px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-default);
+  gap: 9px;
+  min-width: 0;
+  padding-block: 17px 4px;
+  border-top: 1px solid #dcd5c6;
 }
-.questionActions > a {
-  max-width: 100%;
-  white-space: normal;
+
+.homeSection h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(17px, 4.6cqw, 21px);
+  font-weight: 550;
+  letter-spacing: -.02em;
 }
-.questionActions > :global(.button) {
-  min-height: 46px;
-  border-radius: 14px;
-  font-size: 13px;
+
+.homeSection > p {
+  margin: 0;
+  line-height: 1.65;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
-.questionActions > :global(.text-link) {
-  justify-self: center;
+
+.questionText {
+  max-width: 36ch;
+  font-size: 16px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.answerPreview {
+  color: #665c4b;
+  white-space: pre-wrap;
+}
+
+.homeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px clamp(14px, 4.4cqw, 23px);
+}
+
+.homeActions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: #665c4b;
   font-size: 12px;
 }
 
-.welcomeCard {
-  padding: 24px 22px 20px;
-  border: 1px solid var(--border-default);
-  border-radius: 28px;
-  margin-bottom: 28px;
-  background: linear-gradient(100deg, var(--hero-wash), var(--hero-tint)), url("/images/watercolor-garden.png") 70% center/cover;
+.homeActions a:hover,
+.galleryHeading a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
-.welcomeIdentity { display: flex; align-items: center; gap: 16px; }
-.welcomePortrait { width: 76px; height: 76px; flex-shrink: 0; overflow: hidden; border: 4px solid var(--surface-card); border-radius: 50%; box-shadow: 0 4px 16px #544d3c12; }
-.welcomePortrait img, .welcomePortrait svg { width: 100%; height: 100%; object-fit: cover; }
-.welcomeHeading { min-width: 0; flex: 1; }
-.welcomeName {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+
+.homeActions .homePrimary {
+  color: var(--mode-ink);
+  font-weight: 650;
+}
+
+.welcomeCard {
+  position: relative;
+  isolation: isolate;
+  padding-block: 7px 11px;
+}
+
+.welcomeCard::after {
+  position: absolute;
+  z-index: -1;
+  inset: -13px 0 -12px 37%;
+  background: url("/images/watercolor-garden.png") 78% 53% / cover no-repeat;
+  mask-image: radial-gradient(ellipse 68% 65% at 65% 48%, #000b 12%, transparent 78%);
+  content: "";
+  pointer-events: none;
+}
+
+.welcomeIdentity {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 4cqw, 18px);
+}
+
+.welcomePortrait {
+  width: clamp(58px, 17cqw, 76px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
   overflow: hidden;
-  margin: 0 0 9px;
-  font-size: clamp(18px, 5.5cqw, 22px);
-  line-height: 1.45;
+  border: 3px solid var(--surface-card);
+  border-radius: 50%;
+  box-shadow: 0 4px 12px #544d3c1a;
+}
+
+.welcomePortrait :global(.photo-placeholder) {
+  min-height: 0;
+}
+
+.welcomePortrait :global(.photo-placeholder) > span {
+  display: none;
+}
+
+.welcomeHeading {
+  min-width: 0;
+}
+
+.welcomeName {
+  margin: 0;
+  font-size: clamp(20px, 5.8cqw, 25px);
+  line-height: 1.35;
   font-weight: 600;
-  letter-spacing: -.4px;
+  letter-spacing: -.02em;
   color: var(--text-primary);
   word-break: keep-all;
   overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-.welcomeFacts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 11px; line-height: 1.6; color: var(--text-secondary); }
-.welcomeFacts > span, .welcomeFacts > time { white-space: nowrap; }
-.welcomeCount { display: flex; align-items: center; gap: 7px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--border-default); font-size: 11px; color: var(--text-secondary); }
-.welcomeCount strong { color: var(--brand-primary); font-weight: 600; }
-@container app (max-width: 359px) {
-  .welcomeCard { padding: 22px 18px 18px; }
-  .welcomeIdentity { gap: 12px; }
-  .welcomePortrait { width: 64px; height: 64px; }
 }
 
-@container app (min-width: 340px) and (max-width: 379px) {
-  .welcomeIdentity { gap: 12px; }
-  .welcomePortrait { width: 64px; height: 64px; }
+.welcomeFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  margin-top: 6px;
+  color: #665c4b;
+  font-size: 12px;
+  line-height: 1.6;
 }
-@container app (max-width: 339px) {
-  .welcomeIdentity { gap: 10px; }
-  .welcomePortrait { width: 60px; height: 60px; }
+
+.welcomeFacts time {
+  font-family: Georgia, serif;
+  letter-spacing: .035em;
 }
