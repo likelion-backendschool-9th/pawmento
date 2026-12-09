@@ -47,10 +47,15 @@
 }
 
 .header p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   margin: 0.3rem 0 0;
   color: var(--report-muted);
   font-size: 0.82rem;
   line-height: 1.4;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
