@@ -308,7 +308,10 @@ class EmailVerificationSendScenarioTest {
 			assertThat(mailTo(malformed)).as("이메일=%s", malformed).isEmpty();
 		}
 		// 국제화 최상위 도메인(.한국의 영문 표기)은 지금처럼 받는다 (#1050 리뷰)
-		send("qa@example.xn--3e0b707e", "SIGNUP").andExpect(status().isAccepted());
+		for (String international : new String[] { "qa@example.xn--3e0b707e", "qa@example.XN--3E0B707E", "qa@example.भारत" }) {
+			assertThatCode(() -> send(international, "SIGNUP").andExpect(status().isAccepted()))
+				.as("이메일=%s", international).doesNotThrowAnyException();
+		}
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();

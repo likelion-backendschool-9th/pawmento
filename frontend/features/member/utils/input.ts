@@ -1,10 +1,10 @@
 import type { Credentials } from "../types/account.ts";
 
 // 아이디@도메인.최상위도메인. ss@q처럼 점이 없는 도메인은 메일을 받을 수 없어 막는다.
-// 최상위 도메인은 글자 2자 이상(.com, .한국)이거나 국제화 도메인의 영문 표기(.xn--3e0b707e)다.
-// 서버 EmailFormat.PATTERN과 같은 기준이다 (12/9 QA, #1050 리뷰)
+// 최상위 도메인은 글자로 시작하는 2자 이상(.com, .한국, 결합 문자가 있는 .भारत)이거나
+// 국제화 도메인의 영문 표기(.xn--3e0b707e, 대소문자 무관)다. 서버 EmailFormat.PATTERN과 같은 기준이다 (12/9 QA, #1050 리뷰)
 export function isEmailAddress(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.(?:\p{L}{2,}|xn--[A-Za-z0-9-]+)$/u.test(email.trim());
+  return /^[^\s@]+@[^\s@]+\.(?:\p{L}[\p{L}\p{M}]+|[Xx][Nn]--[A-Za-z0-9-]+)$/u.test(email.trim());
 }
 
 // 입력 중 바로 보여주는 형식 확인이다. 서버의 최종 검증을 대신하지 않는다.
