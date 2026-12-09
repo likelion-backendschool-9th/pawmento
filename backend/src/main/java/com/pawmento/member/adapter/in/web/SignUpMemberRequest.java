@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 // 검증 규칙과 문구는 프론트엔드의 가입 화면과 같게 둔다
 public record SignUpMemberRequest(
 		@NotBlank(message = "이메일 주소를 확인해 주세요.")
-		@Email(message = "이메일 주소를 확인해 주세요.")
+		@Email(regexp = EmailFormat.PATTERN, message = "이메일 주소를 확인해 주세요.")
 		@Size(max = 254, message = "이메일 주소를 확인해 주세요.")
 		String email,
 

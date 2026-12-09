@@ -42,6 +42,23 @@ test("#279-S12 보내기는 가입 용도로 이메일을 보내고, 남은 초�
   assert.deepEqual(calls, [{ url: "/api/v1/auth/email-verifications", method: "POST", body: { email: "a@test.com", purpose: "SIGNUP" } }]);
   assert.equal(sent.expiresAt, received + 300_000);
   assert.equal(sent.resendAt, received + 60_000);
+
+  // 도메인에 점이 없는 주소는 서버에 보내지 않는다. 가입·비밀번호 찾기 모두 이 send를 거친다 (#1043, 12/9 QA)
+  const session = new ServerEmailVerification(createEmailVerificationApi(http));
+  for (const email of ["ss@q", "qwie@qlkwjdo", "a@b.c", "a@b."]) {
+    await assert.rejects(session.send(email), { message: "이메일 주소를 확인해 주세요." }, email);
+  }
+  assert.equal(calls.length, 1, "형식이 틀린 주소로는 요청하지 않음");
+  await session.send(" A@B.co ");
+  assert.deepEqual(calls[1].body, { email: "a@b.co", purpose: "SIGNUP" });
+  // 국제화 최상위 도메인(.한국과 그 영문 표기)은 그대로 보낸다 (#1050 리뷰)
+  await session.send("qa@example.xn--3e0b707e");
+  await session.send("qa@예시.한국");
+  // 대문자 영문 표기와 결합 문자가 있는 최상위 도메인(.भारत)도 지금처럼 받는다 (#1050 리뷰)
+  await session.send("qa@example.XN--3E0B707E");
+  await session.send("qa@example.भारत");
+  assert.equal(calls.length, 6);
+  assert.deepEqual(calls[4].body, { email: "qa@example.xn--3e0b707e", purpose: "SIGNUP" }, "대문자는 소문자로 맞춰 보냄");
 });
 
 test("#279-S12 기기 시계가 서버보다 5분 빨라도 남은 시간은 서버가 준 그대로다", async () => {

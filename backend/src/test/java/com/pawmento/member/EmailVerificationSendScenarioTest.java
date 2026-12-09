@@ -274,7 +274,7 @@ class EmailVerificationSendScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#279-S1 이메일 형식이 틀리거나 화면이 보낼 수 없는 용도면 400이고 메일이 가지 않는다")
+	@DisplayName("#279-S1 이메일 형식이 틀리거나(도메인에 점이 없는 주소 포함) 화면이 보낼 수 없는 용도면 400이고 메일이 가지 않는다")
 	void invalidRequestIsRejected() throws Exception {
 		send("not-an-email", "SIGNUP")
 			.andExpect(status().isBadRequest())
@@ -290,6 +290,44 @@ class EmailVerificationSendScenarioTest {
 				.andExpect(jsonPath("$.code").value("VALIDATION")))
 				.as("발송 용도=%s", purpose).doesNotThrowAnyException();
 		}
+
+		// 도메인에 점이 없는 주소는 메일을 받을 수 없어 가입·비밀번호 찾기·가입 요청 모두 400이다 (#1043, 12/9 QA)
+		for (String malformed : new String[] { "ss@q", "qwie@qlkwjdo", "a@b.c" }) {
+			for (String purpose : new String[] { "SIGNUP", "PASSWORD_RESET" }) {
+				assertThatCode(() -> send(malformed, purpose)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.message").value("이메일 주소를 확인해 주세요.")))
+					.as("이메일=%s, 용도=%s", malformed, purpose).doesNotThrowAnyException();
+			}
+			mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+					.content("{\"email\":\"" + malformed + "\",\"password\":\"password123\",\"nickname\":\"보호자\",\"verificationToken\":\"token\"}"))
+				.andExpect(status().isBadRequest())
+				// 가짜 토큰도 400이라, 문구까지 봐야 이메일 형식 검사가 거절했는지 안다 (#1050 리뷰)
+				.andExpect(jsonPath("$.message").value("이메일 주소를 확인해 주세요."));
+			assertThat(rows(malformed)).as("이메일=%s", malformed).isZero();
+			assertThat(mailTo(malformed)).as("이메일=%s", malformed).isEmpty();
+		}
+		// 국제화 최상위 도메인(.한국의 영문 표기와 그 대문자 표기)은 지금처럼 받는다 (#1050 리뷰).
+		// 서버가 소문자로 맞춰 저장하므로 아이디를 달리해, 같은 주소의 다시 받기 제한에 걸리지 않게 한다
+		for (String international : new String[] { "intl-1@example.xn--3e0b707e", "intl-2@example.XN--3E0B707E" }) {
+			assertThatCode(() -> send(international, "SIGNUP").andExpect(status().isAccepted()))
+				.as("이메일=%s", international).doesNotThrowAnyException();
+		}
+		// 결합 문자가 있는 유니코드 최상위 도메인(.भारत)도 받는다. 메일 서버에는 도메인만 영문 표기로 바꿔 넘긴다 (#1050 리뷰)
+		send("intl-3@example.भारत", "SIGNUP").andExpect(status().isAccepted());
+		List<MimeMessage> unicode = mailTo("intl-3@example.xn--h2brj9c");
+		assertThat(unicode).hasSize(1);
+		assertThat(unicode.getFirst().getRecipients(Message.RecipientType.TO))
+			.containsExactly(new InternetAddress("intl-3@example.xn--h2brj9c"));
+		// 안전한 영문 주소로 바꿀 수 없으면 메일 서버에 넘기지 않고 503이다. 원래 주소를 넘기면 메일 라이브러리가
+		// 영문이 아닌 글자를 하위 8비트만 잘라 다른 주소로 보낼 수 있다(qa@視.example → qa@a.example) (#1050 리뷰).
+		// ß는 자바 IDN이 ss로 바꿔 다른 도메인이 되고, 視(U+FA61)는 다른 글자로 바뀌며, 한글 아이디는 바꿀 방법이 없다
+		for (String unsendable : new String[] { "intl-4@straße.example", "intl-5@\uFA61.example", "보호자@example.com" }) {
+			assertThatCode(() -> send(unsendable, "SIGNUP").andExpect(status().isServiceUnavailable()))
+				.as("이메일=%s", unsendable).doesNotThrowAnyException();
+		}
+		assertThat(sentMail.keySet()).noneMatch(recipient -> recipient.startsWith("intl-4@")
+				|| recipient.startsWith("intl-5@") || recipient.endsWith("@example.com"));
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();

@@ -1,8 +1,19 @@
 import type { Credentials } from "../types/account.ts";
 
+// 아이디@도메인.최상위도메인. ss@q처럼 점이 없는 도메인은 메일을 받을 수 없어 막는다.
+// 최상위 도메인은 글자로 시작하는 2자 이상(.com, .한국, 결합 문자가 있는 .भारत)이거나
+// 국제화 도메인의 영문 표기(.xn--3e0b707e, 대소문자 무관)다. 서버 EmailFormat.PATTERN과 같은 기준이다 (12/9 QA, #1050 리뷰)
+export function isEmailAddress(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.(?:\p{L}[\p{L}\p{M}]+|[Xx][Nn]--[A-Za-z0-9-]+)$/u.test(email.trim());
+}
+
 // 입력 중 바로 보여주는 형식 확인이다. 서버의 최종 검증을 대신하지 않는다.
-export function validateCredentials(input: Credentials) {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()))
+// 로그인은 이미 가입한 주소를 받으므로 예전 검사 범위를 그대로 둔다(qa@[192.0.2.10] 등).
+// 새 주소를 받는 가입·비밀번호 찾기만 isEmailAddress로 엄격하게 본다 (#1050 리뷰)
+export function validateCredentials(input: Credentials, emailRule: "new" | "sign-in" = "new") {
+  const email = input.email.trim();
+  const valid = emailRule === "new" ? isEmailAddress(email) : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!valid)
     throw Error("이메일 주소를 확인해 주세요.");
   if (input.password.length < 8 || input.password.length > 72)
     throw Error("비밀번호는 8~72자로 입력해 주세요.");
