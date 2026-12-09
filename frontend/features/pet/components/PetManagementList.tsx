@@ -121,7 +121,7 @@ function ManagedPetCard({ pet, removal }: { pet: ManagedPet; removal: ReturnType
   const birth = managedPetBirthInfo(pet);
   return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
     role="OWNER"
-    birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
+    birth={<span className={listStyles.birthInfo}>{birth.value}{birth.age && <small>{birth.age}</small>}</span>}
     profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
     // 보호자 전용 버튼. 삭제는 #814 제거 흐름을 목록 화면이 이어 간다 (#836, #870)
     managementActions={<>

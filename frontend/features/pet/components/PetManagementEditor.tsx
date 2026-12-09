@@ -170,9 +170,7 @@ export function PetManagementEditor({ pet, api, href, onClose }: {
             <div>
               <p role="status">
                 서버 프로필 · {latest.name} · {serverPetSpeciesName(latest)} ·{" "}
-                {latest.birthday || latest.birthYear !== null
-                  ? managedPetBirthInfo(latest).value
-                  : "출생 정보 미입력"}
+                {managedPetBirthInfo(latest).value}
               </p>
               <button
                 type="button"
