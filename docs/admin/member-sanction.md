@@ -93,14 +93,14 @@
   - 관리자 화면은 정지 직후 `mailSent: false`이면 ‘안내 메일을 보내지 못했어요. 메일 다시 보내기를 눌러 주세요.’를 보이고, 이용 정지 영역의 메일 상태(R5)에 ‘메일 다시 보내기’를 둔다.
   - 다시 보내도 계속 실패하면 메일 서버 문제다. 담당자는 서버 `.env`의 메일 설정(`SPRING_MAIL_*`)과 백엔드 로그를 확인해 고친 뒤 다시 보낸다. 그동안 회원은 쓰려고 할 때 거절 안내(R3)와, 로그인하면 마이페이지 카드로 사유와 기간을 본다.
 - 메일은 member가 비밀번호 변경 메일(`SendPasswordChangeMailPort`)과 같은 방식으로 새 out 포트(`SendSuspensionMailPort`)와 SMTP 어댑터로 보낸다. 받는 주소는 회원의 가입 이메일이다.
-- 회원 정보 `GET /api/v1/members/me` 응답에 `suspension`(지금 정지면 `{endsAt, reason}`, 아니면 null)을 더한다. 마이페이지는 이 값이 있으면 ‘이용 제한 중’ 카드에 사유, 끝나는 시각(한국 시간), 막히는 기능, ‘문의하기로 이의 신청’ 링크와 문의 이메일을 보인다. 기간이 지나거나 해제되면 다음 조회부터 카드가 사라진다.
+- 회원 정보 `GET /api/v1/members/me` 응답에 `suspension`(지금 정지면 `{endsAt, reason}`, 아니면 null)을 더한다. 같은 회원 응답을 쓰는 로그인·가입·닉네임 변경 응답에도 같은 값이 들어간다. (고침 #1035: 회원 응답을 한 곳에서 만들어 응답마다 값이 달라지지 않게 함) 마이페이지는 이 값이 있으면 ‘이용 제한 중’ 카드에 사유, 끝나는 시각(한국 시간), 막히는 기능, ‘문의하기로 이의 신청’ 링크와 문의 이메일을 보인다. 기간이 지나거나 해제되면 다음 조회부터 카드가 사라진다.
 - 탈퇴 처리 중인 회원은 메일만 받는다(로그인하지 않으므로 마이페이지를 보지 않는다). 메일을 보내지 못하면 위의 다시 보내기로 보낸다. 다시 보내기 전에 복구하면 로그인 뒤 마이페이지 카드로 본다.
 
 ## 화면과 데이터 흐름
 
 | 위치 | 하는 일 |
 | --- | --- |
-| member | 새 테이블 `member_suspension`과 도메인. 입력 포트 `SuspendMemberUseCase`(스위치 확인 → 회원 행 잠금 → 지금 정지 확인 → 저장 → 커밋 뒤 메일), `LiftMemberSuspensionUseCase`, `ListMemberSuspensionsUseCase`, `CheckMemberSuspensionUseCase`(지금 정지 또는 없음), `ResendSuspensionNoticeUseCase`. 처음 보내기와 다시 보내기는 같은 발송 절차(정지 행 잠금 → 지금 정지·미발송 확인 → 메일 → `notice_sent_at` 또는 `notice_failed_at`)를 쓴다. 메일은 새 out 포트 `SendSuspensionMailPort`와 `adapter/out/mail/` 어댑터. `GET /members/me` 응답에 `suspension`. 하드 삭제 때 회원의 정지 행을 먼저 지운다 |
+| member | 새 테이블 `member_suspension`과 도메인. 입력 포트 `SuspendMemberUseCase`(스위치 확인 → 회원 행 잠금(`LoadMemberPort.loadForSuspension`) → 지금 정지 확인 → 저장 → 커밋 뒤 메일), `LiftMemberSuspensionUseCase`, `ListMemberSuspensionsUseCase`, `CheckMemberSuspensionUseCase`(지금 정지 또는 없음), `ResendSuspensionNoticeUseCase`. 처음 보내기와 다시 보내기는 같은 발송 절차(정지 행 잠금 → 지금 정지·미발송 확인 → 메일 → `notice_sent_at` 또는 `notice_failed_at`)를 쓴다. 메일은 새 out 포트 `SendSuspensionMailPort`와 `adapter/out/mail/` 어댑터. 정지 스위치는 새 out 포트 `CheckMemberSuspensionSwitchPort`와 `adapter/out/config/` 어댑터로 읽는다(서비스는 설정을 직접 읽지 않는다, #674). 회원 응답에 `suspension`. 하드 삭제 때 회원의 정지 행을 먼저 지운다 (고침 #1035: 회원 행 잠금 조회와 스위치 포트를 이름으로 적음) |
 | admin 백엔드 | `AdminMemberController`에 네 API(정지, 해제, 이력, 메일 다시 보내기)를 더한다. 서비스가 `CheckAdminAccessPort`로 관리자를 확인하고, `adapter/out/member/` 어댑터가 member 입력 포트를 부른다. 회원 찾기는 기본 조회와 같은 대상 기준을 쓴다 |
 | community | `CommunityAccess`에 쓰기 확인을 더해 글·댓글 쓰기·고치기와 좋아요 누르기 서비스가 부른다. 새 out 포트의 어댑터가 member의 `CheckMemberSuspensionUseCase`를 부른다 |
 | report | `CreateReportService`가 새 out 포트로 같은 확인을 한다 |
@@ -261,7 +261,7 @@
 ## 작업 순서
 
 1. member에 정지 테이블·도메인·입력 포트, 정지 메일, 회원 정보의 `suspension`, 하드 삭제 정리를 더하고, admin에 네 API와 정지 스위치(기본 꺼짐)를 더한다 — S1, S4(조회 부분), S5, S6, S7, S9(서버), S10(꺼짐)
-   - 파일: `member/domain/MemberSuspension.java`, `member/application/port/in/`의 다섯 유스케이스와 명령·결과, `member/application/service/`, `member/adapter/out/persistence/`의 엔티티·저장소·어댑터, `member/application/port/out/SendSuspensionMailPort.java`와 `member/adapter/out/mail/` 어댑터, `GET /members/me` 응답, `MemberHardDeleteAdapter.java`(한 줄), `db/member-suspension-schema.sql`, `application.yml`·`compose.yaml`(스위치 한 줄씩, 기본 `false`), `admin/adapter/in/web/AdminMemberController.java`와 요청·응답, `admin/application/` 유스케이스·서비스, `admin/application/port/out/`, `admin/adapter/out/member/`
+   - 파일: `member/domain/MemberSuspension.java`, `member/application/port/in/`의 다섯 유스케이스와 명령·결과, `member/application/service/`, `member/adapter/out/persistence/`의 엔티티·저장소·어댑터, `member/application/port/out/SendSuspensionMailPort.java`와 `member/adapter/out/mail/` 어댑터, `member/application/port/out/CheckMemberSuspensionSwitchPort.java`와 `member/adapter/out/config/` 어댑터, `LoadMemberPort.loadForSuspension`(회원 행 잠금), 회원 응답(`MemberResponse`·`MemberResponses`), `MemberHardDeleteAdapter.java`(한 줄), `db/member-suspension-schema.sql`, `application.yml`·`compose.yaml`(스위치 한 줄씩, 기본 `false`), `admin/adapter/in/web/AdminMemberController.java`와 요청·응답, `admin/application/` 유스케이스·서비스, `admin/application/port/out/`, `admin/adapter/out/member/`
    - 확인: `./gradlew test --tests '*MemberSuspension*' --tests '*AdminMember*' --tests '*HardDelete*' --tests '*HexagonalArchitectureTest'`. 정지 테스트는 스위치를 켠 설정으로 돌리고, 꺼진 설정에서 409와 정지·메일 없음도 확인한다
    - 리뷰: member 변경은 member 담당
 2. community·report에 정지 확인을 더한다 — S2, S3, S4
@@ -295,7 +295,7 @@ PR을 세 번 올리므로 서브 이슈로 나눈다. 4는 코드 변경 없이
 
 ## 확인할 것
 
-- **member 담당**: 정지 테이블과 다섯 입력 포트를 member에 두는 것, 회원 행 잠금으로 지금 정지를 하나로 지키는 것, 하드 삭제 어댑터에 한 줄 더하는 것. 탈퇴 처리 중 회원을 정지할 수 있게 둔 것(R1). 정지 메일 out 포트·SMTP 어댑터, 보내지 못한 메일을 member가 다시 보내는 것(정지 행 잠금으로 한 통만), `GET /members/me`의 `suspension`(R7).
+- **member 담당**: 정지 테이블과 다섯 입력 포트를 member에 두는 것, 회원 행 잠금(`LoadMemberPort.loadForSuspension`)으로 지금 정지를 하나로 지키는 것, 정지 스위치 out 포트, 하드 삭제 어댑터에 한 줄 더하는 것. 탈퇴 처리 중 회원을 정지할 수 있게 둔 것(R1). 정지 메일 out 포트·SMTP 어댑터, 보내지 못한 메일을 member가 다시 보내는 것(정지 행 잠금으로 한 통만), 회원 응답(`GET /members/me`와 로그인·가입·닉네임 변경)의 `suspension`(R7).
 - **community·report 담당**: 막는 요청 목록(R3), 확인 위치(`CommunityAccess` 뒤, 신고는 대상 확인 전), 공통 `ErrorCode`에 `MEMBER_SUSPENDED`를 더하는 것.
 - **약관 담당**: 이용약관 제12조 ②의 ‘알림’을 정지 메일과 마이페이지 카드로 채우는 것. 게시된 제12조 ②의 이의 신청 경로 ‘문의 이메일’을 ‘앱의 문의하기 또는 문의 이메일’로 고치는 것(R3·R7 안내와 맞춤, PR #1018 리뷰). 제12조 ① 확인할 것 5번(정지 기능이 생기면 맞춘다)을 이 이슈 머지 때 고치는 것.
 
