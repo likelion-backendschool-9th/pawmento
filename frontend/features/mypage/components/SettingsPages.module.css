@@ -1,6 +1,35 @@
 .page {
   min-width: 0;
 }
+.accountPage {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.passwordForm {
+  min-width: 0;
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--border-default);
+}
+.passwordForm > p {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.headingLabel {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--mode-muted, #6f7d62);
+}
+.headingTitle {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
 .back {
   display: inline-flex;
   align-items: center;
@@ -14,11 +43,21 @@
   display: grid;
   transform: rotate(180deg);
 }
+.accountPage > .back {
+  justify-self: start;
+  margin: -12px 0 -10px;
+}
 .list {
   overflow: hidden;
   border: 1px solid var(--border-default);
   border-radius: 20px;
   background: var(--surface-card);
+}
+.accountRows {
+  border-block-start: 1px solid var(--border-default);
+}
+.accountRows > .row ~ .row {
+  border-block-start: 1px solid var(--border-default);
 }
 .row {
   display: flex;
@@ -37,6 +76,18 @@
 }
 .row + .row {
   border-top: 1px solid var(--border-default);
+}
+.accountPage .row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  padding: 8px 0;
+}
+.accountPage .row > :is(svg, span):first-child {
+  justify-self: center;
+}
+.accountPage :is(a, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .row > svg:last-child {
   margin-left: auto;
@@ -94,13 +145,7 @@
 .switch:disabled {
   opacity: 0.5;
 }
-.dangerPanel {
-  margin-top: 18px;
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
-  border-radius: 18px;
-}
-.dangerPanel button {
+.withdrawalRow {
   color: var(--text-danger);
 }
 .notice + .notice {
@@ -227,27 +272,68 @@
   text-align: center;
 }
 
-.installPanel {
-  padding: 22px 18px;
-  border: 1px solid var(--border-default);
-  border-radius: 20px;
-  background: var(--surface-card);
+.policiesPage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
-.installPanel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  font-weight: 500;
+
+.policiesHeading p {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--mode-muted, #6f7d62);
 }
-.installPanel p {
-  margin: 0 0 20px;
+
+.policiesHeading h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
+
+.policyLinks a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding-block: 14px;
   font-size: 14px;
-  line-height: 1.8;
-  color: var(--text-secondary);
 }
-.installPanel .primaryButton {
+
+.policyLinks a + a {
+  border-top: 1px solid var(--border-default);
+}
+
+.policyLinks svg {
+  flex-shrink: 0;
+}
+/* 서버 공지 (#1065-R7): 펼친 영역의 등록·수정 시각, 다시 시도와 더 보기 */
+.notice > p.noticeTimes {
+  padding-bottom: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.noticeTimes time {
+  display: inline;
+  margin-top: 0;
+}
+.retry,
+.more {
+  border: 1px solid var(--border-default);
+  border-radius: 99px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.retry {
+  margin-top: 12px;
+  padding: 8px 16px;
+}
+.more {
   width: 100%;
-}
-.installPanel .supportingText {
-  margin: 14px 0 24px;
-  font-size: 12px;
+  min-height: 44px;
+  margin-top: 14px;
 }

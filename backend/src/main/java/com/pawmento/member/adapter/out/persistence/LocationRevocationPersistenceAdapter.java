@@ -1,6 +1,7 @@
 package com.pawmento.member.adapter.out.persistence;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,6 +41,11 @@ class LocationRevocationPersistenceAdapter implements LoadLocationRevocationPort
 	@Override
 	public Optional<LocationRevocationJob> findById(Long revocationId) {
 		return jpaRepository.findById(revocationId).map(LocationRevocationJpaEntity::toJob);
+	}
+
+	@Override
+	public List<LocationRevocationJob> findAllByIds(Collection<Long> revocationIds) {
+		return jpaRepository.findAllById(revocationIds).stream().map(LocationRevocationJpaEntity::toJob).toList();
 	}
 
 	@Override

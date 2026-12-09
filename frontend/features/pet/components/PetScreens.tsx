@@ -19,7 +19,6 @@ import type { Pet } from "../types/Pet";
 import { usePetKindInput } from "../hooks/usePetKindInput";
 import type { PetKindDraft } from "../utils/petKindInput";
 import type { PetInput } from "../types/Pet";
-import { EmptyState } from "../../shell/components/WorkspaceUi";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetIntroductionHeading } from "./PetIntroductionFields";
 import profileStyles from "./PetProfileForm.module.css";
@@ -68,15 +67,13 @@ export function PetList() {
           {error}
         </p>
       )}
-      {app.state.pets.length ? (
-        visible.length ? <div className={listStyles.cards}>
+      {visible.length ? (
+        <div className={listStyles.cards}>
           {visible.map((pet) => {
             const owner = !pet.accessRole || pet.accessRole === "OWNER";
-            const familyHref = `/pets/${pet.id}/family`;
             return <PetManagementCard key={pet.id} name={pet.name} photo={pet.photoUrl}
-              mode={pet.mode} role={owner ? "OWNER" : "FAMILY"}
+              {...(owner ? { role: "OWNER", profileHref: `/pets/${pet.id}` } : { role: "FAMILY" })}
               birth={pet.birthday ? pet.birthday.replaceAll("-", ".") : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "생일 미등록"}
-              profileHref={owner ? `/pets/${pet.id}` : familyHref}
               managementActions={owner && <>
                 <Link className={`button secondary full ${listStyles.manageButton}`} href={`/pets/${pet.id}/settings/mode`} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
                 <DemoPetRemoval pet={pet} />
@@ -90,14 +87,9 @@ export function PetList() {
               </button>
             </PetManagementCard>;
           })}
-        </div> : <EmptyPetMode mode={mode} />
+        </div>
       ) : (
-        <EmptyState
-          title="첫 친구를 소개해 주세요"
-          body="함께하는 친구만의 기록 공간을 만들어드릴게요."
-          href="/pets/new"
-          action="등록하기"
-        />
+        <EmptyPetMode mode={mode} />
       )}
       </PetManagementTabs>
     </>

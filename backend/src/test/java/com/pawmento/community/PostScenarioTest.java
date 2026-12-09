@@ -132,18 +132,24 @@ class PostScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#21-S4 최신 글부터 20개와 nextCursor를 받고, 그 커서로 나머지 5개와 nextCursor null을 받는다")
+	@DisplayName("#21-S4 최신 글부터 20개와 다음 커서를 받고, 각 글의 조회수를 돌려준다 (#1032-S8)")
 	void listWithCursor() throws Exception {
 		Member a = loginAsNewMember();
-		for (int i = 1; i <= 25; i++) {
+		for (int i = 1; i < 25; i++) {
 			createPostId(a.cookie(), "LIFE", "글 " + i, "본문 " + i);
 		}
+
+		long viewedPost = createPostId(a.cookie(), "LIFE", "글 25", "본문 25");
+		mockMvc.perform(post(POSTS + "/{postId}/views", viewedPost).cookie(a.cookie()))
+			.andExpect(status().isNoContent());
 
 		// size를 보내지 않으면 20개씩 준다
 		MvcResult first = mockMvc.perform(get(POSTS).cookie(a.cookie()).param("category", "LIFE"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.posts.length()").value(20))
 			.andExpect(jsonPath("$.posts[0].title").value("글 25"))
+			.andExpect(jsonPath("$.posts[0].viewCount").value(1))
+			.andExpect(jsonPath("$.posts[1].viewCount").value(0))
 			.andExpect(jsonPath("$.posts[19].title").value("글 6"))
 			.andExpect(jsonPath("$.nextCursor").isNumber())
 			.andReturn();

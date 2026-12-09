@@ -37,6 +37,7 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     ),
     bookmark: <path d="M5 3h14v19l-7-5-7 5Z" />,
     comment: <path d="M21 11a9 9 0 0 1-10 9l-7 2 1-7a9 9 0 1 1 16-4Z" />,
+    commentBox: <path d="M7 4h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-6l-5 3v-3a4 4 0 0 1-3-4V8a4 4 0 0 1 4-4Zm1 6h8m-8 3h5" />,
     mic: (
       <>
         <rect x="8" y="2" width="8" height="13" rx="4" />
@@ -87,6 +88,12 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
         <path d="M7 3v4m10-4v4M3 11h18M7 15h2m4 0h2m-8 3h2" />
       </>
     ),
+    cake: (
+      <>
+        <path d="M3 21h18M5 21v-8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8M5 15c2 0 2 2 3.5 2s1.5-2 3.5-2 2 2 3.5 2 1.5-2 3.5-2M12 11V9" />
+        <path d="M14 5.5a2 2 0 0 1-4 0c0-1.2 2-3.5 2-3.5s2 2.3 2 3.5Z" />
+      </>
+    ),
     plus: <path d="M12 5v14M5 12h14" />,
     lock: (
       <>
@@ -98,6 +105,13 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
       <>
         <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
         <circle cx="12" cy="10" r="2.4" />
+      </>
+    ),
+    gps: (
+      <>
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.5" />
+        <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
       </>
     ),
     map: (

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
@@ -9,13 +9,20 @@ import { createWithdrawal } from "../utils/withdrawal";
 // 실제 회원의 탈퇴 버튼과 창. 요청 전에 결과를 알리고 본인 확인을 받는다 (#701-S2~S6).
 // 첫 시작 화면의 계정 줄과 내 정보가 같은 창을 쓰고, 내 정보는 아이를 넘기는 안내를 더한다(withPets).
 // 창은 열 때만 body에 그린다. 계정 줄 안에 두면 줄의 글자 크기·정렬이 창 문구에 이어지기 때문이다
-export function WithdrawalDialog({ triggerClassName, withPets = false }: { triggerClassName?: string; withPets?: boolean }) {
+export function WithdrawalDialog({ triggerClassName, triggerIcon, withPets = false }: {
+  triggerClassName?: string;
+  triggerIcon?: ReactNode;
+  withPets?: boolean;
+}) {
   const app = useApp();
   const [open, setOpen] = useState(false);
   const account = app.account;
   if (!account || isDemoAccount(account)) return null;
   return <>
-    <button type="button" className={triggerClassName} onClick={() => setOpen(true)}>회원 탈퇴</button>
+    <button type="button" className={triggerClassName} onClick={() => setOpen(true)}>
+      {triggerIcon}
+      <span>회원 탈퇴</span>
+    </button>
     {open && createPortal(<WithdrawalForm account={account} withPets={withPets} onClose={() => setOpen(false)} />, document.body)}
   </>;
 }

@@ -5,8 +5,8 @@ import test from "node:test";
 import { createCommentApi } from "../features/community/api/commentApi.ts";
 import { createPostApi } from "../features/community/api/postApi.ts";
 import { selectCommunitySource } from "../features/community/source.ts";
-import type { PostSummary } from "../features/community/types/post.ts";
-import { appendPosts, pickCategory } from "../features/community/utils/postList.ts";
+import type { PostPage, PostSummary } from "../features/community/types/post.ts";
+import { appendPosts, createPostListRequest, findPostListAnchor, pickCategory, type PostListState } from "../features/community/utils/postList.ts";
 import type { Account } from "../features/member/types/account.ts";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { authorFeedHref, authorLabel } from "../features/community/utils/author.ts";
@@ -122,6 +122,49 @@ test("#104-S1 다음 페이지는 커서를 붙여 요청하고, 마지막 페�
 
   assert.equal(calls[0].url, "/api/v1/posts?category=LIFE&size=20&cursor=31");
   assert.equal(page.nextCursor, null);
+});
+
+test("#1032-S8 목록은 누적 조회수와 0을 읽고 구버전 응답의 조회수는 undefined로 둔다", async () => {
+  const { api } = server(() => Response.json({
+    posts: [{ ...summaryDto(7), viewCount: 12 }, { ...summaryDto(6), viewCount: 0 }, summaryDto(5)],
+    nextCursor: null,
+  }));
+
+  const page = await api.list({ category: "LIFE" });
+
+  assert.deepEqual(page.posts.map(({ id, viewCount }) => [id, viewCount]), [
+    ["7", 12], ["6", 0], ["5", undefined],
+  ]);
+});
+
+test("#1032-S8 목록의 조회수가 음수이면 응답 읽기가 실패한다", async () => {
+  const { api } = server(() =>
+    Response.json({ posts: [{ ...summaryDto(7), viewCount: -1 }], nextCursor: null }),
+  );
+
+  await assert.rejects(api.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" });
+});
+
+test("#1032-S7 열람 등록은 글의 views 경로로 본문 없이 POST를 보낸다", async () => {
+  const { api, calls } = server(() => new Response(null, { status: 204 }));
+
+  await api.registerView("7");
+
+  assert.deepEqual(calls, [{ url: "/api/v1/posts/7/views", method: "POST", body: undefined }]);
+});
+
+test("#1032-S7 열람 등록이 403 CONSENT_REQUIRED를 받으면 onError를 부르고 요청은 실패한다", async () => {
+  const notified: ApiError[] = [];
+  const http = createApiClient({
+    fetch: async () => Response.json({ code: "CONSENT_REQUIRED" }, { status: 403 }),
+    onError: (error) => { notified.push(error); },
+  });
+  const api = createPostApi(http);
+
+  await assert.rejects(api.registerView("7"), { name: "ApiError", status: 403, code: "CONSENT_REQUIRED" });
+  assert.deepEqual(notified.map(({ status, code }) => ({ status, code })), [
+    { status: 403, code: "CONSENT_REQUIRED" },
+  ]);
 });
 
 test("#859-S4 글 목록과 상세에서 탈퇴 작성자 번호는 null로 두고 숫자 번호는 문자열로 바꾼다", async () => {
@@ -457,4 +500,82 @@ test("#104-S13 더 보기로 받은 글을 뒤에 이어 붙이고, 겹친 글�
     merged.map((post) => post.id),
     summaries(25, 1).map((post) => post.id),
   );
+});
+
+test("#1032-S3 카테고리를 바꾸면 늦게 도착한 이전 카테고리의 글을 표시하지 않는다", async () => {
+  const lifeNext = Promise.withResolvers<PostPage>();
+  const carePosts = summaries(50, 50).map((post) => ({ ...post, category: "CARE" }));
+  const visible: PostListState[] = [];
+  const onChange = (state: PostListState) => visible.push(state);
+  const life = createPostListRequest({
+    category: "LIFE",
+    fetchPage: async ({ cursor }) => cursor ? lifeNext.promise : { posts: summaries(25, 6), nextCursor: "6" },
+    onChange,
+  });
+  await life.load();
+  const pending = life.load();
+  life.cancel();
+  const care = createPostListRequest({
+    category: "CARE",
+    fetchPage: async () => ({ posts: carePosts, nextCursor: null }),
+    onChange,
+  });
+  await care.load();
+  lifeNext.resolve({ posts: summaries(5, 1), nextCursor: null });
+  await pending;
+
+  assert.deepEqual(visible.at(-1), {
+    kind: "ready",
+    loaded: { posts: carePosts, nextCursor: null, pageCount: 1 },
+  });
+});
+
+test("#1032-S3 목록 끝 이벤트가 겹쳐도 현재 커서를 한 번만 요청한다", async () => {
+  const careNext = Promise.withResolvers<PostPage>();
+  const calls: { category: string; cursor?: string }[] = [];
+  const visible: PostListState[] = [];
+  const first = summaries(25, 6).map((post) => ({ ...post, category: "CARE" }));
+  const last = summaries(6, 1).map((post) => ({ ...post, category: "CARE" }));
+  const care = createPostListRequest({
+    category: "CARE",
+    fetchPage: async (input) => {
+      calls.push(input);
+      return input.cursor ? careNext.promise : { posts: first, nextCursor: "6" };
+    },
+    onChange: (state) => visible.push(state),
+  });
+  await care.load();
+  const pending = care.load();
+  await Promise.all([care.load(), care.load()]);
+  careNext.resolve({ posts: last, nextCursor: null });
+  await pending;
+
+  assert.deepEqual(calls, [{ category: "CARE", cursor: undefined }, { category: "CARE", cursor: "6" }]);
+  assert.deepEqual(visible.at(-1), {
+    kind: "ready",
+    loaded: { posts: [...first, ...last.slice(1)], nextCursor: null, pageCount: 2 },
+  });
+});
+
+test("#1032-S10 새 글이 앞에 쌓이면 새 커서를 따라가 읽던 글의 위치를 복원한다", async () => {
+  const restore = { ids: summaries(25, 1).map((post) => post.id), anchorId: "4", offset: 200, pageCount: 2 };
+  const requests: (string | undefined)[] = [];
+  const visible: PostListState[] = [];
+  const list = createPostListRequest({
+    category: "LIFE",
+    restore,
+    fetchPage: async ({ cursor }) => {
+      requests.push(cursor);
+      if (!cursor) return { posts: summaries(45, 26), nextCursor: "26" };
+      if (cursor === "26") return { posts: summaries(25, 6), nextCursor: "6" };
+      return { posts: summaries(5, 1), nextCursor: null };
+    },
+    onChange: (state) => visible.push(state),
+  });
+  await list.load();
+
+  assert.deepEqual(requests, [undefined, "26", "6"]);
+  const result = visible.at(-1);
+  assert.equal(result?.kind, "ready");
+  assert.equal(findPostListAnchor(restore, result.loaded.posts), "4");
 });

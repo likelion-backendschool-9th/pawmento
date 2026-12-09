@@ -9,19 +9,6 @@
   /* 본문 하단 패딩을 상쇄해 이미지가 하단 메뉴 바로 위까지 닿게 한다. */
   margin-bottom: -24px;
 }
-.label {
-  margin: 0 0 4px;
-  font-size: 10px;
-  letter-spacing: 1.7px;
-  color: var(--mode-muted, #6f7d62);
-}
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.6px;
-}
 .petCard {
   padding: 17px 18px 12px;
   background: var(--surface-card);
@@ -171,3 +158,20 @@
     font-size: 21px;
   }
 }
+/* 이용 제한 중 카드 (#1017-R7) */
+.suspension {
+  flex-shrink: 0;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--text-danger);
+  border-radius: 23px;
+  color: var(--text-primary);
+}
+.suspension h2 { margin: 0 0 6px; font-size: 17px; }
+.suspension p { margin: 6px 0; line-height: 1.5; }
+.suspension dl { display: grid; gap: 6px; margin: 10px 0; }
+.suspension dl div { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; }
+.suspension dt { color: var(--text-secondary); }
+.suspension dd { margin: 0; overflow-wrap: anywhere; }
+.suspension a { color: inherit; text-decoration: underline; }

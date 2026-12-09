@@ -13,7 +13,12 @@ export type Account = {
   locationConsentRequired?: true;
   // 비밀번호 없이 소셜로만 가입했다. 탈퇴 창이 비밀번호 대신 가입 이메일로 본인 확인을 받는다. false일 때만 칸을 만든다 (#701-S3, #446)
   hasPassword?: false;
+  // 지금 이용 정지 중이다. 끝나는 시각(UTC ISO-8601)과 회원에게 보이는 사유이고, 정지 중일 때만 칸을 만든다.
+  // 마이페이지가 ‘이용 제한 중’ 카드를 그린다 (#1017-R7)
+  suspension?: AccountSuspension;
 };
+
+export type AccountSuspension = { endsAt: string; reason: string };
 
 export type Credentials = { email: string; password: string };
 

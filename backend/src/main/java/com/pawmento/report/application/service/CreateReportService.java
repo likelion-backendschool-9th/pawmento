@@ -14,6 +14,7 @@ import com.pawmento.report.application.exception.ReportSnapshotChangedException;
 import com.pawmento.report.application.exception.ReportTargetNotFoundException;
 import com.pawmento.report.application.port.in.CreateReportCommand;
 import com.pawmento.report.application.port.in.CreateReportUseCase;
+import com.pawmento.report.application.port.out.CheckReporterSuspensionPort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
 import com.pawmento.report.application.port.out.LockReportSnapshotMediaPort;
@@ -40,11 +41,14 @@ public class CreateReportService implements CreateReportUseCase {
 	private final LockReportSnapshotMediaPort lockReportSnapshotMediaPort;
 	private final LoadLatestReportPort loadLatestReportPort;
 	private final SaveReportPort saveReportPort;
+	private final CheckReporterSuspensionPort reporterSuspension;
 	private final Clock clock;
 
 	@Override
 	@Transactional
 	public Long create(CreateReportCommand command) {
+		// 정지 중인 회원은 대상 확인보다 먼저 거절한다. 대상이 있는지 알려 주지 않는다 (#1017-R3)
+		reporterSuspension.requireNotSuspended(command.memberId());
 		TargetType type = TargetType.from(command.targetType());
 		Long targetId = command.targetId();
 		// 작성자를 알려고 먼저 잠그지 않고 읽는다

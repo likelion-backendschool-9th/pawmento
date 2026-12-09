@@ -30,7 +30,7 @@ public class EditCommentService implements EditCommentUseCase {
 	@Override
 	@Transactional
 	public CommentResult edit(EditCommentCommand command) {
-		communityAccess.requireAccess(command.memberId());
+		communityAccess.requireWriteAccess(command.memberId());
 		loadPostPort.findVisibleByIdForInteraction(command.postId()).orElseThrow(CommentNotFoundException::new);
 		Comment comment = loadCommentPort.findVisibleComment(command.postId(), command.commentId())
 			.orElseThrow(CommentNotFoundException::new);

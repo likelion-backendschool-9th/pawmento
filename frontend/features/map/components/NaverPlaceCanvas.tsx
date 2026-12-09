@@ -13,6 +13,7 @@ import { layoutRegionLabels } from "../utils/regionLabels";
 import { boundsAround } from "../utils/nearby";
 import { PLACE_STYLE, placeMarkup } from "../utils/placeMarkup";
 import {
+  clusterTargetZoom,
   clusterZoomReady,
   fitMargin,
   searchFitMargin,
@@ -351,6 +352,7 @@ export function NaverPlaceCanvas({
         const y = offset.y - originY;
         return { id: place.id, x, y, size: place.id === selected ? 52 : 34 };
       });
+      const pinById = new Map(pins.map((pin) => [pin.id, pin]));
       const viewport = { width, height };
       const worldOrigin = projection.fromCoordToOffset(new maps.LatLng(0, 0));
       const groups = latest.current.areaLoading === undefined
@@ -418,9 +420,16 @@ export function NaverPlaceCanvas({
         button.addEventListener("click", (event) => {
           event.stopPropagation();
           const members = group.ids.map((member) => byId.get(member)!);
-          const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
+          const { point } = clusterCenter(members);
           const zoom = current.getZoom();
-          if ((!latitudeSpan && !longitudeSpan) || zoom >= current.getMaxZoom()) {
+          // 검색창·칩과 시트가 덮은 곳을 뺀, 실제로 보이는 영역에 맞춰 확대하고 그 가운데에 묶음을 둔다
+          const covered = latest.current.coveredBottom?.() ?? 0;
+          const margin = fitMargin(height, covered);
+          const targetZoom = clusterTargetZoom(
+            group.ids.map((member) => pinById.get(member)!), zoom, current.getMaxZoom(),
+            { width: width - margin.left - margin.right, height: height - margin.top - margin.bottom },
+          );
+          if (targetZoom === null) {
             latest.current.onClusterOpen({ places: members, note });
             return;
           }
@@ -429,12 +438,15 @@ export function NaverPlaceCanvas({
             focusAfterZoom.current = { ids: group.ids, sawLoading: false };
           }
           latest.current.onSelect(null);
-          const center = new maps.LatLng(point.latitude, point.longitude);
+          const target = new maps.LatLng(point.latitude, point.longitude);
+          const offset = regionCenterOffset(zoom, targetZoom, height, covered);
+          const pixel = projection.fromCoordToOffset(target);
+          const center = offset === 0 ? target : projection.fromOffsetToCoord(new maps.Point(pixel.x, pixel.y - offset));
           if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            current.setZoom(zoom + 1, false);
+            current.setZoom(targetZoom, false);
             current.setCenter(center);
           } else {
-            current.morph(center, zoom + 1);
+            current.morph(center, targetZoom);
           }
         });
         buttons.set(key, button);

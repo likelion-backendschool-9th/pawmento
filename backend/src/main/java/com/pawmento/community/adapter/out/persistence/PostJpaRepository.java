@@ -108,9 +108,9 @@ interface PostJpaRepository extends JpaRepository<PostJpaEntity, Long> {
 	@Query("select p.id from PostJpaEntity p where p.authorId = :authorId order by p.id")
 	List<Long> findIdsByAuthorId(@Param("authorId") Long authorId);
 
-	// #155-S34 엔티티로 읽지 않고 글 행만 잠근다. 행이 없으면 비어 있다
+	// 열람 등록과 하드 삭제가 엔티티를 읽기 전에 같은 글 행을 잠근다. 행이 없으면 비어 있다
 	@Query(value = "select id from posts where id = :id for update", nativeQuery = true)
-	Optional<Long> lockForPurge(@Param("id") Long id);
+	Optional<Long> lockByIdForUpdate(@Param("id") Long id);
 
 	// 댓글과 좋아요·북마크의 공유 잠금은 글 숨김·파기와 순서대로 처리된다
 	@Query(value = "select id from posts where id = :id for share", nativeQuery = true)

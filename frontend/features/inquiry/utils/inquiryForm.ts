@@ -12,8 +12,8 @@ export const INQUIRY_CATEGORIES = [
 export type InquiryCategory = (typeof INQUIRY_CATEGORIES)[number][0];
 
 // 회원에게 위치 철회 접수를 여는지. 서버 스위치(PAWMENTO_INQUIRY_LOCATION_WITHDRAWAL_ENABLED)는 위치 동의 확인과
-// 저장 위치 삭제 처리기가 배포 환경에서 동작하는 것을 확인한 뒤 켠다. 그때 이 값도 true로 바꾼다. 꺼져 있으면 유형 목록에
-// 위치 철회가 없고, 약관·정책 화면의 철회 카드는 메일 앱 열기(#828)를 그대로 쓴다. 관리자 처리 화면은 이 값과 관계없다 (PR #1011 리뷰)
+// 저장 위치 삭제 처리기가 배포 환경에서 동작하는 것을 확인한 뒤 켠다. 그때 이 값도 true로 바꾼다.
+// 꺼져 있는 동안에는 일반 문의와 약관의 문의 이메일로 요청을 받는다 (PR #1097).
 export const LOCATION_WITHDRAWAL_OPEN = false;
 
 // 회원 문의 화면의 유형 목록. 접수를 열기 전에는 위치 철회를 고를 수 없다. 내 문의 내역의 유형 이름은 INQUIRY_CATEGORIES로 읽는다
@@ -29,8 +29,10 @@ const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(INQUIRY_CATEG
 
 // 위치 철회 문의는 제목을 채워 두고 내용은 비워도 보낼 수 있다. 철회를 동의보다 어렵게 만들지 않기 위해서다 (#956-R6)
 export const LOCATION_WITHDRAWAL_TITLE = "위치정보 동의 철회 요청";
-// 약관·정책 화면의 철회 카드가 여는 주소의 값이다 (`/inquiry?category=location`)
+// 전용 접수를 연 뒤 `/inquiry?category=location`에서 위치 철회 유형을 미리 선택한다.
 export const LOCATION_WITHDRAWAL_QUERY = "location";
+// 위치 철회 문의의 접수일부터 처리 기한까지의 일수 (#956-R6)
+export const LOCATION_WITHDRAWAL_DAYS = 10;
 
 export function isLocationWithdrawal(category: InquiryCategory) {
   return category === "LOCATION_WITHDRAWAL";

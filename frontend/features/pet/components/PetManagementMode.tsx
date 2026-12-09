@@ -20,7 +20,7 @@ export function PetManagementMode({
   pet: ManagedPet;
   changeMode: (petId: string, mode: ManagedPet["mode"]) => Promise<void>;
   href: string;
-  /** 복귀 버튼은 하나다. 목록 진입은 ‘함께하는 친구들’, 프로필·직접 진입은 ‘프로필로 돌아가기’ (#856) */
+  /** 목록 진입은 ‘함께하는 친구들’, 직접 진입은 ‘프로필 수정으로 돌아가기’ */
   backLabel: string;
   onBack: () => void;
   onSaved: () => void;

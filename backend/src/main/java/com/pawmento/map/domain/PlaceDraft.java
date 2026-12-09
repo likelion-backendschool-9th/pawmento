@@ -12,6 +12,12 @@ public record PlaceDraft(PlaceCategory category, String sourceId, String name, S
 		double latitude, double longitude, boolean open24h, Open24hBasis open24hBasis, String openingHours,
 		String closedDays, Instant sourceUpdatedAt) {
 
+	/** 지도에 보이는 정보. 같은 장소가 여러 번 들어왔는지 가리는 데 쓴다(#1069). */
+	public PlaceVisibleInfo visibleInfo() {
+		return new PlaceVisibleInfo(name, address, phone, latitude, longitude, open24h, open24hBasis, openingHours,
+				closedDays);
+	}
+
 	/** 검색용으로 정규화한 이름(#195). 장소를 저장할 때 함께 남긴다. */
 	public String nameKey() {
 		return PlaceSelection.comparableName(name);

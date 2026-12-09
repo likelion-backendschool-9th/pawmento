@@ -68,7 +68,7 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
         });
     },
     signIn(input: Credentials) {
-      validateCredentials(input);
+      validateCredentials(input, "sign-in");
       return api
         .signIn({
           ...input,

@@ -50,9 +50,19 @@ abstract class PostReactionFixtures {
 	}
 
 	Member loginWithPet() throws Exception {
+		return login(true);
+	}
+
+	Member loginWithoutPet() throws Exception {
+		return login(false);
+	}
+
+	private Member login(boolean withPet) throws Exception {
 		String email = UUID.randomUUID() + "@test.example";
 		long id = signUp.signUp(signUpTokens.command(email, PASSWORD, "보호자")).id();
-		pets.createReadyPet(id, "콩이", "DOG", null);
+		if (withPet) {
+			pets.createReadyPet(id, "콩이", "DOG", null);
+		}
 		var login = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 			.content("""
 				{"email":"%s","password":"%s"}

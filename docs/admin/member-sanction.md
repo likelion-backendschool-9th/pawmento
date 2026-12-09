@@ -97,7 +97,7 @@
   - 관리자 화면은 정지 직후 `mailSent: false`이면 ‘안내 메일을 보내지 못했어요. 메일 다시 보내기를 눌러 주세요.’를 보이고, 이용 정지 영역의 메일 상태(R5)에 ‘메일 다시 보내기’를 둔다.
   - 다시 보내도 계속 실패하면 메일 서버 문제다. 담당자는 서버 `.env`의 메일 설정(`SPRING_MAIL_*`)과 백엔드 로그를 확인해 고친 뒤 다시 보낸다. 그동안 회원은 쓰려고 할 때 거절 안내(R3)와, 로그인하면 마이페이지 카드로 사유와 기간을 본다.
 - 메일은 member가 비밀번호 변경 메일(`SendPasswordChangeMailPort`)과 같은 방식으로 새 out 포트(`SendSuspensionMailPort`)와 SMTP 어댑터로 보낸다. 받는 주소는 회원의 가입 이메일이다.
-- 회원 정보 `GET /api/v1/members/me` 응답에 `suspension`(지금 정지면 `{endsAt, reason}`, 아니면 null)을 더한다. 같은 회원 응답을 쓰는 로그인·가입·닉네임 변경 응답에도 같은 값이 들어간다. (고침 #1035: 회원 응답을 한 곳에서 만들어 응답마다 값이 달라지지 않게 함) 마이페이지는 이 값이 있으면 ‘이용 제한 중’ 카드에 사유, 끝나는 시각(한국 시간), 막히는 기능, ‘문의하기로 이의 신청’ 링크와 문의 이메일을 보인다. 기간이 지나거나 해제되면 다음 조회부터 카드가 사라진다.
+- 회원 정보 `GET /api/v1/members/me` 응답에 `suspension`(지금 정지면 `{endsAt, reason}`, 아니면 null)을 더한다. 같은 회원 응답을 쓰는 로그인·가입·닉네임 변경 응답에도 같은 값이 들어간다. (고침 #1035: 회원 응답을 한 곳에서 만들어 응답마다 값이 달라지지 않게 함) 마이페이지는 이 값이 있으면 ‘이용 제한 중’ 카드에 사유, 끝나는 시각(한국 시간), 막히는 기능, ‘문의하기로 이의 신청’ 링크와 문의 이메일을 보인다. 기간이 지나거나 해제되면 다음 조회부터 카드가 사라진다. 서버 세션은 설정에 들어올 때마다 회원 정보를 다시 읽으므로, 앱을 연 채 정지되거나 해제돼도 설정에 다시 들어오면 지금 상태가 보인다. 다시 읽기가 실패하면 받아 둔 정보로 보인다. (고침 #1037: PR #1055 리뷰)
 - 탈퇴 처리 중인 회원은 메일만 받는다(로그인하지 않으므로 마이페이지를 보지 않는다). 메일을 보내지 못하면 위의 다시 보내기로 보낸다. 다시 보내기 전에 복구하면 로그인 뒤 마이페이지 카드로 본다.
 
 ## 화면과 데이터 흐름
@@ -106,9 +106,9 @@
 | --- | --- |
 | member | 새 테이블 `member_suspension`과 도메인. 입력 포트 `SuspendMemberUseCase`(스위치 확인 → 회원 행 잠금(`LoadMemberPort.loadForSuspension`) → 지금 정지 확인 → 저장 → 커밋 뒤 메일), `LiftMemberSuspensionUseCase`, `ListMemberSuspensionsUseCase`, `CheckMemberSuspensionUseCase`(지금 정지 또는 없음), `ResendSuspensionNoticeUseCase`. 처음 보내기와 다시 보내기는 같은 발송 절차(정지 행 잠금 → 지금 정지·미발송 확인 → `notice_attempted_at` 커밋 → 정지 행 잠금 → 메일 → `notice_sent_at` 또는 `notice_failed_at`, 받았는지 모르면 남기지 않음 (고침 #1035: PR #1040 재리뷰))를 쓴다. 메일은 새 out 포트 `SendSuspensionMailPort`와 `adapter/out/mail/` 어댑터. 정지 스위치는 새 out 포트 `CheckMemberSuspensionSwitchPort`와 `adapter/out/config/` 어댑터로 읽는다(서비스는 설정을 직접 읽지 않는다, #674). 회원 응답에 `suspension`. 하드 삭제 때 회원의 정지 행을 먼저 지운다 (고침 #1035: 회원 행 잠금 조회와 스위치 포트를 이름으로 적음) |
 | admin 백엔드 | `AdminMemberController`에 네 API(정지, 해제, 이력, 메일 다시 보내기)를 더한다. 서비스가 `CheckAdminAccessPort`로 관리자를 확인하고, `adapter/out/member/` 어댑터가 member 입력 포트를 부른다. 회원 찾기는 기본 조회와 같은 대상 기준을 쓴다 |
-| community | `CommunityAccess`에 쓰기 확인을 더해 글·댓글 쓰기·고치기와 좋아요 누르기 서비스가 부른다. 새 out 포트의 어댑터가 member의 `CheckMemberSuspensionUseCase`를 부른다 |
+| community | `CommunityAccess`에 쓰기 확인을 더해 글·댓글 쓰기·고치기와 좋아요 누르기 서비스가 부른다. 새 out 포트의 어댑터가 member의 `CheckMemberSuspensionUseCase`를 부른다. 좋아요 취소는 지금처럼 반려동물 확인만 한다 |
 | report | `CreateReportService`가 새 out 포트로 같은 확인을 한다 |
-| 공통 | `ErrorCode`에 `MEMBER_SUSPENDED`(403)를 더한다. 정지 예외를 어디에 둘지(공통 또는 도메인마다)는 구현 PR에서 정한다 |
+| 공통 | `ErrorCode`에 `MEMBER_SUSPENDED`(403)를 더한다. 정지 예외(`MemberSuspendedException`, 끝나는 시각·사유)는 member에 두고 `CheckMemberSuspensionUseCase.requireNotSuspended`가 던진다. 문구는 문의 이메일 설정을 아는 `MemberExceptionHandler`가 만든다. 위치정보 동의 확인(`LocationConsentRequiredException`)과 같은 방식이라, community·report 어댑터는 member 입력 포트를 부르기만 한다 (고침 #1036: 구현 PR에서 정함) |
 | admin 프론트 | `adminMemberApi.ts`에 네 요청, 새 `AdminMemberSuspension` 영역을 `AdminMemberExtras` 아래에 두고, 기본 정보의 계정 상태 옆 ‘정지 중’ 표시를 그 상태로 그린다. 데모 출처도 같은 모양 |
 | 커뮤니티·신고 프론트 | R6대로 서버 문구가 보이는지 확인한다 |
 | 마이페이지 프론트 | 회원 정보의 `suspension`으로 ‘이용 제한 중’ 카드를 그린다(R7) |
@@ -213,10 +213,12 @@
 
 ### #1017-S9 정지된 회원에게 알린다 (R7) [테스트·직접]
 
-- Given 반려동물이 없는 회원 A를 관리자가 7일, 사유 ‘광고 글 반복 게시’로 정지한다.
+- Given 반려동물이 있는 회원 A를 관리자가 7일, 사유 ‘광고 글 반복 게시’로 정지한다. (고침 #1037: 반려동물이 0마리인 회원은 #626대로 마이페이지 대신 첫 선택 화면으로 가서 카드를 볼 수 없다)
 - Then A의 가입 이메일로 메일이 한 통 가고, 본문에 사유, 끝나는 시각(한국 시간), 막히는 기능, 문의하기와 문의 이메일이 있다. 응답의 `mailSent`는 true다.
 - When A가 로그인해 마이페이지를 연다.
 - Then ‘이용 제한 중’ 카드에 같은 사유와 끝나는 시각, ‘문의하기로 이의 신청’ 링크와 문의 이메일이 보인다. `GET /members/me`의 `suspension`은 `{endsAt, reason}`이다.
+- Given 반려동물이 없는 회원 E를 정지한다.
+- Then E는 메일로 사유와 기간을 안다. 로그인하면 첫 선택 화면으로 가고 마이페이지 카드는 보지 않는다. `GET /members/me`의 `suspension`은 A와 같이 온다. (고침 #1037)
 - Given 메일 발송이 실패한다.
 - Then 정지는 저장되고 201이며 `mailSent`는 false다. 관리자 화면에 ‘안내 메일을 보내지 못했어요. 메일 다시 보내기를 눌러 주세요.’와 ‘메일 다시 보내기’가 보이고, 회원 이메일 주소는 화면과 응답 어디에도 없다. 이력의 `noticeSentAt`은 null이다.
 - When 메일 서버가 돌아온 뒤 관리자가 ‘메일 다시 보내기’를 누른다.
@@ -281,7 +283,7 @@
    - 선행: 1
    - 파일: `global/error/ErrorCode.java`(`MEMBER_SUSPENDED`), `community/application/service/CommunityAccess.java`와 쓰기 서비스 다섯 곳, `community/application/port/out/`·`community/adapter/out/member/`, `report/application/service/CreateReportService.java`, `report/application/port/out/`·`report/adapter/out/member/`
    - 확인: `./gradlew test --tests 'com.pawmento.community.*' --tests 'com.pawmento.report.*' --tests '*MemberSuspension*'`
-   - 리뷰: community·report 담당
+   - 리뷰: community 담당. report는 admin 담당 범위라 따로 받지 않는다. member 입력 포트에 `requireNotSuspended`를 더하므로 member 담당 리뷰도 받는다 (고침 #1036)
 3. 관리자 화면에 이용 정지 영역을 붙이고 데모를 같은 화면으로 둔다. 마이페이지에 ‘이용 제한 중’ 카드를 둔다. 커뮤니티·신고 화면이 서버 문구를 보이는지 확인한다 — S1, S5, S6, S8, S9(화면), S2(화면)
    - 선행: 1(실제 연결 확인은 1·2 머지 뒤)
    - 파일: `features/admin/api/adminMemberApi.ts`·`adminMemberSource.ts`, `features/admin/types/adminMember.ts`, `features/admin/utils/memberSuspensionState.ts`, `features/admin/utils/adminPreviewData.ts`, `features/admin/components/AdminMemberSuspension.tsx`·`AdminMemberScreen.tsx`·`AdminMemberPreview.tsx`, `tests/admin-member-suspension.test.ts`
@@ -305,11 +307,11 @@ PR을 세 번 올리므로 서브 이슈로 나눈다. 4는 코드 변경 없이
 - 기간이 끝났을 때 상태를 바꾸는 스케줄러를 두지 않는다. 지금 정지는 끝나는 시각과 지금 시각을 비교해 정한다.
 - 정지 사유는 회원에게 그대로 보인다. 약관 제12조 ②의 ‘이유와 기간을 알린다’는 정지 메일과 마이페이지 카드로 채운다. 이의 신청은 문의하기와 문의 이메일 둘 다로 받는다. 문의하기는 정지 중에도 쓸 수 있고, 앱에 들어오지 않는 회원은 메일로 신청할 수 있다. 정지할 때 관리자만 보는 메모는 따로 두지 않는다. (12/9 결정, PR #1018 리뷰)
 - 회원 식별자는 네 API 모두 주소가 아니라 본문으로 받는다(#665와 같음).
+- 정지된 회원의 글·댓글 쓰기·고치기와 좋아요를 막는 확인을 admin 담당이 커뮤니티 코드(`CommunityAccess` 뒤, 새 out 포트와 member 어댑터)에 만든다. 커뮤니티 담당이 확인했고(12/9, 구두), 구현 PR에서 커뮤니티 변경을 리뷰받는다. 신고(report)는 admin 담당 범위다. (고침 #1036)
 
 ## 확인할 것
 
 - **member 담당**: 정지 테이블과 다섯 입력 포트를 member에 두는 것, 회원 행 잠금(`LoadMemberPort.loadForSuspension`)으로 지금 정지를 하나로 지키는 것, 정지 스위치 out 포트, 하드 삭제 어댑터에 한 줄 더하는 것. 탈퇴 처리 중 회원을 정지할 수 있게 둔 것(R1). 정지 메일 out 포트·SMTP 어댑터, 보내지 못한 메일을 member가 다시 보내는 것(정지 행 잠금으로 한 통만), 회원 응답(`GET /members/me`와 로그인·가입·닉네임 변경)의 `suspension`(R7).
-- **community·report 담당**: 막는 요청 목록(R3), 확인 위치(`CommunityAccess` 뒤, 신고는 대상 확인 전), 공통 `ErrorCode`에 `MEMBER_SUSPENDED`를 더하는 것.
 - **약관 담당**: 이용약관 제12조 ②의 ‘알림’을 정지 메일과 마이페이지 카드로 채우는 것. 게시된 제12조 ②의 이의 신청 경로 ‘문의 이메일’을 ‘앱의 문의하기 또는 문의 이메일’로 고치는 것(R3·R7 안내와 맞춤, PR #1018 리뷰). 제12조 ① 확인할 것 5번(정지 기능이 생기면 맞춘다)을 이 이슈 머지 때 고치는 것.
 
 ## 참고

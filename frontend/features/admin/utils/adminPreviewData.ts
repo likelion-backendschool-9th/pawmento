@@ -10,6 +10,7 @@ import type {
 import type { ActivationDay, AdminOverviewSource } from "../types/adminOverview.ts";
 import type {
   AdminMemberListRow, AdminMemberListRowPage, AdminMemberReportItem, AdminMemberReportPage, AdminMemberReportQuery, AdminMemberReportSource, MemberReportRelation,
+  AdminMemberSuspension, AdminMemberSuspensionSource,
 } from "../types/adminMember.ts";
 import { normalizeQuestionInput } from "./questionListState.ts";
 import { addDays } from "./overviewState.ts";
@@ -417,4 +418,54 @@ export function previewErrors(period: 7 | 30) {
     failed: row.failed + earlierPeriodCounts[index][0],
     completed: row.completed + earlierPeriodCounts[index][1],
   }));
+}
+
+// 데모 이용 정지 출처 (#1017-R5, #1017-S8). 예시 회원의 정지를 이 출처 안에만 두고 업무 API는 부르지 않는다.
+// 진입점이 한 번 만들어 들고 있으면 메뉴를 옮겨도 정지 상태가 이어진다. 정지 안내 메일은 늘 보낸 것으로 둔다
+export function createPreviewSuspensionSource(now: () => Date = () => new Date()): AdminMemberSuspensionSource {
+  // 회원 ID별 정지. 최근 정지가 앞이다
+  const store = new Map<string, AdminMemberSuspension[]>([["예시-102", [{
+    suspensionId: "1", startsAt: "2026-11-01T05:00:00Z", endsAt: "2026-11-04T05:00:00Z", reason: "광고 글 반복 게시",
+    suspendedBy: PREVIEW_ADMIN_ID, liftedAt: "2026-11-02T01:00:00Z", liftedBy: PREVIEW_ADMIN_ID, liftReason: "오신고 확인",
+    noticeAttemptedAt: "2026-11-01T05:00:00Z", noticeSentAt: "2026-11-01T05:00:01Z", noticeFailedAt: null,
+  }]]]);
+  let nextId = 2;
+  const find = (memberId: string) => {
+    if (!members.some(({ id }) => id === memberId)) throw new ApplicationError("NOT_FOUND", "회원을 찾을 수 없어요.");
+    return store.get(memberId) ?? [];
+  };
+  const activeOf = (items: AdminMemberSuspension[]) =>
+    items.find((item) => item.liftedAt === null && Date.parse(item.endsAt) > now().getTime()) ?? null;
+  const changed = () => new ApplicationError("CONFLICT", "이미 끝났거나 바뀐 정지예요. 다시 불러와 주세요.");
+  return {
+    async history(memberId) {
+      const items = find(memberId);
+      return { active: activeOf(items), items: [...items] };
+    },
+    async suspend({ memberId, days, reason }) {
+      const items = find(memberId);
+      if (activeOf(items)) throw new ApplicationError("CONFLICT", "이미 정지된 회원이에요. 해제한 뒤 다시 정지해 주세요.");
+      const start = now();
+      const at = start.toISOString();
+      const suspension: AdminMemberSuspension = {
+        suspensionId: String(nextId++), startsAt: at, endsAt: new Date(start.getTime() + days * 86_400_000).toISOString(),
+        reason: reason.trim(), suspendedBy: PREVIEW_ADMIN_ID, liftedAt: null, liftedBy: null, liftReason: null,
+        noticeAttemptedAt: at, noticeSentAt: at, noticeFailedAt: null,
+      };
+      store.set(memberId, [suspension, ...items]);
+      return { suspensionId: suspension.suspensionId, mailSent: true };
+    },
+    async lift({ memberId, suspensionId, reason }) {
+      const items = find(memberId);
+      const active = activeOf(items);
+      if (!active || active.suspensionId !== suspensionId) throw changed();
+      const lifted = { ...active, liftedAt: now().toISOString(), liftedBy: PREVIEW_ADMIN_ID, liftReason: reason.trim() };
+      store.set(memberId, items.map((item) => item === active ? lifted : item));
+    },
+    async resendNotice({ memberId, suspensionId }) {
+      const active = activeOf(find(memberId));
+      if (!active || active.suspensionId !== suspensionId) throw changed();
+      throw new ApplicationError("CONFLICT", "이미 안내 메일을 보냈어요.");
+    },
+  };
 }

@@ -57,10 +57,10 @@ export function createLifeUseCases(
     if (!value) throw Error("게시글을 찾을 수 없어요.");
     return value;
   };
-  const family = (state: LifeState, actor: Actor, petId: string) => {
+  const family = (state: LifeState, ownerId: string, petId: string) => {
     let value = state.families.find((item) => item.petId === petId);
     if (!value) {
-      value = { petId, ownerId: actor.id, members: [], invites: [] };
+      value = { petId, ownerId, members: [], invites: [] };
       state.families.push(value);
     }
     return value;
@@ -298,9 +298,15 @@ export function createLifeUseCases(
         requireOwner(card.ownerId, actor);
         state.postcards = state.postcards.filter((item) => item.id !== id);
       }),
+    seedDemoFamilyMember: (ownerId: string, petId: string, name: string) =>
+      mutate((state) => {
+        const value = family(state, ownerId, petId);
+        if (value.members.some((member) => member.actorId === "demo")) return;
+        value.members.push({ id: runtime.id(), actorId: "demo", name, role: "EDITOR" });
+      }, true),
     inviteFamily: (actor: Actor, petId: string, role: FamilyRole) =>
       mutate((state) => {
-        const value = family(state, actor, petId);
+        const value = family(state, actor.id, petId);
         requireOwner(value.ownerId, actor);
         if (!["EDITOR", "VIEWER"].includes(role))
           throw Error("역할을 선택해 주세요.");
@@ -351,7 +357,7 @@ export function createLifeUseCases(
       role: FamilyRole,
     ) =>
       mutate((state) => {
-        const value = family(state, actor, petId);
+        const value = family(state, actor.id, petId);
         requireOwner(value.ownerId, actor);
         if (!["EDITOR", "VIEWER"].includes(role))
           throw Error("역할을 확인해 주세요.");
@@ -361,13 +367,13 @@ export function createLifeUseCases(
       }),
     removeFamilyMember: (actor: Actor, petId: string, memberId: string) =>
       mutate((state) => {
-        const value = family(state, actor, petId);
+        const value = family(state, actor.id, petId);
         requireOwner(value.ownerId, actor);
         value.members = value.members.filter((item) => item.id !== memberId);
       }),
     revokeInvite: (actor: Actor, petId: string, id: string) =>
       mutate((state) => {
-        const value = family(state, actor, petId);
+        const value = family(state, actor.id, petId);
         requireOwner(value.ownerId, actor);
         value.invites = value.invites.filter((item) => item.id !== id);
       }),

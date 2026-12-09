@@ -109,7 +109,8 @@ export function StaticPlaceCanvas({
     if (members.length < 2) return;
     const { point, latitudeSpan, longitudeSpan } = clusterCenter(members);
     const needed = Math.max(latitudeSpan / STATIC_SPAN.latitude, longitudeSpan / STATIC_SPAN.longitude) * 1.5;
-    const nextScale = Math.max(0.04, scale / 2, needed);
+    // 한 번에 묶음 범위로 확대한다(고침 #1007). 적어도 두 배는 확대한다
+    const nextScale = Math.max(0.04, Math.min(scale / 2, needed));
     if ((!latitudeSpan && !longitudeSpan) || nextScale >= scale) {
       onClusterOpen({ places: members, note: areaNote });
       return;
