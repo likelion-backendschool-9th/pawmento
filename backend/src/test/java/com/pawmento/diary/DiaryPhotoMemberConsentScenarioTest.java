@@ -25,6 +25,7 @@ import com.pawmento.diary.application.port.in.EditDiaryEntryUseCase;
 import com.pawmento.diary.application.port.in.GetDiaryEntryResult;
 import com.pawmento.diary.application.port.out.CheckDiaryAddressLookupPort;
 import com.pawmento.diary.application.port.out.RequireDiaryLocationConsentPort;
+import com.pawmento.map.application.port.out.RequireLocationConsentPort;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.domain.PetFamilyMember;
 import com.pawmento.map.application.port.out.LoadAddressPort;
@@ -113,6 +114,7 @@ class DiaryPhotoMemberConsentScenarioTest {
   @MockitoBean LoadAddressPort address;
   @MockitoSpyBean CheckDiaryAddressLookupPort lookup;
   @MockitoSpyBean RequireDiaryLocationConsentPort consentGate;
+  @MockitoSpyBean RequireLocationConsentPort walkConsentGate;
   long owner, pet;
 
   @BeforeEach
@@ -178,6 +180,33 @@ class DiaryPhotoMemberConsentScenarioTest {
     return jdbc.queryForMap(
         "select location_mode, location_latitude, location_place_name, title, content from diary_entries where id = ?",
         diaryId);
+  }
+
+  // 산책 하나와 좌표 2개를 DB에 직접 넣는다. ended가 false면 진행 중인 산책이다
+  long walk(long petId, long memberId, boolean ended) {
+    long walkId =
+        jdbc.queryForObject(
+            """
+            insert into walks (pet_id, created_by, started_at, ended_at, last_activity_at, created_at, updated_at)
+            values (?, ?, now() - interval '1 hour', %s, now(), now(), now()) returning id
+            """
+                .formatted(ended ? "now() - interval '30 minutes'" : "null"),
+            Long.class, petId, memberId);
+    jdbc.update(
+        """
+        insert into walk_points (walk_id, latitude, longitude, recorded_at)
+        values (?, 37.5, 127.0, now() - interval '50 minutes'), (?, 37.6, 127.1, now() - interval '40 minutes')
+        """,
+        walkId, walkId);
+    return walkId;
+  }
+
+  long walkCount(long walkId) {
+    return jdbc.queryForObject("select count(*) from walks where id = ?", Long.class, walkId);
+  }
+
+  long points(long walkId) {
+    return jdbc.queryForObject("select count(*) from walk_points where walk_id = ?", Long.class, walkId);
   }
 
   long pins(long diaryId) {
@@ -492,7 +521,7 @@ class DiaryPhotoMemberConsentScenarioTest {
   }
 
   @Test
-  @DisplayName("#597-S2 전체 철회 처리기는 철회한 회원이 여러 반려동물에 쓴 AUTO·MANUAL 위치·핀과 그가 올린 사진의 후보·동의·원본을 지우고, 사진·본문과 다른 가족의 위치는 남긴다")
+  @DisplayName("#597-S2 전체 철회 처리기는 철회한 회원이 여러 반려동물에 쓴 AUTO·MANUAL 위치·핀과 그가 올린 사진의 후보·동의·원본, 그가 한 산책과 좌표를 지우고, 사진·본문과 다른 가족의 위치·산책은 남긴 뒤 작업을 완료한다 (#775)")
   void revocationProcessorErasesDiaryAndPhotoLocations() throws Exception {
     consents.agree(owner);
     long guardian = member();
@@ -516,6 +545,12 @@ class DiaryPhotoMemberConsentScenarioTest {
                 guardian, pet, "가족 기록", LocalDate.now(),
                 new DiaryWriteFeatures(List.of(), DiaryLocationChange.manual(37.6, 127.1, "놀이터")), "놀이"));
     assertThat(pins(auto.diaryId()) + pins(manual.diaryId())).as("철회 전 핀").isEqualTo(2);
+    // 철회자가 다른 반려동물과 진행 중인 산책, 가족 반려동물과 끝낸 산책, 같은 반려동물과 가족이 한 산책. 산책 저장을 막는
+    // 동의 확인 스위치가 켜져 있어야 산책 담당이 끝난다 (#775 리뷰)
+    doReturn(true).when(walkConsentGate).enabled();
+    long ownerWalk = walk(pet, owner, true);
+    long ownerOpenWalk = walk(other, owner, false);
+    long guardianWalk = walk(pet, guardian, true);
     // 일반 미디어 작업자가 이미 지운 업로드 원본을 되살려, 이번 처리기가 원본을 지우는지 본다. 검증 중 끊겨 남은
     // 작업 폴더(GPS가 든 복사본)도 하나 만든다
     Path original = storage.root().resolve("tmp/uploads").resolve(photo.getTemporaryStorageKey() + ".upload");
@@ -556,6 +591,10 @@ class DiaryPhotoMemberConsentScenarioTest {
         .as("GPS 후보")
         .isZero();
 
+    assertThat(walkCount(ownerWalk) + walkCount(ownerOpenWalk)).as("철회자의 산책").isZero();
+    assertThat(points(ownerWalk) + points(ownerOpenWalk)).as("철회자의 좌표").isZero();
+    assertThat(walkCount(guardianWalk)).as("다른 가족의 산책").isEqualTo(1L);
+    assertThat(points(guardianWalk)).as("다른 가족의 좌표").isEqualTo(2L);
     // 다시 불러도 결과가 같고 두 담당 모두 끝났다. 산책·확인자료도 끝나 처리기가 작업을 완료했다 (#775)
     assertThat(diaryErasure.eraseWrittenBy(owner, () -> true)).isEqualTo(LocationErasureProgress.DONE);
     assertThat(photoErasure.eraseUploadedBy(owner, photo.getId(), () -> true)).isEqualTo(LocationErasureProgress.DONE);

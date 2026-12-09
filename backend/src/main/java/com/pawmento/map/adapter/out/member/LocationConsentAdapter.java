@@ -26,8 +26,13 @@ class LocationConsentAdapter implements RequireLocationConsentPort {
 	}
 
 	@Override
+	public boolean enabled() {
+		return enabled;
+	}
+
+	@Override
 	public void requireConsent(Long memberId) {
-		if (!enabled) {
+		if (!enabled()) {
 			return;
 		}
 		checkLocationConsentUseCase.requireConsent(memberId);

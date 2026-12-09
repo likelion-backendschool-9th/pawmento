@@ -9,4 +9,8 @@ public interface RequireLocationConsentPort {
 	 */
 	void requireConsent(Long memberId);
 
+	// 동의 확인 스위치(pawmento.location.consent-gate.enabled)가 켜져 있는지. 꺼져 있으면 requireConsent가 아무것도 확인하지 않는다.
+	// 위치 동의 전체 철회 작업은 이 값이 꺼져 있으면 산책 파기를 끝났다고 보지 않는다 (#775 리뷰)
+	boolean enabled();
+
 }

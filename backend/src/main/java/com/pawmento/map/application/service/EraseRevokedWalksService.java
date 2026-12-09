@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.map.application.port.in.EraseRevokedWalksUseCase;
 import com.pawmento.map.application.port.out.DeleteWalksPort;
 import com.pawmento.map.application.port.out.LoadWalkPort;
+import com.pawmento.map.application.port.out.RequireLocationConsentPort;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,6 +19,7 @@ class EraseRevokedWalksService implements EraseRevokedWalksUseCase {
 
 	private final LoadWalkPort loadWalkPort;
 	private final DeleteWalksPort deleteWalksPort;
+	private final RequireLocationConsentPort requireLocationConsentPort;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -33,5 +35,10 @@ class EraseRevokedWalksService implements EraseRevokedWalksUseCase {
 		loadWalkPort.loadByIdForUpdate(walkId)
 			.filter(walk -> walk.getCreatedBy().equals(memberId))
 			.ifPresent(walk -> deleteWalksPort.deleteById(walk.getId()));
+	}
+
+	@Override
+	public boolean blocksNewWalks() {
+		return requireLocationConsentPort.enabled();
 	}
 }

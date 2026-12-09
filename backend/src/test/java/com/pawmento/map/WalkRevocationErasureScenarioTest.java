@@ -1,6 +1,7 @@
 package com.pawmento.map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -9,11 +10,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import com.pawmento.map.application.port.out.RequireLocationConsentPort;
 
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.member.application.port.out.EraseRevokedWalksPort;
@@ -23,7 +28,8 @@ import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
 
 // 시나리오는 docs/diary/location-consent-revocation.md의 #597-S2·S4·S5에 있다. 위치 동의 전체 철회 작업(#775)의 산책 담당만 본다.
-// 처리기가 부르는 member 출력 포트로 부르므로 map의 철회용 입력 포트까지 함께 확인한다. 작업 완료 판정은 DiaryPhotoMemberConsentScenarioTest가 본다
+// 처리기가 부르는 member 출력 포트로 부르므로 map의 철회용 입력 포트까지 함께 확인한다. 작업 완료 판정은 DiaryPhotoMemberConsentScenarioTest가 본다.
+// 산책 저장을 막는 동의 확인 스위치는 새 컨텍스트를 띄우지 않으려고 spy한 포트의 enabled()로 켠다
 @PawmentoSpringTest
 class WalkRevocationErasureScenarioTest {
 
@@ -44,6 +50,14 @@ class WalkRevocationErasureScenarioTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@MockitoSpyBean
+	private RequireLocationConsentPort consentGate;
+
+	@BeforeEach
+	void gateOn() {
+		doReturn(true).when(consentGate).enabled();
+	}
 
 	@Test
 	@DisplayName("#597-S2 철회한 회원이 자기 반려동물과 가족 반려동물에서 한 산책은 진행 중이어도 좌표·일시정지 구간·사진과 함께 없어지고, 같은 반려동물에서 다른 가족이 한 산책은 남는다. 다시 불러도 DONE이다 (#775)")
@@ -75,6 +89,19 @@ class WalkRevocationErasureScenarioTest {
 		assertThat(walkExists(kept)).as("같은 반려동물에서 다른 가족이 한 산책").isTrue();
 		assertThat(points(kept)).as("다른 가족의 좌표").isEqualTo(2);
 		assertThat(erasure.eraseWrittenBy(revoked, () -> true)).as("다시 부름").isEqualTo(LocationErasureProgress.DONE);
+	}
+
+	@Test
+	@DisplayName("#597-S4 산책 저장을 막는 동의 확인 스위치가 꺼져 있으면 철회한 회원의 산책은 지우지만 NOT_READY로 남겨 작업을 완료하지 않는다. 목록을 비운 뒤에도 새 산책이 저장될 수 있어서다 (#775 리뷰)")
+	void holdsCompletionWhileWalkWritesAreNotBlocked() {
+		doReturn(false).when(consentGate).enabled();
+		long revoked = member();
+		long walk = walkWithPoints(pet(revoked, "호두"), revoked, false);
+
+		assertThat(erasure.eraseWrittenBy(revoked, () -> true)).isEqualTo(LocationErasureProgress.NOT_READY);
+
+		assertThat(walkExists(walk)).as("지운 산책").isFalse();
+		assertThat(points(walk)).as("좌표").isZero();
 	}
 
 	@Test
