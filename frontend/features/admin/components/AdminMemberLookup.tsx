@@ -68,6 +68,8 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   const invalid = result?.state === "invalid";
   const close = () => {
     run({ type: "close" });
+    // 바깥에 둔 조건도 비운다. 데모는 메뉴를 돌아올 때 이 조건으로 다시 조회한다 (PR #1083 리뷰)
+    onSubmit?.(null);
     setInput("");
     setSuspendedRequest(null);
     // 목록이 없는 화면이면 검색 입력칸으로 돌아간다
