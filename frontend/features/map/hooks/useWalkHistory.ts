@@ -2,21 +2,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
+import { calendarMonth } from "@/lib/calendar";
 import type { WalkDayList, WalkDayNavigation } from "@/features/map/types/WalkRecord";
 import {
-  dayOfMonth,
-  datesEndingAt,
   initialNavigation,
   msUntilNextSeoulMidnight,
   seoulDate,
-  shiftDate,
+  selectWalkDate,
+  selectWalkMonth,
   withoutDeletedWalks,
 } from "@/features/map/utils/walkRecord";
-
-function monthStart(date: string, offset = 0) {
-  const [year, month] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 10);
-}
 
 // 선택한 달을 읽어 달력과 날짜별 목록에 쓴다.
 export function useWalkHistory(petId: string, initialDate?: string | null, refreshKey?: string) {
@@ -27,9 +22,7 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     initialNavigation(seoulDate(Date.now()), initialDate),
   );
   const { today, selected } = navigation;
-  const first = monthStart(selected);
-  const last = shiftDate(monthStart(first, 1), -1);
-  const through = last < today ? last : today;
+  const month = selected.slice(0, 7);
   const [days, setDays] = useState<Record<string, WalkDayList>>({});
   const [failed, setFailed] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,10 +30,12 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
   const [attempt, setAttempt] = useState(0);
   // 이 화면에서 지운 산책. 지우기 전에 보낸 월간 조회가 늦게 와도 다시 보이지 않게 응답에서 뺀다(#967-S11)
   const deleted = useRef(new Set<string>());
-  const dates = useMemo(() => datesEndingAt(last, dayOfMonth(last)), [last]);
-  const queryDates = useMemo(() => dates.filter((date) => date <= through), [dates, through]);
+  const queryDates = useMemo(() => {
+    const count = month === today.slice(0, 7) ? Number(today.slice(8)) : calendarMonth(month).days;
+    return Array.from({ length: count }, (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`);
+  }, [month, today]);
 
-  // 한국 날짜가 바뀌면 "오늘"과 다음 주 상한을 갱신한다. 자정 경계와 탭으로 돌아왔을 때 다시 계산한다.
+  // 한국 날짜가 바뀌면 오늘과 조회 상한을 갱신한다.
   const syncToday = useCallback(() => {
     setNavigation((current) => {
       const now = seoulDate(Date.now());
@@ -96,16 +91,11 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     };
   }, [dependencies, petId, queryDates, sample, attempt, refreshKey]);
 
-  const moveMonth = useCallback((direction: -1 | 1) => {
-    setNavigation((current) => {
-      const next = monthStart(current.selected, direction);
-      if (next > current.today) return current;
-      const selected = next === monthStart(current.today) ? current.today : next;
-      return { ...current, selected };
-    });
+  const selectMonth = useCallback((next: string) => {
+    setNavigation((current) => selectWalkMonth(current, next));
   }, []);
   const select = useCallback(
-    (date: string) => setNavigation((current) => ({ ...current, selected: date })),
+    (date: string) => setNavigation((current) => selectWalkDate(current, date)),
     [],
   );
 
@@ -120,7 +110,7 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
   return {
     removeWalk,
     today,
-    dates,
+    month,
     days,
     selected,
     select,
@@ -128,10 +118,10 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     sample: Object.values(days).some((day) => day.sample),
     // 선택한 날을 아직 못 읽었거나 읽는 중이다
     pending: loading && !current,
+    failedDates: failed,
     failedSelected: failed.includes(selected),
     error,
-    canGoNext: first < monthStart(today),
-    moveMonth,
+    selectMonth,
     // 다시 불러올 때 날짜가 바뀌었는지도 함께 확인한다
     retry: () => {
       syncToday();

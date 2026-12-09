@@ -1,21 +1,13 @@
 import type { WalkDayList, WalkRecord, WalkDayNavigation } from "../types/WalkRecord.ts";
+import { isCalendarDate, isCalendarMonth } from "../../../lib/calendar.ts";
 import { formatDistance, pathDistance } from "./walk.ts";
 
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
-const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 // 서버는 `YYYY-MM-DD`만 받는다. 달력에 없는 날(2026-02-30 등)도 거른다.
 export function isValidDate(value: string): boolean {
-  const match = DATE_PATTERN.exec(value);
-  if (!match) return false;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
+  return isCalendarDate(value);
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -49,10 +41,6 @@ export function dayOfMonth(date: string): number {
 
 export function formatMonthDay(date: string): string {
   return `${Number(date.slice(5, 7))}월 ${dayOfMonth(date)}일`;
-}
-
-export function formatYearMonth(date: string): string {
-  return `${date.slice(0, 4)}년 ${Number(date.slice(5, 7))}월`;
 }
 
 // "오전 10:00" 처럼 한국 시각으로 적는다.
@@ -137,6 +125,16 @@ export function followToday(navigation: WalkDayNavigation, now: string, span = 7
 export function initialNavigation(today: string, requested?: string | null): WalkDayNavigation {
   const day = requested && isValidDate(requested) && requested <= today ? requested : today;
   return { today, weekEnd: day, selected: day };
+}
+
+export function selectWalkDate(navigation: WalkDayNavigation, date: string): WalkDayNavigation {
+  return isCalendarDate(date, navigation.today) ? { ...navigation, selected: date } : navigation;
+}
+
+export function selectWalkMonth(navigation: WalkDayNavigation, month: string): WalkDayNavigation {
+  const latest = navigation.today.slice(0, 7);
+  if (!isCalendarMonth(month, latest)) return navigation;
+  return { ...navigation, selected: month === latest ? navigation.today : `${month}-01` };
 }
 
 // 산책 길 화면의 주소. 날짜를 주면 그날을 연다.

@@ -5,10 +5,9 @@
   --map-park: #dfe8cb;
   --map-water: #d7e6df;
   --walk-paused: #bf8a5b;
-  /* 날짜·지도·목록을 차례로 쌓아 작은 화면에서도 지도 위를 가리지 않는다 */
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 12px;
+  min-width: 0;
 }
 .stage[data-mode="GARDEN"] {
   --map-land: #f6f2ec;
@@ -111,179 +110,64 @@
   font-weight: 650;
 }
 
-/* 위쪽 날짜 막대 */
-.week {
-  padding: 12px 12px 10px;
-  border: 1px solid var(--mode-border);
-  border-radius: 22px;
-  background: var(--mode-card);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(10px);
-}
-.weekHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 4px 6px;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 650;
-}
-.weekNav {
-  display: inline-flex;
-  gap: 4px;
-}
-.navButton {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.navButton:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.navButton:focus-visible,
-.day:focus-visible,
-.item:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.flip {
-  transform: rotate(180deg);
-}
-.days {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.day {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  width: 100%;
-  padding: 8px 0 6px;
-  border: 0;
-  border-radius: 16px;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  cursor: pointer;
-}
-.day small {
+.count {
+  margin-inline-start: 7px;
   color: var(--text-secondary);
   font-size: 12px;
-}
-.day b {
-  font-size: 17px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.day[aria-pressed="true"] {
-  background: var(--brand-primary);
-  color: var(--color-white);
-}
-.day[aria-pressed="true"] small {
-  color: var(--color-white);
-}
-.dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: transparent;
-}
-.hasWalk .dot {
-  background: var(--brand-primary);
-}
-/* 선택한 날도 산책이 있을 때만 점을 보인다(#1007-S28) */
-.hasWalk .day[aria-pressed="true"] .dot {
-  background: var(--color-white);
-}
-
-/* 아래쪽 목록 */
-.sheet {
-  padding: 16px 14px 14px;
-  border: 1px solid var(--mode-border);
-  border-radius: 26px;
-  background: var(--surface-card);
-  box-shadow: var(--shadow-card);
-}
-.sheet h2 {
-  margin: 0 4px 12px;
-  color: var(--text-primary);
-  font-size: 17px;
-  font-weight: 650;
-}
-.sheet h2 small {
-  margin-left: 4px;
-  color: var(--text-secondary);
-  font-size: 14px;
   font-weight: 500;
 }
-.list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 74px;
-  padding: 8px 10px;
-  border: 1px solid #e7e1d3;
-  border-radius: 18px;
-  background: var(--walk-route-casing);
-  color: #2f312c;
-  text-decoration: none;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: left;
+
+.stage .item {
   width: 100%;
+  padding-inline: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
   cursor: pointer;
 }
-.item[aria-current="true"] { border-color: var(--walk-route-ink); }
-.item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.thumbnail { width: 52px; height: 52px; border-radius: 14px; background: #eef2e2; }
+
+.stage .item:hover,
+.stage .item[aria-current="true"] {
+  background: var(--surface-subtle);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.thumbnail { width: 40px; height: 40px; border-radius: 7px; background: #eef2e2; }
 .thumbnail[data-empty="true"] { background: #f1efe6; color: #a19d8d; }
 .thumbnail polyline { fill: none; stroke: var(--walk-route-ink); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 .thumbnail circle { fill: #eef2e2; stroke: var(--walk-route-ink); stroke-width: 1.8; }
 .thumbnail .finishDot { fill: var(--walk-photo-pin); stroke: var(--walk-photo-pin); }
 .thumbnail[data-empty="true"] circle { fill: none; stroke: currentColor; }
-.times { min-width: 0; white-space: nowrap; }
-.times strong { display: block; font-size: 15px; font-weight: 650; }
+.times { min-width: 0; }
+.times strong { display: block; font-size: 14px; font-weight: 550; }
 .rowState { margin-inline-start: 5px; color: var(--text-secondary); font-size: 10px; font-weight: 650; }
-.stats { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 14px; }
+.stats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 3px; color: var(--text-secondary); font-size: 12px; }
 .distance { color: var(--walk-route-ink); font-weight: 700; }
 .separator { width: 3px; height: 3px; flex: none; border-radius: 50%; background: #aaa493; }
 .photos { display: inline-flex; align-items: center; gap: 3px; color: #6b6a5e; font-size: 13px; }
 .listToggle { min-height: 44px; display: block; margin: 6px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--mode-ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .listToggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.sheet { margin-bottom: 20px; }
-@media (max-width: 359px) {
-  .item { gap: 6px; padding-inline: 7px; }
-  .thumbnail { width: 48px; height: 48px; }
-  .stats { gap: 4px; font-size: 13px; }
-  .photos { font-size: 12px; }
-}
 .empty {
-  margin: 0 4px 12px;
+  margin: 0;
+  padding: 12px 2px;
   color: var(--text-secondary);
   font-size: 14px;
   line-height: 1.55;
 }
 .status {
-  margin: 0 4px 10px;
+  margin: 0;
+  padding: 12px 2px;
   color: var(--text-secondary);
   font-size: 13px;
 }
 .error {
-  margin: 0 4px 10px;
+  margin: 0;
+  padding: 12px 2px;
   color: var(--text-danger);
   font-size: 13px;
 }
@@ -304,24 +188,7 @@
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 
-.week { padding: 12px; background: var(--surface-card); backdrop-filter: none; }
-.weekHead { font-size: 16px; }
-.navButton { width: 44px; height: 44px; }
-.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 2px; margin-bottom: 5px; text-align: center; font-size: 12px; color: var(--text-secondary); }
-.days { grid-template-columns: repeat(7, minmax(0,1fr)); }
-.day { min-height: 44px; grid-template-rows: 18px 5px; align-content: center; gap: 2px; border-radius: 12px; padding: 2px 0; }
-.day b { font-size: 14px; }
-.day:disabled { color: var(--text-secondary); opacity: .45; cursor: default; }
-.hasWalk .day:not([aria-pressed="true"]) { background: var(--mode-subtle); }
-.sheet { padding: 14px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 /* 산책 기록 삭제(#967-S11). 공유 버튼 아래에 눈에 덜 띄게 둔다 */
 .deleteButton { display: block; min-height: 44px; margin: 8px auto 0; padding: 0 16px; border: 0; background: transparent; color: var(--text-danger); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .deleteButton:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 button.dangerCta { background: var(--text-danger); }
-
-/* 일반 모드의 산책 기록 제목(#979-S1). 홈 카드에서 들어와 홈으로 돌아간다 */
-.historyHeading { display: flex; align-items: center; gap: 10px; margin-block: 4px; }
-.historyHeading h1 { margin: 0; color: var(--mode-ink); font-size: 24px; letter-spacing: -.03em; }
-.back { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid var(--mode-border); border-radius: 50%; background: var(--surface-card); color: var(--mode-ink); }
-.back svg { transform: rotate(180deg); }
-.back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

@@ -82,18 +82,21 @@ export function CalendarView({
   selected,
   onSelect,
   counts,
+  currentDate: current = today(),
+  describeCount,
   month: shownMonth,
   onMonthChange,
   onToday,
 }: {
   counts?: Record<string, number>;
+  currentDate?: string;
+  describeCount?: (date: string, count: number | undefined) => string;
   month?: string;
   onMonthChange?: (month: string) => void;
   onToday?: () => void;
   selected?: string;
   onSelect?: (date: string) => void;
 }) {
-  const current = today();
   const latestMonth = current.slice(0, 7);
   const [localMonth, setLocalMonth] = useState((selected ?? current).slice(0, 7));
   const month = shownMonth ?? localMonth;
@@ -163,8 +166,10 @@ export function CalendarView({
         {Array.from({ length: days }, (_, i) => {
           const day = String(i + 1).padStart(2, "0");
           const date = `${month}-${day}`;
-          const count = counts?.[date] ?? 0;
+          const count = counts?.[date];
           const future = date > current;
+          const description = future ? "선택할 수 없는 미래 날짜"
+            : describeCount?.(date, count) ?? (counts ? `기록 ${count ?? 0}개` : "기록 건수 확인 중");
           return (
             <button
               type="button"
@@ -173,13 +178,13 @@ export function CalendarView({
               key={date}
               disabled={future}
               onClick={() => onSelect?.(date)}
-              aria-label={`${formatDate(date)} ${future ? "선택할 수 없는 미래 날짜" : counts ? `기록 ${count}개` : "기록 건수 확인 중"}`}
+              aria-label={`${formatDate(date)} ${description}`}
               aria-pressed={date === selected}
               aria-current={date === current ? "date" : undefined}
             >
               <span className={calendarStyles.dayFace}>
                 <span>{i + 1}</span>
-                {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={15} /></span>}
+                {(count ?? 0) > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={15} /></span>}
               </span>
             </button>
           );
