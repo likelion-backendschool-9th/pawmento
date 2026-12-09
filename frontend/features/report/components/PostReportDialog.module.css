@@ -90,11 +90,14 @@
   border-bottom: 1px solid var(--border-default);
   font-size: 0.84rem;
   line-height: 1.3;
+}
+
+.reasons:enabled .reasonLabel {
   cursor: pointer;
 }
 
 .reasonLabel:has(:checked),
-.reasonLabel:hover {
+.reasons:enabled .reasonLabel:hover {
   background: var(--surface-subtle);
 }
 
@@ -144,7 +147,7 @@
   border: 1px solid var(--border-default);
   border-radius: 8px;
   background: var(--surface-elevated);
-  font: 450 0.9rem/1.55 var(--font-sans);
+  font: 450 16px/1.55 var(--font-sans);
 }
 
 .detail textarea::placeholder {
@@ -203,7 +206,6 @@
 }
 
 .actions button:disabled {
-  cursor: default;
   opacity: 1;
 }
 
