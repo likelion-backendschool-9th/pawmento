@@ -223,9 +223,9 @@ function DetailBody({ detail, onOpenMember, children }: {
 function SamePending({ detail, reportHref }: { detail: AdminReportDetailItem; reportHref?: (reportId: string) => string }) {
   const items: AdminReportSamePending[] = detail.samePending ?? [];
   if (items.length === 0) return null;
-  return <div>
+  return <div className={styles.samePending}>
     <h3 id="admin-report-same-pending">같은 글의 다른 대기 신고 {items.length}건</h3>
-    <div className={styles.tableWrap}><table className={styles.reportTable} aria-labelledby="admin-report-same-pending">
+    <div className={styles.tableWrap}><table aria-labelledby="admin-report-same-pending">
       <thead><tr>{["신고 ID", "사유", "접수 시각 (KST)"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{items.map((item) => <tr key={item.reportId}>
         <th scope="row">{reportHref ? <Link href={reportHref(item.reportId)} scroll={false}>{item.reportId}</Link> : item.reportId}
