@@ -24,10 +24,10 @@ export function AccountPasswordScreen() {
         계정 설정으로
       </Link>
       <SettingsHeading label="PASSWORD" title="비밀번호 변경" />
-      <section className={s.passwordPanel} aria-label="비밀번호 변경 양식">
+      <section className={s.passwordForm} aria-label="비밀번호 변경 양식">
         {demo && <p>이 탭에서 가입한 데모 계정의 비밀번호를 변경해요.</p>}
         {demo
-          ? <DemoPasswordResetForm key={accountKey} accountEmail={account.email} className={s.demoPasswordForm} />
+          ? <DemoPasswordResetForm key={accountKey} accountEmail={account.email} className={authStyles.settingsReset} />
           : <PasswordResetForm key={accountKey} signedInEmail={account.email} className={authStyles.settingsReset} />}
       </section>
     </div>

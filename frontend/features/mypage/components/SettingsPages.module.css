@@ -3,32 +3,19 @@
 }
 .accountPage {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
-.passwordPanel {
+.passwordForm {
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--border-default);
-  border-radius: 22px;
-  background: var(--surface-card);
+  padding-block-start: 20px;
+  border-block-start: 1px solid var(--border-default);
 }
-.passwordPanel > p {
+.passwordForm > p {
   margin: 0 0 16px;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.6;
-}
-.demoPasswordForm input {
-  min-height: 48px;
-  padding-block: 10px;
-}
-.demoPasswordForm input[readonly] {
-  background: var(--surface-subtle);
-}
-.demoPasswordForm :is(button, input):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
 }
 .headingLabel {
   margin: 0 0 4px;
@@ -66,8 +53,12 @@
   border-radius: 20px;
   background: var(--surface-card);
 }
-.accountPage :is(.list, .dangerPanel) {
-  border-radius: 22px;
+.accountRows,
+.accountWithdrawal {
+  border-block-start: 1px solid var(--border-default);
+}
+.accountRows > .row ~ .row {
+  border-block-start: 1px solid var(--border-default);
 }
 .row {
   display: flex;
@@ -88,8 +79,17 @@
   border-top: 1px solid var(--border-default);
 }
 .accountPage .row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   min-height: 52px;
-  padding-block: 12px;
+  padding: 12px 0;
+}
+.accountPage .row > :is(svg, span):first-child {
+  justify-self: center;
+}
+.accountPage :is(a, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .row > svg:last-child {
   margin-left: auto;
@@ -147,11 +147,7 @@
 .switch:disabled {
   opacity: 0.5;
 }
-.dangerPanel {
-  border: 1px solid var(--border-default);
-  background: var(--surface-card);
-}
-.dangerPanel button {
+.accountWithdrawal > .row {
   color: var(--text-danger);
 }
 .notice + .notice {
