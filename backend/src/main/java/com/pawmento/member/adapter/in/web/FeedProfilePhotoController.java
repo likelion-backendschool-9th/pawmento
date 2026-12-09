@@ -18,7 +18,7 @@ import com.pawmento.global.web.ApiPaths;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoQuery;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoUseCase;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoUseCase.Photo;
-import com.pawmento.member.domain.FeedProfilePhotoKind;
+import com.pawmento.member.application.port.in.FeedProfilePhotoKind;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;

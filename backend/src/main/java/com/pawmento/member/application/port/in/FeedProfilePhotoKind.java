@@ -1,4 +1,6 @@
-package com.pawmento.member.domain;
+package com.pawmento.member.application.port.in;
+
+import com.pawmento.member.domain.FeedProfile;
 
 // 피드 프로필의 사진 자리: 프로필 사진(avatar)과 커버 사진(cover) (#1096)
 public enum FeedProfilePhotoKind {

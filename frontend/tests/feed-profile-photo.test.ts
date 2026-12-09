@@ -31,25 +31,20 @@ function clock() {
   return { now: () => time, sleep: async (ms: number) => { time += ms; } };
 }
 
-test("#1096-S4 검사가 끝나면 사진 id를 돌려주고 정리를 요청하지 않는다", async () => {
-  const { api, cancelled } = fakeMedia("PROCESSING", "READY");
-  assert.equal(await uploadProfilePhoto(api, file(), { prepare, ...clock() }), "31");
-  assert.deepEqual(cancelled, []);
-});
+test("#1096-S4 프로필 사진은 검사가 끝나야 id를 쓰고, 실패하거나 쓰지 않은 사진은 정리를 요청하며, 다시 저장할 때 올린 사진을 다시 쓴다", async () => {
+  // 검사가 끝나면 사진 id를 돌려주고 정리를 요청하지 않는다
+  const done = fakeMedia("PROCESSING", "READY");
+  assert.equal(await uploadProfilePhoto(done.api, file(), { prepare, ...clock() }), "31");
+  assert.deepEqual(done.cancelled, [], "READY");
 
-test("#1096-S4 검사가 120초 안에 끝나지 않으면 실패하고 올린 사진의 정리를 요청한다", async () => {
-  const { api, cancelled } = fakeMedia("PROCESSING");
-  await assert.rejects(uploadProfilePhoto(api, file(), { prepare, ...clock() }), /사진을 올리지 못했어요/);
-  assert.deepEqual(cancelled, ["31"]);
-});
+  // 120초 안에 검사가 끝나지 않거나 거절되면 실패하고 올린 사진의 정리를 요청한다
+  for (const [label, polled] of [["시간 초과", "PROCESSING"], ["거절", "REJECTED"]] as const) {
+    const failed = fakeMedia("PROCESSING", polled);
+    await assert.rejects(uploadProfilePhoto(failed.api, file(), { prepare, ...clock() }), /사진을 올리지 못했어요/, label);
+    assert.deepEqual(failed.cancelled, ["31"], label);
+  }
 
-test("#1096-S4 검사에서 거절되면 실패하고 올린 사진의 정리를 요청한다", async () => {
-  const { api, cancelled } = fakeMedia("PROCESSING", "REJECTED");
-  await assert.rejects(uploadProfilePhoto(api, file(), { prepare, ...clock() }), /사진을 올리지 못했어요/);
-  assert.deepEqual(cancelled, ["31"]);
-});
-
-test("#1096-S4 커버 사진을 올리다 실패해 다시 저장하면 이미 올린 프로필 사진은 다시 올리지 않는다", async () => {
+  // 커버 사진이 실패해 다시 저장하면 이미 올린 프로필 사진은 다시 올리지 않는다
   const avatar = file();
   const cover = file();
   const uploaded = new Map<File, string>();
@@ -61,28 +56,22 @@ test("#1096-S4 커버 사진을 올리다 실패해 다시 저장하면 이미 �
     return selected === avatar ? "41" : "42";
   };
   const draft = { avatarFile: avatar, coverFile: cover, avatarAssetId: "11", coverAssetId: "12" };
-
   await assert.rejects(profilePhotoIds(draft, uploaded, upload), /전송 실패/);
   coverFails = false;
   assert.deepEqual(await profilePhotoIds(draft, uploaded, upload), { avatarAssetId: "41", coverAssetId: "42" });
   assert.deepEqual(sent, [avatar, cover, cover], "프로필 사진은 한 번만 올린다");
-
   // 바꾸지 않은 사진은 지금 id를 그대로 쓰고 아무것도 올리지 않는다
   assert.deepEqual(await profilePhotoIds({ avatarAssetId: "11", coverAssetId: null }, new Map(), upload), {
     avatarAssetId: "11", coverAssetId: null,
   });
-  assert.equal(sent.length, 3);
-});
+  assert.equal(sent.length, 3, "바꾸지 않은 사진");
 
-test("#1096-S4 저장한 사진은 남기고, 올렸지만 쓰지 않은 사진만 정리를 요청한다", () => {
-  const { api, cancelled } = fakeMedia("READY");
-  const uploaded = new Map<File, string>([[file(), "41"], [file(), "43"]]);
-  cancelUnusedProfilePhotos(api, uploaded, ["41", null]);
-  assert.deepEqual(cancelled, ["43"]);
-  assert.equal(uploaded.size, 0);
-
-  // 편집을 닫으면 올린 사진을 모두 정리한다
-  const closing = new Map<File, string>([[file(), "44"]]);
-  cancelUnusedProfilePhotos(api, closing);
-  assert.deepEqual(cancelled, ["43", "44"]);
+  // 저장한 사진은 남기고 쓰지 않은 사진만, 편집을 닫으면 올린 사진을 모두 정리한다
+  const cleanup = fakeMedia("READY");
+  const afterSave = new Map<File, string>([[file(), "41"], [file(), "43"]]);
+  cancelUnusedProfilePhotos(cleanup.api, afterSave, ["41", null]);
+  assert.deepEqual(cleanup.cancelled, ["43"], "저장 뒤");
+  assert.equal(afterSave.size, 0);
+  cancelUnusedProfilePhotos(cleanup.api, new Map([[file(), "44"]]));
+  assert.deepEqual(cleanup.cancelled, ["43", "44"], "편집 닫기");
 });
