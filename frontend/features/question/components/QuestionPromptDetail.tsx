@@ -1,6 +1,5 @@
 "use client";
 import { RecordActionLink } from "@/components/RecordAction";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { useState } from "react";
@@ -14,8 +13,7 @@ import type { QuestionAnswer } from "../types/QuestionAnswer";
 import { questionNumber } from "../utils/questionNumber";
 import { myAnswer } from "../utils/myAnswer";
 import s from "./QuestionHistory.module.css";
-import { QuestionDeleteDialog } from "./QuestionAnswerActions";
-import layout from "./ServerQuestion.module.css";
+import { QuestionAnswerButtons, QuestionDeleteDialog } from "./QuestionAnswerActions";
 
 export function QuestionPromptDetail({
   pet,
@@ -42,7 +40,7 @@ export function QuestionPromptDetail({
       historyHref={`/pets/${pet.id}/questions/history`}
       question={{
         number: questionNumber(pet.id, prompt.id, app.state.questionPrompts),
-        status: prompt.mode === "GARDEN" ? "기억을 나누는 질문" : "함께한 오늘의 질문",
+        status: prompt.mode === "GARDEN" ? "기억을 나누는 질문" : undefined,
         text: prompt.questionSnapshot,
       }}
     >
@@ -50,7 +48,6 @@ export function QuestionPromptDetail({
         <h2>
           우리 가족의 답변 <span>{answers.length}</span>
         </h2>
-        {app.sessionSource === "demo" && <small>가족 답변 데모</small>}
       </div>
       {!mine && pet.accessRole !== "VIEWER" && prompt.mode === pet.mode && (
         <RecordActionLink full href={`/pets/${pet.id}/questions/answers/new?promptId=${encodeURIComponent(prompt.id)}`}>나도 답변 남기기</RecordActionLink>
@@ -86,11 +83,11 @@ export function QuestionPromptDetail({
                     registrationDate(answer.registeredAt)}
                 </time>
               </div>
+              {pet.accessRole !== "VIEWER" && answer.authorId === app.account?.id &&
+                <DemoAnswerActions petId={pet.id} answer={answer} />}
             </div>
             <p className={s.answerBody}>{answer.body}</p>
             <DemoAnswerMedia answer={answer} />
-            {pet.accessRole !== "VIEWER" && answer.authorId === app.account?.id &&
-              <DemoAnswerActions petId={pet.id} answer={answer} />}
           </article>
         ))}
       </div>
@@ -145,10 +142,13 @@ function DemoAnswerActions({ petId, answer }: { petId: string; answer: QuestionA
       setBusy(false);
     }
   }
-  return <section className={layout.answerActions} aria-label="답변 관리">
-    {canEdit && <Link className="button secondary" href={`/pets/${petId}/questions/answers/${answer.id}/edit`}>수정</Link>}
-    <button type="button" className="button secondary" onClick={() => setOpen(true)} disabled={busy}>{busy ? "삭제하는 중…" : "삭제"}</button>
+  return <>
+    <QuestionAnswerButtons
+      editHref={canEdit ? `/pets/${petId}/questions/answers/${answer.id}/edit` : undefined}
+      onDelete={() => setOpen(true)}
+      deleteBusy={busy}
+    />
     {open && <QuestionDeleteDialog close={() => setOpen(false)} confirm={() => void remove()} />}
-    {error && <div role="alert">{error}</div>}
-  </section>;
+    {error && <div className={s.answerFeedback} role="alert">{error}</div>}
+  </>;
 }

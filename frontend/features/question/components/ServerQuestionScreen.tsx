@@ -151,13 +151,19 @@ function AnswerCard({ pet, answer, disabled, runAnswerAction, onDeleted, onRefre
   const mine = answer.author.memberId === account?.id;
   const actions = account ? questionActions(account.id, pet, answer) : null;
   return <article className={s.card} aria-label={`${answer.author.displayName}의 답변`}>
-    <div className={s.author}><span className={s.avatar} data-mine={mine}>{Array.from(answer.author.displayName)[0]}</span><div><strong>{answer.author.displayName}{mine && <span className={s.me}>나</span>}</strong><time>{answer.answeredDate}</time></div></div>
+    <div className={s.author}>
+      <span className={s.avatar} data-mine={mine}>{Array.from(answer.author.displayName)[0]}</span>
+      <div>
+        <strong>{answer.author.displayName}{mine && <span className={s.me}>나</span>}</strong>
+        <time>{answer.answeredDate}</time>
+      </div>
+      {(actions?.edit || actions?.delete) && (
+        <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} disabled={disabled}
+          runAnswerAction={runAnswerAction} onDeleted={onDeleted} onRefresh={onRefresh} />
+      )}
+    </div>
     <p className={s.answerBody}>{answer.content}</p>
     <AnswerMedia attachments={answer.attachments} />
-    {(actions?.edit || actions?.delete) && (
-      <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} disabled={disabled}
-        runAnswerAction={runAnswerAction} onDeleted={onDeleted} onRefresh={onRefresh} />
-    )}
   </article>;
 }
 

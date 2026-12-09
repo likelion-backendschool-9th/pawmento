@@ -93,10 +93,6 @@
   font-size: 13px;
   color: var(--brand-primary);
 }
-.familyHeading small {
-  font-size: 10px;
-  color: var(--text-secondary);
-}
 .answers {
   display: grid;
   min-width: 0;
@@ -105,13 +101,48 @@
   display: none;
 }
 .author {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 .author strong {
-  font-size: 13px;
   display: block;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.answerButtons {
+  display: flex;
+  grid-column: 3;
+  gap: 2px;
+}
+.answerButtons > :is(a, button) {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.answerButtons > :is(a, button):hover {
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+}
+.answerButtons > :is(a, button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.answerButtons > button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.answerFeedback {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 .avatar {
   width: 38px;

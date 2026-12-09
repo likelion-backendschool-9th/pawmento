@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { useEffect, useRef, useState } from "react";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { useApp } from "@/app/AppProvider";
@@ -11,6 +12,7 @@ import { questionActions, writeMessage } from "../utils/questionWriteView";
 import type { ServerAnswer } from "../types/QuestionRead";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import styles from "./ServerQuestion.module.css";
+import s from "./QuestionHistory.module.css";
 
 export function QuestionAnswerActions({ pet, answer, actions, disabled, runAnswerAction, onDeleted, onRefresh }: {
   pet: ServerPet; answer: ServerAnswer; actions: ReturnType<typeof questionActions>; disabled: boolean;
@@ -46,14 +48,42 @@ export function QuestionAnswerActions({ pet, answer, actions, disabled, runAnswe
       else setMessage("삭제 결과를 확인하지 못했어요. 자동으로 다시 요청하지 않아요.");
     }
   });
-  return <section className={styles.answerActions} aria-label="답변 관리">
-    {actions.edit && <Link className="button secondary" href={`/pets/${pet.id}/questions/answers/${answer.answerId}/edit`}>수정</Link>}
-    {actions.delete && <button type="button" className="button secondary" disabled={disabled || !!mutation.failure} onClick={() => setOpen(true)}>{mutation.busy ? "삭제하는 중…" : "삭제"}</button>}
+  return <>
+    <QuestionAnswerButtons
+      editHref={actions.edit ? `/pets/${pet.id}/questions/answers/${answer.answerId}/edit` : undefined}
+      onDelete={actions.delete ? () => setOpen(true) : undefined}
+      deleteDisabled={disabled || !!mutation.failure}
+      deleteBusy={mutation.busy}
+    />
     {open && <QuestionDeleteDialog close={() => setOpen(false)} confirm={() => void remove()} />}
-    {mutation.failure && <div role="alert"><p>{mutation.failure === "unknown" ? "삭제 결과를 확인하지 못했어요. 자동으로 다시 삭제하지 않고 현재 상태를 확인해 주세요." : writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={disabled} onClick={() => void review()}>삭제 결과 확인</button></div>}
-    {message && <p role="status">{message}</p>}
-  </section>;
+    {mutation.failure && <div className={s.answerFeedback} role="alert"><p>{mutation.failure === "unknown" ? "삭제 결과를 확인하지 못했어요. 자동으로 다시 삭제하지 않고 현재 상태를 확인해 주세요." : writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={disabled} onClick={() => void review()}>삭제 결과 확인</button></div>}
+    {message && <p className={s.answerFeedback} role="status">{message}</p>}
+  </>;
 }
+
+export function QuestionAnswerButtons({ editHref, onDelete, deleteDisabled, deleteBusy }: {
+  editHref?: string;
+  onDelete?: () => void;
+  deleteDisabled?: boolean;
+  deleteBusy?: boolean;
+}) {
+  return (
+    <div className={s.answerButtons} role="group" aria-label="답변 관리">
+      {editHref && (
+        <Link href={editHref} aria-label="답변 수정" title="답변 수정">
+          <Icon name="edit" size={16} />
+        </Link>
+      )}
+      {onDelete && (
+        <button type="button" aria-label={deleteBusy ? "답변 삭제 중" : "답변 삭제"} title="답변 삭제"
+          aria-haspopup="dialog" disabled={deleteDisabled || deleteBusy} onClick={onDelete}>
+          <Icon name="trash" size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function QuestionDeleteDialog({ close, confirm }: { close: () => void; confirm: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const node = dialog.current, previous = document.activeElement; node?.showModal(); return () => { node?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); }; }, []);
