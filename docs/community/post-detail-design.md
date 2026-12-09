@@ -161,8 +161,10 @@
 - When p1을 누른다
 - Then 화면 위에 어두운 배경과 함께 크게 보기 창이 열리고 p1 전체가 잘리지 않고 화면 높이 안에 보인다
 - Then 화면 읽기 프로그램은 상세의 사진을 "2번째 사진 크게 보기" 버튼으로, 열린 창을 "첨부 사진 크게 보기"로 읽는다. 글 사진에는 따로 입력한 대체 텍스트가 없어 순서로 이름을 붙인다
-- When 창 오른쪽 위의 닫기 버튼을 누르거나 Esc를 누른다
+- When 창 오른쪽 위의 닫기 버튼을 누르거나, Esc를 누르거나, 사진 바깥의 어두운 배경을 누른다 (고침 #1094: 배경 누르기를 더했다. 휴대폰에서는 Esc가 없고 작은 닫기 버튼만으로는 불편하다)
 - Then 창이 닫히고 상세의 p1이 그대로 보인다. 키보드 초점은 p1의 크게 보기 버튼으로 돌아온다
+- When 사진 위에서 눌러 끌다가 사진 바깥에서 놓는다
+- Then 창은 닫히지 않는다. 누르기를 시작한 곳과 놓은 곳이 모두 배경일 때만 닫힌다
 - When 키보드로 p1에 초점을 두고 Enter를 누른다
 - Then 같은 창이 열린다
 - When 마우스로 p1을 끌어 p4로 넘긴다
@@ -200,6 +202,19 @@
 - Then n5가 원래 자리에 돌아오고 새 발급 요청 r2가 나간다
 - When r1이 자산 b1로, r2가 자산 b2로 늦게 응답한다
 - Then b1 취소 요청이 한 번 나가고, n5의 자산은 b2다. 저장하면 `attachmentIds`에 b2만 있다
+
+#1094-S1 가득 찬 사진의 되돌리기 안내 [직접]
+
+- Given 작성 화면에 사진이 5장이다
+- When 사진 한 장을 지운다
+- Then "사진을 삭제했어요."와 켜진 되돌리기 버튼이 보이고 `4/5`다
+- When 새 사진을 올려 다시 5장이 된다
+- Then 되돌리기 버튼이 꺼지고 그 옆에 "사진이 가득 차서 되돌릴 수 없어요."가 보인다. 화면 읽기 프로그램이 그 문구를 읽는다
+- When 사진 한 장을 지운다
+- Then 되돌리기가 다시 켜지고 가득 찬 안내는 사라진다
+- Given 삭제 안내가 보이는 채로 글을 저장했고 새 글 작성 화면이 비워졌다
+- When 사진을 5장 올린다
+- Then 이전에 지운 사진의 삭제 안내와 가득 찬 안내는 보이지 않는다
 
 ## 4. 게시글 신고 확정안 (#1091-R4, #1095)
 
@@ -245,8 +260,8 @@
    - 파일: `components/PostEditor.tsx`·`PostEditor.module.css`, 활성 조건 함수(`utils/postDraft.ts` 또는 새 `utils/postEditorState.ts`), `tests/community-post-editor.test.ts`(새 파일)
    - 확인: `cd frontend && node --experimental-strip-types --test tests/community-post-editor.test.ts`
 2. 사진 첨부와 상세 슬라이드 (#1094) — #1091-S3, #1091-S8, #1091-S11, #1091-S12
-   - 파일: `hooks/usePostPhotos.ts`, `utils/postPhotos.ts`, `PostEditor.tsx`의 사진 영역, `components/PhotoAttachmentCarousel.tsx`·`.module.css`의 읽기 전용 모드(사진 맞춤, 마우스 끌기, 점 표시, 크게 보기), `PostDetail.tsx`의 사진 위치와 크게 보기 창, `tests/community-post-photos.test.ts`
-   - 확인: `cd frontend && node --experimental-strip-types --test tests/community-post-photos.test.ts`
+   - 파일: `hooks/usePostPhotos.ts`, `utils/postPhotos.ts`, `PostEditor.tsx`의 사진 영역, `components/PhotoAttachmentCarousel.tsx`·`.module.css`의 읽기 전용 모드(사진 맞춤, 마우스 끌기, 점 표시, 크게 보기), `PostDetail.tsx`의 사진 위치와 크게 보기 창, 작성·수정 사진 영역 컴포넌트 `ServerPostPhotos.tsx`, 사진 상호작용 공통 함수 `lib/photoInteractions.ts`, `tests/community-post-photos.test.ts`, `tests/community-post-photo-ui.test.ts`
+   - 확인: `cd frontend && node --experimental-strip-types --test tests/community-post-photos.test.ts tests/community-post-photo-ui.test.ts`와 `npx tsc --noEmit && npm run lint`. 저장 실패 뒤 입력·사진 유지([#104-S8](post-screen.md)·[#605-S11](post-photo-screen.md))는 `[직접]`으로 다시 확인한다
 3. 신고 확정안 (#1095) — #1091-S4, #1091-S9
    - 파일: `features/report/components/PostReportDialog.tsx`와 스타일, 활성 조건 함수, `tests/post-report.test.ts`
    - 확인: `cd frontend && node --experimental-strip-types --test tests/post-report.test.ts`
@@ -268,7 +283,8 @@
 - 사진을 지우면 목록에서만 빼고 올린 자산은 남겨 둔다. 되돌리기는 마지막에 지운 사진 한 장만 대상이고 같은 자산을 원래 자리에 다시 넣는다. 다른 사진을 지우거나, 저장에 성공하거나, 화면을 떠나면 남겨 둔 새 사진의 자산을 취소한다. 수정 전부터 있던 사진은 지금처럼 취소하지 않고 저장 때 `attachmentIds`에서 뺀다.
 - 업로드 중에 지운 사진은 업로드를 멈추고, 되돌리면 같은 파일을 새 업로드로 다시 올린다. 지금 업로드는 사진을 `localId`로 찾으므로, 되돌린 사진에는 새 `localId`를 주어 이전 요청의 응답이 되돌린 사진에 붙지 않게 한다. 이전 요청이 받은 자산은 응답이 온 뒤 취소한다.
 - 사진 교체는 기존 사진을 지우고 같은 자리에 새 사진을 더하는 것이다. 교체된 새 사진의 자산은 바로 취소하고 되돌리기를 남기지 않는다. 업로드 상태·실패·다시 올리기는 지금 동작을 정사각형 미리보기에 표시한다. 시안에는 이 상태가 없다.
-- 크게 보기 창은 누른 사진 한 장만 보이고, 창 안에서 다른 사진으로 넘기지 않는다. 시안과 같다.
+- 크게 보기 창은 누른 사진 한 장만 보이고, 창 안에서 다른 사진으로 넘기지 않는다. 시안과 같다. 어두운 배경을 눌러 닫는 것은 #1094에서 더했다.
+- 사진 삭제 뒤 안내 줄("사진을 삭제했어요."와 되돌리기)은 화면이 따로 기억하지 않고, 사진 목록 상태가 가진 삭제 기록이 있을 때만 보인다. 삭제 요청이 무시되거나 저장·초기화로 기록이 지워지면 안내도 사라진다.
 - 사진 단계(#1094)는 상세(#1092)보다 먼저 하므로, 상세 사진 슬라이드를 본문 아래로 옮기는 것과 크게 보기 창까지 #1094에서 한다.
 - 작성자 사진 주소는 #1096의 사진 보기 API 주소를 그대로 쓴다. 그 API는 커뮤니티를 쓸 수 있는 회원만 열 수 있어 글·댓글 접근 규칙과 같다. 그 API는 요청할 때마다 사진 주인의 탈퇴 상태를 확인해, 탈퇴 대기 회원의 사진은 이전에 받은 주소로도 열지 않는다. #1096 이슈 본문에는 이 조건이 없어 #1096 서버 PR에 요청한다. #1091-S10의 탈퇴 전 주소 확인은 그 API의 테스트에 둔다.
 - 디자인 기준은 확정 시안의 로컬 미리보기(`/community-detail-preview/reading`, `reading-mine`, `reading-write`, `reading-edit`, `reading-report`)다. 이슈 본문과 다르면 시안을 따른다. 시안 페이지는 저장소에 넣지 않는다.
