@@ -1,4 +1,4 @@
-import { SettingsScreen } from "@/features/mypage/components/SettingsScreen";
-export default function Page() {
-  return <SettingsScreen />;
+import { MoreScreen } from "@/features/mypage/components/MoreScreen";
+export default function SettingsPage() {
+  return <MoreScreen />;
 }

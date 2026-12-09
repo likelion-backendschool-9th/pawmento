@@ -95,7 +95,7 @@ test("#233-S2 (고침 #633: 중앙 프로필 홈, 고침 #819: 더보기 메뉴 
   assert.equal(appNavigation("bori")[3].icon, "comment");
   assert.equal(appNavigation("bori")[4].href, "/me");
   assert.equal(activeNavigation("/me/activity"), "mypage");
-  assert.equal(activeNavigation("/more"), null);
+  assert.equal(activeNavigation("/settings"), null);
   assert.equal(activeNavigation("/account"), null);
   assert.equal(appNavigation()[0].href, "/pets");
   assert.equal(activeNavigation("/places"), "places");
@@ -103,11 +103,11 @@ test("#233-S2 (고침 #633: 중앙 프로필 홈, 고침 #819: 더보기 메뉴 
   assert.equal(activeNavigation("/pets/bori/garden", "bori"), "home");
   assert.deepEqual(
     moreMenus({ admin: false, mode: "ACTIVE" }).map((x) => x.href),
-    ["/account", "/policies", "/notices", "/inquiry", "/settings"],
+    ["/account", "/policies", "/notices", "/inquiry"],
   );
   assert.deepEqual(
     moreMenus({ admin: true, mode: "GARDEN" }).map((x) => x.href),
-    ["/account", "/policies", "/notices", "/inquiry", "/places", "/settings", "/admin/reports"],
+    ["/account", "/policies", "/notices", "/inquiry", "/places", "/admin/reports"],
     "정원 모드는 하단에 지도가 없어 더보기가 정보 지도의 유일한 입구다",
   );
 });

@@ -922,9 +922,5 @@ body { max-width:480px; margin-inline:auto; min-height:100svh; position:relative
 input, textarea, select { max-width:100%; }
 .toast { max-width:calc(min(100vw,480px) - 32px); }
 
-.profile-destinations { display:grid; border:1px solid var(--border-default); border-radius:22px; background:var(--surface-card); overflow:hidden; margin-bottom:24px; }
-.profile-destinations a { padding:16px; display:flex; gap:12px; align-items:center; font-size:14px; border-bottom:1px solid var(--border-default); }
-.profile-destinations a:last-child { border:0; }
-.profile-destinations a svg:last-child { margin-left:auto; }
 
 .toast { bottom:calc(90px + env(safe-area-inset-bottom)); }
