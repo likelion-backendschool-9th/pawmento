@@ -193,7 +193,7 @@ export function shouldRecenterOnGrow(grew: boolean, point: MapPoint | null, boun
 // 묶음을 누르면 한 번에 풀리는 배율로 확대한다(#368-S2, 고침 #1007). points는 지금 배율의 화면 좌표(px)다.
 // 지도와 같은 묶음 계산(clusterPins)으로 배율마다 묶음이 실제로 나뉘는지 본다. 좌표가 다른 장소끼리 모두 갈라지는 첫 배율과,
 // 묶음 전체가 보이는 영역(viewport: 시트·검색창을 뺀 높이)에 들어오는 배율 중 낮은 쪽이다.
-// 모두 같은 좌표이거나 최대 배율에서도 한 묶음으로 남으면 null이다(확대하지 않고 목록을 연다).
+// 모두 같은 좌표이거나, 최대 배율에서도 한 묶음으로 남거나, 한 단계도 보이는 영역에 맞지 않으면 null이다(확대하지 않고 목록을 연다).
 export function clusterTargetZoom(
   points: readonly { x: number; y: number }[],
   zoom: number,
@@ -221,5 +221,7 @@ export function clusterTargetZoom(
   const fitX = spanX ? Math.log2(Math.max(viewport.width - 80, 1) / spanX) : Infinity;
   const fitY = spanY ? Math.log2(Math.max(viewport.height - 80, 1) / spanY) : Infinity;
   const fit = Math.floor(Math.min(fitX, fitY));
-  return zoom + Math.max(1, Math.min(resolved, fit));
+  // 한 단계만 확대해도 보이는 영역을 벗어나면 핀이 검색창이나 시트 뒤로 밀리므로 확대하지 않고 목록을 연다
+  if (fit < 1) return null;
+  return zoom + Math.min(resolved, fit);
 }

@@ -191,6 +191,8 @@ test("#368-S2 숫자 원을 누르면 한 번에 묶음이 풀리는 배율로 �
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 60, y: 0 }], 18, 20, viewport), 20);
   // 같은 좌표 두 곳씩이 9px 간격이면 최대 배율(36px)에서도 44px 묶음끼리 겹쳐 한 묶음이라 확대하지 않는다
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 0 }], 18, 20, viewport), null);
+  // 절반 시트로 보이는 높이가 80px이면 세로 25px 간격 세 곳은 한 단계만 확대해도 영역을 벗어나므로 확대하지 않는다
+  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 0, y: 25 }, { x: 0, y: 50 }], 15, 21, { width: 360, height: 80 }), null);
   // 모두 같은 좌표이거나, 이미 최대 배율이면 확대하지 않는다
   assert.equal(clusterTargetZoom([{ x: 5, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 5 }], 15, 21, viewport), null);
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 20, y: 0 }], 21, 21, viewport), null);
