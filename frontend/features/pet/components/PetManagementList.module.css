@@ -2,6 +2,7 @@
 .heading > header { margin:0; }
 .heading h1 { white-space:nowrap; }
 .registrationChoices { margin-top:20px; }
+.familyRemovalDialog { word-break:keep-all; overflow-wrap:anywhere; }
 .cards { display:grid; gap:16px; margin-bottom:16px; }
 .card { min-width:0; padding:18px 18px 14px; border:1px solid var(--border-default); border-radius:23px; background:var(--surface-card); }
 .profile { display:flex; align-items:center; gap:15px; padding:4px 0 20px; color:var(--text-primary); border-radius:12px; }

@@ -98,7 +98,7 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
           <ServerPetSelectButton petId={pet.id} indicateCurrent />
         </PetManagementCard>
       ))}
-      <dialog ref={dialog} className="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
+      <dialog ref={dialog} className={`dialog ${s.familyRemovalDialog}`} aria-labelledby={titleId} aria-describedby={descriptionId}
         onClose={() => setTarget(null)} onCancel={(event) => { if (leaving) event.preventDefault(); }}>
         <h2 id={titleId}>{target?.name}의 프로필을 내 목록에서 삭제할까요?</h2>
         <p id={descriptionId}>목록에서 삭제하면 이 아이의 가족에서 나가고, 기록을 더 볼 수 없어요. 내가 만든 초대 코드도 사라져요. 다시 참여하려면 새 초대 코드가 필요해요.</p>
