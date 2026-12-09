@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { Photo } from "./Photo";
 import { clampSlide } from "../lib/mediaAttachments";
@@ -28,6 +28,7 @@ type EditableCarouselProps = {
 type ReadingCarouselProps = {
   photos: Pick<PhotoSlide, "id" | "src">[];
   readOnly: true;
+  renderPhoto?: (src: string, index: number) => ReactNode;
   onPhotoOpen?: (index: number, trigger: HTMLButtonElement) => void;
 };
 type CarouselProps = EditableCarouselProps | ReadingCarouselProps;
@@ -282,7 +283,7 @@ function nearestReadingSlide(track: HTMLDivElement) {
   return nearestPhotoIndex(offsets, track.scrollLeft);
 }
 
-function ReadingPhotoCarousel({ photos, onPhotoOpen }: ReadingCarouselProps) {
+function ReadingPhotoCarousel({ photos, onPhotoOpen, renderPhoto }: ReadingCarouselProps) {
   const gesture = useRef<{ pointerId: number; x: number; scrollLeft: number; dragging: boolean } | null>(null);
   const suppressClick = useRef(false);
   const [position, setPosition] = useState(0);
@@ -336,6 +337,7 @@ function ReadingPhotoCarousel({ photos, onPhotoOpen }: ReadingCarouselProps) {
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
         onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
         onPointerLeave={(event) => { if (!gesture.current?.dragging) pointerEnd(event); }}
+        onDragStart={(event) => event.preventDefault()}
         onClickCapture={(event) => {
           if (event.detail > 0 && suppressClick.current) {
             event.stopPropagation();
@@ -358,7 +360,7 @@ function ReadingPhotoCarousel({ photos, onPhotoOpen }: ReadingCarouselProps) {
         }}>
         {photos.map((photo, index) => {
           const alt = `${index + 1}번째 사진`;
-          const image = <AttachmentPhoto src={photo.src} alt={alt} className={s.photo} draggable={false} />;
+          const image = renderPhoto?.(photo.src, index) ?? <AttachmentPhoto src={photo.src} alt={alt} className={s.photo} draggable={false} />;
           return (
             <div key={photo.id} className={s.slide} role="group" aria-roledescription="슬라이드"
               aria-label={photoPositionText(index, photos.length)}>

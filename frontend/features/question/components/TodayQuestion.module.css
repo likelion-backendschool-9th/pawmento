@@ -25,7 +25,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.question h2 {
+.question h2,
+.questionTitle {
   margin: 0;
   font-size: clamp(20px, 5.5cqi, 25px);
   font-weight: 650;
