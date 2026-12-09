@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
+import { useLoginRedirect } from "@/features/community/hooks/usePosts";
 import { LEGAL_CONTACT_EMAIL } from "@/features/legal/legalDocument";
 import {
   EMPTY_NOTICE_LIST,
@@ -130,13 +130,10 @@ export function NoticesScreen() {
 // 서버 공지 목록 (#1065-R7). 최신순 20건씩 읽고, 누르면 그 자리에서 펼친다. 내용은 글자 그대로 보인다
 function ServerNotices() {
   const app = useApp();
-  const router = useRouter();
   const api = app.dependencies.notices;
   const [list, setList] = useState<NoticeList>(EMPTY_NOTICE_LIST);
-  const toLogin = useCallback(() => {
-    const here = window.location.pathname + window.location.search;
-    router.replace(`/sign-in?returnTo=${encodeURIComponent(here)}`);
-  }, [router]);
+  // 401이면 지금 주소를 returnTo로 붙여 로그인 화면으로 보낸다. 피드 화면과 같은 훅을 쓴다 (PR #1086 리뷰)
+  const toLogin = useLoginRedirect();
   const loader = useMemo(
     () => new NoticeListLoader((cursor, signal) => api.list(cursor, signal), setList, toLogin),
     [api, toLogin],
