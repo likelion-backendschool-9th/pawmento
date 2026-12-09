@@ -45,6 +45,10 @@
   padding-block: 10px;
 }
 .settingsReset input[readonly] { background: var(--surface-subtle); }
+.settingsReset .emailField > .emailRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px;
+}
 .settingsReset .codeButton { height: 48px; min-height: 48px; }
 .settingsReset .primary { min-height: 48px; font-size: 14px; font-weight: 500; }
 .settingsReset :is(button, a, input):focus-visible {
@@ -52,9 +56,9 @@
   outline-offset: 3px;
 }
 @media (max-width: 390px) {
-  .settingsReset .emailRow { flex-wrap: wrap; }
-  .settingsReset .emailRow input { flex-basis: 100%; }
-  .settingsReset .emailRow .codeButton { width: 100%; }
+  .settingsReset .verificationField .emailRow { flex-wrap: wrap; }
+  .settingsReset .verificationField .emailRow input { flex-basis: 100%; }
+  .settingsReset .verificationField .codeButton { width: 100%; }
 }
 
 .socialButtons { display:flex; justify-content:center; gap:20px; padding:4px 0; }
