@@ -27,6 +27,8 @@ type MemberDto = {
   locationConsentRequired?: boolean;
   // 비밀번호로 로그인할 수 있는지. 탈퇴의 본인 확인 칸을 고른다 (#701-S3, #769)
   hasPassword?: boolean;
+  // 지금 이용 정지면 끝나는 시각과 사유, 아니면 null이다 (#1017-R7)
+  suspension?: { endsAt?: unknown; reason?: unknown } | null;
 };
 
 // 탈퇴 대기 계정의 로그인(409 WITHDRAWAL_PENDING)이면 본문의 복구 키를 오류에 붙인다. 복구 창이 이 키를 복구 요청에 실어,
@@ -175,5 +177,12 @@ function toAccount(dto: MemberDto): Account {
     ...(dto.consentRequired ? { consentRequired: true as const } : {}),
     ...(dto.locationConsentRequired ? { locationConsentRequired: true as const } : {}),
     ...(dto.hasPassword === false ? { hasPassword: false as const } : {}),
+    // 정지 중일 때만 칸을 만든다. 모양이 다르면 로그인까지 막지 않도록 카드만 보이지 않게 칸을 두지 않는다 (#1017-R7)
+    ...(isSuspension(dto.suspension) ? { suspension: { endsAt: dto.suspension.endsAt, reason: dto.suspension.reason } } : {}),
   };
+}
+
+function isSuspension(value: MemberDto["suspension"]): value is { endsAt: string; reason: string } {
+  return !!value && typeof value === "object" && typeof value.endsAt === "string" && !Number.isNaN(Date.parse(value.endsAt))
+    && typeof value.reason === "string" && value.reason.length > 0;
 }

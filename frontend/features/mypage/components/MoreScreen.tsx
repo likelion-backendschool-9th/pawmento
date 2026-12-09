@@ -5,6 +5,7 @@ import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { PageHeading } from "@/features/shell/components/WorkspaceUi";
 import { MorePetsCard, useMoreSelectedPet } from "./MorePetsCard";
+import { SuspensionNoticeCard } from "./SuspensionNoticeCard";
 import { moreMenus } from "../utils/moreMenus";
 import s from "./MoreScreen.module.css";
 
@@ -19,6 +20,8 @@ export function MoreScreen() {
         title="더보기"
         body="우리의 기록과 함께하는 공간을 관리해요."
       />
+      {/* 이용 정지 중이면 사유와 기간, 이의 신청 경로를 보인다 (#1017-R7) */}
+      <SuspensionNoticeCard suspension={account.suspension} />
       <MorePetsCard />
       <section className="profile-destinations" aria-label="더보기 메뉴">
         {menus.map((menu) => (

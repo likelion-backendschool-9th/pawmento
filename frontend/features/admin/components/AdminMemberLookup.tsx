@@ -33,7 +33,12 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
    * deny는 덧붙인 조회가 401·403일 때 회원 결과를 비우고 로그인·권한 안내로 바꾼다. 이 회원을 찾은 조회 번호를 함께 넘겨
    * 그 뒤에 새 검색을 시작했으면 버려진다
    */
-  children?: (member: R, context: { request: number; deny: (state: "unauthorized" | "forbidden") => void }) => ReactNode;
+  children?: (member: R, context: {
+    request: number;
+    deny: (state: "unauthorized" | "forbidden") => void;
+    /** 기본 정보의 계정 상태 옆에 ‘정지 중’을 붙이거나 뗀다 (#1017-R5). 이 회원을 찾은 조회 번호에만 붙는다 */
+    markSuspended: (suspended: boolean) => void;
+  }) => ReactNode;
   /** 조회 영역 아래에 둘 전체 회원 목록 (#748-R5) */
   list?: (context: MemberLookupListContext) => ReactNode;
 }) {
@@ -45,6 +50,8 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   const sent = useRef<number | null>(null);
   // 목록에서 회원을 고르면 그 회원 ID를 입력칸에 넣으므로 입력값을 상태로 둔다 (#748-R5)
   const [input, setInput] = useState(initialInput ?? "");
+  // ‘정지 중’ 표시를 붙인 조회 번호. 다른 회원을 찾으면 번호가 달라 표시가 사라진다 (#1017-R5)
+  const [suspendedRequest, setSuspendedRequest] = useState<number | null>(null);
 
   useEffect(() => {
     const { request, query } = load;
@@ -102,9 +109,18 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
         <div><dt>닉네임#태그</dt><dd>{result.member.nickname}#{result.member.tag}</dd></div>
         {/* 필수 동의 전 계정도 조회되므로 가입 완료 시각(#751)과 구분해 ‘계정 생성 시각’이라고 쓴다 (#665-R2) */}
         <div><dt>계정 생성 시각 (KST)</dt><dd>{result.member.createdAt}</dd></div>
-        <div><dt>계정 상태</dt><dd>{memberStatusLabels[result.member.status]}</dd></div>
+        {/* 계정 상태 값은 그대로 두고 지금 정지면 옆에 표시만 붙인다 (#1017-R5) */}
+        <div><dt>계정 상태</dt><dd>{memberStatusLabels[result.member.status]}
+          {suspendedRequest === load.request && <> <span className={styles.badge} data-pending>정지 중</span></>}</dd></div>
       </dl>
-      {children?.(result.member, { request: load.request, deny: (state) => run({ type: "deny", request: load.request, state }) })}
+      {children?.(result.member, {
+        request: load.request,
+        deny: (state) => run({ type: "deny", request: load.request, state }),
+        markSuspended: (suspended) => {
+          const { request } = load;
+          setSuspendedRequest((current) => suspended ? request : current === request ? null : current);
+        },
+      })}
     </>}
   </section>
   {/* 401·403 안내 중에는 앞서 불러온 목록도 보이지 않게 내린다. 다시 검색하면 목록은 첫 페이지부터 새로 읽는다 (PR #1008 리뷰) */}
