@@ -26,7 +26,74 @@
 .pagination button > span { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--border-default); transition: width .18s; }
 .pagination button[aria-current="true"] > span { width: 18px; border-radius: 8px; background: var(--brand-primary); }
 .carousel button:focus-visible, .track:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
-@media (prefers-reduced-motion: reduce) { .track { scroll-behavior: auto; } .pagination button > span { transition: none; } }
+.editable .track {
+  --photo-gap: 8px;
+  grid-auto-columns: min(68%, 236px);
+  grid-auto-rows: max-content;
+  align-items: start;
+  gap: var(--photo-gap);
+  border-radius: 0;
+  padding: 2px 2px 4px;
+  scroll-padding-inline: 2px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.editable .track[data-reordering] { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; }
+.editable .slide {
+  border-radius: 10px;
+  scroll-snap-stop: normal;
+  touch-action: manipulation;
+}
+.editable .slide:has(.details) { aspect-ratio: auto; }
+.editable .photo img { padding: 4px; object-fit: contain; }
+.editable .slide:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.editable .track[data-reordering] .slide { transition: transform .18s ease; }
+.editable .slide[data-shift="backward"] { transform: translateX(calc(-100% - var(--photo-gap))); }
+.editable .slide[data-shift="forward"] { transform: translateX(calc(100% + var(--photo-gap))); }
+.editable .track[data-reordering] .slide[data-drag-source] {
+  z-index: 1;
+  opacity: .92;
+  transform: translateX(var(--drag-offset, 0px));
+  transition: none;
+  box-shadow: 0 4px 12px rgb(25 25 20 / 22%);
+}
+.photoDots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding-block: 4px 2px;
+}
+.photoDots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mode-muted, var(--text-secondary));
+}
+.editable .remove {
+  inset: 0 0 auto auto;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  backdrop-filter: none;
+}
+.editable .remove::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: rgb(25 25 20 / 72%);
+}
+.editable .remove svg {
+  position: relative;
+}
+.pendingPhoto { display: grid; height: 100%; place-items: center; color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) {
+  .track { scroll-behavior: auto; }
+  .pagination button > span, .editable .track[data-reordering] .slide { transition: none; }
+}
 
 .readingCarousel { min-width: 0; }
 .readingTrack { user-select: none; }

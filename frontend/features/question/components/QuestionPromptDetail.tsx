@@ -3,14 +3,17 @@ import { RecordActionLink } from "@/components/RecordAction";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
-import { Icon } from "@/components/Icon";
+import { useState } from "react";
 import { Photo } from "@/components/Photo";
 import { MediaPlayer } from "@/components/MediaAttachments";
 import { registrationDate } from "@/lib/date";
 import type { Pet } from "../../pet/types/Pet";
+import type { QuestionAnswer } from "../types/QuestionAnswer";
 import { questionNumber } from "../utils/questionNumber";
 import { myAnswer } from "../utils/myAnswer";
 import s from "./QuestionHistory.module.css";
+import { QuestionDeleteDialog } from "./QuestionAnswerActions";
+import layout from "./ServerQuestion.module.css";
 
 export function QuestionPromptDetail({
   pet,
@@ -88,27 +91,15 @@ export function QuestionPromptDetail({
                 </time>
               </div>
             </div>
-            {answer.photoUrl && (
-              <div className={s.photo}>
-                <Photo
-                  src={answer.photoUrl}
-                  alt={`${answer.authorName ?? "가족"}의 기억 사진`}
-                />
-              </div>
-            )}
             <p className={s.answerBody}>{answer.body}</p>
-            {answer.attachments?.map((file) => (
-              <MediaPlayer key={file.id} file={file} />
-            ))}
-            <Link
-              className={s.detailLink}
-              href={`/pets/${pet.id}/questions/answers/${answer.id}`}
-            >
-              {answer.authorId === app.account?.id
-                ? "내 답변 보기 · 수정"
-                : "답변 자세히 보기"}
-              <Icon name="chevron" size={14} />
-            </Link>
+            {answer.photoUrl && <div className={s.answerPhoto}>
+              <Photo src={answer.photoUrl} alt={`${answer.authorName ?? "가족"}의 기억 사진`} originalRatio />
+            </div>}
+            {answer.attachments?.map(file => file.type === "PHOTO" ? (
+              <div key={file.id} className={s.answerPhoto}><Photo src={file.url} alt="첨부 사진" originalRatio /></div>
+            ) : <MediaPlayer key={file.id} file={file} />)}
+            {pet.accessRole !== "VIEWER" && answer.authorId === app.account?.id &&
+              <DemoAnswerActions petId={pet.id} answer={answer} />}
           </article>
         ))}
       </div>
@@ -120,4 +111,34 @@ export function QuestionPromptDetail({
       )}
     </>
   );
+}
+
+function DemoAnswerActions({ petId, answer }: { petId: string; answer: QuestionAnswer }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const canEdit = !answer.legacy || !answer.attachments?.some(file => file.type === "VIDEO");
+
+  async function remove() {
+    if (busy || !app.account) return;
+    setOpen(false);
+    setBusy(true);
+    setError("");
+    try {
+      await app.dependencies.workspace.questions.remove(app.account.id, petId, answer.id);
+      await app.refresh();
+      app.notify("답변을 삭제했어요.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "답변을 삭제하지 못했어요.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className={layout.answerActions} aria-label="답변 관리">
+    {canEdit && <Link className="button secondary" href={`/pets/${petId}/questions/answers/${answer.id}/edit`}>수정</Link>}
+    <button type="button" className="button secondary" onClick={() => setOpen(true)} disabled={busy}>{busy ? "삭제하는 중…" : "삭제"}</button>
+    {open && <QuestionDeleteDialog close={() => setOpen(false)} confirm={() => void remove()} />}
+    {error && <div role="alert">{error}</div>}
+  </section>;
 }

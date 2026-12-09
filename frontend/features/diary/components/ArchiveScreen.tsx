@@ -24,7 +24,7 @@ import type { Pet } from "../../pet/types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { EmptyState } from "../../shell/components/WorkspaceUi";
 import { messageOf } from "../../shell/utils/presentation";
-import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
+import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
 
 export function Calendar({ pet, selected, onSelect }: { pet: Pet; selected?: string; onSelect?: (date: string) => void }) {
   const app = useApp();
@@ -102,7 +102,7 @@ export function ArchiveScreen({
     limit,
     retry,
   ]);
-  const mapHref = memoryMapEntryHref(pet.id, pet.mode);
+  const mapLink = memoryMapArchiveLink(pet.id, pet.mode);
   const records = !calendar || result.date === date ? result.records : [];
   const invalidDateNotice = invalidDate && (
     <p className="error" role="alert">날짜 주소가 올바르지 않아 오늘의 기록을 보여드려요.</p>
@@ -162,7 +162,7 @@ export function ArchiveScreen({
     </>
   );
   if (calendar) return (
-    <CalendarArchive petId={pet.id} mode={pet.mode} mapHref={mapHref}>
+    <CalendarArchive petId={pet.id} mapLink={mapLink}>
       {invalidDateNotice}
       <Calendar key={date.slice(0, 7)} pet={pet} selected={date} onSelect={(value) => {
         if (value === date && !invalidDate) return;
@@ -183,7 +183,7 @@ export function ArchiveScreen({
         <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
       </CollectionHeading>
       {invalidDateNotice}
-      <ArchiveNavigation petId={pet.id} mode={pet.mode} active="diary" mapHref={mapHref} />
+      <ArchiveNavigation petId={pet.id} active="diary" mapLink={mapLink} />
       <section aria-busy={loading}>{list}</section>
     </>
   );

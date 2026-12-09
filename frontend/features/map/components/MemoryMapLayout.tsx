@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
-import { DAILY_MEMORY_PINS_LABEL, MEMORY_MAP_TITLE, memoryMapEntryHref, memoryMapIntro, type MemoryMapView } from "../utils/memoryMapTabs";
+import { memoryMapArchiveLink, memoryMapLabels, type MemoryMapView } from "../utils/memoryMapTabs";
 import { MemoryMapSwitch } from "./MemoryMapSwitch";
 import styles from "./MemoryMapLayout.module.css";
 
@@ -12,16 +12,17 @@ export function MemoryMapLayout({ pet, view, panel, children }: {
   children?: ReactNode;
 }) {
   const garden = pet.mode === "GARDEN";
-  const panelLabel = view === "walks" ? "산책 기록" : garden ? "기억 핀 지도" : DAILY_MEMORY_PINS_LABEL;
+  const labels = memoryMapLabels(pet.mode);
+  const panelLabel = view === "walks" ? labels.walksPanel : labels.pinsPanel;
   return (
     <div className={styles.page}>
       <div className={styles.viewport}>
         <header className={styles.heading}>
-          <p className={styles.eyebrow} lang="en">{garden ? "MEMORY MAP" : "MEMORY PINS"}</p>
-          <h1>{garden ? MEMORY_MAP_TITLE : DAILY_MEMORY_PINS_LABEL}</h1>
-          <p className="visually-hidden">{memoryMapIntro(pet.mode)}</p>
+          <p className={styles.eyebrow} lang="en">{labels.eyebrow}</p>
+          <h1>{labels.title}</h1>
+          <p className="visually-hidden">{labels.intro}</p>
         </header>
-        <ArchiveNavigation petId={pet.id} mode={pet.mode} active="map" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
+        <ArchiveNavigation petId={pet.id} active="map" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} variant="underline" />
         <section className={garden ? styles.panel : `${styles.panel} ${styles.paper}`} aria-label={panelLabel}>
           {garden && <MemoryMapSwitch petId={pet.id} view={view} />}
           {panel}

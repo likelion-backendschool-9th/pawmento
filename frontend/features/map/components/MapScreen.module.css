@@ -44,7 +44,7 @@
   white-space: nowrap;
 }
 
-.memoryStage:not([data-mode="GARDEN"]) {
+.memoryStage[data-mode="ACTIVE"] {
   border: 0;
   border-radius: 6px;
 }

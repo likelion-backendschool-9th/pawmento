@@ -66,7 +66,7 @@ export function ServerDailyHome({ pet, accountId }: { pet: ServerPet; accountId:
       <div className={g.questionActions}>
         {/* 배정 전이면 질문 화면에서 배정한다. 홈은 배정하지 않는다(#692-S4) */}
         <RecordActionLink full href={question.status === "ready" && question.value.answer
-          ? `/pets/${pet.id}/questions/answers/${question.value.answer.answerId}` : `/pets/${pet.id}/questions`}>
+          ? `/pets/${pet.id}/questions/prompts/${question.value.answer.promptId}` : `/pets/${pet.id}/questions`}>
           {question.status === "ready" && question.value.answer ? "오늘의 답변 보기"
             : question.status === "ready" && question.value.prompt === null ? "오늘의 질문 열기"
             : "오늘의 질문 답하기"}

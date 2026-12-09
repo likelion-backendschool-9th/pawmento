@@ -6,6 +6,7 @@ import { prepareVoice } from "../../media/utils/voiceInput";
 import { preparePhoto } from "../../media/hooks/preparePhoto";
 import { FILE_BYTES } from "../../media/utils/photoInput";
 import { mediaFailure } from "../../media/api/mediaUploadApi";
+import { movePhoto } from "@/lib/mediaAttachments";
 import type { MediaUpload, AttachmentPurpose, ExistingAttachment } from "../../media/types/MediaUpload";
 
 type Stage = "preparing" | "queued" | "uploading" | "checking" | "ready" | "failed" | "unknown" | "waiting";
@@ -98,9 +99,11 @@ export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = 
   }
   const applyStatus = useCallback((key: string, asset: MediaUpload, manual = false) => {
     if (asset.status === "READY") {
-      const localUrl = latest.current.find(item => item.key === key)?.localUrl;
-      if (localUrl) URL.revokeObjectURL(localUrl);
-      update(key, { asset, stage: "ready", file: undefined, localUrl: undefined, message: undefined });
+      const image = latest.current.find(item => item.key === key);
+      // A prepared photo stays visible while and after the server checks the upload.
+      const localUrl = purpose === "QUESTION_ANSWER_ATTACHMENT" && image?.type === "IMAGE" ? image.localUrl : undefined;
+      if (!localUrl && image?.localUrl) URL.revokeObjectURL(image.localUrl);
+      update(key, { asset, stage: "ready", file: undefined, localUrl, message: undefined });
     }
     else if (["UPLOADING", "PROCESSING"].includes(asset.status)) update(key, { asset, stage: "checking", message: asset.status === "UPLOADING" ? "서버에서 파일 전송을 확인하고 있어요…" : undefined, ...(manual ? { started: Date.now(), polls: 0 } : {}) });
     else if (asset.status === "PENDING") update(key, { asset, stage: "waiting", message: "전송 상태를 확인했어요. 다시 전송할 수 있어요." });
@@ -110,7 +113,7 @@ export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = 
       void reloadAccount().catch(() => undefined);
     }
     else update(key, { asset, stage: "failed", message: asset.status === "REJECTED" ? "파일 검증을 통과하지 못했어요. 다른 파일을 선택해 주세요." : "이 파일을 이용할 수 없어요. 다시 추가해 주세요." });
-  }, [update, reloadAccount]);
+  }, [update, reloadAccount, purpose]);
   const check = useCallback(async (item: AttachmentInput, manual = false) => {
     const current = latest.current.find(i => i.key === item.key);
     if (!active.current || document.hidden || !navigator.onLine || !ready() || !current?.asset || !["checking", "unknown"].includes(current.stage) || checks.current.has(item.key)) return;
@@ -178,6 +181,10 @@ export function useDiaryAttachments(petId: string, purpose: AttachmentPurpose = 
   const ids = visible.map(i => i.existing?.assetId ?? i.asset?.assetId).filter((id): id is string => !!id);
   const changed = visible.some(i => !i.existing) || JSON.stringify(ids) !== JSON.stringify(baseline);
   return { items, compositionRevision, notice, initialize, add, remove, restore, check: (item: AttachmentInput) => void check(item, true),
+    movePhoto: (from: string, to: string) => {
+      const next = movePhoto(latest.current, from, to, item => item.type === "IMAGE" && !item.removed ? item.key : undefined);
+      if (next !== latest.current) publish(next);
+    },
     retry: (item: AttachmentInput) => { if (item.stage === "waiting") void start(item); },
     hasConsentedPhoto: visible.some(i => i.type === "IMAGE" && i.useLocation === true && i.stage === "ready"),
     ids, changed, count: visible.length, blocked: visible.some(i => i.stage !== "ready"),

@@ -179,44 +179,44 @@ export function MapScreen({
           });
         }}
       />}
-        <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
-          {standaloneWalk && <div className={styles.walkLinks}>
-            <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
-              onClick={() => { preview.retry(); if (!preparing) session?.retryLocation(); }}
-              disabled={!account || !!account.locationConsentRequired || !!session?.consentNeeded}
-              aria-label={`${gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}, 내 위치 다시 확인`}
-              title="내 위치 다시 확인">
-              <i aria-hidden="true"><b /><b /><b /><b /></i>
-            </button>
-          </div>}
-          <div className={styles.stage} data-mode={pet.mode}>
-            {clientId && !naverFailed ? (
-              <>
-                <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)}
-                  following={following} recenter={recenter} heading={walkHeading.heading}
-                  onUserMove={() => setFollowing((value) => followAfter(value, "userMove"))} />
-                <div className={styles.locateDock}>
-                  <MyLocationButton
-                    reading={following && !walkCanvasProps.current && !gpsBlocked}
-                    located={following && !!walkCanvasProps.current}
-                    supported={gpsStatus !== "unsupported"}
-                    onPress={() => {
-                      setFollowing((value) => followAfter(value, "locate"));
-                      setRecenter((value) => value + 1);
-                      walkHeading.enable();
-                    }}
-                  />
-                </div>
-              </>
-            ) : <StaticWalkCanvas {...walkCanvasProps} />}
-          </div>
-          {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (
-            <div role="status">
-              <p>다른 반려동물과 산책 중이에요.</p>
-              <Link href={`/pets/${otherPetId}/map/walk`}>진행 중인 산책으로 돌아가기</Link>
-            </div>
-          ) : <p role="status">산책을 확인하고 있어요…</p>}
+      <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
+        {standaloneWalk && <div className={styles.walkLinks}>
+          <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
+            onClick={() => { preview.retry(); if (!preparing) session?.retryLocation(); }}
+            disabled={!account || !!account.locationConsentRequired || !!session?.consentNeeded}
+            aria-label={`${gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}, 내 위치 다시 확인`}
+            title="내 위치 다시 확인">
+            <i aria-hidden="true"><b /><b /><b /><b /></i>
+          </button>
+        </div>}
+        <div className={styles.stage} data-mode={pet.mode}>
+          {clientId && !naverFailed ? (
+            <>
+              <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)}
+                following={following} recenter={recenter} heading={walkHeading.heading}
+                onUserMove={() => setFollowing((value) => followAfter(value, "userMove"))} />
+              <div className={styles.locateDock}>
+                <MyLocationButton
+                  reading={following && !walkCanvasProps.current && !gpsBlocked}
+                  located={following && !!walkCanvasProps.current}
+                  supported={gpsStatus !== "unsupported"}
+                  onPress={() => {
+                    setFollowing((value) => followAfter(value, "locate"));
+                    setRecenter((value) => value + 1);
+                    walkHeading.enable();
+                  }}
+                />
+              </div>
+            </>
+          ) : <StaticWalkCanvas {...walkCanvasProps} />}
         </div>
+        {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (
+          <div role="status">
+            <p>다른 반려동물과 산책 중이에요.</p>
+            <Link href={`/pets/${otherPetId}/map/walk`}>진행 중인 산책으로 돌아가기</Link>
+          </div>
+        ) : <p role="status">산책을 확인하고 있어요…</p>}
+      </div>
     </>
   );
 
@@ -276,34 +276,34 @@ export function MapScreen({
         {locate.notice}
       </div>
     }>
-        {selected && (
-          <aside ref={sheet} className={`${styles.sheet} ${styles.memoryDetail}`} aria-label="선택한 기억">
-            <h2>{selected.placeName ?? "이름 없는 장소"}</h2>
-            {(() => {
-              const detail = pinDetail(
-                Boolean(result?.sample),
-                canOpenDiary(selected.diaryId),
-              );
-              if (detail === "OPEN")
-                return (
-                  <Link
-                    className="button primary"
-                    href={`/pets/${pet.id}/diary/${selected.diaryId}`}
-                  >
-                    기억 펼쳐보기
-                    <Icon name="arrow" size={17} />
-                  </Link>
-                );
+      {selected && (
+        <aside ref={sheet} className={`${styles.sheet} ${styles.memoryDetail}`} aria-label="선택한 기억">
+          <h2>{selected.placeName ?? "이름 없는 장소"}</h2>
+          {(() => {
+            const detail = pinDetail(
+              Boolean(result?.sample),
+              canOpenDiary(selected.diaryId),
+            );
+            if (detail === "OPEN")
               return (
-                <p className={styles.muted}>
-                  {detail === "SAMPLE"
-                    ? "화면을 확인하기 위한 예시 기억이에요."
-                    : "기억 상세 화면은 곧 열려요. 지금은 지도에서 장소만 볼 수 있어요."}
-                </p>
+                <Link
+                  className="button primary"
+                  href={`/pets/${pet.id}/diary/${selected.diaryId}`}
+                >
+                  기억 펼쳐보기
+                  <Icon name="arrow" size={17} />
+                </Link>
               );
-            })()}
-          </aside>
-        )}
+            return (
+              <p className={styles.muted}>
+                {detail === "SAMPLE"
+                  ? "화면을 확인하기 위한 예시 기억이에요."
+                  : "기억 상세 화면은 곧 열려요. 지금은 지도에서 장소만 볼 수 있어요."}
+              </p>
+            );
+          })()}
+        </aside>
+      )}
       {result?.sample && (
         <p className={styles.note}>
           데모 계정에서는 서울숲 근처의 예시 기억을 보여 드려요. 로그인하면 내

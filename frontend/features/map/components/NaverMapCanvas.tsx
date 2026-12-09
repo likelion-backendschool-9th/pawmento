@@ -9,7 +9,7 @@ import {
 } from "../utils/naverMaps";
 import { PIN_SIZE, SELECTED_PIN_SIZE, pinMarkup } from "../utils/pinMarkup";
 import type { MapCanvasProps } from "../utils/mapCanvas";
-import { DAILY_MEMORY_PINS_LABEL, MEMORY_MAP_TITLE } from "../utils/memoryMapTabs";
+import { memoryMapLabels } from "../utils/memoryMapTabs";
 import styles from "./MapScreen.module.css";
 
 export function NaverMapCanvas({
@@ -164,7 +164,7 @@ export function NaverMapCanvas({
       ref={element}
       className={styles.canvas}
       role="application"
-      aria-label={mode === "GARDEN" ? MEMORY_MAP_TITLE : DAILY_MEMORY_PINS_LABEL}
+      aria-label={memoryMapLabels(mode).title}
     />
   );
 }

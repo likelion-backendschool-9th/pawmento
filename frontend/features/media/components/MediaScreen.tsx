@@ -13,7 +13,7 @@ import { Icon } from "@/components/Icon";
 import type { MediaAttachment } from "@/types/MediaAttachment";
 import type { Pet } from "@/features/pet/types/Pet";
 import { LifeHeading, LifeEmpty, lifeStyles as s } from "@/features/shell/components/LifeUi";
-import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
+import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
 export function MediaScreen({ pet }: { pet: Pet }) {
   const app = useApp();
   const [filter, setFilter] = useState("ALL");
@@ -49,7 +49,7 @@ export function MediaScreen({ pet }: { pet: Pet }) {
           <RecordActionLink icon="camera" href={`/pets/${pet.id}/diary/new`}>미디어 남기기</RecordActionLink>
         )}
       </LifeHeading>
-      <ArchiveNavigation petId={pet.id} mode={pet.mode} active="media" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+      <ArchiveNavigation petId={pet.id} active="media" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} />
       <div className={s.tabs}>
         {[
           ["ALL", "전체"],

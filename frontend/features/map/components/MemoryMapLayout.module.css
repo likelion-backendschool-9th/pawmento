@@ -13,10 +13,6 @@
   gap: 12px;
 }
 
-.viewport > nav[aria-label] {
-  border-block-end: 1px solid var(--mode-border, var(--border-default));
-}
-
 .eyebrow {
   margin: 0 0 4px;
   color: var(--mode-muted);
