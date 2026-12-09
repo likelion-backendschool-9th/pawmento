@@ -2,6 +2,8 @@ package com.pawmento.report.adapter.out.persistence;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +25,7 @@ import com.pawmento.report.application.port.out.DecideReportPort;
 import com.pawmento.report.application.port.out.FindMemberReportPagePort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
+import com.pawmento.report.application.port.out.FindSameTargetReportsPort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportSnapshotAttachmentPort;
 import com.pawmento.report.application.port.out.SaveReportPort;
@@ -37,7 +40,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, FindReportPagePort,
 		LoadReportSnapshotAttachmentPort, ClearReportSnapshotsPort, CountReportsByStatusPort, FindReportDetailPort,
-		FindMemberReportPagePort, DecideReportPort {
+		FindMemberReportPagePort, DecideReportPort, FindSameTargetReportsPort {
 
 	private final ReportJpaRepository reportJpaRepository;
 	private final ReportSnapshotAttachmentJpaRepository snapshotAttachments;
@@ -137,6 +140,26 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 						ReportJpaRepository.StatusCount::getReportCount));
 	}
 
+	@Override
+	public Map<Target, Long> countPending(Collection<Target> targets) {
+		Map<Target, Long> counts = new HashMap<>();
+		targets.stream().collect(Collectors.groupingBy(Target::type, Collectors.mapping(Target::id, Collectors.toSet())))
+				.forEach((type, ids) -> reportJpaRepository.countPendingOfTargets(type, ids).forEach(
+						count -> counts.put(new Target(count.getTargetType(), count.getTargetId()), count.getReportCount())));
+		return counts;
+	}
+
+	@Override
+	public List<Pending> findPending(Target target, Long excludeReportId, int limit) {
+		return reportJpaRepository.findPendingOfTarget(target.type(), target.id(), excludeReportId, Limit.of(limit))
+				.stream().map(ReportJpaEntity::toPending).toList();
+	}
+
+	@Override
+	public List<Pending> findAll(Collection<Long> reportIds) {
+		return reportJpaRepository.findAllById(reportIds).stream().map(ReportJpaEntity::toPending).toList();
+	}
+
 	private static boolean isViolation(DataIntegrityViolationException e, String constraintName) {
 		return e.getCause() instanceof ConstraintViolationException violation
 				&& constraintName.equalsIgnoreCase(violation.getConstraintName());
@@ -144,6 +167,8 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 
 	@Override
 	public void clearOfAuthor(Long targetAuthorId, Instant clearedAt) {
+		// 신고 ID 오름차순으로 먼저 잠근다. 같은 순서로 잠그는 묶어 처리(#1088-R3)와 교착되지 않는다
+		reportJpaRepository.lockUnclearedOfAuthor(targetAuthorId);
 		reportJpaRepository.clearSnapshotsOfAuthor(targetAuthorId, clearedAt);
 		snapshotAttachments.deleteSnapshotsOfAuthor(targetAuthorId);
 	}

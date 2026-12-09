@@ -20,6 +20,7 @@ import com.pawmento.report.application.port.in.ReportStatus;
 import com.pawmento.report.application.port.out.FindReportPagePort;
 import com.pawmento.report.application.port.out.FindReportPagePort.Criteria;
 import com.pawmento.report.application.port.out.FindReportPagePort.Item;
+import com.pawmento.report.application.port.out.FindSameTargetReportsPort;
 import com.pawmento.report.application.port.out.FindTargetStatesPort;
 import com.pawmento.report.domain.TargetType;
 
@@ -27,10 +28,13 @@ import com.pawmento.report.domain.TargetType;
 public class ListReportsService implements ListReportsUseCase {
 	private final FindReportPagePort reports;
 	private final FindTargetStatesPort targetStates;
+	private final FindSameTargetReportsPort sameTarget;
 
-	public ListReportsService(FindReportPagePort reports, FindTargetStatesPort targetStates) {
+	public ListReportsService(FindReportPagePort reports, FindTargetStatesPort targetStates,
+			FindSameTargetReportsPort sameTarget) {
 		this.reports = reports;
 		this.targetStates = targetStates;
+		this.sameTarget = sameTarget;
 	}
 
 	// 페이지와 커서는 신고 id로만 정한다. 대상 상태 조회 결과가 빠져도 항목은 MISSING으로 남는다
@@ -40,8 +44,13 @@ public class ListReportsService implements ListReportsUseCase {
 		var match = reports.find(new Criteria(query.status().name(), query.size(), query.beforeReportId()));
 		var items = match.items();
 		var states = findStates(items);
+		// 한 페이지의 대상을 모아 한 번에 센다 (#1088-R1)
+		var pending = items.isEmpty() ? Map.<FindSameTargetReportsPort.Target, Long>of()
+				: sameTarget.countPending(items.stream().map(item -> new FindSameTargetReportsPort.Target(item.targetType(),
+						item.targetId())).distinct().toList());
 		Long nextCursor = match.hasMore() ? items.getLast().reportId() : null;
-		return new Page(items.stream().map(item -> toResult(item, states)).toList(), nextCursor);
+		return new Page(items.stream().map(item -> toResult(item, states, pending.getOrDefault(
+				new FindSameTargetReportsPort.Target(item.targetType(), item.targetId()), 0L))).toList(), nextCursor);
 	}
 
 	private Map<TargetType, Map<Long, FindTargetStatesPort.Target>> findStates(List<Item> items) {
@@ -53,11 +62,11 @@ public class ListReportsService implements ListReportsUseCase {
 	}
 
 	private static ListReportItemResult toResult(Item item,
-			Map<TargetType, Map<Long, FindTargetStatesPort.Target>> states) {
+			Map<TargetType, Map<Long, FindTargetStatesPort.Target>> states, long targetPendingCount) {
 		var found = states.get(TargetType.valueOf(item.targetType())).get(item.targetId());
 		var targetState = found == null ? TargetState.MISSING : TargetState.valueOf(found.state().name());
 		return new ListReportItemResult(item.reportId(), ListReportItemResult.TargetType.valueOf(item.targetType()),
 				item.targetId(), ReportStatus.valueOf(item.status()), ReasonType.valueOf(item.reasonType()),
-				item.createdAt(), item.snapshotTitle(), targetState, item.snapshotExpired());
+				item.createdAt(), item.snapshotTitle(), targetState, item.snapshotExpired(), targetPendingCount);
 	}
 }

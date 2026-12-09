@@ -270,9 +270,9 @@ class AdminReportDecideScenarioTest {
 		List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
 		List<String> committed = Collections.synchronizedList(new ArrayList<>());
 		Thread first = decideInThread("admin-a", errors, committed,
-				new DecideReportCommand(reportId, a, "RESOLVED", 0L, 0L, "A의 처리"));
+				new DecideReportCommand(reportId, a, "RESOLVED", 0L, 0L, "A의 처리", List.of()));
 		Thread second = decideInThread("admin-c", errors, committed,
-				new DecideReportCommand(reportId, c, "DISMISSED", 0L, 0L, "C의 기각"));
+				new DecideReportCommand(reportId, c, "DISMISSED", 0L, 0L, "C의 기각", List.of()));
 		first.join(15_000);
 		second.join(15_000);
 
@@ -301,12 +301,12 @@ class AdminReportDecideScenarioTest {
 		long admin = member(MemberRole.ADMIN);
 		// 회원 A의 이전 버전(0) 신고를 기각한 뒤 글이 고쳐져 버전 1이 됐다
 		long old = report(postId, author, reporter);
-		decideReport.decide(new DecideReportCommand(old, admin, "DISMISSED", 0L, null, "정상 글"));
+		decideReport.decide(new DecideReportCommand(old, admin, "DISMISSED", 0L, null, "정상 글", List.of()));
 		editPost.edit(new EditPostCommand(author, postId, "CARE", "고친 제목", "고친 본문"));
 
 		afterNextLatestLoad.set(() -> inOtherThread(() -> {
 			Long current = createReport.create(new CreateReportCommand(reporter, "POST", postId, "SPAM", null));
-			decideReport.decide(new DecideReportCommand(current, admin, "DISMISSED", 0L, null, "다시 정상 글"));
+			decideReport.decide(new DecideReportCommand(current, admin, "DISMISSED", 0L, null, "다시 정상 글", List.of()));
 		}));
 		assertThatThrownBy(() -> createReport.create(new CreateReportCommand(reporter, "POST", postId, "SPAM", null)))
 			.isInstanceOf(DuplicateReportException.class);
@@ -348,7 +348,7 @@ class AdminReportDecideScenarioTest {
 		long reportId = report(postId, author, member(MemberRole.USER));
 		long admin = member(MemberRole.ADMIN);
 		afterNextPostLoad.set(() -> inOtherThread(() -> decideReport
-			.decide(new DecideReportCommand(reportId, admin, "RESOLVED", 0L, 0L, "숨김 처리"))));
+			.decide(new DecideReportCommand(reportId, admin, "RESOLVED", 0L, 0L, "숨김 처리", List.of()))));
 
 		assertThatThrownBy(() -> editPost.edit(new EditPostCommand(author, postId, "CARE", "늦은 제목", "늦은 본문")))
 			.isInstanceOf(PostConcurrentModificationException.class);
@@ -410,7 +410,7 @@ class AdminReportDecideScenarioTest {
 		List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
 		List<String> committed = Collections.synchronizedList(new ArrayList<>());
 		Thread decider = decideInThread("admin-a", errors, committed,
-				new DecideReportCommand(reportId, admin, "RESOLVED", 0L, 0L, "숨김 처리"));
+				new DecideReportCommand(reportId, admin, "RESOLVED", 0L, 0L, "숨김 처리", List.of()));
 		awaitPostUpdateBlocked();
 		// 처리는 글 숨김에서 기다리는 동안 신고 행을 잠그지 않았다. 예전 순서(신고 갱신 → 숨김)면 여기서 잠금 오류가 난다
 		assertThat(jdbc.queryForList("SELECT id FROM reports WHERE id = ? FOR UPDATE NOWAIT", Long.class, reportId))
