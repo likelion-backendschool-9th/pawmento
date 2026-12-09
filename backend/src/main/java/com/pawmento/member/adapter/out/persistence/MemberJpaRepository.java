@@ -59,6 +59,11 @@ interface MemberJpaRepository extends JpaRepository<MemberJpaEntity, Long> {
 	@Query("select m from MemberJpaEntity m where m.id = :id")
 	Optional<MemberJpaEntity> findForLoginMethodChange(@Param("id") Long id);
 
+	// #1017-R1 같은 회원의 정지 요청끼리 줄을 세운다
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select m from MemberJpaEntity m where m.id = :id")
+	Optional<MemberJpaEntity> findForSuspension(@Param("id") Long id);
+
 	// #280-R8 비밀번호 해시만 바꾼다. 소셜 전용 회원은 null에서 처음 채워진다
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update MemberJpaEntity m set m.passwordHash = :passwordHash where m.id = :id")

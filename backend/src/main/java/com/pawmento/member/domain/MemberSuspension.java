@@ -1,0 +1,58 @@
+package com.pawmento.member.domain;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+// 관리자가 건 회원 기간 정지 한 건 (#1017). 지금 정지는 해제되지 않았고 끝나는 시각 전인 정지다.
+// 기간이 지나도 행을 바꾸지 않는다. 끝났는지는 읽을 때 시각으로 본다 (#1017-R3)
+public record MemberSuspension(Long id, Long memberId, Instant startsAt, Instant endsAt, String reason,
+		Long suspendedBy, Instant liftedAt, Long liftedBy, String liftReason, Instant noticeSentAt,
+		Instant noticeFailedAt) {
+
+	public static final int MAX_DAYS = 365;
+
+	public static final int REASON_MAX_LENGTH = 500;
+
+	// 형식 검증은 관리자 요청이 먼저 한다. 여기서는 부르는 쪽 실수만 막는다
+	public static MemberSuspension start(Long memberId, int days, String reason, Long suspendedBy, Instant now) {
+		if (days < 1 || days > MAX_DAYS) {
+			throw new IllegalArgumentException("정지 기간은 1~365일입니다.");
+		}
+		Instant startsAt = stored(now);
+		return new MemberSuspension(null, memberId, startsAt, startsAt.plus(Duration.ofDays(days)), requireReason(reason),
+				suspendedBy, null, null, null, null, null);
+	}
+
+	public boolean isActiveAt(Instant now) {
+		return liftedAt == null && endsAt.isAfter(now);
+	}
+
+	public MemberSuspension lift(Long by, String reason, Instant now) {
+		return new MemberSuspension(id, memberId, startsAt, endsAt, this.reason, suspendedBy, stored(now), by,
+				requireReason(reason), noticeSentAt, noticeFailedAt);
+	}
+
+	public MemberSuspension noticeSent(Instant at) {
+		return new MemberSuspension(id, memberId, startsAt, endsAt, reason, suspendedBy, liftedAt, liftedBy, liftReason,
+				stored(at), noticeFailedAt);
+	}
+
+	public MemberSuspension noticeFailed(Instant at) {
+		return new MemberSuspension(id, memberId, startsAt, endsAt, reason, suspendedBy, liftedAt, liftedBy, liftReason,
+				noticeSentAt, stored(at));
+	}
+
+	// DB(PostgreSQL timestamp)는 마이크로초까지 저장한다. 응답과 다시 읽은 값이 같도록 저장 전에 맞춘다
+	private static Instant stored(Instant at) {
+		return at.truncatedTo(ChronoUnit.MICROS);
+	}
+
+	private static String requireReason(String reason) {
+		String stripped = reason == null ? "" : reason.strip();
+		if (stripped.isEmpty() || stripped.length() > REASON_MAX_LENGTH) {
+			throw new IllegalArgumentException("사유는 앞뒤 공백을 뺀 1~500자입니다.");
+		}
+		return stripped;
+	}
+}
