@@ -67,7 +67,8 @@ export function AdminNoticeManager({ source, href, loginHref }: {
   const selected = selectedId !== null && editing?.id === selectedId ? editing : null;
   // 고른 공지가 지금 페이지에 없으면 입력 칸을 비운다 (#1065-R6)
   const missing = selectedId !== null && data !== null && !selected && !fromList;
-  const pending = search.get("notice") !== null && !selected && !missing && current?.state !== "error";
+  // 읽을 수 없는 notice 값은 고른 공지가 없는 것으로 본다
+  const pending = selectedId !== null && !selected && !missing && current?.state !== "error";
   useEffect(() => {
     if (missing) router.replace(href({ page }), { scroll: false });
   }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,7 +130,12 @@ export function AdminNoticeManager({ source, href, loginHref }: {
       </table></div> : <p role="status">아직 공지가 없어요.</p>)}
       {data && <p className={styles.muted}>시각은 한국 시간이에요.</p>}
       {data && <PreviewPagination page={data.page} pageCount={data.pageCount} label="공지 목록 페이지"
-        onChange={(next) => router.push(href({ page: next, noticeId: selectedId ?? undefined }), { scroll: false })} />}
+        onChange={(next) => {
+          // 사용자가 페이지를 옮기면 고른 공지를 놓는다. 같은 페이지를 다시 읽어 밀린 공지는 그대로 둔다 (#1065-R6)
+          setEditing(null);
+          setMessage("");
+          router.push(href({ page: next }), { scroll: false });
+        }} />}
     </section>
     <section className={styles.panel} aria-labelledby="admin-notice-editor">
       <div className={styles.panelHeading}>
@@ -206,14 +212,14 @@ function NoticeEditor({ notice, source, onDenied, onSaved, onCleared, onMessage,
     setBusy(true);
     const request = loaded ? source.edit(loaded.id, loaded.version, checked.draft) : source.write(checked.draft);
     request.then((result) => {
-      if (mounted.current) {
-        setBusy(false);
-        setLoaded(result);
-        setTitle(result.title);
-        setBody(result.body);
-        setConflict(false);
-        setLatestShown(false);
-      }
+      // 그사이 다른 공지나 새 공지로 옮겼으면 목록만 다시 읽고 지금 고른 공지와 주소는 그대로 둔다
+      if (!mounted.current) return onListChanged();
+      setBusy(false);
+      setLoaded(result);
+      setTitle(result.title);
+      setBody(result.body);
+      setConflict(false);
+      setLatestShown(false);
       onSaved(result, loaded === null);
     }, (cause) => fail(cause, "일시적으로 공지를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."));
   }
@@ -222,9 +228,11 @@ function NoticeEditor({ notice, source, onDenied, onSaved, onCleared, onMessage,
     if (busy || !loaded || !window.confirm(removeConfirm)) return;
     onMessage("");
     setBusy(true);
-    source.remove(loaded.id, loaded.version).then(onCleared, (cause) => {
+    // 그사이 다른 공지로 옮겼으면 목록만 다시 읽고 지금 고른 공지는 비우지 않는다
+    const done = () => mounted.current ? onCleared() : onListChanged();
+    source.remove(loaded.id, loaded.version).then(done, (cause) => {
       // 이미 지워진 공지는 지운 것과 같게 안내하고 목록을 다시 읽는다 (#1065-R6)
-      if (errorCode(cause) === "NOT_FOUND") return onCleared();
+      if (errorCode(cause) === "NOT_FOUND") return done();
       fail(cause, "일시적으로 공지를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     });
   }
@@ -263,14 +271,15 @@ function NoticeEditor({ notice, source, onDenied, onSaved, onCleared, onMessage,
       event.preventDefault();
       save();
     }}>
-      <label>제목<input name="title" value={title} onChange={(event) => {
+      {/* 저장·삭제 응답이 입력 칸을 덮어쓰므로 처리 중에는 고칠 수 없게 둔다 */}
+      <label>제목<input name="title" value={title} readOnly={busy} onChange={(event) => {
         setTitle(event.target.value);
         setErrors((current) => ({ ...current, title: null, form: null }));
       }} aria-invalid={errors.title ? true : undefined}
       aria-describedby={errors.title ? "admin-notice-title-error" : "admin-notice-title-count"} /></label>
       <p className={styles.muted} id="admin-notice-title-count">{remaining(title, NOTICE_TITLE_MAX)}</p>
       {errors.title && <p className="error" id="admin-notice-title-error" role="alert">{errors.title}</p>}
-      <label>내용<textarea name="body" rows={10} value={body} onChange={(event) => {
+      <label>내용<textarea name="body" rows={10} value={body} readOnly={busy} onChange={(event) => {
         setBody(event.target.value);
         setErrors((current) => ({ ...current, body: null, form: null }));
       }} aria-invalid={errors.body ? true : undefined}
