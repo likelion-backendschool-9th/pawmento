@@ -45,7 +45,7 @@
 }
 .accountPage > .back {
   justify-self: start;
-  margin: 0;
+  margin: -12px 0 -10px;
 }
 .list {
   overflow: hidden;
