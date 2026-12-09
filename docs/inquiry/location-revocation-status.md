@@ -32,7 +32,7 @@
 
 ### #1019-S1 끝난 작업을 다시 읽으면 삭제 완료 [테스트]
 
-- Given 회원 A가 "저장된 위치도 지워 주세요"를 켜고 위치 철회 문의 1을 보냈고, 관리자가 철회를 처리해 작업 50이 `PROCESSING`으로 생겼다. 처리 응답의 `revocationStatus`는 `PROCESSING`이다.
+- Given 계정 동의 모드에서 회원 A가 위치정보 동의 전체 철회 문의 1을 보냈고, 관리자가 철회를 처리해 작업 50이 `PROCESSING`으로 생겼다. 처리 응답의 `revocationStatus`는 `PROCESSING`이다. (고침 #1049: 별도의 저장 위치 삭제 선택 없이 전체 철회)
 - When 저장 위치 삭제 처리기가 작업 50을 `COMPLETED`로 바꾼 뒤, 관리자가 답변을 저장(`PUT /api/v1/admin/inquiries/1/answer`)하고 `GET /api/v1/admin/inquiries/1`을 부른다.
 - Then 답변 저장 응답과 상세 응답 모두 문의 1의 `locationRevocation`이 `revocationId: 50`, `revocationStatus: "COMPLETED"`다. 화면은 답변 저장 응답으로 상세 전체를 바꾸므로, 저장 직후 다시 "지우는 중"으로 돌아가지 않는다. (PR #1057 리뷰)
 - Then `GET /api/v1/admin/inquiries?status=ANSWERED`에는 문의 1이 보이고 member 입력 포트는 불리지 않는다. (고침 #1019)

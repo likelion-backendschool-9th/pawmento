@@ -18,6 +18,10 @@ interface DiaryLocationJpaRepository extends JpaRepository<DiaryLocationJpaEntit
       where l.pet_id = :petId
         and l.latitude between :minLatitude and :maxLatitude
         and l.longitude between :minLongitude and :maxLongitude
+        and not exists (
+          select 1 from location_revocation r
+          where r.member_id = l.created_by and r.status = 'PROCESSING'
+        )
         and (l.created_by = :viewerId or (:familySharing and case when :accountBased then
           diary_location_account_readable(l.diary_id, :consentVersion, cast(:historySince as timestamptz))
         else exists (

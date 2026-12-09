@@ -24,7 +24,7 @@ import { StaticWalkCanvas } from "./StaticWalkCanvas";
 import { seoulDate, walkSeconds } from "../utils/walkRecord";
 import { WalkResultDialog } from "./WalkResultDialog";
 import { WalkHistory } from "./WalkHistory";
-import { MemoryMapHeader } from "./MemoryMapHeader";
+import { MemoryMapLayout } from "./MemoryMapLayout";
 import { useMemoryMapLocation } from "./MemoryMapLocation";
 import styles from "./MapScreen.module.css";
 
@@ -86,7 +86,6 @@ export function MapScreen({
   const request = useRef(0);
   // 산책 세션은 탭을 바꿔도 유지하고, 각 탭의 표시 내용만 나눈다.
   const view = initialView;
-  const diaryMap = view === "pins" || (view === "walks" && garden);
   const router = useRouter();
   const openOuting = useCallback(() => router.push(`/pets/${pet.id}/map/walk`), [router, pet.id]);
   useWalkMapView(pet.id, view === "outing", openOuting);
@@ -155,11 +154,14 @@ export function MapScreen({
     onBoundsChange,
   };
 
-  return (
+  if (view === "walks") {
+    const walks = <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} standalone={!garden} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />;
+    return garden ? <MemoryMapLayout pet={pet} view="walks" panel={walks} /> : walks;
+  }
+
+  if (view === "outing") return (
     <>
-      {/* 일반 모드의 산책 기록은 홈에서 들어오므로 다이어리 칸 없이 자체 제목을 쓴다(#979-S1) */}
-      {diaryMap && <MemoryMapHeader pet={pet} view={view === "walks" ? "walks" : "pins"} />}
-      {ready && view === "outing" && completed && <WalkResultDialog
+      {ready && completed && <WalkResultDialog
         key={completed.walk.walkId}
         walkId={completed.walk.walkId}
         date={seoulDate(completed.walk.startedAt)}
@@ -177,50 +179,50 @@ export function MapScreen({
           });
         }}
       />}
-      {view === "outing" ? (
-        <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
-          {standaloneWalk && <div className={styles.walkLinks}>
-            <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
-              onClick={() => { preview.retry(); if (!preparing) session?.retryLocation(); }}
-              disabled={!account || !!account.locationConsentRequired || !!session?.consentNeeded}
-              aria-label={`${gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}, 내 위치 다시 확인`}
-              title="내 위치 다시 확인">
-              <i aria-hidden="true"><b /><b /><b /><b /></i>
-            </button>
-          </div>}
-          <div className={styles.stage} data-mode={pet.mode}>
-            {clientId && !naverFailed ? (
-              <>
-                <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)}
-                  following={following} recenter={recenter} heading={walkHeading.heading}
-                  onUserMove={() => setFollowing((value) => followAfter(value, "userMove"))} />
-                <div className={styles.locateDock}>
-                  <MyLocationButton
-                    reading={following && !walkCanvasProps.current && !gpsBlocked}
-                    located={following && !!walkCanvasProps.current}
-                    supported={gpsStatus !== "unsupported"}
-                    onPress={() => {
-                      setFollowing((value) => followAfter(value, "locate"));
-                      setRecenter((value) => value + 1);
-                      walkHeading.enable();
-                    }}
-                  />
-                </div>
-              </>
-            ) : <StaticWalkCanvas {...walkCanvasProps} />}
-          </div>
-          {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (
-            <div role="status">
-              <p>다른 반려동물과 산책 중이에요.</p>
-              <Link href={`/pets/${otherPetId}/map/walk`}>진행 중인 산책으로 돌아가기</Link>
-            </div>
-          ) : <p role="status">산책을 확인하고 있어요…</p>}
+      <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
+        {standaloneWalk && <div className={styles.walkLinks}>
+          <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
+            onClick={() => { preview.retry(); if (!preparing) session?.retryLocation(); }}
+            disabled={!account || !!account.locationConsentRequired || !!session?.consentNeeded}
+            aria-label={`${gpsReady ? "GPS 좋음" : gpsStatus === "weak" ? "GPS 신호 약함" : gpsStatus === "denied" || gpsStatus === "unavailable" || gpsStatus === "unsupported" ? "GPS 사용 불가" : "GPS 확인 대기"}, 내 위치 다시 확인`}
+            title="내 위치 다시 확인">
+            <i aria-hidden="true"><b /><b /><b /><b /></i>
+          </button>
+        </div>}
+        <div className={styles.stage} data-mode={pet.mode}>
+          {clientId && !naverFailed ? (
+            <>
+              <NaverWalkCanvas {...walkCanvasProps} clientId={clientId} onUnavailable={() => setNaverFailed(true)}
+                following={following} recenter={recenter} heading={walkHeading.heading}
+                onUserMove={() => setFollowing((value) => followAfter(value, "userMove"))} />
+              <div className={styles.locateDock}>
+                <MyLocationButton
+                  reading={following && !walkCanvasProps.current && !gpsBlocked}
+                  located={following && !!walkCanvasProps.current}
+                  supported={gpsStatus !== "unsupported"}
+                  onPress={() => {
+                    setFollowing((value) => followAfter(value, "locate"));
+                    setRecenter((value) => value + 1);
+                    walkHeading.enable();
+                  }}
+                />
+              </div>
+            </>
+          ) : <StaticWalkCanvas {...walkCanvasProps} />}
         </div>
-      ) : view === "walks" ? (
-        <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} standalone={!garden} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />
-      ) : (
-      <>
-      <div className={styles.stage} data-mode={pet.mode} aria-busy={loading}>
+        {session ? <WalkWidget session={session} actionRef={walkAction} addActivity={activities.add} photoCount={photos.length} /> : otherPetId ? (
+          <div role="status">
+            <p>다른 반려동물과 산책 중이에요.</p>
+            <Link href={`/pets/${otherPetId}/map/walk`}>진행 중인 산책으로 돌아가기</Link>
+          </div>
+        ) : <p role="status">산책을 확인하고 있어요…</p>}
+      </div>
+    </>
+  );
+
+  return (
+    <MemoryMapLayout pet={pet} view="pins" panel={
+      <div className={`${styles.stage} ${styles.memoryStage}`} data-mode={pet.mode} aria-busy={loading}>
         {clientId && !naverFailed ? (
           <NaverMapCanvas
             {...canvasProps}
@@ -273,43 +275,41 @@ export function MapScreen({
         {clientId && !naverFailed && locate.button}
         {locate.notice}
       </div>
-        {selected && (
-          <aside ref={sheet} className={styles.sheet} aria-label="선택한 기억">
-            <p className={styles.eyebrow}>{garden ? "기억의 정원" : "기억의 장소"}</p>
-            <h2>{selected.placeName ?? "이름 없는 장소"}</h2>
-            {(() => {
-              const detail = pinDetail(
-                Boolean(result?.sample),
-                canOpenDiary(selected.diaryId),
-              );
-              if (detail === "OPEN")
-                return (
-                  <Link
-                    className="button primary"
-                    href={`/pets/${pet.id}/diary/${selected.diaryId}`}
-                  >
-                    기억 펼쳐보기
-                    <Icon name="arrow" size={17} />
-                  </Link>
-                );
+    }>
+      {selected && (
+        <aside ref={sheet} className={`${styles.sheet} ${styles.memoryDetail}`} aria-label="선택한 기억">
+          <h2>{selected.placeName ?? "이름 없는 장소"}</h2>
+          {(() => {
+            const detail = pinDetail(
+              Boolean(result?.sample),
+              canOpenDiary(selected.diaryId),
+            );
+            if (detail === "OPEN")
               return (
-                <p className={styles.muted}>
-                  {detail === "SAMPLE"
-                    ? "화면을 확인하기 위한 예시 기억이에요."
-                    : "기억 상세 화면은 곧 열려요. 지금은 지도에서 장소만 볼 수 있어요."}
-                </p>
+                <Link
+                  className="button primary"
+                  href={`/pets/${pet.id}/diary/${selected.diaryId}`}
+                >
+                  기억 펼쳐보기
+                  <Icon name="arrow" size={17} />
+                </Link>
               );
-            })()}
-          </aside>
-        )}
+            return (
+              <p className={styles.muted}>
+                {detail === "SAMPLE"
+                  ? "화면을 확인하기 위한 예시 기억이에요."
+                  : "기억 상세 화면은 곧 열려요. 지금은 지도에서 장소만 볼 수 있어요."}
+              </p>
+            );
+          })()}
+        </aside>
+      )}
       {result?.sample && (
         <p className={styles.note}>
           데모 계정에서는 서울숲 근처의 예시 기억을 보여 드려요. 로그인하면 내
           기록의 위치가 나타나요.
         </p>
       )}
-      </>
-      )}
-    </>
+    </MemoryMapLayout>
   );
 }

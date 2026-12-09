@@ -14,6 +14,7 @@ import com.pawmento.community.application.port.out.LoadPostAuthorsPort.PostAutho
 import com.pawmento.community.application.port.out.LoadPostBookmarksPort;
 import com.pawmento.community.application.port.out.LoadPostLikesPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.LoadPostViewCountsPort;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
 import com.pawmento.community.domain.Post;
 import com.pawmento.community.domain.PostBookmarkState;
@@ -32,6 +33,7 @@ public class GetPostService implements GetPostUseCase {
 	private final CountPostCommentsPort countPostCommentsPort;
 	private final LoadPostLikesPort loadPostLikesPort;
 	private final LoadPostBookmarksPort loadPostBookmarksPort;
+	private final LoadPostViewCountsPort loadPostViewCountsPort;
 
 	// 사용하지 않는 카테고리의 글도 상세는 그대로 보여 준다
 	@Override
@@ -39,12 +41,13 @@ public class GetPostService implements GetPostUseCase {
 	public PostResult get(GetPostQuery query) {
 		communityAccess.requireAccess(query.memberId());
 		Post post = PostLookup.requirePostForMember(loadPostPort, query.postId(), query.memberId());
-		PostAuthor author = loadPostAuthorsPort.loadAuthors(List.of(post.getAuthorId())).get(post.getAuthorId());
+		PostAuthor author = loadPostAuthorsPort.loadAuthorsWithAvatars(List.of(post.getAuthorId())).get(post.getAuthorId());
 		if (post.isHidden()) {
-			return PostResult.from(post, author, List.of(), null, PostLikeState.EMPTY, PostBookmarkState.EMPTY);
+			return PostResult.from(post, author, List.of(), null, null, PostLikeState.EMPTY, PostBookmarkState.EMPTY);
 		}
 		long commentCount = countPostCommentsPort.countByPostIds(List.of(post.getId())).getOrDefault(post.getId(), 0L);
 		return PostResult.from(post, author, postAttachmentsPort.findIds(post.getId()), commentCount,
+			loadPostViewCountsPort.load(post.getId()),
 			loadPostLikesPort.load(post.getId(), query.memberId()),
 			loadPostBookmarksPort.load(post.getId(), query.memberId()));
 	}

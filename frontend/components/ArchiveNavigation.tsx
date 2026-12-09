@@ -5,13 +5,12 @@ import s from "./ArchiveNavigation.module.css";
 export function ArchiveNavigation({
   petId,
   active,
-  mapHref,
+  mapLink,
   variant = "boxed",
 }: {
   petId: string;
   active: "diary" | "calendar" | "map" | "questions" | "media";
-  // "지도"가 처음 여는 주소. 기억의 정원은 산책 기록을 먼저 연다(#1007-S22, features/map의 memoryMapEntryHref)
-  mapHref?: string;
+  mapLink?: { label: string; href: string };
   variant?: "boxed" | "underline";
 }) {
   return (
@@ -21,12 +20,12 @@ export function ArchiveNavigation({
           ["diary", "일기", "book"],
           ["questions", "오늘의 질문", "question"],
           ["calendar", "달력", "calendar"],
-          ["map", "지도", "pin"],
+          ["map", mapLink?.label ?? "지도", "pin"],
         ] as const
       ).map(([page, label, icon]) => (
         <Link
           key={page}
-          href={page === "map" && mapHref ? mapHref : `/pets/${petId}/${page}`}
+          href={page === "map" && mapLink ? mapLink.href : `/pets/${petId}/${page}`}
           aria-current={
             active === page || (active === "media" && page === "diary")
               ? "page"

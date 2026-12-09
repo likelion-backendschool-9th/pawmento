@@ -4,10 +4,6 @@
   min-width: 0;
 }
 
-.page > nav[aria-label] {
-  border-block-end: 1px solid var(--mode-border, var(--border-default));
-}
-
 .card {
   --question-padding: clamp(2px, 1.2cqi, 10px);
   min-width: 0;

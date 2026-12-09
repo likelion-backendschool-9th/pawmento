@@ -99,7 +99,7 @@ function OverviewSections({ source, links, onDenied }: {
       </div>)}
     </div>
     <div className={styles.dashboardGrid}>
-      <section className={styles.panel}>
+      <section className={`${styles.panel} ${styles.wide}`}>
         <h2>일별 가입과 첫 기록</h2>
         <SectionState result={activation} loading="집계를 불러오고 있어요…" failed="일시적으로 집계를 불러오지 못했어요."
           retry={() => retry("activation")}>
@@ -122,7 +122,7 @@ function OverviewSections({ source, links, onDenied }: {
           {(value) => <ReportStatus summary={value} />}
         </SectionState>
       </section>
-      <section className={styles.panel}>
+      <section className={`${styles.panel} ${styles.wide}`}>
         <div className={styles.panelHeading}><h2 id="admin-overview-recent">최근 신고</h2>
           <Link href={links.reports}>신고 목록 <Icon name="chevron" size={14} /></Link></div>
         <SectionState result={recent} loading="최근 신고를 불러오고 있어요…" failed="일시적으로 최근 신고를 불러오지 못했어요."

@@ -18,10 +18,12 @@ public record PostResult(
 		Long authorId,
 		String authorNickname,
 		String authorTag,
+		String authorAvatarUrl,
 		Instant createdAt,
 		Instant updatedAt,
 		List<Long> attachmentIds,
 		Long commentCount,
+		Long viewCount,
 		Long likeCount,
 		Boolean liked,
 		Long bookmarkCount,
@@ -32,12 +34,13 @@ public record PostResult(
 	private static final String HIDDEN_NOTICE = "운영 정책에 따라 숨겨진 글이에요.";
 
 	public static PostResult from(Post post, PostAuthor author, List<Long> attachmentIds, Long commentCount,
-			PostLikeState likes, PostBookmarkState bookmarks) {
+			Long viewCount, PostLikeState likes, PostBookmarkState bookmarks) {
 		boolean hidden = post.isHidden();
 		return new PostResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), hidden ? null : post.getBody(), author.visibleId(post.getAuthorId()), author.nickname(),
-				author.tag(), post.getCreatedAt(), post.getUpdatedAt(), hidden ? List.of() : attachmentIds,
-				hidden ? null : commentCount, hidden ? null : likes.likeCount(), hidden ? null : likes.liked(),
+				author.tag(), author.avatarUrl(), post.getCreatedAt(), post.getUpdatedAt(), hidden ? List.of() : attachmentIds,
+				hidden ? null : commentCount, hidden ? null : viewCount,
+				hidden ? null : likes.likeCount(), hidden ? null : likes.liked(),
 				hidden ? null : bookmarks.bookmarkCount(), hidden ? null : bookmarks.bookmarked(),
 				hidden, hidden ? HIDDEN_NOTICE : null);
 	}

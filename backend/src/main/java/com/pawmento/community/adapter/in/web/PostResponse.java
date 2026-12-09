@@ -16,10 +16,12 @@ public record PostResponse(
 		Long authorId,
 		String authorNickname,
 		String authorTag,
+		String authorAvatarUrl,
 		Instant createdAt,
 		Instant updatedAt,
 		List<Attachment> attachments,
 		Long commentCount,
+		Long viewCount,
 		Long likeCount,
 		Boolean liked,
 		Long bookmarkCount,
@@ -29,9 +31,10 @@ public record PostResponse(
 
 	static PostResponse from(PostResult result) {
 		return new PostResponse(result.postId(), result.category(), result.categoryName(), result.title(),
-				result.body(), result.authorId(), result.authorNickname(), result.authorTag(), result.createdAt(),
-				result.updatedAt(), result.attachmentIds().stream()
-						.map(id -> Attachment.from(result.postId(), id)).toList(), result.commentCount(), result.likeCount(),
+				result.body(), result.authorId(), result.authorNickname(), result.authorTag(), result.authorAvatarUrl(),
+				result.createdAt(), result.updatedAt(), result.attachmentIds().stream()
+						.map(id -> Attachment.from(result.postId(), id)).toList(),
+				result.commentCount(), result.viewCount(), result.likeCount(),
 				result.liked(), result.bookmarkCount(), result.bookmarked(), result.hidden(), result.hiddenNotice());
 	}
 

@@ -1,3 +1,269 @@
+.detail {
+  --author-avatar-size: 32px;
+  --detail-muted: color-mix(in srgb, var(--text-primary) 32%, var(--text-secondary));
+  --detail-accent: color-mix(in srgb, var(--brand-hover) 82%, var(--text-primary));
+  max-width: 880px;
+  margin: -8px auto 0;
+  color: var(--text-primary);
+}
+
+.backLink {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .43rem;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--detail-accent);
+  font-size: .81rem;
+  font-weight: 750;
+}
+
+.backLink span { display: flex; transform: rotate(180deg); }
+.backLink:hover, .postAuthorInfo a:hover, .commentMeta a:hover {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.article { padding-top: 19px; }
+.postHeader {
+  padding-bottom: .7rem;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.postHeader h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.postMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: .5rem;
+  margin-top: .7rem;
+}
+
+.postAuthor {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: .5rem;
+}
+
+.postAuthorInfo {
+  display: grid;
+  gap: .12rem;
+  line-height: 1.4;
+}
+
+.postAuthorInfo strong, .commentMeta strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.postAuthorInfo time {
+  color: var(--detail-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.authorAvatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--author-avatar-size);
+  block-size: var(--author-avatar-size);
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--brand-hover);
+}
+
+.authorAvatar img { object-fit: cover; }
+
+.ownerActions {
+  display: flex;
+  flex: none;
+  gap: .375rem;
+  margin-inline-start: auto;
+}
+
+.postAction {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  margin-block: -7px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 650 .8rem/1.4 var(--font-sans);
+  cursor: pointer;
+}
+
+.postAction span {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 30px;
+  padding-inline: .48rem;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--surface-card);
+}
+
+.postAction:hover span { background: var(--surface-subtle); }
+.postAction:disabled { opacity: .55; cursor: wait; }
+.deleteAction { color: var(--text-danger); }
+
+.body {
+  margin: 1.25rem 0 1.1rem;
+  font-size: 16px;
+  line-height: 1.82;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  column-gap: .45rem;
+  border-bottom: 1px solid var(--border-default);
+  margin-block-start: .45rem;
+  padding-block: .3rem;
+}
+
+.action, .views {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-height: 36px;
+  font-size: .8rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.action {
+  min-width: 28px;
+  padding: 0 .15rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.action svg { flex: none; color: var(--detail-accent); }
+.action:hover { background: var(--surface-subtle); }
+.action[aria-pressed="true"] svg { fill: currentColor; }
+.action[aria-disabled="true"] { cursor: wait; }
+.views { color: var(--detail-muted); }
+
+.comments {
+  padding-top: .85rem;
+  scroll-margin-top: 1rem;
+}
+
+.comments h2 {
+  margin: 0 0 .25rem;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+
+.comments h2 span { margin-inline-start: .22em; color: var(--detail-accent); }
+.commentList { list-style: none; margin: 0; padding: 0; }
+
+.comment {
+  display: grid;
+  grid-template-columns: var(--author-avatar-size) minmax(0, 1fr);
+  column-gap: .5rem;
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.commentMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .45rem;
+  margin-bottom: .35rem;
+  color: var(--detail-muted);
+  font-size: .75rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.commentBody {
+  margin: 0;
+  font-size: .86rem;
+  line-height: 1.67;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.commentActions { display: flex; gap: .6rem; margin-inline-start: auto; }
+.commentActions button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--detail-muted);
+  font-size: .75rem;
+}
+.commentContent > form > button { margin: 10px 10px 0 0; }
+
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .5rem;
+  margin-block: .85rem .4rem;
+}
+
+.composer textarea {
+  field-sizing: content;
+  width: 100%;
+  min-height: 46px;
+  max-height: 10rem;
+  padding: .69rem .8rem;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: .87rem;
+  line-height: 1.5;
+  resize: vertical;
+  caret-color: var(--detail-accent);
+}
+
+.composer textarea::placeholder { color: var(--detail-muted); opacity: 1; }
+.composer p { grid-area: 2 / 1 / auto / -1; margin: 0; }
+.composer button:global(.button) { grid-area: 1 / 2; min-height: 46px; background: var(--detail-accent); border-color: var(--detail-accent); }
+.composer button:global(.button):hover { background: var(--text-primary); }
+.composer button:global(.button):disabled {
+  opacity: 1;
+  background: var(--surface-subtle);
+  border-color: var(--border-default);
+  color: var(--detail-muted);
+  cursor: default;
+}
+
 .attachments { margin-block: 1rem 1.5rem; }
 .photoZoom {
   position: fixed;

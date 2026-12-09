@@ -45,6 +45,8 @@ type PostDto = PostReactionsDto & {
   updatedAt: string;
   attachments: unknown;
   commentCount: unknown;
+  viewCount: unknown;
+  authorAvatarUrl: unknown;
   hidden?: boolean;
   hiddenNotice?: unknown;
   authorNickname?: string | null;
@@ -192,13 +194,18 @@ function toSummary(dto: PostSummaryDto): PostSummary {
 }
 
 function toDetail(dto: PostDto): PostDetail {
+  const authorId = toNullableId(dto.authorId, "작성자 id");
+  const author = authorId === null ? null : toAuthor(dto);
   const fields = {
     id: toId(dto.postId, "글 id"),
     category: dto.category,
     categoryName: dto.categoryName,
     title: dto.title,
-    authorId: toNullableId(dto.authorId, "작성자 id"),
-    author: toAuthor(dto),
+    authorId,
+    author,
+    authorAvatarUrl: author && typeof dto.authorAvatarUrl === "string"
+      ? dto.authorAvatarUrl.trim() || null
+      : null,
     createdAt: dto.createdAt,
     updatedAt: dto.updatedAt,
   };
@@ -206,7 +213,10 @@ function toDetail(dto: PostDto): PostDetail {
     if (typeof dto.hiddenNotice !== "string" || !dto.hiddenNotice.trim()) {
       throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
     }
-    return { ...fields, hidden: true, hiddenNotice: dto.hiddenNotice, body: null, attachments: [], commentCount: null, ...hiddenReactions };
+    return {
+      ...fields, hidden: true, hiddenNotice: dto.hiddenNotice, body: null, attachments: [],
+      commentCount: null, viewCount: null, ...hiddenReactions,
+    };
   }
   if (typeof dto.body !== "string") {
     throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
@@ -220,6 +230,7 @@ function toDetail(dto: PostDto): PostDetail {
     body: dto.body,
     attachments: dto.attachments.map(toAttachment),
     commentCount: toCount(dto.commentCount, "댓글"),
+    viewCount: toCount(dto.viewCount, "조회수"),
     ...toLike(dto),
     ...toBookmark(dto),
   };

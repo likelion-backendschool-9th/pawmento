@@ -8,15 +8,15 @@ import { formatDate } from "@/lib/date";
 import type { DiaryCard } from "../types/DiaryCard";
 import s from "./Calendar.module.css";
 
-export function CalendarArchive({ petId, mapHref, children }: {
+export function CalendarArchive({ petId, mapLink, children }: {
   petId: string;
-  mapHref?: string;
+  mapLink: { label: string; href: string };
   children: ReactNode;
 }) {
   return (
     <div className={s.page}>
       <SettingsHeading label="CALENDAR" title="캘린더" />
-      <ArchiveNavigation petId={petId} active="calendar" mapHref={mapHref} />
+      <ArchiveNavigation petId={petId} active="calendar" mapLink={mapLink} />
       <div className={s.archive}>{children}</div>
     </div>
   );

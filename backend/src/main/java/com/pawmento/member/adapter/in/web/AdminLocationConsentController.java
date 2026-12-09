@@ -20,12 +20,20 @@ class AdminLocationConsentController {
 
 	private final RevokeLocationConsentByOperatorUseCase revokeLocationConsentByOperator;
 
-	// 메일로 받은 위치정보 동의 철회를 처리한다. 저장 위치 삭제까지 요청하면 전체 철회 작업을 만든다
+	@PostMapping("/target")
+	RevokeLocationConsentByOperatorUseCase.Target findTarget(@LoginMember Long operatorId,
+			@RequestBody TargetRequest request) {
+		return revokeLocationConsentByOperator.findTarget(operatorId, request.email());
+	}
+
+	private record TargetRequest(String email) {}
+
+	// 메일로 접수한 위치정보 동의 철회를 처리한다.
 	@PostMapping
 	OperatorLocationRevocationResponse revoke(@LoginMember Long operatorId,
 			@RequestBody OperatorLocationRevocationRequest request) {
 		return OperatorLocationRevocationResponse.from(revokeLocationConsentByOperator.revoke(
 				new RevokeLocationConsentByOperatorCommand(operatorId, request.email(), request.eraseStoredLocations(),
-						request.requestId())));
+						request.requestId(), request.expectedMemberId(), request.expectedRevision())));
 	}
 }

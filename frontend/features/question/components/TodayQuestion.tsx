@@ -12,7 +12,7 @@ import { useUnsavedChanges } from "@/features/shell/hooks/useUnsavedChanges";
 import { useCurrentQuestion } from "../hooks/useCurrentQuestion";
 import { questionNumber } from "../utils/questionNumber";
 import s from "./TodayQuestion.module.css";
-import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
+import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
 
 export function TodayQuestion({ pet }: { pet: Pet }) {
   const app = useApp();
@@ -58,7 +58,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
       <QuestionHeading label="DAILY QUESTION" title="오늘의 질문">
         <RecordActionLink icon="book" href={`/pets/${pet.id}/questions/history`}>이전 질문</RecordActionLink>
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
+      <ArchiveNavigation petId={pet.id} active="questions" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} variant="underline" />
       {prompt.error ? (
         <div className={s.status} role="alert">
           <p>{prompt.error}</p>

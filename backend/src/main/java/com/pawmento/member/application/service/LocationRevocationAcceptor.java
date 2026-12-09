@@ -3,12 +3,15 @@ package com.pawmento.member.application.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.pawmento.member.application.exception.InvalidOperatorRevocationException;
 import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
 import com.pawmento.member.application.exception.MemberNotFoundException;
+import com.pawmento.member.application.port.in.GetFamilyLocationReadPolicyUseCase;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
@@ -45,6 +48,8 @@ class LocationRevocationAcceptor {
 
 	private final LoadMediaUpperAssetIdPort loadMediaUpperAssetIdPort;
 
+	private final GetFamilyLocationReadPolicyUseCase familyLocation;
+
 	private final Clock clock;
 
 	@Transactional
@@ -63,10 +68,11 @@ class LocationRevocationAcceptor {
 	}
 
 	@Transactional
-	public RevokeAllLocationConsentResult acceptByOperator(Long operatorId, RevokeAllLocationConsentCommand command) {
-		Member member = loadActive(command.memberId());
+	public RevokeAllLocationConsentResult acceptByOperator(Long operatorId, Long memberId, UUID requestId,
+			Long expectedRevision) {
+		Member member = loadActive(memberId);
 		// 동의만 철회하는 경로와 같은 회원 행 잠금 아래 최초 처리 범위를 확인한다.
-		var recorded = revocationRequests.find(command.idempotencyKey());
+		var recorded = revocationRequests.find(requestId);
 		if (recorded.isPresent()) {
 			var request = recorded.get();
 			if (!request.memberId().equals(member.getId())
@@ -75,19 +81,32 @@ class LocationRevocationAcceptor {
 				throw new LocationRevocationKeyConflictException();
 			}
 			return loadLocationRevocationPort.findById(request.revocationId())
-				.map(LocationRevocationAcceptor::accepted)
+				.map(job -> replayOperatorJob(job, expectedRevision))
 				.orElseThrow(() -> new IllegalStateException("기록된 위치정보 파기 작업을 찾지 못했습니다."));
 		}
 		// 기존 작업의 키나 같은 세대의 다른 작업으로 처리해도 이 요청 ID로 결과를 기록한다.
-		var result = loadLocationRevocationPort.findByKey(member.getId(), command.idempotencyKey())
-			.map(LocationRevocationAcceptor::accepted)
-			.orElseGet(() -> acceptWithoutKey(command, member));
+		var result = loadLocationRevocationPort.findByKey(memberId, requestId)
+			.map(job -> replayOperatorJob(job, expectedRevision))
+			.orElseGet(() -> {
+				if (expectedRevision == null && familyLocation.get().accountBased()) {
+					throw InvalidOperatorRevocationException.confirmedTargetRequired();
+				}
+				long revision = expectedRevision == null ? member.getLocationConsentRevision() : expectedRevision;
+				return acceptWithoutKey(new RevokeAllLocationConsentCommand(memberId, requestId, revision), member);
+			});
 		if (result.outcome() == RevokeAllLocationConsentResult.Outcome.ACCEPTED) {
-			revocationRequests.save(new LocationRevocationRequest(command.idempotencyKey(), member.getId(),
+			revocationRequests.save(new LocationRevocationRequest(requestId, memberId,
 					LocationRevocationRequest.Outcome.ACCEPTED, result.revocationId(), operatorId, clock.instant(),
 					LocationRevocationRequest.Source.OPERATOR_MAIL));
 		}
 		return result;
+	}
+
+	private static RevokeAllLocationConsentResult replayOperatorJob(LocationRevocationJob job, Long expectedRevision) {
+		if (expectedRevision != null && job.expectedRevision() != expectedRevision) {
+			throw new LocationRevocationKeyConflictException();
+		}
+		return accepted(job);
 	}
 
 	private RevokeAllLocationConsentResult acceptWithoutKey(RevokeAllLocationConsentCommand command, Member member) {

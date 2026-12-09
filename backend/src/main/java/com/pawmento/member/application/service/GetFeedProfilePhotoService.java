@@ -1,10 +1,15 @@
 package com.pawmento.member.application.service;
 
+import java.util.Collection;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.exception.FeedProfilePhotoNotFoundException;
 import com.pawmento.member.application.exception.MemberNotFoundException;
+import com.pawmento.member.application.port.in.FeedProfilePhotoKind;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoQuery;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoUseCase;
 import com.pawmento.member.application.port.out.FeedProfileMediaPort;
@@ -24,6 +29,17 @@ public class GetFeedProfilePhotoService implements GetFeedProfilePhotoUseCase {
 	private final FeedProfilePort profiles;
 
 	private final FeedProfileMediaPort media;
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<Long, String> listAvatarUrls(Collection<Long> memberIds) {
+		if (memberIds.isEmpty()) {
+			return Map.of();
+		}
+		return profiles.loadVisibleAvatars(memberIds).stream()
+				.collect(Collectors.toMap(FeedProfile::memberId,
+						profile -> FeedProfilePhotoKind.AVATAR.url(profile.memberId(), profile.avatarAssetId())));
+	}
 
 	@Override
 	@Transactional(readOnly = true)

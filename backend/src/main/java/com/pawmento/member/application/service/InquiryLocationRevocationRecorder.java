@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
 import com.pawmento.member.application.exception.MemberNotFoundException;
+import com.pawmento.member.application.port.in.GetFamilyLocationReadPolicyUseCase;
 import com.pawmento.member.application.port.in.InquiryLocationRevocationResult;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
@@ -46,6 +47,8 @@ class InquiryLocationRevocationRecorder {
 
 	private final LocationRevocationAcceptor locationRevocationAcceptor;
 
+	private final GetFamilyLocationReadPolicyUseCase familyLocation;
+
 	private final Clock clock;
 
 	// 동의만 철회한다. 회원의 개인 철회와 같지만, 같은 잠금 안에서 접수 때 세대와 지금 세대가 같은지 먼저 본다
@@ -59,7 +62,8 @@ class InquiryLocationRevocationRecorder {
 		if (member.isWithdrawn()) {
 			return record(command, LocationRevocationRequest.Outcome.MEMBER_NOT_FOUND, null);
 		}
-		if (member.getLocationConsentRevision() != command.expectedRevision()) {
+		// 전환 전에 파기 없이 접수한 미처리 건은 전체 철회 안내와 본인 확인을 거쳐 새로 접수한다.
+		if (familyLocation.get().accountBased() || member.getLocationConsentRevision() != command.expectedRevision()) {
 			return InquiryLocationRevocationResult.stale();
 		}
 		member.revokeLocationConsent(Instant.now(clock));

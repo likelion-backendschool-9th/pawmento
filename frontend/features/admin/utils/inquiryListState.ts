@@ -61,7 +61,7 @@ export function withdrawalDeadline(createdAt: string, status: string, now: Date 
 
 export const revocationOutcomeLabels: Record<InquiryRevocationOutcome, string> = {
   ACCEPTED: "철회 처리함",
-  ON_HOLD: "처리 보류(재동의 확인)",
+  ON_HOLD: "처리 보류",
   MEMBER_NOT_FOUND: "회원 탈퇴로 종료",
 };
 
@@ -74,9 +74,11 @@ export function revocationStatusLabel(status: string) {
 // 철회 처리 결과에 맞춰 답변 입력칸에 채워 두는 문구 (#956-R6). 탈퇴로 종료된 문의는 답변하지 않으므로 없다
 export function revocationAnswerTemplate(outcome: InquiryRevocationOutcome, eraseStoredLocations: boolean): string | null {
   if (outcome === "ON_HOLD")
-    return "문의를 보내신 뒤 위치 이용에 다시 동의하셔서 철회를 처리하지 않았어요. 지금도 철회를 원하시면 문의하기로 다시 요청해 주세요.";
+    return eraseStoredLocations
+      ? "문의를 보내신 뒤 위치 이용에 다시 동의하셔서 철회를 처리하지 않았어요. 지금도 철회를 원하시면 문의하기로 다시 요청해 주세요."
+      : "이전 문의는 보류 상태예요. 지금도 철회를 원하시면 문의하기에서 현재 철회 범위를 확인하고 다시 요청해 주세요.";
   if (outcome !== "ACCEPTED") return null;
   return eraseStoredLocations
-    ? "요청하신 위치정보 이용 동의 철회를 처리했어요. 이제 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능은 쓸 수 없고, 다이어리와 사진의 위치·장소 이름과 산책 기록을 지우고 있어요. 다이어리 글과 사진은 그대로 남아요."
+    ? "요청하신 위치정보 이용 동의 철회를 처리했어요. 이제 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능은 쓸 수 없고, 다이어리와 사진의 위치·장소 이름, 기억핀, 산책 기록을 지우고 있어요. 다이어리 글과 사진은 그대로 남아요."
     : "요청하신 위치정보 이용 동의 철회를 처리했어요. 이제 산책 기록, 다이어리 위치, 내 위치 같은 위치 기능은 쓸 수 없고, 저장된 위치는 그대로 남아 있어요. 다른 기능은 그대로 쓸 수 있어요.";
 }
