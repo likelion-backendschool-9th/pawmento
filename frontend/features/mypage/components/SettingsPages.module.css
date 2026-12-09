@@ -1,6 +1,24 @@
 .page {
   min-width: 0;
 }
+.accountPage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.headingLabel {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--mode-muted, #6f7d62);
+}
+.headingTitle {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
 .back {
   display: inline-flex;
   align-items: center;
@@ -20,6 +38,9 @@
   border-radius: 20px;
   background: var(--surface-card);
 }
+.accountPage :is(.list, .dangerPanel) {
+  border-radius: 22px;
+}
 .row {
   display: flex;
   align-items: center;
@@ -37,6 +58,10 @@
 }
 .row + .row {
   border-top: 1px solid var(--border-default);
+}
+.accountPage .row {
+  min-height: 52px;
+  padding-block: 12px;
 }
 .row > svg:last-child {
   margin-left: auto;
@@ -95,10 +120,8 @@
   opacity: 0.5;
 }
 .dangerPanel {
-  margin-top: 18px;
   border: 1px solid var(--border-default);
   background: var(--surface-card);
-  border-radius: 18px;
 }
 .dangerPanel button {
   color: var(--text-danger);

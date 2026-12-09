@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 import { WithdrawalDialog } from "@/features/member/components/WithdrawalDialog";
 import { SocialAccountsSection } from "@/features/member/components/SocialAccountsSection";
 import { canChangePassword } from "@/features/member/types/account";
-import { SettingsPage } from "./SettingsPages";
+import { SettingsHeading } from "./SettingsHeading";
 import s from "./SettingsPages.module.css";
 
 export function AccountScreen() {
@@ -53,14 +53,12 @@ export function AccountScreen() {
     }
   }
   return (
-    <SettingsPage title="내 계정 설정" body="계정과 이용 환경을 관리해요.">
+    <div className={s.accountPage}>
+      <SettingsHeading label="ACCOUNT SETTINGS" title="내 계정 설정" />
       <div className={s.list}>
         <div className={s.row}>
-          <Icon name="map" size={20} />
-          <div className={s.rowCopy}>
-            <strong>GPS</strong>
-            {!demo && <small>GPS 설정 연결을 준비하고 있어요.</small>}
-          </div>
+          <Icon name="gps" size={20} />
+          <span className={s.rowCopy}>GPS</span>
           <button
             type="button"
             role="switch"
@@ -71,6 +69,8 @@ export function AccountScreen() {
             onClick={() => setGps((value) => !value)}
           />
         </div>
+        {/* 로그인 방법: 소셜 계정 연결·해제. 데모 계정은 서버가 없어 보이지 않는다 (#927) */}
+        {!demo && <SocialAccountsSection />}
         {/* 소셜로만 가입한 회원은 비밀번호를 만들 수 없어 메뉴를 보이지 않는다 (#891-S1) */}
         {canChangePassword(account) && (
           <Link
@@ -82,8 +82,6 @@ export function AccountScreen() {
             <Icon name="chevron" size={16} />
           </Link>
         )}
-        {/* 로그인 방법: 소셜 계정 연결·해제. 데모 계정은 서버가 없어 보이지 않는다 (#927) */}
-        {!demo && <SocialAccountsSection />}
         <button
           type="button"
           className={s.row}
@@ -103,10 +101,11 @@ export function AccountScreen() {
             disabled={busy}
             onClick={() => void withdrawDemo()}
           >
-            회원 탈퇴
+            <Icon name="trash" size={20} />
+            <span>회원 탈퇴</span>
           </button>
         ) : (
-          <WithdrawalDialog triggerClassName={s.row} withPets />
+          <WithdrawalDialog triggerClassName={s.row} triggerIcon={<Icon name="trash" size={20} />} withPets />
         )}
       </div>
       {error && (
@@ -114,6 +113,6 @@ export function AccountScreen() {
           {error}
         </p>
       )}
-    </SettingsPage>
+    </div>
   );
 }
