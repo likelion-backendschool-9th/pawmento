@@ -17,3 +17,19 @@ export function photoPositionText(index: number, count: number): string {
 export function photoMovedText(name: string, index: number): string {
   return `${name}, ${index + 1}번째로 이동했어요.`;
 }
+
+export function isPhotoBackdropClick({
+  startedOnBackdrop, endedOnBackdrop, clickedDialog,
+}: {
+  startedOnBackdrop: boolean;
+  endedOnBackdrop: boolean;
+  clickedDialog: boolean;
+}): boolean {
+  return startedOnBackdrop && endedOnBackdrop && clickedDialog;
+}
+
+export function shouldShowFullPhotoUndoNotice({
+  showUndo, full, canUndoRemove,
+}: { showUndo: boolean; full: boolean; canUndoRemove: boolean }): boolean {
+  return showUndo && full && !canUndoRemove;
+}

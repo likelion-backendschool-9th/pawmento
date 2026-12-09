@@ -3,10 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import { Photo } from "@/components/Photo";
 import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import { Icon } from "@/components/Icon";
+import { isPhotoBackdropClick } from "@/lib/photoInteractions";
 import { useApp } from "@/app/AppProvider";
 import { categories } from "@/features/community/utils/categories";
 import { isMine } from "@/features/community/utils/ownership";
@@ -496,9 +497,16 @@ export function ServerPostDetail({
   );
 }
 
+function isPhotoBackdropPointer(event: PointerEvent<HTMLDialogElement>): boolean {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
 function PostDetailPhotos({ attachments }: { attachments: PublicPostDetail["attachments"] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const backdropPress = useRef<{ pointerId: number; endedOnBackdrop: boolean } | null>(null);
   const [opened, setOpened] = useState<{ src: string; alt: string } | null>(null);
 
   useLayoutEffect(() => {
@@ -522,7 +530,30 @@ function PostDetailPhotos({ attachments }: { attachments: PublicPostDetail["atta
         }}
       />
       <dialog ref={dialog} className={styles.photoZoom} aria-label="첨부 사진 크게 보기"
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          backdropPress.current = isPhotoBackdropPointer(event)
+            ? { pointerId: event.pointerId, endedOnBackdrop: false }
+            : null;
+        }}
+        onPointerUp={(event) => {
+          const press = backdropPress.current;
+          if (press?.pointerId === event.pointerId) press.endedOnBackdrop = isPhotoBackdropPointer(event);
+        }}
+        onPointerCancel={(event) => {
+          if (backdropPress.current?.pointerId === event.pointerId) backdropPress.current = null;
+        }}
+        onClick={(event) => {
+          const press = backdropPress.current;
+          backdropPress.current = null;
+          if (isPhotoBackdropClick({
+            startedOnBackdrop: press !== null,
+            endedOnBackdrop: press?.endedOnBackdrop ?? false,
+            clickedDialog: event.target === event.currentTarget,
+          })) event.currentTarget.close();
+        }}
         onClose={() => {
+          backdropPress.current = null;
           setOpened(null);
           trigger.current?.focus({ preventScroll: true });
           trigger.current = null;

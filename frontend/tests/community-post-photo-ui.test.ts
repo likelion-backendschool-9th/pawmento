@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isPhotoBackdropClick,
   nearestPhotoIndex,
   photoDragStarted,
   photoMovedText,
   photoPositionText,
+  shouldShowFullPhotoUndoNotice,
 } from "../lib/photoInteractions.ts";
 import { clampSlide } from "../lib/mediaAttachments.ts";
 
@@ -30,4 +32,20 @@ test("#1091-S11 마우스가 조금 움직인 클릭과 사진을 넘기는 끌�
   assert.equal(photoDragStarted(-7), false);
   assert.equal(photoDragStarted(-8), true);
   assert.equal(photoDragStarted(8), true);
+});
+
+test("#1091-S11 배경에서 시작하고 배경에서 놓은 클릭만 크게 보기를 닫는다", () => {
+  const backdropClick = { startedOnBackdrop: true, endedOnBackdrop: true, clickedDialog: true };
+  assert.equal(isPhotoBackdropClick(backdropClick), true);
+  assert.equal(isPhotoBackdropClick({ ...backdropClick, startedOnBackdrop: false }), false);
+  assert.equal(isPhotoBackdropClick({ ...backdropClick, endedOnBackdrop: false }), false);
+  assert.equal(isPhotoBackdropClick({ ...backdropClick, clickedDialog: false }), false);
+});
+
+test("#1091-S3 삭제 안내가 남은 채 사진이 가득 찬 경우에만 되돌리기 안내를 표시한다", () => {
+  const fullWithDeletion = { showUndo: true, full: true, canUndoRemove: false };
+  assert.equal(shouldShowFullPhotoUndoNotice(fullWithDeletion), true);
+  assert.equal(shouldShowFullPhotoUndoNotice({ ...fullWithDeletion, showUndo: false }), false);
+  assert.equal(shouldShowFullPhotoUndoNotice({ ...fullWithDeletion, full: false }), false);
+  assert.equal(shouldShowFullPhotoUndoNotice({ ...fullWithDeletion, full: false, canUndoRemove: true }), false);
 });

@@ -1,9 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "@/components/Icon";
 import { AttachmentPhoto } from "@/components/PhotoAttachmentCarousel";
-import { photoDragStarted, photoMovedText } from "@/lib/photoInteractions";
+import { photoDragStarted, photoMovedText, shouldShowFullPhotoUndoNotice } from "@/lib/photoInteractions";
 import type { usePostPhotos } from "../hooks/usePostPhotos";
 import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE, type PostPhoto } from "../utils/postPhotos";
 import s from "./PostEditor.module.css";
@@ -35,10 +35,12 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
   const [drag, setDrag] = useState<{ index: number; target: number; x: number; y: number }>();
   const [positionMessage, setPositionMessage] = useState("");
   const [deletion, setDeletion] = useState<{ sequence: number; replacingKey?: string } | null>(null);
+  const fullUndoNoticeId = useId();
   const full = photos.length >= MAX_PHOTOS;
   const sortable = !busy && photos.length > 1;
   const showUndo = canUndoRemove || (full && deletion !== null &&
     (deletion.replacingKey === undefined || photos.some((photo) => photoKey(photo) === deletion.replacingKey)));
+  const showFullUndoNotice = shouldShowFullPhotoUndoNotice({ showUndo, full, canUndoRemove });
 
   useLayoutEffect(() => {
     const focus = focusAfterEdit.current;
@@ -231,11 +233,20 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
           {showUndo && (
             <div className={s.photoUndo}>
               <span>사진을 삭제했어요.</span>
-              <button type="button" disabled={busy || !canUndoRemove} onClick={() => {
-                scheduleFocus({ kind: "undo", previousKeys: new Set(photos.map(photoKey)) });
-                uploads.undoRemove();
-                setDeletion(null);
-              }}>되돌리기</button>
+              <div className={s.photoUndoActions}>
+                <button type="button" disabled={busy || !canUndoRemove}
+                  aria-describedby={showFullUndoNotice ? fullUndoNoticeId : undefined}
+                  onClick={() => {
+                    scheduleFocus({ kind: "undo", previousKeys: new Set(photos.map(photoKey)) });
+                    uploads.undoRemove();
+                    setDeletion(null);
+                  }}>되돌리기</button>
+                {showFullUndoNotice && (
+                  <span id={fullUndoNoticeId} className={s.photoUndoNotice} role="status">
+                    사진이 가득 차서 되돌릴 수 없어요.
+                  </span>
+                )}
+              </div>
             </div>
           )}
           {uploads.notices.map((notice) => <p key={notice} className={s.notice} role="status">{notice}</p>)}

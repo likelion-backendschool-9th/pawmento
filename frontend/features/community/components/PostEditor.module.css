@@ -318,6 +318,8 @@
   background: var(--surface-subtle);
   font-size: .8rem;
 }
+.photoUndoActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .35rem; min-width: 0; }
+.photoUndoNotice { min-width: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
 .attachmentBar {
   position: sticky;
   bottom: calc(var(--app-nav-height) + var(--walk-return-space));
