@@ -319,13 +319,15 @@ class EmailVerificationSendScenarioTest {
 		assertThat(unicode).hasSize(1);
 		assertThat(unicode.getFirst().getRecipients(Message.RecipientType.TO))
 			.containsExactly(new InternetAddress("intl-3@example.xn--h2brj9c"));
-		// ß가 있는 도메인은 자바 IDN(IDNA2003)이 ss로 바꿔 다른 도메인(strasse.example)을 만든다.
-		// 되돌려도 원래 도메인이 아니면 바꾸지 않고 받은 주소 그대로 메일 서버에 넘긴다 (#1050 리뷰).
-		// 메일 라이브러리는 결합 문자(.भारत)와 달리 ß 같은 글자는 받으므로, 모의 발송기에는 원래 주소로 들어온다
-		send("intl-4@straße.example", "SIGNUP").andExpect(status().isAccepted());
-		assertThat(mailTo("intl-4@strasse.example")).isEmpty();
-		assertThat(sentMail.keySet()).filteredOn(recipient -> recipient.startsWith("intl-4@"))
-			.containsExactly("intl-4@straße.example");
+		// 안전한 영문 주소로 바꿀 수 없으면 메일 서버에 넘기지 않고 503이다. 원래 주소를 넘기면 메일 라이브러리가
+		// 영문이 아닌 글자를 하위 8비트만 잘라 다른 주소로 보낼 수 있다(qa@視.example → qa@a.example) (#1050 리뷰).
+		// ß는 자바 IDN이 ss로 바꿔 다른 도메인이 되고, 視(U+FA61)는 다른 글자로 바뀌며, 한글 아이디는 바꿀 방법이 없다
+		for (String unsendable : new String[] { "intl-4@straße.example", "intl-5@\uFA61.example", "보호자@example.com" }) {
+			assertThatCode(() -> send(unsendable, "SIGNUP").andExpect(status().isServiceUnavailable()))
+				.as("이메일=%s", unsendable).doesNotThrowAnyException();
+		}
+		assertThat(sentMail.keySet()).noneMatch(recipient -> recipient.startsWith("intl-4@")
+				|| recipient.startsWith("intl-5@") || recipient.endsWith("@example.com"));
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();
