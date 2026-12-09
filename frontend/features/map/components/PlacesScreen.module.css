@@ -39,7 +39,7 @@
   inset: 4px;
   border: 2px solid var(--surface-card);
   border-radius: inherit;
-  background: var(--focus-ring);
+  background: var(--brand-primary);
   box-shadow: 0 2px 5px color-mix(in srgb, var(--text-primary) 24%, transparent);
   content: "";
 }
@@ -381,7 +381,8 @@
   z-index: 5;
   top: 0;
   right: 12px;
-  bottom: 40px;
+  /* 오른쪽 아래 NAVER 로고(바닥에서 약 16px)만 비켜 하단 메뉴 가까이 둔다(고침 #1007) */
+  bottom: 24px;
   left: 12px;
   display: flex;
   flex-direction: column;
@@ -402,8 +403,9 @@
 }
 /* 버튼 행의 빈 곳은 터치를 지도와 위에 겹친 알림(.areaError)으로 지나가게 하고, 버튼만 입력을 받는다 */
 .dockRow {
+  position: relative;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   pointer-events: none;
@@ -537,7 +539,7 @@
   cursor: pointer;
 }
 
-/* 시트가 없거나 숨었을 때 지도 왼쪽 아래에 보이는 작은 알림(데이터 기준일, 예시 장소 안내). 네이버 로고(왼쪽 아래)를 가리지 않게 dock의 아래 40px 위에 놓인다 */
+/* 시트가 없거나 숨었을 때 지도 왼쪽 아래에 보이는 작은 알림(데이터 기준일, 예시 장소 안내). 네이버 로고를 가리지 않게 dock의 아래 24px 위에 놓인다 */
 .dataPill,
 .boundarySource {
   max-width: calc(100% - 64px);
@@ -558,7 +560,13 @@
   text-decoration: underline;
 }
 
-/* 숨은 시트를 다시 여는 버튼(#317-S6). 아래 가운데에 하나만 있다 */
+/* 숨은 시트를 다시 여는 버튼(#317-S6). 내 위치 버튼과 같은 줄의 가운데에 하나만 있다(고침 #1007) */
+.dockRow > .reopen {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
 .reopen {
   display: inline-flex;
   align-items: center;

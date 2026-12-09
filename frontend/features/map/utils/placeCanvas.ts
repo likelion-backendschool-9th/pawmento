@@ -188,3 +188,34 @@ export function markerShiftToVisible({
 export function shouldRecenterOnGrow(grew: boolean, point: MapPoint | null, bounds: MapBounds | null): boolean {
   return grew && point !== null && bounds !== null && containsPoint(bounds, point);
 }
+
+// 묶음을 누르면 한 번에 풀리는 배율로 확대한다(#368-S2, 고침 #1007). points는 지금 배율의 화면 좌표(px)다.
+// 좌표가 다른 장소끼리 핀(34px)이 겹치지 않는 배율과, 묶음 전체가 지도 위쪽 보이는 영역에 들어오는 배율 중 낮은 쪽이다.
+// 모두 같은 좌표이거나 최대 배율에서도 한 묶음으로 남으면 null이다(확대하지 않고 목록을 연다).
+const CLUSTER_PIN_GAP = 40;
+export function clusterTargetZoom(
+  points: readonly { x: number; y: number }[],
+  zoom: number,
+  maxZoom: number,
+  viewport: { width: number; height: number },
+): number | null {
+  const xs = points.map(({ x }) => x);
+  const ys = points.map(({ y }) => y);
+  const spanX = Math.max(...xs) - Math.min(...xs);
+  const spanY = Math.max(...ys) - Math.min(...ys);
+  const room = maxZoom - zoom;
+  if (room <= 0 || Math.max(spanX, spanY) * 2 ** room < 34) return null;
+  let nearest = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const gap = Math.max(Math.abs(points[i].x - points[j].x), Math.abs(points[i].y - points[j].y));
+      if (gap > 0 && gap < nearest) nearest = gap;
+    }
+  }
+  const separate = Math.ceil(Math.log2(CLUSTER_PIN_GAP / nearest));
+  // 아래쪽 버튼·시트에 가리지 않게 화면 높이의 절반, 양옆은 핀 반지름만큼 남긴다.
+  const fitX = spanX ? Math.log2(Math.max(viewport.width - 2 * CLUSTER_PIN_GAP, 1) / spanX) : Infinity;
+  const fitY = spanY ? Math.log2(Math.max(viewport.height / 2, 1) / spanY) : Infinity;
+  const fit = Math.floor(Math.min(fitX, fitY));
+  return zoom + Math.min(room, Math.max(1, Math.min(separate, fit)));
+}

@@ -698,6 +698,8 @@ export function PlacesScreen() {
     ? areaResponse.error
     : "";
 
+  // 숨은 영역 목록을 다시 여는 버튼을 보일 때. 내 위치 버튼과 같은 줄에 놓는다
+  const reopenShown = !searchView && !(cluster && clusterView) && !visibleRegions && !waitingForRegions && sheetSize === "hidden";
   return (
     <div className={styles.page}>
       {/* 화면 제목은 눈에는 보이지 않게 두고 스크린리더에는 읽힌다. 지도가 화면을 채운다(#317-S1) */}
@@ -791,11 +793,31 @@ export function PlacesScreen() {
           <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
             {!searchView && (loadingRegionTransition || (cluster ? clusterSize : sheetSize) !== "full") && (
             <div className={styles.dockRow}>
-              {!cluster && !searchOpen && (sheetSize === "hidden" || loadingRegionTransition) &&
+              {!cluster && !searchOpen && !reopenShown && (sheetSize === "hidden" || loadingRegionTransition) &&
                 (showAreaLoading || mapNotice) && (
                   <p className={styles.dataPill} role={showAreaLoading ? "status" : undefined}>
                     {showAreaLoading ? "이 지역 장소를 불러오는 중…" : mapNotice}
                   </p>
+              )}
+              {/* 숨은 시트를 여는 버튼은 내 위치 버튼과 한 줄의 가운데에 둔다. 불러오는 중이라는 안내도 이 버튼이 대신 보인다(고침 #1007) */}
+              {reopenShown && (
+                <button
+                  ref={reopenButton}
+                  type="button"
+                  className={styles.reopen}
+                  aria-disabled={loadingRegionTransition}
+                  aria-busy={showAreaLoading}
+                  onClick={() => {
+                    if (!loadingRegionTransition) changeSheetSize("half");
+                  }}
+                >
+                  <Icon name="menu" size={18} />
+                  <span role="status">
+                    {showAreaLoading
+                      ? "이 지역 장소 불러오는 중…"
+                      : reopenButtonLabel(opened, reference !== null, sheetCount(sheetView), sheetView.countMore === true)}
+                  </span>
+                </button>
               )}
               {regionCandidates && (
                 <a className={styles.boundarySource} href="https://www.data.go.kr/data/15123903/openapi.do"
@@ -838,20 +860,7 @@ export function PlacesScreen() {
                 onPick={chooseNearby}
                 onRetry={() => setAttempt((count) => count + 1)}
               />
-            ) : visibleRegions || waitingForRegions ? null : sheetSize === "hidden" ? (
-              <button
-                ref={reopenButton}
-                type="button"
-                className={styles.reopen}
-                aria-disabled={loadingRegionTransition}
-                onClick={() => {
-                  if (!loadingRegionTransition) changeSheetSize("half");
-                }}
-              >
-                <Icon name="menu" size={18} />
-                {reopenButtonLabel(opened, reference !== null, sheetCount(sheetView), sheetView.countMore === true)}
-              </button>
-            ) : (
+            ) : visibleRegions || waitingForRegions || sheetSize === "hidden" ? null : (
               <NearbySheet
                 view={sheetView}
                 filters={{
