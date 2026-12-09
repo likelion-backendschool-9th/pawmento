@@ -17,7 +17,7 @@ import com.pawmento.member.application.port.in.MemberProfileResult;
 
 import lombok.RequiredArgsConstructor;
 
-// member의 입력 포트로 작성자 닉네임·태그·사진과 탈퇴 여부를 읽는다.
+// member의 입력 포트로 작성자 닉네임·태그·사진과 탈퇴 여부를 읽는다 (#361-S3, #361-S18, #1091-S10).
 @Component
 @RequiredArgsConstructor
 class PostAuthorAdapter implements LoadPostAuthorsPort {

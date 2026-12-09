@@ -31,14 +31,6 @@ class FeedProfilePhotoController {
 
 	private final GetFeedProfilePhotoUseCase photos;
 
-	// 피드 프로필 응답에 싣는 사진 주소. 사진이 없으면 null이다.
-	// 끝의 v는 사진 id다. 화면은 이 값으로 지금 사진 id를 읽고, 사진을 바꾸면 주소가 바뀌어 img가 새 사진을 받는다.
-	// 브라우저 캐시는 쓰지 않는다(no-store). 탈퇴 대기나 사진 삭제가 다음 요청부터 바로 보이게 하려는 것으로,
-	// 다른 사진 응답(커뮤니티 글, 반려동물 프로필)과 같다 (#1096 리뷰)
-	static String url(Long memberId, FeedProfilePhotoKind kind, Long assetId) {
-		return kind.url(memberId, assetId);
-	}
-
 	@GetMapping
 	ResponseEntity<Resource> content(@LoginMember Long viewerId, @PathVariable Long memberId, @PathVariable String kind,
 			HttpServletRequest request) {
@@ -52,6 +44,7 @@ class FeedProfilePhotoController {
 	}
 
 	// 커뮤니티 글 사진(PostAttachmentController)과 같은 헤더로 내준다
+	// 탈퇴 대기나 사진 삭제가 다음 요청부터 반영되도록 브라우저 캐시는 쓰지 않는다 (#1096 리뷰).
 	private ResponseEntity<Resource> file(Photo photo, HttpServletRequest request) {
 		var response = ResponseEntity.ok()
 			.contentType(MediaType.parseMediaType(photo.mimeType()))
