@@ -193,14 +193,11 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         const locationProof = proof?.token ?? undefined;
         return diaryId && record
           ? diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, legacyShare, locationProof)
-          : diaryWrite.create(petId, draft, uploads.ids, sent, undefined, undefined, locationProof);
+          : diaryWrite.create(petId, draft, uploads.ids, sent, locationProof);
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
         router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
-      }, () => remember(snapshot), (failure) => {
-        uploads.releaseSubmitted(snapshot.ids);
-        if (failure === "location-share-conflict" && snapshot.location?.mode === "AUTO") autoLocation.retry();
-      }) });
+      }, () => remember(snapshot), () => uploads.releaseSubmitted(snapshot.ids)) });
     } catch {
       if (mounted.current) setValidation("일기 위치 저장을 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요.");
       return;

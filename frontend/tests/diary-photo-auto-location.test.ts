@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { ApiError, createApiClient } from "../lib/http/apiClient.ts";
 import { createDiaryLocationApi, diaryLocationFailure } from "../features/diary/api/diaryLocationApi.ts";
 import { diaryWriteFailure } from "../features/diary/api/diaryWriteApi.ts";
-import { diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
-import { locationPickStep, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, diaryShareLocationKey } from "../features/diary/utils/photoAutoLocation.ts";
+import { compactDiaryLocationView, diaryLocationPresentation } from "../features/diary/utils/diaryLocationPresentation.ts";
+import { locationPickStep, saveAfterLocationCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, locationPickerStart, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation } from "../features/diary/utils/photoAutoLocation.ts";
 import { matchesSubmission } from "../features/diary/utils/submissionCheck.ts";
 import { createUnsavedChangesGuard } from "../lib/unsavedChanges.ts";
 
@@ -123,13 +123,26 @@ test("#678-S6 미동의 회원은 위치를 붙이거나 사진 위치를 쓸 �
 });
 
 
-test("#938-S1 [경계] AUTO 위치 공유 동의는 확인한 첨부와 후보 좌표에만 연결된다", () => {
-  const auto = { mode: "AUTO" } as const;
-  const confirmed = diaryShareLocationKey(auto, candidate, 1);
-  assert.ok(confirmed);
-  assert.equal(diaryShareLocationKey(auto, { ...candidate }, 1), confirmed);
-  assert.equal(diaryShareLocationKey(auto, undefined, 1), undefined);
-  assert.notEqual(diaryShareLocationKey(auto, candidate, 2), confirmed);
-  assert.notEqual(diaryShareLocationKey(auto, { ...candidate, sourceAssetId: "82" }, 1), confirmed);
-  assert.notEqual(diaryShareLocationKey(auto, { ...candidate, latitude: 38 }, 1), confirmed);
+test("#678-S4 새 일기의 장소 버튼은 확인된 위치와 후보 조회 상태를 구분하고 좌표가 있을 때만 ✕를 표시한다", () => {
+  const draft = { creating: true, consented: true, hasLocationPhoto: true };
+  function view(value: Parameters<typeof submittedLocation>[0], auto: Parameters<typeof compactDiaryLocationView>[0]["auto"]) {
+    const autoDefault = photoAutoDefault({ ...draft, value });
+    const shown = submittedLocation(value, autoDefault, auto.candidate);
+    const point = diaryLocationPresentation(undefined, shown, auto.candidate, false);
+    return compactDiaryLocationView({ point, mode: shown?.mode, showAuto: shown?.mode === "AUTO" || autoDefault, auto });
+  }
+  const ready = { candidate, loading: false };
+  assert.deepEqual(view(undefined, ready), { label: candidate.placeName, canClear: true });
+  assert.deepEqual(view(undefined, { ...ready, candidate: { ...candidate, placeName: null } }), {
+    label: "사진의 촬영 위치", canClear: true,
+  });
+  assert.deepEqual(view(undefined, { loading: true }), { label: "사진 위치를 확인하고 있어요", canClear: false });
+  assert.deepEqual(view(undefined, { candidate: null, loading: false }), { label: "사진에 촬영 위치가 없어요", canClear: false });
+  assert.deepEqual(view(undefined, { loading: false, error: "failed" }), { label: "사진 위치를 확인하지 못했어요", canClear: false });
+  assert.deepEqual(view({ mode: "NONE" }, ready), { label: "지도에서 위치 붙이기", canClear: false });
+  assert.deepEqual(view({ mode: "MANUAL", latitude: 0, longitude: 0, placeName: "공원" }, ready), { label: "공원", canClear: true });
+  assert.equal(photoCandidateLookup({
+    checkAuto: false, autoDefault: photoAutoDefault({ ...draft, value: undefined }), consentRequired: false,
+  }), true, "위치 변경 취소로 선택을 비우면 후보를 다시 조회");
+  assert.deepEqual(view(undefined, ready), { label: candidate.placeName, canClear: true }, "재조회 뒤 사진 주소 복원");
 });

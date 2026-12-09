@@ -14,16 +14,6 @@ export function submittedLocation(value: DiaryLocationInput | undefined, autoDef
   return autoDefault && candidate ? { mode: "AUTO" } : undefined;
 }
 
-// 첨부 조합이 바뀌거나 다른 후보가 확인되면 이전 위치 공유 체크를 재사용하지 않는다.
-export function diaryShareLocationKey(location: DiaryLocationInput | undefined,
-  candidate: DiaryLocationCandidate | undefined, attachmentRevision: number): string | undefined {
-  if (location?.mode === "MANUAL")
-    return JSON.stringify(["MANUAL", location.latitude, location.longitude, location.placeName]);
-  if (location?.mode === "AUTO" && candidate)
-    return JSON.stringify(["AUTO", attachmentRevision, candidate.sourceAssetId,
-      candidate.latitude, candidate.longitude, candidate.placeName]);
-}
-
 /** 저장 응답이 유실됐을 때 결과를 맞춰 볼 사진 후보. AUTO로 보냈거나, 수정 화면에서 첨부가 바뀌어 서버가 AUTO 위치를 다시 계산하면
  * 이 후보와 저장된 위치를 비교한다. 담지 않으면 실제로 저장됐어도 일치하는 기록을 찾지 못해 다시 저장하면 일기가 중복될 수 있다(#716 리뷰) */
 export function submissionAutomaticCandidate(sent: DiaryLocationInput | undefined, recomputesAuto: boolean, candidate: DiaryLocationCandidate | undefined) {

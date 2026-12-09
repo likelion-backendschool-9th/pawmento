@@ -1,7 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { SavedDiaryLocation } from "./SavedDiaryLocation";
-import { diaryLocationPresentation } from "../utils/diaryLocationPresentation";
+import { compactDiaryLocationView, diaryLocationPresentation } from "../utils/diaryLocationPresentation";
 import { Icon } from "@/components/Icon";
 import type { useDiaryAutoLocation } from "../hooks/useDiaryAutoLocation";
 import { LocationPicker } from "@/features/map/components/LocationPicker";
@@ -32,12 +32,7 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
   const point = diaryLocationPresentation(previous, shown, auto.candidate, attachmentsChanged);
   const selectedName = point?.placeName;
   const showAuto = effective?.mode === "AUTO" || (autoDefault && !value);
-  const locationLabel = selectedName || (point
-    ? (effective?.mode === "AUTO" ? "사진의 촬영 위치" : "지도에서 고른 위치")
-    : showAuto && auto.loading ? "사진 위치를 확인하고 있어요"
-    : showAuto && auto.error ? "사진 위치를 확인하지 못했어요"
-    : showAuto && auto.candidate === null ? "사진에 촬영 위치가 없어요"
-    : "지도에서 위치 붙이기");
+  const { label: locationLabel, canClear } = compactDiaryLocationView({ point, mode: effective?.mode, showAuto, auto });
   const { subscribe, getSnapshot } = selection;
   useLayoutEffect(() => subscribe(() => {
     const next = getSnapshot();
@@ -58,7 +53,7 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
           <span>{locationLabel}</span>
           <Icon name="chevron" size={16} />
         </button>
-        {point && <button type="button" className={styles.inlineClear} aria-label="위치 빼기" disabled={disabled}
+        {canClear && <button type="button" className={styles.inlineClear} aria-label="위치 빼기" disabled={disabled}
           onClick={() => onChange({ mode: "NONE" })}><Icon name="close" size={16} /></button>}
       </div>
     ) : effective && effective.mode !== "NONE" ? <div className={styles.picked}>

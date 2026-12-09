@@ -17,3 +17,20 @@ export function diaryLocationPresentation(previous: DiaryLocation | null | undef
     return { latitude: previous.latitude, longitude: previous.longitude, placeName: previous.placeName };
   return null;
 }
+
+export function compactDiaryLocationView({ point, mode, showAuto, auto }: {
+  point: ReturnType<typeof diaryLocationPresentation>;
+  mode?: DiaryLocation["mode"];
+  showAuto: boolean;
+  auto: { loading: boolean; error?: string; candidate?: DiaryLocationCandidate };
+}) {
+  if (point) return {
+    label: point.placeName || (mode === "AUTO" ? "사진의 촬영 위치" : "지도에서 고른 위치"),
+    canClear: true,
+  };
+  const label = showAuto && auto.loading ? "사진 위치를 확인하고 있어요"
+    : showAuto && auto.error ? "사진 위치를 확인하지 못했어요"
+    : showAuto && auto.candidate === null ? "사진에 촬영 위치가 없어요"
+    : "지도에서 위치 붙이기";
+  return { label, canClear: false };
+}
