@@ -92,12 +92,10 @@ export function AccountScreen() {
           <span>로그아웃</span>
           <Icon name="chevron" size={16} />
         </button>
-      </div>
-      <div className={s.accountWithdrawal}>
         {demo ? (
           <button
             type="button"
-            className={s.row}
+            className={`${s.row} ${s.withdrawalRow}`}
             disabled={busy}
             onClick={() => void withdrawDemo()}
           >
@@ -105,7 +103,7 @@ export function AccountScreen() {
             <span>회원 탈퇴</span>
           </button>
         ) : (
-          <WithdrawalDialog triggerClassName={s.row} triggerIcon={<Icon name="trash" size={20} />} withPets />
+          <WithdrawalDialog triggerClassName={`${s.row} ${s.withdrawalRow}`} triggerIcon={<Icon name="trash" size={20} />} withPets />
         )}
       </div>
       {error && (

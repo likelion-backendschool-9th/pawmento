@@ -53,8 +53,7 @@
   border-radius: 20px;
   background: var(--surface-card);
 }
-.accountRows,
-.accountWithdrawal {
+.accountRows {
   border-block-start: 1px solid var(--border-default);
 }
 .accountRows > .row ~ .row {
@@ -146,7 +145,7 @@
 .switch:disabled {
   opacity: 0.5;
 }
-.accountWithdrawal > .row {
+.withdrawalRow {
   color: var(--text-danger);
 }
 .notice + .notice {
