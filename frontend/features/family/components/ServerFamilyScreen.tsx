@@ -417,7 +417,7 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
         onClick={() => void onIssue()}
       >
         <Icon name="plus" size={15} />
-        {active ? "새 코드 생성" : "다시 코드 생성"}
+        코드 생성
       </button>
     </div>
   );
