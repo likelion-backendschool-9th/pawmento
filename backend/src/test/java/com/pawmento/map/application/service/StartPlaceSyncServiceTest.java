@@ -38,7 +38,7 @@ class StartPlaceSyncServiceTest {
 		if (failure != null) {
 			throw failure;
 		}
-		return new SyncPublicDataPlacesResult(command.category(), 10, 8, 2, 1, 1, 0, 8, 0, 0);
+		return new SyncPublicDataPlacesResult(command.category(), 10, 8, 2, 1, 1, 0, 8, 0, 0, 0);
 	}, CLOCK);
 
 	private static class MemoryStatus implements PlaceSyncStatusPort {

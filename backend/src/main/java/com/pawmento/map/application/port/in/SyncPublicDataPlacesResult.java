@@ -12,7 +12,8 @@ package com.pawmento.map.application.port.in;
  * @param inserted 새로 추가한 장소
  * @param updated 값이 바뀌어 갱신한 장소
  * @param deleted 이번 목록에 없어서 지운 장소
+ * @param merged 보이는 정보가 모두 같아 하나로 합친 행 수(보호센터만, #1069)
  */
 public record SyncPublicDataPlacesResult(String category, int read, int saved, int excluded, int closed,
-		int noCoordinates, int outOfRange, int inserted, int updated, int deleted) {
+		int noCoordinates, int outOfRange, int inserted, int updated, int deleted, int merged) {
 }

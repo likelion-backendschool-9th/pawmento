@@ -1,6 +1,7 @@
 package com.pawmento.map.application.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -147,6 +148,7 @@ class SyncPublicDataPlacesService implements SyncPublicDataPlacesUseCase {
 			log.warn("보호센터 응답의 모든 행에 위도·경도가 없습니다: 전체 {}", records.size());
 			throw PublicDataSyncFailedException.rejected(Reason.MISSING_FIELDS);
 		}
+		tally.mergeIdenticalPlaces();
 		return apply(PlaceCategory.SHELTER, records.size(), tally, SHELTER_MIN_KEEP_PERCENT, lock);
 	}
 
@@ -161,7 +163,7 @@ class SyncPublicDataPlacesService implements SyncPublicDataPlacesUseCase {
 		lock.requireHeld();
 		AppliedPlaces applied = storePlacesPort.replace(category, tally.drafts);
 		return new SyncPublicDataPlacesResult(category.name(), read, tally.drafts.size(), tally.excluded(), tally.closed,
-				tally.noCoordinates, tally.outOfRange, applied.inserted(), applied.updated(), applied.deleted());
+				tally.noCoordinates, tally.outOfRange, applied.inserted(), applied.updated(), applied.deleted(), tally.merged);
 	}
 
 	// 장소가 된 행과 제외한 행을 이유별로 센다
@@ -174,6 +176,27 @@ class SyncPublicDataPlacesService implements SyncPublicDataPlacesUseCase {
 		int noCoordinates;
 
 		int outOfRange;
+
+		int merged;
+
+		// 원본에는 등록번호만 다르고 보이는 정보(이름·주소·전화·좌표·운영 정보)가 모두 같은 보호센터 행이 있다(#1069).
+		// 지도에 같은 장소가 여러 번 나오지 않게 하나만 남긴다. 동기화마다 같은 행이 남도록 등록번호가 가장 작은 행을 남긴다.
+		// 하나라도 다르면 어느 값이 맞는지 알 수 없어 그대로 둔다
+		void mergeIdenticalPlaces() {
+			Map<List<Object>, PlaceDraft> kept = new LinkedHashMap<>();
+			for (PlaceDraft draft : drafts) {
+				kept.merge(visibleFields(draft), draft,
+						(left, right) -> left.sourceId().compareTo(right.sourceId()) <= 0 ? left : right);
+			}
+			merged = drafts.size() - kept.size();
+			drafts.clear();
+			drafts.addAll(kept.values());
+		}
+
+		private static List<Object> visibleFields(PlaceDraft draft) {
+			return Arrays.asList(draft.name(), draft.address(), draft.phone(), draft.latitude(), draft.longitude(),
+					draft.open24h(), draft.open24hBasis(), draft.openingHours(), draft.closedDays());
+		}
 
 		void add(PlaceOutcome outcome) {
 			if (!outcome.excluded()) {

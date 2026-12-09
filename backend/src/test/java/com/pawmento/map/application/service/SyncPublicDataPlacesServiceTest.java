@@ -425,6 +425,28 @@ class SyncPublicDataPlacesServiceTest {
 
 	}
 
+	private static ShelterRecord sameCenter(String id, String closedDays) {
+		return new ShelterRecord(id, "망원동물종합병원", "서울특별시 마포구 월드컵로 65 (망원동) 1층", "02-332-0175", "37.554897",
+				"126.910835", "10:00", "19:00", closedDays, "2026-01-02");
+	}
+
+	@Test
+	@DisplayName("#1069 등록번호만 다르고 보이는 정보가 모두 같은 보호센터는 등록번호가 가장 작은 하나만 저장하고 합친 수를 남긴다. 운영 정보가 하나라도 다르면 따로 저장한다")
+	void mergesSheltersThatLookIdentical() {
+		var store = new FakeStore();
+		var rows = List.of(sameCenter("c3", "수요일+일요일"), sameCenter("c1", "수요일+일요일"), shelter("other"),
+				sameCenter("c2", "수요일+일요일"), sameCenter("d1", "일요일"));
+
+		var result = shelterService(rows, store).sync(new SyncPublicDataPlacesCommand("SHELTER"));
+
+		assertThat(result.read()).isEqualTo(5);
+		assertThat(result.saved()).isEqualTo(3);
+		assertThat(result.merged()).isEqualTo(2);
+		assertThat(store.calls).singleElement()
+			.satisfies(drafts -> assertThat(drafts).extracting(PlaceDraft::sourceId)
+				.containsExactlyInAnyOrder("c1", "other", "d1"));
+	}
+
 	// FakeStore를 StorePlacesPort로 쓰는 얇은 어댑터
 	private static class StorePlacesPortStub implements com.pawmento.map.application.port.out.StorePlacesPort {
 
