@@ -12,9 +12,9 @@
 
 ### #1019-R1 관리자 문의 응답의 작업 상태는 지금 상태
 
-- 관리자 문의 목록·상세·답변 응답의 `locationRevocation.revocationStatus`는 member에 있는 그 작업의 지금 상태(`PROCESSING`·`COMPLETED`)다. 응답 필드 이름과 모양은 바꾸지 않는다. 이 세 응답은 같은 변환(`AdminInquiryResults`)을 써서 한곳만 고치면 같이 바뀐다.
+- 관리자 문의 상세·답변 응답의 `locationRevocation.revocationStatus`는 member에 있는 그 작업의 지금 상태(`PROCESSING`·`COMPLETED`)다. 응답 필드 이름과 모양은 바꾸지 않는다. 두 응답은 같은 변환(`AdminInquiryResults`)을 써서 한곳만 고치면 같이 바뀐다. 목록 항목에는 `locationRevocation`이 없으므로 목록은 member를 부르지 않는다. (고침 #1019: 구현에서 목록 항목에 작업 상태가 없음을 확인)
 - member에 입력 포트 `LoadLocationRevocationStatusesUseCase`를 더한다. `Map<Long, LocationRevocationStatus> statuses(Collection<Long> revocationIds)`이고, 기존 `LoadLocationRevocationPort`에 `id in (...)` 조회 하나를 더해 쓴다. 없는 ID는 결과 맵에 넣지 않는다.
-- 목록은 한 페이지의 작업 ID를 모아 한 번에 읽는다. 작업 ID가 없는 문의(처리 전, `MEMBER_NOT_FOUND`, 저장 위치 삭제를 요청하지 않음)는 member를 부르지 않는다.
+- 상세·답변은 그 문의의 작업 ID 하나로 읽는다. 작업 ID가 없는 문의(처리 전, `MEMBER_NOT_FOUND`, 저장 위치 삭제를 요청하지 않음)는 member를 부르지 않는다. (고침 #1019)
 - member에 작업이 없으면(아래 [가정](#가정)) 문의에 저장한 처리 당시 값을 그대로 돌려준다.
 - 철회 처리 응답(`POST …/location-revocation`)은 바꾸지 않는다. 이 응답의 `revocationStatus`는 처음 처리할 때 문의에 저장한 값(처리 당시 값)이다. 이미 처리한 문의에 같은 POST가 다시 오면 member를 부르지 않고 저장한 결과를 그대로 돌려주므로, 첫 응답을 잃고 다시 누르는 사이 작업이 끝났다면 지금 상태가 아니다. 그래서 화면은 지금 상태를 이 응답이 아니라 상세 조회로 보인다(R2). (PR #1057 리뷰)
 - 문의에 저장한 처리 당시 값(`inquiry.revocation_status`)은 지우거나 고치지 않는다. 문의를 처리한 기록이다.
@@ -33,8 +33,9 @@
 ### #1019-S1 끝난 작업을 다시 읽으면 삭제 완료 [테스트]
 
 - Given 회원 A가 "저장된 위치도 지워 주세요"를 켜고 위치 철회 문의 1을 보냈고, 관리자가 철회를 처리해 작업 50이 `PROCESSING`으로 생겼다. 처리 응답의 `revocationStatus`는 `PROCESSING`이다.
-- When 저장 위치 삭제 처리기가 작업 50을 `COMPLETED`로 바꾼 뒤, 관리자가 답변을 저장(`PUT /api/v1/admin/inquiries/1/answer`)하고 `GET /api/v1/admin/inquiries/1`과 `GET /api/v1/admin/inquiries?status=ANSWERED`를 부른다.
-- Then 답변 저장 응답과 두 조회 응답 모두 문의 1의 `locationRevocation`이 `revocationId: 50`, `revocationStatus: "COMPLETED"`다. 화면은 답변 저장 응답으로 상세 전체를 바꾸므로, 저장 직후 다시 "지우는 중"으로 돌아가지 않는다. (PR #1057 리뷰)
+- When 저장 위치 삭제 처리기가 작업 50을 `COMPLETED`로 바꾼 뒤, 관리자가 답변을 저장(`PUT /api/v1/admin/inquiries/1/answer`)하고 `GET /api/v1/admin/inquiries/1`을 부른다.
+- Then 답변 저장 응답과 상세 응답 모두 문의 1의 `locationRevocation`이 `revocationId: 50`, `revocationStatus: "COMPLETED"`다. 화면은 답변 저장 응답으로 상세 전체를 바꾸므로, 저장 직후 다시 "지우는 중"으로 돌아가지 않는다. (PR #1057 리뷰)
+- Then `GET /api/v1/admin/inquiries?status=ANSWERED`에는 문의 1이 보이고 member 입력 포트는 불리지 않는다. (고침 #1019)
 - Then 문의 테이블의 `revocation_status`는 `PROCESSING` 그대로다.
 
 ### #1019-S2 아직 지우는 중 [테스트]
@@ -43,12 +44,12 @@
 - When 관리자가 상세를 부른다.
 - Then `revocationStatus`는 `PROCESSING`이다.
 
-### #1019-S3 작업 ID가 없는 문의와 한 번에 읽기 [테스트]
+### #1019-S3 작업 ID가 없는 문의는 member를 부르지 않는다 [테스트]
 
-- Given 목록 한 페이지에 처리 전 위치 철회 문의, `MEMBER_NOT_FOUND`로 종료된 문의, 저장 위치 삭제를 요청하지 않은 문의, 작업 50·51이 있는 문의 둘, 일반 문의가 있다.
-- When 관리자가 전체 목록을 부른다.
-- Then 작업 ID가 없는 문의는 `revocationId`·`revocationStatus`가 둘 다 null이고, 일반 문의는 `locationRevocation`이 null이다(지금과 같다).
-- Then member 입력 포트는 작업 50·51을 담아 한 번만 불린다. 작업 ID가 없는 페이지에서는 불리지 않는다.
+- Given 처리 전 위치 철회 문의, `MEMBER_NOT_FOUND`로 종료된 문의, 저장 위치 삭제를 요청하지 않은 문의, 작업 50이 있는 문의, 일반 문의가 있다.
+- When 관리자가 각 상세를 부른다.
+- Then 작업 ID가 없는 문의는 `revocationId`·`revocationStatus`가 둘 다 null이고, 일반 문의는 `locationRevocation`이 null이다(지금과 같다). 이 상세들에서는 member 입력 포트가 불리지 않고, 작업 50이 있는 상세에서만 작업 50을 담아 한 번 불린다.
+- Then member에 없는 작업이면 문의에 저장한 처리 당시 값이 보인다. (고침 #1019: 목록 항목에는 작업 상태가 없어 목록에서 한 번에 읽던 조건을 상세로 옮김)
 
 ### #1019-S4 화면 문구 [테스트]
 
@@ -81,7 +82,7 @@
    - 파일: `member/application/port/in/LoadLocationRevocationStatusesUseCase.java`, `member/application/service/…`, `LoadLocationRevocationPort`에 ID 목록 조회, `LocationRevocationPersistenceAdapter`
    - member 담당 리뷰를 받는다.
 2. 관리자 문의 응답에 지금 상태 싣기 — S1, S2, S3, S6의 서버 쪽
-   - 파일: `inquiry/application/port/out/`에 상태 조회 포트, `inquiry/adapter/out/member/`에 어댑터, `AdminInquiryResults`
+   - 파일: `inquiry/application/port/out/LoadRevocationStatusesPort`, `inquiry/adapter/out/member/InquiryRevocationStatusAdapter`, `AdminInquiryResults`
    - 확인: Linux 컨테이너에서 `./gradlew test --tests '*Inquiry*'`
    - 1·2를 한 PR로 올린다.
 3. 화면 문구와 처리 뒤 다시 읽기 — S4, S5, S6의 화면 쪽
@@ -103,4 +104,4 @@
 
 - 처리 당시 값으로 둔 이유와 안내는 PR #1011 리뷰(P2)에서 정했다([#956 작업 순서 5](inquiry.md#작업-순서)).
 - member의 `LoadLocationRevocationPort.findById`는 이미 있지만 출력 포트라 inquiry가 직접 쓰지 않는다. 도메인 사이는 입력 포트로만 부른다.
-- 목록·상세·답변 응답은 모두 `AdminInquiryResults.of`를 거친다. 철회 처리 응답만 `InquiryRevocationResponse`로 따로 만든다.
+- 목록·상세·답변 응답은 모두 `AdminInquiryResults.of`를 거치지만, 목록 항목(`AdminInquiryResponse.Item`)에는 `locationRevocation`이 없다. 철회 처리 응답만 `InquiryRevocationResponse`로 따로 만든다.
