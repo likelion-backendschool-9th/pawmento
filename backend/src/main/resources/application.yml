@@ -60,6 +60,10 @@ pawmento:
       # 6개월 지난 위치정보 확인자료 정리 (#510-R4). 끄려면 환경 변수를 false로 둔다
       enabled: ${PAWMENTO_LOCATION_USAGE_CLEANUP_ENABLED:true}
       cron: "0 10 4 * * *"
+    suspension:
+      # 관리자 회원 기간 정지 접수 (#1017-R1). 해제·조회는 스위치와 관계없이 열려 있다.
+      # 켜는 조건은 docs/admin/member-sanction.md 작업 순서 4(쓰기 제한까지 배포된 뒤)
+      enabled: ${PAWMENTO_MEMBER_SUSPENSION_ENABLED:false}
     location-revocation:
       # 위치 동의 전체 철회 작업 처리기 (#775). 다이어리·사진·산책 파기가 모두 연결되고 QA를 마친 뒤 켠다
       enabled: ${PAWMENTO_MEMBER_LOCATION_REVOCATION_ENABLED:false}
@@ -87,6 +91,9 @@ pawmento:
       model: gemini-nano-banana-2.1
     # 완성 이미지(images/)와 요청 때 복사한 사진(sources/)
     image-root: ${PAWMENTO_MEDIA_ROOT:./.local/media}/postcards
+  legal:
+    # 약관의 문의 이메일(프론트 LEGAL_CONTACT_EMAIL과 같은 값). 정지 안내 메일과 정지 거절 안내가 쓴다 (#1017-R3·R7)
+    contact-email: ${PAWMENTO_LEGAL_CONTACT_EMAIL:pawmentoteam@gmail.com}
   mail:
     # 인증번호 메일의 보내는 사람. 비우면 로그인한 메일 주소로 보낸다
     from: ${PAWMENTO_MAIL_FROM:${SPRING_MAIL_USERNAME:no-reply@pawmento.local}}

@@ -160,8 +160,6 @@ function DetailBody({ detail, onOpenMember, children }: {
     <h3 ref={title} tabIndex={-1}>{headline}</h3>
     <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
       <div><dt>신고 사유</dt><dd>{REPORT_REASON_LABELS[detail.reasonType]}</dd></div>
-      {/* 사유 상세는 사유 유형과 관계없이 값이 있으면 보인다 (#745-R2) */}
-      {detail.reasonDetail !== null && <div><dt>사유 상세</dt><dd>{detail.reasonDetail}</dd></div>}
       <div><dt>접수 시각 (KST)</dt><dd>{formatReportTime(detail.createdAt)}</dd></div>
       <div><dt>신고 상태</dt><dd>{reportStatusLabels[detail.status]}</dd></div>
       {member("신고자", detail.reporterId)}
@@ -181,6 +179,11 @@ function DetailBody({ detail, onOpenMember, children }: {
         </dl>
       </>}
     </div>
+    {/* 사유 상세는 사유 유형과 관계없이 값이 있으면 보인다 (#745-R2). 긴 설명도 잘리지 않게 접수 당시 글 아래 넓은 칸에 둔다 */}
+    {detail.reasonDetail !== null && <div className={styles.reportReason}>
+      <h3>사유 상세</h3>
+      <p>{detail.reasonDetail}</p>
+    </div>}
     <div>
       <h3>현재 글</h3>
       <dl className={`${styles.detailList} ${styles.reportDetailList}`}>

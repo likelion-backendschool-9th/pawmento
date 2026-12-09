@@ -62,8 +62,8 @@ const memory = (
 test("#12-S1 가입·중복 이메일·잘못된 비밀번호·로그아웃과 탭 격리", async () => {
   const input = {
     email: "  TEST@example.com ",
-    password: "local-demo-pass",
-    confirmation: "local-demo-pass",
+    password: "Local-demo-pass1",
+    confirmation: "Local-demo-pass1",
     nickname: "  보호자  ",
   };
   const requests: { path: string; body: Record<string, string> }[] = [];
@@ -136,7 +136,7 @@ test("#12-S1 가입·중복 이메일·잘못된 비밀번호·로그아웃과 �
     "새 이름",
   );
 });
-test("#12-S1 가입 필수 값과 비밀번호 확인 검증", () => {
+test("#12-S1 가입 필수 값과 비밀번호 확인 검증, 새 비밀번호 규칙은 가입에만 적용", async () => {
   const auth = createMemberSession(
     createApiClient({
       fetch: async () => {
@@ -159,7 +159,7 @@ test("#12-S1 가입 필수 값과 비밀번호 확인 검증", () => {
     () =>
       auth.signUp({
         email: "a@b.com",
-        password: "12345678",
+        password: "Password1!",
         confirmation: "different",
         nickname: "이름",
       }),
@@ -169,8 +169,8 @@ test("#12-S1 가입 필수 값과 비밀번호 확인 검증", () => {
     () =>
       auth.signUp({
         email: "a@b.com",
-        password: "12345678",
-        confirmation: "12345678",
+        password: "Password1!",
+        confirmation: "Password1!",
         nickname: " ",
       }),
     /닉네임/,
@@ -178,6 +178,22 @@ test("#12-S1 가입 필수 값과 비밀번호 확인 검증", () => {
   assert.throws(
     () => auth.signIn({ email: "a@b.com", password: "short" }),
     /8~72/,
+  );
+  // 새 비밀번호 규칙(대문자·소문자·숫자·특수문자 포함)은 가입에만 건다 (#1045, 12/9 QA)
+  assert.throws(
+    () =>
+      auth.signUp({
+        email: "a@b.com",
+        password: "password123",
+        confirmation: "password123",
+        nickname: "이름",
+      }),
+    /대문자·소문자·숫자·특수문자/,
+  );
+  // 이미 가입한 회원은 예전 규칙의 비밀번호로도 로그인 요청까지 간다(여기서는 요청 단계에서 막힌다)
+  await assert.rejects(
+    auth.signIn({ email: "a@b.com", password: "password123" }),
+    /형식 확인 전에 요청하면 안 돼요/,
   );
 });
 test("#12-S2 두 반려동물과 서로 다른 계정 간 기록 격리·선택·수정", async () => {

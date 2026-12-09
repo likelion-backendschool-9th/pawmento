@@ -8,7 +8,8 @@ import lombok.Getter;
 @Getter
 public class PetInviteCode {
 
-    public static final Duration VALID_FOR = Duration.ofHours(24);
+    // 10분 동안 여러 명이 같은 코드로 가족이 될 수 있다. 써도 지우지 않고 만료로만 막는다 (12/9 QA, #1046)
+    public static final Duration VALID_FOR = Duration.ofMinutes(10);
 
     private Long id;
 
@@ -49,8 +50,10 @@ public class PetInviteCode {
         return code;
     }
 
+    // 저장된 만료 시각과 발급 시각 + 10분 중 이른 쪽까지만 쓸 수 있다.
+    // 배포 전에 24시간으로 만든 코드도 발급 10분 뒤부터는 쓰지 못한다 (#1059 리뷰)
     public boolean isUsableAt(Instant now) {
-        return now.isBefore(expiresAt);
+        return now.isBefore(expiresAt) && now.isBefore(createdAt.plus(VALID_FOR));
     }
 
 }

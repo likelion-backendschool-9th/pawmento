@@ -119,6 +119,9 @@ function FamilyBody({ petId }: { petId: string }) {
     setActionError("");
     try {
       await dependencies.family.removeMember(petId, memberId);
+      setCode(null);
+      setCopyError("");
+      setCopyToast(undefined);
       dialog.current?.close();
       setAttempt((n) => n + 1);
     } catch (cause) {
@@ -286,7 +289,7 @@ function FamilyBody({ petId }: { petId: string }) {
           <>
             <h2>{confirm.member.nickname ?? "이 회원"}님을 가족에서 내보낼까요?</h2>
             <p>
-              내보내면 이 친구의 기록을 더 볼 수 없고, 그분이 만든 초대 코드도 함께 사라져요.
+              내보낸 가족은 이 친구의 기록을 더 볼 수 없어요. 이 반려동물의 초대 코드도 모두 사용할 수 없게 돼요.
               <br />
               다시 함께하려면 새 초대 코드가 필요해요.
             </p>

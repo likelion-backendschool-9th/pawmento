@@ -160,6 +160,11 @@ class MemberPersistenceAdapter implements LoadMemberPort, SaveMemberPort, Exists
 	}
 
 	@Override
+	public Optional<Member> loadForSuspension(Long memberId) {
+		return jpaRepository.findForSuspension(memberId).map(MemberJpaEntity::toDomain);
+	}
+
+	@Override
 	public Optional<Member> loadForConsent(Long memberId) {
 		return jpaRepository.findForConsent(memberId).map(MemberJpaEntity::toDomain);
 	}

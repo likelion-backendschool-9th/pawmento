@@ -10,6 +10,7 @@ import type { SignUpConsent } from "./consent.ts";
 import {
   normalizeEmail,
   validateCredentials,
+  validateNewPassword,
   validateNickname,
 } from "./utils/input.ts";
 
@@ -49,6 +50,7 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
     },
     signUp(input: Credentials & { nickname: string; confirmation: string; verificationToken?: string; consent?: SignUpConsent }) {
       validateCredentials(input);
+      validateNewPassword(input.password);
       validateNickname(input.nickname);
       if (input.password !== input.confirmation)
         throw Error("비밀번호 확인이 일치하지 않아요.");
@@ -105,6 +107,7 @@ export function createMemberSession(http: ApiClient, demo: DemoMember) {
     // 메일 인증을 마친 뒤 부른다. 토큰은 화면의 인증 세션이 들고 있다가 넘긴다 (#280-S16)
     async resetPassword(input: Credentials & { confirmation: string; verificationToken: string | null }) {
       validateCredentials(input);
+      validateNewPassword(input.password);
       if (input.password !== input.confirmation) throw Error("비밀번호 확인이 일치하지 않아요.");
       if (!input.verificationToken) throw Error("이메일 인증을 먼저 완료해 주세요.");
       await api.resetPassword({

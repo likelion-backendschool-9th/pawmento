@@ -412,7 +412,8 @@
 .pagination span { color: var(--admin-muted); }
 .pagination button:disabled { cursor: default; }
 
-.reportSnapshot {
+/* 사유 상세도 같은 넓은 칸에 줄바꿈을 지켜 다 보인다 */
+.reportSnapshot, .reportReason {
   margin-bottom: 16px;
   padding: 12px;
   border-radius: 8px;
@@ -420,7 +421,7 @@
   overflow-wrap: anywhere;
 }
 
-.reportSnapshot p { margin: 4px 0 0; white-space: pre-wrap; }
+.reportSnapshot p, .reportReason p { margin: 4px 0 0; white-space: pre-wrap; }
 
 .reportImages {
   display: flex;

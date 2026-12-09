@@ -7,7 +7,6 @@ import org.springframework.stereotype.Repository;
 
 import com.pawmento.family.application.port.out.LoadPetInviteCodePort;
 import com.pawmento.family.application.port.out.SavePetInviteCodePort;
-import com.pawmento.family.application.port.out.ConsumePetInviteCodePort;
 import com.pawmento.family.application.port.out.DeleteExpiredPetInviteCodesPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesPort;
@@ -18,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 @Repository
 @RequiredArgsConstructor
 class InviteCodePersistenceAdapter implements SavePetInviteCodePort, LoadPetInviteCodePort,
-        ConsumePetInviteCodePort, DeleteExpiredPetInviteCodesPort, DeletePetInviteCodesByIssuerPort, DeletePetInviteCodesPort {
+        DeleteExpiredPetInviteCodesPort, DeletePetInviteCodesByIssuerPort, DeletePetInviteCodesPort {
 
     private final PetInviteCodeJpaRepository codeJpaRepository;
 
@@ -30,11 +29,6 @@ class InviteCodePersistenceAdapter implements SavePetInviteCodePort, LoadPetInvi
     @Override
     public Optional<PetInviteCode> loadByCodeHash(String codeHash) {
         return codeJpaRepository.findByCodeHash(codeHash).map(PetInviteCodeJpaEntity::toDomain);
-    }
-
-    @Override
-    public boolean consume(Long codeId, Instant now) {
-        return codeJpaRepository.deleteUsable(codeId, now) == 1;
     }
 
     @Override

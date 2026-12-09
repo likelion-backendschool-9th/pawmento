@@ -7,6 +7,7 @@ import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
 import { lifeStyles as s } from "@/features/shell/components/LifeUi";
 import { PasswordField } from "./AuthScreen";
+import { NEW_PASSWORD_RULE } from "../utils/input";
 import styles from "./AuthScreen.module.css";
 
 export function ResetPasswordScreen() {
@@ -46,6 +47,8 @@ function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) 
   const [busy, setBusy] = useState(false);
   const [verificationError, setVerificationError] = useState("");
   const [error, setError] = useState("");
+  // 새 비밀번호 규칙 오류는 공통 오류 대신 새 비밀번호 칸 아래에 보인다 (#1056 리뷰)
+  const [passwordError, setPasswordError] = useState("");
   const [matches, setMatches] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   // 버튼을 빠르게 두 번 눌러도 요청은 하나만 보낸다. state는 다음 렌더에야 바뀌어서 ref로 막는다
@@ -111,7 +114,7 @@ function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) 
     event.preventDefault();
     if (pending.current) return;
     const data = new FormData(event.currentTarget);
-    pending.current = true; setBusy(true); setError("");
+    pending.current = true; setBusy(true); setError(""); setPasswordError("");
     try {
       await app.dependencies.auth.resetPassword({
         email,
@@ -128,7 +131,9 @@ function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) 
       // 바꾼 뒤 로그인 상태로 만들지 않는다. 로그인 화면에서 새 비밀번호로 들어온다 (#280)
       router.replace("/sign-in?reset=1");
     } catch (cause) {
-      setError(message(cause, "비밀번호를 바꾸지 못했어요."));
+      const failure = message(cause, "비밀번호를 바꾸지 못했어요.");
+      if (failure === NEW_PASSWORD_RULE) setPasswordError(failure);
+      else setError(failure);
     } finally {
       pending.current = false; setBusy(false);
     }
@@ -178,7 +183,7 @@ function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) 
               {verificationError && <p className={styles.emailError} role="alert">{verificationError}</p>}
             </div>
             {verified && <>
-              <PasswordField name="password" label="새 비밀번호" signUp />
+              <PasswordField name="password" label="새 비밀번호" signUp error={passwordError} />
               <PasswordField name="confirmation" label="새 비밀번호 확인" signUp />
             </>}
             {error && <p className={styles.error} role="alert">{error}</p>}
