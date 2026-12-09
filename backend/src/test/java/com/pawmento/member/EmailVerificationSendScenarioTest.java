@@ -319,6 +319,11 @@ class EmailVerificationSendScenarioTest {
 		assertThat(unicode).hasSize(1);
 		assertThat(unicode.getFirst().getRecipients(Message.RecipientType.TO))
 			.containsExactly(new InternetAddress("intl-3@example.xn--h2brj9c"));
+		// ß가 있는 도메인은 자바 IDN(IDNA2003)이 ss로 바꿔 다른 도메인(strasse.example)을 만든다.
+		// 되돌려도 원래 도메인이 아니면 바꾸지 않고, 메일은 다른 곳으로 가지 않은 채 발송 실패(503)로 끝난다 (#1050 리뷰)
+		send("intl-4@straße.example", "SIGNUP").andExpect(status().isServiceUnavailable());
+		assertThat(mailTo("intl-4@strasse.example")).isEmpty();
+		assertThat(sentMail.keySet()).noneMatch(recipient -> recipient.startsWith("intl-4@"));
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();
