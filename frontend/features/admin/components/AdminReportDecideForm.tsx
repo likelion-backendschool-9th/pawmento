@@ -10,11 +10,9 @@ export type ReportDecideInput = {
   /** 처리 영역에 보일 안내. conflict면 ‘최신 불러오기’를 함께 둔다 */
   message: string | null;
   conflict: boolean;
-  /** 같은 글 대기 신고도 같은 결과로 처리할지. 기본은 꺼져 있다 (#1088-R4) */
-  bundle: boolean;
 };
 
-export const initialDecideInput: ReportDecideInput = { resolution: "RESOLVED", note: "", message: null, conflict: false, bundle: false };
+export const initialDecideInput: ReportDecideInput = { resolution: "RESOLVED", note: "", message: null, conflict: false };
 
 // 대기 신고의 처리 영역 (#746-R1·R3). 데모와 실제가 함께 쓰고, 입력 값은 상세가 들고 있어
 // ‘최신 불러오기’로 상세를 다시 읽어도 고른 결과와 메모가 남는다
@@ -48,13 +46,9 @@ export function AdminReportDecideForm({ detail, input, saving, onChange, onSubmi
         aria-describedby={input.message ? "admin-report-decide-message" : undefined}
         onChange={(event) => onChange({ ...input, note: event.target.value, message: input.conflict ? input.message : null })} />
     </label>
-    {/* 같은 글 대기 신고 묶어 처리 (#1088-R4). 내가 신고한 것은 묶지 않고 안내만 한다 */}
-    {bundle.others.length > 0 && <label className={styles.checkboxLabel}>
-      <input type="checkbox" checked={input.bundle} disabled={saving}
-        onChange={(event) => onChange({ ...input, bundle: event.target.checked })} />
-      {reportBundleLabel(bundle)}
-    </label>}
-    {bundle.mineCount > 0 && <p className={styles.muted}>{reportMineNotice(bundle.mineCount)}</p>}
+    {/* 같은 글 대기 신고는 늘 함께 처리한다 (#1088-R4). 내가 신고한 것은 묶지 않고 안내만 한다 */}
+    {bundle.others.length > 0 && <p className={`${styles.muted} ${styles.keepWords}`}>{reportBundleLabel(bundle)}</p>}
+    {bundle.mineCount > 0 && <p className={`${styles.muted} ${styles.keepWords}`}>{reportMineNotice(bundle.mineCount)}</p>}
     {input.message && <div role="alert">
       <p className="error" id="admin-report-decide-message">{input.message}</p>
       {input.conflict && <button className="button" type="button" onClick={onReload}>최신 불러오기</button>}

@@ -96,7 +96,7 @@ test("#1088-S2 상세의 같은 글 다른 대기 신고를 ID 순서 그대로 
   assert.equal(detail.samePendingMore, false);
   assert.equal(detail.alsoDecidedCount, null);
 
-  // 필드가 없는 예전 응답은 표·체크박스 없이 보인다
+  // 필드가 없는 예전 응답은 표·함께 처리 안내 없이 보인다
   const old = await reportHttp(() => ({ ...detailDto(), samePending: undefined, samePendingMore: undefined, alsoDecidedCount: undefined }))
     .api.detail("13");
   assert.deepEqual([old.samePending, old.samePendingMore, reportBundle(old).others], [null, false, []]);
@@ -116,10 +116,10 @@ test("#1088-S2 상세의 같은 글 다른 대기 신고를 ID 순서 그대로 
   }
 });
 
-test("#1088-S3 묶어서 처리하면 같은 글 대기 신고의 ID·버전이 요청에 담기고, 처리 뒤 신고 수를 안내한다", async () => {
+test("#1088-S3 처리하면 같은 글 대기 신고의 ID·버전이 늘 요청에 담기고, 처리 뒤 신고 수를 안내한다", async () => {
   const { calls, api } = reportHttp(({ method }) => method === "GET" ? detailDto() : processedDto());
   const detail = await api.detail("13");
-  const decided = await api.decide("13", reportDecision(detail, "RESOLVED", " 반복 신고 확인 ", true)!);
+  const decided = await api.decide("13", reportDecision(detail, "RESOLVED", " 반복 신고 확인 ")!);
   assert.deepEqual(calls[1].body, {
     resolution: "RESOLVED", version: 0, targetVersion: 2, note: "반복 신고 확인",
     alsoDecide: [{ reportId: 11, version: 0 }, { reportId: 12, version: 1 }],
@@ -131,25 +131,26 @@ test("#1088-S3 묶어서 처리하면 같은 글 대기 신고의 ID·버전이 
   assert.equal(reportBundleDoneMessage({ ...decided, alsoDecidedCount: 0 }), null);
 });
 
-test("#1088-S5 묶은 신고 중 하나가 그 사이 바뀌어 409면 입력을 남기고, 최신 상세의 대기 신고로 체크박스가 바뀐다", async () => {
+test("#1088-S5 묶은 신고 중 하나가 그 사이 바뀌어 409면 입력을 남기고, 최신 상세의 대기 신고로 안내가 바뀐다", async () => {
   let samePending = [samePendingDto(), samePendingDto({ reportId: 12, version: 1, sameVersion: false })];
   const { api } = reportHttp(({ method }) => method === "GET" ? detailDto({ samePending })
     : new ApiError(409, "CONFLICT", "충돌"));
   const seen = await api.detail("13");
   // 다른 관리자가 12를 먼저 기각했다
   samePending = [samePendingDto()];
-  const failure = reportDecideFailure(await failureOf(api.decide("13", reportDecision(seen, "RESOLVED", "광고", true)!)));
+  const failure = reportDecideFailure(await failureOf(api.decide("13", reportDecision(seen, "RESOLVED", "광고")!)));
   assert.equal(failure.kind, "conflict");
 
   const latest = await api.detail("13");
-  assert.equal(reportBundleLabel(reportBundle(latest)), "같은 글 대기 신고 1건도 같은 결과로 처리");
+  assert.equal(reportBundleLabel(reportBundle(latest)), "같은 글 대기 신고 1건도 같은 결과로 처리돼요");
+  assert.deepEqual(reportDecision(latest, "RESOLVED", "광고")?.alsoDecide, [{ reportId: 11, version: 0 }]);
 });
 
 test("#1088-S6 처리 응답에 그 사이 들어온 같은 글 신고가 있으면 그대로 받아 표에 남긴다", async () => {
   const { api } = reportHttp(({ method }) => method === "GET" ? detailDto()
     : processedDto({ samePending: [samePendingDto({ reportId: 20 })] }));
   const detail = await api.detail("13");
-  const decided = await api.decide("13", reportDecision(detail, "RESOLVED", "광고", true)!);
+  const decided = await api.decide("13", reportDecision(detail, "RESOLVED", "광고")!);
   assert.deepEqual(decided.samePending?.map(({ reportId }) => reportId), ["20"]);
 });
 
@@ -159,22 +160,25 @@ test("#1088-S7 내가 신고한 같은 글 신고는 묶지 않고 안내만 하
   })).api.detail("13");
   const bundle = reportBundle(detail);
   assert.deepEqual([bundle.others.map(({ reportId }) => reportId), bundle.mineCount], [["11"], 1]);
-  assert.equal(reportBundleLabel(bundle), "같은 글 대기 신고 1건도 같은 결과로 처리");
+  assert.equal(reportBundleLabel(bundle), "같은 글 대기 신고 1건도 같은 결과로 처리돼요");
   assert.equal(reportMineNotice(bundle.mineCount), "내가 신고한 1건은 묶지 않아요. 다른 관리자가 처리해야 해요.");
-  assert.deepEqual(reportDecision(detail, "RESOLVED", "광고", true)?.alsoDecide, [{ reportId: 11, version: 0 }]);
+  assert.deepEqual(reportDecision(detail, "RESOLVED", "광고")?.alsoDecide, [{ reportId: 11, version: 0 }]);
 
-  // 모두 내가 신고했으면 체크박스 없이 안내만 남고 묶지 않는다
+  // 모두 내가 신고했으면 함께 처리 안내 없이 내 신고 안내만 남고 묶지 않는다
   const onlyMine = await reportHttp(() => detailDto({ samePending: [samePendingDto({ mine: true })] })).api.detail("13");
   assert.deepEqual([reportBundle(onlyMine).others.length, reportBundle(onlyMine).mineCount], [0, 1]);
-  assert.equal(reportDecision(onlyMine, "RESOLVED", "광고", true)?.alsoDecide, undefined);
+  assert.equal(reportDecision(onlyMine, "RESOLVED", "광고")?.alsoDecide, undefined);
 });
 
-test("#1088-S9 체크박스는 다른 버전 수를 함께 보이고, 끄면 alsoDecide 없이, 켜면 담아 보낸다. 데모도 업무 API 없이 묶어 처리한다", async () => {
+test("#1088-S9 함께 처리 안내는 다른 버전 수를 함께 보이고 요청에 늘 담긴다. 같은 글 대기 신고가 없으면 지금과 같은 요청이다. 데모도 업무 API 없이 묶어 처리한다", async () => {
   const detail = await reportHttp(() => detailDto()).api.detail("13");
-  assert.equal(reportBundleLabel(reportBundle(detail)), "같은 글 대기 신고 2건도 같은 결과로 처리 (다른 버전 1건 포함)");
-  const off = reportDecision(detail, "DISMISSED", "정상 글");
-  assert.ok(off && !("alsoDecide" in off), "기본(끔)은 지금과 같은 요청이다");
-  assert.equal(reportDecision(detail, "DISMISSED", "정상 글", true)?.alsoDecide?.length, 2);
+  assert.equal(reportBundleLabel(reportBundle(detail)), "같은 글 대기 신고 2건도 같은 결과로 처리돼요 (다른 버전 1건 포함)");
+  assert.equal(reportDecision(detail, "DISMISSED", "정상 글")?.alsoDecide?.length, 2);
+  for (const samePending of [[], undefined]) {
+    const alone = await reportHttp(() => detailDto({ samePending, samePendingMore: samePending ? false : undefined })).api.detail("13");
+    const decision = reportDecision(alone, "DISMISSED", "정상 글");
+    assert.ok(decision && !("alsoDecide" in decision), "같은 글 대기 신고가 없으면 한 건만 처리한다");
+  }
 
   // 데모: 1004와 같은 글에 1000(다른 버전)과 990(데모 관리자가 신고)이 대기다
   let reports: PreviewReport[] = createAdminPreview().reports;
@@ -185,10 +189,10 @@ test("#1088-S9 체크박스는 다른 버전 수를 함께 보이고, 끄면 als
   assert.deepEqual(before.samePending?.map(({ reportId, sameVersion, mine }) => [reportId, sameVersion, mine]),
     [["990", true, true], ["1000", false, false]]);
   const bundle = reportBundle(before);
-  assert.equal(reportBundleLabel(bundle), "같은 글 대기 신고 1건도 같은 결과로 처리 (다른 버전 1건 포함)");
+  assert.equal(reportBundleLabel(bundle), "같은 글 대기 신고 1건도 같은 결과로 처리돼요 (다른 버전 1건 포함)");
   assert.equal(bundle.mineCount, 1);
 
-  const decided = await demo.decide("1004", reportDecision(before, "RESOLVED", "반복 광고", true)!);
+  const decided = await demo.decide("1004", reportDecision(before, "RESOLVED", "반복 광고")!);
   assert.deepEqual([decided.status, decided.alsoDecidedCount, decided.targetState], ["RESOLVED", 1, "HIDDEN"]);
   assert.equal(reportBundleDoneMessage(decided), "신고 2건을 처리했어요.");
   assert.deepEqual(decided.samePending?.map(({ reportId }) => reportId), ["990"], "내가 신고한 것은 대기로 남는다");

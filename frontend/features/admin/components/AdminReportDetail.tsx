@@ -69,7 +69,7 @@ export function AdminReportDetail({ source, reportId, listHref, reportHref, logi
 
   async function save(detail: AdminReportDetailItem) {
     if (savingNow.current) return;
-    const decision = reportDecision(detail, input.resolution, input.note, input.bundle);
+    const decision = reportDecision(detail, input.resolution, input.note);
     if (!decision) {
       setInput({ ...input, message: REPORT_NOTE_ERROR, conflict: false });
       return;
@@ -137,7 +137,7 @@ export function AdminReportDetail({ source, reportId, listHref, reportHref, logi
         onChange={setInput} onSubmit={() => { void save(result.detail); }} onReload={() => {
           // 409 뒤 ‘최신 불러오기’. 다시 읽은 신고가 대기면 입력이 남고 새 version으로 저장한다 (#746-R3).
           // 묶을 신고는 새 상세로 바뀌므로 체크는 끈다 (#1088-R4)
-          setInput((current) => ({ ...current, message: null, conflict: false, bundle: false }));
+          setInput((current) => ({ ...current, message: null, conflict: false }));
           reload();
         }} />}
     </DetailBody>}
