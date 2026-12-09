@@ -7,7 +7,7 @@ import { startSocialLogin, takeSocialLoginError, takeSocialRestore, takeSocialRe
 import type { Account } from "../types/account";
 import { adminLoginDestination } from "../utils/adminLoginDestination";
 import { restoreDatesOf, restoreDeadlineText, restoreFailure, restoreKeyOf, type RestoreDates } from "../utils/withdrawalRestore";
-import { validateCredentials, validateNickname } from "../utils/input";
+import { NEW_PASSWORD_RULE, validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
 import { ConsentChecklist } from "./ConsentChecklist";
@@ -42,6 +42,8 @@ export function AuthScreen({
   const router = useRouter();
   const search = useSearchParams();
   const [error, setError] = useState("");
+  // 새 비밀번호 규칙 오류는 공통 오류 대신 비밀번호 칸 아래에 보인다 (#1056 리뷰)
+  const [passwordError, setPasswordError] = useState("");
   // 소셜 콜백에서 실패하고 돌아왔을 때 띄우는 팝업과 그 문구 칸 (#440)
   const socialErrorDialog = useRef<HTMLDialogElement>(null);
   const socialErrorMessage = useRef<HTMLParagraphElement>(null);
@@ -189,6 +191,7 @@ export function AuthScreen({
       return;
     }
     setError("");
+    setPasswordError("");
     setBusy(true);
     const data = new FormData(event.currentTarget);
     try {
@@ -233,7 +236,9 @@ export function AuthScreen({
         setAgreed(new Set());
         await loadPolicy();
       }
-      setError(cause instanceof Error ? cause.message : "로그인에 실패했어요.");
+      const failure = cause instanceof Error ? cause.message : "로그인에 실패했어요.";
+      if (failure === NEW_PASSWORD_RULE) setPasswordError(failure);
+      else setError(failure);
     } finally {
       setBusy(false);
     }
@@ -295,7 +300,7 @@ export function AuthScreen({
               {signUp && emailVerified && <p className={styles.emailSuccess} role="status"><Icon name="check" size={15} />이메일 인증을 완료했어요.</p>}
               {signUp && verificationError && <p className={styles.emailError} role="alert">{verificationError}</p>}
             </div>
-            <PasswordField name="password" label="비밀번호" signUp={signUp} />
+            <PasswordField name="password" label="비밀번호" signUp={signUp} error={passwordError} />
             {signUp && <PasswordField name="confirmation" label="비밀번호 확인" signUp />}
             {signUp && shownPolicy && <ConsentChecklist policy={shownPolicy} checked={agreed} onChange={setAgreed} />}
             {signUp && policyError && (
@@ -368,12 +373,14 @@ export function AuthScreen({
   );
 }
 
-export function PasswordField({ name, label, signUp = false }: { name: string; label: string; signUp?: boolean }) {
+// error가 있으면 칸 바로 아래에 보이고, aria-describedby로 입력란과 연결한다 (#1056 리뷰)
+export function PasswordField({ name, label, signUp = false, error = "" }: { name: string; label: string; signUp?: boolean; error?: string }) {
   const [visible, setVisible] = useState(false);
   const id = useId();
+  const errorId = `${id}-error`;
   return <div className={styles.passwordField}><label htmlFor={id}>{label}</label><span className={styles.password}>
-    <input id={id} name={name} type={visible ? "text" : "password"} autoComplete={signUp ? "new-password" : "current-password"} placeholder={name === "confirmation" ? "비밀번호를 한 번 더 입력해 주세요" : "8자 이상 입력해 주세요"} required minLength={8} maxLength={72} />
+    <input id={id} name={name} type={visible ? "text" : "password"} autoComplete={signUp ? "new-password" : "current-password"} placeholder={name === "confirmation" ? "비밀번호를 한 번 더 입력해 주세요" : signUp ? "대문자·소문자·숫자·특수문자 포함 8자 이상" : "비밀번호를 입력해 주세요"} required minLength={8} maxLength={72} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} />
     {/* 글자 대신 눈 아이콘을 보여 주므로, 화면 읽기 프로그램은 aria-label로 "비밀번호 보기/숨기기"를 읽는다 (#438) */}
     <button type="button" aria-label={`${label} ${visible ? "숨기기" : "보기"}`} aria-pressed={visible} onClick={() => setVisible(!visible)}><Icon name={visible ? "eyeOff" : "eye"} size={20} /></button>
-  </span></div>;
+  </span>{error && <p id={errorId} className={styles.error} role="alert">{error}</p>}</div>;
 }

@@ -52,7 +52,7 @@ test("#280-S16 서버의 400 문구는 그대로 화면으로 전달된다", asy
   const auth = createMemberSession(http, new DemoAuthRepository());
 
   await assert.rejects(
-    auth.resetPassword({ email: "a@test.com", password: "new-password-1", confirmation: "new-password-1", verificationToken: "used-token" }),
+    auth.resetPassword({ email: "a@test.com", password: "New-password-1", confirmation: "New-password-1", verificationToken: "used-token" }),
     { status: 400, message: "이메일 인증을 다시 해 주세요." },
   );
 });
@@ -60,10 +60,14 @@ test("#280-S16 서버의 400 문구는 그대로 화면으로 전달된다", asy
 test("#280-S16 두 비밀번호가 다르거나, 규칙에 맞지 않거나, 토큰이 없으면 서버를 부르지 않는다", async () => {
   const { http, calls } = server(NO_CONTENT);
   const auth = createMemberSession(http, new DemoAuthRepository());
-  const valid = { email: "a@test.com", password: "new-password-1", confirmation: "new-password-1", verificationToken: "reset-token-1" };
+  const valid = { email: "a@test.com", password: "New-password-1", confirmation: "New-password-1", verificationToken: "reset-token-1" };
 
   await assert.rejects(auth.resetPassword({ ...valid, confirmation: "new-password-2" }), /비밀번호 확인이 일치하지 않아요/);
   await assert.rejects(auth.resetPassword({ ...valid, password: "short", confirmation: "short" }), /8~72자/);
+  // 새 비밀번호는 대문자·소문자·숫자·특수문자를 모두 포함해야 한다. 서버 검사는 발표 뒤에 맞춘다 (#1045, 12/9 QA)
+  for (const password of ["new-password-1", "NEW-PASSWORD-1", "New-password", "Newpassword1"]) {
+    await assert.rejects(auth.resetPassword({ ...valid, password, confirmation: password }), /대문자·소문자·숫자·특수문자/, password);
+  }
   await assert.rejects(auth.resetPassword({ ...valid, verificationToken: null }), /이메일 인증을 먼저 완료해 주세요/);
   assert.equal(calls.length, 0);
 });
@@ -72,12 +76,12 @@ test("#280-S16 바꾸기는 이메일을 소문자로 맞춰 이메일·토큰·
   const { http, calls } = server(NO_CONTENT);
   const auth = createMemberSession(http, new DemoAuthRepository());
 
-  const result = await auth.resetPassword({ email: " A@Test.com ", password: "new-password-1", confirmation: "new-password-1", verificationToken: "reset-token-1" });
+  const result = await auth.resetPassword({ email: " A@Test.com ", password: "New-password-1", confirmation: "New-password-1", verificationToken: "reset-token-1" });
 
   // 204라 돌려주는 값이 없다
   assert.equal(result, undefined);
   assert.deepEqual(calls.map((call) => call.url), [RESET]);
-  assert.deepEqual(calls[0].body, { email: "a@test.com", verificationToken: "reset-token-1", newPassword: "new-password-1" });
+  assert.deepEqual(calls[0].body, { email: "a@test.com", verificationToken: "reset-token-1", newPassword: "New-password-1" });
   assert.equal(auth.sessionSource(), null);
 });
 
