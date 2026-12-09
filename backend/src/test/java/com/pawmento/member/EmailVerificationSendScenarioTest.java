@@ -307,8 +307,9 @@ class EmailVerificationSendScenarioTest {
 			assertThat(rows(malformed)).as("이메일=%s", malformed).isZero();
 			assertThat(mailTo(malformed)).as("이메일=%s", malformed).isEmpty();
 		}
-		// 국제화 최상위 도메인(.한국의 영문 표기)은 지금처럼 받는다 (#1050 리뷰)
-		for (String international : new String[] { "qa@example.xn--3e0b707e", "qa@example.XN--3E0B707E", "qa@example.भारत" }) {
+		// 국제화 최상위 도메인(.한국의 영문 표기, 대문자 표기, 결합 문자가 있는 .भारत)은 지금처럼 받는다 (#1050 리뷰).
+		// 서버가 소문자로 맞춰 저장하므로 아이디를 달리해, 같은 주소의 다시 받기 제한에 걸리지 않게 한다
+		for (String international : new String[] { "intl-1@example.xn--3e0b707e", "intl-2@example.XN--3E0B707E", "intl-3@example.भारत" }) {
 			assertThatCode(() -> send(international, "SIGNUP").andExpect(status().isAccepted()))
 				.as("이메일=%s", international).doesNotThrowAnyException();
 		}
