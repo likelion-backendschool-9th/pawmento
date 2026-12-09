@@ -26,7 +26,7 @@ import {
   needsFirstInquiryPage,
   type InquiryHistory as History,
 } from "@/features/inquiry/utils/inquiryHistory";
-import { SettingsPage } from "./SettingsPages";
+import { SettingsHeading } from "./SettingsHeading";
 import settings from "./SettingsPages.module.css";
 import s from "./InquiryScreen.module.css";
 
@@ -122,7 +122,8 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
   }
 
   return (
-    <SettingsPage title="문의하기" body="궁금한 점이나 불편했던 점을 들려주세요.">
+    <div className={s.page}>
+      <SettingsHeading label="CONTACT US" title="문의하기" />
       <div className={s.tabs} role="tablist" aria-label="문의하기">
         {(
           [
@@ -242,7 +243,7 @@ export function InquiryScreen({ initialCategory = "SERVICE" }: { initialCategory
           onRetry={() => (history.items.length ? loadMore() : restartHistory())}
         />
       )}
-    </SettingsPage>
+    </div>
   );
 }
 
