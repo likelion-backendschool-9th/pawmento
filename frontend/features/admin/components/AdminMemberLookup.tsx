@@ -121,8 +121,9 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
         <button type="button" className={styles.closeButton} aria-label="회원 상세 닫기" onClick={close}>×</button>
       </div>
       <dl className={styles.detailList}>
-        <div><dt>회원 ID</dt><dd>{result.member.memberId}</dd></div>
+        {/* 누구인지 먼저 알아보도록 닉네임#태그를 맨 앞에 둔다 */}
         <div><dt>닉네임#태그</dt><dd>{result.member.nickname}#{result.member.tag}</dd></div>
+        <div><dt>회원 ID</dt><dd>{result.member.memberId}</dd></div>
         {/* 필수 동의 전 계정도 조회되므로 가입 완료 시각(#751)과 구분해 ‘계정 생성 시각’이라고 쓴다 (#665-R2) */}
         <div><dt>계정 생성 시각 (KST)</dt><dd>{result.member.createdAt}</dd></div>
         {/* 계정 상태 값은 그대로 두고 지금 정지면 옆에 표시만 붙인다 (#1017-R5) */}
