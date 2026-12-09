@@ -533,6 +533,36 @@ class AdminMemberSuspensionScenarioTest {
   }
 
   @Test
+  @DisplayName("#1017-S9 정지를 커밋한 뒤 발송 시도 기록이 실패하면 메일을 보내지 않고 정지는 201 mailSent false다. 다시 보내기는 확인 없이 보낸다 (PR #1040 리뷰)")
+  void noticeClaimLost() throws Exception {
+    long x = admin();
+    String email = UUID.randomUUID() + "@suspension.test";
+    long a = member(email);
+    // 정지 저장은 되고, 그 뒤 시도 시각 저장만 한 번 실패한다
+    var failOnce = new AtomicBoolean(true);
+    inTransaction(() -> doAnswer(invocation -> {
+      MemberSuspension update = invocation.getArgument(0);
+      if (update.noticeAttemptedAt() != null && update.noticeSentAt() == null && update.noticeFailedAt() == null
+          && failOnce.getAndSet(false))
+        throw new IllegalStateException("저장 실패");
+      return invocation.callRealMethod();
+    }).when(suspensionPort).update(any()));
+
+    var created = call(SUSPEND, x, body(a, 7, "광고"), 201);
+    assertThat(created).containsEntry("mailSent", false);
+    assertThat(check.findActive(a)).as("정지는 그대로다").isPresent();
+    assertThat(mailsTo(email)).as("시도를 남기지 못했으면 보내지 않는다").isEmpty();
+    var history = call(HISTORY, x, "{\"memberId\":\"%d\"}".formatted(a), 200);
+    assertThat(JsonPath.<Object>read(history, "$.active.noticeAttemptedAt")).isNull();
+    assertThat(JsonPath.<Object>read(history, "$.active.noticeSentAt")).isNull();
+
+    String id = (String) created.get("suspensionId");
+    var resent = call(NOTICE, x, "{\"memberId\":\"%d\",\"suspensionId\":\"%s\"}".formatted(a, id), 200);
+    assertThat(resent).containsEntry("mailSent", true);
+    assertThat(mailsTo(email)).hasSize(1);
+  }
+
+  @Test
   @DisplayName("#1017-S9 서버 시계가 어긋나 새 시도 시각이 이전 실패 시각보다 앞서도, 새 시도의 결과를 남기지 못했으면 결과를 모르는 상태다 (PR #1040 리뷰)")
   void previousFailureDoesNotDecideNewAttempt() throws Exception {
     long x = admin();
