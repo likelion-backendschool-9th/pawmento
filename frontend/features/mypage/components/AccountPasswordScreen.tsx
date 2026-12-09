@@ -18,10 +18,7 @@ export function AccountPasswordScreen() {
     <div className={s.accountPage}>
       <SettingsHeading label="PASSWORD" title="비밀번호 변경" />
       <section className={s.passwordPanel} aria-label="비밀번호 변경 양식">
-        <p>
-          {demo ? "이 탭에서 가입한 데모 계정의 비밀번호를 변경해요."
-            : "내 계정 이메일로 인증번호를 보내 드려요."}
-        </p>
+        {demo && <p>이 탭에서 가입한 데모 계정의 비밀번호를 변경해요.</p>}
         {demo ? <DemoPasswordResetForm key={accountKey} accountEmail={account.email} />
           : <PasswordResetForm key={accountKey} signedInEmail={account.email} settings />}
       </section>

@@ -10,6 +10,12 @@ import { PasswordField } from "./AuthScreen";
 import { NEW_PASSWORD_RULE } from "../utils/input";
 import styles from "./AuthScreen.module.css";
 
+const verificationHelp = [
+  "가입된 이메일이면 인증번호를 보냈어요.",
+  "메일이 보이지 않으면 스팸함도 확인해 주세요.",
+  "소셜 로그인으로 가입했다면 비밀번호 없이 그 소셜 계정으로 로그인해 주세요.",
+];
+
 export function ResetPasswordScreen() {
   const search = useSearchParams();
   return search.get("preview") === "1" ? <DemoPasswordReset /> : <PasswordReset />;
@@ -189,7 +195,10 @@ export function PasswordResetForm({ signedInEmail, settings = false }: {
               <input id={codeId} value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, "").slice(0, 6)); setVerificationError(""); }} placeholder="6자리 숫자를 입력해 주세요" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
               <button type="button" className={styles.codeButton} disabled={code.length !== 6 || remaining === 0} onClick={verifyCode}>확인</button>
             </div>
-            <p className={styles.emailHelp}>가입된 이메일이면 인증번호를 보냈어요. 메일이 보이지 않으면 스팸함도 확인해 주세요. 소셜 로그인으로 가입했다면 비밀번호 없이 그 소셜 계정으로 로그인해 주세요.</p>
+            <p className={styles.emailHelp}>
+              {settings ? verificationHelp.map((sentence) => <span key={sentence}>{sentence}</span>)
+                : verificationHelp.join(" ")}
+            </p>
             {remaining === 0 && <p className={styles.emailError} role="status">인증번호가 만료됐어요. 다시 받아 주세요.</p>}
           </div>}
           {verified && <p className={styles.emailSuccess} role="status"><Icon name="check" size={15} />이메일 인증을 완료했어요.</p>}

@@ -50,6 +50,13 @@
   grid-template-columns: minmax(0, 1fr) 116px;
 }
 .settingsReset .codeButton { height: 48px; min-height: 48px; }
+.settingsReset .emailHelp {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
 .settingsReset .primary { min-height: 48px; font-size: 14px; font-weight: 500; }
 .settingsReset :is(button, a, input):focus-visible {
   outline: 2px solid var(--focus-ring);
