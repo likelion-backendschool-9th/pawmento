@@ -17,6 +17,8 @@ import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { useDiaryQuery } from "../hooks/useDiaryQuery";
 import { useDiaryPages } from "../hooks/useDiaryPages";
 import { CalendarView } from "./CalendarView";
+import { CalendarArchive, CalendarDayList, CalendarRecordList } from "./CalendarArchive";
+import calendarStyles from "./Calendar.module.css";
 import { PolaroidDiaryCards } from "./PolaroidDiaryList";
 import { useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { DiaryConsentStatus } from "./PhotoLocationConsent";
@@ -29,52 +31,65 @@ export { DiaryReadBoundary } from "../hooks/DiaryReadContext";
 
 export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNullable<ReturnType<typeof diaryReadRoute>> }) {
   if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} mode={pet.mode} />;
+  const mapHref = memoryMapEntryHref(pet.id, pet.mode);
+  if (route.kind === "calendar") return <>
+    <DiarySubmissionNotice petId={pet.id} />
+    <CalendarArchive petId={pet.id} mapHref={mapHref}><ServerCalendar petId={pet.id} /></CalendarArchive>
+  </>;
   return <>
     <DiarySubmissionNotice petId={pet.id} />
-    <CollectionHeading title={route.kind === "calendar" ? "캘린더" : "다이어리"}
-      body={route.kind === "calendar" ? "함께한 순간을 날짜마다 간직해요." : "우리의 일상을 기록해요."}><RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink></CollectionHeading>
-    <ArchiveNavigation petId={pet.id} active={route.kind === "calendar" ? "calendar" : "diary"} mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
-    {route.kind === "calendar" ? <ServerCalendar petId={pet.id} /> : <ServerDiaryList petId={pet.id} />}
+    <CollectionHeading title="다이어리" body="우리의 일상을 기록해요.">
+      <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
+    </CollectionHeading>
+    <ArchiveNavigation petId={pet.id} active="diary" mapHref={mapHref} />
+    <ServerDiaryList petId={pet.id} />
   </>;
 }
 function ServerDiaryList({ petId, date }: { petId: string; date?: string }) {
   const result = useDiaryPages(petId, date);
   const { observe } = useDiarySubmission();
   useEffect(() => { observe(result.items.map(item => item.diaryId)); }, [observe, result.items]);
-  return <section aria-busy={result.loading}>
-    {date && <h2 className={styles.dayHeading}>{formatDate(date)}의 이야기</h2>}
-    {result.items.length > 0 && <PolaroidDiaryCards cards={result.items.map(diaryCard)} />}
+  const cards = result.items.map(diaryCard);
+  const list = <>
+    {cards.length > 0 && (date ? <CalendarRecordList cards={cards} /> : <PolaroidDiaryCards cards={cards} />)}
     {result.error && <div className="error" role="alert">일기를 불러오지 못했어요.
       <button className="button secondary" type="button" onClick={result.more}>다시 시도</button>
     </div>}
-    {result.loading && !result.items.length && <p className={styles.empty} role="status">기억을 펼치는 중…</p>}
-    {!result.loading && !result.error && !result.items.length && <div className={styles.empty} role="status"><h2>아직 남겨진 일기가 없어요</h2><p>함께한 이야기가 이곳에 모일 거예요.</p></div>}
+    {result.loading && !cards.length && <p className={date ? calendarStyles.status : styles.empty} role="status">기억을 펼치는 중…</p>}
+    {!result.loading && !result.error && !cards.length && (date
+      ? <p className={calendarStyles.status} role="status">이날 남긴 일기가 없어요.</p>
+      : <div className={styles.empty} role="status"><h2>아직 남겨진 일기가 없어요</h2><p>함께한 이야기가 이곳에 모일 거예요.</p></div>)}
     {result.hasMore && !result.error && <div className={styles.loadMore}>
-      <button className="button secondary" type="button" disabled={result.loading} onClick={result.more}>{result.loading ? "불러오는 중…" : "이전 이야기 더 보기"}</button>
+      <button className={date ? calendarStyles.writeLink : "button secondary"} type="button" disabled={result.loading} onClick={result.more}>{result.loading ? "불러오는 중…" : "이전 이야기 더 보기"}</button>
     </div>}
-  </section>;
+  </>;
+  return date
+    ? <CalendarDayList date={date} busy={result.loading}>{list}</CalendarDayList>
+    : <section aria-busy={result.loading}>{list}</section>;
 }
 function ServerCalendar({ petId }: { petId: string }) {
   const search = useSearchParams();
   const router = useRouter();
   const rawDate = search.get("date"), rawMonth = search.get("month");
-  const invalid = (rawDate !== null && !isCalendarDate(rawDate)) || (rawMonth !== null && !isCalendarMonth(rawMonth));
-  const date = invalid ? today() : rawDate ?? (rawMonth ? undefined : today());
-  const month = date?.slice(0, 7) ?? rawMonth ?? today().slice(0, 7);
+  const current = today();
+  const latestMonth = current.slice(0, 7);
+  const invalid = (rawDate !== null && !isCalendarDate(rawDate, current)) || (rawMonth !== null && !isCalendarMonth(rawMonth, latestMonth));
+  const date = invalid ? current : rawDate ?? (rawMonth ? undefined : current);
+  const month = date?.slice(0, 7) ?? rawMonth ?? latestMonth;
   const { dependencies } = useApp();
   const load = useCallback(() => dependencies.diaryRead.calendar(petId, month), [dependencies.diaryRead, petId, month]);
   const result = useDiaryQuery("diary-calendar", `${petId}:${month}`, load, true);
   const choose = (date: string) => router.replace(`/pets/${petId}/calendar?date=${date}`, { scroll: false });
-  return <div className={styles.calendarArchive}>
-    {invalid && <p className="error" role="alert">날짜 주소가 올바르지 않아 오늘을 표시해요. <button type="button" className="text-link" onClick={() => choose(today())}>오늘로 이동</button></p>}
-    <section className={styles.fullCalendar}>
+  return <>
+    {invalid && <p className="error" role="alert">선택할 수 없는 날짜라 오늘을 표시해요. <button type="button" className="text-link" onClick={() => choose(current)}>오늘로 이동</button></p>}
+    <section aria-label="월간 달력">
       <CalendarView month={month} selected={date} counts={result.data ? Object.fromEntries(result.data.days.map((day) => [day.date, day.count])) : undefined}
         onMonthChange={(next) => router.replace(`/pets/${petId}/calendar?month=${next}`, { scroll: false })}
-        onSelect={choose} onToday={() => choose(today())} />
-      {result.error ? <ReadError code={result.error} retry={result.retry} /> : !result.data && <p role="status">이달의 기록을 확인하고 있어요…</p>}
+        onSelect={choose} onToday={() => choose(current)} />
+      {result.error ? <ReadError code={result.error} retry={result.retry} /> : !result.data && <p className={calendarStyles.status} role="status">이달의 기록을 확인하고 있어요…</p>}
     </section>
-    {date ? <ServerDiaryList key={`${petId}:${date}`} petId={petId} date={date} /> : <p role="status">날짜를 선택해 그날의 이야기를 만나보세요.</p>}
-  </div>;
+    {date ? <ServerDiaryList key={`${petId}:${date}`} petId={petId} date={date} /> : <p className={calendarStyles.status} role="status">날짜를 선택해 그날의 이야기를 만나보세요.</p>}
+  </>;
 }
 function ServerDetail({ petId, diaryId, mode }: { petId: string; diaryId: string; mode: ServerPet["mode"] }) {
   const { dependencies } = useApp();

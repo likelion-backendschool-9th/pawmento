@@ -926,3 +926,9 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | `FamilyInviteScenarioTest.sameMemberTwoCodesAtOnce`(#133-S19) | `FamilyInviteScenarioTest.issueReplacesCodesOfSamePet`(#1079-S1)이 새 코드를 만들면 예전 코드가 404인지 본다. 이미 가족인 회원의 409와 코드 행 유지는 `FamilyInviteScenarioTest.unusableCodes`(#133-S4)가 본다 | 같은 반려동물의 살아 있는 코드 두 개로 같은 회원이 동시에 가입하는 경우. 이제 반려동물마다 살아 있는 코드는 1개라 생기지 않는다. #1079 배포 전에 가족이 만든 코드가 남아 있는 최대 10분 동안만 가능하다 |
 
 `FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`(#133)는 지우지 않고 `issueReplacesCodesOfSamePet`(#1079-S1)으로 바꿨다. 만료된 코드만 지우던 동작이 예전 코드를 모두 지우는 동작으로 바뀌어, 다른 반려동물의 코드는 남고 거절된 발급은 코드를 지우지 않는다는 단언은 그대로 옮겼다.
+
+## 캘린더 월 선택기 변경 (#233)
+
+| 기존 검사 | 새 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| #233-S4의 브라우저별 기본 월 선택기 감지와 연월 입력 대체 (`frontend/tests/calendar-month.test.ts`) | 같은 파일에서 공통 월 선택기의 연도 입력과 유효한 연월 조합을 확인한다. 월 선택 창 열기·닫기와 월 이동은 [캘린더 조회 기준](diary/frontend-read.md#응답-표시-규칙)에 맞춰 브라우저에서 직접 확인한다. | 브라우저의 기본 월 선택 화면 지원 여부는 앱 선택기로 통일하면서 검사에서 빠진다. |
