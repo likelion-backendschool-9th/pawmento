@@ -1,4 +1,4 @@
-// 달력이 다루는 연월은 0001-01부터 9999-12까지다(월 입력의 min·max, 월 이동 범위와 같다).
+// 달력이 다루는 연월은 0001-01부터 9999-12까지다.
 export function isCalendarMonth(value: string) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value >= "0001-01";
 }
@@ -16,14 +16,10 @@ export function isCalendarDate(value: string) {
   const day = Number(value.slice(8));
   return day >= 1 && day <= calendarMonth(value.slice(0, 7)).days;
 }
-/**
- * 브라우저가 월 선택 화면을 보여 주는가.
- * 데스크톱 Firefox는 type="month"를 text로 바꾸고, macOS Safari는 month로 두지만 선택 화면이 없다.
- * iPhone·iPad의 WebKit(터치 지점이 있음)은 선택 화면이 있다.
- */
-export function hasMonthPicker({ inputType, vendor, maxTouchPoints }: { inputType: string; vendor: string; maxTouchPoints: number }) {
-  if (inputType !== "month") return false;
-  return !(vendor.startsWith("Apple") && maxTouchPoints === 0);
+export function calendarMonthFromYear(year: string, month: number) {
+  if (!/^\d{1,4}$/.test(year)) return null;
+  const result = `${year.padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+  return isCalendarMonth(result) ? result : null;
 }
 export function shiftCalendarMonth(value: string, delta: number) {
   const { year, month } = calendarMonth(value);

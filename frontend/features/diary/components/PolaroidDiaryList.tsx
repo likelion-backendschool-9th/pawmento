@@ -3,18 +3,14 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import type { DiaryCard } from "../types/DiaryCard";
 import type { DiaryEntry } from "../types/DiaryEntry";
+import { demoDiaryCard } from "../utils/diaryReadView";
 import s from "./PolaroidDiaryList.module.css";
 
 export function PolaroidDiaryList({ records, currentAuthor }: {
   records: DiaryEntry[];
   currentAuthor?: { id: string; nickname: string };
 }) {
-  return <PolaroidDiaryCards cards={records.map((record) => ({
-    id: record.id, petId: record.petId, title: record.title || "제목 없는 일기", date: record.recordedDate,
-    author: record.authorName?.trim() || (record.authorId === currentAuthor?.id ? currentAuthor?.nickname : undefined) || "작성자 미상",
-    photoUrl: record.photoUrl || record.attachments?.find(file => file.type === "PHOTO")?.url,
-    voice: record.type === "VOICE",
-  }))} />;
+  return <PolaroidDiaryCards cards={records.map(record => demoDiaryCard(record, currentAuthor))} />;
 }
 
 export function PolaroidDiaryCards({ cards }: { cards: DiaryCard[] }) {

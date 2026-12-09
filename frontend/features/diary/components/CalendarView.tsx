@@ -1,35 +1,69 @@
 "use client";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { today, formatDate } from "@/lib/date";
-import { calendarMonth, hasMonthPicker, isCalendarMonth, shiftCalendarMonth, swipeMonthDirection } from "../utils/calendarMonth";
+import { calendarMonth, calendarMonthFromYear, shiftCalendarMonth, swipeMonthDirection } from "../utils/calendarMonth";
 import calendarStyles from "./Calendar.module.css";
-import styles from "../../shell/components/Workspace.module.css";
 
-// 데스크톱 Firefox·macOS Safari처럼 월 선택 화면이 없는 브라우저에서는 보이는 연월 입력란을 쓴다.
-const noSubscribe = () => () => {};
-function supportsMonthInput() {
-  const input = document.createElement("input");
-  input.type = "month";
-  return hasMonthPicker({ inputType: input.type, vendor: navigator.vendor ?? "", maxTouchPoints: navigator.maxTouchPoints ?? 0 });
-}
+const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
-// 월 선택기가 없을 때 쓰는 연월 입력. 입력 중인 값은 따로 두고, Enter나 포커스를 옮길 때 검사해 반영한다.
-function MonthTextInput({ value, onCommit }: { value: string; onCommit: (month: string) => void }) {
-  const [draft, setDraft] = useState(value);
-  const commit = () => {
-    if (isCalendarMonth(draft)) onCommit(draft);
-    else setDraft(value);
-  };
+function MonthPicker({ month, onChange }: { month: string; onChange: (month: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const { year, month: shownMonth } = calendarMonth(month);
+  const [yearInput, setYearInput] = useState(String(year));
+  const validYear = calendarMonthFromYear(yearInput, 1) !== null;
+  const pickedYear = Number(yearInput);
+
   return (
-    <input className={calendarStyles.monthTextInput} type="text" inputMode="numeric" placeholder="YYYY-MM" maxLength={7}
-      aria-label="보고 있는 연월 입력 (예: 2025-02)" value={draft}
-      onChange={event => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={event => {
-        if (event.key === "Enter") { event.preventDefault(); commit(); }
-        else if (event.key === "Escape") setDraft(value);
-      }} />
+    <>
+      <button type="button" className={calendarStyles.monthButton} aria-haspopup="dialog"
+        aria-label={`${year}년 ${shownMonth}월, 보고 있는 연월 선택`}
+        onClick={() => {
+          setYearInput(String(year));
+          dialog.current?.showModal();
+        }}>
+        <span aria-live="polite">{year}년 {shownMonth}월</span>
+        <Icon name="down" size={14} />
+      </button>
+      <dialog ref={dialog} className={calendarStyles.monthDialog} aria-labelledby={titleId}>
+        <header className={calendarStyles.dialogHeading}>
+          <h2 id={titleId}>보고 싶은 달 선택</h2>
+          <button type="button" className={calendarStyles.monthControl} aria-label="월 선택 닫기"
+            onClick={() => dialog.current?.close()}><Icon name="close" size={18} /></button>
+        </header>
+        <div className={calendarStyles.yearRow}>
+          <button type="button" className={`${calendarStyles.monthControl} ${calendarStyles.previous}`} aria-label="이전 해"
+            disabled={!validYear || pickedYear === 1} onClick={() => setYearInput(String(pickedYear - 1))}>
+            <Icon name="chevron" size={17} />
+          </button>
+          <label className={calendarStyles.yearField}>
+            <input aria-label="연도" inputMode="numeric" maxLength={4} value={yearInput}
+              aria-invalid={!validYear} onChange={event => setYearInput(event.target.value)} />
+            년
+          </label>
+          <button type="button" className={calendarStyles.monthControl} aria-label="다음 해"
+            disabled={!validYear || pickedYear === 9999} onClick={() => setYearInput(String(pickedYear + 1))}>
+            <Icon name="chevron" size={17} />
+          </button>
+        </div>
+        <div className={calendarStyles.monthOptions} role="group" aria-label="월">
+          {months.map(value => (
+            <button key={value} type="button" disabled={!validYear}
+              aria-pressed={validYear && pickedYear === year && shownMonth === value}
+              onClick={() => {
+                const next = calendarMonthFromYear(yearInput, value);
+                if (!next) return;
+                onChange(next);
+                dialog.current?.close();
+              }}>
+              {value}월
+            </button>
+          ))}
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -49,44 +83,31 @@ export function CalendarView({
   onSelect?: (date: string) => void;
 }) {
   const current = today();
-  // 서버 렌더링에서는 기본 선택기가 있다고 보고, 브라우저에서 다시 확인한다
-  const nativeMonth = useSyncExternalStore(noSubscribe, supportsMonthInput, () => true);
   const [localMonth, setLocalMonth] = useState((selected ?? current).slice(0, 7));
   const month = shownMonth ?? localMonth;
   function setMonth(value: React.SetStateAction<string>) {
     const next = typeof value === "function" ? value(month) : value;
     if (onMonthChange) onMonthChange(next); else setLocalMonth(next);
   }
-  const { year, month: num, first, days } = calendarMonth(month);
+  const { first, days } = calendarMonth(month);
+  const trailing = (7 - (first + days) % 7) % 7;
   const gesture = useRef<{ id: number; x: number; y: number } | null>(null);
   const dragged = useRef(false);
   function shift(delta: number) {
     setMonth(value => shiftCalendarMonth(value, delta));
   }
   return (
-    <div
-      className={`${styles.calendar} ${calendarStyles.calendar}`}
-    >
-      <div className={`${styles.calendarHeader} ${calendarStyles.header}`}>
-        {nativeMonth ? (
-          <label className={calendarStyles.monthLabel}>
-            <span className={calendarStyles.monthText} aria-live="polite">{year}년 {num}월</span>
-            <Icon name="calendar" size={16} />
-            <input className={calendarStyles.monthInput} type="month" value={month} min="0001-01" max="9999-12"
-              aria-label="보고 있는 연월 선택"
-              onClick={event => {
-                const input = event.currentTarget;
-                try { input.showPicker?.(); } catch { input.focus(); }
-              }}
-              onChange={event => { if (isCalendarMonth(event.target.value)) setMonth(event.target.value); }} />
-          </label>
-        ) : (
-          <div className={calendarStyles.monthLabel}>
-            <span className={calendarStyles.monthText} aria-live="polite">{year}년 {num}월</span>
-            {/* 다른 달로 옮기면 입력란도 그 달로 다시 채운다 */}
-            <MonthTextInput key={month} value={month} onCommit={setMonth} />
-          </div>
-        )}
+    <div className={calendarStyles.calendar}>
+      <div className={calendarStyles.header}>
+        <button type="button" className={`${calendarStyles.monthControl} ${calendarStyles.previous}`} aria-label="이전 달"
+          disabled={month === "0001-01"} onClick={() => shift(-1)}>
+          <Icon name="chevron" size={19} />
+        </button>
+        <MonthPicker month={month} onChange={setMonth} />
+        <button type="button" className={calendarStyles.monthControl} aria-label="다음 달"
+          disabled={month === "9999-12"} onClick={() => shift(1)}>
+          <Icon name="chevron" size={19} />
+        </button>
         <button type="button" className={calendarStyles.todayButton}
           aria-pressed={selected === current && month === current.slice(0, 7)}
           onClick={() => {
@@ -95,7 +116,7 @@ export function CalendarView({
             if (selected !== current) onSelect?.(current);
           }} aria-label="오늘 날짜로 이동">오늘</button>
       </div>
-      <div className={`${styles.calendarGrid} ${calendarStyles.grid}`} tabIndex={0} role="group" aria-label="달력 날짜 · 좌우로 넘겨 월 이동"
+      <div className={calendarStyles.grid} tabIndex={0} role="group" aria-label="달력 날짜 · 좌우로 넘겨 월 이동"
         onKeyDown={event => {
           if (event.target !== event.currentTarget) return;
           if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); shift(event.key === "ArrowRight" ? 1 : -1); }
@@ -126,13 +147,13 @@ export function CalendarView({
           if (dragged.current && event.detail > 0) { event.preventDefault(); event.stopPropagation(); dragged.current = false; }
         }}>
 
-        {["일", "월", "화", "수", "목", "금", "토"].map((day) => (
-          <span className={styles.weekday} key={day}>
+        {weekdays.map((day, index) => (
+          <span className={calendarStyles.weekday} data-weekday={index} key={day}>
             {day}
           </span>
         ))}
         {Array.from({ length: first }, (_, i) => (
-          <span key={`blank-${i}`} aria-hidden="true" />
+          <span className={calendarStyles.blank} key={`before-${i}`} aria-hidden="true" />
         ))}
         {Array.from({ length: days }, (_, i) => {
           const day = String(i + 1).padStart(2, "0");
@@ -141,17 +162,22 @@ export function CalendarView({
           return (
             <button
               type="button"
-              className={`${styles.calendarDay} ${calendarStyles.day} ${date === selected ? styles.selectedDay : ""}`}
+              className={calendarStyles.day}
+              data-weekday={(first + i) % 7}
               key={date}
               onClick={() => onSelect?.(date)}
               aria-label={`${formatDate(date)} ${counts ? `기록 ${count}개` : "기록 건수 확인 중"}`}
               aria-pressed={date === selected}
+              aria-current={date === current ? "date" : undefined}
             >
               <span>{i + 1}</span>
-              {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={22} /></span>}
+              {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={15} /></span>}
             </button>
           );
         })}
+        {Array.from({ length: trailing }, (_, i) => (
+          <span className={calendarStyles.blank} key={`after-${i}`} aria-hidden="true" />
+        ))}
       </div>
     </div>
   );
