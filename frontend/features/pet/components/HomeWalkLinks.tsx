@@ -8,7 +8,7 @@ import { isDemoAccount } from "@/features/member/types/account";
 import { datesEndingAt, seoulDate, weekdayLabel } from "@/features/map/utils/walkRecord";
 import styles from "./HomeWalkLinks.module.css";
 
-export function HomeWalkLinks({ petId, petName }: { petId: string; petName: string }) {
+export function HomeWalkLinks({ petId }: { petId: string }) {
   const { dependencies, account } = useApp();
   const demo = isDemoAccount(account);
   const [summary, setSummary] = useState<{ petId: string; count: number } | null>(null);
@@ -31,11 +31,16 @@ export function HomeWalkLinks({ petId, petName }: { petId: string; petName: stri
 
   return (
     <section className={styles.walk} aria-labelledby="home-walk-title">
-      <div className={styles.card}>
-        {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
-        <h2 id="home-walk-title">{petName}와 함께 산책 갈까요?</h2>
-        <Link className={styles.start} href={`${base}/walk`}><span aria-hidden="true" />산책하기</Link>
-        <Link className={styles.history} href={`${base}/walks`}><Icon name="calendar" size={17} />산책 기록<Icon name="chevron" size={15} /></Link>
+      <div className={styles.heading}>
+        <span className={styles.mark} aria-hidden="true"><Icon name="route" size={26} /></span>
+        <div>
+          <h2 id="home-walk-title">산책</h2>
+          {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
+        </div>
+      </div>
+      <div className={styles.actions}>
+        <Link className={styles.history} href={`${base}/walks`}><Icon name="calendar" size={16} />산책 기록</Link>
+        <Link className={styles.start} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={16} /></Link>
       </div>
     </section>
   );
