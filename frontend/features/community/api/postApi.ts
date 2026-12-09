@@ -78,7 +78,7 @@ export function createPostApi(http: JsonDeleteApiClient) {
       return toDetail(await http.get<PostDto>(`/posts/${encodeURIComponent(postId)}`));
     },
     registerView(postId: string): Promise<void> {
-      return http.postEmpty(`/posts/${encodeURIComponent(postId)}/views`, { omitBody: true, notifyOnError: false });
+      return http.postEmpty(`/posts/${encodeURIComponent(postId)}/views`, { omitBody: true });
     },
     async create(input: PostInput): Promise<string> {
       const created = await http.post<{ postId: number }>("/posts", toRequest(input, "create"));

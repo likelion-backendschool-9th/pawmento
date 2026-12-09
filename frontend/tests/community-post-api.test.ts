@@ -153,18 +153,15 @@ test("#1032-S7 열람 등록은 글의 views 경로로 본문 없이 POST를 보
   assert.deepEqual(calls, [{ url: "/api/v1/posts/7/views", method: "POST", body: undefined }]);
 });
 
-test("#1032-S7 오류 알림을 끈 빈 POST도 403으로 실패하고 기본 요청에서는 오류를 알린다", async () => {
+test("#1032-S7 열람 등록이 403 CONSENT_REQUIRED를 받으면 onError를 부르고 요청은 실패한다", async () => {
   const notified: ApiError[] = [];
   const http = createApiClient({
     fetch: async () => Response.json({ code: "CONSENT_REQUIRED" }, { status: 403 }),
     onError: (error) => { notified.push(error); },
   });
-  const rejection = { name: "ApiError", status: 403, code: "CONSENT_REQUIRED" };
+  const api = createPostApi(http);
 
-  await assert.rejects(http.postEmpty("/posts/7/views", { notifyOnError: false }), rejection);
-  assert.equal(notified.length, 0);
-
-  await assert.rejects(http.postEmpty("/posts/7/views"), rejection);
+  await assert.rejects(api.registerView("7"), { name: "ApiError", status: 403, code: "CONSENT_REQUIRED" });
   assert.deepEqual(notified.map(({ status, code }) => ({ status, code })), [
     { status: 403, code: "CONSENT_REQUIRED" },
   ]);

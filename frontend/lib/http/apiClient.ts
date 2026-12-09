@@ -28,7 +28,7 @@ export type ApiClient = {
   postEmpty: (path: string, options?: PostEmptyOptions) => Promise<void>;
 };
 
-type PostEmptyOptions = { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number; notifyOnError?: boolean };
+type PostEmptyOptions = { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number };
 
 export type MultipartApiClient = ApiClient & { postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => Promise<T> };
 export type JsonDeleteApiClient = ApiClient & { deleteJson: <T>(path: string) => Promise<T> };
@@ -47,7 +47,7 @@ export function createApiClient(options?: {
   async function request<T>(
     path: string,
     init: RequestInit,
-    { empty = false, expectedStatus, notifyOnError = true }: { empty?: boolean; expectedStatus?: number; notifyOnError?: boolean } = {},
+    { empty = false, expectedStatus }: { empty?: boolean; expectedStatus?: number } = {},
   ): Promise<T> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
@@ -64,7 +64,7 @@ export function createApiClient(options?: {
 
     if (!response.ok) {
       const error = await readApiError(response);
-      if (notifyOnError) options?.onError?.(error);
+      options?.onError?.(error);
       throw error;
     }
 
@@ -104,7 +104,7 @@ export function createApiClient(options?: {
           signal: options?.signal,
           ...(options?.omitBody ? {} : { body: "{}", headers: { "Content-Type": "application/json" } }),
         },
-        { empty: true, expectedStatus: options?.expectedStatus, notifyOnError: options?.notifyOnError },
+        { empty: true, expectedStatus: options?.expectedStatus },
       ),
   };
 }
