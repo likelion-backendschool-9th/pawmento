@@ -56,7 +56,7 @@ test("#85-S10 서버 권한·대상·충돌·통신 오류는 모드 저장 성�
 });
 
 // (고침 #856) 목록 진입은 복귀 버튼 하나가 ‘함께하는 친구들’이고, 읽는 중·오류 화면도 진입 경로로 돌아간다
-test("#85-S19 목록은 모드 화면·목록 복귀, 상세는 프로필 진입·복귀를 사용한다", () => {
+test("#85-S19 모드 변경 버튼은 모드 화면을, 기본 관리 주소는 프로필 수정 화면을 연다", () => {
   const href = petManagementModeHref("15");
   assert.equal(href, "/pets/manage/15?mode=change");
   assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams, pet.id), {
@@ -66,13 +66,13 @@ test("#85-S19 목록은 모드 화면·목록 복귀, 상세는 프로필 진입
     waitingBack: { label: "함께하는 친구들", href: "/pets" },
   });
   assert.deepEqual(modeEntry(new URLSearchParams(), pet.id), {
-    viewOnLoad: "profile",
+    viewOnLoad: "edit",
     returnHref: null,
     waitingBack: { label: "함께하는 친구들", href: "/pets" },
   });
 });
 
-test("#85-S19 기존 모드 주소만 대상 관리 화면으로 연결하고 관리 상세로 복귀한다", () => {
+test("#85-S19 기존 모드 주소에서 프로필 수정으로 복귀한다", () => {
   for (const path of ["/pets/15/settings/mode", "/pets/15/settings/mode/"]) {
     const id = legacyPetModeId(path);
     assert.equal(id, pet.id);
@@ -80,9 +80,9 @@ test("#85-S19 기존 모드 주소만 대상 관리 화면으로 연결하고 �
     assert.equal(href, "/pets/manage/15?mode=direct");
     assert.deepEqual(modeEntry(new URL(href, "https://example.test").searchParams, id!), {
       viewOnLoad: "mode",
-      backLabel: "프로필로 돌아가기",
+      backLabel: "프로필 수정으로 돌아가기",
       returnHref: "/pets/manage/15",
-      waitingBack: { label: "프로필로 돌아가기", href: "/pets/manage/15" },
+      waitingBack: { label: "프로필 수정으로 돌아가기", href: "/pets/manage/15" },
     });
   }
   for (const path of [

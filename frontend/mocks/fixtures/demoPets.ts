@@ -10,3 +10,8 @@ export const demoPetSamples: (PetInput & { mode: "ACTIVE" | "GARDEN" })[] = [
   { name: "호두", species: "DOG", birthday: "2021-10-05", photoUrl: "reference:sleeping", mode: "ACTIVE" },
   { name: "별이", species: "DOG", birthday: "2019-05-16", photoUrl: "reference:sunset", mode: "GARDEN" },
 ];
+
+export const demoFamilyPetSample = {
+  ownerId: "demo-pet-management-host",
+  pet: { name: "밤이", species: "DOG", birthday: "2022-09-15", photoUrl: "reference:running" },
+} satisfies { ownerId: string; pet: PetInput };

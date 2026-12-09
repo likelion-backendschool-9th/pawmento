@@ -22,9 +22,9 @@ export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: str
     const profileHref = `/pets/manage/${encodeURIComponent(petId)}`;
     return {
       viewOnLoad: "mode",
-      backLabel: "프로필로 돌아가기",
+      backLabel: "프로필 수정으로 돌아가기",
       returnHref: profileHref,
-      waitingBack: { label: "프로필로 돌아가기", href: profileHref },
+      waitingBack: { label: "프로필 수정으로 돌아가기", href: profileHref },
     } as const;
   }
   // 목록에서 연 모드 화면은 복귀 버튼 하나가 ‘← 함께하는 친구들’이고 목록으로 돌아간다 (#856)
@@ -36,9 +36,9 @@ export function modeEntry(searchParams: Pick<URLSearchParams, "get">, petId: str
       waitingBack: listBack,
     } as const;
   }
-  // 프로필에는 모드 변경 버튼이 없어(#836) 이 진입에서는 모드 화면을 열지 않는다. 그래서 모드 화면의 복귀 문구도 없다 (#870)
+  // 목록 카드와 기본 관리 주소는 프로필 수정 화면을 연다.
   return {
-    viewOnLoad: "profile",
+    viewOnLoad: "edit",
     returnHref: null,
     waitingBack: listBack,
   } as const;

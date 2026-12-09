@@ -88,7 +88,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
   );
 
   function finish(pet: ManagedPet) {
-    notify(`${pet.name} 프로필을 등록했어요. 태그 ${pet.tag}`);
+    notify(`${pet.name} 프로필을 등록했어요.`);
     void connect(pet);
   }
 
