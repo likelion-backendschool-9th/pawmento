@@ -108,6 +108,10 @@ export function CalendarView({
   return (
     <div className={calendarStyles.calendar}>
       <div className={calendarStyles.header}>
+        <span className={calendarStyles.pawTrail} aria-hidden="true">
+          <Icon name="paw" size={15} />
+          <Icon name="paw" size={18} />
+        </span>
         <MonthPicker month={month} latestMonth={latestMonth} onChange={setMonth} />
         <button type="button" className={calendarStyles.todayButton}
           aria-pressed={selected === current && month === current.slice(0, 7)}

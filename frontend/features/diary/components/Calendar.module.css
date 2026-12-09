@@ -57,6 +57,8 @@
 }
 
 .calendar {
+  --calendar-paper: color-mix(in srgb, var(--surface-card) 84%, #f6ecd4);
+  --calendar-paper-tint: color-mix(in srgb, var(--surface-subtle) 80%, var(--calendar-paper));
   min-width: 0;
 }
 
@@ -66,6 +68,31 @@
   align-items: center;
   gap: 4px;
   margin: 0 0 8px;
+}
+
+.pawTrail {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 9px;
+  color: var(--brand-primary);
+  opacity: .28;
+  pointer-events: none;
+}
+
+.pawTrail svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+.pawTrail svg:first-child {
+  transform: translateY(6px) rotate(-28deg);
+}
+
+.pawTrail svg:last-child {
+  transform: translateY(-5px) rotate(13deg);
 }
 
 .monthButton,
@@ -155,14 +182,14 @@
   display: grid;
   min-height: 32px;
   place-items: center;
-  background: var(--surface-subtle);
+  background: var(--calendar-paper-tint);
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
 }
 
 .blank {
-  background: var(--surface-subtle);
+  background: var(--calendar-paper-tint);
 }
 
 .day {
@@ -175,7 +202,7 @@
   padding: 6px 0 4px;
   border: 0;
   border-radius: 0;
-  background: var(--surface-card);
+  background: var(--calendar-paper);
   color: var(--text-primary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -236,7 +263,7 @@
   padding: 16px;
   border: 1px solid var(--border-default);
   border-radius: 16px;
-  background: var(--surface-card);
+  background: var(--calendar-paper);
   color: var(--text-primary);
 }
 
@@ -427,6 +454,10 @@ button.writeLink:disabled {
 }
 
 @container app (max-width: 359px) {
+  .pawTrail {
+    padding-left: 4px;
+  }
+
   .page > nav a {
     flex-direction: column;
     gap: 3px;
