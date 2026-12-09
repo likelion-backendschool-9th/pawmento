@@ -9,7 +9,7 @@ import s from "./PetManagementList.module.css";
 
 export function PetManagementHeading({ familyJoin = false }: { familyJoin?: boolean }) {
   return <div className={s.heading}>
-    <PetManagementBackLink href="/more">더보기</PetManagementBackLink>
+    <PetManagementBackLink href="/settings">설정</PetManagementBackLink>
     <CollectionHeading title="반려동물 관리" body="함께하는 아이들의 프로필과 가족을 관리해요.">
       <RecordActionLink href="/pets/new" icon="plus">반려동물 등록</RecordActionLink>
     </CollectionHeading>

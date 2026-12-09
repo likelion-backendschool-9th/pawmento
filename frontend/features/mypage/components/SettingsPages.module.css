@@ -251,29 +251,3 @@
   margin: 14px 0 24px;
   font-size: 12px;
 }
-.statusLine {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 20px;
-  margin-top: 20px;
-  border-top: 1px solid var(--border-default);
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-.onlineDot, .offlineDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--brand-primary);
-}
-.offlineDot { background: var(--text-secondary); }
-.inlineLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}

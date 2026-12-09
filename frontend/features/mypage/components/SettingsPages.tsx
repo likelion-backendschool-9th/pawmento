@@ -25,11 +25,11 @@ export function SettingsPage({
 }) {
   return (
     <div className={s.page}>
-      <Link href="/more" className={s.back}>
+      <Link href="/settings" className={s.back}>
         <span>
           <Icon name="chevron" size={16} />
         </span>
-        더보기
+        설정
       </Link>
       <CollectionHeading title={title} body={body} />
       {children}
