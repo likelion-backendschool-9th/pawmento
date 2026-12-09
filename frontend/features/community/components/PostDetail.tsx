@@ -368,7 +368,9 @@ export function ServerPostDetail({
   const [error, setError] = useState("");
   const registeredView = useRef<string>(undefined);
   const post = loaded.post;
-  const viewPostId = loaded.status === "found" && post?.hidden === false ? post.id : undefined;
+  const viewPostId = loaded.hasPublicServerResult && loaded.status === "found" && post?.hidden === false
+    ? post.id
+    : undefined;
 
   useLayoutEffect(() => {
     if (viewPostId === undefined || registeredView.current === viewPostId) return;
