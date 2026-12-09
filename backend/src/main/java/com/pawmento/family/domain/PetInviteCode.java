@@ -53,7 +53,16 @@ public class PetInviteCode {
     // 저장된 만료 시각과 발급 시각 + 10분 중 이른 쪽까지만 쓸 수 있다.
     // 배포 전에 24시간으로 만든 코드도 발급 10분 뒤부터는 쓰지 못한다 (#1059 리뷰)
     public boolean isUsableAt(Instant now) {
-        return now.isBefore(expiresAt) && now.isBefore(createdAt.plus(VALID_FOR));
+        return now.isBefore(effectiveExpiresAt());
+    }
+
+    public long remainingValidityMs(Instant now) {
+        return Math.max(0, Duration.between(now, effectiveExpiresAt()).toMillis());
+    }
+
+    private Instant effectiveExpiresAt() {
+        Instant latestExpiry = createdAt.plus(VALID_FOR);
+        return expiresAt.isBefore(latestExpiry) ? expiresAt : latestExpiry;
     }
 
 }

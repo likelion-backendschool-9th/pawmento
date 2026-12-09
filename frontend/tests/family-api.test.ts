@@ -42,13 +42,29 @@ test("#133-S24 가족 목록은 서버의 숫자 회원 id를 문자열로 바�
   assert.deepEqual(calls, [{ url: "/api/v1/families?petId=42", method: "GET", body: undefined }]);
 });
 
-test("#133-S24 초대 코드 발급은 petId를 숫자로 보내고 코드와 만료 시각을 그대로 돌려준다", async () => {
+test("#133-S24 초대 코드 발급은 petId를 숫자로 보내고 코드와 서버 유효 시간을 그대로 돌려준다", async () => {
   const { api, calls } = server(() =>
-    Response.json({ code: "K7Q2M9XA", expiresAt: "2026-11-26T03:00:00Z" }, { status: 201 }),
+    Response.json({ code: "K7Q2M9XA", expiresAt: "2026-11-26T03:00:00Z", remainingValidityMs: 599_800 }, { status: 201 }),
   );
 
-  assert.deepEqual(await api.issueCode("42"), { code: "K7Q2M9XA", expiresAt: "2026-11-26T03:00:00Z" });
+  assert.deepEqual(await api.issueCode("42"), {
+    code: "K7Q2M9XA",
+    expiresAt: "2026-11-26T03:00:00Z",
+    remainingValidityMs: 599_800,
+  });
   assert.deepEqual(calls, [{ url: "/api/v1/families/invite-codes", method: "POST", body: { petId: 42 } }]);
+});
+
+test("#133-S24 초대 코드 확인은 코드와 반려동물을 본문으로 보내고 서버의 남은 시간만 읽는다", async () => {
+  const { api, calls } = server(() => Response.json({ remainingValidityMs: 0 }));
+
+  assert.equal(await api.checkCode("42", "K7Q2M9XA"), 0);
+  assert.deepEqual(calls, [{
+    url: "/api/v1/families/invite-codes/check", method: "POST", body: { petId: 42, code: "K7Q2M9XA" },
+  }]);
+
+  const broken = server(() => Response.json({}));
+  await assert.rejects(broken.api.checkCode("42", "K7Q2M9XA"), { code: "INVALID_RESPONSE" });
 });
 
 test("#133-S25 코드로 참여는 앞뒤 공백을 지워 보내고, 반려동물 id를 문자열로 바꾼다", async () => {

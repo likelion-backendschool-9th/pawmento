@@ -1,5 +1,5 @@
 import type { createEmailVerificationApi } from "./api/emailVerificationApi.ts";
-import { normalizeEmail } from "./utils/input.ts";
+import { isEmailAddress, normalizeEmail } from "./utils/input.ts";
 
 type Api = ReturnType<typeof createEmailVerificationApi>;
 
@@ -19,6 +19,8 @@ export class ServerEmailVerification {
 
   // 실패하면(409 다시 받기 간격, 이미 가입된 이메일 등) 서버 문구를 그대로 던지고 앞의 상태는 그대로 둔다
   async send(email: string) {
+    // 메일을 받을 수 없는 주소는 서버에 보내지 않는다. 화면은 이 문구를 인증 오류 자리에 보여 준다 (12/9 QA)
+    if (!isEmailAddress(email)) throw Error("이메일 주소를 확인해 주세요.");
     const normalized = normalizeEmail(email);
     const started = this.generation;
     const sent = await this.api.send(normalized);

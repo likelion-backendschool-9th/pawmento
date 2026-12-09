@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 
 public record ConfirmEmailVerificationRequest(
         @NotBlank(message = "이메일 주소를 확인해 주세요.")
-        @Email(message = "이메일 주소를 확인해 주세요.")
+        @Email(regexp = EmailFormat.PATTERN, message = "이메일 주소를 확인해 주세요.")
         @Size(max = 254, message = "이메일 주소를 확인해 주세요.")
         String email,
 

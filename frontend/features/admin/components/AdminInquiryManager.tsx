@@ -8,8 +8,8 @@ import {
 } from "../types/adminInquiry";
 import {
   answerLength, normalizeAnswerInput, parseInquiryId, readInquirySearch, revocationAnswerTemplate, revocationOutcomeLabels,
-  revocationStatusLabel,
 } from "../utils/inquiryListState";
+import { processRevocationAndReload, revocationJobView } from "../utils/inquiryRevocationProcess";
 import { PreviewPagination } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
@@ -20,6 +20,8 @@ type ListResult = { state: "ready"; data: AdminInquiryListResult } | { state: "e
 const answerError = "답변은 앞뒤 공백을 빼고 1~2,000자로 입력해 주세요.";
 const notFound = "해당 문의를 찾을 수 없어요.";
 const versionConflict = "다른 관리자가 먼저 바꿨어요. 최신 문의를 불러와 확인한 뒤 다시 저장해 주세요.";
+// 철회 처리 뒤 다시 읽은 문의를 다른 관리자가 먼저 바꿨을 때. 최신 답변은 이미 아래에 보인다 (PR #1085 리뷰)
+const changedAfterProcessNotice = "이 문의를 연 뒤 다른 관리자가 먼저 바꿨어요. 아래 최신 답변을 확인한 뒤 저장해 주세요.";
 const statusLabels: Record<AdminInquiryDetailRow["status"], string> = { WAITING: "답변 대기", ANSWERED: "답변 완료", CLOSED: "종료" };
 
 const errorCode = (cause: unknown) => cause instanceof ApplicationError ? cause.code : "";
@@ -185,6 +187,8 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  // 철회 처리 뒤 상세 다시 읽기가 실패해 처리 응답의 작업 상태를 보이는 중인지 (#1019-R2)
+  const [jobFromProcess, setJobFromProcess] = useState(false);
   useEffect(() => { title.current?.focus(); }, []);
 
   // 실패한 저장은 자동으로 다시 보내지 않는다. 입력은 그대로 두고 오류 종류에 맞게 안내만 바꾼다 (#956-R4)
@@ -203,24 +207,35 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
     setMessage(code === "NOT_FOUND" ? notFound : fallback);
   }
 
-  // 위치 철회 처리 (#956-R6). 결과를 상세에 반영하고, 답할 수 있는 결과면 결과에 맞는 문구를 빈 입력칸에 채운다.
-  // 처리하면 version이 오르므로 이어서 답변할 때는 응답의 version을 쓴다. 실패는 자동으로 다시 보내지 않는다
+  // 위치 철회 처리 (#956-R6). 결과 안내와 답변 문구는 처리 응답으로 정하고, 상세는 한 번 다시 읽어 작업의 지금 상태를 보인다 (#1019-R2).
+  // 다시 읽기가 끝날 때까지 저장을 막아 늦은 응답이 저장 결과를 덮지 않게 한다. 입력 중인 답변은 지우지 않는다.
+  // 다시 읽기가 실패하면 처리 응답의 version으로 답할 수 있다. 실패는 자동으로 다시 보내지 않는다.
+  // 이 화면이 읽은 뒤 다른 관리자가 먼저 답했으면(처리 전이든 처리와 다시 읽기 사이든) 문구를 채우지 않는다.
+  // 다시 읽었으면 최신 불러오기 뒤와 같이 최신 답변과 충돌 안내를 보이고, 다시 읽지 못했으면 충돌 안내와 최신 불러오기만 보인다.
+  // 관리자가 최신 답변을 확인한 뒤에만 그 version으로 저장한다 (PR #1085 리뷰)
   function processRevocation() {
     const revocation = loaded.locationRevocation;
     if (pending || !revocation) return;
     setPending(true);
     setMessage("");
-    source.processRevocation(loaded.id).then((result) => {
+    processRevocationAndReload(source, loaded).then(({ processed, inquiry, fromProcessResponse, changedAfterProcess, reloadError }) => {
       // 탈퇴 회원이면 종료로 바뀌어 목록에서 빠지므로 상세를 닫았어도 목록을 다시 읽는다
       onChanged();
+      const block = deniedCode(errorCode(reloadError));
+      if (block) return onDenied(block);
       if (!mounted.current) return;
       setPending(false);
-      const { status, version, ...processed } = result;
-      setLoaded((current) => ({ ...current, status, version,
-        locationRevocation: { eraseStoredLocations: revocation.eraseStoredLocations, ...processed } }));
+      setLoaded(inquiry);
+      setJobFromProcess(fromProcessResponse);
+      setMessage(`철회 처리 결과: ${revocationOutcomeLabels[processed.outcome]}`);
+      if (changedAfterProcess) {
+        // 최신 답변을 읽었으면 바로 보이고, 읽지 못했으면 최신 불러오기를 거쳐야 저장할 수 있다 (PR #1085 리뷰)
+        if (fromProcessResponse) return setConflict(versionConflict);
+        setLatestShown(true);
+        return setConflict(changedAfterProcessNotice);
+      }
       const template = revocationAnswerTemplate(processed.outcome, revocation.eraseStoredLocations);
       if (template) setDraft((current) => (current.trim() ? current : template));
-      setMessage(`철회 처리 결과: ${revocationOutcomeLabels[processed.outcome]}`);
     }, (cause) => {
       const code = errorCode(cause);
       const block = deniedCode(code);
@@ -246,6 +261,7 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       if (!mounted.current) return;
       setPending(false);
       setLoaded(saved);
+      setJobFromProcess(false);
       setDraft((current) => (current === draft ? saved.answer ?? "" : current));
       setConflict(null);
       setLatestShown(false);
@@ -261,6 +277,7 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       if (!mounted.current) return;
       setPending(false);
       setLoaded(latest);
+      setJobFromProcess(false);
       setConflict(null);
       setLatestShown(true);
       // 목록의 상태·답변 시각도 최신으로 맞춘다
@@ -273,6 +290,7 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
   const revocation = loaded.locationRevocation;
   // 위치 철회 문의는 철회를 처리하기 전에는 답변 입력칸을 열지 않는다. 서버도 409로 막는다 (#956-R4·R6)
   const awaitingRevocation = revocation !== null && revocation.outcome === null;
+  const job = revocation && revocation.outcome ? revocationJobView(revocation, jobFromProcess) : null;
   return <>
     <h3 ref={title} tabIndex={-1}>{loaded.title}</h3>
     {/* 신고 상세와 같은 정보 칸이다. 보낸 회원은 회원 조회로 넘긴다 (#956-R3, #745-R5) */}
@@ -301,13 +319,11 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
           <div><dt>처리 결과</dt><dd>{revocationOutcomeLabels[revocation.outcome]}</dd></div>
           <div><dt>처리 시각 (KST)</dt><dd>{revocation.processedAt}</dd></div>
           <div><dt>처리한 관리자 ID</dt><dd>{revocation.processedBy}</dd></div>
-          {/* 작업 상태는 철회를 처리할 때 문의에 저장한 값이라 삭제가 끝나도 바뀌지 않는다 (PR #1011 리뷰) */}
-          {revocation.revocationId && <div><dt>삭제 작업 (처리 당시)</dt><dd>ID {revocation.revocationId} · {revocationStatusLabel(revocation.revocationStatus ?? "")}</dd></div>}
+          {/* 상세 조회로 읽은 작업 상태는 지금 상태다. 처리 뒤 다시 읽기가 실패한 동안만 처리 당시 값이다 (#1019-R2) */}
+          {job && <div><dt>{job.label}</dt><dd>{job.value}</dd></div>}
         </>}
       </dl>
-      {revocation.revocationId && revocation.revocationStatus !== "COMPLETED" && <p className={styles.muted}>
-        삭제 작업 상태는 철회를 처리한 때의 값이에요. 삭제가 끝났는지는 메일 철회 처리 절차 6번으로 확인해 주세요.
-      </p>}
+      {job?.note && <p className={styles.muted}>{job.note}</p>}
       {awaitingRevocation && !closed && <>
         <p className={styles.muted}>철회를 처리한 뒤 답변할 수 있어요. 처리 결과에 맞는 답변 문구가 입력칸에 채워져요.</p>
         <div className={styles.filters}>

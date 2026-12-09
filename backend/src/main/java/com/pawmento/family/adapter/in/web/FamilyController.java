@@ -1,5 +1,6 @@
 package com.pawmento.family.adapter.in.web;
 
+import java.time.Clock;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.pawmento.family.application.port.in.CheckInviteCodeQuery;
+import com.pawmento.family.application.port.in.CheckInviteCodeUseCase;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
@@ -37,7 +40,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class FamilyController {
 
+    private final Clock clock;
+
     private final IssueInviteCodeUseCase issueInviteCodeUseCase;
+
+    private final CheckInviteCodeUseCase checkInviteCodeUseCase;
 
     private final JoinFamilyUseCase joinFamilyUseCase;
 
@@ -54,8 +61,16 @@ public class FamilyController {
     @PostMapping("/invite-codes")
     @ResponseStatus(HttpStatus.CREATED)
     InviteCodeResponse issueInviteCode(@LoginMember Long memberId, @Valid @RequestBody IssueInviteCodeRequest request) {
-        return InviteCodeResponse.from(
-                issueInviteCodeUseCase.issue(new IssueInviteCodeCommand(memberId, request.petId())));
+        var result = issueInviteCodeUseCase.issue(new IssueInviteCodeCommand(memberId, request.petId()));
+        return InviteCodeResponse.from(result, clock.instant());
+    }
+
+    @PostMapping("/invite-codes/check")
+    CheckInviteCodeResponse checkInviteCode(@LoginMember Long memberId,
+            @Valid @RequestBody CheckInviteCodeRequest request) {
+        long remaining = checkInviteCodeUseCase.remainingValidityMs(
+                new CheckInviteCodeQuery(memberId, request.petId(), request.code()));
+        return new CheckInviteCodeResponse(remaining);
     }
 
     @PostMapping("/members")

@@ -43,7 +43,7 @@ class ListPostsServiceTest {
 	private final PostAttachmentsPort attachments = mock(PostAttachmentsPort.class);
 	private final ListPostsService service = new ListPostsService(mock(CommunityAccess.class), categories, posts,
 			mock(LoadReactedPostsPort.class), authors, attachments, postIds -> Map.of(3L, 0L), (postIds, memberId) -> Map.of(),
-			(postIds, memberId) -> Map.of());
+			(postIds, memberId) -> Map.of(), postIds -> Map.of());
 
 	@Test
 	@DisplayName("#21-S4 목록은 본문 앞 100자만 준다")

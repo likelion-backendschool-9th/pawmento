@@ -20,7 +20,15 @@ final class PostLookup {
 	}
 
 	static Post requirePostForMember(LoadPostPort loadPostPort, Long postId, Long memberId) {
-		Post post = requirePost(loadPostPort, postId);
+		return requireVisibleToMember(requirePost(loadPostPort, postId), memberId);
+	}
+
+	static Post requireLockedPostForMember(LoadPostPort loadPostPort, Long postId, Long memberId) {
+		Post post = loadPostPort.findByIdForUpdate(postId).orElseThrow(PostNotFoundException::new);
+		return requireVisibleToMember(post, memberId);
+	}
+
+	private static Post requireVisibleToMember(Post post, Long memberId) {
 		if (post.isHidden() && !post.writtenBy(memberId)) {
 			throw new PostNotFoundException();
 		}

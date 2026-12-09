@@ -2,18 +2,23 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { Icon } from "@/components/Icon";
 import { ApplicationError } from "@/lib/application/ApplicationError";
-import { lifeStyles as s } from "../../shell/components/LifeUi";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
+import { Icon } from "@/components/Icon";
+import { RecordActionButton } from "@/components/RecordAction";
+import type { ServerPet } from "../../pet/types/ServerPet";
+import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
+import s from "./ServerFamilyScreen.module.css";
 import { messageOf } from "../../shell/utils/presentation";
-import type { FamilyList, FamilyMemberRow, FamilyPerson, InviteCode } from "../types/serverFamily";
+import type { FamilyList, FamilyMemberRow, FamilyPerson } from "../types/serverFamily";
 
 type LoadError = { message: string; retry: boolean };
+type IssuedInvite = { code: string; receivedAt: number; deadline: number };
 // 확인 팝업의 대상. 소유주가 누군가를 내보내거나, 가족이 스스로 나간다
 type Confirm = { kind: "remove"; member: FamilyMemberRow } | { kind: "leave" };
+
+const inviteLifetimeMs = 10 * 60 * 1_000;
 
 const dateTime = (iso: string) =>
   new Intl.DateTimeFormat("ko-KR", {
@@ -35,15 +40,18 @@ function FamilyBody({ petId }: { petId: string }) {
   const { account, sessionReady, sessionSource, dependencies, notify } = useApp();
   const router = useRouter();
   const [family, setFamily] = useState<FamilyList | null>(null);
+  const [pet, setPet] = useState<ServerPet>();
   const [error, setError] = useState<LoadError | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
-  const [code, setCode] = useState<InviteCode | null>(null);
-  const [notice, setNotice] = useState("");
+  const [invite, setInvite] = useState<IssuedInvite | null>(null);
+  const [copyError, setCopyError] = useState("");
+  const [copyToast, setCopyToast] = useState<{ text: string }>();
   const [issueError, setIssueError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const inviteDialog = useRef<HTMLDialogElement>(null);
   const [actionError, setActionError] = useState("");
   const href = `/pets/manage/${encodeURIComponent(petId)}/family`;
   const server = sessionReady && sessionSource === "http" && !!account;
@@ -54,7 +62,12 @@ function FamilyBody({ petId }: { petId: string }) {
     let active = true;
     dependencies.family.list(petId).then(
       (result) => {
-        if (active) setFamily(result);
+        if (!active) return;
+        setFamily(result);
+        void dependencies.accessiblePets.get(petId).then(
+          (profile) => { if (active) setPet(profile); },
+          () => { if (active) setPet(undefined); },
+        );
       },
       (cause) => {
         if (!active) return;
@@ -72,17 +85,29 @@ function FamilyBody({ petId }: { petId: string }) {
     };
   }, [server, dependencies, petId, attempt]);
 
-    // 대상이 정해져 내용이 그려진 뒤에 팝업을 연다
+  // 대상이 정해져 내용이 그려진 뒤에 팝업을 연다
   useEffect(() => {
     if (confirm) dialog.current?.showModal();
   }, [confirm]);
 
+  useEffect(() => {
+    if (!copyToast) return;
+    const timer = window.setTimeout(() => setCopyToast(undefined), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [copyToast]);
+
   async function issue() {
     setBusy(true);
-    setNotice("");
     setIssueError("");
+    setCopyError("");
+    setCopyToast(undefined);
     try {
-      setCode(await dependencies.family.issueCode(petId));
+      const requestedAt = performance.now();
+      const { code, remainingValidityMs } = await dependencies.family.issueCode(petId);
+      // 요청 전체 시간을 빼면 응답이 늦게 와도 서버 만료를 넘겨 복사할 수 없다.
+      // 배포 중 구 서버가 남은 시간을 보내지 않으면 발급 요청부터 기존 유효 기간을 잰다.
+      const deadline = requestedAt + (remainingValidityMs ?? inviteLifetimeMs);
+      setInvite({ code, receivedAt: performance.now(), deadline });
     } catch (cause) {
       setIssueError(messageOf(cause));
     } finally {
@@ -90,12 +115,11 @@ function FamilyBody({ petId }: { petId: string }) {
     }
   }
 
-  function copy(value: string) {
-    navigator.clipboard.writeText(value).then(
-      () => setNotice("코드를 복사했어요."),
-      () => setNotice("복사하지 못했어요. 코드를 직접 옮겨 적어 주세요."),
-    );
-  }
+  const checkCode = dependencies.family.checkCode;
+  const checkInvite = useCallback(
+    (code: string, signal?: AbortSignal) => checkCode(petId, code, signal),
+    [checkCode, petId],
+  );
 
   // 새로: 소유주가 가족을 내보낸다. 끝나면 목록을 다시 불러온다
   async function removeMember(memberId: string) {
@@ -103,6 +127,9 @@ function FamilyBody({ petId }: { petId: string }) {
     setActionError("");
     try {
       await dependencies.family.removeMember(petId, memberId);
+      setInvite(null);
+      setCopyError("");
+      setCopyToast(undefined);
       dialog.current?.close();
       setAttempt((n) => n + 1);
     } catch (cause) {
@@ -153,17 +180,16 @@ function FamilyBody({ petId }: { petId: string }) {
     return <p className="loading-bar" role="status">가족을 불러오고 있어요…</p>;
   }
 
-  // 새로: 내가 소유주인지에 따라 버튼이 달라진다
   const isOwner = family.owner.memberId === account?.id;
 
-    function actionFor(member: FamilyMemberRow) {
+  function actionFor(member: FamilyMemberRow) {
     if (!member.memberId) return null;
     const isMe = member.memberId === account?.id;
     if (!isOwner && !isMe) return null;
     return (
       <button
         type="button"
-        className="text-link"
+        className={`${s.action} ${s.memberAction}`}
         disabled={busy}
         onClick={() => {
           setActionError("");
@@ -177,70 +203,109 @@ function FamilyBody({ petId }: { petId: string }) {
 
   return (
     <>
-      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
-      <PageHeading
-        eyebrow="OUR LITTLE FAMILY"
-        title="함께 기록하는 가족"
-        body="초대 코드로 들어온 가족은 이 친구의 기록을 함께 보고 써요."
-      />
-      <div className={s.twoGrid}>
-        <section className={s.panel}>
-          <div className={s.panelHeading}>
-            <h2>함께하는 가족</h2>
-            <span className="badge">{1 + family.members.length}명</span>
+      <div className={s.page}>
+        <header className={s.heading}>
+          <p className={s.label} lang="en">FAMILY</p>
+          <div className={s.titleRow}>
+            <h1>함께 기록하는 가족</h1>
+            <RecordActionButton
+              icon="plus"
+              aria-haspopup="dialog"
+              onClick={() => inviteDialog.current?.showModal()}
+            >
+              가족 초대
+            </RecordActionButton>
           </div>
-          <PersonRow person={family.owner} note="기록과 가족을 관리해요." badge="소유주" />
-           {family.members.map((member, index) => (
+        </header>
+        <section className={s.card} aria-label="가족 구성원">
+          <div className={s.profile}>
+            <NavPetPortrait pet={pet} className={s.portrait} />
+            <h2>{pet?.name ?? "반려동물"}</h2>
+            <span className={s.count}>{1 + family.members.length}명</span>
+          </div>
+          <PersonRow person={family.owner} role="보호자" />
+          {family.members.map((member, index) => (
             <PersonRow
               key={member.memberId ?? `unknown-${index}`}
               person={member}
               note={`${dateTime(member.joinedAt)}부터 함께`}
-              badge="가족"
+              role="가족"
               action={actionFor(member)}
             />
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
         </section>
-        <section className={s.panel}>
-          <div className={s.panelHeading}>
-            <h2>가족 초대</h2>
-          </div>
-          {code ? (
-            <>
-              <div className={s.inviteLink}>
-                <strong>{code.code}</strong>
-              </div>
-              <p>
-                {dateTime(code.expiresAt)}까지 여러 명이 쓸 수 있어요.
-                이 화면을 나가면 코드를 다시 볼 수 없어요.
-              </p>
-              <button type="button" className="button secondary" onClick={() => copy(code.code)}>
-                <Icon name="copy" size={16} />
-                코드 복사
-              </button>
-            </>
-          ) : (
-            <>
-              <p>코드를 만들어 가족에게 전해 주세요. 받은 사람은 [초대 코드로 참여]에서 입력해요.</p>
-              <button type="button" className="button primary" disabled={busy} onClick={() => void issue()}>
-                초대 코드 만들기
-              </button>
-            </>
-          )}
-          {notice && <p role="status">{notice}</p>}
-          {issueError && <p className="error" role="alert">{issueError}</p>}
-        </section>
       </div>
-            <dialog ref={dialog} className="dialog" onClose={() => setConfirm(null)}
-                onCancel={(event) =>  {// 요청을 보낸 뒤에는 응답을 받을 때까지 닫지 않는다. 보내기 전에는 Esc로 닫아도 아무 일도 없다
-                    if (busy) event.preventDefault();
-                }}
+      <dialog
+        ref={inviteDialog}
+        className={`dialog ${s.inviteDialog}`}
+        aria-labelledby="family-invite-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div className={s.invite}>
+          <header className={s.inviteHeader}>
+            <div className={s.inviteIdentity}>
+              <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
+              <h2 id="family-invite-title">가족 초대</h2>
+            </div>
+            <button
+              type="button"
+              className={s.closeInvite}
+              aria-label="가족 초대 닫기"
+              onClick={() => inviteDialog.current?.close()}
             >
-                {confirm?.kind === "remove" && (
+              <Icon name="close" size={18} />
+            </button>
+          </header>
+          {invite ? (
+            <GeneratedInviteCode
+              key={invite.receivedAt}
+              invite={invite}
+              busy={busy}
+              checkInvite={checkInvite}
+              onCopied={() => setCopyToast({ text: "코드를 복사했어요." })}
+              onCopyError={setCopyError}
+              onIssue={issue}
+            />
+          ) : (
+            <div className={s.codeBox}>
+              <div className={s.codeValue}>
+                <span className={s.codePlaceholder} aria-hidden="true">········</span>
+                <span className="visually-hidden">초대 코드 발급 전</span>
+              </div>
+              <button type="button" className={s.action} disabled={busy} onClick={() => void issue()}>
+                <Icon name="plus" size={15} />
+                코드 생성
+              </button>
+            </div>
+          )}
+          <p>
+            받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요.
+            <br />
+            이 화면을 나가면 코드를 다시 볼 수 없어요.
+          </p>
+          {copyError && <p role="status">{copyError}</p>}
+          {issueError && <p className="error" role="alert">{issueError}</p>}
+        </div>
+        {copyToast && (
+          <div className="toast" role="status">
+            {copyToast.text}
+          </div>
+        )}
+      </dialog>
+      <dialog
+        ref={dialog}
+        className={`dialog ${s.memberDialog}`}
+        onClose={() => setConfirm(null)}
+        onCancel={(event) => { if (busy) event.preventDefault(); }}
+      >
+        {confirm?.kind === "remove" && (
           <>
             <h2>{confirm.member.nickname ?? "이 회원"}님을 가족에서 내보낼까요?</h2>
             <p>
-              내보내면 이 친구의 기록을 더 볼 수 없고, 그분이 만든 초대 코드도 함께 사라져요.
+              내보낸 가족은 이 친구의 기록을 더 볼 수 없어요. 이 반려동물의 초대 코드도 모두 사용할 수 없게 돼요.
               <br />
               다시 함께하려면 새 초대 코드가 필요해요.
             </p>
@@ -284,21 +349,180 @@ function FamilyBody({ petId }: { petId: string }) {
   );
 }
 
-function PersonRow({ person, note, badge, action }: {
+function GeneratedInviteCode({ invite, busy, checkInvite, onCopied, onCopyError, onIssue }: {
+  invite: IssuedInvite;
+  busy: boolean;
+  checkInvite: (code: string, signal?: AbortSignal) => Promise<number>;
+  onCopied: () => void;
+  onCopyError: (message: string) => void;
+  onIssue: () => Promise<void>;
+}) {
+  const { code } = invite;
+  const deadline = useRef(invite.deadline);
+  const [remaining, setRemaining] = useState(
+    () => Math.max(0, Math.ceil((invite.deadline - invite.receivedAt) / 1_000)),
+  );
+  const [copying, setCopying] = useState(false);
+  const copyButton = useRef<HTMLButtonElement>(null);
+  const issueButton = useRef<HTMLButtonElement>(null);
+  const moveFocusOnExpiry = useRef(false);
+  const active = remaining > 0;
+
+  const updateRemaining = useCallback(() => {
+    const secondsLeft = Math.max(0, Math.ceil((deadline.current - performance.now()) / 1_000));
+    if (secondsLeft === 0 && document.activeElement === copyButton.current) {
+      moveFocusOnExpiry.current = true;
+    }
+    setRemaining(secondsLeft);
+    return secondsLeft > 0;
+  }, []);
+
+  const verify = useCallback(async (signal?: AbortSignal) => {
+    if (!updateRemaining()) return false;
+    const startedAt = performance.now();
+    const startedAtOnDevice = Date.now();
+    const validityMs = await checkInvite(code, signal);
+    if (signal?.aborted) return false;
+    // 응답을 기다리는 동안 절전했을 수 있으므로 그 응답으로는 복사를 허용하지 않는다.
+    const elapsedDifference = (Date.now() - startedAtOnDevice) - (performance.now() - startedAt);
+    if (validityMs > 0 && Math.abs(elapsedDifference) > 2_000) {
+      throw new Error("초대 코드의 유효 시간을 다시 확인해야 해요.");
+    }
+    deadline.current = Math.min(deadline.current, startedAt + validityMs);
+    return updateRemaining();
+  }, [checkInvite, code, updateRemaining]);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    let checking = false;
+    function refresh() {
+      if (checking || document.hidden || !copyButton.current?.closest("dialog")?.open) return;
+      checking = true;
+      void verify(controller.signal).catch(() => {
+        // 복사할 때 서버 확인을 다시 시도한다.
+      }).finally(() => { checking = false; });
+    }
+    let clockOffset = Date.now() - performance.now();
+    const timer = window.setInterval(() => {
+      if (!updateRemaining()) return;
+      // 절전과 시계 변경을 구분하기 어려우므로 시계 차이가 바뀌면 서버에 확인한다.
+      const currentOffset = Date.now() - performance.now();
+      if (Math.abs(currentOffset - clockOffset) > 2_000) refresh();
+      clockOffset = currentOffset;
+    }, 1_000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("resume", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("resume", refresh);
+    };
+  }, [active, updateRemaining, verify]);
+
+  async function copy() {
+    if (busy || copying || !updateRemaining()) return;
+    setCopying(true);
+    onCopyError("");
+    const value = verify().then((valid) => valid && copyButton.current?.closest("dialog")?.open ? code : null);
+    const write = async () => {
+      // Safari에서는 클릭 이벤트 안에서 쓰기를 시작하고 검증 후에 클립보드 데이터를 넘긴다.
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        const text = value.then((verified) => {
+          if (verified === null) throw new Error("초대 코드를 복사할 수 없어요.");
+          return new Blob([verified], { type: "text/plain" });
+        });
+        const writeItem = async () => navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+        await Promise.all([text, writeItem()]);
+      } else {
+        const verified = await value;
+        if (verified !== null) await navigator.clipboard.writeText(verified);
+      }
+    };
+    const [validation, clipboard] = await Promise.allSettled([value, write()]);
+    setCopying(false);
+    if (!copyButton.current?.closest("dialog")?.open) return;
+    if (validation.status === "rejected") {
+      onCopyError("초대 코드를 확인하지 못했어요. 다시 눌러 주세요.");
+    } else if (validation.value !== null) {
+      if (clipboard.status === "fulfilled") onCopied();
+      else onCopyError("복사하지 못했어요. 코드를 직접 옮겨 적어 주세요.");
+    }
+  }
+
+  const minutes = Math.floor(remaining / 60);
+  const seconds = remaining % 60;
+  const duration = minutes > 0 ? `${minutes}분 ${seconds}초` : `${seconds}초`;
+
+  useEffect(() => {
+    if (!active && moveFocusOnExpiry.current) {
+      moveFocusOnExpiry.current = false;
+      issueButton.current?.focus();
+    }
+  }, [active]);
+
+  return (
+    <div className={s.codeBox}>
+      {active ? (
+        <>
+          <button
+            ref={copyButton}
+            type="button"
+            className={`${s.codeValue} ${s.copyCode}`}
+            autoFocus
+            aria-label={`초대 코드 복사 ${code}`}
+            aria-disabled={busy || copying}
+            onClick={() => void copy()}
+          >
+            <code>{code}</code>
+            <Icon name="copy" size={15} />
+          </button>
+          <div className={s.expiry}>
+            <span>남은 시간</span>
+            <strong>{duration}</strong>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={`${s.codeValue} ${s.expiredCode}`} role="status">만료된 코드입니다</div>
+          <button
+            ref={issueButton}
+            type="button"
+            className={s.action}
+            disabled={busy}
+            onClick={() => void onIssue()}
+          >
+            <Icon name="plus" size={15} />
+            코드 생성
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PersonRow({ person, note, role, action }: {
   person: FamilyPerson;
-  note: string;
-  badge: string;
+  note?: string;
+  role: "보호자" | "가족";
   action?: React.ReactNode;
 }) {
   const name = person.nickname ?? "알 수 없는 회원";
   return (
-    <div className={s.memberRow}>
-      <span className={s.avatar}>{name.slice(0, 1)}</span>
-      <div>
-        <strong>{name}{person.tag ? ` #${person.tag}` : ""}</strong>
-        <small>{note}</small>
+    <div className={s.member}>
+      <span className={s.avatar} aria-hidden="true">{Array.from(name)[0]}</span>
+      <div className={s.memberInfo}>
+        <strong className={s.memberName}>{name}{person.tag && <span> #{person.tag}</span>}</strong>
+        <div className={s.memberDetails}>
+          <span className={s.role}>{role}</span>
+          {note && <small>{note}</small>}
+        </div>
       </div>
-      <span className="badge">{badge}</span>
       {action}
     </div>
   );

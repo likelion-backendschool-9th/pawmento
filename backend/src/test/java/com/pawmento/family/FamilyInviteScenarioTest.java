@@ -121,8 +121,10 @@ class FamilyInviteScenarioTest {
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 		String code = JsonPath.read(body, "$.code");
 		String expiresAt = JsonPath.read(body, "$.expiresAt");
+		int remainingValidityMs = JsonPath.read(body, "$.remainingValidityMs");
 		assertThat(code).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}");
 		assertThat(Instant.parse(expiresAt)).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
+		assertThat(remainingValidityMs).isEqualTo((int) Duration.ofMinutes(10).toMillis());
 
 		issueCall(family, pet).andExpect(status().isCreated());
 
@@ -151,6 +153,51 @@ class FamilyInviteScenarioTest {
 				.contentType(MediaType.APPLICATION_JSON).content("{}")
 				.with(jwt().jwt(j -> j.subject("" + uniqueMemberId()))))
 				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	@DisplayName("#133-S24 발급자만 서버 기준 유효 시간을 확인하고 만료되거나 폐기된 코드는 0을 받는다")
+	void checkIssuedInviteCode() throws Exception {
+		long owner = uniqueMemberId();
+		long family = uniqueMemberId();
+		long pet = pet(owner);
+		saveFamily.save(PetFamilyMember.join(pet, family, NOW));
+		String ownerCode = issue(owner, pet);
+		String familyCode = issue(family, pet);
+
+		clock.setInstant(NOW.plusSeconds(30));
+		checkCall(owner, pet, ownerCode).andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingValidityMs").value(570_000));
+		checkCall(family, pet, familyCode).andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingValidityMs").value(570_000));
+		checkCall(family, pet, ownerCode).andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingValidityMs").value(0));
+		checkCall(owner, Long.MAX_VALUE, ownerCode).andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingValidityMs").value(0));
+		assertThat(codeRows(pet)).isEqualTo(2);
+
+		mvc.perform(delete("/api/v1/families/members/{memberId}", family)
+				.param("petId", Long.toString(pet))
+				.with(jwt().jwt(j -> j.subject(Long.toString(owner)))))
+				.andExpect(status().isNoContent());
+		checkCall(owner, pet, ownerCode).andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingValidityMs").value(0));
+
+		String newCode = issue(owner, pet);
+		clock.setInstant(NOW.plusSeconds(630));
+		checkCall(owner, pet, newCode).andExpect(status().isOk())
+				.andExpect(jsonPath("$.remainingValidityMs").value(0));
+		mvc.perform(post("/api/v1/families/invite-codes/check")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"petId\":%d,\"code\":\"%s\"}".formatted(pet, newCode)))
+				.andExpect(status().isUnauthorized());
+	}
+
+	private ResultActions checkCall(long member, long pet, String code) throws Exception {
+		return mvc.perform(post("/api/v1/families/invite-codes/check")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"petId\":%d,\"code\":\"%s\"}".formatted(pet, code))
+				.with(jwt().jwt(j -> j.subject(Long.toString(member)))));
 	}
 
 	@Test

@@ -1,4 +1,5 @@
 import { inquiryStatusFilters, type InquiryRevocationOutcome, type InquiryStatusFilter } from "../types/adminInquiry.ts";
+import { LOCATION_WITHDRAWAL_DAYS } from "../../inquiry/utils/inquiryForm.ts";
 
 const ANSWER_MAX = 2000;
 // API의 page는 0부터 세고 107374182까지 받는다(오프셋 page × 20이 int에 들어가는 범위, PR #976 리뷰). 화면 쪽은 1부터 센다
@@ -49,7 +50,6 @@ export function answerLength(input: string) {
 
 // 위치 철회 처리 기한 (#956-R6, 위치정보 이용약관 제8조). 보낸 날(한국 시간 날짜)에 10일을 더한다.
 // 한국 시간으로 오늘이 기한 날짜보다 뒤이고 아직 답변 대기면 기한이 지난 것이다
-export const LOCATION_WITHDRAWAL_DAYS = 10;
 const kstDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 
 export function withdrawalDeadline(createdAt: string, status: string, now: Date = new Date()) {

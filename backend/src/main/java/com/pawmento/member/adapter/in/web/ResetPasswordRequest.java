@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 // #280-R8 비밀번호 규칙은 가입(SignUpMemberRequest)과 같다. 규칙을 어기면 서비스까지 가지 않아 토큰을 쓰지 않는다 (#280-S13)
 public record ResetPasswordRequest(
 		@NotBlank(message = "이메일 주소를 확인해 주세요.")
-		@Email(message = "이메일 주소를 확인해 주세요.")
+		@Email(regexp = EmailFormat.PATTERN, message = "이메일 주소를 확인해 주세요.")
 		@Size(max = 254, message = "이메일 주소를 확인해 주세요.")
 		String email,
 

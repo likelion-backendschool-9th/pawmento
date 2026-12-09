@@ -1,5 +1,5 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type {
   FamilyList,
   FamilyPet,
@@ -55,6 +55,17 @@ export function createFamilyApi(http: ApiClient) {
       return http.post<InviteCode>("/families/invite-codes", { petId: Number(petId) });
     },
 
+    async checkCode(petId: string, code: string, signal?: AbortSignal): Promise<number> {
+      requirePetId(petId);
+      const { remainingValidityMs } = await http.post<{ remainingValidityMs: number }>(
+        "/families/invite-codes/check", { petId: Number(petId), code }, signal,
+      );
+      if (!Number.isSafeInteger(remainingValidityMs) || remainingValidityMs < 0) {
+        throw new ApplicationError("INVALID_RESPONSE", "초대 코드의 유효 시간을 확인하지 못했어요.");
+      }
+      return remainingValidityMs;
+    },
+
     async join(code: string): Promise<JoinedPet> {
       const pet = await http.post<PetDto>("/families/members", { code: code.trim() });
       return { id: toId(pet.petId), name: pet.name, tag: pet.tag };
@@ -79,7 +90,18 @@ export function createFamilyApi(http: ApiClient) {
 
     async leave(petId: string): Promise<void> {
       requirePetId(petId);
-      await http.delete(`/families/members/me?petId=${petId}`);
+      try {
+        await http.delete(`/families/members/me?petId=${petId}`);
+      } catch (cause) {
+        if (cause instanceof ApiError) {
+          switch (cause.status) {
+            case 401: throw new ApplicationError("UNAUTHORIZED", cause.message);
+            case 403: throw new ApplicationError("FORBIDDEN", cause.message);
+            case 404: throw new ApplicationError("NOT_FOUND", cause.message);
+          }
+        }
+        throw cause;
+      }
     },
   };
 }

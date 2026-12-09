@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { MorePetsCard, useMoreSelectedPet } from "./MorePetsCard";
+import { SettingsHeading } from "./SettingsHeading";
 import { SuspensionNoticeCard } from "./SuspensionNoticeCard";
 import { moreMenus } from "../utils/moreMenus";
 import { reloadSuspensionOnSettings } from "../utils/suspensionNotice";
@@ -19,10 +20,7 @@ export function MoreScreen() {
   useEffect(() => { void reloadSuspensionOnSettings(sessionSource, reloadAccount); }, [sessionSource, reloadAccount]);
   return (
     <div className={s.page}>
-      <header>
-        <p className={s.label} lang="en">SETTINGS</p>
-        <h1 className={s.title}>설정</h1>
-      </header>
+      <SettingsHeading label="SETTINGS" title="설정" />
       {/* 이용 정지 중이면 사유와 기간, 이의 신청 경로를 보인다 (#1017-R7) */}
       <SuspensionNoticeCard suspension={account.suspension} />
       <MorePetsCard />

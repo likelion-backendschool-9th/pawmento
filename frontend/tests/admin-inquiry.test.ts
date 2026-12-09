@@ -6,6 +6,9 @@ import {
   answerLength, inquirySearch, normalizeAnswerInput, parseInquiryId, parseInquiryPage, readInquirySearch,
   revocationAnswerTemplate, revocationStatusLabel, withdrawalDeadline,
 } from "../features/admin/utils/inquiryListState.ts";
+import {
+  processRevocationAndReload, REVOCATION_STATUS_UNKNOWN, revocationJobView,
+} from "../features/admin/utils/inquiryRevocationProcess.ts";
 import { createAdminInquiryApi } from "../features/inquiry/api/adminInquiryApi.ts";
 import { ApplicationError } from "../lib/application/ApplicationError.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
@@ -249,4 +252,81 @@ test("#956-S9 데모 출처도 철회를 처리하기 전에는 답변을 막고
   assert.deepEqual([erase.revocationId, erase.revocationStatus], ["9001", "PROCESSING"], "저장 위치 삭제는 작업이 생긴다");
   assert.equal(await codeOf(source.processRevocation(4)), "VALIDATION", "위치 철회가 아닌 문의는 처리하지 않는다");
   assert.equal((await source.get(2)).locationRevocation?.outcome, "MEMBER_NOT_FOUND");
+});
+
+test("#1019-S4 상세 조회로 읽은 삭제 작업은 ‘삭제 작업’이고 처리 당시라는 말이 없으며, 지우는 중이면 다시 열라는 안내가, 삭제 완료면 안내가 없다", () => {
+  const revocation = (revocationStatus: string | null, revocationId: string | null = "50") => ({ eraseStoredLocations: true,
+    outcome: "ACCEPTED" as const, processedAt: "2026.12.09 15:00", processedBy: "1", revocationId, revocationStatus });
+  const processing = revocationJobView(revocation("PROCESSING"), false)!;
+  assert.equal(processing.label, "삭제 작업");
+  assert.equal(processing.value, "ID 50 · 지우는 중");
+  assert.equal(processing.note, "저장 위치를 지우는 중이에요. 상세를 다시 열면 지금 상태를 볼 수 있어요.");
+  assert.doesNotMatch(`${processing.label}${processing.note}`, /처리 당시|6번/);
+  assert.deepEqual(revocationJobView(revocation("COMPLETED"), false), { label: "삭제 작업", value: "ID 50 · 삭제 완료", note: null });
+  assert.equal(revocationJobView(revocation(null, null), false), null, "동의만 철회면 삭제 작업 줄이 없다");
+  assert.equal(revocationJobView(revocation("PROCESSING"), true)!.label, "삭제 작업 (처리 당시)");
+});
+
+test("#1019-S6 철회를 다시 처리하면 결과는 처리 응답으로 정하고 상세를 다시 읽어 지금 상태를 보이며, 다시 읽기가 실패하면 처리 당시 값과 처리 응답의 version이 남는다", async () => {
+  const before = { ...(await createPreviewInquirySource().get(1)) };
+  // 첫 처리 응답을 잃은 뒤 다시 누른 응답: 처음 저장한 PROCESSING이다. 그 사이 작업은 끝났다
+  const processed = { outcome: "ACCEPTED" as const, processedAt: "2026.12.09 15:00", processedBy: "1", revocationId: "50",
+    revocationStatus: "PROCESSING", status: "WAITING" as const, version: before.version + 1 };
+  const current = { ...before, version: processed.version, locationRevocation: { ...before.locationRevocation!, ...processed,
+    revocationStatus: "COMPLETED" } };
+  const calls: string[] = [];
+  const source = (get: () => Promise<typeof current>) => ({
+    list: async () => { throw new Error("unused"); },
+    answer: async () => { throw new Error("unused"); },
+    processRevocation: async (id: number) => { calls.push(`POST ${id}`); return processed; },
+    get: async (id: number) => { calls.push(`GET ${id}`); return get(); },
+  });
+
+  const reloaded = await processRevocationAndReload(source(async () => current), before);
+  assert.deepEqual(calls, ["POST 1", "GET 1"], "처리한 뒤 상세를 한 번 다시 읽는다");
+  assert.equal(reloaded.processed.outcome, "ACCEPTED", "결과 안내는 처리 응답으로 정한다");
+  assert.equal(reloaded.fromProcessResponse, false);
+  assert.equal(reloaded.changedAfterProcess, false);
+  assert.deepEqual(revocationJobView(reloaded.inquiry.locationRevocation!, reloaded.fromProcessResponse),
+    { label: "삭제 작업", value: "ID 50 · 삭제 완료", note: null });
+
+  const failed = await processRevocationAndReload(source(async () => { throw new ApplicationError("NETWORK", ""); }), before);
+  assert.equal(failed.fromProcessResponse, true);
+  assert.equal(failed.inquiry.version, processed.version, "답변은 처리 응답의 version으로 저장한다");
+  assert.equal(failed.inquiry.locationRevocation!.eraseStoredLocations, before.locationRevocation!.eraseStoredLocations);
+  assert.deepEqual(revocationJobView(failed.inquiry.locationRevocation!, failed.fromProcessResponse)?.value, "ID 50 · 지우는 중");
+  assert.equal(revocationJobView(failed.inquiry.locationRevocation!, true)!.label, "삭제 작업 (처리 당시)");
+  // 다시 읽기가 실패하면 그 사이 작업이 끝났는지 모르므로 지우는 중이라고 단정하지 않는다 (PR #1085 리뷰)
+  assert.equal(revocationJobView(failed.inquiry.locationRevocation!, true)!.note, REVOCATION_STATUS_UNKNOWN);
+  assert.equal(failed.changedAfterProcess, false);
+
+  // 처리와 다시 읽기 사이에 다른 관리자가 먼저 답했으면 다시 읽은 version이 처리 응답보다 크다.
+  // 화면은 이 표시로 답변 문구를 채우지 않고 최신 답변과 충돌 안내를 보인다 (PR #1085 리뷰)
+  const answered = { ...current, version: processed.version + 1, status: "ANSWERED" as const, answer: "먼저 단 답변" };
+  const raced = await processRevocationAndReload(source(async () => answered), before);
+  assert.equal(raced.changedAfterProcess, true);
+  assert.equal(raced.inquiry.answer, "먼저 단 답변");
+
+  // 다른 관리자가 이미 처리하고 답한 문의를 열어 둔 화면에서 누르면, 처리 응답부터 답변된 version(읽은 version + 2)이다.
+  // 다시 읽은 version이 같아도 바뀐 것으로 본다 (PR #1085 재리뷰)
+  const answeredFirst = { ...processed, status: "ANSWERED" as const, version: before.version + 2 };
+  const answeredSource = (get: () => Promise<typeof current>) => ({ ...source(get),
+    processRevocation: async () => answeredFirst });
+  const sameVersion = await processRevocationAndReload(answeredSource(async () => ({ ...answered, version: answeredFirst.version })), before);
+  assert.equal(sameVersion.fromProcessResponse, false);
+  assert.equal(sameVersion.changedAfterProcess, true);
+  assert.equal(sameVersion.inquiry.answer, "먼저 단 답변");
+  // 그때 다시 읽기도 실패하면 최신 답변을 모르므로 읽은 version·답변을 남겨, 최신 불러오기 전 저장은 서버가 409로 막는다
+  const unknown = await processRevocationAndReload(answeredSource(async () => { throw new ApplicationError("NETWORK", ""); }), before);
+  assert.equal(unknown.fromProcessResponse, true);
+  assert.equal(unknown.changedAfterProcess, true);
+  assert.equal(unknown.inquiry.version, before.version, "새 version으로 저장하지 않는다");
+  assert.equal(unknown.inquiry.answer, before.answer);
+  assert.equal(unknown.inquiry.locationRevocation!.outcome, "ACCEPTED", "처리 결과는 보인다");
+
+  const denied = await processRevocationAndReload(source(async () => { throw new ApplicationError("FORBIDDEN", ""); }), before);
+  assert.equal((denied.reloadError as ApplicationError).code, "FORBIDDEN", "권한 거절은 화면이 다른 요청과 같이 처리한다");
+
+  await assert.rejects(processRevocationAndReload({ ...source(async () => current),
+    processRevocation: async () => { throw new ApplicationError("NOT_FOUND", ""); } }, before), "처리 실패는 다시 읽지 않고 그대로 알린다");
 });

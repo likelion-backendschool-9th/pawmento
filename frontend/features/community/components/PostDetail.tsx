@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Photo } from "@/components/Photo";
 import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
@@ -366,6 +366,27 @@ export function ServerPostDetail({
   const reportDialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const registeredView = useRef<string>(undefined);
+  const post = loaded.post;
+  const viewPostId = loaded.hasPublicServerResult && loaded.status === "found" && post?.hidden === false
+    ? post.id
+    : undefined;
+
+  useLayoutEffect(() => {
+    if (viewPostId === undefined || registeredView.current === viewPostId) return;
+
+    const registerWhenVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", registerWhenVisible);
+      registeredView.current = viewPostId;
+      void api.registerView(viewPostId).catch(() => {});
+    };
+
+    document.addEventListener("visibilitychange", registerWhenVisible);
+    registerWhenVisible();
+    return () => document.removeEventListener("visibilitychange", registerWhenVisible);
+  }, [api, viewPostId]);
+
   if (loaded.status === "missing") return <PostNotFound />;
   if (loaded.status === "error")
     return (
@@ -376,7 +397,6 @@ export function ServerPostDetail({
         </button>
       </div>
     );
-  const post = loaded.post;
   if (!post) return <LifeStatus loading />;
   const mine = isMine(post.authorId, app.account?.id);
   const authorHref = authorFeedHref(post.author, mine);
