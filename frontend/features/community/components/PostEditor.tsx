@@ -297,8 +297,10 @@ function ServerPostForm({
     if (submitting.current || !canSubmit || !saveState.canSave) return;
     const form = event.currentTarget;
     const { attachmentIds } = saveState;
+    // 제목 입력칸은 값에서 줄바꿈을 지운다. 고치지 않은 제목은 상태에 든 원래 값을 보낸다.
     const input = {
       ...readPostFields(form),
+      title,
       ...(post || attachmentIds.length > 0 ? { attachmentIds } : {}),
     };
     submitting.current = true;
@@ -340,6 +342,7 @@ function ServerPostForm({
           attachmentIds.some((id, index) => id !== saved[index].assetId);
         failedDraft = savePostDraft(draftKey, {
           ...readPostFields(form),
+          title,
           error: photosChanged ? `${errorMessage} 사진 변경 사항은 다시 적용해 주세요.` : errorMessage,
         });
       }
@@ -386,6 +389,11 @@ function ServerPostForm({
             <span>{post ? "저장" : "등록"}</span>
           </button>
         </div>
+        {error && (
+          <div className={styles.toolbarError}>
+            <LifeStatus error={error} />
+          </div>
+        )}
       </header>
       <div className={styles.fields}>
         <div
@@ -473,7 +481,6 @@ function ServerPostForm({
         </div>
         <ServerPostPhotos uploads={uploads} busy={busy} />
         <div className="form-stack">
-          <LifeStatus error={error} />
           {!saveState.canSave && <p className={styles.notice} role="status">{saveState.message}</p>}
         </div>
       </div>

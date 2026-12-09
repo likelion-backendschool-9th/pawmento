@@ -57,6 +57,17 @@ test("#1091-S7 수정은 유효한 입력이나 사진 순서가 달라졌을 �
     assert.equal(canSave(changes), true, JSON.stringify(changes));
   }
   assert.equal(canSave({ body: "오늘" }), false, "본문을 고쳤다가 원래 값으로 되돌림");
+  const multiline = { ...editing, title: "첫 줄\n둘째 줄" };
+  assert.equal(
+    canSubmitPost({ current: multiline, original: multiline, photosReady: true, busy: false }),
+    false,
+    "줄바꿈이 든 제목을 고치지 않으면 변경으로 보지 않음",
+  );
+  assert.equal(
+    canSubmitPost({ current: { ...multiline, body: "오늘은" }, original: multiline, photosReady: true, busy: false }),
+    true,
+    "줄바꿈이 든 제목의 글도 본문만 고쳐 저장할 수 있음",
+  );
   assert.equal(canSave({ category: "CARE", title: "" }), false);
   assert.equal(canSave({ category: "CARE", body: " \t" }), false);
   for (const photoState of blockedPhotoStates) {

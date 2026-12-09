@@ -19,6 +19,7 @@
 }
 
 .toolbarInner,
+.toolbarError,
 .fields {
   width: min(100%, var(--editor-width));
   margin-inline: auto;
@@ -32,6 +33,10 @@
   gap: .5rem;
   min-height: 64px;
 }
+
+.toolbarError { padding-block-end: .6rem; }
+
+.toolbarError > p { margin: 0; }
 
 .back {
   display: flex;
