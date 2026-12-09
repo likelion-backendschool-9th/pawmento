@@ -2,6 +2,7 @@ package com.pawmento.family.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,8 @@ class PetInviteCodeTest {
 	void usableOnlyBeforeExpiry() {
 		PetInviteCode code = PetInviteCode.issue(10L, HASH, 1L, NOW);
 		Instant expiresAt = code.getExpiresAt();
+		// 10분 동안 쓸 수 있다 (12/9 QA, #1046)
+		assertThat(expiresAt).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
 
 		assertThat(code.isUsableAt(NOW)).isTrue();
 		assertThat(code.isUsableAt(expiresAt.minusNanos(1))).isTrue();

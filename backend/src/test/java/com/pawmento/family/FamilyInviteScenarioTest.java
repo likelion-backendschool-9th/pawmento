@@ -122,7 +122,7 @@ class FamilyInviteScenarioTest {
 		String code = JsonPath.read(body, "$.code");
 		String expiresAt = JsonPath.read(body, "$.expiresAt");
 		assertThat(code).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}");
-		assertThat(Instant.parse(expiresAt)).isEqualTo(NOW.plus(Duration.ofHours(24)));
+		assertThat(Instant.parse(expiresAt)).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
 
 		issueCall(family, pet).andExpect(status().isCreated());
 
@@ -154,7 +154,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S3 유효한 코드로 가족이 되고(200, petId·반려동물 이름·태그), 코드 재사용은 404, 공백 코드는 400이다")
+	@DisplayName("#133-S3 유효한 코드로 여러 명이 가족이 되고(200, petId·반려동물 이름·태그) 코드는 남는다. 이미 가족이 된 회원이 다시 쓰면 409, 공백 코드는 400이다")
 	void joinWithCode() throws Exception {
 		long owner = uniqueMemberId();
 		long joiner = uniqueMemberId();
@@ -169,11 +169,17 @@ class FamilyInviteScenarioTest {
 				.andExpect(jsonPath("$.tag").value(
 						jdbc.queryForObject("select tag from pets where id = ?", String.class, pet)));
 		assertThat(access.check(new CheckPetAccessQuery(pet, joiner)).role()).isEqualTo("FAMILY");
-		assertThat(codeRows(pet)).isZero();
+		// 쓴 코드는 지우지 않는다. 만료 전에는 다른 회원도 같은 코드로 가족이 된다 (12/9 QA, #1046)
+		assertThat(codeRows(pet)).isEqualTo(1);
 
-		joinCall(uniqueMemberId(), code)
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		long second = uniqueMemberId();
+		joinCall(second, code).andExpect(status().isOk());
+		assertThat(memberships(pet, second)).isEqualTo(1);
+
+		joinCall(joiner, code)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"));
+		assertThat(memberships(pet, joiner)).isEqualTo(1);
 
 		joinCall(uniqueMemberId(), " ").andExpect(status().isBadRequest());
 	}
@@ -190,8 +196,8 @@ class FamilyInviteScenarioTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
-		// 만료 시각 정각부터는 쓸 수 없다
-		clock.setInstant(NOW.plus(Duration.ofHours(24)));
+		// 만료 시각(발급 10분 뒤) 정각부터는 쓸 수 없다
+		clock.setInstant(NOW.plus(Duration.ofMinutes(10)));
 		joinCall(joiner, code)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
@@ -261,7 +267,7 @@ class FamilyInviteScenarioTest {
 			blockedOnPetsLock();
 
 			// 기다리는 사이 만료 시각이 지나고, 그다음에 잠금이 풀린다
-			clock.setInstant(NOW.plus(Duration.ofHours(24)).plusSeconds(1));
+			clock.setInstant(NOW.plus(Duration.ofMinutes(10)).plusSeconds(1));
 			release.countDown();
 			holder.get(5, TimeUnit.SECONDS);
 
@@ -272,7 +278,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S5 두 회원이 같은 코드로 동시에 가입하면 한 명만 가족이 되고 다른 한 명은 404다")
+	@DisplayName("#133-S5 [동시성] 두 회원이 같은 코드로 동시에 가입하면 둘 다 가족이 되고 코드는 남는다")
 	void sameCodeAtOnce() throws Exception {
 		long owner = uniqueMemberId();
 		long pet = pet(owner);
@@ -284,13 +290,15 @@ class FamilyInviteScenarioTest {
 				() -> join.join(new JoinFamilyCommand(d, code)),
 				() -> join.join(new JoinFamilyCommand(e, code)));
 
-		assertThat(failures).hasSize(1).first().isInstanceOf(InviteCodeNotFoundException.class);
-		assertThat(memberships(pet, d) + memberships(pet, e)).isEqualTo(1);
-		assertThat(codeRows(pet)).isZero();
+		// 코드를 지우지 않으므로 차례로 처리돼 둘 다 성공한다 (#1046)
+		assertThat(failures).isEmpty();
+		assertThat(memberships(pet, d)).isEqualTo(1);
+		assertThat(memberships(pet, e)).isEqualTo(1);
+		assertThat(codeRows(pet)).isEqualTo(1);
 	}
 
 	@Test
-	@DisplayName("#133-S19 같은 회원이 다른 코드 두 개로 동시에 가입하면 하나는 성공, 하나는 409이고, 409 쪽 코드는 남아 다른 회원이 쓸 수 있다")
+	@DisplayName("#133-S19 같은 회원이 다른 코드 두 개로 동시에 가입하면 하나는 성공, 하나는 409이고, 두 코드는 남아 다른 회원이 쓸 수 있다")
 	void sameMemberTwoCodesAtOnce() throws Exception {
 		long owner = uniqueMemberId();
 		long pet = pet(owner);
@@ -304,27 +312,18 @@ class FamilyInviteScenarioTest {
 
 		assertThat(failures).hasSize(1).first().isInstanceOf(AlreadyFamilyException.class);
 		assertThat(memberships(pet, d)).isEqualTo(1);
-		assertThat(codeRows(pet)).isEqualTo(1);
+		// 쓴 코드도 지우지 않는다 (#1046)
+		assertThat(codeRows(pet)).isEqualTo(2);
 
-		// 어느 쪽이 남았는지는 순서에 달려 있으니, 둘 다 시도해 남은 코드로 다른 회원이 가족이 되는지 본다
 		long other = uniqueMemberId();
-		int joined = 0;
-		for (String code : List.of(k1, k2)) {
-			try {
-				join.join(new JoinFamilyCommand(other, code));
-				joined++;
-			}
-			catch (InviteCodeNotFoundException alreadyUsed) {
-				// 먼저 쓰인 코드
-			}
-		}
-		assertThat(joined).isEqualTo(1);
+		join.join(new JoinFamilyCommand(other, k1));
+		join.join(new JoinFamilyCommand(uniqueMemberId(), k2));
 		assertThat(memberships(pet, other)).isEqualTo(1);
-		assertThat(codeRows(pet)).isZero();
+		assertThat(codeRows(pet)).isEqualTo(2);
 	}
 
 	@Test
-	@DisplayName("#133-S19 멤버십 저장이 실패하면 가입은 오류이고, 소비한 코드는 롤백되어 다시 쓸 수 있다")
+	@DisplayName("#133-S19 멤버십 저장이 실패하면 가입은 오류이고, 코드는 그대로 남아 다시 쓸 수 있다")
 	void failedSaveRollsBackConsumedCode() {
 		long owner = uniqueMemberId();
 		long joiner = uniqueMemberId();
@@ -343,7 +342,7 @@ class FamilyInviteScenarioTest {
 
 		join.join(new JoinFamilyCommand(joiner, code));
 		assertThat(memberships(pet, joiner)).isEqualTo(1);
-		assertThat(codeRows(pet)).isZero();
+		assertThat(codeRows(pet)).isEqualTo(1);
 	}
 
 	@Test
@@ -353,13 +352,13 @@ class FamilyInviteScenarioTest {
 		long pet = pet(owner);
 		long otherOwner = uniqueMemberId();
 		long otherPet = pet(otherOwner);
-		issue(owner, pet);                    // NOW 발급 → NOW+24h 만료
+		issue(owner, pet);                    // NOW 발급 → NOW+10분 만료
 		issue(otherOwner, otherPet);          // 다른 반려동물, 같이 만료됨
-		clock.setInstant(NOW.plus(Duration.ofHours(1)));
-		String stillValid = issue(owner, pet); // NOW+25h 만료
+		clock.setInstant(NOW.plus(Duration.ofMinutes(5)));
+		String stillValid = issue(owner, pet); // NOW+15분 만료
 
 		// 첫 코드의 만료 시각 정각. 가입 기준(expires_at > now)으로는 이미 쓸 수 없는 코드다
-		clock.setInstant(NOW.plus(Duration.ofHours(24)));
+		clock.setInstant(NOW.plus(Duration.ofMinutes(10)));
 		// 권한이 없거나 없는 반려동물이면 거절만 하고 만료된 코드를 정리하지 않는다
 		issueCall(uniqueMemberId(), pet).andExpect(status().isForbidden());
 		issueCall(owner, Long.MAX_VALUE).andExpect(status().isNotFound());
@@ -402,7 +401,7 @@ class FamilyInviteScenarioTest {
 			jdbc.update("delete from pet_invite_codes where code_hash = ?", hash);
 			jdbc.update("insert into pet_invite_codes (pet_id, code_hash, issuer_member_id, expires_at, created_at)"
 					+ " values (?, ?, ?, ?, ?)",
-					otherPet, hash, otherOwner, Timestamp.from(NOW.plus(Duration.ofHours(24))), Timestamp.from(NOW));
+					otherPet, hash, otherOwner, Timestamp.from(NOW.plus(Duration.ofMinutes(10))), Timestamp.from(NOW));
 
 			release.countDown();
 			holder.get(5, TimeUnit.SECONDS);

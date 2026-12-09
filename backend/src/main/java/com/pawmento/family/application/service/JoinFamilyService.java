@@ -12,7 +12,6 @@ import com.pawmento.family.application.port.in.JoinFamilyResult;
 import com.pawmento.family.application.port.in.JoinFamilyUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
 import com.pawmento.family.application.port.out.CheckMemberWithdrawnPort;
-import com.pawmento.family.application.port.out.ConsumePetInviteCodePort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.family.application.port.out.LoadPetInviteCodePort;
 import com.pawmento.family.application.port.out.LoadPetSummaryPort;
@@ -36,8 +35,6 @@ public class JoinFamilyService implements JoinFamilyUseCase {
     private final LockPetOwnerPort lockPetOwnerPort;
 
     private final LoadPetFamilyMemberPort loadPetFamilyMemberPort;
-
-    private final ConsumePetInviteCodePort consumePetInviteCodePort;
 
     private final SavePetFamilyMemberPort savePetFamilyMemberPort;
 
@@ -80,9 +77,7 @@ public class JoinFamilyService implements JoinFamilyUseCase {
             throw new AlreadyFamilyException();
         }
 
-        if (!consumePetInviteCodePort.consume(code.getId(), now)) {
-            throw new InviteCodeNotFoundException();
-        }
+        // 코드는 지우지 않는다. 만료 전에는 여러 명이 같은 코드로 가족이 된다 (#1046)
 
         savePetFamilyMemberPort.save(PetFamilyMember.join(petId, command.memberId(), now));
 

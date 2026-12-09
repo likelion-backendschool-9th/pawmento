@@ -211,7 +211,7 @@ function FamilyBody({ petId }: { petId: string }) {
                 <strong>{code.code}</strong>
               </div>
               <p>
-                {dateTime(code.expiresAt)}까지 한 번만 쓸 수 있어요.
+                {dateTime(code.expiresAt)}까지 여러 명이 쓸 수 있어요.
                 이 화면을 나가면 코드를 다시 볼 수 없어요.
               </p>
               <button type="button" className="button secondary" onClick={() => copy(code.code)}>

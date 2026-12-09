@@ -8,7 +8,8 @@ import lombok.Getter;
 @Getter
 public class PetInviteCode {
 
-    public static final Duration VALID_FOR = Duration.ofHours(24);
+    // 10분 동안 여러 명이 같은 코드로 가족이 될 수 있다. 써도 지우지 않고 만료로만 막는다 (12/9 QA, #1046)
+    public static final Duration VALID_FOR = Duration.ofMinutes(10);
 
     private Long id;
 
