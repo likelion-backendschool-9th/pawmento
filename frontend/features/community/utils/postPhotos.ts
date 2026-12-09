@@ -1,3 +1,5 @@
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import { mediaFailure, type createMediaUploadApi } from "../../media/api/mediaUploadApi.ts";
 import { FILE_BYTES } from "../../media/utils/photoInput.ts";
 import type { PostAttachment } from "../types/post.ts";
 
@@ -22,6 +24,12 @@ export type NewPostPhoto<FileType extends PhotoFile = PhotoFile> =
 
 export type PostPhoto<FileType extends PhotoFile = PhotoFile> = ExistingPostPhoto | NewPostPhoto<FileType>;
 export type PostPhotoKey = Pick<ExistingPostPhoto, "kind" | "assetId"> | Pick<NewPostPhoto, "kind" | "localId">;
+
+type DeletedPostPhoto<FileType extends PhotoFile> = Readonly<{ photo: PostPhoto<FileType>; index: number }>;
+export type PostPhotoList<FileType extends PhotoFile = PhotoFile> = Readonly<{
+  photos: readonly PostPhoto<FileType>[];
+  deletedPhoto: DeletedPostPhoto<FileType> | null;
+}>;
 
 // 사진 준비를 기다리는 동안 목록이 바뀔 수 있어 새로 추가할 항목만 돌려준다.
 export async function selectPostPhotos<FileType extends PhotoFile>(
@@ -78,6 +86,10 @@ export function getPostPhotoCancellationIds(photos: readonly PostPhoto[]): strin
   );
 }
 
+export function cancelPostPhotoAssets(assetIds: readonly string[], cancel: (assetId: string) => Promise<unknown>) {
+  for (const assetId of assetIds) void cancel(assetId);
+}
+
 export function matchesPhoto(photo: PostPhoto, key: PostPhotoKey): boolean {
   return photo.kind === "existing"
     ? key.kind === "existing" && photo.assetId === key.assetId
@@ -98,9 +110,143 @@ export function movePostPhoto<FileType extends PhotoFile>(
 ): readonly PostPhoto<FileType>[] {
   const from = photos.findIndex((photo) => matchesPhoto(photo, key));
   const to = from + (direction === "forward" ? -1 : 1);
-  if (from < 0 || to < 0 || to >= photos.length) return photos;
+  return movePhotoBetweenIndices(photos, from, to);
+}
 
+export function movePostPhotoToIndex<FileType extends PhotoFile>(
+  photos: readonly PostPhoto<FileType>[],
+  key: PostPhotoKey,
+  to: number,
+): readonly PostPhoto<FileType>[] {
+  const from = photos.findIndex((photo) => matchesPhoto(photo, key));
+  return movePhotoBetweenIndices(photos, from, to);
+}
+
+function movePhotoBetweenIndices<FileType extends PhotoFile>(
+  photos: readonly PostPhoto<FileType>[],
+  from: number,
+  to: number,
+): readonly PostPhoto<FileType>[] {
+  const photo = photos[from];
+  if (!photo || !Number.isInteger(to) || to < 0 || to >= photos.length || from === to) return photos;
   const reordered = [...photos];
-  [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+  reordered.splice(from, 1);
+  reordered.splice(to, 0, photo);
   return reordered;
+}
+
+export function getRepresentativePostPhoto<FileType extends PhotoFile>(photos: readonly PostPhoto<FileType>[]) {
+  return photos[0] ?? null;
+}
+
+export function clearDeletedPostPhoto(list: PostPhotoList) {
+  const photo = list.deletedPhoto?.photo;
+  // 전송 중이었던 자산은 삭제 시점 또는 발급 응답을 받았을 때 취소한다.
+  const cancellationIds = photo && !(photo.kind === "new" && photo.status === "uploading")
+    ? getPostPhotoCancellationIds([photo])
+    : [];
+  return { deletedPhoto: null, cancellationIds };
+}
+
+export function getPostPhotoDraftCancellationIds(list: PostPhotoList): string[] {
+  return [...getPostPhotoCancellationIds(list.photos), ...clearDeletedPostPhoto(list).cancellationIds];
+}
+
+export function editPostPhoto<FileType extends PhotoFile>(
+  list: PostPhotoList<FileType>,
+  key: PostPhotoKey,
+  replacement?: NewPostPhoto<FileType>,
+) {
+  const index = list.photos.findIndex((photo) => matchesPhoto(photo, key));
+  const removed = list.photos[index];
+  if (!removed) return null;
+  const photos = replacement ? list.photos.map((photo, position) => position === index ? replacement : photo)
+    : removePostPhoto(list.photos, key);
+  const { cancellationIds } = clearDeletedPostPhoto(list);
+  const uploading = removed.kind === "new" && removed.status === "uploading";
+  if (replacement || uploading) cancellationIds.push(...getPostPhotoCancellationIds([removed]));
+  return { photos, deletedPhoto: replacement ? null : { photo: removed, index }, removed, cancellationIds };
+}
+
+export function canUndoPostPhotoDeletion(list: PostPhotoList): boolean {
+  return list.deletedPhoto !== null && list.photos.length < MAX_PHOTOS;
+}
+
+export function undoPostPhotoDeletion<FileType extends PhotoFile>(list: PostPhotoList<FileType>, newLocalId: () => string) {
+  const deleted = list.deletedPhoto;
+  if (!deleted || !canUndoPostPhotoDeletion(list)) return null;
+  const { photo, index } = deleted;
+  const restored: PostPhoto<FileType> = photo.kind === "new" && photo.status === "uploading"
+    ? { ...photo, localId: newLocalId(), status: "prepared", assetId: null }
+    : photo;
+  const photos = [...list.photos];
+  photos.splice(index, 0, restored);
+  return { photos, deletedPhoto: null, restored };
+}
+
+const POLL_TIMEOUT_MS = 120_000;
+
+function waitForPoll(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+export async function uploadPostPhoto({
+  api, photo, controller, stillListed, update, cancel,
+}: {
+  api: Pick<ReturnType<typeof createMediaUploadApi>, "create" | "upload" | "get">;
+  photo: NewPostPhoto<File>;
+  controller: AbortController;
+  stillListed: () => boolean;
+  update: (photo: NewPostPhoto<File>) => void;
+  cancel: (assetId: string) => Promise<unknown>;
+}) {
+  const { signal } = controller;
+  let assetId: string | null = null;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  update({ ...photo, status: "uploading", assetId: null, submitted: false });
+
+  try {
+    // 발급 응답이 늦게 와도 자산 ID를 받아 취소할 수 있어야 한다.
+    let asset = await api.create(null, photo.file);
+    assetId = asset.assetId;
+    if (!stillListed()) {
+      void cancel(assetId);
+      return;
+    }
+    update({ ...photo, status: "uploading", assetId, submitted: false });
+    if (asset.status !== "PENDING") throw Error(`사진 업로드 시작 상태: ${asset.status}`);
+    asset = await api.upload(null, assetId, photo.file, signal);
+
+    for (let polls = 0; stillListed() && (asset.status === "UPLOADING" || asset.status === "PROCESSING"); polls++) {
+      timeout ??= setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
+      await waitForPoll(polls < 10 ? 2_000 : 5_000, signal);
+      if (!stillListed()) break;
+      signal.throwIfAborted();
+      asset = await api.get(null, assetId, signal, "IMAGE");
+    }
+
+    if (!stillListed()) return;
+    signal.throwIfAborted();
+    if (asset.status !== "READY") throw Error(`사진 업로드 결과 상태: ${asset.status}`);
+    update({ ...photo, status: "ready", assetId, submitted: false });
+  } catch (cause) {
+    if (!stillListed()) return;
+    const message = cause instanceof ApplicationError && "status" in cause && cause.status === 403
+      ? "사진에 접근할 수 없어요."
+      : mediaFailure(cause).message;
+    update({ ...photo, status: "failed", assetId, submitted: false, message });
+  } finally {
+    clearTimeout(timeout);
+  }
 }

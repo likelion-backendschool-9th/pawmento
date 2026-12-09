@@ -1,13 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createPostApi } from "../features/community/api/postApi.ts";
+import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
+import { createApiClient } from "../lib/http/apiClient.ts";
 import {
+  cancelPostPhotoAssets,
+  canUndoPostPhotoDeletion,
+  clearDeletedPostPhoto,
+  editPostPhoto,
   getPostPhotoCancellationIds,
+  getPostPhotoDraftCancellationIds,
   getPostPhotoSaveState,
+  getRepresentativePostPhoto,
+  matchesPhoto,
   movePostPhoto,
+  movePostPhotoToIndex,
   removePostPhoto,
   selectPostPhotos,
+  undoPostPhotoDeletion,
+  uploadPostPhoto,
   type ExistingPostPhoto,
   type NewPostPhoto,
+  type PostPhotoList,
 } from "../features/community/utils/postPhotos.ts";
 
 const MiB = 1024 * 1024;
@@ -112,4 +126,180 @@ test("#605-S5 올리는 중에도 한 칸씩 이동하며 맨 앞과 맨 뒤의 
   assert.deepEqual(getPostPhotoSaveState(completed), { canSave: true, attachmentIds: ["22", "21", "11"] });
   assert.deepEqual(movePostPhoto(front, pending, "forward"), front);
   assert.deepEqual(movePostPhoto(front, original, "backward"), front);
+});
+
+test("#1091-S8 맨 앞으로 옮긴 사진이 대표가 되고 삭제 뒤에는 남은 순서로 저장한다", () => {
+  const [p1, p2, p3] = ["p1", "p2", "p3"].map((id) => ready(id));
+  const photos = movePostPhotoToIndex([p1, p2, p3], p3, 0);
+  assert.deepEqual(photos, [p3, p1, p2]);
+  assert.equal(getRepresentativePostPhoto(photos), p3);
+
+  const deletion = editPostPhoto({ photos, deletedPhoto: null }, p3);
+  assert.ok(deletion);
+  assert.deepEqual(deletion.photos, [p1, p2]);
+  assert.equal(getRepresentativePostPhoto(deletion.photos), p1);
+  assert.deepEqual(getPostPhotoSaveState(deletion.photos), { canSave: true, attachmentIds: ["p1", "p2"] });
+});
+
+const purpose = "COMMUNITY_POST_ATTACHMENT";
+
+function photoRequests(respond: (url: string, init?: RequestInit) => Response | Promise<Response>) {
+  const requests: string[] = [];
+  const http = createApiClient({ baseUrl: "", fetch: async (input, init) => {
+    const url = String(input);
+    requests.push(`${init?.method} ${url}`);
+    if (init?.method === "DELETE") return new Response(null, { status: 202 });
+    return respond(url, init);
+  } });
+  const api = createMediaUploadApi(http, purpose);
+  return { http, api, requests, cancel: (id: string) => api.cancel(null, id) };
+}
+
+test("#1091-S12 삭제한 자산은 되돌리기에 쓰고 다음 삭제·저장 성공·화면 이탈 때 정리한다", async () => {
+  const response = Promise.withResolvers<Response>();
+  let saveBody: unknown;
+  const { http, requests, cancel } = photoRequests((url, init) => {
+    assert.equal(url, "/posts");
+    saveBody = JSON.parse(String(init?.body));
+    return response.promise;
+  });
+  const [n1, n2, e1] = [ready("11"), ready("12"), existing("91")];
+  const original = { photos: [e1, n1, n2], deletedPhoto: null };
+  const removed = editPostPhoto(original, n1);
+  assert.ok(removed);
+  cancelPostPhotoAssets(removed.cancellationIds, cancel);
+  assert.deepEqual(removed.photos, [e1, n2]);
+  assert.equal(requests.length, 0);
+
+  const restored = undoPostPhotoDeletion(removed, () => "새-id");
+  assert.ok(restored);
+  assert.deepEqual(restored.photos, [e1, n1, n2]);
+  assert.equal(restored.photos[1], n1);
+  assert.equal(requests.length, 0);
+
+  const removedAgain = editPostPhoto(restored, n1);
+  assert.ok(removedAgain);
+  cancelPostPhotoAssets(removedAgain.cancellationIds, cancel);
+  const lastRemoval = editPostPhoto(removedAgain, n2);
+  assert.ok(lastRemoval);
+  cancelPostPhotoAssets(lastRemoval.cancellationIds, cancel);
+  assert.deepEqual(requests, ["DELETE /media/11"]);
+  assert.equal(undoPostPhotoDeletion(lastRemoval, () => "새-id")?.restored, n2);
+  assert.deepEqual(lastRemoval.photos, [e1]);
+
+  const state = getPostPhotoSaveState(lastRemoval.photos);
+  assert.ok(state.canSave);
+  const save = createPostApi(http).create({ category: "LIFE", title: "산책", body: "오늘", attachmentIds: state.attachmentIds });
+  assert.deepEqual(saveBody, { category: "LIFE", title: "산책", body: "오늘", attachmentIds: [91] });
+  assert.deepEqual(requests, ["DELETE /media/11", "POST /posts"]);
+  response.resolve(Response.json({ postId: 7 }, { status: 201 }));
+  assert.equal(await save, "7");
+  const cleared = clearDeletedPostPhoto(lastRemoval);
+  cancelPostPhotoAssets(cleared.cancellationIds, cancel);
+  cancelPostPhotoAssets(getPostPhotoDraftCancellationIds({ ...lastRemoval, deletedPhoto: cleared.deletedPhoto }), cancel);
+  assert.deepEqual(requests, ["DELETE /media/11", "POST /posts", "DELETE /media/12"]);
+
+  const n3 = ready("13");
+  const leaving = editPostPhoto({ photos: [n3], deletedPhoto: null }, n3);
+  assert.ok(leaving);
+  cancelPostPhotoAssets(leaving.cancellationIds, cancel);
+  assert.equal(requests.includes("DELETE /media/13"), false);
+  cancelPostPhotoAssets(getPostPhotoDraftCancellationIds(leaving), cancel);
+  assert.deepEqual(requests, ["DELETE /media/11", "POST /posts", "DELETE /media/12", "DELETE /media/13"]);
+});
+
+test("#1091-S12 교체는 같은 자리에 넣고 빠진 새 사진만 즉시 취소한다", () => {
+  const { requests, cancel } = photoRequests(() => { throw Error("예상하지 않은 요청"); });
+  const [e1, n4, other] = [existing("91"), ready("14"), existing("92")];
+  const firstReplacement = ready("15");
+  const changed = editPostPhoto({ photos: [other, e1, n4], deletedPhoto: null }, e1, firstReplacement);
+  assert.ok(changed);
+  cancelPostPhotoAssets(changed.cancellationIds, cancel);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(changed.photos, [other, firstReplacement, n4]);
+  assert.deepEqual(getPostPhotoSaveState(changed.photos), { canSave: true, attachmentIds: ["92", "15", "14"] });
+
+  const secondReplacement = ready("16");
+  const replaced = editPostPhoto(changed, n4, secondReplacement);
+  assert.ok(replaced);
+  cancelPostPhotoAssets(replaced.cancellationIds, cancel);
+  assert.deepEqual(requests, ["DELETE /media/14"]);
+  assert.deepEqual(replaced.photos, [other, firstReplacement, secondReplacement]);
+  assert.equal(canUndoPostPhotoDeletion(replaced), false);
+  assert.equal(undoPostPhotoDeletion(replaced, () => "새-id"), null);
+});
+
+test("#1091-S12 [경계] 다섯 장을 채우면 되돌릴 수 없고 한도가 차도 교체할 수 있다", () => {
+  const photos = ["1", "2", "3", "4", "5"].map(existing);
+  const removed = editPostPhoto({ photos, deletedPhoto: null }, photos[0]);
+  assert.ok(removed);
+  assert.equal(canUndoPostPhotoDeletion(removed), true);
+  const full = { ...removed, photos: [...removed.photos, ready("6")] };
+  assert.equal(canUndoPostPhotoDeletion(full), false);
+  assert.equal(undoPostPhotoDeletion(full, () => "새-id"), null);
+
+  const replacement = ready("7");
+  const replaced = editPostPhoto(full, photos[1], replacement);
+  assert.ok(replaced);
+  assert.deepEqual(replaced.photos, [replacement, ...full.photos.slice(1)]);
+  assert.equal(replaced.photos.length, 5);
+});
+
+test("#1091-S12 [동시성] 발급 중 삭제하고 되돌리면 새 요청을 보내고 늦게 받은 옛 자산만 취소한다", async () => {
+  const first = Promise.withResolvers<Response>();
+  const second = Promise.withResolvers<Response>();
+  const waiting = [first, second];
+  const file = new File(["jpeg"], "n5.jpg", { type: "image/jpeg" });
+  const asset = (assetId: string, status: "PENDING" | "READY") => ({
+    assetId, status, petId: null, purpose, type: "IMAGE", expiresAt: "2030-01-01T00:00:00Z",
+    mimeType: file.type, sizeBytes: file.size,
+  });
+  const { api, cancel, requests } = photoRequests((url, init) => {
+    if (url === "/media/uploads") {
+      const request = waiting.shift();
+      assert.ok(request);
+      assert.equal(JSON.parse(String(init?.body)).filename, "n5.jpg");
+      return request.promise;
+    }
+    assert.equal(url, "/media/22/content");
+    return Response.json(asset("22", "READY"));
+  });
+  const n5: NewPostPhoto<File> = { kind: "new", localId: "n5", file, status: "prepared", assetId: null, submitted: false };
+  let list: PostPhotoList<File> = { photos: [n5], deletedPhoto: null };
+  function upload(photo: NewPostPhoto<File>, controller: AbortController) {
+    return uploadPostPhoto({
+      api, photo, controller, cancel,
+      stillListed: () => list.photos.some((item) => matchesPhoto(item, photo)),
+      update: (next) => { list = { ...list, photos: list.photos.map((item) => matchesPhoto(item, next) ? next : item) }; },
+    });
+  }
+
+  const controller = new AbortController();
+  const firstUpload = upload(n5, controller);
+  const removed = editPostPhoto(list, n5);
+  assert.ok(removed);
+  list = removed;
+  controller.abort();
+  cancelPostPhotoAssets(removed.cancellationIds, cancel);
+  assert.deepEqual(list.photos, []);
+
+  const restored = undoPostPhotoDeletion(list, () => "n5-다시");
+  assert.ok(restored?.restored.kind === "new");
+  list = restored;
+  assert.equal(list.photos[0], restored.restored);
+  assert.equal(restored.restored.file, file);
+  assert.notEqual(restored.restored.localId, n5.localId);
+  const secondUpload = upload(restored.restored, new AbortController());
+  assert.deepEqual(requests, ["POST /media/uploads", "POST /media/uploads"]);
+
+  first.resolve(Response.json(asset("21", "PENDING"), { status: 201 }));
+  await firstUpload;
+  assert.deepEqual(requests, ["POST /media/uploads", "POST /media/uploads", "DELETE /media/21"]);
+  assert.equal(list.photos[0].assetId, null);
+  second.resolve(Response.json(asset("22", "PENDING"), { status: 201 }));
+  await secondUpload;
+  assert.deepEqual(requests.filter((request) => request.startsWith("DELETE ")), ["DELETE /media/21"]);
+  assert.deepEqual(requests.filter((request) => request.endsWith("/content")), ["POST /media/22/content"]);
+  assert.deepEqual(list.photos, [{ ...restored.restored, status: "ready", assetId: "22" }]);
+  assert.deepEqual(getPostPhotoSaveState(list.photos), { canSave: true, attachmentIds: ["22"] });
 });

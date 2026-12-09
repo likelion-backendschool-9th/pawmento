@@ -2,27 +2,23 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { createId } from "../../../lib/id.ts";
-import { mediaFailure } from "../../media/api/mediaUploadApi.ts";
 import { preparePhoto } from "../../media/hooks/preparePhoto.ts";
 import type { PostAttachment } from "../types/post.ts";
 import {
-  MAX_PHOTOS, PHOTO_LIMIT_NOTICE, PHOTO_UPLOADING_NOTICE, getPostPhotoCancellationIds, getPostPhotoSaveState,
-  matchesPhoto, movePostPhoto, removePostPhoto, selectPostPhotos,
-  type NewPostPhoto, type PostPhoto, type PostPhotoKey,
+  MAX_PHOTOS, PHOTO_LIMIT_NOTICE, PHOTO_UPLOADING_NOTICE, getPostPhotoDraftCancellationIds, getPostPhotoSaveState,
+  cancelPostPhotoAssets, canUndoPostPhotoDeletion, clearDeletedPostPhoto, editPostPhoto, getRepresentativePostPhoto,
+  matchesPhoto, movePostPhoto, movePostPhotoToIndex, selectPostPhotos, undoPostPhotoDeletion, uploadPostPhoto,
+  type NewPostPhoto, type PostPhoto, type PostPhotoKey, type PostPhotoList,
 } from "../utils/postPhotos.ts";
 
-const POLL_TIMEOUT_MS = 120_000;
-
-type Draft = {
-  photos: readonly PostPhoto<File>[];
+type Draft = PostPhotoList<File> & {
   previewUrls: ReadonlyMap<string, string>;
   notices: readonly string[];
   pendingSelections: number;
 };
 
-const emptyDraft: Draft = { photos: [], previewUrls: new Map(), notices: [], pendingSelections: 0 };
+const emptyDraft: Draft = { photos: [], deletedPhoto: null, previewUrls: new Map(), notices: [], pendingSelections: 0 };
 
 type Editor = {
   draft: Draft;
@@ -38,19 +34,16 @@ function saveStateOf(draft: Draft): ReturnType<typeof getPostPhotoSaveState> {
     : state;
 }
 
-function waitForPoll(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const abort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", abort, { once: true });
-  });
+function releasePreview(previewUrls: Map<string, string>, photo: PostPhoto<File> | undefined) {
+  if (photo?.kind !== "new") return;
+  const url = previewUrls.get(photo.localId);
+  if (url) URL.revokeObjectURL(url);
+  previewUrls.delete(photo.localId);
+}
+
+function stopUpload(editor: Editor) {
+  editor.upload?.controller.abort();
+  editor.upload = null;
 }
 
 export function usePostPhotos() {
@@ -72,7 +65,7 @@ export function usePostPhotos() {
     if (sessionCurrent()) await api.cancel(null, assetId).catch(() => undefined);
   }, [api, sessionCurrent]);
   const disposeDraft = useCallback((old: Draft) => {
-    for (const assetId of getPostPhotoCancellationIds(old.photos)) void cancel(assetId);
+    cancelPostPhotoAssets(getPostPhotoDraftCancellationIds(old), cancel);
     for (const url of old.previewUrls.values()) URL.revokeObjectURL(url);
   }, [cancel]);
 
@@ -81,7 +74,7 @@ export function usePostPhotos() {
     current.current = editor;
     return () => {
       current.current = null;
-      editor.upload?.controller.abort();
+      stopUpload(editor);
       disposeDraft(editor.draft);
     };
   }, [disposeDraft]);
@@ -90,7 +83,7 @@ export function usePostPhotos() {
     const editor = current.current;
     if (!editor || !sessionCurrent()) return;
     editor.selectionVersion++;
-    editor.upload?.controller.abort();
+    stopUpload(editor);
     disposeDraft(editor.draft);
     publish(editor, { ...emptyDraft, photos: attachments.map((photo) => ({ ...photo, kind: "existing" })) });
   }, [disposeDraft, publish, sessionCurrent]);
@@ -104,55 +97,24 @@ export function usePostPhotos() {
   }
 
   async function uploadPrepared(editor: Editor) {
-    if (editor.upload) return;
-    while (isActive(editor)) {
+    while (!editor.upload && isActive(editor)) {
       const photo = editor.draft.photos.find((item) => item.kind === "new" && item.status === "prepared");
       if (!photo) return;
-      const controller = new AbortController();
-      const { signal } = controller;
-      editor.upload = { localId: photo.localId, controller };
-      const stillListed = () => isActive(editor) && editor.draft.photos.some((item) => matchesPhoto(item, photo));
-      let assetId: string | null = null;
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      replacePhoto(editor, { ...photo, status: "uploading" });
-
+      const upload = { localId: photo.localId, controller: new AbortController() };
+      editor.upload = upload;
       try {
-        let asset = await api.create(null, photo.file, signal);
-        assetId = asset.assetId;
-        if (!stillListed()) {
-          void cancel(assetId);
-          continue;
-        }
-        replacePhoto(editor, { ...photo, status: "uploading", assetId });
-        if (asset.status !== "PENDING") throw Error(`사진 업로드 시작 상태: ${asset.status}`);
-        asset = await api.upload(null, assetId, photo.file, signal);
-
-        for (let polls = 0; stillListed() && (asset.status === "UPLOADING" || asset.status === "PROCESSING"); polls++) {
-          timeout ??= setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
-          await waitForPoll(polls < 10 ? 2_000 : 5_000, signal);
-          if (!stillListed()) break;
-          signal.throwIfAborted();
-          asset = await api.get(null, assetId, signal, "IMAGE");
-        }
-
-        if (!stillListed()) continue;
-        signal.throwIfAborted();
-        if (asset.status !== "READY") throw Error(`사진 업로드 결과 상태: ${asset.status}`);
-        replacePhoto(editor, { ...photo, status: "ready", assetId });
-      } catch (cause) {
-        if (!stillListed()) continue;
-        const message = cause instanceof ApplicationError && "status" in cause && cause.status === 403
-          ? "사진에 접근할 수 없어요."
-          : mediaFailure(cause).message;
-        replacePhoto(editor, { ...photo, status: "failed", assetId, message });
+        await uploadPostPhoto({
+          api, photo, controller: upload.controller, cancel,
+          stillListed: () => isActive(editor) && editor.upload === upload,
+          update: (next) => replacePhoto(editor, next),
+        });
       } finally {
-        clearTimeout(timeout);
-        editor.upload = null;
+        if (editor.upload === upload) editor.upload = null;
       }
     }
   }
 
-  async function add(files: File[]) {
+  async function select(files: File[], replaceKey?: PostPhotoKey) {
     const editor = current.current;
     if (!editor || !isActive(editor) || files.length === 0) return;
     const version = editor.selectionVersion;
@@ -161,9 +123,18 @@ export function usePostPhotos() {
     publish(editor, { ...editor.draft, pendingSelections: editor.draft.pendingSelections + 1 });
     const addition = editor.preparing.then(async () => {
       if (!isCurrentSelection()) return;
-      const result = await selectPostPhotos(editor.draft.photos, selected, preparePhoto);
+      const photos = editor.draft.photos;
+      const target = replaceKey && photos.find((photo) => matchesPhoto(photo, replaceKey));
+      if (replaceKey && !target) return;
+      const result = await selectPostPhotos(target ? photos.filter((photo) => photo !== target) : photos, selected, preparePhoto);
       if (!isCurrentSelection()) return;
 
+      if (target) {
+        const replacement = result.added[0];
+        if (replacement) applyEdit(editor, target, replacement);
+        else publish(editor, { ...editor.draft, notices: result.notices });
+        return;
+      }
       const remaining = Math.max(0, MAX_PHOTOS - editor.draft.photos.length);
       const added = result.added.slice(0, remaining);
       const notices = new Set(result.notices);
@@ -184,35 +155,78 @@ export function usePostPhotos() {
     if (!editor || !isActive(editor)) return;
     const failed = editor.draft.photos.find((item) => matchesPhoto(item, photo));
     if (failed?.kind !== "new" || failed.status !== "failed") return;
-    if (failed.assetId !== null) await cancel(failed.assetId);
-    if (!isActive(editor) || !editor.draft.photos.includes(failed)) return;
-
     const { localId, file } = failed;
+    if (failed.assetId !== null) {
+      const retrying = { ...failed, assetId: null };
+      replacePhoto(editor, retrying);
+      await cancel(failed.assetId);
+      if (!isActive(editor) || !editor.draft.photos.includes(retrying)) return;
+    }
     replacePhoto(editor, { kind: "new", localId, file, status: "prepared", assetId: null, submitted: false });
+    void uploadPrepared(editor);
+  }
+
+  function applyEdit(editor: Editor, key: PostPhotoKey, replacement?: NewPostPhoto<File>) {
+    const { draft } = editor;
+    const edit = editPostPhoto(draft, key, replacement);
+    if (!edit) return;
+    const { photos, deletedPhoto, removed, cancellationIds } = edit;
+    const previewUrls = new Map(draft.previewUrls);
+    releasePreview(previewUrls, draft.deletedPhoto?.photo);
+    if (replacement) {
+      releasePreview(previewUrls, removed);
+      previewUrls.set(replacement.localId, URL.createObjectURL(replacement.file));
+    }
+    if (removed.kind === "new" && editor.upload?.localId === removed.localId) stopUpload(editor);
+    publish(editor, { ...draft, photos, deletedPhoto, previewUrls, notices: [] });
+    cancelPostPhotoAssets(cancellationIds, cancel);
     void uploadPrepared(editor);
   }
 
   function remove(key: PostPhotoKey) {
     const editor = current.current;
-    if (!editor || !isActive(editor)) return;
-    const photo = editor.draft.photos.find((item) => matchesPhoto(item, key));
-    if (!photo) return;
-    const previewUrls = new Map(editor.draft.previewUrls);
-    if (photo.kind === "new") {
-      // 발급 중이면 id를 받은 뒤 취소할 수 있도록 응답을 기다린다.
-      if (photo.assetId !== null && editor.upload?.localId === photo.localId) editor.upload.controller.abort();
-      const url = previewUrls.get(photo.localId);
-      if (url) URL.revokeObjectURL(url);
-      previewUrls.delete(photo.localId);
-      for (const assetId of getPostPhotoCancellationIds([photo])) void cancel(assetId);
+    if (editor && isActive(editor)) applyEdit(editor, key);
+  }
+
+  function undoRemove() {
+    const editor = current.current;
+    if (!editor || !isActive(editor) || !editor.draft.deletedPhoto) return;
+    const { draft } = editor;
+    const removed = editor.draft.deletedPhoto.photo;
+    const result = undoPostPhotoDeletion(draft, createId);
+    if (!result) return;
+    const { photos, deletedPhoto, restored } = result;
+    const previewUrls = new Map(draft.previewUrls);
+    if (removed.kind === "new" && restored.kind === "new" && removed.localId !== restored.localId) {
+      const url = previewUrls.get(removed.localId);
+      if (url) previewUrls.set(restored.localId, url);
+      previewUrls.delete(removed.localId);
     }
-    publish(editor, { ...editor.draft, photos: removePostPhoto(editor.draft.photos, key), previewUrls, notices: [] });
+    publish(editor, { ...draft, photos, deletedPhoto, previewUrls, notices: [] });
+    void uploadPrepared(editor);
   }
 
   function move(key: PostPhotoKey, direction: "forward" | "backward") {
     const editor = current.current;
     if (!editor || !isActive(editor)) return;
     publish(editor, { ...editor.draft, photos: movePostPhoto(editor.draft.photos, key, direction) });
+  }
+
+  function moveToIndex(key: PostPhotoKey, index: number) {
+    const editor = current.current;
+    if (!editor || !isActive(editor)) return;
+    publish(editor, { ...editor.draft, photos: movePostPhotoToIndex(editor.draft.photos, key, index) });
+  }
+
+  function completeSave() {
+    const editor = current.current;
+    if (!editor || !isActive(editor) || !editor.draft.deletedPhoto) return;
+    const { draft } = editor;
+    const { deletedPhoto, cancellationIds } = clearDeletedPostPhoto(draft);
+    const previewUrls = new Map(draft.previewUrls);
+    releasePreview(previewUrls, draft.deletedPhoto?.photo);
+    publish(editor, { ...draft, deletedPhoto, previewUrls });
+    cancelPostPhotoAssets(cancellationIds, cancel);
   }
 
   function setSubmitted(submitted: boolean) {
@@ -229,8 +243,12 @@ export function usePostPhotos() {
     photos: draft.photos,
     previewUrls: draft.previewUrls,
     notices: draft.notices,
+    representative: getRepresentativePostPhoto(draft.photos),
+    canUndoRemove: canUndoPostPhotoDeletion(draft),
     saveState: saveStateOf(draft),
-    initialize, add, retry, remove, move,
+    initialize, retry, remove, undoRemove, move, moveToIndex, completeSave,
+    add: (files: File[]) => select(files),
+    replace: (key: PostPhotoKey, file: File) => select([file], key),
     markSubmitted: () => setSubmitted(true),
     releaseSubmitted: () => setSubmitted(false),
   };

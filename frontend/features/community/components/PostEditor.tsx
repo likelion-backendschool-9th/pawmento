@@ -246,7 +246,7 @@ function ServerPostForm({
   const recheckPet = useCommunityPetRecheck();
   const actions = usePostActions(api);
   const uploads = usePostPhotos();
-  const { initialize, saveState, markSubmitted, releaseSubmitted } = uploads;
+  const { initialize, saveState, markSubmitted, releaseSubmitted, completeSave } = uploads;
   const savedAttachments = useRef(post?.attachments ?? []);
   const mounted = useRef(false);
   const submitting = useRef(false);
@@ -361,6 +361,7 @@ function ServerPostForm({
       submitting.current = false;
       setBusy(false);
     }
+    completeSave();
     if (draftKey) takePostDraft(draftKey);
     // 숨겨 둔 글쓰기 화면에 돌아왔을 때 지난 입력이 남지 않게 한다.
     if (!post) {
