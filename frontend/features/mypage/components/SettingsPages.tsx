@@ -39,7 +39,7 @@ export function SettingsPage({
     </div>
   );
 }
-function SettingsSection({
+export function SettingsSection({
   label,
   title,
   children,
@@ -179,5 +179,3 @@ function DemoNotices() {
     <p className={s.empty}>등록된 공지가 없어요.</p>
   );
 }
-
-export { SettingsSection };
