@@ -57,70 +57,34 @@
 }
 
 .calendar {
-  --calendar-paper: color-mix(in srgb, var(--surface-card) 86%, #f6ecd4);
-  --calendar-paper-tint: color-mix(in srgb, var(--surface-subtle) 64%, var(--calendar-paper));
-  --calendar-edge: color-mix(in srgb, var(--border-default) 75%, #baab89);
-  --calendar-ink: #354936;
-  --calendar-grid-line: color-mix(in srgb, var(--calendar-edge) 53%, var(--calendar-paper));
+  --calendar-line: color-mix(in srgb, var(--border-default) 57%, var(--surface-card));
   min-width: 0;
-  border: 1px solid var(--calendar-edge);
-  border-radius: 18px;
-  background: var(--calendar-paper);
-  box-shadow: 0 3px 0 -1px var(--calendar-paper), 0 4px 0 -1px var(--calendar-grid-line), 0 10px 20px -15px #4b452d80;
+  border: 1px solid var(--border-default);
+  border-radius: 14px;
+  background: var(--surface-card);
 }
 
 .header {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  min-height: 138px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px clamp(12px, 4vw, 26px);
-  border-radius: 17px 17px 0 0;
-  background: linear-gradient(115deg, #faf1df, #f6f1dd 48%, #eeeedb);
+  column-gap: 6px;
+  padding: 9px 14px;
 }
 
-.monthArt {
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 auto;
-  width: 66%;
-  overflow: hidden;
-  border-radius: 0 17px 0 0;
-  mask-image: linear-gradient(90deg, transparent 2%, #000 40%);
+.pawStamp {
+  align-self: start;
+  margin-top: 2px;
+  color: var(--brand-primary);
+  opacity: .29;
+  transform: rotate(16deg);
   pointer-events: none;
 }
 
-.monthArt img {
-  object-fit: cover;
-  object-position: center 53%;
-}
-
-.pawTrail {
-  position: absolute;
-  z-index: -1;
-  bottom: 15px;
-  left: clamp(107px, 34%, 173px);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #88714c;
-  opacity: .32;
-  pointer-events: none;
-}
-
-.pawTrail svg {
+.pawStamp svg {
+  display: block;
   fill: currentColor;
   stroke: none;
-}
-
-.pawTrail svg:first-child {
-  transform: translateY(4px) rotate(32deg);
-}
-
-.pawTrail svg:last-child {
-  transform: translateY(-5px) rotate(38deg);
 }
 
 .monthButton,
@@ -151,11 +115,12 @@
 
 .monthButton {
   display: inline-flex;
-  align-items: flex-end;
-  gap: 6px;
+  justify-self: start;
+  align-items: end;
+  gap: 8px;
   padding: 5px 6px;
-  border-radius: 10px;
-  color: var(--calendar-ink);
+  border-radius: 8px;
+  color: var(--text-primary);
   text-align: left;
   white-space: nowrap;
 }
@@ -166,45 +131,33 @@
 }
 
 .monthYear {
-  color: #655c44;
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: .08em;
 }
 
 .monthName {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 52px;
-  font-weight: 500;
-  line-height: .98;
+  font-size: 29px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+  line-height: 1;
 }
 
 .monthName > span {
-  margin-left: 4px;
-  font-family: var(--font-sans);
-  font-size: .43em;
-  font-weight: 600;
+  margin-left: 2px;
+  font-size: .64em;
 }
 
-.monthChevron {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  margin-bottom: 4px;
-  border: 1px solid #a9ad9180;
-  border-radius: 7px;
-  background: #fffdf16b;
+.monthButton > svg {
+  margin-bottom: 3px;
+  color: var(--brand-primary);
 }
 
 .todayButton {
-  min-width: 48px;
-  align-self: flex-start;
-  padding-inline: 8px;
-  border: 1px solid #a9ad9180;
+  min-width: 44px;
   border-radius: 8px;
-  background: #fffaf0eb;
-  color: var(--calendar-ink);
+  color: var(--brand-primary);
   font-size: 12px;
   font-weight: 600;
 }
@@ -214,13 +167,10 @@
   text-underline-offset: 4px;
 }
 
-.monthButton:hover {
-  background: #fffcf657;
-}
-
+.monthButton:hover,
 .monthControl:not(:disabled):hover,
 .todayButton:hover {
-  background: var(--calendar-paper-tint);
+  background: var(--surface-subtle);
 }
 
 .grid {
@@ -230,9 +180,9 @@
   grid-auto-rows: 52px;
   gap: 1px;
   overflow: hidden;
-  border-top: 1px solid var(--calendar-edge);
-  border-radius: 0 0 17px 17px;
-  background: var(--calendar-grid-line);
+  border-top: 1px solid var(--calendar-line);
+  border-radius: 0 0 13px 13px;
+  background: var(--calendar-line);
   touch-action: pan-y pinch-zoom;
   user-select: none;
 }
@@ -241,14 +191,14 @@
   display: grid;
   min-height: 32px;
   place-items: center;
-  background: color-mix(in srgb, var(--calendar-paper-tint) 83%, #e1dbc4);
+  background: color-mix(in srgb, var(--surface-subtle) 54%, var(--surface-card));
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
 }
 
 .blank {
-  background: var(--calendar-paper-tint);
+  background: var(--surface-card);
 }
 
 .day {
@@ -261,7 +211,7 @@
   padding: 6px 0 4px;
   border: 0;
   border-radius: 0;
-  background: var(--calendar-paper);
+  background: var(--surface-card);
   color: var(--text-primary);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -277,8 +227,7 @@
 }
 
 .day:disabled {
-  color: var(--text-secondary);
-  opacity: .48;
+  color: color-mix(in srgb, var(--text-secondary) 57%, var(--surface-card));
   cursor: default;
 }
 
@@ -293,23 +242,16 @@
 
 .day[aria-pressed="true"] {
   z-index: 1;
-  background: var(--calendar-ink);
-  border-radius: 6px;
-  color: #fffaf0;
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--brand-primary);
+  border-radius: 7px;
+  color: var(--text-primary);
   font-weight: 600;
-}
-
-.day[aria-pressed="true"] .mark {
-  color: #ead8a9;
 }
 
 .day:focus-visible {
   z-index: 2;
   outline-offset: -3px;
-}
-
-.day[aria-pressed="true"]:focus-visible {
-  outline-color: #fffaf0;
 }
 
 .mark {
@@ -329,7 +271,7 @@
   padding: 16px;
   border: 1px solid var(--border-default);
   border-radius: 16px;
-  background: var(--calendar-paper);
+  background: var(--surface-card);
   color: var(--text-primary);
 }
 
@@ -520,11 +462,6 @@ button.writeLink:disabled {
 }
 
 @container app (max-width: 359px) {
-  .pawTrail {
-    left: 107px;
-    gap: 4px;
-  }
-
   .page > nav a {
     flex-direction: column;
     gap: 3px;

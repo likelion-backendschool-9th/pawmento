@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import { useId, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { today, formatDate } from "@/lib/date";
@@ -34,7 +33,7 @@ function MonthPicker({ month, latestMonth, onChange }: {
           <span className={calendarStyles.monthYear}>{year}년</span>{" "}
           <span className={calendarStyles.monthName}>{shownMonth}<span>월</span></span>
         </span>
-        <span className={calendarStyles.monthChevron} aria-hidden="true"><Icon name="down" size={14} /></span>
+        <Icon name="down" size={14} />
       </button>
       <dialog ref={dialog} className={calendarStyles.monthDialog} aria-labelledby={titleId}>
         <header className={calendarStyles.dialogHeading}>
@@ -112,13 +111,6 @@ export function CalendarView({
   return (
     <div className={calendarStyles.calendar}>
       <div className={calendarStyles.header}>
-        <span className={calendarStyles.monthArt} aria-hidden="true">
-          <Image src="/images/postcards/demo-park.png" alt="" fill sizes="(max-width: 480px) 66vw, 300px" />
-        </span>
-        <span className={calendarStyles.pawTrail} aria-hidden="true">
-          <Icon name="paw" size={15} />
-          <Icon name="paw" size={18} />
-        </span>
         <MonthPicker month={month} latestMonth={latestMonth} onChange={setMonth} />
         <button type="button" className={calendarStyles.todayButton}
           aria-pressed={selected === current && month === current.slice(0, 7)}
@@ -127,6 +119,7 @@ export function CalendarView({
             setMonth(current.slice(0, 7));
             if (selected !== current) onSelect?.(current);
           }} aria-label="오늘 날짜로 이동">오늘</button>
+        <span className={calendarStyles.pawStamp} aria-hidden="true"><Icon name="paw" size={13} /></span>
       </div>
       <div className={calendarStyles.grid} tabIndex={0} role="group" aria-label="달력 날짜 · 좌우로 넘겨 월 이동"
         onKeyDown={event => {
