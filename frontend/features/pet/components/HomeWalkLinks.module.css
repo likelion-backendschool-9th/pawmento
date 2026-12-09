@@ -4,7 +4,7 @@
   align-items: center;
   gap: 12px;
   padding: 9px 9px 10px 12px;
-  background: linear-gradient(105deg, #ebeedd, #f4efdf 78%, transparent);
+  background: linear-gradient(105deg, var(--home-walk-start), var(--home-walk-end) 78%, transparent);
 }
 
 .count {

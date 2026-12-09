@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import styles from "./HomeScreen.module.css";
+import section from "./HomeSection.module.css";
 
 export function HomeQuestionSection({ petId, href, action, children }: {
   petId: string;
@@ -9,18 +10,18 @@ export function HomeQuestionSection({ petId, href, action, children }: {
   action: string;
   children: ReactNode;
 }) {
-  return <section className={styles.homeSection} aria-label="오늘의 질문">
-    <header className={styles.sectionHeading}>
+  return <section className={section.section} aria-label="오늘의 질문">
+    <header className={section.heading}>
       <div>
-        <span className={styles.sectionEyebrow} lang="en">TODAY’S QUESTION</span>
+        <span className={section.eyebrow} lang="en">TODAY’S QUESTION</span>
         <h2>오늘의 질문</h2>
       </div>
       <Link href={`/pets/${petId}/questions/history`}>지난 질문과 답변 <Icon name="chevron" size={14} /></Link>
     </header>
     <div className={styles.questionDetails}>
       {children}
-      <div className={styles.homeActions}>
-        <Link className={styles.homePrimary} href={href}>{action} <Icon name="arrow" size={15} /></Link>
+      <div className={section.actions}>
+        <Link className={section.primary} href={href}>{action} <Icon name="arrow" size={15} /></Link>
       </div>
     </div>
   </section>;

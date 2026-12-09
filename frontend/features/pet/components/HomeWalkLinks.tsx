@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
 import { datesEndingAt, seoulDate, weekdayLabel } from "@/features/map/utils/walkRecord";
-import home from "./HomeScreen.module.css";
+import section from "./HomeSection.module.css";
 import styles from "./HomeWalkLinks.module.css";
 
 export function HomeWalkLinks({ petId }: { petId: string }) {
@@ -31,10 +31,10 @@ export function HomeWalkLinks({ petId }: { petId: string }) {
   const current = summary?.petId === petId ? summary : null;
 
   return (
-    <section className={home.homeSection} aria-labelledby="home-walk-title">
-      <header className={home.sectionHeading}>
+    <section className={section.section} aria-labelledby="home-walk-title">
+      <header className={section.heading}>
         <div>
-          <span className={home.sectionEyebrow} lang="en">OUT FOR A WALK</span>
+          <span className={section.eyebrow} lang="en">OUT FOR A WALK</span>
           <h2 id="home-walk-title">산책</h2>
         </div>
         <Link href={`${base}/walks`}>산책 기록 <Icon name="chevron" size={14} /></Link>
@@ -42,8 +42,8 @@ export function HomeWalkLinks({ petId }: { petId: string }) {
       <div className={styles.details}>
         <div>
           {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
-          <div className={home.homeActions}>
-            <Link className={home.homePrimary} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={15} /></Link>
+          <div className={section.actions}>
+            <Link className={section.primary} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={15} /></Link>
           </div>
         </div>
         <span className={styles.illustration} aria-hidden="true" />
