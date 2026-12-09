@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  nearestPhotoIndex,
+  photoDragStarted,
+  photoMovedText,
+  photoPositionText,
+} from "../features/community/components/postPhotoInteractions.ts";
+import { clampSlide } from "../lib/mediaAttachments.ts";
+
+test("#1091-S3 드래그 임계 거리와 키보드 이동 안내를 계산한다", () => {
+  assert.equal(photoDragStarted(4, 5), false);
+  assert.equal(photoDragStarted(6, -6), true);
+  assert.equal(photoMovedText("p1", 2), "p1, 3번째로 이동했어요.");
+});
+
+test("#1091-S3 밀거나 끈 위치에서 가장 가까운 사진과 현재 위치 안내를 계산한다", () => {
+  const slides = [0, 332];
+  assert.equal(nearestPhotoIndex(slides, 110), 0);
+  const second = nearestPhotoIndex(slides, 230);
+  assert.equal(second, 1);
+  assert.equal(photoPositionText(second, slides.length), "2장 중 2번째 사진");
+  const previous = clampSlide(second - 1, slides.length);
+  assert.equal(photoPositionText(previous, slides.length), "2장 중 1번째 사진");
+  assert.equal(clampSlide(previous - 1, slides.length), previous);
+});
+
+test("#1091-S11 마우스가 조금 움직인 클릭과 사진을 넘기는 끌기를 구분한다", () => {
+  assert.equal(photoDragStarted(0), false);
+  assert.equal(photoDragStarted(-7), false);
+  assert.equal(photoDragStarted(-8), true);
+  assert.equal(photoDragStarted(8), true);
+});

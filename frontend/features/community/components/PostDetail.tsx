@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -463,16 +464,8 @@ export function ServerPostDetail({
             </span>
           )}
         </div>
-        {post.attachments.length > 0 && (
-          <div className={styles.attachments}>
-            <PhotoAttachmentCarousel
-              key={post.id}
-              photos={post.attachments.map(({ assetId, contentUrl }) => ({ id: assetId, src: contentUrl }))}
-              readOnly
-            />
-          </div>
-        )}
         <p className={s.articleBody}>{post.body}</p>
+        {post.attachments.length > 0 && <PostDetailPhotos key={post.id} attachments={post.attachments} />}
         <ServerPostReactions
           key={`${app.sessionGeneration}:${post.id}`}
           api={api}
@@ -499,6 +492,46 @@ export function ServerPostDetail({
           notify={app.notify}
         />
       )}
+    </div>
+  );
+}
+
+function PostDetailPhotos({ attachments }: { attachments: PublicPostDetail["attachments"] }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [opened, setOpened] = useState<{ src: string; alt: string } | null>(null);
+
+  useLayoutEffect(() => {
+    if (opened && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [opened]);
+
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    return () => node?.close();
+  }, []);
+
+  return (
+    <div className={styles.attachments}>
+      <PhotoAttachmentCarousel readOnly
+        photos={attachments.map(({ assetId, contentUrl }) => ({ id: assetId, src: contentUrl }))}
+        onPhotoOpen={(index, button) => {
+          const photo = attachments[index];
+          if (!photo) return;
+          trigger.current = button;
+          setOpened({ src: photo.contentUrl, alt: `${index + 1}번째 사진` });
+        }}
+      />
+      <dialog ref={dialog} className={styles.photoZoom} aria-label="첨부 사진 크게 보기"
+        onClose={() => {
+          setOpened(null);
+          trigger.current?.focus({ preventScroll: true });
+          trigger.current = null;
+        }}>
+        <button type="button" aria-label="사진 닫기" onClick={() => dialog.current?.close()}>
+          <Icon name="close" size={20} />
+        </button>
+        {opened && <Image src={opened.src} overrideSrc={opened.src} alt={opened.alt} width={720} height={450} unoptimized />}
+      </dialog>
     </div>
   );
 }

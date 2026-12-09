@@ -222,3 +222,138 @@
 }
 
 .notice { margin: 8px 0 0; color: var(--text-secondary); font-size: .875rem; }
+
+.photos {
+  display: grid;
+  gap: .625rem;
+  padding-block: .875rem 1rem;
+  border-top: 1px solid var(--border-default);
+}
+.photoHeader { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .25rem .75rem; }
+.photoHeader h2 { margin: 0; font-size: 1rem; font-weight: 750; }
+.photoHeader p { margin: 0; color: var(--text-muted); font-size: .75rem; }
+.photoStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(44px, 9rem));
+  gap: .625rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.photoStrip > li { position: relative; min-width: 0; border-radius: 10px; }
+.photoStrip > li[data-drop-target="true"] { outline: 2px dashed var(--brand-primary); outline-offset: 2px; }
+.photoPreview {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.photoStrip[data-sortable="true"] .photoPreview { cursor: grab; touch-action: none; }
+.photoPreview[data-dragging="true"] { z-index: 3; cursor: grabbing; opacity: .85; box-shadow: var(--shadow-card); }
+.photoPreview .photoThumbnail { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.photoThumbnail img { object-fit: cover; }
+.photoRepresentative {
+  position: absolute;
+  inset-block-start: .375rem;
+  inset-inline-start: .375rem;
+  padding: .125rem .4375rem;
+  border-radius: 4px;
+  color: var(--text-primary);
+  background: var(--surface-subtle);
+  font-size: .75rem;
+  font-weight: 750;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.photoRemove {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  justify-items: end;
+  align-items: start;
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.photoRemove svg { box-sizing: content-box; padding: 3px; border-radius: 50%; background: var(--surface-card); }
+.photoRemove:enabled:hover svg { background: var(--surface-subtle); }
+.photoStatus { display: grid; justify-items: start; gap: .125rem; margin-block-start: .25rem; font-size: .75rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.photoStatus [data-failed="true"] { color: var(--text-danger); }
+.photoStatus button, .photoUndo button {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .36rem;
+  border: 0;
+  border-radius: 5px;
+  color: var(--brand-hover);
+  background: transparent;
+  font-size: .77rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.photoStatus button:enabled:hover, .photoUndo button:enabled:hover { text-decoration: underline; }
+.photoUndo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding-inline: .6rem;
+  border-radius: 8px;
+  color: var(--text-primary);
+  background: var(--surface-subtle);
+  font-size: .8rem;
+}
+.attachmentBar {
+  position: sticky;
+  bottom: calc(var(--app-nav-height) + var(--walk-return-space));
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  margin-inline: calc(-1 * var(--editor-gutter));
+  padding: .375rem var(--editor-gutter);
+  border-top: 1px solid var(--border-default);
+  background: var(--surface-page);
+}
+.addPhoto {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--editor-accent);
+  background: transparent;
+  cursor: pointer;
+}
+.addPhoto > span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--surface-card);
+}
+.addPhoto:enabled:hover > span, .addPhoto:disabled > span { background: var(--surface-subtle); }
+.photoCount { color: var(--text-muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.photoUndo button:disabled, .photoRemove:disabled, .photoStatus button:disabled, .addPhoto:disabled { color: var(--text-muted); cursor: default; }
+.photoPreview:disabled { cursor: default; }

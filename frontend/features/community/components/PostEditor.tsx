@@ -2,10 +2,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ServerPostPhotos } from "./ServerPostPhotos";
 import { Icon } from "@/components/Icon";
-import { PhotoAttachmentCarousel, type PhotoSlide } from "@/components/PhotoAttachmentCarousel";
 import { PhotoPicker } from "@/components/PhotoPicker";
-import { RecordActionButton } from "@/components/RecordAction";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { categories } from "@/features/community/utils/categories";
@@ -19,7 +18,6 @@ import {
 } from "@/features/community/utils/postDraft";
 import { canSubmitPost } from "@/features/community/utils/postEditorState";
 import { pickCategory } from "@/features/community/utils/postList";
-import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE } from "@/features/community/utils/postPhotos";
 import type { Post, Category } from "@/features/community/types/community";
 import type { PostApi } from "@/features/community/api/postApi";
 import type { PublicPostDetail } from "@/features/community/types/post";
@@ -481,53 +479,7 @@ function ServerPostForm({
           </div>
         </div>
         <ServerPostPhotos uploads={uploads} busy={busy} />
-        <div className="form-stack">
-          {!saveState.canSave && <p className={styles.notice} role="status">{saveState.message}</p>}
-        </div>
       </div>
     </form>
-  );
-}
-
-function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof usePostPhotos>; busy: boolean }) {
-  const picker = useRef<HTMLInputElement>(null);
-  const pickDisabled = busy || uploads.photos.length >= MAX_PHOTOS;
-  const slides = uploads.photos.map((photo): PhotoSlide => {
-    const existing = photo.kind === "existing";
-    const slide: PhotoSlide = {
-      id: existing ? `existing-${photo.assetId}` : `new-${photo.localId}`,
-      src: existing ? photo.thumbnailUrl || photo.contentUrl : uploads.previewUrls.get(photo.localId) ?? "",
-      label: existing ? "기존 사진" : photo.file.name,
-      remove: () => uploads.remove(photo),
-      moveForward: () => uploads.move(photo, "forward"),
-      moveBackward: () => uploads.move(photo, "backward"),
-    };
-    if (existing) return slide;
-    if (photo.status === "failed") return { ...slide, status: photo.message, retry: () => void uploads.retry(photo) };
-    return { ...slide, status: photo.status === "ready" ? "첨부 준비 완료" : PHOTO_UPLOADING_NOTICE };
-  });
-
-  return (
-    <section aria-label="글 사진 첨부">
-      <RecordActionButton icon="image" disabled={pickDisabled} onClick={() => picker.current?.click()}>
-        사진 추가
-      </RecordActionButton>
-      <input
-        ref={picker}
-        type="file"
-        aria-label="사진 파일 선택"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        hidden
-        disabled={pickDisabled}
-        onChange={({ currentTarget }) => {
-          const files = Array.from(currentTarget.files ?? []);
-          currentTarget.value = "";
-          if (!pickDisabled && files.length > 0) void uploads.add(files);
-        }}
-      />
-      {uploads.notices.map((notice) => <p key={notice} className={styles.notice} role="status">{notice}</p>)}
-      {slides.length > 0 && <PhotoAttachmentCarousel photos={slides} disabled={busy} />}
-    </section>
   );
 }
