@@ -50,7 +50,7 @@ BEGIN
       OR (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT') AND pet_id IS NOT NULL)
     );
   END IF;
-  --#1116 전에 재기동해서 v2가 v3와 함께 되살아난 DB를 고친다. v2가 남아 있을 때만 DDL을 실행한다
+  -- #1116 전에 재기동해서 v2가 v3와 함께 되살아난 DB를 고친다. v2가 남아 있을 때만 DDL을 실행한다
   IF EXISTS (SELECT 1 FROM pg_constraint
       WHERE conname = 'ck_media_assets_purpose_v2' AND conrelid = 'media_assets'::regclass) THEN
     ALTER TABLE media_assets DROP CONSTRAINT ck_media_assets_purpose_v2;
