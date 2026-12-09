@@ -5,7 +5,7 @@ import {
   photoDragStarted,
   photoMovedText,
   photoPositionText,
-} from "../features/community/components/postPhotoInteractions.ts";
+} from "../lib/photoInteractions.ts";
 import { clampSlide } from "../lib/mediaAttachments.ts";
 
 test("#1091-S3 드래그 임계 거리와 키보드 이동 안내를 계산한다", () => {

@@ -3,12 +3,16 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "@/components/Icon";
 import { AttachmentPhoto } from "@/components/PhotoAttachmentCarousel";
+import { photoDragStarted, photoMovedText } from "@/lib/photoInteractions";
 import type { usePostPhotos } from "../hooks/usePostPhotos";
 import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE, type PostPhoto } from "../utils/postPhotos";
-import { photoDragStarted, photoMovedText } from "./postPhotoInteractions";
 import s from "./PostEditor.module.css";
 
 type Gesture = { pointerId: number; index: number; x: number; y: number; dragging: boolean };
+type FocusAfterEdit =
+  | { kind: "remove"; key: string; previousCount: number }
+  | { kind: "move"; key: string; destination: number }
+  | { kind: "undo"; previousKeys: ReadonlySet<string> };
 
 function photoKey(photo: PostPhoto<File>) {
   return photo.kind === "existing" ? `existing-${photo.assetId}` : `new-${photo.localId}`;
@@ -26,7 +30,8 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
   const replacing = useRef<PostPhoto<File> | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
-  const focusAfterEdit = useRef<"representative" | { key: string } | { previousKeys: Set<string> } | null>(null);
+  const focusAfterEdit = useRef<FocusAfterEdit | null>(null);
+  const [focusRevision, setFocusRevision] = useState(0);
   const [drag, setDrag] = useState<{ index: number; target: number; x: number; y: number }>();
   const [positionMessage, setPositionMessage] = useState("");
   const [deletion, setDeletion] = useState<{ sequence: number; replacingKey?: string } | null>(null);
@@ -38,15 +43,32 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
   useLayoutEffect(() => {
     const focus = focusAfterEdit.current;
     if (!focus) return;
-    const index = photos.findIndex((photo) => {
-      if (focus === "representative") return photo === representative;
-      return "key" in focus ? photoKey(photo) === focus.key : !focus.previousKeys.has(photoKey(photo));
-    });
-    if (focus !== "representative" && index < 0) return;
     focusAfterEdit.current = null;
-    const preview = strip.current?.children[index]?.querySelector<HTMLButtonElement>("[data-photo-preview]");
-    (preview ?? addButton.current)?.focus();
-  }, [photos, representative]);
+    let index: number;
+    switch (focus.kind) {
+      case "remove":
+        if (!canUndoRemove || photos.length !== focus.previousCount - 1 ||
+          photos.some((photo) => photoKey(photo) === focus.key)) return;
+        if (photos.length === 0) {
+          addButton.current?.focus();
+          return;
+        }
+        index = photos.findIndex((photo) => photo === representative);
+        break;
+      case "move":
+        index = photos.findIndex((photo) => photoKey(photo) === focus.key);
+        if (index !== focus.destination) return;
+        break;
+      case "undo": {
+        if (canUndoRemove || photos.length !== focus.previousKeys.size + 1) return;
+        const added = photos.filter((photo) => !focus.previousKeys.has(photoKey(photo)));
+        if (added.length !== 1) return;
+        index = photos.indexOf(added[0]);
+        break;
+      }
+    }
+    strip.current?.children[index]?.querySelector<HTMLButtonElement>("[data-photo-preview]")?.focus();
+  }, [photos, representative, canUndoRemove, focusRevision]);
 
   useLayoutEffect(() => () => {
     setDeletion(null);
@@ -55,6 +77,12 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
     focusAfterEdit.current = null;
     gesture.current = null;
   }, []);
+
+  function scheduleFocus(focus: FocusAfterEdit) {
+    focusAfterEdit.current = focus;
+    // 훅이 요청을 무시해 목록이 그대로여도 이 예약을 확인한다.
+    setFocusRevision((revision) => revision + 1);
+  }
 
   function choosePhoto(photo: PostPhoto<File> | null) {
     const input = picker.current;
@@ -169,7 +197,7 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
                           const previous = event.key === "ArrowLeft";
                           const destination = index + (previous ? -1 : 1);
                           if (!sortable || destination < 0 || destination >= photos.length) return;
-                          focusAfterEdit.current = { key: photoKey(photo) };
+                          scheduleFocus({ kind: "move", key: photoKey(photo), destination });
                           uploads.move(photo, previous ? "forward" : "backward");
                           setPositionMessage(photoMovedText(name, destination));
                         }}>
@@ -178,7 +206,7 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
                       </button>
                       <button className={s.photoRemove} type="button" aria-label={`${name} 삭제`} disabled={busy}
                         onClick={() => {
-                          focusAfterEdit.current = "representative";
+                          scheduleFocus({ kind: "remove", key: photoKey(photo), previousCount: photos.length });
                           setDeletion((previous) => ({ sequence: (previous?.sequence ?? 0) + 1 }));
                           setPositionMessage("");
                           uploads.remove(photo);
@@ -204,7 +232,7 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
             <div className={s.photoUndo}>
               <span>사진을 삭제했어요.</span>
               <button type="button" disabled={busy || !canUndoRemove} onClick={() => {
-                focusAfterEdit.current = { previousKeys: new Set(photos.map(photoKey)) };
+                scheduleFocus({ kind: "undo", previousKeys: new Set(photos.map(photoKey)) });
                 uploads.undoRemove();
                 setDeletion(null);
               }}>되돌리기</button>

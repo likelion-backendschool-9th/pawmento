@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } fro
 import { Icon } from "./Icon";
 import { Photo } from "./Photo";
 import { clampSlide } from "../lib/mediaAttachments";
-import { nearestPhotoIndex, photoDragStarted, photoPositionText } from "../features/community/components/postPhotoInteractions";
+import { nearestPhotoIndex, photoDragStarted, photoPositionText } from "../lib/photoInteractions";
 import s from "./PhotoAttachmentCarousel.module.css";
 
 export type PhotoSlide = {
