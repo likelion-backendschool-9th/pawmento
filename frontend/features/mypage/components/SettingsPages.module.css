@@ -227,27 +227,8 @@
   text-align: center;
 }
 
-.installPanel {
-  padding: 22px 18px;
-  border: 1px solid var(--border-default);
-  border-radius: 20px;
-  background: var(--surface-card);
-}
-.installPanel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  font-weight: 500;
-}
-.installPanel p {
-  margin: 0 0 20px;
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-}
-.installPanel .primaryButton {
-  width: 100%;
-}
-.installPanel .supportingText {
-  margin: 14px 0 24px;
-  font-size: 12px;
+.policiesPage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
