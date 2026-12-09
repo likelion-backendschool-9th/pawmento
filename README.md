@@ -22,7 +22,7 @@
 
 | 기간 | 팀 | 도메인 | API | 테스트 |
 | --- | --- | --- | --- | --- |
-| 2026.11 ~ 2026.12 | 5명 | 14개 | 140개 | 백엔드 약 1,180개 · 프론트엔드 약 760개 |
+| 2026.11 ~ 2026.12 | 5명 | 15개 | 146개 | 백엔드 약 1,190개 · 프론트엔드 약 780개 |
 
 - **기록을 쉽게 시작하기** · 오늘의 질문 한 문장, 사진·음성 첨부, 산책 경로 자동 저장
 - **함께 기록하기** · 초대 코드로 가족이 같은 반려동물을 함께 기록
@@ -158,7 +158,7 @@ flowchart LR
 - **지도** · 일기에 남긴 장소를 추억 지도의 핀으로 보고, 산책을 시작해 경로를 저장한 뒤 날짜별로 다시 봅니다. 정보 지도(`/places`)에서는 공공데이터에서 수집한 동물병원·미용업소·동물보호센터를 찾습니다. [지도](docs/map/README.md), [정보 지도 설계](docs/map/animal-places.md)
 - **기억의 정원과 엽서** · 정원에서는 남겨 둔 기억을 무작위로 다시 만나고, 일기를 골라 AI(Gemini)로 기억 엽서를 만들어 우체통에 보관하고 내려받습니다. [정원](docs/garden/README.md), [엽서 생성 설계](docs/postcard/generate.md)
 - **커뮤니티와 피드** · 반려동물이 있는 회원은 글·댓글·사진을 올리고 좋아요·북마크·신고를 할 수 있습니다. 작성자를 누르면 그 회원의 피드에서 글을 모아 봅니다. [커뮤니티](docs/community/README.md), [피드](docs/mypage/feed.md)
-- **운영** · 관리자 화면에서 운영 현황, 회원 조회와 정지, 신고 처리, 질문, 문의 답변을 관리합니다. 위치정보 동의와 철회, 확인자료 보관도 처리합니다. [관리자](docs/admin/README.md), [위치정보 이용약관](docs/legal/location-terms.md)
+- **운영** · 관리자 화면에서 운영 현황, 회원 조회와 정지, 신고 처리, 질문, 문의 답변, 공지사항을 관리합니다. 위치정보 동의와 철회, 확인자료 보관도 처리합니다. [관리자](docs/admin/README.md), [공지사항](docs/notice/notice.md), [위치정보 이용약관](docs/legal/location-terms.md)
 
 타임라인과 미디어 모아 보기는 실제 계정에서 아직 준비 중이고, 데모 계정에서 목업으로 볼 수 있습니다. [앱 데모 문서](docs/app-demo/README.md)
 
@@ -263,6 +263,7 @@ pawmento/
 | `report` | 게시글 신고 접수와 신고 당시 기록 |
 | `inquiry` | 문의하기, 위치정보 철회 요청 |
 | `admin` | 운영 현황, 회원 조회·정지, 신고·질문·문의 관리 |
+| `notice` | 관리자의 공지사항 쓰기·고치기·지우기, 회원의 공지 목록 |
 
 [문서 안내](docs/README.md), [백엔드 구조 규칙](docs/backend-architecture.md), [프론트엔드 구조](docs/frontend-structure/README.md)
 
@@ -407,7 +408,7 @@ erDiagram
 | 탈퇴 | 실수로 탈퇴하면 가족과 함께 쌓은 기록이 함께 사라진다 | 30일 동안 기다렸다가 지우고, 그사이 로그인하면 복구한다. 가족이 있는 반려동물은 가장 먼저 가족이 된 회원에게 바로 넘긴다 ([탈퇴](docs/member/withdrawal.md), #155 #701) |
 | 동시성 | 가입·내보내기·삭제·소유주 이전이 동시에 오면 가족 관계가 꼬일 수 있다 | 가족 상태를 바꾸는 요청은 모두 **반려동물 행을 먼저 잠그고** 권한을 확인한다. 경합 시나리오는 실제 PostgreSQL에서 테스트한다 (#133-S18) |
 | 이메일 | `ss@q`처럼 받을 수 없는 주소로 가입이 진행됐고, 국제화 도메인은 메일이 다른 주소로 갈 수 있었다 | 가입·비밀번호 찾기에서 형식을 엄격히 보고, 보낼 때는 안전한 영문 주소로 바꿀 수 있을 때만 보낸다. 로그인은 기존 회원을 막지 않게 예전 검사를 둔다 ([이메일 인증](docs/member/email-verification.md), #1043) |
-| 구조와 품질 | 5명이 동시에 14개 도메인을 고치면 의존이 엉키고 테스트가 끝없이 늘어난다 | 헥사고날 구조의 의존 방향을 테스트로 막고, 시나리오마다 테스트 수 상한(테스트 예산)을 CI가 확인한다 ([백엔드 구조 규칙](docs/backend-architecture.md), [테스트 기준](docs/testing.md)) |
+| 구조와 품질 | 5명이 동시에 15개 도메인을 고치면 의존이 엉키고 테스트가 끝없이 늘어난다 | 헥사고날 구조의 의존 방향을 테스트로 막고, 시나리오마다 테스트 수 상한(테스트 예산)을 CI가 확인한다 ([백엔드 구조 규칙](docs/backend-architecture.md), [테스트 기준](docs/testing.md)) |
 
 ## 실행과 확인
 
@@ -450,11 +451,12 @@ npm run dev
 
 | 변수 | 쓰는 곳 |
 | --- | --- |
-| `NAVER_MAP_CLIENT_ID`, `NAVER_MAP_CLIENT_SECRET`, `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` | 네이버 지도와 주소 확인 |
+| `NAVER_MAP_CLIENT_ID`, `NAVER_MAP_CLIENT_SECRET` | 네이버 지도와 주소 확인. Docker로 실행하면 `NAVER_MAP_CLIENT_ID`가 프론트엔드 빌드 인자 `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID`로도 넘어갑니다 (`compose.override.yaml`) |
+| `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` | `npm run dev`로 프론트엔드를 따로 실행할 때 `frontend/.env.local`에 넣는 지도 Client ID. 루트 `.env`에 넣어도 쓰이지 않습니다 ([지도](docs/map/README.md)) |
 | `PUBLIC_DATA_SERVICE_KEY` | 정보 지도 장소 수집 |
 | `GEMINI_API_KEY` | 기억 엽서 그림 생성 |
 | `GOOGLE_CLIENT_ID`, `KAKAO_CLIENT_ID` 등 | 소셜 로그인 ([소셜 로그인](docs/member/social-login.md)) |
-| `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | 인증번호 메일 (비우면 Gmail SMTP 기본값) |
+| `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | 인증번호 메일. 비우면 메일을 보내지 못합니다. 메일 서버(`SPRING_MAIL_HOST`)를 비우면 `smtp.gmail.com`을 씁니다 |
 
 약관 동의 확인, 탈퇴 회원 정리, 위치정보 동의 확인 같은 운영 스위치는 `compose.yaml`의 주석에 켜기 전 확인할 문서가 적혀 있습니다.
 
@@ -478,10 +480,12 @@ npm run dev
 | --- | --- |
 | CI · Frontend lint·build | ESLint, 프론트엔드 테스트, 빌드 |
 | CI · Backend test | 백엔드 전체 테스트(Testcontainers PostgreSQL, 미디어 도구 포함) |
+| CI · Workflow scripts test | `.github/scripts`의 워크플로 스크립트 테스트 |
 | CI · Test budget | 시나리오별 테스트 수가 기준을 넘지 않는지 확인 ([테스트 기준](docs/testing.md)) |
 | CI · Image build · 배포 | 이미지를 만들어 GHCR에 올리고, `develop`이면 개발 서버에 배포 |
 | PR path labels · Issue·PR meta | 바뀐 경로로 `frontend`·`backend` 라벨, 제목 머리말(`Feat:`·`Fix:`)로 종류 라벨을 붙이고 작성자를 담당자로 지정 |
 | Notion todo sync | 이슈와 PR 상태를 팀 Notion 할 일과 맞춤 |
+| Notify Campfire | `develop`·`main` 머지와 `hotfix` push를 팀 Campfire에 알림 |
 
 - **Compose 설정** · 루트의 `compose.yaml`은 공통 서비스를 정의합니다. 로컬에서는 `compose.override.yaml`이 자동으로 적용되고, 서버에서는 `compose.prod.yaml`을 명시해 GHCR 이미지를 실행합니다. [Compose 파일과 서버 설정](docs/deploy.md#docker-compose-파일)
 - **기능 변경** · 이슈를 만들고 해당 도메인의 계획 문서에서 요구사항과 시나리오를 검토합니다. [협업 규칙](CONTRIBUTING.md)
