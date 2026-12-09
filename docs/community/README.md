@@ -9,6 +9,7 @@
 | [#21](https://github.com/likelion-backendschool-9th/pawmento/issues/21) | 글 작성·조회·수정·삭제 API | [post.md](post.md) |
 | [#104](https://github.com/likelion-backendschool-9th/pawmento/issues/104) | 커뮤니티 화면을 글 API에 연결 | [post-screen.md](post-screen.md) |
 | [#1032](https://github.com/likelion-backendschool-9th/pawmento/issues/1032) | 커뮤니티 목록 디자인과 게시글 조회수 | [post-list-design.md](post-list-design.md) |
+| [#1091](https://github.com/likelion-backendschool-9th/pawmento/issues/1091) | 글 상세·작성·수정·신고 디자인 적용 | [post-detail-design.md](post-detail-design.md) |
 | [#605](https://github.com/likelion-backendschool-9th/pawmento/issues/605) | 글쓰기 사진 첨부와 목록·상세 사진 표시 | [post-photo-screen.md](post-photo-screen.md) |
 | [#112](https://github.com/likelion-backendschool-9th/pawmento/issues/112) | 게시글 신고 접수와 운영 목록 | [report/post-report.md](../report/post-report.md) |
 | [#600](https://github.com/likelion-backendschool-9th/pawmento/issues/600) | 글 상세에서 게시글 신고하기 | [post-report-screen.md](post-report-screen.md) |
