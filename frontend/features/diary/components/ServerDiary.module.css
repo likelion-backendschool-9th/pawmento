@@ -7,7 +7,23 @@
 .readDetail { min-width: 0; overflow-wrap: anywhere; }
 .detailHeader { display: grid; min-width: 0; gap: 4px; }
 .titleRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; }
-.titleActions { display: flex; justify-self: end; gap: 4px; }
+.titleActions { display: flex; justify-self: end; }
+.titleActions > :is(a, button) {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.titleActions > a:hover { color: var(--brand-primary); }
+.titleActions > button:enabled:hover { color: var(--text-danger); }
+.titleActions > :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.titleActions > button:disabled { opacity: .45; cursor: default; }
 .actionFeedback { grid-column: 1 / -1; }
 .detailInfo { display: flex; align-items: flex-start; gap: 8px 16px; }
 .metadata { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }

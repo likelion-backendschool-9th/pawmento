@@ -13,7 +13,6 @@ import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
-import { RecordActionButton, RecordActionLink } from "@/components/RecordAction";
 import { LocationField } from "@/features/map/components/LocationField";
 import type { PickedLocation } from "@/features/map/types/PickedLocation";
 import { today } from "@/lib/date";
@@ -342,8 +341,10 @@ export function JournalDetail({
           author={record.authorName?.trim() || (record.authorId === app.account?.id ? app.account?.nickname : undefined) || "작성자 미상"}
           createdAt={record.createdAt}
           actions={canManage && <div className={detailStyles.titleActions} role="group" aria-label="일기 관리">
-            {canEdit && <RecordActionLink compact href={`${url}/edit`}>수정</RecordActionLink>}
-            <RecordActionButton compact icon="trash" danger onClick={() => dialog.current?.showModal()}>삭제</RecordActionButton>
+            {canEdit && <Link href={`${url}/edit`} aria-label="수정" title="수정"><Icon name="edit" size={19} /></Link>}
+            <button type="button" aria-label="삭제" title="삭제" onClick={() => dialog.current?.showModal()}>
+              <Icon name="trash" size={19} />
+            </button>
           </div>} />
         <article className={detailStyles.article}>
           {record.body.trim() && <p className={detailStyles.body}>{record.body}</p>}
