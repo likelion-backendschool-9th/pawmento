@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { today } from "@/lib/date";
-import { ApiError } from "@/lib/http/apiClient";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -15,7 +14,7 @@ import { useDiaryConflictReview } from "../hooks/useDiaryConflictReview";
 import { consentBlocksEdit, useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { useDiaryReadScope } from "../hooks/DiaryReadContext";
-import type { DiarySharePreview } from "../api/diaryWriteApi";
+import { diaryWriteFailure, type DiarySharePreview } from "../api/diaryWriteApi";
 import { classifyDiaryReadFailure } from "../api/diaryReadApi";
 import { diaryActions, diaryDraftError, diaryTitleLength, type DiaryDraft } from "../utils/diaryWriteView";
 import type { DiaryReadEntry } from "../types/DiaryRead";
@@ -202,7 +201,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
           if (mounted.current && !abandoned.current) setAccountLocationSharing(proof.accountBased);
           return "consented";
         } catch (cause) {
-          if (cause instanceof ApiError && cause.code === "LOCATION_CONSENT_REQUIRED") return "required";
+          if (diaryWriteFailure(cause, diaryId ? "edit" : "create") === "location-consent") return "required";
           throw cause;
         }
       }, inputKey: () => latestInput.current, active: () => mounted.current && !abandoned.current, save: () =>
