@@ -1,6 +1,4 @@
-.card,
-.historyCard,
-.questionHeading {
+.historyCard {
   display: grid;
   min-width: 0;
   gap: 12px;
@@ -54,30 +52,29 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
-.detailPage {
+.detailPage,
+.detailContent,
+.questionHeading,
+.card {
   display: grid;
   min-width: 0;
+}
+
+.detailContent {
   gap: 12px;
-}
-
-.historyBack {
-  width: fit-content;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--brand-primary);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.historyBack svg {
-  rotate: 180deg;
+  margin-block-start: 5px;
 }
 
 .questionHeading {
   gap: 5px;
   padding-block-end: 16px;
+  border-block-end: 1px solid var(--mode-border, var(--border-default));
+}
+
+.card {
+  gap: 12px;
+  padding-block: 14px 16px;
+  border-block-start: 1px solid var(--mode-border, var(--border-default));
 }
 
 .familyHeading {
@@ -103,7 +100,6 @@
 .answers {
   display: grid;
   min-width: 0;
-  gap: 12px;
 }
 .answers:empty {
   display: none;
@@ -245,8 +241,3 @@
   color: var(--brand-primary);
   font-weight: 600;
 }
-.demoTools { margin: 0; font-size: 11px; color: var(--text-secondary); }
-.demoTools summary { cursor: pointer; padding: 8px 0; }
-.demoTools > svg { display: none; }
-.demoTools > div { padding: 12px; border: 1px solid var(--border-default); border-radius: 14px; line-height: 1.8; }
-.demoTools button { margin-top: 8px; }

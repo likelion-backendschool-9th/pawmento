@@ -1,6 +1,5 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { Icon } from "@/components/Icon";
+import { PetManagementBackLink } from "@/features/pet/components/PetManagementBackLink";
 import s from "./QuestionHistory.module.css";
 import today from "./TodayQuestion.module.css";
 
@@ -11,19 +10,19 @@ export function QuestionDetailLayout({ historyHref, question, children }: {
 }) {
   return (
     <div className={s.detailPage}>
-      <Link className={s.historyBack} href={historyHref}>
-        <Icon name="chevron" size={16} /> 이전 질문
-      </Link>
-      {question && (
-        <header className={s.questionHeading}>
-          <div className={s.historyMeta}>
-            {question.number !== undefined && <span className={today.number}>#{question.number}</span>}
-            <span>{question.status}</span>
-          </div>
-          <h1 className={today.questionTitle}>{question.text}</h1>
-        </header>
-      )}
-      {children}
+      <PetManagementBackLink href={historyHref}>이전 질문</PetManagementBackLink>
+      <div className={s.detailContent}>
+        {question && (
+          <header className={s.questionHeading}>
+            <div className={s.historyMeta}>
+              {question.number !== undefined && <span className={today.number}>#{question.number}</span>}
+              <span>{question.status}</span>
+            </div>
+            <h1 className={today.questionTitle}>{question.text}</h1>
+          </header>
+        )}
+        {children}
+      </div>
     </div>
   );
 }

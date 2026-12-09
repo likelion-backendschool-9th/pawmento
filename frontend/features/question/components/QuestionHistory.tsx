@@ -4,7 +4,6 @@ import { questionHistory } from "@/features/question/utils/questionHistory";
 import { registrationDate } from "@/lib/date";
 
 import Link from "next/link";
-import { useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { questionNumber } from "../utils/questionNumber";
@@ -16,8 +15,6 @@ import { LifeEmpty } from "@/features/shell/components/LifeUi";
 
 export function QuestionHistory({ pet }: { pet: Pet }) {
   const app = useApp();
-  const [adding, setAdding] = useState(false);
-  const [demoError, setDemoError] = useState("");
   const history = questionHistory(
     pet.id,
     app.state.questionPrompts,
@@ -25,44 +22,6 @@ export function QuestionHistory({ pet }: { pet: Pet }) {
   );
   return (
     <QuestionHistoryLayout pet={pet} showToday={pet.accessRole !== "VIEWER"}>
-      {app.account?.id === "demo" && pet.accessRole !== "VIEWER" && (
-        <details className={q.demoTools}>
-          <summary>데모 질문 기록 관리</summary>
-          <Icon name="question" size={18} />
-          <div>
-            <p>
-              목록에는 내 답변만 보여요. 질문을 열어 가족의 이야기도 함께
-              읽어보세요. 기존 답변은 그대로 유지돼요.
-            </p>
-            <button
-              className="button secondary"
-              disabled={adding}
-              onClick={async () => {
-                setAdding(true);
-                setDemoError("");
-                try {
-                  await app.addDemoQuestions(pet.id);
-                } catch (cause) {
-                  setDemoError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "샘플을 추가하지 못했어요.",
-                  );
-                } finally {
-                  setAdding(false);
-                }
-              }}
-            >
-              {adding ? "추가 중…" : "데모 질문 기록 추가"}
-            </button>
-          </div>
-        </details>
-      )}
-      {demoError && (
-        <p className="error" role="alert">
-          {demoError}
-        </p>
-      )}
       {history.length ? (
         <div className={q.historyList}>
           {history.map(({ prompt, answers }) => {
