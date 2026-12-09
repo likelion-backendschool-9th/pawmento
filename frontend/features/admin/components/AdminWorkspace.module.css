@@ -237,6 +237,9 @@
 
 .overviewBar { display: flex; justify-content: flex-end; margin: -6px 0 14px; }
 .dashboardGrid { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+/* 실제 화면처럼 카드가 세 장이면 아래 칸도 같은 세 칸에 맞춰 차트·최근 신고가 두 칸을 쓴다. 카드와 칸 경계가 어긋나지 않게 한다 */
+.metrics[data-count="3"] + .dashboardGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metrics[data-count="3"] + .dashboardGrid > .wide { grid-column: span 2; }
 
 .panel {
   min-width: 0;
@@ -500,7 +503,8 @@
   .sidebarFooter { padding-inline: 7px; }
   .navGroup { margin-inline: 7px; }
   .metrics, .metrics[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dashboardGrid { grid-template-columns: 1fr; }
+  .dashboardGrid, .metrics[data-count="3"] + .dashboardGrid { grid-template-columns: 1fr; }
+  .metrics[data-count="3"] + .dashboardGrid > .wide { grid-column: auto; }
 }
 
 @media (max-width: 520px) {
