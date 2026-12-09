@@ -399,12 +399,16 @@
 .gpsBadge b:nth-child(3) { height: 11px; }
 .gpsBadge b:nth-child(4) { height: 14px; }
 
-/* 추억 지도의 내 위치 버튼(#967-S4). 지도 오른쪽 아래에 둔다 */
 .locateDock {
   position: absolute;
   z-index: 5;
   right: 12px;
   bottom: 12px;
+}
+
+/* 일상 기억핀의 내 위치 버튼(#967-S4)은 지도 왼쪽 위에 둔다. */
+.memoryStage[data-mode="ACTIVE"] > .locateDock {
+  inset: 12px auto auto 12px;
 }
 /* 핀을 불러오는 중. 지도 가운데를 가리지 않고 위쪽에 작게 보인다(#967-S3) */
 .loadingChip {
