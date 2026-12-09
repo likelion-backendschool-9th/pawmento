@@ -62,7 +62,7 @@ class InquiryLocationRevocationRecorder {
 		if (member.getLocationConsentRevision() != command.expectedRevision()) {
 			return InquiryLocationRevocationResult.stale();
 		}
-		member.revokeLocationConsent();
+		member.revokeLocationConsent(Instant.now(clock));
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(member.getId());
 		return record(command, LocationRevocationRequest.Outcome.ACCEPTED, null);

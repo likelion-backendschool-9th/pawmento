@@ -31,6 +31,7 @@ public class GetLocationConsentService implements GetLocationConsentUseCase {
 		Member member = loadMemberPort.loadById(query.memberId()).orElseThrow(MemberNotFoundException::new);
 		return new GetLocationConsentResult(!member.needsLocationConsent(),
 				ConsentPolicy.itemVersion(ConsentItem.LOCATION), member.getLocationConsentRevision(),
-				loadLocationRevocationPort.latestStatus(member.getId()));
+				loadLocationRevocationPort.latestStatus(member.getId()), member.getLastLocationRevokedAt(),
+				member.getLastLocationRevokedRevision());
 	}
 }

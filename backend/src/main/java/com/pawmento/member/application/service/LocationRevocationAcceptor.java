@@ -65,7 +65,8 @@ class LocationRevocationAcceptor {
 		if (sameRevision.isPresent()) {
 			return accepted(sameRevision.get());
 		}
-		member.revokeLocationConsent();
+		Instant now = Instant.now(clock);
+		member.revokeLocationConsent(now);
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(member.getId());
 		// 그 회원이 올린 다이어리 사진 id의 최댓값을 상한으로 둔다. 재동의 뒤 올린 사진은 이보다 커서 이 작업이 지우지 않고,
@@ -74,7 +75,7 @@ class LocationRevocationAcceptor {
 		// 이 쓰기 직렬화는 #776에서 업로드를 게이트 안 세대 재검사로 옮길 때 연결한다
 		long mediaUpperAssetId = loadMediaUpperAssetIdPort.upperAssetId(member.getId());
 		LocationRevocationJob job = saveLocationRevocationPort.create(member.getId(), command.idempotencyKey(),
-				command.expectedRevision(), mediaUpperAssetId, Instant.now(clock));
+				command.expectedRevision(), mediaUpperAssetId, now);
 		return accepted(job);
 	}
 

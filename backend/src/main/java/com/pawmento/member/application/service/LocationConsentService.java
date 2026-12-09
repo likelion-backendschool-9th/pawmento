@@ -82,7 +82,7 @@ public class LocationConsentService
 	@Transactional
 	public void revoke(Long memberId) {
 		Member member = loadActive(memberId);
-		member.revokeLocationConsent();
+		member.revokeLocationConsent(Instant.now(clock));
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(memberId);
 	}

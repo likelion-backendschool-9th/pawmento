@@ -65,6 +65,11 @@ public class Member {
 	// 위치를 쓰는 쪽이 저장 직전에 세대가 그대로인지 확인해, 중간에 철회·재동의가 끼면 이전 세대 저장을 막는다 (#597, #774)
 	private long locationConsentRevision;
 
+	// 실제 철회에만 기록한다. 같은 버전의 동의 재제출과 철회 후 재동의를 가족 조회에서 구분한다 (#1049).
+	private Instant lastLocationRevokedAt;
+
+	private Long lastLocationRevokedRevision;
+
 	// 가입 완료 집계 (#815, #751-R1). 새 회원은 가입할 때 COMPLETED나 PENDING으로 정한다.
 	// 기본값 UNKNOWN은 이 값이 생기기 전 회원이고, 집계에서 뺀다
 	private SignupCompletion signupCompletion = SignupCompletion.UNKNOWN;
@@ -102,6 +107,16 @@ public class Member {
 			Instant createdAt, Instant nicknameChangedAt, MemberStatus status, Instant withdrawnAt, int authVersion,
 			Integer consentVersion, Integer locationConsentVersion, long locationConsentRevision,
 			SignupCompletion signupCompletion, Instant signupCompletedAt) {
+		return restore(id, email, passwordHash, nickname, tag, role, createdAt, nicknameChangedAt, status,
+				withdrawnAt, authVersion, consentVersion, locationConsentVersion, locationConsentRevision,
+				signupCompletion, signupCompletedAt, null, null);
+	}
+
+	public static Member restore(Long id, String email, String passwordHash, String nickname, String tag, MemberRole role,
+			Instant createdAt, Instant nicknameChangedAt, MemberStatus status, Instant withdrawnAt, int authVersion,
+			Integer consentVersion, Integer locationConsentVersion, long locationConsentRevision,
+			SignupCompletion signupCompletion, Instant signupCompletedAt, Instant lastLocationRevokedAt,
+			Long lastLocationRevokedRevision) {
 		Member member = new Member(email, passwordHash, nickname, tag, role, createdAt);
 		member.id = id;
 		member.nicknameChangedAt = nicknameChangedAt;
@@ -111,6 +126,8 @@ public class Member {
 		member.consentVersion = consentVersion;
 		member.locationConsentVersion = locationConsentVersion;
 		member.locationConsentRevision = locationConsentRevision;
+		member.lastLocationRevokedAt = lastLocationRevokedAt;
+		member.lastLocationRevokedRevision = lastLocationRevokedRevision;
 		member.signupCompletion = signupCompletion;
 		member.signupCompletedAt = signupCompletedAt;
 		return member;
@@ -184,7 +201,12 @@ public class Member {
 	}
 
 	// 위치정보 이용약관 동의를 철회한다 (#506-S16)
-	public void revokeLocationConsent() {
+	public void revokeLocationConsent(Instant now) {
+		if (locationConsentVersion == null) {
+			return;
+		}
+		this.lastLocationRevokedAt = now;
+		this.lastLocationRevokedRevision = locationConsentRevision;
 		this.locationConsentVersion = null;
 	}
 
