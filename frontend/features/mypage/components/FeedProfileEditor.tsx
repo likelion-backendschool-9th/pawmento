@@ -9,6 +9,12 @@ export type FeedAppearance = {
   bio: string;
   avatar: string;
   cover: string;
+  // 서버에 저장된 사진 id. 사진을 바꾸지 않고 저장할 때 그대로 보낸다 (#1096)
+  avatarAssetId?: string | null;
+  coverAssetId?: string | null;
+  // 새로 고른 사진 파일. 저장할 때 올린다 (#1096)
+  avatarFile?: File;
+  coverFile?: File;
 };
 export function FeedProfileEditor({
   value,
@@ -49,7 +55,7 @@ export function FeedProfileEditor({
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
-      setDraft((current) => ({ ...current, [field]: image }));
+      setDraft((current) => ({ ...current, [field]: image, [field === "avatar" ? "avatarFile" : "coverFile"]: file }));
       setError("");
     } catch {
       setError("사진을 읽지 못했어요. 다시 선택해 주세요.");
@@ -104,7 +110,7 @@ export function FeedProfileEditor({
           </button>
         </header>
         <fieldset disabled={busy} className={s.editorFields}>
-          <label className={s.coverPicker} aria-disabled={!demo}>
+          <label className={s.coverPicker}>
             {draft.cover ? (
               <Photo
                 src={draft.cover}
@@ -121,7 +127,6 @@ export function FeedProfileEditor({
               type="file"
               accept="image/jpeg,image/png,image/webp"
               aria-label="헤더 사진"
-              disabled={!demo}
               onChange={(event) => {
                 void selectPhoto(event.target.files?.[0], "cover");
                 event.target.value = "";
@@ -129,7 +134,7 @@ export function FeedProfileEditor({
             />
           </label>
           <div className={s.editorIdentity}>
-            <label className={s.avatarPicker} aria-disabled={!demo}>
+            <label className={s.avatarPicker}>
               <span className={s.avatarPreview}>
                 {draft.avatar ? (
                   <Photo
@@ -150,7 +155,6 @@ export function FeedProfileEditor({
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 aria-label="프로필 사진"
-                disabled={!demo}
                 onChange={(event) => {
                   void selectPhoto(event.target.files?.[0], "avatar");
                   event.target.value = "";
@@ -158,12 +162,6 @@ export function FeedProfileEditor({
               />
             </label>
           </div>
-          {!demo && (
-            <p className={s.editorNote}>
-              사진·헤더·내 소개는 연결 준비 중이에요. 지금은 닉네임을 수정할 수
-              있어요.
-            </p>
-          )}
           <label className={s.field}>
             닉네임
             <input
@@ -184,7 +182,6 @@ export function FeedProfileEditor({
               <textarea
                 aria-label="내 소개"
                 value={draft.bio}
-                disabled={!demo}
                 maxLength={160}
                 rows={3}
                 placeholder="나와 우리 아이의 이야기를 짧게 소개해 주세요."
