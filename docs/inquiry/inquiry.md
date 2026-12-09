@@ -3,7 +3,7 @@
 [이슈 #956](https://github.com/likelion-backendschool-9th/pawmento/issues/956)
 
 - 끝나면: 회원이 문의하기로 보낸 문의가 서버에 저장된다. 관리자가 관리자 페이지 `/admin/inquiries`에서 문의를 보고 답한다. 회원은 문의하기의 "내 문의 내역"에서 답을 본다. 위치정보 동의 철회·저장된 위치 삭제 요청도 문의하기로 받고, 관리자가 문의 상세에서 철회를 처리한다(#953 결정).
-- 범위 밖: 답변 알림(알림을 볼 곳이 아직 없음), 문의 첨부 파일, 회원의 문의 수정·삭제, 관리자 운영 현황의 미답변 수 카드, 도배 방지 한도, 저장 위치 삭제 작업의 완료 상태를 관리자 화면에 보여 주기
+- 범위 밖: 답변 알림(알림을 볼 곳이 아직 없음), 문의 첨부 파일, 회원의 문의 수정·삭제, 관리자 운영 현황의 미답변 수 카드, 도배 방지 한도, 저장 위치 삭제 작업의 완료 상태를 관리자 화면에 보여 주기([#1019](location-revocation-status.md))
 - 메일로 받는 문의는 이 계획에서 다루지 않는다. 앱의 문의하기로 받고 관리자 페이지에서 답하는 흐름만 만든다.
 
 ## 요구사항
@@ -32,7 +32,7 @@
 - 정렬: 답변 대기는 오래된 문의부터(먼저 온 것부터 답하도록), 답변 완료와 전체는 최신순이다. 화면의 기본 필터는 답변 대기(`status=WAITING`)이고, 종료(`CLOSED`)된 문의는 여기에 들어가지 않는다.
 - 목록 항목: 문의 ID, 유형, 제목, 보낸 회원(회원 ID·닉네임#태그), 보낸 시각, 상태, 답변 시각. 응답에서 보낸 회원은 `member: {memberId, nickname, tag, withdrawn}`이고 ID는 숫자다(질문 관리와 같음). (고침 #956: 1단계 구현, #974)
 - 상세 `GET /api/v1/admin/inquiries/{inquiryId}`: 목록 항목에 내용, 답변, 답변한 관리자 ID, `version`을 더한다. 보낸 회원은 회원 조회(`/admin/members`)로 가는 링크로 보여 준다. 없는 문의는 404다.
-- 위치 철회 문의의 상세에는 `locationRevocation: {eraseStoredLocations, outcome, processedAt, processedBy, revocationId, revocationStatus}`가 붙는다. 처리 전이면 `eraseStoredLocations` 말고는 null이고, 다른 유형은 `locationRevocation`이 null이다. (고침 #956: 4단계 구현, #991)
+- 위치 철회 문의의 상세에는 `locationRevocation: {eraseStoredLocations, outcome, processedAt, processedBy, revocationId, revocationStatus}`가 붙는다. 처리 전이면 `eraseStoredLocations` 말고는 null이고, 다른 유형은 `locationRevocation`이 null이다. (고침 #956: 4단계 구현, #991) `revocationStatus`는 처리 당시 값이 아니라 그 작업의 지금 상태다([#1019](location-revocation-status.md)). (고침 #1019: 처리 당시 값은 작업이 끝나도 바뀌지 않음)
 - 탈퇴 처리 중인 회원의 문의는 남고, 닉네임 대신 "탈퇴한 회원"으로 보인다. 응답은 `nickname`·`tag`가 null이고 `withdrawn: true`다. (고침 #956: 1단계 구현, #974)
 - 필터·페이지·열린 상세는 질문 관리와 같은 주소 형식(`?status=…&page=…&inquiry=…`)으로 둔다. 모르는 `status`는 전체, 잘못된 `page`는 1페이지로 본다. `status`가 없으면 답변 대기이므로 전체는 `status=ALL`로 나타낸다. (고침 #956: 3단계 구현, #984) 이것은 화면 주소의 규칙이고, 화면이 값을 고쳐 API를 부른다. API는 모르는 `status`, 잘못된 `page`, 양의 정수가 아닌 문의 ID를 400 `VALIDATION`으로 거절한다. (고침 #956: 1단계 구현, #974)
 
