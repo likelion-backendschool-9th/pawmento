@@ -58,7 +58,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
     <div className={s.page}>
       <QuestionHeading label="DAILY QUESTION" title="오늘의 질문">
         <Link className={s.historyLink} href={`/pets/${pet.id}/questions/history`}>
-          이전 질문 <Icon name="chevron" size={14} />
+          <Icon name="book" size={15} /> 이전 질문
         </Link>
       </QuestionHeading>
       <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />

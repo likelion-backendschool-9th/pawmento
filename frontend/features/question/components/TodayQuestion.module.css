@@ -7,8 +7,6 @@
 .card {
   --question-padding: clamp(14px, 4cqi, 22px);
   min-width: 0;
-  border: 1px solid var(--mode-border, var(--border-default));
-  border-radius: 12px;
   background: var(--surface-card);
 }
 
@@ -18,8 +16,6 @@
   min-width: 0;
   padding: 18px var(--question-padding);
   border-block-end: 1px solid var(--mode-border, var(--border-default));
-  border-start-start-radius: 11px;
-  border-start-end-radius: 11px;
   background: var(--surface-subtle);
 }
 

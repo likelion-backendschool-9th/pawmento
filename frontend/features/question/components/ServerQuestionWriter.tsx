@@ -154,7 +154,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const history = `/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && loaded?.prompt ? `?mode=${loaded.prompt.mode}` : ""}`;
   return <div className={styles.page}>
     <QuestionHeading label="DAILY QUESTION" title={route.kind === "current" ? "오늘의 질문" : route.kind === "edit" ? "답변 다듬기" : "질문에 답변 남기기"}>
-      <Link className={styles.historyLink} href={history}>이전 질문 <Icon name="chevron" size={14} /></Link>
+      <Link className={styles.historyLink} href={history}><Icon name="book" size={15} /> 이전 질문</Link>
     </QuestionHeading>
     <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
     {!loaded ? <div className={styles.status} role={loadError ? "alert" : "status"}>{loadError || "질문을 불러오고 있어요…"}{loadError && <button type="button" className="button secondary" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}</div>
