@@ -134,10 +134,8 @@ function DailyHome({ pet }: { pet: Pet }) {
             <RecordActionLink full
               href={
                 answer
-                  ? `/pets/${pet.id}/questions/answers/${answer.id}`
-                  : pet.accessRole === "VIEWER"
-                    ? `/pets/${pet.id}/questions`
-                    : `/pets/${pet.id}/questions`
+                  ? `/pets/${pet.id}/questions/prompts/${prompt.id}`
+                  : `/pets/${pet.id}/questions`
               }
             >
               {answer

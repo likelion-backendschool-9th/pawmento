@@ -135,29 +135,30 @@
   color: var(--brand-primary);
   background: var(--surface-subtle);
 }
-.photo {
-  height: 180px;
-  overflow: hidden;
-  border-radius: 14px;
-  margin-bottom: 15px;
+.answerPhoto {
+  display: grid;
+  justify-items: center;
+  border-radius: 12px;
+  margin-block: 0 12px;
+  padding: 4px;
+  background: var(--surface-subtle);
 }
-.photo > * {
-  height: 100%;
+.answerPhoto > img,
+.answerPhoto :global(.photo) > img,
+.answerPhoto :global(.reference-photo) {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(65svh, 620px);
+  margin-inline: auto;
+  object-fit: contain;
 }
 .answerBody {
   font-size: 14px;
   line-height: 1.9;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.detailLink {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--text-secondary);
-  padding-top: 10px;
 }
 .note {
   color: var(--text-secondary);

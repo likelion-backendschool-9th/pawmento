@@ -53,6 +53,9 @@ export function JournalForm({
     record?.question ??
     requestedPrompt?.questionSnapshot ??
     prompt.text;
+  const returnHref = record?.kind === "QUESTION_ANSWER"
+    ? `/pets/${pet.id}/questions/prompts/${record.promptId}`
+    : record ? `/pets/${pet.id}/diary/${record.id}` : `/pets/${pet.id}/${questionAnswer ? "questions" : "diary"}`;
   const [title, setTitle] = useState(
     record?.kind === "DIARY" ? (record.title ?? "") : "",
   );
@@ -125,9 +128,9 @@ export function JournalForm({
         setAttachments([]);
         setDate(questionAnswer ? today() : (search.get("date") ?? today()));
       }
-      router.push(
-        `/pets/${pet.id}/${questionAnswer ? "questions/answers" : "diary"}/${item.id}`,
-      );
+      router.push(questionAnswer
+        ? `/pets/${pet.id}/questions/prompts/${promptId}`
+        : `/pets/${pet.id}/diary/${item.id}`);
     } catch (cause) {
       setError(messageOf(cause));
     } finally {
@@ -138,11 +141,7 @@ export function JournalForm({
     <>
       <Link
         className="text-link"
-        href={
-          record
-            ? `/pets/${pet.id}/${questionAnswer ? "questions/answers" : "diary"}/${record.id}`
-            : `/pets/${pet.id}/${questionAnswer ? "questions" : "diary"}`
-        }
+        href={returnHref}
       >
         ←{" "}
         {record
@@ -262,11 +261,7 @@ export function JournalForm({
           <div className={styles.editorActions}>
             <Link
               className="button secondary"
-              href={
-                record
-                  ? `/pets/${pet.id}/${questionAnswer ? "questions/answers" : "diary"}/${record.id}`
-                  : `/pets/${pet.id}/${questionAnswer ? "questions" : "diary"}`
-              }
+              href={returnHref}
             >
               취소
             </Link>

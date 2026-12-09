@@ -38,10 +38,12 @@ export function Photo({
   src,
   alt,
   className = "",
+  originalRatio = false,
 }: {
   src?: string;
   alt: string;
   className?: string;
+  originalRatio?: boolean;
 }) {
   const [failedSource, setFailedSource] = useState<string>();
   const titleId = useId();
@@ -51,7 +53,7 @@ export function Photo({
       {reference ? (
         <svg
           viewBox={reference.viewBox}
-          preserveAspectRatio="xMidYMid slice"
+          preserveAspectRatio={originalRatio ? "xMidYMid meet" : "xMidYMid slice"}
           role="img"
           aria-labelledby={titleId}
           className="reference-photo"
@@ -68,7 +70,7 @@ export function Photo({
           key={src}
           src={src}
           alt={alt}
-          fill
+          {...(originalRatio ? { width: 800, height: 600 } : { fill: true })}
           sizes="(max-width:767px) 95vw, 650px"
           unoptimized
           onError={() => setFailedSource(src)}

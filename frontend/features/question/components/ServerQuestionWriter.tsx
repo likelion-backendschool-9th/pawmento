@@ -48,7 +48,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const [loaded, setLoaded] = useState<Loaded | null>(null), [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0), [body, setBody] = useState("");
   const [saved, setSaved] = useState<ServerAnswer | null>(null), [reviewing, setReviewing] = useState(false);
-  const [reviewMessage, setReviewMessage] = useState(""), [reviewId, setReviewId] = useState<string | null>(null);
+  const [reviewMessage, setReviewMessage] = useState(""), [reviewHasAnswer, setReviewHasAnswer] = useState(false);
   const [retryAvailable, setRetryAvailable] = useState(false);
   const dirty = useRef(false), alive = useRef(false), refreshController = useRef<AbortController | null>(null);
   const filePickerOpen = useRef(false);
@@ -118,7 +118,8 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
       return answer;
     }, answer => {
       setSaved(answer); dirty.current = false;
-      if (original) { router.replace(`/pets/${pet.id}/questions/answers/${answer.answerId}`); return; }
+      const familyAnswers = `/pets/${pet.id}/questions/prompts/${answer.promptId}`;
+      if (original) { router.replace(familyAnswers); return; }
       // 답변 저장은 이미 성공했다. 다음 질문 조회 실패를 답변 저장 실패로 바꾸지 않는다.
       const controller = new AbortController(); refreshController.current = controller;
       void app.dependencies.questionRead.current(pet.id, pet.mode, controller.signal).catch(cause => {
@@ -126,13 +127,13 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
       }).finally(() => {
         const current = selection.getSnapshot();
         if (alive.current && app.isHttpSessionCurrent(app.account!.id, app.sessionGeneration) && current.status === "ready" && current.pet?.id === pet.id && current.pet.mode === pet.mode)
-          router.replace(`/pets/${pet.id}/questions/answers/${answer.answerId}`);
+          router.replace(familyAnswers);
       });
     }, () => uploads.releaseSubmitted(ids));
   }
   async function review() {
     if (!loaded?.prompt || reviewing) return;
-    setReviewing(true); setRetryAvailable(false); setReviewMessage(""); setReviewId(null);
+    setReviewing(true); setRetryAvailable(false); setReviewMessage(""); setReviewHasAnswer(false);
     try {
       if (!await selection.confirm(pet.id)) { setReviewMessage("접근 권한을 다시 확인해 주세요."); return; }
       const ticket = scope.begin("question-result-review"); if (!ticket) return;
@@ -140,13 +141,13 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
         if (loaded.answer) {
           const answer = await app.dependencies.questionRead.answer(pet.id, loaded.answer.answerId);
           if (!scope.isCurrent(ticket) || !alive.current) return;
-          setReviewId(answer.answerId); setReviewMessage("현재 저장된 답변을 확인할 수 있어요. 작성 중인 내용은 그대로 유지했어요.");
+          setReviewHasAnswer(true); setReviewMessage("현재 저장된 답변을 확인할 수 있어요. 작성 중인 내용은 그대로 유지했어요.");
           const currentPet = selection.getSnapshot().pet;
           if (mutation.failure !== "unknown" && currentPet && answer.version === loaded.answer.version && questionActions(app.account!.id, currentPet, answer).edit) mutation.clearAfterReview();
         } else {
           const detail = await app.dependencies.questionRead.prompt(pet.id, loaded.prompt.promptId);
           if (!scope.isCurrent(ticket) || !alive.current) return;
-          setReviewId(detail.prompt.myAnswerId);
+          setReviewHasAnswer(detail.prompt.myAnswerId !== null);
           const canResume = detail.prompt.myAnswerId === null && detail.prompt.canAnswer && detail.prompt.mode === pet.mode;
           setRetryAvailable(mutation.failure === "unknown" && canResume);
           setReviewMessage(detail.prompt.myAnswerId ? "이 질문에 등록된 내 답변이 있어요. 저장된 내용을 확인해 주세요." : canResume ? "현재 이 질문에 등록된 내 답변이 없어요. 초안을 계속 작성한 뒤 직접 다시 제출할 수 있어요. 자동으로 보내지는 않아요." : "질문 상태가 달라졌어요. 초안은 유지했어요. 가족의 답변을 확인해 주세요.");
@@ -166,7 +167,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
     {!loaded ? <div className={styles.status} role={loadError ? "alert" : "status"}>{loadError || "질문을 불러오고 있어요…"}{loadError && <button type="button" className="button secondary" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}</div>
       : !loaded.prompt ? <div role="status"><p>아직 준비된 질문이 없어요.</p><button type="button" className="button secondary" onClick={() => { setLoaded(null); setAttempt(n => n + 1); }}>다시 확인</button></div>
       : loaded.prompt.mode !== pet.mode ? <p role="status">이전 모드의 질문은 함께 읽을 수 있어요. <Link href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link></p>
-      : loaded.answer && !questionActions(app.account!.id, pet, loaded.answer).edit ? <p role="alert">직접 남긴 답변만 다듬을 수 있어요. <Link href={`/pets/${pet.id}/questions/answers/${loaded.answer.answerId}`}>답변 보기</Link></p>
+      : loaded.answer && !questionActions(app.account!.id, pet, loaded.answer).edit ? <p role="alert">직접 남긴 답변만 다듬을 수 있어요. <Link href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link></p>
       : !loaded.answer && (!loaded.prompt.canAnswer || loaded.prompt.myAnswerId) ? <p role="status">이미 내 답변을 남긴 질문이에요. <Link href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link></p>
       : <form className={styles.card} onSubmit={submit}>
         <div className={styles.question}>
@@ -194,8 +195,8 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           {retryAvailable && mutation.failure === "unknown" && <button type="button" className="button secondary" disabled={!ready || reviewing || mutation.busy} onClick={() => {
             if (mutation.resumeAfterAbsentAnswer()) { uploads.releaseSubmitted(submittedIds.current); setRetryAvailable(false); setReviewMessage("초안을 이어서 작성할 수 있어요. 내용을 확인한 뒤 답변 남기기를 눌러 주세요."); }
           }}>초안 계속 작성하기</button>}
-          {reviewId && <Link className="text-link" href={`/pets/${pet.id}/questions/answers/${reviewId}`}>저장된 답변 보기</Link>}
-          {saved ? <p role="status">답변을 저장했어요. <Link href={`/pets/${pet.id}/questions/answers/${saved.answerId}`}>답변 보기</Link></p> : <button type="submit" className={`button primary full ${styles.save}`} disabled={!ready || mutation.busy || reviewing || attachmentBusy || !body.trim() || (!!loaded.answer && body === loaded.answer.content && !uploads.changed) || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}>{mutation.busy ? "저장하는 중…" : loaded.answer ? "답변 저장하기" : "답변 남기기"}</button>}
+          {reviewHasAnswer && <Link className="text-link" href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link>}
+          {saved ? <p role="status">답변을 저장했어요. <Link href={`/pets/${pet.id}/questions/prompts/${saved.promptId}`}>가족의 답변 보기</Link></p> : <button type="submit" className={`button primary full ${styles.save}`} disabled={!ready || mutation.busy || reviewing || attachmentBusy || !body.trim() || (!!loaded.answer && body === loaded.answer.content && !uploads.changed) || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}>{mutation.busy ? "저장하는 중…" : loaded.answer ? "답변 저장하기" : "답변 남기기"}</button>}
         </div>
       </form>}
   </div>;
