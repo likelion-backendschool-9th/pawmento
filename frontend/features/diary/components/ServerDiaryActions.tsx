@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
-import { RecordActionButton, RecordActionLink } from "@/components/RecordAction";
+import { Icon } from "@/components/Icon";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { consentBlocksEdit, useDiaryConsent } from "../hooks/DiaryConsentContext";
-import { PhotoLocationConsent } from "./PhotoLocationConsent";
 import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
 import { useDiaryMutation } from "../hooks/useDiaryMutation";
 import { diaryActions } from "../utils/diaryWriteView";
@@ -24,14 +24,23 @@ export function ServerDiaryActions({ record, latest }: { record: DiaryReadEntry;
   const [open, setOpen] = useState(false);
   const mutation = useDiaryMutation(record.petId, "delete");
   const blocked = consentBlocked || confirming || mutation.busy || mutation.failure === "conflict" || mutation.failure === "forbidden" || mutation.failure === "missing";
-  return <><PhotoLocationConsent record={record} disabled={blocked} /><section className={styles.actions} aria-label="기록 관리">
-    {permissions.edit && !consentBlocked && !confirming && !mutation.busy && <RecordActionLink href={`/pets/${record.petId}/diary/${record.diaryId}/edit`}>이야기 다듬기</RecordActionLink>}
-    {permissions.delete && <RecordActionButton icon="trash" danger disabled={blocked} onClick={() => setOpen(true)}>기록 삭제</RecordActionButton>}
-    <DiaryWriteError failure={mutation.failure} petId={record.petId} latest={latest} confirmAccess={() => void selection.confirm(record.petId)} />
+  const canEdit = permissions.edit && !consentBlocked && !confirming && !mutation.busy;
+  return <>
+    {(canEdit || permissions.delete) && <div className={styles.titleActions} role="group" aria-label="일기 관리">
+      {canEdit && <Link href={`/pets/${record.petId}/diary/${record.diaryId}/edit`} aria-label="수정" title="수정">
+        <Icon name="edit" size={19} />
+      </Link>}
+      {permissions.delete && <button type="button" aria-label="삭제" title="삭제" disabled={blocked} onClick={() => setOpen(true)}>
+        <Icon name="trash" size={19} />
+      </button>}
+    </div>}
+    {mutation.failure && <div className={styles.actionFeedback}>
+      <DiaryWriteError failure={mutation.failure} petId={record.petId} latest={latest} confirmAccess={() => void selection.confirm(record.petId)} />
+    </div>}
     {open && <DeleteDialog record={record} busy={mutation.busy} close={() => { if (!mutation.busy) setOpen(false); }} confirm={() => {
       void mutation.run(() => app.dependencies.diaryWrite.delete(record.petId, record.diaryId, record.version), () => router.replace(`/pets/${record.petId}/diary`)).finally(() => setOpen(false));
     }} />}
-  </section></>;
+  </>;
 }
 function DeleteDialog({ record, busy, close, confirm }: { record: DiaryReadEntry; busy: boolean; close: () => void; confirm: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), title = useId(), description = useId();

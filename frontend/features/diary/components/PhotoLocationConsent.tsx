@@ -47,8 +47,7 @@ export function PhotoLocationConsent({ record, disabled }: { record: DiaryReadEn
   const photos = record.attachments.filter(file => file.type === "IMAGE");
   if (!photos.length) return null;
   const pending = consent.request && ["pending", "unknown", "refreshing"].includes(consent.request.status);
-  return <section className={styles.consent} aria-label="사진 위치 사용 관리">
-    <h2>사진 위치 사용 관리</h2>
+  return <section aria-label="사진별 위치 철회">
     <p>사진을 올린 가족만 위치 사용을 철회할 수 있어요.</p>
     {pending && consent.request?.diaryId !== record.diaryId && <p>다른 기록의 위치 사용 결과를 먼저 확인해 주세요. <Link href={`/pets/${consent.request!.petId}/diary/${consent.request!.diaryId}`}>결과 확인하기</Link></p>}
     <ul>{photos.map((file, index) => <li key={file.assetId}><span>사진 {index + 1}</span><button type="button" className="text-link" disabled={disabled || !!pending} onClick={event => { opener.current = event.currentTarget; setPhoto(file); }}>위치 사용 철회</button></li>)}</ul>

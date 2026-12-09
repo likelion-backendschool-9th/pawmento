@@ -48,9 +48,6 @@
 .locationOptions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .locationOptions button { display:inline-flex; align-items:center; gap:6px; min-height:44px; }
 
-.autoPreview > section { margin-top:0; padding:12px; border-radius:18px; }
-.autoPreview > section > div { aspect-ratio:1.6; }
-
 .field.inlineField {
   gap: 4px;
   margin: 0;

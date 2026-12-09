@@ -1,12 +1,12 @@
 "use client";
-import Link from "next/link";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import { DiarySubmissionNotice } from "./DiarySubmissionNotice";
 import { ServerDiaryActions } from "./ServerDiaryActions";
 import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
 import { useCallback, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
-import { today, formatDate } from "@/lib/date";
+import { today } from "@/lib/date";
 import { isCalendarDate, isCalendarMonth } from "../utils/calendarMonth";
 import { diaryCard, type diaryReadRoute } from "../utils/diaryReadView";
 import type { ServerPet } from "../../pet/types/ServerPet";
@@ -20,15 +20,17 @@ import calendarStyles from "./Calendar.module.css";
 import { PolaroidDiaryCards } from "./PolaroidDiaryList";
 import { useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { DiaryConsentStatus } from "./PhotoLocationConsent";
-import { SavedDiaryLocation } from "./SavedDiaryLocation";
+import { DiaryDetailHeader } from "./DiaryDetailHeader";
+import { DiaryLocationPrivacy } from "./DiaryLocationPrivacy";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
 import mediaStyles from "./ServerDiary.module.css";
 import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
+import type { DiaryReadAttachment } from "../types/DiaryRead";
 export { DiaryReadBoundary } from "../hooks/DiaryReadContext";
 
 export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNullable<ReturnType<typeof diaryReadRoute>> }) {
-  if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} mode={pet.mode} />;
+  if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} />;
   const mapLink = memoryMapArchiveLink(pet.id, pet.mode);
   if (route.kind === "calendar") return <>
     <DiarySubmissionNotice petId={pet.id} />
@@ -86,7 +88,7 @@ function ServerCalendar({ petId }: { petId: string }) {
     {date ? <ServerDiaryList key={`${petId}:${date}`} petId={petId} date={date} /> : <p className={calendarStyles.status} role="status">날짜를 선택해 그날의 이야기를 만나보세요.</p>}
   </>;
 }
-function ServerDetail({ petId, diaryId, mode }: { petId: string; diaryId: string; mode: ServerPet["mode"] }) {
+function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
   const { dependencies } = useApp();
   const selection = useSelectedPetContext();
   const load = useCallback(() => dependencies.diaryRead.get(petId, diaryId), [dependencies.diaryRead, petId, diaryId]);
@@ -100,33 +102,32 @@ function ServerDetail({ petId, diaryId, mode }: { petId: string; diaryId: string
     if (record) acknowledge(petId, diaryId, revision);
     else if (result.notFound) acknowledge(petId, diaryId, revision, "missing");
   }, [record, result.notFound, petId, diaryId, revision, acknowledge]);
-  return <div className={`${styles.detailWrap} ${mediaStyles.readDetail}`}>
-    <Link className="text-link" href={`/pets/${petId}/diary`}>← 다이어리</Link>
+  return <div className={mediaStyles.readDetail}>
     <DiaryConsentStatus petId={petId} diaryId={diaryId} refreshFailed={!!result.error} retry={result.retry} />
     {result.error ? (request?.status === "refreshing" ? null : <ReadError code={result.error} retry={result.error === "FORBIDDEN" ? () => void selection.confirm(petId) : result.retry} />) : !record ? <p className={styles.empty} role="status">기억을 펼치는 중…</p> : <>
-      <header className={styles.detailHeading}>
-        <span className="badge">다이어리</span>
-        <h1>{record.title || "제목 없는 일기"}</h1>
-        <p>{formatDate(record.recordedDate)} · {record.author.displayName.trim() || "작성자 미상"}</p>
-      </header>
-      <article className={styles.detail}>
-        <div className={styles.detailBody}>
-          <p>{record.content}</p>
-          <div className={mediaStyles.attachments}>
-            {record.attachments.map((file, index) => <ServerDiaryAttachment key={`${record.diaryId}:${file.assetId}`} file={file} index={index} />)}
-          </div>
-          <SavedDiaryLocation location={record.location} mode={mode} />
-          <div className={styles.detailMeta}>
-            <span>작성자 {record.author.displayName.trim() || "작성자 미상"}</span>
-            <span>기억한 날 {record.recordedDate}</span>
-            <span>작성 {new Date(record.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span>
-            {record.createdAt !== record.updatedAt && <span>수정 {new Date(record.updatedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span>}
-          </div>
-        </div>
+      <DiaryDetailHeader title={record.title} author={record.author.displayName.trim() || "작성자 미상"} createdAt={record.createdAt}
+        location={record.location} actions={<ServerDiaryActions record={record} latest={result.retry} />} />
+      <article className={mediaStyles.article}>
+        {record.content.trim() && <p className={mediaStyles.body}>{record.content}</p>}
+        <ServerDiaryMedia files={record.attachments} />
       </article>
       <DiarySubmissionNotice petId={petId} record={record} />
-      <ServerDiaryActions record={record} latest={result.retry} />
+      <DiaryLocationPrivacy record={record} latest={result.retry} />
     </>}
+  </div>;
+}
+function ServerDiaryMedia({ files }: { files: DiaryReadAttachment[] }) {
+  if (!files.length) return null;
+  const photos = files.flatMap((file, index) => file.type === "IMAGE" && file.available && file.contentUrl
+    ? [{ id: file.assetId, src: file.contentUrl, file, index }]
+    : []);
+  const slideIds = new Set(photos.map(photo => photo.id));
+  return <div className={mediaStyles.attachments}>
+    {photos.length > 0 && <PhotoAttachmentCarousel readOnly photos={photos} renderPhoto={(_src, index) => (
+      <ServerDiaryAttachment file={photos[index].file} index={photos[index].index} />
+    )} />}
+    {files.map((file, index) => !slideIds.has(file.assetId) &&
+      <ServerDiaryAttachment key={file.assetId} file={file} index={index} />)}
   </div>;
 }
 function ReadError({ code, retry }: { code: string; retry: () => void }) {

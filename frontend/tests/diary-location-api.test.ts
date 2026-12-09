@@ -32,7 +32,7 @@ test("#1120-S1 서버의 계정 공유 정책과 저장 확인값을 읽고 위�
   assert.equal(proof.memberId, "7");
   const token = proof.token ?? undefined;
   await api.create("7", draft, ["81"], { mode: "AUTO" }, token);
-  await api.edit("7", "51", 3, draft, ["81"], undefined, undefined, token);
+  await api.edit("7", "51", 3, draft, ["81"], undefined, token);
   assert.deepEqual(requests, [
     { url: "/api/v1/diaries/location-write-proof", body: undefined },
     { url: "/api/v1/diaries/location-write-proof?petId=7", body: {} },
