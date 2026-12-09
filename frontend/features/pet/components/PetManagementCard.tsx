@@ -1,17 +1,41 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { CollectionHeading } from "@/components/CollectionHeading";
-import { RecordActionLink } from "@/components/RecordAction";
+import { RecordActionButton, RecordActionLink } from "@/components/RecordAction";
 import s from "./PetManagementList.module.css";
 
 export function PetManagementHeading({ familyJoin = false }: { familyJoin?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
   return <div className={s.heading}>
     <CollectionHeading title="반려동물 관리" label="PET MANAGEMENT">
-      <RecordActionLink href="/pets/new" icon="plus">반려동물 등록</RecordActionLink>
+      {familyJoin ? (
+        <RecordActionButton icon="plus" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+          반려동물 등록
+        </RecordActionButton>
+      ) : (
+        <RecordActionLink href="/pets/new" icon="plus">반려동물 등록</RecordActionLink>
+      )}
     </CollectionHeading>
-    {familyJoin && <Link href="/family/join" className={s.join}>초대 코드로 참여<Icon name="chevron" size={14} /></Link>}
+    {familyJoin && (
+      <dialog ref={dialog} className="dialog" aria-labelledby={titleId}>
+        <h2 id={titleId}>어떻게 함께할까요?</h2>
+        <div className={s.registrationChoices}>
+          <Link href="/pets/new" className="button primary full" onNavigate={() => dialog.current?.close()}>
+            <Icon name="plus" size={16} />새 반려동물 등록
+          </Link>
+          <Link href="/family/join" className="button secondary full" onNavigate={() => dialog.current?.close()}>
+            초대 코드로 참여
+          </Link>
+          <button type="button" className="button secondary full" onClick={() => dialog.current?.close()}>
+            취소
+          </button>
+        </div>
+      </dialog>
+    )}
   </div>;
 }
 
