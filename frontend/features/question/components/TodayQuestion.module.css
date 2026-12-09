@@ -1,7 +1,11 @@
 .page {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+}
+
+.page > nav[aria-label] {
+  border-block-end: 1px solid var(--mode-border, var(--border-default));
 }
 
 .card {
@@ -11,9 +15,9 @@
 
 .question {
   display: grid;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
-  padding: 16px var(--question-padding) 18px;
+  padding: 2px var(--question-padding) 16px;
   border-block-end: 1px solid var(--mode-border, var(--border-default));
 }
 
@@ -21,6 +25,7 @@
   color: var(--brand-primary);
   font-size: 12px;
   font-weight: 650;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 

@@ -182,7 +182,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           <textarea id="server-question-content" required maxLength={3000} rows={5} value={body} disabled={!ready || mutation.busy || reviewing || !!saved} readOnly={mutation.failure === "unknown"} onChange={event => { setBody(event.target.value); dirty.current = uploads.changed || event.target.value !== (loaded.answer?.content ?? ""); if (mutation.failure === "invalid") mutation.clearAfterReview(); }} placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
           <div className={styles.media}>
             <ServerDiaryAttachments
-              uploads={uploads} voice={voice} showLocationNotice={false} reorderPhotos
+              uploads={uploads} voice={voice} showLocationNotice={false} compactPreviews
               onDraftChange={() => { dirty.current = true; }}
               onFilePickerChange={setFilePickerOpen}
               disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}

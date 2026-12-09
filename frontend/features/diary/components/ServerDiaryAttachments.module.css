@@ -2,8 +2,8 @@
 .buttons { display:flex; gap:10px; flex-wrap:wrap; }
 .notice { font-size:12px; line-height:1.7; color:var(--text-muted); }
 .list { display:flex; overflow-x:auto; gap:12px; scroll-snap-type:x mandatory; padding:4px 2px 12px; margin:0; list-style:none; }
-.hideScrollbar { scrollbar-width:none; }
-.hideScrollbar::-webkit-scrollbar { display:none; }
+.voiceList { display:grid; gap:8px; min-width:0; margin:0; padding:0; list-style:none; }
+.excluded { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--text-secondary); font-size:12px; }
 .item { flex:0 0 min(180px, 72%); scroll-snap-align:start; display:grid; align-content:start; gap:9px; border:1px solid var(--border-default); border-radius:18px; padding:12px; background:var(--surface, #fffdf8); min-width:0; overflow-wrap:anywhere; }
 .image { position:relative; height:116px; border-radius:12px; overflow:hidden; background:var(--surface-subtle); }
 .image img { object-fit:contain; }

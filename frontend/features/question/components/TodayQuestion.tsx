@@ -85,7 +85,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
                 onChange={event => { setBody(event.target.value); setSaved(false); }}
                 placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
               <div className={s.media}>
-                <MediaAttachments reorderPhotos value={attachments} onChange={value => { setAttachments(value); setSaved(false); }} />
+                <MediaAttachments compactPreviews value={attachments} onChange={value => { setAttachments(value); setSaved(false); }} />
               </div>
               {error && <p role="alert" className="error">{error}</p>}
               <button className={`button primary full ${s.save}`} disabled={busy || !body.trim()}>

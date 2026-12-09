@@ -26,6 +26,9 @@ type PhotoDrag = {
   pointerId: number;
   from: string;
   to: string;
+  source: HTMLDivElement;
+  startX: number;
+  startScroll: number;
   x: number;
   y: number;
   active: boolean;
@@ -51,6 +54,7 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
   const drag = useRef<PhotoDrag | null>(null);
   const [dragging, setDragging] = useState<{ from: string; to: string } | null>(null);
   const movedPhoto = useRef<string | null>(null);
+  const landing = useRef<{ slide: HTMLDivElement; left: number } | null>(null);
   const [position, setPosition] = useState(0);
   const current = clampSlide(position, photos.length);
   const reorder = props.readOnly ? undefined : props.onReorder;
@@ -66,6 +70,17 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
     movedPhoto.current = null;
     if (index >= 0) go(index, "instant");
   }, [go, photos]);
+  useLayoutEffect(() => {
+    const change = landing.current;
+    if (!change) return;
+    landing.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const offset = change.left - change.slide.getBoundingClientRect().left;
+    if (Math.abs(offset) > 1) change.slide.animate(
+      [{ transform: `translateX(${offset}px)` }, { transform: "translateX(0)" }],
+      { duration: 180, easing: "ease-out" },
+    );
+  }, [photos]);
   function move(id: string, action: () => void) {
     movedPhoto.current = id;
     action();
@@ -76,6 +91,7 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
     drag.current = null;
     clearTimeout(pending.timer);
     if (pending.frame !== undefined) cancelAnimationFrame(pending.frame);
+    pending.source.style.removeProperty("--drag-offset");
     const node = track.current;
     if (node?.hasPointerCapture(pending.pointerId)) node.releasePointerCapture(pending.pointerId);
     setDragging(null);
@@ -84,25 +100,36 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
     if (!canReorder || drag.current || !event.isPrimary || event.button !== 0 ||
         !(event.target instanceof Element) || event.target.closest("button")) return;
     const node = track.current;
-    const from = event.currentTarget.dataset.photoId;
+    const source = event.currentTarget;
+    const from = source.dataset.photoId;
     if (!node || !from) return;
     const { pointerId, clientX, clientY } = event;
     const pending: PhotoDrag = {
-      pointerId, from, to: from, x: clientX, y: clientY, active: false,
+      pointerId, from, to: from, source, startX: clientX, startScroll: node.scrollLeft,
+      x: clientX, y: clientY, active: false,
       timer: setTimeout(() => {
         if (drag.current !== pending) return;
         pending.active = true;
         node.setPointerCapture(pointerId);
         setDragging({ from, to: from });
         const updateTarget = () => {
+          if (!node.contains(source)) { cancelDrag(); return; }
           const bounds = node.getBoundingClientRect();
-          if (pending.x < bounds.left + 28) node.scrollLeft -= 8;
-          if (pending.x > bounds.right - 28) node.scrollLeft += 8;
-          const target = document.elementFromPoint(
-            Math.max(bounds.left + 1, Math.min(pending.x, bounds.right - 1)),
-            pending.y,
-          )?.closest<HTMLElement>("[data-photo-id]");
-          const to = target && node.contains(target) ? target.dataset.photoId : undefined;
+          if (pending.y >= bounds.top && pending.y <= bounds.bottom) {
+            if (pending.x < bounds.left + 28) node.scrollLeft -= 6;
+            if (pending.x > bounds.right - 28) node.scrollLeft += 6;
+          }
+          // Measure each original slot so the moving thumbnails do not change the drop target.
+          const slides = Array.from(node.children) as HTMLElement[];
+          const first = slides[0].offsetLeft, last = slides[slides.length - 1].offsetLeft;
+          const offset = Math.max(first - source.offsetLeft, Math.min(
+            last - source.offsetLeft, pending.x - pending.startX + node.scrollLeft - pending.startScroll,
+          ));
+          const center = source.offsetLeft + source.offsetWidth / 2 + offset;
+          const distance = (slide: HTMLElement) => Math.abs(slide.offsetLeft + slide.offsetWidth / 2 - center);
+          const target = slides.reduce((nearest, slide) => distance(slide) < distance(nearest) ? slide : nearest, source);
+          const to = target.dataset.photoId;
+          source.style.setProperty("--drag-offset", `${offset}px`);
           if (to && pending.to !== to) {
             pending.to = to;
             setDragging({ from: pending.from, to });
@@ -110,7 +137,7 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
           pending.frame = requestAnimationFrame(updateTarget);
         };
         pending.frame = requestAnimationFrame(updateTarget);
-      }, 420),
+      }, 220),
     };
     drag.current = pending;
   }
@@ -144,11 +171,14 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
     const pending = drag.current;
     if (pending?.pointerId !== event.pointerId) return;
     const bounds = event.currentTarget.getBoundingClientRect();
+    const dropped = canReorder && pending.active && pending.from !== pending.to &&
+      event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+    if (dropped) landing.current = { slide: pending.source, left: pending.source.getBoundingClientRect().left };
     cancelDrag();
-    if (canReorder && pending.active && pending.from !== pending.to && event.clientY >= bounds.top && event.clientY <= bounds.bottom) {
-      move(pending.from, () => reorder(pending.from, pending.to));
-    }
+    if (dropped) reorder(pending.from, pending.to);
   }
+  const origin = dragging ? photos.findIndex(photo => photo.id === dragging.from) : -1;
+  const destination = dragging ? photos.findIndex(photo => photo.id === dragging.to) : -1;
   return (
     <section className={reorder ? `${s.carousel} ${s.editable}` : s.carousel} aria-label="첨부한 사진" aria-roledescription="캐러셀">
       {!reorder && <div className={s.heading}>
@@ -203,6 +233,9 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
               data-photo-id={reorder ? photo.id : undefined}
               data-drag-source={dragging?.from === photo.id ? "true" : undefined}
               data-drop-target={dragging?.to === photo.id && dragging.from !== photo.id ? "true" : undefined}
+              data-shift={origin >= 0 && destination >= 0
+                ? origin < index && index <= destination ? "backward" : destination <= index && index < origin ? "forward" : undefined
+                : undefined}
               tabIndex={canReorder ? 0 : undefined}
               onPointerDown={canReorder ? startDrag : undefined}
               onKeyDown={event => {
@@ -225,7 +258,9 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
           );
         })}
       </div>
-      {!reorder && photos.length > 1 && <div className={s.pagination} aria-label="사진 선택">
+      {reorder ? <div className={s.photoDots} role="img" aria-label={`첨부 사진 ${photos.length}장`}>
+        {photos.map(photo => <span key={photo.id} />)}
+      </div> : photos.length > 1 && <div className={s.pagination} aria-label="사진 선택">
         {photos.map((photo, index) => <button key={photo.id} type="button" aria-label={`${index + 1}번째 사진 보기`} aria-current={index === current ? "true" : undefined} onClick={() => go(index)}><span /></button>)}
       </div>}
     </section>
