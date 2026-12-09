@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { redirect, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { QuestionHeading } from "./QuestionHeading";
@@ -30,11 +30,11 @@ function Status({ error, retry }: { error?: string; retry: () => void }) {
     {error && <button type="button" className="button secondary" onClick={retry}>다시 불러오기</button>}
   </div>;
 }
-function Pagination({ page, total, change }: { page: number; total: number; change: (value: number) => void }) {
+function Pagination({ page, total, change, disabled = false }: { page: number; total: number; change: (value: number) => void; disabled?: boolean }) {
   return total > 1 || page > 0 ? <nav className={s.footer} aria-label="질문 페이지">
-    <button className="button secondary" type="button" disabled={page === 0} onClick={() => change(page - 1)}>이전</button>
+    <button className="button secondary" type="button" disabled={disabled || page === 0} onClick={() => change(page - 1)}>이전</button>
     <span>{page >= total ? "목록이 변경됐어요" : `${page + 1} / ${total}`}</span>
-    <button className="button secondary" type="button" disabled={page + 1 >= total} onClick={() => change(page + 1)}>다음</button>
+    <button className="button secondary" type="button" disabled={disabled || page + 1 >= total} onClick={() => change(page + 1)}>다음</button>
   </nav> : null;
 }
 function History({ pet }: { pet: ServerPet }) {
@@ -80,8 +80,25 @@ function Preview({ pet, prompt }: { pet: ServerPet; prompt: PromptSummary }) {
 function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
   const { dependencies } = useApp();
   const [page, setPage] = useState(0);
+  const pendingAnswerAction = useRef(false);
+  const [answerActionBusy, setAnswerActionBusy] = useState(false);
   const load = useCallback((signal: AbortSignal) => dependencies.questionRead.prompt(pet.id, id, page, signal), [dependencies.questionRead, pet.id, id, page]);
   const result = useQuestionQuery(`${pet.id}:${pet.mode}:prompt:${id}:${page}`, load);
+  async function runAnswerAction(action: () => Promise<void>) {
+    // 삭제나 결과 확인으로 목록을 다시 읽을 때, 처리 중인 다른 카드가 사라지지 않게 한다.
+    if (pendingAnswerAction.current) return;
+    pendingAnswerAction.current = true;
+    setAnswerActionBusy(true);
+    try {
+      await action();
+    } finally {
+      pendingAnswerAction.current = false;
+      setAnswerActionBusy(false);
+    }
+  }
+  function changePage(next: number) {
+    if (!pendingAnswerAction.current) setPage(next);
+  }
   function refreshAfterDelete() {
     if (page > 0 && result.data?.answers.items.length === 1) setPage(page - 1);
     else result.retry();
@@ -93,9 +110,10 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
       <div className={s.familyHeading}><h2>우리 가족의 답변 <span>{result.data.answers.totalElements}</span></h2></div>
       {result.data.answers.totalElements === 0 ? <p className={s.unanswered}>아직 남겨진 답변이 없어요.</p> : !result.data.answers.items.length && <p className={s.unanswered}>답변 목록이 변경됐어요. 이전 페이지를 확인해 주세요.</p>}
       <div className={s.answers}>{result.data.answers.items.map(answer => (
-        <AnswerCard key={answer.answerId} pet={pet} answer={answer} onDeleted={refreshAfterDelete} onRefresh={result.retry} />
+        <AnswerCard key={answer.answerId} pet={pet} answer={answer} disabled={answerActionBusy}
+          runAnswerAction={runAnswerAction} onDeleted={refreshAfterDelete} onRefresh={result.retry} />
       ))}</div>
-      <Pagination page={page} total={result.data.answers.totalPages} change={setPage} />
+      <Pagination page={page} total={result.data.answers.totalPages} change={changePage} disabled={answerActionBusy} />
     </>}
   </>;
 }
@@ -106,8 +124,9 @@ function AnswerRedirect({ pet, id }: { pet: ServerPet; id: string }) {
   if (result.data) redirect(`/pets/${pet.id}/questions/prompts/${result.data.promptId}`);
   return <Status error={result.error} retry={result.retry} />;
 }
-function AnswerCard({ pet, answer, onDeleted, onRefresh }: {
-  pet: ServerPet; answer: ServerAnswer; onDeleted: () => void; onRefresh: () => void;
+function AnswerCard({ pet, answer, disabled, runAnswerAction, onDeleted, onRefresh }: {
+  pet: ServerPet; answer: ServerAnswer; disabled: boolean; runAnswerAction: (action: () => Promise<void>) => Promise<void>;
+  onDeleted: () => void; onRefresh: () => void;
 }) {
   const { account } = useApp();
   const mine = answer.author.memberId === account?.id;
@@ -117,7 +136,8 @@ function AnswerCard({ pet, answer, onDeleted, onRefresh }: {
     <p className={s.answerBody}>{answer.content}</p>
     {answer.attachments.map((file, index) => <QuestionAttachment key={`${answer.answerId}:${file.assetId}`} file={file} index={index} />)}
     {(actions?.edit || actions?.delete) && (
-      <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} onDeleted={onDeleted} onRefresh={onRefresh} />
+      <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} disabled={disabled}
+        runAnswerAction={runAnswerAction} onDeleted={onDeleted} onRefresh={onRefresh} />
     )}
   </article>;
 }

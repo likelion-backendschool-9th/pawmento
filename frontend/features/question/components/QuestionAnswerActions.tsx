@@ -12,47 +12,45 @@ import type { ServerAnswer } from "../types/QuestionRead";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import styles from "./ServerQuestion.module.css";
 
-export function QuestionAnswerActions({ pet, answer, actions, onDeleted, onRefresh }: {
-  pet: ServerPet; answer: ServerAnswer; actions: ReturnType<typeof questionActions>;
+export function QuestionAnswerActions({ pet, answer, actions, disabled, runAnswerAction, onDeleted, onRefresh }: {
+  pet: ServerPet; answer: ServerAnswer; actions: ReturnType<typeof questionActions>; disabled: boolean;
+  runAnswerAction: (action: () => Promise<void>) => Promise<void>;
   onDeleted: () => void; onRefresh: () => void;
 }) {
   const app = useApp(), scope = useDiaryReadScope();
   const reviewChannel = `question-delete-review:${answer.answerId}`;
   const mutation = useQuestionMutation(pet.id, pet.mode);
-  const [open, setOpen] = useState(false), [message, setMessage] = useState(""), [checking, setChecking] = useState(false);
+  const [open, setOpen] = useState(false), [message, setMessage] = useState("");
   useEffect(() => () => scope.cancel(reviewChannel), [scope, reviewChannel]);
-  async function remove() {
+  const remove = () => runAnswerAction(async () => {
     setOpen(false);
     await mutation.run(() => app.dependencies.questionWrite.delete(pet.id, answer.answerId, answer.version), onDeleted);
-  }
-  async function review() {
-    if (checking) return;
-    setChecking(true); setMessage("");
+  });
+  const review = () => runAnswerAction(async () => {
+    setMessage("");
+    const ticket = scope.begin(reviewChannel); if (!ticket) return;
     try {
-      const ticket = scope.begin(reviewChannel); if (!ticket) return;
-      try {
-        // 이 화면을 언마운트하지 않고 서버 아이 접근을 다시 확인한다.
-        const currentPet = await app.dependencies.accessiblePets.get(pet.id);
-        if (!scope.isCurrent(ticket)) return;
-        const latest = await app.dependencies.questionRead.answer(pet.id, answer.answerId);
-        if (!scope.isCurrent(ticket)) return;
-        if (latest.version !== answer.version) { onRefresh(); return; }
-        setMessage("현재 답변은 남아 있어요.");
-        if (mutation.failure !== "unknown" && questionActions(app.account!.id, currentPet, latest).delete) mutation.clearAfterReview();
-      } catch (cause) {
-        if (cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") { scope.reject(ticket, "session-lost"); return; }
-        if (cause instanceof ApplicationError && cause.code === "FORBIDDEN") { scope.reject(ticket, "pet-access-lost"); return; }
-        if (!scope.reject(ticket, classifyDiaryReadFailure(cause))) return;
-        if (questionReadFailure(cause) === "NOT_FOUND") onDeleted();
-        else setMessage("삭제 결과를 확인하지 못했어요. 자동으로 다시 요청하지 않아요.");
-      }
-    } finally { setChecking(false); }
-  }
+      // 이 화면을 언마운트하지 않고 서버 아이 접근을 다시 확인한다.
+      const currentPet = await app.dependencies.accessiblePets.get(pet.id);
+      if (!scope.isCurrent(ticket)) return;
+      const latest = await app.dependencies.questionRead.answer(pet.id, answer.answerId);
+      if (!scope.isCurrent(ticket)) return;
+      if (latest.version !== answer.version) { onRefresh(); return; }
+      setMessage("현재 답변은 남아 있어요.");
+      if (mutation.failure !== "unknown" && questionActions(app.account!.id, currentPet, latest).delete) mutation.clearAfterReview();
+    } catch (cause) {
+      if (cause instanceof ApplicationError && cause.code === "UNAUTHORIZED") { scope.reject(ticket, "session-lost"); return; }
+      if (cause instanceof ApplicationError && cause.code === "FORBIDDEN") { scope.reject(ticket, "pet-access-lost"); return; }
+      if (!scope.reject(ticket, classifyDiaryReadFailure(cause))) return;
+      if (questionReadFailure(cause) === "NOT_FOUND") onDeleted();
+      else setMessage("삭제 결과를 확인하지 못했어요. 자동으로 다시 요청하지 않아요.");
+    }
+  });
   return <section className={styles.answerActions} aria-label="답변 관리">
     {actions.edit && <Link className="button secondary" href={`/pets/${pet.id}/questions/answers/${answer.answerId}/edit`}>수정</Link>}
-    {actions.delete && <button type="button" className="button secondary" disabled={mutation.busy || !!mutation.failure || checking} onClick={() => setOpen(true)}>{mutation.busy ? "삭제하는 중…" : "삭제"}</button>}
+    {actions.delete && <button type="button" className="button secondary" disabled={disabled || !!mutation.failure} onClick={() => setOpen(true)}>{mutation.busy ? "삭제하는 중…" : "삭제"}</button>}
     {open && <QuestionDeleteDialog close={() => setOpen(false)} confirm={() => void remove()} />}
-    {mutation.failure && <div role="alert"><p>{mutation.failure === "unknown" ? "삭제 결과를 확인하지 못했어요. 자동으로 다시 삭제하지 않고 현재 상태를 확인해 주세요." : writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={checking} onClick={() => void review()}>삭제 결과 확인</button></div>}
+    {mutation.failure && <div role="alert"><p>{mutation.failure === "unknown" ? "삭제 결과를 확인하지 못했어요. 자동으로 다시 삭제하지 않고 현재 상태를 확인해 주세요." : writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={disabled} onClick={() => void review()}>삭제 결과 확인</button></div>}
     {message && <p role="status">{message}</p>}
   </section>;
 }
