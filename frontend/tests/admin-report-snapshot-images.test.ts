@@ -50,12 +50,11 @@ test("#865-S6 불러오지 못한 이미지만 안내로 바꾸고, 모양이 �
   const detail = await apiReturning(detailDto([image(101, 11), image(101, 12), image(101, 13)])).api.detail("101");
   const images = detail.snapshot!.images;
   const slots = reportSnapshotImageSlots(images, new Set([images[1].thumbnailUrl]));
-  assert.deepEqual(slots.map(({ kind, alt }) => [kind, alt]), [
-    ["image", "신고 당시 이미지 1"], ["unavailable", "신고 당시 이미지 2"], ["image", "신고 당시 이미지 3"],
-  ]);
-  const first = slots[0];
-  assert.ok(first.kind === "image");
-  assert.deepEqual([first.thumbnailUrl, first.contentUrl], [images[0].thumbnailUrl, images[0].contentUrl], "썸네일을 보이고 누르면 원본을 연다");
+  assert.deepEqual(slots.map(({ alt, thumbnailUrl }) => [alt, thumbnailUrl]), [
+    ["신고 당시 이미지 1", images[0].thumbnailUrl], ["신고 당시 이미지 2", null], ["신고 당시 이미지 3", images[2].thumbnailUrl],
+  ], "둘째만 안내로 바뀐다");
+  // 썸네일만 404여도 원본은 /content에서 읽히므로 모든 자리가 원본 주소를 유지한다 (#865 가정, PR #1038 리뷰)
+  assert.deepEqual(slots.map(({ contentUrl }) => contentUrl), images.map(({ contentUrl }) => contentUrl));
 
   const other = image(102, 11);
   for (const broken of [

@@ -445,12 +445,16 @@
 .reportImage img { width: 100%; height: 100%; object-fit: cover; }
 
 .reportImageUnavailable {
+  flex-direction: column;
+  gap: 4px;
   padding: 8px;
   border: 1px dashed currentColor;
   font-size: 12px;
   text-align: center;
   color: var(--admin-muted);
 }
+
+.reportImageUnavailable span { color: var(--admin-accent); text-decoration: underline; }
 
 .filters {
   display: flex;

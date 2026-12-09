@@ -202,21 +202,24 @@ function DetailBody({ detail, onOpenMember, children }: {
   </>;
 }
 
-// 신고 당시 이미지 (#865-R3). 썸네일을 누르면 원본이 새 탭에서 열린다. 불러오지 못한 이미지만 안내로 바꾼다
+// 신고 당시 이미지 (#865-R3). 썸네일을 누르면 원본이 새 탭에서 열린다. 썸네일을 불러오지 못한 자리는 안내를 보이되
+// 원본은 /content에서 따로 읽히므로 같은 자리의 링크로 그대로 연다 (#865 가정, PR #1038 리뷰)
 function SnapshotImages({ images }: { images: AdminReportSnapshotImage[] }) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const fail = (url: string) => setFailed((current) => new Set(current).add(url));
   return <ul className={styles.reportImages} aria-label="신고 당시 이미지">
     {reportSnapshotImageSlots(images, failed).map((slot) => <li key={slot.key}>
-      {slot.kind === "image"
+      {slot.thumbnailUrl !== null
         ? <a href={slot.contentUrl} target="_blank" rel="noopener noreferrer" className={styles.reportImage}>
           {/* 인증 파일이라 서버가 준 경로를 브라우저의 이미지 요청에 그대로 쓴다 */}
           <Image src={slot.thumbnailUrl} alt={slot.alt} width={96} height={96} unoptimized
-            onError={() => fail(slot.thumbnailUrl)} />
+            onError={() => fail(slot.thumbnailUrl!)} />
         </a>
-        : <span className={`${styles.reportImage} ${styles.reportImageUnavailable}`} role="img" aria-label={slot.alt}>
-          이미지를 볼 수 없어요
-        </span>}
+        : <a href={slot.contentUrl} target="_blank" rel="noopener noreferrer"
+          className={`${styles.reportImage} ${styles.reportImageUnavailable}`}
+          aria-label={`${slot.alt}: 이미지를 볼 수 없어요. 원본 열기`}>
+          이미지를 볼 수 없어요<span>원본 열기</span>
+        </a>}
     </li>)}
   </ul>;
 }
