@@ -49,6 +49,7 @@ export function MediaAttachments({
   const photoInput = useRef<HTMLInputElement>(null);
   const voiceInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [primaryDetails, setPrimaryDetails] = useState<MediaAttachment | null>(null);
   const [recording, setRecording] = useState(false);
   const [reading, setReading] = useState(false);
   // Async reads and recordings finish later; append to the latest value, not the one captured at start.
@@ -100,14 +101,18 @@ export function MediaAttachments({
         hasPrimaryPhoto: Boolean(photo),
       });
       const added: MediaAttachment[] = [];
-      let nextPhoto: string | undefined;
+      let nextPhoto: MediaAttachment | undefined;
       for (const [index, file] of selected.entries()) {
         const url = await loadPhoto(file);
-        if (index === primaryIndex) { nextPhoto = url; continue; }
-        added.push({ id: createId(), name: file.name, mimeType: file.type, type: "PHOTO", url });
+        const attachment: MediaAttachment = { id: createId(), name: file.name, mimeType: file.type, type: "PHOTO", url };
+        if (index === primaryIndex) nextPhoto = attachment;
+        else added.push(attachment);
       }
       if (!active.current) return;
-      if (nextPhoto !== undefined) onPhotoChange?.(nextPhoto);
+      if (nextPhoto) {
+        setPrimaryDetails(nextPhoto);
+        onPhotoChange?.(nextPhoto.url);
+      }
       onChange([...latest.current, ...added]);
     } catch (cause) {
       if (active.current) setError(cause instanceof Error ? cause.message : "첨부하지 못했어요.");
@@ -184,8 +189,33 @@ export function MediaAttachments({
       );
     }
   }
+  const primary: MediaAttachment | null = photo ? (primaryDetails?.url === photo ? primaryDetails : {
+    id: `${id}-primary`,
+    type: "PHOTO",
+    url: photo,
+    name: "대표 사진",
+    mimeType: /^data:(image\/[^;,]+)/.exec(photo)?.[1] ?? "image/jpeg",
+  }) : null;
+
+  function reorderPhotos(from: string, to: string) {
+    const current = latest.current;
+    const ordered = movePhoto(primary ? [primary, ...current] : current, from, to,
+      item => item.type === "PHOTO" ? item.id : undefined);
+    if (primary) {
+      // 데모 일기에는 첫 사진과 추가 첨부를 따로 저장한다. 이동 뒤에도 사진 ID는 유지한다.
+      const [first, ...rest] = ordered;
+      if (first !== primary) {
+        setPrimaryDetails(first);
+        onPhotoChange?.(first.url);
+      }
+      onChange(rest);
+    } else {
+      onChange(ordered);
+    }
+  }
+
   const photos: PhotoSlide[] = [
-    ...(photo ? [{ id: "primary", src: photo, label: "대표 사진", remove: () => onPhotoChange?.("") }] : []),
+    ...(primary ? [{ id: primary.id, src: primary.url, label: "대표 사진", remove: () => onPhotoChange?.("") }] : []),
     ...value.filter(file => file.type === "PHOTO").map(file => ({
       id: file.id, src: file.url, label: file.name,
       remove: () => onChange(value.filter(item => item.id !== file.id)),
@@ -224,8 +254,8 @@ export function MediaAttachments({
         </p>
       )}
       {reading && <p role="status">첨부를 불러오고 있어요…</p>}
-      {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={busy} compact={compactPreviews}
-        onReorder={compactPreviews && !onPhotoChange ? (from, to) => onChange(movePhoto(latest.current, from, to, item => item.type === "PHOTO" ? item.id : undefined)) : undefined} />}
+      {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={busy}
+        onReorder={compactPreviews ? reorderPhotos : undefined} />}
       {otherMedia.length > 0 && <div className={compactPreviews ? s.voicePreviews : `attachments-list ${s.previews}`}>
         {otherMedia.map(file => {
           const remove = () => onChange(value.filter(item => item.id !== file.id));
