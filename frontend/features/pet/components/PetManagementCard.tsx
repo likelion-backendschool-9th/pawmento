@@ -19,18 +19,26 @@ export function PetManagementHeading({ familyJoin = false }: { familyJoin?: bool
 
 export function PetManagementCard({ name, photo, role, birth, profileHref, children, managementActions }: {
   name: string; photo?: string | null;
-  role: "OWNER" | "FAMILY"; birth: ReactNode; profileHref: string; children: ReactNode; managementActions?: ReactNode;
-}) {
-  return <article className={s.card} aria-label={`${name} · ${role === "OWNER" ? "보호자" : "가족"}`}>
-    <Link href={profileHref} className={s.profile} aria-label={`${name} ${role === "OWNER" ? "프로필 수정" : "가족 정보"}`}>
-      <Photo src={photo || undefined} alt={`${name} 프로필`} className={s.portrait} />
-      <div className={s.info}>
-        <h2>{name}</h2>
-        <span className={s.role}>{role === "OWNER" ? "보호자" : "가족"}</span>
-        <div className={s.birth}><Icon name="calendar" size={14} />{birth}</div>
-      </div>
-      <Icon name="chevron" size={18} />
-    </Link>
+  birth: ReactNode; children: ReactNode; managementActions?: ReactNode;
+} & ({ role: "OWNER"; profileHref: string } | { role: "FAMILY"; profileHref?: never })) {
+  const roleLabel = role === "OWNER" ? "보호자" : "가족";
+  const profile = <>
+    <Photo src={photo || undefined} alt={`${name} 프로필`} className={s.portrait} />
+    <div className={s.info}>
+      <h2>{name}</h2>
+      <span className={s.role}>{roleLabel}</span>
+      <div className={s.birth}><Icon name="calendar" size={14} />{birth}</div>
+    </div>
+  </>;
+  return <article className={s.card} aria-label={`${name} · ${roleLabel}`}>
+    {role === "OWNER" ? (
+      <Link href={profileHref} className={s.profile} aria-label={`${name} 프로필 수정`}>
+        {profile}
+        <Icon name="chevron" size={18} />
+      </Link>
+    ) : (
+      <div className={s.profile}>{profile}</div>
+    )}
     <div className={s.select}>{children}</div>
     {managementActions && <div className={s.managementActions}>{managementActions}</div>}
   </article>;

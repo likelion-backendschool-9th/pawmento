@@ -71,11 +71,9 @@ export function PetList() {
         <div className={listStyles.cards}>
           {visible.map((pet) => {
             const owner = !pet.accessRole || pet.accessRole === "OWNER";
-            const familyHref = `/pets/${pet.id}/family`;
             return <PetManagementCard key={pet.id} name={pet.name} photo={pet.photoUrl}
-              role={owner ? "OWNER" : "FAMILY"}
+              {...(owner ? { role: "OWNER", profileHref: `/pets/${pet.id}` } : { role: "FAMILY" })}
               birth={pet.birthday ? pet.birthday.replaceAll("-", ".") : pet.birthDatePreview ? birthSelectionLabel(pet.birthDatePreview) : "생일 미등록"}
-              profileHref={owner ? `/pets/${pet.id}` : familyHref}
               managementActions={owner && <>
                 <Link className={`button secondary full ${listStyles.manageButton}`} href={`/pets/${pet.id}/settings/mode`} aria-label={`${pet.name} 모드 변경`}><Icon name="settings" size={16} />모드 변경</Link>
                 <DemoPetRemoval pet={pet} />
