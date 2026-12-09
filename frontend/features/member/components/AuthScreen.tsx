@@ -6,7 +6,7 @@ import { useApp } from "@/app/AppProvider";
 import { startSocialLogin, takeSocialLoginError, takeSocialRestore, takeSocialRestoreDates } from "../oauth";
 import type { Account } from "../types/account";
 import { adminLoginDestination } from "../utils/adminLoginDestination";
-import { restoreDatesOf, restoreDatesText, restoreFailure, restoreKeyOf } from "../utils/withdrawalRestore";
+import { restoreDatesOf, restoreDeadlineText, restoreFailure, restoreKeyOf, type RestoreDates } from "../utils/withdrawalRestore";
 import { validateCredentials, validateNickname } from "../utils/input";
 import { resolveProtectedAccess } from "../utils/access";
 import { SessionRecovery } from "./SessionRecovery";
@@ -95,6 +95,15 @@ export function AuthScreen({
     dialog.showModal();
   }, [app.sessionReady, app.account]);
   // 소셜 로그인 콜백이 탈퇴 대기 계정이라고 적어 두었으면 복구 창을 연다. 꺼내면 지워진다 (#701-S7)
+  // 복구 마감을 굵게 보여 준다. 마감을 모르면 문단을 숨긴다 (12/9 QA)
+  function showRestoreDeadline(dates: RestoreDates | null) {
+    const message = restoreDatesMessage.current;
+    if (!message) return;
+    const until = restoreDeadlineText(dates);
+    message.hidden = !until;
+    const strong = message.querySelector("strong");
+    if (strong) strong.textContent = until;
+  }
   useEffect(() => {
     const dialog = restoreDialog.current;
     if (!dialog || dialog.open) return;
@@ -102,7 +111,7 @@ export function AuthScreen({
     const key = takeSocialRestore(window.sessionStorage);
     if (!key) return;
     restoreKey.current = key;
-    if (restoreDatesMessage.current) restoreDatesMessage.current.textContent = restoreDatesText(dates);
+    showRestoreDeadline(dates);
     dialog.showModal();
   }, [app.sessionReady, app.account]);
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - now) / 1000)) : 0;
@@ -214,7 +223,7 @@ export function AuthScreen({
       const key = signUp ? null : restoreKeyOf(cause);
       if (key) {
         restoreKey.current = key;
-        if (restoreDatesMessage.current) restoreDatesMessage.current.textContent = restoreDatesText(restoreDatesOf(cause));
+        showRestoreDeadline(restoreDatesOf(cause));
         setRestoreError("");
         restoreDialog.current?.showModal();
         return;
@@ -341,11 +350,11 @@ export function AuthScreen({
       {/* 복구 요청 중에는 Esc(cancel)로도 닫지 않는다. 닫혀도 응답이 오면 복구·로그인·이동이 이어지기 때문이다 (#777 리뷰) */}
       <dialog ref={restoreDialog} className="dialog" aria-labelledby={restoreTitleId} aria-busy={restoreBusy} onCancel={(event) => { if (restoreBusy) event.preventDefault(); }}>
         <h2 id={restoreTitleId}>탈퇴를 신청한 계정이에요. 복구할까요?</h2>
-        <p ref={restoreDatesMessage} />
+        <p ref={restoreDatesMessage} hidden><strong />까지 복구할 수 있어요.</p>
         {restoreError && <p role="alert">{restoreError}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" disabled={restoreBusy} onClick={() => restoreDialog.current?.close()}>닫기</button>
-          <button type="button" className="button" autoFocus disabled={restoreBusy} onClick={() => void restore()}>{restoreBusy ? "복구하는 중…" : "복구하기"}</button>
+                    <button type="button" className="button primary" autoFocus disabled={restoreBusy} onClick={() => void restore()}>{restoreBusy ? "복구하는 중…" : "복구하기"}</button>
         </div>
       </dialog>
       <dialog ref={socialErrorDialog} className="dialog" aria-labelledby={socialErrorTitleId}>

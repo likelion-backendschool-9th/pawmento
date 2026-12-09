@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rememberSocialLoginError, rememberSocialRestore, takeSocialLoginError, takeSocialRestore, takeSocialRestoreDates } from "../features/member/oauth.ts";
 import { createMemberSession } from "../features/member/session.ts";
-import { restoreDatesOf, restoreDatesText, restoreFailure, restoreKeyOf } from "../features/member/utils/withdrawalRestore.ts";
+import { restoreDatesOf, restoreDeadlineText, restoreFailure, restoreKeyOf } from "../features/member/utils/withdrawalRestore.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 import { DemoAuthRepository } from "../mocks/handlers/DemoAuthRepository.ts";
 
@@ -65,14 +65,15 @@ test("#701-S7 로그인이 409 WITHDRAWAL_PENDING이면 그 안내의 복구 키
   assert.equal(takeSocialRestore(storage), null, "일반 실패는 복구를 묻지 않음");
 });
 
-test("#904-S2 복구 창은 409 안내의 탈퇴 날짜와 복구 마감 시각을 한국 시간으로 보여 주고, 날짜를 저장하지 못해도 소셜 복구는 이어지며, 소셜 로그인도 같은 날짜를 로그인 화면에 넘긴다", async () => {
+test("#904-S2 복구 창은 409 안내의 복구 마감 시각을 한국 시간으로 보여 주고, 날짜를 저장하지 못해도 소셜 복구는 이어지며, 소셜 로그인도 같은 날짜를 로그인 화면에 넘긴다", async () => {
   const DATES = { withdrawnAt: "2026-11-30T15:30:00Z", restoreDeadline: "2026-12-30T15:30:00Z" };
   const { http } = server(() => PENDING({ restoreKey: KEY, ...DATES }));
   const pending = await createMemberSession(http, new DemoAuthRepository()).signIn({ email: "a@test.com", password: "password-1" }).then(() => null, (cause: unknown) => cause);
   assert.deepEqual(restoreDatesOf(pending), DATES);
-  // UTC 11월 30일 15:30은 한국 시간으로 12월 1일이다. 마감은 그 시각부터 거절되므로 날짜와 시각을 함께 보여 준다(자정 직후 마감, #906 리뷰)
-  assert.equal(restoreDatesText(restoreDatesOf(pending)), "2026년 12월 1일에 탈퇴를 신청했어요. 2026년 12월 31일 오전 0시 30분까지 복구할 수 있어요.");
-  assert.equal(restoreDatesText(null), "", "날짜가 없는 응답은 문구를 비움");
+  // 탈퇴 신청 날짜는 보이지 않고 마감만 굵게 보인다(12/9 QA, #1042). 마감은 그 시각부터 거절되므로 날짜와 시각을 함께 보여 준다(자정 직후 마감, #906 리뷰)
+  assert.equal(restoreDeadlineText(restoreDatesOf(pending)), "2026년 12월 31일 오전 0시 30분");
+  assert.equal(restoreDeadlineText(null), "", "날짜가 없는 응답은 문단을 숨김");
+  assert.equal(restoreDeadlineText({ ...DATES, restoreDeadline: "읽을 수 없음" }), "", "마감을 읽을 수 없으면 문단을 숨김");
 
   const storage = memoryStorage();
   rememberSocialRestore(storage, KEY, restoreDatesOf(pending));
