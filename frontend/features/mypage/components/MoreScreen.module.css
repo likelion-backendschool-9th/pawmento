@@ -9,19 +9,6 @@
   /* 본문 하단 패딩을 상쇄해 이미지가 하단 메뉴 바로 위까지 닿게 한다. */
   margin-bottom: -24px;
 }
-.label {
-  margin: 0 0 4px;
-  font-size: 10px;
-  letter-spacing: 1.7px;
-  color: var(--mode-muted, #6f7d62);
-}
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.6px;
-}
 .petCard {
   padding: 17px 18px 12px;
   background: var(--surface-card);
