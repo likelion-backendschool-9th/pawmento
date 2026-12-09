@@ -24,23 +24,23 @@ function fixture(status: number) {
       return new Response(status === 503 ? JSON.stringify({ message: "연결을 확인해 주세요." }) : null, { status });
     },
   }));
-  const view = { dialogOpen: true, cards: [serverPet("42"), serverPet("7")], expired: false, error: "" };
+  const feedback = { dialogCloseRequested: false, expired: false, error: "" };
   const actions: Parameters<typeof leaveFamilyPet>[1] = {
     isCurrent: () => true,
     leave: () => api.leave("42"),
-    closeDialog: () => { view.dialogOpen = false; },
-    expire: () => { view.expired = true; },
-    showError: (error) => { view.error = error; },
-    onAccessLost: async () => assert.fail("카드를 빼면 안 돼요."),
+    closeDialog: () => { feedback.dialogCloseRequested = true; },
+    expire: () => { feedback.expired = true; },
+    showError: (error) => { feedback.error = error; },
+    onAccessLost: async () => assert.fail("접근 상실로 처리하면 안 돼요."),
   };
-  return { actions, calls, view };
+  return { actions, calls, feedback };
 }
 
-test("#133-S11 탈퇴 성공과 403·404에서 카드를 빼고 남은 목록과 기록 대상을 확인한다", async () => {
+test("#133-S11 탈퇴 성공과 403·404를 접근 상실로 처리하고 목록과 기록 대상을 재확인한다", async () => {
   for (const status of [204, 403, 404]) {
-    const { actions, calls, view } = fixture(status);
+    const { actions, calls } = fixture(status);
     const remaining = [serverPet("7")];
-    let accessible = view.cards;
+    let accessible = [serverPet("42"), ...remaining];
     const account = {
       get: async () => ({ petId: "42", version: 1 }),
       put: async () => assert.fail("자동으로 복구한 선택을 서버에 쓰면 안 돼요."),
@@ -64,8 +64,6 @@ test("#133-S11 탈퇴 성공과 403·404에서 카드를 빼고 남은 목록과
     };
     actions.onAccessLost = async (removed) => {
       assert.equal(removed, status === 204);
-      view.dialogOpen = false;
-      view.cards = remaining;
       accessible = remaining;
       selection.denyAccess("42");
       const result = await reloadAfterFamilyLeave(selection, "42", actions.isCurrent,
@@ -80,27 +78,22 @@ test("#133-S11 탈퇴 성공과 403·404에서 카드를 빼고 남은 목록과
 
     await leaveFamilyPet(true, actions);
     assert.deepEqual(calls, ["DELETE /api/v1/families/members/me?petId=42", "목록 조회"]);
-    assert.equal(view.dialogOpen, false);
-    assert.deepEqual(view.cards.map((pet) => pet.id), ["7"]);
     assert.equal(selection.getSnapshot().pet?.id, "7");
   }
 });
 
-test("#133-S11 취소하면 요청이 없고, 실패하면 카드를 유지한 채 오류를 안내한다", async () => {
+test("#133-S11 취소하면 탈퇴 요청이 없고, 실패 응답에 따라 오류 안내나 세션 만료로 처리한다", async () => {
   const cancelled = fixture(204);
   await leaveFamilyPet(false, cancelled.actions);
   assert.deepEqual(cancelled.calls, []);
-  assert.equal(cancelled.view.dialogOpen, false);
-  assert.equal(cancelled.view.cards.length, 2);
+  assert.equal(cancelled.feedback.dialogCloseRequested, true);
 
   const failure = fixture(503);
   await leaveFamilyPet(true, failure.actions);
-  assert.equal(failure.view.error, "연결을 확인해 주세요.");
-  assert.equal(failure.view.dialogOpen, true);
-  assert.equal(failure.view.cards.length, 2);
+  assert.equal(failure.feedback.error, "연결을 확인해 주세요.");
+  assert.equal(failure.feedback.dialogCloseRequested, false);
 
   const expired = fixture(401);
   await leaveFamilyPet(true, expired.actions);
-  assert.equal(expired.view.expired, true);
-  assert.equal(expired.view.cards.length, 2);
+  assert.equal(expired.feedback.expired, true);
 });
