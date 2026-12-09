@@ -2,12 +2,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { isDemoAccount } from "@/features/member/types/account";
-import { calendarMonth, isCalendarDate, isCalendarMonth } from "@/lib/calendar";
+import { calendarMonth } from "@/lib/calendar";
 import type { WalkDayList, WalkDayNavigation } from "@/features/map/types/WalkRecord";
 import {
   initialNavigation,
   msUntilNextSeoulMidnight,
   seoulDate,
+  selectWalkDate,
+  selectWalkMonth,
   withoutDeletedWalks,
 } from "@/features/map/utils/walkRecord";
 
@@ -90,16 +92,10 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
   }, [dependencies, petId, queryDates, sample, attempt, refreshKey]);
 
   const selectMonth = useCallback((next: string) => {
-    setNavigation((current) => {
-      const latest = current.today.slice(0, 7);
-      if (!isCalendarMonth(next, latest)) return current;
-      const selected = next === latest ? current.today : `${next}-01`;
-      return { ...current, selected };
-    });
+    setNavigation((current) => selectWalkMonth(current, next));
   }, []);
   const select = useCallback(
-    (date: string) => setNavigation((current) =>
-      isCalendarDate(date, current.today) ? { ...current, selected: date } : current),
+    (date: string) => setNavigation((current) => selectWalkDate(current, date)),
     [],
   );
 
@@ -122,6 +118,7 @@ export function useWalkHistory(petId: string, initialDate?: string | null, refre
     sample: Object.values(days).some((day) => day.sample),
     // 선택한 날을 아직 못 읽었거나 읽는 중이다
     pending: loading && !current,
+    failedDates: failed,
     failedSelected: failed.includes(selected),
     error,
     selectMonth,

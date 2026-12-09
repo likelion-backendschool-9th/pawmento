@@ -127,8 +127,11 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standa
       {/* 기억의 정원은 제목과 다이어리 칸, "산책 기록 / 추억 핀" 전환을 추억 지도(MapScreen)가 그린다(#979-S2) */}
       {standalone && <SettingsHeading label="WALK HISTORY" title="산책 기록" />}
       <section aria-label="월간 산책 달력">
-        <CalendarView month={history.month} selected={selected}
-          counts={Object.keys(counts).length > 0 ? counts : undefined}
+        <CalendarView month={history.month} selected={selected} currentDate={history.today} counts={counts}
+          describeCount={(date, count) => {
+            if (history.error || history.failedDates.includes(date)) return "산책 기록을 불러오지 못했어요";
+            return count === undefined ? "기록 건수 확인 중" : `산책 ${count}번`;
+          }}
           onMonthChange={history.selectMonth} onSelect={history.select} onToday={() => history.select(history.today)} />
       </section>
 

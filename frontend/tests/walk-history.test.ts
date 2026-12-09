@@ -18,6 +18,8 @@ import {
   isValidDate,
   msUntilNextSeoulMidnight,
   seoulDate,
+  selectWalkDate,
+  selectWalkMonth,
   shiftDate,
   walkEndedAt,
   walkHistoryPath,
@@ -77,8 +79,8 @@ test("#73-S7 시각은 한국 시각의 오전·오후로, 시간은 분 단위�
 });
 
 test("#73-S7 날짜는 YYYY-MM-DD만 받고 달력에 없는 날은 받지 않는다", () => {
-  for (const ok of ["2026-11-17", "2028-02-29"]) assert.equal(isValidDate(ok), true, ok);
-  for (const bad of ["2026-02-30", "2026-13-01", "2026-1-1", "20261117", "2026-11-17T00:00:00", "", "어제"]) {
+  for (const ok of ["0001-01-01", "0099-12-31", "2026-11-17", "2028-02-29"]) assert.equal(isValidDate(ok), true, ok);
+  for (const bad of ["0000-12-31", "2026-02-30", "2026-13-01", "2026-1-1", "20261117", "2026-11-17T00:00:00", "", "어제"]) {
     assert.equal(isValidDate(bad), false, bad);
   }
 });
@@ -369,10 +371,24 @@ test("#73-S16 결과창을 닫고 기록 탭을 처음 열 때 자정을 넘긴 
 
 test("#73-S16 산책 길 화면은 요청한 날짜가 올바르고 오늘을 넘지 않을 때만 그날을 열고, 아니면 오늘을 연다", () => {
   const today = "2026-11-18";
-  assert.deepEqual(initialNavigation(today, "2026-11-17"), { today, weekEnd: "2026-11-17", selected: "2026-11-17" });
+  const navigation = initialNavigation(today, "2026-11-17");
+  assert.deepEqual(navigation, { today, weekEnd: "2026-11-17", selected: "2026-11-17" });
   assert.deepEqual(initialNavigation(today, "2026-11-18"), { today, weekEnd: today, selected: today });
   for (const bad of [null, undefined, "", "2026-11-19", "2026-02-30", "abc"]) {
     assert.deepEqual(initialNavigation(today, bad), { today, weekEnd: today, selected: today }, String(bad));
+  }
+
+  assert.equal(selectWalkDate(navigation, "2026-11-18").selected, today);
+  assert.equal(selectWalkDate(navigation, "2026-10-20").selected, "2026-10-20");
+  assert.equal(selectWalkDate(navigation, "2026-11-19"), navigation);
+  assert.equal(selectWalkDate(navigation, "2026-02-30"), navigation);
+
+  const previousMonth = selectWalkMonth(navigation, "2026-10");
+  assert.equal(previousMonth.selected, "2026-10-01");
+  assert.equal(selectWalkMonth(previousMonth, "2026-11").selected, today);
+  assert.equal(selectWalkMonth(navigation, "0001-01").selected, "0001-01-01");
+  for (const invalid of ["2026-12", "2026-13", "0000-12"]) {
+    assert.equal(selectWalkMonth(navigation, invalid), navigation, invalid);
   }
 });
 
