@@ -139,6 +139,25 @@ test("#665-S5 다시 시도는 마지막 조건으로 새 조회를 시작하고
   assert.deepEqual(denied.result, { state: "forbidden" }, "403이면 이전 결과 대신 권한 안내만 남는다");
 });
 
+test("#1081 회원 상세를 닫으면 조건과 결과를 비우고, 닫기 전에 보낸 조회의 늦은 응답은 버리며, 다시 고르면 새로 조회한다", () => {
+  type Load = MemberLookupLoad<AdminMemberLookup, AdminMemberRow>;
+  const a = { memberId: "101" };
+  const found = (memberId: string) => ({ state: "found" as const, member: { ...memberDto({ memberId }) } as AdminMemberRow });
+
+  let load: Load = memberLookupLoad({ request: 0, query: null } as Load, { type: "submit", query: a });
+  load = memberLookupLoad(load, { type: "settle", request: load.request, result: found("101") });
+  const closed = memberLookupLoad(load, { type: "close" });
+  assert.deepEqual([closed.query, closed.result, closed.request], [null, undefined, load.request + 1], "상세와 조건을 모두 비운다");
+
+  const pending = memberLookupLoad(closed, { type: "submit", query: a });
+  const closedWhileLoading = memberLookupLoad(pending, { type: "close" });
+  assert.equal(memberLookupLoad(closedWhileLoading, { type: "settle", request: pending.request, result: found("101") }),
+    closedWhileLoading, "닫은 뒤에 온 이전 조회의 응답은 상세를 다시 열지 않는다");
+
+  const reopened = memberLookupLoad(closedWhileLoading, { type: "submit", query: a });
+  assert.deepEqual([reopened.query, reopened.request], [a, closedWhileLoading.request + 1], "같은 회원을 다시 고르면 새로 조회한다");
+});
+
 test("#794-S1 데모 출처는 `예시-101`·숫자 ID·정확한 닉네임·태그를 받고 업무 API 없이 소유 수와 함께 찾는다", async () => {
   const source = createPreviewMemberSource();
   assert.equal(source.parse("  예시-101  "), "예시-101");

@@ -44,6 +44,7 @@ export type MemberLookupLoad<Q, R> = {
 export type MemberLookupAction<Q, R> =
   | { type: "submit"; query: Q }
   | { type: "reject" }
+  | { type: "close" }
   | { type: "deny"; request: number; state: "unauthorized" | "forbidden" }
   | { type: "block"; state: "unauthorized" | "forbidden" }
   | { type: "settle"; request: number; result: NonNullable<MemberLookupLoad<Q, R>["result"]> };
@@ -52,6 +53,8 @@ export function memberLookupLoad<Q, R>(state: MemberLookupLoad<Q, R>, action: Me
   if (action.type === "submit") return { request: state.request + 1, query: action.query };
   // 형식 오류는 요청하지 않는다. 진행 중이던 요청의 응답도 이 번호에서 버려진다
   if (action.type === "reject") return { request: state.request + 1, query: null, result: { state: "invalid" } };
+  // 상세를 닫으면 조건과 결과를 모두 비운다. 번호를 새로 붙여 진행 중이던 조회의 늦은 응답도 버린다 (#1081)
+  if (action.type === "close") return { request: state.request + 1, query: null };
   // 덧붙인 조회(관련 신고)가 401·403이면 찾은 회원을 비우고 로그인·권한 안내로 바꾼다 (#748-R3).
   // request는 이력 표를 연 회원 조회의 번호다. 그사이 새 검색을 시작했으면 이전 회원의 거절은 버린다(PR #962 리뷰).
   // 받아들이면 번호를 새로 붙여 진행 중이던 조회의 응답도 버린다. 다시 검색하면 새로 조회한다

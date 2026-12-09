@@ -66,6 +66,14 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   const result = load.result;
   const loading = load.query !== null && !result;
   const invalid = result?.state === "invalid";
+  const close = () => {
+    run({ type: "close" });
+    setInput("");
+    setSuspendedRequest(null);
+    // 목록이 없는 화면이면 검색 입력칸으로 돌아간다
+    const target = document.getElementById("admin-member-list") ?? document.querySelector<HTMLElement>("input[name=member]");
+    target?.focus();
+  };
   // 검색과 목록 고르기가 같은 조회를 시작한다
   const submit = (text: string) => {
     const query = source.parse(text);
@@ -104,6 +112,11 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
     {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
     {result?.state === "found" && <>
       <p className="visually-hidden" role="status">{result.member.nickname}#{result.member.tag} 회원을 찾았어요.</p>
+      {/* 상세를 닫으면 입력칸과 목록의 현재 행 표시도 비우고 전체 회원 목록으로 초점을 옮긴다 (#1081) */}
+      <div className={styles.detailHeader}>
+        <h3>회원 상세</h3>
+        <button type="button" className={styles.closeButton} aria-label="회원 상세 닫기" onClick={close}>×</button>
+      </div>
       <dl className={styles.detailList}>
         <div><dt>회원 ID</dt><dd>{result.member.memberId}</dd></div>
         <div><dt>닉네임#태그</dt><dd>{result.member.nickname}#{result.member.tag}</dd></div>
