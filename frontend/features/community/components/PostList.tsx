@@ -21,7 +21,7 @@ import {
 } from "@/features/shell/components/LifeUi";
 import { authorLabel } from "../utils/author";
 import { findPostListAnchor } from "../utils/postList";
-import { clearPostListPosition } from "../utils/postListHistory";
+import { clearPostListPosition } from "../hooks/postListHistory";
 import listStyles from "./PostList.module.css";
 import reactionStyles from "./PostReaction.module.css";
 export function PostList({

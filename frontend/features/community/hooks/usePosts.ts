@@ -23,7 +23,7 @@ import {
   clearPostListPosition,
   readPostListPosition,
   savePostListPosition,
-} from "@/features/community/utils/postListHistory";
+} from "@/features/community/hooks/postListHistory";
 import { useOptionalSelectedPetContext } from "@/features/pet/hooks/SelectedServerPet";
 import { hasNoPet } from "@/features/pet/utils/emptyPetEntry";
 import type { createServerPetSelection } from "@/features/pet/utils/serverPetSelection";

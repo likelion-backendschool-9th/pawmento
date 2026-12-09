@@ -1,4 +1,4 @@
-import type { PostListPosition } from "./postList";
+import type { PostListPosition } from "../utils/postList";
 
 const historyKey = "communityListPosition";
 
