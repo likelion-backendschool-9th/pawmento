@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -307,12 +308,17 @@ class EmailVerificationSendScenarioTest {
 			assertThat(rows(malformed)).as("이메일=%s", malformed).isZero();
 			assertThat(mailTo(malformed)).as("이메일=%s", malformed).isEmpty();
 		}
-		// 국제화 최상위 도메인(.한국의 영문 표기, 대문자 표기, 결합 문자가 있는 .भारत)은 지금처럼 받는다 (#1050 리뷰).
+		// 국제화 최상위 도메인(.한국의 영문 표기와 그 대문자 표기)은 지금처럼 받는다 (#1050 리뷰).
 		// 서버가 소문자로 맞춰 저장하므로 아이디를 달리해, 같은 주소의 다시 받기 제한에 걸리지 않게 한다
-		for (String international : new String[] { "intl-1@example.xn--3e0b707e", "intl-2@example.XN--3E0B707E", "intl-3@example.भारत" }) {
+		for (String international : new String[] { "intl-1@example.xn--3e0b707e", "intl-2@example.XN--3E0B707E" }) {
 			assertThatCode(() -> send(international, "SIGNUP").andExpect(status().isAccepted()))
 				.as("이메일=%s", international).doesNotThrowAnyException();
 		}
+		// 결합 문자가 있는 유니코드 최상위 도메인(.भारत)도 형식 검사에서 막지 않는다. 메일 라이브러리는 기본 설정에서
+		// 영문이 아닌 도메인으로 보내지 못해 발송 결과는 이 PR 전과 같으므로, 형식 오류(400)가 아닌지만 본다 (#1050 리뷰)
+		send("intl-3@example.भारत", "SIGNUP")
+			.andExpect(result -> assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8))
+				.doesNotContain("이메일 주소를 확인해 주세요."));
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();
