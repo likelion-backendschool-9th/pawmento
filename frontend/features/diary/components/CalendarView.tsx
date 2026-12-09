@@ -31,7 +31,9 @@ function MonthPicker({ month, latestMonth, onChange }: {
         }}>
         <span className={calendarStyles.monthTitle} aria-live="polite">
           <span className={calendarStyles.monthYear}>{year}년</span>{" "}
-          <span className={calendarStyles.monthName}>{shownMonth}월<Icon name="down" size={13} /></span>
+          <span className={calendarStyles.monthName}>
+            {shownMonth}<span className={calendarStyles.monthUnit}>월</span><Icon name="down" size={14} />
+          </span>
         </span>
       </button>
       <dialog ref={dialog} className={calendarStyles.monthDialog} aria-labelledby={titleId}>
@@ -110,10 +112,6 @@ export function CalendarView({
   return (
     <div className={calendarStyles.calendar}>
       <div className={calendarStyles.header}>
-        <span className={calendarStyles.monthSprig} aria-hidden="true">
-          <Icon name="leaf" size={15} />
-          <Icon name="leaf" size={21} />
-        </span>
         <MonthPicker month={month} latestMonth={latestMonth} onChange={setMonth} />
         <button type="button" className={calendarStyles.todayButton}
           aria-pressed={selected === current && month === current.slice(0, 7)}
@@ -121,7 +119,7 @@ export function CalendarView({
             if (onToday) { onToday(); return; }
             setMonth(current.slice(0, 7));
             if (selected !== current) onSelect?.(current);
-          }} aria-label="오늘 날짜로 이동"><Icon name="calendar" size={14} />오늘</button>
+          }} aria-label="오늘 날짜로 이동">오늘</button>
       </div>
       <div className={calendarStyles.grid} tabIndex={0} role="group" aria-label="달력 날짜 · 좌우로 넘겨 월 이동"
         onKeyDown={event => {
