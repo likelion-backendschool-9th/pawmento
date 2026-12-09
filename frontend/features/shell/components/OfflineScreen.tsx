@@ -7,11 +7,7 @@ export function OfflineScreen() {
     <div className={s.standalone}>
       <Icon name="wifi" size={44} />
       <h1>잠시 연결이 쉬어가고 있어요</h1>
-      <p>
-        저장된 기록은 브라우저에 남아 있어요.
-        <br />
-        네트워크 연결을 확인한 뒤 다시 열어주세요.
-      </p>
+      <p>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p>
       <button className="button primary" onClick={() => location.reload()}>
         다시 연결하기
       </button>
