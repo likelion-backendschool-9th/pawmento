@@ -14,6 +14,8 @@ import type { MediaAttachment } from "@/types/MediaAttachment";
 import type { Pet } from "@/features/pet/types/Pet";
 import { LifeHeading, LifeEmpty, lifeStyles as s } from "@/features/shell/components/LifeUi";
 import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
+import styles from "./MediaScreen.module.css";
+
 export function MediaScreen({ pet }: { pet: Pet }) {
   const app = useApp();
   const [filter, setFilter] = useState("ALL");
@@ -50,7 +52,7 @@ export function MediaScreen({ pet }: { pet: Pet }) {
         )}
       </LifeHeading>
       <ArchiveNavigation petId={pet.id} active="media" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} />
-      <div className={s.tabs}>
+      <div className={`${s.tabs} ${styles.filters}`}>
         {[
           ["ALL", "전체"],
           ["PHOTO", "사진"],

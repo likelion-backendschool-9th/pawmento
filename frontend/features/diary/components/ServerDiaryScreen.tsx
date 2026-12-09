@@ -1,14 +1,11 @@
 "use client";
 import Link from "next/link";
-import { RecordActionLink } from "@/components/RecordAction";
 import { DiarySubmissionNotice } from "./DiarySubmissionNotice";
 import { ServerDiaryActions } from "./ServerDiaryActions";
 import { useDiarySubmission } from "../hooks/DiarySubmissionContext";
 import { useCallback, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
-import { ArchiveNavigation } from "@/components/ArchiveNavigation";
-import { CollectionHeading } from "@/components/CollectionHeading";
 import { today, formatDate } from "@/lib/date";
 import { isCalendarDate, isCalendarMonth } from "../utils/calendarMonth";
 import { diaryCard, type diaryReadRoute } from "../utils/diaryReadView";
@@ -17,6 +14,7 @@ import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { useDiaryQuery } from "../hooks/useDiaryQuery";
 import { useDiaryPages } from "../hooks/useDiaryPages";
 import { CalendarView } from "./CalendarView";
+import { DiaryArchiveHeader } from "./DiaryArchiveHeader";
 import { CalendarArchive, CalendarDayList, CalendarRecordList } from "./CalendarArchive";
 import calendarStyles from "./Calendar.module.css";
 import { PolaroidDiaryCards } from "./PolaroidDiaryList";
@@ -38,10 +36,7 @@ export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNu
   </>;
   return <>
     <DiarySubmissionNotice petId={pet.id} />
-    <CollectionHeading title="다이어리" body="우리의 일상을 기록해요.">
-      <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
-    </CollectionHeading>
-    <ArchiveNavigation petId={pet.id} active="diary" mapLink={mapLink} />
+    <DiaryArchiveHeader petId={pet.id} mapLink={mapLink} />
     <ServerDiaryList petId={pet.id} />
   </>;
 }

@@ -19,43 +19,6 @@
   text-decoration: underline;
 }
 
-.page > nav {
-  width: 100%;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-block-end: 1px solid var(--mode-border, var(--border-default));
-  border-radius: 0;
-  background: transparent;
-}
-
-.page > nav a {
-  position: relative;
-  min-height: 44px;
-  flex-direction: row;
-  gap: 4px;
-  padding-inline: 2px;
-  border-radius: 7px;
-}
-
-.page > nav a[aria-current="page"] {
-  background: transparent;
-  font-weight: 650;
-}
-
-.page > nav a[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 1px;
-  width: 22px;
-  height: 2px;
-  margin-inline: auto;
-  border-radius: 2px;
-  background: var(--brand-primary);
-}
-
 .archive {
   display: grid;
   gap: 22px;
@@ -477,11 +440,4 @@ button.writeLink {
 button.writeLink:disabled {
   opacity: .55;
   cursor: default;
-}
-
-@container app (max-width: 359px) {
-  .page > nav a {
-    flex-direction: column;
-    gap: 3px;
-  }
 }

@@ -6,15 +6,13 @@ export function ArchiveNavigation({
   petId,
   active,
   mapLink,
-  variant = "boxed",
 }: {
   petId: string;
   active: "diary" | "calendar" | "map" | "questions" | "media";
   mapLink?: { label: string; href: string };
-  variant?: "boxed" | "underline";
 }) {
   return (
-    <nav className={variant === "underline" ? `${s.tabs} ${s.underline}` : s.tabs} aria-label="다이어리 보기 방식">
+    <nav className={s.tabs} aria-label="다이어리 보기 방식">
       {(
         [
           ["diary", "일기", "book"],
