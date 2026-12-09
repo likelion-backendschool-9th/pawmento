@@ -337,6 +337,7 @@ function ReadingPhotoCarousel({ photos, onPhotoOpen, renderPhoto }: ReadingCarou
         onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
         onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
         onPointerLeave={(event) => { if (!gesture.current?.dragging) pointerEnd(event); }}
+        onDragStart={(event) => event.preventDefault()}
         onClickCapture={(event) => {
           if (event.detail > 0 && suppressClick.current) {
             event.stopPropagation();
