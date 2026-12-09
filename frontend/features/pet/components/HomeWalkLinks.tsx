@@ -32,7 +32,7 @@ export function HomeWalkLinks({ petId }: { petId: string }) {
   return (
     <section className={styles.walk} aria-labelledby="home-walk-title">
       <div className={styles.heading}>
-        <span className={styles.mark} aria-hidden="true"><Icon name="route" size={26} /></span>
+        <span className={styles.illustration} aria-hidden="true" />
         <div>
           <h2 id="home-walk-title">산책</h2>
           {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
