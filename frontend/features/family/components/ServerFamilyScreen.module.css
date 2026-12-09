@@ -210,9 +210,20 @@
   background: var(--surface-subtle);
 }
 
-.inviteTrigger > svg {
+.inviteArrow {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-  color: var(--text-secondary);
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--surface-card);
+  color: var(--brand-primary);
+}
+
+.inviteArrow > svg {
+  transform: rotate(90deg);
 }
 
 .inviteIcon {

@@ -239,7 +239,9 @@ function FamilyBody({ petId }: { petId: string }) {
                 <strong>가족 초대</strong>
                 <small>8자리 초대 코드 만들기</small>
               </span>
-              <Icon name="chevron" size={17} />
+              <span className={s.inviteArrow} aria-hidden="true">
+                <Icon name="chevron" size={17} />
+              </span>
             </button>
           )}
           {issueError && <p className={`error ${s.inviteError}`} role="alert">{issueError}</p>}
