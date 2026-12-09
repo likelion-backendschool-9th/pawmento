@@ -21,6 +21,7 @@ import { PolaroidDiaryCards } from "./PolaroidDiaryList";
 import { useDiaryConsent } from "../hooks/DiaryConsentContext";
 import { DiaryConsentStatus } from "./PhotoLocationConsent";
 import { DiaryDetailHeader } from "./DiaryDetailHeader";
+import { DiaryLocationPrivacy } from "./DiaryLocationPrivacy";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
 import mediaStyles from "./ServerDiary.module.css";
@@ -111,6 +112,7 @@ function ServerDetail({ petId, diaryId }: { petId: string; diaryId: string }) {
         <ServerDiaryMedia files={record.attachments} />
       </article>
       <DiarySubmissionNotice petId={petId} record={record} />
+      <DiaryLocationPrivacy record={record} latest={result.retry} />
     </>}
   </div>;
 }

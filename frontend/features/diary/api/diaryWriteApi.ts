@@ -34,9 +34,15 @@ export function createDiaryWriteApi(http: ApiClient) {
       const petId = inputId(pet);
       return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, { ...fields(draft, attachments, location), locationWriteProof }), petId);
     },
-    async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: "", locationWriteProof?: string) {
+    async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationWriteProof?: string) {
       const petId = inputId(pet), diaryId = inputId(diary);
-      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, locationWriteProof, version: versionValue(version) }), petId, diaryId);
+      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, { ...fields(draft, attachments, location), locationWriteProof, version: versionValue(version) }), petId, diaryId);
+    },
+    async revokeLegacyLocationShare(pet: string, diary: string, version: number) {
+      const petId = inputId(pet), diaryId = inputId(diary);
+      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, {
+        version: versionValue(version), locationShareToken: "",
+      }), petId, diaryId);
     },
     async delete(pet: string, diary: string, version: number) {
       await http.delete(`/diaries/${inputId(diary)}?petId=${inputId(pet)}&version=${versionValue(version)}`);

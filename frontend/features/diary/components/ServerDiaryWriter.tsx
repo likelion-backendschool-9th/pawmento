@@ -184,7 +184,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         uploads.markSubmitted();
         const locationProof = proof?.token ?? undefined;
         return diaryId && record
-          ? diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, undefined, locationProof)
+          ? diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, locationProof)
           : diaryWrite.create(petId, draft, uploads.ids, sent, locationProof);
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
