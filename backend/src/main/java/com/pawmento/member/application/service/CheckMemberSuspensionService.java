@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.pawmento.member.application.exception.MemberSuspendedException;
 import com.pawmento.member.application.port.in.ActiveMemberSuspension;
 import com.pawmento.member.application.port.in.CheckMemberSuspensionUseCase;
 import com.pawmento.member.application.port.out.MemberSuspensionPort;
@@ -27,5 +28,13 @@ public class CheckMemberSuspensionService implements CheckMemberSuspensionUseCas
 	public Optional<ActiveMemberSuspension> findActive(Long memberId) {
 		return suspensions.findActive(memberId, Instant.now(clock))
 			.map(suspension -> new ActiveMemberSuspension(suspension.endsAt(), suspension.reason()));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public void requireNotSuspended(Long memberId) {
+		findActive(memberId).ifPresent(active -> {
+			throw new MemberSuspendedException(active.endsAt(), active.reason());
+		});
 	}
 }

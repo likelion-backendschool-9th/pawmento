@@ -24,7 +24,7 @@ public class CreateCommentService implements CreateCommentUseCase {
 	@Override
 	@Transactional
 	public Long create(CreateCommentCommand command) {
-		communityAccess.requireAccess(command.memberId());
+		communityAccess.requireWriteAccess(command.memberId());
 		Post post = loadPostPort.findVisibleByIdForInteraction(command.postId()).orElseThrow(PostNotFoundException::new);
 		Comment comment = Comment.create(post.getId(), command.memberId(), command.body());
 		return saveCommentPort.save(comment);

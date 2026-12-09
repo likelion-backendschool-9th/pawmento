@@ -39,7 +39,7 @@ public class EditPostService implements EditPostUseCase {
 	@Override
 	@Transactional
 	public PostResult edit(EditPostCommand command) {
-		communityAccess.requireAccess(command.memberId());
+		communityAccess.requireWriteAccess(command.memberId());
 		Post post = PostLookup.requirePostForMember(loadPostPort, command.postId(), command.memberId());
 		post.requireEditableBy(command.memberId());
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, command.category());

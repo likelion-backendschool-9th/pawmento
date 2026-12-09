@@ -26,7 +26,7 @@ public class CreatePostService implements CreatePostUseCase {
 	@Override
 	@Transactional
 	public Long create(CreatePostCommand command) {
-		communityAccess.requireAccess(command.memberId());
+		communityAccess.requireWriteAccess(command.memberId());
 		PostCategory category = PostLookup.requireActiveCategory(loadPostCategoryPort, command.category());
 		Post post = Post.create(command.memberId(), category, command.title(), command.body());
 		Long postId = savePostPort.save(post);
