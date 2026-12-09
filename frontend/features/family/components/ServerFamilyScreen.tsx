@@ -14,7 +14,7 @@ import { messageOf } from "../../shell/utils/presentation";
 import type { FamilyList, FamilyMemberRow, FamilyPerson } from "../types/serverFamily";
 
 type LoadError = { message: string; retry: boolean };
-type IssuedInvite = { code: string; receivedAt: number };
+type IssuedInvite = { code: string; receivedAt: number; deadline: number };
 // 확인 팝업의 대상. 소유주가 누군가를 내보내거나, 가족이 스스로 나간다
 type Confirm = { kind: "remove"; member: FamilyMemberRow } | { kind: "leave" };
 
@@ -102,8 +102,12 @@ function FamilyBody({ petId }: { petId: string }) {
     setCopyError("");
     setCopyToast(undefined);
     try {
-      const { code } = await dependencies.family.issueCode(petId);
-      setInvite({ code, receivedAt: performance.now() });
+      const requestedAt = performance.now();
+      const { code, remainingValidityMs } = await dependencies.family.issueCode(petId);
+      // 요청 전체 시간을 빼면 응답이 늦게 와도 서버 만료를 넘겨 복사할 수 없다.
+      // 배포 중 구 서버가 남은 시간을 보내지 않으면 발급 요청부터 기존 유효 기간을 잰다.
+      const deadline = requestedAt + (remainingValidityMs ?? inviteLifetimeMs);
+      setInvite({ code, receivedAt: performance.now(), deadline });
     } catch (cause) {
       setIssueError(messageOf(cause));
     } finally {
@@ -351,8 +355,7 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
   onCopy: (value: string) => void;
   onIssue: () => Promise<void>;
 }) {
-  // #1046의 발급 유효 기간을 응답을 받은 뒤부터 센다. 실제 사용 가능 여부는 서버가 판단한다.
-  const deadline = invite.receivedAt + inviteLifetimeMs;
+  const { deadline } = invite;
   const [now, setNow] = useState(invite.receivedAt);
 
   useEffect(() => {
@@ -391,12 +394,10 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
         <span>남은 시간</span>
         <strong>{active ? duration : "만료됨"}</strong>
       </div>
-      {!active && (
-        <button type="button" className={`${s.action} ${s.reissue}`} disabled={busy} onClick={() => void onIssue()}>
-          <Icon name="plus" size={15} />
-          새 코드 생성
-        </button>
-      )}
+      <button type="button" className={`${s.action} ${s.reissue}`} disabled={busy} onClick={() => void onIssue()}>
+        <Icon name="plus" size={15} />
+        새 코드 생성
+      </button>
     </div>
   );
 }

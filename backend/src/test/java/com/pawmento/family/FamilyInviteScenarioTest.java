@@ -121,8 +121,10 @@ class FamilyInviteScenarioTest {
 				.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 		String code = JsonPath.read(body, "$.code");
 		String expiresAt = JsonPath.read(body, "$.expiresAt");
+		int remainingValidityMs = JsonPath.read(body, "$.remainingValidityMs");
 		assertThat(code).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}");
 		assertThat(Instant.parse(expiresAt)).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
+		assertThat(remainingValidityMs).isEqualTo((int) Duration.ofMinutes(10).toMillis());
 
 		issueCall(family, pet).andExpect(status().isCreated());
 

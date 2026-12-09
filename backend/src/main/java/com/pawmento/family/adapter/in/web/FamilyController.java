@@ -1,5 +1,6 @@
 package com.pawmento.family.adapter.in.web;
 
+import java.time.Clock;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class FamilyController {
 
+    private final Clock clock;
+
     private final IssueInviteCodeUseCase issueInviteCodeUseCase;
 
     private final JoinFamilyUseCase joinFamilyUseCase;
@@ -54,8 +57,8 @@ public class FamilyController {
     @PostMapping("/invite-codes")
     @ResponseStatus(HttpStatus.CREATED)
     InviteCodeResponse issueInviteCode(@LoginMember Long memberId, @Valid @RequestBody IssueInviteCodeRequest request) {
-        return InviteCodeResponse.from(
-                issueInviteCodeUseCase.issue(new IssueInviteCodeCommand(memberId, request.petId())));
+        var result = issueInviteCodeUseCase.issue(new IssueInviteCodeCommand(memberId, request.petId()));
+        return InviteCodeResponse.from(result, clock.instant());
     }
 
     @PostMapping("/members")
