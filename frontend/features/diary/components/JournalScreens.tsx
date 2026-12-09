@@ -20,6 +20,7 @@ import type { JournalItem } from "../types/JournalItem";
 import type { Pet } from "../../pet/types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { MemoryDateField } from "./MemoryDateField";
+import { DiaryWriteHeader } from "./DiaryWriteHeader";
 import { isCalendarDate } from "../utils/dateSelection";
 import editorStyles from "./JournalEditor.module.css";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -137,33 +138,36 @@ export function JournalForm({
       setBusy(false);
     }
   }
+  const creatingDiary = !questionAnswer && !record;
   return (
     <>
-      <Link
-        className="text-link"
-        href={returnHref}
-      >
-        ←{" "}
-        {record
-          ? "기록으로 돌아가기"
-          : questionAnswer
-            ? "오늘의 질문"
-            : "다이어리"}
-      </Link>
-      <PageHeading
-        eyebrow={questionAnswer ? "오늘의 작은 기억" : undefined}
-        title={
-          record
-            ? "우리의 이야기 다듬기"
+      {creatingDiary ? <DiaryWriteHeader petId={pet.id} mode={pet.mode} /> : <>
+        <Link
+          className="text-link"
+          href={returnHref}
+        >
+          ←{" "}
+          {record
+            ? "기록으로 돌아가기"
             : questionAnswer
-              ? "오늘의 질문에 답해요"
-              : "다이어리 쓰기"
-        }
-        body="완벽한 문장보다 지금의 마음이면 충분해요."
-      />
+              ? "오늘의 질문"
+              : "다이어리"}
+        </Link>
+        <PageHeading
+          eyebrow={questionAnswer ? "오늘의 작은 기억" : undefined}
+          title={
+            record
+              ? "우리의 이야기 다듬기"
+              : questionAnswer
+                ? "오늘의 질문에 답해요"
+                : "다이어리 쓰기"
+          }
+          body="완벽한 문장보다 지금의 마음이면 충분해요."
+        />
+      </>}
       <form
         onSubmit={save}
-        className={`${styles.editor} ${styles.diaryEditor} ${editorStyles.form}`}
+        className={creatingDiary ? editorStyles.writeForm : `${styles.editor} ${styles.diaryEditor} ${editorStyles.form}`}
       >
         {questionAnswer && (
           <header className={styles.editorQuestion}>
@@ -205,9 +209,9 @@ export function JournalForm({
               <small>답변을 저장한 시각을 등록일로 기록해요. 수정해도 최초 등록일은 유지돼요.</small>
             </label>
           ) : (
-            <MemoryDateField value={date} mode={pet.mode} onChange={(next) => { setSaved(false); setError(""); setDate(next); }} />
+            <MemoryDateField compact={creatingDiary} value={date} mode={pet.mode} onChange={(next) => { setSaved(false); setError(""); setDate(next); }} />
           )}
-          {!questionAnswer && (
+          {!questionAnswer && !creatingDiary && (
             <LocationField
               mode={pet.mode}
               value={location}
@@ -224,7 +228,7 @@ export function JournalForm({
               setSaved(false);
               setBody(event.target.value);
             }}
-            rows={8}
+            rows={creatingDiary ? 5 : 8}
             maxLength={3000}
             required={questionAnswer}
             placeholder={`${pet.name}의 하루와 지금의 마음을 들려주세요.`}
@@ -250,6 +254,7 @@ export function JournalForm({
             </p>
           )}
           <MediaAttachments
+            compactPreviews={creatingDiary}
             photo={photo}
             onPhotoChange={(value) => { setSaved(false); setPhoto(value); }}
             value={attachments}
@@ -258,6 +263,7 @@ export function JournalForm({
               setAttachments(value);
             }}
           />
+          {creatingDiary && <LocationField compact mode={pet.mode} value={location} onChange={setLocation} />}
           <div className={styles.editorActions}>
             <Link
               className="button secondary"

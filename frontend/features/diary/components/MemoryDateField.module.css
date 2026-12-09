@@ -24,3 +24,15 @@
 .actions button { width:100%; min-height:48px; border:0; border-radius:14px; background:var(--brand-primary); color:var(--color-white); font:inherit; font-size:14px; cursor:pointer; }
 .dialog button:focus-visible,.trigger:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 @media(max-width:359px) { .dialog { padding:16px; } .header h2 { font-size:18px; } }
+
+.field.compact {
+  gap: 0;
+  margin: 0;
+}
+
+.compact .trigger {
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+}

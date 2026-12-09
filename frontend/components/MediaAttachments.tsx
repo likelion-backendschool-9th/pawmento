@@ -224,8 +224,8 @@ export function MediaAttachments({
         </p>
       )}
       {reading && <p role="status">첨부를 불러오고 있어요…</p>}
-      {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={busy}
-        onReorder={compactPreviews ? (from, to) => onChange(movePhoto(latest.current, from, to, item => item.type === "PHOTO" ? item.id : undefined)) : undefined} />}
+      {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={busy} compact={compactPreviews}
+        onReorder={compactPreviews && !onPhotoChange ? (from, to) => onChange(movePhoto(latest.current, from, to, item => item.type === "PHOTO" ? item.id : undefined)) : undefined} />}
       {otherMedia.length > 0 && <div className={compactPreviews ? s.voicePreviews : `attachments-list ${s.previews}`}>
         {otherMedia.map(file => {
           const remove = () => onChange(value.filter(item => item.id !== file.id));

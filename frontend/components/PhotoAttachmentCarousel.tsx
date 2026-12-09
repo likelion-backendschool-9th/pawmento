@@ -22,6 +22,7 @@ export type PhotoSlide = {
 type EditableCarouselProps = {
   photos: PhotoSlide[];
   disabled: boolean;
+  compact?: boolean;
   readOnly?: false;
   onReorder?: (from: string, to: string) => void;
 };
@@ -65,7 +66,8 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
 }
 
 function EditablePhotoCarousel(props: EditableCarouselProps) {
-  const { photos, disabled, onReorder: reorder } = props;
+  const { photos, disabled, compact, onReorder: reorder } = props;
+  const compactLayout = compact || !!reorder;
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<PhotoDrag | null>(null);
   const [dragging, setDragging] = useState<{ from: string; to: string } | null>(null);
@@ -195,8 +197,8 @@ function EditablePhotoCarousel(props: EditableCarouselProps) {
   const origin = dragging ? photos.findIndex(photo => photo.id === dragging.from) : -1;
   const destination = dragging ? photos.findIndex(photo => photo.id === dragging.to) : -1;
   return (
-    <section className={reorder ? `${s.carousel} ${s.editable}` : s.carousel} aria-label="첨부한 사진" aria-roledescription="캐러셀">
-      {!reorder && <div className={s.heading}>
+    <section className={compactLayout ? `${s.carousel} ${s.editable}` : s.carousel} aria-label="첨부한 사진" aria-roledescription="캐러셀">
+      {!compactLayout && <div className={s.heading}>
         <strong>사진 <span>{photos.length}장</span></strong>
         <div className={s.controls}>
           <span className={s.count} aria-live="polite">{current + 1} / {photos.length}</span>
@@ -214,7 +216,7 @@ function EditablePhotoCarousel(props: EditableCarouselProps) {
         onPointerCancel={cancelDrag}
         onPointerLeave={() => { if (!drag.current?.active) cancelDrag(); }}
         onContextMenu={event => { if (canReorder && !(event.target instanceof Element && event.target.closest("button"))) event.preventDefault(); }}
-        onDragStart={event => { if (reorder) event.preventDefault(); }}
+        onDragStart={event => { if (compactLayout) event.preventDefault(); }}
         onKeyDown={event => {
           if (event.target !== event.currentTarget) return;
           if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -233,12 +235,12 @@ function EditablePhotoCarousel(props: EditableCarouselProps) {
           const hasActions = moveForward || moveBackward || retry;
           const hasDetails = hasActions || status;
           const preview = <>
-            {photo.src || !reorder ? <Photo src={photo.src} alt={`${index + 1}번째 사진`} className={s.photo} /> : <span className={s.pendingPhoto}><Icon name="image" size={22} /></span>}
+            {photo.src || !compactLayout ? <Photo src={photo.src} alt={`${index + 1}번째 사진`} className={s.photo} /> : <span className={s.pendingPhoto}><Icon name="image" size={22} /></span>}
             <button type="button" className={s.remove} aria-label={`${index + 1}번째 사진 삭제`} disabled={disabled} onClick={photo.remove}><Icon name="close" size={17} /></button>
-            {!reorder && <span className={s.caption} title={photo.label}>{photo.label}</span>}
+            {!compactLayout && <span className={s.caption} title={photo.label}>{photo.label}</span>}
           </>;
           return (
-            <div key={photo.id} className={hasDetails && !reorder ? `${s.slide} ${s.withDetails}` : s.slide}
+            <div key={photo.id} className={hasDetails && !compactLayout ? `${s.slide} ${s.withDetails}` : s.slide}
               role="group" aria-roledescription="슬라이드" aria-label={`${index + 1} / ${photos.length}`}
               data-photo-id={reorder ? photo.id : undefined}
               data-drag-source={dragging?.from === photo.id ? "true" : undefined}

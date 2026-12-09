@@ -15,12 +15,12 @@ import styles from "@/features/map/components/LocationPicker.module.css";
  * autoDefault: 새 일기에서 사진 위치를 기본으로 쓰는 중이다(#678-R4). 후보가 있을 때만 AUTO로 보인다.
  * photo: 이 첨부 조합에서 확인한 사진 위치. 지도 선택 창의 시작점으로 쓴다(#678-S5).
  * beforePick: 지도를 열거나 사진 위치로 바꾸기 전에 부른다. 동의 시트나 안내를 띄웠으면 true를 돌려주고 진행하지 않는다(#678-S6) */
-export function ServerDiaryLocation({ petId, mode, previous, value, disabled, onChange, auto, canUsePhotoLocation, attachmentsChanged, autoDefault = false, photo = null, beforePick, openRequest = 0 }: {
+export function ServerDiaryLocation({ petId, mode, previous, value, disabled, onChange, auto, canUsePhotoLocation, attachmentsChanged, autoDefault = false, photo = null, beforePick, openRequest = 0, compact = false }: {
   auto: ReturnType<typeof useDiaryAutoLocation>; canUsePhotoLocation: boolean; attachmentsChanged: boolean;
   petId: string; mode: PinMode; previous: DiaryLocation | null | undefined;
   value: DiaryLocationInput | undefined; disabled: boolean;
   onChange: (value: DiaryLocationInput | undefined) => void;
-  autoDefault?: boolean; photo?: NonNullable<DiaryLocationCandidate> | null; beforePick?: (purpose: LocationPickPurpose) => boolean; openRequest?: number;
+  compact?: boolean; autoDefault?: boolean; photo?: NonNullable<DiaryLocationCandidate> | null; beforePick?: (purpose: LocationPickPurpose) => boolean; openRequest?: number;
 }) {
   const selection = useSelectedPetContext();
   const [open, setOpen] = useState(false);
@@ -30,6 +30,9 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
   const effective = shown ?? previous;
   const point = diaryLocationPresentation(previous, shown, auto.candidate, attachmentsChanged);
   const selectedName = point?.placeName;
+  const hasLocation = effective && effective.mode !== "NONE";
+  const locationLabel = selectedName || (point ? (effective?.mode === "AUTO" ? "사진의 촬영 위치" : "지도에서 고른 위치")
+    : autoDefault && auto.loading ? "사진 위치를 확인하고 있어요" : "지도에서 위치 붙이기");
   const { subscribe, getSnapshot } = selection;
   useLayoutEffect(() => subscribe(() => {
     const next = getSnapshot();
@@ -41,9 +44,19 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
   function close() { setOpen(false); }
   function pick() { if (!beforePick?.("pick")) setOpen(true); }
   function choosePhotoLocation() { if (!beforePick?.("auto")) onChange({ mode: "AUTO" }); }
-  return <section className={styles.field} aria-label="다이어리 위치">
+  return <section className={compact ? `${styles.field} ${styles.inlineField}` : styles.field} aria-label="다이어리 위치">
     <span className={styles.fieldLabel}>장소 (선택)</span>
-    {effective && effective.mode !== "NONE" ? <div className={styles.picked}>
+    {compact ? (
+      <div className={styles.inlineRow}>
+        <button ref={opener} type="button" className={styles.inlineTrigger} aria-haspopup="dialog" disabled={disabled} onClick={pick}>
+          <Icon name="pin" size={18} />
+          <span aria-live="polite">{locationLabel}</span>
+          <Icon name="chevron" size={16} />
+        </button>
+        {hasLocation && <button type="button" className={styles.inlineClear} aria-label="위치 빼기" disabled={disabled}
+          onClick={() => onChange({ mode: "NONE" })}><Icon name="close" size={16} /></button>}
+      </div>
+    ) : effective && effective.mode !== "NONE" ? <div className={styles.picked}>
       <span className={styles.pickedIcon}><Icon name="pin" size={18} /></span>
       <span className={styles.pickedText}><strong>{effective.mode === "AUTO"
         ? (auto.candidate === null ? "사진에 촬영 위치가 없어요" : selectedName || "사진의 촬영 위치")
@@ -51,21 +64,21 @@ export function ServerDiaryLocation({ petId, mode, previous, value, disabled, on
       <button ref={opener} type="button" className="text-link" disabled={disabled} onClick={pick}>바꾸기</button>
       <button type="button" className="text-link" aria-label="위치 빼기" disabled={disabled} onClick={() => onChange({ mode: "NONE" })}>✕</button>
     </div> : <button ref={opener} type="button" className={styles.attach} disabled={disabled} onClick={pick}><Icon name="pin" size={18} />{autoDefault && auto.loading ? "사진 위치를 확인하고 있어요" : "지도에서 위치 붙이기"}</button>}
-    <div className={styles.locationOptions}>
-      <button type="button" className="text-link" disabled={disabled || !canUsePhotoLocation || effective?.mode === "AUTO"} onClick={choosePhotoLocation}><Icon name="camera" size={16} />사진 위치 사용</button>
+    {(!compact || value) && <div className={styles.locationOptions}>
+      {!compact && <button type="button" className="text-link" disabled={disabled || !canUsePhotoLocation || effective?.mode === "AUTO"} onClick={choosePhotoLocation}><Icon name="camera" size={16} />사진 위치 사용</button>}
       {value && <button type="button" className="text-link" disabled={disabled} onClick={() => onChange(undefined)}>변경 취소</button>}
-    </div>
+    </div>}
     {autoDefault && !value && auto.error && <div role="alert"><p>{auto.error === "location-consent" ? "위치정보 동의가 필요해요. 지도에서 위치를 붙이거나 위치 없이 기록할 수 있어요." : "사진 위치를 확인하지 못했어요. 다시 확인하거나 ✕로 위치 없이 기록할 수 있어요."}</p><button type="button" disabled={disabled} onClick={auto.retry}>사진 위치 다시 확인</button><button type="button" className="text-link" disabled={disabled} onClick={() => onChange({ mode: "NONE" })}>위치 없이 기록</button></div>}
     {effective?.mode === "AUTO" && <div aria-live="polite">
       {auto.loading && <p role="status">사진의 촬영 위치를 확인하고 있어요…</p>}
       {auto.error && <div role="alert"><p>{auto.error === "conflict" ? "기록이나 사진 상태가 달라졌어요. 작성 중인 내용은 유지했어요. 기록 상태를 확인한 뒤 사진 위치를 다시 확인해 주세요." : "사진 위치를 확인하지 못했어요. 위치를 다시 확인하거나 지도에서 선택해 주세요."}</p><button type="button" disabled={disabled} onClick={auto.retry}>사진 위치 다시 확인</button></div>}
       {auto.candidate === null && <p role="status">사진에서 촬영 위치를 찾지 못했어요. {auto.blocked ? "위치 사용에 동의한 원본 사진을 다시 선택하거나 지도에서 선택해 주세요." : "사진 위치 선택을 유지한 채 저장하면 동의 상태를 서버에서 다시 확인해요. 지도에서 선택하거나 위치 없이 기록할 수도 있어요."}</p>}
     </div>}
-    {effective?.mode === "AUTO" && auto.candidate && point && <div className={styles.autoPreview}>
+    {!compact && effective?.mode === "AUTO" && auto.candidate && point && <div className={styles.autoPreview}>
       <SavedDiaryLocation preview mode={mode} location={{ mode: "AUTO", ...point, sourceAssetId: auto.candidate.sourceAssetId }} />
     </div>}
     {previous?.mode === "AUTO" && value === undefined && <p className={styles.fieldNote}>사진 구성을 바꾸면 저장할 때 사진 위치도 다시 계산돼요.</p>}
-    <p className={styles.fieldNote}>공유에 동의한 위치만 선택한 가족에게 보여요.</p>
+    {!compact && <p className={styles.fieldNote}>공유에 동의한 위치만 선택한 가족에게 보여요.</p>}
     {open && !disabled && <LocationPicker returnFocusRef={opener} requireLiveMap mode={mode} initial={locationPickerStart(point, photo)} onClose={close} onConfirm={location => {
       const current = getSnapshot();
       if (current.status !== "ready" || current.pet?.id !== petId) { close(); return; }

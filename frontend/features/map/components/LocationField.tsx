@@ -11,10 +11,12 @@ export function LocationField({
   mode,
   value,
   onChange,
+  compact = false,
 }: {
   mode: PinMode;
   value: PickedLocation | null;
   onChange: (value: PickedLocation | null) => void;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -24,9 +26,20 @@ export function LocationField({
   }
 
   return (
-    <div className={styles.field}>
+    <div className={compact ? `${styles.field} ${styles.inlineField}` : styles.field}>
       <span className={styles.fieldLabel}>장소 (선택)</span>
-      {value ? (
+      {compact ? (
+        <div className={styles.inlineRow}>
+          <button ref={opener} type="button" className={styles.inlineTrigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <Icon name="pin" size={18} />
+            <span>{value ? value.placeName || "지도에서 고른 위치" : "지도에서 위치 붙이기"}</span>
+            <Icon name="chevron" size={16} />
+          </button>
+          {value && <button type="button" className={styles.inlineClear} aria-label="위치 빼기" onClick={() => onChange(null)}>
+            <Icon name="close" size={16} />
+          </button>}
+        </div>
+      ) : value ? (
         <div className={styles.picked}>
           <span className={styles.pickedIcon}>
             <Icon name="pin" size={18} />
