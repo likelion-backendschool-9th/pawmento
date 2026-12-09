@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
+import { useEffect } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { MorePetsCard, useMoreSelectedPet } from "./MorePetsCard";
 import { SuspensionNoticeCard } from "./SuspensionNoticeCard";
 import { moreMenus } from "../utils/moreMenus";
+import { reloadSuspensionOnSettings } from "../utils/suspensionNotice";
 import s from "./MoreScreen.module.css";
 
 export function MoreScreen() {
@@ -13,6 +15,8 @@ export function MoreScreen() {
   const account = app.account!;
   const pet = useMoreSelectedPet();
   const menus = moreMenus({ admin: account.role === "ADMIN", mode: pet?.mode });
+  const { sessionSource, reloadAccount } = app;
+  useEffect(() => { void reloadSuspensionOnSettings(sessionSource, reloadAccount); }, [sessionSource, reloadAccount]);
   return (
     <div className={s.page}>
       <header>

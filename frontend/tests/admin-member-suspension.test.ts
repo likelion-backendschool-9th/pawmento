@@ -8,7 +8,10 @@ import {
   suspensionLoad, suspensionLoadFailure, suspensionMailState, type SuspensionLoad,
 } from "../features/admin/utils/memberSuspensionState.ts";
 import { createMemberApi } from "../features/member/api/memberApi.ts";
-import { formatSuspensionEnd, suspensionNotice } from "../features/mypage/utils/suspensionNotice.ts";
+import { formatSuspensionEnd, reloadSuspensionOnSettings, suspensionNotice } from "../features/mypage/utils/suspensionNotice.ts";
+import { createSessionEntry } from "../features/member/utils/sessionEntry.ts";
+import type { Account } from "../features/member/types/account.ts";
+import { emptyWorkspace } from "../features/shell/types/workspace.ts";
 import { ApiError, type ApiClient } from "../lib/http/apiClient.ts";
 
 const suspension = (overrides: Record<string, unknown> = {}) => ({
@@ -218,4 +221,40 @@ test("#1017-S9 회원 정보의 suspension으로 마이페이지 ‘이용 제�
   assert.equal(formatSuspensionEnd("2026-12-16T05:00:00Z"), "2026.12.16 14:00");
   assert.equal(suspensionNotice(undefined, now), null);
   assert.equal(suspensionNotice({ endsAt: "2026-12-09T00:00:00Z", reason: "지난 정지" }, now), null);
+});
+
+test("#1017-S9 로그인한 채 정지되거나 해제돼도 설정에 다시 들어오면 회원 정보를 다시 읽어 카드가 지금 상태를 따른다 (PR #1055 리뷰)", async () => {
+  const plain: Account = { id: "7", nickname: "보리 보호자", email: "a@example.com" };
+  const suspended: Account = { ...plain, suspension: { endsAt: "2026-12-16T05:00:00Z", reason: "광고 글 반복 게시" } };
+  let server: Account | Error = plain;
+  const entry = createSessionEntry({
+    auth: {
+      current: async () => { if (server instanceof Error) throw server; return server; },
+      sessionSource: () => "http" as const,
+      signOut: async () => undefined,
+    },
+    life: { registerMember: async () => ({ status: "ACTIVE" }) },
+    workspace: { load: async () => emptyWorkspace() },
+  } as unknown as Parameters<typeof createSessionEntry>[0]);
+  await entry.restore();
+  const now = new Date("2026-12-10T00:00:00Z");
+  const card = () => suspensionNotice(entry.getSnapshot().account?.suspension, now);
+  assert.equal(card(), null, "앱을 열 때는 정지가 아니었다");
+
+  server = suspended;
+  await reloadSuspensionOnSettings("http", entry.reloadAccount);
+  assert.equal(card()?.reason, "광고 글 반복 게시", "홈에 있는 동안 정지되고 설정에 들어오면 카드가 보인다");
+
+  server = plain;
+  await reloadSuspensionOnSettings("http", entry.reloadAccount);
+  assert.equal(card(), null, "끝나는 시각 전에 해제되면 다시 들어올 때 카드가 사라진다");
+
+  server = suspended;
+  let called = 0;
+  await reloadSuspensionOnSettings("demo", async () => { called += 1; });
+  assert.equal(called, 0, "데모는 다시 읽지 않는다");
+
+  server = new Error("offline");
+  await reloadSuspensionOnSettings("http", entry.reloadAccount);
+  assert.equal(entry.getSnapshot().account?.id, "7", "다시 읽기가 실패해도 받아 둔 회원 정보로 보인다");
 });

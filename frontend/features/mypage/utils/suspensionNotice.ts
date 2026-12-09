@@ -1,4 +1,4 @@
-import type { AccountSuspension } from "../../member/types/account.ts";
+import type { AccountSuspension, SessionSource } from "../../member/types/account.ts";
 
 const kst = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -20,4 +20,11 @@ export function suspensionNotice(suspension: AccountSuspension | undefined, now:
     blocked: "커뮤니티 글·댓글 쓰기와 고치기, 좋아요, 신고",
     allowed: "로그인, 글 읽기, 내 기록 보기와 쓰기, 문의하기",
   };
+}
+
+// 설정에 들어올 때 서버 세션이면 회원 정보를 다시 읽는다. 앱을 연 뒤 정지되거나 해제돼도 카드가 지금 상태를 따른다 (PR #1055 리뷰).
+// 데모는 정지가 없으므로 부르지 않는다. 다시 읽기가 실패하면 받아 둔 회원 정보로 그대로 보인다
+export function reloadSuspensionOnSettings(source: SessionSource, reloadAccount: () => Promise<void>) {
+  if (source !== "http") return Promise.resolve();
+  return reloadAccount().catch(() => undefined);
 }
