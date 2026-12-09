@@ -40,6 +40,7 @@ import com.pawmento.community.application.port.in.ListReactedPostsQuery.Reaction
 import com.pawmento.community.application.port.in.ListReactedPostsUseCase;
 import com.pawmento.community.application.port.in.PostBookmarkUseCase;
 import com.pawmento.community.application.port.in.PostLikeUseCase;
+import com.pawmento.community.application.port.in.RegisterPostViewUseCase;
 import com.pawmento.global.security.LoginMember;
 
 import jakarta.validation.Valid;
@@ -55,6 +56,7 @@ public class PostController {
 	private final ListReactedPostsUseCase listReactedPostsUseCase;
 	private final ListAuthorPostsUseCase listAuthorPostsUseCase;
 	private final GetPostUseCase getPostUseCase;
+	private final RegisterPostViewUseCase registerPostViewUseCase;
 	private final EditPostUseCase editPostUseCase;
 	private final DeletePostUseCase deletePostUseCase;
 	private final PostLikeUseCase postLikeUseCase;
@@ -107,6 +109,12 @@ public class PostController {
 	@GetMapping("/{postId}")
 	PostResponse get(@LoginMember Long memberId, @PathVariable Long postId) {
 		return PostResponse.from(getPostUseCase.get(new GetPostQuery(memberId, postId)));
+	}
+
+	@PostMapping("/{postId}/views")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void registerView(@LoginMember Long memberId, @PathVariable Long postId) {
+		registerPostViewUseCase.register(memberId, postId);
 	}
 
 	@PutMapping("/{postId}")

@@ -22,6 +22,7 @@ public record PostPageResponse(List<Item> posts, Long nextCursor, Long totalCoun
 			Instant createdAt,
 			String thumbnailUrl,
 			Long commentCount,
+			Long viewCount,
 			Long likeCount,
 			Boolean liked,
 			Long bookmarkCount,
@@ -33,8 +34,8 @@ public record PostPageResponse(List<Item> posts, Long nextCursor, Long totalCoun
 					result.preview(), result.authorId(), result.authorNickname(), result.authorTag(),
 					result.createdAt(), result.firstAttachmentId() == null ? null
 							: PostResponse.Attachment.from(result.postId(), result.firstAttachmentId()).thumbnailUrl(),
-					result.commentCount(), result.likeCount(), result.liked(), result.bookmarkCount(),
-					result.bookmarked(), result.hidden());
+					result.commentCount(), result.viewCount(), result.likeCount(), result.liked(),
+					result.bookmarkCount(), result.bookmarked(), result.hidden());
 		}
 
 	}

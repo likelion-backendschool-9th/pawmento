@@ -20,6 +20,7 @@ public record PostSummaryResult(
 		Instant createdAt,
 		Long firstAttachmentId,
 		Long commentCount,
+		Long viewCount,
 		Long likeCount,
 		Boolean liked,
 		Long bookmarkCount,
@@ -29,12 +30,13 @@ public record PostSummaryResult(
 	public static final int PREVIEW_LENGTH = 100;
 
 	public static PostSummaryResult from(Post post, PostAuthor author, Long firstAttachmentId, long commentCount,
-			PostLikeState likes, PostBookmarkState bookmarks) {
+			long viewCount, PostLikeState likes, PostBookmarkState bookmarks) {
 		boolean hidden = post.isHidden();
 		return new PostSummaryResult(post.getId(), post.getCategory().getCode(), post.getCategory().getName(),
 				post.getTitle(), hidden ? null : preview(post.getBody()), author.visibleId(post.getAuthorId()),
 				author.nickname(), author.tag(), post.getCreatedAt(), hidden ? null : firstAttachmentId,
-				hidden ? null : commentCount, hidden ? null : likes.likeCount(), hidden ? null : likes.liked(),
+				hidden ? null : commentCount, hidden ? null : viewCount, hidden ? null : likes.likeCount(),
+				hidden ? null : likes.liked(),
 				hidden ? null : bookmarks.bookmarkCount(), hidden ? null : bookmarks.bookmarked(), hidden);
 	}
 

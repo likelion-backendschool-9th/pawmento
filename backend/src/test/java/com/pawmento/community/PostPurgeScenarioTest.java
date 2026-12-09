@@ -33,6 +33,7 @@ import com.pawmento.community.application.port.in.GetPostUseCase;
 import com.pawmento.community.application.port.in.PostBookmarkUseCase;
 import com.pawmento.community.application.port.in.PostLikeUseCase;
 import com.pawmento.community.application.port.in.PurgeMemberPostsUseCase;
+import com.pawmento.community.application.port.in.RegisterPostViewUseCase;
 import com.pawmento.media.application.port.out.SaveMediaAssetPort;
 import com.pawmento.media.domain.MediaAsset;
 import com.pawmento.media.domain.StoredUpload;
@@ -90,6 +91,7 @@ class PostPurgeScenarioTest {
 
 	@Autowired private PostLikeUseCase likes;
 	@Autowired private PostBookmarkUseCase bookmarks;
+	@Autowired private RegisterPostViewUseCase views;
 	@Autowired private GetPostUseCase getPost;
 	@Autowired private WithdrawMemberUseCase withdraw;
 	@Autowired private HardDeleteWithdrawnMembersUseCase hardDelete;
@@ -141,6 +143,9 @@ class PostPurgeScenarioTest {
 			bookmarks.bookmark(writer, kept);
 			bookmarks.bookmark(other, removed);
 			bookmarks.bookmark(other, kept);
+			views.register(writer, kept);
+			views.register(other, removed);
+			views.register(other, kept);
 			withdraw.withdraw(new WithdrawMemberCommand(writer, writer, PASSWORD, null, List.of()));
 
 			clock.setInstant(now.plus(29, ChronoUnit.DAYS));
@@ -158,6 +163,13 @@ class PostPurgeScenarioTest {
 			assertThat(postExists(removed)).isFalse();
 			assertThat(reactionRowsForPurge("post_likes", writer, removed)).isZero();
 			assertThat(reactionRowsForPurge("post_bookmarks", writer, removed)).isZero();
+			assertThat(reactionRowsForPurge("post_view_times", writer, removed)).isZero();
+			assertThat(jdbcTemplate.queryForList("select member_id from post_view_times where post_id = ?",
+				Long.class, kept)).containsExactly(other);
+			assertThat(jdbcTemplate.queryForList("select view_count from post_view_counts where post_id = ?",
+				Long.class, removed)).isEmpty();
+			assertThat(jdbcTemplate.queryForObject("select view_count from post_view_counts where post_id = ?",
+				Long.class, kept)).isEqualTo(2L);
 			var remaining = getPost.get(keptPost);
 			assertThat(remaining.likeCount()).isEqualTo(1L);
 			assertThat(remaining.bookmarkCount()).isEqualTo(1L);
@@ -166,6 +178,8 @@ class PostPurgeScenarioTest {
 		finally {
 			jdbcTemplate.update("delete from post_likes where post_id in (?, ?)", kept, removed);
 			jdbcTemplate.update("delete from post_bookmarks where post_id in (?, ?)", kept, removed);
+			jdbcTemplate.update("delete from post_view_times where post_id in (?, ?)", kept, removed);
+			jdbcTemplate.update("delete from post_view_counts where post_id in (?, ?)", kept, removed);
 		}
 	}
 
