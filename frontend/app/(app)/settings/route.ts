@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function SettingsPage() {
+export function GET() {
   redirect("/more");
 }
