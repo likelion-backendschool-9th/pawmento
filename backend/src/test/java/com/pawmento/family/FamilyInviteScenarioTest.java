@@ -38,7 +38,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
-import com.pawmento.family.application.exception.AlreadyFamilyException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.CheckPetAccessQuery;
 import com.pawmento.family.application.port.in.CheckPetAccessUseCase;
@@ -109,7 +108,7 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S2 소유주와 가족의 발급은 201이고 DB에 해시만 남는다. 관계없는 회원은 403, 없는 반려동물은 404, 비로그인은 401, petId 누락은 400이다")
+	@DisplayName("#133-S2 소유주의 발급은 201이고 DB에 해시만 남는다. 가족과 관계없는 회원은 403(고침 #1079), 없는 반려동물은 404, 비로그인은 401, petId 누락은 400이다")
 	void issueInviteCode() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
@@ -124,7 +123,10 @@ class FamilyInviteScenarioTest {
 		assertThat(code).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}");
 		assertThat(Instant.parse(expiresAt)).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
 
-		issueCall(family, pet).andExpect(status().isCreated());
+		// 초대 코드는 소유주만 만든다 (고침 #1079: 12/9 QA — 가족도 만들 수 있었음)
+		issueCall(family, pet)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
 		issueCall(uniqueMemberId(), pet)
 				.andExpect(status().isForbidden())
@@ -133,16 +135,16 @@ class FamilyInviteScenarioTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
-		// 두 번 발급했으니 두 줄이고, 원래 코드는 어디에도 저장되지 않는다
+		// 소유주의 발급 한 줄만 남고, 원래 코드는 어디에도 저장되지 않는다
 		List<String> hashes = jdbc.queryForList(
 				"select code_hash from pet_invite_codes where pet_id = ?", String.class, pet);
-		assertThat(hashes).hasSize(2).allSatisfy(hash -> assertThat(hash).hasSize(64).isNotEqualTo(code));
+		assertThat(hashes).hasSize(1).allSatisfy(hash -> assertThat(hash).hasSize(64).isNotEqualTo(code));
 		// 저장된 해시는 응답으로 준 코드의 서버 키 HMAC이다
 		assertThat(hashes).contains(inviteCodes.hash(code));
 		// 발급자는 코드를 만든 사람이다
 		assertThat(jdbc.queryForList(
 				"select issuer_member_id from pet_invite_codes where pet_id = ? order by id", Long.class, pet))
-				.containsExactly(owner, family);
+				.containsExactly(owner);
 
 		mvc.perform(post("/api/v1/families/invite-codes")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":1}"))
@@ -308,31 +310,6 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S19 같은 회원이 다른 코드 두 개로 동시에 가입하면 하나는 성공, 하나는 409이고, 두 코드는 남아 다른 회원이 쓸 수 있다")
-	void sameMemberTwoCodesAtOnce() throws Exception {
-		long owner = uniqueMemberId();
-		long pet = pet(owner);
-		String k1 = issue(owner, pet);
-		String k2 = issue(owner, pet);
-		long d = uniqueMemberId();
-
-		List<Throwable> failures = runTogether(
-				() -> join.join(new JoinFamilyCommand(d, k1)),
-				() -> join.join(new JoinFamilyCommand(d, k2)));
-
-		assertThat(failures).hasSize(1).first().isInstanceOf(AlreadyFamilyException.class);
-		assertThat(memberships(pet, d)).isEqualTo(1);
-		// 쓴 코드도 지우지 않는다 (#1046)
-		assertThat(codeRows(pet)).isEqualTo(2);
-
-		long other = uniqueMemberId();
-		join.join(new JoinFamilyCommand(other, k1));
-		join.join(new JoinFamilyCommand(uniqueMemberId(), k2));
-		assertThat(memberships(pet, other)).isEqualTo(1);
-		assertThat(codeRows(pet)).isEqualTo(2);
-	}
-
-	@Test
 	@DisplayName("#133-S19 멤버십 저장이 실패하면 가입은 오류이고, 코드는 그대로 남아 다시 쓸 수 있다")
 	void failedSaveRollsBackConsumedCode() {
 		long owner = uniqueMemberId();
@@ -356,30 +333,33 @@ class FamilyInviteScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133 새 코드를 발급하면 같은 반려동물의 만료된 코드만 지우고, 아직 유효한 코드와 다른 반려동물의 코드는 남긴다. 거절된 발급은 정리하지 않는다")
-	void issueDeletesExpiredCodesOfSamePet() throws Exception {
+	@DisplayName("#1079-S1 새 코드를 발급하면 같은 반려동물의 예전 코드는 지워져 404이고 새 코드만 쓸 수 있다. 다른 반려동물의 코드는 남고, 거절된 발급은 코드를 지우지 않는다")
+	void issueReplacesCodesOfSamePet() throws Exception {
 		long owner = uniqueMemberId();
+		long family = uniqueMemberId();
 		long pet = pet(owner);
+		saveFamily.save(PetFamilyMember.join(pet, family, NOW));
 		long otherOwner = uniqueMemberId();
 		long otherPet = pet(otherOwner);
-		issue(owner, pet);                    // NOW 발급 → NOW+10분 만료
-		issue(otherOwner, otherPet);          // 다른 반려동물, 같이 만료됨
-		clock.setInstant(NOW.plus(Duration.ofMinutes(5)));
-		String stillValid = issue(owner, pet); // NOW+15분 만료
+		String first = issue(owner, pet);
+		String other = issue(otherOwner, otherPet);
 
-		// 첫 코드의 만료 시각 정각. 가입 기준(expires_at > now)으로는 이미 쓸 수 없는 코드다
-		clock.setInstant(NOW.plus(Duration.ofMinutes(10)));
-		// 권한이 없거나 없는 반려동물이면 거절만 하고 만료된 코드를 정리하지 않는다
+		// 가족·관계없는 회원·없는 반려동물의 발급은 거절만 하고 남은 코드를 지우지 않는다
+		issueCall(family, pet).andExpect(status().isForbidden());
 		issueCall(uniqueMemberId(), pet).andExpect(status().isForbidden());
 		issueCall(owner, Long.MAX_VALUE).andExpect(status().isNotFound());
-		assertThat(codeRows(pet)).isEqualTo(2);
-		issue(owner, pet);
+		assertThat(codeRows(pet)).isEqualTo(1);
 
-		assertThat(codeRows(pet)).isEqualTo(2);
-		assertThat(codeRows(otherPet)).isEqualTo(1);
+		// 살아 있는 코드는 반려동물마다 늘 1개다 (#1079, 12/9 QA)
+		String second = issue(owner, pet);
+		assertThat(codeRows(pet)).isEqualTo(1);
+		assertThatThrownBy(() -> join.join(new JoinFamilyCommand(uniqueMemberId(), first)))
+				.isInstanceOf(InviteCodeNotFoundException.class);
 		long joiner = uniqueMemberId();
-		join.join(new JoinFamilyCommand(joiner, stillValid));
+		join.join(new JoinFamilyCommand(joiner, second));
 		assertThat(memberships(pet, joiner)).isEqualTo(1);
+		join.join(new JoinFamilyCommand(uniqueMemberId(), other));
+		assertThat(codeRows(otherPet)).isEqualTo(1);
 	}
 
 	@Test
