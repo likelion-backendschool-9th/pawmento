@@ -22,6 +22,9 @@ export type AdminReportListQuery = { status: AdminReportStatus; cursor: string |
 // 데모와 실제가 같은 목록 화면을 쓰고 진입점에서 출처만 넘긴다 (#645-R11, #666-R3)
 export type AdminReportListSource = { list: (query: AdminReportListQuery) => Promise<AdminReportPage> };
 
+/** 신고 당시 글에 붙어 있던 이미지 (#865-R1). 주소는 그 신고·자산의 관리자 이미지 경로다 */
+export type AdminReportSnapshotImage = { assetId: string; contentUrl: string; thumbnailUrl: string };
+
 /** 신고 상세 (#92-R2). ID는 문자열로 바꾼 값이고 시각은 UTC ISO-8601이다 */
 export type AdminReportDetailItem = {
   reportId: string;
@@ -35,7 +38,11 @@ export type AdminReportDetailItem = {
   version: number;
   snapshotExpired: boolean;
   /** 보관 기간이 지나면 null이다. 만료 여부는 snapshotExpired로 판단한다 */
-  snapshot: { title: string | null; body: string | null; categoryCode: string | null; targetVersion: number } | null;
+  snapshot: {
+    title: string | null; body: string | null; categoryCode: string | null; targetVersion: number;
+    /** 신고 당시 순서다. 이미지가 없으면 빈 배열이다 (#865-R1) */
+    images: AdminReportSnapshotImage[];
+  } | null;
   targetState: AdminReportTargetState;
   /** 대상이 없으면(MISSING) null이다 */
   targetVersion: number | null;

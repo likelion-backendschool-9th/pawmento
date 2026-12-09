@@ -1,9 +1,12 @@
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { REPORT_REASON_LABELS } from "@/features/report/api/reportApi";
-import type { AdminReportDetailItem, AdminReportDetailSource } from "../types/adminReport";
+import type { AdminReportDetailItem, AdminReportDetailSource, AdminReportSnapshotImage } from "../types/adminReport";
 import { REPORT_NOTE_ERROR, isDecided, reportDecideFailure, reportDecision } from "../utils/reportDecideState";
-import { reportCategoryLabel, reportDetailFailure, reportTargetNotices, type ReportDetailFailure } from "../utils/reportDetailState";
+import {
+  reportCategoryLabel, reportDetailFailure, reportSnapshotImageSlots, reportTargetNotices, type ReportDetailFailure,
+} from "../utils/reportDetailState";
 import {
   formatReportTime, reportListLoad, reportStatusLabels, reportTargetStateLabels, type ReportListLoad, type ReportListLoadAction,
 } from "../utils/reportListState";
@@ -170,6 +173,8 @@ function DetailBody({ detail, onOpenMember, children }: {
       {detail.snapshotExpired || !snapshot ? <p>보관 기간이 지나 접수 당시 원문을 볼 수 없어요.</p> : <>
         <strong>{snapshot.title ?? "제목 없음"}</strong>
         {snapshot.body !== null && <p>{snapshot.body}</p>}
+        {/* 이미지가 없으면 영역을 보이지 않는다 (#865-R3) */}
+        {snapshot.images.length > 0 && <SnapshotImages images={snapshot.images} />}
         <dl className={`${styles.detailList} ${styles.reportDetailList}`}>
           {snapshot.categoryCode !== null && <div><dt>카테고리</dt><dd>{reportCategoryLabel(snapshot.categoryCode)}</dd></div>}
           <div><dt>접수 당시 글 버전</dt><dd>{snapshot.targetVersion}</dd></div>
@@ -195,4 +200,23 @@ function DetailBody({ detail, onOpenMember, children }: {
     </div>}
     {children}
   </>;
+}
+
+// 신고 당시 이미지 (#865-R3). 썸네일을 누르면 원본이 새 탭에서 열린다. 불러오지 못한 이미지만 안내로 바꾼다
+function SnapshotImages({ images }: { images: AdminReportSnapshotImage[] }) {
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+  const fail = (url: string) => setFailed((current) => new Set(current).add(url));
+  return <ul className={styles.reportImages} aria-label="신고 당시 이미지">
+    {reportSnapshotImageSlots(images, failed).map((slot) => <li key={slot.key}>
+      {slot.kind === "image"
+        ? <a href={slot.contentUrl} target="_blank" rel="noopener noreferrer" className={styles.reportImage}>
+          {/* 인증 파일이라 서버가 준 경로를 브라우저의 이미지 요청에 그대로 쓴다 */}
+          <Image src={slot.thumbnailUrl} alt={slot.alt} width={96} height={96} unoptimized
+            onError={() => fail(slot.thumbnailUrl)} />
+        </a>
+        : <span className={`${styles.reportImage} ${styles.reportImageUnavailable}`} role="img" aria-label={slot.alt}>
+          이미지를 볼 수 없어요
+        </span>}
+    </li>)}
+  </ul>;
 }

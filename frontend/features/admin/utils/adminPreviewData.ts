@@ -1,7 +1,7 @@
 import { REPORT_REASON_LABELS, type ReportReasonType } from "../../report/api/reportApi.ts";
 import type {
   AdminReportDetailItem, AdminReportDetailSource, AdminReportListQuery, AdminReportListSource, AdminReportPage, AdminReportRow,
-  AdminReportStatus, AdminReportTargetState,
+  AdminReportSnapshotImage, AdminReportStatus, AdminReportTargetState,
 } from "../types/adminReport.ts";
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
@@ -36,6 +36,8 @@ export type PreviewReport = {
   snapshotVersion: number;
   targetVersion: number;
   processedAt?: string;
+  /** 신고 당시 이미지 (#865-R3). 데모는 정적 예시 이미지를 쓰고 업무 API를 부르지 않는다 */
+  snapshotImages?: AdminReportSnapshotImage[];
 };
 
 export type { QuestionListFilter, QuestionMode } from "../types/adminQuestion.ts";
@@ -52,6 +54,11 @@ const reportRows: Omit<PreviewReport, "reason">[] = [
     // 접수 뒤 버전이 오른 공개 글. 버전 안내를 데모에서 보이게 한다 (#745-R4)
     categoryCode: "LIFE", snapshotVersion: 2, targetVersion: 4,
     snapshot: { title: "반복 광고 게시글", body: "반려동물 용품을 할인 중입니다. 구매 문의는 홍보 계정에 남겨 주세요." },
+    // 신고 당시 이미지 두 장 (#865-R3)
+    snapshotImages: [
+      { assetId: "1", contentUrl: "/images/walk.jpg", thumbnailUrl: "/images/walk.jpg" },
+      { assetId: "2", contentUrl: "/images/afternoon.jpg", thumbnailUrl: "/images/afternoon.jpg" },
+    ],
   },
   {
     id: "1003", title: "비방성 표현이 포함된 게시글", reasonType: "ABUSE", createdAt: "2026-12-05T04:41:00Z", received: "12.05 13:41", status: "대기",
@@ -143,6 +150,7 @@ export function toPreviewReportDetail(report: PreviewReport): AdminReportDetailI
     snapshotExpired: !report.snapshot,
     snapshot: report.snapshot && {
       title: report.snapshot.title, body: report.snapshot.body, categoryCode: report.categoryCode, targetVersion: report.snapshotVersion,
+      images: report.snapshotImages ?? [],
     },
     targetState: previewTargetState[report.targetStatus], targetVersion: report.targetVersion,
     processedBy: processed ? PREVIEW_ADMIN_ID : null,
