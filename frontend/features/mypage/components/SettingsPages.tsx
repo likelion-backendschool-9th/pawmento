@@ -38,7 +38,7 @@ export function PoliciesScreen() {
         <p className={menuStyles.label} lang="en">TERMS &amp; POLICIES</p>
         <h1 className={menuStyles.title}>약관·정책</h1>
       </header>
-      <section className={menuStyles.destinations} aria-label="약관·정책 메뉴">
+      <section className={s.policyLinks} aria-label="약관·정책 메뉴">
         {[
           ["/terms/service", "서비스 이용약관"],
           ["/terms/privacy", "개인정보 수집·이용 동의"],

@@ -232,3 +232,21 @@
   gap: 12px;
   min-width: 0;
 }
+
+.policyLinks a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding-block: 14px;
+  font-size: 14px;
+}
+
+.policyLinks a + a {
+  border-top: 1px solid var(--border-default);
+}
+
+.policyLinks svg {
+  flex-shrink: 0;
+}
