@@ -110,11 +110,12 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
       {loginHref && <Link className="button primary" href={loginHref}>로그인</Link>}
     </div>}
     {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
-    {result?.state === "found" && <>
+  </section>
+  {/* 찾은 회원은 검색과 다른 패널에 연다. 닫으면 입력칸과 목록의 현재 행 표시도 비우고 전체 회원 목록으로 초점을 옮긴다 (#1081) */}
+  {result?.state === "found" && <section className={`${styles.panel} ${styles.memberDetail}`} aria-labelledby="admin-member-detail">
       <p className="visually-hidden" role="status">{result.member.nickname}#{result.member.tag} 회원을 찾았어요.</p>
-      {/* 상세를 닫으면 입력칸과 목록의 현재 행 표시도 비우고 전체 회원 목록으로 초점을 옮긴다 (#1081) */}
       <div className={styles.detailHeader}>
-        <h3>회원 상세</h3>
+        <h2 id="admin-member-detail">회원 상세</h2>
         <button type="button" className={styles.closeButton} aria-label="회원 상세 닫기" onClick={close}>×</button>
       </div>
       <dl className={styles.detailList}>
@@ -134,8 +135,7 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
           setSuspendedRequest((current) => suspended ? request : current === request ? null : current);
         },
       })}
-    </>}
-  </section>
+    </section>}
   {/* 401·403 안내 중에는 앞서 불러온 목록도 보이지 않게 내린다. 다시 검색하면 목록은 첫 페이지부터 새로 읽는다 (PR #1008 리뷰) */}
   {!memberAccessDenied(load) && list?.({
     selected: result?.state === "found" ? result.member.memberId : null,

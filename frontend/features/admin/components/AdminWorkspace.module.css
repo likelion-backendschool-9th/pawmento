@@ -368,8 +368,10 @@
 .statusCounts dd { font-size: 17px; }
 .detailList { margin: 12px 0 18px; }
 /* 회원 상세 제목과 닫기 버튼 (#1081) */
-.detailHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-.detailHeader h3 { margin: 0; font-size: 15px; }
+/* 회원 상세는 검색 아래 따로 패널로 연다 (#1081) */
+.memberDetail { margin-top: 16px; }
+.detailHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.detailHeader h2 { margin: 0; }
 .closeButton {
   width: 32px; height: 32px; border: 1px solid var(--border-default); border-radius: 8px;
   background: transparent; color: var(--admin-muted); font-size: 18px; line-height: 1; cursor: pointer;
