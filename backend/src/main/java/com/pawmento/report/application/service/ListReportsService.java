@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.pawmento.report.application.port.in.ListReportItemResult;
@@ -37,9 +38,11 @@ public class ListReportsService implements ListReportsUseCase {
 		this.sameTarget = sameTarget;
 	}
 
-	// 페이지와 커서는 신고 id로만 정한다. 대상 상태 조회 결과가 빠져도 항목은 MISSING으로 남는다
+	// 페이지와 커서는 신고 id로만 정한다. 대상 상태 조회 결과가 빠져도 항목은 MISSING으로 남는다.
+	// 목록과 대기 신고 수를 한 스냅샷에서 읽는다. READ COMMITTED면 그 사이 처리된 신고 때문에 PENDING 항목의 수가
+	// 0이 될 수 있다(#1088-R1 자신 포함, PR #1101 리뷰)
 	@Override
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Page list(ListReportsQuery query) {
 		var match = reports.find(new Criteria(query.status().name(), query.size(), query.beforeReportId()));
 		var items = match.items();

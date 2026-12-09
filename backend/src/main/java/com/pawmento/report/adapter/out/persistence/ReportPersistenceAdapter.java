@@ -173,11 +173,12 @@ class ReportPersistenceAdapter implements SaveReportPort, LoadLatestReportPort, 
 		snapshotAttachments.deleteSnapshotsOfAuthor(targetAuthorId);
 	}
 
-	// 회원 하드 삭제(clearOfAuthor)와 같은 순서로 신고 행을 먼저 갱신하고 이미지 참조를 지운다. 순서가 다르면 같은 신고를
+	// 회원 하드 삭제(clearOfAuthor)와 같이 신고 행을 ID 오름차순으로 먼저 잠그고 갱신한 뒤 이미지 참조를 지운다. 순서가 다르면 같은 신고를
 	// 동시에 비울 때 서로 상대가 잡은 행을 기다려 교착된다. 이미지 참조 조건은 상태·처리 시각만 보므로 갱신 뒤에도 대상이 같다.
 	// 참조가 없어진 파일은 media 정리가 회수한다
 	@Override
 	public int clearDecidedBefore(Instant cutoff, Instant clearedAt) {
+		reportJpaRepository.lockDecidedBefore(cutoff);
 		int cleared = reportJpaRepository.clearSnapshotsOfDecidedBefore(cutoff, clearedAt);
 		snapshotAttachments.deleteSnapshotsOfDecidedBefore(cutoff);
 		return cleared;

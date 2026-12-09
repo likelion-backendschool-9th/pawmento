@@ -251,7 +251,7 @@ class ReportSnapshotPurgeScenarioTest {
 		purge.start();
 		// 만료 정리가 신고 행 잠금을 기다리기 시작한 뒤 하드 삭제가 이미지 참조를 지운다.
 		// 예전 순서(이미지 참조 → 신고 행)면 만료 정리가 이미지 참조를 쥔 채 기다려 여기서 교착된다
-		awaitReportUpdateBlocked();
+		awaitReportLockWait();
 		purgeWaiting.countDown();
 		hardDelete.join(15_000);
 		purge.join(15_000);
@@ -267,14 +267,78 @@ class ReportSnapshotPurgeScenarioTest {
 				Long.class, reportId)).isZero();
 	}
 
-	// 만료 정리가 신고 행 잠금을 기다리기 시작할 때까지 본다
-	private void awaitReportUpdateBlocked() throws InterruptedException {
+	@Test
+	@DisplayName("#649-S1 [동시성] 같은 작성자의 만료 신고 두 건을 회원 하드 삭제와 만료 정리가 함께 비워도, 둘 다 신고 ID 오름차순으로 잠가 교착 없이 끝나고 두 신고의 보관본·상세 사유가 지워진다")
+	void purgeAndHardDeleteLockReportsInIdOrder() throws Exception {
+		long author = newId();
+		long first = nextReportId();
+		long second = nextReportId();
+		// ID가 큰 신고를 먼저 넣어 테이블에서도 앞에 둔다. 순서 없는 일괄 UPDATE는 뒤 신고(second)를 먼저 잠근다
+		for (long id : new long[] { second, first }) {
+			jdbcTemplate.update("""
+					insert into reports (id, target_type, target_id, target_author_id, reporter_id, status, reason_type,
+						reason_detail, snapshot_title, snapshot_body, snapshot_category_code, snapshot_target_version,
+						created_at, version, processed_by, processed_at, resolution_note)
+					values (?, 'POST', ?, ?, ?, 'DISMISSED', 'SPAM', '상세 사유', '신고된 글', '신고된 본문', 'CARE', 0,
+						now() - interval '2 years 1 day', 0, 1, now() - interval '2 years', '처리')
+					""", id, newId(), author, newId());
+		}
+
+		CountDownLatch firstLocked = new CountDownLatch(1);
+		CountDownLatch purgeWaiting = new CountDownLatch(1);
+		AtomicReference<Throwable> hardDeleteError = new AtomicReference<>();
+		AtomicReference<Throwable> purgeError = new AtomicReference<>();
+		// 하드 삭제(clearOfAuthor)가 ID 순서로 앞 신고를 잠근 상태를 붙잡아 둔다
+		Thread hardDelete = new Thread(() -> {
+			try {
+				transaction.executeWithoutResult(status -> {
+					jdbcTemplate.queryForList("select id from reports where id = ? for update", Long.class, first);
+					firstLocked.countDown();
+					await(purgeWaiting);
+					clear.clearOfAuthor(author);
+				});
+			}
+			catch (Throwable e) {
+				hardDeleteError.set(e);
+			}
+		}, "hard-delete");
+		hardDelete.start();
+		assertThat(firstLocked.await(10, TimeUnit.SECONDS)).as("하드 삭제가 앞 신고를 잠가야 한다").isTrue();
+
+		Thread purge = new Thread(() -> {
+			try {
+				purgeExpired.purgeExpired();
+			}
+			catch (Throwable e) {
+				purgeError.set(e);
+			}
+		}, "purge-expired");
+		purge.start();
+		// 만료 정리가 앞 신고를 기다리기 시작한 뒤 하드 삭제가 뒤 신고를 잠근다.
+		// 만료 정리가 뒤 신고를 먼저 잠갔다면 두 트랜잭션이 서로를 기다려 여기서 교착된다 (PR #1101 리뷰)
+		awaitReportLockWait();
+		purgeWaiting.countDown();
+		hardDelete.join(15_000);
+		purge.join(15_000);
+
+		assertThat(hardDelete.isAlive()).isFalse();
+		assertThat(purge.isAlive()).isFalse();
+		assertThat(hardDeleteError.get()).as("하드 삭제는 교착 없이 커밋돼야 한다").isNull();
+		assertThat(purgeError.get()).as("만료 정리는 교착 없이 커밋돼야 한다").isNull();
+		for (long id : new long[] { first, second }) {
+			assertThat(row(id)).as("id=%d", id).containsEntry("snapshot_title", null)
+				.containsEntry("snapshot_body", null).containsEntry("reason_detail", null)
+				.containsEntry("status", "DISMISSED").extractingByKey("snapshot_cleared_at").isNotNull();
+		}
+	}
+
+	// 만료 정리가 신고 행 잠금을 기다리기 시작할 때까지 본다. 기다리는 문장이 잠금 조회일 수도 갱신일 수도 있어
+	// 아직 얻지 못한 잠금으로 본다
+	private void awaitReportLockWait() throws InterruptedException {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		while (System.nanoTime() < deadline) {
-			Integer waiting = jdbcTemplate.queryForObject("""
-					select count(*) from pg_stat_activity
-					where datname = current_database() and wait_event_type = 'Lock' and query ilike 'update reports%'
-					""", Integer.class);
+			Integer waiting = jdbcTemplate.queryForObject("select count(*) from pg_locks where not granted",
+					Integer.class);
 			if (waiting != null && waiting > 0) {
 				return;
 			}
@@ -348,6 +412,10 @@ class ReportSnapshotPurgeScenarioTest {
 					case when ? = 'PENDING' then null else '처리' end)
 				returning id
 				""", Long.class, newId(), targetAuthorId, reporterId, status, status, status, status);
+	}
+
+	private long nextReportId() {
+		return jdbcTemplate.queryForObject("select nextval(pg_get_serial_sequence('reports', 'id'))", Long.class);
 	}
 
 	private Map<String, Object> row(long id) {

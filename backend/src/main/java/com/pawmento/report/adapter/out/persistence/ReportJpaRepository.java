@@ -112,6 +112,18 @@ interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, Long> {
 			""")
 	int clearSnapshotsOfAuthor(@Param("targetAuthorId") Long targetAuthorId, @Param("clearedAt") Instant clearedAt);
 
+	// #649 만료 정리 전에 갱신할 신고를 신고 ID 오름차순으로 잠근다. 조건은 clearSnapshotsOfDecidedBefore와 같다.
+	// 하드 삭제(lockUnclearedOfAuthor)와 같은 순서로 잠가야, 같은 작성자의 오래된 처리 신고 여러 건을 두 작업이
+	// 서로 반대 순서로 잠가 교착되지 않는다 (PR #1101 리뷰)
+	@Query(value = """
+			select id from reports
+			where status in ('RESOLVED', 'DISMISSED') and coalesce(processed_at, created_at) <= :cutoff
+			  and (snapshot_cleared_at is null or reason_detail is not null)
+			order by id
+			for update
+			""", nativeQuery = true)
+	List<Long> lockDecidedBefore(@Param("cutoff") Instant cutoff);
+
 	// #649 처리·기각한 지 1년 지난 신고의 보관본과 상세 사유를 지운다. 처리 시각이 없는 예전 처리 행은 접수 시각으로 본다.
 	// 하드 삭제로 보관본만 먼저 비운 신고는 비운 시각을 그대로 두고 남은 상세 사유만 지운다. 이미 다 지운 신고는 다시 갱신하지 않는다.
 	// 관리자가 먼저 읽어 둔 신고를 저장하면 @Version 충돌로 거절되도록 버전을 올린다

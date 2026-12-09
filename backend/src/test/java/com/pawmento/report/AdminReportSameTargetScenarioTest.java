@@ -45,6 +45,7 @@ import com.pawmento.report.application.port.in.ClearReportSnapshotsUseCase;
 import com.pawmento.report.application.port.in.DecideReportCommand;
 import com.pawmento.report.application.port.in.DecideReportUseCase;
 import com.pawmento.report.application.port.out.DecideReportPort;
+import com.pawmento.report.application.port.out.FindSameTargetReportsPort;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.PetRegistrationPhotos;
 import com.pawmento.support.SignUpTokens;
@@ -71,6 +72,8 @@ class AdminReportSameTargetScenarioTest {
 	// 공통 spy인 reportPersistenceAdapter다
 	@Autowired DecideReportPort decisions;
 	@Autowired ClearReportSnapshotsUseCase clearSnapshots;
+	// 같은 공통 spy다
+	@Autowired FindSameTargetReportsPort sameTarget;
 	@Autowired PlatformTransactionManager transactionManager;
 
 	private final AtomicReference<Runnable> afterFirstDecide = new AtomicReference<>();
@@ -109,6 +112,36 @@ class AdminReportSameTargetScenarioTest {
 		var dismissed = mvc.perform(get(ADMIN_REPORTS).queryParam("status", "DISMISSED").queryParam("size", "50")
 			.cookie(admin)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(UTF_8);
 		assertThat(pendingCount(dismissed, e)).isEqualTo(3);
+	}
+
+	@Test
+	@DisplayName("#1088-S1 [동시성] 목록을 읽은 뒤 대기 수를 세기 전에 다른 관리자가 같은 글 신고를 모두 기각해도, 목록에 대기로 실린 신고의 대기 수는 목록과 같은 시점의 값이다")
+	void listAndCountReadOneSnapshot() throws Exception {
+		jdbc.execute("TRUNCATE report_snapshot_attachment, reports");
+		Cookie admin = session(member(MemberRole.ADMIN), MemberRole.ADMIN);
+		long author = author();
+		long p = newPost(author);
+		long a = report(p, author, member(MemberRole.USER), 0);
+		long b = report(p, author, member(MemberRole.USER), 0);
+		// 목록 조회와 대기 수 집계 사이에 다른 트랜잭션이 그 글의 대기 신고를 모두 기각하고 커밋한다 (PR #1101 리뷰)
+		doAnswer(invocation -> {
+			Thread other = new Thread(() -> jdbc.update("""
+					UPDATE reports SET status = 'DISMISSED', version = 1, processed_at = now(),
+					  processed_by = reporter_id, resolution_note = '정상' WHERE target_type = 'POST' AND target_id = ?
+					""", p), "admin-b");
+			other.start();
+			other.join(10_000);
+			return invocation.callRealMethod();
+		}).when(sameTarget).countPending(any());
+
+		var body = mvc.perform(get(ADMIN_REPORTS).queryParam("size", "50").cookie(admin))
+			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(UTF_8);
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM reports WHERE status = 'PENDING'", Long.class))
+			.as("집계 전에 기각이 커밋됐다").isZero();
+		for (long id : List.of(a, b)) {
+			assertThat(pendingCount(body, id)).as("대기 신고 %d", id).isEqualTo(2);
+		}
 	}
 
 	@Test
