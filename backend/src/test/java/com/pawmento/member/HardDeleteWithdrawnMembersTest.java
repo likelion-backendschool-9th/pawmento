@@ -46,6 +46,7 @@ import com.pawmento.media.domain.StoredUpload;
 import com.pawmento.media.domain.VerifiedMedia;
 import com.pawmento.member.application.exception.DuplicateSocialAccountException;
 import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
+import com.pawmento.member.application.port.in.RecordLegacyLocationRevocationUseCase;
 import com.pawmento.member.application.port.in.UnlinkSocialAccountsUseCase;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.application.port.out.UnlinkSocialAccountPort;
@@ -76,6 +77,9 @@ class HardDeleteWithdrawnMembersTest {
 
 	@Autowired
 	private HardDeleteWithdrawnMembersUseCase hardDelete;
+
+	@Autowired
+	private RecordLegacyLocationRevocationUseCase recordLegacyLocationRevocation;
 
 
 	@Autowired
@@ -174,6 +178,7 @@ class HardDeleteWithdrawnMembersTest {
 		createPost.create(new CreatePostCommand(a, "CARE", "산책 사진", "본문", List.of(postPhoto)));
 		long aDeletedPost = createPost.create(new CreatePostCommand(a, "LIFE", "지운 글", "본문"));
 		deletePost.delete(new DeletePostCommand(a, aDeletedPost));
+		recordLegacyLocationRevocation.record(a);
 		withdrawAt(a, Instant.now().minus(Duration.ofDays(31)));
 		jdbcTemplate.update("""
 				insert into social_account (member_id, provider, provider_user_id, linked_at)
@@ -211,6 +216,8 @@ class HardDeleteWithdrawnMembersTest {
 		assertThat(count("select count(*) from member_restore_token where member_id = ?", a)).as("복구 토큰").isZero();
 		assertThat(count("select count(*) from member_consent where member_id = ?", a)).as("동의 이력").isZero();
 		assertThat(count("select count(*) from location_revocation where member_id = ?", a)).as("위치 전체 철회 작업").isZero();
+		assertThat(count("select count(*) from legacy_location_revocation_receipt where member_id = ?", a))
+			.as("구 위치 철회 요청 대조 기록").isZero();
 		assertThat(count("select count(*) from social_link_state where member_id = ?", a)).as("소셜 연결 요청").isZero();
 		assertThat(jdbcTemplate.queryForObject("select count(*) from email_verification where email = ?", Long.class,
 				email)).as("인증 기록").isZero();
