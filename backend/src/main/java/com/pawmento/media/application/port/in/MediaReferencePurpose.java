@@ -7,7 +7,8 @@ final class MediaReferencePurpose {
     if (!"DIARY_ATTACHMENT".equals(purpose)
         && !"QUESTION_ANSWER_ATTACHMENT".equals(purpose)
         && !"PET_PROFILE".equals(purpose)
-        && !"COMMUNITY_POST_ATTACHMENT".equals(purpose))
+        && !"COMMUNITY_POST_ATTACHMENT".equals(purpose)
+        && !"MEMBER_PROFILE".equals(purpose))
       throw new IllegalArgumentException("Unsupported attachment purpose");
   }
 }

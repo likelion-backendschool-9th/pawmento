@@ -21,7 +21,8 @@ final class MediaReferenceOwnership {
       Long petId,
       MediaPurpose purpose,
       Collection<Long> previous) {
-    if (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT) {
+    // 반려동물 없이 회원이 올린 사진(커뮤니티 글, 피드 프로필)은 올린 회원만 쓴다 (#1096)
+    if (purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT || purpose == MediaPurpose.MEMBER_PROFILE) {
       if (owners.size() != ids.size()
           || owners.stream().anyMatch(a -> !Objects.equals(a.uploaderMemberId(), memberId)))
         throw new MediaAccessDeniedException(MediaAccessDeniedException.Reason.NOT_UPLOADER);

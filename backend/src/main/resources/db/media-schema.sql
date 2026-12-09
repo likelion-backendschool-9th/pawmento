@@ -28,6 +28,24 @@ BEGIN
       OR (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT') AND pet_id IS NOT NULL)
     );
   END IF;
+    -- 회원 프로필 사진 용도를 더한 v3 제약으로 한 번만 바꾼다. 반려동물에 묶지 않아 pet_id가 없다 (#1096)
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conname = 'ck_media_assets_purpose_v3' AND conrelid = 'media_assets'::regclass) THEN
+    ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS media_assets_purpose_check;
+    ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_purpose_v2;
+    ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_purpose_v3
+      CHECK (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT', 'PET_PROFILE',
+        'COMMUNITY_POST_ATTACHMENT', 'MEMBER_PROFILE'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+      WHERE conname = 'ck_media_assets_pet_v3' AND conrelid = 'media_assets'::regclass) THEN
+    ALTER TABLE media_assets DROP CONSTRAINT IF EXISTS ck_media_assets_pet_v2;
+    ALTER TABLE media_assets ADD CONSTRAINT ck_media_assets_pet_v3 CHECK (
+      purpose = 'PET_PROFILE'
+      OR (purpose IN ('COMMUNITY_POST_ATTACHMENT', 'MEMBER_PROFILE') AND pet_id IS NULL)
+      OR (purpose IN ('DIARY_ATTACHMENT', 'QUESTION_ANSWER_ATTACHMENT') AND pet_id IS NOT NULL)
+    );
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
       WHERE conname = 'ck_media_assets_registration_upload' AND conrelid = 'media_assets'::regclass) THEN
     ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS registration_upload boolean NOT NULL DEFAULT false;

@@ -11,6 +11,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
 import com.pawmento.member.application.port.out.CheckPetFamilyPort;
+import com.pawmento.member.application.port.out.FeedProfileMediaPort;
+import com.pawmento.member.application.port.out.FeedProfilePort;
 import com.pawmento.member.application.port.out.HardDeleteMemberPort;
 import com.pawmento.member.application.port.out.LoadExpiredWithdrawalsPort;
 import com.pawmento.member.application.port.out.LoadOwnedPetIdsPort;
@@ -33,6 +35,8 @@ public class HardDeleteWithdrawnMembersService implements HardDeleteWithdrawnMem
 	private final LoadOwnedPetIdsPort loadOwnedPetIdsPort;
 	private final CheckPetFamilyPort checkPetFamilyPort;
 	private final HardDeleteMemberPort hardDeleteMemberPort;
+	private final FeedProfilePort feedProfilePort;
+	private final FeedProfileMediaPort feedProfileMediaPort;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
 
@@ -74,6 +78,13 @@ public class HardDeleteWithdrawnMembersService implements HardDeleteWithdrawnMem
 		}
 		// 2. 그 회원이 남긴 작성물을 반려동물과 상관없이 지운다 (#155-S14)
 		purgeMemberRecordsPort.deleteWrittenBy(memberId);
+		// 피드 프로필 사진의 참조를 풀고 프로필 줄을 지운다. 회원 행보다 먼저 지워야 외래 키에 걸리지 않는다 (#1096)
+		feedProfilePort.load(memberId).ifPresent(profile -> {
+			List<Long> photos = profile.photoIds();
+			feedProfileMediaPort.lockReferences(memberId, photos, List.of());
+			feedProfilePort.delete(memberId);
+			feedProfileMediaPort.changeReferences(memberId, photos, List.of());
+		});
 		// 3. 가족이 없어 넘기지 못한 반려동물을 그 기록과 함께 지운다 (#155-S20)
 		for (Long petId : petIds) {
 			purgeMemberRecordsPort.deletePet(petId);

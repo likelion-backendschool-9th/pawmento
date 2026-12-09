@@ -24,6 +24,7 @@ import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameCommand;
 import com.pawmento.member.application.port.in.ChangeMemberNicknameUseCase;
 import com.pawmento.member.application.port.in.DeclineConsentUseCase;
+import com.pawmento.member.application.port.in.GetFeedProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberProfileQuery;
 import com.pawmento.member.application.port.in.GetMemberProfileUseCase;
 import com.pawmento.member.application.port.in.GetMemberQuery;
@@ -33,10 +34,13 @@ import com.pawmento.member.application.port.in.IssueSocialLinkStateUseCase;
 import com.pawmento.member.application.port.in.LinkSocialAccountCommand;
 import com.pawmento.member.application.port.in.LinkSocialAccountUseCase;
 import com.pawmento.member.application.port.in.ListSocialAccountsUseCase;
+import com.pawmento.member.application.port.in.MemberProfileResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SocialLinkStateResult;
 import com.pawmento.member.application.port.in.UnlinkSocialAccountCommand;
 import com.pawmento.member.application.port.in.UnlinkSocialAccountUseCase;
+import com.pawmento.member.application.port.in.UpdateFeedProfileCommand;
+import com.pawmento.member.application.port.in.UpdateFeedProfileUseCase;
 import com.pawmento.member.application.port.in.WithdrawMemberCommand;
 import com.pawmento.member.application.port.in.WithdrawMemberUseCase;
 
@@ -64,6 +68,8 @@ class MemberController {
 	private final SocialLinkCookie socialLinkCookie;
 	private final LinkSocialAccountUseCase linkSocialAccountUseCase;
 	private final UnlinkSocialAccountUseCase unlinkSocialAccountUseCase;
+	private final UpdateFeedProfileUseCase updateFeedProfileUseCase;
+	private final GetFeedProfileUseCase getFeedProfileUseCase;
 
 	@GetMapping("/me")
 	MemberResponse me(@LoginMember Long memberId) {
@@ -115,12 +121,22 @@ class MemberController {
 				.changeNickname(new ChangeMemberNicknameCommand(memberId, request.nickname())));
 	}
 
+	// 피드 프로필의 소개·프로필 사진·커버 사진을 한 번에 저장한다. 사진은 MEMBER_PROFILE로 올린 자산 id다 (#1096)
+	@PatchMapping("/me/profile")
+	ResponseEntity<Void> updateFeedProfile(@LoginMember Long memberId, @Valid @RequestBody UpdateFeedProfileRequest request) {
+		updateFeedProfileUseCase.update(new UpdateFeedProfileCommand(memberId, request.bio(), request.avatarAssetId(),
+				request.coverAssetId()));
+		return ResponseEntity.noContent().build();
+	}
+
 	// 다른 회원의 피드를 열 때 닉네임#태그로 찾는다. 없거나 탈퇴 대기 회원이면 404다 (#361-S1, #361-S2)
 	// 닉네임은 저장할 때(Member.requireNickname)처럼 앞뒤 공백을 지우고 찾는다
 	@GetMapping("/profile")
 	MemberProfileResponse profile(@Valid MemberProfileRequest request) {
-		return MemberProfileResponse.from(getMemberProfileUseCase
-				.get(new GetMemberProfileQuery(request.nickname().strip(), request.tag())));
+		MemberProfileResult member = getMemberProfileUseCase
+				.get(new GetMemberProfileQuery(request.nickname().strip(), request.tag()));
+		// 피드 프로필(소개·사진)도 함께 준다 (#1096)
+		return MemberProfileResponse.from(member, getFeedProfileUseCase.get(member.memberId()));
 	}
 
 	// 본인을 한 번 더 확인하고 탈퇴 대기로 바꾼 뒤 쿠키를 지운다. 행은 30일 보관한다 (#155-S1, #155-S27).

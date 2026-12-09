@@ -90,11 +90,12 @@ public class MediaAsset {
     }
     if (!target.acceptsPetId(petId))
       throw new InvalidMediaException(
-          target == MediaPurpose.COMMUNITY_POST_ATTACHMENT
+          target == MediaPurpose.COMMUNITY_POST_ATTACHMENT || target == MediaPurpose.MEMBER_PROFILE
               ? InvalidMediaException.Reason.PET_NOT_ALLOWED
               : InvalidMediaException.Reason.IDENTITY_REQUIRED);
-    // 프로필 사진과 커뮤니티 글 이미지는 사진만 받는다 (#361-S9)
-    if ((target == MediaPurpose.PET_PROFILE || target == MediaPurpose.COMMUNITY_POST_ATTACHMENT)
+    // 프로필 사진과 커뮤니티 글 이미지는 사진만 받는다 (#361-S9, #1096)
+    if ((target == MediaPurpose.PET_PROFILE || target == MediaPurpose.COMMUNITY_POST_ATTACHMENT
+            || target == MediaPurpose.MEMBER_PROFILE)
         && type != MediaType.IMAGE) throw new UnsupportedMediaFormatException();
     if (key == null || !key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
       throw new InvalidMediaException(InvalidMediaException.Reason.INVALID_STORAGE_KEY);
@@ -184,7 +185,8 @@ public class MediaAsset {
         || (purpose == MediaPurpose.PET_PROFILE && petId == null
             && (!registrationUpload || referenceCount != 0))
         || ((purpose == MediaPurpose.COMMUNITY_POST_ATTACHMENT
-                || purpose == MediaPurpose.PET_PROFILE)
+                || purpose == MediaPurpose.PET_PROFILE
+                || purpose == MediaPurpose.MEMBER_PROFILE)
             && mediaType != MediaType.IMAGE)
         || mediaType == null
         || originalFilename == null
