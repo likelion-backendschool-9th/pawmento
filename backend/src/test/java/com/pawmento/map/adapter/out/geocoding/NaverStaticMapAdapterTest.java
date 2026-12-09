@@ -29,7 +29,7 @@ class NaverStaticMapAdapterTest {
 	}
 
 	@Test
-	@DisplayName("#1007-S21 #979-S12 정적 지도를 키 헤더와 함께 받은 칸 크기(큰 카드 424×280)·중심(경도,위도)·확대 단계·2배 해상도로 요청하고 PNG를 돌려준다")
+	@DisplayName("#1007-S21 #979-S12 정적 지도를 키 헤더와 함께 받은 칸 크기(큰 카드 424×280)·중심(경도,위도)·한 단계 낮춘 확대 단계·2배 해상도로 요청하고 PNG를 돌려준다")
 	void requestsStaticMap() {
 		RestClient.Builder builder = RestClient.builder();
 		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -37,7 +37,7 @@ class NaverStaticMapAdapterTest {
 			.andExpect(queryParam("w", "424"))
 			.andExpect(queryParam("h", "280"))
 			.andExpect(queryParam("center", "127.0374,37.5445"))
-			.andExpect(queryParam("level", "17"))
+			.andExpect(queryParam("level", "16"))
 			.andExpect(queryParam("scale", "2"))
 			.andExpect(header("X-NCP-APIGW-API-KEY-ID", "id"))
 			.andExpect(header("X-NCP-APIGW-API-KEY", "secret"))

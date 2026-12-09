@@ -61,7 +61,9 @@ class NaverStaticMapAdapter implements LoadStaticMapPort {
 					.queryParam("w", ShareMapFrame.WIDTH)
 					.queryParam("h", frame.height())
 					.queryParam("center", center)
-					.queryParam("level", frame.level())
+					// 네이버 level은 256px 타일 확대 단계보다 한 단계 크게 그린다. 화면이 경로를 그리는 단계(X-Map-Level)와
+					// 같은 범위를 받도록 하나 낮춰 보낸다 (#1110)
+					.queryParam("level", frame.level() - 1)
 					.queryParam("scale", ShareMapFrame.SCALE)
 					.queryParam("format", "png")
 					.queryParam("lang", "ko")
