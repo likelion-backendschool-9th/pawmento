@@ -56,6 +56,8 @@ export function AccountScreen() {
     <div className={s.accountPage}>
       <SettingsHeading label="ACCOUNT SETTINGS" title="내 계정 설정" />
       <div className={s.list}>
+        {/* 로그인 방법: 소셜 계정 연결·해제. 데모 계정은 서버가 없어 보이지 않는다 (#927) */}
+        {!demo && <SocialAccountsSection />}
         <div className={s.row}>
           <Icon name="gps" size={20} />
           <span className={s.rowCopy}>GPS</span>
@@ -69,8 +71,6 @@ export function AccountScreen() {
             onClick={() => setGps((value) => !value)}
           />
         </div>
-        {/* 로그인 방법: 소셜 계정 연결·해제. 데모 계정은 서버가 없어 보이지 않는다 (#927) */}
-        {!demo && <SocialAccountsSection />}
         {/* 소셜로만 가입한 회원은 비밀번호를 만들 수 없어 메뉴를 보이지 않는다 (#891-S1) */}
         {canChangePassword(account) && (
           <Link
