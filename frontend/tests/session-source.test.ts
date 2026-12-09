@@ -38,6 +38,27 @@ test("#120-S2 이메일로 로그인하면 출처는 http다", async () => {
   const auth = repository();
   await auth.signIn({ email: member.email, password: "correct-password" });
   assert.equal(auth.sessionSource(), "http");
+
+  // 로그인은 이미 가입한 주소를 받으므로 예전 검사 범위를 둔다. 가입은 엄격한 형식 검사로 막는다 (#1050 리뷰)
+  const paths: string[] = [];
+  const recorded = createMemberSession(
+    createApiClient({
+      fetch: async (input) => {
+        paths.push(new URL(String(input), "http://localhost").pathname);
+        return json(200, member);
+      },
+    }),
+    new DemoAuthRepository(),
+  );
+  await recorded.signIn({ email: "qa@[192.0.2.10]", password: "correct-password" });
+  assert.deepEqual(paths, ["/api/v1/auth/login"]);
+  // 형식 검사는 요청 전에 바로 던지므로 async 함수로 감싼다
+  await assert.rejects(async () => recorded.signIn({ email: "ss@q", password: "correct-password" }), { message: "이메일 주소를 확인해 주세요." });
+  await assert.rejects(
+    async () => recorded.signUp({ email: "qa@[192.0.2.10]", password: "Correct-pass1!", confirmation: "Correct-pass1!", nickname: "보호자" }),
+    { message: "이메일 주소를 확인해 주세요." },
+  );
+  assert.equal(paths.length, 1, "형식이 틀리면 요청하지 않음");
 });
 
 test("#120-S3 데모를 시작하면 출처는 demo다", async () => {

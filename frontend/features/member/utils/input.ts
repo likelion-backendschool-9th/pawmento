@@ -8,8 +8,12 @@ export function isEmailAddress(email: string): boolean {
 }
 
 // 입력 중 바로 보여주는 형식 확인이다. 서버의 최종 검증을 대신하지 않는다.
-export function validateCredentials(input: Credentials) {
-  if (!isEmailAddress(input.email))
+// 로그인은 이미 가입한 주소를 받으므로 예전 검사 범위를 그대로 둔다(qa@[192.0.2.10] 등).
+// 새 주소를 받는 가입·비밀번호 찾기만 isEmailAddress로 엄격하게 본다 (#1050 리뷰)
+export function validateCredentials(input: Credentials, emailRule: "new" | "sign-in" = "new") {
+  const email = input.email.trim();
+  const valid = emailRule === "new" ? isEmailAddress(email) : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!valid)
     throw Error("이메일 주소를 확인해 주세요.");
   if (input.password.length < 8 || input.password.length > 72)
     throw Error("비밀번호는 8~72자로 입력해 주세요.");
