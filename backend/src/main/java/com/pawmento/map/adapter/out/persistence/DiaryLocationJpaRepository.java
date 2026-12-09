@@ -18,16 +18,19 @@ interface DiaryLocationJpaRepository extends JpaRepository<DiaryLocationJpaEntit
       where l.pet_id = :petId
         and l.latitude between :minLatitude and :maxLatitude
         and l.longitude between :minLongitude and :maxLongitude
-        and (l.created_by = :viewerId or (:familySharing and exists (
+        and (l.created_by = :viewerId or (:familySharing and case when :accountBased then
+          diary_location_account_readable(l.diary_id, :consentVersion, cast(:historySince as timestamptz))
+        else exists (
           select 1 from diary_location_share_read_access access
           where access.diary_id = l.diary_id and access.recipient_id = :viewerId
-        )))
+        ) end))
       order by l.id
       """, nativeQuery = true)
   List<DiaryLocationJpaEntity> findInArea(@Param("petId") Long petId, @Param("viewerId") Long viewerId,
       @Param("minLatitude") double minLatitude, @Param("minLongitude") double minLongitude,
       @Param("maxLatitude") double maxLatitude, @Param("maxLongitude") double maxLongitude,
-      @Param("familySharing") boolean familySharing, Pageable pageable);
+      @Param("familySharing") boolean familySharing, @Param("accountBased") boolean accountBased,
+      @Param("consentVersion") int consentVersion, @Param("historySince") String historySince, Pageable pageable);
 
   @Query("select l.diaryId from DiaryLocationJpaEntity l where l.diaryId > :afterId and "
       + "((:authorId is not null and l.createdBy=:authorId) or "

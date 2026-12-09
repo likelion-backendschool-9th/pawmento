@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
+import com.pawmento.global.FamilyLocationReadPolicy;
 import com.pawmento.map.application.exception.DiaryLocationPersistenceUnavailableException;
 import com.pawmento.map.application.port.out.DiaryLocationStorePort;
 import com.pawmento.map.application.port.out.FindDiaryLocationErasureIdsPort;
@@ -28,9 +29,13 @@ class DiaryLocationPersistenceAdapter
 
 	private final EntityManager entityManager;
 
-	DiaryLocationPersistenceAdapter(DiaryLocationJpaRepository diaryLocationJpaRepository, EntityManager entityManager) {
+	private final FamilyLocationReadPolicy readPolicy;
+
+	DiaryLocationPersistenceAdapter(DiaryLocationJpaRepository diaryLocationJpaRepository, EntityManager entityManager,
+			FamilyLocationReadPolicy readPolicy) {
 		this.diaryLocationJpaRepository = diaryLocationJpaRepository;
 		this.entityManager = entityManager;
+		this.readPolicy = readPolicy;
 	}
 
 	@Override
@@ -111,7 +116,8 @@ class DiaryLocationPersistenceAdapter
 		}
 		return execute(() -> diaryLocationJpaRepository
 			.findInArea(petId, viewerId, area.getMinLatitude(), area.getMinLongitude(), area.getMaxLatitude(),
-					area.getMaxLongitude(), familySharing, PageRequest.of(0, limit))
+					area.getMaxLongitude(), familySharing, readPolicy.accountBased(), readPolicy.consentVersion(),
+					readPolicy.verifiedHistorySince(), PageRequest.of(0, limit))
 			.stream()
 			.map(DiaryLocationJpaEntity::toDomain)
 			.toList());
