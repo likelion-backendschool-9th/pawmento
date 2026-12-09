@@ -1,6 +1,6 @@
 .dailyHome {
   display: grid;
-  gap: clamp(13px, 3.9cqw, 22px);
+  gap: clamp(26px, 7.1cqw, 45px);
   min-width: 0;
 }
 
@@ -8,17 +8,8 @@
   margin: 0;
 }
 
-.welcomeCard,
-.question {
-  min-width: 0;
-  padding: clamp(16px, 4.5cqw, 24px);
-  border-radius: 24px;
-  background: var(--surface-card);
-}
-
-.welcomeCard {
-  background: linear-gradient(100deg, var(--hero-wash) 15%, var(--hero-tint) 72%),
-    url("/images/watercolor-garden.png") 70% center / cover;
+.welcome {
+  padding: 5px 0 0;
 }
 
 .welcomeIdentity {
@@ -28,7 +19,7 @@
 }
 
 .welcomePortrait {
-  width: clamp(58px, 18cqw, 76px);
+  width: clamp(48px, 14cqw, 64px);
   aspect-ratio: 1;
   flex-shrink: 0;
   overflow: hidden;
@@ -55,7 +46,7 @@
   margin: 0;
   font-size: clamp(19px, 5.5cqw, 25px);
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: 630;
   letter-spacing: -.025em;
   color: var(--text-primary);
   word-break: keep-all;
@@ -78,7 +69,6 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 3px 12px;
-  padding-inline: clamp(13px, 4cqw, 22px);
 }
 
 .galleryHeading > div {
@@ -87,29 +77,37 @@
 
 .galleryHeading span {
   display: block;
-  color: #74664d;
-  font: 600 10px / 1.4 Georgia, serif;
-  letter-spacing: .17em;
+  color: #695f4d;
+  font: 500 10px / 1.4 Georgia, serif;
+  letter-spacing: .19em;
 }
 
 .galleryHeading h2 {
-  margin: 5px 0 0;
+  margin: 7px 0 0;
   font-family: var(--font-sans);
-  font-size: clamp(17px, 4.6cqw, 24px);
-  font-weight: 650;
+  font-size: clamp(18px, 5cqw, 26px);
+  font-weight: 600;
   letter-spacing: -.02em;
   color: var(--text-primary);
   word-break: keep-all;
 }
 
 .galleryHeading a,
+.questionAction,
 .questionHistory {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 40px;
-  font-size: 12px;
+  min-height: 44px;
+  font-size: 13px;
   color: var(--mode-ink);
+}
+
+.galleryHeading a:hover,
+.questionAction:hover,
+.questionHistory:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .galleryHeading a {
@@ -118,30 +116,16 @@
 
 .question {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   justify-items: start;
+  min-width: 0;
 }
 
 .question h2 {
-  display: flex;
-  align-items: center;
-  gap: 9px;
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -.02em;
-  color: var(--text-primary);
-}
-
-.questionMark {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  place-items: center;
-  border-radius: 11px 12px 10px 12px;
-  background: #f5e0ca;
-  color: #775236;
-  transform: rotate(-6deg);
+  font-size: 13px;
+  font-weight: 650;
+  color: #59664e;
 }
 
 .question > p {
@@ -152,10 +136,10 @@
 }
 
 .questionText {
-  font-size: clamp(16px, 4.4cqw, 20px);
-  font-weight: 650;
+  max-width: 37ch;
+  font-size: clamp(18px, 4.7cqw, 23px);
+  font-weight: 550;
   color: var(--text-primary);
-  padding: 9px 0 2px;
 }
 
 .answerPreview {
@@ -163,9 +147,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: #f8f3ea;
   color: var(--text-secondary);
   font-size: 13px;
   white-space: pre-wrap;
@@ -175,63 +156,44 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 10px;
+  gap: 4px clamp(18px, 5cqw, 30px);
   width: 100%;
-  padding-top: 4px;
 }
 
-.question .questionAction[href] {
-  border: 0;
-  background: #faeada;
-  color: #674d37;
+.questionAction {
+  font-weight: 650;
 }
 
-.question .questionAction[href]:hover {
-  background: #f6e0ca;
+.questionHistory {
+  color: #59664e;
 }
 
 .gallery {
   min-width: 0;
-  padding-block: clamp(13px, 4cqw, 22px) 4px;
-  border-radius: 24px;
-  background: linear-gradient(165deg, #f7efe0, transparent 85%);
 }
 
 .galleryGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(15px, 4cqw, 28px);
-  padding: 12px clamp(12px, 4cqw, 22px) 18px;
+  padding: 12px 5px 12px;
 }
 
 .photoPrint {
-  --tilt: -2deg;
+  --tilt: -.9deg;
   min-width: 0;
   padding: clamp(7px, 2cqw, 12px) clamp(7px, 2cqw, 12px) 13px;
   background: #fffefa;
-  box-shadow: 0 5px 13px #79694d1a;
+  box-shadow: 0 4px 10px #554b3018;
   transform: rotate(var(--tilt));
 }
 
-.photoPrint:first-child::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 33%;
-  width: 34%;
-  height: 10px;
-  background: #efdbacb8;
-  transform: rotate(-4deg);
-  pointer-events: none;
-}
-
 .photoPrint:nth-child(2) {
-  --tilt: 1.6deg;
+  --tilt: .85deg;
 }
 
 .photoPrint:nth-child(3) {
-  --tilt: -.8deg;
+  --tilt: -.4deg;
 }
 
 .photoPrint:focus-visible {
@@ -289,7 +251,7 @@
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
-    scroll-padding-inline: clamp(12px, 4cqw, 22px);
+    scroll-padding-inline: 5px;
   }
 
   .photoPrint {

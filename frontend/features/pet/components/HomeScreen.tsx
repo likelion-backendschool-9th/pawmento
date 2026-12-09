@@ -47,7 +47,7 @@ function DailyHome({ pet }: { pet: Pet }) {
   const photos = records.filter((record) => record.photoUrl);
   return (
     <div className={g.dailyHome}>
-      <section className={g.welcomeCard}>
+      <section className={g.welcome}>
         <div className={g.welcomeIdentity}>
           <div className={g.welcomePortrait}>
             <Photo src={pet.photoUrl} alt={`${pet.name}의 프로필 사진`} />

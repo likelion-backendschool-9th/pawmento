@@ -1,91 +1,56 @@
 .walk {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px 20px;
+  display: grid;
+  gap: 8px;
   min-width: 0;
-  padding: clamp(16px, 4.5cqw, 24px);
-  border-radius: 24px;
-  background: linear-gradient(115deg, #edf3e4, #f2f6ea);
-}
-
-.heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.illustration {
-  flex: 0 0 60px;
-  height: 60px;
-  border-radius: 21px 21px 18px 21px;
-  background: #f8f5de url("/images/walk/corgi-watercolor-sprites.webp") no-repeat 0 0 / 200% 200%;
-  box-shadow: 0 3px 8px #64745019;
-  transform: rotate(-3deg);
 }
 
 .heading h2 {
   margin: 0;
-  color: var(--text-primary);
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -.025em;
+  color: #59664e;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .count {
-  margin: 3px 0 0;
-  color: var(--mode-ink);
-  font-size: 12px;
+  margin: 8px 0 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 .actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px clamp(18px, 5cqw, 30px);
 }
 
 .start,
 .history {
-  display: flex;
+  display: inline-flex;
   min-height: 44px;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border-radius: 999px;
+  gap: 4px;
   font-size: 13px;
-  font-weight: 700;
-  text-align: center;
-  white-space: nowrap;
 }
 
 .start {
-  background: #dceacd;
-  color: #304528;
-}
-
-.start:hover {
-  background: #d0e2bd;
+  color: var(--mode-ink);
+  font-weight: 650;
 }
 
 .history {
-  background: #fffefa;
-  color: var(--mode-ink);
+  color: #59664e;
 }
 
+.start:hover,
 .history:hover {
-  background: #e8efdd;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .start:focus-visible,
 .history:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-@container app (max-width: 540px) {
-  .actions {
-    width: 100%;
-  }
 }

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/Icon";
-import { RecordActionLink } from "@/components/RecordAction";
 import styles from "./HomeScreen.module.css";
 
 export function HomeQuestionCard({ petId, href, action, children }: {
@@ -11,10 +10,10 @@ export function HomeQuestionCard({ petId, href, action, children }: {
   children: ReactNode;
 }) {
   return <section className={styles.question} aria-label="오늘의 질문">
-    <h2><span className={styles.questionMark} aria-hidden="true"><Icon name="book" size={17} /></span>오늘의 질문</h2>
+    <h2>오늘의 질문</h2>
     {children}
     <div className={styles.questionActions}>
-      <RecordActionLink className={styles.questionAction} href={href}>{action}</RecordActionLink>
+      <Link className={styles.questionAction} href={href}>{action} <Icon name="arrow" size={15} /></Link>
       <Link className={styles.questionHistory} href={`/pets/${petId}/questions/history`}>이전 질문 <Icon name="chevron" size={14} /></Link>
     </div>
   </section>;

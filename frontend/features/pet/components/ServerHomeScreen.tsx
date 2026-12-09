@@ -22,7 +22,7 @@ export function ServerHomeScreen() {
   if (pet.mode === "GARDEN") return <>{saveNotice}<GardenSky key={pet.id} pet={{ id: pet.id, name: pet.name, photoUrl: pet.profilePhoto?.thumbnailUrl ?? "" }} /></>;
   return <div className={styles.dailyHome}>
     {saveNotice}
-    <section className={styles.welcomeCard}>
+    <section className={styles.welcome}>
       <div className={styles.welcomeIdentity}>
         <div className={styles.welcomePortrait}><Photo src={pet.profilePhoto?.thumbnailUrl} alt={`${pet.name} 프로필`} /></div>
         <div className={styles.welcomeHeading}>

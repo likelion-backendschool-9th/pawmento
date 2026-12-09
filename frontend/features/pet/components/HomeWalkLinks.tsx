@@ -32,15 +32,12 @@ export function HomeWalkLinks({ petId }: { petId: string }) {
   return (
     <section className={styles.walk} aria-labelledby="home-walk-title">
       <div className={styles.heading}>
-        <span className={styles.illustration} aria-hidden="true" />
-        <div>
-          <h2 id="home-walk-title">산책</h2>
-          {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
-        </div>
+        <h2 id="home-walk-title">산책</h2>
+        {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
       </div>
       <div className={styles.actions}>
-        <Link className={styles.history} href={`${base}/walks`}><Icon name="calendar" size={16} />산책 기록</Link>
-        <Link className={styles.start} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={16} /></Link>
+        <Link className={styles.start} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={15} /></Link>
+        <Link className={styles.history} href={`${base}/walks`}>산책 기록 <Icon name="chevron" size={14} /></Link>
       </div>
     </section>
   );
