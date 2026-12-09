@@ -43,7 +43,7 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
         const familyHref = `/pets/manage/${encodeURIComponent(pet.id)}/family`;
         return <PetManagementCard key={pet.id} name={pet.name}
           photo={pet.profilePhoto?.thumbnailUrl}
-          mode={pet.mode} role="FAMILY"
+          role="FAMILY"
           birth={pet.birthday?.replaceAll("-", ".") ?? (pet.birthYear ? `${pet.birthYear}년생` : "생일 미등록")}
           profileHref={familyHref}>
           <ServerPetSelectButton petId={pet.id} indicateCurrent />

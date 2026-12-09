@@ -65,6 +65,7 @@ function ServerList({ session, listMine }: {
 
   if (state.status === "login-required") return <LoginRequired />;
   const mode = chosenMode ?? initialPetManagementTab(selectedMode, state.status === "ready" ? state.pets.map((pet) => pet.mode) : []);
+  const visible = state.status === "ready" ? state.pets.filter((pet) => pet.mode === mode && pet.id !== removal.removedId) : [];
 
   return (
     <>
@@ -84,16 +85,13 @@ function ServerList({ session, listMine }: {
           </button>
         </div>
       )}
-      {state.status === "ready" &&
-        (state.pets.length ? (
-          <div className={listStyles.cards}>
-            {state.pets.filter((pet) => pet.mode === mode && pet.id !== removal.removedId).map((pet) => (
-              <ManagedPetCard key={pet.id} pet={pet} removal={removal} />
-            ))}
-          </div>
-        ) : null)}
+      {visible.length > 0 && (
+        <div className={listStyles.cards}>
+          {visible.map((pet) => <ManagedPetCard key={pet.id} pet={pet} removal={removal} />)}
+        </div>
+      )}
       {/* 가족 반려동물은 내 목록 조회의 성공 여부와 따로 불러온다 */}
-      <MyFamilyPets mode={mode} showEmpty={state.status === "ready" && !state.pets.some((pet) => pet.mode === mode)} />
+      <MyFamilyPets mode={mode} showEmpty={state.status === "ready" && visible.length === 0} />
       </PetManagementTabs>
       {removal.dialog()}
     </>
@@ -122,7 +120,7 @@ function LoginRequired() {
 function ManagedPetCard({ pet, removal }: { pet: ManagedPet; removal: ReturnType<typeof usePetCardRemoval> }) {
   const birth = managedPetBirthInfo(pet);
   return <PetManagementCard name={pet.name} photo={pet.profilePhotoUrl}
-    mode={pet.mode} role="OWNER"
+    role="OWNER"
     birth={<span className={listStyles.birthInfo}>{pet.birthday ? pet.birthday.replaceAll("-", ".") : birth.value === "—" ? "생일 미등록" : birth.value}{birth.age && <small>{birth.age}</small>}</span>}
     profileHref={`/pets/manage/${encodeURIComponent(pet.id)}`}
     // 보호자 전용 버튼. 삭제는 #814 제거 흐름을 목록 화면이 이어 간다 (#836, #870)

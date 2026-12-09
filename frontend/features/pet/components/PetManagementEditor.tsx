@@ -20,12 +20,11 @@ import { PetIntroductionHeading } from "./PetIntroductionFields";
 import { PetProfileFields } from "./PetProfileFields";
 import { PetProfilePhotoPicker } from "./PetProfilePhotoPicker";
 
-export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
+export function PetManagementEditor({ pet, api, href, onClose }: {
   pet: ManagedPet;
   api: Pick<ReturnType<typeof createPetManagementApi>, "edit" | "get">;
   href: string;
-  onCancel: () => void;
-  onSaved: () => void;
+  onClose: () => void;
 }) {
   const [original, setOriginal] = useState(() => profileInput(pet));
   const [input, setInput] = useState(() => profileInput(pet));
@@ -40,7 +39,6 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
   const photo = usePetProfilePhoto();
   const [photoUrl, setPhotoUrl] = useState(pet.profilePhotoUrl);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const savedProfile = useRef(false);
   const active = useRef(false);
   const pending = useRef(false);
   const dirty = kindPending || Boolean(photo.selection) || JSON.stringify(input) !== JSON.stringify(original);
@@ -79,7 +77,6 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
       if (Object.keys(changes).length) {
         await api.edit(pet.id, changes);
         if (!active.current) return;
-        savedProfile.current = true;
         const saved = applyProfileChanges(original, changes);
         setOriginal(saved);
         setInput(saved);
@@ -90,7 +87,7 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
         const saved = await photo.save(pet.id, photo.selection.file);
         if (!saved) return;
       }
-      if (active.current) onSaved();
+      if (active.current) onClose();
     } catch (cause) {
       if (active.current) showError(cause);
     } finally {
@@ -120,17 +117,16 @@ export function PetManagementEditor({ pet, api, href, onCancel, onSaved }: {
     }
   }
 
-  // 위의 ‘프로필로 돌아가기’와 아래 ‘취소’는 같은 동작이다. 미저장 입력이 있으면 확인을 받는다 (#85-S8, #856)
+  // 돌아가기와 취소는 미저장 입력을 확인한 뒤 목록을 연다 (#85-S8).
   function leave() {
     if (dirty && !window.confirm("저장하지 않은 변경 사항을 버릴까요?")) return;
     photo.cancel();
-    if (savedProfile.current) onSaved();
-    else onCancel();
+    onClose();
   }
 
   return (
     <div className={styles.page}>
-      <PetManagementBackLink disabled={busy && !photoBusy} onClick={leave}>프로필로 돌아가기</PetManagementBackLink>
+      <PetManagementBackLink disabled={busy && !photoBusy} onClick={leave}>반려동물 관리</PetManagementBackLink>
       <PetIntroductionHeading variant="edit" />
       <form onSubmit={save} className={styles.form}>
         <section className={styles.fields}>
