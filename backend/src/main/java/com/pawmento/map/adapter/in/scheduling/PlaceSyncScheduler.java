@@ -54,8 +54,8 @@ class PlaceSyncScheduler {
 	private void attempt(String category, int retriesDone) {
 		try {
 			SyncPublicDataPlacesResult result = useCase.sync(new SyncPublicDataPlacesCommand(category));
-			log.info("장소 자동 가져오기 완료: {} 읽음 {}, 저장 {}, 추가 {}, 갱신 {}, 삭제 {}", category, result.read(),
-					result.saved(), result.inserted(), result.updated(), result.deleted());
+			log.info("장소 자동 가져오기 완료: {} 읽음 {}, 저장 {}, 추가 {}, 갱신 {}, 삭제 {}, 같은 장소 합침 {}", category,
+					result.read(), result.saved(), result.inserted(), result.updated(), result.deleted(), result.merged());
 		}
 		catch (StateConflictException e) {
 			log.info("장소 자동 가져오기 건너뜀(이미 가져오는 중): {}", category);

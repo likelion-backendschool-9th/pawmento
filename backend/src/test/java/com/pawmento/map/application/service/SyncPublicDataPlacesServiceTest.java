@@ -50,6 +50,9 @@ class SyncPublicDataPlacesServiceTest {
 
 		int existing;
 
+		// 보이는 정보로 합쳐 센 기존 수. 정하지 않으면 existing과 같다(중복이 없는 기존 데이터)
+		Integer existingDistinct;
+
 		AppliedPlaces applied = new AppliedPlaces(0, 0, 0);
 
 		final List<List<PlaceDraft>> calls = new ArrayList<>();
@@ -425,6 +428,64 @@ class SyncPublicDataPlacesServiceTest {
 
 	}
 
+	private static ShelterRecord sameCenter(String id, String closedDays) {
+		return new ShelterRecord(id, "망원동물종합병원", "서울특별시 마포구 월드컵로 65 (망원동) 1층", "02-332-0175", "37.554897",
+				"126.910835", "10:00", "19:00", closedDays, "2026-01-02");
+	}
+
+	@Test
+	@DisplayName("#1069 등록번호만 다르고 보이는 정보가 모두 같은 보호센터는 등록번호가 가장 작은 하나만 저장하고 합친 수를 남긴다. 운영 정보가 하나라도 다르면 따로 저장한다")
+	void mergesSheltersThatLookIdentical() {
+		var store = new FakeStore();
+		var rows = List.of(sameCenter("c3", "수요일+일요일"), sameCenter("c1", "수요일+일요일"), shelter("other"),
+				sameCenter("c2", "수요일+일요일"), sameCenter("d1", "일요일"));
+
+		var result = shelterService(rows, store).sync(new SyncPublicDataPlacesCommand("SHELTER"));
+
+		assertThat(result.read()).isEqualTo(5);
+		assertThat(result.saved()).isEqualTo(3);
+		assertThat(result.merged()).isEqualTo(2);
+		assertThat(store.calls).singleElement()
+			.satisfies(drafts -> assertThat(drafts).extracting(PlaceDraft::sourceId)
+				.containsExactlyInAnyOrder("c1", "other", "d1"));
+	}
+
+	@Test
+	@DisplayName("#1069 [경계] 90% 검사는 기존 장소도 보이는 정보로 합쳐 센다. 중복이 저장된 채로 원본이 그대로 오면 반영하고, 합친 기준으로 실제 장소가 90% 미만이면 막는다")
+	void comparesMergedCountsAgainstMergedExisting() {
+		List<ShelterRecord> centers = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			centers.add(shelter("s" + i));
+		}
+		List<ShelterRecord> full = new ArrayList<>(centers);
+		full.add(new ShelterRecord("dup0", "센터 s0", "서울특별시 종로구 1", "02-733-9006", "37.57", "126.98", "09:00", "18:00",
+				"토요일+일요일", "2026-01-02"));
+		full.add(new ShelterRecord("dup1", "센터 s1", "서울특별시 종로구 1", "02-733-9006", "37.57", "126.98", "09:00", "18:00",
+				"토요일+일요일", "2026-01-02"));
+		// 기존 DB에는 중복을 포함한 10행(합치면 8곳)이 있다
+		var store = new FakeStore();
+		store.existing = 10;
+		store.existingDistinct = 8;
+
+		var result = shelterService(full, store).sync(new SyncPublicDataPlacesCommand("SHELTER"));
+
+		assertThat(result.saved()).isEqualTo(8);
+		assertThat(result.merged()).isEqualTo(2);
+		assertThat(store.calls).hasSize(1);
+
+		// 실제 장소 하나가 빠진 응답(합치면 7곳, 8곳의 87.5%)은 중복 행이 있어도 막는다
+		var missing = new ArrayList<>(full);
+		missing.remove(7);
+		var guarded = new FakeStore();
+		guarded.existing = 10;
+		guarded.existingDistinct = 8;
+
+		assertThatThrownBy(() -> shelterService(missing, guarded).sync(new SyncPublicDataPlacesCommand("SHELTER")))
+			.isInstanceOfSatisfying(PublicDataSyncFailedException.class,
+					e -> assertThat(e.reason()).isEqualTo(PublicDataSyncFailedException.Reason.TOO_FEW_PLACES));
+		assertThat(guarded.calls).isEmpty();
+	}
+
 	// FakeStore를 StorePlacesPort로 쓰는 얇은 어댑터
 	private static class StorePlacesPortStub implements com.pawmento.map.application.port.out.StorePlacesPort {
 
@@ -437,6 +498,11 @@ class SyncPublicDataPlacesServiceTest {
 		@Override
 		public int countByCategory(PlaceCategory category) {
 			return store.count(category);
+		}
+
+		@Override
+		public int countDistinctVisibleByCategory(PlaceCategory category) {
+			return store.existingDistinct == null ? store.existing : store.existingDistinct;
 		}
 
 		@Override

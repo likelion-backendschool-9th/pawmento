@@ -7,6 +7,7 @@ import com.pawmento.map.domain.Open24hBasis;
 import com.pawmento.map.domain.Place;
 import com.pawmento.map.domain.PlaceCategory;
 import com.pawmento.map.domain.PlaceDraft;
+import com.pawmento.map.domain.PlaceVisibleInfo;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -89,6 +90,11 @@ class PlaceJpaEntity {
 	}
 
 	// 공공데이터에서 가져온 장소로 새 행을 만든다
+	PlaceVisibleInfo visibleInfo() {
+		return new PlaceVisibleInfo(name, address, phone, latitude, longitude, open24h, open24hBasis, openingHours,
+				closedDays);
+	}
+
 	static PlaceJpaEntity from(PlaceDraft draft) {
 		PlaceJpaEntity entity = new PlaceJpaEntity();
 		entity.category = draft.category();
