@@ -55,6 +55,18 @@ test("#133-S24 초대 코드 발급은 petId를 숫자로 보내고 코드와 �
   assert.deepEqual(calls, [{ url: "/api/v1/families/invite-codes", method: "POST", body: { petId: 42 } }]);
 });
 
+test("#133-S24 초대 코드 확인은 코드와 반려동물을 본문으로 보내고 서버의 남은 시간만 읽는다", async () => {
+  const { api, calls } = server(() => Response.json({ remainingValidityMs: 0 }));
+
+  assert.equal(await api.checkCode("42", "K7Q2M9XA"), 0);
+  assert.deepEqual(calls, [{
+    url: "/api/v1/families/invite-codes/check", method: "POST", body: { petId: 42, code: "K7Q2M9XA" },
+  }]);
+
+  const broken = server(() => Response.json({}));
+  await assert.rejects(broken.api.checkCode("42", "K7Q2M9XA"), { code: "INVALID_RESPONSE" });
+});
+
 test("#133-S25 코드로 참여는 앞뒤 공백을 지워 보내고, 반려동물 id를 문자열로 바꾼다", async () => {
   const { api, calls } = server(() => Response.json({ petId: 42, name: "보리", tag: "0001" }));
 

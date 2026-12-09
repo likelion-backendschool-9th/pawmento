@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Icon } from "@/components/Icon";
@@ -115,13 +115,11 @@ function FamilyBody({ petId }: { petId: string }) {
     }
   }
 
-  function copy(value: string) {
-    setCopyError("");
-    navigator.clipboard.writeText(value).then(
-      () => setCopyToast({ text: "코드를 복사했어요." }),
-      () => setCopyError("복사하지 못했어요. 코드를 직접 옮겨 적어 주세요."),
-    );
-  }
+  const checkCode = dependencies.family.checkCode;
+  const checkInvite = useCallback(
+    (code: string, signal?: AbortSignal) => checkCode(petId, code, signal),
+    [checkCode, petId],
+  );
 
   // 새로: 소유주가 가족을 내보낸다. 끝나면 목록을 다시 불러온다
   async function removeMember(memberId: string) {
@@ -266,7 +264,9 @@ function FamilyBody({ petId }: { petId: string }) {
               key={invite.receivedAt}
               invite={invite}
               busy={busy}
-              onCopy={copy}
+              checkInvite={checkInvite}
+              onCopied={() => setCopyToast({ text: "코드를 복사했어요." })}
+              onCopyError={setCopyError}
               onIssue={issue}
             />
           ) : (
@@ -349,32 +349,112 @@ function FamilyBody({ petId }: { petId: string }) {
   );
 }
 
-function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
+function GeneratedInviteCode({ invite, busy, checkInvite, onCopied, onCopyError, onIssue }: {
   invite: IssuedInvite;
   busy: boolean;
-  onCopy: (value: string) => void;
+  checkInvite: (code: string, signal?: AbortSignal) => Promise<number>;
+  onCopied: () => void;
+  onCopyError: (message: string) => void;
   onIssue: () => Promise<void>;
 }) {
-  const { deadline } = invite;
-  const [now, setNow] = useState(invite.receivedAt);
+  const { code } = invite;
+  const deadline = useRef(invite.deadline);
+  const [remaining, setRemaining] = useState(
+    () => Math.max(0, Math.ceil((invite.deadline - invite.receivedAt) / 1_000)),
+  );
+  const [copying, setCopying] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   const issueButton = useRef<HTMLButtonElement>(null);
   const moveFocusOnExpiry = useRef(false);
+  const active = remaining > 0;
+
+  const updateRemaining = useCallback(() => {
+    const secondsLeft = Math.max(0, Math.ceil((deadline.current - performance.now()) / 1_000));
+    if (secondsLeft === 0 && document.activeElement === copyButton.current) {
+      moveFocusOnExpiry.current = true;
+    }
+    setRemaining(secondsLeft);
+    return secondsLeft > 0;
+  }, []);
+
+  const verify = useCallback(async (signal?: AbortSignal) => {
+    if (!updateRemaining()) return false;
+    const startedAt = performance.now();
+    const startedAtOnDevice = Date.now();
+    const validityMs = await checkInvite(code, signal);
+    if (signal?.aborted) return false;
+    // 응답을 기다리는 동안 절전했을 수 있으므로 그 응답으로는 복사를 허용하지 않는다.
+    const elapsedDifference = (Date.now() - startedAtOnDevice) - (performance.now() - startedAt);
+    if (validityMs > 0 && Math.abs(elapsedDifference) > 2_000) {
+      throw new Error("초대 코드의 유효 시간을 다시 확인해야 해요.");
+    }
+    deadline.current = Math.min(deadline.current, startedAt + validityMs);
+    return updateRemaining();
+  }, [checkInvite, code, updateRemaining]);
 
   useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    let checking = false;
+    function refresh() {
+      if (checking || document.hidden || !copyButton.current?.closest("dialog")?.open) return;
+      checking = true;
+      void verify(controller.signal).catch(() => {
+        // 복사할 때 서버 확인을 다시 시도한다.
+      }).finally(() => { checking = false; });
+    }
+    let clockOffset = Date.now() - performance.now();
     const timer = window.setInterval(() => {
-      const currentTime = performance.now();
-      if (currentTime >= deadline) {
-        window.clearInterval(timer);
-        moveFocusOnExpiry.current = document.activeElement === copyButton.current;
-      }
-      setNow(currentTime);
+      if (!updateRemaining()) return;
+      // 절전과 시계 변경을 구분하기 어려우므로 시계 차이가 바뀌면 서버에 확인한다.
+      const currentOffset = Date.now() - performance.now();
+      if (Math.abs(currentOffset - clockOffset) > 2_000) refresh();
+      clockOffset = currentOffset;
     }, 1_000);
-    return () => window.clearInterval(timer);
-  }, [deadline]);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("resume", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("resume", refresh);
+    };
+  }, [active, updateRemaining, verify]);
 
-  const remaining = Math.max(0, Math.ceil((deadline - now) / 1_000));
-  const active = remaining > 0;
+  async function copy() {
+    if (busy || copying || !updateRemaining()) return;
+    setCopying(true);
+    onCopyError("");
+    const value = verify().then((valid) => valid && copyButton.current?.closest("dialog")?.open ? code : null);
+    const write = async () => {
+      // Safari에서는 클릭 이벤트 안에서 쓰기를 시작하고 검증 후에 클립보드 데이터를 넘긴다.
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        const text = value.then((verified) => {
+          if (verified === null) throw new Error("초대 코드를 복사할 수 없어요.");
+          return new Blob([verified], { type: "text/plain" });
+        });
+        const writeItem = async () => navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+        await Promise.all([text, writeItem()]);
+      } else {
+        const verified = await value;
+        if (verified !== null) await navigator.clipboard.writeText(verified);
+      }
+    };
+    const [validation, clipboard] = await Promise.allSettled([value, write()]);
+    setCopying(false);
+    if (!copyButton.current?.closest("dialog")?.open) return;
+    if (validation.status === "rejected") {
+      onCopyError("초대 코드를 확인하지 못했어요. 다시 눌러 주세요.");
+    } else if (validation.value !== null) {
+      if (clipboard.status === "fulfilled") onCopied();
+      else onCopyError("복사하지 못했어요. 코드를 직접 옮겨 적어 주세요.");
+    }
+  }
+
   const minutes = Math.floor(remaining / 60);
   const seconds = remaining % 60;
   const duration = minutes > 0 ? `${minutes}분 ${seconds}초` : `${seconds}초`;
@@ -395,18 +475,11 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
             type="button"
             className={`${s.codeValue} ${s.copyCode}`}
             autoFocus
-            aria-label={`초대 코드 복사 ${invite.code}`}
-            onClick={() => {
-              const currentTime = performance.now();
-              if (currentTime < deadline) {
-                onCopy(invite.code);
-              } else {
-                moveFocusOnExpiry.current = document.activeElement === copyButton.current;
-                setNow(currentTime);
-              }
-            }}
+            aria-label={`초대 코드 복사 ${code}`}
+            aria-disabled={busy || copying}
+            onClick={() => void copy()}
           >
-            <code>{invite.code}</code>
+            <code>{code}</code>
             <Icon name="copy" size={15} />
           </button>
           <div className={s.expiry}>

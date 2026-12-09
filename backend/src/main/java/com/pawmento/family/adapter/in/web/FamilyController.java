@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.pawmento.family.application.port.in.CheckInviteCodeQuery;
+import com.pawmento.family.application.port.in.CheckInviteCodeUseCase;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
@@ -42,6 +44,8 @@ public class FamilyController {
 
     private final IssueInviteCodeUseCase issueInviteCodeUseCase;
 
+    private final CheckInviteCodeUseCase checkInviteCodeUseCase;
+
     private final JoinFamilyUseCase joinFamilyUseCase;
 
     private final ListFamilyUseCase listFamilyUseCase;
@@ -59,6 +63,14 @@ public class FamilyController {
     InviteCodeResponse issueInviteCode(@LoginMember Long memberId, @Valid @RequestBody IssueInviteCodeRequest request) {
         var result = issueInviteCodeUseCase.issue(new IssueInviteCodeCommand(memberId, request.petId()));
         return InviteCodeResponse.from(result, clock.instant());
+    }
+
+    @PostMapping("/invite-codes/check")
+    CheckInviteCodeResponse checkInviteCode(@LoginMember Long memberId,
+            @Valid @RequestBody CheckInviteCodeRequest request) {
+        long remaining = checkInviteCodeUseCase.remainingValidityMs(
+                new CheckInviteCodeQuery(memberId, request.petId(), request.code()));
+        return new CheckInviteCodeResponse(remaining);
     }
 
     @PostMapping("/members")

@@ -55,6 +55,17 @@ export function createFamilyApi(http: ApiClient) {
       return http.post<InviteCode>("/families/invite-codes", { petId: Number(petId) });
     },
 
+    async checkCode(petId: string, code: string, signal?: AbortSignal): Promise<number> {
+      requirePetId(petId);
+      const { remainingValidityMs } = await http.post<{ remainingValidityMs: number }>(
+        "/families/invite-codes/check", { petId: Number(petId), code }, signal,
+      );
+      if (!Number.isSafeInteger(remainingValidityMs) || remainingValidityMs < 0) {
+        throw new ApplicationError("INVALID_RESPONSE", "초대 코드의 유효 시간을 확인하지 못했어요.");
+      }
+      return remainingValidityMs;
+    },
+
     async join(code: string): Promise<JoinedPet> {
       const pet = await http.post<PetDto>("/families/members", { code: code.trim() });
       return { id: toId(pet.petId), name: pet.name, tag: pet.tag };
