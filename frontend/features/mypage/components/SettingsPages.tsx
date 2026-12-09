@@ -6,7 +6,6 @@ import { Icon } from "@/components/Icon";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
-import menuStyles from "./MoreScreen.module.css";
 import s from "./SettingsPages.module.css";
 
 export function SettingsPage({
@@ -34,9 +33,9 @@ export function SettingsPage({
 export function PoliciesScreen() {
   return (
     <div className={s.policiesPage}>
-      <header>
-        <p className={menuStyles.label} lang="en">TERMS &amp; POLICIES</p>
-        <h1 className={menuStyles.title}>약관·정책</h1>
+      <header className={s.policiesHeading}>
+        <p lang="en">TERMS &amp; POLICIES</p>
+        <h1>약관·정책</h1>
       </header>
       <section className={s.policyLinks} aria-label="약관·정책 메뉴">
         {[
