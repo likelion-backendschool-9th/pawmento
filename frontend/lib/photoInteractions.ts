@@ -33,3 +33,22 @@ export function shouldShowFullPhotoUndoNotice({
 }: { showUndo: boolean; full: boolean; canUndoRemove: boolean }): boolean {
   return showUndo && full && !canUndoRemove;
 }
+
+export function createPhotoList<Photo>(photos: readonly Photo[]) {
+  return { photos, deletedPhoto: null };
+}
+
+export function hasPhotoDeletion({ deletedPhoto }: { deletedPhoto: object | null }): boolean {
+  return deletedPhoto !== null;
+}
+
+export function nextPhotoDeletionSequence({
+  sequence, removedKey, photoKeys, hasDeletedPhoto,
+}: {
+  sequence: number;
+  removedKey: string;
+  photoKeys: readonly string[];
+  hasDeletedPhoto: boolean;
+}): number {
+  return hasDeletedPhoto && !photoKeys.includes(removedKey) ? sequence + 1 : sequence;
+}

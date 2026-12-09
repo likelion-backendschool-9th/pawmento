@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "@/components/Icon";
 import { AttachmentPhoto } from "@/components/PhotoAttachmentCarousel";
-import { photoDragStarted, photoMovedText, shouldShowFullPhotoUndoNotice } from "@/lib/photoInteractions";
+import { nextPhotoDeletionSequence, photoDragStarted, photoMovedText, shouldShowFullPhotoUndoNotice } from "@/lib/photoInteractions";
 import type { usePostPhotos } from "../hooks/usePostPhotos";
 import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE, type PostPhoto } from "../utils/postPhotos";
 import s from "./PostEditor.module.css";
@@ -23,7 +23,7 @@ function photoName(photo: PostPhoto<File>, index: number) {
 }
 
 export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof usePostPhotos>; busy: boolean }) {
-  const { photos, previewUrls, representative, canUndoRemove, saveState } = uploads;
+  const { photos, previewUrls, representative, hasDeletedPhoto, canUndoRemove, saveState } = uploads;
   const addButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const strip = useRef<HTMLOListElement>(null);
@@ -34,13 +34,24 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
   const [focusRevision, setFocusRevision] = useState(0);
   const [drag, setDrag] = useState<{ index: number; target: number; x: number; y: number }>();
   const [positionMessage, setPositionMessage] = useState("");
-  const [deletion, setDeletion] = useState<{ sequence: number; replacingKey?: string } | null>(null);
+  const [deletionAnnouncement, setDeletionAnnouncement] = useState<{ sequence: number; pendingKey: string | null }>({
+    sequence: 0, pendingKey: null,
+  });
   const fullUndoNoticeId = useId();
   const full = photos.length >= MAX_PHOTOS;
   const sortable = !busy && photos.length > 1;
-  const showUndo = canUndoRemove || (full && deletion !== null &&
-    (deletion.replacingKey === undefined || photos.some((photo) => photoKey(photo) === deletion.replacingKey)));
+  const showUndo = hasDeletedPhoto;
   const showFullUndoNotice = shouldShowFullPhotoUndoNotice({ showUndo, full, canUndoRemove });
+
+  if (deletionAnnouncement.pendingKey !== null) {
+    const sequence = nextPhotoDeletionSequence({
+      sequence: deletionAnnouncement.sequence,
+      removedKey: deletionAnnouncement.pendingKey,
+      photoKeys: photos.map(photoKey),
+      hasDeletedPhoto,
+    });
+    setDeletionAnnouncement({ sequence, pendingKey: null });
+  }
 
   useLayoutEffect(() => {
     const focus = focusAfterEdit.current;
@@ -73,7 +84,6 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
   }, [photos, representative, canUndoRemove, focusRevision]);
 
   useLayoutEffect(() => () => {
-    setDeletion(null);
     setPositionMessage("");
     setDrag(undefined);
     focusAfterEdit.current = null;
@@ -157,7 +167,6 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
           replacing.current = null;
           if (busy || files.length === 0) return;
           if (target && photos.some((photo) => photoKey(photo) === photoKey(target))) {
-            if (showUndo && deletion) setDeletion({ ...deletion, replacingKey: photoKey(target) });
             void uploads.replace(target, files[0]);
           } else if (!target && !full) {
             void uploads.add(files);
@@ -208,8 +217,9 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
                       </button>
                       <button className={s.photoRemove} type="button" aria-label={`${name} 삭제`} disabled={busy}
                         onClick={() => {
-                          scheduleFocus({ kind: "remove", key: photoKey(photo), previousCount: photos.length });
-                          setDeletion((previous) => ({ sequence: (previous?.sequence ?? 0) + 1 }));
+                          const key = photoKey(photo);
+                          scheduleFocus({ kind: "remove", key, previousCount: photos.length });
+                          setDeletionAnnouncement((previous) => ({ sequence: previous.sequence, pendingKey: key }));
                           setPositionMessage("");
                           uploads.remove(photo);
                         }}><Icon name="close" size={14} /></button>
@@ -239,7 +249,6 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
                   onClick={() => {
                     scheduleFocus({ kind: "undo", previousKeys: new Set(photos.map(photoKey)) });
                     uploads.undoRemove();
-                    setDeletion(null);
                   }}>되돌리기</button>
                 {showFullUndoNotice && (
                   <span id={fullUndoNoticeId} className={s.photoUndoNotice} role="status">
@@ -255,7 +264,7 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
       )}
       <span className="visually-hidden" role="status">{positionMessage}</span>
       <span className="visually-hidden" role="status">
-        {showUndo && <span key={deletion?.sequence}>사진을 삭제했어요.</span>}
+        {showUndo && <span key={deletionAnnouncement.sequence}>사진을 삭제했어요.</span>}
       </span>
       <div className={s.attachmentBar}>
         <button type="button" ref={addButton} className={s.addPhoto} aria-label="사진 추가" disabled={busy || full}

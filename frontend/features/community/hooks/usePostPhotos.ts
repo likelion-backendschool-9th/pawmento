@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { createId } from "../../../lib/id.ts";
+import { createPhotoList, hasPhotoDeletion } from "../../../lib/photoInteractions.ts";
 import { preparePhoto } from "../../media/hooks/preparePhoto.ts";
 import type { PostAttachment } from "../types/post.ts";
 import {
@@ -18,7 +19,7 @@ type Draft = PostPhotoList<File> & {
   pendingSelections: number;
 };
 
-const emptyDraft: Draft = { photos: [], deletedPhoto: null, previewUrls: new Map(), notices: [], pendingSelections: 0 };
+const emptyDraft: Draft = { ...createPhotoList([]), previewUrls: new Map(), notices: [], pendingSelections: 0 };
 
 type Editor = {
   draft: Draft;
@@ -85,7 +86,8 @@ export function usePostPhotos() {
     editor.selectionVersion++;
     stopUpload(editor);
     disposeDraft(editor.draft);
-    publish(editor, { ...emptyDraft, photos: attachments.map((photo) => ({ ...photo, kind: "existing" })) });
+    const photos = attachments.map((photo) => ({ ...photo, kind: "existing" } satisfies PostPhoto<File>));
+    publish(editor, { ...emptyDraft, ...createPhotoList(photos) });
   }, [disposeDraft, publish, sessionCurrent]);
 
   function isActive(editor: Editor) {
@@ -245,6 +247,7 @@ export function usePostPhotos() {
     previewUrls: draft.previewUrls,
     notices: draft.notices,
     representative: getRepresentativePostPhoto(draft.photos),
+    hasDeletedPhoto: hasPhotoDeletion(draft),
     canUndoRemove: canUndoPostPhotoDeletion(draft),
     saveState: saveStateOf(draft),
     initialize, retry, remove, undoRemove, move, moveToIndex, completeSave,

@@ -3,6 +3,7 @@ import test from "node:test";
 import { createPostApi } from "../features/community/api/postApi.ts";
 import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
+import { createPhotoList, hasPhotoDeletion } from "../lib/photoInteractions.ts";
 import {
   cancelPostPhotoAssets,
   canUndoPostPhotoDeletion,
@@ -227,6 +228,34 @@ test("#1091-S12 교체는 같은 자리에 넣고 빠진 새 사진만 즉시 �
   assert.deepEqual(replaced.photos, [other, firstReplacement, secondReplacement]);
   assert.equal(canUndoPostPhotoDeletion(replaced), false);
   assert.equal(undoPostPhotoDeletion(replaced, () => "새-id"), null);
+});
+
+test("#1091-S3 [경계] 삭제 기록에 따라 다섯 장을 채웠을 때의 안내를 구분한다", () => {
+  const photos = ["1", "2", "3", "4", "5"].map(existing);
+  const initial = createPhotoList(photos);
+  assert.equal(editPostPhoto(initial, existing("99")), null);
+  assert.equal(hasPhotoDeletion(initial), false);
+
+  const removed = editPostPhoto(initial, photos[0]);
+  assert.ok(removed);
+  assert.equal(hasPhotoDeletion(removed), true);
+  assert.equal(canUndoPostPhotoDeletion(removed), true);
+  const restored = undoPostPhotoDeletion(removed, () => "새-id");
+  assert.ok(restored);
+  assert.equal(hasPhotoDeletion(restored), false);
+
+  const fullWithDeletion = { ...removed, photos: [...removed.photos, ready("6")] };
+  assert.equal(hasPhotoDeletion(fullWithDeletion), true);
+  assert.equal(canUndoPostPhotoDeletion(fullWithDeletion), false);
+
+  const replaced = editPostPhoto(fullWithDeletion, photos[1], ready("7"));
+  assert.ok(replaced);
+  assert.equal(hasPhotoDeletion(replaced), false);
+  const saved = { ...fullWithDeletion, ...clearDeletedPostPhoto(fullWithDeletion) };
+  assert.equal(hasPhotoDeletion(saved), false);
+  const initialized = { ...fullWithDeletion, ...createPhotoList(photos) };
+  assert.equal(hasPhotoDeletion(initialized), false);
+  assert.equal(initialized.photos.length, 5);
 });
 
 test("#1091-S12 [경계] 다섯 장을 채우면 되돌릴 수 없고 한도가 차도 교체할 수 있다", () => {

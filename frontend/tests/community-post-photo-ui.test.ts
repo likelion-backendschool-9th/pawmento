@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   isPhotoBackdropClick,
   nearestPhotoIndex,
+  nextPhotoDeletionSequence,
   photoDragStarted,
   photoMovedText,
   photoPositionText,
@@ -10,10 +11,16 @@ import {
 } from "../lib/photoInteractions.ts";
 import { clampSlide } from "../lib/mediaAttachments.ts";
 
-test("#1091-S3 드래그 임계 거리와 키보드 이동 안내를 계산한다", () => {
+test("#1091-S3 드래그 임계 거리와 이동·삭제 안내를 계산한다", () => {
   assert.equal(photoDragStarted(4, 5), false);
   assert.equal(photoDragStarted(6, -6), true);
   assert.equal(photoMovedText("p1", 2), "p1, 3번째로 이동했어요.");
+  const firstDeletion = { sequence: 0, removedKey: "1", photoKeys: ["2", "3"], hasDeletedPhoto: true };
+  assert.equal(nextPhotoDeletionSequence(firstDeletion), 1);
+  const secondDeletion = { ...firstDeletion, sequence: 1, removedKey: "2" };
+  assert.equal(nextPhotoDeletionSequence(secondDeletion), 1);
+  assert.equal(nextPhotoDeletionSequence({ ...secondDeletion, photoKeys: ["3"] }), 2);
+  assert.equal(nextPhotoDeletionSequence({ ...secondDeletion, photoKeys: [], hasDeletedPhoto: false }), 1);
 });
 
 test("#1091-S3 밀거나 끈 위치에서 가장 가까운 사진과 현재 위치 안내를 계산한다", () => {
