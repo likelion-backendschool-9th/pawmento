@@ -107,6 +107,13 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
         <circle cx="12" cy="10" r="2.4" />
       </>
     ),
+    gps: (
+      <>
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.5" />
+        <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+      </>
+    ),
     map: (
       <>
         <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" />

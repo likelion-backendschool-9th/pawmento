@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
@@ -9,6 +9,12 @@ import { lifeStyles as s } from "@/features/shell/components/LifeUi";
 import { PasswordField } from "./AuthScreen";
 import { NEW_PASSWORD_RULE } from "../utils/input";
 import styles from "./AuthScreen.module.css";
+
+const verificationHelp = [
+  "가입된 이메일이면 인증번호를 보냈어요.",
+  "메일이 보이지 않으면 스팸함도 확인해 주세요.",
+  "소셜 로그인으로 가입했다면 비밀번호 없이 그 소셜 계정으로 로그인해 주세요.",
+];
 
 export function ResetPasswordScreen() {
   const search = useSearchParams();
@@ -30,10 +36,31 @@ function PasswordReset() {
   // 로그인한 상태로 들어오면 비밀번호 찾기가 아니라 변경이다. 내 계정 이메일로만 바꾼다. 데모 세션은 서버 계정이 아니다 (#618)
   const signedInEmail = app.sessionSource === "http" ? app.account?.email ?? null : null;
   // 계정 이메일이 바뀌면 key가 바뀌어 폼을 새로 만든다. 이전 이메일의 인증번호·타이머·인증 세션이 남지 않는다
-  return <PasswordResetForm key={signedInEmail ?? ""} signedInEmail={signedInEmail} />;
+  return (
+    <main id="main" className={styles.auth}>
+      <div className={styles.brand}><Brand /></div>
+      <section className={styles.formContent}>
+        <header className={styles.heading}>
+          <h1>{signedInEmail ? "비밀번호 변경" : "비밀번호를 잊으셨나요?"}</h1>
+          <p>{signedInEmail ? "내 계정 이메일로 인증번호를 보내 드려요." : "가입한 이메일로 인증번호를 보내 드려요."}</p>
+        </header>
+        <PasswordResetForm
+          key={signedInEmail ?? ""}
+          signedInEmail={signedInEmail}
+          completionAction={<Link className={styles.primary} href="/account">계정 설정으로</Link>}
+        />
+        {/* 로그인한 상태에서는 로그인으로 가는 안내를 보이지 않는다 (#618) */}
+        {!signedInEmail && <p className={styles.switch}>비밀번호가 기억났나요?<Link href="/sign-in">로그인</Link></p>}
+      </section>
+    </main>
+  );
 }
 
-function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) {
+export function PasswordResetForm({ signedInEmail, className, completionAction }: {
+  signedInEmail: string | null;
+  className?: string;
+  completionAction?: ReactNode;
+}) {
   const app = useApp();
   const router = useRouter();
   const [verification] = useState(() => app.dependencies.passwordResetVerification.createSession());
@@ -139,84 +166,95 @@ function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) 
     }
   }
 
+  const formClassName = className ? `${styles.form} ${className}` : styles.form;
+  if (done) {
+    return (
+      <div className={formClassName}>
+        <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.</p>
+        {completionAction}
+      </div>
+    );
+  }
+
   return (
-    <main id="main" className={styles.auth}>
-      <div className={styles.brand}><Brand /></div>
-      <section className={styles.formContent}>
-        <header className={styles.heading}>
-          <h1>{signedInEmail ? "비밀번호 변경" : "비밀번호를 잊으셨나요?"}</h1>
-          <p>{signedInEmail ? "내 계정 이메일로 인증번호를 보내 드려요." : "가입한 이메일로 인증번호를 보내 드려요."}</p>
-        </header>
-        {done ? (
-          <div className={styles.form}>
-            <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.</p>
-            <Link className={styles.primary} href="/account">계정 설정으로</Link>
+    <form
+      onSubmit={submit}
+      className={formClassName}
+      onChange={(event) => {
+        const data = new FormData(event.currentTarget);
+        setMatches(Boolean(data.get("password")) && data.get("password") === data.get("confirmation"));
+      }}
+    >
+      <fieldset disabled={busy}>
+        <div className={styles.emailField}>
+          <label htmlFor={emailId}>이메일</label>
+          <div className={styles.emailRow}>
+            <input id={emailId} ref={emailRef} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="가입한 이메일 주소를 입력해 주세요" required readOnly={verified || signedInEmail !== null} value={email} onChange={(event) => { setTypedEmail(event.target.value); resetVerification(); }} />
+            {verified
+              ? <button type="button" className={styles.codeButton} onClick={() => { resetVerification(); emailRef.current?.focus(); }}>다시 인증</button>
+              : <button type="button" className={styles.codeButton} disabled={!email.trim() || resendRemaining > 0} onClick={sendCode}>{challenge ? resendRemaining > 0 ? `${resendRemaining}초 후 재전송` : "다시 받기" : "인증번호 받기"}</button>}
           </div>
-        ) : (
-        <form
-          onSubmit={submit}
-          className={styles.form}
-          onChange={(event) => {
-            const data = new FormData(event.currentTarget);
-            setMatches(Boolean(data.get("password")) && data.get("password") === data.get("confirmation"));
-          }}
-        >
-          <fieldset disabled={busy}>
-            <div className={styles.emailField}>
-              <label htmlFor={emailId}>이메일</label>
-              <div className={styles.emailRow}>
-                <input id={emailId} ref={emailRef} name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="가입한 이메일 주소를 입력해 주세요" required readOnly={verified || signedInEmail !== null} value={email} onChange={(event) => { setTypedEmail(event.target.value); resetVerification(); }} />
-                {verified
-                  ? <button type="button" className={styles.codeButton} onClick={() => { resetVerification(); emailRef.current?.focus(); }}>다시 인증</button>
-                  : <button type="button" className={styles.codeButton} disabled={!email.trim() || resendRemaining > 0} onClick={sendCode}>{challenge ? resendRemaining > 0 ? `${resendRemaining}초 후 재전송` : "다시 받기" : "인증번호 받기"}</button>}
-              </div>
-              {challenge && !verified && <div className={styles.verificationField}>
-                <label htmlFor={codeId}>인증번호<span className={styles.codeTime} role="timer" aria-label="인증번호 남은 시간">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</span></label>
-                <div className={styles.emailRow}>
-                  <input id={codeId} value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, "").slice(0, 6)); setVerificationError(""); }} placeholder="6자리 숫자를 입력해 주세요" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
-                  <button type="button" className={styles.codeButton} disabled={code.length !== 6 || remaining === 0} onClick={verifyCode}>확인</button>
-                </div>
-                <p className={styles.emailHelp}>가입된 이메일이면 인증번호를 보냈어요. 메일이 보이지 않으면 스팸함도 확인해 주세요. 소셜 로그인으로 가입했다면 비밀번호 없이 그 소셜 계정으로 로그인해 주세요.</p>
-                {remaining === 0 && <p className={styles.emailError} role="status">인증번호가 만료됐어요. 다시 받아 주세요.</p>}
-              </div>}
-              {verified && <p className={styles.emailSuccess} role="status"><Icon name="check" size={15} />이메일 인증을 완료했어요.</p>}
-              {verificationError && <p className={styles.emailError} role="alert">{verificationError}</p>}
+          {challenge && !verified && <div className={styles.verificationField}>
+            <label htmlFor={codeId}>인증번호<span className={styles.codeTime} role="timer" aria-label="인증번호 남은 시간">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</span></label>
+            <div className={styles.emailRow}>
+              <input id={codeId} value={code} onChange={(event) => { setCode(event.target.value.replace(/\D/g, "").slice(0, 6)); setVerificationError(""); }} placeholder="6자리 숫자를 입력해 주세요" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+              <button type="button" className={styles.codeButton} disabled={code.length !== 6 || remaining === 0} onClick={verifyCode}>확인</button>
             </div>
-            {verified && <>
-              <PasswordField name="password" label="새 비밀번호" signUp error={passwordError} />
-              <PasswordField name="confirmation" label="새 비밀번호 확인" signUp />
-            </>}
-            {error && <p className={styles.error} role="alert">{error}</p>}
-            {/* 두 비밀번호가 같아야 눌린다 (#280-S16) */}
-            <button className={styles.primary} type="submit" disabled={busy || !verified || !matches}>{busy ? "잠시만 기다려 주세요…" : "비밀번호 바꾸기"}<Icon name="arrow" size={18} /></button>
-          </fieldset>
-                </form>
-        )}
-        {/* 로그인한 상태에서는 로그인으로 가는 안내를 보이지 않는다 (#618) */}
-        {!signedInEmail && <p className={styles.switch}>비밀번호가 기억났나요?<Link href="/sign-in">로그인</Link></p>}
-      </section>
-    </main>
+            <p className={styles.emailHelp}>
+              {verificationHelp.map((sentence) => <span key={sentence}>{sentence}{" "}</span>)}
+            </p>
+            {remaining === 0 && <p className={styles.emailError} role="status">인증번호가 만료됐어요. 다시 받아 주세요.</p>}
+          </div>}
+          {verified && <p className={styles.emailSuccess} role="status"><Icon name="check" size={15} />이메일 인증을 완료했어요.</p>}
+          {verificationError && <p className={styles.emailError} role="alert">{verificationError}</p>}
+        </div>
+        {verified && <>
+          <PasswordField name="password" label="새 비밀번호" signUp error={passwordError} />
+          <PasswordField name="confirmation" label="새 비밀번호 확인" signUp />
+        </>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        {/* 두 비밀번호가 같아야 눌린다 (#280-S16) */}
+        <button className={styles.primary} type="submit" disabled={busy || !verified || !matches}>{busy ? "잠시만 기다려 주세요…" : "비밀번호 바꾸기"}<Icon name="arrow" size={18} /></button>
+      </fieldset>
+    </form>
   );
 }
 
 // 체험 화면 전용. 이 탭에서 가입한 데모 계정만 바꾸고 메일은 보내지 않는다
 function DemoPasswordReset() {
-  const app = useApp();
-  const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
   return (
     <div className={s.standalone}>
       <h1>데모 비밀번호 변경</h1>
       <p>현재 탭에서 가입한 데모 계정만 변경할 수 있어요. 실제 이메일이나 인증 코드는 발송하지 않습니다.</p>
+      <DemoPasswordResetForm
+        completionAction={<Link href="/sign-in?preview=1" className="button primary">로그인으로</Link>}
+        formFooter={<Link href="/sign-in?preview=1" className="text-link">로그인으로 돌아가기</Link>}
+      />
+    </div>
+  );
+}
+
+export function DemoPasswordResetForm({ accountEmail, className, completionAction, formFooter }: {
+  accountEmail?: string;
+  className?: string;
+  completionAction?: ReactNode;
+  formFooter?: ReactNode;
+}) {
+  const app = useApp();
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const formClassName = className ? `form-stack ${className}` : "form-stack";
+  return (
+    <>
       {done ? (
         <>
           <p role="status">이 탭의 데모 비밀번호를 변경했어요.</p>
-          <Link href="/sign-in?preview=1" className="button primary">로그인으로</Link>
+          {completionAction}
           <button className="text-link" onClick={() => setDone(false)}>다시 변경하기</button>
         </>
       ) : (
         <form
-          className="form-stack"
+          className={formClassName}
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
@@ -224,7 +262,7 @@ function DemoPasswordReset() {
             try {
               if (data.get("password") !== data.get("confirmation")) throw Error("비밀번호 확인이 일치하지 않아요.");
               await app.dependencies.auth.resetDemoPassword({
-                email: String(data.get("email")),
+                email: accountEmail ?? String(data.get("email")),
                 password: String(data.get("password")),
               });
               setDone(true);
@@ -233,14 +271,14 @@ function DemoPasswordReset() {
             }
           }}
         >
-          <label>이메일<input name="email" type="email" required /></label>
+          <label>이메일<input name="email" type="email" defaultValue={accountEmail} readOnly={accountEmail !== undefined} required /></label>
           <label>새 데모 비밀번호<input name="password" type="password" required minLength={8} maxLength={72} /></label>
           <label>비밀번호 확인<input name="confirmation" type="password" required minLength={8} /></label>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="button primary">데모 비밀번호 변경</button>
-          <Link href="/sign-in?preview=1" className="text-link">로그인으로 돌아가기</Link>
+          {formFooter}
         </form>
       )}
-    </div>
+    </>
   );
 }
