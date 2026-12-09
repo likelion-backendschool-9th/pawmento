@@ -98,10 +98,15 @@ public class LocationConsentService
 		if (recorded.isPresent()) {
 			LocationRevocationRequest request = recorded.get();
 			if (!request.memberId().equals(memberId)
-					|| request.source() != LocationRevocationRequest.Source.OPERATOR_MAIL) {
+					|| request.source() != LocationRevocationRequest.Source.OPERATOR_MAIL
+					|| request.revocationId() != null) {
 				throw new LocationRevocationKeyConflictException();
 			}
 			return;
+		}
+		// 요청 기록 없이 파기 작업만 남긴 기존 전체 철회 키도 동의 철회로 바꿀 수 없다.
+		if (loadLocationRevocationPort.findByKey(memberId, requestId).isPresent()) {
+			throw new LocationRevocationKeyConflictException();
 		}
 		// 회원 행을 잠근 트랜잭션에서 철회와 요청 ID를 함께 기록한다. 재시도는 재동의 뒤에도 위에서 끝난다.
 		Instant now = clock.instant();
@@ -122,6 +127,11 @@ public class LocationConsentService
 	@Override
 	public RevokeAllLocationConsentResult revokeAll(RevokeAllLocationConsentCommand command) {
 		return memberLocationGate.execute(command.memberId(), () -> locationRevocationAcceptor.accept(command));
+	}
+
+	public RevokeAllLocationConsentResult revokeAllByOperator(Long operatorId, RevokeAllLocationConsentCommand command) {
+		return memberLocationGate.execute(command.memberId(),
+				() -> locationRevocationAcceptor.acceptByOperator(operatorId, command));
 	}
 
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.

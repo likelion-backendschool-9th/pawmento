@@ -457,8 +457,27 @@ class LocationConsentScenarioTest {
 			.andReturn().getResponse().getContentAsString(), "$.revocationId")).longValue();
 		operatorRevoke(admin, erase, true, requestId).andExpect(status().isOk())
 			.andExpect(jsonPath("$.revocationId").value(revocationId));
+		UUID sameRevisionId = UUID.randomUUID();
+		operatorRevoke(admin, erase, true, sameRevisionId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.revocationId").value(revocationId));
 		assertThat(locationConsentVersionOf(erase)).as("저장 위치 삭제 요청").isNull();
 		assertThat(revocations(idOf(erase))).as("같은 요청 id는 작업 하나").isEqualTo(1);
+
+		jdbcTemplate.update("update location_revocation set status = 'COMPLETED', completed_at = now() where id = ?",
+				revocationId);
+		agree(cookie(erase), "{\"version\":1}").andExpect(status().isNoContent());
+		var query = new GetLocationConsentQuery(idOf(erase));
+		var reagreed = getLocationConsent.get(query);
+		assertThat(reagreed.consented()).isTrue();
+		for (UUID originalId : List.of(requestId, sameRevisionId)) {
+			operatorRevoke(admin, erase, false, originalId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"));
+			operatorRevoke(admin, erase, true, originalId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.revocationId").value(revocationId))
+				.andExpect(jsonPath("$.revocationStatus").value("COMPLETED"));
+		}
+		assertThat(getLocationConsent.get(query)).isEqualTo(reagreed);
+		assertThat(revocations(idOf(erase))).as("재동의 뒤에도 원래 파기 작업만 남는다").isEqualTo(1);
 	}
 
 	@Test
@@ -482,6 +501,10 @@ class LocationConsentScenarioTest {
 			operatorRevoke(admin, email, false, requestId).andExpect(status().isOk())
 				.andExpect(jsonPath("$.memberId").value(memberId))
 				.andExpect(jsonPath("$.revocationId").doesNotExist());
+
+			operatorRevoke(admin, email, true, requestId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"));
+			assertThat(revocations(memberId)).as("동의 철회 요청의 삭제 옵션을 바꿔도 파기 작업이 없다").isZero();
 
 			var afterRetry = getLocationConsent.get(consentQuery);
 			assertThat(afterRetry.consented()).isTrue();
