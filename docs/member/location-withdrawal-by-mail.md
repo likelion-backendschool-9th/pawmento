@@ -31,6 +31,8 @@
 }
 ```
 
+계정 동의 모드의 새 운영자 요청(#828-S6)은 접수 시 확인한 `expectedMemberId`와 `expectedRevision`을 함께 보내야 한다. `eraseStoredLocations`를 생략하면 전체 철회로 접수하고, `false`를 보내 동의만 철회하려는 새 요청은 400으로 거절한다. (고침 #1049: 문의와 메일의 전체 철회를 #597 파기 경로로 통일)
+
 아래의 저장 위치 삭제 선택은 전환 전 계약이다. 전환 전 이미 처리한 요청은 기존 요청 ID로 재시도할 수 있다. [활성화 조건](../diary/default-family-location-sharing.md#활성화-조건)
 
 ## 전환 전에 회원이 보내는 메일
