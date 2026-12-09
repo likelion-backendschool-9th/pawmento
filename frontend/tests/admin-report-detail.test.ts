@@ -17,7 +17,7 @@ const detailDto = (overrides: Record<string, unknown> = {}) => ({
   reportId: 101, targetType: "POST", targetId: 7, reporterId: 12, authorId: 3,
   status: "PENDING", reasonType: "OTHER", reasonDetail: "광고 링크가 반복돼요",
   createdAt: "2026-12-05T05:00:00Z", version: 0, snapshotExpired: false,
-  snapshot: { title: "신고 당시 제목", body: "신고 당시 본문", categoryCode: "LIFE", targetVersion: 2 },
+  snapshot: { title: "신고 당시 제목", body: "신고 당시 본문", categoryCode: "LIFE", targetVersion: 2, images: [] },
   targetState: "VISIBLE", targetVersion: 4, processedBy: null, processedAt: null, resolutionNote: null,
   ...overrides,
 });
@@ -62,7 +62,7 @@ test("#745-S2 접수 당시 글과 현재 글을 구분하고, 버전 안내는 
     "/admin/reports/1": detailDto({ reportId: 1 }),
     "/admin/reports/2": detailDto({
       reportId: 2, reasonType: "SPAM", reasonDetail: "광고예요", targetState: "HIDDEN",
-      snapshot: { title: null, body: "숨긴 글 본문", categoryCode: "UNKNOWN_CODE", targetVersion: 3 },
+      snapshot: { title: null, body: "숨긴 글 본문", categoryCode: "UNKNOWN_CODE", targetVersion: 3, images: [] },
     }),
     "/admin/reports/3": detailDto({ reportId: 3, targetState: "DELETED", targetVersion: 5 }),
     "/admin/reports/4": detailDto({ reportId: 4, targetState: "MISSING", targetVersion: null }),
@@ -72,7 +72,7 @@ test("#745-S2 접수 당시 글과 현재 글을 구분하고, 버전 안내는 
   const [visible, hidden, deleted, missing, expired] = await Promise.all(["1", "2", "3", "4", "5"].map((id) => api.detail(id)));
 
   assert.deepEqual([visible.reporterId, visible.authorId, visible.reasonDetail], ["12", "3", "광고 링크가 반복돼요"]);
-  assert.deepEqual(visible.snapshot, { title: "신고 당시 제목", body: "신고 당시 본문", categoryCode: "LIFE", targetVersion: 2 });
+  assert.deepEqual(visible.snapshot, { title: "신고 당시 제목", body: "신고 당시 본문", categoryCode: "LIFE", targetVersion: 2, images: [] });
   assert.equal(reportCategoryLabel(visible.snapshot!.categoryCode), "반려 생활");
   assert.deepEqual(reportTargetNotices(visible), ["접수 당시와 현재 글 버전이 달라요"]);
   assert.equal(formatReportTime(visible.createdAt), "2026.12.05 14:00");

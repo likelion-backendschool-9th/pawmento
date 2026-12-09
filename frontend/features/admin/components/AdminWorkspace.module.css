@@ -422,6 +422,40 @@
 
 .reportSnapshot p { margin: 4px 0 0; white-space: pre-wrap; }
 
+.reportImages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reportImage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.reportImage img { width: 100%; height: 100%; object-fit: cover; }
+
+.reportImageUnavailable {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px dashed currentColor;
+  font-size: 12px;
+  text-align: center;
+  color: var(--admin-muted);
+}
+
+.reportImageUnavailable span { color: var(--admin-accent); text-decoration: underline; }
+
 .filters {
   display: flex;
   align-items: end;

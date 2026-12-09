@@ -6,7 +6,7 @@ import { isCount } from "../utils/overviewState.ts";
 import { adminGet } from "./adminApiError.ts";
 import {
   adminReportStatuses, type AdminReportDecision, type AdminReportDetailItem, type AdminReportListQuery, type AdminReportPage, type AdminReportRow,
-  type AdminReportStatus, type AdminReportTargetState,
+  type AdminReportSnapshotImage, type AdminReportStatus, type AdminReportTargetState,
 } from "../types/adminReport.ts";
 
 type ItemDto = {
@@ -41,7 +41,7 @@ function toRow(dto: ItemDto): AdminReportRow {
 type DetailDto = {
   reportId: unknown; targetType: unknown; targetId: unknown; reporterId: unknown; authorId: unknown; status: unknown;
   reasonType: unknown; reasonDetail: unknown; createdAt: unknown; version: unknown; snapshotExpired: unknown;
-  snapshot: { title: unknown; body: unknown; categoryCode: unknown; targetVersion: unknown } | null;
+  snapshot: { title: unknown; body: unknown; categoryCode: unknown; targetVersion: unknown; images: unknown } | null;
   targetState: unknown; targetVersion: unknown; processedBy: unknown; processedAt: unknown; resolutionNote: unknown;
 };
 
@@ -50,13 +50,27 @@ const isVersion = (value: unknown): value is number => typeof value === "number"
 const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
 
+// 화면은 서버가 준 주소만 쓰고, 그 주소가 이 신고·자산의 관리자 이미지 경로일 때만 받는다 (#865-R3)
+function toSnapshotImages(images: unknown, reportId: number): AdminReportSnapshotImage[] {
+  if (!Array.isArray(images)) return invalidDetail();
+  return images.map((image: { assetId?: unknown; contentUrl?: unknown; thumbnailUrl?: unknown } | null) => {
+    if (!image || typeof image !== "object" || !positiveId(image.assetId)) return invalidDetail();
+    const path = `/api/v1/admin/reports/${reportId}/images/${image.assetId}`;
+    if (image.contentUrl !== `${path}/content` || image.thumbnailUrl !== `${path}/thumbnail`) return invalidDetail();
+    return { assetId: String(image.assetId), contentUrl: image.contentUrl, thumbnailUrl: image.thumbnailUrl };
+  });
+}
+
 function toSnapshot(dto: DetailDto): AdminReportDetailItem["snapshot"] {
   // 만료면 스냅샷이 없어야 하고, 만료가 아니면 있어야 한다 (#92-R2)
   if (dto.snapshotExpired) return dto.snapshot === null ? null : invalidDetail();
   const snapshot = dto.snapshot;
   if (!snapshot || typeof snapshot !== "object" || !isTextOrNull(snapshot.title) || !isTextOrNull(snapshot.body)
     || !isTextOrNull(snapshot.categoryCode) || !isVersion(snapshot.targetVersion)) return invalidDetail();
-  return { title: snapshot.title, body: snapshot.body, categoryCode: snapshot.categoryCode, targetVersion: snapshot.targetVersion };
+  return {
+    title: snapshot.title, body: snapshot.body, categoryCode: snapshot.categoryCode, targetVersion: snapshot.targetVersion,
+    images: toSnapshotImages(snapshot.images, dto.reportId as number),
+  };
 }
 
 function toDetail(dto: DetailDto | null): AdminReportDetailItem {

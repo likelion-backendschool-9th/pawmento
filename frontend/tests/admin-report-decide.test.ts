@@ -14,7 +14,7 @@ const detailDto = (overrides: Record<string, unknown> = {}) => ({
   reportId: 101, targetType: "POST", targetId: 7, reporterId: 12, authorId: 3,
   status: "PENDING", reasonType: "SPAM", reasonDetail: null,
   createdAt: "2026-12-05T05:00:00Z", version: 0, snapshotExpired: false,
-  snapshot: { title: "신고 당시 제목", body: "신고 당시 본문", categoryCode: "LIFE", targetVersion: 3 },
+  snapshot: { title: "신고 당시 제목", body: "신고 당시 본문", categoryCode: "LIFE", targetVersion: 3, images: [] },
   targetState: "VISIBLE", targetVersion: 3, processedBy: null, processedAt: null, resolutionNote: null,
   ...overrides,
 });

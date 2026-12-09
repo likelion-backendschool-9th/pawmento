@@ -1,7 +1,7 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import { categories } from "../../community/utils/categories.ts";
 import { isReportCursor } from "../api/adminReportApi.ts";
-import type { AdminReportDetailItem } from "../types/adminReport.ts";
+import type { AdminReportDetailItem, AdminReportSnapshotImage } from "../types/adminReport.ts";
 
 // 주소의 `report`를 읽는다. 없으면 null, 양의 Long 문자열이 아니면 "invalid"이고 화면은 요청 없이 `report`를 뺀다 (#745-R1)
 export function parseReportDetailId(value: string | null): string | null | "invalid" {
@@ -34,4 +34,24 @@ export function reportTargetNotices({ targetState, targetVersion, snapshot }: Ad
   if (targetState === "DELETED") notices.push("작성자가 삭제한 글이에요");
   if (targetState === "MISSING") notices.push("글을 찾을 수 없어요");
   return notices;
+}
+
+export type ReportSnapshotImageSlot = {
+  key: string;
+  alt: string;
+  contentUrl: string;
+  /** 썸네일을 불러오지 못했으면 null이다. 원본은 /content에서 따로 읽히므로 링크는 남긴다 (#865 가정, PR #1038 리뷰) */
+  thumbnailUrl: string | null;
+};
+
+// 신고 당시 이미지를 순서대로 자리로 바꾼다 (#865-R3). 불러오지 못한 썸네일은 그 자리만 안내로 바꾸고 나머지는 그대로 둔다
+export function reportSnapshotImageSlots(
+  images: AdminReportSnapshotImage[], failed: ReadonlySet<string>,
+): ReportSnapshotImageSlot[] {
+  return images.map(({ assetId, contentUrl, thumbnailUrl }, index) => ({
+    key: `${index}-${assetId}`,
+    alt: `신고 당시 이미지 ${index + 1}`,
+    contentUrl,
+    thumbnailUrl: failed.has(thumbnailUrl) ? null : thumbnailUrl,
+  }));
 }
