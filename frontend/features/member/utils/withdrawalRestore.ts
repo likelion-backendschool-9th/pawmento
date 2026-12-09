@@ -37,11 +37,10 @@ function koreanDeadline(date: Date): string {
   return `${koreanDate.format(date)} ${clock}`;
 }
 
-// 복구 창의 날짜 안내. 한국 시간으로 보여 주고, 날짜가 없거나 읽을 수 없으면 빈 문자열이다 (#904)
-export function restoreDatesText(dates: RestoreDates | null): string {
+// 복구 창의 마감 안내. 한국 시간으로 보여 주고, 날짜가 없거나 읽을 수 없으면 빈 문자열이다 (#904).
+// 탈퇴 신청 날짜는 보여 주지 않고 마감만 굵게 보여 준다 (12/9 QA)
+export function restoreDeadlineText(dates: RestoreDates | null): string {
   if (!dates) return "";
-  const from = new Date(dates.withdrawnAt);
   const until = new Date(dates.restoreDeadline);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(until.getTime())) return "";
-  return `${koreanDate.format(from)}에 탈퇴를 신청했어요. ${koreanDeadline(until)}까지 복구할 수 있어요.`;
+  return Number.isNaN(until.getTime()) ? "" : koreanDeadline(until);
 }

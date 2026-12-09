@@ -76,7 +76,7 @@ function WithdrawalForm({ account, withPets, onClose }: { account: Account; with
     <form onSubmit={(event) => void submit(event)}>
       <h2 id={titleId}>회원 탈퇴</h2>
       <p>탈퇴하면 바로 로그아웃돼요. 30일 안에 다시 로그인하면 계정을 복구할 수 있어요. 이후에는 계정과 내가 남긴 기록·글이 삭제돼요.</p>
-      {withPets && <p>소유권은 가장 먼저 가족이 된 회원에게 넘어가요. 가족이 없는 반려동물은 30일 뒤 기록과 함께 삭제돼요. 다른 반려동물의 가족에서도 바로 빠져요. 계정을 복구해도 이전된 소유권과 가족 관계는 돌아오지 않아요.</p>}
+      {withPets && <p>소유권은 가장 먼저 가족이 된 회원에게 넘어가요. 가족이 없는 반려동물은 기록과 함께 삭제되고, 복구해도 소유권과 가족 관계는 돌아오지 않아요.</p>}
       <label htmlFor={fieldId}>{byEmail ? "가입한 이메일" : "비밀번호"}</label>
       <input
         id={fieldId}
