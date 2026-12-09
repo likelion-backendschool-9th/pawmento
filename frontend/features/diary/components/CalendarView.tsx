@@ -118,7 +118,7 @@ export function CalendarView({
           onClick={() => {
             if (onToday) { onToday(); return; }
             setMonth(current.slice(0, 7));
-            if (selected !== current) onSelect?.(current);
+            onSelect?.(current);
           }} aria-label="오늘 날짜로 이동">오늘</button>
       </div>
       <div className={calendarStyles.grid} tabIndex={0} role="group" aria-label="달력 날짜 · 좌우로 넘겨 월 이동"

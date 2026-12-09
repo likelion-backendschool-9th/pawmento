@@ -46,7 +46,7 @@ export function ArchiveScreen({
   const search = useSearchParams();
   const router = useRouter();
   const current = today();
-  const requestedDate = search.get("date") || current;
+  const requestedDate = search.get("date") ?? current;
   let date = requestedDate;
   let invalidDate = false;
   try {
@@ -165,10 +165,12 @@ export function ArchiveScreen({
     <CalendarArchive petId={pet.id} mapHref={mapHref}>
       {invalidDateNotice}
       <Calendar key={date.slice(0, 7)} pet={pet} selected={date} onSelect={(value) => {
-        if (value === date) return;
-        setError("");
-        setLoading(true);
-        setLimit(9);
+        if (value === date && !invalidDate) return;
+        if (value !== date) {
+          setError("");
+          setLoading(true);
+          setLimit(9);
+        }
         router.replace(`/pets/${pet.id}/calendar?date=${value}`, { scroll: false });
       }} />
       <CalendarDayList date={date} busy={loading}>{list}</CalendarDayList>
