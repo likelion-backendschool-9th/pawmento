@@ -16,7 +16,7 @@ import {
   usePostReactionActions,
   waitForPendingReactions,
 } from "@/features/community/hooks/usePosts";
-import { parseFeedHandle, type FeedProfileInfo } from "../api/feedApi";
+import { decodeFeedHandle, parseFeedHandle, type FeedProfileInfo } from "../api/feedApi";
 import type { FeedPost, ServerFeedPost } from "../types/feed";
 import s from "./FeedScreen.module.css";
 import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
@@ -31,7 +31,8 @@ const tabs: { id: Tab; label: string; icon: string }[] = [
 export function FeedScreen({ handle }: { handle?: string }) {
   const { account, dependencies, sessionGeneration } = useApp();
   if (!account) return null;
-  // handle은 Next.js가 이미 한 번 디코딩해 준 값이다. 다시 풀면 닉네임 속 '%20' 같은 글자가 바뀐다 (#1004 리뷰)
+  // 운영 빌드에서는 handle이 인코딩된 채로 온다. 한 번만 풀어 쓴다 (12/9 QA, #1004 회귀)
+  if (handle) handle = decodeFeedHandle(handle);
   const own = !handle || handle === `${account.nickname}-${account.tag}`;
   // 내 피드 주소로 들어오면 /me로 보낸다 (#361-S6)
   if (handle && own) return <RedirectToMe />;
