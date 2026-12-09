@@ -320,10 +320,12 @@ class EmailVerificationSendScenarioTest {
 		assertThat(unicode.getFirst().getRecipients(Message.RecipientType.TO))
 			.containsExactly(new InternetAddress("intl-3@example.xn--h2brj9c"));
 		// ß가 있는 도메인은 자바 IDN(IDNA2003)이 ss로 바꿔 다른 도메인(strasse.example)을 만든다.
-		// 되돌려도 원래 도메인이 아니면 바꾸지 않고, 메일은 다른 곳으로 가지 않은 채 발송 실패(503)로 끝난다 (#1050 리뷰)
-		send("intl-4@straße.example", "SIGNUP").andExpect(status().isServiceUnavailable());
+		// 되돌려도 원래 도메인이 아니면 바꾸지 않고 받은 주소 그대로 메일 서버에 넘긴다 (#1050 리뷰).
+		// 메일 라이브러리는 결합 문자(.भारत)와 달리 ß 같은 글자는 받으므로, 모의 발송기에는 원래 주소로 들어온다
+		send("intl-4@straße.example", "SIGNUP").andExpect(status().isAccepted());
 		assertThat(mailTo("intl-4@strasse.example")).isEmpty();
-		assertThat(sentMail.keySet()).noneMatch(recipient -> recipient.startsWith("intl-4@"));
+		assertThat(sentMail.keySet()).filteredOn(recipient -> recipient.startsWith("intl-4@"))
+			.containsExactly("intl-4@straße.example");
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();
