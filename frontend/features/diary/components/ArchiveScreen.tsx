@@ -1,15 +1,13 @@
 "use client";
 import Link from "next/link";
-import { RecordActionLink } from "@/components/RecordAction";
 import { journalItems } from "@/features/diary/utils/journalItems";
 import { PolaroidDiaryList } from "./PolaroidDiaryList";
 
-import { CollectionHeading } from "@/components/CollectionHeading";
-import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CalendarView } from "./CalendarView";
+import { DiaryArchiveHeader } from "./DiaryArchiveHeader";
 import { CalendarArchive, CalendarDayList, CalendarRecordList } from "./CalendarArchive";
 import calendarStyles from "./Calendar.module.css";
 import { demoDiaryCard } from "../utils/diaryReadView";
@@ -179,11 +177,7 @@ export function ArchiveScreen({
 
   return (
     <>
-      <CollectionHeading title="다이어리" body="우리의 일상을 기록해요.">
-        <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
-      </CollectionHeading>
-      {invalidDateNotice}
-      <ArchiveNavigation petId={pet.id} active="diary" mapLink={mapLink} />
+      <DiaryArchiveHeader petId={pet.id} mapLink={mapLink} notice={invalidDateNotice} />
       <section aria-busy={loading}>{list}</section>
     </>
   );
