@@ -1,0 +1,360 @@
+.page {
+  display: grid;
+  gap: 12px;
+}
+
+.label {
+  margin: 0 0 4px;
+  color: var(--mode-muted, #6f7d62);
+  font-size: 10px;
+  letter-spacing: 1.7px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heading h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
+
+@container app (max-width: 359px) {
+  .titleRow {
+    gap: 8px;
+  }
+
+  .heading h1 {
+    font-size: 20px;
+  }
+}
+
+.card {
+  min-width: 0;
+  padding: 16px 18px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: 23px;
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 3px solid var(--surface-card);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border-default);
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+}
+
+.portrait :global(.photo) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.profile h2 {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--border-default);
+  padding: 12px 0;
+}
+
+.member:last-child {
+  padding-bottom: 0;
+}
+
+.memberInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.memberName {
+  display: block;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.memberName > span {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.memberDetails {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  margin-top: 5px;
+}
+
+.role {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.memberDetails small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+  font-size: 13px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.action:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.action:focus-visible,
+.closeInvite:focus-visible,
+.copyCode:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.action:disabled {
+  opacity: 0.55;
+}
+
+.memberAction {
+  padding-inline: 9px;
+  color: var(--text-danger);
+  border-color: color-mix(in srgb, var(--text-danger) 22%, var(--border-default));
+}
+
+.memberAction:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-danger) 6%, var(--surface-card));
+}
+
+.inviteDialog:global(.dialog) {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border-radius: 23px;
+  background: var(--surface-card);
+  overscroll-behavior: contain;
+}
+
+.invite {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.inviteHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.closeInvite {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.closeInvite:hover {
+  background: var(--surface-subtle);
+}
+
+.inviteIdentity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.inviteIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--brand-primary);
+}
+
+.inviteIdentity > h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.invite > p,
+.card > :global([role="alert"]) {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.invite > p,
+.memberDialog h2,
+.memberDialog p {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.invite > p:not(:global(.error)) {
+  color: var(--text-secondary);
+}
+
+.card > :global([role="alert"]) {
+  margin-top: 10px;
+}
+
+.codeBox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(104px, auto);
+  gap: 8px;
+}
+
+.codeBox > .action {
+  block-size: 48px;
+}
+
+.codeValue {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono, monospace);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  overflow-wrap: anywhere;
+}
+
+.copyCode {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding-inline: 12px;
+}
+
+.copyCode:hover {
+  border-color: var(--brand-primary);
+}
+
+.expiredCode {
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: normal;
+  text-align: center;
+}
+
+.copyCode > code {
+  font: inherit;
+}
+
+.copyCode > svg {
+  color: var(--brand-primary);
+}
+
+.expiry {
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.expiry strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.codePlaceholder {
+  color: var(--text-secondary);
+}
