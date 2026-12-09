@@ -64,7 +64,7 @@ class FamilyListScenarioTest {
 		MemberResult second = member("보라");
 		long pet = createPet.createReadyPet(owner.id(), "보리", "DOG", null).petId();
 		joinWithCode(owner.id(), pet, first.id());
-		joinWithCode(first.id(), pet, second.id()); // 가족이 만든 코드로도 들어온다
+		joinWithCode(owner.id(), pet, second.id());
 
 		for (MemberResult viewer : new MemberResult[] { owner, first, second }) {
 			list(viewer.id(), pet)

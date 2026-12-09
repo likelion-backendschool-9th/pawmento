@@ -418,7 +418,8 @@ class PetScenarioTest {
 		saveFamily.save(PetFamilyMember.join(petId, laterId, Instant.parse("2026-11-20T00:00:00Z")));
 		saveFamily.save(PetFamilyMember.join(petId, firstId, Instant.parse("2026-11-19T00:00:00Z")));
 		String formerOwnerCode = issueInvite(owner, petId);
-		issueInvite(later, petId);
+		// 가족은 초대 코드를 만들지 않는다 (#1079)
+		issueInviteCall(later, petId).andExpect(status().isForbidden());
 		doReturn(true).when(hasPetRecords).existsByPetId(petId);
 
 		mockMvc.perform(delete("/api/v1/pets/{petId}", petId).cookie(owner))
@@ -434,7 +435,7 @@ class PetScenarioTest {
 			"select count(*) from pet_family_members where pet_id = ? and member_id = ?", Long.class, petId, firstId))
 			.isZero();
 		assertThat(jdbc.queryForObject("select count(*) from pet_invite_codes where pet_id = ?", Long.class, petId))
-			.isOne();
+			.isZero();
 		joinInvite(loginAsNewMember(), formerOwnerCode).andExpect(status().isNotFound());
 	}
 
@@ -535,10 +536,13 @@ class PetScenarioTest {
 	}
 
 	private String issueInvite(Cookie cookie, long petId) throws Exception {
-		var result = mockMvc.perform(post("/api/v1/families/invite-codes").cookie(cookie)
-			.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":" + petId + "}"))
-			.andExpect(status().isCreated()).andReturn();
+		var result = issueInviteCall(cookie, petId).andExpect(status().isCreated()).andReturn();
 		return JsonPath.read(result.getResponse().getContentAsString(), "$.code");
+	}
+
+	private ResultActions issueInviteCall(Cookie cookie, long petId) throws Exception {
+		return mockMvc.perform(post("/api/v1/families/invite-codes").cookie(cookie)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":" + petId + "}"));
 	}
 
 	private ResultActions joinInvite(Cookie cookie, String code) throws Exception {

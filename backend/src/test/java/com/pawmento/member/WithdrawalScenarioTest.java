@@ -44,6 +44,9 @@ import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
 import com.pawmento.family.application.port.in.JoinFamilyCommand;
 import com.pawmento.family.application.port.in.JoinFamilyUseCase;
+import com.pawmento.family.application.port.out.SavePetInviteCodePort;
+import com.pawmento.family.application.service.InviteCodes;
+import com.pawmento.family.domain.PetInviteCode;
 import com.pawmento.global.security.AccessTokenCookie;
 import com.pawmento.member.application.port.out.IssueTokenPort;
 import com.pawmento.member.domain.MemberRole;
@@ -82,6 +85,12 @@ class WithdrawalScenarioTest {
 
 	@Autowired
 	private JoinFamilyUseCase joinFamily;
+
+	@Autowired
+	private SavePetInviteCodePort saveInviteCode;
+
+	@Autowired
+	private InviteCodes inviteCodes;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -233,8 +242,9 @@ class WithdrawalScenarioTest {
 		long owner = uniqueMemberId();
 		long pet = createPet.createReadyPet(owner, "하루", "DOG", null).petId();
 		joinFamily.join(new JoinFamilyCommand(memberId, issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code()));
-		String memberCode = issueInviteCode.issue(new IssueInviteCodeCommand(memberId, pet)).code();
 		String ownerCode = issueInviteCode.issue(new IssueInviteCodeCommand(owner, pet)).code();
+		// 새 발급은 예전 코드를 지우므로(#1079), 가족이 만들던 때의 코드는 소유주 발급 뒤에 넣는다
+		String memberCode = legacyCode(pet, memberId);
 		assertThat(memberships(pet, memberId)).isEqualTo(1);
 
 		mockMvc.perform(withdraw(cookie, RIGHT_PASSWORD)).andExpect(status().isNoContent());
@@ -290,7 +300,7 @@ class WithdrawalScenarioTest {
 		joinAs(b, a, pet);
 		joinAs(c, a, pet);
 		String aCode = issueInviteCode.issue(new IssueInviteCodeCommand(a, pet)).code();
-		String bCode = issueInviteCode.issue(new IssueInviteCodeCommand(b, pet)).code();
+		String bCode = legacyCode(pet, b);
 
 		mockMvc.perform(withdraw(cookie, transfersBody(pet, c))).andExpect(status().isNoContent());
 
@@ -491,6 +501,13 @@ class WithdrawalScenarioTest {
 		return """
 				{"password":"%s","transfers":[{"petId":%d,"toMemberId":%d}]}
 				""".formatted(PASSWORD, petId, toMemberId);
+	}
+
+	// #1079 전에는 가족도 코드를 만들었다. 그때 남은 코드처럼 발급자를 정해 저장소에 직접 넣는다
+	private String legacyCode(long pet, long issuer) {
+		String code = inviteCodes.newCode();
+		saveInviteCode.save(PetInviteCode.issue(pet, inviteCodes.hash(code), issuer, Instant.now()));
+		return code;
 	}
 
 	private long memberships(long pet, long member) {

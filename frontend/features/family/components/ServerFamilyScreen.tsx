@@ -12,6 +12,7 @@ import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
 import s from "./ServerFamilyScreen.module.css";
 import { messageOf } from "../../shell/utils/presentation";
 import type { FamilyList, FamilyMemberRow, FamilyPerson } from "../types/serverFamily";
+import { createInviteCodeRestore, forgetInviteCode, rememberInviteCode, type InviteCodeStore } from "../utils/inviteCodeMemory";
 
 type LoadError = { message: string; retry: boolean };
 type IssuedInvite = { code: string; receivedAt: number; deadline: number };
@@ -19,6 +20,16 @@ type IssuedInvite = { code: string; receivedAt: number; deadline: number };
 type Confirm = { kind: "remove"; member: FamilyMemberRow } | { kind: "leave" };
 
 const inviteLifetimeMs = 10 * 60 * 1_000;
+
+// 사생활 보호 모드처럼 저장소를 열 수 없으면 null이다. 그때는 초대 코드를 기억하지 않는다 (#1079)
+// 브라우저 전역은 utils가 아니라 화면에서만 쓴다 (#52-S9 경계 규칙)
+function browserStore(): InviteCodeStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 const dateTime = (iso: string) =>
   new Intl.DateTimeFormat("ko-KR", {
@@ -55,6 +66,9 @@ function FamilyBody({ petId }: { petId: string }) {
   const [actionError, setActionError] = useState("");
   const href = `/pets/manage/${encodeURIComponent(petId)}/family`;
   const server = sessionReady && sessionSource === "http" && !!account;
+  const accountId = account?.id ?? "";
+  // 기억한 코드의 확인과 새 발급·내보내기의 순서를 맞춘다 (#1084 리뷰)
+  const [inviteRestore] = useState(createInviteCodeRestore);
 
   // 상태는 서버 응답이 온 뒤의 콜백에서만 바꾼다
   useEffect(() => {
@@ -64,6 +78,21 @@ function FamilyBody({ petId }: { petId: string }) {
       (result) => {
         if (!active) return;
         setFamily(result);
+        // 소유주면 이 브라우저에 기억한 코드를 서버에 다시 확인해, 남아 있으면 같은 코드를 보여 준다 (#1079, 12/9 QA)
+        // 확인하는 사이 새 코드를 만들면 늦게 온 결과는 버린다 (#1084 리뷰)
+        if (result.owner.memberId === accountId) {
+          const requestedAt = performance.now();
+          inviteRestore.restore(browserStore(), accountId, petId,
+            (code) => dependencies.family.checkCode(petId, code)).then(
+            (restored) => {
+              if (active && restored)
+                setInvite({ code: restored.code, receivedAt: performance.now(), deadline: requestedAt + restored.remainingMs });
+            },
+            () => {
+              // 확인하지 못하면 기억한 코드를 보여 주지 않는다. 새로 만들면 예전 코드는 서버에서 지워진다
+            },
+          );
+        }
         void dependencies.accessiblePets.get(petId).then(
           (profile) => { if (active) setPet(profile); },
           () => { if (active) setPet(undefined); },
@@ -83,7 +112,7 @@ function FamilyBody({ petId }: { petId: string }) {
     return () => {
       active = false;
     };
-  }, [server, dependencies, petId, attempt]);
+  }, [server, dependencies, petId, attempt, accountId, inviteRestore]);
 
   // 대상이 정해져 내용이 그려진 뒤에 팝업을 연다
   useEffect(() => {
@@ -97,13 +126,17 @@ function FamilyBody({ petId }: { petId: string }) {
   }, [copyToast]);
 
   async function issue() {
+    // 진행 중인 복원 확인이 새 코드를 예전 코드로 덮지 않게 한다 (#1084 리뷰)
+    inviteRestore.invalidate();
     setBusy(true);
     setIssueError("");
     setCopyError("");
     setCopyToast(undefined);
     try {
       const requestedAt = performance.now();
-      const { code, remainingValidityMs } = await dependencies.family.issueCode(petId);
+      const { code, expiresAt, remainingValidityMs } = await dependencies.family.issueCode(petId);
+      // 화면을 나갔다 들어와도 같은 코드를 보여 주려고 이 브라우저에 기억한다 (#1079)
+      rememberInviteCode(browserStore(), accountId, petId, { code, expiresAt });
       // 요청 전체 시간을 빼면 응답이 늦게 와도 서버 만료를 넘겨 복사할 수 없다.
       // 배포 중 구 서버가 남은 시간을 보내지 않으면 발급 요청부터 기존 유효 기간을 잰다.
       const deadline = requestedAt + (remainingValidityMs ?? inviteLifetimeMs);
@@ -123,11 +156,15 @@ function FamilyBody({ petId }: { petId: string }) {
 
   // 새로: 소유주가 가족을 내보낸다. 끝나면 목록을 다시 불러온다
   async function removeMember(memberId: string) {
+    // 내보내면 서버가 코드를 모두 지운다. 진행 중인 복원 결과도 버린다
+    inviteRestore.invalidate();
     setBusy(true);
     setActionError("");
     try {
       await dependencies.family.removeMember(petId, memberId);
       setInvite(null);
+      // 내보내면 서버가 이 반려동물의 초대 코드를 모두 지운다. 기억한 코드도 함께 지운다 (#1079)
+      forgetInviteCode(browserStore(), accountId, petId);
       setCopyError("");
       setCopyToast(undefined);
       dialog.current?.close();
@@ -208,13 +245,16 @@ function FamilyBody({ petId }: { petId: string }) {
           <p className={s.label} lang="en">FAMILY</p>
           <div className={s.titleRow}>
             <h1>함께 기록하는 가족</h1>
-            <RecordActionButton
-              icon="plus"
-              aria-haspopup="dialog"
-              onClick={() => inviteDialog.current?.showModal()}
-            >
-              가족 초대
-            </RecordActionButton>
+            {/* 초대 코드는 소유주만 만든다 (#1079) */}
+            {isOwner && (
+              <RecordActionButton
+                icon="plus"
+                aria-haspopup="dialog"
+                onClick={() => inviteDialog.current?.showModal()}
+              >
+                가족 초대
+              </RecordActionButton>
+            )}
           </div>
         </header>
         <section className={s.card} aria-label="가족 구성원">
@@ -284,7 +324,7 @@ function FamilyBody({ petId }: { petId: string }) {
           <p>
             받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요.
             <br />
-            이 화면을 나가면 코드를 다시 볼 수 없어요.
+            코드가 남아 있는 동안은 이 화면에 다시 와도 같은 코드가 보여요.
           </p>
           {copyError && <p role="status">{copyError}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}

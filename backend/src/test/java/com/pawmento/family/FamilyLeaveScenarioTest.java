@@ -30,7 +30,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.pawmento.family.application.exception.FamilyAccessDeniedException;
 import com.pawmento.family.application.exception.InviteCodeNotFoundException;
 import com.pawmento.family.application.port.in.IssueInviteCodeCommand;
 import com.pawmento.family.application.port.in.IssueInviteCodeUseCase;
@@ -96,7 +95,7 @@ class FamilyLeaveScenarioTest {
 		// 코드는 써도 남으므로(#1046) 내보낸 가족이 처음 쓴 코드가 아직 유효하다
 		String joinedCode = issue.issue(new IssueInviteCodeCommand(owner, pet)).code();
 		join.join(new JoinFamilyCommand(family, joinedCode));
-		String familyCode = issue.issue(new IssueInviteCodeCommand(family, pet)).code();
+		String familyCode = legacyCode(pet, family);
 
 		removeCall(owner, family, pet).andExpect(status().isNoContent());
 
@@ -126,8 +125,8 @@ class FamilyLeaveScenarioTest {
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-		issue.issue(new IssueInviteCodeCommand(first, pet));
-		issue.issue(new IssueInviteCodeCommand(second, pet));
+		legacyCode(pet, first);
+		legacyCode(pet, second);
 		saveCodeByNonFamilyMember(pet, outsider);
 		removeCall(first, outsider, pet)
 				.andExpect(status().isForbidden())
@@ -163,7 +162,7 @@ class FamilyLeaveScenarioTest {
 		long family = uniqueMemberId();
 		long pet = pet(owner);
 		joinWithCode(owner, pet, family);
-		String familyCode = issue.issue(new IssueInviteCodeCommand(family, pet)).code();
+		String familyCode = legacyCode(pet, family);
 
 		leaveCall(family, pet).andExpect(status().isNoContent());
 
@@ -195,72 +194,6 @@ class FamilyLeaveScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#133-S18 [동시성] 발급이 먼저 잠그면 내보내기는 기다렸다가, 발급이 커밋한 뒤 멤버십과 그 코드를 함께 지운다")
-	void issueFirstThenRemove() throws Exception {
-		long owner = uniqueMemberId();
-		long family = uniqueMemberId();
-		long pet = pet(owner);
-		saveFamily(pet, family);
-		CountDownLatch checked = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		// 발급이 반려동물을 잠그고 B의 멤버십을 확인한 바로 그 순간 멈춘다
-		Mockito.doAnswer(invocation -> {
-			Object result = invocation.callRealMethod();
-			checked.countDown();
-			awaitQuietly(release);
-			return result;
-		}).when(families).existsByPetIdAndMemberId(eq(pet), eq(family));
-
-		try (var executor = Executors.newFixedThreadPool(2)) {
-			Future<String> issuing = executor.submit(() -> issue.issue(new IssueInviteCodeCommand(family, pet)).code());
-			assertThat(checked.await(5, TimeUnit.SECONDS)).isTrue();
-
-			Future<?> removing = executor.submit(() -> remove.remove(new RemoveFamilyMemberCommand(owner, pet, family)));
-			blockedOnPetsLock();
-			assertThat(removing.isDone()).isFalse();
-
-			release.countDown();
-			assertThat(issuing.get(10, TimeUnit.SECONDS)).hasSize(8);
-			removing.get(10, TimeUnit.SECONDS);
-		}
-		assertThat(memberships(pet, family)).isZero();
-		assertThat(codesBy(pet, family)).isZero();
-	}
-
-	@Test
-	@DisplayName("#133-S18 [동시성] 내보내기가 먼저 잠그면 발급은 기다렸다가, 내보내기가 커밋한 뒤 B가 가족이 아니어서 403이고 코드는 생기지 않는다")
-	void removeFirstThenIssue() throws Exception {
-		long owner = uniqueMemberId();
-		long family = uniqueMemberId();
-		long pet = pet(owner);
-		saveFamily(pet, family);
-		CountDownLatch deleted = new CountDownLatch(1);
-		CountDownLatch release = new CountDownLatch(1);
-		// 내보내기가 반려동물을 잠그고 B의 멤버십을 지운 바로 그 순간 멈춘다
-		Mockito.doAnswer(invocation -> {
-			Object result = invocation.callRealMethod();
-			deleted.countDown();
-			awaitQuietly(release);
-			return result;
-		}).when((DeletePetFamilyMemberPort) families).delete(eq(pet), eq(family));
-
-		try (var executor = Executors.newFixedThreadPool(2)) {
-			Future<?> removing = executor.submit(() -> remove.remove(new RemoveFamilyMemberCommand(owner, pet, family)));
-			assertThat(deleted.await(5, TimeUnit.SECONDS)).isTrue();
-
-			Future<String> issuing = executor.submit(() -> issue.issue(new IssueInviteCodeCommand(family, pet)).code());
-			blockedOnPetsLock();
-			assertThat(issuing.isDone()).isFalse();
-
-			release.countDown();
-			removing.get(10, TimeUnit.SECONDS);
-			assertThat(failureOf(issuing)).isInstanceOf(FamilyAccessDeniedException.class);
-		}
-		assertThat(memberships(pet, family)).isZero();
-		assertThat(codesBy(pet, family)).isZero();
-	}
-
-	@Test
 	@DisplayName("#133-S18 [동시성] 가입이 B의 코드를 읽고 잠금을 기다리는 사이 내보내기가 그 코드를 지우면, 이미 가족인 요청자도 409가 아니라 404다")
 	void removeRevokesCodeWhileJoinWaits() throws Exception {
 		long owner = uniqueMemberId();
@@ -269,7 +202,7 @@ class FamilyLeaveScenarioTest {
 		long pet = pet(owner);
 		saveFamily(pet, family);
 		saveFamily(pet, alreadyFamily);
-		String familyCode = issue.issue(new IssueInviteCodeCommand(family, pet)).code();
+		String familyCode = legacyCode(pet, family);
 		CountDownLatch deleted = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 		// 내보내기가 잠금을 쥐고 B의 멤버십을 지운 순간 멈춘다. 코드는 풀린 뒤 같은 트랜잭션에서 지운다
@@ -305,7 +238,7 @@ class FamilyLeaveScenarioTest {
 		long family = uniqueMemberId();
 		long pet = pet(owner);
 		saveFamily(pet, family);
-		issue.issue(new IssueInviteCodeCommand(family, pet));
+		legacyCode(pet, family);
 		Mockito.doThrow(new RuntimeException("테스트용 코드 삭제 실패"))
 				.when((DeletePetInviteCodesPort) inviteCodes).deleteAllForPet(eq(pet));
 
@@ -329,6 +262,13 @@ class FamilyLeaveScenarioTest {
 	private void saveCodeByNonFamilyMember(long pet, long issuer) {
 		// 발급 API는 비가족을 거절하므로 거절 요청이 보존해야 할 코드 행을 저장소에 직접 넣는다
 		saveInviteCode.save(PetInviteCode.issue(pet, codes.hash(codes.newCode()), issuer, Instant.now()));
+	}
+
+	// #1079 전에는 가족도 코드를 만들었다. 그때 남은 코드처럼 발급자를 정해 저장소에 직접 넣는다
+	private String legacyCode(long pet, long issuer) {
+		String code = codes.newCode();
+		saveInviteCode.save(PetInviteCode.issue(pet, codes.hash(code), issuer, Instant.now()));
+		return code;
 	}
 
 	private void joinWithCode(long issuer, long pet, long joiner) {
