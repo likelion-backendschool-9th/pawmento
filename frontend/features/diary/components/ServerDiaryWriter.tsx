@@ -7,7 +7,6 @@ import { useApp } from "@/app/AppProvider";
 import { today } from "@/lib/date";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { useConfirmNavigation } from "@/components/UnsavedChangesProvider";
 import { useDiaryConflictReview } from "../hooks/useDiaryConflictReview";
@@ -260,10 +259,17 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const locationVisibility = locationSharingPolicy === true
     ? "저장된 장소는 이 반려동물에 접근할 수 있는 가족에게도 기억핀으로 표시돼요."
     : locationSharingPolicy === false
-      ? "새로 저장한 장소와 기억핀은 작성자에게만 보여요."
+      ? diaryId ? "공유에 동의한 위치만 선택한 가족에게 보여요." : "새로 저장한 장소와 기억핀은 작성자에게만 보여요."
       : "저장된 장소를 볼 수 있는 사람은 위치 공유 설정에 따라 달라져요.";
+  const canUsePhotoLocation = uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation));
   const locationFields = <>
-    <ServerDiaryLocation compact={!diaryId} autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} visibilityNote={!diaryId ? locationVisibility : undefined} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={fieldsDisabled} onChange={changeLocation} />
+    <ServerDiaryLocation
+      autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick}
+      visibilityNote={locationVisibility} openRequest={pickRequest} attachmentsChanged={uploads.changed}
+      auto={autoLocation} canUsePhotoLocation={diaryId ? canUsePhotoLocation : undefined}
+      petId={petId} mode={pet.mode} previous={record?.location} value={location}
+      disabled={fieldsDisabled} onChange={changeLocation}
+    />
     {locationSharingPolicy === "failed" && canRevokeShare && <p role="alert">
       위치 공유 설정을 불러오지 못했어요.{" "}
       <button type="button" className="text-link" onClick={() => {
@@ -271,7 +277,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         setPolicyAttempt(attempt => attempt + 1);
       }}>공유 설정 다시 확인</button>
     </p>}
-    {locationSharingPolicy === false && canRevokeShare && <label>
+    {locationSharingPolicy === false && canRevokeShare && <label className={editorStyles.shareOption}>
       <input type="checkbox" checked={revokeShare} onChange={event => setRevokeShare(event.target.checked)} />
       이 다이어리의 지도 가족 공유 해제
     </label>}
@@ -282,24 +288,20 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   return <>
     {!ready && <ServerPetStatus />}
     <div hidden={!ready}>
-    {diaryId ? <>
-      <Link className="text-link" href={`/pets/${petId}/diary/${diaryId}`}>← 기록으로 돌아가기</Link>
-      <PageHeading title="우리의 이야기 다듬기" body="완벽한 문장보다 지금의 마음이면 충분해요." />
-    </> : <DiaryWriteHeading />}
-    <form onSubmit={submit} className={diaryId ? `${styles.editor} ${styles.diaryEditor} ${editorStyles.form}` : editorStyles.writeForm}>
+    <DiaryWriteHeading editing={!!diaryId} />
+    <form onSubmit={submit} className={editorStyles.writeForm}>
       <section className={styles.editorFields}>
         <fieldset disabled={fieldsDisabled} className={editorStyles.serverFields}>
           <div className={editorStyles.titleField}><label htmlFor="server-diary-title"><span>제목 <span className={editorStyles.required}>(필수)</span></span>
             <input id="server-diary-title" required aria-invalid={diaryTitleLength(draft.title) > 100} value={draft.title} onChange={e => change("title", e.target.value)} placeholder="오늘의 기억에 이름을 붙여 주세요" aria-describedby="server-title-count" />
           </label><small id="server-title-count">{diaryTitleLength(draft.title)} / 100자</small></div>
-          <MemoryDateField compact={!diaryId} value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
-          {diaryId && locationFields}
+          <MemoryDateField compact value={draft.recordedDate} mode={pet.mode} onChange={date => change("recordedDate", date)} />
           <label htmlFor="server-diary-content">우리의 이야기</label>
-          <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={diaryId ? 8 : 5} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
+          <textarea id="server-diary-content" value={draft.content} onChange={e => change("content", e.target.value)} rows={5} placeholder="오늘의 하루와 지금의 마음을 들려주세요." />
           <span className={styles.characterCount}>{draft.content.length.toLocaleString()} / 3,000</span>
         </fieldset>
-        <ServerDiaryAttachments compactPreviews={!diaryId} uploads={uploads} voice={voice} disabled={fieldsDisabled} acceptSelection={!conflictReview.busy && !submitting && !confirming} />
-        {!diaryId && <fieldset disabled={fieldsDisabled} className={editorStyles.serverFields}>{locationFields}</fieldset>}
+        <ServerDiaryAttachments compactPreviews uploads={uploads} voice={voice} disabled={fieldsDisabled} acceptSelection={!conflictReview.busy && !submitting && !confirming} />
+        <fieldset disabled={fieldsDisabled} className={editorStyles.serverFields}>{locationFields}</fieldset>
 
         {validation && <p className="error" role="alert">{validation}</p>}
         {conflictReview.message && <p role="status">{conflictReview.message}</p>}
