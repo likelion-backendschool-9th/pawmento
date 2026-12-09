@@ -110,13 +110,6 @@
   font-size: 11px;
 }
 
-.member > select {
-  flex-shrink: 0;
-  width: auto;
-  padding: 6px;
-  font-size: 11px;
-}
-
 .member > :global(.badge),
 .member > button {
   flex-shrink: 0;

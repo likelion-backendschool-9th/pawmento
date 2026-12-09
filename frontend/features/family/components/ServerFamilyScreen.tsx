@@ -7,8 +7,8 @@ import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { RecordActionButton } from "@/components/RecordAction";
 import type { ServerPet } from "../../pet/types/ServerPet";
-import { FamilyMembers, FamilyPage } from "./FamilyOverview";
-import s from "./FamilyOverview.module.css";
+import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
+import s from "./ServerFamilyScreen.module.css";
 import { messageOf } from "../../shell/utils/presentation";
 import type { FamilyList, FamilyMemberRow, FamilyPerson, InviteCode } from "../types/serverFamily";
 
@@ -184,8 +184,17 @@ function FamilyBody({ petId }: { petId: string }) {
 
   return (
     <>
-      <FamilyPage>
-        <FamilyMembers pet={pet} count={1 + family.members.length}>
+      <div className={s.page}>
+        <header className={s.heading}>
+          <p className={s.label} lang="en">FAMILY</p>
+          <h1>함께 기록하는 가족</h1>
+        </header>
+        <section className={s.card} aria-label="가족 구성원">
+          <div className={s.profile}>
+            <NavPetPortrait pet={pet} className={s.portrait} />
+            <h2>{pet?.name ?? "반려동물"}</h2>
+            <span className={s.count}>{1 + family.members.length}명</span>
+          </div>
           <PersonRow person={family.owner} note="기록과 가족을 관리해요." badge="소유주" />
           {family.members.map((member, index) => (
             <PersonRow
@@ -197,7 +206,7 @@ function FamilyBody({ petId }: { petId: string }) {
             />
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
-        </FamilyMembers>
+        </section>
         <section className={s.card}>
           <h2>가족 초대</h2>
           {code ? (
@@ -222,7 +231,7 @@ function FamilyBody({ petId }: { petId: string }) {
           {notice && <p role="status">{notice}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}
         </section>
-      </FamilyPage>
+      </div>
       <dialog
         ref={dialog}
         className="dialog"

@@ -2,9 +2,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
-import { RecordActionButton } from "@/components/RecordAction";
-import { FamilyMembers, FamilyPage } from "./FamilyOverview";
-import styles from "./FamilyOverview.module.css";
 import type { Pet } from "@/features/pet/types/Pet";
 import type { FamilyRole } from "@/features/family/types/family";
 import { useLife } from "@/features/shell/hooks/useLife";
@@ -12,6 +9,7 @@ import {
   LifeHeading,
   LifeStatus,
   LifeEmpty,
+  DemoNote,
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
 export function FamilyScreen({
@@ -120,144 +118,161 @@ export function FamilyScreen({
     }
   }
   return (
-    <FamilyPage>
-      <FamilyMembers pet={pet} count={1 + (family?.members.length ?? 0)}>
-        <div className={styles.member}>
-          <span className={styles.avatar} aria-hidden="true">
-            <Icon name="user" />
-          </span>
-          <div>
-            <strong>{owner ? life.actor.name : "소유자"}</strong>
-            <small>가족과 기록을 관리해요.</small>
+    <>
+      <LifeHeading
+        label="FAMILY SPACE"
+        title="함께 기록하는 가족"
+        subject={pet.name}
+        body="역할을 나누고, 같은 친구의 소중한 순간을 함께 남겨요."
+      />
+      <DemoNote>
+        같은 브라우저의 다른 데모 계정과 기록을 공유합니다. 링크를 외부로
+        보내거나 다른 기기에서 여는 실제 공유는 서버 연결 후 제공돼요.
+      </DemoNote>
+      <div className={s.twoGrid}>
+        <section className={s.panel}>
+          <div className={s.panelHeading}>
+            <h2>함께하는 가족</h2>
+            <span className="badge">{1 + (family?.members.length ?? 0)}명</span>
           </div>
-          <span className="badge">소유자</span>
-        </div>
-        {family?.members.map((member) => (
-          <div className={styles.member} key={member.id}>
-            <span className={styles.avatar} aria-hidden="true">{member.name.slice(0, 1)}</span>
+          <div className={s.memberRow}>
+            <span className={s.avatar}>
+              <Icon name="user" />
+            </span>
             <div>
-              <strong>{member.name}</strong>
-              <small>
-                {member.role === "EDITOR"
-                  ? "기록 작성·수정 가능"
-                  : "기록 열람 가능"}
-              </small>
+              <strong>{owner ? life.actor.name : "소유자"}</strong>
+              <small>가족과 기록을 관리해요.</small>
             </div>
-            {owner ? (
-              <>
+            <span className="badge">소유자</span>
+          </div>
+          {family?.members.map((member) => (
+            <div className={s.memberRow} key={member.id}>
+              <span className={s.avatar}>{member.name.slice(0, 1)}</span>
+              <div>
+                <strong>{member.name}</strong>
+                <small>
+                  {member.role === "EDITOR"
+                    ? "기록 작성·수정 가능"
+                    : "기록 열람 가능"}
+                </small>
+              </div>
+              {owner ? (
+                <>
+                  <select
+                    aria-label={`${member.name} 역할`}
+                    value={member.role}
+                    disabled={life.busy}
+                    onChange={(event) =>
+                      void life.run(
+                        () =>
+                          life.app.dependencies.life.changeFamilyRole(
+                            life.actor,
+                            pet.id,
+                            member.id,
+                            event.target.value as FamilyRole,
+                          ),
+                        "역할을 변경했어요.",
+                      )
+                    }
+                  >
+                    <option value="EDITOR">편집자</option>
+                    <option value="VIEWER">열람자</option>
+                  </select>
+                  <button
+                    className="icon-button danger"
+                    aria-label={`${member.name} 공유 해제`}
+                    onClick={() => {
+                      if (confirm("이 가족의 공유를 해제할까요?"))
+                        void life.run(async () => {
+                          await life.app.dependencies.life.removeFamilyMember(
+                            life.actor,
+                            pet.id,
+                            member.id,
+                          );
+                          await life.app.refresh();
+                        }, "공유를 해제했어요.");
+                    }}
+                  >
+                    <Icon name="close" size={17} />
+                  </button>
+                </>
+              ) : (
+                <span className="badge">
+                  {member.role === "EDITOR" ? "편집자" : "열람자"}
+                </span>
+              )}
+            </div>
+          ))}
+        </section>
+        <section className={s.panel}>
+          <h2>가족 초대</h2>
+          {owner ? (
+            <form
+              className="form-stack"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const result = await life.run(
+                  () =>
+                    life.app.dependencies.life.inviteFamily(
+                      life.actor,
+                      pet.id,
+                      role,
+                    ),
+                  "초대 링크를 만들었어요.",
+                );
+                if (result) setCreated(result.id);
+              }}
+            >
+              <label>
+                초대할 역할
                 <select
-                  aria-label={`${member.name} 역할`}
-                  value={member.role}
-                  disabled={life.busy}
+                  value={role}
                   onChange={(event) =>
-                    void life.run(
-                      () =>
-                        life.app.dependencies.life.changeFamilyRole(
-                          life.actor,
-                          pet.id,
-                          member.id,
-                          event.target.value as FamilyRole,
-                        ),
-                      "역할을 변경했어요.",
-                    )
+                    setRole(event.target.value as FamilyRole)
                   }
                 >
-                  <option value="EDITOR">편집자</option>
-                  <option value="VIEWER">열람자</option>
+                  <option value="EDITOR">편집자 — 기록 작성·수정</option>
+                  <option value="VIEWER">열람자 — 기록 조회</option>
                 </select>
-                <button
-                  className="icon-button danger"
-                  aria-label={`${member.name} 공유 해제`}
-                  onClick={() => {
-                    if (confirm("이 가족의 공유를 해제할까요?"))
-                      void life.run(async () => {
-                        await life.app.dependencies.life.removeFamilyMember(
-                          life.actor,
-                          pet.id,
-                          member.id,
-                        );
-                        await life.app.refresh();
-                      }, "공유를 해제했어요.");
-                  }}
-                >
-                  <Icon name="close" size={17} />
-                </button>
-              </>
-            ) : (
-              <span className="badge">
-                {member.role === "EDITOR" ? "편집자" : "열람자"}
-              </span>
-            )}
-          </div>
-        ))}
-      </FamilyMembers>
-      <section className={styles.card}>
-        <h2>가족 초대</h2>
-        {owner ? (
-          <form
-            className="form-stack"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const result = await life.run(
-                () =>
-                  life.app.dependencies.life.inviteFamily(
-                    life.actor,
-                    pet.id,
-                    role,
-                  ),
-                "초대 링크를 만들었어요.",
-              );
-              if (result) setCreated(result.id);
-            }}
-          >
-            <label>
-              초대할 역할
-              <select
-                value={role}
-                onChange={(event) =>
-                  setRole(event.target.value as FamilyRole)
-                }
-              >
-                <option value="EDITOR">편집자 — 기록 작성·수정</option>
-                <option value="VIEWER">열람자 — 기록 조회</option>
-              </select>
-            </label>
-            <p className="muted">
-              초대 링크는 같은 브라우저에서 7일 이내에 한 번 사용할 수 있어요.
-              소유권과 프로필 관리 권한은 공유되지 않습니다.
-            </p>
-            <RecordActionButton type="submit" icon="plus" full disabled={life.busy}>
-              초대 링크 만들기
-            </RecordActionButton>
-            {created && (
-              <div className={s.inviteLink}>
-                <code>
-                  {typeof location !== "undefined" ? location.origin : ""}
-                  /family/invite/{created}
-                </code>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => void copy(created)}
-                >
-                  링크 복사
-                </button>
-                <Link
-                  href={`/family/invite/${created}`}
-                  className="text-link"
-                >
-                  이 브라우저에서 참여 화면 보기
-                </Link>
-              </div>
-            )}
-          </form>
-        ) : (
-          <p>가족 초대와 역할 변경은 소유자만 할 수 있어요.</p>
-        )}
-      </section>
+              </label>
+              <p className="muted">
+                초대는 7일간 유효하며 한 번 사용할 수 있어요. 소유권과 프로필
+                관리 권한은 공유되지 않습니다.
+              </p>
+              <button className="button primary" disabled={life.busy}>
+                <Icon name="plus" size={16} />
+                초대 링크 만들기
+              </button>
+              {created && (
+                <div className={s.inviteLink}>
+                  <code>
+                    {typeof location !== "undefined" ? location.origin : ""}
+                    /family/invite/{created}
+                  </code>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => void copy(created)}
+                  >
+                    링크 복사
+                  </button>
+                  <Link
+                    href={`/family/invite/${created}`}
+                    className="text-link"
+                  >
+                    이 브라우저에서 참여 화면 보기
+                  </Link>
+                </div>
+              )}
+            </form>
+          ) : (
+            <p>가족 초대와 역할 변경은 소유자만 할 수 있어요.</p>
+          )}
+        </section>
+      </div>
       <LifeStatus error={life.error} />
       {owner && !!family?.invites.length && (
-        <section className={styles.card}>
+        <section className={s.panel}>
           <h2>발급한 초대</h2>
           <div className={s.tableWrap}>
             <table>
@@ -315,6 +330,6 @@ export function FamilyScreen({
           </div>
         </section>
       )}
-    </FamilyPage>
+    </>
   );
 }
