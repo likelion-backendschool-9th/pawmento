@@ -357,12 +357,17 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
 }) {
   const { deadline } = invite;
   const [now, setNow] = useState(invite.receivedAt);
+  const copyButton = useRef<HTMLButtonElement>(null);
+  const issueButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       const currentTime = performance.now();
+      if (currentTime >= deadline) {
+        window.clearInterval(timer);
+        if (document.activeElement === copyButton.current) issueButton.current?.focus();
+      }
       setNow(currentTime);
-      if (currentTime >= deadline) window.clearInterval(timer);
     }, 1_000);
     return () => window.clearInterval(timer);
   }, [deadline]);
@@ -375,28 +380,44 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
 
   return (
     <div className={s.codeBox}>
+      {active ? (
+        <>
+          <button
+            ref={copyButton}
+            type="button"
+            className={`${s.codeValue} ${s.copyCode}`}
+            autoFocus
+            aria-label={`초대 코드 복사 ${invite.code}`}
+            onClick={() => {
+              const currentTime = performance.now();
+              if (currentTime < deadline) {
+                onCopy(invite.code);
+              } else {
+                issueButton.current?.focus();
+                setNow(currentTime);
+              }
+            }}
+          >
+            <code>{invite.code}</code>
+            <Icon name="copy" size={15} />
+          </button>
+          <div className={s.expiry}>
+            <span>남은 시간</span>
+            <strong>{duration}</strong>
+          </div>
+        </>
+      ) : (
+        <div className={`${s.codeValue} ${s.expiredCode}`} role="status">만료된 코드입니다</div>
+      )}
       <button
+        ref={issueButton}
         type="button"
-        className={`${s.codeValue} ${s.copyCode}`}
-        disabled={!active}
-        autoFocus
-        aria-label={`초대 코드 복사 ${invite.code}`}
-        onClick={() => {
-          const currentTime = performance.now();
-          if (currentTime < deadline) onCopy(invite.code);
-          else setNow(currentTime);
-        }}
+        className={active ? `${s.action} ${s.reissue}` : s.action}
+        disabled={busy}
+        onClick={() => void onIssue()}
       >
-        <code>{invite.code}</code>
-        <Icon name="copy" size={15} />
-      </button>
-      <div className={s.expiry}>
-        <span>남은 시간</span>
-        <strong>{active ? duration : "만료됨"}</strong>
-      </div>
-      <button type="button" className={`${s.action} ${s.reissue}`} disabled={busy} onClick={() => void onIssue()}>
         <Icon name="plus" size={15} />
-        새 코드 생성
+        {active ? "새 코드 생성" : "다시 코드 생성"}
       </button>
     </div>
   );
