@@ -241,34 +241,22 @@ function FamilyBody({ petId }: { petId: string }) {
               <Icon name="close" size={18} />
             </button>
           </header>
-          <div className={s.codeBox}>
-            <div className={s.codeValue} aria-live="polite">
-              {code ? (
-                <code>{code.code}</code>
-              ) : (
-                <>
-                  <span className={s.codePlaceholder} aria-hidden="true">········</span>
-                  <span className="visually-hidden">초대 코드 발급 전</span>
-                </>
-              )}
+          {code ? (
+            <GeneratedInviteCode code={code} onCopy={copy} />
+          ) : (
+            <div className={s.codeBox}>
+              <div className={s.codeValue}>
+                <span className={s.codePlaceholder} aria-hidden="true">········</span>
+                <span className="visually-hidden">초대 코드 발급 전</span>
+              </div>
+              <button type="button" className={s.action} disabled={busy} onClick={() => void issue()}>
+                <Icon name="plus" size={15} />
+                코드 생성
+              </button>
             </div>
-            <button
-              type="button"
-              className={s.action}
-              disabled={!code && busy}
-              onClick={() => code ? copy(code.code) : void issue()}
-            >
-              <Icon name={code ? "copy" : "plus"} size={15} />
-              {code ? "코드 복사" : "코드 생성"}
-            </button>
-          </div>
-          {code && (
-            <p>
-              {dateTime(code.expiresAt)}까지 한 번만 사용할 수 있어요.
-              받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요.
-              이 화면을 나가면 코드를 다시 볼 수 없어요.
-            </p>
           )}
+          {code && <p>{dateTime(code.expiresAt)}까지 한 번만 사용할 수 있어요.</p>}
+          <p>받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요. 이 화면을 나가면 코드를 다시 볼 수 없어요.</p>
           {notice && <p role="status">{notice}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}
         </div>
@@ -324,6 +312,55 @@ function FamilyBody({ petId }: { petId: string }) {
         </div>
       </dialog>
     </>
+  );
+}
+
+function GeneratedInviteCode({ code, onCopy }: {
+  code: InviteCode;
+  onCopy: (value: string) => void;
+}) {
+  const expiresAt = Date.parse(code.expiresAt);
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    if (!(expiresAt > Date.now())) return;
+    const timer = window.setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      if (currentTime >= expiresAt) window.clearInterval(timer);
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
+
+  const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1_000));
+  const active = remaining > 0;
+  const hours = Math.floor(remaining / 3_600);
+  const minutes = Math.floor((remaining % 3_600) / 60);
+  const seconds = remaining % 60;
+  const duration = hours > 0 ? `${hours}시간 ${minutes}분`
+    : minutes > 0 ? `${minutes}분 ${seconds}초` : `${seconds}초`;
+
+  return (
+    <div className={s.codeBox}>
+      <button
+        type="button"
+        className={`${s.codeValue} ${s.copyCode}`}
+        disabled={!active}
+        autoFocus
+        aria-label={`초대 코드 복사 ${code.code}`}
+        onClick={() => {
+          if (Date.now() < expiresAt) onCopy(code.code);
+          else setNow(Date.now());
+        }}
+      >
+        <code>{code.code}</code>
+        <Icon name="copy" size={15} />
+      </button>
+      <div className={s.expiry}>
+        <span>남은 시간</span>
+        <strong>{active ? duration : "만료됨"}</strong>
+      </div>
+    </div>
   );
 }
 

@@ -181,7 +181,8 @@
 }
 
 .action:focus-visible,
-.closeInvite:focus-visible {
+.closeInvite:focus-visible,
+.copyCode:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -279,7 +280,7 @@
 
 .codeBox {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(104px, auto);
   gap: 8px;
 }
 
@@ -298,8 +299,45 @@
   overflow-wrap: anywhere;
 }
 
-.codeValue > code {
+.copyCode {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding-inline: 12px;
+}
+
+.copyCode:hover:not(:disabled) {
+  border-color: var(--brand-primary);
+}
+
+.copyCode:disabled {
+  opacity: 0.65;
+}
+
+.copyCode > code {
   font: inherit;
+}
+
+.copyCode > svg {
+  color: var(--brand-primary);
+}
+
+.expiry {
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.expiry strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .codePlaceholder {
