@@ -97,6 +97,15 @@ class PlacePersistenceAdapter
 				PlacePersistenceUnavailableException::new);
 	}
 
+	@Override
+	public int countDistinctVisibleByCategory(PlaceCategory category) {
+		return MapPersistenceOperations.execute(() -> (int) placeJpaRepository.findByCategory(category)
+			.stream()
+			.map(PlaceJpaEntity::visibleInfo)
+			.distinct()
+			.count(), PlacePersistenceUnavailableException::new);
+	}
+
 	// 추가·갱신·삭제를 한 트랜잭션으로 한다. 도중에 실패하면 모두 되돌아가서 지도가 일부만 바뀌는 일이 없다(#172-S5).
 	// 데이터베이스 오류를 이 메서드 안에서 만나도록 중간에 flush한다(커밋 때 나는 오류는 응용 예외로 바꿀 수 없어서)
 	@Override

@@ -1,7 +1,6 @@
 package com.pawmento.map.application.service;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +32,7 @@ import com.pawmento.map.domain.LocalDataPlaceFactory;
 import com.pawmento.map.domain.LocalDataRecord;
 import com.pawmento.map.domain.PlaceCategory;
 import com.pawmento.map.domain.PlaceDraft;
+import com.pawmento.map.domain.PlaceVisibleInfo;
 import com.pawmento.map.domain.PlaceOutcome;
 import com.pawmento.map.domain.ShelterPlaceFactory;
 import com.pawmento.map.domain.ShelterRecord;
@@ -108,7 +108,8 @@ class SyncPublicDataPlacesService implements SyncPublicDataPlacesUseCase {
 		for (LocalDataRecord record : unique.values()) {
 			tally.add(LocalDataPlaceFactory.create(category, record));
 		}
-		return apply(category, unique.size(), tally, PERMIT_MIN_KEEP_PERCENT, lock);
+		return apply(category, unique.size(), tally, storePlacesPort.countByCategory(category), PERMIT_MIN_KEEP_PERCENT,
+				lock);
 	}
 
 	// 보호센터. totalCount는 실제 행 수와 달라 믿지 않고, 한 번에 크게 요청해 받은 건수가 요청한 수보다 적을 때만 끝까지 받은 것으로 본다
@@ -149,13 +150,14 @@ class SyncPublicDataPlacesService implements SyncPublicDataPlacesUseCase {
 			throw PublicDataSyncFailedException.rejected(Reason.MISSING_FIELDS);
 		}
 		tally.mergeIdenticalPlaces();
-		return apply(PlaceCategory.SHELTER, records.size(), tally, SHELTER_MIN_KEEP_PERCENT, lock);
+		// 기존 장소도 같은 기준으로 합쳐 센다. 합치기 전 행이 저장돼 있으면, 원본이 그대로여도 합친 만큼 줄어 보여 막히기 때문이다(#1069)
+		int existing = storePlacesPort.countDistinctVisibleByCategory(PlaceCategory.SHELTER);
+		return apply(PlaceCategory.SHELTER, records.size(), tally, existing, SHELTER_MIN_KEEP_PERCENT, lock);
 	}
 
 	// 거른 뒤 저장할 건수가 기존 건수의 minKeepPercent% 미만이면 불완전한 수집일 수 있어 지도를 비우지 않는다
-	private SyncPublicDataPlacesResult apply(PlaceCategory category, int read, Tally tally, int minKeepPercent,
-			PlaceSyncLockPort.SyncLock lock) {
-		int existing = storePlacesPort.countByCategory(category);
+	private SyncPublicDataPlacesResult apply(PlaceCategory category, int read, Tally tally, int existing,
+			int minKeepPercent, PlaceSyncLockPort.SyncLock lock) {
 		if (existing > 0 && (long) tally.drafts.size() * 100 < (long) existing * minKeepPercent) {
 			throw PublicDataSyncFailedException.rejected(Reason.TOO_FEW_PLACES);
 		}
@@ -183,19 +185,14 @@ class SyncPublicDataPlacesService implements SyncPublicDataPlacesUseCase {
 		// 지도에 같은 장소가 여러 번 나오지 않게 하나만 남긴다. 동기화마다 같은 행이 남도록 등록번호가 가장 작은 행을 남긴다.
 		// 하나라도 다르면 어느 값이 맞는지 알 수 없어 그대로 둔다
 		void mergeIdenticalPlaces() {
-			Map<List<Object>, PlaceDraft> kept = new LinkedHashMap<>();
+			Map<PlaceVisibleInfo, PlaceDraft> kept = new LinkedHashMap<>();
 			for (PlaceDraft draft : drafts) {
-				kept.merge(visibleFields(draft), draft,
+				kept.merge(draft.visibleInfo(), draft,
 						(left, right) -> left.sourceId().compareTo(right.sourceId()) <= 0 ? left : right);
 			}
 			merged = drafts.size() - kept.size();
 			drafts.clear();
 			drafts.addAll(kept.values());
-		}
-
-		private static List<Object> visibleFields(PlaceDraft draft) {
-			return Arrays.asList(draft.name(), draft.address(), draft.phone(), draft.latitude(), draft.longitude(),
-					draft.open24h(), draft.open24hBasis(), draft.openingHours(), draft.closedDays());
 		}
 
 		void add(PlaceOutcome outcome) {

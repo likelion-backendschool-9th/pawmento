@@ -143,4 +143,15 @@ class PlaceSyncPersistenceTest {
 		assertThat(adapter.syncedAt(Set.of(PlaceCategory.SHELTER))).isEmpty();
 	}
 
+	@Test
+	@DisplayName("#1069 저장된 장소를 보이는 정보로 합쳐 센다. 관리번호만 다른 행은 하나로, 전화번호가 다르거나 종류가 다른 행은 따로 센다")
+	void countsStoredPlacesByVisibleInfo() {
+		adapter.replace(PlaceCategory.SHELTER, List.of(draft(PlaceCategory.SHELTER, "a", "센터", "02-1"),
+				draft(PlaceCategory.SHELTER, "b", "센터", "02-1"), draft(PlaceCategory.SHELTER, "c", "센터", "02-2")));
+		adapter.replace(PlaceCategory.HOSPITAL, List.of(draft(PlaceCategory.HOSPITAL, "h", "센터", "02-1")));
+
+		assertThat(adapter.countByCategory(PlaceCategory.SHELTER)).isEqualTo(3);
+		assertThat(adapter.countDistinctVisibleByCategory(PlaceCategory.SHELTER)).isEqualTo(2);
+	}
+
 }
