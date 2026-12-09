@@ -7,13 +7,15 @@ import {
   type PreviewReport,
 } from "../utils/adminPreviewData";
 import { createPreviewInquirySource } from "../utils/inquiryPreviewData";
+import { createPreviewNoticeSource } from "../utils/noticePreviewData";
 import { activationRange, errorPeriod, formatActivationRange } from "../utils/overviewState";
 import { AdminOverview, ErrorTable } from "./AdminOverview";
 import { AdminMemberPreview } from "./AdminMemberPreview";
 import { AdminInquiryManager } from "./AdminInquiryManager";
+import { AdminNoticeManager } from "./AdminNoticeManager";
 import { AdminQuestionManager } from "./AdminQuestionManager";
 import { AdminReportPreview } from "./AdminReportPreview";
-import { AdminWorkspace, previewHref, previewInquiryHref, previewQuestionHref, previewReportHref, previewSection } from "./AdminWorkspace";
+import { AdminWorkspace, previewHref, previewInquiryHref, previewNoticeHref, previewQuestionHref, previewReportHref, previewSection } from "./AdminWorkspace";
 import styles from "./AdminWorkspace.module.css";
 
 type ViewState = "ready" | "empty" | "loading" | "error" | "unauthorized" | "forbidden" | "uncollected";
@@ -28,6 +30,7 @@ export function AdminPreview() {
   // 예시 질문은 실제 화면과 같은 출처로 넘긴다. 초기화하면 새 출처로 바꾼다 (#750 화면과 데이터 흐름)
   const [questionSource, setQuestionSource] = useState(() => createPreviewQuestionSource());
   const [inquirySource, setInquirySource] = useState(() => createPreviewInquirySource());
+  const [noticeSource, setNoticeSource] = useState(() => createPreviewNoticeSource());
   // 데모 정지는 메뉴를 옮겨도 이어지고 초기화하면 처음으로 돌아간다 (#1017-S8)
   const [suspensionSource, setSuspensionSource] = useState(() => createPreviewSuspensionSource());
   const [revision, setRevision] = useState(0);
@@ -44,6 +47,7 @@ export function AdminPreview() {
     setData(createAdminPreview());
     setQuestionSource(createPreviewQuestionSource());
     setInquirySource(createPreviewInquirySource());
+    setNoticeSource(createPreviewNoticeSource());
     setSuspensionSource(createPreviewSuspensionSource());
     setRevision((value) => value + 1);
     setViewState("ready");
@@ -51,6 +55,7 @@ export function AdminPreview() {
     if (section === "reports") router.replace(previewReportHref(), { scroll: false });
     if (section === "questions") router.replace(previewQuestionHref(), { scroll: false });
     if (section === "inquiries") router.replace(previewInquiryHref(), { scroll: false });
+    if (section === "notices") router.replace(previewNoticeHref(), { scroll: false });
   }
 
   return <AdminWorkspace preview section={section} actions={
@@ -80,6 +85,7 @@ export function AdminPreview() {
           setMemberQuery(memberId);
           router.push(previewHref("members"));
         }} />}
+        {section === "notices" && <AdminNoticeManager source={noticeSource} href={previewNoticeHref} />}
         {section === "members" && <AdminMemberPreview reports={data.reports} suspensions={suspensionSource} query={memberQuery} onSearch={setMemberQuery} />}
         {section === "activity" && <ActivityPreview />}
         {section === "errors" && <section className={styles.panel}><h2>등록·사진 단계별 결과</h2><p>예시 수집 기간 {errorRange} (한국 시간)</p><ErrorTable rows={previewErrors(period)} detailed /></section>}

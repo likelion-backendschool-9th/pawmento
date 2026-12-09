@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { AdminInquiryScreen } from "./AdminInquiryScreen";
 import { AdminMemberScreen } from "./AdminMemberScreen";
+import { AdminNoticeScreen } from "./AdminNoticeScreen";
 import { AdminOverviewScreen } from "./AdminOverviewScreen";
 import { AdminQuestionScreen } from "./AdminQuestionScreen";
 import { AdminReportScreen } from "./AdminReportScreen";
@@ -15,6 +16,7 @@ import type { InquiryStatusFilter } from "../types/adminInquiry";
 import type { QuestionListFilter } from "../types/adminQuestion";
 import { toApiReportStatus, type ReportStatus } from "../utils/adminPreviewData";
 import { inquirySearch } from "../utils/inquiryListState";
+import { noticeSearch } from "../utils/noticeListState";
 import { questionSearch } from "../utils/questionListState";
 import { reportListSearch } from "../utils/reportListState";
 import styles from "./AdminWorkspace.module.css";
@@ -25,6 +27,7 @@ const sections = [
   { id: "members", label: "회원 조회", icon: "users", group: "운영" },
   { id: "questions", label: "질문 관리", icon: "question", group: "운영" },
   { id: "inquiries", label: "문의 관리", icon: "mail", group: "운영" },
+  { id: "notices", label: "공지 관리", icon: "edit", group: "운영" },
   { id: "activity", label: "유입·활성", icon: "chart", group: "분석" },
   { id: "errors", label: "서비스 오류", icon: "alert", group: "분석" },
   { id: "ai-postcards", label: "AI·엽서", icon: "mail", group: "분석" },
@@ -61,6 +64,11 @@ export function previewInquiryHref(target: { status?: InquiryStatusFilter; page?
   return previewHref("inquiries") + (suffix ? `&${suffix}` : "");
 }
 
+export function previewNoticeHref(target: { page?: number; noticeId?: number } = {}) {
+  const suffix = noticeSearch(target).toString();
+  return previewHref("notices") + (suffix ? `&${suffix}` : "");
+}
+
 export function previewSection(value: string | null) {
   return sections.find(({ id }) => id === value)?.id ?? "overview";
 }
@@ -81,7 +89,7 @@ export function PreviewPagination({ page, pageCount, label, onChange }: {
 
 const realSections: Partial<Record<string, AdminSection>> = {
   "/admin": "overview", "/admin/reports": "reports", "/admin/members": "members", "/admin/questions": "questions",
-  "/admin/inquiries": "inquiries",
+  "/admin/inquiries": "inquiries", "/admin/notices": "notices",
 };
 const realSectionIds = new Set(Object.values(realSections));
 
@@ -95,7 +103,7 @@ type WorkspaceProps =
   | { preview: true; section: AdminSection; children: ReactNode; actions: ReactNode };
 
 export function AdminWorkspace(props: WorkspaceProps) {
-  // 실제 화면은 서버와 연결된 운영 현황·신고 관리·회원 조회·질문 관리·문의 관리만 메뉴에 보인다 (#666-R1, #665-R2, #750-R3, #956-R3)
+  // 실제 화면은 서버와 연결된 운영 현황·신고 관리·회원 조회·질문 관리·문의 관리·공지 관리만 메뉴에 보인다 (#666-R1, #665-R2, #750-R3, #956-R3, #1065-R6)
   const visible = props.preview ? sections : sections.filter(({ id }) => realSectionIds.has(id));
   const realSection = props.preview ? undefined : realSections[props.pathname.replace(/\/$/, "")];
   const current = visible.find(({ id }) => id === (props.preview ? props.section : realSection));
@@ -165,6 +173,7 @@ export function AdminWorkspace(props: WorkspaceProps) {
             setMemberHandoff(memberId);
             router.push(realHref("members"));
           }} />
+          : realSection === "notices" ? <AdminNoticeScreen />
           : realSection === "overview" ? <AdminOverviewScreen />
           : <section className={styles.panel}>
             <p>업무 화면이 연결되면 관리자 메뉴에서 열 수 있어요.</p>
