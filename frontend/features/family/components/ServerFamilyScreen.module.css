@@ -295,10 +295,6 @@
   block-size: 48px;
 }
 
-.reissue {
-  grid-column: 2;
-}
-
 .codeValue {
   display: grid;
   place-items: center;

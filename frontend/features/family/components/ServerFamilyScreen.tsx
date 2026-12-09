@@ -359,13 +359,14 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
   const [now, setNow] = useState(invite.receivedAt);
   const copyButton = useRef<HTMLButtonElement>(null);
   const issueButton = useRef<HTMLButtonElement>(null);
+  const moveFocusOnExpiry = useRef(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       const currentTime = performance.now();
       if (currentTime >= deadline) {
         window.clearInterval(timer);
-        if (document.activeElement === copyButton.current) issueButton.current?.focus();
+        moveFocusOnExpiry.current = document.activeElement === copyButton.current;
       }
       setNow(currentTime);
     }, 1_000);
@@ -377,6 +378,13 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
   const minutes = Math.floor(remaining / 60);
   const seconds = remaining % 60;
   const duration = minutes > 0 ? `${minutes}분 ${seconds}초` : `${seconds}초`;
+
+  useEffect(() => {
+    if (!active && moveFocusOnExpiry.current) {
+      moveFocusOnExpiry.current = false;
+      issueButton.current?.focus();
+    }
+  }, [active]);
 
   return (
     <div className={s.codeBox}>
@@ -393,7 +401,7 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
               if (currentTime < deadline) {
                 onCopy(invite.code);
               } else {
-                issueButton.current?.focus();
+                moveFocusOnExpiry.current = document.activeElement === copyButton.current;
                 setNow(currentTime);
               }
             }}
@@ -407,18 +415,20 @@ function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
           </div>
         </>
       ) : (
-        <div className={`${s.codeValue} ${s.expiredCode}`} role="status">만료된 코드입니다</div>
+        <>
+          <div className={`${s.codeValue} ${s.expiredCode}`} role="status">만료된 코드입니다</div>
+          <button
+            ref={issueButton}
+            type="button"
+            className={s.action}
+            disabled={busy}
+            onClick={() => void onIssue()}
+          >
+            <Icon name="plus" size={15} />
+            코드 생성
+          </button>
+        </>
       )}
-      <button
-        ref={issueButton}
-        type="button"
-        className={active ? `${s.action} ${s.reissue}` : s.action}
-        disabled={busy}
-        onClick={() => void onIssue()}
-      >
-        <Icon name="plus" size={15} />
-        코드 생성
-      </button>
     </div>
   );
 }
