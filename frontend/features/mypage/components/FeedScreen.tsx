@@ -526,8 +526,10 @@ function FeedProfile({
           value={appearance}
           demo={demo}
           onClose={() => {
-            // 올렸지만 저장하지 못한 사진은 편집을 닫을 때 정리한다 (#1096 리뷰)
-            cancelUnusedProfilePhotos(app.dependencies.profileMediaUpload, uploadedPhotos.current);
+            // 올렸지만 저장하지 못한 사진은 편집을 닫을 때 정리한다 (#1096 리뷰).
+            // 프로필은 저장했는데 닉네임만 실패하고 닫으면, 저장한 사진은 정리하지 않는다
+            cancelUnusedProfilePhotos(app.dependencies.profileMediaUpload, uploadedPhotos.current,
+              [appearance.avatarAssetId ?? null, appearance.coverAssetId ?? null]);
             setEditing(false);
           }}
           onSave={async (next) => {
@@ -550,13 +552,14 @@ function FeedProfile({
               (file) => uploadProfilePhoto(upload, file),
             );
             await app.dependencies.feed.updateProfile({ bio: next.bio, avatarAssetId, coverAssetId });
-            // 사진·소개 저장이 실패했는데 닉네임만 바뀌지 않도록 닉네임은 마지막에 바꾼다 (#1096 리뷰)
-            cancelUnusedProfilePhotos(upload, uploadedPhotos.current, [avatarAssetId, coverAssetId]);
             setAppearance({ ...next, avatarAssetId, coverAssetId, avatarFile: undefined, coverFile: undefined });
+            // 사진·소개 저장이 실패했는데 닉네임만 바뀌지 않도록 닉네임은 마지막에 바꾼다 (#1096 리뷰)
             if (nicknameChanged) {
               await app.dependencies.auth.update(next.nickname);
               await app.reloadAccount();
             }
+            // 올린 사진 기록은 닉네임까지 바뀐 뒤에 비운다. 닉네임만 실패해 다시 저장하면 같은 사진 id를 다시 쓴다 (#1103 리뷰)
+            cancelUnusedProfilePhotos(upload, uploadedPhotos.current, [avatarAssetId, coverAssetId]);
             app.notify("프로필을 수정했어요.");
           }}
         />
