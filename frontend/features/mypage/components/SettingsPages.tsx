@@ -7,7 +7,6 @@ import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
 import { useLoginRedirect } from "@/features/community/hooks/usePosts";
-import { LEGAL_CONTACT_EMAIL } from "@/features/legal/legalDocument";
 import {
   EMPTY_NOTICE_LIST,
   formatNoticeDate,
@@ -15,11 +14,6 @@ import {
   NoticeListLoader,
   type NoticeList,
 } from "@/features/notice/utils/noticeList";
-import { LOCATION_WITHDRAWAL_OPEN, LOCATION_WITHDRAWAL_QUERY } from "@/features/inquiry/utils/inquiryForm";
-import {
-  locationWithdrawalMailto,
-  LOCATION_WITHDRAWAL_DAYS,
-} from "../utils/locationWithdrawalMail";
 import s from "./SettingsPages.module.css";
 
 export function SettingsPage({
@@ -46,77 +40,25 @@ export function SettingsPage({
 }
 export function PoliciesScreen() {
   return (
-    <SettingsPage title="약관·정책" body="PawMento의 이용 안내를 확인해요.">
-      <div className={s.list}>
+    <div className={s.policiesPage}>
+      <header className={s.policiesHeading}>
+        <p lang="en">TERMS &amp; POLICIES</p>
+        <h1>약관·정책</h1>
+      </header>
+      <section className={s.policyLinks} aria-label="약관·정책 메뉴">
         {[
           ["/terms/service", "서비스 이용약관"],
           ["/terms/privacy", "개인정보 수집·이용 동의"],
           ["/terms/location", "위치정보 이용약관"],
           ["/privacy-policy", "개인정보 처리방침"],
         ].map(([href, label]) => (
-          <Link key={href} href={href} className={s.row}>
+          <Link key={href} href={href}>
             <span>{label}</span>
             <Icon name="chevron" size={16} />
           </Link>
         ))}
-      </div>
-      {LOCATION_WITHDRAWAL_OPEN ? <InquiryWithdrawalCard /> : <MailWithdrawalCard />}
-    </SettingsPage>
-  );
-}
-// 위치정보 이용약관 제8조 ①: 철회는 문의하기로 요청한다. 위치 철회 유형을 골라 둔 채 연다 (#956-R6)
-function InquiryWithdrawalCard() {
-  return (
-    <section className={s.installPanel}>
-      <h2>위치정보 동의 철회</h2>
-      <p>
-        위치정보 이용 동의 철회는 문의하기로 요청할 수 있어요. 받은 날부터{" "}
-        {LOCATION_WITHDRAWAL_DAYS}일 안에 처리하고 내 문의 내역에서 알려
-        드려요.
-      </p>
-      <Link className={s.primaryButton} href={`/inquiry?category=${LOCATION_WITHDRAWAL_QUERY}`}>
-        <Icon name="mail" size={16} />
-        문의하기로 철회 요청하기
-      </Link>
-    </section>
-  );
-}
-
-// 문의하기 접수를 열기 전에는 지금처럼 제2조의 문의처로 메일을 보낸다 (#828-S6, PR #1011 리뷰)
-function MailWithdrawalCard() {
-  const [eraseStoredLocations, setEraseStoredLocations] = useState(false);
-  return (
-    <section className={s.installPanel}>
-      <h2>위치정보 동의 철회</h2>
-      <p>
-        위치정보 이용 동의 철회는 메일로 요청할 수 있어요. 가입한 이메일로
-        보내 주시면 받은 날부터 {LOCATION_WITHDRAWAL_DAYS}일 안에 처리하고
-        답장드려요.
-      </p>
-      <label className={s.supportingText}>
-        <input
-          type="checkbox"
-          checked={eraseStoredLocations}
-          onChange={(event) => setEraseStoredLocations(event.target.checked)}
-        />{" "}
-        저장된 위치도 지워 주세요
-      </label>
-      <button
-        className={s.primaryButton}
-        type="button"
-        onClick={() =>
-          window.location.assign(
-            locationWithdrawalMailto(
-              LEGAL_CONTACT_EMAIL,
-              eraseStoredLocations,
-            ),
-          )
-        }
-      >
-        <Icon name="mail" size={16} />
-        메일 앱으로 철회 요청하기
-      </button>
-    </section>
+      </section>
+    </div>
   );
 }
 export function NoticesScreen() {

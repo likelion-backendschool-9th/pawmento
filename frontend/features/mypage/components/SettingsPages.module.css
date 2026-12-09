@@ -272,29 +272,43 @@
   text-align: center;
 }
 
-.installPanel {
-  padding: 22px 18px;
-  border: 1px solid var(--border-default);
-  border-radius: 20px;
-  background: var(--surface-card);
+.policiesPage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
-.installPanel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  font-weight: 500;
+
+.policiesHeading p {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--mode-muted, #6f7d62);
 }
-.installPanel p {
-  margin: 0 0 20px;
+
+.policiesHeading h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
+
+.policyLinks a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding-block: 14px;
   font-size: 14px;
-  line-height: 1.8;
-  color: var(--text-secondary);
 }
-.installPanel .primaryButton {
-  width: 100%;
+
+.policyLinks a + a {
+  border-top: 1px solid var(--border-default);
 }
-.installPanel .supportingText {
-  margin: 14px 0 24px;
-  font-size: 12px;
+
+.policyLinks svg {
+  flex-shrink: 0;
 }
 /* 서버 공지 (#1065-R7): 펼친 영역의 등록·수정 시각, 다시 시도와 더 보기 */
 .notice > p.noticeTimes {
