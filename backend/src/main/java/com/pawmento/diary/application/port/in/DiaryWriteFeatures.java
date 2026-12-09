@@ -9,7 +9,14 @@ public record DiaryWriteFeatures(
     DiaryLocationChange location,
     List<DiaryPhotoLocation> expectedLocations,
     String locationShareToken,
-    DiaryLocationShareCandidate locationShareCandidate) {
+    DiaryLocationShareCandidate locationShareCandidate,
+    String locationWriteProof) {
+  public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location,
+      List<DiaryPhotoLocation> expectedLocations, String locationShareToken,
+      DiaryLocationShareCandidate locationShareCandidate) {
+    this(attachmentIds, location, expectedLocations, locationShareToken, locationShareCandidate, null);
+  }
+
   public DiaryWriteFeatures(List<Long> attachmentIds, DiaryLocationChange location,
       List<DiaryPhotoLocation> expectedLocations) {
     this(attachmentIds, location, expectedLocations, null, null);

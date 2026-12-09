@@ -42,7 +42,8 @@ public class GetMediaLocationCandidatesService implements GetMediaLocationCandid
               a.getLocationConsent().revision(),
               point == null ? null : point.latitude(),
               point == null ? null : point.longitude(),
-              point == null ? null : point.placeName()));
+              point == null ? null : point.placeName(),
+              a.getLocationConsent().grantedAt()));
     }
     return List.copyOf(result);
   }

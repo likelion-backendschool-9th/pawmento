@@ -18,6 +18,7 @@ public class DiaryLocationPreparation {
   private final LocationDisclosureGatePort gate;
   private final RecordDiaryLocationUsagePort usage;
   private final RequireDiaryLocationConsentPort consent;
+  private final DiaryLocationWriteAuthorization authorization;
 
   boolean needsDisclosure(EditDiaryEntryCommand c) {
     if (c.features().location().kind() == DiaryLocationChange.Kind.AUTO) return true;
@@ -44,6 +45,7 @@ public class DiaryLocationPreparation {
         c.petId(),
         java.util.List.of(),
         c.features().attachmentIds() == null ? java.util.List.of() : c.features().attachmentIds());
+    verifyNewLocation(c.memberId(), c.petId(), c.features(), null, revision);
     return resolve(
         c.memberId(),
         c.petId(),
@@ -67,6 +69,9 @@ public class DiaryLocationPreparation {
       entry.changeTitle(c.memberId(), c.titleChange().title(), clock.instant());
     entry.edit(c.memberId(), c.content(), c.recordedDate(), clock.instant(), !ids.isEmpty());
     media.validate(c.memberId(), c.petId(), attachments.find(entry.getId()), ids);
+    verifyNewLocation(c.memberId(), c.petId(), c.features(), entry.getLocationIntent(), revision);
+    if (authorization.accountBased() && c.features().attachmentIds() == null
+        && c.features().location().kind() == DiaryLocationChange.Kind.KEEP) return c.features();
     return resolve(
         c.memberId(),
         c.petId(),
@@ -75,6 +80,12 @@ public class DiaryLocationPreparation {
         entry.getLocationIntent(),
         c.features(),
         revision);
+  }
+
+  private void verifyNewLocation(Long member, Long pet, DiaryWriteFeatures features,
+      com.pawmento.diary.domain.DiaryLocationIntent previous, Long revision) {
+    if (authorization.accountBased() && DiaryWritePolicy.writesLocation(features, previous))
+      authorization.require(member, pet, DiaryWritePolicy.requireRevision(revision), features.locationWriteProof());
   }
 
   private DiaryWriteFeatures resolve(
@@ -88,9 +99,16 @@ public class DiaryLocationPreparation {
     if (f.location().kind() == DiaryLocationChange.Kind.AUTO
         || DiaryWritePolicy.keepsSavedAuto(f.location().kind(), original)) {
       var snapshots = media.locations(member, pet, previous, ids);
-      var value =
-          DiaryAutomaticLocations.select(
-              snapshots, original, f.location().kind() == DiaryLocationChange.Kind.AUTO);
+      var usable = snapshots;
+      if (authorization.accountBased()) {
+        var revokedAt = consent.lastRevokedAt(member);
+        if (revokedAt != null)
+          usable = snapshots.stream()
+              .filter(photo -> photo.consentGrantedAt() != null && photo.consentGrantedAt().isAfter(revokedAt))
+              .toList();
+      }
+      var value = DiaryAutomaticLocations.select(
+          usable, original, f.location().kind() == DiaryLocationChange.Kind.AUTO);
       if (value.hasCoordinates() && value.placeName() == null && !value.equals(original))
         value =
             com.pawmento.diary.domain.DiaryLocationIntent.automatic(
@@ -101,7 +119,7 @@ public class DiaryLocationPreparation {
                 value.consentRevision());
       return new DiaryWriteFeatures(
           f.attachmentIds(), new DiaryLocationChange(f.location().kind(), value), snapshots,
-          f.locationShareToken(), f.locationShareCandidate());
+          f.locationShareToken(), f.locationShareCandidate(), f.locationWriteProof());
     }
     var change = f.location();
     if (change.kind() != DiaryLocationChange.Kind.MANUAL || change.intent().placeName() != null)
@@ -110,7 +128,7 @@ public class DiaryLocationPreparation {
     var name = lookup(member, revision, false, v.latitude(), v.longitude());
     return new DiaryWriteFeatures(
         f.attachmentIds(), DiaryLocationChange.manual(v.latitude(), v.longitude(), name),
-        null, f.locationShareToken(), f.locationShareCandidate());
+        null, f.locationShareToken(), f.locationShareCandidate(), f.locationWriteProof());
   }
 
   private String address(Long member, Long revision, double latitude, double longitude) {

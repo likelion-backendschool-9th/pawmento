@@ -16,6 +16,31 @@ const manual = { mode: "MANUAL" as const, latitude: 0, longitude: -73.5, placeNa
 const auto = { ...manual, mode: "AUTO" as const, sourceAssetId: "81" };
 const entry: DiaryReadEntry = { ...draft, diaryId: "51", petId: "7", createdBy: "7", author: { memberId: "7", displayName: "가족" }, version: 4, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", location: none, attachments: [{ assetId: "81", type: "IMAGE", available: true, mimeType: "image/png", sizeBytes: 12, width: 1, height: 1, durationMs: null, contentUrl: "/api/v1/diaries/51/attachments/81?petId=7", thumbnailUrl: null }] };
 
+test("#1120-S1 서버의 계정 공유 정책과 저장 확인값을 읽고 위치 저장 및 AUTO 첨부 교체에 전달한다", async () => {
+  const requests: { url: string; body?: Record<string, unknown> }[] = [];
+  const api = createDiaryWriteApi(createApiClient({ fetch: async (input, init) => {
+    const url = String(input);
+    requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.endsWith("/location-write-proof")) return Response.json({ accountBased: true });
+    if (url.includes("/location-write-proof?")) {
+      return Response.json({ accountBased: true, memberId: "7", token: "write-proof" });
+    }
+    return Response.json(entry);
+  } }));
+  assert.equal(await api.locationWritePolicy(), true);
+  const proof = await api.locationWriteProof("7");
+  assert.equal(proof.memberId, "7");
+  const token = proof.token ?? undefined;
+  await api.create("7", draft, ["81"], { mode: "AUTO" }, undefined, undefined, token);
+  await api.edit("7", "51", 3, draft, ["81"], undefined, undefined, token);
+  assert.deepEqual(requests, [
+    { url: "/api/v1/diaries/location-write-proof", body: undefined },
+    { url: "/api/v1/diaries/location-write-proof?petId=7", body: {} },
+    { url: "/api/v1/diaries?petId=7", body: { ...draft, attachmentIds: [81], location: { mode: "AUTO" }, locationWriteProof: token } },
+    { url: "/api/v1/diaries/51?petId=7", body: { ...draft, attachmentIds: [81], version: 3, locationWriteProof: token } },
+  ]);
+});
+
 test("#444-S2 위치 생략·NONE·AUTO·MANUAL을 명시적 인자로만 직렬화하고 잘못된 위치는 전송하지 않는다", async () => {
   const bodies: Record<string, unknown>[] = [];
   const api = createDiaryWriteApi(createApiClient({ fetch: async (_url, init) => { bodies.push(JSON.parse(String(init?.body))); return Response.json(entry); } }));

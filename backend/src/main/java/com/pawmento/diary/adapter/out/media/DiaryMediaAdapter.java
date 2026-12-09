@@ -37,7 +37,8 @@ public class DiaryMediaAdapter implements DiaryMediaPort {
                     p.revision(),
                     p.latitude(),
                     p.longitude(),
-                    p.placeName()))
+                    p.placeName(),
+                    p.consentGrantedAt()))
         .toList();
   }
 

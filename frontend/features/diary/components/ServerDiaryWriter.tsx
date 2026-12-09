@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { today } from "@/lib/date";
+import { ApiError } from "@/lib/http/apiClient";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -90,17 +91,26 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const withLocation = savesLocation({ sent: outgoingLocation, savedMode: record?.location?.mode, attachmentsChanged: uploads.changed });
   const recomputesOnly = withLocation && !outgoingLocation;
   const [locationSaveNotice, setLocationSaveNotice] = useState(false);
+  const [accountLocationSharing, setAccountLocationSharing] = useState<boolean>();
+  const { diaryWrite } = app.dependencies;
+  useEffect(() => {
+    let current = true;
+    void diaryWrite.locationWritePolicy().then(accountBased => {
+      if (current) setAccountLocationSharing(previous => previous ?? accountBased);
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [diaryWrite]);
   const [sharePreview, setSharePreview] = useState<DiarySharePreview>();
   const [confirmedShareLocation, setConfirmedShareLocation] = useState<string>();
   const [shareLoading, setShareLoading] = useState(false);
   const [shareError, setShareError] = useState("");
   const [revokeShare, setRevokeShare] = useState(false);
-  const shareLocation = diaryId ? undefined
+  const shareLocation = diaryId || accountLocationSharing !== false ? undefined
     : diaryShareLocationKey(outgoingLocation, autoLocation.candidate, uploads.compositionRevision);
   const canOfferShare = shareLocation !== undefined;
   const shareChecked = canOfferShare && confirmedShareLocation === shareLocation;
   if (confirmedShareLocation !== undefined && !shareChecked) setConfirmedShareLocation(undefined);
-  const shareToken = diaryId ? (revokeShare ? "" : undefined)
+  const shareToken = diaryId ? (revokeShare && accountLocationSharing === false ? "" : undefined)
     : canOfferShare && shareChecked ? sharePreview?.token ?? undefined : undefined;
   // 동의 확인부터 저장까지 한 번의 제출이다. 확인하는 동안 편집과 다시 저장을 잠그고, 그래도 입력이 바뀌면 그 제출을 버린다(#716 리뷰)
   const [checkingConsent, setCheckingConsent] = useState(false);
@@ -180,12 +190,29 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     const snapshot = { petId, accountId: app.account!.id, diaryId, version: record?.version, draft: { ...draft }, ids: [...uploads.ids], knownDiaryIds: knownIds(), previousLocation: record?.location ? { ...record.location } : record?.location, attachmentsChanged: uploads.changed, location: sent ? { ...sent } : undefined, automaticCandidate: submissionAutomaticCandidate(sent, checkAuto, autoLocation.candidate) };
     abandoned.current = false;
     if (withLocation) { checking.current = true; setCheckingConsent(true); }
+    let proof: Awaited<ReturnType<typeof diaryWrite.locationWriteProof>> | undefined;
     let step: Awaited<ReturnType<typeof saveAfterLocationCheck>>;
     try {
-      step = await saveAfterLocationCheck({ withLocation, consentNow: locationConsentNow, inputKey: () => latestInput.current, active: () => mounted.current && !abandoned.current, save: () =>
+      step = await saveAfterLocationCheck({ withLocation, consentNow: async () => {
+        const consent = await locationConsentNow();
+        if (consent !== "consented" || !mounted.current || abandoned.current) return consent;
+        try {
+          proof = await diaryWrite.locationWriteProof(petId);
+          if (proof.memberId !== snapshot.accountId) return "other-member";
+          if (mounted.current && !abandoned.current) setAccountLocationSharing(proof.accountBased);
+          return "consented";
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.code === "LOCATION_CONSENT_REQUIRED") return "required";
+          throw cause;
+        }
+      }, inputKey: () => latestInput.current, active: () => mounted.current && !abandoned.current, save: () =>
       mutation.run(() => {
         uploads.markSubmitted();
-        return diaryId && record ? app.dependencies.diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, shareToken) : app.dependencies.diaryWrite.create(petId, draft, uploads.ids, sent, shareToken, autoLocation.candidate);
+        const legacyShare = proof?.accountBased ? undefined : shareToken;
+        const locationProof = proof?.token ?? undefined;
+        return diaryId && record
+          ? diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, legacyShare, locationProof)
+          : diaryWrite.create(petId, draft, uploads.ids, sent, legacyShare, autoLocation.candidate, locationProof);
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
         router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
@@ -198,7 +225,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         }
       }) });
     } catch {
-      if (mounted.current) setValidation("위치정보 동의 상태를 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요.");
+      if (mounted.current) setValidation("일기 위치 저장을 확인하지 못했어요. 잠시 뒤 다시 저장하거나 위치를 빼고 저장해 주세요.");
       return;
     } finally {
       checking.current = false;
@@ -283,7 +310,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
             {sharePreview && !sharePreview.token && <p role="status">지금은 지도를 가족에게 공유할 수 없어요.</p>}
             {shareError && <p role="alert">{shareError}</p>}
           </div>}
-          {diaryId && record?.location && record.location.latitude !== null && <label>
+          {accountLocationSharing === false && diaryId && record?.location && record.location.latitude !== null && <label>
             <input type="checkbox" checked={revokeShare} onChange={event => setRevokeShare(event.target.checked)} />
             이 다이어리의 지도 가족 공유 해제
           </label>}

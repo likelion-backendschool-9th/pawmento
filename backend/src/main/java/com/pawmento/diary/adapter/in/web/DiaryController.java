@@ -2,6 +2,7 @@ package com.pawmento.diary.adapter.in.web;
 
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.exception.DiaryLocationShareConflictException;
+import com.pawmento.diary.application.exception.DiaryLocationWriteProofException;
 import com.pawmento.global.error.ErrorCode;
 import com.pawmento.global.error.ErrorResponse;
 import com.pawmento.global.security.LoginMember;
@@ -28,6 +29,26 @@ public class DiaryController {
 
   private final GetDiaryFileUseCase files;
   private final IssueDiaryLocationSharePreviewUseCase sharePreview;
+  private final IssueDiaryLocationWriteProofUseCase writeProof;
+
+  @GetMapping("/location-write-proof")
+  ResponseEntity<java.util.Map<String, Boolean>> locationWritePolicy() {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(java.util.Map.of("accountBased", writeProof.accountBased()));
+  }
+
+  @PostMapping("/location-write-proof")
+  ResponseEntity<IssueDiaryLocationWriteProofUseCase.Proof> locationWriteProof(
+      @LoginMember Long memberId, HttpServletRequest http) {
+    Long petId = DiaryQueryParameters.parse(http.getQueryString(), "petId").petId();
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(writeProof.issue(memberId, petId));
+  }
+
+  @ExceptionHandler(DiaryLocationWriteProofException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  ErrorResponse writeProofConflict(DiaryLocationWriteProofException cause) {
+    return new ErrorResponse(ErrorCode.DIARY_LOCATION_WRITE_PROOF_REQUIRED, cause.getMessage());
+  }
 
   @ExceptionHandler(DiaryLocationShareConflictException.class)
   @ResponseStatus(HttpStatus.CONFLICT)

@@ -21,7 +21,7 @@ public class EditDiaryEntryTransaction {
   private final java.time.Clock clock;
   private final DiaryLocationManager location;
   private final RecordDiaryLocationUsagePort usage;
-  private final RequireDiaryLocationConsentPort consent;
+  private final DiaryLocationWriteAuthorization authorization;
 
   @Transactional
   // revision: 회원 위치 게이트 안에서 처음 읽은 동의 세대. 위치를 쓰지 않는 저장이면 null이다
@@ -32,8 +32,12 @@ public class EditDiaryEntryTransaction {
     entry.requireAuthor(c.memberId());
     DiaryEntryAccess.version(entry, c.version());
     // 위치를 쓰는 저장(저장된 AUTO의 첨부 변경 포함)은 반려동물 잠금 전에 회원 동의와 세대를 확인하고 회원 행을 잡는다 (#678-S3, #776)
-    if (DiaryWritePolicy.writesLocation(c.features(), entry.getLocationIntent()))
-      consent.requireConsent(c.memberId(), DiaryWritePolicy.requireRevision(revision));
+    boolean writesLocation = DiaryWritePolicy.writesLocation(c.features(), entry.getLocationIntent());
+    int consentVersion = writesLocation
+        ? authorization.require(c.memberId(), c.petId(), DiaryWritePolicy.requireRevision(revision),
+            c.features().locationWriteProof())
+        : 0;
+    boolean accountBased = consentVersion > 0 || authorization.accountBased();
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     entry = DiaryEntryAccess.locked(load, c.petId(), c.diaryId());
     DiaryEntryAccess.version(entry, c.version());
@@ -63,7 +67,7 @@ public class EditDiaryEntryTransaction {
     entry.edit(c.memberId(), c.content(), c.recordedDate(), clock.instant(), !next.isEmpty());
     if (explicit || c.features().expectedLocations() != null)
       entry.changeLocation(c.memberId(), c.features().location().intent(), clock.instant());
-    sharing.requireConfirmedLocation(c.features(), entry.getLocationIntent());
+    if (!accountBased) sharing.requireConfirmedLocation(c.features(), entry.getLocationIntent());
     var saved = save.save(entry);
     attachments.replace(entry.getId(), next);
     media.change(c.memberId(), c.petId(), previous, next);
@@ -72,7 +76,8 @@ public class EditDiaryEntryTransaction {
     var intent = saved.getLocationIntent();
     if ((explicit || c.features().expectedLocations() != null) && intent != null && intent.hasCoordinates())
       usage.recordDiaryLocation(c.memberId(), intent.mode() == DiaryLocationIntent.Mode.AUTO);
-    String shareToken = c.features().locationShareToken();
+    if (writesLocation || explicit) authorization.store(saved.getId(), intent, consentVersion, revision);
+    String shareToken = accountBased ? null : c.features().locationShareToken();
     if (shareToken != null)
       sharing.replace(c.memberId(), c.petId(), saved.getId(), shareToken);
     if (shareToken == null && !java.util.Objects.equals(previousLocation, intent))

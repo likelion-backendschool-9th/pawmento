@@ -24,6 +24,7 @@ public record EditDiaryEntryRequest(
     @JsonDeserialize(using = StrictJson.class) List<Long> attachmentIds,
     @Valid @JsonDeserialize(using = StrictJson.class) DiaryLocationRequest location,
     @JsonDeserialize(using = StrictJson.class) String locationShareToken,
+    @JsonDeserialize(using = StrictJson.class) String locationWriteProof,
     @Valid @JsonDeserialize(using = StrictJson.class) DiaryLocationShareCandidateRequest locationShareCandidate,
     // 아래 세 필드는 받는 값이 아니다. 작성자 위조를 막으려고 두었고, 값이 오면 명시적 null이어도 400이다
     @Null(message = DiaryRequestValues.MESSAGE) @JsonDeserialize(using = StrictJson.class) Object author,
@@ -36,7 +37,7 @@ public record EditDiaryEntryRequest(
     return new DiaryWriteFeatures(
         attachmentIds, location == null ? DiaryLocationChange.keep() : location.change(),
         null, locationShareToken,
-        locationShareCandidate == null ? null : locationShareCandidate.candidate());
+        locationShareCandidate == null ? null : locationShareCandidate.candidate(), locationWriteProof);
   }
 
   DiaryTitleChange titleChange() {

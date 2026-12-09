@@ -40,6 +40,16 @@ class DiaryLocationConsentAdapter implements RequireDiaryLocationConsentPort {
 
   @Override
   public void requireConsent(Long memberId, long expectedRevision) {
-    if (enabled()) checkLocationConsentUseCase.requireConsent(memberId, expectedRevision);
+    if (enabled()) requireCurrentAccountConsent(memberId, expectedRevision);
+  }
+
+  @Override
+  public java.time.Instant lastRevokedAt(Long memberId) {
+    return getLocationConsentUseCase.get(new GetLocationConsentQuery(memberId)).lastRevokedAt();
+  }
+
+  @Override
+  public void requireCurrentAccountConsent(Long memberId, long expectedRevision) {
+    checkLocationConsentUseCase.requireConsent(memberId, expectedRevision);
   }
 }
