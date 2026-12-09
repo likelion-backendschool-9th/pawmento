@@ -207,10 +207,17 @@ function NoticeEditor({ notice, source, intentNow, onDenied, onSaved, onCleared,
   const [busy, setBusy] = useState(false);
 
   // 실패한 변경은 자동으로 다시 보내지 않는다. 입력은 그대로 두고 오류 종류에 맞게 안내만 바꾼다 (#1065-R6)
-  function fail(cause: unknown, fallback: string) {
+  // started는 요청을 보낼 때의 이동 값이다. 그사이 다른 공지·새 공지·다른 페이지를 요청했으면 공용 안내를 쓰지 않는다
+  function fail(cause: unknown, fallback: string, started: number) {
     const code = errorCode(cause);
     const block = deniedCode(code);
     if (block) return onDenied(block);
+    // 404면 목록은 늘 다시 읽고, 안내는 요청 당시의 선택이 그대로일 때만 보인다 (PR #1102 재리뷰)
+    if (code === "NOT_FOUND") {
+      if (mounted.current && intentNow() === started) onMessage(notFound);
+      if (mounted.current) setBusy(false);
+      return onListChanged();
+    }
     if (!mounted.current) return;
     setBusy(false);
     if (code === "VALIDATION") {
@@ -219,10 +226,6 @@ function NoticeEditor({ notice, source, intentNow, onDenied, onSaved, onCleared,
       return setErrors({ ...noErrors, [field ?? "form"]: text });
     }
     if (code === "CONFLICT") return setConflict(true);
-    if (code === "NOT_FOUND") {
-      onMessage(notFound);
-      return onListChanged();
-    }
     setErrors({ ...noErrors, form: fallback });
   }
 
@@ -247,7 +250,7 @@ function NoticeEditor({ notice, source, intentNow, onDenied, onSaved, onCleared,
       setConflict(false);
       setLatestShown(false);
       onSaved(result, loaded === null);
-    }, (cause) => fail(cause, "일시적으로 공지를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."));
+    }, (cause) => fail(cause, "일시적으로 공지를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.", started));
   }
 
   function remove() {
@@ -263,7 +266,7 @@ function NoticeEditor({ notice, source, intentNow, onDenied, onSaved, onCleared,
     source.remove(loaded.id, loaded.version).then(done, (cause) => {
       // 이미 지워진 공지는 지운 것과 같게 안내하고 목록을 다시 읽는다 (#1065-R6)
       if (errorCode(cause) === "NOT_FOUND") return done();
-      fail(cause, "일시적으로 공지를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      fail(cause, "일시적으로 공지를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.", started);
     });
   }
 
@@ -271,13 +274,14 @@ function NoticeEditor({ notice, source, intentNow, onDenied, onSaved, onCleared,
   function loadLatest() {
     if (busy || !loaded) return;
     setBusy(true);
+    const started = intentNow();
     source.get(loaded.id).then((latest) => {
       if (!mounted.current) return;
       setBusy(false);
       setLoaded(latest);
       setConflict(false);
       setLatestShown(true);
-    }, (cause) => fail(cause, "최신 공지를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요."));
+    }, (cause) => fail(cause, "최신 공지를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.", started));
   }
 
   const simulate = source.simulateOtherEdit;
