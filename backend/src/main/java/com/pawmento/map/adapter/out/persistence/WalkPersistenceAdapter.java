@@ -155,6 +155,19 @@ class WalkPersistenceAdapter
 	}
 
 	@Override
+	public List<Long> loadIdsCreatedBy(Long createdBy, long afterId, int limit) {
+		return execute(() -> {
+			List<?> ids = entityManager
+				.createNativeQuery("select id from walks where created_by = :createdBy and id > :afterId order by id limit :limit")
+				.setParameter("createdBy", createdBy)
+				.setParameter("afterId", afterId)
+				.setParameter("limit", limit)
+				.getResultList();
+			return ids.stream().map(id -> ((Number) id).longValue()).toList();
+		});
+	}
+
+	@Override
 	public void deleteWrittenBy(Long memberId) {
 		execute(() -> {
 			// 산책 행을 먼저 잠근다. 이미 인증을 통과한 좌표 저장(산책 행 잠금 → 좌표 넣기)이 끝나기를 기다려,

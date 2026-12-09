@@ -49,7 +49,7 @@ class ProcessLocationRevocationsServiceTest {
 		when(photos.eraseUploadedBy(eq(1L), anyLong(), any())).thenReturn(LocationErasureProgress.DONE);
 		when(photos.eraseUploadedBy(eq(2L), anyLong(), any())).thenReturn(LocationErasureProgress.PENDING);
 		when(photos.eraseUploadedBy(eq(3L), anyLong(), any())).thenReturn(LocationErasureProgress.DONE);
-		when(walks.eraseWrittenBy(anyLong())).thenReturn(LocationErasureProgress.DONE);
+		when(walks.eraseWrittenBy(anyLong(), any())).thenReturn(LocationErasureProgress.DONE);
 		when(load.lockStillProcessing(anyLong(), anyLong())).thenReturn(true);
 		ProcessLocationRevocationsService service = new ProcessLocationRevocationsService(load, save, diaries, photos,
 				walks, new RevokedLocationUsageEraser(load, usage), Clock.fixed(NOW, ZoneOffset.UTC));
@@ -61,7 +61,7 @@ class ProcessLocationRevocationsServiceTest {
 		verify(save, never()).complete(eq(13L), any());
 		// 예외를 던진 담당 뒤의 사진·산책 파기와 확인자료 삭제도 그 실행에서 진행한다 (#846 리뷰)
 		verify(photos).eraseUploadedBy(eq(3L), eq(300L), any());
-		verify(walks).eraseWrittenBy(3L);
+		verify(walks).eraseWrittenBy(eq(3L), any());
 		verify(usage).deleteOf(3L);
 		verify(usage).deleteOf(2L);
 	}

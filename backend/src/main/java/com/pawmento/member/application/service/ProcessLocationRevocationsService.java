@@ -73,7 +73,7 @@ public class ProcessLocationRevocationsService implements ProcessLocationRevocat
 				() -> eraseRevokedDiaryLocationsPort.eraseWrittenBy(memberId, guard));
 		LocationErasureProgress photos = attempt(job, "사진",
 				() -> eraseRevokedPhotoLocationsPort.eraseUploadedBy(memberId, job.mediaUpperAssetId(), guard));
-		LocationErasureProgress walks = attempt(job, "산책", () -> eraseRevokedWalksPort.eraseWrittenBy(memberId));
+		LocationErasureProgress walks = attempt(job, "산책", () -> eraseRevokedWalksPort.eraseWrittenBy(memberId, guard));
 		// 수락 때 지웠어도 별도 트랜잭션으로 남는 확인자료가 철회와 겹쳐 늦게 남을 수 있어 매번 다시 지운다 (#510 약관 대조).
 		// 다이어리·사진과 같이 작업이 아직 처리 중일 때만 지워, 재동의 뒤 남은 확인자료는 건드리지 않는다 (#597-S5)
 		LocationErasureProgress records = attempt(job, "확인자료",

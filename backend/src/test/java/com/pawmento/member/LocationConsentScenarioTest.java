@@ -309,7 +309,7 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다. 처리기는 담당이 끝나지 않은 작업(지금은 연결 전이라 NOT_READY)을 PROCESSING으로 두고 수락 뒤 늦게 남은 확인자료를 지우며, 완료 표시는 PROCESSING일 때만 한 번 바뀐다 (#774, #775)")
+	@DisplayName("#597-S4 같은 철회가 다시 오거나 다른 기기가 같은 세대를 다른 키로 철회해도 작업은 하나이고 같은 작업을 돌려준다. 동의는 계속 무효이고 위치 확인자료는 지워진다. 사진 파기 상한은 수락 때 올린 다이어리 사진까지로 정해지고, 그 뒤 올린 사진이 있어도 재시도로 바뀌지 않는다. 처리기는 담당이 끝나지 않은 작업(업로드를 마치지 않은 사진이 남음)을 PROCESSING으로 두고 수락 뒤 늦게 남은 확인자료를 지우며, 완료 표시는 PROCESSING일 때만 한 번 바뀐다 (#774, #775)")
 	void duplicateRevokeAll() throws Exception {
 		String email = signUp(true);
 		Long id = idOf(email);
@@ -344,7 +344,8 @@ class LocationConsentScenarioTest {
 				values (?, 'NEAR_ME', 'DEVICE', 'OPERATOR', now(), current_date)
 				""", id);
 		processLocationRevocations.processPending();
-		assertThat(revocationStatusOf(first.revocationId())).as("연결 전 처리기 뒤 상태").isEqualTo("PROCESSING");
+		// 업로드를 마치지 않은 사진이 남아 사진 담당이 끝나지 않는다. 산책 담당이 연결돼도 작업은 그대로다 (#775)
+		assertThat(revocationStatusOf(first.revocationId())).as("사진이 남은 처리기 뒤 상태").isEqualTo("PROCESSING");
 		assertThat(jdbcTemplate.queryForObject("select count(*) from location_usage_records where member_id = ?",
 				Long.class, id)).as("처리기가 지운 늦은 확인자료").isZero();
 		// 모든 담당이 끝났을 때 처리기가 부르는 완료 표시. 두 번 불려도 처음 완료 시각을 바꾸지 않는다

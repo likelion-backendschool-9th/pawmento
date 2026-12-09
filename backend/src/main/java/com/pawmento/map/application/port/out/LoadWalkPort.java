@@ -46,4 +46,7 @@ public interface LoadWalkPort {
 	 */
 	boolean existsOpenWalkActiveSince(Long petId, Instant activeSince);
 
+	// 회원이 시작한 산책 id를 반려동물·상태와 상관없이 afterId보다 큰 것부터 id 순으로 limit개까지 읽는다 (#775)
+	List<Long> loadIdsCreatedBy(Long createdBy, long afterId, int limit);
+
 }
