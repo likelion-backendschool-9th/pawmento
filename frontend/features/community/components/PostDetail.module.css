@@ -1,1 +1,34 @@
-.attachments { margin-bottom: 1.5rem; }
+.attachments { margin-block: 1rem 1.5rem; }
+.photoZoom {
+  position: fixed;
+  width: min(calc(100% - 24px), 460px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+.photoZoom::backdrop { background: color-mix(in srgb, var(--text-primary) 84%, transparent); }
+.photoZoom img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 32px);
+  object-fit: contain;
+}
+.photoZoom button {
+  position: absolute;
+  inset-block-start: .45rem;
+  inset-inline-end: .45rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--text-primary);
+  background: var(--surface-card);
+  cursor: pointer;
+}
