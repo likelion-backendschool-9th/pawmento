@@ -437,15 +437,15 @@ function ServerPostForm({
         </div>
         <div className={styles.writing}>
           <div className={styles.titleField}>
-            <textarea
+            <input
+              type="text"
               name="title"
               aria-label="제목"
-              rows={1}
               value={title}
               maxLength={100}
               required
               placeholder="제목을 입력해 주세요"
-              onChange={(event) => setTitle(event.target.value.replace(/[\r\n]+/g, " "))}
+              onChange={(event) => setTitle(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                 event.preventDefault();

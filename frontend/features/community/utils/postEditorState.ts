@@ -17,7 +17,7 @@ export function canSubmitPost({
 }): boolean {
   const title = current.title.trim();
   const body = current.body.trim();
-  if (busy || !photosReady || !title || !body) return false;
+  if (busy || !photosReady || !current.category || !title || !body) return false;
   if (!original) return true;
 
   return current.category !== original.category ||

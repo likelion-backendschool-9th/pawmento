@@ -171,6 +171,7 @@
 
 .titleField { border-bottom: 1px solid var(--border-default); }
 
+.writing input,
 .writing textarea {
   display: block;
   width: 100%;
@@ -186,16 +187,19 @@
   scroll-margin-block-start: 6.5rem;
 }
 
+.writing input::placeholder,
 .writing textarea::placeholder {
   color: var(--text-muted);
   font-size: inherit;
   opacity: 1;
 }
 
+.writing input:focus,
 .writing textarea:focus { outline: none; }
+.writing input:focus::placeholder,
 .writing textarea:focus::placeholder { color: transparent; }
 
-.titleField textarea {
+.titleField input {
   min-height: 1.85rem;
   font-size: 1.375rem;
   font-weight: 740;

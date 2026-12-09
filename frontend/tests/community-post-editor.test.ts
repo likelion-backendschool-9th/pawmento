@@ -31,6 +31,7 @@ test("#1091-S7 작성은 제목과 본문이 모두 있고 사진과 요청을 �
   for (const [title, body] of [["", ""], ["산책", ""], ["", "오늘"], [" \t", "오늘"], ["산책", " \n"]]) {
     assert.equal(canRegister({ ...writing, title, body }), false, JSON.stringify({ title, body }));
   }
+  assert.equal(canRegister({ ...writing, category: "" }), false, "카테고리 없음");
   for (const { name, canSave } of blockedPhotoStates) {
     assert.equal(canRegister(writing, canSave), false, name);
   }
