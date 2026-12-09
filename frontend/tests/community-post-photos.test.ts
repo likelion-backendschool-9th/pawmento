@@ -245,6 +245,45 @@ test("#1091-S12 [경계] 다섯 장을 채우면 되돌릴 수 없고 한도가 
   assert.equal(replaced.photos.length, 5);
 });
 
+test("#1091-S12 [외부] 삭제한 사진의 발급 요청을 중단해도 상태를 다시 갱신하지 않는다", async () => {
+  const controller = new AbortController();
+  const sentSignal = Promise.withResolvers<AbortSignal | null | undefined>();
+  const { api, cancel, requests } = photoRequests((_url, init) => {
+    const signal = init?.signal;
+    sentSignal.resolve(signal);
+    if (!signal) throw Error("발급 요청에 중단 신호가 없어요.");
+    return new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  });
+  const file = new File(["jpeg"], "중단.jpg", { type: "image/jpeg" });
+  const photo: NewPostPhoto<File> = {
+    kind: "new", localId: "취소할-사진", file, status: "prepared", assetId: null, submitted: false,
+  };
+  let list: PostPhotoList<File> = { photos: [photo], deletedPhoto: null };
+  const updates: NewPostPhoto<File>["status"][] = [];
+  const upload = uploadPostPhoto({
+    api, photo, controller, cancel,
+    stillListed: () => list.photos.some((item) => matchesPhoto(item, photo)),
+    update: (next) => {
+      updates.push(next.status);
+      list = { ...list, photos: list.photos.map((item) => matchesPhoto(item, next) ? next : item) };
+    },
+  });
+
+  assert.equal(await sentSignal.promise, controller.signal);
+  assert.deepEqual(updates, ["uploading"]);
+  const removed = editPostPhoto(list, photo);
+  assert.ok(removed);
+  list = removed;
+  controller.abort();
+  await upload;
+
+  assert.deepEqual(list.photos, []);
+  assert.deepEqual(updates, ["uploading"]);
+  assert.deepEqual(requests, ["POST /media/uploads"]);
+});
+
 test("#1091-S12 [동시성] 발급 중 삭제하고 되돌리면 새 요청을 보내고 늦게 받은 옛 자산만 취소한다", async () => {
   const first = Promise.withResolvers<Response>();
   const second = Promise.withResolvers<Response>();

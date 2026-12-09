@@ -217,10 +217,10 @@ export async function uploadPostPhoto({
   update({ ...photo, status: "uploading", assetId: null, submitted: false });
 
   try {
-    // 발급 응답이 늦게 와도 자산 ID를 받아 취소할 수 있어야 한다.
-    let asset = await api.create(null, photo.file);
+    let asset = await api.create(null, photo.file, signal);
     assetId = asset.assetId;
     if (!stillListed()) {
+      // 중단 뒤에도 발급 응답을 받았다면 발급된 자산을 취소한다.
       void cancel(assetId);
       return;
     }

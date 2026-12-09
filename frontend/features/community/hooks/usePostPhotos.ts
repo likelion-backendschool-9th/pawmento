@@ -105,7 +105,8 @@ export function usePostPhotos() {
       try {
         await uploadPostPhoto({
           api, photo, controller: upload.controller, cancel,
-          stillListed: () => isActive(editor) && editor.upload === upload,
+          stillListed: () => isActive(editor) && editor.upload === upload &&
+            editor.draft.photos.some((item) => matchesPhoto(item, photo)),
           update: (next) => replacePhoto(editor, next),
         });
       } finally {
