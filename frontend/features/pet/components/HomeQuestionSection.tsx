@@ -10,7 +10,7 @@ export function HomeQuestionSection({ petId, href, action, children }: {
   children: ReactNode;
 }) {
   return <section className={styles.homeSection} aria-label="오늘의 질문">
-    <header className={styles.questionHeading}>
+    <header className={styles.sectionHeading}>
       <div>
         <span className={styles.sectionEyebrow} lang="en">TODAY’S QUESTION</span>
         <h2>오늘의 질문</h2>

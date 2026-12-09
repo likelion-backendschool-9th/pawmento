@@ -5,7 +5,7 @@ import styles from "./HomeScreen.module.css";
 
 export function HomeDiarySection({ petId, prints, children }: { petId: string; prints?: ReactNode; children?: ReactNode }) {
   return <section className={styles.gallery} aria-label="다이어리">
-    <header className={styles.galleryHeading}>
+    <header className={styles.sectionHeading}>
       <div>
         <span className={styles.sectionEyebrow} lang="en">OUR LITTLE EXHIBITION</span>
         <h2>사진 속에 머문, 우리의 계절</h2>

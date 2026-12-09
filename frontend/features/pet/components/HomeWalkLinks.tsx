@@ -31,14 +31,23 @@ export function HomeWalkLinks({ petId }: { petId: string }) {
   const current = summary?.petId === petId ? summary : null;
 
   return (
-    <section className={`${home.homeSection} ${styles.walk}`} aria-labelledby="home-walk-title">
-      <h2 id="home-walk-title">산책</h2>
-      {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
-      <div className={home.homeActions}>
-        <Link className={home.homePrimary} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={15} /></Link>
+    <section className={home.homeSection} aria-labelledby="home-walk-title">
+      <header className={home.sectionHeading}>
+        <div>
+          <span className={home.sectionEyebrow} lang="en">OUT FOR A WALK</span>
+          <h2 id="home-walk-title">산책</h2>
+        </div>
         <Link href={`${base}/walks`}>산책 기록 <Icon name="chevron" size={14} /></Link>
+      </header>
+      <div className={styles.details}>
+        <div>
+          {current && current.count > 0 && <p className={styles.count}>이번 주 {current.count}번 걸었어요</p>}
+          <div className={home.homeActions}>
+            <Link className={home.homePrimary} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={15} /></Link>
+          </div>
+        </div>
+        <span className={styles.illustration} aria-hidden="true" />
       </div>
-      <span className={styles.illustration} aria-hidden="true" />
     </section>
   );
 }

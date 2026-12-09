@@ -1,19 +1,19 @@
-.walk {
-  position: relative;
-  isolation: isolate;
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
 }
 
 .count {
-  color: #665c4b;
+  margin: 0;
+  color: var(--home-detail);
   font-size: 13px;
+  line-height: 1.6;
 }
 
 .illustration {
-  position: absolute;
-  z-index: -1;
-  top: 18px;
-  right: 3px;
-  width: clamp(55px, 19cqw, 88px);
+  width: clamp(55px, 18cqw, 80px);
   aspect-ratio: 1;
   background: url("/images/walk/corgi-watercolor-sprites.webp") 0 0 / 200% 200% no-repeat;
   opacity: .7;
