@@ -293,7 +293,30 @@
 .policyLinks svg {
   flex-shrink: 0;
 }
-/* 서버 공지 (#1065-R7): 펼친 영역의 등록·수정 시각, 다시 시도와 더 보기 */
+
+.noticeList summary {
+  min-height: 52px;
+  padding: 14px 0;
+}
+.noticeList .notice > p {
+  padding-inline: 0;
+  overflow-wrap: anywhere;
+}
+.noticeListEnd {
+  block-size: 1px;
+}
+.noticeStatus {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin: 0;
+  padding-block: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* 서버 공지 (#1065-R7): 펼친 영역의 등록·수정 시각과 다시 시도 */
 .notice > p.noticeTimes {
   padding-bottom: 8px;
   font-size: 11px;
@@ -303,20 +326,12 @@
   display: inline;
   margin-top: 0;
 }
-.retry,
-.more {
+.retry {
   border: 1px solid var(--border-default);
   border-radius: 99px;
   background: var(--surface-card);
   color: var(--text-primary);
   font-size: 13px;
-}
-.retry {
-  margin-top: 12px;
-  padding: 8px 16px;
-}
-.more {
-  width: 100%;
   min-height: 44px;
-  margin-top: 14px;
+  padding-inline: 16px;
 }

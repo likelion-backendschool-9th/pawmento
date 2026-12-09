@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { CollectionHeading } from "@/components/CollectionHeading";
@@ -78,9 +78,9 @@ export function PoliciesScreen() {
 export function NoticesScreen() {
   const { sessionSource } = useApp();
   return (
-    <SettingsPage title="공지사항" body="PawMento의 새로운 소식을 전해요.">
+    <SettingsSection label="NOTICES" title="공지사항">
       {sessionSource === "demo" ? <DemoNotices /> : <ServerNotices />}
-    </SettingsPage>
+    </SettingsSection>
   );
 }
 // 서버 공지 목록 (#1065-R7). 최신순 20건씩 읽고, 누르면 그 자리에서 펼친다. 내용은 글자 그대로 보인다
@@ -88,6 +88,8 @@ function ServerNotices() {
   const app = useApp();
   const api = app.dependencies.notices;
   const [list, setList] = useState<NoticeList>(EMPTY_NOTICE_LIST);
+  const nextPage = useRef<HTMLDivElement>(null);
+  const { nextCursor, loading, error } = list;
   // 401이면 지금 주소를 returnTo로 붙여 로그인 화면으로 보낸다. 피드 화면과 같은 훅을 쓴다 (PR #1086 리뷰)
   const toLogin = useLoginRedirect();
   const loader = useMemo(
@@ -99,20 +101,37 @@ function ServerNotices() {
     return () => loader.cancel();
   }, [loader]);
 
-  if (!list.loaded && list.loading) return <p className={s.empty}>공지사항을 불러오고 있어요.</p>;
+  useEffect(() => {
+    if (nextCursor === null || loading || error || !nextPage.current) return;
+
+    let active = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!active || !entry.isIntersecting) return;
+      active = false;
+      observer.disconnect();
+      void loader.more(nextCursor);
+    }, { rootMargin: "0px 0px 160px" });
+    observer.observe(nextPage.current);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [loader, nextCursor, loading, error]);
+
+  if (!list.loaded && list.loading) return <p className={s.noticeStatus} role="status">공지사항을 불러오고 있어요.</p>;
   const retry = (
-    <p className={s.empty} role="alert">
-      {list.error}{" "}
+    <p className={s.noticeStatus} role="alert">
+      {list.error}
       <button type="button" className={s.retry} onClick={() => void loader.retry(list)}>
         다시 시도
       </button>
     </p>
   );
   if (!list.loaded) return list.error ? retry : null;
-  if (!list.items.length) return <p className={s.empty}>아직 공지가 없어요.</p>;
+  if (!list.items.length && nextCursor === null) return <p className={s.noticeStatus}>아직 공지가 없어요.</p>;
   return (
     <>
-      <div className={s.list}>
+      <div className={s.noticeList}>
         {list.items.map((notice) => (
           <details key={notice.noticeId} className={s.notice}>
             <summary>
@@ -137,18 +156,11 @@ function ServerNotices() {
           </details>
         ))}
       </div>
-      {list.error
+      {error
         ? retry
-        : list.nextCursor !== null && (
-            <button
-              type="button"
-              className={s.more}
-              disabled={list.loading}
-              onClick={() => list.nextCursor !== null && void loader.more(list.nextCursor)}
-            >
-              {list.loading ? "불러오는 중…" : "더 보기"}
-            </button>
-          )}
+        : loading
+          ? <p className={s.noticeStatus} role="status">공지사항을 불러오고 있어요.</p>
+          : nextCursor !== null && <div className={s.noticeListEnd} ref={nextPage} aria-hidden="true" />}
     </>
   );
 }
@@ -159,7 +171,7 @@ function DemoNotices() {
     return <LifeStatus loading={!life.error} error={life.error} />;
   const notices = life.state.notices.filter((notice) => notice.published);
   return notices.length ? (
-    <div className={s.list}>
+    <div className={s.noticeList}>
       {notices.map((notice) => (
         <details key={notice.id} className={s.notice}>
           <summary>
@@ -176,6 +188,6 @@ function DemoNotices() {
       ))}
     </div>
   ) : (
-    <p className={s.empty}>등록된 공지가 없어요.</p>
+    <p className={s.noticeStatus}>등록된 공지가 없어요.</p>
   );
 }
