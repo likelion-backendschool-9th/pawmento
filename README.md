@@ -14,14 +14,30 @@
 
 산책하다 오래 멈춰 선 곳, 낮잠에서 깬 얼굴, 이름을 부를 때 들리던 발소리. PawMento는 반려동물과 함께한 평범한 하루를 사진과 목소리, 짧은 글로 남기는 서비스입니다. 스마트폰에서 바로 열 수 있고, 지원하는 브라우저에서는 홈 화면에 추가해 PWA로 사용할 수 있습니다.
 
+<p align="center">
+  <a href="https://github.com/likelion-backendschool-9th/pawmento/actions/workflows/ci.yml"><img src="https://github.com/likelion-backendschool-9th/pawmento/actions/workflows/ci.yml/badge.svg?branch=develop" alt="develop CI 상태"></a>
+</p>
+
+### 한눈에 보기
+
+| 기간 | 팀 | 도메인 | API | 테스트 |
+| --- | --- | --- | --- | --- |
+| 2026.11 ~ 2026.12 | 5명 | 14개 | 140개 | 백엔드 약 1,180개 · 프론트엔드 약 760개 |
+
+- **기록을 쉽게 시작하기** · 오늘의 질문 한 문장, 사진·음성 첨부, 산책 경로 자동 저장
+- **함께 기록하기** · 초대 코드로 가족이 같은 반려동물을 함께 기록
+- **내 속도로 다시 보기** · 이별 뒤에는 보호자가 고른 때에 기억의 정원으로 전환
+- **믿고 맡기기** · 위치정보 동의와 철회, 사진 메타데이터 제거, 탈퇴 30일 복구
+
 ## 목차
 
 1. [PawMento를 만든 이유](#pawmento를-만든-이유)
 2. [화면으로 보는 PawMento](#화면으로-보는-pawmento)
 3. [기술 스택과 코드 구조](#기술-스택과-코드-구조)
-4. [실행과 확인](#실행과-확인)
-5. [배포와 협업](#배포와-협업)
-6. [만든 사람들](#만든-사람들)
+4. [기술적 고민과 결정](#기술적-고민과-결정)
+5. [실행과 확인](#실행과-확인)
+6. [배포와 협업](#배포와-협업)
+7. [만든 사람들](#만든-사람들)
 
 ## PawMento를 만든 이유
 
@@ -56,6 +72,32 @@
   <a href="docs/Frontend/screenshots/garden-mobile.png"><img src="docs/Frontend/screenshots/garden-mobile-preview.png" width="30%" alt="모바일 앱의 기억의 정원 홈"></a>
   <a href="docs/Frontend/screenshots/map-mobile.png"><img src="docs/Frontend/screenshots/map-mobile.png" width="30%" alt="모바일 앱의 추억 지도와 하단 탐색 메뉴"></a>
 </p>
+
+### 최근 화면
+
+**시작 공간 고르기** · **기억의 정원** · **추억 지도의 기억 핀** · **산책 결과**
+
+<p align="center">
+  <img src="frontend/tests/screenshots/auth-onboarding/mode-choice.png" width="23%" alt="첫 반려동물을 등록할 때 일상과 기억의 정원 중 시작 공간을 고르는 화면">
+  <img src="frontend/tests/screenshots/mobile-design/garden-butterflies-mobile.png" width="23%" alt="밤하늘과 나비 아래 반려견이 앉아 있는 기억의 정원 홈">
+  <img src="frontend/tests/screenshots/memory-map/pins.png" width="23%" alt="서울숲 주변 지도에 발자국 모양 기억 핀이 찍힌 추억 지도">
+  <img src="frontend/tests/screenshots/walk-result/mobile.png" width="23%" alt="산책 경로와 이동 거리, 이동 시간을 보여 주는 산책 결과 창">
+</p>
+
+*개발 중 화면 검토용으로 찍은 데모 데이터 화면입니다.*
+
+### 사용 흐름
+
+```mermaid
+flowchart LR
+    A["가입<br/>이메일 인증 · 소셜"] --> B["반려동물 등록<br/>일상 · 정원 고르기"]
+    B --> C["기록<br/>일기 · 오늘의 질문 · 산책"]
+    C --> D["다시 보기<br/>달력 · 추억 지도 · 홈 요약"]
+    B --> E["가족 초대<br/>소유주가 코드 발급"]
+    E --> C
+    C --> F["커뮤니티<br/>글 · 피드"]
+    D --> G["기억의 정원<br/>무작위 기억 · 엽서"]
+```
 
 ### 웹에서 둘러보는 주요 기능
 
@@ -111,7 +153,7 @@
 아래 기능은 실제 계정에서 백엔드 API에 연결되어 동작합니다. 개발 서버에서 바로 써 볼 수 있습니다.
 
 - **계정** · 이메일 인증번호로 가입하고, 로그인 화면에서 비밀번호를 다시 정할 수 있습니다. 소셜 계정을 연결·해제할 수 있고, 탈퇴한 뒤 30일 안에 다시 로그인하면 계정을 복구할 수 있습니다. [회원](docs/member/README.md)
-- **반려동물과 가족** · 여러 반려동물을 등록·관리합니다. 10분 동안 쓸 수 있는 초대 코드로 가족을 맞아 함께 기록하고, 반려동물을 가족에게 넘길 수 있습니다. [반려동물](docs/pet/README.md), [가족](docs/family/README.md)
+- **반려동물과 가족** · 여러 반려동물을 등록·관리합니다. 소유주가 만든 초대 코드(10분 동안 여러 명이 사용)로 가족을 맞아 함께 기록하고, 반려동물을 가족에게 넘길 수 있습니다. [반려동물](docs/pet/README.md), [가족](docs/family/README.md)
 - **기록** · 일기와 오늘의 질문 답변을 사진·음성과 함께 남기고, 목록과 달력에서 다시 봅니다. 홈에서는 최근 기록을 모아 보여 줍니다. [다이어리](docs/diary/README.md), [질문](docs/question/README.md)
 - **지도** · 일기에 남긴 장소를 추억 지도의 핀으로 보고, 산책을 시작해 경로를 저장한 뒤 날짜별로 다시 봅니다. 정보 지도(`/places`)에서는 공공데이터에서 수집한 동물병원·미용업소·동물보호센터를 찾습니다. [지도](docs/map/README.md), [정보 지도 설계](docs/map/animal-places.md)
 - **기억의 정원과 엽서** · 정원에서는 남겨 둔 기억을 무작위로 다시 만나고, 일기를 골라 AI(Gemini)로 기억 엽서를 만들어 우체통에 보관하고 내려받습니다. [정원](docs/garden/README.md), [엽서 생성 설계](docs/postcard/generate.md)
@@ -166,6 +208,24 @@
 | Google Gemini | 기억 엽서 그림 생성 | 로컬 기본 설정은 외부 호출 없이 생성 흐름을 확인합니다 |
 | Google·카카오 로그인 | 소셜 로그인과 계정 연결 | 그 제공자만 막히고 이메일 로그인은 됩니다 |
 | SMTP 메일(Gmail) | 가입·비밀번호 찾기 인증번호, 정지 안내 메일 | 인증번호 메일을 보내지 못합니다 |
+
+### 시스템 구성
+
+```mermaid
+flowchart LR
+    User["브라우저 · PWA"] --> Nginx["nginx<br/>웹·API 분기"]
+    Nginx -->|"웹 요청"| Front["Next.js<br/>화면"]
+    Nginx -->|"/api/"| Back["Spring Boot<br/>REST API"]
+    Back --> DB[("PostgreSQL")]
+    Back --> Files[("파일 저장소<br/>사진 · 음성")]
+    Back -.-> Naver["네이버 지도<br/>주소 확인"]
+    Back -.-> Public["공공데이터포털<br/>장소 수집"]
+    Back -.-> Gemini["Google Gemini<br/>엽서 그림"]
+    Back -.-> OAuth["Google · 카카오<br/>로그인"]
+    Back -.-> Mail["SMTP<br/>인증 메일"]
+```
+
+브라우저는 쿠키(HttpOnly)에 담긴 토큰으로 API를 부릅니다. 점선은 키가 있을 때만 쓰는 외부 서비스입니다. 개발 서버는 GitHub Actions가 만든 이미지를 Docker Compose로 띄웁니다.
 
 ### 코드 구조
 
@@ -333,6 +393,21 @@ erDiagram
 ```
 
 [커뮤니티](docs/community/README.md), [신고](docs/report/README.md), [관리자](docs/admin/README.md)
+
+## 기술적 고민과 결정
+
+기능을 만들며 부딪힌 문제와, 팀이 고른 방법과 그 이유입니다. 자세한 시나리오와 테스트는 링크한 문서에 있습니다.
+
+| 주제 | 문제 | 결정 |
+| --- | --- | --- |
+| 초대 코드 | 코드가 DB에서 새면 누구나 가족이 될 수 있다. 화면을 나갔다 들어오면 코드가 계속 늘었다 | 코드는 HMAC 해시로만 저장한다. 10분 동안 여러 명이 쓰고, **소유주만** 만들며 반려동물마다 살아 있는 코드는 1개다. 만든 코드는 브라우저가 기억하고 서버에 남은 시간을 다시 확인한다 ([가족](docs/family/membership.md), #133 #1046 #1079) |
+| 로그인 유지 | 다이어리를 쓰는 중 1시간이 지나면 401이 나 쓰던 글이 사라졌다 | refresh 토큰 대신, 발급 5분이 지난 토큰으로 요청하면 새 1시간 토큰으로 바꾸는 **슬라이딩 만료**를 쓴다. 관리자 토큰은 권한 회수가 늦어지지 않게 연장하지 않는다 ([인증](docs/member/auth-base.md), #898) |
+| 위치정보 | 산책·사진 위치·가족 공유가 각자 위치를 다루면 동의 철회를 빠짐없이 처리하기 어렵다 | 위치를 쓰는 모든 기능이 **회원 단위 위치 동의 게이트**를 거친다. 쓴 기록은 좌표 없이 6개월 남기고, 철회하면 산책·사진 위치·핀을 한 작업으로 파기한다 ([위치 확인자료](docs/member/location-usage-record.md), #510 #774 #775) |
+| 사진·음성 | 확장자만 믿으면 잘못된 파일이나 위치가 담긴 원본이 그대로 퍼진다 | FFmpeg·ffprobe로 실제 형식과 코덱을 검사하고, EXIF를 지운 서비스본과 썸네일만 내준다. 검사는 자원 제한(prlimit) 안에서 돌린다 ([미디어](docs/media/README.md), #33) |
+| 탈퇴 | 실수로 탈퇴하면 가족과 함께 쌓은 기록이 함께 사라진다 | 30일 동안 기다렸다가 지우고, 그사이 로그인하면 복구한다. 가족이 있는 반려동물은 가장 먼저 가족이 된 회원에게 바로 넘긴다 ([탈퇴](docs/member/withdrawal.md), #155 #701) |
+| 동시성 | 가입·내보내기·삭제·소유주 이전이 동시에 오면 가족 관계가 꼬일 수 있다 | 가족 상태를 바꾸는 요청은 모두 **반려동물 행을 먼저 잠그고** 권한을 확인한다. 경합 시나리오는 실제 PostgreSQL에서 테스트한다 (#133-S18) |
+| 이메일 | `ss@q`처럼 받을 수 없는 주소로 가입이 진행됐고, 국제화 도메인은 메일이 다른 주소로 갈 수 있었다 | 가입·비밀번호 찾기에서 형식을 엄격히 보고, 보낼 때는 안전한 영문 주소로 바꿀 수 있을 때만 보낸다. 로그인은 기존 회원을 막지 않게 예전 검사를 둔다 ([이메일 인증](docs/member/email-verification.md), #1043) |
+| 구조와 품질 | 5명이 동시에 14개 도메인을 고치면 의존이 엉키고 테스트가 끝없이 늘어난다 | 헥사고날 구조의 의존 방향을 테스트로 막고, 시나리오마다 테스트 수 상한(테스트 예산)을 CI가 확인한다 ([백엔드 구조 규칙](docs/backend-architecture.md), [테스트 기준](docs/testing.md)) |
 
 ## 실행과 확인
 
