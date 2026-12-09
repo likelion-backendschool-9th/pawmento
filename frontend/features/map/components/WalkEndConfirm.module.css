@@ -9,6 +9,8 @@
 .actions .end { color: var(--text-danger); }
 .actions button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
-  .dialog[open] .panel { animation: rise .16s ease-out; }
+  /* 패널만 움직이면 올라오는 동안 모달 dialog(overflow: auto) 밖으로 넘쳐 PC에서 스크롤바가 잠깐 생긴다. 창 전체를 움직여
+     넘침을 없애고, 화면이 낮을 때 창 안을 스크롤해 종료 버튼까지 가는 것은 그대로 둔다 */
+  .dialog[open] { animation: rise .16s ease-out; }
   @keyframes rise { from { transform: translateY(8px) scale(.98); opacity: 0; } }
 }
