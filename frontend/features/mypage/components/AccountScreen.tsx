@@ -74,7 +74,7 @@ export function AccountScreen() {
         {/* 소셜로만 가입한 회원은 비밀번호를 만들 수 없어 메뉴를 보이지 않는다 (#891-S1) */}
         {canChangePassword(account) && (
           <Link
-            href={demo ? "/reset-password?preview=1" : "/reset-password"}
+            href="/account/password"
             className={s.row}
           >
             <Icon name="lock" size={20} />

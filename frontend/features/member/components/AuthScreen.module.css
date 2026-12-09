@@ -38,6 +38,25 @@
 .emailError { margin:2px 0 0; color:var(--text-danger); font-size:14px; line-height:1.6; }
 @media(max-width:359px) { .emailRow { flex-wrap:wrap; } .emailRow input { flex-basis:100%; } .emailRow .codeButton { width:100%; } }
 
+.settingsReset fieldset { gap: 16px; }
+.settingsReset label { font-size: 14px; }
+.settingsReset input {
+  min-height: 48px;
+  padding-block: 10px;
+}
+.settingsReset input[readonly] { background: var(--surface-subtle); }
+.settingsReset .codeButton { height: 48px; min-height: 48px; }
+.settingsReset .primary { min-height: 48px; font-size: 14px; font-weight: 500; }
+.settingsReset :is(button, a, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+@media (max-width: 390px) {
+  .settingsReset .emailRow { flex-wrap: wrap; }
+  .settingsReset .emailRow input { flex-basis: 100%; }
+  .settingsReset .emailRow .codeButton { width: 100%; }
+}
+
 .socialButtons { display:flex; justify-content:center; gap:20px; padding:4px 0; }
 .socialButtons button { display:grid; place-items:center; flex:none; width:56px; height:56px; padding:15px; border:1px solid var(--mode-border); border-radius:50%; box-shadow:0 3px 10px #35432108; cursor:pointer; }
 .socialButtons svg { width:24px; height:24px; }

@@ -6,6 +6,19 @@
   gap: 12px;
   min-width: 0;
 }
+.passwordPanel {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  background: var(--surface-card);
+}
+.passwordPanel > p {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
 .headingLabel {
   margin: 0 0 4px;
   font-size: 10px;
