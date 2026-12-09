@@ -2,6 +2,12 @@
   display: grid;
   gap: 12px;
 }
+.label {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--mode-muted, #6f7d62);
+}
 .title {
   margin: 0;
   font-size: 24px;

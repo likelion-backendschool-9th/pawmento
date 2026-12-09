@@ -14,9 +14,12 @@ export function MoreScreen() {
   const menus = moreMenus({ admin: account.role === "ADMIN", mode: pet?.mode });
   return (
     <div className={s.page}>
-      <h1 className={s.title}>더보기</h1>
+      <header>
+        <p className={s.label} lang="en">SETTINGS</p>
+        <h1 className={s.title}>설정</h1>
+      </header>
       <MorePetsCard />
-      <section className={s.destinations} aria-label="더보기 메뉴">
+      <section className={s.destinations} aria-label="설정 메뉴">
         {menus.map((menu) => (
           <Link key={menu.href} href={menu.href}>
             <Icon name={menu.icon} size={20} />

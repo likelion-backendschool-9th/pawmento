@@ -47,10 +47,10 @@ export function SpaceShell({
           {!bare && <Link
             href="/more"
             className={s.moreButton}
-            aria-label="더보기"
+            aria-label="설정"
             aria-current={route === "/more" ? "page" : undefined}
           >
-            <Icon name="menu" size={22} />
+            <Icon name="settings" size={22} />
           </Link>}
         </header>
         <main id="main" className={s.main}>
