@@ -28,6 +28,7 @@ type PostSummaryDto = PostReactionsDto & {
   createdAt: string;
   thumbnailUrl: unknown;
   commentCount: unknown;
+  viewCount?: unknown;
   hidden?: boolean;
   authorNickname?: string | null;
   authorTag?: string | null;
@@ -75,6 +76,9 @@ export function createPostApi(http: JsonDeleteApiClient) {
     },
     async get(postId: string): Promise<PostDetail> {
       return toDetail(await http.get<PostDto>(`/posts/${encodeURIComponent(postId)}`));
+    },
+    registerView(postId: string): Promise<void> {
+      return http.postEmpty(`/posts/${encodeURIComponent(postId)}/views`, { omitBody: true, notifyOnError: false });
     },
     async create(input: PostInput): Promise<string> {
       const created = await http.post<{ postId: number }>("/posts", toRequest(input, "create"));
@@ -181,6 +185,7 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     preview: dto.preview,
     thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
     commentCount: toCount(dto.commentCount, "댓글"),
+    ...(typeof dto.viewCount === "number" ? { viewCount: dto.viewCount } : {}),
     ...toLike(dto),
     ...toBookmark(dto),
   };

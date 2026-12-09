@@ -349,6 +349,13 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
                           <span className="visually-hidden">댓글 </span>
                           {post.commentCount}
                         </span>
+                        {post.viewCount !== undefined && (
+                          <span className={reactionStyles.count}>
+                            <Icon name="eye" size={14} />
+                            <span className="visually-hidden">조회수 </span>
+                            {post.viewCount}
+                          </span>
+                        )}
                       </span>
                     )}
                   </footer>

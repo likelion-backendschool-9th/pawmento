@@ -25,8 +25,10 @@ export type ApiClient = {
   put: <T>(path: string, body?: unknown) => Promise<T>;
   // 본문은 회원 탈퇴의 본인 확인처럼 서버가 JSON 본문을 받는 DELETE에만 보낸다 (#701-S2)
   delete: (path: string, body?: unknown) => Promise<void>;
-  postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) => Promise<void>;
+  postEmpty: (path: string, options?: PostEmptyOptions) => Promise<void>;
 };
+
+type PostEmptyOptions = { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number; notifyOnError?: boolean };
 
 export type MultipartApiClient = ApiClient & { postForm: <T>(path: string, body: FormData, signal?: AbortSignal) => Promise<T> };
 export type JsonDeleteApiClient = ApiClient & { deleteJson: <T>(path: string) => Promise<T> };
@@ -42,17 +44,10 @@ export function createApiClient(options?: {
   const baseUrl = options?.baseUrl ?? "/api/v1";
   const fetchImpl = options?.fetch ?? fetch;
 
-  async function fail(response: Response): Promise<never> {
-    const error = await readApiError(response);
-    options?.onError?.(error);
-    throw error;
-  }
-
   async function request<T>(
     path: string,
     init: RequestInit,
-    empty = false,
-    expectedStatus?: number,
+    { empty = false, expectedStatus, notifyOnError = true }: { empty?: boolean; expectedStatus?: number; notifyOnError?: boolean } = {},
   ): Promise<T> {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       ...init,
@@ -67,14 +62,13 @@ export function createApiClient(options?: {
     if (response.ok && expectedStatus !== undefined && response.status !== expectedStatus)
       throw new ApplicationError("INVALID_RESPONSE", "서버 처리 결과를 확인하지 못했어요. 다시 확인해 주세요.");
 
-    if (response.status === 204 || empty) {
-      if (!response.ok) await fail(response);
-      return undefined as T;
+    if (!response.ok) {
+      const error = await readApiError(response);
+      if (notifyOnError) options?.onError?.(error);
+      throw error;
     }
 
-    if (!response.ok) await fail(response);
-
-    if (response.status === 204) return undefined as T;
+    if (response.status === 204 || empty) return undefined as T;
     const text = await response.text();
     if (!text) return undefined as T;
     return JSON.parse(text) as T;
@@ -100,9 +94,9 @@ export function createApiClient(options?: {
         body: JSON.stringify(body ?? {}),
       }),
     delete: (path: string, body?: unknown) =>
-      request<void>(path, { method: "DELETE", ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, true),
+      request<void>(path, { method: "DELETE", ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, { empty: true }),
     deleteJson: <T>(path: string) => request<T>(path, { method: "DELETE" }),
-    postEmpty: (path: string, options?: { signal?: AbortSignal; omitBody?: boolean; expectedStatus?: number }) =>
+    postEmpty: (path: string, options?: PostEmptyOptions) =>
       request<void>(
         path,
         {
@@ -110,8 +104,7 @@ export function createApiClient(options?: {
           signal: options?.signal,
           ...(options?.omitBody ? {} : { body: "{}", headers: { "Content-Type": "application/json" } }),
         },
-        true,
-        options?.expectedStatus,
+        { empty: true, expectedStatus: options?.expectedStatus, notifyOnError: options?.notifyOnError },
       ),
   };
 }

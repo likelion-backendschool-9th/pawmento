@@ -24,8 +24,8 @@ type PostReactions = PostLike & PostBookmark;
 type HiddenPostReactions = { [Field in keyof PostReactions]: null };
 
 export type PostSummary = PostMetadata & (
-  | (PostReactions & { hidden: false; preview: string; thumbnailUrl: string | null; commentCount: number })
-  | (HiddenPostReactions & { hidden: true; preview: null; thumbnailUrl: null; commentCount: null })
+  | (PostReactions & { hidden: false; preview: string; thumbnailUrl: string | null; commentCount: number; viewCount?: number })
+  | (HiddenPostReactions & { hidden: true; preview: null; thumbnailUrl: null; commentCount: null; viewCount?: never })
 );
 
 export type PostAttachment = {
