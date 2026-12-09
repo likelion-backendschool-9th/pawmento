@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { RecordActionLink } from "@/components/RecordAction";
@@ -51,6 +51,8 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const [reviewMessage, setReviewMessage] = useState(""), [reviewId, setReviewId] = useState<string | null>(null);
   const [retryAvailable, setRetryAvailable] = useState(false);
   const dirty = useRef(false), alive = useRef(false), refreshController = useRef<AbortController | null>(null);
+  const filePickerOpen = useRef(false);
+  const setFilePickerOpen = useCallback((open: boolean) => { filePickerOpen.current = open; }, []);
   const uploads = useDiaryAttachments(pet.id, "QUESTION_ANSWER_ATTACHMENT"), voice = useDiaryRecording(pet.id);
   const initializeAttachments = uploads.initialize;
   const submittedIds = useRef<string[]>([]);
@@ -64,7 +66,11 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; refreshController.current?.abort(); scope.cancel("question-result-review"); }; }, [scope]);
   useLayoutEffect(() => subscribeAccess((event, id) => {
     setRetryAvailable(false);
-    if (event === "pet-confirmed" && id === pet.id && route.kind === "current" && !dirty.current) { setLoaded(null); setAttempt(n => n + 1); }
+    // Window focus can be restored before the open file picker delivers its selection.
+    if (event === "pet-confirmed" && id === pet.id && route.kind === "current" && !dirty.current && !filePickerOpen.current) {
+      setLoaded(null);
+      setAttempt(n => n + 1);
+    }
   }), [subscribeAccess, pet.id, route.kind]);
   const answerId = route.answerId;
   useEffect(() => {
@@ -175,7 +181,13 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           </div>
           <textarea id="server-question-content" required maxLength={3000} rows={5} value={body} disabled={!ready || mutation.busy || reviewing || !!saved} readOnly={mutation.failure === "unknown"} onChange={event => { setBody(event.target.value); dirty.current = uploads.changed || event.target.value !== (loaded.answer?.content ?? ""); if (mutation.failure === "invalid") mutation.clearAfterReview(); }} placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
           <div className={styles.media}>
-            <ServerDiaryAttachments uploads={uploads} voice={voice} showLocationNotice={false} reorderPhotos onDraftChange={() => { dirty.current = true; }} disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} />
+            <ServerDiaryAttachments
+              uploads={uploads} voice={voice} showLocationNotice={false} reorderPhotos
+              onDraftChange={() => { dirty.current = true; }}
+              onFilePickerChange={setFilePickerOpen}
+              disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}
+              acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}
+            />
           </div>
           {mutation.failure && <div role="alert"><p>{writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={!ready || reviewing} onClick={() => void review()}>{reviewing ? "저장된 답변 확인 중…" : "저장된 답변 확인"}</button></div>}
           {reviewMessage && <p role="status">{reviewMessage}</p>}

@@ -9,9 +9,28 @@ import type { useDiaryRecording } from "../hooks/useDiaryRecording";
 import styles from "./ServerDiaryAttachments.module.css";
 type Uploads = ReturnType<typeof useDiaryAttachments>;
 const stageText = { preparing: "사진을 안전하게 준비하는 중…", queued: "전송 대기", uploading: "업로드 중…", checking: "파일 검증 중…", ready: "첨부 준비 완료", failed: "파일을 다시 선택해 주세요", unknown: "결과 확인 필요", waiting: "전송 상태 확인 완료" };
-export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelection, showLocationNotice = true, reorderPhotos = false, onDraftChange }: { uploads: Uploads; voice: ReturnType<typeof useDiaryRecording>; disabled: boolean; acceptSelection: boolean; showLocationNotice?: boolean; reorderPhotos?: boolean; onDraftChange?: () => void }) {
+export function ServerDiaryAttachments({
+  uploads, voice, disabled, acceptSelection, showLocationNotice = true, reorderPhotos = false,
+  onDraftChange, onFilePickerChange,
+}: {
+  uploads: Uploads;
+  voice: ReturnType<typeof useDiaryRecording>;
+  disabled: boolean;
+  acceptSelection: boolean;
+  showLocationNotice?: boolean;
+  reorderPhotos?: boolean;
+  onDraftChange?: () => void;
+  onFilePickerChange?: (open: boolean) => void;
+}) {
   const [photoError, setPhotoError] = useState("");
   const photo = useRef<HTMLInputElement>(null), audio = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!onFilePickerChange) return;
+    const inputs = [photo.current, audio.current];
+    const cancel = () => onFilePickerChange(false);
+    inputs.forEach(input => input?.addEventListener("cancel", cancel));
+    return () => inputs.forEach(input => input?.removeEventListener("cancel", cancel));
+  }, [onFilePickerChange]);
   const clipAudio = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (disabled) clipAudio.current?.pause(); }, [disabled]);
   useEffect(() => {
@@ -34,9 +53,17 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
     };
   }) : [];
   const otherItems = reorderPhotos ? uploads.items.filter(item => item.type !== "IMAGE" || item.removed) : uploads.items;
+  function openFilePicker(input: HTMLInputElement | null) {
+    if (!input) return;
+    onFilePickerChange?.(true);
+    input.click();
+  }
+  function closeFilePicker() {
+    onFilePickerChange?.(false);
+  }
   return <section className={styles.root} aria-label="사진과 목소리 첨부">
     <div className={styles.buttons}>
-      <RecordActionButton icon="image" disabled={disabled || voice.recording || voice.requesting} onClick={() => photo.current?.click()}>사진 추가</RecordActionButton>
+      <RecordActionButton icon="image" disabled={disabled || voice.recording || voice.requesting} onClick={() => openFilePicker(photo.current)}>사진 추가</RecordActionButton>
       <RecordActionButton icon="mic" disabled={disabled || voice.recording || voice.requesting} onClick={() => setVoiceOpen(v => !v)}>목소리 추가</RecordActionButton>
     </div>
     <input ref={photo} aria-label="사진 파일 선택" hidden type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e => { if (acceptSelection) {
@@ -44,14 +71,14 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
       if (files.length + uploads.count > 5) setPhotoError("사진과 목소리를 합쳐 5개까지 추가할 수 있어요.");
       else if (files.some(file => !file.size || file.size > FILE_BYTES)) setPhotoError("파일당 최대 15MB까지 추가할 수 있어요.");
       else void uploads.add(files, "IMAGE");
-    } e.target.value = ""; }} />
-    <input ref={audio} aria-label="음성 파일 선택" hidden type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,.m4a" onChange={e => { if (acceptSelection) { onDraftChange?.(); void uploads.add(Array.from(e.target.files ?? []), "AUDIO"); } e.target.value = ""; }} />
+    } e.target.value = ""; closeFilePicker(); }} />
+    <input ref={audio} aria-label="음성 파일 선택" hidden type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,.m4a" onChange={e => { if (acceptSelection) { onDraftChange?.(); void uploads.add(Array.from(e.target.files ?? []), "AUDIO"); } e.target.value = ""; closeFilePicker(); }} />
     <p className={styles.notice}>{showLocationNotice && "사진의 촬영 위치는 위치정보에 동의한 경우에만 써요. "}사진·목소리 합쳐 5개, 파일당 최대 15MB까지 추가할 수 있어요.</p>
     {photoError && <p className="error" role="alert">{photoError}</p>}
     {voiceOpen && <div className={styles.voice}>
       <div className={styles.buttons}>
         <RecordActionButton icon="mic" disabled={disabled || voice.requesting || (!voice.recording && uploads.count >= 5)} onClick={() => { onDraftChange?.(); if (voice.recording) voice.stop(); else void voice.start(); }}>{voice.recording ? "녹음 마치기" : voice.requesting ? "마이크 확인 중…" : "녹음 시작"}</RecordActionButton>
-        <button type="button" className="text-link" disabled={disabled || voice.recording || voice.requesting} onClick={() => audio.current?.click()}>음성 파일 선택</button>
+        <button type="button" className="text-link" disabled={disabled || voice.recording || voice.requesting} onClick={() => openFilePicker(audio.current)}>음성 파일 선택</button>
       </div>
       {voice.recording && <p role="status">{Math.floor(voice.duration / 60)}:{String(voice.duration % 60).padStart(2, "0")} / 5:00</p>}
       {voice.error && <p className="error" role="alert">{voice.error}</p>}
