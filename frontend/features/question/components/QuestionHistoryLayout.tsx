@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { RecordActionLink } from "@/components/RecordAction";
-import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
+import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
 import { QuestionHeading } from "./QuestionHeading";
 import s from "./TodayQuestion.module.css";
 
@@ -15,7 +15,7 @@ export function QuestionHistoryLayout({ pet, showToday = true, children }: {
       <QuestionHeading label="QUESTION HISTORY" title="이전 질문">
         {showToday && <RecordActionLink href={`/pets/${pet.id}/questions`}>오늘의 질문</RecordActionLink>}
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
+      <ArchiveNavigation petId={pet.id} active="questions" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} variant="underline" />
       {children}
     </div>
   );

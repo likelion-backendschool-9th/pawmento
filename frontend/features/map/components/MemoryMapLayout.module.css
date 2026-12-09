@@ -1,0 +1,100 @@
+.page,
+.viewport,
+.content {
+  display: grid;
+  min-width: 0;
+}
+
+.page {
+  gap: 22px;
+}
+
+.viewport {
+  gap: 12px;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--mode-muted);
+  font-size: 10px;
+  letter-spacing: 1.7px;
+}
+
+.heading h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.6px;
+}
+
+.content {
+  gap: 22px;
+}
+
+.content:empty {
+  display: none;
+}
+
+.panel {
+  min-width: 0;
+  padding: 10px clamp(8px, 3vw, 14px) 8px;
+  border: 1px solid var(--mode-border);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface-card) 93%, var(--color-cream-200));
+}
+
+.paper {
+  --paper-light: color-mix(in srgb, var(--surface-card) 85%, var(--color-cream-200));
+  --paper-warm: color-mix(in srgb, var(--surface-card) 53%, var(--color-cream-200));
+  --paper-crease: color-mix(in srgb, var(--mode-ink, var(--text-primary)) 11%, transparent);
+  position: relative;
+  isolation: isolate;
+  padding-block-end: 59px;
+  border-color: color-mix(in srgb, var(--mode-border) 65%, var(--color-cream-200));
+  background:
+    repeating-linear-gradient(174deg, transparent 0 3px, rgb(115 87 51 / .035) 3px 4px),
+    linear-gradient(91deg, transparent 32%, var(--paper-crease) 33%, rgb(255 255 255 / .55) 34%, transparent 36%,
+      transparent 64%, rgb(255 255 255 / .56) 66%, var(--paper-crease) 67%, transparent 69%),
+    linear-gradient(154deg, var(--paper-light), var(--paper-warm));
+  box-shadow: 0 9px 20px rgb(99 76 44 / .10), 0 2px 3px rgb(99 76 44 / .08);
+}
+
+.paper::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 24px;
+  height: 24px;
+  border-start-end-radius: 12px;
+  background: linear-gradient(45deg, var(--paper-warm), var(--paper-light));
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.pawPrints {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 12px;
+  inset-block-end: 5px;
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.pawPrints img {
+  opacity: .8;
+  rotate: -36deg;
+}
+
+.pawPrints img:first-child {
+  margin-block-end: 25px;
+  rotate: -44deg;
+}
+
+.pawPrints img:last-child {
+  opacity: .55;
+}

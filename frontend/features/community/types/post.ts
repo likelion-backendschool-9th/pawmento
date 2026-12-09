@@ -34,13 +34,14 @@ export type PostAttachment = {
   thumbnailUrl: string;
 };
 
-type PostDetailMetadata = PostMetadata & { updatedAt: string };
+type PostDetailMetadata = PostMetadata & { updatedAt: string; authorAvatarUrl: string | null };
 
 export type PublicPostDetail = PostDetailMetadata & PostReactions & {
   hidden: false;
   body: string;
   attachments: PostAttachment[];
   commentCount: number;
+  viewCount: number;
 };
 
 export type HiddenPostDetail = PostDetailMetadata & HiddenPostReactions & {
@@ -49,6 +50,7 @@ export type HiddenPostDetail = PostDetailMetadata & HiddenPostReactions & {
   body: null;
   attachments: [];
   commentCount: null;
+  viewCount: null;
 };
 
 export type PostDetail = PublicPostDetail | HiddenPostDetail;

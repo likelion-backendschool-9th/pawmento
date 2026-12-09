@@ -15,6 +15,7 @@ import { parseFeedHandle } from "../features/mypage/api/feedApi.ts";
 type Call = { url: string; method?: string; body?: unknown };
 const reactions = { liked: true, likeCount: 2, bookmarked: false, bookmarkCount: 5 };
 const hiddenReactions = { liked: null, likeCount: null, bookmarked: null, bookmarkCount: null };
+const authorAvatarUrl = "/api/v1/members/3/profile-photos/avatar?v=11";
 
 function server(respond: (call: Call) => Response) {
   const calls: Call[] = [];
@@ -60,10 +61,12 @@ const detailDto = {
   authorId: 3,
   authorNickname: "보리 보호자",
   authorTag: "0101",
+  authorAvatarUrl,
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
   commentCount: 0,
+  viewCount: 12,
   ...reactions,
   hidden: false,
   hiddenNotice: null,
@@ -77,10 +80,12 @@ const detail = {
   body: "고친 본문",
   authorId: "3",
   author: { nickname: "보리 보호자", tag: "0101" },
+  authorAvatarUrl,
   createdAt: "2026-11-25T03:00:00Z",
   updatedAt: "2026-11-25T04:00:00Z",
   attachments: [],
   commentCount: 0,
+  viewCount: 12,
   ...reactions,
   hidden: false,
 };
@@ -254,7 +259,9 @@ test("#104-S5 상세는 본문 전체와 수정 시각을 가진 글로 바꾼�
 
 test("#864-S13 숨긴 글 상세는 제목과 안내를 남기고, 공개 글의 null 댓글 수는 거절한다", async () => {
   const hiddenNotice = "운영 정책에 따라 숨겨진 글이에요.";
-  const hiddenFields = { hidden: true, hiddenNotice, body: null, attachments: [], commentCount: null, ...hiddenReactions };
+  const hiddenFields = {
+    hidden: true, hiddenNotice, body: null, attachments: [], commentCount: null, viewCount: null, ...hiddenReactions,
+  };
   const { api: hiddenApi } = server(() => Response.json({ ...detailDto, ...hiddenFields }));
   const { api: publicApi } = server(() => Response.json({ ...detailDto, commentCount: null }));
 
@@ -456,7 +463,9 @@ test("#607-S1 #607-S3 글 목록과 상세는 작성자 닉네임·태그를 받
   assert.deepEqual(page.posts.map(({ author }) => author), [{ nickname: "보리 보호자", tag: "0101" }, null]);
 
   const { api: detailApi } = server(() => Response.json({ ...detailDto, ...withdrawn }));
-  assert.equal((await detailApi.get("7")).author, null);
+  const withdrawnPost = await detailApi.get("7");
+  assert.equal(withdrawnPost.author, null);
+  assert.equal(withdrawnPost.authorAvatarUrl, null);
 
   // 화면 표시: 닉네임#태그, 탈퇴한 작성자는 안내 문구
   assert.deepEqual(page.posts.map(({ author }) => authorLabel(author)), ["보리 보호자#0101", "탈퇴한 회원입니다"]);

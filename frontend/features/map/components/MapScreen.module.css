@@ -22,6 +22,15 @@
   --map-water: #dde3ec;
   --map-road: #fffcf8;
 }
+
+.memoryStage {
+  aspect-ratio: auto;
+  height: clamp(270px, 74cqi, 500px);
+  border: 1px solid var(--mode-border, var(--border-default));
+  outline: 0;
+  border-radius: 8px;
+  box-shadow: none;
+}
 .regionMarker {
   display: inline-flex;
   align-items: center;
@@ -35,6 +44,10 @@
   white-space: nowrap;
 }
 
+.memoryStage[data-mode="ACTIVE"] {
+  border: 0;
+  border-radius: 6px;
+}
 .regionCount {
   z-index: 1;
   display: grid;
@@ -190,17 +203,20 @@
   background: var(--surface-card);
   box-shadow: 0 -6px 34px rgb(101 83 51 / 0.12);
 }
-.eyebrow {
-  margin: 0;
-  font-family: Georgia, serif;
-  font-size: 10.5px;
-  letter-spacing: 0.26em;
-  color: var(--text-secondary);
-}
 .sheet h2 {
   margin: 4px 0 14px;
   font-size: 18px;
   font-weight: 600;
+}
+.memoryDetail {
+  margin: 0;
+  padding: 16px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.memoryDetail h2 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
 }
 .muted {
   margin: 0;
@@ -208,7 +224,7 @@
   font-size: 13px;
 }
 .note {
-  margin: 14px 4px 0;
+  margin: 0 2px;
   color: var(--text-muted);
   font-size: 12.5px;
 }
@@ -257,20 +273,22 @@
   background: var(--brand-primary);
   color: var(--color-white);
 }
-/* 일반 모드의 다이어리 지도는 칸 전환 없이 기억 핀 제목만 둔다(#979-S1).
-   정원 모드의 칸 전환과 같은 높이를 차지해 지도가 같은 위치에서 시작한다(#1007-S27). */
-.switchLabel {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 54px;
-  margin: 0 2px 14px;
-  color: var(--mode-ink);
-  font-size: 16px;
-  font-weight: 750;
-  letter-spacing: -.02em;
+.memorySwitch {
+  width: min(100%, 20rem);
+  margin-inline: 0;
+  margin-bottom: 8px;
+  padding: 2px;
+  border-radius: 12px;
+  box-shadow: none;
 }
-.switchLabel svg { color: var(--brand-primary); }
+.memorySwitch a {
+  border-radius: 9px;
+  font-size: 12px;
+}
+.memorySwitch a[aria-current="page"] {
+  color: var(--brand-primary);
+  background: var(--surface-subtle);
+}
 .switch button:focus-visible,
 .switch a:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -381,12 +399,16 @@
 .gpsBadge b:nth-child(3) { height: 11px; }
 .gpsBadge b:nth-child(4) { height: 14px; }
 
-/* 추억 지도의 내 위치 버튼(#967-S4). 지도 오른쪽 아래에 둔다 */
 .locateDock {
   position: absolute;
   z-index: 5;
   right: 12px;
   bottom: 12px;
+}
+
+/* 일상 기억핀의 내 위치 버튼(#967-S4)은 지도 왼쪽 위에 둔다. */
+.memoryStage[data-mode="ACTIVE"] > .locateDock {
+  inset: 12px auto auto 12px;
 }
 /* 핀을 불러오는 중. 지도 가운데를 가리지 않고 위쪽에 작게 보인다(#967-S3) */
 .loadingChip {

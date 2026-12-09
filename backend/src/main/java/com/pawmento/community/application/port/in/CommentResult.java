@@ -10,13 +10,14 @@ public record CommentResult(
 		Long authorId,
 		String authorNickname,
 		String authorTag,
+		String authorAvatarUrl,
 		String body,
 		Instant createdAt,
 		boolean edited) {
 
 	public static CommentResult from(Comment comment, PostAuthor author) {
 		return new CommentResult(comment.getId(), author.visibleId(comment.getAuthorId()), author.nickname(), author.tag(),
-				comment.getBody(), comment.getCreatedAt(), comment.getEditedAt() != null);
+				author.avatarUrl(), comment.getBody(), comment.getCreatedAt(), comment.getEditedAt() != null);
 	}
 
 }

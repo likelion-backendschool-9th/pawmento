@@ -8,7 +8,7 @@ import { LocationNotice } from "./LocationNotice";
 import { MyLocationButton } from "./MyLocationButton";
 import styles from "./MapScreen.module.css";
 
-// 추억 지도 오른쪽 아래의 "내 위치"(#967-R3). 흐름은 정보 지도의 내 위치(#226)와 같고, 위치를 읽은 순간
+// 추억 지도의 "내 위치"(#967-R3). 흐름은 정보 지도의 내 위치(#226)와 같고, 위치를 읽은 순간
 // 위치정보 이용 확인자료용 요청을 따로 보낸다(#967-S13). 위치는 이 화면의 메모리에만 둔다
 export function useMemoryMapLocation() {
   const { dependencies } = useApp();

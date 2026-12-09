@@ -15,9 +15,12 @@ import {
 } from "@/features/community/hooks/usePosts";
 import type { Comment, CommentPage } from "@/features/community/types/comment";
 import type { PublicPostDetail } from "@/features/community/types/post";
+import { formatCommentDate } from "@/features/community/utils/commentDate";
 import { isMine } from "@/features/community/utils/ownership";
 import { displayName } from "@/features/member/types/account";
-import { LifeStatus, lifeStyles as s } from "@/features/shell/components/LifeUi";
+import { LifeStatus } from "@/features/shell/components/LifeUi";
+import { PostAuthorAvatar } from "./PostAuthorAvatar";
+import styles from "./PostDetail.module.css";
 
 const MAX_COMMENT_LENGTH = 500;
 
@@ -52,7 +55,7 @@ function CommentForm(props: CommentFormProps) {
 
   return (
     <form
-      className={editing ? undefined : s.commentForm}
+      className={editing ? undefined : styles.composer}
       onSubmit={async (event) => {
         event.preventDefault();
         if (disabled) return;
@@ -62,8 +65,8 @@ function CommentForm(props: CommentFormProps) {
     >
       <textarea
         ref={editing ? undefined : props.inputRef}
-        rows={3}
-        placeholder={editing ? undefined : "따뜻한 한마디를 남겨주세요."}
+        rows={editing ? 3 : 1}
+        placeholder={editing ? undefined : "댓글을 남겨보세요"}
         aria-label={editing ? "댓글 수정" : "댓글 내용"}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
@@ -79,7 +82,7 @@ function CommentForm(props: CommentFormProps) {
         className={editing ? "button secondary" : "button primary"}
         disabled={disabled}
       >
-        {editing ? "수정 저장" : "댓글 남기기"}
+        {editing ? "수정 저장" : "등록"}
       </button>
       {editing && (
         <button type="button" className="text-link" disabled={props.busy} onClick={props.onCancel}>
@@ -92,7 +95,7 @@ function CommentForm(props: CommentFormProps) {
 
 export function ServerPostComments({ api, post, commentRefresh, getCommentRefresh, countRevision, checkForHiddenPost }: {
   api: CommentApi;
-  post: Pick<PublicPostDetail, "id" | "commentCount">;
+  post: Pick<PublicPostDetail, "id" | "commentCount" | "authorId" | "authorAvatarUrl">;
   commentRefresh: number;
   getCommentRefresh: () => number;
   countRevision: number;
@@ -103,12 +106,13 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
   const notifyCommentCountChange = usePostCommentCountChange();
-  const commentsSection = useRef<HTMLElement>(null);
+  const commentsTitleId = useId();
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef(false);
   const viewGeneration = useRef(0);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<CommentPage>();
+  const [firstPageFailed, setFirstPageFailed] = useState(false);
   const [loadedRevision, setLoadedRevision] = useState<number>();
   const [count, setCount] = useState({ revision: countRevision, value: post.commentCount });
   const [editingId, setEditingId] = useState<string>();
@@ -116,6 +120,7 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
   const [actionError, setActionError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const loaded = page !== undefined;
+  const firstPageSettled = loaded || firstPageFailed;
   // 새 상세와 댓글 목록을 모두 받으면 머리의 댓글 수도 바꾼다.
   if (loadedRevision === countRevision && count.revision !== countRevision) {
     setCount({ revision: countRevision, value: post.commentCount });
@@ -135,15 +140,17 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
   }, []);
 
   useEffect(() => {
+    if (!firstPageSettled) return;
     const focusComments = () => {
       if (window.location.hash !== "#comments") return;
-      commentsSection.current?.scrollIntoView({ block: "start" });
-      commentInput.current?.focus({ preventScroll: true });
+      const input = commentInput.current;
+      input?.scrollIntoView({ block: "center" });
+      input?.focus({ preventScroll: true });
     };
     focusComments();
     window.addEventListener("hashchange", focusComments);
     return () => window.removeEventListener("hashchange", focusComments);
-  }, []);
+  }, [firstPageSettled]);
 
   useEffect(() => {
     if (listRefresh === undefined || loadedRevision === listRefresh) return;
@@ -167,10 +174,11 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
           }
         }
         if (!isCurrent()) return;
-        return handleFailure(failure, () => {
+        await handleFailure(failure, () => {
           if (!isCurrent() || loadedRevision !== undefined) return;
           setListError(failure instanceof Error ? failure.message : "댓글을 불러오지 못했어요.");
         });
+        if (isCurrent() && loadedRevision === undefined) setFirstPageFailed(true);
       });
     return () => { cancelled = true; };
   }, [api, postId, loadedRevision, listRefresh, getCommentRefresh, attempt, checkForHiddenPost, handleFailure]);
@@ -234,6 +242,8 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
       authorId: account.id,
       author: displayName(account),
       authorWithdrawn: false,
+      authorAvatarUrl: post.authorId === account.id ? post.authorAvatarUrl
+        : page?.comments.find((comment) => comment.authorId === account.id)?.authorAvatarUrl ?? null,
       body,
       createdAt: new Date().toISOString(),
       edited: false,
@@ -291,16 +301,10 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
     }, { onNotFound: () => showMissingComment(commentId, finish) });
   }
 
+  const today = new Date();
   return (
-    <section id="comments" ref={commentsSection} className={s.panel}>
-      <h2>함께 나눈 말 <span>{displayedCount}</span></h2>
-      <CommentForm
-        kind="create"
-        inputRef={commentInput}
-        disabled={!loaded}
-        busy={busy}
-        onSave={(body, showError) => run(() => create(body), { showError })}
-      />
+    <section id="comments" className={styles.comments} aria-labelledby={commentsTitleId}>
+      <h2 id={commentsTitleId}>댓글 <span>{displayedCount}</span></h2>
       <LifeStatus error={listError || actionError} loading={!loaded} />
       {listError && (
         <button type="button" className="button secondary" onClick={() => {
@@ -310,51 +314,65 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
           다시 시도
         </button>
       )}
-      {page?.comments.map((item) => {
-        const mine = isMine(item.authorId, account?.id);
-        return (
-          <div key={item.id} className={s.comment}>
-            <header>
-              <strong>
-                {mine && !item.authorWithdrawn ? <Link href="/me">{item.author}</Link> : item.author}
-              </strong>
-              <small>
-                <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("ko-KR")}</time>
-              </small>
-              {item.edited && <small>수정됨</small>}
-              {mine && editingId !== item.id && (
-                <span>
-                  <button type="button" disabled={busy} onClick={() => setEditingId(item.id)}>수정</button>
-                  <button type="button" disabled={busy} onClick={() => remove(item.id)}>삭제</button>
-                </span>
-              )}
-            </header>
-            {mine && editingId === item.id ? (
-              <CommentForm
-                kind="edit"
-                initialBody={item.body}
-                disabled={false}
-                busy={busy}
-                onCancel={() => setEditingId(undefined)}
-                onSave={(body, showError) => {
-                  const finish = startCommentWrite();
-                  return run(() => edit(item.id, body, finish), {
-                    showError,
-                    onNotFound: async () => {
-                      if (await checkForHiddenPost() === "public") showMissingComment(item.id, finish);
-                    },
-                  });
-                }}
-              />
-            ) : <p>{item.body}</p>}
-          </div>
-        );
-      })}
+      {page && (
+        <ol className={styles.commentList} role="list">
+          {page.comments.map((item) => {
+            const mine = isMine(item.authorId, account?.id);
+            return (
+              <li key={item.id} className={styles.comment}>
+                <PostAuthorAvatar photoUrl={item.authorAvatarUrl} />
+                <div className={styles.commentContent}>
+                  <header className={styles.commentMeta}>
+                    <strong>
+                      {mine && !item.authorWithdrawn ? <Link href="/me">{item.author}</Link> : item.author}
+                    </strong>
+                    <time dateTime={item.createdAt}>
+                      {formatCommentDate(item.createdAt, today)}
+                    </time>
+                    {item.edited && <span>수정됨</span>}
+                    {mine && editingId !== item.id && (
+                      <span className={styles.commentActions}>
+                        <button type="button" disabled={busy} onClick={() => setEditingId(item.id)}>수정</button>
+                        <button type="button" disabled={busy} onClick={() => remove(item.id)}>삭제</button>
+                      </span>
+                    )}
+                  </header>
+                  {mine && editingId === item.id ? (
+                    <CommentForm
+                      kind="edit"
+                      initialBody={item.body}
+                      disabled={false}
+                      busy={busy}
+                      onCancel={() => setEditingId(undefined)}
+                      onSave={(body, showError) => {
+                        const finish = startCommentWrite();
+                        return run(() => edit(item.id, body, finish), {
+                          showError,
+                          onNotFound: async () => {
+                            if (await checkForHiddenPost() === "public") showMissingComment(item.id, finish);
+                          },
+                        });
+                      }}
+                    />
+                  ) : <p className={styles.commentBody}>{item.body}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       {page?.nextCursor && (
         <button type="button" className="button secondary" disabled={busy} onClick={loadMore}>
           더 보기
         </button>
       )}
+      <CommentForm
+        kind="create"
+        inputRef={commentInput}
+        disabled={!loaded}
+        busy={busy}
+        onSave={(body, showError) => run(() => create(body), { showError })}
+      />
     </section>
   );
 }

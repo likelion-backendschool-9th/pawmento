@@ -26,22 +26,22 @@ import { SavedDiaryLocation } from "./SavedDiaryLocation";
 import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
 import styles from "../../shell/components/Workspace.module.css";
 import mediaStyles from "./ServerDiary.module.css";
-import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
+import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
 export { DiaryReadBoundary } from "../hooks/DiaryReadContext";
 
 export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNullable<ReturnType<typeof diaryReadRoute>> }) {
   if (route.kind === "detail") return <ServerDetail petId={pet.id} diaryId={route.diaryId} mode={pet.mode} />;
-  const mapHref = memoryMapEntryHref(pet.id, pet.mode);
+  const mapLink = memoryMapArchiveLink(pet.id, pet.mode);
   if (route.kind === "calendar") return <>
     <DiarySubmissionNotice petId={pet.id} />
-    <CalendarArchive petId={pet.id} mapHref={mapHref}><ServerCalendar petId={pet.id} /></CalendarArchive>
+    <CalendarArchive petId={pet.id} mapLink={mapLink}><ServerCalendar petId={pet.id} /></CalendarArchive>
   </>;
   return <>
     <DiarySubmissionNotice petId={pet.id} />
     <CollectionHeading title="다이어리" body="우리의 일상을 기록해요.">
       <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
     </CollectionHeading>
-    <ArchiveNavigation petId={pet.id} active="diary" mapHref={mapHref} />
+    <ArchiveNavigation petId={pet.id} active="diary" mapLink={mapLink} />
     <ServerDiaryList petId={pet.id} />
   </>;
 }

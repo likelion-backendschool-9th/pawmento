@@ -1,5 +1,6 @@
 package com.pawmento.member.application.port.in;
 
+import com.pawmento.global.web.ApiPaths;
 import com.pawmento.member.domain.FeedProfile;
 
 // 피드 프로필의 사진 자리: 프로필 사진(avatar)과 커버 사진(cover) (#1096)
@@ -16,6 +17,12 @@ public enum FeedProfilePhotoKind {
 	// 사진 주소에 쓰는 이름
 	public String path() {
 		return path;
+	}
+
+	// 사진을 교체하면 주소도 바뀌도록 사진 ID를 붙인다 (#1096).
+	public String url(Long memberId, Long assetId) {
+		return assetId == null ? null
+				: ApiPaths.V1 + "/members/" + memberId + "/profile-photos/" + path + "?v=" + assetId;
 	}
 
 	public static FeedProfilePhotoKind fromPath(String path) {
