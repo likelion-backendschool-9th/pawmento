@@ -20,7 +20,7 @@ import type { JournalItem } from "../types/JournalItem";
 import type { Pet } from "../../pet/types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { MemoryDateField } from "./MemoryDateField";
-import { SettingsHeading } from "@/features/mypage/components/SettingsHeading";
+import { DiaryWriteHeading } from "./DiaryWriteHeading";
 import { isCalendarDate } from "../utils/dateSelection";
 import editorStyles from "./JournalEditor.module.css";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -65,7 +65,18 @@ export function JournalForm({
     record?.recordedDate ??
       (questionAnswer ? today() : (search.get("date") ?? today())),
   );
-  const [photo, setPhoto] = useState(record?.photoUrl ?? "");
+  const [primaryPhoto, setPrimaryPhoto] = useState<MediaAttachment | null>(() => {
+    const url = record?.photoUrl;
+    if (!url) return null;
+    return {
+      id: `${record.id}-primary`,
+      type: "PHOTO",
+      url,
+      name: "대표 사진",
+      mimeType: /^data:(image\/[^;,]+)/.exec(url)?.[1] ?? "image/jpeg",
+    };
+  });
+  const photo = primaryPhoto?.url ?? "";
   const [attachments, setAttachments] = useState<MediaAttachment[]>(
     record?.attachments ?? [],
   );
@@ -125,7 +136,7 @@ export function JournalForm({
       if (!record) {
         setTitle("");
         setBody("");
-        setPhoto("");
+        setPrimaryPhoto(null);
         setAttachments([]);
         setDate(questionAnswer ? today() : (search.get("date") ?? today()));
       }
@@ -141,7 +152,7 @@ export function JournalForm({
   const creatingDiary = !questionAnswer && !record;
   return (
     <>
-      {creatingDiary ? <SettingsHeading label="DIARY" title="다이어리 쓰기" /> : <>
+      {creatingDiary ? <DiaryWriteHeading /> : <>
         <Link
           className="text-link"
           href={returnHref}
@@ -255,8 +266,8 @@ export function JournalForm({
           )}
           <MediaAttachments
             compactPreviews={creatingDiary}
-            photo={photo}
-            onPhotoChange={(value) => { setSaved(false); setPhoto(value); }}
+            primary={primaryPhoto}
+            onPhotoChange={(value) => { setSaved(false); setPrimaryPhoto(value); }}
             value={attachments}
             onChange={(value) => {
               setSaved(false);

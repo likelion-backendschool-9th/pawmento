@@ -26,7 +26,7 @@ import { ServerDiaryAttachments } from "./ServerDiaryAttachments";
 import type { DiaryLocationInput } from "../types/DiaryLocation";
 import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
-import { SettingsHeading } from "@/features/mypage/components/SettingsHeading";
+import { DiaryWriteHeading } from "./DiaryWriteHeading";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
 import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, type LocationConsentCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
@@ -95,14 +95,14 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
   const [policyAttempt, setPolicyAttempt] = useState(0);
   const { diaryWrite } = app.dependencies;
   useEffect(() => {
-    if (!diaryId) return;
+    if (!ready) return;
     let current = true;
     const finish = (result: boolean | "failed") => {
       if (current) setLocationSharingPolicy(previous => previous === "loading" ? result : previous);
     };
     void diaryWrite.locationWritePolicy().then(finish, () => finish("failed"));
     return () => { current = false; };
-  }, [diaryId, diaryWrite, policyAttempt]);
+  }, [ready, diaryWrite, policyAttempt]);
   const [revokeShare, setRevokeShare] = useState(false);
   const canRevokeShare = diaryId && record?.location && record.location.latitude !== null;
   const shareToken = diaryId && revokeShare && locationSharingPolicy === false ? "" : undefined;
@@ -193,7 +193,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
         const locationProof = proof?.token ?? undefined;
         return diaryId && record
           ? diaryWrite.edit(petId, diaryId, record.version, draft, uploads.changed ? uploads.ids : undefined, sent, legacyShare, locationProof)
-          : diaryWrite.create(petId, draft, uploads.ids, sent, undefined, autoLocation.candidate, locationProof);
+          : diaryWrite.create(petId, draft, uploads.ids, sent, undefined, undefined, locationProof);
       }, (entry) => {
         remember(null); setSaved(true); setBaseline(draft);
         router.replace(`/pets/${petId}/diary/${entry.diaryId}`);
@@ -260,8 +260,13 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     if (confirmNavigation()) { setSaved(true); router.replace(`/pets/${petId}/diary/${diaryId}`); }
   }
   const fieldsDisabled = !ready || conflictReview.busy || submitting || confirming;
+  const locationVisibility = locationSharingPolicy === true
+    ? "저장된 장소는 이 반려동물에 접근할 수 있는 가족에게도 기억핀으로 표시돼요."
+    : locationSharingPolicy === false
+      ? "새로 저장한 장소와 기억핀은 작성자에게만 보여요."
+      : "저장된 장소를 볼 수 있는 사람은 위치 공유 설정에 따라 달라져요.";
   const locationFields = <>
-    <ServerDiaryLocation compact={!diaryId} autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={fieldsDisabled} onChange={changeLocation} />
+    <ServerDiaryLocation compact={!diaryId} autoDefault={autoDefault} photo={photoCandidateFor(photoMemory, uploads.ids)} beforePick={beforePick} visibilityNote={!diaryId ? locationVisibility : undefined} openRequest={pickRequest} attachmentsChanged={uploads.changed} auto={autoLocation} canUsePhotoLocation={uploads.items.some(item => !item.removed && item.type === "IMAGE" && (item.existing || item.useLocation))} petId={petId} mode={pet.mode} previous={record?.location} value={location} disabled={fieldsDisabled} onChange={changeLocation} />
     {locationSharingPolicy === "failed" && canRevokeShare && <p role="alert">
       위치 공유 설정을 불러오지 못했어요.{" "}
       <button type="button" className="text-link" onClick={() => {
@@ -283,7 +288,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     {diaryId ? <>
       <Link className="text-link" href={`/pets/${petId}/diary/${diaryId}`}>← 기록으로 돌아가기</Link>
       <PageHeading title="우리의 이야기 다듬기" body="완벽한 문장보다 지금의 마음이면 충분해요." />
-    </> : <SettingsHeading label="DIARY" title="다이어리 쓰기" />}
+    </> : <DiaryWriteHeading />}
     <form onSubmit={submit} className={diaryId ? `${styles.editor} ${styles.diaryEditor} ${editorStyles.form}` : editorStyles.writeForm}>
       <section className={styles.editorFields}>
         <fieldset disabled={fieldsDisabled} className={editorStyles.serverFields}>
