@@ -462,6 +462,44 @@ class LocationConsentScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#828-S6 운영자의 동의 철회 요청을 재시도해도 재동의와 마지막 철회 기록이 유지된다")
+	void operatorConsentOnlyRetryPreservesNewConsent() throws Exception {
+		Cookie admin = admin();
+		String email = signUp(true);
+		Long memberId = idOf(email);
+		Cookie member = cookie(email);
+		var consentQuery = new GetLocationConsentQuery(memberId);
+		UUID requestId = UUID.randomUUID();
+		Instant revokedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+		try {
+			clock.setInstant(revokedAt);
+			operatorRevoke(admin, email, false, requestId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.memberId").value(memberId))
+				.andExpect(jsonPath("$.revocationId").doesNotExist());
+
+			clock.setInstant(revokedAt.plusSeconds(1));
+			agree(member, "{\"version\":1}").andExpect(status().isNoContent());
+			operatorRevoke(admin, email, false, requestId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.memberId").value(memberId))
+				.andExpect(jsonPath("$.revocationId").doesNotExist());
+
+			var afterRetry = getLocationConsent.get(consentQuery);
+			assertThat(afterRetry.consented()).isTrue();
+			assertThat(afterRetry.revision()).isEqualTo(2L);
+			assertThat(afterRetry.lastRevokedAt()).isEqualTo(revokedAt);
+			assertThat(afterRetry.lastRevokedRevision()).isEqualTo(1L);
+
+			operatorRevoke(admin, email, false, UUID.randomUUID()).andExpect(status().isOk());
+			var afterNewRequest = getLocationConsent.get(consentQuery);
+			assertThat(afterNewRequest.consented()).isFalse();
+			assertThat(afterNewRequest.lastRevokedAt()).isEqualTo(revokedAt.plusSeconds(1));
+			assertThat(afterNewRequest.lastRevokedRevision()).isEqualTo(2L);
+		} finally {
+			clock.reset();
+		}
+	}
+
+	@Test
 	@DisplayName("#828-S6 운영자 철회는 관리자가 아니면 403이고, 쿠키를 받은 뒤 관리자 역할을 회수해도 403이다. 가입 이메일로 찾을 수 없으면 404이고, 저장 위치 삭제 여부를 빠뜨리면 동의만 철회로 처리하지 않고 400이다. 거절은 아무 회원의 동의도 바꾸지 않는다 (#828)")
 	void operatorRevokeRejected() throws Exception {
 		String member = signUp(true);

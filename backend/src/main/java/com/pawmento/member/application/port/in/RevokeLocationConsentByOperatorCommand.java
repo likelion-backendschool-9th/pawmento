@@ -11,8 +11,7 @@ public record RevokeLocationConsentByOperatorCommand(Long operatorId, String ema
 		UUID requestId) {
 
 	// eraseStoredLocations가 없으면 삭제 요청이 동의만 철회로 처리될 수 있어 거절한다 (#853 리뷰).
-	// requestId는 동의만 철회할 때는 쓰지 않지만 두 경로 모두 받는다. 운영자가 메일 한 통마다 요청 id를 처리 기록에 적어,
-	// 어느 경로로 처리했든 처리 기록과 서버 로그를 같은 id로 맞춰 보게 한다 (location-withdrawal-by-mail.md 처리 절차 4)
+	// 운영자는 메일 한 통마다 요청 id를 처리 기록에 적고, 재시도할 때 같은 id를 보낸다.
 	public RevokeLocationConsentByOperatorCommand {
 		if (email == null || email.isBlank() || eraseStoredLocations == null || requestId == null) {
 			throw new InvalidOperatorRevocationException();

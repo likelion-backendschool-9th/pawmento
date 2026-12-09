@@ -14,7 +14,6 @@ import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentByOperatorCommand;
 import com.pawmento.member.application.port.in.RevokeLocationConsentByOperatorUseCase;
-import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
@@ -31,7 +30,7 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 	private static final Logger log = LoggerFactory.getLogger(RevokeLocationConsentByOperatorService.class);
 
 	private final LoadMemberPort loadMemberPort;
-	private final RevokeLocationConsentUseCase revokeLocationConsent;
+	private final LocationConsentService revokeLocationConsent;
 	private final GetLocationConsentUseCase getLocationConsent;
 
 	@Override
@@ -42,7 +41,7 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 			.orElseThrow(MemberNotFoundException::new);
 		Long memberId = member.getId();
 		if (!command.eraseStoredLocations()) {
-			revokeLocationConsent.revoke(memberId);
+			revokeLocationConsent.revokeByOperator(command.operatorId(), memberId, command.requestId());
 			log.info("운영자 {}가 회원 {}의 위치정보 동의 철회를 처리했습니다. 요청 {}", command.operatorId(), memberId,
 					command.requestId());
 			return OperatorLocationRevocationResult.consentOnly(memberId);
