@@ -12,6 +12,38 @@
 .stage { font-size:12px; line-height:1.6; }
 .voice { padding:14px; border-radius:16px; border:1px solid var(--border-default); display:grid; gap:12px; }
 
+.voiceComposer,
+.voiceMethods {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.voiceMethods {
+  padding: 8px;
+  border: 1px solid var(--mode-border, var(--border-default));
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.voiceOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.voiceMethods .voiceOptions button {
+  justify-content: flex-start;
+}
+
+.recordingTime {
+  margin: 0;
+  padding-inline: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .consent { width:min(420px, calc(100vw - 32px)); max-height:calc(100dvh - 48px); overflow:auto; padding:20px; border:1px solid var(--border-default); border-radius:22px; background:var(--surface-card, #fffdf8); color:var(--text-primary); }
 .consent::backdrop { background:rgb(20 28 23 / 42%); }
 .consent h2 { flex:1; font-size:20px; line-height:1.5; }

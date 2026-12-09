@@ -137,11 +137,21 @@
 }
 .answerPhoto {
   display: grid;
-  justify-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  max-width: min(720px, calc(65svh * 4 / 3));
   border-radius: 12px;
   margin-block: 0 12px;
+  margin-inline: auto;
   padding: 4px;
   background: var(--surface-subtle);
+}
+.answerPhoto > :global(.photo) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
 }
 .answerPhoto > img,
 .answerPhoto :global(.photo) > img,
@@ -150,7 +160,7 @@
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: min(65svh, 620px);
+  max-height: 100%;
   margin-inline: auto;
   object-fit: contain;
 }

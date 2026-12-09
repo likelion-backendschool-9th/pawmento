@@ -43,13 +43,11 @@
 }
 .editable .track[data-reordering] { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; }
 .editable .slide {
-  aspect-ratio: 5 / 4;
   border-radius: 10px;
   scroll-snap-stop: normal;
   touch-action: manipulation;
 }
 .editable .slide:has(.details) { aspect-ratio: auto; }
-.editable .slide .frame { aspect-ratio: 5 / 4; }
 .editable .photo img { padding: 4px; object-fit: contain; }
 .editable .slide:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .editable .track[data-reordering] .slide { transition: transform .18s ease; }

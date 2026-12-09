@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { FILE_BYTES } from "../../media/utils/photoInput";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { RecordActionButton } from "@/components/RecordAction";
 import { PhotoAttachmentCarousel, type PhotoSlide } from "@/components/PhotoAttachmentCarousel";
 import { VoiceAttachmentPreview } from "@/components/VoiceAttachmentPreview";
@@ -40,6 +40,7 @@ export function ServerDiaryAttachments({
     return () => document.removeEventListener("visibilitychange", stopHidden);
   }, []);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const voicePanelId = useId();
   const photos: PhotoSlide[] = compactPreviews ? uploads.items.filter(item => item.type === "IMAGE" && !item.removed).map(item => {
     const needsCheck = item.asset && item.stage === "unknown";
     const canRetry = item.stage === "waiting";
@@ -64,10 +65,18 @@ export function ServerDiaryAttachments({
   function closeFilePicker() {
     onFilePickerChange?.(false);
   }
+  function attachRecording() {
+    if (!clip) return;
+    void uploads.add([clip.file], "AUDIO").then(() => {
+      voice.discard();
+      if (compactPreviews) setVoiceOpen(false);
+    });
+  }
   return <section className={styles.root} aria-label="사진과 목소리 첨부">
     <div className={styles.buttons}>
       <RecordActionButton icon="image" disabled={disabled || voice.recording || voice.requesting} onClick={() => openFilePicker(photo.current)}>사진 추가</RecordActionButton>
-      <RecordActionButton icon="mic" disabled={disabled || voice.recording || voice.requesting} onClick={() => setVoiceOpen(v => !v)}>목소리 추가</RecordActionButton>
+      <RecordActionButton icon="mic" aria-expanded={voiceOpen} aria-controls={voiceOpen ? voicePanelId : undefined}
+        disabled={disabled || voice.recording || voice.requesting} onClick={() => setVoiceOpen(v => !v)}>목소리 추가</RecordActionButton>
     </div>
     <input ref={photo} aria-label="사진 파일 선택" hidden type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e => { if (acceptSelection) {
       const files = Array.from(e.target.files ?? []); if (files.length) onDraftChange?.(); setPhotoError("");
@@ -88,30 +97,38 @@ export function ServerDiaryAttachments({
       }} />
     <p className={styles.notice}>{showLocationNotice && "사진의 촬영 위치는 위치정보에 동의한 경우에만 써요. "}사진·목소리 합쳐 5개, 파일당 최대 15MB까지 추가할 수 있어요.</p>
     {photoError && <p className="error" role="alert">{photoError}</p>}
-    {voiceOpen && <div className={styles.voice}>
-      <div className={styles.buttons}>
-        <RecordActionButton icon="mic" disabled={disabled || voice.requesting || (!voice.recording && uploads.count >= 5)} onClick={() => { onDraftChange?.(); if (voice.recording) voice.stop(); else void voice.start(); }}>{voice.recording ? "녹음 마치기" : voice.requesting ? "마이크 확인 중…" : "녹음 시작"}</RecordActionButton>
-        <button type="button" className="text-link" disabled={disabled || voice.recording || voice.requesting} onClick={() => openFilePicker(audio.current)}>음성 파일 선택</button>
-      </div>
-      {voice.recording && <p role="status">{Math.floor(voice.duration / 60)}:{String(voice.duration % 60).padStart(2, "0")} / 5:00</p>}
-      {voice.error && <p className="error" role="alert">{voice.error}</p>}
-      {clip && <>
-        {compactPreviews ? (
-          <VoiceAttachmentPreview disabled={disabled} onRemove={voice.discard} removeLabel="미리 듣는 녹음 삭제">
-            {clipPlayer}
-          </VoiceAttachmentPreview>
-        ) : clipPlayer}
-        <div className={styles.buttons}>
-          <button type="button" className="button secondary" disabled={disabled || uploads.count >= 5}
-            onClick={() => {
-              void uploads.add([clip.file], "AUDIO").then(() => {
-                voice.discard();
-                if (compactPreviews) setVoiceOpen(false);
-              });
-            }}>이 목소리 첨부</button>
-          {!compactPreviews && <button type="button" className="text-link" disabled={disabled} onClick={voice.discard}>녹음 지우기</button>}
+    {voiceOpen && <div id={voicePanelId} className={compactPreviews ? styles.voiceComposer : styles.voice}>
+      {(!compactPreviews || !clip || voice.recording) && <div className={compactPreviews ? styles.voiceMethods : undefined}>
+        <div className={compactPreviews ? styles.voiceOptions : styles.buttons}>
+          <RecordActionButton icon={voice.recording ? "stop" : "mic"} danger={compactPreviews && voice.recording}
+            disabled={disabled || voice.requesting || (!voice.recording && uploads.count >= 5)}
+            onClick={() => { onDraftChange?.(); if (voice.recording) voice.stop(); else void voice.start(); }}>
+            {voice.recording ? "녹음 마치기" : voice.requesting ? "마이크 확인 중…" : "녹음 시작"}
+          </RecordActionButton>
+          {compactPreviews ? (
+            <RecordActionButton icon="plus" disabled={disabled || voice.recording || voice.requesting || uploads.count >= 5}
+              onClick={() => openFilePicker(audio.current)}>음성 파일 선택</RecordActionButton>
+          ) : (
+            <button type="button" className="text-link" disabled={disabled || voice.recording || voice.requesting}
+              onClick={() => openFilePicker(audio.current)}>음성 파일 선택</button>
+          )}
         </div>
-      </>}
+        {voice.recording && <p className={styles.recordingTime} role="status">{Math.floor(voice.duration / 60)}:{String(voice.duration % 60).padStart(2, "0")} / 5:00</p>}
+      </div>}
+      {voice.error && <p className="error" role="alert">{voice.error}</p>}
+      {clip && (compactPreviews ? (
+        <VoiceAttachmentPreview disabled={disabled} onRemove={voice.discard} removeLabel="미리 듣는 녹음 삭제"
+          action={<RecordActionButton icon="check" disabled={disabled || uploads.count >= 5}
+            onClick={attachRecording}>이 목소리 첨부</RecordActionButton>}>
+          {clipPlayer}
+        </VoiceAttachmentPreview>
+      ) : <>
+        {clipPlayer}
+        <div className={styles.buttons}>
+          <button type="button" className="button secondary" disabled={disabled || uploads.count >= 5} onClick={attachRecording}>이 목소리 첨부</button>
+          <button type="button" className="text-link" disabled={disabled} onClick={voice.discard}>녹음 지우기</button>
+        </div>
+      </>)}
     </div>}
     {uploads.notice && <p role="status" className={styles.notice}>{uploads.notice}</p>}
     {photos.length > 0 && <PhotoAttachmentCarousel photos={photos} disabled={disabled} onReorder={(from, to) => {

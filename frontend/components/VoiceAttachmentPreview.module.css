@@ -1,7 +1,7 @@
 .preview {
   position: relative;
   min-width: 0;
-  padding: 6px 40px 6px 6px;
+  padding: 6px;
   border: 1px solid var(--mode-border, var(--border-default));
   border-radius: 12px;
   background: var(--surface-subtle);
@@ -12,6 +12,7 @@
   align-content: center;
   min-width: 0;
   min-height: 44px;
+  padding-inline-end: 34px;
 }
 
 .player audio {
@@ -28,6 +29,14 @@
   padding-inline-start: 8px;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.action {
+  display: flex;
+  justify-content: flex-end;
+  margin: 2px 4px 3px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--mode-border, var(--border-default));
 }
 
 .remove {
