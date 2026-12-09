@@ -192,17 +192,16 @@
 }
 
 .homeActions .homePrimary {
-  gap: 8px;
-  padding-inline: 13px;
-  border-radius: 999px;
-  background: #93623f;
-  color: var(--home-paper);
+  gap: 7px;
+  color: var(--mode-ink);
   font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: #887352;
+  text-underline-offset: 4px;
 }
 
 .homeActions .homePrimary:hover {
-  background: #805335;
-  text-decoration: none;
+  text-decoration-color: currentColor;
 }
 
 .homePrimary:focus-visible {
