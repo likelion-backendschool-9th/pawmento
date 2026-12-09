@@ -1,13 +1,14 @@
-:global(main):has(> .board) {
+:global(main[data-route="/community"]):has(> .board) {
   padding-bottom: 0;
 }
 
 .board {
   --list-gutter: 18px;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(8rem, 1fr);
   max-width: 46rem;
-  height: max(0px, calc(100dvh - var(--app-header-height) - var(--app-nav-height) - var(--walk-return-space) - 24px));
+  height: calc(100dvh - var(--app-header-height) - var(--app-nav-height) - var(--walk-return-space) - 24px);
+  min-height: min-content;
   margin-inline: auto;
   color: var(--text-primary);
 }
@@ -84,7 +85,6 @@
 .listArea {
   grid-row: 3;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
   overflow-anchor: none;
   scrollbar-width: none;
 }

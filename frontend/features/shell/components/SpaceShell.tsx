@@ -53,7 +53,7 @@ export function SpaceShell({
             <Icon name="menu" size={22} />
           </Link>}
         </header>
-        <main id="main" className={s.main}>
+        <main id="main" className={s.main} data-route={route}>
           {children}
         </main>
       </div>
