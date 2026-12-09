@@ -14,6 +14,7 @@ import {
   NoticeListLoader,
   type NoticeList,
 } from "@/features/notice/utils/noticeList";
+import { SettingsHeading } from "./SettingsHeading";
 import s from "./SettingsPages.module.css";
 
 export function SettingsPage({
@@ -38,13 +39,26 @@ export function SettingsPage({
     </div>
   );
 }
+function SettingsSection({
+  label,
+  title,
+  children,
+}: {
+  label: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={s.settingsSection}>
+      <SettingsHeading label={label} title={title} />
+      {children}
+    </div>
+  );
+}
+
 export function PoliciesScreen() {
   return (
-    <div className={s.policiesPage}>
-      <header className={s.policiesHeading}>
-        <p lang="en">TERMS &amp; POLICIES</p>
-        <h1>약관·정책</h1>
-      </header>
+    <SettingsSection label="TERMS & POLICIES" title="약관·정책">
       <section className={s.policyLinks} aria-label="약관·정책 메뉴">
         {[
           ["/terms/service", "서비스 이용약관"],
@@ -58,7 +72,7 @@ export function PoliciesScreen() {
           </Link>
         ))}
       </section>
-    </div>
+    </SettingsSection>
   );
 }
 export function NoticesScreen() {
@@ -165,3 +179,5 @@ function DemoNotices() {
     <p className={s.empty}>등록된 공지가 없어요.</p>
   );
 }
+
+export { SettingsSection };

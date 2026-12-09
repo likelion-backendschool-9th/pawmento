@@ -1,10 +1,8 @@
 .page {
   min-width: 0;
 }
-.accountPage {
-  display: grid;
+.settingsSection.accountPage {
   gap: 16px;
-  min-width: 0;
 }
 .passwordForm {
   min-width: 0;
@@ -272,25 +270,10 @@
   text-align: center;
 }
 
-.policiesPage {
+.settingsSection {
   display: grid;
   gap: 12px;
   min-width: 0;
-}
-
-.policiesHeading p {
-  margin: 0 0 4px;
-  font-size: 10px;
-  letter-spacing: 1.7px;
-  color: var(--mode-muted, #6f7d62);
-}
-
-.policiesHeading h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.6px;
 }
 
 .policyLinks a {
