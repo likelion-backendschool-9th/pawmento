@@ -5,7 +5,7 @@ import { shellLayout } from "../features/shell/utils/navigation.ts";
 
 test("#979-S3 일반 모드의 다이어리 지도는 기억 핀 하나뿐이고 산책 기록 주소를 담지 않는다", () => {
   const tabs = memoryMapTabs("7", "ACTIVE");
-  assert.deepEqual(tabs.map((tab) => tab.label), ["기억 핀"]);
+  assert.deepEqual(tabs.map((tab) => tab.label), ["기억핀"]);
   assert.ok(tabs.every((tab) => !tab.href.endsWith("/walks")));
 });
 

@@ -154,7 +154,7 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
   const history = `/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && loaded?.prompt ? `?mode=${loaded.prompt.mode}` : ""}`;
   return <>
     <QuestionHeading title={route.kind === "current" ? "오늘의 질문" : route.kind === "edit" ? "답변 다듬기" : "질문에 답변 남기기"} body="작은 순간을 나의 시선으로 남겨요."><Link className="button secondary" href={history}>이전 질문</Link></QuestionHeading>
-    <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+    <ArchiveNavigation petId={pet.id} mode={pet.mode} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
     {!loaded ? <div className={styles.status} role={loadError ? "alert" : "status"}>{loadError || "질문을 불러오고 있어요…"}{loadError && <button type="button" className="button secondary" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}</div>
       : !loaded.prompt ? <div role="status"><p>아직 준비된 질문이 없어요.</p><button type="button" className="button secondary" onClick={() => { setLoaded(null); setAttempt(n => n + 1); }}>다시 확인</button></div>
       : loaded.prompt.mode !== pet.mode ? <p role="status">이전 모드의 질문은 함께 읽을 수 있어요. <Link href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link></p>

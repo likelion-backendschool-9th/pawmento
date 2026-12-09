@@ -24,7 +24,7 @@ import { StaticWalkCanvas } from "./StaticWalkCanvas";
 import { seoulDate, walkSeconds } from "../utils/walkRecord";
 import { WalkResultDialog } from "./WalkResultDialog";
 import { WalkHistory } from "./WalkHistory";
-import { MemoryMapHeader } from "./MemoryMapHeader";
+import { MemoryMapLayout } from "./MemoryMapLayout";
 import { useMemoryMapLocation } from "./MemoryMapLocation";
 import styles from "./MapScreen.module.css";
 
@@ -86,7 +86,6 @@ export function MapScreen({
   const request = useRef(0);
   // 산책 세션은 탭을 바꿔도 유지하고, 각 탭의 표시 내용만 나눈다.
   const view = initialView;
-  const diaryMap = view === "pins" || (view === "walks" && garden);
   const router = useRouter();
   const openOuting = useCallback(() => router.push(`/pets/${pet.id}/map/walk`), [router, pet.id]);
   useWalkMapView(pet.id, view === "outing", openOuting);
@@ -155,11 +154,14 @@ export function MapScreen({
     onBoundsChange,
   };
 
-  return (
+  if (view === "walks") {
+    const walks = <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} standalone={!garden} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />;
+    return garden ? <MemoryMapLayout pet={pet} view="walks" panel={walks} /> : walks;
+  }
+
+  if (view === "outing") return (
     <>
-      {/* 일반 모드의 산책 기록은 홈에서 들어오므로 다이어리 칸 없이 자체 제목을 쓴다(#979-S1) */}
-      {diaryMap && <MemoryMapHeader pet={pet} view={view === "walks" ? "walks" : "pins"} />}
-      {ready && view === "outing" && completed && <WalkResultDialog
+      {ready && completed && <WalkResultDialog
         key={completed.walk.walkId}
         walkId={completed.walk.walkId}
         date={seoulDate(completed.walk.startedAt)}
@@ -177,7 +179,6 @@ export function MapScreen({
           });
         }}
       />}
-      {view === "outing" ? (
         <div className={styles.outing} data-standalone={standaloneWalk} data-preparing={preparing}>
           {standaloneWalk && <div className={styles.walkLinks}>
             <button type="button" className={styles.gpsBadge} data-ready={gpsReady}
@@ -216,11 +217,12 @@ export function MapScreen({
             </div>
           ) : <p role="status">산책을 확인하고 있어요…</p>}
         </div>
-      ) : view === "walks" ? (
-        <WalkHistory key={`history-${history.walkId ?? "initial"}`} pet={pet} standalone={!garden} initialDate={history.date} onDateChange={onHistoryDateChange} refreshKey={server ? completed?.walk.walkId : undefined} />
-      ) : (
-      <>
-      <div className={styles.stage} data-mode={pet.mode} aria-busy={loading}>
+    </>
+  );
+
+  return (
+    <MemoryMapLayout pet={pet} view="pins" panel={
+      <div className={`${styles.stage} ${styles.memoryStage}`} data-mode={pet.mode} aria-busy={loading}>
         {clientId && !naverFailed ? (
           <NaverMapCanvas
             {...canvasProps}
@@ -273,9 +275,9 @@ export function MapScreen({
         {clientId && !naverFailed && locate.button}
         {locate.notice}
       </div>
+    }>
         {selected && (
-          <aside ref={sheet} className={styles.sheet} aria-label="선택한 기억">
-            <p className={styles.eyebrow}>{garden ? "기억의 정원" : "기억의 장소"}</p>
+          <aside ref={sheet} className={`${styles.sheet} ${styles.memoryDetail}`} aria-label="선택한 기억">
             <h2>{selected.placeName ?? "이름 없는 장소"}</h2>
             {(() => {
               const detail = pinDetail(
@@ -308,8 +310,6 @@ export function MapScreen({
           기록의 위치가 나타나요.
         </p>
       )}
-      </>
-      )}
-    </>
+    </MemoryMapLayout>
   );
 }

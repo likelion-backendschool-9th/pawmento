@@ -5,7 +5,7 @@ import { useConfirmedMapPet } from "../hooks/useConfirmedMapPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { NaverMapCanvas } from "./NaverMapCanvas";
-import { MemoryMapHeader } from "./MemoryMapHeader";
+import { MemoryMapLayout } from "./MemoryMapLayout";
 import { useMemoryMapLocation } from "./MemoryMapLocation";
 import { useServerMemoryPins } from "../hooks/useServerMemoryPins";
 import { DEFAULT_MAP_CENTER } from "../utils/mapCanvas";
@@ -43,9 +43,8 @@ function MemoryPins({ pet, ready }: { pet: ServerPet; ready: boolean }) {
   useLayoutEffect(() => {
     if (selected) sheet.current?.scrollIntoView({ block: "nearest", behavior: "auto" });
   }, [selected]);
-  return <div className={layout.screen}>
-    <MemoryMapHeader pet={pet} view="pins" />
-    <div className={styles.stage} data-mode={pet.mode} aria-busy={!unavailable && !query.data && !query.error}>
+  return <MemoryMapLayout pet={pet} view="pins" panel={
+    <div className={`${styles.stage} ${styles.memoryStage}`} data-mode={pet.mode} aria-busy={!unavailable && !query.data && !query.error}>
       {!unavailable && <NaverMapCanvas key={attempt} clientId={clientId} center={DEFAULT_MAP_CENTER} mode={pet.mode} pins={pins} selectedId={selectedId} onSelect={choose} onBoundsChange={changeBounds} onUnavailable={() => setFailed(true)} me={locate.me} />}
       {unavailable ? <div className={styles.message} role="alert"><strong>지도를 불러오지 못했어요</strong><p>지도 연결을 확인한 뒤 다시 시도해 주세요.</p><button type="button" className="button secondary" onClick={() => { setFailed(false); setBounds(null); setAttempt(n => n + 1); query.retry(); }}>지도 다시 보기</button></div>
         : query.offline ? <div className={styles.message} role="status">화면으로 돌아오거나 인터넷에 연결하면 접근 권한을 다시 확인해요.</div>
@@ -57,10 +56,11 @@ function MemoryPins({ pet, ready }: { pet: ServerPet; ready: boolean }) {
       {!unavailable && locate.button}
       {locate.notice}
     </div>
-    {selected && <aside ref={sheet} className={styles.sheet} aria-label="선택한 기억">
-      <p className={styles.eyebrow}>{pet.mode === "GARDEN" ? "기억의 정원" : "기억의 장소"}</p><h2>{selected.placeName?.trim() || "이름 없는 장소"}</h2>
+  }>
+    {selected && <aside ref={sheet} className={`${styles.sheet} ${styles.memoryDetail}`} aria-label="선택한 기억">
+      <h2>{selected.placeName?.trim() || "이름 없는 장소"}</h2>
       <Link className="button primary" href={`/pets/${pet.id}/diary/${selected.diaryId}`}>기억 펼쳐보기</Link>
     </aside>}
     {pins.length > 0 && <details className={layout.list}><summary>이 지역의 기억 목록</summary><ul>{pins.map(pin => <li key={pin.diaryId}><button type="button" aria-pressed={selectedId === pin.diaryId} onClick={() => choose(pin.diaryId)}>{pin.placeName?.trim() || "이름 없는 장소"}</button></li>)}</ul></details>}
-  </div>;
+  </MemoryMapLayout>;
 }

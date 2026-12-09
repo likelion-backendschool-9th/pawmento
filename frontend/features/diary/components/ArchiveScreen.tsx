@@ -162,7 +162,7 @@ export function ArchiveScreen({
     </>
   );
   if (calendar) return (
-    <CalendarArchive petId={pet.id} mapHref={mapHref}>
+    <CalendarArchive petId={pet.id} mode={pet.mode} mapHref={mapHref}>
       {invalidDateNotice}
       <Calendar key={date.slice(0, 7)} pet={pet} selected={date} onSelect={(value) => {
         if (value === date && !invalidDate) return;
@@ -183,7 +183,7 @@ export function ArchiveScreen({
         <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
       </CollectionHeading>
       {invalidDateNotice}
-      <ArchiveNavigation petId={pet.id} active="diary" mapHref={mapHref} />
+      <ArchiveNavigation petId={pet.id} mode={pet.mode} active="diary" mapHref={mapHref} />
       <section aria-busy={loading}>{list}</section>
     </>
   );

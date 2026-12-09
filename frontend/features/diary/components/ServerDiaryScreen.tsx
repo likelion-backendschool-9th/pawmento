@@ -34,14 +34,14 @@ export function ServerDiaryScreen({ pet, route }: { pet: ServerPet; route: NonNu
   const mapHref = memoryMapEntryHref(pet.id, pet.mode);
   if (route.kind === "calendar") return <>
     <DiarySubmissionNotice petId={pet.id} />
-    <CalendarArchive petId={pet.id} mapHref={mapHref}><ServerCalendar petId={pet.id} /></CalendarArchive>
+    <CalendarArchive petId={pet.id} mode={pet.mode} mapHref={mapHref}><ServerCalendar petId={pet.id} /></CalendarArchive>
   </>;
   return <>
     <DiarySubmissionNotice petId={pet.id} />
     <CollectionHeading title="다이어리" body="우리의 일상을 기록해요.">
       <RecordActionLink href={`/pets/${pet.id}/diary/new`}>기록 남기기</RecordActionLink>
     </CollectionHeading>
-    <ArchiveNavigation petId={pet.id} active="diary" mapHref={mapHref} />
+    <ArchiveNavigation petId={pet.id} mode={pet.mode} active="diary" mapHref={mapHref} />
     <ServerDiaryList petId={pet.id} />
   </>;
 }

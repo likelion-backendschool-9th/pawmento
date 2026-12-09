@@ -36,7 +36,7 @@ export function QuestionHistory({ pet }: { pet: Pet }) {
 <RecordActionLink href={`/pets/${pet.id}/questions`}>오늘의 질문</RecordActionLink>
         )}
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+      <ArchiveNavigation petId={pet.id} mode={pet.mode} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
       {app.account?.id === "demo" && pet.accessRole !== "VIEWER" && (
         <details className={q.demoTools}>
           <summary>데모 질문 기록 관리</summary>

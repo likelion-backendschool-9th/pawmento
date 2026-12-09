@@ -61,7 +61,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
           <Icon name="book" size={15} /> 이전 질문
         </Link>
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+      <ArchiveNavigation petId={pet.id} mode={pet.mode} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
       {prompt.error ? (
         <div className={s.status} role="alert">
           <p>{prompt.error}</p>

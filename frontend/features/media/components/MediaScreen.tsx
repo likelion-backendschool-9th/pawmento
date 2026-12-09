@@ -49,7 +49,7 @@ export function MediaScreen({ pet }: { pet: Pet }) {
           <RecordActionLink icon="camera" href={`/pets/${pet.id}/diary/new`}>미디어 남기기</RecordActionLink>
         )}
       </LifeHeading>
-      <ArchiveNavigation petId={pet.id} active="media" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+      <ArchiveNavigation petId={pet.id} mode={pet.mode} active="media" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
       <div className={s.tabs}>
         {[
           ["ALL", "전체"],
