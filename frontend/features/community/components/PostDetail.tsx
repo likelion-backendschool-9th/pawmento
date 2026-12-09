@@ -33,8 +33,8 @@ import {
   lifeStyles as s,
 } from "@/features/shell/components/LifeUi";
 import { ServerPostComments } from "./ServerPostComments";
+import { PostAuthorAvatar } from "./PostAuthorAvatar";
 import styles from "./PostDetail.module.css";
-import reactionStyles from "./PostReaction.module.css";
 import { authorFeedHref, authorLabel } from "../utils/author";
 export function PostDetail({ post }: { post: Post }) {
   const life = useLife();
@@ -320,28 +320,32 @@ function ServerPostReactions({ api, post, checkForHiddenPost }: {
   checkForHiddenPost: () => Promise<PostVisibility>;
 }) {
   const { reaction, busy, toggle } = usePostReactions(api, post, checkForHiddenPost);
-  const likeCountId = useId();
   return (
-    <div className={reactionStyles.actions}>
+    <div className={styles.actions} role="group" aria-label="게시글 반응 및 조회수">
       <button
+        className={styles.action}
         type="button"
-        aria-label={reaction.liked ? "좋아요 취소" : "좋아요"}
-        aria-describedby={likeCountId}
-        data-liked={reaction.liked}
+        aria-label={`좋아요 ${reaction.likeCount}개`}
+        aria-pressed={reaction.liked}
         aria-disabled={busy}
         onClick={() => void toggle("like")}
       >
-        <Icon name="heart" />
-        <span id={likeCountId}>{reaction.likeCount}</span>
+        <Icon name="heart" size={18} />
+        <span>{reaction.likeCount}</span>
       </button>
+      <span className={styles.views}>
+        <Icon name="eye" size={18} />
+        <span><span className="visually-hidden">조회수 </span>{post.viewCount}</span>
+      </span>
       <button
+        className={styles.action}
         type="button"
+        aria-label="북마크"
         aria-pressed={reaction.bookmarked}
         aria-disabled={busy}
         onClick={() => void toggle("bookmark")}
       >
-        <Icon name="bookmark" />
-        {reaction.bookmarked ? "북마크됨" : "북마크"} {reaction.bookmarkCount}
+        <Icon name="bookmark" size={17} />
       </button>
     </div>
   );
@@ -366,6 +370,9 @@ export function ServerPostDetail({
   const loaded = usePost(api, postId, { refreshOnCommentChange: true });
   const actions = usePostActions(api);
   const reportDialog = useRef<HTMLDialogElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteTitleId = useId();
+  const deleteDescriptionId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const registeredView = useRef<string>(undefined);
@@ -404,7 +411,6 @@ export function ServerPostDetail({
   const authorHref = authorFeedHref(post.author, mine);
   const listHref = `/community?category=${encodeURIComponent(post.category)}`;
   async function remove(postId: string) {
-    if (!confirm("이 게시글을 삭제할까요?")) return;
     setBusy(true);
     setError("");
     try {
@@ -421,51 +427,59 @@ export function ServerPostDetail({
       setBusy(false);
     }
   }
-  const deleteButton = (
-    <button type="button" disabled={busy} onClick={() => void remove(post.id)}>
-      삭제
-    </button>
-  );
   if (post.hidden) {
     return (
       <HiddenPostNotice post={post}>
-        <div className={s.articleMeta}>{deleteButton}</div>
+        <div className={s.articleMeta}>
+          <button type="button" disabled={busy} onClick={() => {
+            if (confirm("이 게시글을 삭제할까요?")) void remove(post.id);
+          }}>
+            삭제
+          </button>
+        </div>
         <LifeStatus error={error} />
       </HiddenPostNotice>
     );
   }
   return (
-    <div className={s.reading}>
-      <Link href={listHref} className="text-link">
-        ← {post.categoryName}
+    <div className={styles.detail}>
+      <Link href={listHref} className={styles.backLink}>
+        <span><Icon name="arrow" size={17} /></span>
+        {post.categoryName} 목록
       </Link>
-      <article className={s.article}>
-        <span className="badge">{post.categoryName}</span>
-        <h1>{post.title}</h1>
-        <div className={s.articleMeta}>
-          <span>
-            {authorHref ? (
-              <Link href={authorHref}>{authorLabel(post.author)}</Link>
+      <article className={styles.article}>
+        <header className={styles.postHeader}>
+          <h1>{post.title}</h1>
+          <div className={styles.postMeta}>
+            <div className={styles.postAuthor}>
+              <PostAuthorAvatar photoUrl={post.authorAvatarUrl} />
+              <div className={styles.postAuthorInfo}>
+                <strong>{authorHref ? (
+                  <Link href={authorHref}>{authorLabel(post.author)}</Link>
+                ) : authorLabel(post.author)}</strong>
+                <time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString("ko-KR")}</time>
+              </div>
+            </div>
+            {mine ? (
+              <div className={styles.ownerActions} role="group" aria-label="내 게시글 관리">
+                <Link className={styles.postAction} href={`/community/${post.id}/edit`}><span>수정</span></Link>
+                <button
+                  className={`${styles.postAction} ${styles.deleteAction}`}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => deleteDialog.current?.showModal()}
+                >
+                  <span>삭제</span>
+                </button>
+              </div>
             ) : (
-              authorLabel(post.author)
-            )}{" "}
-            ·{" "}
-            {new Date(post.createdAt).toLocaleString("ko-KR")}
-          </span>
-          {mine ? (
-            <span>
-              <Link href={`/community/${post.id}/edit`}>수정</Link>
-              {deleteButton}
-            </span>
-          ) : (
-            <span>
-              <button type="button" onClick={() => reportDialog.current?.showModal()}>
-                신고하기
+              <button className={styles.postAction} type="button" onClick={() => reportDialog.current?.showModal()}>
+                <span>신고</span>
               </button>
-            </span>
-          )}
-        </div>
-        <p className={s.articleBody}>{post.body}</p>
+            )}
+          </div>
+        </header>
+        <p className={styles.body}>{post.body}</p>
         {post.attachments.length > 0 && <PostDetailPhotos key={post.id} attachments={post.attachments} />}
         <ServerPostReactions
           key={`${app.sessionGeneration}:${post.id}`}
@@ -484,7 +498,21 @@ export function ServerPostDetail({
         countRevision={loaded.commentCountRevision}
         checkForHiddenPost={loaded.checkForHiddenPost}
       />
-      {!mine && (
+      {mine ? (
+        <dialog
+          className="dialog"
+          ref={deleteDialog}
+          aria-labelledby={deleteTitleId}
+          aria-describedby={deleteDescriptionId}
+        >
+          <h2 id={deleteTitleId}>게시글을 삭제할까요?</h2>
+          <p id={deleteDescriptionId}>삭제한 게시글은 되돌릴 수 없어요.</p>
+          <form method="dialog" className="dialog-actions">
+            <button className="button secondary" type="submit">취소</button>
+            <button className="button destructive" type="submit" onClick={() => void remove(post.id)}>삭제</button>
+          </form>
+        </dialog>
+      ) : (
         <PostReportDialog
           dialogRef={reportDialog}
           postId={post.id}
