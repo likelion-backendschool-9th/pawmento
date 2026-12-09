@@ -481,6 +481,13 @@
 .workspace .memberLookupField input { width: 100%; min-height: 44px; }
 .form { display: grid; gap: 10px; }
 .form button { justify-self: start; }
+/* 같은 글 대기 신고 묶어 처리 체크박스 (#1088-R4) */
+/* 같은 글 대기 신고 표시 (#1088-R1·R2). 제목·신고 ID 옆에 붙인다 */
+/* 상세의 같은 글 다른 대기 신고 표. 좁은 상세 칸에 맞춰 최소 너비를 두지 않는다 (#1088-R2) */
+.keepWords { word-break: keep-all; }
+.samePending { display: grid; gap: 8px; margin-block-end: 16px; }
+.samePending table { min-width: 0; }
+.sameBadges { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-inline-start: 6px; vertical-align: middle; }
 
 .muted { color: var(--admin-muted); }
 .nowrap { white-space: nowrap; }

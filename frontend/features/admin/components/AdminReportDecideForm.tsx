@@ -1,5 +1,7 @@
 import type { AdminReportDetailItem, AdminReportResolution } from "../types/adminReport";
-import { hidesOnlyReport, REPORT_NOTE_MAX, reportResolutionLabels } from "../utils/reportDecideState";
+import {
+  hidesOnlyReport, REPORT_NOTE_MAX, reportBundle, reportBundleLabel, reportMineNotice, reportResolutionLabels,
+} from "../utils/reportDecideState";
 import styles from "./AdminWorkspace.module.css";
 
 export type ReportDecideInput = {
@@ -23,6 +25,7 @@ export function AdminReportDecideForm({ detail, input, saving, onChange, onSubmi
   onReload: () => void;
 }) {
   const hint = input.resolution === "RESOLVED" && hidesOnlyReport(detail);
+  const bundle = reportBundle(detail);
   return <form className={styles.form} aria-labelledby="admin-report-decide" onSubmit={(event) => {
     event.preventDefault();
     onSubmit();
@@ -43,6 +46,9 @@ export function AdminReportDecideForm({ detail, input, saving, onChange, onSubmi
         aria-describedby={input.message ? "admin-report-decide-message" : undefined}
         onChange={(event) => onChange({ ...input, note: event.target.value, message: input.conflict ? input.message : null })} />
     </label>
+    {/* 같은 글 대기 신고는 늘 함께 처리한다 (#1088-R4). 내가 신고한 것은 묶지 않고 안내만 한다 */}
+    {bundle.others.length > 0 && <p className={`${styles.muted} ${styles.keepWords}`}>{reportBundleLabel(bundle)}</p>}
+    {bundle.mineCount > 0 && <p className={`${styles.muted} ${styles.keepWords}`}>{reportMineNotice(bundle.mineCount)}</p>}
     {input.message && <div role="alert">
       <p className="error" id="admin-report-decide-message">{input.message}</p>
       {input.conflict && <button className="button" type="button" onClick={onReload}>최신 불러오기</button>}

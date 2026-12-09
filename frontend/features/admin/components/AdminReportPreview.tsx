@@ -23,6 +23,6 @@ export function AdminReportPreview({ reports, onChange, onOpenMember }: {
     <AdminReportList source={source} href={(next) => previewReportHref(next)} selectedId={selectedId}
       rowHref={(row) => previewReportHref({ ...query, reportId: row.reportId })} />
     {selectedId && <AdminReportDetail key={selectedId} source={source} reportId={selectedId} listHref={previewReportHref(query)}
-      onOpenMember={onOpenMember} />}
+      reportHref={(id) => previewReportHref({ ...query, reportId: id })} onOpenMember={onOpenMember} />}
   </div>;
 }

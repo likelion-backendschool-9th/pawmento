@@ -6,12 +6,13 @@ import { isCount } from "../utils/overviewState.ts";
 import { adminGet } from "./adminApiError.ts";
 import {
   adminReportStatuses, type AdminReportDecision, type AdminReportDetailItem, type AdminReportListQuery, type AdminReportPage, type AdminReportRow,
-  type AdminReportSnapshotImage, type AdminReportStatus, type AdminReportTargetState,
+  type AdminReportSamePending, type AdminReportSnapshotImage, type AdminReportStatus, type AdminReportTargetState,
 } from "../types/adminReport.ts";
 
 type ItemDto = {
   reportId: number; targetType: string; targetId: number; status: string; reasonType: string;
   createdAt: string; snapshotTitle: string | null; snapshotExpired: boolean; targetState: string;
+  targetPendingCount?: unknown;
 };
 type PageDto = { items: ItemDto[]; nextCursor: string | number | null };
 
@@ -26,7 +27,9 @@ function toRow(dto: ItemDto): AdminReportRow {
     || !adminReportStatuses.includes(dto.status as never) || !(dto.reasonType in REPORT_REASON_LABELS)
     || typeof dto.createdAt !== "string" || Number.isNaN(Date.parse(dto.createdAt))
     || typeof dto.snapshotExpired !== "boolean" || !targetStates.includes(dto.targetState as never)
-    || (dto.snapshotExpired ? dto.snapshotTitle !== null : typeof dto.snapshotTitle !== "string")) return invalid();
+    || (dto.snapshotExpired ? dto.snapshotTitle !== null : typeof dto.snapshotTitle !== "string")
+    // 같은 글 대기 수는 없으면 배지를 두지 않고, 있으면 0 이상의 정수다 (#1088-R1)
+    || (dto.targetPendingCount !== undefined && !isCount(dto.targetPendingCount))) return invalid();
   return {
     reportId: String(dto.reportId),
     status: dto.status as AdminReportRow["status"],
@@ -35,6 +38,7 @@ function toRow(dto: ItemDto): AdminReportRow {
     snapshotTitle: dto.snapshotTitle,
     snapshotExpired: dto.snapshotExpired,
     targetState: dto.targetState as AdminReportTargetState,
+    targetPendingCount: dto.targetPendingCount === undefined ? null : dto.targetPendingCount as number,
   };
 }
 
@@ -43,6 +47,7 @@ type DetailDto = {
   reasonType: unknown; reasonDetail: unknown; createdAt: unknown; version: unknown; snapshotExpired: unknown;
   snapshot: { title: unknown; body: unknown; categoryCode: unknown; targetVersion: unknown; images: unknown } | null;
   targetState: unknown; targetVersion: unknown; processedBy: unknown; processedAt: unknown; resolutionNote: unknown;
+  samePending?: unknown; samePendingMore?: unknown; alsoDecidedCount?: unknown;
 };
 
 const invalidDetail = (): never => { throw new ApplicationError("INVALID_RESPONSE", "신고 상세를 확인하지 못했어요."); };
@@ -71,6 +76,22 @@ function toSnapshot(dto: DetailDto): AdminReportDetailItem["snapshot"] {
     title: snapshot.title, body: snapshot.body, categoryCode: snapshot.categoryCode, targetVersion: snapshot.targetVersion,
     images: toSnapshotImages(snapshot.images, dto.reportId as number),
   };
+}
+
+// 같은 글의 다른 대기 신고 (#1088-R2). 필드가 없으면 null로 두고 화면은 표·체크박스를 두지 않는다
+function toSamePending(dto: DetailDto): Pick<AdminReportDetailItem, "samePending" | "samePendingMore"> {
+  if (dto.samePending === undefined) return { samePending: null, samePendingMore: false };
+  if (!Array.isArray(dto.samePending) || typeof dto.samePendingMore !== "boolean") return invalidDetail();
+  const items = dto.samePending.map((item: Partial<Record<keyof AdminReportSamePending, unknown>> | null): AdminReportSamePending => {
+    if (!item || typeof item !== "object" || !positiveId(item.reportId) || item.reportId === dto.reportId
+      || !isVersion(item.version) || typeof item.reasonType !== "string" || !(item.reasonType in REPORT_REASON_LABELS)
+      || !isTime(item.createdAt) || typeof item.sameVersion !== "boolean" || typeof item.mine !== "boolean") return invalidDetail();
+    return {
+      reportId: String(item.reportId), version: item.version, reasonType: item.reasonType as ReportReasonType,
+      createdAt: item.createdAt, sameVersion: item.sameVersion, mine: item.mine,
+    };
+  });
+  return { samePending: items, samePendingMore: dto.samePendingMore };
 }
 
 function toDetail(dto: DetailDto | null): AdminReportDetailItem {
@@ -102,6 +123,9 @@ function toDetail(dto: DetailDto | null): AdminReportDetailItem {
     processedBy: processed ? String(dto.processedBy) : null,
     processedAt: processed ? dto.processedAt as string : null,
     resolutionNote: processed ? dto.resolutionNote as string : null,
+    ...toSamePending(dto),
+    alsoDecidedCount: dto.alsoDecidedCount === undefined || dto.alsoDecidedCount === null ? null
+      : isCount(dto.alsoDecidedCount) ? dto.alsoDecidedCount : invalidDetail(),
   };
 }
 

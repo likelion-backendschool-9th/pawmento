@@ -1,5 +1,7 @@
 import { isReportCursor } from "../api/adminReportApi.ts";
-import { adminReportStatuses, type AdminReportListQuery, type AdminReportStatus, type AdminReportTargetState } from "../types/adminReport.ts";
+import {
+  adminReportStatuses, type AdminReportListQuery, type AdminReportRow, type AdminReportStatus, type AdminReportTargetState,
+} from "../types/adminReport.ts";
 
 export const reportStatusLabels: Record<AdminReportStatus, string> = { PENDING: "대기", RESOLVED: "처리 완료", DISMISSED: "기각" };
 export const reportTargetStateLabels: Record<AdminReportTargetState, string> = {
@@ -57,4 +59,10 @@ export type ReportListLoadAction<R> = { type: "start"; key: string } | { type: "
 export function reportListLoad<R>(state: ReportListLoad<R>, action: ReportListLoadAction<R>): ReportListLoad<R> {
   if (action.type === "start") return { key: action.key, request: state.request + 1 };
   return action.request === state.request ? { ...state, result: action.result } : state;
+}
+
+// 목록 행의 "같은 글 대기 N건" 배지 (#1088-R1). 대기 신고는 자신을 포함한 수라 2건부터, 처리·기각 신고는 1건부터 붙인다
+export function samePendingBadge({ status, targetPendingCount }: Pick<AdminReportRow, "status" | "targetPendingCount">) {
+  if (targetPendingCount === null || targetPendingCount < (status === "PENDING" ? 2 : 1)) return null;
+  return `같은 글 대기 ${targetPendingCount}건`;
 }

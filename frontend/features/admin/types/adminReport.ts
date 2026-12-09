@@ -14,6 +14,8 @@ export type AdminReportRow = {
   snapshotTitle: string | null;
   snapshotExpired: boolean;
   targetState: AdminReportTargetState;
+  /** 같은 글의 지금 대기 신고 수이고, 이 신고가 대기면 자신을 포함한다 (#1088-R1). 응답에 없으면 null이고 배지를 두지 않는다 */
+  targetPendingCount: number | null;
 };
 
 export type AdminReportPage = { items: AdminReportRow[]; nextCursor: string | null };
@@ -49,6 +51,21 @@ export type AdminReportDetailItem = {
   processedBy: string | null;
   processedAt: string | null;
   resolutionNote: string | null;
+  /** 신고 ID 오름차순 50건까지다. 응답에 없으면 null이고 표·체크박스를 두지 않는다 (#1088-R2) */
+  samePending: AdminReportSamePending[] | null;
+  samePendingMore: boolean;
+  /** 처리 응답에서만 숫자다. 함께 처리한 신고 수 (#1088-R3) */
+  alsoDecidedCount: number | null;
+};
+
+/** 같은 글의 다른 대기 신고 (#1088-R2). 신고자 ID와 사유 상세는 없고, mine은 지금 관리자가 신고했는지다 */
+export type AdminReportSamePending = {
+  reportId: string;
+  version: number;
+  reasonType: ReportReasonType;
+  createdAt: string;
+  sameVersion: boolean;
+  mine: boolean;
 };
 
 /** 처리 결과. 게시글 숨김(RESOLVED)과 기각(DISMISSED) (#92-R3) */
@@ -60,6 +77,8 @@ export type AdminReportDecision = {
   version: number;
   targetVersion: number | null;
   note: string;
+  /** 함께 처리할 같은 글 대기 신고. 묶지 않으면 빠진다 (#1088-R3) */
+  alsoDecide?: { reportId: number; version: number }[];
 };
 
 // 상세도 데모와 실제가 같은 화면을 쓰고 진입점이 출처를 넘긴다 (#745-R4). 없는 신고는 NOT_FOUND 코드로 던진다.

@@ -42,6 +42,6 @@ export function AdminReportScreen({ onOpenMember }: { onOpenMember?: (memberId: 
       refresh={listRefresh}
       rowHref={(row) => adminReportHref({ ...query, reportId: row.reportId })} />
     {selectedId && <AdminReportDetail key={selectedId} source={dependencies.adminReports} reportId={selectedId}
-      listHref={listHref} loginHref={loginHref} onOpenMember={onOpenMember} onDecided={() => setListRefresh((value) => value + 1)} />}
+      listHref={listHref} reportHref={(id) => adminReportHref({ ...query, reportId: id })} loginHref={loginHref} onOpenMember={onOpenMember} onDecided={() => setListRefresh((value) => value + 1)} />}
   </div>;
 }

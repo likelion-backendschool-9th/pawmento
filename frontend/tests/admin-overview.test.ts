@@ -140,7 +140,7 @@ test("#752-S3 실제 출처는 대기 첫 페이지의 앞 3건과 요약을 쓰
 
   const demo = createPreviewOverviewSource(createAdminPreview().reports);
   assert.equal(demo.today(), PREVIEW_TODAY);
-  assert.deepEqual(await demo.summary(), { pending: 3, resolved: 1, dismissed: 0, unclassified: 0, total: 4 });
+  assert.deepEqual(await demo.summary(), { pending: 5, resolved: 1, dismissed: 0, unclassified: 0, total: 6 });
   assert.deepEqual((await demo.recentReports()).map(({ reportId }) => reportId), ["1004", "1003", "1002"]);
   for (const period of [7, 30] as const) {
     const values = await demo.activation(activationRange(PREVIEW_TODAY, period));
