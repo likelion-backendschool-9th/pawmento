@@ -26,7 +26,7 @@ import { ServerDiaryAttachments } from "./ServerDiaryAttachments";
 import type { DiaryLocationInput } from "../types/DiaryLocation";
 import { ServerDiaryLocation } from "./ServerDiaryLocation";
 import { MemoryDateField } from "./MemoryDateField";
-import { DiaryWriteHeader } from "./DiaryWriteHeader";
+import { SettingsHeading } from "@/features/mypage/components/SettingsHeading";
 import { DiaryWriteError } from "./DiaryWriteError";
 import { DiaryLocationConsentSheet } from "./DiaryLocationConsentSheet";
 import { locationPickStep, type LocationPickPurpose, saveAfterLocationCheck, type LocationConsentCheck, hasPhotoWithoutLocation, photoCandidateLookup, savesLocation, photoAutoDefault, photoCandidateFor, rememberPhotoCandidate, submissionAutomaticCandidate, submittedLocation, type PhotoCandidateMemory } from "../utils/photoAutoLocation";
@@ -283,7 +283,7 @@ export function ServerDiaryWriter({ petId, diaryId }: { petId: string; diaryId?:
     {diaryId ? <>
       <Link className="text-link" href={`/pets/${petId}/diary/${diaryId}`}>← 기록으로 돌아가기</Link>
       <PageHeading title="우리의 이야기 다듬기" body="완벽한 문장보다 지금의 마음이면 충분해요." />
-    </> : <DiaryWriteHeader petId={petId} mode={pet.mode} />}
+    </> : <SettingsHeading label="DIARY" title="다이어리 쓰기" />}
     <form onSubmit={submit} className={diaryId ? `${styles.editor} ${styles.diaryEditor} ${editorStyles.form}` : editorStyles.writeForm}>
       <section className={styles.editorFields}>
         <fieldset disabled={fieldsDisabled} className={editorStyles.serverFields}>

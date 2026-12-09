@@ -20,7 +20,7 @@ import type { JournalItem } from "../types/JournalItem";
 import type { Pet } from "../../pet/types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { MemoryDateField } from "./MemoryDateField";
-import { DiaryWriteHeader } from "./DiaryWriteHeader";
+import { SettingsHeading } from "@/features/mypage/components/SettingsHeading";
 import { isCalendarDate } from "../utils/dateSelection";
 import editorStyles from "./JournalEditor.module.css";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
@@ -141,7 +141,7 @@ export function JournalForm({
   const creatingDiary = !questionAnswer && !record;
   return (
     <>
-      {creatingDiary ? <DiaryWriteHeader petId={pet.id} mode={pet.mode} /> : <>
+      {creatingDiary ? <SettingsHeading label="DIARY" title="다이어리 쓰기" /> : <>
         <Link
           className="text-link"
           href={returnHref}
