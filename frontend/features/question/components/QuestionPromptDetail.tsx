@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { useState } from "react";
 import { Photo } from "@/components/Photo";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
+import { QuestionDetailLayout } from "./QuestionDetailLayout";
 import { MediaPlayer } from "@/components/MediaAttachments";
 import { registrationDate } from "@/lib/date";
 import type { Pet } from "../../pet/types/Pet";
@@ -36,20 +38,14 @@ export function QuestionPromptDetail({
     );
   const mine = myAnswer(answers, app.account?.id);
   return (
-    <>
-      <Link className="text-link" href={`/pets/${pet.id}/questions/history`}>
-        ← 이전 질문
-      </Link>
-      <header className={s.questionHeading}>
-        <span className={s.number}>#{questionNumber(pet.id, prompt.id, app.state.questionPrompts)}</span>{" "}
-        <span className={s.badge}>
-          {prompt.mode === "GARDEN"
-            ? "기억을 나누는 질문"
-            : "함께한 오늘의 질문"}
-        </span>
-        <h1>{prompt.questionSnapshot}</h1>
-        <p>같은 순간, 저마다의 시선으로 남긴 이야기</p>
-      </header>
+    <QuestionDetailLayout
+      historyHref={`/pets/${pet.id}/questions/history`}
+      question={{
+        number: questionNumber(pet.id, prompt.id, app.state.questionPrompts),
+        status: prompt.mode === "GARDEN" ? "기억을 나누는 질문" : "함께한 오늘의 질문",
+        text: prompt.questionSnapshot,
+      }}
+    >
       <div className={s.familyHeading}>
         <h2>
           우리 가족의 답변 <span>{answers.length}</span>
@@ -92,12 +88,7 @@ export function QuestionPromptDetail({
               </div>
             </div>
             <p className={s.answerBody}>{answer.body}</p>
-            {answer.photoUrl && <div className={s.answerPhoto}>
-              <Photo src={answer.photoUrl} alt={`${answer.authorName ?? "가족"}의 기억 사진`} originalRatio />
-            </div>}
-            {answer.attachments?.map(file => file.type === "PHOTO" ? (
-              <div key={file.id} className={s.answerPhoto}><Photo src={file.url} alt="첨부 사진" originalRatio /></div>
-            ) : <MediaPlayer key={file.id} file={file} />)}
+            <DemoAnswerMedia answer={answer} />
             {pet.accessRole !== "VIEWER" && answer.authorId === app.account?.id &&
               <DemoAnswerActions petId={pet.id} answer={answer} />}
           </article>
@@ -109,8 +100,27 @@ export function QuestionPromptDetail({
           생성하거나 초대하지 않아요.
         </p>
       )}
-    </>
+    </QuestionDetailLayout>
   );
+}
+
+function DemoAnswerMedia({ answer }: { answer: QuestionAnswer }) {
+  const attachments = answer.attachments ?? [];
+  const photos = attachments.flatMap(file => file.type === "PHOTO" ? [{ id: file.id, src: file.url }] : []);
+  if (answer.photoUrl) photos.unshift({ id: `legacy-${answer.id}`, src: answer.photoUrl });
+  const renderPhoto = (src: string, index: number) => (
+    <div className={s.answerPhoto}>
+      <Photo src={src} alt={`${index + 1}번째 기억 사진`} originalRatio />
+    </div>
+  );
+  return <>
+    {photos.length > 1 ? (
+      <div className={s.answerGallery}>
+        <PhotoAttachmentCarousel readOnly photos={photos} renderPhoto={renderPhoto} />
+      </div>
+    ) : photos[0] && renderPhoto(photos[0].src, 0)}
+    {attachments.map(file => file.type !== "PHOTO" && <MediaPlayer key={file.id} file={file} />)}
+  </>;
 }
 
 function DemoAnswerActions({ petId, answer }: { petId: string; answer: QuestionAnswer }) {

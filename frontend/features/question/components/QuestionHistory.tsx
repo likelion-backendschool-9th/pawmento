@@ -98,7 +98,7 @@ export function QuestionHistory({ pet }: { pet: Pet }) {
                     <Icon name="users" size={16} /> 가족 답변 {answers.length}개
                   </span>
                   <span>
-                    질문 열기 <Icon name="chevron" size={16} />
+                    답변 열기 <Icon name="chevron" size={16} />
                   </span>
                 </Link>
               </article>

@@ -1,10 +1,15 @@
-.card {
-  padding: 20px;
-  border: 1px solid var(--border-default);
-  border-radius: 22px;
+.card,
+.historyCard,
+.questionHeading {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--mode-border, var(--border-default));
+  border-radius: 12px;
   background: var(--surface-card);
-  box-shadow: 0 4px 20px #352c3f04;
 }
+
 .myAnswer {
   padding: 0 0 0 12px;
   border-left: 2px solid var(--border-default);
@@ -49,24 +54,38 @@
   color: var(--text-secondary);
   font-size: 13px;
 }
+.detailPage {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.historyBack {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.historyBack svg {
+  rotate: 180deg;
+}
+
 .questionHeading {
-  margin: 24px 0 30px;
+  gap: 5px;
+  padding-block-end: 16px;
 }
-.questionHeading h1 {
-  font-size: 25px;
-  line-height: 1.55;
-  margin: 14px 0;
-}
-.questionHeading p {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
+
 .familyHeading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 18px;
+  margin-block-start: 6px;
 }
 .familyHeading h2 {
   font-size: 16px;
@@ -83,14 +102,16 @@
 }
 .answers {
   display: grid;
-  gap: 16px;
-  margin-top: 18px;
+  min-width: 0;
+  gap: 12px;
+}
+.answers:empty {
+  display: none;
 }
 .author {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 18px;
 }
 .author strong {
   font-size: 13px;
@@ -118,16 +139,18 @@
   color: var(--brand-primary);
   background: var(--surface-subtle);
 }
+.answerGallery,
+.answerPhoto {
+  width: 100%;
+  max-width: min(720px, calc(65svh * 4 / 3));
+  margin: 0 auto;
+}
 .answerPhoto {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   aspect-ratio: 4 / 3;
-  width: 100%;
-  max-width: min(720px, calc(65svh * 4 / 3));
   border-radius: 12px;
-  margin-block: 0 12px;
-  margin-inline: auto;
   padding: 4px;
   background: var(--surface-subtle);
 }
@@ -148,6 +171,7 @@
   object-fit: contain;
 }
 .answerBody {
+  margin: 0;
   font-size: 14px;
   line-height: 1.9;
   white-space: pre-wrap;
@@ -157,7 +181,8 @@
   color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.8;
-  padding: 20px 6px;
+  margin: 0;
+  padding: 4px 2px;
 }
 
 .historyList {
@@ -173,13 +198,7 @@
 
 .historyCard {
   --question-padding: 0px;
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-  padding: 14px 16px 4px;
-  border: 1px solid var(--mode-border, var(--border-default));
-  border-radius: 12px;
-  background: var(--surface-card);
+  padding-block-end: 4px;
 }
 
 .historyPreview {
@@ -226,7 +245,6 @@
   color: var(--brand-primary);
   font-weight: 600;
 }
-.number { color: var(--brand-primary); font-size: 14px; font-weight: 650; letter-spacing: 0; }
 .demoTools { margin: 0; font-size: 11px; color: var(--text-secondary); }
 .demoTools summary { cursor: pointer; padding: 8px 0; }
 .demoTools > svg { display: none; }

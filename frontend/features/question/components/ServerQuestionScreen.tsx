@@ -13,6 +13,8 @@ import type { ServerPet } from "../../pet/types/ServerPet";
 import type { ServerAnswer, PromptSummary, QuestionMode } from "../types/QuestionRead";
 import { QuestionAnswerActions } from "./QuestionAnswerActions";
 import { QuestionAttachment } from "./QuestionAttachment";
+import { QuestionDetailLayout } from "./QuestionDetailLayout";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import s from "./QuestionHistory.module.css";
 import today from "./TodayQuestion.module.css";
 import layout from "./ServerQuestion.module.css";
@@ -75,7 +77,7 @@ function HistoryCard({ pet, prompt }: { pet: ServerPet; prompt: PromptSummary })
       {prompt.myAnswerId ? <Preview pet={pet} prompt={prompt} /> : <p className={s.unanswered}>아직 내가 남긴 답변이 없어요.</p>}
       <Link href={href} className={s.historyFooter}>
         <span><Icon name="users" size={16} /> 가족의 답변 {prompt.answerCount}개</span>
-        <span>함께 보기 <Icon name="chevron" size={16} /></span>
+        <span>답변 열기 <Icon name="chevron" size={16} /></span>
       </Link>
     </article>
   );
@@ -112,9 +114,17 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
     if (page > 0 && result.data?.answers.items.length === 1) setPage(page - 1);
     else result.retry();
   }
-  return <><Link className="text-link" href={`/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && result.data ? `?mode=${result.data.prompt.mode}` : ""}`}>← 이전 질문</Link>
+  const prompt = result.data?.prompt;
+  const modeQuery = pet.mode === "GARDEN" && prompt ? `?mode=${prompt.mode}` : "";
+  return <QuestionDetailLayout
+    historyHref={`/pets/${pet.id}/questions/history${modeQuery}`}
+    question={prompt && {
+      number: prompt.sequence,
+      status: prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문",
+      text: renderQuestion(pet.name, prompt.question),
+    }}
+  >
     {result.error || !result.data ? <Status error={result.error} retry={result.retry} /> : <>
-      <header className={s.questionHeading}><span className={s.number}>#{result.data.prompt.sequence}</span> <span className={s.badge}>{result.data.prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문"}</span><h1>{renderQuestion(pet.name, result.data.prompt.question)}</h1></header>
       {result.data.prompt.canAnswer && !result.data.prompt.myAnswerId && result.data.prompt.mode === pet.mode && <Link className="button secondary" href={`/pets/${pet.id}/questions/answers/new?promptId=${id}`}>나도 답변 남기기</Link>}
       <div className={s.familyHeading}><h2>우리 가족의 답변 <span>{result.data.answers.totalElements}</span></h2></div>
       {result.data.answers.totalElements === 0 ? <p className={s.unanswered}>아직 남겨진 답변이 없어요.</p> : !result.data.answers.items.length && <p className={s.unanswered}>답변 목록이 변경됐어요. 이전 페이지를 확인해 주세요.</p>}
@@ -124,7 +134,7 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
       ))}</div>
       <Pagination page={page} total={result.data.answers.totalPages} change={changePage} disabled={answerActionBusy} />
     </>}
-  </>;
+  </QuestionDetailLayout>;
 }
 function AnswerRedirect({ pet, id }: { pet: ServerPet; id: string }) {
   const { dependencies } = useApp();
@@ -143,10 +153,32 @@ function AnswerCard({ pet, answer, disabled, runAnswerAction, onDeleted, onRefre
   return <article className={s.card} aria-label={`${answer.author.displayName}의 답변`}>
     <div className={s.author}><span className={s.avatar} data-mine={mine}>{Array.from(answer.author.displayName)[0]}</span><div><strong>{answer.author.displayName}{mine && <span className={s.me}>나</span>}</strong><time>{answer.answeredDate}</time></div></div>
     <p className={s.answerBody}>{answer.content}</p>
-    {answer.attachments.map((file, index) => <QuestionAttachment key={`${answer.answerId}:${file.assetId}`} file={file} index={index} />)}
+    <AnswerMedia attachments={answer.attachments} />
     {(actions?.edit || actions?.delete) && (
       <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} disabled={disabled}
         runAnswerAction={runAnswerAction} onDeleted={onDeleted} onRefresh={onRefresh} />
     )}
   </article>;
+}
+
+function AnswerMedia({ attachments }: { attachments: ServerAnswer["attachments"] }) {
+  const photos = attachments.flatMap((file, index) =>
+    file.type === "IMAGE" && file.available && file.contentUrl
+      ? [{ id: file.assetId, src: file.contentUrl, file, index }]
+      : [],
+  );
+  if (photos.length < 2) {
+    return attachments.map((file, index) => <QuestionAttachment key={file.assetId} file={file} index={index} />);
+  }
+  const photoIds = new Set(photos.map(photo => photo.id));
+  return <>
+    <div className={s.answerGallery}>
+      <PhotoAttachmentCarousel readOnly photos={photos} renderPhoto={(_src, index) => (
+        <QuestionAttachment file={photos[index].file} index={photos[index].index} />
+      )} />
+    </div>
+    {attachments.map((file, index) =>
+      !photoIds.has(file.assetId) && <QuestionAttachment key={file.assetId} file={file} index={index} />,
+    )}
+  </>;
 }
