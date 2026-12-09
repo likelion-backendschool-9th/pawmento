@@ -13,7 +13,7 @@ export function ServerDiaryAttachment({ file, index }: { file: DiaryReadAttachme
     return () => { if (node) { node.pause(); node.removeAttribute("src"); node.load(); } };
   }, [attempt]);
   if (!file.available || !file.contentUrl) return <p role="status">{index + 1}번째 첨부를 이용할 수 없어요.</p>;
-  if (failed) return <div className="error" role="alert">첨부를 불러오지 못했어요.
+  if (failed) return <div className={`error ${s.attachmentMessage}`} role="alert">첨부를 불러오지 못했어요.
     <button className="text-link" type="button" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }}>첨부 다시 불러오기</button>
   </div>;
   return file.type === "IMAGE" ? <div className={s.image}>

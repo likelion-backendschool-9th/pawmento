@@ -12,6 +12,8 @@ import { useRef } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
+import { RecordActionButton, RecordActionLink } from "@/components/RecordAction";
 import { LocationField } from "@/features/map/components/LocationField";
 import type { PickedLocation } from "@/features/map/types/PickedLocation";
 import { today } from "@/lib/date";
@@ -21,8 +23,10 @@ import type { Pet } from "../../pet/types/Pet";
 import styles from "../../shell/components/Workspace.module.css";
 import { MemoryDateField } from "./MemoryDateField";
 import { DiaryWriteHeading } from "./DiaryWriteHeading";
+import { DiaryDetailHeader } from "./DiaryDetailHeader";
 import { isCalendarDate } from "../utils/dateSelection";
 import editorStyles from "./JournalEditor.module.css";
+import detailStyles from "./ServerDiary.module.css";
 import { PageHeading } from "../../shell/components/WorkspaceUi";
 import { useUnsavedChanges } from "../../shell/hooks/useUnsavedChanges";
 import { messageOf } from "../../shell/utils/presentation";
@@ -297,9 +301,19 @@ export function JournalDetail({
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const viewer = useRef<HTMLDialogElement>(null);
+  const [viewedPhoto, setViewedPhoto] = useState(record.photoUrl);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const url = `/pets/${pet.id}/${record.type === "QUESTION_ANSWER" ? "questions/answers" : "diary"}/${record.id}`;
+  const isDiary = record.kind === "DIARY";
+  const canManage = pet.accessRole !== "VIEWER" && record.authorId === app.account?.id;
+  const canEdit = !(record.legacy && (record.type === "VIDEO" || record.attachments?.some(file => file.type === "VIDEO")));
+  const attachments = record.attachments ?? [];
+  const photos = [
+    ...(record.photoUrl ? [{ id: `${record.id}-primary`, src: record.photoUrl }] : []),
+    ...attachments.flatMap(file => file.type === "PHOTO" && file.url !== record.photoUrl ? [{ id: file.id, src: file.url }] : []),
+  ];
+  const otherAttachments = attachments.filter(file => file.type !== "PHOTO");
   async function remove() {
     setBusy(true);
     setError("");
@@ -322,26 +336,37 @@ export function JournalDetail({
     }
   }
   return (
-    <div className={styles.detailWrap}>
+    <div className={isDiary ? detailStyles.readDetail : styles.detailWrap}>
+      {isDiary ? <>
+        <DiaryDetailHeader title={record.title}
+          author={record.authorName?.trim() || (record.authorId === app.account?.id ? app.account?.nickname : undefined) || "작성자 미상"}
+          createdAt={record.createdAt}
+          actions={canManage && <div className={detailStyles.titleActions} role="group" aria-label="일기 관리">
+            {canEdit && <RecordActionLink compact href={`${url}/edit`}>수정</RecordActionLink>}
+            <RecordActionButton compact icon="trash" danger onClick={() => dialog.current?.showModal()}>삭제</RecordActionButton>
+          </div>} />
+        <article className={detailStyles.article}>
+          {record.body.trim() && <p className={detailStyles.body}>{record.body}</p>}
+          {(photos.length > 0 || otherAttachments.length > 0) && <div className={detailStyles.attachments}>
+            {photos.length > 0 && <PhotoAttachmentCarousel readOnly photos={photos}
+              renderPhoto={(src, index) => <Photo className={detailStyles.image} src={src} alt={`${index + 1}번째 기록 사진`} originalRatio />}
+              onPhotoOpen={index => { setViewedPhoto(photos[index].src); viewer.current?.showModal(); }} />}
+            {otherAttachments.map(file => <MediaPlayer file={file} key={file.id} />)}
+          </div>}
+        </article>
+      </> : <>
       <Link
         className="text-link"
-        href={`/pets/${pet.id}/${record.type === "QUESTION_ANSWER" ? "questions" : "diary"}`}
+        href={`/pets/${pet.id}/questions`}
       >
-        ← {record.type === "QUESTION_ANSWER" ? "오늘의 질문" : "다이어리"}
+        ← 오늘의 질문
       </Link>
       <header className={styles.detailHeading}>
         <span className="badge">
-          <Icon
-            name={record.type === "QUESTION_ANSWER" ? "book" : "camera"}
-            size={14}
-          />
-          {record.type === "QUESTION_ANSWER" ? "질문과 답변" : "다이어리"}
+          <Icon name="book" size={14} />
+          질문과 답변
         </span>
-        <h1>
-          {record.kind === "DIARY"
-            ? record.title || "제목 없는 일기"
-            : "질문과 함께 남긴 답변"}
-        </h1>
+        <h1>질문과 함께 남긴 답변</h1>
         <p>
           {formatDate(record.recordedDate, {
             year: "numeric",
@@ -367,11 +392,7 @@ export function JournalDetail({
           </button>
         )}
         <div className={styles.detailBody}>
-          {record.type === "QUESTION_ANSWER" ? (
-            <QuestionAnswer question={record.question} answer={record.body} />
-          ) : (
-            <p>{record.body || "사진 한 장에 담아둔, 우리의 하루."}</p>
-          )}
+          <QuestionAnswer question={record.question} answer={record.body} />
           {record.attachments?.map((file) => (
             <MediaPlayer file={file} key={file.id} />
           ))}
@@ -384,11 +405,9 @@ export function JournalDetail({
                   : "가족 기록")}
             </span>
             <span>
-              {record.type === "QUESTION_ANSWER" ? "답변 등록일" : "기억한 날"}{" "}
+              답변 등록일{" "}
               {record.recordedDate}
-              {record.legacy && record.type === "QUESTION_ANSWER"
-                ? " · 이전 데모의 선택 날짜"
-                : ""}
+              {record.legacy ? " · 이전 데모의 선택 날짜" : ""}
             </span>
             <span>
               작성{" "}
@@ -407,7 +426,7 @@ export function JournalDetail({
           </div>
         </div>
       </article>
-      {pet.accessRole !== "VIEWER" && record.authorId === app.account?.id && (
+      {canManage && (
         <div className={styles.detailActions}>
           <button
             className="text-link danger"
@@ -415,11 +434,7 @@ export function JournalDetail({
           >
             기록 삭제
           </button>
-          {!(
-            record.legacy &&
-            (record.type === "VIDEO" ||
-              record.attachments?.some((a) => a.type === "VIDEO"))
-          ) && (
+          {canEdit && (
             <Link className="button secondary" href={`${url}/edit`}>
               <Icon name="edit" size={17} />
               이야기 수정하기
@@ -427,6 +442,7 @@ export function JournalDetail({
           )}
         </div>
       )}
+      </>}
       <dialog ref={dialog} className="dialog">
         <h2>이 기록을 삭제할까요?</h2>
         <p>
@@ -466,7 +482,7 @@ export function JournalDetail({
         >
           <Icon name="close" />
         </button>
-        <Photo src={record.photoUrl} alt={`${pet.name}의 사진 크게 보기`} />
+        <Photo src={viewedPhoto} alt={`${pet.name}의 사진 크게 보기`} />
       </dialog>
     </div>
   );

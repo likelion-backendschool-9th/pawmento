@@ -1,11 +1,5 @@
 "use client";
-import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
-import { useApp } from "@/app/AppProvider";
 import { useDiaryConsent } from "../hooks/DiaryConsentContext";
-import type { DiaryReadAttachment, DiaryReadEntry } from "../types/DiaryRead";
-import { ServerDiaryAttachment } from "./ServerDiaryAttachment";
-import styles from "./ServerDiary.module.css";
 
 export function DiaryConsentStatus({ petId, diaryId, refreshFailed, retry }: { petId: string; diaryId: string; refreshFailed: boolean; retry: () => void }) {
   const { offlineNotice } = useDiaryConsent();
@@ -36,44 +30,4 @@ function failureMessage(failure: string | undefined) {
     : failure === "missing" ? "철회할 사진을 찾을 수 없어요. 기록을 다시 확인해 주세요."
     : failure === "conflict" ? "사진 상태가 달라졌어요. 기록을 다시 확인한 뒤 시도해 주세요."
     : "위치 사용을 변경하지 못했어요. 기록을 다시 확인해 주세요.";
-}
-
-export function PhotoLocationConsent({ record, disabled }: { record: DiaryReadEntry; disabled: boolean }) {
-  const { account } = useApp();
-  const consent = useDiaryConsent();
-  const [photo, setPhoto] = useState<DiaryReadAttachment | null>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  if (record.createdBy !== account?.id) return null;
-  const photos = record.attachments.filter(file => file.type === "IMAGE");
-  if (!photos.length) return null;
-  const pending = consent.request && ["pending", "unknown", "refreshing"].includes(consent.request.status);
-  return <section className={styles.consent} aria-label="사진 위치 사용 관리">
-    <h2>사진 위치 사용 관리</h2>
-    <p>사진을 올린 가족만 위치 사용을 철회할 수 있어요.</p>
-    {pending && consent.request?.diaryId !== record.diaryId && <p>다른 기록의 위치 사용 결과를 먼저 확인해 주세요. <Link href={`/pets/${consent.request!.petId}/diary/${consent.request!.diaryId}`}>결과 확인하기</Link></p>}
-    <ul>{photos.map((file, index) => <li key={file.assetId}><span>사진 {index + 1}</span><button type="button" className="text-link" disabled={disabled || !!pending} onClick={event => { opener.current = event.currentTarget; setPhoto(file); }}>위치 사용 철회</button></li>)}</ul>
-    {photo && !disabled && !pending && <ConsentDialog file={photo} photoIndex={photos.findIndex(file => file.assetId === photo.assetId) + 1} opener={opener} close={() => setPhoto(null)} confirm={() => {
-      const assetId = photo.assetId; setPhoto(null); void consent.revoke(record.petId, record.diaryId, assetId);
-    }} />}
-  </section>;
-}
-function ConsentDialog({ file, photoIndex, opener, close, confirm }: { file: DiaryReadAttachment; photoIndex: number; opener: React.RefObject<HTMLButtonElement | null>; close: () => void; confirm: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null), title = useId(), description = useId();
-  useEffect(() => {
-    const element = dialog.current, overflow = document.body.style.overflow;
-    element?.showModal(); document.body.style.overflow = "hidden";
-    return () => {
-      element?.close(); document.body.style.overflow = overflow;
-      // DOM 교체 후에도 실제 열기 버튼을 복원하기 위해 종료 시점의 ref를 읽는다.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      const target = opener.current;
-      if (target?.isConnected && target.getClientRects().length) target.focus();
-    };
-  }, [opener]);
-  return <dialog ref={dialog} className={styles.confirm} aria-labelledby={title} aria-describedby={description} onCancel={event => { event.preventDefault(); close(); }}>
-    <h2 id={title}>사진 {photoIndex}의 위치 사용을 철회할까요?</h2>
-    <ServerDiaryAttachment file={file} index={photoIndex - 1} />
-    <div id={description}><p>이 사진을 사용하는 다른 자동 위치 기록도 바뀔 수 있어요. 사진과 이야기는 남아 있어요.</p><p>다시 위치를 쓰려면 원본 사진을 새로 추가해 주세요. 위치정보에 동의한 경우 촬영 위치를 다시 써요.</p></div>
-    <div className={styles.actions}><button type="button" className="button secondary" onClick={close}>닫기</button><button type="button" className="button" onClick={confirm}>위치 사용 철회하기</button></div>
-  </dialog>;
 }
