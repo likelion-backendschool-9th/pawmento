@@ -18,6 +18,10 @@ import com.pawmento.member.domain.MemberSuspension;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
+import jakarta.mail.MessagingException;
+import jakarta.mail.SendFailedException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +36,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +45,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -77,6 +83,11 @@ class AdminMemberSuspensionScenarioTest {
 
   // 보낸 정지 안내 메일. 메일 서버는 부르지 않는다
   final List<SimpleMailMessage> sent = new CopyOnWriteArrayList<>();
+
+  @AfterEach
+  void resetClock() {
+    clock.reset();
+  }
 
   @BeforeEach
   void captureMail() {
@@ -519,6 +530,76 @@ class AdminMemberSuspensionScenarioTest {
     assertThat(resent).containsEntry("mailSent", true);
     assertThat(mailsTo(email)).as("관리자가 확인한 뒤의 두 번째 메일").hasSize(2);
     assertThat(call(NOTICE, x, notice, 409)).containsEntry("message", "이미 안내 메일을 보냈어요.");
+  }
+
+  @Test
+  @DisplayName("#1017-S9 서버 시계가 어긋나 새 시도 시각이 이전 실패 시각보다 앞서도, 새 시도의 결과를 남기지 못했으면 결과를 모르는 상태다 (PR #1040 리뷰)")
+  void previousFailureDoesNotDecideNewAttempt() throws Exception {
+    long x = admin();
+    String email = UUID.randomUUID() + "@suspension.test";
+    long a = member(email);
+    Instant failedAt = Instant.parse("2026-12-09T08:00:06Z");
+    clock.setInstant(failedAt);
+    failMail();
+    var created = call(SUSPEND, x, body(a, 7, "광고"), 201);
+    assertThat(created).containsEntry("mailSent", false);
+
+    // 다시 보내기는 시계가 1초 늦은 서버가 받는다. 메일은 가고 발송 시각 저장만 실패한다
+    clock.setInstant(failedAt.minusSeconds(1));
+    captureMail();
+    var failOnce = new AtomicBoolean(true);
+    inTransaction(() -> doAnswer(invocation -> {
+      MemberSuspension update = invocation.getArgument(0);
+      if (update.noticeSentAt() != null && failOnce.getAndSet(false))
+        throw new IllegalStateException("저장 실패");
+      return invocation.callRealMethod();
+    }).when(suspensionPort).update(any()));
+    String notice = "{\"memberId\":\"%d\",\"suspensionId\":\"%s\"}".formatted(a, created.get("suspensionId"));
+    assertThat(call(NOTICE, x, notice, 409)).containsEntry("code", "SUSPENSION_NOTICE_IN_DOUBT");
+    assertThat(mailsTo(email)).hasSize(1);
+
+    var history = call(HISTORY, x, "{\"memberId\":\"%d\"}".formatted(a), 200);
+    assertThat(Instant.parse(JsonPath.read(history, "$.active.noticeAttemptedAt"))).isEqualTo(failedAt.minusSeconds(1));
+    assertThat(JsonPath.<Object>read(history, "$.active.noticeFailedAt")).as("이전 실패는 새 시도의 결과가 아니다").isNull();
+    assertThat(call(NOTICE, x, notice, 409)).containsEntry("code", "SUSPENSION_NOTICE_IN_DOUBT");
+    assertThat(mailsTo(email)).as("확인 없이는 다시 보내지 않는다").hasSize(1);
+  }
+
+  @Test
+  @DisplayName("#1017-S9 메일 서버가 받았는지 모르는 오류면 결과를 모르는 상태이고, 연결하지 못했거나 거절 응답을 받았으면 보내지 못한 것이다 (PR #1040 리뷰)")
+  void smtpOutcomeDecidesNoticeState() throws Exception {
+    long x = admin();
+    record Case(String name, MailSendException error, boolean confirmedFailure) {}
+    var cases = List.of(
+        new Case("응답을 읽다 끊김", new MailSendException(Map.of("mail",
+            new MessagingException("Exception reading response", new SocketTimeoutException()))), false),
+        new Case("거절 응답", new MailSendException(Map.of("mail",
+            new SendFailedException("554 rejected"))), true),
+        new Case("연결하지 못함", new MailSendException("Mail server connection failed", null, Map.of("mail",
+            new MessagingException("Couldn't connect to host", new ConnectException("refused")))), true));
+    for (var c : cases) {
+      String email = UUID.randomUUID() + "@suspension.test";
+      long a = member(email);
+      doAnswer(invocation -> {
+        throw c.error();
+      }).when(mailSender).send(any(SimpleMailMessage.class));
+      var created = call(SUSPEND, x, body(a, 7, "광고"), 201);
+      assertThat(created).as(c.name()).containsEntry("mailSent", false);
+      var history = call(HISTORY, x, "{\"memberId\":\"%d\"}".formatted(a), 200);
+      assertThat(JsonPath.<String>read(history, "$.active.noticeAttemptedAt")).as(c.name()).matches(ISO_UTC);
+
+      captureMail();
+      String notice = "{\"memberId\":\"%d\",\"suspensionId\":\"%s\"}".formatted(a, created.get("suspensionId"));
+      if (c.confirmedFailure()) {
+        assertThat(JsonPath.<String>read(history, "$.active.noticeFailedAt")).as(c.name()).matches(ISO_UTC);
+        assertThat(call(NOTICE, x, notice, 200)).as(c.name()).containsEntry("mailSent", true);
+        assertThat(mailsTo(email)).as(c.name()).hasSize(1);
+      } else {
+        assertThat(JsonPath.<Object>read(history, "$.active.noticeFailedAt")).as(c.name()).isNull();
+        assertThat(call(NOTICE, x, notice, 409)).as(c.name()).containsEntry("code", "SUSPENSION_NOTICE_IN_DOUBT");
+        assertThat(mailsTo(email)).as(c.name()).isEmpty();
+      }
+    }
   }
 
   // 저장 어댑터는 트랜잭션 안에서만 불린다(MANDATORY). 스텁을 거는 호출도 그 검사를 지나도록 트랜잭션 안에서 건다

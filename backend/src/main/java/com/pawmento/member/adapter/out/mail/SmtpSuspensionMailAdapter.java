@@ -1,13 +1,21 @@
 package com.pawmento.member.adapter.out.mail;
 
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
+import jakarta.mail.SendFailedException;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailParseException;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -39,7 +47,7 @@ class SmtpSuspensionMailAdapter implements SendSuspensionMailPort {
 	}
 
 	@Override
-	public boolean send(String email, Instant endsAt, String reason) {
+	public Outcome send(String email, Instant endsAt, String reason) {
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(from);
 		message.setTo(email);
@@ -58,19 +66,42 @@ class SmtpSuspensionMailAdapter implements SendSuspensionMailPort {
 				""".formatted(reason, END.format(endsAt), contactEmail));
 		try {
 			mailSender.send(message);
-			return true;
+			return Outcome.SENT;
+		}
+		catch (MailAuthenticationException | MailPreparationException | MailParseException e) {
+			// 로그인하지 못했거나 메일을 만들지 못해 메일 서버에 넘기지 않았다
+			log.warn("정지 안내 메일을 보내지 못했습니다: {}", e.getClass().getSimpleName());
+			return Outcome.REJECTED;
 		}
 		catch (MailSendException e) {
 			// 메일 서버가 받은 뒤 연결 닫기만 실패하면(실패 메일 목록이 비어 있음) 보낸 것으로 본다 (#279-S4와 같음)
 			if (e.getFailedMessages().isEmpty()) {
-				return true;
+				return Outcome.SENT;
 			}
-			log.warn("정지 안내 메일을 보내지 못했습니다: {}", e.getClass().getSimpleName());
-			return false;
+			Outcome outcome = e.getFailedMessages().values().stream().allMatch(SmtpSuspensionMailAdapter::notAccepted)
+					? Outcome.REJECTED : Outcome.UNKNOWN;
+			log.warn("정지 안내 메일을 보내지 못했습니다: {} ({})", e.getClass().getSimpleName(), outcome);
+			return outcome;
 		}
 		catch (MailException e) {
-			log.warn("정지 안내 메일을 보내지 못했습니다: {}", e.getClass().getSimpleName());
-			return false;
+			log.warn("정지 안내 메일 결과를 알 수 없습니다: {}", e.getClass().getSimpleName());
+			return Outcome.UNKNOWN;
 		}
+	}
+
+	// 메일 서버가 받지 않은 것이 확실한 오류만 고른다 (PR #1040 리뷰).
+	// 서버가 거절 응답을 보냈으면(SendFailedException, SMTP 거절 응답 포함) 받지 않았다. 연결하지 못했으면(원인이 연결 단계에서만
+	// 나는 예외) 서버에 닿지 않았다. 응답을 읽다 끊긴 경우처럼 나머지는 서버가 받았을 수 있다 (RFC 5321 §4.5.3.2.6)
+	private static boolean notAccepted(Exception e) {
+		if (e instanceof SendFailedException) {
+			return true;
+		}
+		for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+			if (cause instanceof ConnectException || cause instanceof NoRouteToHostException
+					|| cause instanceof UnknownHostException) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

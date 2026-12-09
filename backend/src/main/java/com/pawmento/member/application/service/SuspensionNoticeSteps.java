@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.MemberSuspensionPort;
 import com.pawmento.member.application.port.out.SendSuspensionMailPort;
+import com.pawmento.member.application.port.out.SendSuspensionMailPort.Outcome;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberSuspension;
 import com.pawmento.member.domain.MemberSuspension.NoticeState;
@@ -58,7 +59,7 @@ class SuspensionNoticeSteps {
 		return new Step(Status.CLAIMED, claimed.noticeAttemptedAt());
 	}
 
-	// 2. 정지 행을 다시 잠그고 메일을 보낸 뒤 결과 시각을 남긴다. 메일 서버를 기다리는 동안 잠금을 쥐고 있어서,
+	// 2. 정지 행을 다시 잠그고 메일을 보낸 뒤 결과 시각을 남긴다. 메일 서버가 받았는지 모르면 남기지 않는다. 메일 서버를 기다리는 동안 잠금을 쥐고 있어서,
 	// 그 사이 누른 다시 보내기는 1에서 기다렸다가 이 결과를 본다. 그 사이 다른 시도가 시도 시각을 바꿨으면 보내지 않는다
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public Step send(Long memberId, Long suspensionId, Instant attemptedAt) {
@@ -74,14 +75,20 @@ class SuspensionNoticeSteps {
 			return new Step(Status.IN_DOUBT, null);
 		}
 		String email = loadMemberPort.loadById(memberId).map(Member::getEmail).orElse(null);
-		boolean sent = email != null && mail.send(email, suspension.endsAt(), suspension.reason());
+		Outcome outcome = email == null ? Outcome.REJECTED : mail.send(email, suspension.endsAt(), suspension.reason());
 		Instant at = Instant.now(clock);
-		if (sent) {
-			MemberSuspension updated = suspension.noticeSent(at);
-			suspensions.update(updated);
-			return new Step(Status.SENT, updated.noticeSentAt());
-		}
-		suspensions.update(suspension.noticeFailed(at));
-		return new Step(Status.FAILED, null);
+		return switch (outcome) {
+			case SENT -> {
+				MemberSuspension updated = suspension.noticeSent(at);
+				suspensions.update(updated);
+				yield new Step(Status.SENT, updated.noticeSentAt());
+			}
+			case REJECTED -> {
+				suspensions.update(suspension.noticeFailed(at));
+				yield new Step(Status.FAILED, null);
+			}
+			// 메일 서버가 받았는지 모르면 결과 시각을 남기지 않는다. 시도 시각만 남아 '결과를 모름'이다 (PR #1040 리뷰)
+			case UNKNOWN -> new Step(Status.IN_DOUBT, null);
+		};
 	}
 }
