@@ -165,7 +165,12 @@ class FamilyInviteScenarioTest {
 		long pet = pet(owner);
 		saveFamily.save(PetFamilyMember.join(pet, family, NOW));
 		String ownerCode = issue(owner, pet);
-		String familyCode = issue(family, pet);
+		// 가족은 코드를 만들지 않는다(#1079). 그 전에 가족이 만든 코드처럼 DB에 직접 넣는다.
+		// 새 발급은 예전 코드를 지우므로 소유주 발급 뒤에 넣는다
+		String familyCode = inviteCodes.newCode();
+		jdbc.update("insert into pet_invite_codes (pet_id, code_hash, issuer_member_id, expires_at, created_at)"
+				+ " values (?, ?, ?, ?, ?)", pet, inviteCodes.hash(familyCode), family,
+				Timestamp.from(NOW.plus(Duration.ofMinutes(10))), Timestamp.from(NOW));
 
 		clock.setInstant(NOW.plusSeconds(30));
 		checkCall(owner, pet, ownerCode).andExpect(status().isOk())
