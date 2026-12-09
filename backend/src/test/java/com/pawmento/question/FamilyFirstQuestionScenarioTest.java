@@ -66,7 +66,7 @@ class FamilyFirstQuestionScenarioTest {
                 .content(json(Map.of("mode", mode))))
         .andExpect(status().isOk());
     join(owner, familyA, pet);
-    join(familyA, familyB, pet);
+    join(owner, familyB, pet);
     mvc.perform(get("/api/v1/families?petId=" + pet).cookie(familyB.cookie()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.members.length()").value(2));

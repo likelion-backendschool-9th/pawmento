@@ -16,7 +16,8 @@ import {
   usePostReactionActions,
   waitForPendingReactions,
 } from "@/features/community/hooks/usePosts";
-import { decodeFeedHandle, parseFeedHandle, type FeedProfileInfo } from "../api/feedApi";
+import { decodeFeedHandle, parseFeedHandle, profilePhotoAssetId, type FeedProfileInfo } from "../api/feedApi";
+import { cancelUnusedProfilePhotos, profilePhotoIds, uploadProfilePhoto } from "../hooks/uploadProfilePhoto";
 import type { FeedPost, ServerFeedPost } from "../types/feed";
 import s from "./FeedScreen.module.css";
 import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
@@ -86,10 +87,23 @@ function FeedUnavailable({ title, body }: { title: string; body: string }) {
 }
 
 function OwnFeedProfile({ account }: { account: Account }) {
+  const { dependencies } = useApp();
   const requested = useSearchParams().get("tab");
   const tab = requested === "likes" || requested === "bookmarks" || requested === "photos"
     ? requested
     : "posts";
+  // 내 피드도 서버의 공개 프로필에서 소개·사진을 받는다 (#1096)
+  const [initial, setInitial] = useState<FeedProfileInfo | null | "failed">();
+  useEffect(() => {
+    let active = true;
+    dependencies.feed.profile(account.nickname, account.tag ?? "").then(
+      (result) => { if (active) setInitial(result); },
+      () => { if (active) setInitial("failed"); },
+    );
+    return () => {
+      active = false;
+    };
+  }, [dependencies, account.nickname, account.tag]);
 
   function select(next: Tab) {
     const url = new URL(window.location.href);
@@ -98,6 +112,10 @@ function OwnFeedProfile({ account }: { account: Account }) {
     window.history.replaceState(null, "", url);
   }
 
+  if (initial === undefined) return <LifeStatus loading />;
+  // 불러오지 못한 채 저장하면 사진이 지워질 수 있어 화면을 열지 않는다
+  if (initial === "failed")
+    return <LifeStatus error="피드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." />;
   return (
     <FeedProfile
       own
@@ -106,6 +124,7 @@ function OwnFeedProfile({ account }: { account: Account }) {
       tag={account.tag ?? ""}
       authorId={account.id}
       tabControl={{ tab, select }}
+      initial={initial}
     />
   );
 }
@@ -152,6 +171,7 @@ function VisitorFeedProfile({ handle }: { handle: string }) {
       nickname={profile.nickname}
       tag={profile.tag}
       authorId={profile.memberId}
+      initial={profile}
     />
   );
 }
@@ -238,6 +258,7 @@ function FeedProfile({
   nickname,
   tag,
   authorId,
+  initial,
   posts,
   tabControl,
   busy = false,
@@ -249,6 +270,7 @@ function FeedProfile({
   nickname: string;
   tag?: string;
   authorId: string;
+  initial?: FeedProfileInfo | null;
   posts?: FeedPost[];
   tabControl?: TabControl;
   busy?: boolean;
@@ -257,15 +279,19 @@ function FeedProfile({
 }) {
   const app = useApp();
   const [editing, setEditing] = useState(false);
+  // 이번 편집에서 올린 사진 파일과 id. 저장이 실패해 다시 저장할 때 다시 쓴다 (#1096 리뷰)
+  const uploadedPhotos = useRef(new Map<File, string>());
   const [appearance, setAppearance] = useState<FeedAppearance>({
     nickname,
-    avatar: "",
-    cover: "",
+    avatar: initial?.avatarUrl ?? "",
+    cover: initial?.coverUrl ?? "",
+    avatarAssetId: profilePhotoAssetId(initial?.avatarUrl),
+    coverAssetId: profilePhotoAssetId(initial?.coverUrl),
     bio: demo
       ? own
         ? "함께한 날들의 작은 발견을 남겨요."
         : "느린 산책과 포근한 오후를 좋아해요."
-      : "",
+      : initial?.bio ?? "",
   });
   const shownName = appearance.nickname;
   const [localTab, setLocalTab] = useState<Tab>("posts");
@@ -499,16 +525,42 @@ function FeedProfile({
         <FeedProfileEditor
           value={appearance}
           demo={demo}
-          onClose={() => setEditing(false)}
+          onClose={() => {
+            // 올렸지만 저장하지 못한 사진은 편집을 닫을 때 정리한다 (#1096 리뷰).
+            // 프로필은 저장했는데 닉네임만 실패하고 닫으면, 저장한 사진은 정리하지 않는다
+            cancelUnusedProfilePhotos(app.dependencies.profileMediaUpload, uploadedPhotos.current,
+              [appearance.avatarAssetId ?? null, appearance.coverAssetId ?? null]);
+            setEditing(false);
+          }}
           onSave={async (next) => {
-            if (next.nickname !== nickname) {
+            const nicknameChanged = next.nickname !== nickname;
+            if (demo) {
+              if (nicknameChanged) {
+                await app.dependencies.auth.update(next.nickname);
+                await app.reloadAccount();
+              }
+              setAppearance(next);
+              app.notify("프로필 미리보기를 바꿨어요.");
+              return;
+            }
+            // 새로 고른 사진만 올리고, 바꾸지 않은 사진은 지금 사진 id를 그대로 보낸다 (#1096).
+            // 다시 저장할 때는 앞서 올린 사진 id를 다시 쓴다
+            const upload = app.dependencies.profileMediaUpload;
+            const { avatarAssetId, coverAssetId } = await profilePhotoIds(
+              next,
+              uploadedPhotos.current,
+              (file) => uploadProfilePhoto(upload, file),
+            );
+            await app.dependencies.feed.updateProfile({ bio: next.bio, avatarAssetId, coverAssetId });
+            setAppearance({ ...next, avatarAssetId, coverAssetId, avatarFile: undefined, coverFile: undefined });
+            // 사진·소개 저장이 실패했는데 닉네임만 바뀌지 않도록 닉네임은 마지막에 바꾼다 (#1096 리뷰)
+            if (nicknameChanged) {
               await app.dependencies.auth.update(next.nickname);
               await app.reloadAccount();
             }
-            setAppearance(next);
-            app.notify(
-              demo ? "프로필 미리보기를 바꿨어요." : "프로필을 수정했어요.",
-            );
+            // 올린 사진 기록은 닉네임까지 바뀐 뒤에 비운다. 닉네임만 실패해 다시 저장하면 같은 사진 id를 다시 쓴다 (#1103 리뷰)
+            cancelUnusedProfilePhotos(upload, uploadedPhotos.current, [avatarAssetId, coverAssetId]);
+            app.notify("프로필을 수정했어요.");
           }}
         />
       )}

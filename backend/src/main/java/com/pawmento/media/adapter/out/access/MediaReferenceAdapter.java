@@ -9,6 +9,7 @@ import com.pawmento.media.application.port.out.InspectPetProfileReferencePort;
 import com.pawmento.media.application.port.out.InspectReportSnapshotPort;
 import com.pawmento.media.application.port.out.LoadMediaAssetPort;
 import com.pawmento.media.domain.MediaPurpose;
+import com.pawmento.member.application.port.in.HasFeedProfilePhotoUseCase;
 import com.pawmento.pet.application.port.in.HasPetProfilePhotoUseCase;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentQuery;
 import com.pawmento.question.application.port.in.HasQuestionAttachmentUseCase;
@@ -26,6 +27,7 @@ public class MediaReferenceAdapter
   private final HasQuestionAttachmentUseCase question;
   private final HasPetProfilePhotoUseCase petPhotos;
   private final HasReportSnapshotAttachmentUseCase reportSnapshots;
+  private final HasFeedProfilePhotoUseCase memberPhotos;
 
   @Override
   public boolean isReferenced(Long id) {
@@ -33,6 +35,7 @@ public class MediaReferenceAdapter
         || question.exists(new HasQuestionAttachmentQuery(id))
         || petPhotos.exists(id)
         || posts.exists(id)
+        || memberPhotos.exists(id)
         || load.findById(id).map(a -> a.getReferenceCount() != 0).orElse(true);
   }
 
@@ -43,6 +46,7 @@ public class MediaReferenceAdapter
       case QUESTION_ANSWER_ATTACHMENT -> question.countByAssetId(assetId);
       case PET_PROFILE -> petPhotos.countByProfilePhotoAssetId(assetId);
       case COMMUNITY_POST_ATTACHMENT -> posts.countByAssetId(assetId);
+      case MEMBER_PROFILE -> memberPhotos.countByAssetId(assetId);
     };
   }
 

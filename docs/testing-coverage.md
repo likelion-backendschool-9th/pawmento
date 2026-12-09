@@ -702,7 +702,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 
 예외 이름을 붙여 남긴 테스트는 다음과 같다.
 
-- `[동시성]` `FamilyInviteScenarioTest`의 `codeExpiresWhileWaitingForLock`(#133-S4)·`sameValueReissuedToOtherPetWhileWaiting`(#133-S18), `FamilyLeaveScenarioTest`의 `issueFirstThenRemove`·`removeFirstThenIssue`·`removeRevokesCodeWhileJoinWaits`(#133-S18), `JoinFamilyServiceTest.sameHashDifferentRowAfterLock`(#133-S18)을 남겼다.
+- `[동시성]` `FamilyInviteScenarioTest`의 `codeExpiresWhileWaitingForLock`(#133-S4)·`sameValueReissuedToOtherPetWhileWaiting`(#133-S18), `FamilyLeaveScenarioTest`의 `issueFirstThenRemove`·`removeFirstThenIssue`·`removeRevokesCodeWhileJoinWaits`(#133-S18), `JoinFamilyServiceTest.sameHashDifferentRowAfterLock`(#133-S18)을 남겼다. (고침 #1079: `issueFirstThenRemove`·`removeFirstThenIssue`는 지웠다. [초대 코드는 소유주만 발급](#초대-코드는-소유주만-발급-1079) 참고)
 - `[경계]` `PetInviteCodeTest.usableOnlyBeforeExpiry`(#133-S4)를 남겼다.
 - `[장애]` `FamilyLeaveScenarioTest.failedCodeDeletionRollsBackMembership`(#133-S10)를 남겼다.
 
@@ -710,7 +710,7 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 
 - `FamilyAccessScenarioTest.sameMemberCannotJoinTwice`는 같은 회원이 같은 반려동물에 두 번 저장될 때의 유니크 제약을 본다.
 - `FamilyAccessScenarioTest.lockWaitsForHolderAndReadsCommittedOwner`는 잠금 대기 뒤 커밋된 소유주 조회를 본다.
-- `FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`는 새 코드를 발급하면 같은 반려동물의 만료 코드만 지우고, 거절된 발급은 정리하지 않는지 본다.
+- `FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`는 새 코드를 발급하면 같은 반려동물의 만료 코드만 지우고, 거절된 발급은 정리하지 않는지 본다. (고침 #1079: 예전 코드를 모두 지우는 `issueReplacesCodesOfSamePet`(#1079-S1)으로 바꿨다)
 - `InviteCodesTest`의 `hashIsHmacWithDerivedKey`·`hashDependsOnServerKey`·`blankSecretUsesTemporaryKey`는 HMAC-SHA256, 서버 키에 따른 해시, 빈 비밀값의 임시 키를 본다.
 
 ### report: 신고 접수·관리자 목록 (56 → 25)
@@ -914,6 +914,18 @@ map 밖에 남은 같은 번호의 테스트는 diary 묶음에서 정리한다.
 | 기존 검사 | 새 확인 위치 | 자동 확인에서 빠지는 범위 |
 | --- | --- | --- |
 | #828-S6: 철회 카드가 만드는 `mailto:`의 수신자·제목·본문, 저장 위치 삭제 선택, 가입 이메일과 10일 안내 (`frontend/tests/location-withdrawal-mail.test.ts`) | [메일 접수 계획](member/location-withdrawal-by-mail.md#회원이-보내는-메일)의 [직접] 확인에서 약관의 문의 이메일과 철회 안내를 확인한다. 메일 접수 뒤 운영자 처리와 권한은 `LocationConsentScenarioTest`의 #828-S6이 확인한다. | 철회 카드와 자동 메일 양식을 제거해 `mailto:` 생성과 자동 입력을 확인하지 않는다. 회원이 직접 작성한 메일의 발송과 수신은 자동화 범위에 없다. |
+
+## 초대 코드는 소유주만 발급 (#1079)
+
+초대 코드는 소유주만 만들고, 새로 만들면 그 반려동물의 예전 코드를 모두 지운다(#1079). 가족이 코드를 만들거나 한 반려동물에 살아 있는 코드가 둘 이상인 경우가 생기지 않아, 그 경우를 전제로 한 테스트 3개를 지웠다. 가족이 만든 코드가 나가기·내보내기·탈퇴 때 지워지는지는 #1079 전에 만든 코드처럼 저장소에 직접 넣어 계속 확인한다.
+
+| 지운 테스트 | 남은 확인 위치 | 자동 확인에서 빠지는 범위 |
+| --- | --- | --- |
+| `FamilyLeaveScenarioTest.issueFirstThenRemove`(#133-S18 `[동시성]`) | 가족은 발급할 수 없어 `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 가족 발급 403을 본다. 내보낼 때 그 가족이 만든 코드가 지워지는지는 `FamilyLeaveScenarioTest.ownerRemovesFamily`(#133-S10)가 저장소에 직접 넣은 코드로 본다 | 가족의 발급이 먼저 잠근 뒤 내보내기가 기다렸다가 멤버십과 그 코드를 지우는 순서. 이제 가족 발급이 403이라 이 경합이 생기지 않는다 |
+| `FamilyLeaveScenarioTest.removeFirstThenIssue`(#133-S18 `[동시성]`) | `FamilyInviteScenarioTest.issueInviteCode`(#133-S2)가 가족 발급 403을 본다. 내보낸 뒤 코드가 남지 않는지는 `FamilyLeaveScenarioTest.ownerRemovesFamily`(#133-S10)가 본다 | 내보내기가 먼저 잠근 사이 가족의 발급이 기다렸다가 403을 받는 순서. 가족이면 잠금 순서와 관계없이 403이라 따로 확인하지 않는다 |
+| `FamilyInviteScenarioTest.sameMemberTwoCodesAtOnce`(#133-S19) | `FamilyInviteScenarioTest.issueReplacesCodesOfSamePet`(#1079-S1)이 새 코드를 만들면 예전 코드가 404인지 본다. 이미 가족인 회원의 409와 코드 행 유지는 `FamilyInviteScenarioTest.unusableCodes`(#133-S4)가 본다 | 같은 반려동물의 살아 있는 코드 두 개로 같은 회원이 동시에 가입하는 경우. 이제 반려동물마다 살아 있는 코드는 1개라 생기지 않는다. #1079 배포 전에 가족이 만든 코드가 남아 있는 최대 10분 동안만 가능하다 |
+
+`FamilyInviteScenarioTest.issueDeletesExpiredCodesOfSamePet`(#133)는 지우지 않고 `issueReplacesCodesOfSamePet`(#1079-S1)으로 바꿨다. 만료된 코드만 지우던 동작이 예전 코드를 모두 지우는 동작으로 바뀌어, 다른 반려동물의 코드는 남고 거절된 발급은 코드를 지우지 않는다는 단언은 그대로 옮겼다.
 
 ## 캘린더 월 선택기 변경 (#233)
 

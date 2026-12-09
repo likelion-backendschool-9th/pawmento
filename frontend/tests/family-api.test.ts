@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFamilyApi } from "../features/family/api/familyApi.ts";
+import { createInviteCodeRestore, forgetInviteCode, recallInviteCode, rememberInviteCode } from "../features/family/utils/inviteCodeMemory.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 type Call = { url: string; method?: string; body?: unknown };
@@ -243,3 +244,72 @@ test("#133-S24 관리 목록 [가족]에서 반올림된 반려동물 id로 들�
   ]);
 });
 
+test("#1079-S2 소유주가 만든 초대 코드를 계정·반려동물별로 기억하고, 남았는지는 기기 시계가 아니라 서버가 정하며, 깨진 값과 막힌 저장소는 기억이 없는 것으로 보고, 확인 중에 새 코드를 만들면 늦게 온 확인 결과를 버린다", async () => {
+  const saved = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value); },
+    removeItem: (key: string) => { saved.delete(key); },
+  };
+  const code = { code: "K7Q2M9XA", expiresAt: "2026-12-09T07:10:00Z" };
+
+  rememberInviteCode(store, "1", "10", code);
+  assert.deepEqual(recallInviteCode(store, "1", "10"), code, "같은 계정·반려동물이면 다시 들어와도 같은 코드");
+  assert.equal(recallInviteCode(store, "2", "10"), null, "다른 계정은 기억을 보지 못함");
+  assert.equal(recallInviteCode(store, "1", "11"), null, "다른 반려동물도 따로 기억함");
+
+  rememberInviteCode(store, "1", "10", code);
+  forgetInviteCode(store, "1", "10");
+  assert.equal(recallInviteCode(store, "1", "10"), null, "가족을 내보내면 기억도 지움");
+
+  saved.set("pawmento.inviteCode.1.10", "{깨진 값");
+  assert.equal(recallInviteCode(store, "1", "10"), null);
+  saved.set("pawmento.inviteCode.1.10", JSON.stringify({ code: 123, expiresAt: code.expiresAt }));
+  assert.equal(recallInviteCode(store, "1", "10"), null);
+  assert.equal(saved.size, 0, "모양이 틀린 값도 지움");
+
+  // 사생활 보호 모드처럼 저장소를 쓸 수 없어도 화면은 깨지지 않는다
+  const blocked = {
+    getItem: () => { throw new Error("blocked"); },
+    setItem: () => { throw new Error("blocked"); },
+    removeItem: () => { throw new Error("blocked"); },
+  };
+  assert.doesNotThrow(() => rememberInviteCode(blocked, "1", "10", code));
+  assert.equal(recallInviteCode(blocked, "1", "10"), null);
+  assert.doesNotThrow(() => forgetInviteCode(blocked, "1", "10"));
+  assert.equal(recallInviteCode(null, "1", "10"), null);
+
+  // 다시 들어와 기억한 코드를 서버에 확인한다. 남아 있으면 같은 코드, 없으면 기억을 지운다 (#1084 리뷰)
+  const next = { code: "N3W8C0DE", expiresAt: "2026-12-09T07:12:00Z" };
+  const restore = createInviteCodeRestore();
+  rememberInviteCode(store, "1", "10", code);
+  assert.deepEqual(await restore.restore(store, "1", "10", async () => 600_000), { code: code.code, remainingMs: 600_000 });
+  assert.equal(await restore.restore(store, "1", "10", async () => 0), null);
+  assert.equal(recallInviteCode(store, "1", "10"), null, "서버에 없는 코드는 기억에서 지움");
+
+  // 기기 시계가 저장한 만료 시각(서버 시각)을 지났어도, 서버가 남았다고 하면 같은 코드를 복원한다 (#1084 리뷰)
+  const realNow = Date.now;
+  Date.now = () => Date.parse(code.expiresAt) + 60_000;
+  try {
+    rememberInviteCode(store, "1", "10", code);
+    assert.deepEqual(await restore.restore(store, "1", "10", async () => 300_000), { code: code.code, remainingMs: 300_000 },
+      "기기 시계가 빨라도 서버의 남은 시간으로 복원");
+  } finally {
+    Date.now = realNow;
+  }
+
+  // 확인 응답이 새 발급보다 늦게 오면, 남아 있다는 응답이어도 예전 코드를 보여 주지 않는다
+  for (const [label, remainingMs] of [["남아 있음", 600_000], ["없음", 0]] as const) {
+    rememberInviteCode(store, "1", "10", code);
+    let answer!: (ms: number) => void;
+    const pending = restore.restore(store, "1", "10", () => new Promise<number>((resolve) => { answer = resolve; }));
+    restore.invalidate();
+    rememberInviteCode(store, "1", "10", next);
+    answer(remainingMs);
+    assert.equal(await pending, null, `${label}: 발급 뒤에 온 확인 결과는 버림`);
+    assert.deepEqual(recallInviteCode(store, "1", "10"), next, `${label}: 새로 기억한 코드는 그대로`);
+  }
+  // 예전 코드를 지울 때도 그사이 기억한 다른 코드는 지우지 않는다
+  forgetInviteCode(store, "1", "10", code.code);
+  assert.deepEqual(recallInviteCode(store, "1", "10"), next);
+});

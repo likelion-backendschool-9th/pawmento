@@ -8,7 +8,8 @@ function id(value: unknown): string {
 }
 
 function requestPetId(pet: string | null, purpose: AttachmentPurpose): string | null {
-  if (purpose !== "COMMUNITY_POST_ATTACHMENT") return id(pet);
+  // 커뮤니티 글 사진과 피드 프로필 사진은 반려동물 없이 회원 소유로 올린다 (#1096)
+  if (purpose !== "COMMUNITY_POST_ATTACHMENT" && purpose !== "MEMBER_PROFILE") return id(pet);
   if (pet != null) throw new ApplicationError("VALIDATION", "파일 정보를 확인해 주세요.");
   return null;
 }
