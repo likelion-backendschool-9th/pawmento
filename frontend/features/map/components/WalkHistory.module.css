@@ -110,10 +110,6 @@
   font-weight: 650;
 }
 
-.stage > section + section {
-  margin-top: 10px;
-}
-
 .count {
   margin-inline-start: 7px;
   color: var(--text-secondary);

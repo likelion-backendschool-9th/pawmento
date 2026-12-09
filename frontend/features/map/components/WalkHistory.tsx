@@ -126,78 +126,82 @@ export function WalkHistory({ pet, initialDate, onDateChange, refreshKey, standa
     <div className={styles.stage} data-mode={pet.mode} aria-busy={history.pending}>
       {/* 기억의 정원은 제목과 다이어리 칸, "산책 기록 / 추억 핀" 전환을 추억 지도(MapScreen)가 그린다(#979-S2) */}
       {standalone && <SettingsHeading label="WALK HISTORY" title="산책 기록" />}
-      <section aria-label="월간 산책 달력">
-        <CalendarView month={history.month} selected={selected} currentDate={history.today} counts={counts}
-          describeCount={(date, count) => {
-            if (history.error || history.failedDates.includes(date)) return "산책 기록을 불러오지 못했어요";
-            return count === undefined ? "기록 건수 확인 중" : `산책 ${count}번`;
-          }}
-          onMonthChange={history.selectMonth} onSelect={history.select} onToday={() => history.select(history.today)} />
-      </section>
+      <div className={calendarStyles.archive}>
+        <section aria-label="월간 산책 달력">
+          <CalendarView month={history.month} selected={selected} currentDate={history.today} counts={counts}
+            describeCount={(date, count) => {
+              // 재조회가 실패해도 이미 표시 중인 건수는 날짜 버튼에서도 읽을 수 있어야 한다.
+              if (count !== undefined) return `산책 ${count}번`;
+              return history.error || history.failedDates.includes(date)
+                ? "산책 기록을 불러오지 못했어요" : "기록 건수 확인 중";
+            }}
+            onMonthChange={history.selectMonth} onSelect={history.select} onToday={() => history.select(history.today)} />
+        </section>
 
-      <section aria-label={`${formatMonthDay(selected)}의 산책`}>
-        <h2 className={calendarStyles.dayHeading}>
-          <span><time dateTime={selected}>{formatDate(selected)}</time>{walks.length > 0 && <small className={styles.count}>{walks.length}번</small>}</span>
-          <Icon name="paw" size={19} />
-        </h2>
-        {history.error && (
-          <p className={styles.error} role="alert">
-            {history.error}{" "}
-            <button type="button" className="button" onClick={history.retry}>다시 불러오기</button>
-          </p>
-        )}
-        {!history.error && history.failedSelected && (
-          <p className={styles.error} role="alert">
-            이 날의 산책을 불러오지 못했어요.{" "}
-            <button type="button" className="button" onClick={history.retry}>다시 불러오기</button>
-          </p>
-        )}
-        {history.pending && <p className={styles.status} role="status">불러오는 중이에요…</p>}
-        {!history.pending && !history.error && !history.failedSelected && walks.length === 0 && (
-          <>
-            <p className={styles.empty}>
-              <PetDescription name={pet.name} suffix="와 함께한 산책,">이 날은 아직 기록이 없어요.</PetDescription>
+        <section aria-label={`${formatMonthDay(selected)}의 산책`}>
+          <h2 className={calendarStyles.dayHeading}>
+            <span><time dateTime={selected}>{formatDate(selected)}</time>{walks.length > 0 && <small className={styles.count}>{walks.length}번</small>}</span>
+            <Icon name="paw" size={19} />
+          </h2>
+          {history.error && (
+            <p className={styles.error} role="alert">
+              {history.error}{" "}
+              <button type="button" className="button" onClick={history.retry}>다시 불러오기</button>
             </p>
-          </>
-        )}
-        {walks.length > 0 && (
-          <ul className={calendarStyles.recordList}>
-            {latestWalks.slice(0, visibleCount).map((walk) => (
-              <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
-                onSelect={openWalk(walk)} />
-            ))}
-          </ul>
-        )}
-        {latestWalks.length > visibleCount && <button type="button" className={styles.listToggle}
-          onClick={() => setListLimit({ date: selected, count: visibleCount + 5 })}>
-          이전 산책 더 보기 ({latestWalks.length - visibleCount})
-        </button>}
-        {visibleCount > RECENT_WALK_COUNT && <button type="button" className={styles.listToggle}
-          onClick={() => setListLimit(null)}>
-          최근 {RECENT_WALK_COUNT}개만 보기
-        </button>}
-        {emptyWalks.length > 0 && <>
-          <button type="button" className={styles.listToggle} aria-expanded={emptyOpen} aria-controls="walk-history-empty"
-            onClick={() => setEmptyOpenDate(emptyOpen ? null : selected)}>
-            {emptyOpen ? "거리 없이 끝난 기록 접기" : `거리 없이 끝난 기록 ${emptyWalks.length}개`}
-          </button>
-          {emptyOpen && <ul id="walk-history-empty" className={calendarStyles.recordList}>
-            {emptyWalks.map((walk) => (
-              <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
-                onSelect={openWalk(walk)} />
-            ))}
-          </ul>}
-        </>}
-        {selectedWalk && <WalkRecordDialog key={selectedWalk.walkId} walk={selectedWalk} mode={pet.mode}
-          demo={history.sample || isDemoWalkId(selectedWalk.walkId)} clientId={clientId}
-          mapUnavailable={naverFailed} onMapUnavailable={() => setNaverFailed(true)}
-          onDelete={() => history.removeWalk(selectedWalk.walkId)} onClose={closeWalk} />}
-        {history.sample && (
-          <p className={styles.note}>
-            데모 계정에서는 예시 산책을 보여 드려요. 로그인하면 내 산책 기록이 나타나요.
-          </p>
-        )}
-      </section>
+          )}
+          {!history.error && history.failedSelected && (
+            <p className={styles.error} role="alert">
+              이 날의 산책을 불러오지 못했어요.{" "}
+              <button type="button" className="button" onClick={history.retry}>다시 불러오기</button>
+            </p>
+          )}
+          {history.pending && <p className={styles.status} role="status">불러오는 중이에요…</p>}
+          {!history.pending && !history.error && !history.failedSelected && walks.length === 0 && (
+            <>
+              <p className={styles.empty}>
+                <PetDescription name={pet.name} suffix="와 함께한 산책,">이 날은 아직 기록이 없어요.</PetDescription>
+              </p>
+            </>
+          )}
+          {walks.length > 0 && (
+            <ul className={calendarStyles.recordList}>
+              {latestWalks.slice(0, visibleCount).map((walk) => (
+                <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
+                  onSelect={openWalk(walk)} />
+              ))}
+            </ul>
+          )}
+          {latestWalks.length > visibleCount && <button type="button" className={styles.listToggle}
+            onClick={() => setListLimit({ date: selected, count: visibleCount + 5 })}>
+            이전 산책 더 보기 ({latestWalks.length - visibleCount})
+          </button>}
+          {visibleCount > RECENT_WALK_COUNT && <button type="button" className={styles.listToggle}
+            onClick={() => setListLimit(null)}>
+            최근 {RECENT_WALK_COUNT}개만 보기
+          </button>}
+          {emptyWalks.length > 0 && <>
+            <button type="button" className={styles.listToggle} aria-expanded={emptyOpen} aria-controls="walk-history-empty"
+              onClick={() => setEmptyOpenDate(emptyOpen ? null : selected)}>
+              {emptyOpen ? "거리 없이 끝난 기록 접기" : `거리 없이 끝난 기록 ${emptyWalks.length}개`}
+            </button>
+            {emptyOpen && <ul id="walk-history-empty" className={calendarStyles.recordList}>
+              {emptyWalks.map((walk) => (
+                <WalkHistoryRow key={walk.walkId} walk={walk} selected={walk.walkId === selectedId}
+                  onSelect={openWalk(walk)} />
+              ))}
+            </ul>}
+          </>}
+          {selectedWalk && <WalkRecordDialog key={selectedWalk.walkId} walk={selectedWalk} mode={pet.mode}
+            demo={history.sample || isDemoWalkId(selectedWalk.walkId)} clientId={clientId}
+            mapUnavailable={naverFailed} onMapUnavailable={() => setNaverFailed(true)}
+            onDelete={() => history.removeWalk(selectedWalk.walkId)} onClose={closeWalk} />}
+          {history.sample && (
+            <p className={styles.note}>
+              데모 계정에서는 예시 산책을 보여 드려요. 로그인하면 내 산책 기록이 나타나요.
+            </p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
