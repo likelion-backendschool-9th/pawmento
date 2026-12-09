@@ -12,7 +12,7 @@ import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
 import s from "./ServerFamilyScreen.module.css";
 import { messageOf } from "../../shell/utils/presentation";
 import type { FamilyList, FamilyMemberRow, FamilyPerson } from "../types/serverFamily";
-import { browserStore, forgetInviteCode, recallInviteCode, rememberInviteCode } from "../utils/inviteCodeMemory";
+import { forgetInviteCode, recallInviteCode, rememberInviteCode, type InviteCodeStore } from "../utils/inviteCodeMemory";
 
 type LoadError = { message: string; retry: boolean };
 type IssuedInvite = { code: string; receivedAt: number; deadline: number };
@@ -20,6 +20,16 @@ type IssuedInvite = { code: string; receivedAt: number; deadline: number };
 type Confirm = { kind: "remove"; member: FamilyMemberRow } | { kind: "leave" };
 
 const inviteLifetimeMs = 10 * 60 * 1_000;
+
+// 사생활 보호 모드처럼 저장소를 열 수 없으면 null이다. 그때는 초대 코드를 기억하지 않는다 (#1079)
+// 브라우저 전역은 utils가 아니라 화면에서만 쓴다 (#52-S9 경계 규칙)
+function browserStore(): InviteCodeStore | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 const dateTime = (iso: string) =>
   new Intl.DateTimeFormat("ko-KR", {
