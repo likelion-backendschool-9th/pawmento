@@ -270,6 +270,13 @@
   line-height: 1.65;
 }
 
+.invite > p,
+.memberDialog h2,
+.memberDialog p {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 .invite > p:not(:global(.error)) {
   color: var(--text-secondary);
 }

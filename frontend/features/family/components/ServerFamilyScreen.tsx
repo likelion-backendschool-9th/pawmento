@@ -41,7 +41,8 @@ function FamilyBody({ petId }: { petId: string }) {
   const [error, setError] = useState<LoadError | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
   const [code, setCode] = useState<InviteCode | null>(null);
-  const [notice, setNotice] = useState("");
+  const [copyError, setCopyError] = useState("");
+  const [copyToast, setCopyToast] = useState<{ text: string }>();
   const [issueError, setIssueError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -86,9 +87,14 @@ function FamilyBody({ petId }: { petId: string }) {
     if (confirm) dialog.current?.showModal();
   }, [confirm]);
 
+  useEffect(() => {
+    if (!copyToast) return;
+    const timer = window.setTimeout(() => setCopyToast(undefined), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [copyToast]);
+
   async function issue() {
     setBusy(true);
-    setNotice("");
     setIssueError("");
     try {
       setCode(await dependencies.family.issueCode(petId));
@@ -100,9 +106,10 @@ function FamilyBody({ petId }: { petId: string }) {
   }
 
   function copy(value: string) {
+    setCopyError("");
     navigator.clipboard.writeText(value).then(
-      () => setNotice("코드를 복사했어요."),
-      () => setNotice("복사하지 못했어요. 코드를 직접 옮겨 적어 주세요."),
+      () => setCopyToast({ text: "코드를 복사했어요." }),
+      () => setCopyError("복사하지 못했어요. 코드를 직접 옮겨 적어 주세요."),
     );
   }
 
@@ -255,15 +262,23 @@ function FamilyBody({ petId }: { petId: string }) {
               </button>
             </div>
           )}
-          {code && <p>{dateTime(code.expiresAt)}까지 한 번만 사용할 수 있어요.</p>}
-          <p>받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요. 이 화면을 나가면 코드를 다시 볼 수 없어요.</p>
-          {notice && <p role="status">{notice}</p>}
+          <p>
+            받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요.
+            <br />
+            이 화면을 나가면 코드를 다시 볼 수 없어요.
+          </p>
+          {copyError && <p role="status">{copyError}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}
         </div>
+        {copyToast && (
+          <div className="toast" role="status">
+            {copyToast.text}
+          </div>
+        )}
       </dialog>
       <dialog
         ref={dialog}
-        className="dialog"
+        className={`dialog ${s.memberDialog}`}
         onClose={() => setConfirm(null)}
         onCancel={(event) => { if (busy) event.preventDefault(); }}
       >
