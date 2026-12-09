@@ -82,7 +82,7 @@ function FamilyBody({ petId }: { petId: string }) {
         // 확인하는 사이 새 코드를 만들면 늦게 온 결과는 버린다 (#1084 리뷰)
         if (result.owner.memberId === accountId) {
           const requestedAt = performance.now();
-          inviteRestore.restore(browserStore(), accountId, petId, Date.now(),
+          inviteRestore.restore(browserStore(), accountId, petId,
             (code) => dependencies.family.checkCode(petId, code)).then(
             (restored) => {
               if (active && restored)

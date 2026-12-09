@@ -15,15 +15,17 @@ export function rememberInviteCode(store: InviteCodeStore | null, accountId: str
   }
 }
 
-// 만료됐거나 값이 깨졌으면 지우고 null을 돌려준다
-export function recallInviteCode(store: InviteCodeStore | null, accountId: string, petId: string, now: number): InviteCode | null {
+// 값이 깨졌으면 지우고 null을 돌려준다. 만료는 여기서 보지 않는다 (#1084 리뷰).
+// expiresAt은 서버 시각이라 기기 시계와 비교하면, 시계가 빠른 기기에서 서버에 남은 코드를 먼저 지운다.
+// 남았는지는 createInviteCodeRestore가 서버의 남은 시간으로 정한다
+export function recallInviteCode(store: InviteCodeStore | null, accountId: string, petId: string): InviteCode | null {
   if (!store) return null;
   const key = keyOf(accountId, petId);
   try {
     const raw = store.getItem(key);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Partial<InviteCode>;
-    if (typeof saved.code === "string" && typeof saved.expiresAt === "string" && Date.parse(saved.expiresAt) > now)
+    if (typeof saved.code === "string" && typeof saved.expiresAt === "string")
       return { code: saved.code, expiresAt: saved.expiresAt };
     store.removeItem(key);
   } catch {
@@ -42,7 +44,7 @@ export function forgetInviteCode(store: InviteCodeStore | null, accountId: strin
     }
     store?.removeItem(key);
   } catch {
-    // 지우지 못해도 만료 시각이 지나면 recallInviteCode가 쓰지 않는다
+    // 지우지 못해도 다음에 들어올 때 서버가 남은 시간 0을 주면 보여 주지 않는다
   }
 }
 
@@ -62,10 +64,9 @@ export function createInviteCodeRestore() {
       store: InviteCodeStore | null,
       accountId: string,
       petId: string,
-      now: number,
       check: (code: string) => Promise<number>,
     ): Promise<RestoredInviteCode | null> {
-      const remembered = recallInviteCode(store, accountId, petId, now);
+      const remembered = recallInviteCode(store, accountId, petId);
       if (!remembered) return null;
       const started = generation;
       const remainingMs = await check(remembered.code);
