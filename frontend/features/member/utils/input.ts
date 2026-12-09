@@ -1,8 +1,14 @@
 import type { Credentials } from "../types/account.ts";
 
+// 아이디@도메인.최상위도메인(영문 2자 이상). ss@q처럼 점이 없는 도메인은 메일을 받을 수 없어 막는다.
+// 서버 EmailFormat.PATTERN과 같은 기준이다 (12/9 QA)
+export function isEmailAddress(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email.trim());
+}
+
 // 입력 중 바로 보여주는 형식 확인이다. 서버의 최종 검증을 대신하지 않는다.
 export function validateCredentials(input: Credentials) {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()))
+  if (!isEmailAddress(input.email))
     throw Error("이메일 주소를 확인해 주세요.");
   if (input.password.length < 8 || input.password.length > 72)
     throw Error("비밀번호는 8~72자로 입력해 주세요.");

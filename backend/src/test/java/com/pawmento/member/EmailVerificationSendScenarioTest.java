@@ -274,7 +274,7 @@ class EmailVerificationSendScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#279-S1 이메일 형식이 틀리거나 화면이 보낼 수 없는 용도면 400이고 메일이 가지 않는다")
+	@DisplayName("#279-S1 이메일 형식이 틀리거나(도메인에 점이 없는 주소 포함) 화면이 보낼 수 없는 용도면 400이고 메일이 가지 않는다")
 	void invalidRequestIsRejected() throws Exception {
 		send("not-an-email", "SIGNUP")
 			.andExpect(status().isBadRequest())
@@ -289,6 +289,21 @@ class EmailVerificationSendScenarioTest {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION")))
 				.as("발송 용도=%s", purpose).doesNotThrowAnyException();
+		}
+
+		// 도메인에 점이 없는 주소는 메일을 받을 수 없어 가입·비밀번호 찾기·가입 요청 모두 400이다 (#1043, 12/9 QA)
+		for (String malformed : new String[] { "ss@q", "qwie@qlkwjdo", "a@b.c" }) {
+			for (String purpose : new String[] { "SIGNUP", "PASSWORD_RESET" }) {
+				assertThatCode(() -> send(malformed, purpose)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.message").value("이메일 주소를 확인해 주세요.")))
+					.as("이메일=%s, 용도=%s", malformed, purpose).doesNotThrowAnyException();
+			}
+			mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
+					.content("{\"email\":\"" + malformed + "\",\"password\":\"password123\",\"nickname\":\"보호자\",\"verificationToken\":\"token\"}"))
+				.andExpect(status().isBadRequest());
+			assertThat(rows(malformed)).as("이메일=%s", malformed).isZero();
+			assertThat(mailTo(malformed)).as("이메일=%s", malformed).isEmpty();
 		}
 
 		assertThat(rows(email)).isZero();

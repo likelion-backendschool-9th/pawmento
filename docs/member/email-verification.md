@@ -24,6 +24,8 @@
 - When  `POST /api/v1/auth/email-verifications`에 `{"email": "A@test.com", "purpose": "SIGNUP"}`
 - Then  202와 `{"email": "a@test.com", "expiresAt": "…", "retryAfter": "…", "expiresInSeconds": 300, "retryAfterSeconds": 60}`를 받는다. 남은 초는 화면이 기기 시계와 상관없이 카운트다운하도록 준다 (고침 #279: 기기 시계 차이)
 - Then  `a@test.com`으로 6자리 숫자가 담긴 메일이 한 통 간다. 응답·로그에는 인증번호가 없다
+- Given `ss@q`, `qwie@qlkwjdo`처럼 도메인에 점이 없거나 최상위 도메인이 영문 2자보다 짧은 주소
+- Then  가입·비밀번호 찾기 보내기와 가입 요청 모두 400 "이메일 주소를 확인해 주세요."이고 줄도 메일도 없다. 화면은 서버에 보내기 전에 같은 문구로 막는다. 기준은 `아이디@도메인.최상위도메인`(최상위 도메인은 영문 2자 이상)이고, 서버 `EmailFormat.PATTERN`과 화면 `isEmailAddress`가 같다 (고침 #1043: 12/9 QA — `@Email`은 국제 표준이라 `ss@q`도 통과시켜 메일을 받을 수 없는 주소로 진행됐음)
 
 #279-S2 이미 가입된 이메일 [테스트]
 - Given `a@test.com`으로 가입한 회원이 있다
