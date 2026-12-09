@@ -22,12 +22,15 @@ class DiarySchemaConfiguration {
       var jdbc = new JdbcTemplate(dataSource);
       var sql =
           new ClassPathResource("db/diary-schema.sql").getContentAsString(StandardCharsets.UTF_8);
+      var familyLocationWriteSql = new ClassPathResource("db/diary-family-location-write.sql")
+          .getContentAsString(StandardCharsets.UTF_8);
       var familyLocationReadSql = new ClassPathResource("db/diary-family-location-read.sql")
           .getContentAsString(StandardCharsets.UTF_8);
       new org.springframework.transaction.support.TransactionTemplate(transactionManager)
           .executeWithoutResult(
               status -> {
                 jdbc.execute(sql);
+                jdbc.execute(familyLocationWriteSql);
                 jdbc.execute(familyLocationReadSql);
                 DiaryLocationBackfill.run(jdbc);
                 DiaryAuthorBackfill.run(jdbc, authors);

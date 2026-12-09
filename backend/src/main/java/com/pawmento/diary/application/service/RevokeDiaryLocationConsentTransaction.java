@@ -17,6 +17,7 @@ public class RevokeDiaryLocationConsentTransaction {
   private final SaveDiaryEntryPort save;
   private final DiaryLocationManager locations;
   private final DiaryLocationSharing sharing;
+  private final DiaryLocationWriteAuthorization authorization;
   private final java.time.Clock clock;
 
   @Transactional
@@ -45,6 +46,7 @@ public class RevokeDiaryLocationConsentTransaction {
       if (e.refreshAutomaticLocation(next, clock.instant())) {
         locations.synchronize(save.save(e), old, true);
         sharing.clear(e.getId());
+        authorization.locationRecalculatedWithoutProof(e.getId(), next);
       }
     }
     return true;

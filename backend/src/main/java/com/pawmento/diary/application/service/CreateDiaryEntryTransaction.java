@@ -22,15 +22,17 @@ public class CreateDiaryEntryTransaction {
   private final java.time.Clock clock;
   private final DiaryLocationManager location;
   private final RecordDiaryLocationUsagePort usage;
-  private final RequireDiaryLocationConsentPort consent;
+  private final DiaryLocationWriteAuthorization authorization;
 
   @Transactional
   // revision: 회원 위치 게이트 안에서 처음 읽은 동의 세대. 위치를 쓰지 않는 저장이면 null이다
   public GetDiaryEntryResult create(CreateDiaryEntryCommand c, Long revision) {
     DiaryWritePolicy.requireSupported(c.features());
     // 위치를 쓰는 저장은 반려동물 잠금 전에 회원 동의와 세대를 확인하고 회원 행을 잡는다 (#678-S3, #776)
-    if (DiaryWritePolicy.writesLocation(c.features(), null))
-      consent.requireConsent(c.memberId(), DiaryWritePolicy.requireRevision(revision));
+    var decision = authorization.authorizeSave(c.memberId(), c.petId(),
+        DiaryWritePolicy.writesLocation(c.features(), null), revision, c.features().locationWriteProof());
+    int consentVersion = decision.consentVersion();
+    boolean accountBased = decision.accountBased();
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     var ids =
         c.features().attachmentIds() == null
@@ -54,7 +56,7 @@ public class CreateDiaryEntryTransaction {
             c.title());
     if (c.features().location().intent() != null)
       original.changeLocation(c.memberId(), c.features().location().intent(), clock.instant());
-    sharing.requireConfirmedLocation(c.features(), original.getLocationIntent());
+    if (!accountBased) sharing.requireConfirmedLocation(c.features(), original.getLocationIntent());
     var entry = save.save(original);
     attachments.replace(entry.getId(), ids);
     media.change(c.memberId(), c.petId(), java.util.List.of(), ids);
@@ -63,8 +65,9 @@ public class CreateDiaryEntryTransaction {
     var intent = entry.getLocationIntent();
     if (intent != null && intent.hasCoordinates())
       usage.recordDiaryLocation(c.memberId(), intent.mode() == DiaryLocationIntent.Mode.AUTO);
+    if (consentVersion > 0) authorization.store(entry.getId(), intent, consentVersion, revision);
     String shareToken = c.features().locationShareToken();
-    if (shareToken != null)
+    if (!accountBased && shareToken != null)
       sharing.replace(c.memberId(), c.petId(), entry.getId(), shareToken);
     return results.one(entry);
   }

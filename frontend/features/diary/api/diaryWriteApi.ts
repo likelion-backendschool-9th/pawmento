@@ -20,26 +20,41 @@ export type DiarySharePreview = {
 
 export function createDiaryWriteApi(http: ApiClient) {
   return {
+    async locationWritePolicy() {
+      const policy = await http.get<{ accountBased: boolean }>("/diaries/location-write-proof");
+      if (typeof policy?.accountBased !== "boolean")
+        throw new ApplicationError("INVALID_RESPONSE", "일기 위치 공유 정책을 불러오지 못했어요.");
+      return policy.accountBased;
+    },
+    async locationWriteProof(pet: string) {
+      const proof = await http.post<{ accountBased: boolean; memberId: string; token: string | null }>(
+        `/diaries/location-write-proof?petId=${inputId(pet)}`, {},
+      );
+      if (typeof proof?.memberId !== "string" || typeof proof.accountBased !== "boolean" ||
+        (proof.accountBased ? typeof proof.token !== "string" || !proof.token : proof.token !== null))
+        throw new ApplicationError("INVALID_RESPONSE", "일기 위치 저장 확인값을 불러오지 못했어요.");
+      return proof;
+    },
     async sharePreview(pet: string) {
       return http.post<DiarySharePreview>(`/diaries/location-share-preview?petId=${inputId(pet)}`, {});
     },
-    async create(pet: string, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string, confirmedCandidate?: DiaryLocationCandidate) {
+    async create(pet: string, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string, confirmedCandidate?: DiaryLocationCandidate, locationWriteProof?: string) {
       const petId = inputId(pet);
       const locationShareCandidate = location?.mode === "AUTO" && locationShareToken && confirmedCandidate
         ? { sourceAssetId: jsonId(confirmedCandidate.sourceAssetId), latitude: confirmedCandidate.latitude, longitude: confirmedCandidate.longitude }
         : undefined;
-      return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, locationShareCandidate }), petId);
+      return mapEntry(await http.post<EntryDto>(`/diaries?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, locationShareCandidate, locationWriteProof }), petId);
     },
-    async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string) {
+    async edit(pet: string, diary: string, version: number, draft: DiaryDraft, attachments?: string[], location?: DiaryLocationInput, locationShareToken?: string, locationWriteProof?: string) {
       const petId = inputId(pet), diaryId = inputId(diary);
-      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, version: versionValue(version) }), petId, diaryId);
+      return mapEntry(await http.patch<EntryDto>(`/diaries/${diaryId}?petId=${petId}`, { ...fields(draft, attachments, location), locationShareToken, locationWriteProof, version: versionValue(version) }), petId, diaryId);
     },
     async delete(pet: string, diary: string, version: number) {
       await http.delete(`/diaries/${inputId(diary)}?petId=${inputId(pet)}&version=${versionValue(version)}`);
     },
   };
 }
-export type DiaryWriteFailure = "unauthorized" | "forbidden" | "location-consent" | "location-share-conflict" | "missing" | "conflict" | "invalid" | "unknown" | "failed";
+export type DiaryWriteFailure = "unauthorized" | "forbidden" | "location-consent" | "location-share-conflict" | "location-proof" | "missing" | "conflict" | "invalid" | "unknown" | "failed";
 export function diaryWriteFailure(cause: unknown, operation: "create" | "edit" | "delete"): DiaryWriteFailure {
   if (cause instanceof ApiError) {
     if (cause.status === 401) return "unauthorized";
@@ -47,6 +62,7 @@ export function diaryWriteFailure(cause: unknown, operation: "create" | "edit" |
     if (cause.code === "LOCATION_CONSENT_REQUIRED") return "location-consent";
     if (cause.status === 403) return "forbidden";
     if (cause.status === 404) return "missing";
+    if (cause.code === "DIARY_LOCATION_WRITE_PROOF_REQUIRED") return "location-proof";
     if (cause.code === "DIARY_LOCATION_SHARE_CONFLICT") return "location-share-conflict";
     if (cause.status === 409) return "conflict";
     if (cause.status === 400) return "invalid";

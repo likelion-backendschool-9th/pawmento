@@ -14,4 +14,8 @@ public interface RequireDiaryLocationConsentPort {
   // 저장 트랜잭션 안에서 부르면 확인한 회원 행이 그 트랜잭션이 끝날 때까지 잠겨, 그 사이 철회가 저장보다 먼저 끝나지 않는다.
   // 반려동물 잠금보다 먼저 부른다(회원 → 반려동물 순서) (#597 경합 2·3, #776)
   void requireConsent(Long memberId, long expectedRevision);
+
+  void requireCurrentAccountConsent(Long memberId, long expectedRevision);
+
+  java.time.Instant lastRevokedAt(Long memberId);
 }

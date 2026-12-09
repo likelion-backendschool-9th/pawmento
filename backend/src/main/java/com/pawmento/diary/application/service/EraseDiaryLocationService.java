@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EraseDiaryLocationService implements EraseDiaryLocationUseCase {
   private final DiaryLocationErasurePort rows;
   private final DiaryMapPort map;
+  private final DiaryLocationWriteProofPort writeProofs;
   private final Clock clock;
 
   @Override
@@ -36,6 +37,7 @@ public class EraseDiaryLocationService implements EraseDiaryLocationUseCase {
         nextVersion, pin, null);
     // 조회 뒤 지도 잠금을 기다리는 사이 핀이 바뀌면 원본 변경도 롤백한다.
     if (result == DiaryMapPort.Result.STALE) throw new DiaryVersionConflictException();
+    if (row != null) writeProofs.clear(row.diaryId());
     return Result.ERASED;
   }
 }
