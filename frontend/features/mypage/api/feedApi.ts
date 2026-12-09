@@ -3,7 +3,7 @@ import { toId, toNullableId } from "../../community/api/responseId.ts";
 import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type { ServerFeedPost } from "../types/feed.ts";
 
-type ProfileDto = { memberId: number; nickname: string; tag: string };
+type ProfileDto = { memberId: number; nickname: string; tag: string; bio?: unknown; avatarUrl?: unknown; coverUrl?: unknown };
 
 type FeedPostDto = {
   postId: number;
@@ -22,7 +22,23 @@ type FeedPostDto = {
   hidden?: boolean;
 };
 
-export type FeedProfileInfo = { memberId: string; nickname: string; tag: string };
+export type FeedProfileInfo = {
+  memberId: string; nickname: string; tag: string;
+  bio: string; avatarUrl: string | null; coverUrl: string | null;
+};
+
+// 서버가 준 피드 프로필 사진 주소만 쓴다. 다른 값이면 사진이 없는 것으로 본다 (#1096)
+function profilePhotoUrl(value: unknown): string | null {
+  return typeof value === "string" && /^\/api\/v1\/members\/[1-9]\d*\/profile-photos\/(avatar|cover)\?v=[1-9]\d*$/.test(value)
+    ? value
+    : null;
+}
+
+// 사진 주소 끝의 v가 사진 id다. 사진을 바꾸지 않고 저장할 때 지금 사진을 그대로 보낸다 (#1096)
+export function profilePhotoAssetId(url: string | null | undefined): string | null {
+  const match = url ? /[?&]v=([1-9]\d*)$/.exec(url) : null;
+  return match ? match[1] : null;
+}
 
 // 피드 주소의 handle을 한 번만 푼다. 운영 빌드의 Next.js는 [handle]을 인코딩된 채(%EA%B9%80…)로 넘긴다.
 // 링크는 닉네임의 %도 %25로 인코딩하므로 한 번만 풀면 닉네임 속 '%20' 같은 글자도 그대로 남는다.
@@ -84,7 +100,12 @@ export function createFeedApi(http: ApiClient) {
     async profile(nickname: string, tag: string): Promise<FeedProfileInfo | null> {
       try {
         const dto = await http.get<ProfileDto>(`/members/profile?${new URLSearchParams({ nickname, tag })}`);
-        return { memberId: toId(dto.memberId, "회원 id"), nickname: dto.nickname, tag: dto.tag };
+        return {
+          memberId: toId(dto.memberId, "회원 id"), nickname: dto.nickname, tag: dto.tag,
+          bio: typeof dto.bio === "string" ? dto.bio : "",
+          avatarUrl: profilePhotoUrl(dto.avatarUrl),
+          coverUrl: profilePhotoUrl(dto.coverUrl),
+        };
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 404) return null;
         throw cause;
@@ -98,6 +119,14 @@ export function createFeedApi(http: ApiClient) {
     async reactionPosts(reaction: "liked" | "bookmarked", memberId: string) {
       const { posts, nextCursor } = await firstPage(`/posts/${reaction}?size=50`, memberId);
       return { posts, nextCursor: toNullableId(nextCursor, "커서") };
+    },
+    // 소개와 사진 id를 한 번에 저장한다. 사진을 지우려면 null이다 (#1096)
+    async updateProfile(input: { bio: string; avatarAssetId: string | null; coverAssetId: string | null }) {
+      await http.patch("/members/me/profile", {
+        bio: input.bio,
+        avatarAssetId: input.avatarAssetId === null ? null : Number(input.avatarAssetId),
+        coverAssetId: input.coverAssetId === null ? null : Number(input.coverAssetId),
+      });
     },
   };
 }

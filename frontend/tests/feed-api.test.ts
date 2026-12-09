@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFeedApi, decodeFeedHandle, parseFeedHandle } from "../features/mypage/api/feedApi.ts";
+import { createFeedApi, decodeFeedHandle, parseFeedHandle, profilePhotoAssetId } from "../features/mypage/api/feedApi.ts";
+import { createMediaUploadApi } from "../features/media/api/mediaUploadApi.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 const invalidResponse = { code: "INVALID_RESPONSE" };
@@ -46,7 +47,10 @@ test("#361-S6 #361-S7 피드 주소로 프로필을 찾고, 없는 피드는 nul
   assert.equal(parseFeedHandle("초코"), null);
 
   const found = server(() => json(200, { memberId: 3, nickname: "초코-맛", tag: "1234" }));
-  assert.deepEqual(await found.api.profile("초코-맛", "1234"), { memberId: "3", nickname: "초코-맛", tag: "1234" });
+  // 소개·사진이 없는 옛 응답도 빈 소개와 사진 없음으로 읽는다 (#1096)
+  assert.deepEqual(await found.api.profile("초코-맛", "1234"), {
+    memberId: "3", nickname: "초코-맛", tag: "1234", bio: "", avatarUrl: null, coverUrl: null,
+  });
   const query = new URL(found.urls[0], "http://localhost").searchParams;
   assert.equal(query.get("nickname"), "초코-맛");
   assert.equal(query.get("tag"), "1234");
@@ -134,4 +138,52 @@ test("#361-S3 작성자별 글을 피드 카드로 바꾸고 숨긴 글은 뺀�
   await assert.rejects(badPost.api.authorPosts("3", false), invalidResponse);
   const badAuthor = server(() => json(200, { posts: [postDto(9, { authorId: Number.MAX_SAFE_INTEGER + 2 })] }));
   await assert.rejects(badAuthor.api.authorPosts("3", false), invalidResponse);
+});
+
+test("#1096-S4 피드 프로필의 소개·사진 주소를 읽고, 사진 id를 주소에서 꺼내며, 저장은 소개와 숫자 사진 id를 보낸다", async () => {
+  const avatarUrl = "/api/v1/members/3/profile-photos/avatar?v=41";
+  const found = server(() => json(200, {
+    memberId: 3, nickname: "초코", tag: "1234", bio: "느린 산책을 좋아해요",
+    avatarUrl, coverUrl: "https://evil.example/cover.png",
+  }));
+  assert.deepEqual(await found.api.profile("초코", "1234"), {
+    memberId: "3", nickname: "초코", tag: "1234", bio: "느린 산책을 좋아해요",
+    avatarUrl, coverUrl: null,
+  }, "서버의 프로필 사진 주소 모양이 아니면 사진이 없는 것으로 본다");
+  assert.equal(profilePhotoAssetId(avatarUrl), "41");
+  assert.equal(profilePhotoAssetId(null), null);
+  assert.equal(profilePhotoAssetId("data:image/png;base64,AAAA"), null, "고른 사진의 미리보기는 사진 id가 아니다");
+
+  const requests: { url: string; method?: string; body?: unknown }[] = [];
+  const http = createApiClient({
+    async fetch(url, options) {
+      requests.push({ url: String(url), method: options?.method, body: options?.body ? JSON.parse(String(options.body)) : undefined });
+      return new Response(null, { status: 204 });
+    },
+  });
+  await createFeedApi(http).updateProfile({ bio: "안녕하세요", avatarAssetId: "41", coverAssetId: null });
+  assert.deepEqual(requests, [{
+    url: "/api/v1/members/me/profile", method: "PATCH",
+    body: { bio: "안녕하세요", avatarAssetId: 41, coverAssetId: null },
+  }]);
+
+  // 프로필 사진은 반려동물 없이 회원 소유로 올린다
+  const uploads: { url: string; body?: unknown }[] = [];
+  const mediaHttp = createApiClient({
+    async fetch(url, options) {
+      uploads.push({ url: String(url), body: options?.body ? JSON.parse(String(options.body)) : undefined });
+      return json(201, {
+        assetId: 7, petId: null, purpose: "MEMBER_PROFILE", type: "IMAGE", status: "PENDING",
+        expiresAt: "2026-12-09T10:00:00Z",
+      });
+    },
+  });
+  const media = createMediaUploadApi(mediaHttp, "MEMBER_PROFILE");
+  const file = new File([new Uint8Array([1])], "me.png", { type: "image/png" });
+  const created = await media.create(null, file);
+  assert.equal(created.assetId, "7");
+  assert.equal(uploads[0].url, "/api/v1/media/uploads");
+  assert.deepEqual(uploads[0].body, { purpose: "MEMBER_PROFILE", filename: "me.png", mimeType: "image/png", sizeBytes: 1 });
+  await assert.rejects(media.create("5", file), /파일 정보를 확인해 주세요/, "반려동물을 붙이면 보내지 않는다");
+  assert.equal(uploads.length, 1);
 });

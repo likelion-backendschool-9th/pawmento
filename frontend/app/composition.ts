@@ -119,6 +119,8 @@ export function createDependencies() {
     mediaUpload: createMediaUploadApi(http),
     questionMediaUpload: createMediaUploadApi(http, "QUESTION_ANSWER_ATTACHMENT"),
     postMediaUpload: createMediaUploadApi(http, "COMMUNITY_POST_ATTACHMENT"),
+    // 피드 프로필·커버 사진(#1096). 서버 세션의 내 피드 프로필 수정에서만 부른다
+    profileMediaUpload: createMediaUploadApi(http, "MEMBER_PROFILE"),
     diaryWrite: createDiaryWriteApi(http),
     pets: createPetApi(http),
     accessiblePets: createAccessiblePetApi(http),
