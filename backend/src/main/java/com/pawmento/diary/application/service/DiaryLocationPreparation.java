@@ -2,6 +2,7 @@ package com.pawmento.diary.application.service;
 
 import com.pawmento.diary.application.port.in.*;
 import com.pawmento.diary.application.port.out.*;
+import com.pawmento.diary.application.port.out.LoadDiaryFamilyLocationReadPolicyPort.Policy;
 import com.pawmento.diary.domain.DiaryEntry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -45,7 +46,8 @@ public class DiaryLocationPreparation {
         c.petId(),
         java.util.List.of(),
         c.features().attachmentIds() == null ? java.util.List.of() : c.features().attachmentIds());
-    verifyNewLocation(c.memberId(), c.petId(), c.features(), null, revision);
+    var policy = authorization.currentPolicy();
+    verifyNewLocation(policy, c.memberId(), c.petId(), c.features(), null, revision);
     return resolve(
         c.memberId(),
         c.petId(),
@@ -53,7 +55,8 @@ public class DiaryLocationPreparation {
         c.features().attachmentIds() == null ? java.util.List.of() : c.features().attachmentIds(),
         null,
         c.features(),
-        revision);
+        revision,
+        policy.accountBased());
   }
 
   DiaryWriteFeatures edit(EditDiaryEntryCommand c, Long revision) {
@@ -69,8 +72,9 @@ public class DiaryLocationPreparation {
       entry.changeTitle(c.memberId(), c.titleChange().title(), clock.instant());
     entry.edit(c.memberId(), c.content(), c.recordedDate(), clock.instant(), !ids.isEmpty());
     media.validate(c.memberId(), c.petId(), attachments.find(entry.getId()), ids);
-    verifyNewLocation(c.memberId(), c.petId(), c.features(), entry.getLocationIntent(), revision);
-    if (authorization.accountBased() && c.features().attachmentIds() == null
+    var policy = authorization.currentPolicy();
+    verifyNewLocation(policy, c.memberId(), c.petId(), c.features(), entry.getLocationIntent(), revision);
+    if (policy.accountBased() && c.features().attachmentIds() == null
         && c.features().location().kind() == DiaryLocationChange.Kind.KEEP) return c.features();
     return resolve(
         c.memberId(),
@@ -79,13 +83,14 @@ public class DiaryLocationPreparation {
         ids,
         entry.getLocationIntent(),
         c.features(),
-        revision);
+        revision,
+        policy.accountBased());
   }
 
-  private void verifyNewLocation(Long member, Long pet, DiaryWriteFeatures features,
+  private void verifyNewLocation(Policy policy, Long member, Long pet, DiaryWriteFeatures features,
       com.pawmento.diary.domain.DiaryLocationIntent previous, Long revision) {
-    if (authorization.accountBased() && DiaryWritePolicy.writesLocation(features, previous))
-      authorization.require(member, pet, DiaryWritePolicy.requireRevision(revision), features.locationWriteProof());
+    if (policy.accountBased() && DiaryWritePolicy.writesLocation(features, previous))
+      authorization.require(policy, member, pet, DiaryWritePolicy.requireRevision(revision), features.locationWriteProof());
   }
 
   private DiaryWriteFeatures resolve(
@@ -95,12 +100,13 @@ public class DiaryLocationPreparation {
       java.util.List<Long> ids,
       com.pawmento.diary.domain.DiaryLocationIntent original,
       DiaryWriteFeatures f,
-      Long revision) {
+      Long revision,
+      boolean accountBased) {
     if (f.location().kind() == DiaryLocationChange.Kind.AUTO
         || DiaryWritePolicy.keepsSavedAuto(f.location().kind(), original)) {
       var snapshots = media.locations(member, pet, previous, ids);
       var usable = snapshots;
-      if (authorization.accountBased()) {
+      if (accountBased) {
         var revokedAt = consent.lastRevokedAt(member);
         if (revokedAt != null)
           usable = snapshots.stream()

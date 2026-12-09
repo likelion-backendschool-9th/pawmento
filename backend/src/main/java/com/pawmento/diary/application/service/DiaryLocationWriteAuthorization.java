@@ -5,6 +5,7 @@ import com.pawmento.diary.application.port.in.IssueDiaryLocationWriteProofUseCas
 import com.pawmento.diary.application.port.out.CheckDiaryPetAccessPort;
 import com.pawmento.diary.application.port.out.DiaryLocationWriteProofPort;
 import com.pawmento.diary.application.port.out.LoadDiaryFamilyLocationReadPolicyPort;
+import com.pawmento.diary.application.port.out.LoadDiaryFamilyLocationReadPolicyPort.Policy;
 import com.pawmento.diary.application.port.out.RequireDiaryLocationConsentPort;
 import com.pawmento.diary.domain.DiaryLocationIntent;
 import java.time.Clock;
@@ -17,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 class DiaryLocationWriteAuthorization implements IssueDiaryLocationWriteProofUseCase {
+  record WriteDecision(boolean accountBased, int consentVersion) {}
+
   private final LoadDiaryFamilyLocationReadPolicyPort policy;
   private final CheckDiaryPetAccessPort access;
   private final RequireDiaryLocationConsentPort consent;
@@ -25,14 +28,18 @@ class DiaryLocationWriteAuthorization implements IssueDiaryLocationWriteProofUse
 
   @Override
   public boolean accountBased() {
-    return policy.load().accountBased();
+    return currentPolicy().accountBased();
+  }
+
+  Policy currentPolicy() {
+    return policy.load();
   }
 
   @Override
   @Transactional
   public Proof issue(Long memberId, Long petId) {
     access.requireAccess(memberId, petId);
-    var rule = policy.load();
+    var rule = currentPolicy();
     if (!rule.accountBased()) return new Proof(false, memberId.toString(), null);
     long revision = consent.revision(memberId);
     int version = requireApprovedConsent(memberId, revision, rule.consentVersion());
@@ -43,9 +50,17 @@ class DiaryLocationWriteAuthorization implements IssueDiaryLocationWriteProofUse
     return new Proof(true, memberId.toString(), token.toString());
   }
 
+  WriteDecision authorizeSave(Long memberId, Long petId, boolean writesLocation, Long revision,
+      String token) {
+    var rule = currentPolicy();
+    int version = writesLocation
+        ? require(rule, memberId, petId, DiaryWritePolicy.requireRevision(revision), token)
+        : 0;
+    return new WriteDecision(rule.accountBased(), version);
+  }
+
   // 준비 단계에서 외부 주소 조회를 막고, 저장 트랜잭션에서 다시 검증해 회원 행을 커밋까지 잠근다.
-  int require(Long memberId, Long petId, long revision, String token) {
-    var rule = policy.load();
+  int require(Policy rule, Long memberId, Long petId, long revision, String token) {
     if (!rule.accountBased()) {
       consent.requireConsent(memberId, revision);
       return 0;

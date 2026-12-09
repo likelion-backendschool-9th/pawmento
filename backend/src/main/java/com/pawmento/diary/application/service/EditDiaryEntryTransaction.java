@@ -33,11 +33,10 @@ public class EditDiaryEntryTransaction {
     DiaryEntryAccess.version(entry, c.version());
     // 위치를 쓰는 저장(저장된 AUTO의 첨부 변경 포함)은 반려동물 잠금 전에 회원 동의와 세대를 확인하고 회원 행을 잡는다 (#678-S3, #776)
     boolean writesLocation = DiaryWritePolicy.writesLocation(c.features(), entry.getLocationIntent());
-    int consentVersion = writesLocation
-        ? authorization.require(c.memberId(), c.petId(), DiaryWritePolicy.requireRevision(revision),
-            c.features().locationWriteProof())
-        : 0;
-    boolean accountBased = consentVersion > 0 || authorization.accountBased();
+    var decision = authorization.authorizeSave(c.memberId(), c.petId(), writesLocation,
+        revision, c.features().locationWriteProof());
+    int consentVersion = decision.consentVersion();
+    boolean accountBased = decision.accountBased();
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     entry = DiaryEntryAccess.locked(load, c.petId(), c.diaryId());
     DiaryEntryAccess.version(entry, c.version());

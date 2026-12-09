@@ -29,11 +29,10 @@ public class CreateDiaryEntryTransaction {
   public GetDiaryEntryResult create(CreateDiaryEntryCommand c, Long revision) {
     DiaryWritePolicy.requireSupported(c.features());
     // 위치를 쓰는 저장은 반려동물 잠금 전에 회원 동의와 세대를 확인하고 회원 행을 잡는다 (#678-S3, #776)
-    int consentVersion = DiaryWritePolicy.writesLocation(c.features(), null)
-        ? authorization.require(c.memberId(), c.petId(), DiaryWritePolicy.requireRevision(revision),
-            c.features().locationWriteProof())
-        : 0;
-    boolean accountBased = consentVersion > 0 || authorization.accountBased();
+    var decision = authorization.authorizeSave(c.memberId(), c.petId(),
+        DiaryWritePolicy.writesLocation(c.features(), null), revision, c.features().locationWriteProof());
+    int consentVersion = decision.consentVersion();
+    boolean accountBased = decision.accountBased();
     access.requireLockedWriteAccess(c.memberId(), c.petId());
     var ids =
         c.features().attachmentIds() == null
