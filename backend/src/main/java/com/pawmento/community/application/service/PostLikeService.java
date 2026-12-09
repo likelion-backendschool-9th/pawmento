@@ -23,20 +23,22 @@ public class PostLikeService implements PostLikeUseCase {
 
 	@Override
 	public Result like(Long memberId, Long postId) {
-		lockVisiblePost(memberId, postId);
+		communityAccess.requireWriteAccess(memberId);
+		lockVisiblePost(postId);
 		writePostLikesPort.add(postId, memberId);
 		return new Result(true, loadPostLikesPort.load(postId, memberId).likeCount());
 	}
 
 	@Override
 	public Result unlike(Long memberId, Long postId) {
-		lockVisiblePost(memberId, postId);
+		// 좋아요 취소는 남에게 보이는 것을 늘리지 않아 정지 중에도 된다 (#1017-R3)
+		communityAccess.requireAccess(memberId);
+		lockVisiblePost(postId);
 		writePostLikesPort.remove(postId, memberId);
 		return new Result(false, loadPostLikesPort.load(postId, memberId).likeCount());
 	}
 
-	private void lockVisiblePost(Long memberId, Long postId) {
-		communityAccess.requireAccess(memberId);
+	private void lockVisiblePost(Long postId) {
 		loadPostPort.findVisibleByIdForInteraction(postId).orElseThrow(PostNotFoundException::new);
 	}
 

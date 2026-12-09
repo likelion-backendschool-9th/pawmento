@@ -9,6 +9,8 @@ public enum ErrorCode {
 	FORBIDDEN,
 	// 접근 가능한 반려동물이 없어 커뮤니티를 이용할 수 없음 (403, #790)
 	PET_REQUIRED,
+	// 이용 정지 중이라 커뮤니티 글·댓글·좋아요·신고를 할 수 없음. 문구에 끝나는 시각과 사유가 있음 (403, #1017-R3)
+	MEMBER_SUSPENDED,
 	// 대상을 찾을 수 없음 (404)
 	NOT_FOUND,
 	// 이미 있는 값과 충돌 (409)

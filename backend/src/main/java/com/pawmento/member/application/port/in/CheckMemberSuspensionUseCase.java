@@ -6,4 +6,7 @@ import java.util.Optional;
 public interface CheckMemberSuspensionUseCase {
 
 	Optional<ActiveMemberSuspension> findActive(Long memberId);
+
+	// 정지 중이면 MemberSuspendedException(403 MEMBER_SUSPENDED)을 던진다. community·report의 쓰기 확인이 부른다 (#1017-R3)
+	void requireNotSuspended(Long memberId);
 }

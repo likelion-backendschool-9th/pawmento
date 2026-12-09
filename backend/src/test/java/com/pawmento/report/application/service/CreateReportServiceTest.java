@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import com.pawmento.report.application.exception.ReportSnapshotChangedException;
 import com.pawmento.report.application.port.in.CreateReportCommand;
+import com.pawmento.report.application.port.out.CheckReporterSuspensionPort;
 import com.pawmento.report.application.port.out.HoldReportTargetAuthorPort;
 import com.pawmento.report.application.port.out.LoadLatestReportPort;
 import com.pawmento.report.application.port.out.LoadReportTargetPort;
@@ -33,7 +34,8 @@ class CreateReportServiceTest {
 			.thenReturn(targetWithImage(14L));
 		var service = new CreateReportService(targets, mock(HoldReportTargetAuthorPort.class),
 			mock(LockReportSnapshotMediaPort.class),
-			mock(LoadLatestReportPort.class), mock(SaveReportPort.class), Clock.systemUTC());
+			mock(LoadLatestReportPort.class), mock(SaveReportPort.class), mock(CheckReporterSuspensionPort.class),
+			Clock.systemUTC());
 
 		assertThatThrownBy(() -> service.create(new CreateReportCommand(1L, "POST", 7L, "SPAM", null)))
 			.isInstanceOf(ReportSnapshotChangedException.class);
