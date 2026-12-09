@@ -26,7 +26,7 @@ export type FeedProfileInfo = { memberId: string; nickname: string; tag: string 
 
 // 피드 주소의 handle을 한 번만 푼다. 운영 빌드의 Next.js는 [handle]을 인코딩된 채(%EA%B9%80…)로 넘긴다.
 // 링크는 닉네임의 %도 %25로 인코딩하므로 한 번만 풀면 닉네임 속 '%20' 같은 글자도 그대로 남는다.
-// 잘못된 % 표기면 받은 값을 그대로 돌려줘, 공개 프로필 조회가 404("피드를 찾을 수 없어요")가 된다 (12/9 QA)
+// 깨진 % 표기 주소는 Next.js가 경로를 맞출 때 먼저 400으로 거절해 여기까지 오지 않는다. 직접 넘겨도 예외 대신 받은 값을 돌려준다 (12/9 QA, #1066 리뷰)
 export function decodeFeedHandle(raw: string): string {
   try {
     return decodeURIComponent(raw);
