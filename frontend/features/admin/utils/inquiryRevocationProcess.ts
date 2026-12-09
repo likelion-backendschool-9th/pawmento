@@ -27,8 +27,10 @@ export type RevocationProcessResult = {
   /** 처리 응답의 값을 보이는 중인지. 다시 읽기가 실패했을 때만 true */
   fromProcessResponse: boolean;
   /**
-   * 처리한 뒤 다시 읽기 전에 다른 관리자가 이 문의를 바꿨는지(다시 읽은 version이 처리 응답과 다름).
-   * true면 화면은 답변 문구를 채우지 않고 최신 답변과 충돌 안내를 보인다. 확인 없이 저장해 덮어쓰지 않게 한다 (PR #1085 리뷰)
+   * 이 화면이 문의를 읽은 뒤 다른 관리자가 바꿨는지. 처리는 version을 정확히 1 올리므로, 처리 응답의 version이
+   * 읽은 version + 1이 아니면(이미 처리하고 답한 문의를 다시 누름) 또는 다시 읽은 version이 처리 응답과 다르면 true다.
+   * true면 화면은 답변 문구를 채우지 않는다. 다시 읽기에 성공했으면 최신 답변과 충돌 안내를 보이고,
+   * 실패했으면 최신 답변을 모르므로 읽은 version을 남겨 최신 불러오기 전에는 저장이 409로 막히게 한다 (PR #1085 리뷰)
    */
   changedAfterProcess: boolean;
   /** 다시 읽기의 실패 원인. 화면은 401·403을 다른 요청과 같이 처리한다 */
@@ -41,12 +43,17 @@ export async function processRevocationAndReload(source: AdminInquirySource, cur
   Promise<RevocationProcessResult> {
   const processed = await source.processRevocation(current.id);
   const { status, version, ...revocation } = processed;
-  const fromResponse: AdminInquiryDetailRow = { ...current, status, version,
-    locationRevocation: { eraseStoredLocations: current.locationRevocation?.eraseStoredLocations ?? false, ...revocation } };
+  const changedBeforeProcess = version !== current.version + 1;
+  // 다른 관리자가 바꾼 문의면 답변 칸은 읽은 값 그대로 두고 version도 읽은 값으로 남긴다. 새 version을 쓰려면 최신 불러오기를 거친다
+  const fromResponse: AdminInquiryDetailRow = changedBeforeProcess
+    ? { ...current, locationRevocation: { eraseStoredLocations: current.locationRevocation?.eraseStoredLocations ?? false, ...revocation } }
+    : { ...current, status, version,
+      locationRevocation: { eraseStoredLocations: current.locationRevocation?.eraseStoredLocations ?? false, ...revocation } };
   try {
     const inquiry = await source.get(current.id);
-    return { processed, inquiry, fromProcessResponse: false, changedAfterProcess: inquiry.version !== processed.version };
+    return { processed, inquiry, fromProcessResponse: false,
+      changedAfterProcess: changedBeforeProcess || inquiry.version !== version };
   } catch (reloadError) {
-    return { processed, inquiry: fromResponse, fromProcessResponse: true, changedAfterProcess: false, reloadError };
+    return { processed, inquiry: fromResponse, fromProcessResponse: true, changedAfterProcess: changedBeforeProcess, reloadError };
   }
 }

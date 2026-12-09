@@ -21,7 +21,7 @@ const answerError = "답변은 앞뒤 공백을 빼고 1~2,000자로 입력해 �
 const notFound = "해당 문의를 찾을 수 없어요.";
 const versionConflict = "다른 관리자가 먼저 바꿨어요. 최신 문의를 불러와 확인한 뒤 다시 저장해 주세요.";
 // 철회 처리 뒤 다시 읽은 문의를 다른 관리자가 먼저 바꿨을 때. 최신 답변은 이미 아래에 보인다 (PR #1085 리뷰)
-const changedAfterProcessNotice = "철회를 처리하는 사이 다른 관리자가 이 문의를 먼저 바꿨어요. 아래 최신 답변을 확인한 뒤 저장해 주세요.";
+const changedAfterProcessNotice = "이 문의를 연 뒤 다른 관리자가 먼저 바꿨어요. 아래 최신 답변을 확인한 뒤 저장해 주세요.";
 const statusLabels: Record<AdminInquiryDetailRow["status"], string> = { WAITING: "답변 대기", ANSWERED: "답변 완료", CLOSED: "종료" };
 
 const errorCode = (cause: unknown) => cause instanceof ApplicationError ? cause.code : "";
@@ -210,7 +210,8 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
   // 위치 철회 처리 (#956-R6). 결과 안내와 답변 문구는 처리 응답으로 정하고, 상세는 한 번 다시 읽어 작업의 지금 상태를 보인다 (#1019-R2).
   // 다시 읽기가 끝날 때까지 저장을 막아 늦은 응답이 저장 결과를 덮지 않게 한다. 입력 중인 답변은 지우지 않는다.
   // 다시 읽기가 실패하면 처리 응답의 version으로 답할 수 있다. 실패는 자동으로 다시 보내지 않는다.
-  // 처리와 다시 읽기 사이에 다른 관리자가 먼저 답했으면 문구를 채우지 않고, 최신 불러오기 뒤와 같이 최신 답변과 충돌 안내를 보인다.
+  // 이 화면이 읽은 뒤 다른 관리자가 먼저 답했으면(처리 전이든 처리와 다시 읽기 사이든) 문구를 채우지 않는다.
+  // 다시 읽었으면 최신 불러오기 뒤와 같이 최신 답변과 충돌 안내를 보이고, 다시 읽지 못했으면 충돌 안내와 최신 불러오기만 보인다.
   // 관리자가 최신 답변을 확인한 뒤에만 그 version으로 저장한다 (PR #1085 리뷰)
   function processRevocation() {
     const revocation = loaded.locationRevocation;
@@ -228,6 +229,8 @@ function InquiryDetail({ inquiry, source, onDenied, onChanged, onOpenMember }: {
       setJobFromProcess(fromProcessResponse);
       setMessage(`철회 처리 결과: ${revocationOutcomeLabels[processed.outcome]}`);
       if (changedAfterProcess) {
+        // 최신 답변을 읽었으면 바로 보이고, 읽지 못했으면 최신 불러오기를 거쳐야 저장할 수 있다 (PR #1085 리뷰)
+        if (fromProcessResponse) return setConflict(versionConflict);
         setLatestShown(true);
         return setConflict(changedAfterProcessNotice);
       }

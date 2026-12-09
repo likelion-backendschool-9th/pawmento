@@ -307,6 +307,23 @@ test("#1019-S6 철회를 다시 처리하면 결과는 처리 응답으로 정�
   assert.equal(raced.changedAfterProcess, true);
   assert.equal(raced.inquiry.answer, "먼저 단 답변");
 
+  // 다른 관리자가 이미 처리하고 답한 문의를 열어 둔 화면에서 누르면, 처리 응답부터 답변된 version(읽은 version + 2)이다.
+  // 다시 읽은 version이 같아도 바뀐 것으로 본다 (PR #1085 재리뷰)
+  const answeredFirst = { ...processed, status: "ANSWERED" as const, version: before.version + 2 };
+  const answeredSource = (get: () => Promise<typeof current>) => ({ ...source(get),
+    processRevocation: async () => answeredFirst });
+  const sameVersion = await processRevocationAndReload(answeredSource(async () => ({ ...answered, version: answeredFirst.version })), before);
+  assert.equal(sameVersion.fromProcessResponse, false);
+  assert.equal(sameVersion.changedAfterProcess, true);
+  assert.equal(sameVersion.inquiry.answer, "먼저 단 답변");
+  // 그때 다시 읽기도 실패하면 최신 답변을 모르므로 읽은 version·답변을 남겨, 최신 불러오기 전 저장은 서버가 409로 막는다
+  const unknown = await processRevocationAndReload(answeredSource(async () => { throw new ApplicationError("NETWORK", ""); }), before);
+  assert.equal(unknown.fromProcessResponse, true);
+  assert.equal(unknown.changedAfterProcess, true);
+  assert.equal(unknown.inquiry.version, before.version, "새 version으로 저장하지 않는다");
+  assert.equal(unknown.inquiry.answer, before.answer);
+  assert.equal(unknown.inquiry.locationRevocation!.outcome, "ACCEPTED", "처리 결과는 보인다");
+
   const denied = await processRevocationAndReload(source(async () => { throw new ApplicationError("FORBIDDEN", ""); }), before);
   assert.equal((denied.reloadError as ApplicationError).code, "FORBIDDEN", "권한 거절은 화면이 다른 요청과 같이 처리한다");
 
