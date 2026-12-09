@@ -4,13 +4,6 @@
   min-width: 0;
 }
 
-.pageHeading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .writeLink {
   display: inline-flex;
   align-items: center;
