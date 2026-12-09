@@ -21,6 +21,7 @@
 | [#752](https://github.com/likelion-backendschool-9th/pawmento/issues/752) | 운영 현황 화면 연동 | [운영 현황 화면 계획](dashboard-screen.md) |
 | [#956](https://github.com/likelion-backendschool-9th/pawmento/issues/956) | 문의 관리(문의 답변·위치 동의 철회 처리) | [문의하기 저장과 관리자 답변](../inquiry/inquiry.md) |
 | [#1017](https://github.com/likelion-backendschool-9th/pawmento/issues/1017) | 회원 기간 정지와 정지 중 쓰기 제한 | [회원 제재 계획](member-sanction.md) |
+| [#1065](https://github.com/likelion-backendschool-9th/pawmento/issues/1065) | 공지사항 작성·수정·삭제와 회원 공지 조회 | [공지사항 계획](../notice/notice.md) |
 
 ## 구현 작업과 의존 관계
 
@@ -32,6 +33,7 @@
 | 신고 관리 `/admin/reports` | [report-management.md](report-management.md#관리자-신고-화면-연동) · [목록 화면](report-list.md) · [상세 화면](report-detail.md) · [처리·기각 화면](report-decide.md) · [신고 당시 이미지](report-snapshot-images.md) · [합의 기준](#645-r1-신고-관리) | [#92 신고 계약](https://github.com/likelion-backendschool-9th/pawmento/issues/92) · [#666 목록](https://github.com/likelion-backendschool-9th/pawmento/issues/666) · [#745 상세](https://github.com/likelion-backendschool-9th/pawmento/issues/745) · [#746 처리·기각](https://github.com/likelion-backendschool-9th/pawmento/issues/746) | 상세와 처리는 #92의 해당 API가 연결되는 배포부터 연다. |
 | 회원 조회 `/admin/members` | [members.md](members.md) · [기본 조회 API·화면](member-lookup.md) · [목록·소유 수·관련 신고](member-pets-reports.md) · [기간 정지](member-sanction.md) · [합의 기준](#645-r2-회원-조회) | [#665 기본 API·화면](https://github.com/likelion-backendschool-9th/pawmento/issues/665) · [#748 목록·소유 수·관련 신고](https://github.com/likelion-backendschool-9th/pawmento/issues/748) · [#1017 기간 정지](https://github.com/likelion-backendschool-9th/pawmento/issues/1017) | [#794 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/794)에서 검색과 이력 동선을 확인한다. 실제 화면은 #665에서 기본 조회부터 연결하고(#749는 데모 완료로 닫힘) #748에 따라 전체 회원 목록, 소유 수와 신고·조치 이력을 연다. |
 | 질문 관리 `/admin/questions` | [questions.md](questions.md) · [실제 화면](question-screen.md) · [#31 계약](../question/question-flow.md#권한과-도메인-경계-31-r1) | [#750 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/750) | [#800 데모](https://github.com/likelion-backendschool-9th/pawmento/issues/800)에서 목록·상세와 변경 동선을 확인한다. 실제 화면은 기존 #31 API를 연결한다. |
+| 공지 관리 `/admin/notices` | [공지사항 계획](../notice/notice.md) | [#1065](https://github.com/likelion-backendschool-9th/pawmento/issues/1065) | notice 백엔드 API를 먼저 열고 관리자 화면과 회원 공지사항 화면을 연결한다. 등록·사진 오류보다 먼저 한다. (고침 #1065) |
 | 유입·활성 `/admin/traffic` · `/admin/feature-usage` · `/admin/retention` | `activity.md` · [합의 기준](#645-r6-트래픽기능-사용리텐션) | [#756 브라우저 행동](https://github.com/likelion-backendschool-9th/pawmento/issues/756) · [#757 수신·수집](https://github.com/likelion-backendschool-9th/pawmento/issues/757) · [#758 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/758) · [#759 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/759) | 수신 계약 후 브라우저 이벤트를 연결하고 수집·집계가 준비되면 방문·단계 이탈·리텐션·활성 시간을 연다. |
 | 서비스 오류 `/admin/errors` | `errors.md` · [합의 기준](#645-r4-서비스-오류-현황) | [#753 수집](https://github.com/likelion-backendschool-9th/pawmento/issues/753) · [#754 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/754) · [#755 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/755) | 등록과 사진 단계별 결과를 수집한 뒤 오류율·수집 상태·추적 ID를 연결한다. |
 | AI·엽서 `/admin/ai-postcards` | `ai-postcards.md` · [합의 기준](#645-r7-ai-사용량과-엽서-기록-분석) | [#756 엽서 브라우저 행동](https://github.com/likelion-backendschool-9th/pawmento/issues/756) · [#760 작업·호출·이용 수집](https://github.com/likelion-backendschool-9th/pawmento/issues/760) · [#761 집계](https://github.com/likelion-backendschool-9th/pawmento/issues/761) · [#762 화면](https://github.com/likelion-backendschool-9th/pawmento/issues/762) | 수집과 집계가 준비되면 요청·호출·사용량·비용과 생성·열람·재생성을 연결한다. |
@@ -166,7 +168,7 @@
 2. **GA4·UTM 유입 분석.** 아래 #645-R8·R9에 따라 유입을 검증한 뒤 채널별 방문→가입 전환을 조회한다.
 3. **서비스 오류 현황 확대.** 등록·사진 오류 현황을 운영한 뒤 전체 기능 오류율, 상세 검색과 알림을 추가한다.
 
-질문 관리 화면은 #31의 담당과 기존 API 계약을 따른다. 공지 등 다른 운영 콘텐츠 관리와 엽서 판매 관리는 기존 담당과 이슈를 따른다.
+질문 관리 화면은 #31의 담당과 기존 API 계약을 따른다. 공지사항은 [#1065](../notice/notice.md)를 따른다. (고침 #1065) 그 밖의 운영 콘텐츠 관리와 엽서 판매 관리는 기존 담당과 이슈를 따른다.
 
 ### #645-R8 URL의 UTM을 이용한 유입 추적
 
@@ -224,7 +226,7 @@
 
 ## 관리자 페이지 단계
 
-- 신고 관리·회원 조회 → 가입·첫 기록 집계 → 반려동물 등록·프로필 사진 오류 수집 및 조회 순서로 진행한다. (#645)
+- 신고 관리·회원 조회 → 가입·첫 기록 집계 → 공지사항 → 반려동물 등록·프로필 사진 오류 수집 및 조회 순서로 진행한다. (#645) (고침 #1065: 운영자가 회원에게 알릴 수단이 없어 오류 집계 앞에 공지사항을 넣음)
 - 엽서 판매 운영 조회는 우체통·판매 일정에 맞춘 별도 범위다.
 
 ## 아직 정하지 않은 것
