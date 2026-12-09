@@ -183,10 +183,11 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
                 {orbit.map(({ index, angle, visible, peek }) => {
                   const displayAngle = angle;
                   const item = others[index];
-                  return <button type="button" key={item.id} className={s.choice} hidden={!visible && !peek} data-peek={peek}
+                  const label = `${item.name} · ${item.mode === "GARDEN" ? "기억의 정원" : "함께하는 일상"}`;
+                  return <button type="button" key={item.id} className={s.choice} hidden={!visible && !peek} data-peek={peek} data-mode={item.mode}
                     style={{ width: anchor.size, height: anchor.size,
                       transform: `translate(-50%, -50%) rotate(${displayAngle}deg) translateY(-${anchor.radius}px) rotate(${-displayAngle}deg)` }}
-                    aria-label={peek ? (angle < 0 ? "이전 반려동물 보기" : "다음 반려동물 보기") : `${item.name} 선택`} title={item.name} onClick={() => { if (peek) { setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + Math.sign(angle)))); return; } setCandidate(item); setError(""); }}>
+                    aria-label={peek ? (angle < 0 ? "이전 반려동물 보기" : "다음 반려동물 보기") : `${label} 선택`} title={label} onClick={() => { if (peek) { setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + Math.sign(angle)))); return; } setCandidate(item); setError(""); }}>
                     <NavPetPortrait pet={item} className={s.petPortrait} />
                   </button>;
                 })}
