@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
 import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
+import { RecordActionLink } from "@/components/RecordAction";
 import { SettingsHeading } from "@/features/mypage/components/SettingsHeading";
 import { formatDate } from "@/lib/date";
 import type { DiaryCard } from "../types/DiaryCard";
@@ -17,10 +18,9 @@ export function CalendarArchive({ petId, mapHref, children }: {
     <div className={s.page}>
       <div className={s.pageHeading}>
         <SettingsHeading label="CALENDAR" title="캘린더" />
-        <Link className={s.writeLink} href={`/pets/${petId}/diary/new`}>
-          <Icon name="edit" size={16} />
+        <RecordActionLink href={`/pets/${petId}/diary/new`}>
           기록 남기기
-        </Link>
+        </RecordActionLink>
       </div>
       <ArchiveNavigation petId={petId} active="calendar" mapHref={mapHref} />
       <div className={s.archive}>{children}</div>

@@ -1,6 +1,6 @@
 // 달력이 다루는 연월은 0001-01부터 9999-12까지다.
-export function isCalendarMonth(value: string) {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value >= "0001-01";
+export function isCalendarMonth(value: string, latest = "9999-12") {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value >= "0001-01" && value <= latest;
 }
 export function calendarMonth(value: string) {
   if (!isCalendarMonth(value)) throw Error("올바른 연월을 선택해 주세요.");
@@ -11,8 +11,8 @@ export function calendarMonth(value: string) {
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, first: date.getUTCDay(), days: last.getUTCDate() };
 }
 // 주소의 date처럼 바깥에서 받은 날짜도 달력이 그릴 수 있는 범위(0001-01-01~9999-12-31)의 실제 날짜만 받는다
-export function isCalendarDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !isCalendarMonth(value.slice(0, 7))) return false;
+export function isCalendarDate(value: string, latest = "9999-12-31") {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > latest || !isCalendarMonth(value.slice(0, 7))) return false;
   const day = Number(value.slice(8));
   return day >= 1 && day <= calendarMonth(value.slice(0, 7)).days;
 }

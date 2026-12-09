@@ -43,3 +43,11 @@ test("#233-S4 월 선택기의 연도 입력과 월을 유효한 연월로 합�
     assert.equal(calendarMonthFromYear(value, 1), null, value);
   assert.equal(calendarMonthFromYear("2026", 13), null, "없는 달");
 });
+
+test("#233-S4 오늘과 이달은 선택할 수 있고 이후 날짜와 월은 선택할 수 없다 (고침 #233: 미래 날짜 선택 제한)", () => {
+  assert.equal(isCalendarDate("2026-12-08", "2026-12-09"), true);
+  assert.equal(isCalendarDate("2026-12-09", "2026-12-09"), true);
+  assert.equal(isCalendarDate("2026-12-10", "2026-12-09"), false);
+  assert.equal(isCalendarMonth("2026-12", "2026-12"), true);
+  assert.equal(isCalendarMonth("2027-01", "2026-12"), false);
+});

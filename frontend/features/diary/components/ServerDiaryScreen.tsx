@@ -71,19 +71,21 @@ function ServerCalendar({ petId }: { petId: string }) {
   const search = useSearchParams();
   const router = useRouter();
   const rawDate = search.get("date"), rawMonth = search.get("month");
-  const invalid = (rawDate !== null && !isCalendarDate(rawDate)) || (rawMonth !== null && !isCalendarMonth(rawMonth));
-  const date = invalid ? today() : rawDate ?? (rawMonth ? undefined : today());
-  const month = date?.slice(0, 7) ?? rawMonth ?? today().slice(0, 7);
+  const current = today();
+  const latestMonth = current.slice(0, 7);
+  const invalid = (rawDate !== null && !isCalendarDate(rawDate, current)) || (rawMonth !== null && !isCalendarMonth(rawMonth, latestMonth));
+  const date = invalid ? current : rawDate ?? (rawMonth ? undefined : current);
+  const month = date?.slice(0, 7) ?? rawMonth ?? latestMonth;
   const { dependencies } = useApp();
   const load = useCallback(() => dependencies.diaryRead.calendar(petId, month), [dependencies.diaryRead, petId, month]);
   const result = useDiaryQuery("diary-calendar", `${petId}:${month}`, load, true);
   const choose = (date: string) => router.replace(`/pets/${petId}/calendar?date=${date}`, { scroll: false });
   return <>
-    {invalid && <p className="error" role="alert">날짜 주소가 올바르지 않아 오늘을 표시해요. <button type="button" className="text-link" onClick={() => choose(today())}>오늘로 이동</button></p>}
+    {invalid && <p className="error" role="alert">선택할 수 없는 날짜라 오늘을 표시해요. <button type="button" className="text-link" onClick={() => choose(current)}>오늘로 이동</button></p>}
     <section aria-label="월간 달력">
       <CalendarView month={month} selected={date} counts={result.data ? Object.fromEntries(result.data.days.map((day) => [day.date, day.count])) : undefined}
         onMonthChange={(next) => router.replace(`/pets/${petId}/calendar?month=${next}`, { scroll: false })}
-        onSelect={choose} onToday={() => choose(today())} />
+        onSelect={choose} onToday={() => choose(current)} />
       {result.error ? <ReadError code={result.error} retry={result.retry} /> : !result.data && <p className={calendarStyles.status} role="status">이달의 기록을 확인하고 있어요…</p>}
     </section>
     {date ? <ServerDiaryList key={`${petId}:${date}`} petId={petId} date={date} /> : <p className={calendarStyles.status} role="status">날짜를 선택해 그날의 이야기를 만나보세요.</p>}

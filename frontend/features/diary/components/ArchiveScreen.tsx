@@ -45,15 +45,15 @@ export function ArchiveScreen({
   const app = useApp();
   const search = useSearchParams();
   const router = useRouter();
-  const requestedDate = search.get("date") || today();
+  const current = today();
+  const requestedDate = search.get("date") || current;
   let date = requestedDate;
   let invalidDate = false;
   try {
     validateDate(date);
-    // 달력이 그릴 수 없는 연도(예: 0000년)도 잘못된 날짜와 같이 오늘로 연다
-    if (!isCalendarDate(date)) throw Error("올바른 날짜를 선택해 주세요.");
+    if (!isCalendarDate(date, calendar ? current : undefined)) throw Error("올바른 날짜를 선택해 주세요.");
   } catch {
-    date = today();
+    date = current;
     invalidDate = true;
   }
   const [limit, setLimit] = useState(9);

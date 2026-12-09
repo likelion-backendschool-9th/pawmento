@@ -8,13 +8,18 @@ import calendarStyles from "./Calendar.module.css";
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const months = Array.from({ length: 12 }, (_, index) => index + 1);
 
-function MonthPicker({ month, onChange }: { month: string; onChange: (month: string) => void }) {
+function MonthPicker({ month, latestMonth, onChange }: {
+  month: string;
+  latestMonth: string;
+  onChange: (month: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const { year, month: shownMonth } = calendarMonth(month);
   const [yearInput, setYearInput] = useState(String(year));
-  const validYear = calendarMonthFromYear(yearInput, 1) !== null;
   const pickedYear = Number(yearInput);
+  const latestYear = Number(latestMonth.slice(0, 4));
+  const validYear = calendarMonthFromYear(yearInput, 1) !== null && pickedYear <= latestYear;
 
   return (
     <>
@@ -44,23 +49,25 @@ function MonthPicker({ month, onChange }: { month: string; onChange: (month: str
             년
           </label>
           <button type="button" className={calendarStyles.monthControl} aria-label="다음 해"
-            disabled={!validYear || pickedYear === 9999} onClick={() => setYearInput(String(pickedYear + 1))}>
+            disabled={!validYear || pickedYear === latestYear} onClick={() => setYearInput(String(pickedYear + 1))}>
             <Icon name="chevron" size={17} />
           </button>
         </div>
         <div className={calendarStyles.monthOptions} role="group" aria-label="월">
-          {months.map(value => (
-            <button key={value} type="button" disabled={!validYear}
-              aria-pressed={validYear && pickedYear === year && shownMonth === value}
-              onClick={() => {
-                const next = calendarMonthFromYear(yearInput, value);
-                if (!next) return;
-                onChange(next);
-                dialog.current?.close();
-              }}>
-              {value}월
-            </button>
-          ))}
+          {months.map(value => {
+            const next = calendarMonthFromYear(yearInput, value);
+            return (
+              <button key={value} type="button" disabled={!next || next > latestMonth}
+                aria-pressed={next === month}
+                onClick={() => {
+                  if (!next || next > latestMonth) return;
+                  onChange(next);
+                  dialog.current?.close();
+                }}>
+                {value}월
+              </button>
+            );
+          })}
         </div>
       </dialog>
     </>
@@ -83,10 +90,12 @@ export function CalendarView({
   onSelect?: (date: string) => void;
 }) {
   const current = today();
+  const latestMonth = current.slice(0, 7);
   const [localMonth, setLocalMonth] = useState((selected ?? current).slice(0, 7));
   const month = shownMonth ?? localMonth;
   function setMonth(value: React.SetStateAction<string>) {
     const next = typeof value === "function" ? value(month) : value;
+    if (next > latestMonth || next === month) return;
     if (onMonthChange) onMonthChange(next); else setLocalMonth(next);
   }
   const { first, days } = calendarMonth(month);
@@ -99,15 +108,7 @@ export function CalendarView({
   return (
     <div className={calendarStyles.calendar}>
       <div className={calendarStyles.header}>
-        <button type="button" className={`${calendarStyles.monthControl} ${calendarStyles.previous}`} aria-label="이전 달"
-          disabled={month === "0001-01"} onClick={() => shift(-1)}>
-          <Icon name="chevron" size={19} />
-        </button>
-        <MonthPicker month={month} onChange={setMonth} />
-        <button type="button" className={calendarStyles.monthControl} aria-label="다음 달"
-          disabled={month === "9999-12"} onClick={() => shift(1)}>
-          <Icon name="chevron" size={19} />
-        </button>
+        <MonthPicker month={month} latestMonth={latestMonth} onChange={setMonth} />
         <button type="button" className={calendarStyles.todayButton}
           aria-pressed={selected === current && month === current.slice(0, 7)}
           onClick={() => {
@@ -159,14 +160,16 @@ export function CalendarView({
           const day = String(i + 1).padStart(2, "0");
           const date = `${month}-${day}`;
           const count = counts?.[date] ?? 0;
+          const future = date > current;
           return (
             <button
               type="button"
               className={calendarStyles.day}
               data-weekday={(first + i) % 7}
               key={date}
+              disabled={future}
               onClick={() => onSelect?.(date)}
-              aria-label={`${formatDate(date)} ${counts ? `기록 ${count}개` : "기록 건수 확인 중"}`}
+              aria-label={`${formatDate(date)} ${future ? "선택할 수 없는 미래 날짜" : counts ? `기록 ${count}개` : "기록 건수 확인 중"}`}
               aria-pressed={date === selected}
               aria-current={date === current ? "date" : undefined}
             >
