@@ -26,7 +26,6 @@ import com.pawmento.notice.application.port.in.WriteNoticeCommand;
 import com.pawmento.notice.application.port.in.WriteNoticeUseCase;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 // 관리자 공지 목록·한 건 조회·쓰기·고치기·지우기 (#1065-R1~R3). 경로 보호에 더해 유스케이스가 DB 역할을 다시 본다 (#1065-R5)
@@ -58,9 +57,9 @@ class AdminNoticeController {
 
 	@PutMapping(path = "/{noticeId}", consumes = MediaType.APPLICATION_JSON_VALUE)
 	NoticeResponse.Admin edit(@LoginMember Long adminId, @PathVariable String noticeId,
-			@Valid @RequestBody NoticeRequest.Edit request) {
-		return NoticeResponse.Admin.from(edit.edit(
-				new EditNoticeCommand(adminId, parseId(noticeId), request.title(), request.body(), request.version())));
+			@RequestBody NoticeRequest.Edit request) {
+		return NoticeResponse.Admin.from(edit.edit(new EditNoticeCommand(adminId, parseId(noticeId), request.title(),
+				request.body(), request.checkedVersion())));
 	}
 
 	@DeleteMapping("/{noticeId}")

@@ -14,6 +14,9 @@ import com.pawmento.notice.application.port.in.NoticeCursor;
 final class NoticeCursors {
 	private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
 	private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
+	// 공지 작성 시각으로 받는 범위. PostgreSQL timestamp가 담지 못하는 시각이 조회까지 가서 500이 되지 않게 먼저 막는다 (PR #1082 리뷰)
+	private static final long MIN_MICROS = 0L;
+	private static final long MAX_MICROS = 253_402_300_799_999_999L; // 9999-12-31T23:59:59.999999Z
 
 	private NoticeCursors() {
 	}
@@ -32,6 +35,7 @@ final class NoticeCursors {
 			String[] parts = text.split(":");
 			long micros = Long.parseLong(parts[0]);
 			long id = Long.parseLong(parts[1]);
+			if (micros < MIN_MICROS || micros > MAX_MICROS) throw new InvalidNoticeRequestException(CURSOR);
 			Instant at = Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L),
 					Math.floorMod(micros, 1_000_000L) * 1_000L);
 			return new NoticeCursor(at, id);

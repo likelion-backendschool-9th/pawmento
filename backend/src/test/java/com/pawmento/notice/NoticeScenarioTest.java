@@ -145,11 +145,11 @@ class NoticeScenarioTest {
 		// 고치기도 같은 규칙이고, 실패하면 공지는 그대로다
 		assertThat(json(call(json(put(ADMIN + "/" + id), admin, edit("제목", "가".repeat(3001), 0)), 400)))
 				.containsEntry("message", "내용은 1~3,000자로 입력해 주세요.");
-		for (String body : new String[] {"{\"title\":\"제목\",\"body\":\"내용\"}",
-				"{\"title\":\"제목\",\"body\":\"내용\",\"version\":-1}",
-				"{\"title\":\"제목\",\"body\":\"내용\",\"version\":\"0\"}"}) {
+		for (String version : new String[] {"", ",\"version\":null", ",\"version\":-1", ",\"version\":0.5",
+				",\"version\":1.0", ",\"version\":\"0\"", ",\"version\":99999999999999999999", ",\"version\":[0]"}) {
+			String body = "{\"title\":\"제목\",\"body\":\"내용\"" + version + "}";
 			assertThat(json(call(json(put(ADMIN + "/" + id), admin, body), 400))).as("body=%s", body)
-					.containsEntry("code", "VALIDATION");
+					.containsEntry("code", "VALIDATION").containsEntry("message", "version은 0 이상의 정수여야 해요.");
 		}
 		for (String query : new String[] {"", "?version=", "?version=-1", "?version=a", "?version=0&version=0"}) {
 			assertThat(json(call(delete(ADMIN + "/" + id + query).cookie(admin), 400))).as("query=%s", query)
@@ -258,8 +258,11 @@ class NoticeScenarioTest {
 		assertThat(JsonPath.<List<String>>read(json(call(get(MEMBER).cookie(user), 200)), "$.items[*].title"))
 				.first().isEqualTo("새 공지");
 
+		// 작성 시각이 1970년 앞이거나 9999년 뒤인 커서는 PostgreSQL에 묻기 전에 막는다 (PR #1082 리뷰)
+		String beforeEpoch = encode("-1:1");
+		String tooLate = encode("9223372036854775807:1");
 		for (String query : new String[] {"?cursor=", "?cursor=!!", "?cursor=YWJj", "?cursor=" + cursor + "&cursor="
-				+ cursor}) {
+				+ cursor, "?cursor=" + beforeEpoch, "?cursor=" + tooLate}) {
 			assertThat(json(call(get(MEMBER + query).cookie(user), 400))).as("query=%s", query)
 					.containsEntry("code", "VALIDATION").containsEntry("message", "cursor는 공지 목록이 준 값이어야 해요.");
 		}
@@ -285,6 +288,10 @@ class NoticeScenarioTest {
 	// 테스트 문자열의 줄바꿈만 JSON 이스케이프로 바꾼다. \\u0000처럼 이미 이스케이프한 값은 그대로 둔다
 	private static String escape(String value) {
 		return value.replace("\n", "\\n");
+	}
+
+	private static String encode(String cursor) {
+		return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(cursor.getBytes(UTF_8));
 	}
 
 	private static long id(Map<String, Object> notice) {
