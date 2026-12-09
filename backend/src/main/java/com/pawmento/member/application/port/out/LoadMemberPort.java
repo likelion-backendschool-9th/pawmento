@@ -34,6 +34,9 @@ public interface LoadMemberPort {
 	// 비밀번호 설정은 이 잠금을 쓰지 않는다. 지금은 방법을 늘리기만 해서 괜찮지만, 비밀번호를 지우는 기능을 만들면 이 잠금을 함께 써야 한다
 	Optional<Member> loadForLoginMethodChange(Long memberId);
 
+	// 같은 회원의 정지 요청끼리 줄을 세워 지금 정지가 하나만 생기게 잠그고 읽는다 (#1017-R1)
+	Optional<Member> loadForSuspension(Long memberId);
+
 	// 소셜 회원을 제공자와 제공자 사용자 id로 찾는다
 	Optional<Member> loadByProvider(AuthProvider provider, String providerUserId);
 

@@ -74,6 +74,10 @@ class MemberHardDeleteAdapter implements LoadExpiredWithdrawalsPort, LockMemberF
 		entityManager.createQuery("delete from LocationRevocationJpaEntity r where r.memberId = :memberId")
 			.setParameter("memberId", memberId)
 			.executeUpdate();
+		// 정지 이력도 회원과 함께 지운다 (#1017-S6)
+		entityManager.createQuery("delete from MemberSuspensionJpaEntity s where s.memberId = :memberId")
+			.setParameter("memberId", memberId)
+			.executeUpdate();
 		// 소셜 연결 요청 확인값도 회원을 외래 키로 가리켜, 지우지 않으면 회원 삭제가 막힌다 (#109)
 		entityManager.createQuery("delete from SocialLinkStateJpaEntity s where s.memberId = :memberId")
 			.setParameter("memberId", memberId)
