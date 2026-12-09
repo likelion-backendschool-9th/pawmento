@@ -105,17 +105,27 @@ function DemoAnswerMedia({ answer }: { answer: QuestionAnswer }) {
   const attachments = answer.attachments ?? [];
   const photos = attachments.flatMap(file => file.type === "PHOTO" ? [{ id: file.id, src: file.url }] : []);
   if (answer.photoUrl) photos.unshift({ id: `legacy-${answer.id}`, src: answer.photoUrl });
-  const renderPhoto = (src: string, index: number) => (
-    <div className={s.answerPhoto}>
-      <Photo src={src} alt={`${index + 1}번째 기억 사진`} originalRatio />
+  const singlePhotoAlt = `${answer.authorName ?? "가족"}의 기억 사진`;
+  const renderPhoto = (src: string, alt: string, key?: string) => (
+    <div className={s.answerPhoto} key={key}>
+      <Photo src={src} alt={alt} originalRatio />
     </div>
   );
+  if (photos.length < 2) {
+    return <>
+      {answer.photoUrl && renderPhoto(answer.photoUrl, singlePhotoAlt)}
+      {attachments.map(file => file.type === "PHOTO"
+        ? renderPhoto(file.url, singlePhotoAlt, file.id)
+        : <MediaPlayer key={file.id} file={file} />)}
+    </>;
+  }
+
+  // 사진은 하나의 슬라이드로 모으고 다른 첨부는 원래 순서대로 그 아래에 둔다.
   return <>
-    {photos.length > 1 ? (
-      <div className={s.answerGallery}>
-        <PhotoAttachmentCarousel readOnly photos={photos} renderPhoto={renderPhoto} />
-      </div>
-    ) : photos[0] && renderPhoto(photos[0].src, 0)}
+    <div className={s.answerGallery}>
+      <PhotoAttachmentCarousel readOnly photos={photos}
+        renderPhoto={(src, index) => renderPhoto(src, `${index + 1}번째 기억 사진`)} />
+    </div>
     {attachments.map(file => file.type !== "PHOTO" && <MediaPlayer key={file.id} file={file} />)}
   </>;
 }

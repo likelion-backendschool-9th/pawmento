@@ -1,8 +1,9 @@
 .historyCard {
+  --question-padding: 0px;
   display: grid;
   min-width: 0;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 14px 16px 4px;
   border: 1px solid var(--mode-border, var(--border-default));
   border-radius: 12px;
   background: var(--surface-card);
@@ -221,11 +222,6 @@
 
 .historyList:empty {
   display: none;
-}
-
-.historyCard {
-  --question-padding: 0px;
-  padding-block-end: 4px;
 }
 
 .historyPreview {

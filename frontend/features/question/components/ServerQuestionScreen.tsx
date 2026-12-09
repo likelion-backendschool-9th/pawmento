@@ -163,24 +163,27 @@ function AnswerCard({ pet, answer, disabled, runAnswerAction, onDeleted, onRefre
       )}
     </div>
     <p className={s.answerBody}>{answer.content}</p>
-    <AnswerMedia attachments={answer.attachments} />
+    <AnswerMedia attachments={answer.attachments} authorName={answer.author.displayName} />
   </article>;
 }
 
-function AnswerMedia({ attachments }: { attachments: ServerAnswer["attachments"] }) {
+function AnswerMedia({ attachments, authorName }: { attachments: ServerAnswer["attachments"]; authorName: string }) {
   const photos = attachments.flatMap((file, index) =>
     file.type === "IMAGE" && file.available && file.contentUrl
       ? [{ id: file.assetId, src: file.contentUrl, file, index }]
       : [],
   );
   if (photos.length < 2) {
-    return attachments.map((file, index) => <QuestionAttachment key={file.assetId} file={file} index={index} />);
+    return attachments.map((file, index) => (
+      <QuestionAttachment key={file.assetId} file={file} index={index} photoAlt={`${authorName}의 기억 사진`} />
+    ));
   }
+  // 사진은 하나의 슬라이드로 모으고 음성과 사용할 수 없는 첨부 안내는 원래 순서대로 뒤에 둔다.
   const photoIds = new Set(photos.map(photo => photo.id));
   return <>
     <div className={s.answerGallery}>
       <PhotoAttachmentCarousel readOnly photos={photos} renderPhoto={(_src, index) => (
-        <QuestionAttachment file={photos[index].file} index={photos[index].index} />
+        <QuestionAttachment file={photos[index].file} index={photos[index].index} photoAlt={`${index + 1}번째 기억 사진`} />
       )} />
     </div>
     {attachments.map((file, index) =>
