@@ -1,5 +1,5 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
-import type { ApiClient } from "../../../lib/http/apiClient.ts";
+import { ApiError, type ApiClient } from "../../../lib/http/apiClient.ts";
 import type {
   FamilyList,
   FamilyPet,
@@ -79,7 +79,18 @@ export function createFamilyApi(http: ApiClient) {
 
     async leave(petId: string): Promise<void> {
       requirePetId(petId);
-      await http.delete(`/families/members/me?petId=${petId}`);
+      try {
+        await http.delete(`/families/members/me?petId=${petId}`);
+      } catch (cause) {
+        if (cause instanceof ApiError) {
+          switch (cause.status) {
+            case 401: throw new ApplicationError("UNAUTHORIZED", cause.message);
+            case 403: throw new ApplicationError("FORBIDDEN", cause.message);
+            case 404: throw new ApplicationError("NOT_FOUND", cause.message);
+          }
+        }
+        throw cause;
+      }
     },
   };
 }

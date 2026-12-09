@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
-import { Photo } from "@/components/Photo";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { displayName, isDemoAccount } from "../types/account";
 import { SessionRecovery } from "./SessionRecovery";
@@ -13,6 +12,7 @@ import { WithdrawalDialog } from "./WithdrawalDialog";
 import type { Pet, PetInput } from "@/features/pet/types/Pet";
 import { usePetKindInput } from "@/features/pet/hooks/usePetKindInput";
 import type { PetKindDraft } from "@/features/pet/utils/petKindInput";
+import { PetStartChoices } from "@/features/pet/components/PetStartChoices";
 import { PetIntroductionFields, PetIntroductionHeading } from "@/features/pet/components/PetIntroductionFields";
 import { today } from "@/lib/date";
 import { isCalendarDate } from "@/lib/calendar";
@@ -72,18 +72,10 @@ function ServerStartChoices({ onSignOut }: { onSignOut: () => void }) {
 }
 
 function StartChoices({ registerHref, joinHref, children }: { registerHref: string; joinHref: string; children?: React.ReactNode }) {
-  return <div className={s.choices}>
-    <Link className={s.choice} href={registerHref}>
-      <span className={s.profilePreview} aria-hidden="true"><Photo src="reference:portrait" alt="" /><span><Icon name="paw" size={14} /></span></span>
-      <span><strong>처음 기록해요</strong><span className={s.choiceAction}>아이 소개하기 <Icon name="arrow" size={14} /></span></span>
-    </Link>
-    <Link className={`${s.choice} ${s.inviteChoice}`} href={joinHref}>
-      <span className={s.invitationPreview} aria-hidden="true"><span className={s.invitationPhoto}><Photo src="reference:running" alt="" /></span><span className={s.invitationMail}><Icon name="mail" size={33} /><Icon name="paw" size={12} /></span></span>
-      <span><strong>초대받았어요</strong><span className={s.choiceAction}>초대 코드로 함께하기 <Icon name="arrow" size={14} /></span></span>
-    </Link>
+  return <PetStartChoices registerHref={registerHref} joinHref={joinHref}>
     <p className={s.choiceNote}>어떤 방식으로 시작해도 괜찮아요.<br />나중에 다른 아이를 등록하거나 초대에 참여할 수 있어요.</p>
     {children}
-  </div>;
+  </PetStartChoices>;
 }
 
 function OnboardingBody({ step }: { step: OnboardingStep }) {
