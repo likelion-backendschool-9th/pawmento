@@ -4,6 +4,7 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { RecordActionButton, RecordActionLink } from "@/components/RecordAction";
+import { PetStartChoices } from "./PetStartChoices";
 import s from "./PetManagementList.module.css";
 
 export function PetManagementHeading({ familyJoin = false }: { familyJoin?: boolean }) {
@@ -24,15 +25,11 @@ export function PetManagementHeading({ familyJoin = false }: { familyJoin?: bool
       <dialog ref={dialog} className="dialog" aria-labelledby={titleId}>
         <h2 id={titleId}>어떻게 함께할까요?</h2>
         <div className={s.registrationChoices}>
-          <Link href="/pets/new" className="button primary full" onNavigate={() => dialog.current?.close()}>
-            <Icon name="plus" size={16} />새 반려동물 등록
-          </Link>
-          <Link href="/family/join" className="button secondary full" onNavigate={() => dialog.current?.close()}>
-            초대 코드로 참여
-          </Link>
-          <button type="button" className="button secondary full" onClick={() => dialog.current?.close()}>
-            취소
-          </button>
+          <PetStartChoices registerHref="/pets/new" joinHref="/family/join" onNavigate={() => dialog.current?.close()}>
+            <button type="button" className="button secondary full" onClick={() => dialog.current?.close()}>
+              취소
+            </button>
+          </PetStartChoices>
         </div>
       </dialog>
     )}

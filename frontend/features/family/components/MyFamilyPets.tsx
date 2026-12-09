@@ -64,7 +64,7 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
     setTarget(null);
     setLeaving(false);
     setPets((previous) => previous?.filter(({ id }) => id !== pet.id) ?? null);
-    notify(`${pet.name}의 가족에서 나왔어요.`);
+    notify(`${pet.name}의 프로필을 내 목록에서 삭제했어요.`);
 
     const current = selection.getSnapshot();
     selection.denyAccess(pet.id);
@@ -88,11 +88,11 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
           birth={pet.birthday?.replaceAll("-", ".") ?? (pet.birthYear ? `${pet.birthYear}년생` : "생일 미등록")}
           managementActions={
             <button type="button" className={`button secondary full ${s.manageButton} ${s.deleteButton}`}
-              aria-label={`${pet.name}의 가족 탈퇴`} aria-haspopup="dialog" onClick={() => {
+              aria-label={`${pet.name} · 내 목록에서 삭제`} aria-haspopup="dialog" onClick={() => {
                 setLeaveError("");
                 setTarget(pet);
               }}>
-              <Icon name="trash" size={16} />탈퇴
+              <Icon name="trash" size={16} />삭제
             </button>
           }>
           <ServerPetSelectButton petId={pet.id} indicateCurrent />
@@ -100,15 +100,15 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
       ))}
       <dialog ref={dialog} className="dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
         onClose={() => setTarget(null)} onCancel={(event) => { if (leaving) event.preventDefault(); }}>
-        <h2 id={titleId}>{target?.name}의 가족에서 나갈까요?</h2>
-        <p id={descriptionId}>나가면 이 아이의 기록을 더 볼 수 없고, 내가 만든 초대 코드도 사라져요. 다시 참여하려면 새 초대 코드가 필요해요.</p>
+        <h2 id={titleId}>{target?.name}의 프로필을 내 목록에서 삭제할까요?</h2>
+        <p id={descriptionId}>목록에서 삭제하면 이 아이의 가족에서 나가고, 기록을 더 볼 수 없어요. 내가 만든 초대 코드도 사라져요. 다시 참여하려면 새 초대 코드가 필요해요.</p>
         {leaveError && <p className="error" role="alert">{leaveError}</p>}
         <div className="dialog-actions">
           <button type="button" className="button secondary" autoFocus disabled={leaving}
             onClick={() => dialog.current?.close()}>취소</button>
           <button type="button" className="button destructive" disabled={leaving || !target}
             onClick={() => { if (target) void leave(target); }}>
-            {leaving ? "탈퇴 중…" : "탈퇴하기"}
+            {leaving ? "삭제 중…" : "삭제하기"}
           </button>
         </div>
       </dialog>
