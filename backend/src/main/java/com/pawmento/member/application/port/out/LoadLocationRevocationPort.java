@@ -17,7 +17,7 @@ public interface LoadLocationRevocationPort {
 	// 문의 철회 기록이 가리키는 작업의 지금 상태를 읽는다 (#956-R6)
 	Optional<LocationRevocationJob> findById(Long revocationId);
 
-	// 관리자 문의 화면이 한 페이지의 작업 상태를 한 번에 읽는다. 없는 ID는 빠진다 (#1019-R1)
+	// 받은 ID의 작업을 읽는다. 지금은 관리자 문의 상세·답변이 작업 ID 하나로 부른다. 없는 ID는 빠진다 (#1019-R1)
 	List<LocationRevocationJob> findAllByIds(Collection<Long> revocationIds);
 
 	// 가장 최근 작업의 상태. 작업이 없으면 NONE
