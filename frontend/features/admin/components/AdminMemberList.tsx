@@ -42,7 +42,8 @@ export function AdminMemberList({ source, selected, select, deny }: MemberLookup
   const page = result?.state === "ready" ? result.page : undefined;
 
   return <section className={`${styles.panel} ${styles.memberList}`} aria-labelledby="admin-member-list">
-    <h2 id="admin-member-list">전체 회원</h2>
+    {/* 회원 상세를 닫으면 초점이 여기로 온다 (#1081) */}
+    <h2 id="admin-member-list" tabIndex={-1}>전체 회원</h2>
     {!result && <p role="status">회원 목록을 불러오고 있어요…</p>}
     {result?.state === "error" && <div role="alert">
       <p>일시적으로 회원 목록을 불러오지 못했어요.</p>

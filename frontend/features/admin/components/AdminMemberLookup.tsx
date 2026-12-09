@@ -66,6 +66,16 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
   const result = load.result;
   const loading = load.query !== null && !result;
   const invalid = result?.state === "invalid";
+  const close = () => {
+    run({ type: "close" });
+    // 바깥에 둔 조건도 비운다. 데모는 메뉴를 돌아올 때 이 조건으로 다시 조회한다 (PR #1083 리뷰)
+    onSubmit?.(null);
+    setInput("");
+    setSuspendedRequest(null);
+    // 목록이 없는 화면이면 검색 입력칸으로 돌아간다
+    const target = document.getElementById("admin-member-list") ?? document.querySelector<HTMLElement>("input[name=member]");
+    target?.focus();
+  };
   // 검색과 목록 고르기가 같은 조회를 시작한다
   const submit = (text: string) => {
     const query = source.parse(text);
@@ -102,11 +112,18 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
       {loginHref && <Link className="button primary" href={loginHref}>로그인</Link>}
     </div>}
     {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
-    {result?.state === "found" && <>
+  </section>
+  {/* 찾은 회원은 검색과 다른 패널에 연다. 닫으면 입력칸과 목록의 현재 행 표시도 비우고 전체 회원 목록으로 초점을 옮긴다 (#1081) */}
+  {result?.state === "found" && <section className={`${styles.panel} ${styles.memberDetail}`} aria-labelledby="admin-member-detail">
       <p className="visually-hidden" role="status">{result.member.nickname}#{result.member.tag} 회원을 찾았어요.</p>
+      <div className={styles.detailHeader}>
+        <h2 id="admin-member-detail">회원 상세</h2>
+        <button type="button" className={styles.closeButton} aria-label="회원 상세 닫기" onClick={close}>×</button>
+      </div>
       <dl className={styles.detailList}>
-        <div><dt>회원 ID</dt><dd>{result.member.memberId}</dd></div>
+        {/* 누구인지 먼저 알아보도록 닉네임#태그를 맨 앞에 둔다 */}
         <div><dt>닉네임#태그</dt><dd>{result.member.nickname}#{result.member.tag}</dd></div>
+        <div><dt>회원 ID</dt><dd>{result.member.memberId}</dd></div>
         {/* 필수 동의 전 계정도 조회되므로 가입 완료 시각(#751)과 구분해 ‘계정 생성 시각’이라고 쓴다 (#665-R2) */}
         <div><dt>계정 생성 시각 (KST)</dt><dd>{result.member.createdAt}</dd></div>
         {/* 계정 상태 값은 그대로 두고 지금 정지면 옆에 표시만 붙인다 (#1017-R5) */}
@@ -121,8 +138,7 @@ export function AdminMemberLookup<Q, R extends AdminMemberRow>({
           setSuspendedRequest((current) => suspended ? request : current === request ? null : current);
         },
       })}
-    </>}
-  </section>
+    </section>}
   {/* 401·403 안내 중에는 앞서 불러온 목록도 보이지 않게 내린다. 다시 검색하면 목록은 첫 페이지부터 새로 읽는다 (PR #1008 리뷰) */}
   {!memberAccessDenied(load) && list?.({
     selected: result?.state === "found" ? result.member.memberId : null,
