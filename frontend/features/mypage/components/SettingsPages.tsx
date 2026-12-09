@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Icon } from "@/components/Icon";
-import { CollectionHeading } from "@/components/CollectionHeading";
 import { useLife } from "@/features/shell/hooks/useLife";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
 import { useLoginRedirect } from "@/features/community/hooks/usePosts";
@@ -17,28 +16,6 @@ import {
 import { SettingsHeading } from "./SettingsHeading";
 import s from "./SettingsPages.module.css";
 
-export function SettingsPage({
-  title,
-  body,
-  children,
-}: {
-  title: string;
-  body?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className={s.page}>
-      <Link href="/settings" className={s.back}>
-        <span>
-          <Icon name="chevron" size={16} />
-        </span>
-        설정
-      </Link>
-      <CollectionHeading title={title} body={body} />
-      {children}
-    </div>
-  );
-}
 export function SettingsSection({
   label,
   title,
