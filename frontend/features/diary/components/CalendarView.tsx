@@ -119,7 +119,10 @@ export function CalendarView({
             setMonth(current.slice(0, 7));
             if (selected !== current) onSelect?.(current);
           }} aria-label="오늘 날짜로 이동">오늘</button>
-        <span className={calendarStyles.pawStamp} aria-hidden="true"><Icon name="paw" size={13} /></span>
+        <span className={calendarStyles.pawStamp} aria-hidden="true">
+          <Icon name="paw" size={9} />
+          <Icon name="paw" size={12} />
+        </span>
       </div>
       <div className={calendarStyles.grid} tabIndex={0} role="group" aria-label="달력 날짜 · 좌우로 넘겨 월 이동"
         onKeyDown={event => {
@@ -177,8 +180,10 @@ export function CalendarView({
               aria-pressed={date === selected}
               aria-current={date === current ? "date" : undefined}
             >
-              <span>{i + 1}</span>
-              {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={15} /></span>}
+              <span className={calendarStyles.dayFace}>
+                <span>{i + 1}</span>
+                {count > 0 && <span className={calendarStyles.mark} aria-hidden="true"><Icon name="paw" size={12} /></span>}
+              </span>
             </button>
           );
         })}
