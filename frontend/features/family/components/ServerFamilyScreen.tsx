@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
 import { Icon } from "@/components/Icon";
+import { RecordActionButton } from "@/components/RecordAction";
 import type { ServerPet } from "../../pet/types/ServerPet";
 import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
 import s from "./ServerFamilyScreen.module.css";
@@ -46,6 +47,7 @@ function FamilyBody({ petId }: { petId: string }) {
   const [attempt, setAttempt] = useState(0);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const inviteDialog = useRef<HTMLDialogElement>(null);
   const [actionError, setActionError] = useState("");
   const href = `/pets/manage/${encodeURIComponent(petId)}/family`;
   const server = sessionReady && sessionSource === "http" && !!account;
@@ -186,7 +188,16 @@ function FamilyBody({ petId }: { petId: string }) {
       <div className={s.page}>
         <header className={s.heading}>
           <p className={s.label} lang="en">FAMILY</p>
-          <h1>함께 기록하는 가족</h1>
+          <div className={s.titleRow}>
+            <h1>함께 기록하는 가족</h1>
+            <RecordActionButton
+              icon="plus"
+              aria-haspopup="dialog"
+              onClick={() => inviteDialog.current?.showModal()}
+            >
+              가족 초대
+            </RecordActionButton>
+          </div>
         </header>
         <section className={s.card} aria-label="가족 구성원">
           <div className={s.profile}>
@@ -206,11 +217,30 @@ function FamilyBody({ petId }: { petId: string }) {
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
         </section>
-        <section className={`${s.card} ${s.invite}`} aria-labelledby="family-invite-title">
-          <div className={s.inviteIdentity}>
-            <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
-            <h2 id="family-invite-title">가족 초대</h2>
-          </div>
+      </div>
+      <dialog
+        ref={inviteDialog}
+        className={`dialog ${s.inviteDialog}`}
+        aria-labelledby="family-invite-title"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        <div className={s.invite}>
+          <header className={s.inviteHeader}>
+            <div className={s.inviteIdentity}>
+              <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
+              <h2 id="family-invite-title">가족 초대</h2>
+            </div>
+            <button
+              type="button"
+              className={s.closeInvite}
+              aria-label="가족 초대 닫기"
+              onClick={() => inviteDialog.current?.close()}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          </header>
           <div className={s.codeBox}>
             <div className={s.codeValue} aria-live="polite">
               {code ? (
@@ -241,8 +271,8 @@ function FamilyBody({ petId }: { petId: string }) {
           )}
           {notice && <p role="status">{notice}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}
-        </section>
-      </div>
+        </div>
+      </dialog>
       <dialog
         ref={dialog}
         className="dialog"

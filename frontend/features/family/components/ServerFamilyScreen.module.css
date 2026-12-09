@@ -10,6 +10,13 @@
   letter-spacing: 1.7px;
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .heading h1 {
   margin: 0;
   color: var(--text-primary);
@@ -17,6 +24,16 @@
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.6px;
+}
+
+@container app (max-width: 359px) {
+  .titleRow {
+    gap: 8px;
+  }
+
+  .heading h1 {
+    font-size: 20px;
+  }
 }
 
 .card {
@@ -163,7 +180,8 @@
   background: var(--surface-subtle);
 }
 
-.action:focus-visible {
+.action:focus-visible,
+.closeInvite:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -182,9 +200,42 @@
   background: color-mix(in srgb, var(--text-danger) 6%, var(--surface-card));
 }
 
+.inviteDialog:global(.dialog) {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border-radius: 23px;
+  background: var(--surface-card);
+  overscroll-behavior: contain;
+}
+
 .invite {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.inviteHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.closeInvite {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.closeInvite:hover {
+  background: var(--surface-subtle);
 }
 
 .inviteIdentity {
@@ -212,7 +263,7 @@
 }
 
 .invite > p,
-.card:not(.invite) > :global([role="alert"]) {
+.card > :global([role="alert"]) {
   margin: 0;
   font-size: 13px;
   line-height: 1.65;
@@ -222,7 +273,7 @@
   color: var(--text-secondary);
 }
 
-.card:not(.invite) > :global([role="alert"]) {
+.card > :global([role="alert"]) {
   margin-top: 10px;
 }
 
