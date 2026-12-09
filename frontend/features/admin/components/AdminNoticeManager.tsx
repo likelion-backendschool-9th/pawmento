@@ -41,7 +41,12 @@ export function AdminNoticeManager({ source, href, loginHref }: {
   // "새 공지"를 다시 누르면 빈 입력 칸으로 새로 그린다
   const [blank, setBlank] = useState(0);
   const [message, setMessage] = useState("");
+  // 사용자가 페이지 이동·다른 공지·새 공지를 요청할 때마다 올린다. 주소가 바뀌기 전에 도착한 저장·삭제 응답도
+  // 요청을 보낸 뒤 이 값이 바뀌었으면 선택과 주소를 바꾸지 않는다 (PR #1102 재리뷰)
+  const intent = useRef(0);
   const listKey = `${requestedPage}\n${refresh}`;
+  // 뒤로 가기처럼 버튼 밖에서 주소가 바뀐 것도 새 요청으로 본다
+  useEffect(() => { intent.current += 1; }, [requestedPage, selectedId]);
 
   useEffect(() => {
     if (denied) return;
@@ -82,6 +87,8 @@ export function AdminNoticeManager({ source, href, loginHref }: {
   </section>;
 
   const reloadList = () => setRefresh((value) => value + 1);
+  const moveIntent = () => { intent.current += 1; };
+  const intentNow = () => intent.current;
   const block = (code: Denied) => {
     setEditing(null);
     setDenied(code);
@@ -107,6 +114,7 @@ export function AdminNoticeManager({ source, href, loginHref }: {
       <div className={styles.panelHeading}>
         <h2 id="admin-notice-list">공지 목록</h2>
         <button className="button primary" type="button" onClick={() => {
+          moveIntent();
           setEditing(null);
           setBlank((value) => value + 1);
           setMessage("");
@@ -122,7 +130,10 @@ export function AdminNoticeManager({ source, href, loginHref }: {
         <thead><tr>{["제목", "작성 시각", "수정 시각"].map((label) => <th key={label} scope="col"
           className={label === "제목" ? undefined : styles.nowrap}>{label}</th>)}</tr></thead>
         <tbody>{data.items.map((item) => <tr key={item.id}>
-          <td><Link href={href({ page, noticeId: item.id })} scroll={false} onClick={() => setMessage("")}
+          <td><Link href={href({ page, noticeId: item.id })} scroll={false} onClick={() => {
+            moveIntent();
+            setMessage("");
+          }}
             aria-current={item.id === selectedId ? "true" : undefined}>{item.title}</Link></td>
           <td className={styles.nowrap}>{item.createdAt}</td>
           <td className={styles.nowrap}>{item.updatedAt ?? "—"}</td>
@@ -132,6 +143,7 @@ export function AdminNoticeManager({ source, href, loginHref }: {
       {data && <PreviewPagination page={data.page} pageCount={data.pageCount} label="공지 목록 페이지"
         onChange={(next) => {
           // 사용자가 페이지를 옮기면 고른 공지를 놓는다. 같은 페이지를 다시 읽어 밀린 공지는 그대로 둔다 (#1065-R6)
+          moveIntent();
           setEditing(null);
           setMessage("");
           router.push(href({ page: next }), { scroll: false });
@@ -143,6 +155,7 @@ export function AdminNoticeManager({ source, href, loginHref }: {
       </div>
       {pending ? <p role="status">공지를 불러오고 있어요…</p>
         : <NoticeEditor key={selected ? `notice-${selected.id}` : `blank-${blank}`} notice={selected} source={source}
+          intentNow={intentNow}
           onDenied={block} onSaved={saved} onCleared={cleared} onMessage={setMessage} onListChanged={reloadList} />}
       {message && <p role="status">{message}</p>}
     </section>
@@ -164,9 +177,10 @@ function remaining(input: string, max: number) {
   return left >= 0 ? `${left.toLocaleString("ko-KR")}자 남음` : `${(-left).toLocaleString("ko-KR")}자 넘음`;
 }
 
-function NoticeEditor({ notice, source, onDenied, onSaved, onCleared, onMessage, onListChanged }: {
+function NoticeEditor({ notice, source, intentNow, onDenied, onSaved, onCleared, onMessage, onListChanged }: {
   notice: AdminNoticeRow | null;
   source: AdminNoticeSource;
+  intentNow: () => number;
   onDenied: (code: Denied) => void;
   onSaved: (notice: AdminNoticeRow, created: boolean) => void;
   onCleared: () => void;
@@ -210,11 +224,14 @@ function NoticeEditor({ notice, source, onDenied, onSaved, onCleared, onMessage,
     if (!checked.ok) return setErrors({ title: checked.title, body: checked.body, form: null });
     setErrors(noErrors);
     setBusy(true);
+    const started = intentNow();
     const request = loaded ? source.edit(loaded.id, loaded.version, checked.draft) : source.write(checked.draft);
     request.then((result) => {
-      // 그사이 다른 공지나 새 공지로 옮겼으면 목록만 다시 읽고 지금 고른 공지와 주소는 그대로 둔다
+      // 그사이 다른 공지·새 공지·다른 페이지를 요청했으면(주소가 아직 바뀌기 전이어도) 목록만 다시 읽고
+      // 지금 고른 공지와 주소는 그대로 둔다
       if (!mounted.current) return onListChanged();
       setBusy(false);
+      if (intentNow() !== started) return onListChanged();
       setLoaded(result);
       setTitle(result.title);
       setBody(result.body);
@@ -228,8 +245,12 @@ function NoticeEditor({ notice, source, onDenied, onSaved, onCleared, onMessage,
     if (busy || !loaded || !window.confirm(removeConfirm)) return;
     onMessage("");
     setBusy(true);
-    // 그사이 다른 공지로 옮겼으면 목록만 다시 읽고 지금 고른 공지는 비우지 않는다
-    const done = () => mounted.current ? onCleared() : onListChanged();
+    const started = intentNow();
+    // 그사이 다른 공지·새 공지·다른 페이지를 요청했으면 목록만 다시 읽고 지금 고른 공지와 주소는 바꾸지 않는다
+    const done = () => {
+      if (mounted.current) setBusy(false);
+      return mounted.current && intentNow() === started ? onCleared() : onListChanged();
+    };
     source.remove(loaded.id, loaded.version).then(done, (cause) => {
       // 이미 지워진 공지는 지운 것과 같게 안내하고 목록을 다시 읽는다 (#1065-R6)
       if (errorCode(cause) === "NOT_FOUND") return done();
