@@ -100,7 +100,7 @@ class FeedProfileScenarioTest {
 	}
 
 	@Test
-	@DisplayName("#1096-S2 사진을 바꾸거나 지우면 예전 사진의 참조가 풀리고, 남이 올린 사진은 403, 다른 용도 사진은 409, 긴 소개와 같은 사진 두 자리는 400이며 실패한 저장은 아무것도 바꾸지 않는다. 탈퇴 대기 회원의 사진은 404다")
+	@DisplayName("#1096-S2 사진을 바꾸거나 지우면 예전 사진의 참조가 풀리고, 남이 올린 사진은 403, 다른 용도 사진은 409, 긴 소개와 같은 사진 두 자리는 400이고 소개는 공백을 지운 글자 수로 세며 실패한 저장은 아무것도 바꾸지 않는다. 탈퇴 대기 회원의 사진은 404다")
 	void changeAndRejectFeedProfile() throws Exception {
 		Account owner = login();
 		Account other = login();
@@ -129,6 +129,9 @@ class FeedProfileScenarioTest {
 		save(owner, "", othersPhoto.id(), null).andExpect(status().isForbidden());
 		save(owner, "", postPhoto.id(), null).andExpect(status().isConflict());
 		save(owner, "가".repeat(161), next.id(), null).andExpect(status().isBadRequest());
+		// 소개는 앞뒤 공백을 지운 뒤 글자로 센다. 이모지 160자와 끝 공백이 붙은 160자는 저장된다 (#1096 리뷰)
+		save(owner, "🐶".repeat(160), next.id(), null).andExpect(status().isNoContent());
+		save(owner, "가".repeat(160) + "  ", next.id(), null).andExpect(status().isNoContent());
 		save(owner, "", next.id(), next.id()).andExpect(status().isBadRequest());
 		assertThat(references(next.id())).isOne();
 		assertThat(references(othersPhoto.id())).isZero();

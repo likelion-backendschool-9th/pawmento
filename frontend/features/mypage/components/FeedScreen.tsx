@@ -17,7 +17,7 @@ import {
   waitForPendingReactions,
 } from "@/features/community/hooks/usePosts";
 import { decodeFeedHandle, parseFeedHandle, profilePhotoAssetId, type FeedProfileInfo } from "../api/feedApi";
-import { uploadProfilePhoto } from "../hooks/uploadProfilePhoto";
+import { cancelUnusedProfilePhotos, profilePhotoIds, uploadProfilePhoto } from "../hooks/uploadProfilePhoto";
 import type { FeedPost, ServerFeedPost } from "../types/feed";
 import s from "./FeedScreen.module.css";
 import { FeedProfileEditor, type FeedAppearance } from "./FeedProfileEditor";
@@ -279,6 +279,8 @@ function FeedProfile({
 }) {
   const app = useApp();
   const [editing, setEditing] = useState(false);
+  // 이번 편집에서 올린 사진 파일과 id. 저장이 실패해 다시 저장할 때 다시 쓴다 (#1096 리뷰)
+  const uploadedPhotos = useRef(new Map<File, string>());
   const [appearance, setAppearance] = useState<FeedAppearance>({
     nickname,
     avatar: initial?.avatarUrl ?? "",
@@ -523,27 +525,38 @@ function FeedProfile({
         <FeedProfileEditor
           value={appearance}
           demo={demo}
-          onClose={() => setEditing(false)}
+          onClose={() => {
+            // 올렸지만 저장하지 못한 사진은 편집을 닫을 때 정리한다 (#1096 리뷰)
+            cancelUnusedProfilePhotos(app.dependencies.profileMediaUpload, uploadedPhotos.current);
+            setEditing(false);
+          }}
           onSave={async (next) => {
-            if (next.nickname !== nickname) {
-              await app.dependencies.auth.update(next.nickname);
-              await app.reloadAccount();
-            }
+            const nicknameChanged = next.nickname !== nickname;
             if (demo) {
+              if (nicknameChanged) {
+                await app.dependencies.auth.update(next.nickname);
+                await app.reloadAccount();
+              }
               setAppearance(next);
               app.notify("프로필 미리보기를 바꿨어요.");
               return;
             }
-            // 새로 고른 사진만 올리고, 바꾸지 않은 사진은 지금 사진 id를 그대로 보낸다 (#1096)
+            // 새로 고른 사진만 올리고, 바꾸지 않은 사진은 지금 사진 id를 그대로 보낸다 (#1096).
+            // 다시 저장할 때는 앞서 올린 사진 id를 다시 쓴다
             const upload = app.dependencies.profileMediaUpload;
-            const avatarAssetId = next.avatarFile
-              ? await uploadProfilePhoto(upload, next.avatarFile)
-              : next.avatarAssetId ?? null;
-            const coverAssetId = next.coverFile
-              ? await uploadProfilePhoto(upload, next.coverFile)
-              : next.coverAssetId ?? null;
+            const { avatarAssetId, coverAssetId } = await profilePhotoIds(
+              next,
+              uploadedPhotos.current,
+              (file) => uploadProfilePhoto(upload, file),
+            );
             await app.dependencies.feed.updateProfile({ bio: next.bio, avatarAssetId, coverAssetId });
+            // 사진·소개 저장이 실패했는데 닉네임만 바뀌지 않도록 닉네임은 마지막에 바꾼다 (#1096 리뷰)
+            cancelUnusedProfilePhotos(upload, uploadedPhotos.current, [avatarAssetId, coverAssetId]);
             setAppearance({ ...next, avatarAssetId, coverAssetId, avatarFile: undefined, coverFile: undefined });
+            if (nicknameChanged) {
+              await app.dependencies.auth.update(next.nickname);
+              await app.reloadAccount();
+            }
             app.notify("프로필을 수정했어요.");
           }}
         />

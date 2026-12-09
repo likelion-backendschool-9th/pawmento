@@ -1,0 +1,35 @@
+package com.pawmento.member.domain;
+
+// 피드 프로필의 사진 자리: 프로필 사진(avatar)과 커버 사진(cover) (#1096)
+public enum FeedProfilePhotoKind {
+	AVATAR("avatar"),
+	COVER("cover");
+
+	private final String path;
+
+	FeedProfilePhotoKind(String path) {
+		this.path = path;
+	}
+
+	// 사진 주소에 쓰는 이름
+	public String path() {
+		return path;
+	}
+
+	public static FeedProfilePhotoKind fromPath(String path) {
+		for (FeedProfilePhotoKind kind : values()) {
+			if (kind.path.equals(path)) {
+				return kind;
+			}
+		}
+		throw new IllegalArgumentException("Unknown feed profile photo kind: " + path);
+	}
+
+	// 이 자리에 걸린 사진 id. 없으면 null이다
+	public Long assetIdIn(FeedProfile profile) {
+		return switch (this) {
+			case AVATAR -> profile.avatarAssetId();
+			case COVER -> profile.coverAssetId();
+		};
+	}
+}

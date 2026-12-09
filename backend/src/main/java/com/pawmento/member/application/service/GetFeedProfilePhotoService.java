@@ -32,7 +32,7 @@ public class GetFeedProfilePhotoService implements GetFeedProfilePhotoUseCase {
 				.filter(member -> !member.isWithdrawn())
 				.orElseThrow(MemberNotFoundException::new);
 		FeedProfile profile = profiles.load(query.memberId()).orElseThrow(FeedProfilePhotoNotFoundException::new);
-		Long assetId = "cover".equals(query.kind()) ? profile.coverAssetId() : profile.avatarAssetId();
+		Long assetId = query.kind().assetIdIn(profile);
 		if (assetId == null) {
 			throw new FeedProfilePhotoNotFoundException();
 		}
