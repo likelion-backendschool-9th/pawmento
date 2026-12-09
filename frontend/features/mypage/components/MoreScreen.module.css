@@ -1,16 +1,16 @@
 .page {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(
-    100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px) -
-      var(--walk-return-space, 0px) - 24px
-  );
-  margin-bottom: -24px;
+  display: grid;
+  gap: 12px;
+}
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
 }
 .petCard {
-  flex-shrink: 0;
   padding: 17px 18px 12px;
-  margin-bottom: 16px;
   background: var(--surface-card);
   border: 1px solid var(--border-default);
   border-radius: 23px;
@@ -115,9 +115,26 @@
   color: var(--text-secondary);
   line-height: 1.8;
 }
-.developers {
-  margin-top: auto;
-  padding-top: 24px;
+.destinations {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 22px;
+  background: var(--surface-card);
+}
+.destinations a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--border-default);
+}
+.destinations a:last-child {
+  border-bottom: 0;
+}
+.destinations a svg:last-child {
+  margin-left: auto;
 }
 .developerLineup {
   display: block;
