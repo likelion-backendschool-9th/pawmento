@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createReportApi } from "../features/report/api/reportApi.ts";
+import { canSubmitPostReport } from "../features/report/utils/reportDialogState.ts";
 import { reportFailure } from "../features/report/utils/reportFailure.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
@@ -114,4 +115,19 @@ test("#600-S4 접수하는 사이 글이 지워지면 404 본문에 관계없이
   ]) {
     await assertFailure(() => response, { kind: "message", message });
   }
+});
+
+test("#1091-S9 사유 선택, 기타 상세 사유, 접수 상태에 따라 신고 접수를 켠다", () => {
+  const empty = { reasonType: null, reasonDetail: "", submitting: false };
+  const spam = { ...empty, reasonType: "SPAM" } as const;
+  const other = { ...empty, reasonType: "OTHER" } as const;
+
+  assert.equal(canSubmitPostReport(empty), false, "사유를 고르지 않음");
+  assert.equal(canSubmitPostReport({ ...empty, reasonDetail: "내용" }), false, "사유 없이 상세 사유만 입력");
+  assert.equal(canSubmitPostReport(spam), true, "광고·홍보를 고르고 상세 사유를 비워 둠");
+  assert.equal(canSubmitPostReport(other), false, "기타의 상세 사유를 비워 둠");
+  assert.equal(canSubmitPostReport({ ...other, reasonDetail: " \n\t " }), false, "기타의 상세 사유가 공백뿐임");
+  assert.equal(canSubmitPostReport({ ...other, reasonDetail: " 내용 " }), true, "기타의 상세 사유에 공백 아닌 글자가 있음");
+  assert.equal(canSubmitPostReport({ ...spam, submitting: true }), false, "광고·홍보 신고를 접수 중임");
+  assert.equal(canSubmitPostReport({ ...other, reasonDetail: "내용", submitting: true }), false, "기타 신고를 접수 중임");
 });

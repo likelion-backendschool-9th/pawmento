@@ -370,6 +370,7 @@ export function ServerPostDetail({
   const loaded = usePost(api, postId, { refreshOnCommentChange: true });
   const actions = usePostActions(api);
   const reportDialog = useRef<HTMLDialogElement>(null);
+  const reportButton = useRef<HTMLButtonElement>(null);
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const deleteTitleId = useId();
   const deleteDescriptionId = useId();
@@ -473,7 +474,7 @@ export function ServerPostDetail({
                 </button>
               </div>
             ) : (
-              <button className={styles.postAction} type="button" onClick={() => reportDialog.current?.showModal()}>
+              <button ref={reportButton} className={styles.postAction} type="button" onClick={() => reportDialog.current?.showModal()}>
                 <span>신고</span>
               </button>
             )}
@@ -515,7 +516,9 @@ export function ServerPostDetail({
       ) : (
         <PostReportDialog
           dialogRef={reportDialog}
+          returnFocusRef={reportButton}
           postId={post.id}
+          postTitle={post.title}
           reports={reports}
           onLoginRequired={toLogin}
           notify={app.notify}
