@@ -5,7 +5,6 @@ import { journalItems } from "@/features/diary/utils/journalItems";
 import Link from "next/link";
 import { useApp } from "@/app/AppProvider";
 import { today } from "@/lib/date";
-import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import type { Pet } from "../types/Pet";
 import { useCurrentQuestion } from "../../question/hooks/useCurrentQuestion";
@@ -13,6 +12,7 @@ import { LifeEmpty } from "@/features/shell/components/LifeUi";
 import g from "./HomeScreen.module.css";
 
 import { petAge } from "../utils/petAge";
+import { HomePhotoExhibition } from "./HomePhotoExhibition";
 import { HomeWalkLinks } from "./HomeWalkLinks";
 import { HomeQuestionCard, HomeQuestionPreview } from "./HomeQuestionCard";
 import { GardenSky } from "./GardenSky";
@@ -64,6 +64,39 @@ function DailyHome({ pet }: { pet: Pet }) {
           </div>
         </div>
       </section>
+      {photos.length > 0 && (
+        <HomePhotoExhibition petId={pet.id}>
+          {photos.slice(0, 3).map((record) => (
+            <Link
+              className={g.photoPrint}
+              key={record.id}
+              href={`/pets/${pet.id}/${record.type === "QUESTION_ANSWER" ? "questions/answers" : "diary"}/${record.id}`}
+            >
+              <div>
+                <Photo
+                  src={record.photoUrl}
+                  alt={`${record.recordedDate}의 추억 사진`}
+                />
+              </div>
+              <time>{record.recordedDate.replaceAll("-", ". ")}</time>
+              <p>
+                {record.kind === "DIARY"
+                  ? record.title || "제목 없는 일기"
+                  : record.question}
+              </p>
+            </Link>
+          ))}
+        </HomePhotoExhibition>
+      )}
+      {records.length === 0 && (
+        <LifeEmpty
+          title="아직 쌓인 기억이 없어요"
+          body="첫 기억부터 천천히 담아보세요."
+          href={`/pets/${pet.id}/diary/new`}
+          action="기억 남기기"
+          actionIcon="edit"
+        />
+      )}
       <HomeQuestionCard petId={pet.id}
         href={answer ? `/pets/${pet.id}/questions/prompts/${prompt.id}` : `/pets/${pet.id}/questions`}
         action={answer ? "오늘의 답변 보기" : pet.accessRole === "VIEWER" ? "질문 기록 보기" : "오늘의 질문 답하기"}>
@@ -75,47 +108,6 @@ function DailyHome({ pet }: { pet: Pet }) {
         ) : <HomeQuestionPreview question={displayQuestion} answer={answer?.body} />}
       </HomeQuestionCard>
       <HomeWalkLinks petId={pet.id} />
-      {photos.length > 0 && (
-        <section className={g.gallery}>
-          <div className={g.sectionHeading}>
-            <h2>최근 사진</h2>
-            <Link href={`/pets/${pet.id}/diary`}>
-              일기 펼쳐보기 <Icon name="chevron" size={14} />
-            </Link>
-          </div>
-          <div className={g.galleryGrid}>
-            {photos.slice(0, 3).map((record) => (
-              <Link
-                className={g.photoPrint}
-                key={record.id}
-                href={`/pets/${pet.id}/${record.type === "QUESTION_ANSWER" ? "questions/answers" : "diary"}/${record.id}`}
-              >
-                <div>
-                  <Photo
-                    src={record.photoUrl}
-                    alt={`${record.recordedDate}의 추억 사진`}
-                  />
-                </div>
-                <time>{record.recordedDate.replaceAll("-", ". ")}</time>
-                <p>
-                  {record.kind === "DIARY"
-                    ? record.title || "제목 없는 일기"
-                    : record.question}
-                </p>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-      {records.length === 0 && (
-        <LifeEmpty
-          title="아직 쌓인 기억이 없어요"
-          body="첫 기억부터 천천히 담아보세요."
-          href={`/pets/${pet.id}/diary/new`}
-          action="기억 남기기"
-          actionIcon="edit"
-        />
-      )}
     </div>
   );
 }

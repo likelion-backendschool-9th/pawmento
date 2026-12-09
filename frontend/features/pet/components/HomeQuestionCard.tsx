@@ -11,12 +11,12 @@ export function HomeQuestionCard({ petId, href, action, children }: {
   children: ReactNode;
 }) {
   return <section className={styles.question} aria-label="오늘의 질문">
-    <div className={styles.sectionHeading}>
-      <h2><span className={styles.questionMark} aria-hidden="true"><Icon name="book" size={17} /></span>오늘의 질문</h2>
-      <Link href={`/pets/${petId}/questions/history`}>이전 질문 <Icon name="chevron" size={14} /></Link>
-    </div>
+    <h2><span className={styles.questionMark} aria-hidden="true"><Icon name="book" size={17} /></span>오늘의 질문</h2>
     {children}
-    <RecordActionLink className={styles.questionAction} href={href}>{action}</RecordActionLink>
+    <div className={styles.questionActions}>
+      <RecordActionLink className={styles.questionAction} href={href}>{action}</RecordActionLink>
+      <Link className={styles.questionHistory} href={`/pets/${petId}/questions/history`}>이전 질문 <Icon name="chevron" size={14} /></Link>
+    </div>
   </section>;
 }
 
