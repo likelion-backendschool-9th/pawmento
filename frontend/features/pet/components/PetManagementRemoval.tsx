@@ -210,12 +210,12 @@ export function usePetCardRemoval(reloadList: () => void) {
     </div>;
   }
 
-  // 카드를 뺀 뒤의 목록 확인과 그 실패는 목록 위에 보인다. 목록을 다시 읽거나 탭 복귀로 선택을 다시 확인해도 남는다 (#708-S7)
+  // 카드를 뺀 뒤 목록 확인이 실패하면 목록 위에 알린다. 목록을 다시 읽거나 탭 복귀로 선택을 다시 확인해도 남는다 (#708-S7)
   function listNotice() {
     if (!removedPet) return null;
     const failure = failures[removedPet.id];
     return <>
-      {busy && <p className="loading-bar" role="status">남은 반려동물 목록을 확인하고 있어요…</p>}
+      {busy && <p className="visually-hidden" role="status">남은 반려동물 목록을 확인하고 있어요…</p>}
       {failure && <div className="error" role="alert">
         <p>{failure.message}</p>
         {failure.status === "login-required" &&

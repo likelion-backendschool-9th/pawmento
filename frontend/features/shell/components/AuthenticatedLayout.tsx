@@ -121,7 +121,7 @@ function HttpExperience({ pathname, children }: { pathname: string; children: Re
   // 0마리 최초 설정과 확인 중인 화면에는 일반 메뉴를 두지 않는다(#626 최초 설정 경계)
   const bare = hidesAppMenu(pathname, entry, state, recheckState);
   if (entry !== "open") return <Shell pet={undefined} route={pathname} bare>
-    {entry === "failed" ? <ServerPetStatus /> : <p className="loading-bar" role="status">함께하는 친구를 확인하고 있어요…</p>}
+    {entry === "failed" ? <ServerPetStatus /> : <p className="visually-hidden" role="status">함께하는 친구를 확인하고 있어요…</p>}
   </Shell>;
   const pet = state.status === "ready" ? state.pet ?? undefined : undefined;
   const write = diaryWriteRoute(pathname);

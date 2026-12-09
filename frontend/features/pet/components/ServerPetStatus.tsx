@@ -12,10 +12,10 @@ export function ServerPetStatus() {
   // 주소로 연 아이에 접근할 수 없으면 남은 아이를 확인해 0마리인지 가린다(#626-S3)
   useEffect(() => { if (status === "forbidden" || status === "missing") checkRemaining(); }, [status, requestedId, checkRemaining]);
   if (status === "empty") redirect("/welcome", RedirectType.replace);
-  if (status === "loading") return <p className="loading-bar" role="status">아이의 공간을 확인하고 있어요…</p>;
+  if (status === "loading") return <p className="visually-hidden" role="status">아이의 공간을 확인하고 있어요…</p>;
   // 선택 저장이 접근 상실로 거절된 뒤에는 남은 아이를 다시 확인한 결과로 다음 길을 정한다(#626-S5)
   if ((status === "forbidden" || status === "missing") && recheck.status === "checking")
-    return <p className="loading-bar" role="status">함께할 수 있는 친구를 다시 확인하고 있어요…</p>;
+    return <p className="visually-hidden" role="status">함께할 수 있는 친구를 다시 확인하고 있어요…</p>;
   if ((status === "forbidden" || status === "missing") && recheck.status === "failed") return <div className="error" role="alert">
     이 아이의 공간에 더 이상 들어갈 수 없어요. 함께할 수 있는 친구를 확인하지 못했어요.
     <button type="button" className="text-link" onClick={selection.retryRecheck}>다시 불러오기</button>
