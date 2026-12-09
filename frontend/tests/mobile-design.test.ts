@@ -95,7 +95,7 @@ test("#233-S2 (고침 #633: 중앙 프로필 홈, 고침 #819: 더보기 메뉴 
   assert.equal(appNavigation("bori")[3].icon, "comment");
   assert.equal(appNavigation("bori")[4].href, "/me");
   assert.equal(activeNavigation("/me/activity"), "mypage");
-  assert.equal(activeNavigation("/more"), null);
+  assert.equal(activeNavigation("/settings"), null);
   assert.equal(activeNavigation("/account"), null);
   assert.equal(appNavigation()[0].href, "/pets");
   assert.equal(activeNavigation("/places"), "places");

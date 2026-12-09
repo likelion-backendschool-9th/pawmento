@@ -188,10 +188,10 @@ test("#391-S5 로그아웃 뒤 지연된 데모 refresh와 준비 결과는 이�
 });
 
 test("#391-S6 HTTP 업무 직접 URL은 차단하고 이미 연결된 관리·커뮤니티·정보 지도는 보존한다", () => {
-  for (const path of ["/pets", "/pets/new", "/pets/manage/1", "/pets/manage/1/family", "/family/join", "/family/invite/code", "/community", "/community/new", "/community/1/edit", "/places", "/more", "/account", "/me", "/me/activity", "/feed/%EC%B4%88%EC%BD%94-1234", "/feed/%EC%B4%88%EC%BD%94-1234/"]) {
+  for (const path of ["/pets", "/pets/new", "/pets/manage/1", "/pets/manage/1/family", "/family/join", "/family/invite/code", "/community", "/community/new", "/community/1/edit", "/places", "/settings", "/account", "/me", "/me/activity", "/feed/%EC%B4%88%EC%BD%94-1234", "/feed/%EC%B4%88%EC%BD%94-1234/"]) {
     assert.equal(isHttpEntryRoute(path), true, path);
   }
-  for (const path of ["/home", "/settings", "/pets/1", "/pets/1/diary", "/pets/1/diary/1/edit", "/pets/1/questions/answers/new", "/pets/1/calendar", "/pets/1/garden/mailbox", "/pets/manage/1/diary", "/admin/questions", "/feed", "/feed/", "/feed/a/b"]) {
+  for (const path of ["/home", "/more", "/pets/1", "/pets/1/diary", "/pets/1/diary/1/edit", "/pets/1/questions/answers/new", "/pets/1/calendar", "/pets/1/garden/mailbox", "/pets/manage/1/diary", "/admin/questions", "/feed", "/feed/", "/feed/a/b"]) {
     assert.equal(isHttpEntryRoute(path), false, path);
   }
 });
