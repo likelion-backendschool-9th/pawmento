@@ -1,6 +1,7 @@
 .dailyHome {
   --home-detail: #665c4b;
   --home-rule: #ded6c7;
+  --home-paper: #fffaf1;
   display: grid;
   gap: clamp(20px, 5.7cqw, 30px);
   min-width: 0;
@@ -52,9 +53,9 @@
   min-width: 0;
   display: block;
   padding: 12px 12px 18px;
-  background: var(--surface-card);
-  border: 1px solid #e4ddce;
-  box-shadow: 0 6px 15px #75664c18;
+  background: var(--home-paper);
+  border: 1px solid #e8dfd0;
+  box-shadow: 0 7px 16px #785b3520;
   transform: rotate(-2deg);
   transition: transform 0.2s;
 }
@@ -70,21 +71,21 @@
 .photoPrint > div {
   height: 195px;
   overflow: hidden;
-  background: var(--surface-subtle);
+  background: #eee6d9;
 }
 .photoPrint time {
   font:
     10px Georgia,
     serif;
-  color: var(--text-secondary);
+  color: var(--home-detail);
   display: block;
-  margin: 14px 4px 6px;
+  margin: 10px 3px 4px;
   letter-spacing: 1px;
 }
 .photoPrint p {
   font-size: 12px;
-  margin: 0 4px;
-  color: var(--text-secondary);
+  margin: 0 3px;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -113,11 +114,8 @@
   .photoPrint:nth-child(3) {
     display: none;
   }
-  .photoPrint time {
-    font-size: 9px;
-  }
   .photoPrint p {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 
@@ -129,11 +127,28 @@
   border-top: 1px solid var(--home-rule);
 }
 
-.homeSection > p {
+.homeSection > p,
+.questionNote p {
   margin: 0;
   line-height: 1.65;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+.questionNote {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 12px 12px 13px 32px;
+  background: linear-gradient(105deg, #f2e5d5, #f6eddf87 78%, transparent);
+}
+
+.quoteMark {
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  color: #9c7957;
+  font: 31px / 1 Georgia, serif;
 }
 
 .questionText {
@@ -145,6 +160,7 @@
 
 .answerPreview {
   color: var(--home-detail);
+  font-size: 13px;
   white-space: pre-wrap;
 }
 
@@ -171,11 +187,22 @@
 }
 
 .homeActions .homePrimary {
-  color: var(--mode-ink);
+  gap: 8px;
+  padding-inline: 13px;
+  border-radius: 999px;
+  background: #efe9d7;
+  color: #534937;
   font-weight: 650;
-  text-decoration: underline;
-  text-decoration-color: #b5aa91;
-  text-underline-offset: 4px;
+}
+
+.homeActions .homePrimary:hover {
+  background: #e9dfc8;
+  text-decoration: none;
+}
+
+.homePrimary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .welcomeCard {
@@ -205,7 +232,7 @@
   aspect-ratio: 1;
   flex-shrink: 0;
   overflow: hidden;
-  border: 3px solid var(--surface-card);
+  border: 3px solid var(--home-paper);
   border-radius: 50%;
   box-shadow: 0 4px 12px #544d3c1a;
 }

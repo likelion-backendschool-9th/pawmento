@@ -3,20 +3,22 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
+  padding: 9px 9px 10px 12px;
+  background: linear-gradient(105deg, #ebeedd, #f4efdf 78%, transparent);
 }
 
 .count {
-  margin: 0;
+  margin: 0 0 7px;
   color: var(--home-detail);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
 .illustration {
-  width: clamp(55px, 18cqw, 80px);
+  width: clamp(60px, 20cqw, 86px);
   aspect-ratio: 1;
   background: url("/images/walk/corgi-watercolor-sprites.webp") 0 0 / 200% 200% no-repeat;
-  opacity: .7;
-  filter: saturate(.65);
+  opacity: .88;
+  filter: saturate(.76);
   pointer-events: none;
 }

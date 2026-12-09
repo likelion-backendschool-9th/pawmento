@@ -25,8 +25,9 @@ export function HomeQuestionSection({ petId, href, action, children }: {
 }
 
 export function HomeQuestionPreview({ question, answer }: { question: string; answer?: string }) {
-  return <>
+  return <div className={styles.questionNote}>
+    <span className={styles.quoteMark} aria-hidden="true">“</span>
     <p className={styles.questionText}>{question || "이전 기록의 질문 정보가 없어요."}</p>
     {answer && <p className={styles.answerPreview}>{answer}</p>}
-  </>;
+  </div>;
 }
