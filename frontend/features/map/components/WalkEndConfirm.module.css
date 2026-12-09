@@ -1,6 +1,5 @@
 /* 산책 종료 확인 창(#1007-S15). 색은 디자인 토큰을 따르고, 기억의 정원에서는 --mode-* 가 보라로 바뀐다 */
-/* 브라우저 기본값(모달 dialog의 overflow: auto)이면 패널이 올라오는 동안 창 밖으로 나가 PC에서 스크롤바가 잠깐 생긴다 */
-.dialog { box-sizing: border-box; width: calc(100% - 48px); max-width: 340px; margin: auto; padding: 0; border: 0; border-radius: 28px; background: transparent; color: var(--text-primary); font-family: var(--font-sans); overflow: visible; }
+.dialog { box-sizing: border-box; width: calc(100% - 48px); max-width: 340px; margin: auto; padding: 0; border: 0; border-radius: 28px; background: transparent; color: var(--text-primary); font-family: var(--font-sans); }
 .dialog::backdrop { background: #2533224d; backdrop-filter: blur(3px); }
 .panel { padding: 22px 18px 18px; border: 1px solid var(--mode-border); border-radius: 28px; background: var(--surface-card); box-shadow: 0 24px 70px #25332233; }
 .panel h2 { margin: 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
@@ -10,6 +9,8 @@
 .actions .end { color: var(--text-danger); }
 .actions button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) {
-  .dialog[open] .panel { animation: rise .16s ease-out; }
+  /* 패널만 움직이면 올라오는 동안 모달 dialog(overflow: auto) 밖으로 넘쳐 PC에서 스크롤바가 잠깐 생긴다. 창 전체를 움직여
+     넘침을 없애고, 화면이 낮을 때 창 안을 스크롤해 종료 버튼까지 가는 것은 그대로 둔다 */
+  .dialog[open] { animation: rise .16s ease-out; }
   @keyframes rise { from { transform: translateY(8px) scale(.98); opacity: 0; } }
 }
