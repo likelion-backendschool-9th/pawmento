@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -226,14 +227,25 @@ class LocationConsentScenarioTest {
 		String without = signUp(false);
 		String email = signUp(true);
 		Cookie cookie = cookie(email);
+		var consentQuery = new GetLocationConsentQuery(idOf(email));
 
 		assertThat(revisionOf(without)).as("동의하지 않은 회원").isZero();
 		assertThat(revisionOf(email)).as("가입 때 동의").isEqualTo(1);
+		assertThat(getLocationConsent.get(consentQuery).lastRevokedAt()).isNull();
 
-		mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie))
-			.andExpect(status().isNoContent());
+		Instant revokedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+		try {
+			clock.setInstant(revokedAt);
+			mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie))
+				.andExpect(status().isNoContent());
+			clock.setInstant(revokedAt.plusSeconds(1));
+			mockMvc.perform(delete("/api/v1/members/me/consents/location").cookie(cookie))
+				.andExpect(status().isNoContent());
+		} finally {
+			clock.reset();
+		}
 		assertThat(revisionOf(email)).as("철회 뒤").isEqualTo(1);
-		assertThat(getLocationConsent.get(new GetLocationConsentQuery(idOf(email))).consented()).isFalse();
+		assertThat(getLocationConsent.get(consentQuery).consented()).isFalse();
 
 		agree(cookie, "{\"version\":1}").andExpect(status().isNoContent());
 		assertThat(revisionOf(email)).as("다시 동의").isEqualTo(2);
@@ -243,9 +255,12 @@ class LocationConsentScenarioTest {
 		// 거절된 동의는 세대를 올리지 않는다
 		agree(cookie, "{\"version\":0}").andExpect(status().isConflict());
 		assertThat(revisionOf(email)).as("거절된 동의 뒤").isEqualTo(3);
-		var result = getLocationConsent.get(new GetLocationConsentQuery(idOf(email)));
+		var result = getLocationConsent.get(consentQuery);
 		assertThat(result.consented()).isTrue();
 		assertThat(result.revision()).isEqualTo(3);
+		assertThat(result.lastRevokedAt()).as("#1049-S6 철회 재시도와 재동의는 실제 철회 시각을 바꾸지 않는다")
+			.isEqualTo(revokedAt);
+		assertThat(result.lastRevokedRevision()).as("#1049-S6 실제로 철회한 세대").isEqualTo(1L);
 	}
 
 	@Test
@@ -264,6 +279,9 @@ class LocationConsentScenarioTest {
 		var state = getLocationConsent.get(new GetLocationConsentQuery(id));
 		assertThat(state.consented()).isFalse();
 		assertThat(state.revocationStatus()).isEqualTo(LocationRevocationStatus.PROCESSING);
+		assertThat(state.lastRevokedRevision()).isEqualTo(1L);
+		assertThat(state.lastRevokedAt()).isEqualTo(jdbcTemplate.queryForObject(
+			"select created_at from location_revocation where id = ?", Timestamp.class, accepted.revocationId()).toInstant());
 		assertThatThrownBy(() -> checkLocationConsent.requireConsent(id))
 			.isInstanceOf(LocationConsentRequiredException.class);
 
@@ -439,8 +457,69 @@ class LocationConsentScenarioTest {
 			.andReturn().getResponse().getContentAsString(), "$.revocationId")).longValue();
 		operatorRevoke(admin, erase, true, requestId).andExpect(status().isOk())
 			.andExpect(jsonPath("$.revocationId").value(revocationId));
+		UUID sameRevisionId = UUID.randomUUID();
+		operatorRevoke(admin, erase, true, sameRevisionId).andExpect(status().isOk())
+			.andExpect(jsonPath("$.revocationId").value(revocationId));
 		assertThat(locationConsentVersionOf(erase)).as("저장 위치 삭제 요청").isNull();
 		assertThat(revocations(idOf(erase))).as("같은 요청 id는 작업 하나").isEqualTo(1);
+
+		jdbcTemplate.update("update location_revocation set status = 'COMPLETED', completed_at = now() where id = ?",
+				revocationId);
+		agree(cookie(erase), "{\"version\":1}").andExpect(status().isNoContent());
+		var query = new GetLocationConsentQuery(idOf(erase));
+		var reagreed = getLocationConsent.get(query);
+		assertThat(reagreed.consented()).isTrue();
+		for (UUID originalId : List.of(requestId, sameRevisionId)) {
+			operatorRevoke(admin, erase, false, originalId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"));
+			operatorRevoke(admin, erase, true, originalId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.revocationId").value(revocationId))
+				.andExpect(jsonPath("$.revocationStatus").value("COMPLETED"));
+		}
+		assertThat(getLocationConsent.get(query)).isEqualTo(reagreed);
+		assertThat(revocations(idOf(erase))).as("재동의 뒤에도 원래 파기 작업만 남는다").isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("#828-S6 운영자의 동의 철회 요청을 재시도해도 재동의와 마지막 철회 기록이 유지된다")
+	void operatorConsentOnlyRetryPreservesNewConsent() throws Exception {
+		Cookie admin = admin();
+		String email = signUp(true);
+		Long memberId = idOf(email);
+		Cookie member = cookie(email);
+		var consentQuery = new GetLocationConsentQuery(memberId);
+		UUID requestId = UUID.randomUUID();
+		Instant revokedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+		try {
+			clock.setInstant(revokedAt);
+			operatorRevoke(admin, email, false, requestId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.memberId").value(memberId))
+				.andExpect(jsonPath("$.revocationId").doesNotExist());
+
+			clock.setInstant(revokedAt.plusSeconds(1));
+			agree(member, "{\"version\":1}").andExpect(status().isNoContent());
+			operatorRevoke(admin, email, false, requestId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.memberId").value(memberId))
+				.andExpect(jsonPath("$.revocationId").doesNotExist());
+
+			operatorRevoke(admin, email, true, requestId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("CONFLICT"));
+			assertThat(revocations(memberId)).as("동의 철회 요청의 삭제 옵션을 바꿔도 파기 작업이 없다").isZero();
+
+			var afterRetry = getLocationConsent.get(consentQuery);
+			assertThat(afterRetry.consented()).isTrue();
+			assertThat(afterRetry.revision()).isEqualTo(2L);
+			assertThat(afterRetry.lastRevokedAt()).isEqualTo(revokedAt);
+			assertThat(afterRetry.lastRevokedRevision()).isEqualTo(1L);
+
+			operatorRevoke(admin, email, false, UUID.randomUUID()).andExpect(status().isOk());
+			var afterNewRequest = getLocationConsent.get(consentQuery);
+			assertThat(afterNewRequest.consented()).isFalse();
+			assertThat(afterNewRequest.lastRevokedAt()).isEqualTo(revokedAt.plusSeconds(1));
+			assertThat(afterNewRequest.lastRevokedRevision()).isEqualTo(2L);
+		} finally {
+			clock.reset();
+		}
 	}
 
 	@Test

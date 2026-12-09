@@ -62,7 +62,7 @@ class InquiryLocationRevocationRecorder {
 		if (member.getLocationConsentRevision() != command.expectedRevision()) {
 			return InquiryLocationRevocationResult.stale();
 		}
-		member.revokeLocationConsent();
+		member.revokeLocationConsent(Instant.now(clock));
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(member.getId());
 		return record(command, LocationRevocationRequest.Outcome.ACCEPTED, null);
@@ -91,7 +91,8 @@ class InquiryLocationRevocationRecorder {
 	// 같은 요청 ID의 재시도는 세대나 작업을 보기 전에 최초 결과를 돌려준다. 작업 상태는 지금 값이다
 	private Optional<InquiryLocationRevocationResult> recorded(RevokeLocationConsentForInquiryCommand command) {
 		return requests.find(command.requestId()).map(request -> {
-			if (!request.memberId().equals(command.memberId())) {
+			if (!request.memberId().equals(command.memberId())
+					|| request.source() != LocationRevocationRequest.Source.INQUIRY) {
 				throw new LocationRevocationKeyConflictException();
 			}
 			return result(request);
@@ -101,7 +102,8 @@ class InquiryLocationRevocationRecorder {
 	private InquiryLocationRevocationResult record(RevokeLocationConsentForInquiryCommand command,
 			LocationRevocationRequest.Outcome outcome, Long revocationId) {
 		LocationRevocationRequest request = new LocationRevocationRequest(command.requestId(), command.memberId(),
-				outcome, revocationId, command.operatorId(), Instant.now(clock).truncatedTo(ChronoUnit.MICROS));
+				outcome, revocationId, command.operatorId(), Instant.now(clock).truncatedTo(ChronoUnit.MICROS),
+				LocationRevocationRequest.Source.INQUIRY);
 		requests.save(request);
 		return result(request);
 	}

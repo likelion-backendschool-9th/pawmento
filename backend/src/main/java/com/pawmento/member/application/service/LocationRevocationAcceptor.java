@@ -16,6 +16,8 @@ import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
 import com.pawmento.member.application.port.out.LoadMediaUpperAssetIdPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.application.port.out.LocationRevocationJob;
+import com.pawmento.member.application.port.out.LocationRevocationRequest;
+import com.pawmento.member.application.port.out.LocationRevocationRequestPort;
 import com.pawmento.member.application.port.out.SaveLocationRevocationPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.Member;
@@ -37,6 +39,8 @@ class LocationRevocationAcceptor {
 
 	private final LoadLocationRevocationPort loadLocationRevocationPort;
 
+	private final LocationRevocationRequestPort revocationRequests;
+
 	private final SaveLocationRevocationPort saveLocationRevocationPort;
 
 	private final LoadMediaUpperAssetIdPort loadMediaUpperAssetIdPort;
@@ -55,6 +59,38 @@ class LocationRevocationAcceptor {
 			}
 			return accepted(sameKey.get());
 		}
+		return acceptWithoutKey(command, member);
+	}
+
+	@Transactional
+	public RevokeAllLocationConsentResult acceptByOperator(Long operatorId, RevokeAllLocationConsentCommand command) {
+		Member member = loadActive(command.memberId());
+		// 동의만 철회하는 경로와 같은 회원 행 잠금 아래 최초 처리 범위를 확인한다.
+		var recorded = revocationRequests.find(command.idempotencyKey());
+		if (recorded.isPresent()) {
+			var request = recorded.get();
+			if (!request.memberId().equals(member.getId())
+					|| request.source() != LocationRevocationRequest.Source.OPERATOR_MAIL
+					|| request.revocationId() == null) {
+				throw new LocationRevocationKeyConflictException();
+			}
+			return loadLocationRevocationPort.findById(request.revocationId())
+				.map(LocationRevocationAcceptor::accepted)
+				.orElseThrow(() -> new IllegalStateException("기록된 위치정보 파기 작업을 찾지 못했습니다."));
+		}
+		// 기존 작업의 키나 같은 세대의 다른 작업으로 처리해도 이 요청 ID로 결과를 기록한다.
+		var result = loadLocationRevocationPort.findByKey(member.getId(), command.idempotencyKey())
+			.map(LocationRevocationAcceptor::accepted)
+			.orElseGet(() -> acceptWithoutKey(command, member));
+		if (result.outcome() == RevokeAllLocationConsentResult.Outcome.ACCEPTED) {
+			revocationRequests.save(new LocationRevocationRequest(command.idempotencyKey(), member.getId(),
+					LocationRevocationRequest.Outcome.ACCEPTED, result.revocationId(), operatorId, clock.instant(),
+					LocationRevocationRequest.Source.OPERATOR_MAIL));
+		}
+		return result;
+	}
+
+	private RevokeAllLocationConsentResult acceptWithoutKey(RevokeAllLocationConsentCommand command, Member member) {
 		// 회원이 확인한 세대가 아니면 아무것도 바꾸지 않는다. 다른 기기의 새 동의를 지우지 않는다
 		if (member.getLocationConsentRevision() != command.expectedRevision()) {
 			return RevokeAllLocationConsentResult.stale();
@@ -65,7 +101,8 @@ class LocationRevocationAcceptor {
 		if (sameRevision.isPresent()) {
 			return accepted(sameRevision.get());
 		}
-		member.revokeLocationConsent();
+		Instant now = Instant.now(clock);
+		member.revokeLocationConsent(now);
 		saveMemberPort.save(member);
 		deleteLocationUsagePort.deleteOf(member.getId());
 		// 그 회원이 올린 다이어리 사진 id의 최댓값을 상한으로 둔다. 재동의 뒤 올린 사진은 이보다 커서 이 작업이 지우지 않고,
@@ -74,7 +111,7 @@ class LocationRevocationAcceptor {
 		// 이 쓰기 직렬화는 #776에서 업로드를 게이트 안 세대 재검사로 옮길 때 연결한다
 		long mediaUpperAssetId = loadMediaUpperAssetIdPort.upperAssetId(member.getId());
 		LocationRevocationJob job = saveLocationRevocationPort.create(member.getId(), command.idempotencyKey(),
-				command.expectedRevision(), mediaUpperAssetId, Instant.now(clock));
+				command.expectedRevision(), mediaUpperAssetId, now);
 		return accepted(job);
 	}
 

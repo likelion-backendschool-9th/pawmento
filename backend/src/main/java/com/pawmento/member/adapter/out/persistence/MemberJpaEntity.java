@@ -86,6 +86,10 @@ class MemberJpaEntity {
 	@ColumnDefault("0")
 	private long locationConsentRevision;
 
+	private Instant lastLocationRevokedAt;
+
+	private Long lastLocationRevokedRevision;
+
 	// 가입 완료 집계 (#815). 이 열이 생기기 전 회원은 UNKNOWN으로 채워지고, db/member-signup-completion.sql이 판별 가능한 회원만 바꾼다
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)
@@ -111,6 +115,8 @@ class MemberJpaEntity {
 		entity.consentVersion = member.getConsentVersion();
 		entity.locationConsentVersion = member.getLocationConsentVersion();
 		entity.locationConsentRevision = member.getLocationConsentRevision();
+		entity.lastLocationRevokedAt = member.getLastLocationRevokedAt();
+		entity.lastLocationRevokedRevision = member.getLastLocationRevokedRevision();
 		entity.signupCompletion = member.getSignupCompletion();
 		entity.signupCompletedAt = member.getSignupCompletedAt();
 		return entity;
@@ -120,6 +126,6 @@ class MemberJpaEntity {
 		return Member.restore(id, email, passwordHash, nickname, tag, role, createdAt,
 				nicknameChangedAt, status, withdrawnAt, authVersion,
 				consentVersion, locationConsentVersion, locationConsentRevision,
-				signupCompletion, signupCompletedAt);
+				signupCompletion, signupCompletedAt, lastLocationRevokedAt, lastLocationRevokedRevision);
 	}
 }

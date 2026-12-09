@@ -14,7 +14,6 @@ import com.pawmento.member.application.port.in.RevokeAllLocationConsentCommand;
 import com.pawmento.member.application.port.in.RevokeAllLocationConsentResult;
 import com.pawmento.member.application.port.in.RevokeLocationConsentByOperatorCommand;
 import com.pawmento.member.application.port.in.RevokeLocationConsentByOperatorUseCase;
-import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.out.LoadMemberPort;
 import com.pawmento.member.domain.Member;
 import com.pawmento.member.domain.MemberRole;
@@ -31,7 +30,7 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 	private static final Logger log = LoggerFactory.getLogger(RevokeLocationConsentByOperatorService.class);
 
 	private final LoadMemberPort loadMemberPort;
-	private final RevokeLocationConsentUseCase revokeLocationConsent;
+	private final LocationConsentService revokeLocationConsent;
 	private final GetLocationConsentUseCase getLocationConsent;
 
 	@Override
@@ -42,7 +41,7 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 			.orElseThrow(MemberNotFoundException::new);
 		Long memberId = member.getId();
 		if (!command.eraseStoredLocations()) {
-			revokeLocationConsent.revoke(memberId);
+			revokeLocationConsent.revokeByOperator(command.operatorId(), memberId, command.requestId());
 			log.info("운영자 {}가 회원 {}의 위치정보 동의 철회를 처리했습니다. 요청 {}", command.operatorId(), memberId,
 					command.requestId());
 			return OperatorLocationRevocationResult.consentOnly(memberId);
@@ -50,7 +49,8 @@ public class RevokeLocationConsentByOperatorService implements RevokeLocationCon
 		// 지금 세대로 전체 철회를 만든다. 같은 요청 id로 다시 오면 원래 작업을 돌려준다 (#774)
 		long revision = getLocationConsent.get(new GetLocationConsentQuery(memberId)).revision();
 		RevokeAllLocationConsentResult result = revokeLocationConsent
-			.revokeAll(new RevokeAllLocationConsentCommand(memberId, command.requestId(), revision));
+			.revokeAllByOperator(command.operatorId(),
+					new RevokeAllLocationConsentCommand(memberId, command.requestId(), revision));
 		if (result.outcome() == RevokeAllLocationConsentResult.Outcome.STALE_CONSENT_REVISION) {
 			// 세대를 읽은 사이 회원이 다시 동의했다. 운영자가 새 요청 id로 다시 처리한다
 			throw new LocationConsentChangedException();

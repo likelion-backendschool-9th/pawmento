@@ -3,6 +3,8 @@ package com.pawmento.member.application.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +13,7 @@ import com.pawmento.member.application.exception.ConsentOutdatedException;
 import com.pawmento.member.application.exception.LocationConsentChangedException;
 import com.pawmento.member.application.exception.LocationConsentRequiredException;
 import com.pawmento.member.application.exception.LocationRevocationInProgressException;
+import com.pawmento.member.application.exception.LocationRevocationKeyConflictException;
 import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
@@ -22,6 +25,8 @@ import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.out.DeleteLocationUsagePort;
 import com.pawmento.member.application.port.out.LoadLocationRevocationPort;
 import com.pawmento.member.application.port.out.LoadMemberPort;
+import com.pawmento.member.application.port.out.LocationRevocationRequest;
+import com.pawmento.member.application.port.out.LocationRevocationRequestPort;
 import com.pawmento.member.application.port.out.RecordConsentPort;
 import com.pawmento.member.application.port.out.SaveMemberPort;
 import com.pawmento.member.domain.ConsentItem;
@@ -47,6 +52,8 @@ public class LocationConsentService
 	private final DeleteLocationUsagePort deleteLocationUsagePort;
 
 	private final LoadLocationRevocationPort loadLocationRevocationPort;
+
+	private final LocationRevocationRequestPort revocationRequests;
 
 	private final MemberLocationGateUseCase memberLocationGate;
 
@@ -81,10 +88,38 @@ public class LocationConsentService
 	@Override
 	@Transactional
 	public void revoke(Long memberId) {
+		revoke(loadActive(memberId), clock.instant());
+	}
+
+	@Transactional
+	public void revokeByOperator(Long operatorId, Long memberId, UUID requestId) {
 		Member member = loadActive(memberId);
-		member.revokeLocationConsent();
+		Optional<LocationRevocationRequest> recorded = revocationRequests.find(requestId);
+		if (recorded.isPresent()) {
+			LocationRevocationRequest request = recorded.get();
+			if (!request.memberId().equals(memberId)
+					|| request.source() != LocationRevocationRequest.Source.OPERATOR_MAIL
+					|| request.revocationId() != null) {
+				throw new LocationRevocationKeyConflictException();
+			}
+			return;
+		}
+		// 요청 기록 없이 파기 작업만 남긴 기존 전체 철회 키도 동의 철회로 바꿀 수 없다.
+		if (loadLocationRevocationPort.findByKey(memberId, requestId).isPresent()) {
+			throw new LocationRevocationKeyConflictException();
+		}
+		// 회원 행을 잠근 트랜잭션에서 철회와 요청 ID를 함께 기록한다. 재시도는 재동의 뒤에도 위에서 끝난다.
+		Instant now = clock.instant();
+		revoke(member, now);
+		revocationRequests.save(new LocationRevocationRequest(requestId, memberId,
+				LocationRevocationRequest.Outcome.ACCEPTED, null, operatorId, now,
+				LocationRevocationRequest.Source.OPERATOR_MAIL));
+	}
+
+	private void revoke(Member member, Instant now) {
+		member.revokeLocationConsent(now);
 		saveMemberPort.save(member);
-		deleteLocationUsagePort.deleteOf(memberId);
+		deleteLocationUsagePort.deleteOf(member.getId());
 	}
 
 	// 전체 철회는 회원 위치 게이트를 먼저 잡고, 수락 트랜잭션을 커밋한 뒤 게이트를 놓는다.
@@ -92,6 +127,11 @@ public class LocationConsentService
 	@Override
 	public RevokeAllLocationConsentResult revokeAll(RevokeAllLocationConsentCommand command) {
 		return memberLocationGate.execute(command.memberId(), () -> locationRevocationAcceptor.accept(command));
+	}
+
+	public RevokeAllLocationConsentResult revokeAllByOperator(Long operatorId, RevokeAllLocationConsentCommand command) {
+		return memberLocationGate.execute(command.memberId(),
+				() -> locationRevocationAcceptor.acceptByOperator(operatorId, command));
 	}
 
 	// #506-S15 다른 도메인이 위치를 저장하기 전에, 저장과 같은 트랜잭션에서 부른다.

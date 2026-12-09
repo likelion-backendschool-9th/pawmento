@@ -20,7 +20,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-// 문의 철회의 요청 ID별 결과 기록 (#956-R6). 철회를 받아들였거나 탈퇴로 거절한 트랜잭션에서 남기고 바꾸지 않는다.
+// 철회의 요청 ID별 결과 기록. 철회를 받아들였거나 탈퇴로 거절한 트랜잭션에서 남기고 바꾸지 않는다.
 // 전체 철회면 그 요청이 만들었거나 연결한 작업을 가리킨다. 위치는 담지 않는다
 @Getter
 @Entity
@@ -59,6 +59,11 @@ class LocationRevocationRequestJpaEntity {
 	@Column(nullable = false, updatable = false)
 	private Instant processedAt;
 
+	// 이 열이 추가되기 전에 저장한 기록은 모두 문의 철회에서 왔다.
+	@Enumerated(EnumType.STRING)
+	@Column(updatable = false, length = 20)
+	private LocationRevocationRequest.Source source;
+
 	static LocationRevocationRequestJpaEntity from(LocationRevocationRequest request) {
 		LocationRevocationRequestJpaEntity entity = new LocationRevocationRequestJpaEntity();
 		entity.requestId = request.requestId();
@@ -67,10 +72,12 @@ class LocationRevocationRequestJpaEntity {
 		entity.revocationId = request.revocationId();
 		entity.processedBy = request.processedBy();
 		entity.processedAt = request.processedAt();
+		entity.source = request.source();
 		return entity;
 	}
 
 	LocationRevocationRequest toRequest() {
-		return new LocationRevocationRequest(requestId, memberId, outcome, revocationId, processedBy, processedAt);
+		return new LocationRevocationRequest(requestId, memberId, outcome, revocationId, processedBy, processedAt,
+				source == null ? LocationRevocationRequest.Source.INQUIRY : source);
 	}
 }
