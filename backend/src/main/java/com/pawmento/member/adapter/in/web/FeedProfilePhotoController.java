@@ -14,17 +14,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.pawmento.global.security.LoginMember;
-import com.pawmento.global.web.ApiPaths;
+import com.pawmento.member.application.port.in.FeedProfilePhotoKind;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoQuery;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoUseCase;
 import com.pawmento.member.application.port.in.GetFeedProfilePhotoUseCase.Photo;
-import com.pawmento.member.application.port.in.FeedProfilePhotoKind;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 
 // 피드의 프로필·커버 사진 (#1096). 로그인한 회원이면 볼 수 있다. 피드의 닉네임·소개를 볼 수 있는 범위와 같다.
-// 경로의 kind는 FeedProfilePhotoKind.path()와 같아야 한다. 사진 주소는 url()로만 만든다
+// 경로의 kind는 FeedProfilePhotoKind.path()와 같아야 한다.
 @RestController
 @RequestMapping("/members/{memberId}/profile-photos/{kind:avatar|cover}")
 @RequiredArgsConstructor
@@ -37,8 +36,7 @@ class FeedProfilePhotoController {
 	// 브라우저 캐시는 쓰지 않는다(no-store). 탈퇴 대기나 사진 삭제가 다음 요청부터 바로 보이게 하려는 것으로,
 	// 다른 사진 응답(커뮤니티 글, 반려동물 프로필)과 같다 (#1096 리뷰)
 	static String url(Long memberId, FeedProfilePhotoKind kind, Long assetId) {
-		return assetId == null ? null
-				: ApiPaths.V1 + "/members/" + memberId + "/profile-photos/" + kind.path() + "?v=" + assetId;
+		return kind.url(memberId, assetId);
 	}
 
 	@GetMapping

@@ -52,7 +52,7 @@ class ListPostsServiceTest {
 		Post post = Post.restore(3L, 7L, LIFE, "제목", body, NOW, NOW, false, null, 0L);
 		when(categories.findByCode("LIFE")).thenReturn(Optional.of(LIFE));
 		when(posts.findPage(1L, null, 21)).thenReturn(List.of(post));
-		when(authors.loadAuthors(List.of(7L))).thenReturn(Map.of(7L, new PostAuthor("초코", "1234")));
+		when(authors.loadAuthors(List.of(7L))).thenReturn(Map.of(7L, new PostAuthor("초코", "1234", null)));
 
 		String preview = service.list(new ListPostsQuery(7L, "LIFE", 20, null)).posts().get(0).preview();
 

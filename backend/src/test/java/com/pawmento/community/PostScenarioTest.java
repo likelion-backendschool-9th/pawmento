@@ -201,6 +201,55 @@ class PostScenarioTest {
 	}
 
 	@Test
+	@DisplayName("#1091-S10 글과 댓글은 활동 중인 작성자의 프로필 사진 주소를 주고 탈퇴 대기 동안 가린다")
+	void showsAuthorAvatarOnlyForActiveMembersWithPhotos() throws Exception {
+		Member reader = loginAsNewMember();
+		Member withPhoto = loginAsNewMember();
+		Member withoutPhoto = loginAsNewMember();
+		Member withdrawing = loginAsNewMember();
+		long withPhotoPost = createPostId(withPhoto.cookie(), "CARE", "사진 있는 작성자", "본문");
+		long withoutPhotoPost = createPostId(withoutPhoto.cookie(), "CARE", "사진 없는 작성자", "본문");
+		long withdrawingPost = createPostId(withdrawing.cookie(), "CARE", "탈퇴할 작성자", "본문");
+		createCommentId(withPhoto.cookie(), withPhotoPost);
+		createCommentId(withoutPhoto.cookie(), withPhotoPost);
+		createCommentId(withdrawing.cookie(), withPhotoPost);
+		// 이 응답은 사진을 열지 않고 프로필에 연결된 사진 ID로 주소를 만든다.
+		long activeAvatarId = Long.MAX_VALUE;
+		long withdrawingAvatarId = Long.MAX_VALUE - 1;
+		jdbcTemplate.update("""
+				INSERT INTO member_feed_profile (member_id, bio, avatar_asset_id) VALUES (?, '', ?), (?, '', ?)
+				""", withPhoto.id(), activeAvatarId, withdrawing.id(), withdrawingAvatarId);
+		jdbcTemplate.update("UPDATE member SET status = 'WITHDRAWN', withdrawn_at = now() WHERE id = ?",
+				withdrawing.id());
+		String activeAvatarUrl = "/api/v1/members/" + withPhoto.id() + "/profile-photos/avatar?v=" + activeAvatarId;
+		String restoredAvatarUrl = "/api/v1/members/" + withdrawing.id() + "/profile-photos/avatar?v="
+				+ withdrawingAvatarId;
+
+		mockMvc.perform(get(POSTS + "/{postId}", withPhotoPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorAvatarUrl").value(activeAvatarUrl));
+		mockMvc.perform(get(POSTS + "/{postId}", withoutPhotoPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorAvatarUrl").value(nullValue()));
+		mockMvc.perform(get(POSTS + "/{postId}", withdrawingPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorAvatarUrl").value(nullValue()));
+		mockMvc.perform(get(COMMENTS, withPhotoPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[0].authorAvatarUrl").value(activeAvatarUrl))
+			.andExpect(jsonPath("$.comments[1].authorAvatarUrl").value(nullValue()))
+			.andExpect(jsonPath("$.comments[2].authorAvatarUrl").value(nullValue()));
+
+		jdbcTemplate.update("UPDATE member SET status = 'ACTIVE', withdrawn_at = NULL WHERE id = ?", withdrawing.id());
+		mockMvc.perform(get(POSTS + "/{postId}", withdrawingPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorAvatarUrl").value(restoredAvatarUrl));
+		mockMvc.perform(get(COMMENTS, withPhotoPost).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.comments[2].authorAvatarUrl").value(restoredAvatarUrl));
+	}
+
+	@Test
 	@DisplayName("#21-S5 카테고리를 골라 보면 그 카테고리 글만 받고 추모 글이 섞이지 않는다")
 	void listIsSeparatedByCategory() throws Exception {
 		Member a = loginAsNewMember();
@@ -380,7 +429,8 @@ class PostScenarioTest {
 			.andExpect(jsonPath("$.hiddenNotice").value("운영 정책에 따라 숨겨진 글이에요."))
 			.andExpect(jsonPath("$.body").value(nullValue()))
 			.andExpect(jsonPath("$.attachments.length()").value(0))
-			.andExpect(jsonPath("$.commentCount").value(nullValue()));
+			.andExpect(jsonPath("$.commentCount").value(nullValue()))
+			.andExpect(jsonPath("$.viewCount").value(nullValue()));
 		mockMvc.perform(get(POSTS + "/{postId}", visiblePostId).cookie(author.cookie()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.hidden").value(false))

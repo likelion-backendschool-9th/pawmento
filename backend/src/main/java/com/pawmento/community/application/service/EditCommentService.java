@@ -37,7 +37,7 @@ public class EditCommentService implements EditCommentUseCase {
 		comment.edit(command.memberId(), command.body());
 		Comment saved = updateCommentPort.update(comment);
 		Long authorId = saved.getAuthorId();
-		return CommentResult.from(saved, loadPostAuthorsPort.loadAuthors(List.of(authorId)).get(authorId));
+		return CommentResult.from(saved, loadPostAuthorsPort.loadAuthorsWithAvatars(List.of(authorId)).get(authorId));
 	}
 
 }
