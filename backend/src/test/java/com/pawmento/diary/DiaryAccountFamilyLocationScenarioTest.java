@@ -328,7 +328,7 @@ class DiaryAccountFamilyLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#1049-S5 전환 전 파기 없이 접수된 미처리 문의를 보류하고 구버전의 새 동의만 철회 요청을 거절한다")
+  @DisplayName("#1049-S5 [이관] 전환 전 파기 없이 접수된 미처리 문의를 보류하고 구버전의 새 동의만 철회 요청을 거절한다")
   void legacyInquiryNeedsFreshConfirmation() throws Exception {
     agree();
     long diary = diary("기존 장소");
