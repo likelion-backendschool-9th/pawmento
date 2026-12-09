@@ -4,12 +4,10 @@ import { Icon } from "@/components/Icon";
 import { Photo } from "@/components/Photo";
 import { CollectionHeading } from "@/components/CollectionHeading";
 import { RecordActionLink } from "@/components/RecordAction";
-import { PetManagementBackLink } from "./PetManagementBackLink";
 import s from "./PetManagementList.module.css";
 
 export function PetManagementHeading({ familyJoin = false }: { familyJoin?: boolean }) {
   return <div className={s.heading}>
-    <PetManagementBackLink href="/settings">설정</PetManagementBackLink>
     <CollectionHeading title="반려동물 관리" label="PET MANAGEMENT">
       <RecordActionLink href="/pets/new" icon="plus">반려동물 등록</RecordActionLink>
     </CollectionHeading>
