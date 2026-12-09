@@ -1,5 +1,6 @@
 /* 산책 종료 확인 창(#1007-S15). 색은 디자인 토큰을 따르고, 기억의 정원에서는 --mode-* 가 보라로 바뀐다 */
-.dialog { box-sizing: border-box; width: calc(100% - 48px); max-width: 340px; margin: auto; padding: 0; border: 0; border-radius: 28px; background: transparent; color: var(--text-primary); font-family: var(--font-sans); }
+/* 브라우저 기본값(모달 dialog의 overflow: auto)이면 패널이 올라오는 동안 창 밖으로 나가 PC에서 스크롤바가 잠깐 생긴다 */
+.dialog { box-sizing: border-box; width: calc(100% - 48px); max-width: 340px; margin: auto; padding: 0; border: 0; border-radius: 28px; background: transparent; color: var(--text-primary); font-family: var(--font-sans); overflow: visible; }
 .dialog::backdrop { background: #2533224d; backdrop-filter: blur(3px); }
 .panel { padding: 22px 18px 18px; border: 1px solid var(--mode-border); border-radius: 28px; background: var(--surface-card); box-shadow: 0 24px 70px #25332233; }
 .panel h2 { margin: 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
