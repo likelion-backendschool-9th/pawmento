@@ -100,7 +100,7 @@ function ServerList({ session, listMine }: {
 
 function ListLoading() {
   return (
-    <div className="loading-bar" role="status">
+    <div className="visually-hidden" role="status">
       반려동물 목록을 불러오고 있어요…
     </div>
   );

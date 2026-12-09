@@ -150,7 +150,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
           {error && <button type="button" className={s.retry} disabled={busy} onClick={() => void showPicker()}>목록 다시 불러오기</button>}
         </> : <>
           <h2 id={title} className={s.srOnly}>어떤 아이와 함께할까요?</h2>
-          {loading ? <p className={s.empty} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
+          {loading ? <p className={s.srOnly} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
             <div className={s.empty} role="alert"><p>{error}</p><button type="button" className={s.retry} onClick={() => void showPicker()}>다시 불러오기</button></div> : others.length ? <>
               {others.length > 5 && showSwipeHint && <p role="status" className={s.swipeHint} style={{ left: anchor.x, top: anchor.y - anchor.radius - anchor.size / 2 - 32 }}>좌우로 밀어 다른 아이를 만나보세요</p>}
               <div className={s.wheel} data-dragging={dragging} aria-label="다른 반려동물 프로필"
@@ -183,10 +183,11 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
                 {orbit.map(({ index, angle, visible, peek }) => {
                   const displayAngle = angle;
                   const item = others[index];
-                  return <button type="button" key={item.id} className={s.choice} hidden={!visible && !peek} data-peek={peek}
+                  const label = `${item.name} · ${item.mode === "GARDEN" ? "기억의 정원" : "함께하는 일상"}`;
+                  return <button type="button" key={item.id} className={s.choice} hidden={!visible && !peek} data-peek={peek} data-mode={item.mode}
                     style={{ width: anchor.size, height: anchor.size,
                       transform: `translate(-50%, -50%) rotate(${displayAngle}deg) translateY(-${anchor.radius}px) rotate(${-displayAngle}deg)` }}
-                    aria-label={peek ? (angle < 0 ? "이전 반려동물 보기" : "다음 반려동물 보기") : `${item.name} 선택`} title={item.name} onClick={() => { if (peek) { setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + Math.sign(angle)))); return; } setCandidate(item); setError(""); }}>
+                    aria-label={peek ? (angle < 0 ? "이전 반려동물 보기" : "다음 반려동물 보기") : `${label} 선택`} title={label} onClick={() => { if (peek) { setRotation(value => Math.max(0, Math.min(others.length - 5, Math.round(value) + Math.sign(angle)))); return; } setCandidate(item); setError(""); }}>
                     <NavPetPortrait pet={item} className={s.petPortrait} />
                   </button>;
                 })}

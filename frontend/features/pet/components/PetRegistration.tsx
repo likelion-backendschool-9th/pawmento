@@ -197,7 +197,7 @@ function ServerRegistration({ accountId }: { accountId: string }) {
             />}
           />
           {!photo.selection && !photoError && <p>반려동물 프로필 사진은 필수예요.</p>}
-          {flow === null && <p role="status">함께하는 친구를 확인하고 있어요</p>}
+          {flow === null && <p className="visually-hidden" role="status">함께하는 친구를 확인하고 있어요</p>}
           {connectFailed && (
             <p className="error" role="alert">
               {connectFailed.step === "unsaved"

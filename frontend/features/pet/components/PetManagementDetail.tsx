@@ -89,7 +89,7 @@ function ServerDetail({ session, api, href, entry }: {
   }, [accountId, attempt, get, petId, ready, source]);
 
   if (state.status === "loading") {
-    return <><BackLink back={entry.waitingBack} /><p className="loading-bar" role="status">프로필을 불러오고 있어요…</p></>;
+    return <><BackLink back={entry.waitingBack} /><p className="visually-hidden" role="status">프로필을 불러오고 있어요…</p></>;
   }
   if (state.status === "login-required") {
     return <><BackLink back={entry.waitingBack} /><DetailLoginRequired href={href} message="프로필을 보려면 로그인해 주세요." /></>;

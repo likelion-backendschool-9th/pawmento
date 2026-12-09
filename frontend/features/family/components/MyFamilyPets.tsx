@@ -122,7 +122,7 @@ export function MyFamilyPets({ mode, showEmpty = false }: { mode: ServerPet["mod
   if (error) return <div className="error" role="alert">{error}
     <button type="button" className="text-link" onClick={() => { setError(""); setPets(null); setAttempt((value) => value + 1); }}>다시 시도</button>
   </div>;
-  if (pets === null) return <p className="loading-bar" role="status">함께하는 가족을 확인하고 있어요…</p>;
+  if (pets === null) return <p className="visually-hidden" role="status">함께하는 가족을 확인하고 있어요…</p>;
   const visible = pets.filter((pet) => pet.mode === mode);
   return (<>
     {listFailure && <div className="error" role="alert">
