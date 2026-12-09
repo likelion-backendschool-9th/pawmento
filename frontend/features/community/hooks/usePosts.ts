@@ -232,6 +232,7 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
   const request = useRef<ReturnType<typeof createPostListRequest> | null>(null);
+  const pendingPosition = useRef<PostListPosition | undefined>(undefined);
   const [result, setResult] = useState<{
     category: string;
     session: string;
@@ -241,24 +242,28 @@ export function usePostList(api: PostApi, requestedCategory: string | null) {
   }>();
 
   useLayoutEffect(() => {
+    // 같은 방문 기록으로 돌아올 때마다 복원한다. 화면에 머무는 동안의 재조회는 위치를 다시 맞추지 않는다.
+    pendingPosition.current = session && category ? readPostListPosition(session, category) : undefined;
+  }, [session, category]);
+
+  useLayoutEffect(() => {
     if (!category || !session || !accountId) return;
     let active = true;
-    let position = readPostListPosition(session, category);
     const current = createPostListRequest({
       category,
-      restorePages: position?.pageCount ?? 1,
+      restore: pendingPosition.current,
       fetchPage: api.list,
       onChange(state) {
         if (!isHttpSessionCurrent(accountId, sessionGeneration)) return;
         const publish = (next: PostListState) => {
-          setResult({ category, session, changes, state: next, position });
+          setResult({ category, session, changes, state: next, position: pendingPosition.current });
         };
         if (state.kind !== "error" || !isPostListAccessLost(state.cause)) {
           publish(state);
-          if (state.kind === "ready") position = undefined;
+          if (state.kind === "ready") pendingPosition.current = undefined;
           return;
         }
-        position = undefined;
+        pendingPosition.current = undefined;
         clearPostListPosition();
         publish({ kind: "loading", loaded: null });
         void communityFailure(state.cause, {

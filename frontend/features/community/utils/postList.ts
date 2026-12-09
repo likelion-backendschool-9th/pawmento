@@ -42,17 +42,18 @@ export function isPostListAccessLost(cause: unknown) {
 
 export function createPostListRequest({
   category,
-  restorePages,
+  restore,
   fetchPage,
   onChange,
 }: {
   category: string;
-  restorePages: number;
+  restore?: PostListPosition;
   fetchPage: (input: { category: string; cursor?: string }) => Promise<PostPage>;
   onChange: (state: PostListState) => void;
 }) {
   let state: PostListState = { kind: "initial" };
   let cancelled = false;
+  let position = restore;
 
   function publish(next: PostListState) {
     state = next;
@@ -76,11 +77,16 @@ export function createPostListRequest({
             posts: appendPosts(loaded?.posts ?? [], page.posts),
             pageCount: (loaded?.pageCount ?? 0) + 1,
           };
-        } while (loaded.nextCursor && loaded.pageCount < restorePages);
+        } while (position && needsAnotherRestorePage(position, loaded));
+        position = undefined;
         publish({ kind: "ready", loaded });
       } catch (cause) {
         if (cancelled) return;
-        publish({ kind: "error", loaded: isPostListAccessLost(cause) ? null : loaded, cause });
+        if (isPostListAccessLost(cause)) {
+          position = undefined;
+          loaded = null;
+        }
+        publish({ kind: "error", loaded, cause });
       }
     },
   };
@@ -99,4 +105,16 @@ export function findPostListAnchor(position: PostListPosition, posts: PostSummar
   if (index === -1) return undefined;
   return position.ids.slice(index).find((id) => visible.has(id)) ??
     position.ids.slice(0, index).reverse().find((id) => visible.has(id));
+}
+
+function needsAnotherRestorePage(position: PostListPosition, loaded: LoadedPostList) {
+  if (!loaded.nextCursor) return false;
+  if (loaded.pageCount < position.pageCount) return true;
+
+  const match = findPostListAnchor(position, loaded.posts);
+  if (match && Number(match) <= Number(position.anchorId)) return false;
+
+  // 서버는 글 번호 내림차순으로 현재 커서보다 작은 글을 반환한다.
+  // 이전 목록의 다음 글이 남아 있을 수 있는 동안 새 커서를 따라간다.
+  return Number(loaded.nextCursor) > Number(position.ids.at(-1));
 }

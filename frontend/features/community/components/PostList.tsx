@@ -260,7 +260,6 @@ export function ServerPostList({ posts: api }: { posts: PostApi }) {
     } else {
       area.scrollTop = 0;
     }
-    clearPostListPosition();
   }, [position, loaded]);
 
   useEffect(() => {
