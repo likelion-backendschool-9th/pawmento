@@ -87,6 +87,12 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
         <path d="M7 3v4m10-4v4M3 11h18M7 15h2m4 0h2m-8 3h2" />
       </>
     ),
+    cake: (
+      <>
+        <path d="M3 21h18M5 21v-8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8M5 15c2 0 2 2 3.5 2s1.5-2 3.5-2 2 2 3.5 2 1.5-2 3.5-2M12 11V9" />
+        <path d="M14 5.5a2 2 0 0 1-4 0c0-1.2 2-3.5 2-3.5s2 2.3 2 3.5Z" />
+      </>
+    ),
     plus: <path d="M12 5v14M5 12h14" />,
     lock: (
       <>

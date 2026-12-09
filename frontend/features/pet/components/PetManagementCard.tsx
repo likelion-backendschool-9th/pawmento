@@ -25,7 +25,7 @@ export function PetManagementCard({ name, photo, role, birth, profileHref, child
     <div className={s.info}>
       <h2>{name}</h2>
       <span className={s.role}>{roleLabel}</span>
-      <div className={s.birth}><Icon name="calendar" size={14} />{birth}</div>
+      <div className={s.birth}><Icon name="cake" size={14} />{birth}</div>
     </div>
   </>;
   return <article className={s.card} aria-label={`${name} · ${roleLabel}`}>
