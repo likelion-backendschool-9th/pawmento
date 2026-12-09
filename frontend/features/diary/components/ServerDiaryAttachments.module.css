@@ -2,6 +2,8 @@
 .buttons { display:flex; gap:10px; flex-wrap:wrap; }
 .notice { font-size:12px; line-height:1.7; color:var(--text-muted); }
 .list { display:flex; overflow-x:auto; gap:12px; scroll-snap-type:x mandatory; padding:4px 2px 12px; margin:0; list-style:none; }
+.voiceList { display:grid; gap:8px; min-width:0; margin:0; padding:0; list-style:none; }
+.excluded { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--text-secondary); font-size:12px; }
 .item { flex:0 0 min(180px, 72%); scroll-snap-align:start; display:grid; align-content:start; gap:9px; border:1px solid var(--border-default); border-radius:18px; padding:12px; background:var(--surface, #fffdf8); min-width:0; overflow-wrap:anywhere; }
 .image { position:relative; height:116px; border-radius:12px; overflow:hidden; background:var(--surface-subtle); }
 .image img { object-fit:contain; }
@@ -9,6 +11,38 @@
 .name { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .stage { font-size:12px; line-height:1.6; }
 .voice { padding:14px; border-radius:16px; border:1px solid var(--border-default); display:grid; gap:12px; }
+
+.voiceComposer,
+.voiceMethods {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.voiceMethods {
+  padding: 8px;
+  border: 1px solid var(--mode-border, var(--border-default));
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.voiceOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.voiceMethods .voiceOptions button {
+  justify-content: flex-start;
+}
+
+.recordingTime {
+  margin: 0;
+  padding-inline: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 
 .consent { width:min(420px, calc(100vw - 32px)); max-height:calc(100dvh - 48px); overflow:auto; padding:20px; border:1px solid var(--border-default); border-radius:22px; background:var(--surface-card, #fffdf8); color:var(--text-primary); }
 .consent::backdrop { background:rgb(20 28 23 / 42%); }

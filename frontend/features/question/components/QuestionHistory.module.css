@@ -135,29 +135,40 @@
   color: var(--brand-primary);
   background: var(--surface-subtle);
 }
-.photo {
-  height: 180px;
-  overflow: hidden;
-  border-radius: 14px;
-  margin-bottom: 15px;
+.answerPhoto {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  max-width: min(720px, calc(65svh * 4 / 3));
+  border-radius: 12px;
+  margin-block: 0 12px;
+  margin-inline: auto;
+  padding: 4px;
+  background: var(--surface-subtle);
 }
-.photo > * {
-  height: 100%;
+.answerPhoto > :global(.photo) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+.answerPhoto > img,
+.answerPhoto :global(.photo) > img,
+.answerPhoto :global(.reference-photo) {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  margin-inline: auto;
+  object-fit: contain;
 }
 .answerBody {
   font-size: 14px;
   line-height: 1.9;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.detailLink {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--text-secondary);
-  padding-top: 10px;
 }
 .note {
   color: var(--text-secondary);

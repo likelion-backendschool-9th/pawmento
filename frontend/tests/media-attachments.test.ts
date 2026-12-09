@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkVoiceFile, clampSlide, planPhotoSelection } from "../lib/mediaAttachments.ts";
+import { checkVoiceFile, clampSlide, movePhoto, planPhotoSelection } from "../lib/mediaAttachments.ts";
 
 const MB = 1024 * 1024;
 const jpg = (size = MB / 2) => ({ type: "image/jpeg", size });
@@ -40,4 +40,13 @@ test("#233-S4 사진을 지워도 슬라이드 위치는 남은 사진 범위 �
   assert.equal(clampSlide(2, 1), 0);
   assert.equal(clampSlide(-1, 3), 0);
   assert.equal(clampSlide(1, 3), 1);
+});
+
+test("#233-S4 사진을 옮길 때 목소리와 제거한 첨부의 자리는 유지한다", () => {
+  const items = ["photo-1", "voice", "photo-2", "removed", "photo-3"];
+  const photoId = (item: string) => item.startsWith("photo-") ? item : undefined;
+  const moved = movePhoto(items, "photo-1", "photo-3", photoId);
+  assert.deepEqual(moved, ["photo-2", "voice", "photo-3", "removed", "photo-1"]);
+  assert.deepEqual(movePhoto(moved, "photo-1", "photo-2", photoId), items);
+  assert.equal(movePhoto(items, "photo-1", "removed", photoId), items);
 });

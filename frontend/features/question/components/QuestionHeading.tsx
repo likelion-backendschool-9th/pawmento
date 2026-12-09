@@ -1,18 +1,24 @@
 import type { ReactNode } from "react";
 import s from "./TodayQuestion.module.css";
 
-export function QuestionHeading({ title, body, children }: {
+export function QuestionHeading({ title, label, body, children }: {
   title: string;
-  body: ReactNode;
+  label?: string;
+  body?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <header className={s.screenHeading}>
+    <header className={label ? s.writerHeading : s.screenHeading}>
       <div className={s.headingRow}>
-        <h1>{title}</h1>
+        {label ? (
+          <div>
+            <p className={s.headingLabel} lang="en">{label}</p>
+            <h1>{title}</h1>
+          </div>
+        ) : <h1>{title}</h1>}
         {children}
       </div>
-      <p>{body}</p>
+      {body && <p>{body}</p>}
     </header>
   );
 }
