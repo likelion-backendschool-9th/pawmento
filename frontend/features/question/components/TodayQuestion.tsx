@@ -58,7 +58,7 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
       <QuestionHeading label="DAILY QUESTION" title="오늘의 질문">
         <RecordActionLink icon="book" href={`/pets/${pet.id}/questions/history`}>이전 질문</RecordActionLink>
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} variant="underline" />
+      <ArchiveNavigation petId={pet.id} active="questions" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} />
       {prompt.error ? (
         <div className={s.status} role="alert">
           <p>{prompt.error}</p>

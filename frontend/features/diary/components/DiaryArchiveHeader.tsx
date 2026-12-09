@@ -14,10 +14,10 @@ export function DiaryArchiveHeader({ petId, mapLink, notice }: {
     <div className={s.header}>
       <div className={s.titleRow}>
         <SettingsHeading label="DIARY" title="다이어리" />
-        <RecordActionLink href={`/pets/${petId}/diary/new`}>기록 남기기</RecordActionLink>
+        <RecordActionLink className={s.action} href={`/pets/${petId}/diary/new`}>기록 남기기</RecordActionLink>
       </div>
       {notice}
-      <ArchiveNavigation petId={petId} active="diary" mapLink={mapLink} variant="underline" />
+      <ArchiveNavigation petId={petId} active="diary" mapLink={mapLink} />
     </div>
   );
 }

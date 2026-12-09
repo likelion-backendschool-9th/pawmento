@@ -22,7 +22,7 @@ export function MemoryMapLayout({ pet, view, panel, children }: {
           <h1>{labels.title}</h1>
           <p className="visually-hidden">{labels.intro}</p>
         </header>
-        <ArchiveNavigation petId={pet.id} active="map" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} variant="underline" />
+        <ArchiveNavigation petId={pet.id} active="map" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} />
         <section className={garden ? styles.panel : `${styles.panel} ${styles.paper}`} aria-label={panelLabel}>
           {garden && <MemoryMapSwitch petId={pet.id} view={view} />}
           {panel}

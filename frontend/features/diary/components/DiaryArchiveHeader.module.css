@@ -11,6 +11,6 @@
   gap: 12px;
 }
 
-.titleRow > a {
+.action {
   flex-shrink: 0;
 }
