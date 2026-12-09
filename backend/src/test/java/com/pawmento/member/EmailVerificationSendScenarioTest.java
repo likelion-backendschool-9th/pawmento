@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -314,11 +313,12 @@ class EmailVerificationSendScenarioTest {
 			assertThatCode(() -> send(international, "SIGNUP").andExpect(status().isAccepted()))
 				.as("이메일=%s", international).doesNotThrowAnyException();
 		}
-		// 결합 문자가 있는 유니코드 최상위 도메인(.भारत)도 형식 검사에서 막지 않는다. 메일 라이브러리는 기본 설정에서
-		// 영문이 아닌 도메인으로 보내지 못해 발송 결과는 이 PR 전과 같으므로, 형식 오류(400)가 아닌지만 본다 (#1050 리뷰)
-		send("intl-3@example.भारत", "SIGNUP")
-			.andExpect(result -> assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8))
-				.doesNotContain("이메일 주소를 확인해 주세요."));
+		// 결합 문자가 있는 유니코드 최상위 도메인(.भारत)도 받는다. 메일 서버에는 도메인만 영문 표기로 바꿔 넘긴다 (#1050 리뷰)
+		send("intl-3@example.भारत", "SIGNUP").andExpect(status().isAccepted());
+		List<MimeMessage> unicode = mailTo("intl-3@example.xn--h2brj9c");
+		assertThat(unicode).hasSize(1);
+		assertThat(unicode.getFirst().getRecipients(Message.RecipientType.TO))
+			.containsExactly(new InternetAddress("intl-3@example.xn--h2brj9c"));
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();

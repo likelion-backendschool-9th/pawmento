@@ -40,7 +40,7 @@ class SmtpVerificationMailAdapter implements SendVerificationMailPort, SendPassw
 			MailRequestOrigin origin) {
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(from);
-		message.setTo(email);
+		message.setTo(MailRecipients.toAscii(email));
 		message.setSubject("[PawMento] " + title(purpose) + " 인증번호");
 		message.setText("""
 				PawMento %s 인증번호입니다.
@@ -64,7 +64,7 @@ class SmtpVerificationMailAdapter implements SendVerificationMailPort, SendPassw
 		String done = firstTime ? "설정" : "변경";
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(from);
-		message.setTo(email);
+		message.setTo(MailRecipients.toAscii(email));
 		message.setSubject("[PawMento] 비밀번호가 " + done + "되었어요");
 		message.setText("""
 				PawMento 계정의 비밀번호가 %s되었어요.
