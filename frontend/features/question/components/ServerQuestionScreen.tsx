@@ -3,8 +3,8 @@ import Link from "next/link";
 import { redirect, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { ArchiveNavigation } from "@/components/ArchiveNavigation";
-import { QuestionHeading } from "./QuestionHeading";
+import { QuestionHistoryLayout } from "./QuestionHistoryLayout";
+import { Icon } from "@/components/Icon";
 import { useQuestionQuery } from "../hooks/useQuestionQuery";
 import { questionReadRoute } from "../api/questionReadApi";
 import { renderQuestion } from "../utils/renderQuestion";
@@ -13,10 +13,11 @@ import type { ServerPet } from "../../pet/types/ServerPet";
 import type { ServerAnswer, PromptSummary, QuestionMode } from "../types/QuestionRead";
 import { QuestionAnswerActions } from "./QuestionAnswerActions";
 import { QuestionAttachment } from "./QuestionAttachment";
+import { QuestionDetailLayout } from "./QuestionDetailLayout";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
 import s from "./QuestionHistory.module.css";
 import today from "./TodayQuestion.module.css";
 import layout from "./ServerQuestion.module.css";
-import { memoryMapArchiveLink } from "@/features/map/utils/memoryMapTabs";
 
 type Route = NonNullable<ReturnType<typeof questionReadRoute>>;
 export function ServerQuestionScreen({ pet, route }: { pet: ServerPet; route: Route }) {
@@ -43,15 +44,13 @@ function History({ pet }: { pet: ServerPet }) {
   const requestedMode = search.get("mode");
   const mode: QuestionMode = pet.mode === "ACTIVE" ? "ACTIVE" : requestedMode === "ACTIVE" ? "ACTIVE" : "GARDEN";
   const setMode = (next: QuestionMode) => router.replace(`/pets/${pet.id}/questions/history?mode=${next}`, { scroll: false });
-  return <>
-    <QuestionHeading title="이전 질문" body="우리 가족이 남긴 서로 다른 시선을 만나요."><Link className="button secondary" href={`/pets/${pet.id}/questions`}>오늘의 질문</Link></QuestionHeading>
-    <ArchiveNavigation petId={pet.id} active="questions" mapLink={memoryMapArchiveLink(pet.id, pet.mode)} />
+  return <QuestionHistoryLayout pet={pet}>
     {pet.mode === "GARDEN" && <div className={layout.modeFilter} role="group" aria-label="질문 모드 선택">
       <button type="button" aria-pressed={mode === "ACTIVE"} onClick={() => setMode("ACTIVE")}>일상 질문</button>
       <button type="button" aria-pressed={mode === "GARDEN"} onClick={() => setMode("GARDEN")}>기억 질문</button>
     </div>}
     <HistoryPage key={mode} pet={pet} mode={mode} />
-  </>;
+  </QuestionHistoryLayout>;
 }
 function HistoryPage({ pet, mode }: { pet: ServerPet; mode: QuestionMode }) {
   const { dependencies } = useApp();
@@ -60,16 +59,28 @@ function HistoryPage({ pet, mode }: { pet: ServerPet; mode: QuestionMode }) {
   const result = useQuestionQuery(`${pet.id}:${pet.mode}:history:${mode}:${page}`, load);
   return result.error || !result.data ? <Status error={result.error} retry={result.retry} /> : <>
     {result.data.totalElements === 0 ? <p className={s.unanswered}>아직 이 모드에 남겨진 질문이 없어요.</p> : !result.data.items.length && <p className={s.unanswered}>질문 목록이 변경됐어요. 이전 페이지를 확인해 주세요.</p>}
-    <div className={s.answers}>{result.data.items.map(p => <HistoryCard key={p.promptId} pet={pet} prompt={p} />)}</div>
+    <div className={s.historyList}>{result.data.items.map(p => <HistoryCard key={p.promptId} pet={pet} prompt={p} />)}</div>
     <Pagination page={page} total={result.data.totalPages} change={setPage} />
   </>;
 }
 function HistoryCard({ pet, prompt }: { pet: ServerPet; prompt: PromptSummary }) {
-  return <article className={s.card}>
-    <Link className={s.preview} href={`/pets/${pet.id}/questions/prompts/${prompt.promptId}`}><span className={s.number}>#{prompt.sequence}</span> <span className={s.badge}>{prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문"}</span><h3>{renderQuestion(pet.name, prompt.question)}</h3></Link>
-    {prompt.myAnswerId ? <Preview pet={pet} prompt={prompt} /> : <p className={s.unanswered}>아직 내가 남긴 답변이 없어요.</p>}
-    <div className={s.footer}><span>가족의 답변 {prompt.answerCount}</span><Link href={`/pets/${pet.id}/questions/prompts/${prompt.promptId}`}>함께 보기</Link></div>
-  </article>;
+  const href = `/pets/${pet.id}/questions/prompts/${prompt.promptId}`;
+  return (
+    <article className={s.historyCard}>
+      <Link href={href} className={today.question}>
+        <div className={s.historyMeta}>
+          <span className={today.number}>#{prompt.sequence}</span>
+          <span>{prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문"}</span>
+        </div>
+        <h2>{renderQuestion(pet.name, prompt.question)}</h2>
+      </Link>
+      {prompt.myAnswerId ? <Preview pet={pet} prompt={prompt} /> : <p className={s.unanswered}>아직 내가 남긴 답변이 없어요.</p>}
+      <Link href={href} className={s.historyFooter}>
+        <span><Icon name="users" size={16} /> 가족의 답변 {prompt.answerCount}개</span>
+        <span>답변 열기 <Icon name="chevron" size={16} /></span>
+      </Link>
+    </article>
+  );
 }
 function Preview({ pet, prompt }: { pet: ServerPet; prompt: PromptSummary }) {
   const { dependencies, account } = useApp();
@@ -103,9 +114,17 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
     if (page > 0 && result.data?.answers.items.length === 1) setPage(page - 1);
     else result.retry();
   }
-  return <><Link className="text-link" href={`/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && result.data ? `?mode=${result.data.prompt.mode}` : ""}`}>← 이전 질문</Link>
+  const prompt = result.data?.prompt;
+  const modeQuery = pet.mode === "GARDEN" && prompt ? `?mode=${prompt.mode}` : "";
+  return <QuestionDetailLayout
+    historyHref={`/pets/${pet.id}/questions/history${modeQuery}`}
+    question={prompt && {
+      number: prompt.sequence,
+      status: prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문",
+      text: renderQuestion(pet.name, prompt.question),
+    }}
+  >
     {result.error || !result.data ? <Status error={result.error} retry={result.retry} /> : <>
-      <header className={s.questionHeading}><span className={s.number}>#{result.data.prompt.sequence}</span> <span className={s.badge}>{result.data.prompt.completedAt === null ? "진행 중" : "답변을 나눈 질문"}</span><h1>{renderQuestion(pet.name, result.data.prompt.question)}</h1></header>
       {result.data.prompt.canAnswer && !result.data.prompt.myAnswerId && result.data.prompt.mode === pet.mode && <Link className="button secondary" href={`/pets/${pet.id}/questions/answers/new?promptId=${id}`}>나도 답변 남기기</Link>}
       <div className={s.familyHeading}><h2>우리 가족의 답변 <span>{result.data.answers.totalElements}</span></h2></div>
       {result.data.answers.totalElements === 0 ? <p className={s.unanswered}>아직 남겨진 답변이 없어요.</p> : !result.data.answers.items.length && <p className={s.unanswered}>답변 목록이 변경됐어요. 이전 페이지를 확인해 주세요.</p>}
@@ -115,7 +134,7 @@ function Prompt({ pet, id }: { pet: ServerPet; id: string }) {
       ))}</div>
       <Pagination page={page} total={result.data.answers.totalPages} change={changePage} disabled={answerActionBusy} />
     </>}
-  </>;
+  </QuestionDetailLayout>;
 }
 function AnswerRedirect({ pet, id }: { pet: ServerPet; id: string }) {
   const { dependencies } = useApp();
@@ -132,12 +151,43 @@ function AnswerCard({ pet, answer, disabled, runAnswerAction, onDeleted, onRefre
   const mine = answer.author.memberId === account?.id;
   const actions = account ? questionActions(account.id, pet, answer) : null;
   return <article className={s.card} aria-label={`${answer.author.displayName}의 답변`}>
-    <div className={s.author}><span className={s.avatar} data-mine={mine}>{Array.from(answer.author.displayName)[0]}</span><div><strong>{answer.author.displayName}{mine && <span className={s.me}>나</span>}</strong><time>{answer.answeredDate}</time></div></div>
+    <div className={s.author}>
+      <span className={s.avatar} data-mine={mine}>{Array.from(answer.author.displayName)[0]}</span>
+      <div>
+        <strong>{answer.author.displayName}{mine && <span className={s.me}>나</span>}</strong>
+        <time>{answer.answeredDate}</time>
+      </div>
+      {(actions?.edit || actions?.delete) && (
+        <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} disabled={disabled}
+          runAnswerAction={runAnswerAction} onDeleted={onDeleted} onRefresh={onRefresh} />
+      )}
+    </div>
     <p className={s.answerBody}>{answer.content}</p>
-    {answer.attachments.map((file, index) => <QuestionAttachment key={`${answer.answerId}:${file.assetId}`} file={file} index={index} />)}
-    {(actions?.edit || actions?.delete) && (
-      <QuestionAnswerActions key={answer.version} pet={pet} answer={answer} actions={actions} disabled={disabled}
-        runAnswerAction={runAnswerAction} onDeleted={onDeleted} onRefresh={onRefresh} />
-    )}
+    <AnswerMedia attachments={answer.attachments} authorName={answer.author.displayName} />
   </article>;
+}
+
+function AnswerMedia({ attachments, authorName }: { attachments: ServerAnswer["attachments"]; authorName: string }) {
+  const photos = attachments.flatMap((file, index) =>
+    file.type === "IMAGE" && file.available && file.contentUrl
+      ? [{ id: file.assetId, src: file.contentUrl, file, index }]
+      : [],
+  );
+  if (photos.length < 2) {
+    return attachments.map((file, index) => (
+      <QuestionAttachment key={file.assetId} file={file} index={index} photoAlt={`${authorName}의 기억 사진`} />
+    ));
+  }
+  // 사진은 하나의 슬라이드로 모으고 음성과 사용할 수 없는 첨부 안내는 원래 순서대로 뒤에 둔다.
+  const photoIds = new Set(photos.map(photo => photo.id));
+  return <>
+    <div className={s.answerGallery}>
+      <PhotoAttachmentCarousel readOnly photos={photos} renderPhoto={(_src, index) => (
+        <QuestionAttachment file={photos[index].file} index={photos[index].index} photoAlt={`${index + 1}번째 기억 사진`} />
+      )} />
+    </div>
+    {attachments.map((file, index) =>
+      !photoIds.has(file.assetId) && <QuestionAttachment key={file.assetId} file={file} index={index} />,
+    )}
+  </>;
 }

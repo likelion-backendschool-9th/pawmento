@@ -38,7 +38,6 @@ type Context = {
   refresh: (account?: Account) => Promise<void>;
   authenticate: (account: Account) => Promise<void>;
   startDemo: () => Promise<void>;
-  addDemoQuestions: (petId: string) => Promise<void>;
   signOut: () => Promise<void>;
   notify: (message: string) => void;
 };
@@ -130,27 +129,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return current;
   });
-  const addDemoQuestions = async (petId: string) => {
-    if (sessionSource !== "demo" || account?.id !== "demo")
-      throw Error("데모 계정에서만 샘플을 추가할 수 있어요.");
-    const current = await dependencies.workspace.load(account.id);
-    const pet = current.pets.find((item) => item.id === petId);
-    if (!pet || pet.accessRole === "VIEWER")
-      throw Error("기록을 추가할 수 없어요.");
-    const inputs = demoQuestionInputs(
-      pet,
-      current.questionAnswers,
-      today(),
-      current.questionPrompts,
-    );
-    await dependencies.workspace.seedDemoAnswers(account.id, inputs);
-    await refresh();
-    notify(
-      inputs.length
-        ? "데모 질문과 답변을 추가했어요."
-        : "이미 데모 질문과 답변이 있어요.",
-    );
-  };
   const signOut = async () => {
     await entry.signOut();
     notify("로그아웃했어요.");
@@ -198,7 +176,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         refresh,
         authenticate,
         startDemo,
-        addDemoQuestions,
         signOut,
         notify,
       }}

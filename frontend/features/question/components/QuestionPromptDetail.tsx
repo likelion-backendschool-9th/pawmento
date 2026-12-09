@@ -1,10 +1,11 @@
 "use client";
 import { RecordActionLink } from "@/components/RecordAction";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { useState } from "react";
 import { Photo } from "@/components/Photo";
+import { PhotoAttachmentCarousel } from "@/components/PhotoAttachmentCarousel";
+import { QuestionDetailLayout } from "./QuestionDetailLayout";
 import { MediaPlayer } from "@/components/MediaAttachments";
 import { registrationDate } from "@/lib/date";
 import type { Pet } from "../../pet/types/Pet";
@@ -12,8 +13,7 @@ import type { QuestionAnswer } from "../types/QuestionAnswer";
 import { questionNumber } from "../utils/questionNumber";
 import { myAnswer } from "../utils/myAnswer";
 import s from "./QuestionHistory.module.css";
-import { QuestionDeleteDialog } from "./QuestionAnswerActions";
-import layout from "./ServerQuestion.module.css";
+import { QuestionAnswerButtons, QuestionDeleteDialog } from "./QuestionAnswerActions";
 
 export function QuestionPromptDetail({
   pet,
@@ -36,25 +36,18 @@ export function QuestionPromptDetail({
     );
   const mine = myAnswer(answers, app.account?.id);
   return (
-    <>
-      <Link className="text-link" href={`/pets/${pet.id}/questions/history`}>
-        ← 이전 질문
-      </Link>
-      <header className={s.questionHeading}>
-        <span className={s.number}>#{questionNumber(pet.id, prompt.id, app.state.questionPrompts)}</span>{" "}
-        <span className={s.badge}>
-          {prompt.mode === "GARDEN"
-            ? "기억을 나누는 질문"
-            : "함께한 오늘의 질문"}
-        </span>
-        <h1>{prompt.questionSnapshot}</h1>
-        <p>같은 순간, 저마다의 시선으로 남긴 이야기</p>
-      </header>
+    <QuestionDetailLayout
+      historyHref={`/pets/${pet.id}/questions/history`}
+      question={{
+        number: questionNumber(pet.id, prompt.id, app.state.questionPrompts),
+        status: prompt.mode === "GARDEN" ? "기억을 나누는 질문" : undefined,
+        text: prompt.questionSnapshot,
+      }}
+    >
       <div className={s.familyHeading}>
         <h2>
           우리 가족의 답변 <span>{answers.length}</span>
         </h2>
-        {app.sessionSource === "demo" && <small>가족 답변 데모</small>}
       </div>
       {!mine && pet.accessRole !== "VIEWER" && prompt.mode === pet.mode && (
         <RecordActionLink full href={`/pets/${pet.id}/questions/answers/new?promptId=${encodeURIComponent(prompt.id)}`}>나도 답변 남기기</RecordActionLink>
@@ -90,16 +83,11 @@ export function QuestionPromptDetail({
                     registrationDate(answer.registeredAt)}
                 </time>
               </div>
+              {pet.accessRole !== "VIEWER" && answer.authorId === app.account?.id &&
+                <DemoAnswerActions petId={pet.id} answer={answer} />}
             </div>
             <p className={s.answerBody}>{answer.body}</p>
-            {answer.photoUrl && <div className={s.answerPhoto}>
-              <Photo src={answer.photoUrl} alt={`${answer.authorName ?? "가족"}의 기억 사진`} originalRatio />
-            </div>}
-            {answer.attachments?.map(file => file.type === "PHOTO" ? (
-              <div key={file.id} className={s.answerPhoto}><Photo src={file.url} alt="첨부 사진" originalRatio /></div>
-            ) : <MediaPlayer key={file.id} file={file} />)}
-            {pet.accessRole !== "VIEWER" && answer.authorId === app.account?.id &&
-              <DemoAnswerActions petId={pet.id} answer={answer} />}
+            <DemoAnswerMedia answer={answer} />
           </article>
         ))}
       </div>
@@ -109,8 +97,37 @@ export function QuestionPromptDetail({
           생성하거나 초대하지 않아요.
         </p>
       )}
-    </>
+    </QuestionDetailLayout>
   );
+}
+
+function DemoAnswerMedia({ answer }: { answer: QuestionAnswer }) {
+  const attachments = answer.attachments ?? [];
+  const photos = attachments.flatMap(file => file.type === "PHOTO" ? [{ id: file.id, src: file.url }] : []);
+  if (answer.photoUrl) photos.unshift({ id: `legacy-${answer.id}`, src: answer.photoUrl });
+  const singlePhotoAlt = `${answer.authorName ?? "가족"}의 기억 사진`;
+  const renderPhoto = (src: string, alt: string, key?: string) => (
+    <div className={s.answerPhoto} key={key}>
+      <Photo src={src} alt={alt} originalRatio />
+    </div>
+  );
+  if (photos.length < 2) {
+    return <>
+      {answer.photoUrl && renderPhoto(answer.photoUrl, singlePhotoAlt)}
+      {attachments.map(file => file.type === "PHOTO"
+        ? renderPhoto(file.url, singlePhotoAlt, file.id)
+        : <MediaPlayer key={file.id} file={file} />)}
+    </>;
+  }
+
+  // 사진은 하나의 슬라이드로 모으고 다른 첨부는 원래 순서대로 그 아래에 둔다.
+  return <>
+    <div className={s.answerGallery}>
+      <PhotoAttachmentCarousel readOnly photos={photos}
+        renderPhoto={(src, index) => renderPhoto(src, `${index + 1}번째 기억 사진`)} />
+    </div>
+    {attachments.map(file => file.type !== "PHOTO" && <MediaPlayer key={file.id} file={file} />)}
+  </>;
 }
 
 function DemoAnswerActions({ petId, answer }: { petId: string; answer: QuestionAnswer }) {
@@ -135,10 +152,13 @@ function DemoAnswerActions({ petId, answer }: { petId: string; answer: QuestionA
       setBusy(false);
     }
   }
-  return <section className={layout.answerActions} aria-label="답변 관리">
-    {canEdit && <Link className="button secondary" href={`/pets/${petId}/questions/answers/${answer.id}/edit`}>수정</Link>}
-    <button type="button" className="button secondary" onClick={() => setOpen(true)} disabled={busy}>{busy ? "삭제하는 중…" : "삭제"}</button>
+  return <>
+    <QuestionAnswerButtons
+      editHref={canEdit ? `/pets/${petId}/questions/answers/${answer.id}/edit` : undefined}
+      onDelete={() => setOpen(true)}
+      deleteBusy={busy}
+    />
     {open && <QuestionDeleteDialog close={() => setOpen(false)} confirm={() => void remove()} />}
-    {error && <div role="alert">{error}</div>}
-  </section>;
+    {error && <div className={s.answerFeedback} role="alert">{error}</div>}
+  </>;
 }

@@ -3,20 +3,21 @@
 .screen strong { overflow-wrap: anywhere; }
 .screen audio { max-width: 100%; }
 
-.modeFilter { display: flex; gap: 8px; margin: 16px 0; }
-.modeFilter button { flex: 1; min-height: 44px; border: 1px solid var(--border-default); border-radius: 18px; background: var(--surface-card); color: var(--text-secondary); font: inherit; cursor: pointer; }
+.modeFilter { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
+.modeFilter button {
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid var(--mode-border, var(--border-default));
+  border-radius: 8px;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
 .modeFilter button[aria-pressed="true"] { background: var(--surface-subtle); color: var(--brand-primary); font-weight: 650; }
 
 .actions { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0; }
-.answerActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-default);
-}
-.answerActions > div, .answerActions > p { flex-basis: 100%; }
 .confirm { width:min(400px, calc(100vw - 32px)); max-height:calc(100dvh - 48px); overflow:auto; padding:22px; border:1px solid var(--border-default); border-radius:22px; background:var(--surface-card); color:var(--text-primary); }
 .confirm::backdrop { background:rgb(20 28 23 / 42%); }
 .confirm h2 { font-size:20px; line-height:1.6; }
