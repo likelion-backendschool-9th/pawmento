@@ -18,7 +18,7 @@ export function AccountPasswordScreen() {
   const demo = sessionSource === "demo";
   const accountKey = `${account.id}:${account.email}`;
   return (
-    <div className={s.accountPage}>
+    <div className={`${s.settingsSection} ${s.accountPage}`}>
       <Link href="/account" className={s.back}>
         <span><Icon name="chevron" size={16} /></span>
         계정 설정으로

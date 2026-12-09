@@ -1,10 +1,5 @@
-.page {
-  min-width: 0;
-}
-.accountPage {
-  display: grid;
+.settingsSection.accountPage {
   gap: 16px;
-  min-width: 0;
 }
 .passwordForm {
   min-width: 0;
@@ -205,12 +200,12 @@
 .inquiryForm {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 16px;
 }
 .inquiryForm label {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   font-size: 14px;
   font-weight: 500;

@@ -53,7 +53,7 @@ export function AccountScreen() {
     }
   }
   return (
-    <div className={s.accountPage}>
+    <div className={`${s.settingsSection} ${s.accountPage}`}>
       <SettingsHeading label="ACCOUNT SETTINGS" title="내 계정 설정" />
       <div className={s.accountRows}>
         {/* 로그인 방법: 소셜 계정 연결·해제. 데모 계정은 서버가 없어 보이지 않는다 (#927) */}
