@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import com.pawmento.member.application.exception.MemberNotFoundException;
 import com.pawmento.member.application.exception.MemberSuspensionChangedException;
 import com.pawmento.member.application.exception.SuspensionNoticeAlreadySentException;
+import com.pawmento.member.application.exception.SuspensionNoticeInDoubtException;
 import com.pawmento.member.application.port.in.ResendSuspensionNoticeCommand;
 import com.pawmento.member.application.port.in.ResendSuspensionNoticeUseCase;
 import com.pawmento.member.application.port.in.SuspensionNoticeResult;
@@ -31,10 +32,12 @@ public class ResendSuspensionNoticeService implements ResendSuspensionNoticeUseC
 	public SuspensionNoticeResult resend(ResendSuspensionNoticeCommand command) {
 		MemberSuspensionTargets.visible(loadMemberPort.loadById(command.memberId()), Instant.now(clock))
 			.orElseThrow(MemberNotFoundException::new);
-		SuspensionNoticeSender.Attempt attempt = notices.deliver(command.memberId(), command.suspensionId());
+		SuspensionNoticeSender.Attempt attempt = notices.deliver(command.memberId(), command.suspensionId(),
+				command.resendInDoubt());
 		return switch (attempt.status()) {
 			case NOT_CURRENT -> throw new MemberSuspensionChangedException();
 			case ALREADY_SENT -> throw new SuspensionNoticeAlreadySentException();
+			case IN_DOUBT -> throw new SuspensionNoticeInDoubtException();
 			case SENT, FAILED -> new SuspensionNoticeResult(attempt.noticeSentAt() != null, attempt.noticeSentAt());
 		};
 	}

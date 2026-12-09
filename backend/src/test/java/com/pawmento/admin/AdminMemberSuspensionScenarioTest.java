@@ -12,6 +12,9 @@ import com.jayway.jsonpath.JsonPath;
 import com.pawmento.member.application.port.in.CheckMemberSuspensionUseCase;
 import com.pawmento.member.application.port.in.HardDeleteWithdrawnMembersUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
+import com.pawmento.member.application.port.out.LoadMemberPort;
+import com.pawmento.member.application.port.out.MemberSuspensionPort;
+import com.pawmento.member.domain.MemberSuspension;
 import com.pawmento.support.PawmentoSpringTest;
 import com.pawmento.support.SignUpTokens;
 import com.pawmento.support.TestClock;
@@ -27,6 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +44,10 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 관리자 회원 기간 정지 API (docs/admin/member-sanction.md #1017 1단계). 정지 스위치를 켠 설정으로 돈다.
@@ -48,6 +55,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @PawmentoSpringTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "pawmento.member.suspension.enabled=true")
+@MockitoSpyBean(types = {MemberSuspensionPort.class, LoadMemberPort.class})
 class AdminMemberSuspensionScenarioTest {
   static final String SUSPEND = "/api/v1/admin/members/suspensions";
   static final String LIFT = SUSPEND + "/lift";
@@ -63,6 +71,9 @@ class AdminMemberSuspensionScenarioTest {
   @Autowired TestClock clock;
   @Autowired CheckMemberSuspensionUseCase check;
   @Autowired HardDeleteWithdrawnMembersUseCase hardDelete;
+  @Autowired MemberSuspensionPort suspensionPort;
+  @Autowired LoadMemberPort loadMemberPort;
+  @Autowired PlatformTransactionManager transactionManager;
 
   // 보낸 정지 안내 메일. 메일 서버는 부르지 않는다
   final List<SimpleMailMessage> sent = new CopyOnWriteArrayList<>();
@@ -190,8 +201,8 @@ class AdminMemberSuspensionScenarioTest {
         .containsExactly(five, (String) three.get("suspensionId"), two);
     assertThat(JsonPath.<List<String>>read(history, "$.items[*].liftReason")).containsExactly(null, null, "오신고");
     assertThat(JsonPath.<Map<String, Object>>read(history, "$.items[0]")).containsOnlyKeys("suspensionId",
-        "startsAt", "endsAt", "reason", "suspendedBy", "liftedAt", "liftedBy", "liftReason", "noticeSentAt",
-        "noticeFailedAt");
+        "startsAt", "endsAt", "reason", "suspendedBy", "liftedAt", "liftedBy", "liftReason", "noticeAttemptedAt",
+        "noticeSentAt", "noticeFailedAt");
     assertThat(JsonPath.<String>read(history, "$.items[0].noticeSentAt")).matches(ISO_UTC);
 
     var empty = call(HISTORY, x, "{\"memberId\":\"%d\"}".formatted(b), 200);
@@ -256,6 +267,9 @@ class AdminMemberSuspensionScenarioTest {
       assertThat(call(LIFT, admin, bad, 400)).as("body=%s", bad).containsEntry("code", "VALIDATION");
     assertThat(call(HISTORY, admin, "{}", 400)).containsEntry("code", "VALIDATION");
     assertThat(call(NOTICE, admin, "{\"memberId\":\"%d\"}".formatted(user), 400)).containsEntry("code", "VALIDATION");
+    assertThat(call(NOTICE, admin,
+        "{\"memberId\":\"%d\",\"suspensionId\":\"%s\",\"resendInDoubt\":\"true\"}".formatted(user, id), 400))
+        .containsEntry("code", "VALIDATION");
 
     // 사유는 앞뒤 공백을 뺀 길이로 센다
     long other = member();
@@ -429,6 +443,87 @@ class AdminMemberSuspensionScenarioTest {
     assertThat(call(NOTICE, x, "{\"memberId\":\"%d\",\"suspensionId\":\"%s\"}".formatted(b, id), 200))
         .containsEntry("mailSent", true);
     assertThat(mailsTo(email)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("#1017-S5 정지 행 잠금을 기다리는 사이 정지가 끝나면 해제하지 않고 409다 (PR #1040 리뷰)")
+  void liftWaitsPastEnd() throws Exception {
+    long x = admin();
+    long a = member();
+    var created = call(SUSPEND, x, body(a, 1, "기간 끝"), 201);
+    Instant endsAt = Instant.parse((String) created.get("endsAt"));
+    // 잠금을 얻은 순간 시계가 끝나는 시각을 지난다
+    inTransaction(() -> doAnswer(invocation -> {
+      Object locked = invocation.callRealMethod();
+      clock.setInstant(endsAt.plusSeconds(1));
+      return locked;
+    }).when(suspensionPort).lock(any()));
+
+    assertThat(call(LIFT, x, "{\"memberId\":\"%d\",\"suspensionId\":\"%s\",\"reason\":\"해제\"}"
+        .formatted(a, created.get("suspensionId")), 409))
+        .containsEntry("message", "이미 끝났거나 바뀐 정지예요. 다시 불러와 주세요.");
+    assertThat(jdbc.queryForObject("select lifted_at from member_suspension where id=?", Timestamp.class,
+        Long.valueOf((String) created.get("suspensionId")))).isNull();
+  }
+
+  @Test
+  @DisplayName("#1017-S1 회원 행 잠금을 기다리는 사이 앞 정지가 끝나면 새 정지는 잠금을 얻은 시각부터 시작한다 (PR #1040 리뷰)")
+  void suspendWaitsPastPreviousEnd() throws Exception {
+    long x = admin();
+    long a = member();
+    Instant previousEnd = Instant.parse((String) call(SUSPEND, x, body(a, 1, "앞 정지"), 201).get("endsAt"));
+    Instant afterLock = previousEnd.plusSeconds(30);
+    doAnswer(invocation -> {
+      Object locked = invocation.callRealMethod();
+      clock.setInstant(afterLock);
+      return locked;
+    }).when(loadMemberPort).loadForSuspension(any());
+
+    var next = call(SUSPEND, x, body(a, 7, "새 정지"), 201);
+    assertThat(Instant.parse((String) next.get("startsAt"))).isEqualTo(afterLock);
+    assertThat(Instant.parse((String) next.get("endsAt"))).isEqualTo(afterLock.plus(Duration.ofDays(7)));
+  }
+
+  @Test
+  @DisplayName("#1017-S9 메일을 보낸 뒤 결과 저장이 실패하면 결과를 모르는 상태로 남고, 다시 보내기는 409 SUSPENSION_NOTICE_IN_DOUBT다. resendInDoubt로 확인하면 보낸다 (PR #1040 리뷰)")
+  void noticeResultLost() throws Exception {
+    long x = admin();
+    String email = UUID.randomUUID() + "@suspension.test";
+    long a = member(email);
+    // 메일 전송은 성공하고 그 뒤 발송 시각 저장만 한 번 실패한다
+    var failOnce = new AtomicBoolean(true);
+    inTransaction(() -> doAnswer(invocation -> {
+      MemberSuspension update = invocation.getArgument(0);
+      if (update.noticeSentAt() != null && failOnce.getAndSet(false))
+        throw new IllegalStateException("저장 실패");
+      return invocation.callRealMethod();
+    }).when(suspensionPort).update(any()));
+
+    var created = call(SUSPEND, x, body(a, 7, "광고"), 201);
+    assertThat(created).containsEntry("mailSent", false);
+    assertThat(check.findActive(a)).as("정지는 그대로다").isPresent();
+    assertThat(mailsTo(email)).hasSize(1);
+    var history = call(HISTORY, x, "{\"memberId\":\"%d\"}".formatted(a), 200);
+    assertThat(JsonPath.<String>read(history, "$.active.noticeAttemptedAt")).matches(ISO_UTC);
+    assertThat(JsonPath.<Object>read(history, "$.active.noticeSentAt")).isNull();
+    assertThat(JsonPath.<Object>read(history, "$.active.noticeFailedAt")).isNull();
+
+    String id = (String) created.get("suspensionId");
+    String notice = "{\"memberId\":\"%d\",\"suspensionId\":\"%s\"}".formatted(a, id);
+    assertThat(call(NOTICE, x, notice, 409)).containsEntry("code", "SUSPENSION_NOTICE_IN_DOUBT")
+        .containsEntry("message", "안내 메일이 갔는지 확인하지 못했어요. 회원이 이미 받았을 수 있어요. 그래도 보내려면 한 번 더 확인해 주세요.");
+    assertThat(mailsTo(email)).as("확인 없이는 다시 보내지 않는다").hasSize(1);
+
+    var resent = call(NOTICE, x,
+        "{\"memberId\":\"%d\",\"suspensionId\":\"%s\",\"resendInDoubt\":true}".formatted(a, id), 200);
+    assertThat(resent).containsEntry("mailSent", true);
+    assertThat(mailsTo(email)).as("관리자가 확인한 뒤의 두 번째 메일").hasSize(2);
+    assertThat(call(NOTICE, x, notice, 409)).containsEntry("message", "이미 안내 메일을 보냈어요.");
+  }
+
+  // 저장 어댑터는 트랜잭션 안에서만 불린다(MANDATORY). 스텁을 거는 호출도 그 검사를 지나도록 트랜잭션 안에서 건다
+  void inTransaction(Runnable stub) {
+    new TransactionTemplate(transactionManager).executeWithoutResult(status -> stub.run());
   }
 
   void failMail() {

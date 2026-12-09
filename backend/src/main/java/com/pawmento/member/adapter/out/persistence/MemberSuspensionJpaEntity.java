@@ -58,6 +58,8 @@ class MemberSuspensionJpaEntity {
 	@Column(length = MemberSuspension.REASON_MAX_LENGTH)
 	private String liftReason;
 
+	private Instant noticeAttemptedAt;
+
 	private Instant noticeSentAt;
 
 	private Instant noticeFailedAt;
@@ -82,12 +84,13 @@ class MemberSuspensionJpaEntity {
 		liftedAt = suspension.liftedAt();
 		liftedBy = suspension.liftedBy();
 		liftReason = suspension.liftReason();
+		noticeAttemptedAt = suspension.noticeAttemptedAt();
 		noticeSentAt = suspension.noticeSentAt();
 		noticeFailedAt = suspension.noticeFailedAt();
 	}
 
 	MemberSuspension toDomain() {
 		return new MemberSuspension(id, memberId, startsAt, endsAt, reason, suspendedBy, liftedAt, liftedBy, liftReason,
-				noticeSentAt, noticeFailedAt);
+				noticeAttemptedAt, noticeSentAt, noticeFailedAt);
 	}
 }

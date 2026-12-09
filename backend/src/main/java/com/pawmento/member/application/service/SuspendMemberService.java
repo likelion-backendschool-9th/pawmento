@@ -36,7 +36,7 @@ public class SuspendMemberService implements SuspendMemberUseCase {
 		MemberSuspension saved = writer.suspend(command);
 		log.info("관리자 {}가 회원 {}을 정지했습니다. 정지 {}, 끝나는 시각 {}", command.suspendedBy(), saved.memberId(),
 				saved.id(), saved.endsAt());
-		SuspensionNoticeSender.Attempt notice = notices.deliver(saved.memberId(), saved.id());
+		SuspensionNoticeSender.Attempt notice = notices.deliver(saved.memberId(), saved.id(), false);
 		if (notice.noticeSentAt() == null) {
 			log.warn("회원 {}의 정지 {} 안내 메일을 보내지 못했습니다. 결과 {}", saved.memberId(), saved.id(), notice.status());
 		}

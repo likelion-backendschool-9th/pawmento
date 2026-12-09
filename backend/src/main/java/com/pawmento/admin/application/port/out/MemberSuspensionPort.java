@@ -14,5 +14,5 @@ public interface MemberSuspensionPort {
 
   MemberSuspensionHistoryResult history(Long memberId);
 
-  SuspensionNoticeResult resendNotice(Long memberId, Long suspensionId);
+  SuspensionNoticeResult resendNotice(Long memberId, Long suspensionId, boolean resendInDoubt);
 }

@@ -1,5 +1,6 @@
 package com.pawmento.admin.adapter.in.web;
 
+import com.pawmento.admin.application.exception.SuspensionNoticeInDoubtException;
 import com.pawmento.admin.application.port.in.ListMembersUseCase;
 import com.pawmento.admin.application.port.in.LookupMemberUseCase;
 import com.pawmento.admin.application.port.in.ManageMemberSuspensionUseCase;
@@ -8,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,5 +62,15 @@ class AdminMemberController {
   SuspensionNoticeResponse resendNotice(@LoginMember Long member,
       @Valid @RequestBody ResendSuspensionNoticeRequest request) {
     return SuspensionNoticeResponse.from(suspensions.resendNotice(request.toCommand(member)));
+  }
+
+  // 결과를 모르는 메일은 다른 409와 구분해 화면이 중복 가능성을 알리고 resendInDoubt로 다시 묻게 한다 (#1017-R7, PR #1040 리뷰)
+  @ExceptionHandler(SuspensionNoticeInDoubtException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  NoticeBlocked noticeInDoubt(SuspensionNoticeInDoubtException error) {
+    return new NoticeBlocked("SUSPENSION_NOTICE_IN_DOUBT", error.getMessage());
+  }
+
+  record NoticeBlocked(String code, String message) {
   }
 }

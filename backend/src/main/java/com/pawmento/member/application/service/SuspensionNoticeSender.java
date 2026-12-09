@@ -1,63 +1,56 @@
 package com.pawmento.member.application.service;
 
-import java.time.Clock;
 import java.time.Instant;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
-import com.pawmento.member.application.port.out.LoadMemberPort;
-import com.pawmento.member.application.port.out.MemberSuspensionPort;
-import com.pawmento.member.application.port.out.SendSuspensionMailPort;
-import com.pawmento.member.domain.Member;
-import com.pawmento.member.domain.MemberSuspension;
 
 import lombok.RequiredArgsConstructor;
 
 // 정지 안내 메일 발송 절차 (#1017-R7). 처음 보내기와 다시 보내기가 함께 쓴다.
-// 새 트랜잭션에서 정지 행을 잠그고, 지금 정지이고 아직 보내지 않았을 때만 보낸 뒤 결과 시각을 남기고 커밋한다.
-// 처음 발송이 메일 서버를 기다리는 동안 다시 보내기는 잠금을 기다렸다가 결과를 보므로 메일은 한 통이다.
+// 시도 시각을 먼저 커밋하고(claim), 정지 행을 잠근 채 메일을 보내고 결과를 남긴다(send).
+// 처음 발송이 메일 서버를 기다리는 동안 누른 다시 보내기는 잠금을 기다렸다가 결과를 보므로 메일은 한 통이다.
+// send가 실패하면(메일은 갔는데 결과 저장이 실패했을 수 있음) 시도 시각만 남아 '결과를 모름'이 된다 (PR #1040 리뷰).
 // 이 정지 행만 잠그므로 쓰기 확인(잠그지 않고 읽음)과 다른 회원의 정지는 기다리지 않는다
 @Component
 @RequiredArgsConstructor
 class SuspensionNoticeSender {
 
+	private static final Logger log = LoggerFactory.getLogger(SuspensionNoticeSender.class);
+
 	enum Status {
-		SENT, FAILED, ALREADY_SENT, NOT_CURRENT
+		SENT, FAILED, ALREADY_SENT, NOT_CURRENT, IN_DOUBT
 	}
 
 	record Attempt(Status status, Instant noticeSentAt) {
 	}
 
-	private final MemberSuspensionPort suspensions;
+	private final SuspensionNoticeSteps steps;
 
-	private final LoadMemberPort loadMemberPort;
-
-	private final SendSuspensionMailPort mail;
-
-	private final Clock clock;
-
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
-	public Attempt deliver(Long memberId, Long suspensionId) {
-		MemberSuspension suspension = suspensions.lock(suspensionId)
-			.filter(found -> found.memberId().equals(memberId) && found.isActiveAt(Instant.now(clock)))
-			.orElse(null);
-		if (suspension == null) {
-			return new Attempt(Status.NOT_CURRENT, null);
+	Attempt deliver(Long memberId, Long suspensionId, boolean resendInDoubt) {
+		SuspensionNoticeSteps.Step claim = steps.claim(memberId, suspensionId, resendInDoubt);
+		if (claim.status() != SuspensionNoticeSteps.Status.CLAIMED) {
+			return attempt(claim);
 		}
-		if (suspension.noticeSentAt() != null) {
-			return new Attempt(Status.ALREADY_SENT, suspension.noticeSentAt());
+		try {
+			return attempt(steps.send(memberId, suspensionId, claim.at()));
 		}
-		String email = loadMemberPort.loadById(memberId).map(Member::getEmail).orElse(null);
-		boolean sent = email != null && mail.send(email, suspension.endsAt(), suspension.reason());
-		Instant at = Instant.now(clock);
-		if (sent) {
-			MemberSuspension updated = suspension.noticeSent(at);
-			suspensions.update(updated);
-			return new Attempt(Status.SENT, updated.noticeSentAt());
+		catch (RuntimeException e) {
+			log.warn("회원 {}의 정지 {} 안내 메일 결과를 남기지 못했습니다. 메일이 갔는지 알 수 없습니다: {}", memberId, suspensionId,
+					e.getClass().getSimpleName());
+			return new Attempt(Status.IN_DOUBT, null);
 		}
-		suspensions.update(suspension.noticeFailed(at));
-		return new Attempt(Status.FAILED, null);
+	}
+
+	private static Attempt attempt(SuspensionNoticeSteps.Step step) {
+		Status status = switch (step.status()) {
+			case SENT -> Status.SENT;
+			case FAILED -> Status.FAILED;
+			case ALREADY_SENT -> Status.ALREADY_SENT;
+			case NOT_CURRENT -> Status.NOT_CURRENT;
+			case IN_DOUBT, CLAIMED -> Status.IN_DOUBT;
+		};
+		return new Attempt(status, status == Status.SENT || status == Status.ALREADY_SENT ? step.at() : null);
 	}
 }

@@ -2,6 +2,7 @@ package com.pawmento.member.application.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,10 +37,12 @@ public class LiftMemberSuspensionService implements LiftMemberSuspensionUseCase 
 	@Override
 	@Transactional
 	public MemberSuspensionResult lift(LiftMemberSuspensionCommand command) {
-		Instant now = Instant.now(clock);
-		MemberSuspensionTargets.visible(loadMemberPort.loadById(command.memberId()), now)
+		MemberSuspensionTargets.visible(loadMemberPort.loadById(command.memberId()), Instant.now(clock))
 			.orElseThrow(MemberNotFoundException::new);
-		MemberSuspension current = suspensions.lock(command.suspensionId())
+		Optional<MemberSuspension> locked = suspensions.lock(command.suspensionId());
+		// 잠금을 얻은 뒤 시각을 읽는다. 기다리는 사이 정지가 끝났으면 해제하지 않고 충돌로 돌려준다 (PR #1040 리뷰)
+		Instant now = Instant.now(clock);
+		MemberSuspension current = locked
 			.filter(found -> found.memberId().equals(command.memberId()) && found.isActiveAt(now))
 			.orElseThrow(MemberSuspensionChangedException::new);
 		MemberSuspension lifted = current.lift(command.liftedBy(), command.reason(), now);

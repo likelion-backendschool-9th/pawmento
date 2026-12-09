@@ -45,7 +45,7 @@ public class ManageMemberSuspensionService implements ManageMemberSuspensionUseC
   @Override
   public SuspensionNoticeResult resendNotice(ResendSuspensionNoticeCommand command) {
     requireTarget(command.adminId(), command.memberId());
-    return suspensions.resendNotice(command.memberId(), command.suspensionId());
+    return suspensions.resendNotice(command.memberId(), command.suspensionId(), command.resendInDoubt());
   }
 
   // 권한을 먼저 본다. 일반 회원이 회원이 있는지를 알아낼 수 없게 한다 (#645-R5)

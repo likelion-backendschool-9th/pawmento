@@ -2,6 +2,7 @@ package com.pawmento.member.application.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,9 +33,10 @@ class MemberSuspensionWriter {
 
 	@Transactional
 	public MemberSuspension suspend(SuspendMemberCommand command) {
+		Optional<Member> locked = loadMemberPort.loadForSuspension(command.memberId());
+		// 잠금을 얻은 뒤 시각을 읽는다. 기다리는 사이 앞 정지가 끝났으면 끝난 것으로 보고 그 뒤부터 새 정지를 시작한다 (PR #1040 리뷰)
 		Instant now = Instant.now(clock);
-		Member member = MemberSuspensionTargets.visible(loadMemberPort.loadForSuspension(command.memberId()), now)
-			.orElseThrow(MemberNotFoundException::new);
+		Member member = MemberSuspensionTargets.visible(locked, now).orElseThrow(MemberNotFoundException::new);
 		if (member.getRole() == MemberRole.ADMIN) {
 			throw new AdminNotSuspendableException();
 		}

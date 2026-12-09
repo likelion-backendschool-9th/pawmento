@@ -1,6 +1,7 @@
 package com.pawmento.admin.adapter.out.member;
 
 import com.pawmento.admin.application.exception.LookupMemberNotFoundException;
+import com.pawmento.admin.application.exception.SuspensionNoticeInDoubtException;
 import com.pawmento.admin.application.port.in.MemberSuspensionHistoryResult;
 import com.pawmento.admin.application.port.in.MemberSuspensionView;
 import com.pawmento.admin.application.port.in.SuspendMemberResult;
@@ -44,9 +45,13 @@ class MemberSuspensionAdapter implements MemberSuspensionPort {
         history.items().stream().map(MemberSuspensionAdapter::view).toList());
   }
 
-  public SuspensionNoticeResult resendNotice(Long memberId, Long suspensionId) {
-    var result = found(() -> resend.resend(new ResendSuspensionNoticeCommand(memberId, suspensionId)));
-    return new SuspensionNoticeResult(result.mailSent(), result.noticeSentAt());
+  public SuspensionNoticeResult resendNotice(Long memberId, Long suspensionId, boolean resendInDoubt) {
+    try {
+      var result = found(() -> resend.resend(new ResendSuspensionNoticeCommand(memberId, suspensionId, resendInDoubt)));
+      return new SuspensionNoticeResult(result.mailSent(), result.noticeSentAt());
+    } catch (com.pawmento.member.application.exception.SuspensionNoticeInDoubtException inDoubt) {
+      throw new SuspensionNoticeInDoubtException(inDoubt.getMessage());
+    }
   }
 
   private static <T> T found(Supplier<T> call) {
@@ -59,6 +64,6 @@ class MemberSuspensionAdapter implements MemberSuspensionPort {
 
   private static MemberSuspensionView view(MemberSuspensionResult s) {
     return new MemberSuspensionView(s.suspensionId(), s.startsAt(), s.endsAt(), s.reason(), s.suspendedBy(),
-        s.liftedAt(), s.liftedBy(), s.liftReason(), s.noticeSentAt(), s.noticeFailedAt());
+        s.liftedAt(), s.liftedBy(), s.liftReason(), s.noticeAttemptedAt(), s.noticeSentAt(), s.noticeFailedAt());
   }
 }
