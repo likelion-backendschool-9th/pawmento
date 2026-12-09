@@ -206,45 +206,41 @@ function FamilyBody({ petId }: { petId: string }) {
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
         </section>
-        <section className={`${s.card} ${s.invite}`} aria-label="가족 초대">
-          {code ? (
-            <div className={s.inviteBody}>
-              <div className={s.inviteIdentity}>
-                <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
-                <h2>가족 초대</h2>
-              </div>
-              <div className={s.codeBox}>
+        <section className={`${s.card} ${s.invite}`} aria-labelledby="family-invite-title">
+          <div className={s.inviteIdentity}>
+            <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
+            <h2 id="family-invite-title">가족 초대</h2>
+          </div>
+          <div className={s.codeBox}>
+            <div className={s.codeValue} aria-live="polite">
+              {code ? (
                 <code>{code.code}</code>
-                <button type="button" className={s.action} onClick={() => copy(code.code)}>
-                  <Icon name="copy" size={15} />
-                  코드 복사
-                </button>
-              </div>
-              <p>코드를 받은 가족은 ‘초대 코드로 참여’에서 입력할 수 있어요.</p>
-              <p>
-                {dateTime(code.expiresAt)}까지 한 번만 쓸 수 있어요.
-                이 화면을 나가면 코드를 다시 볼 수 없어요.
-              </p>
-              {notice && <p role="status">{notice}</p>}
+              ) : (
+                <>
+                  <span className={s.codePlaceholder} aria-hidden="true">········</span>
+                  <span className="visually-hidden">초대 코드 발급 전</span>
+                </>
+              )}
             </div>
-          ) : (
             <button
               type="button"
-              className={s.inviteTrigger}
-              disabled={busy}
-              onClick={() => void issue()}
+              className={s.action}
+              disabled={!code && busy}
+              onClick={() => code ? copy(code.code) : void issue()}
             >
-              <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
-              <span className={s.inviteText}>
-                <strong>가족 초대</strong>
-                <small>8자리 초대 코드 만들기</small>
-              </span>
-              <span className={s.inviteArrow} aria-hidden="true">
-                <Icon name="chevron" size={17} />
-              </span>
+              <Icon name={code ? "copy" : "plus"} size={15} />
+              {code ? "코드 복사" : "코드 생성"}
             </button>
+          </div>
+          {code && (
+            <p>
+              {dateTime(code.expiresAt)}까지 한 번만 사용할 수 있어요.
+              받은 사람은 ‘초대 코드로 참여’에서 입력해 주세요.
+              이 화면을 나가면 코드를 다시 볼 수 없어요.
+            </p>
           )}
-          {issueError && <p className={`error ${s.inviteError}`} role="alert">{issueError}</p>}
+          {notice && <p role="status">{notice}</p>}
+          {issueError && <p className="error" role="alert">{issueError}</p>}
         </section>
       </div>
       <dialog
