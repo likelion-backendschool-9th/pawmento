@@ -81,8 +81,7 @@
 .accountPage .row {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
-  min-height: 52px;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 .accountPage .row > :is(svg, span):first-child {
   justify-self: center;
