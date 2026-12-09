@@ -1,6 +1,7 @@
 package com.pawmento.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -23,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -96,6 +98,7 @@ class MemberSuspensionWriteBlockScenarioTest {
 		assertThat(jdbc.queryForObject("select title from posts where id = ?", String.class, p))
 			.isEqualTo("콩이 돌봄 이야기");
 		assertThat(count("select count(*) from comments where author_id = ?", a.id())).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select body from comments where id = ?", String.class, c)).isEqualTo("토닥토닥");
 		assertThat(count("select count(*) from post_likes where member_id = ?", a.id())).isZero();
 		assertThat(count("select count(*) from reports where reporter_id = ?", a.id())).isZero();
 
@@ -148,6 +151,28 @@ class MemberSuspensionWriteBlockScenarioTest {
 		var row = jdbc.queryForMap("select ends_at, lifted_at from member_suspension where member_id = ?", a.id());
 		assertThat(((Timestamp) row.get("ends_at")).toInstant()).isEqualTo(endsAt);
 		assertThat(row.get("lifted_at")).isNull();
+	}
+
+	@Test
+	@DisplayName("#1017-S5 정지 중 403을 받은 세션으로, 관리자가 해제한 직후 다시 로그인하지 않고 글을 쓸 수 있다 (PR #1068 리뷰)")
+	void liftRestoresWritesInSameSession() throws Exception {
+		Member a = login("정지 회원");
+		pets.createReadyPet(a.id(), "콩이", "DOG", null);
+		Instant endsAt = suspend(a.id(), Duration.ofDays(7));
+		expectSuspended(mvc.perform(json(post(POSTS), a, POST_BODY)), endsAt);
+
+		var suspension = jdbc.queryForMap("select id, suspended_by from member_suspension where member_id = ?", a.id());
+		long adminId = ((Number) suspension.get("suspended_by")).longValue();
+		jdbc.update("update member set role = 'ADMIN' where id = ?", adminId);
+		expectStatus(mvc.perform(post("/api/v1/admin/members/suspensions/lift")
+			.with(jwt().jwt(j -> j.subject(String.valueOf(adminId)).claim("role", "ADMIN"))
+				.authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{"memberId":"%d","suspensionId":"%s","reason":"오신고 확인"}
+				""".formatted(a.id(), suspension.get("id")))), 200);
+
+		expectStatus(mvc.perform(json(post(POSTS), a, POST_BODY)), 201);
 	}
 
 	// 지금부터 duration 동안의 정지를 넣고 끝나는 시각을 돌려준다. 문구는 분까지만 보이므로 분 단위로 맞춘다
