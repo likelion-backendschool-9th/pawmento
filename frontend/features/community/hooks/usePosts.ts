@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
 import { ApplicationError } from "@/lib/application/ApplicationError";
@@ -10,10 +10,20 @@ import type {
   PostCategory,
   PostDetail,
   PostLike,
-  PostSummary,
   PublicPostDetail,
 } from "@/features/community/types/post";
-import { appendPosts, pickCategory } from "@/features/community/utils/postList";
+import {
+  createPostListRequest,
+  isPostListAccessLost,
+  pickCategory,
+  type PostListPosition,
+  type PostListState,
+} from "@/features/community/utils/postList";
+import {
+  clearPostListPosition,
+  readPostListPosition,
+  savePostListPosition,
+} from "@/features/community/utils/postListHistory";
 import { useOptionalSelectedPetContext } from "@/features/pet/hooks/SelectedServerPet";
 import { hasNoPet } from "@/features/pet/utils/emptyPetEntry";
 import type { createServerPetSelection } from "@/features/pet/utils/serverPetSelection";
@@ -172,7 +182,7 @@ export function usePostCommentCountChange() {
 }
 
 // 서버 카테고리. 받지 못하면 하드코딩한 값으로 대신하지 않고 오류와 "다시 시도"를 보인다.
-export function usePostCategories(api: PostApi) {
+export function usePostCategories(api: PostApi, onAccessLost?: () => void) {
   const [categories, setCategories] = useState<PostCategory[]>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -189,6 +199,7 @@ export function usePostCategories(api: PostApi) {
       })
       .catch((cause) => {
         if (cancelled) return;
+        if (isPostListAccessLost(cause)) onAccessLost?.();
         return communityFailure(cause, {
           toLogin,
           recheckPet,
@@ -201,7 +212,7 @@ export function usePostCategories(api: PostApi) {
     return () => {
       cancelled = true;
     };
-  }, [api, attempt, toLogin, recheckPet]);
+  }, [api, attempt, toLogin, recheckPet, onAccessLost]);
   const retry = useCallback(() => {
     setError("");
     setAttempt((value) => value + 1);
@@ -209,110 +220,89 @@ export function usePostCategories(api: PostApi) {
   return { categories, error, retry };
 }
 
-type Page = {
-  category: string;
-  posts: PostSummary[];
-  nextCursor: string | null;
-};
-
-// 서버 카테고리 탭과 최신순 목록, "더 보기"(#104-S2, S3).
 export function usePostList(api: PostApi, requestedCategory: string | null) {
-  const {
-    categories,
-    error: categoryError,
-    retry: retryCategories,
-  } = usePostCategories(api);
-  const [page, setPage] = useState<Page>();
-  const [pageError, setPageError] = useState<{ category: string; message: string }>();
-  const [pageAttempt, setPageAttempt] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState<{ category: string; message: string }>();
+  const { account, sessionGeneration, isHttpSessionCurrent } = useApp();
+  const accountId = account?.id;
+  const session = accountId ? changedKey(accountId, sessionGeneration, "") : undefined;
+  const { categories, error: categoryError, retry: retryCategories } =
+    usePostCategories(api, clearPostListPosition);
   const category = categories && pickCategory(categories, requestedCategory);
   // 글, 댓글 수, 좋아요가 바뀌면 목록을 첫 페이지부터 다시 받는다.
   const changes = useSyncExternalStore(subscribe, () => listRevision, () => 0);
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
+  const request = useRef<ReturnType<typeof createPostListRequest> | null>(null);
+  const [result, setResult] = useState<{
+    category: string;
+    session: string;
+    changes: number;
+    state: PostListState;
+    position?: PostListPosition;
+  }>();
 
-  useEffect(() => {
-    if (!category) return;
-    let cancelled = false;
-    api
-      .list({ category })
-      .then((value) => {
-        if (cancelled) return;
-        setPage({ category, ...value });
-        setPageError(undefined);
-      })
-      .catch((cause) => {
-        if (cancelled) return;
-        return communityFailure(cause, {
+  useLayoutEffect(() => {
+    if (!category || !session || !accountId) return;
+    let active = true;
+    let position = readPostListPosition(session, category);
+    const current = createPostListRequest({
+      category,
+      restorePages: position?.pageCount ?? 1,
+      fetchPage: api.list,
+      onChange(state) {
+        if (!isHttpSessionCurrent(accountId, sessionGeneration)) return;
+        const publish = (next: PostListState) => {
+          setResult({ category, session, changes, state: next, position });
+        };
+        if (state.kind !== "error" || !isPostListAccessLost(state.cause)) {
+          publish(state);
+          if (state.kind === "ready") position = undefined;
+          return;
+        }
+        position = undefined;
+        clearPostListPosition();
+        publish({ kind: "loading", loaded: null });
+        void communityFailure(state.cause, {
           toLogin,
           recheckPet,
           showError: () => {
-            if (cancelled) return;
-            setPageError({ category, message: message(cause, "글을 불러오지 못했어요.") });
+            if (active) publish(state);
           },
         });
-      });
+      },
+    });
+    request.current = current;
+    void current.load();
     return () => {
-      cancelled = true;
+      active = false;
+      current.cancel();
+      request.current = null;
+      // Next가 이전 화면을 보관하더라도 돌아올 때 기존 목록을 그리지 않는다.
+      setResult(undefined);
     };
-  }, [api, category, pageAttempt, changes, toLogin, recheckPet]);
+  }, [api, category, session, accountId, sessionGeneration, isHttpSessionCurrent, changes, toLogin, recheckPet]);
 
-  // 카테고리를 바꾸면 처음부터 다시 받는다. 받기 전에는 이전 카테고리의 글과 오류를 보이지 않는다.
-  const current = page && page.category === category ? page : undefined;
-  const currentError = pageError && pageError.category === category ? pageError.message : "";
-  const currentMoreError = moreError && moreError.category === category ? moreError.message : "";
-
-  const loadMore = useCallback(async () => {
-    if (!current?.nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    setMoreError(undefined);
-    try {
-      const next = await api.list({ category: current.category, cursor: current.nextCursor });
-      // 그사이 카테고리를 바꿨다 돌아와 목록을 새로 받았으면 이어 붙이지 않는다.
-      setPage((latest) =>
-        latest === current
-          ? {
-              category: current.category,
-              posts: appendPosts(current.posts, next.posts),
-              nextCursor: next.nextCursor,
-            }
-          : latest,
-      );
-    } catch (cause) {
-      await communityFailure(cause, {
-        toLogin,
-        recheckPet,
-        showError: () => setMoreError({
-          category: current.category,
-          message: message(cause, "글을 더 불러오지 못했어요."),
-        }),
-      });
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [api, current, loadingMore, toLogin, recheckPet]);
-
-  const retry = useCallback(() => {
-    if (categoryError) {
-      retryCategories();
-    } else {
-      setPageError(undefined);
-      setPageAttempt((value) => value + 1);
-    }
-  }, [categoryError, retryCategories]);
-
+  const current = result?.category === category && result?.session === session && result?.changes === changes
+    ? result
+    : undefined;
+  const state = current?.state;
+  const loaded = state && state.kind !== "initial" ? state.loaded : null;
+  const postError = state?.kind === "error"
+    ? message(state.cause, loaded ? "글을 더 불러오지 못했어요." : "글을 불러오지 못했어요.")
+    : "";
   return {
     categories,
     category,
-    posts: current?.posts,
-    nextCursor: current?.nextCursor ?? null,
-    error: categoryError || currentError,
-    loadingMore,
-    moreError: currentMoreError,
-    loadMore,
-    retry,
+    loaded,
+    error: categoryError || (loaded ? "" : postError),
+    moreError: loaded ? postError : "",
+    loadingMore: state?.kind === "loading" && !!loaded,
+    canLoadMore: state?.kind === "ready" && !!loaded?.nextCursor,
+    position: state?.kind === "ready" ? current?.position : undefined,
+    loadMore: useCallback(() => void request.current?.load(), []),
+    retry: categoryError ? retryCategories : () => void request.current?.load(true),
+    savePosition: (position: PostListPosition) => {
+      if (session && category) savePostListPosition(session, category, position);
+    },
   };
 }
 

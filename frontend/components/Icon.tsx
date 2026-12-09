@@ -37,6 +37,7 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     ),
     bookmark: <path d="M5 3h14v19l-7-5-7 5Z" />,
     comment: <path d="M21 11a9 9 0 0 1-10 9l-7 2 1-7a9 9 0 1 1 16-4Z" />,
+    commentBox: <path d="M7 4h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-6l-5 3v-3a4 4 0 0 1-3-4V8a4 4 0 0 1 4-4Zm1 6h8m-8 3h5" />,
     mic: (
       <>
         <rect x="8" y="2" width="8" height="13" rx="4" />

@@ -1,5 +1,5 @@
-// 서버 글 목록 화면의 계산. 카테고리 고르기와 "더 보기" 이어 붙이기.
-import type { PostCategory, PostSummary } from "../types/post.ts";
+import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import type { PostCategory, PostPage, PostSummary } from "../types/post.ts";
 
 // 주소의 카테고리가 서버 카테고리에 없거나 비어 있으면 첫 카테고리를 쓴다(#104-S12).
 export function pickCategory(
@@ -18,5 +18,85 @@ export function appendPosts(
   next: PostSummary[],
 ): PostSummary[] {
   const seen = new Set(current.map((post) => post.id));
-  return [...current, ...next.filter((post) => !seen.has(post.id))];
+  const posts = [...current];
+  for (const post of next) {
+    if (seen.has(post.id)) continue;
+    seen.add(post.id);
+    posts.push(post);
+  }
+  return posts;
+}
+
+export type LoadedPostList = PostPage & { pageCount: number };
+
+export type PostListState =
+  | { kind: "initial" }
+  | { kind: "loading"; loaded: LoadedPostList | null }
+  | { kind: "ready"; loaded: LoadedPostList }
+  | { kind: "error"; loaded: LoadedPostList | null; cause: unknown };
+
+export function isPostListAccessLost(cause: unknown) {
+  return cause instanceof ApplicationError &&
+    (cause.code === "UNAUTHORIZED" || cause.code === "PET_REQUIRED");
+}
+
+export function createPostListRequest({
+  category,
+  restorePages,
+  fetchPage,
+  onChange,
+}: {
+  category: string;
+  restorePages: number;
+  fetchPage: (input: { category: string; cursor?: string }) => Promise<PostPage>;
+  onChange: (state: PostListState) => void;
+}) {
+  let state: PostListState = { kind: "initial" };
+  let cancelled = false;
+
+  function publish(next: PostListState) {
+    state = next;
+    onChange(next);
+  }
+
+  return {
+    cancel() { cancelled = true; },
+    async load(retry = false) {
+      if (cancelled || state.kind === "loading" || (state.kind === "error") !== retry) return;
+      if (state.kind === "ready" && !state.loaded.nextCursor) return;
+
+      let loaded = state.kind === "initial" ? null : state.loaded;
+      publish({ kind: "loading", loaded });
+      try {
+        do {
+          const page = await fetchPage({ category, cursor: loaded?.nextCursor ?? undefined });
+          if (cancelled) return;
+          loaded = {
+            ...page,
+            posts: appendPosts(loaded?.posts ?? [], page.posts),
+            pageCount: (loaded?.pageCount ?? 0) + 1,
+          };
+        } while (loaded.nextCursor && loaded.pageCount < restorePages);
+        publish({ kind: "ready", loaded });
+      } catch (cause) {
+        if (cancelled) return;
+        publish({ kind: "error", loaded: isPostListAccessLost(cause) ? null : loaded, cause });
+      }
+    },
+  };
+}
+
+export type PostListPosition = {
+  ids: string[];
+  anchorId: string;
+  offset: number;
+  pageCount: number;
+};
+
+export function findPostListAnchor(position: PostListPosition, posts: PostSummary[]) {
+  const visible = new Set(posts.filter((post) => !post.hidden).map((post) => post.id));
+  const index = position.ids.indexOf(position.anchorId);
+  if (index === -1) return undefined;
+  return position.ids.slice(index).find((id) => visible.has(id)) ??
+    position.ids.slice(0, index).reverse().find((id) => visible.has(id));
 }
