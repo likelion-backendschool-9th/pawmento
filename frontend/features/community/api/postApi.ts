@@ -185,7 +185,7 @@ function toSummary(dto: PostSummaryDto): PostSummary {
     preview: dto.preview,
     thumbnailUrl: dto.thumbnailUrl === null ? null : toPhotoUrl(dto.thumbnailUrl),
     commentCount: toCount(dto.commentCount, "댓글"),
-    ...(typeof dto.viewCount === "number" ? { viewCount: dto.viewCount } : {}),
+    ...(dto.viewCount === undefined ? {} : { viewCount: toCount(dto.viewCount, "조회수") }),
     ...toLike(dto),
     ...toBookmark(dto),
   };
