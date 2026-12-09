@@ -15,6 +15,7 @@ import {
 } from "@/features/community/hooks/usePosts";
 import type { Comment, CommentPage } from "@/features/community/types/comment";
 import type { PublicPostDetail } from "@/features/community/types/post";
+import { formatCommentDate } from "@/features/community/utils/commentDate";
 import { isMine } from "@/features/community/utils/ownership";
 import { displayName } from "@/features/member/types/account";
 import { LifeStatus } from "@/features/shell/components/LifeUi";
@@ -105,13 +106,13 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
   const toLogin = useLoginRedirect();
   const recheckPet = useCommunityPetRecheck();
   const notifyCommentCountChange = usePostCommentCountChange();
-  const commentsSection = useRef<HTMLElement>(null);
   const commentsTitleId = useId();
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const pending = useRef(false);
   const viewGeneration = useRef(0);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<CommentPage>();
+  const [firstPageFailed, setFirstPageFailed] = useState(false);
   const [loadedRevision, setLoadedRevision] = useState<number>();
   const [count, setCount] = useState({ revision: countRevision, value: post.commentCount });
   const [editingId, setEditingId] = useState<string>();
@@ -119,6 +120,7 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
   const [actionError, setActionError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const loaded = page !== undefined;
+  const firstPageSettled = loaded || firstPageFailed;
   // 새 상세와 댓글 목록을 모두 받으면 머리의 댓글 수도 바꾼다.
   if (loadedRevision === countRevision && count.revision !== countRevision) {
     setCount({ revision: countRevision, value: post.commentCount });
@@ -138,15 +140,17 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
   }, []);
 
   useEffect(() => {
+    if (!firstPageSettled) return;
     const focusComments = () => {
       if (window.location.hash !== "#comments") return;
-      commentsSection.current?.scrollIntoView({ block: "start" });
-      commentInput.current?.focus({ preventScroll: true });
+      const input = commentInput.current;
+      input?.scrollIntoView({ block: "center" });
+      input?.focus({ preventScroll: true });
     };
     focusComments();
     window.addEventListener("hashchange", focusComments);
     return () => window.removeEventListener("hashchange", focusComments);
-  }, []);
+  }, [firstPageSettled]);
 
   useEffect(() => {
     if (listRefresh === undefined || loadedRevision === listRefresh) return;
@@ -170,10 +174,11 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
           }
         }
         if (!isCurrent()) return;
-        return handleFailure(failure, () => {
+        await handleFailure(failure, () => {
           if (!isCurrent() || loadedRevision !== undefined) return;
           setListError(failure instanceof Error ? failure.message : "댓글을 불러오지 못했어요.");
         });
+        if (isCurrent() && loadedRevision === undefined) setFirstPageFailed(true);
       });
     return () => { cancelled = true; };
   }, [api, postId, loadedRevision, listRefresh, getCommentRefresh, attempt, checkForHiddenPost, handleFailure]);
@@ -296,8 +301,9 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
     }, { onNotFound: () => showMissingComment(commentId, finish) });
   }
 
+  const today = new Date();
   return (
-    <section id="comments" ref={commentsSection} className={styles.comments} aria-labelledby={commentsTitleId}>
+    <section id="comments" className={styles.comments} aria-labelledby={commentsTitleId}>
       <h2 id={commentsTitleId}>댓글 <span>{displayedCount}</span></h2>
       <LifeStatus error={listError || actionError} loading={!loaded} />
       {listError && (
@@ -321,7 +327,7 @@ export function ServerPostComments({ api, post, commentRefresh, getCommentRefres
                       {mine && !item.authorWithdrawn ? <Link href="/me">{item.author}</Link> : item.author}
                     </strong>
                     <time dateTime={item.createdAt}>
-                      {new Date(item.createdAt).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}
+                      {formatCommentDate(item.createdAt, today)}
                     </time>
                     {item.edited && <span>수정됨</span>}
                     {mine && editingId !== item.id && (
