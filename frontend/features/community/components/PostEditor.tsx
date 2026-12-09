@@ -378,9 +378,9 @@ function ServerPostForm({
           <Link
             className={styles.back}
             href={post ? `/community/${post.id}` : `/community?category=${encodeURIComponent(listCategory)}`}
+            aria-label={post ? "게시글 상세로 돌아가기" : `${listCategoryName} 목록으로 돌아가기`}
           >
-            <Icon name="arrow" size={17} />
-            {post ? "게시글 상세" : `${listCategoryName} 목록`}
+            <Icon name="arrow" size={20} />
           </Link>
           <button className={styles.submit} type="submit" disabled={!canSubmit} aria-busy={busy}>
             <span>{post ? "저장" : "등록"}</span>

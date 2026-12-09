@@ -36,7 +36,7 @@
 .back {
   display: flex;
   align-items: center;
-  gap: .43rem;
+  min-width: 44px;
   min-height: 44px;
   color: var(--editor-accent);
   font-size: .81rem;
@@ -48,10 +48,6 @@
   transform: rotate(180deg);
 }
 
-.back:hover {
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
 
 .submit {
   display: grid;
