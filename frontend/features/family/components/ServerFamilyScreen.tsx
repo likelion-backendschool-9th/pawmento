@@ -12,7 +12,7 @@ import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
 import s from "./ServerFamilyScreen.module.css";
 import { messageOf } from "../../shell/utils/presentation";
 import type { FamilyList, FamilyMemberRow, FamilyPerson } from "../types/serverFamily";
-import { forgetInviteCode, recallInviteCode, rememberInviteCode, type InviteCodeStore } from "../utils/inviteCodeMemory";
+import { createInviteCodeRestore, forgetInviteCode, rememberInviteCode, type InviteCodeStore } from "../utils/inviteCodeMemory";
 
 type LoadError = { message: string; retry: boolean };
 type IssuedInvite = { code: string; receivedAt: number; deadline: number };
@@ -67,6 +67,8 @@ function FamilyBody({ petId }: { petId: string }) {
   const href = `/pets/manage/${encodeURIComponent(petId)}/family`;
   const server = sessionReady && sessionSource === "http" && !!account;
   const accountId = account?.id ?? "";
+  // 기억한 코드의 확인과 새 발급·내보내기의 순서를 맞춘다 (#1084 리뷰)
+  const [inviteRestore] = useState(createInviteCodeRestore);
 
   // 상태는 서버 응답이 온 뒤의 콜백에서만 바꾼다
   useEffect(() => {
@@ -77,20 +79,14 @@ function FamilyBody({ petId }: { petId: string }) {
         if (!active) return;
         setFamily(result);
         // 소유주면 이 브라우저에 기억한 코드를 서버에 다시 확인해, 남아 있으면 같은 코드를 보여 준다 (#1079, 12/9 QA)
-        const remembered = result.owner.memberId === accountId
-          ? recallInviteCode(browserStore(), accountId, petId, Date.now())
-          : null;
-        if (remembered) {
+        // 확인하는 사이 새 코드를 만들면 늦게 온 결과는 버린다 (#1084 리뷰)
+        if (result.owner.memberId === accountId) {
           const requestedAt = performance.now();
-          dependencies.family.checkCode(petId, remembered.code).then(
-            (remainingMs) => {
-              if (!active) return;
-              if (remainingMs > 0) {
-                setInvite({ code: remembered.code, receivedAt: performance.now(), deadline: requestedAt + remainingMs });
-              } else {
-                // 만료됐거나 다른 기기에서 새 코드를 만들어 지워진 코드다
-                forgetInviteCode(browserStore(), accountId, petId);
-              }
+          inviteRestore.restore(browserStore(), accountId, petId, Date.now(),
+            (code) => dependencies.family.checkCode(petId, code)).then(
+            (restored) => {
+              if (active && restored)
+                setInvite({ code: restored.code, receivedAt: performance.now(), deadline: requestedAt + restored.remainingMs });
             },
             () => {
               // 확인하지 못하면 기억한 코드를 보여 주지 않는다. 새로 만들면 예전 코드는 서버에서 지워진다
@@ -116,7 +112,7 @@ function FamilyBody({ petId }: { petId: string }) {
     return () => {
       active = false;
     };
-  }, [server, dependencies, petId, attempt, accountId]);
+  }, [server, dependencies, petId, attempt, accountId, inviteRestore]);
 
   // 대상이 정해져 내용이 그려진 뒤에 팝업을 연다
   useEffect(() => {
@@ -130,6 +126,8 @@ function FamilyBody({ petId }: { petId: string }) {
   }, [copyToast]);
 
   async function issue() {
+    // 진행 중인 복원 확인이 새 코드를 예전 코드로 덮지 않게 한다 (#1084 리뷰)
+    inviteRestore.invalidate();
     setBusy(true);
     setIssueError("");
     setCopyError("");
@@ -158,6 +156,8 @@ function FamilyBody({ petId }: { petId: string }) {
 
   // 새로: 소유주가 가족을 내보낸다. 끝나면 목록을 다시 불러온다
   async function removeMember(memberId: string) {
+    // 내보내면 서버가 코드를 모두 지운다. 진행 중인 복원 결과도 버린다
+    inviteRestore.invalidate();
     setBusy(true);
     setActionError("");
     try {
