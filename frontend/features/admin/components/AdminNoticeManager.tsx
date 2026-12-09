@@ -44,9 +44,15 @@ export function AdminNoticeManager({ source, href, loginHref }: {
   // 사용자가 페이지 이동·다른 공지·새 공지를 요청할 때마다 올린다. 주소가 바뀌기 전에 도착한 저장·삭제 응답도
   // 요청을 보낸 뒤 이 값이 바뀌었으면 선택과 주소를 바꾸지 않는다 (PR #1102 재리뷰)
   const intent = useRef(0);
+  // 사용자가 페이지를 옮기거나 새 공지를 눌러 선택을 놓는 중이다. 주소가 바뀌기 전에는 이전 주소의 고른 공지가
+  // 목록에 없어 보이므로, 그 주소를 정리하는 replace가 새 이동을 덮어쓰지 않게 한다 (PR #1102 재리뷰)
+  const leaving = useRef(false);
   const listKey = `${requestedPage}\n${refresh}`;
   // 뒤로 가기처럼 버튼 밖에서 주소가 바뀐 것도 새 요청으로 본다
-  useEffect(() => { intent.current += 1; }, [requestedPage, selectedId]);
+  useEffect(() => {
+    intent.current += 1;
+    leaving.current = false;
+  }, [requestedPage, selectedId]);
 
   useEffect(() => {
     if (denied) return;
@@ -75,7 +81,7 @@ export function AdminNoticeManager({ source, href, loginHref }: {
   // 읽을 수 없는 notice 값은 고른 공지가 없는 것으로 본다
   const pending = selectedId !== null && !selected && !missing && current?.state !== "error";
   useEffect(() => {
-    if (missing) router.replace(href({ page }), { scroll: false });
+    if (missing && !leaving.current) router.replace(href({ page }), { scroll: false });
   }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (denied) return <section className={styles.panel} aria-labelledby="admin-notice-list">
@@ -115,6 +121,7 @@ export function AdminNoticeManager({ source, href, loginHref }: {
         <h2 id="admin-notice-list">공지 목록</h2>
         <button className="button primary" type="button" onClick={() => {
           moveIntent();
+          leaving.current = true;
           setEditing(null);
           setBlank((value) => value + 1);
           setMessage("");
@@ -130,8 +137,9 @@ export function AdminNoticeManager({ source, href, loginHref }: {
         <thead><tr>{["제목", "작성 시각", "수정 시각"].map((label) => <th key={label} scope="col"
           className={label === "제목" ? undefined : styles.nowrap}>{label}</th>)}</tr></thead>
         <tbody>{data.items.map((item) => <tr key={item.id}>
-          <td><Link href={href({ page, noticeId: item.id })} scroll={false} onClick={() => {
-            moveIntent();
+          <td><Link href={href({ page, noticeId: item.id })} scroll={false} onNavigate={() => {
+            // 새 탭으로 열면(Cmd/Ctrl+클릭) 이 탭은 옮기지 않으므로, 이 탭에서 다른 공지로 옮길 때만 올린다
+            if (item.id !== selectedId) moveIntent();
             setMessage("");
           }}
             aria-current={item.id === selectedId ? "true" : undefined}>{item.title}</Link></td>
@@ -144,6 +152,7 @@ export function AdminNoticeManager({ source, href, loginHref }: {
         onChange={(next) => {
           // 사용자가 페이지를 옮기면 고른 공지를 놓는다. 같은 페이지를 다시 읽어 밀린 공지는 그대로 둔다 (#1065-R6)
           moveIntent();
+          leaving.current = true;
           setEditing(null);
           setMessage("");
           router.push(href({ page: next }), { scroll: false });
