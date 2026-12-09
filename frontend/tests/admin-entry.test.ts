@@ -49,7 +49,10 @@ test("#791-S2 예시 신고 처리·기각의 사유, 대상 상태와 집계를
   const initial = createAdminPreview();
   const processed = resolvePreviewReport(initial.reports, "1004", "처리 완료", "검토 완료");
   const dismissed = resolvePreviewReport(processed, "1003", "기각", "조치 대상 아님");
-  assert.deepEqual(reportCounts(dismissed), { "대기": 1, "처리 완료": 2, "기각": 1 });
+  // 1004와 같은 글의 1000·990은 묶지 않았으므로 대기로 남고, 글 숨김은 같은 글 신고 모두에 보인다 (#1088)
+  assert.deepEqual(reportCounts(dismissed), { "대기": 3, "처리 완료": 2, "기각": 1 });
+  assert.deepEqual(processed.filter(({ id }) => id === "1000" || id === "990").map(({ status, targetStatus }) => [status, targetStatus]),
+    [["대기", "숨김"], ["대기", "숨김"]]);
   assert.equal(processed[0].memo, "검토 완료");
   assert.equal(processed[0].targetStatus, "숨김");
   assert.equal(dismissed[1].memo, "조치 대상 아님");
@@ -59,7 +62,7 @@ test("#791-S2 예시 신고 처리·기각의 사유, 대상 상태와 집계를
 });
 
 test("#645-S11 예시 신고를 초기화하고 두 기간의 공통 날짜 값을 유지한다", () => {
-  assert.deepEqual(reportCounts(createAdminPreview().reports), { "대기": 3, "처리 완료": 1, "기각": 0 });
+  assert.deepEqual(reportCounts(createAdminPreview().reports), { "대기": 5, "처리 완료": 1, "기각": 0 });
   assert.equal(createAdminPreview().reports[0].targetStatus, "공개");
   assert.deepEqual(previewDays(30).slice(-7), previewDays(7));
 });
@@ -73,8 +76,11 @@ test("#791-S1 데모 신고 목록을 상태별로 페이지를 나누고 원문
 
   const second = previewReportPage(reports, { status: "PENDING", cursor: first.nextCursor });
   assert.deepEqual(second.items.map(({ reportId, snapshotTitle, snapshotExpired }) => [reportId, snapshotTitle, snapshotExpired]),
-    [["1002", null, true]]);
-  assert.equal(second.nextCursor, null);
+    [["1002", null, true], ["1000", "반복 광고 게시글", false]]);
+  assert.equal(second.nextCursor, "1000");
+  const third = previewReportPage(reports, { status: "PENDING", cursor: second.nextCursor });
+  assert.deepEqual(third.items.map(({ reportId }) => reportId), ["990"]);
+  assert.equal(third.nextCursor, null);
   assert.deepEqual(previewReportPage(reports, { status: "DISMISSED", cursor: null }), { items: [], nextCursor: null });
 });
 
@@ -269,6 +275,6 @@ test("#666-S3 401은 로그인, 403은 권한 오류로 구분하고 데모는 �
   const demo = createPreviewReportSource(createAdminPreview().reports);
   const first = await demo.list({ status: "PENDING", cursor: null });
   const second = await demo.list({ status: "PENDING", cursor: first.nextCursor });
-  assert.deepEqual([...first.items, ...second.items].map(({ reportId }) => reportId), ["1004", "1003", "1002"]);
+  assert.deepEqual([...first.items, ...second.items].map(({ reportId }) => reportId), ["1004", "1003", "1002", "1000"]);
   assert.deepEqual((await demo.list({ status: "RESOLVED", cursor: null })).items.map(({ reportId }) => reportId), ["1001"]);
 });

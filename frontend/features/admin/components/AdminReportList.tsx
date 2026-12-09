@@ -9,7 +9,7 @@ import {
 } from "../types/adminReport";
 import {
   formatReportTime, parseReportListSearch, previousCursor, rememberNext, reportListLoad, reportStatusLabels,
-  reportTargetStateLabels, type CursorHistory, type ReportListLoad, type ReportListLoadAction,
+  reportTargetStateLabels, samePendingBadge, type CursorHistory, type ReportListLoad, type ReportListLoadAction,
 } from "../utils/reportListState";
 import styles from "./AdminWorkspace.module.css";
 
@@ -118,10 +118,12 @@ export function ReportRows({ rows, labelledBy, rowHref, selectedId }: {
     <tbody>{rows.map((row) => {
       // 만료 여부는 제목이 비었는지가 아니라 snapshotExpired로 판단한다 (#666-R2)
       const title = row.snapshotExpired ? "보관 기간이 지나 제목을 볼 수 없어요" : row.snapshotTitle;
+      const badge = samePendingBadge(row);
       return <tr key={row.reportId}>
         <th scope="row">{rowHref
           ? <Link href={rowHref(row)} scroll={false} aria-current={row.reportId === selectedId ? "true" : undefined}>{title}</Link>
-          : row.snapshotExpired ? <span className={styles.muted}>{title}</span> : title}</th>
+          : row.snapshotExpired ? <span className={styles.muted}>{title}</span> : title}
+        {badge && <span className={styles.sameBadges}><span className={styles.badge} data-pending>{badge}</span></span>}</th>
         <td>{REPORT_REASON_LABELS[row.reasonType]}</td>
         <td className={styles.nowrap}>{formatReportTime(row.createdAt)}</td>
         <td><span className={styles.badge} data-pending={row.status === "PENDING" || undefined}>{reportStatusLabels[row.status]}</span></td>

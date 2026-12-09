@@ -19,6 +19,8 @@ export type ReportResolution = Exclude<ReportStatus, "대기">;
 
 export type PreviewReport = {
   id: string;
+  /** 같은 글 신고끼리 같은 값이다 (#1088). 없으면 신고마다 다른 글로 본다 */
+  targetId?: string;
   title: string;
   reasonType: ReportReasonType;
   reason: string;
@@ -47,10 +49,13 @@ export { parseQuestionSearch } from "./questionListState.ts";
 
 export type PreviewQuestion = AdminQuestionRow;
 
+// 데모 관리자. 처리자 ID와 내가 한 신고(#1088-R2 mine)에 쓴다
+const PREVIEW_ADMIN_ID = "예시-1";
+
 // 예시 신고 ID는 API의 reportId처럼 숫자이고, 커서 이동을 확인하도록 내림차순으로 둔다 (#666 화면과 데이터 흐름)
 const reportRows: Omit<PreviewReport, "reason">[] = [
   {
-    id: "1004", title: "반복 광고 게시글", reasonType: "SPAM", createdAt: "2026-12-05T05:02:00Z", received: "12.05 14:02", status: "대기",
+    id: "1004", targetId: "10040", title: "반복 광고 게시글", reasonType: "SPAM", createdAt: "2026-12-05T05:02:00Z", received: "12.05 14:02", status: "대기",
     targetStatus: "공개", reporterId: "예시-101", authorId: "예시-102", reasonDetail: "같은 홍보 글을 하루에 여러 번 올려요",
     // 접수 뒤 버전이 오른 공개 글. 버전 안내를 데모에서 보이게 한다 (#745-R4)
     categoryCode: "LIFE", snapshotVersion: 2, targetVersion: 4,
@@ -81,6 +86,19 @@ const reportRows: Omit<PreviewReport, "reason">[] = [
     reporterId: "예시-102", authorId: "예시-101", reasonDetail: "광고예요",
     categoryCode: "LIFE", snapshotVersion: 3, targetVersion: 4, processedAt: "2026-12-05T03:10:00Z",
   },
+  // 1004와 같은 글의 대기 신고 (#1088-R4). 1000은 다른 버전을 신고했고, 990은 데모 관리자(예시-1)가 신고해 묶지 않는다
+  {
+    id: "1000", targetId: "10040", title: "반복 광고 게시글", reasonType: "SPAM", createdAt: "2026-12-05T01:30:00Z", received: "12.05 10:30",
+    status: "대기", targetStatus: "공개", reporterId: "예시-103", authorId: "예시-102", reasonDetail: "광고 글이 계속 올라와요",
+    categoryCode: "LIFE", snapshotVersion: 1, targetVersion: 4,
+    snapshot: { title: "반복 광고 게시글", body: "반려동물 용품을 할인 중입니다." },
+  },
+  {
+    id: "990", targetId: "10040", title: "반복 광고 게시글", reasonType: "SPAM", createdAt: "2026-12-05T00:50:00Z", received: "12.05 09:50",
+    status: "대기", targetStatus: "공개", reporterId: PREVIEW_ADMIN_ID, authorId: "예시-102", reasonDetail: null,
+    categoryCode: "LIFE", snapshotVersion: 2, targetVersion: 4,
+    snapshot: { title: "반복 광고 게시글", body: "반려동물 용품을 할인 중입니다. 구매 문의는 홍보 계정에 남겨 주세요." },
+  },
 ];
 // 사유 문구는 사용자 신고 화면의 사유 이름을 그대로 쓴다 (#666-R2)
 const reports: PreviewReport[] = reportRows.map((row) => ({ ...row, reason: REPORT_REASON_LABELS[row.reasonType] }));
@@ -101,16 +119,22 @@ export function toApiReportStatus(status: ReportStatus): AdminReportStatus {
   return previewStatus[status];
 }
 
-export function toAdminReportRow(report: PreviewReport): AdminReportRow {
+const previewTargetId = (report: PreviewReport) => report.targetId ?? `${report.id}0`;
+const samePendingOf = (reports: PreviewReport[], report: PreviewReport) => reports.filter((other) =>
+  other.status === "대기" && previewTargetId(other) === previewTargetId(report));
+
+// reports를 주면 같은 글 대기 수를 싣는다 (#1088-R1)
+export function toAdminReportRow(report: PreviewReport, reports?: PreviewReport[]): AdminReportRow {
   return {
     reportId: report.id, status: previewStatus[report.status], reasonType: report.reasonType, createdAt: report.createdAt,
     snapshotTitle: report.snapshot?.title ?? null, snapshotExpired: !report.snapshot, targetState: previewTargetState[report.targetStatus],
+    targetPendingCount: reports ? samePendingOf(reports, report).length : null,
   };
 }
 
 // 예시 데이터도 실제 API처럼 상태 하나를 신고 ID 내림차순으로, 한 페이지 2건씩 커서로 나눈다 (#666 화면과 데이터 흐름)
 export function previewReportPage(reports: PreviewReport[], { status, cursor }: AdminReportListQuery): AdminReportPage {
-  const rows = reports.map(toAdminReportRow).filter((row) => row.status === status
+  const rows = reports.map((report) => toAdminReportRow(report, reports)).filter((row) => row.status === status
     && (cursor === null || BigInt(row.reportId) < BigInt(cursor)))
     .sort((a, b) => (BigInt(b.reportId) > BigInt(a.reportId) ? 1 : -1));
   const items = rows.slice(0, 2);
@@ -128,21 +152,33 @@ export function createPreviewReportSource(
   };
   return {
     list: async (query) => previewReportPage(reports, query),
-    detail: async (reportId) => toPreviewReportDetail(find(reportId)),
-    async decide(reportId, { resolution, note }) {
+    detail: async (reportId) => toPreviewReportDetail(find(reportId), reports),
+    async decide(reportId, { resolution, note, alsoDecide = [] }) {
+      const report = find(reportId);
       // 실제 API처럼 대기 신고만 처리하고, 이미 처리됐으면 409와 같은 코드다
-      if (find(reportId).status !== "대기") throw new ApplicationError("CONFLICT", "이미 처리된 신고예요.");
-      const next = resolvePreviewReport(reports, reportId, resolution === "DISMISSED" ? "기각" : "처리 완료", note);
+      if (report.status !== "대기") throw new ApplicationError("CONFLICT", "이미 처리된 신고예요.");
+      // 묶은 신고가 같은 글의 대기 신고가 아니면 409, 데모 관리자가 신고한 것이면 403이다 (#1088-R3)
+      const also = alsoDecide.map(({ reportId: id, version }) => {
+        const other = reports.find((candidate) => candidate.id === String(id));
+        if (!other || other.status !== "대기" || version !== 0 || previewTargetId(other) !== previewTargetId(report)) {
+          throw new ApplicationError("CONFLICT", "이미 처리된 신고예요.");
+        }
+        return other;
+      });
+      if ([report, ...also].some(({ reporterId }) => reporterId === PREVIEW_ADMIN_ID)) {
+        throw new ApplicationError("FORBIDDEN", "본인이 신고한 건은 처리할 수 없어요.");
+      }
+      const next = resolvePreviewReport(reports, reportId, resolution === "DISMISSED" ? "기각" : "처리 완료", note,
+        also.map(({ id }) => id));
       onChange?.(next);
-      return toPreviewReportDetail(next.find(({ id }) => id === reportId)!);
+      return { ...toPreviewReportDetail(next.find(({ id }) => id === reportId)!, next), alsoDecidedCount: also.length };
     },
   };
 }
 
-const PREVIEW_ADMIN_ID = "예시-1";
-
-// 예시 신고를 상세 API 모양으로 바꾼다 (#745-R4). 만료면 스냅샷과 사유 상세가 없다 (#92-R2)
-export function toPreviewReportDetail(report: PreviewReport): AdminReportDetailItem {
+// 예시 신고를 상세 API 모양으로 바꾼다 (#745-R4). 만료면 스냅샷과 사유 상세가 없다 (#92-R2).
+// 같은 글의 다른 대기 신고는 ID 오름차순이고 대기 신고의 버전은 0이다 (#1088-R2)
+export function toPreviewReportDetail(report: PreviewReport, reports: PreviewReport[] = [report]): AdminReportDetailItem {
   const processed = report.status !== "대기";
   return {
     reportId: report.id, targetId: `${report.id}0`, reporterId: report.reporterId, authorId: report.authorId,
@@ -157,6 +193,14 @@ export function toPreviewReportDetail(report: PreviewReport): AdminReportDetailI
     processedBy: processed ? PREVIEW_ADMIN_ID : null,
     processedAt: processed ? report.processedAt ?? report.createdAt : null,
     resolutionNote: processed ? report.memo ?? "" : null,
+    samePending: samePendingOf(reports, report).filter(({ id }) => id !== report.id)
+      .sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? 1 : -1))
+      .map((other) => ({
+        reportId: other.id, version: 0, reasonType: other.reasonType, createdAt: other.createdAt,
+        sameVersion: other.snapshotVersion === report.snapshotVersion, mine: other.reporterId === PREVIEW_ADMIN_ID,
+      })),
+    samePendingMore: false,
+    alsoDecidedCount: null,
   };
 }
 
@@ -336,18 +380,22 @@ export function createAdminPreview(): { reports: PreviewReport[]; questions: Pre
   return { reports, questions };
 }
 
-export function resolvePreviewReport(reports: PreviewReport[], id: string, status: ReportResolution, memo: string) {
-  return reports.map((report) => report.id === id && report.status === "대기"
-    ? {
-      ...report,
-      status,
-      memo,
-      processedAt: new Date().toISOString(),
-      // 공개 글을 숨기면 실제 숨김처럼 글 버전도 오른다 (#864-R2)
-      ...(status === "처리 완료" && report.targetStatus === "공개"
-        ? { targetStatus: "숨김" as const, targetVersion: report.targetVersion + 1 } : {}),
-    }
-    : report);
+// alsoIds는 같은 결과로 함께 처리할 같은 글 신고다 (#1088-R3). 글 상태는 같은 글 신고 모두에 반영한다
+export function resolvePreviewReport(
+  reports: PreviewReport[], id: string, status: ReportResolution, memo: string, alsoIds: string[] = [],
+) {
+  const main = reports.find((report) => report.id === id && report.status === "대기");
+  if (!main) return reports;
+  const ids = new Set([id, ...alsoIds]);
+  const processedAt = new Date().toISOString();
+  // 공개 글을 숨기면 실제 숨김처럼 글 버전도 오른다 (#864-R2)
+  const hides = status === "처리 완료" && main.targetStatus === "공개";
+  return reports.map((report) => {
+    const decided = ids.has(report.id) && report.status === "대기" ? { status, memo, processedAt } : {};
+    const hidden = hides && previewTargetId(report) === previewTargetId(main)
+      ? { targetStatus: "숨김" as const, targetVersion: main.targetVersion + 1 } : {};
+    return { ...report, ...decided, ...hidden };
+  });
 }
 
 export function reportCounts(reports: PreviewReport[]) {
@@ -399,7 +447,7 @@ export function createPreviewOverviewSource(reports: PreviewReport[]): AdminOver
 }
 
 function previewReportPendingRows(reports: PreviewReport[]) {
-  return reports.map(toAdminReportRow).filter((row) => row.status === "PENDING")
+  return reports.map((report) => toAdminReportRow(report, reports)).filter((row) => row.status === "PENDING")
     .sort((a, b) => (BigInt(b.reportId) > BigInt(a.reportId) ? 1 : -1));
 }
 

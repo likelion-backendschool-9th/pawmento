@@ -2,8 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { REPORT_REASON_LABELS } from "@/features/report/api/reportApi";
-import type { AdminReportDetailItem, AdminReportDetailSource, AdminReportSnapshotImage } from "../types/adminReport";
-import { REPORT_NOTE_ERROR, isDecided, reportDecideFailure, reportDecision } from "../utils/reportDecideState";
+import type {
+  AdminReportDetailItem, AdminReportDetailSource, AdminReportSamePending, AdminReportSnapshotImage,
+} from "../types/adminReport";
+import {
+  REPORT_NOTE_ERROR, isDecided, reportBundleDoneMessage, reportDecideFailure, reportDecision,
+} from "../utils/reportDecideState";
 import {
   reportCategoryLabel, reportDetailFailure, reportSnapshotImageSlots, reportTargetNotices, type ReportDetailFailure,
 } from "../utils/reportDetailState";
@@ -17,10 +21,12 @@ type Result = { state: "ready"; detail: AdminReportDetailItem } | { state: Repor
 
 // 데모와 실제가 함께 쓰는 신고 상세. 출처와 회원 조회로 넘기는 방법은 진입점에서 받는다 (#745-R2·R3·R4·R5).
 // 대기 신고면 아래에 처리 영역을 둔다 (#746-R1). 신고마다 key로 새로 그린다
-export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpenMember, onDecided }: {
+export function AdminReportDetail({ source, reportId, listHref, reportHref, loginHref, onOpenMember, onDecided }: {
   source: AdminReportDetailSource;
   reportId: string;
   listHref: string;
+  /** 같은 글의 다른 대기 신고 상세 주소 (#1088-R2). 없으면 신고 ID를 글자로만 보인다 */
+  reportHref?: (reportId: string) => string;
   loginHref?: string;
   onOpenMember?: (memberId: string) => void;
   /** 저장이 끝나면(성공·409·응답 확인 실패) 목록을 같은 조건으로 다시 읽게 한다 (#746-R2). 다른 신고로 옮긴 뒤에도 부른다 */
@@ -30,6 +36,8 @@ export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpe
   // 처리 입력은 상세를 다시 읽어도 남도록 상세 본문이 아니라 여기에 둔다 (#746-R3)
   const [input, setInput] = useState<ReportDecideInput>(initialDecideInput);
   const [saving, setSaving] = useState(false);
+  // 묶어 처리한 뒤의 안내 (#1088-R4)
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
   // 같은 렌더링 안의 두 번째 클릭도 막는다 (#746-S1)
   const savingNow = useRef(false);
   // 다른 신고를 열어 이 상세가 사라지면 늦은 저장 응답은 화면을 바꾸지 않는다 (#746-R3)
@@ -61,7 +69,7 @@ export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpe
 
   async function save(detail: AdminReportDetailItem) {
     if (savingNow.current) return;
-    const decision = reportDecision(detail, input.resolution, input.note);
+    const decision = reportDecision(detail, input.resolution, input.note, input.bundle);
     if (!decision) {
       setInput({ ...input, message: REPORT_NOTE_ERROR, conflict: false });
       return;
@@ -76,8 +84,10 @@ export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpe
       onDecided?.();
       if (!mounted.current) return;
       // 처리 API가 바뀐 상세를 돌려주므로 따로 다시 조회하지 않는다. 아직 대기면 결과를 확인하지 못한 것이라 다시 읽는다 (#746-R2)
-      if (isDecided(decided)) show({ state: "ready", detail: decided });
-      else reload();
+      if (isDecided(decided)) {
+        show({ state: "ready", detail: decided });
+        setDoneMessage(reportBundleDoneMessage(decided));
+      } else reload();
     } catch (cause) {
       const failure = reportDecideFailure(cause);
       if (failure.kind === "conflict" || failure.kind === "unconfirmed") onDecided?.();
@@ -120,10 +130,14 @@ export function AdminReportDetail({ source, reportId, listHref, loginHref, onOpe
     </div>}
     {result?.state === "forbidden" && <p role="alert">관리자 권한이 필요해요.</p>}
     {result?.state === "ready" && <DetailBody detail={result.detail} onOpenMember={onOpenMember}>
+      {/* 처리 영역 위에 둔다. 처리 뒤 응답에도 그 사이 들어온 신고가 보인다 (#1088-R2, #1088-S6) */}
+      <SamePending detail={result.detail} reportHref={reportHref} />
+      {doneMessage && result.detail.status !== "PENDING" && <p role="status">{doneMessage}</p>}
       {result.detail.status === "PENDING" && <AdminReportDecideForm detail={result.detail} input={input} saving={saving}
         onChange={setInput} onSubmit={() => { void save(result.detail); }} onReload={() => {
-          // 409 뒤 ‘최신 불러오기’. 다시 읽은 신고가 대기면 입력이 남고 새 version으로 저장한다 (#746-R3)
-          setInput((current) => ({ ...current, message: null, conflict: false }));
+          // 409 뒤 ‘최신 불러오기’. 다시 읽은 신고가 대기면 입력이 남고 새 version으로 저장한다 (#746-R3).
+          // 묶을 신고는 새 상세로 바뀌므로 체크는 끈다 (#1088-R4)
+          setInput((current) => ({ ...current, message: null, conflict: false, bundle: false }));
           reload();
         }} />}
     </DetailBody>}
@@ -203,6 +217,28 @@ function DetailBody({ detail, onOpenMember, children }: {
     </div>}
     {children}
   </>;
+}
+
+// 같은 글의 다른 대기 신고 표 (#1088-R2). 0건이거나 응답에 없으면 두지 않는다
+function SamePending({ detail, reportHref }: { detail: AdminReportDetailItem; reportHref?: (reportId: string) => string }) {
+  const items: AdminReportSamePending[] = detail.samePending ?? [];
+  if (items.length === 0) return null;
+  return <div>
+    <h3 id="admin-report-same-pending">같은 글의 다른 대기 신고 {items.length}건</h3>
+    <div className={styles.tableWrap}><table className={styles.reportTable} aria-labelledby="admin-report-same-pending">
+      <thead><tr>{["신고 ID", "사유", "접수 시각 (KST)"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{items.map((item) => <tr key={item.reportId}>
+        <th scope="row">{reportHref ? <Link href={reportHref(item.reportId)} scroll={false}>{item.reportId}</Link> : item.reportId}
+          {(!item.sameVersion || item.mine) && <span className={styles.sameBadges}>
+            {!item.sameVersion && <span className={styles.badge}>다른 버전</span>}
+            {item.mine && <span className={styles.badge}>내가 신고함</span>}
+          </span>}</th>
+        <td>{REPORT_REASON_LABELS[item.reasonType]}</td>
+        <td className={styles.nowrap}>{formatReportTime(item.createdAt)}</td>
+      </tr>)}</tbody>
+    </table></div>
+    {detail.samePendingMore && <p className={styles.muted}>50건까지 보여요. 나머지는 이 처리 뒤에 다시 열어 처리해 주세요.</p>}
+  </div>;
 }
 
 // 신고 당시 이미지 (#865-R3). 썸네일을 누르면 원본이 새 탭에서 열린다. 썸네일을 불러오지 못한 자리는 안내를 보이되
