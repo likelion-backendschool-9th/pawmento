@@ -98,7 +98,7 @@ class AdminReportDetailScenarioTest {
 		assertThat(json.properties().stream().map(Map.Entry::getKey).toList()).containsExactlyInAnyOrder("reportId",
 				"targetType", "targetId", "reporterId", "authorId", "status", "reasonType", "reasonDetail",
 				"createdAt", "version", "snapshotExpired", "snapshot", "targetState", "targetVersion", "processedBy",
-				"processedAt", "resolutionNote");
+				"processedAt", "resolutionNote", "samePending", "samePendingMore", "alsoDecidedCount");
 		assertThat(json.get("snapshot").properties().stream().map(Map.Entry::getKey).toList())
 			.containsExactlyInAnyOrder("title", "body", "categoryCode", "targetVersion", "images");
 

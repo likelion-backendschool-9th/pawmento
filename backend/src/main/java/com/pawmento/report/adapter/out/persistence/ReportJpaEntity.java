@@ -5,6 +5,7 @@ import java.time.Instant;
 import com.pawmento.report.application.port.out.FindMemberReportPagePort;
 import com.pawmento.report.application.port.out.FindReportDetailPort;
 import com.pawmento.report.application.port.out.FindReportPagePort;
+import com.pawmento.report.application.port.out.FindSameTargetReportsPort;
 import com.pawmento.report.domain.PreviousReport;
 import com.pawmento.report.domain.Report;
 import com.pawmento.report.domain.ReportDecision;
@@ -136,6 +137,11 @@ class ReportJpaEntity {
 		return new FindReportDetailPort.Detail(id, targetType, targetId, targetAuthorId, reporterId, status, reasonType,
 				reasonDetail, createdAt, version, snapshotTitle, snapshotBody, snapshotCategoryCode,
 				snapshotTargetVersion, snapshotClearedAt != null, processedBy, processedAt, resolutionNote);
+	}
+
+	FindSameTargetReportsPort.Pending toPending() {
+		return new FindSameTargetReportsPort.Pending(id, targetType, targetId, reporterId, status, version, reasonType,
+				createdAt, snapshotTargetVersion);
 	}
 
 	PreviousReport toPrevious() {

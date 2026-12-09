@@ -12,7 +12,9 @@ public record ListReportItemResult(
 		Instant createdAt,
 		String snapshotTitle,
 		TargetState targetState,
-		boolean snapshotExpired) {
+		boolean snapshotExpired,
+		// 같은 대상의 지금 PENDING 수. 이 신고가 대기면 자신을 포함한다 (#1088-R1)
+		long targetPendingCount) {
 	public enum TargetType {
 		POST
 	}

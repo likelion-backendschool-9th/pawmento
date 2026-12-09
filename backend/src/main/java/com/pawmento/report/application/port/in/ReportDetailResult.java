@@ -27,7 +27,18 @@ public record ReportDetailResult(
 		Long targetVersion,
 		Long processedBy,
 		Instant processedAt,
-		String resolutionNote) {
+		String resolutionNote,
+		// 같은 대상의 다른 PENDING 신고, 신고 ID 오름차순 최대 SAME_PENDING_LIMIT건. 넘으면 samePendingMore (#1088-R2)
+		List<SamePending> samePending,
+		boolean samePendingMore) {
+
+	public static final int SAME_PENDING_LIMIT = 50;
+
+	// 다른 신고의 신고자 ID와 사유 상세는 담지 않는다. mine은 그 신고의 신고자가 조회한 관리자인지만 알린다.
+	// sameVersion은 그 신고의 신고 당시 글 버전이 이 신고와 같은지다 (#1088-R2)
+	public record SamePending(Long reportId, Long version, ReasonType reasonType, Instant createdAt,
+			boolean sameVersion, boolean mine) {
+	}
 
 	// 제목이 없는 대상이면 title이, 글이 아니면 categoryCode가 null이다.
 	// imageAssetIds는 신고 당시 글 이미지 id를 신고 당시 순서대로 담고, 없으면 빈 목록이다 (#865-R1)

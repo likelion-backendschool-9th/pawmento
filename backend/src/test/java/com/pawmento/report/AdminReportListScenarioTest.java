@@ -94,7 +94,7 @@ class AdminReportListScenarioTest {
 			assertThat(item.properties().stream().map(Map.Entry::getKey).toList())
 					.as("신고 ID %s의 목록 항목 키", item.get("reportId"))
 					.containsExactlyInAnyOrder("reportId", "targetType", "targetId", "status", "reasonType", "createdAt",
-							"snapshotTitle", "targetState", "snapshotExpired");
+							"snapshotTitle", "targetState", "snapshotExpired", "targetPendingCount");
 		}
 
 		Integer[] secondPageIds = IntStream.iterate(31, id -> id - 1).limit(20).boxed().toArray(Integer[]::new);
