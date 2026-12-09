@@ -11,11 +11,14 @@ import type { ServerPet } from "../../pet/types/ServerPet";
 import { NavPetPortrait } from "../../shell/components/NavPetPortrait";
 import s from "./ServerFamilyScreen.module.css";
 import { messageOf } from "../../shell/utils/presentation";
-import type { FamilyList, FamilyMemberRow, FamilyPerson, InviteCode } from "../types/serverFamily";
+import type { FamilyList, FamilyMemberRow, FamilyPerson } from "../types/serverFamily";
 
 type LoadError = { message: string; retry: boolean };
+type IssuedInvite = { code: string; receivedAt: number };
 // 확인 팝업의 대상. 소유주가 누군가를 내보내거나, 가족이 스스로 나간다
 type Confirm = { kind: "remove"; member: FamilyMemberRow } | { kind: "leave" };
+
+const inviteLifetimeMs = 10 * 60 * 1_000;
 
 const dateTime = (iso: string) =>
   new Intl.DateTimeFormat("ko-KR", {
@@ -40,7 +43,7 @@ function FamilyBody({ petId }: { petId: string }) {
   const [pet, setPet] = useState<ServerPet>();
   const [error, setError] = useState<LoadError | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
-  const [code, setCode] = useState<InviteCode | null>(null);
+  const [invite, setInvite] = useState<IssuedInvite | null>(null);
   const [copyError, setCopyError] = useState("");
   const [copyToast, setCopyToast] = useState<{ text: string }>();
   const [issueError, setIssueError] = useState("");
@@ -96,8 +99,11 @@ function FamilyBody({ petId }: { petId: string }) {
   async function issue() {
     setBusy(true);
     setIssueError("");
+    setCopyError("");
+    setCopyToast(undefined);
     try {
-      setCode(await dependencies.family.issueCode(petId));
+      const { code } = await dependencies.family.issueCode(petId);
+      setInvite({ code, receivedAt: performance.now() });
     } catch (cause) {
       setIssueError(messageOf(cause));
     } finally {
@@ -119,7 +125,7 @@ function FamilyBody({ petId }: { petId: string }) {
     setActionError("");
     try {
       await dependencies.family.removeMember(petId, memberId);
-      setCode(null);
+      setInvite(null);
       setCopyError("");
       setCopyToast(undefined);
       dialog.current?.close();
@@ -251,8 +257,14 @@ function FamilyBody({ petId }: { petId: string }) {
               <Icon name="close" size={18} />
             </button>
           </header>
-          {code ? (
-            <GeneratedInviteCode code={code} onCopy={copy} />
+          {invite ? (
+            <GeneratedInviteCode
+              key={invite.receivedAt}
+              invite={invite}
+              busy={busy}
+              onCopy={copy}
+              onIssue={issue}
+            />
           ) : (
             <div className={s.codeBox}>
               <div className={s.codeValue}>
@@ -333,30 +345,30 @@ function FamilyBody({ petId }: { petId: string }) {
   );
 }
 
-function GeneratedInviteCode({ code, onCopy }: {
-  code: InviteCode;
+function GeneratedInviteCode({ invite, busy, onCopy, onIssue }: {
+  invite: IssuedInvite;
+  busy: boolean;
   onCopy: (value: string) => void;
+  onIssue: () => Promise<void>;
 }) {
-  const expiresAt = Date.parse(code.expiresAt);
-  const [now, setNow] = useState(Date.now);
+  // #1046의 발급 유효 기간을 응답을 받은 뒤부터 센다. 실제 사용 가능 여부는 서버가 판단한다.
+  const deadline = invite.receivedAt + inviteLifetimeMs;
+  const [now, setNow] = useState(invite.receivedAt);
 
   useEffect(() => {
-    if (!(expiresAt > Date.now())) return;
     const timer = window.setInterval(() => {
-      const currentTime = Date.now();
+      const currentTime = performance.now();
       setNow(currentTime);
-      if (currentTime >= expiresAt) window.clearInterval(timer);
+      if (currentTime >= deadline) window.clearInterval(timer);
     }, 1_000);
     return () => window.clearInterval(timer);
-  }, [expiresAt]);
+  }, [deadline]);
 
-  const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1_000));
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1_000));
   const active = remaining > 0;
-  const hours = Math.floor(remaining / 3_600);
-  const minutes = Math.floor((remaining % 3_600) / 60);
+  const minutes = Math.floor(remaining / 60);
   const seconds = remaining % 60;
-  const duration = hours > 0 ? `${hours}시간 ${minutes}분`
-    : minutes > 0 ? `${minutes}분 ${seconds}초` : `${seconds}초`;
+  const duration = minutes > 0 ? `${minutes}분 ${seconds}초` : `${seconds}초`;
 
   return (
     <div className={s.codeBox}>
@@ -365,19 +377,26 @@ function GeneratedInviteCode({ code, onCopy }: {
         className={`${s.codeValue} ${s.copyCode}`}
         disabled={!active}
         autoFocus
-        aria-label={`초대 코드 복사 ${code.code}`}
+        aria-label={`초대 코드 복사 ${invite.code}`}
         onClick={() => {
-          if (Date.now() < expiresAt) onCopy(code.code);
-          else setNow(Date.now());
+          const currentTime = performance.now();
+          if (currentTime < deadline) onCopy(invite.code);
+          else setNow(currentTime);
         }}
       >
-        <code>{code.code}</code>
+        <code>{invite.code}</code>
         <Icon name="copy" size={15} />
       </button>
       <div className={s.expiry}>
         <span>남은 시간</span>
         <strong>{active ? duration : "만료됨"}</strong>
       </div>
+      {!active && (
+        <button type="button" className={`${s.action} ${s.reissue}`} disabled={busy} onClick={() => void onIssue()}>
+          <Icon name="plus" size={15} />
+          새 코드 생성
+        </button>
+      )}
     </div>
   );
 }

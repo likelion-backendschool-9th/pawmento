@@ -291,6 +291,11 @@
   gap: 8px;
 }
 
+.reissue {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
 .codeValue {
   display: grid;
   place-items: center;
