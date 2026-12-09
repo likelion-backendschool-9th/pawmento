@@ -9,6 +9,7 @@ type CommentDto = {
   authorId: unknown;
   authorNickname: string;
   authorTag: string | null;
+  authorAvatarUrl: unknown;
   body: string;
   createdAt: string;
   edited: boolean;
@@ -51,11 +52,16 @@ function commentsPath(postId: string): string {
 }
 
 function toComment(dto: CommentDto): Comment {
+  const authorId = toNullableId(dto.authorId, "작성자 id");
+  const authorWithdrawn = authorId === null || dto.authorTag === null;
   return {
     id: toId(dto.commentId, "댓글 id"),
-    authorId: toNullableId(dto.authorId, "작성자 id"),
-    author: dto.authorTag === null ? "탈퇴한 회원입니다" : `${dto.authorNickname}#${dto.authorTag}`,
-    authorWithdrawn: dto.authorTag === null,
+    authorId,
+    author: authorWithdrawn ? "탈퇴한 회원입니다" : `${dto.authorNickname}#${dto.authorTag}`,
+    authorWithdrawn,
+    authorAvatarUrl: !authorWithdrawn && typeof dto.authorAvatarUrl === "string"
+      ? dto.authorAvatarUrl.trim() || null
+      : null,
     body: dto.body,
     createdAt: dto.createdAt,
     edited: dto.edited,

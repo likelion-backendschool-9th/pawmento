@@ -51,7 +51,7 @@ class PostViewScenarioTest extends PostReactionFixtures {
 		clock.setInstant(FIRST_VIEW);
 
 		mvc.perform(get(DETAIL, postId).cookie(reader.cookie())).andExpect(status().isOk())
-			.andExpect(jsonPath("$.viewCount").doesNotHaveJsonPath());
+			.andExpect(jsonPath("$.viewCount").value(0));
 		assertViews(postId, 0, Map.of());
 
 		register(author, postId).andExpect(status().isNoContent()).andExpect(content().string(""));
@@ -59,6 +59,23 @@ class PostViewScenarioTest extends PostReactionFixtures {
 		register(reader, postId).andExpect(status().isNoContent());
 		assertViews(postId, 2, Map.of(author.id(), FIRST_VIEW, reader.id(), FIRST_VIEW));
 		assertThat(version(postId)).isEqualTo(originalVersion);
+	}
+
+	@Test
+	@DisplayName("#1091-S5 글 상세는 카테고리 목록과 같은 조회수 집계를 돌려준다")
+	void returnsSameViewCountInDetailAndList() throws Exception {
+		Member reader = loginWithPet();
+		long postId = lifePost(reader);
+		jdbc.update("insert into post_view_counts (post_id, view_count) values (?, ?)", postId, 12L);
+
+		mvc.perform(get(DETAIL, postId).cookie(reader.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.viewCount").value(12));
+		mvc.perform(get(POSTS).cookie(reader.cookie()).param("category", "LIFE")
+				.param("cursor", Long.toString(postId + 1)).param("size", "1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.posts[0].postId").value(postId))
+			.andExpect(jsonPath("$.posts[0].viewCount").value(12));
 	}
 
 	@Test

@@ -13,6 +13,7 @@ const commentDto = {
   authorId: 5,
   authorNickname: "하루",
   authorTag: "A1B2",
+  authorAvatarUrl: "/api/v1/members/5/profile-photos/avatar?v=10",
   body: "저도 같은 마음이었어요.",
   createdAt: "2026-12-07T00:00:00Z",
   edited: false,
@@ -24,6 +25,7 @@ const postDto = {
   title: "하루의 일상",
   authorId: 5,
   createdAt: commentDto.createdAt,
+  viewCount: 0,
   liked: false,
   likeCount: 0,
   bookmarked: false,
@@ -35,6 +37,7 @@ test("#365-S13 #859-S4 댓글 목록 20개와 작성자·커서, 글 목록·상
     ...commentDto,
     commentId: 12 + index,
     authorId: 5 + index,
+    authorAvatarUrl: index === 0 ? commentDto.authorAvatarUrl : null,
   }));
   const withdrawn = { ...commentDto, commentId: 31, authorId: null, authorNickname: "탈퇴한 회원입니다", authorTag: null };
   let commentCount: unknown = 21;
@@ -64,9 +67,11 @@ test("#365-S13 #859-S4 댓글 목록 20개와 작성자·커서, 글 목록·상
   assert.equal(source.kind, "server");
 
   const page = await source.comments.list({ postId: "1" });
-  assert.deepEqual(page.comments.map(({ id, authorId, author }) => ({ id, authorId, author })), [
-    ...comments.map(({ commentId, authorId }) => ({ id: String(commentId), authorId: String(authorId), author: "하루#A1B2" })),
-    { id: "31", authorId: null, author: "탈퇴한 회원입니다" },
+  assert.deepEqual(page.comments.map(({ id, authorId, author, authorAvatarUrl }) => ({ id, authorId, author, authorAvatarUrl })), [
+    ...comments.map(({ commentId, authorId, authorAvatarUrl }) => ({
+      id: String(commentId), authorId: String(authorId), author: "하루#A1B2", authorAvatarUrl,
+    })),
+    { id: "31", authorId: null, author: "탈퇴한 회원입니다", authorAvatarUrl: null },
   ]);
   assert.ok(page.comments.slice(0, 19).every(({ authorWithdrawn }) => authorWithdrawn === false));
   assert.equal(page.comments[19].authorWithdrawn, true);
@@ -109,7 +114,8 @@ test("#365-S13 댓글 작성·수정·삭제는 POST·PUT·DELETE로 요청하�
 
   assert.equal(await api.create("1", commentDto.body), "12");
   assert.deepEqual(await api.edit("1", "12", body), {
-    id: "12", authorId: "5", author: "하루#A1B2", authorWithdrawn: false, body, createdAt: commentDto.createdAt, edited: true,
+    id: "12", authorId: "5", author: "하루#A1B2", authorWithdrawn: false, authorAvatarUrl: commentDto.authorAvatarUrl,
+    body, createdAt: commentDto.createdAt, edited: true,
   });
   assert.equal(await api.remove("1", "12"), undefined);
   await assert.rejects(api.edit("1", "13", body), { name: "ApiError", status: 409, code: "CONFLICT", message });

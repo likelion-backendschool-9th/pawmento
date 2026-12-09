@@ -9,13 +9,14 @@ public record CommentResponse(
 		Long authorId,
 		String authorNickname,
 		String authorTag,
+		String authorAvatarUrl,
 		String body,
 		Instant createdAt,
 		boolean edited) {
 
 	static CommentResponse from(CommentResult result) {
 		return new CommentResponse(result.commentId(), result.authorId(), result.authorNickname(), result.authorTag(),
-				result.body(), result.createdAt(), result.edited());
+				result.authorAvatarUrl(), result.body(), result.createdAt(), result.edited());
 	}
 
 }

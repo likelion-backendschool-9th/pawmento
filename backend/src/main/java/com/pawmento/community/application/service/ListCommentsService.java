@@ -45,7 +45,8 @@ public class ListCommentsService implements ListCommentsUseCase {
 		List<Comment> page = hasNext ? found.subList(0, size) : found;
 		Long nextCursor = hasNext ? page.get(page.size() - 1).getId() : null;
 
-		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthors(page.stream().map(Comment::getAuthorId).toList());
+		Map<Long, PostAuthor> authors = loadPostAuthorsPort.loadAuthorsWithAvatars(
+				page.stream().map(Comment::getAuthorId).toList());
 		return new CommentPageResult(
 				page.stream().map(comment -> CommentResult.from(comment, authors.get(comment.getAuthorId()))).toList(),
 				nextCursor);

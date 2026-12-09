@@ -1,5 +1,7 @@
 package com.pawmento.member.application.port.out;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import com.pawmento.member.domain.FeedProfile;
@@ -8,6 +10,8 @@ import com.pawmento.member.domain.FeedProfile;
 public interface FeedProfilePort {
 
 	Optional<FeedProfile> load(Long memberId);
+
+	List<FeedProfile> loadVisibleAvatars(Collection<Long> memberIds);
 
 	void save(FeedProfile profile);
 

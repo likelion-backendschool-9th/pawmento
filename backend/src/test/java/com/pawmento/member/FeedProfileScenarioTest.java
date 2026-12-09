@@ -136,12 +136,21 @@ class FeedProfileScenarioTest {
 		assertThat(references(next.id())).isOne();
 		assertThat(references(othersPhoto.id())).isZero();
 		assertThat(references(postPhoto.id())).isZero();
-		profile(other, owner).andExpect(jsonPath("$.avatarUrl").value(
-				"/api/v1/members/" + owner.id() + "/profile-photos/avatar?v=" + next.id()));
+		var savedProfile = profile(other, owner)
+			.andExpect(jsonPath("$.avatarUrl").value(
+					"/api/v1/members/" + owner.id() + "/profile-photos/avatar?v=" + next.id()))
+			.andReturn();
+		String avatarUrl = JsonPath.read(savedProfile.getResponse().getContentAsString(), "$.avatarUrl");
 
+		// #1091-S10 탈퇴 전에 받은 주소는 탈퇴 대기 중에는 막히고 복구하면 다시 열린다.
 		jdbc.update("update member set status = 'WITHDRAWN', withdrawn_at = now() where id = ?", owner.id());
-		mvc.perform(get("/api/v1/members/" + owner.id() + "/profile-photos/avatar").cookie(other.cookie()))
+		mvc.perform(get(avatarUrl).cookie(other.cookie()))
 			.andExpect(status().isNotFound());
+
+		jdbc.update("update member set status = 'ACTIVE', withdrawn_at = null where id = ?", owner.id());
+		mvc.perform(get(avatarUrl).cookie(other.cookie()))
+			.andExpect(status().isOk())
+			.andExpect(content().bytes(Files.readAllBytes(next.original())));
 	}
 
 	@Test
