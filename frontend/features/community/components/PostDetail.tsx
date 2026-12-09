@@ -443,9 +443,9 @@ export function ServerPostDetail({
   }
   return (
     <div className={styles.detail}>
-      <Link href={listHref} className={styles.backLink}>
-        <span><Icon name="arrow" size={17} /></span>
-        {post.categoryName} 목록
+      <Link href={listHref} className={styles.backLink} aria-label={`${post.categoryName} 목록으로 돌아가기`}>
+        <span aria-hidden="true"><Icon name="arrow" size={17} /></span>
+        목록
       </Link>
       <article className={styles.article}>
         <header className={styles.postHeader}>
