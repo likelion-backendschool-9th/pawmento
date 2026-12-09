@@ -1,6 +1,6 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type {
-  AdminMember, AdminMemberListSource, AdminMemberLookup, AdminMemberRow, AdminMemberSource,
+  AdminMember, AdminMemberListSource, AdminMemberLookup, AdminMemberRow, AdminMemberSource, AdminMemberSuspensionSource,
 } from "../types/adminMember.ts";
 import { lookupPreviewMember, previewMemberListPage, type PreviewMember } from "../utils/adminPreviewData.ts";
 import { parseMemberLookup } from "../utils/memberLookupState.ts";
@@ -48,4 +48,16 @@ export function createHttpMemberListSource(api: Pick<AdminMemberApi, "listMember
 // 데모 목록 출처. 업무 API 없이 예시 회원을 보여 준다 (#748-R5)
 export function createPreviewMemberListSource(): AdminMemberListSource {
   return { listMembers: async (cursor) => previewMemberListPage(cursor) };
+}
+
+// 실제 이용 정지 출처 (#1017-R5)
+export function createHttpSuspensionSource(
+  api: Pick<AdminMemberApi, "suspensionHistory" | "suspend" | "lift" | "resendNotice">,
+): AdminMemberSuspensionSource {
+  return {
+    history: (memberId) => api.suspensionHistory(memberId),
+    suspend: (input) => api.suspend(input),
+    lift: (input) => api.lift(input),
+    resendNotice: (input) => api.resendNotice(input),
+  };
 }
