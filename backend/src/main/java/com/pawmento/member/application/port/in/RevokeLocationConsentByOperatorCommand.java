@@ -8,12 +8,19 @@ import com.pawmento.member.application.exception.InvalidOperatorRevocationExcept
 // email: 철회 메일을 보낸 가입 이메일. eraseStoredLocations: 저장된 위치 삭제도 요청했는지.
 // requestId: 같은 요청을 다시 보내도 철회 작업이 하나만 생기게 하는 키
 public record RevokeLocationConsentByOperatorCommand(Long operatorId, String email, Boolean eraseStoredLocations,
-		UUID requestId) {
+		UUID requestId, Long expectedMemberId, Long expectedRevision) {
 
-	// eraseStoredLocations가 없으면 삭제 요청이 동의만 철회로 처리될 수 있어 거절한다 (#853 리뷰).
-	// 운영자는 메일 한 통마다 요청 id를 처리 기록에 적고, 재시도할 때 같은 id를 보낸다.
+	// 운영자는 메일 접수 당시 확인한 회원·동의 세대와 요청 ID를 재시도에도 그대로 쓴다 (#1049-R4).
 	public RevokeLocationConsentByOperatorCommand {
-		if (email == null || email.isBlank() || eraseStoredLocations == null || requestId == null) {
+		if (email == null || email.isBlank() || requestId == null) {
+			throw new InvalidOperatorRevocationException();
+		}
+		if ((expectedMemberId == null) != (expectedRevision == null)
+				|| (expectedRevision != null && (expectedRevision < 0 || expectedMemberId <= 0
+						|| Boolean.FALSE.equals(eraseStoredLocations)))) {
+			throw InvalidOperatorRevocationException.confirmedTargetRequired();
+		}
+		if (eraseStoredLocations == null && expectedRevision == null) {
 			throw new InvalidOperatorRevocationException();
 		}
 	}

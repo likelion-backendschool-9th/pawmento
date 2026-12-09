@@ -220,9 +220,10 @@ test("#956-S9 처리 기한은 한국 시간으로 보낸 날 + 10일이고, 그
 
 test("#956-S9 처리 결과에 맞는 답변 문구를 채우고, 탈퇴로 종료된 문의는 문구가 없다", () => {
   assert.match(revocationAnswerTemplate("ACCEPTED", false)!, /위치 기능은 쓸 수 없고, 저장된 위치는 그대로 남아 있어요/);
-  assert.match(revocationAnswerTemplate("ACCEPTED", true)!, /위치·장소 이름과 산책 기록을 지우고 있어요/);
+  assert.match(revocationAnswerTemplate("ACCEPTED", true)!, /위치·장소 이름, 기억핀, 산책 기록을 지우고 있어요/);
   assert.equal(revocationAnswerTemplate("ON_HOLD", true),
     "문의를 보내신 뒤 위치 이용에 다시 동의하셔서 철회를 처리하지 않았어요. 지금도 철회를 원하시면 문의하기로 다시 요청해 주세요.");
+  assert.match(revocationAnswerTemplate("ON_HOLD", false)!, /현재 철회 범위를 확인하고 다시 요청/);
   assert.equal(revocationAnswerTemplate("MEMBER_NOT_FOUND", false), null);
   assert.deepEqual(["PROCESSING", "COMPLETED", "NONE"].map(revocationStatusLabel), ["지우는 중", "삭제 완료", "NONE"]);
 });

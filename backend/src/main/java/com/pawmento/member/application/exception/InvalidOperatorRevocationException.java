@@ -6,6 +6,13 @@ import com.pawmento.global.exception.RuleViolationException;
 public class InvalidOperatorRevocationException extends RuleViolationException {
 
 	public InvalidOperatorRevocationException() {
-		super("회원 이메일, 저장 위치 삭제 여부, 요청 id를 모두 보내 주세요.");
+		this("회원 이메일, 철회 범위, 요청 ID를 확인해 주세요.");
+	}
+	private InvalidOperatorRevocationException(String message) {
+		super(message);
+	}
+
+	public static InvalidOperatorRevocationException confirmedTargetRequired() {
+		return new InvalidOperatorRevocationException("전체 철회 의사와 가입 이메일을 확인한 뒤 회원과 동의 세대를 기록해 주세요.");
 	}
 }

@@ -25,6 +25,7 @@ import com.pawmento.media.domain.MediaUploadStatus;
 import com.pawmento.media.support.ExifFixtures;
 import com.pawmento.member.application.port.in.AgreeLocationConsentCommand;
 import com.pawmento.member.application.port.in.AgreeLocationConsentUseCase;
+import com.pawmento.member.application.port.in.ProcessLocationRevocationsUseCase;
 import com.pawmento.member.application.port.in.RevokeLocationConsentUseCase;
 import com.pawmento.member.application.port.in.SignUpMemberUseCase;
 import com.pawmento.support.PawmentoSpringTest;
@@ -47,6 +48,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,6 +56,8 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
     "pawmento.location.family-sharing-enabled=true",
+    "pawmento.location.consent-gate.enabled=true",
+    "pawmento.inquiry.location-withdrawal.enabled=true",
     "pawmento.location.family-account-consent-version=1",
     "pawmento.location.family-revocation-history-since=2020-01-01T00:00:00Z"
 })
@@ -68,6 +72,7 @@ class DiaryAccountFamilyLocationScenarioTest {
   @Autowired CreateDiaryEntryUseCase diaries;
   @Autowired AgreeLocationConsentUseCase agree;
   @Autowired RevokeLocationConsentUseCase revoke;
+  @Autowired ProcessLocationRevocationsUseCase revocations;
   @Autowired JsonMapper json;
   @Autowired CreateMediaUploadUseCase mediaSessions;
   @Autowired UploadMediaContentUseCase uploads;
@@ -254,6 +259,171 @@ class DiaryAccountFamilyLocationScenarioTest {
     }
   }
 
+  @Test
+  @DisplayName("#1049-S5 문의에서 전체 철회하면 본인·가족의 위치와 핀이 가려지고 파기 뒤 재동의해도 복원되지 않는다")
+  void inquiryRevocationErasesStoredLocations() throws Exception {
+    agree();
+    long viewer = member();
+    join(viewer);
+    long photo = photo(37.25);
+    String oldProof = issueProof();
+    long auto = writeDiary(Map.of("mode", "AUTO"), oldProof, List.of(photo));
+    long manual = writeDiary(manualLocation("직접 고른 장소"), oldProof, null);
+    assertPinIds(owner, auto, manual);
+    assertPinIds(viewer, auto, manual);
+    assertThat(jdbc.queryForObject("select count(*) from media_asset_location where asset_id = ?", Long.class, photo))
+        .isEqualTo(1L);
+
+    long inquiry = submitWithdrawal();
+    long admin = admin();
+    var created = mvc.perform(post(inquiryProcessPath(inquiry)).with(adminAuth(admin)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("ACCEPTED"))
+        .andExpect(jsonPath("$.revocationStatus").value("PROCESSING")).andReturn().getResponse();
+    long job = json.readTree(created.getContentAsString()).get("revocationId").asLong();
+    assertThat(jdbc.queryForObject("""
+        select r.revocation_id from location_revocation_request r join inquiry i on r.request_id=i.revocation_request_id
+        where i.id=?
+        """, Long.class, inquiry)).isEqualTo(job);
+    for (long reader : List.of(owner, viewer)) {
+      assertHidden(reader, auto);
+      assertHidden(reader, manual);
+      assertPinIds(reader);
+    }
+    assertThat(jdbc.queryForObject("select count(*) from diary_location where diary_id in (?, ?)", Long.class, auto, manual))
+        .as("처리 전에는 조회만 차단한다").isEqualTo(2L);
+    mvc.perform(post("/api/v1/members/me/consents/location").with(auth(owner))
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("version", 1)))).andExpect(status().isConflict());
+
+    revocations.processPending();
+    assertThat(jdbc.queryForObject("select status from location_revocation where id=?", String.class, job))
+        .isEqualTo("COMPLETED");
+    assertThat(jdbc.queryForObject("select count(*) from diary_location where diary_id in (?, ?)", Long.class, auto, manual))
+        .isZero();
+    assertThat(jdbc.queryForObject("""
+        select count(*) from diary_entries where id in (?, ?) and location_mode='NONE'
+          and location_latitude is null and location_longitude is null
+          and location_place_name is null and location_source_asset_id is null
+        """, Long.class, auto, manual)).isEqualTo(2L);
+    assertThat(jdbc.queryForObject("select count(*) from media_asset_location where asset_id = ?", Long.class, photo))
+        .isZero();
+    for (long reader : List.of(owner, viewer)) {
+      assertErasedLocation(reader, auto);
+      assertErasedLocation(reader, manual);
+      assertPinIds(reader);
+      mvc.perform(get("/api/v1/diaries/" + auto + "/attachments/" + photo + "?petId=" + pet).with(auth(reader)))
+          .andExpect(status().isOk());
+    }
+
+    agree();
+    rejectLocation(pet, owner, oldProof);
+    long fresh = diary("재동의 뒤 저장한 장소");
+    for (long reader : List.of(owner, viewer)) {
+      assertErasedLocation(reader, auto);
+      assertErasedLocation(reader, manual);
+      assertVisible(reader, fresh, "재동의 뒤 저장한 장소");
+      assertPinIds(reader, fresh);
+    }
+    mvc.perform(post(inquiryProcessPath(inquiry)).with(adminAuth(admin)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.revocationId").value(job));
+  }
+
+  @Test
+  @DisplayName("#1049-S5 전환 전 파기 없이 접수된 미처리 문의를 보류하고 구버전의 새 동의만 철회 요청을 거절한다")
+  void legacyInquiryNeedsFreshConfirmation() throws Exception {
+    agree();
+    long diary = diary("기존 장소");
+    long inquiry = submitWithdrawal();
+    jdbc.update("update inquiry set erase_stored_locations=false where id=?", inquiry);
+    long admin = admin();
+
+    mvc.perform(post("/api/v1/inquiries").with(auth(owner)).contentType(MediaType.APPLICATION_JSON)
+        .content("""
+            {"category":"LOCATION_WITHDRAWAL","title":"철회","eraseStoredLocations":false}
+            """)).andExpect(status().isBadRequest());
+    mvc.perform(post(inquiryProcessPath(inquiry)).with(adminAuth(admin)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("ON_HOLD"))
+        .andExpect(jsonPath("$.revocationId").isEmpty());
+    assertThat(jdbc.queryForObject("select count(*) from location_revocation where member_id=?", Long.class, owner))
+        .isZero();
+    assertThat(jdbc.queryForObject("select location_consent_version from member where id=?", Integer.class, owner))
+        .isEqualTo(1);
+    assertPinIds(owner, diary);
+  }
+
+  @Test
+  @DisplayName("#1049-S5 메일로 확인한 회원과 세대로 전체 파기를 접수하고 재시도는 같은 작업을 돌려준다")
+  void confirmedMailRevocationUsesCapturedConsent() throws Exception {
+    agree();
+    long admin = admin();
+    String email = jdbc.queryForObject("select email from member where id=?", String.class, owner);
+    String path = "/api/v1/admin/location-consent-revocations";
+    String targetBody = json.writeValueAsString(Map.of("email", email));
+    mvc.perform(post(path + "/target").with(auth(owner)).contentType(MediaType.APPLICATION_JSON).content(targetBody))
+        .andExpect(status().isForbidden());
+
+    mvc.perform(post(path + "/target").with(adminAuth(admin)).contentType(MediaType.APPLICATION_JSON).content(targetBody))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.memberId").value(owner))
+        .andExpect(jsonPath("$.revision").value(1));
+    agree();
+
+    for (boolean erase : List.of(false, true)) {
+      String legacy = json.writeValueAsString(Map.of("email", email, "requestId", UUID.randomUUID(),
+          "eraseStoredLocations", erase));
+      mvc.perform(post(path).with(adminAuth(admin)).contentType(MediaType.APPLICATION_JSON).content(legacy))
+          .andExpect(status().isBadRequest());
+    }
+    String stale = mailRequest(email, UUID.randomUUID(), 1);
+    mvc.perform(post(path).with(adminAuth(admin)).contentType(MediaType.APPLICATION_JSON).content(stale))
+        .andExpect(status().isConflict());
+    assertThat(jdbc.queryForObject("select count(*) from location_revocation where member_id=?", Long.class, owner))
+        .isZero();
+
+    UUID requestId = UUID.randomUUID();
+    String confirmed = mailRequest(email, requestId, 2);
+    var result = mvc.perform(post(path).with(adminAuth(admin)).contentType(MediaType.APPLICATION_JSON).content(confirmed))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.revocationStatus").value("PROCESSING")).andReturn().getResponse();
+    long job = json.readTree(result.getContentAsString()).get("revocationId").asLong();
+    assertThat(jdbc.queryForObject("select source from location_revocation_request where request_id=?", String.class, requestId))
+        .isEqualTo("OPERATOR_MAIL");
+
+    revocations.processPending();
+    agree();
+    mvc.perform(post(path).with(adminAuth(admin)).contentType(MediaType.APPLICATION_JSON).content(confirmed))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.revocationId").value(job))
+        .andExpect(jsonPath("$.revocationStatus").value("COMPLETED"));
+    mvc.perform(post(path).with(adminAuth(admin)).contentType(MediaType.APPLICATION_JSON)
+        .content(mailRequest(email, requestId, 3))).andExpect(status().isConflict());
+    assertThat(jdbc.queryForObject("select location_consent_version from member where id=?", Integer.class, owner))
+        .isEqualTo(1);
+  }
+
+  private String mailRequest(String email, UUID requestId, long revision) throws Exception {
+    return json.writeValueAsString(Map.of("email", email, "requestId", requestId,
+        "expectedMemberId", owner, "expectedRevision", revision));
+  }
+
+  private long submitWithdrawal() throws Exception {
+    var response = mvc.perform(post("/api/v1/inquiries").with(auth(owner)).contentType(MediaType.APPLICATION_JSON)
+        .content("""
+            {"category":"LOCATION_WITHDRAWAL","title":"위치정보 동의 철회"}
+            """)).andExpect(status().isCreated()).andReturn().getResponse();
+    return json.readTree(response.getContentAsString()).get("inquiryId").asLong();
+  }
+
+  private static String inquiryProcessPath(long inquiry) {
+    return "/api/v1/admin/inquiries/" + inquiry + "/location-revocation";
+  }
+
+  private long admin() {
+    long admin = member();
+    jdbc.update("update member set role='ADMIN' where id=?", admin);
+    return admin;
+  }
+
+  private static JwtRequestPostProcessor adminAuth(long admin) {
+    return auth(admin).authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+  }
+
   private String issueProof() throws Exception {
     var response = mvc.perform(post("/api/v1/diaries/location-write-proof?petId=" + pet)
         .with(auth(owner))).andExpect(status().isOk())
@@ -348,6 +518,14 @@ class DiaryAccountFamilyLocationScenarioTest {
     mvc.perform(get(detailPath(diary)).with(auth(viewer))).andExpect(status().isOk())
         .andExpect(jsonPath("$.content").value("일기 내용"))
         .andExpect(jsonPath("$.location").isEmpty());
+  }
+
+  private void assertErasedLocation(long reader, long diary) throws Exception {
+    mvc.perform(get(detailPath(diary)).with(auth(reader))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.content").value("일기 내용"))
+        .andExpect(jsonPath("$.location.latitude").doesNotExist())
+        .andExpect(jsonPath("$.location.longitude").doesNotExist())
+        .andExpect(jsonPath("$.location.placeName").doesNotExist());
   }
 
   private void assertCannotRead(long viewer, long diary) throws Exception {
