@@ -36,10 +36,10 @@ public final class LocationLedgerStorage {
 					|| !Arrays.equals(payload, store.findEvent(sequence).orElseThrow(LocationLedgerStorage::incomplete))) {
 				throw incomplete();
 			}
-			return checkpoint(manifest);
+			return confirm(manifest);
 		}
 
-		if (store.latestObservedSequence() > sequence) {
+		if (store.latestConfirmedSequence() >= sequence || store.latestObservedSequence() > sequence) {
 			throw incomplete();
 		}
 		if (!store.createEvent(sequence, payload)
@@ -50,15 +50,15 @@ public final class LocationLedgerStorage {
 				&& !manifest.equals(store.findManifest(sequence).orElseThrow(LocationLedgerStorage::incomplete))) {
 			throw incomplete();
 		}
-		return checkpoint(manifest);
+		return confirm(manifest);
 	}
 
 	// 검증된 이전 체크포인트부터 객체의 연속성과 무결성을 확인한다.
 	// 파기 완료나 공개 재개는 호출자가 별도의 복원 경계에서 판정한다.
 	public Checkpoint verifyAfter(Checkpoint previous) {
 		requireMatchingCheckpoint(previous);
-		long latest = store.latestObservedSequence();
-		if (latest < previous.sequence()) {
+		long latest = store.latestConfirmedSequence();
+		if (latest < previous.sequence() || store.latestObservedSequence() != latest) {
 			throw incomplete();
 		}
 		Checkpoint verified = previous;
@@ -72,14 +72,34 @@ public final class LocationLedgerStorage {
 			}
 			verified = checkpoint(manifest);
 		}
-		if (store.latestObservedSequence() != latest) {
+		if (store.latestConfirmedSequence() != latest || store.latestObservedSequence() != latest) {
 			throw incomplete();
 		}
 		return verified;
 	}
 
+	private Checkpoint confirm(Manifest manifest) {
+		long sequence = manifest.sequence();
+		long confirmed = store.latestConfirmedSequence();
+		if (confirmed < sequence) {
+			if (confirmed != sequence - 1) {
+				throw incomplete();
+			}
+			if (!store.advanceConfirmedSequence(confirmed) && store.latestConfirmedSequence() < sequence) {
+				throw incomplete();
+			}
+		}
+		return checkpoint(manifest);
+	}
+
 	private void requireMatchingCheckpoint(Checkpoint checkpoint) {
-		if (checkpoint.sequence() != 0 && !checkpoint.equals(checkpoint(loadManifest(checkpoint.sequence())))) {
+		if (checkpoint.sequence() == 0) {
+			return;
+		}
+		Manifest manifest = loadManifest(checkpoint.sequence());
+		byte[] event = store.findEvent(checkpoint.sequence()).orElseThrow(LocationLedgerStorage::incomplete);
+		if (!checkpoint.equals(checkpoint(manifest)) || !checksum(event).equals(manifest.eventChecksum())
+				|| store.latestConfirmedSequence() < checkpoint.sequence()) {
 			throw incomplete();
 		}
 	}

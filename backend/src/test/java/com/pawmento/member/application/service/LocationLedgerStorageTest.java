@@ -21,15 +21,15 @@ class LocationLedgerStorageTest {
 	private final LocationLedgerStorage ledger = new LocationLedgerStorage(store);
 
 	@Test
-	@DisplayName("#1029-S2 [장애] 이벤트나 manifest 기록 후 응답이 유실되면 같은 순번으로 재시도해 원본 하나를 확인한다")
+	@DisplayName("#1029-S2 [장애] 이벤트·manifest 기록이나 최종 순번 확정 응답이 유실되면 같은 순번으로 재시도해 원본 하나를 확인한다")
 	void continuesAfterLostWriteResponse() {
-		for (Fault fault : new Fault[] {Fault.EVENT_RESPONSE_LOST, Fault.MANIFEST_RESPONSE_LOST}) {
+		for (Fault fault : new Fault[] {Fault.EVENT_RESPONSE_LOST, Fault.MANIFEST_RESPONSE_LOST, Fault.CONFIRM_RESPONSE_LOST}) {
 			Checkpoint previous = ledger.verifyAfter(Checkpoint.start());
 			byte[] payload = bytes(fault.name());
 			store.fault = fault;
 
 			assertThatThrownBy(() -> ledger.append(previous, payload)).isInstanceOf(StoreUnavailable.class);
-			if (fault == Fault.EVENT_RESPONSE_LOST) {
+			if (fault != Fault.CONFIRM_RESPONSE_LOST) {
 				assertThatThrownBy(() -> ledger.verifyAfter(previous)).isInstanceOf(IllegalStateException.class);
 			}
 
@@ -38,8 +38,9 @@ class LocationLedgerStorageTest {
 			assertThat(ledger.verifyAfter(previous)).isEqualTo(appended);
 			assertThat(appended.sequence()).isEqualTo(previous.sequence() + 1);
 		}
-		assertThat(store.events).hasSize(2);
-		assertThat(store.manifests).hasSize(2);
+		assertThat(store.events).hasSize(3);
+		assertThat(store.manifests).hasSize(3);
+		assertThat(store.confirmed).isEqualTo(3);
 	}
 
 	@Test
@@ -71,6 +72,23 @@ class LocationLedgerStorageTest {
 		Checkpoint second = ledger.append(first, bytes("철회 확정"));
 		assertThat(ledger.verifyAfter(start)).isEqualTo(second);
 		assertThat(ledger.verifyAfter(first)).isEqualTo(second);
+
+		var lostEvent = store.events.remove(2L);
+		var lostManifest = store.manifests.remove(2L);
+		assertThatThrownBy(() -> ledger.verifyAfter(first)).as("마지막 확정 이벤트와 manifest 동시 유실")
+			.isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> ledger.append(first, lostEvent)).as("유실된 확정 순번에 덮어쓰기 금지")
+			.isInstanceOf(IllegalStateException.class);
+		store.events.put(2L, lostEvent);
+		store.manifests.put(2L, lostManifest);
+
+		byte[] anchorEvent = store.events.remove(1L);
+		assertThatThrownBy(() -> ledger.verifyAfter(first)).as("체크포인트 본문 누락")
+			.isInstanceOf(IllegalStateException.class);
+		store.events.put(1L, bytes("훼손된 체크포인트"));
+		assertThatThrownBy(() -> ledger.append(first, bytes("새 이벤트"))).as("체크포인트 본문 변조")
+			.isInstanceOf(IllegalStateException.class);
+		store.events.put(1L, anchorEvent);
 
 		var secondManifest = store.manifests.remove(2L);
 		assertThatThrownBy(() -> ledger.verifyAfter(first)).as("manifest 누락").isInstanceOf(IllegalStateException.class);
@@ -105,6 +123,9 @@ class LocationLedgerStorageTest {
 
 		store.fault = Fault.LIST_FAILED;
 		assertThatThrownBy(() -> ledger.verifyAfter(start)).isInstanceOf(StoreUnavailable.class);
+
+		store.fault = Fault.CONFIRMED_READ_FAILED;
+		assertThatThrownBy(() -> ledger.verifyAfter(start)).isInstanceOf(StoreUnavailable.class);
 	}
 
 	private static byte[] bytes(String value) {
@@ -112,7 +133,8 @@ class LocationLedgerStorageTest {
 	}
 
 	private enum Fault {
-		EVENT_WRITE_FAILED, EVENT_RESPONSE_LOST, MANIFEST_RESPONSE_LOST, LIST_FAILED
+		EVENT_WRITE_FAILED, EVENT_RESPONSE_LOST, MANIFEST_RESPONSE_LOST, CONFIRM_RESPONSE_LOST, LIST_FAILED,
+		CONFIRMED_READ_FAILED
 	}
 
 	private static final class StoreUnavailable extends RuntimeException {}
@@ -122,6 +144,7 @@ class LocationLedgerStorageTest {
 		private final Map<Long, byte[]> events = new HashMap<>();
 		private final Map<Long, Manifest> manifests = new HashMap<>();
 		private Fault fault;
+		private long confirmed;
 
 		@Override
 		public long latestObservedSequence() {
@@ -130,6 +153,22 @@ class LocationLedgerStorageTest {
 				.mapToLong(Long::longValue)
 				.max()
 				.orElse(0);
+		}
+
+		@Override
+		public long latestConfirmedSequence() {
+			failIf(Fault.CONFIRMED_READ_FAILED);
+			return confirmed;
+		}
+
+		@Override
+		public boolean advanceConfirmedSequence(long previousSequence) {
+			if (confirmed != previousSequence) {
+				return false;
+			}
+			confirmed++;
+			failIf(Fault.CONFIRM_RESPONSE_LOST);
+			return true;
 		}
 
 		@Override
