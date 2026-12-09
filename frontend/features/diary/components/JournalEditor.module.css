@@ -63,24 +63,6 @@
   font-weight: 500;
 }
 
-.writeForm .serverFields > .shareOption {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-}
-
-.shareOption input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--brand-primary);
-}
-
 .writeForm .titleField input {
   min-height: 44px;
   padding: 6px 0;
