@@ -150,7 +150,7 @@ export function HomeProfileControl({ pet, active }: { pet?: NavigationPet; activ
           {error && <button type="button" className={s.retry} disabled={busy} onClick={() => void showPicker()}>목록 다시 불러오기</button>}
         </> : <>
           <h2 id={title} className={s.srOnly}>어떤 아이와 함께할까요?</h2>
-          {loading ? <p className={s.empty} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
+          {loading ? <p className={s.srOnly} role="status">함께하는 아이들을 불러오고 있어요…</p> : error ?
             <div className={s.empty} role="alert"><p>{error}</p><button type="button" className={s.retry} onClick={() => void showPicker()}>다시 불러오기</button></div> : others.length ? <>
               {others.length > 5 && showSwipeHint && <p role="status" className={s.swipeHint} style={{ left: anchor.x, top: anchor.y - anchor.radius - anchor.size / 2 - 32 }}>좌우로 밀어 다른 아이를 만나보세요</p>}
               <div className={s.wheel} data-dragging={dragging} aria-label="다른 반려동물 프로필"
