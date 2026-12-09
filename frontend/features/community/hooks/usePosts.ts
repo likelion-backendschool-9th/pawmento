@@ -417,6 +417,7 @@ export function usePost(api: PostApi, postId: string, {
   return {
     status,
     post,
+    hasPublicServerResult: current?.kind === "found" && !current.post.hidden,
     commentRefresh,
     getCommentRefresh,
     commentCountRevision: current?.kind === "found" ? current.commentRefresh : 0,

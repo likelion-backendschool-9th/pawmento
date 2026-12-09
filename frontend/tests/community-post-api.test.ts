@@ -124,6 +124,49 @@ test("#104-S1 다음 페이지는 커서를 붙여 요청하고, 마지막 페�
   assert.equal(page.nextCursor, null);
 });
 
+test("#1032-S8 목록은 누적 조회수와 0을 읽고 구버전 응답의 조회수는 undefined로 둔다", async () => {
+  const { api } = server(() => Response.json({
+    posts: [{ ...summaryDto(7), viewCount: 12 }, { ...summaryDto(6), viewCount: 0 }, summaryDto(5)],
+    nextCursor: null,
+  }));
+
+  const page = await api.list({ category: "LIFE" });
+
+  assert.deepEqual(page.posts.map(({ id, viewCount }) => [id, viewCount]), [
+    ["7", 12], ["6", 0], ["5", undefined],
+  ]);
+});
+
+test("#1032-S8 목록의 조회수가 음수이면 응답 읽기가 실패한다", async () => {
+  const { api } = server(() =>
+    Response.json({ posts: [{ ...summaryDto(7), viewCount: -1 }], nextCursor: null }),
+  );
+
+  await assert.rejects(api.list({ category: "LIFE" }), { code: "INVALID_RESPONSE" });
+});
+
+test("#1032-S7 열람 등록은 글의 views 경로로 본문 없이 POST를 보낸다", async () => {
+  const { api, calls } = server(() => new Response(null, { status: 204 }));
+
+  await api.registerView("7");
+
+  assert.deepEqual(calls, [{ url: "/api/v1/posts/7/views", method: "POST", body: undefined }]);
+});
+
+test("#1032-S7 열람 등록이 403 CONSENT_REQUIRED를 받으면 onError를 부르고 요청은 실패한다", async () => {
+  const notified: ApiError[] = [];
+  const http = createApiClient({
+    fetch: async () => Response.json({ code: "CONSENT_REQUIRED" }, { status: 403 }),
+    onError: (error) => { notified.push(error); },
+  });
+  const api = createPostApi(http);
+
+  await assert.rejects(api.registerView("7"), { name: "ApiError", status: 403, code: "CONSENT_REQUIRED" });
+  assert.deepEqual(notified.map(({ status, code }) => ({ status, code })), [
+    { status: 403, code: "CONSENT_REQUIRED" },
+  ]);
+});
+
 test("#859-S4 글 목록과 상세에서 탈퇴 작성자 번호는 null로 두고 숫자 번호는 문자열로 바꾼다", async () => {
   const { api: listApi } = server(() =>
     Response.json({
