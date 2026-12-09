@@ -31,7 +31,10 @@ export function CalendarArchive({ petId, mapHref, children }: {
 export function CalendarDayList({ date, busy, children }: { date: string; busy: boolean; children: ReactNode }) {
   return (
     <section aria-busy={busy} aria-labelledby="calendar-day-heading">
-      <h2 className={s.dayHeading} id="calendar-day-heading"><time dateTime={date}>{formatDate(date)}</time></h2>
+      <h2 className={s.dayHeading} id="calendar-day-heading">
+        <time dateTime={date}>{formatDate(date)}</time>
+        <Icon name="paw" size={15} />
+      </h2>
       {children}
     </section>
   );
