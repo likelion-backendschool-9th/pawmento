@@ -227,10 +227,10 @@ export async function uploadPostPhoto({
   update({ ...photo, status: "uploading", assetId: null, submitted: false });
 
   try {
-    let asset = await api.create(null, photo.file, signal);
+    // 사진이 빠져도 발급 응답을 받아야 자산 ID로 업로드 세션을 취소할 수 있다.
+    let asset = await api.create(null, photo.file);
     assetId = asset.assetId;
     if (!stillListed()) {
-      // 중단 뒤에도 발급 응답을 받았다면 발급된 자산을 취소한다.
       void cancel(assetId);
       return;
     }
