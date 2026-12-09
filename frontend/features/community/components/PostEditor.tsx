@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { PhotoAttachmentCarousel, type PhotoSlide } from "@/components/PhotoAttachmentCarousel";
 import { PhotoPicker } from "@/components/PhotoPicker";
 import { RecordActionButton } from "@/components/RecordAction";
@@ -16,6 +17,7 @@ import {
   savePostDraft,
   takePostDraft,
 } from "@/features/community/utils/postDraft";
+import { canSubmitPost } from "@/features/community/utils/postEditorState";
 import { pickCategory } from "@/features/community/utils/postList";
 import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE } from "@/features/community/utils/postPhotos";
 import type { Post, Category } from "@/features/community/types/community";
@@ -222,6 +224,9 @@ function readPostFields(form: HTMLFormElement) {
   };
 }
 
+const BODY_MAX_LENGTH = 5000;
+const formatCount = new Intl.NumberFormat("ko-KR");
+
 function ServerPostForm({
   posts: api,
   categories,
@@ -244,11 +249,33 @@ function ServerPostForm({
   const { initialize, saveState, markSubmitted, releaseSubmitted } = uploads;
   const savedAttachments = useRef(post?.attachments ?? []);
   const mounted = useRef(false);
-  const [restoredDraft, setRestoredDraft] = useState(() => draftKey ? peekPostDraft(draftKey) : undefined);
+  const submitting = useRef(false);
+  const [restoredDraft] = useState(() => draftKey ? peekPostDraft(draftKey) : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(restoredDraft?.error ?? "");
-  const initialCategory =
-    restoredDraft?.category ?? post?.category ?? pickCategory(categories, search.get("category"));
+  const listCategory = pickCategory(categories, search.get("category")) ?? "";
+  const listCategoryName = categories.find((item) => item.code === listCategory)?.name ?? "커뮤니티";
+  const [original] = useState(() => post && {
+    category: post.category,
+    title: post.title,
+    body: post.body,
+    attachmentIds: post.attachments.map((photo) => photo.assetId),
+  });
+  const [category, setCategory] = useState(restoredDraft?.category ?? post?.category ?? listCategory);
+  const [title, setTitle] = useState(restoredDraft?.title ?? post?.title ?? "");
+  const [body, setBody] = useState(restoredDraft?.body ?? post?.body ?? "");
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const categoryTrigger = useRef<HTMLButtonElement>(null);
+  const bodyInput = useRef<HTMLTextAreaElement>(null);
+  const categoryId = useId();
+  const bodyCountId = useId();
+  const categoryName = categories.find((item) => item.code === category)?.name ?? category;
+  const canSubmit = canSubmitPost({
+    current: { category, title, body, attachmentIds: saveState.canSave ? saveState.attachmentIds : [] },
+    original,
+    photosReady: saveState.canSave,
+    busy,
+  });
   useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -259,16 +286,24 @@ function ServerPostForm({
     if (draftKey && restoredDraft) takePostDraft(draftKey, restoredDraft);
   }, [draftKey, restoredDraft]);
 
+  function closeCategories() {
+    setCategoryOpen(false);
+    categoryTrigger.current?.focus();
+  }
+
   // 실패하면 폼을 그대로 두어 입력한 제목·본문·카테고리를 지우지 않는다(#104-S8).
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !saveState.canSave) return;
+    if (submitting.current || !canSubmit || !saveState.canSave) return;
     const form = event.currentTarget;
     const { attachmentIds } = saveState;
+    // 제목 입력칸은 값에서 줄바꿈을 지운다. 고치지 않은 제목은 상태에 든 원래 값을 보낸다.
     const input = {
       ...readPostFields(form),
+      title,
       ...(post || attachmentIds.length > 0 ? { attachmentIds } : {}),
     };
+    submitting.current = true;
     setBusy(true);
     setError("");
     let savedId: string;
@@ -307,6 +342,7 @@ function ServerPostForm({
           attachmentIds.some((id, index) => id !== saved[index].assetId);
         failedDraft = savePostDraft(draftKey, {
           ...readPostFields(form),
+          title,
           error: photosChanged ? `${errorMessage} 사진 변경 사항은 다시 적용해 주세요.` : errorMessage,
         });
       }
@@ -322,75 +358,133 @@ function ServerPostForm({
       });
       return;
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
     if (draftKey) takePostDraft(draftKey);
     // 숨겨 둔 글쓰기 화면에 돌아왔을 때 지난 입력이 남지 않게 한다.
     if (!post) {
-      if (restoredDraft) setRestoredDraft(undefined);
-      else form.reset();
+      setCategory(listCategory);
+      setTitle("");
+      setBody("");
+      setCategoryOpen(false);
       initialize([]);
     }
     app.notify("이야기를 저장했어요.");
     router.push(`/community/${savedId}`);
   }
   return (
-    <>
-      <Link
-        className="text-link"
-        href={`/community?category=${encodeURIComponent(initialCategory ?? "")}`}
-      >
-        ← 커뮤니티
-      </Link>
-      <LifeHeading
-        label="SHARE YOUR STORY"
-        title={post ? "이야기 수정하기" : "새로운 이야기"}
-        body="서로를 배려하는 마음으로 경험을 나누어 주세요."
-      />
-      <form key={restoredDraft ? "restored" : "initial"} className={s.editor} onSubmit={save}>
-        <div className="form-stack">
-          <label>
-            카테고리
-            <select name="category" defaultValue={initialCategory}>
+    <form className={styles.editor} onSubmit={save}>
+      <header className={styles.toolbar}>
+        <h1 className="visually-hidden">{post ? "글 수정" : "글 쓰기"}</h1>
+        <div className={styles.toolbarInner}>
+          <Link
+            className={styles.back}
+            href={post ? `/community/${post.id}` : `/community?category=${encodeURIComponent(listCategory)}`}
+            aria-label={post ? "게시글 상세로 돌아가기" : `${listCategoryName} 목록으로 돌아가기`}
+          >
+            <Icon name="arrow" size={20} />
+          </Link>
+          <button className={styles.submit} type="submit" disabled={!canSubmit} aria-busy={busy}>
+            <span>{post ? "저장" : "등록"}</span>
+          </button>
+        </div>
+        {error && (
+          <div className={styles.toolbarError}>
+            <LifeStatus error={error} />
+          </div>
+        )}
+      </header>
+      <div className={styles.fields}>
+        <div
+          className={styles.category}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !categoryOpen) return;
+            event.preventDefault();
+            closeCategories();
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setCategoryOpen(false);
+          }}
+        >
+          <input type="hidden" name="category" value={category} />
+          <button
+            ref={categoryTrigger}
+            className={styles.categoryButton}
+            type="button"
+            aria-expanded={categoryOpen}
+            aria-controls={categoryOpen ? categoryId : undefined}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setCategoryOpen(!categoryOpen);
+            }}
+          >
+            <span>카테고리</span>
+            <strong>{categoryName}</strong>
+            <Icon name="chevron" size={16} />
+          </button>
+          {categoryOpen && (
+            <div className={styles.categoryChoices} id={categoryId} role="group" aria-label="카테고리 선택">
               {categories.map((item) => (
-                <option key={item.code} value={item.code}>
+                <button
+                  key={item.code}
+                  type="button"
+                  aria-pressed={category === item.code}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setCategory(item.code);
+                    closeCategories();
+                  }}
+                >
                   {item.name}
-                </option>
+                  {category === item.code && <Icon name="check" size={17} />}
+                </button>
               ))}
-            </select>
-          </label>
-          <label>
-            제목
+            </div>
+          )}
+        </div>
+        <div className={styles.writing}>
+          <div className={styles.titleField}>
             <input
+              type="text"
               name="title"
-              required
+              aria-label="제목"
+              value={title}
               maxLength={100}
-              defaultValue={restoredDraft?.title ?? post?.title}
-              placeholder="어떤 이야기를 나누고 싶나요?"
-            />
-          </label>
-          <label>
-            내용
-            <textarea
-              name="body"
               required
-              maxLength={5000}
-              rows={10}
-              defaultValue={restoredDraft?.body ?? post?.body}
-              placeholder="반려동물과 함께한 경험을 들려주세요."
+              placeholder="제목을 입력해 주세요"
+              onChange={(event) => setTitle(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                event.preventDefault();
+                bodyInput.current?.focus();
+              }}
             />
-          </label>
+          </div>
+          <div className={styles.bodyField}>
+            <textarea
+              ref={bodyInput}
+              name="body"
+              aria-label="본문"
+              aria-describedby={bodyCountId}
+              rows={6}
+              value={body}
+              maxLength={BODY_MAX_LENGTH}
+              required
+              placeholder="내용을 입력해 주세요"
+              onChange={(event) => setBody(event.target.value)}
+            />
+            <span className={styles.bodyCount} id={bodyCountId}>
+              {formatCount.format(body.length)} / {formatCount.format(BODY_MAX_LENGTH)}
+            </span>
+          </div>
         </div>
         <ServerPostPhotos uploads={uploads} busy={busy} />
         <div className="form-stack">
-          <LifeStatus error={error} />
           {!saveState.canSave && <p className={styles.notice} role="status">{saveState.message}</p>}
-          <button className="button primary" type="submit" disabled={busy || !saveState.canSave}>
-            {busy ? "저장 중…" : "이야기 저장하기"}
-          </button>
         </div>
-      </form>
-    </>
+      </div>
+    </form>
   );
 }
 
