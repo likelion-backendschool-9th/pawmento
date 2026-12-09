@@ -160,6 +160,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { unsubscribe(); entry.cancel(); };
   }, [entry]);
   useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/service-worker.js").catch(() => undefined);
+    }
+  }, []);
+  useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => notify(""), 6000);
     return () => clearTimeout(timer);

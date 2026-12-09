@@ -145,7 +145,7 @@ function PasswordResetForm({ signedInEmail }: { signedInEmail: string | null }) 
         {done ? (
           <div className={styles.form}>
             <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.</p>
-            <Link className={styles.primary} href="/settings">설정으로</Link>
+            <Link className={styles.primary} href="/account">계정 설정으로</Link>
           </div>
         ) : (
         <form

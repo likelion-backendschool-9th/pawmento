@@ -1,4 +1,5 @@
-import { SettingsScreen } from "@/features/mypage/components/SettingsScreen";
-export default function Page() {
-  return <SettingsScreen />;
+import { redirect } from "next/navigation";
+
+export default function SettingsPage() {
+  redirect("/more");
 }

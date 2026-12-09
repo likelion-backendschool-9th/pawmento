@@ -13,7 +13,6 @@ export function moreMenus(input: {
     ...(input.mode === "GARDEN"
       ? [{ href: "/places", label: "지도", icon: "map" }]
       : []),
-    { href: "/settings", label: "앱 설치 안내", icon: "download" },
     ...(input.admin
       ? [{ href: "/admin/reports", label: "운영 관리", icon: "shield" }]
       : []),
