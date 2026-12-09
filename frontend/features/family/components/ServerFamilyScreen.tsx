@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
-import { Icon } from "@/components/Icon";
 import { ApplicationError } from "@/lib/application/ApplicationError";
-import { lifeStyles as s } from "../../shell/components/LifeUi";
-import { PageHeading } from "../../shell/components/WorkspaceUi";
+import { RecordActionButton } from "@/components/RecordAction";
+import type { ServerPet } from "../../pet/types/ServerPet";
+import { FamilyMembers, FamilyPage } from "./FamilyOverview";
+import s from "./FamilyOverview.module.css";
 import { messageOf } from "../../shell/utils/presentation";
 import type { FamilyList, FamilyMemberRow, FamilyPerson, InviteCode } from "../types/serverFamily";
 
@@ -35,6 +36,7 @@ function FamilyBody({ petId }: { petId: string }) {
   const { account, sessionReady, sessionSource, dependencies, notify } = useApp();
   const router = useRouter();
   const [family, setFamily] = useState<FamilyList | null>(null);
+  const [pet, setPet] = useState<ServerPet>();
   const [error, setError] = useState<LoadError | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
   const [code, setCode] = useState<InviteCode | null>(null);
@@ -54,7 +56,12 @@ function FamilyBody({ petId }: { petId: string }) {
     let active = true;
     dependencies.family.list(petId).then(
       (result) => {
-        if (active) setFamily(result);
+        if (!active) return;
+        setFamily(result);
+        void dependencies.accessiblePets.get(petId).then(
+          (profile) => { if (active) setPet(profile); },
+          () => { if (active) setPet(undefined); },
+        );
       },
       (cause) => {
         if (!active) return;
@@ -72,7 +79,7 @@ function FamilyBody({ petId }: { petId: string }) {
     };
   }, [server, dependencies, petId, attempt]);
 
-    // 대상이 정해져 내용이 그려진 뒤에 팝업을 연다
+  // 대상이 정해져 내용이 그려진 뒤에 팝업을 연다
   useEffect(() => {
     if (confirm) dialog.current?.showModal();
   }, [confirm]);
@@ -156,7 +163,7 @@ function FamilyBody({ petId }: { petId: string }) {
   // 새로: 내가 소유주인지에 따라 버튼이 달라진다
   const isOwner = family.owner.memberId === account?.id;
 
-    function actionFor(member: FamilyMemberRow) {
+  function actionFor(member: FamilyMemberRow) {
     if (!member.memberId) return null;
     const isMe = member.memberId === account?.id;
     if (!isOwner && !isMe) return null;
@@ -177,20 +184,10 @@ function FamilyBody({ petId }: { petId: string }) {
 
   return (
     <>
-      <Link href="/pets" className="text-link">← 함께하는 친구들</Link>
-      <PageHeading
-        eyebrow="OUR LITTLE FAMILY"
-        title="함께 기록하는 가족"
-        body="초대 코드로 들어온 가족은 이 친구의 기록을 함께 보고 써요."
-      />
-      <div className={s.twoGrid}>
-        <section className={s.panel}>
-          <div className={s.panelHeading}>
-            <h2>함께하는 가족</h2>
-            <span className="badge">{1 + family.members.length}명</span>
-          </div>
+      <FamilyPage>
+        <FamilyMembers pet={pet} count={1 + family.members.length}>
           <PersonRow person={family.owner} note="기록과 가족을 관리해요." badge="소유주" />
-           {family.members.map((member, index) => (
+          {family.members.map((member, index) => (
             <PersonRow
               key={member.memberId ?? `unknown-${index}`}
               person={member}
@@ -200,43 +197,39 @@ function FamilyBody({ petId }: { petId: string }) {
             />
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
-        </section>
-        <section className={s.panel}>
-          <div className={s.panelHeading}>
-            <h2>가족 초대</h2>
-          </div>
+        </FamilyMembers>
+        <section className={s.card}>
+          <h2>가족 초대</h2>
           {code ? (
             <>
-              <div className={s.inviteLink}>
-                <strong>{code.code}</strong>
-              </div>
+              <strong className={s.code}>{code.code}</strong>
               <p>
                 {dateTime(code.expiresAt)}까지 한 번만 쓸 수 있어요.
                 이 화면을 나가면 코드를 다시 볼 수 없어요.
               </p>
-              <button type="button" className="button secondary" onClick={() => copy(code.code)}>
-                <Icon name="copy" size={16} />
+              <RecordActionButton icon="copy" full onClick={() => copy(code.code)}>
                 코드 복사
-              </button>
+              </RecordActionButton>
             </>
           ) : (
             <>
-              <p>코드를 만들어 가족에게 전해 주세요. 받은 사람은 [초대 코드로 참여]에서 입력해요.</p>
-              <button type="button" className="button primary" disabled={busy} onClick={() => void issue()}>
+              <p>코드를 만들어 가족에게 전해 주세요. 받은 사람은 ‘초대 코드로 참여’에서 입력할 수 있어요.</p>
+              <RecordActionButton icon="plus" full disabled={busy} onClick={() => void issue()}>
                 초대 코드 만들기
-              </button>
+              </RecordActionButton>
             </>
           )}
           {notice && <p role="status">{notice}</p>}
           {issueError && <p className="error" role="alert">{issueError}</p>}
         </section>
-      </div>
-            <dialog ref={dialog} className="dialog" onClose={() => setConfirm(null)}
-                onCancel={(event) =>  {// 요청을 보낸 뒤에는 응답을 받을 때까지 닫지 않는다. 보내기 전에는 Esc로 닫아도 아무 일도 없다
-                    if (busy) event.preventDefault();
-                }}
-            >
-                {confirm?.kind === "remove" && (
+      </FamilyPage>
+      <dialog
+        ref={dialog}
+        className="dialog"
+        onClose={() => setConfirm(null)}
+        onCancel={(event) => { if (busy) event.preventDefault(); }}
+      >
+        {confirm?.kind === "remove" && (
           <>
             <h2>{confirm.member.nickname ?? "이 회원"}님을 가족에서 내보낼까요?</h2>
             <p>
@@ -292,8 +285,8 @@ function PersonRow({ person, note, badge, action }: {
 }) {
   const name = person.nickname ?? "알 수 없는 회원";
   return (
-    <div className={s.memberRow}>
-      <span className={s.avatar}>{name.slice(0, 1)}</span>
+    <div className={s.member}>
+      <span className={s.avatar} aria-hidden="true">{name.slice(0, 1)}</span>
       <div>
         <strong>{name}{person.tag ? ` #${person.tag}` : ""}</strong>
         <small>{note}</small>
