@@ -11,6 +11,49 @@
   border-radius: 14px;
   width: fit-content;
 }
+
+.tabs.underline {
+  width: 100%;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.tabs.underline a {
+  position: relative;
+  min-height: 44px;
+  flex-direction: row;
+  gap: 4px;
+  padding-inline: 2px;
+  border-radius: 7px;
+}
+
+.tabs.underline a[aria-current="page"] {
+  background: transparent;
+  font-weight: 650;
+}
+
+.tabs.underline a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 1px;
+  width: 22px;
+  height: 2px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: var(--brand-primary);
+}
+
+@container app (max-width: 359px) {
+  .tabs.underline a {
+    flex-direction: column;
+    gap: 3px;
+  }
+}
 .tabs a {
   display: flex;
   align-items: center;

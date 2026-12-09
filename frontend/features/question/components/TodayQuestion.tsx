@@ -55,13 +55,13 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
   }
 
   return (
-    <>
-      <QuestionHeading title="오늘의 질문" body="작은 순간을 나의 시선으로 남겨요.">
-        <Link className="button secondary" href={`/pets/${pet.id}/questions/history`}>
-          <Icon name="book" size={15} /> 이전 질문
+    <div className={s.page}>
+      <QuestionHeading label="DAILY QUESTION" title="오늘의 질문">
+        <Link className={s.historyLink} href={`/pets/${pet.id}/questions/history`}>
+          이전 질문 <Icon name="chevron" size={14} />
         </Link>
       </QuestionHeading>
-      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+      <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
       {prompt.error ? (
         <div className={s.status} role="alert">
           <p>{prompt.error}</p>
@@ -74,34 +74,31 @@ export function TodayQuestion({ pet }: { pet: Pet }) {
       ) : (
         <form className={s.card} onSubmit={submit}>
           <div className={s.question}>
-            <div className={s.meta}>
-              <span className={s.number}>#{number}</span>
-              <span>{pet.mode === "GARDEN" ? "기억을 꺼내는 질문" : "오늘을 담는 질문"}</span>
-            </div>
+            <span className={s.number}>#{number}</span>
             <h2>{prompt.text}</h2>
-            <p>답변을 남길 때까지 이 질문은 그대로 기다려요.</p>
           </div>
           {writable ? (
             <div className={s.compose}>
-              <label htmlFor="today-question-answer">나의 답변</label>
-              <textarea id="today-question-answer" rows={4} maxLength={3000} required
+              <div className={s.answerLabel}>
+                <label htmlFor="today-question-answer">나의 답변</label>
+                <span className={s.count}>{body.length.toLocaleString()} / 3,000</span>
+              </div>
+              <textarea id="today-question-answer" rows={5} maxLength={3000} required
                 value={body} disabled={busy}
                 onChange={event => { setBody(event.target.value); setSaved(false); }}
                 placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
-              <div className={s.count}>{body.length.toLocaleString()} / 3,000</div>
               <div className={s.media}>
                 <MediaAttachments photo={photo} onPhotoChange={value => { setPhoto(value); setSaved(false); }}
                   value={attachments} onChange={value => { setAttachments(value); setSaved(false); }} />
               </div>
               {error && <p role="alert" className="error">{error}</p>}
               <button className={`button primary full ${s.save}`} disabled={busy || !body.trim()}>
-                <Icon name="check" size={16} />{busy ? "저장하는 중…" : "답변 남기기"}
+                {busy ? "저장하는 중…" : "답변 남기기"}
               </button>
-              <p className={s.note}>답변을 등록한 날로 기록돼요. 저장한 답변은 이전 질문에서 다시 볼 수 있어요.</p>
             </div>
           ) : <p className={s.note}>이 공간은 열람 권한으로 함께 보고 있어요.</p>}
         </form>
       )}
-    </>
+    </div>
   );
 }

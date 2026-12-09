@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/app/AppProvider";
 import { ArchiveNavigation } from "@/components/ArchiveNavigation";
+import { Icon } from "@/components/Icon";
 import { useSelectedPetContext } from "../../pet/hooks/SelectedServerPet";
 import { ServerPetStatus } from "../../pet/components/ServerPetStatus";
 import type { ServerPet } from "../../pet/types/ServerPet";
@@ -20,7 +21,6 @@ import { useDiaryAttachments } from "../../diary/hooks/useDiaryAttachments";
 import { useDiaryRecording } from "../../diary/hooks/useDiaryRecording";
 import { ServerDiaryAttachments } from "../../diary/components/ServerDiaryAttachments";
 import styles from "./TodayQuestion.module.css";
-import layout from "./ServerQuestion.module.css";
 import { memoryMapEntryHref } from "@/features/map/utils/memoryMapTabs";
 
 type Route = NonNullable<ReturnType<typeof questionWriteRoute>>;
@@ -39,7 +39,7 @@ export function ServerQuestionWriter({ route }: { route: Route }) {
   const promptId = route.kind === "new" ? search.get("promptId") ?? "" : "";
   if (!pet) return <ServerPetStatus />;
   if (route.kind === "new" && !/^[1-9]\d*$/.test(promptId)) return <p role="alert">답변을 남길 질문을 확인해 주세요. <Link href={`/pets/${pet.id}/questions/history`}>이전 질문</Link></p>;
-  return <>{!ready && <ServerPetStatus />}<div hidden={!ready} className={layout.screen}>
+  return <>{!ready && <ServerPetStatus />}<div hidden={!ready}>
     <QuestionForm key={`${pet.id}:${pet.mode}:${route.kind}:${route.answerId ?? promptId}`} pet={pet} ready={ready} route={route} promptId={promptId} />
   </div></>;
 }
@@ -152,21 +152,31 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
     } finally { if (alive.current) setReviewing(false); }
   }
   const history = `/pets/${pet.id}/questions/history${pet.mode === "GARDEN" && loaded?.prompt ? `?mode=${loaded.prompt.mode}` : ""}`;
-  return <>
-    <QuestionHeading title={route.kind === "current" ? "오늘의 질문" : route.kind === "edit" ? "답변 다듬기" : "질문에 답변 남기기"} body="작은 순간을 나의 시선으로 남겨요."><Link className="button secondary" href={history}>이전 질문</Link></QuestionHeading>
-    <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} />
+  return <div className={styles.page}>
+    <QuestionHeading label="DAILY QUESTION" title={route.kind === "current" ? "오늘의 질문" : route.kind === "edit" ? "답변 다듬기" : "질문에 답변 남기기"}>
+      <Link className={styles.historyLink} href={history}>이전 질문 <Icon name="chevron" size={14} /></Link>
+    </QuestionHeading>
+    <ArchiveNavigation petId={pet.id} active="questions" mapHref={memoryMapEntryHref(pet.id, pet.mode)} variant="underline" />
     {!loaded ? <div className={styles.status} role={loadError ? "alert" : "status"}>{loadError || "질문을 불러오고 있어요…"}{loadError && <button type="button" className="button secondary" onClick={() => setAttempt(n => n + 1)}>다시 불러오기</button>}</div>
       : !loaded.prompt ? <div role="status"><p>아직 준비된 질문이 없어요.</p><button type="button" className="button secondary" onClick={() => { setLoaded(null); setAttempt(n => n + 1); }}>다시 확인</button></div>
       : loaded.prompt.mode !== pet.mode ? <p role="status">이전 모드의 질문은 함께 읽을 수 있어요. <Link href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link></p>
       : loaded.answer && !questionActions(app.account!.id, pet, loaded.answer).edit ? <p role="alert">직접 남긴 답변만 다듬을 수 있어요. <Link href={`/pets/${pet.id}/questions/answers/${loaded.answer.answerId}`}>답변 보기</Link></p>
       : !loaded.answer && (!loaded.prompt.canAnswer || loaded.prompt.myAnswerId) ? <p role="status">이미 내 답변을 남긴 질문이에요. <Link href={`/pets/${pet.id}/questions/prompts/${loaded.prompt.promptId}`}>가족의 답변 보기</Link></p>
       : <form className={styles.card} onSubmit={submit}>
-        <div className={styles.question}><div className={styles.meta}><span className={styles.number}>#{loaded.prompt.sequence}</span><span>{pet.mode === "GARDEN" ? "기억을 꺼내는 질문" : "오늘을 담는 질문"}</span></div><h2>{renderQuestion(pet.name, loaded.prompt.question)}</h2><p>{loaded.answer ? `처음 남긴 날 ${loaded.answer.answeredDate}은 그대로 간직해요.` : "답변을 등록한 날로 기록돼요."}</p></div>
+        <div className={styles.question}>
+          <span className={styles.number}>#{loaded.prompt.sequence}</span>
+          <h2>{renderQuestion(pet.name, loaded.prompt.question)}</h2>
+          {loaded.answer && <p>처음 남긴 날 {loaded.answer.answeredDate}은 그대로 간직해요.</p>}
+        </div>
         <div className={styles.compose}>
-          <label htmlFor="server-question-content">나의 답변</label>
+          <div className={styles.answerLabel}>
+            <label htmlFor="server-question-content">나의 답변</label>
+            <span className={styles.count}>{body.length.toLocaleString()} / 3,000</span>
+          </div>
           <textarea id="server-question-content" required maxLength={3000} rows={5} value={body} disabled={!ready || mutation.busy || reviewing || !!saved} readOnly={mutation.failure === "unknown"} onChange={event => { setBody(event.target.value); dirty.current = uploads.changed || event.target.value !== (loaded.answer?.content ?? ""); if (mutation.failure === "invalid") mutation.clearAfterReview(); }} placeholder="문득 떠오르는 작은 순간부터 들려주세요." />
-          <div className={styles.count}>{body.length.toLocaleString()} / 3,000</div>
-          <ServerDiaryAttachments uploads={uploads} voice={voice} allowLocation={false} onDraftChange={() => { dirty.current = true; }} disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} />
+          <div className={styles.media}>
+            <ServerDiaryAttachments uploads={uploads} voice={voice} showLocationNotice={false} onDraftChange={() => { dirty.current = true; }} disabled={!ready || mutation.busy || reviewing || !!saved || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} acceptSelection={!mutation.busy && !reviewing && !saved && !["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")} />
+          </div>
           {mutation.failure && <div role="alert"><p>{writeMessage(mutation.failure)}</p><button type="button" className="button secondary" disabled={!ready || reviewing} onClick={() => void review()}>{reviewing ? "저장된 답변 확인 중…" : "저장된 답변 확인"}</button></div>}
           {reviewMessage && <p role="status">{reviewMessage}</p>}
           {retryAvailable && mutation.failure === "unknown" && <button type="button" className="button secondary" disabled={!ready || reviewing || mutation.busy} onClick={() => {
@@ -176,5 +186,5 @@ function QuestionForm({ pet, ready, route, promptId }: { pet: ServerPet; ready: 
           {saved ? <p role="status">답변을 저장했어요. <Link href={`/pets/${pet.id}/questions/answers/${saved.answerId}`}>답변 보기</Link></p> : <button type="submit" className={`button primary full ${styles.save}`} disabled={!ready || mutation.busy || reviewing || attachmentBusy || !body.trim() || (!!loaded.answer && body === loaded.answer.content && !uploads.changed) || ["unknown", "conflict", "forbidden", "missing"].includes(mutation.failure ?? "")}>{mutation.busy ? "저장하는 중…" : loaded.answer ? "답변 저장하기" : "답변 남기기"}</button>}
         </div>
       </form>}
-  </>;
+  </div>;
 }

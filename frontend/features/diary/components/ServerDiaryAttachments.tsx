@@ -8,7 +8,7 @@ import type { useDiaryRecording } from "../hooks/useDiaryRecording";
 import styles from "./ServerDiaryAttachments.module.css";
 type Uploads = ReturnType<typeof useDiaryAttachments>;
 const stageText = { preparing: "사진을 안전하게 준비하는 중…", queued: "전송 대기", uploading: "업로드 중…", checking: "파일 검증 중…", ready: "첨부 준비 완료", failed: "파일을 다시 선택해 주세요", unknown: "결과 확인 필요", waiting: "전송 상태 확인 완료" };
-export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelection, allowLocation = true, onDraftChange }: { uploads: Uploads; voice: ReturnType<typeof useDiaryRecording>; disabled: boolean; acceptSelection: boolean; allowLocation?: boolean; onDraftChange?: () => void }) {
+export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelection, showLocationNotice = true, onDraftChange }: { uploads: Uploads; voice: ReturnType<typeof useDiaryRecording>; disabled: boolean; acceptSelection: boolean; showLocationNotice?: boolean; onDraftChange?: () => void }) {
   const [photoError, setPhotoError] = useState("");
   const photo = useRef<HTMLInputElement>(null), audio = useRef<HTMLInputElement>(null);
   const clipAudio = useRef<HTMLAudioElement>(null);
@@ -31,7 +31,7 @@ export function ServerDiaryAttachments({ uploads, voice, disabled, acceptSelecti
       else void uploads.add(files, "IMAGE");
     } e.target.value = ""; }} />
     <input ref={audio} aria-label="음성 파일 선택" hidden type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,.m4a" onChange={e => { if (acceptSelection) { onDraftChange?.(); void uploads.add(Array.from(e.target.files ?? []), "AUDIO"); } e.target.value = ""; }} />
-    <p className={styles.notice}>{allowLocation ? "사진의 촬영 위치는 위치정보에 동의한 경우에만 써요. " : "사진의 위치 정보는 제거하고 올려요. "}사진·목소리 합쳐 5개, 파일당 최대 15MB까지 추가할 수 있어요.</p>
+    <p className={styles.notice}>{showLocationNotice && "사진의 촬영 위치는 위치정보에 동의한 경우에만 써요. "}사진·목소리 합쳐 5개, 파일당 최대 15MB까지 추가할 수 있어요.</p>
     {photoError && <p className="error" role="alert">{photoError}</p>}
     {voiceOpen && <div className={styles.voice}>
       <div className={styles.buttons}>
