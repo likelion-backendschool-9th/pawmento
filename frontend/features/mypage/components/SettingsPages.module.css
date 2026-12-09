@@ -19,6 +19,17 @@
   font-size: 13px;
   line-height: 1.6;
 }
+.demoPasswordForm input {
+  min-height: 48px;
+  padding-block: 10px;
+}
+.demoPasswordForm input[readonly] {
+  background: var(--surface-subtle);
+}
+.demoPasswordForm :is(button, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
 .headingLabel {
   margin: 0 0 4px;
   font-size: 10px;
@@ -44,6 +55,10 @@
 .back > span {
   display: grid;
   transform: rotate(180deg);
+}
+.accountPage > .back {
+  justify-self: start;
+  margin: 0;
 }
 .list {
   overflow: hidden;

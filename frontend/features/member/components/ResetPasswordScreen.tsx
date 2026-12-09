@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/app/AppProvider";
 import { Brand } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
@@ -44,7 +44,11 @@ function PasswordReset() {
           <h1>{signedInEmail ? "비밀번호 변경" : "비밀번호를 잊으셨나요?"}</h1>
           <p>{signedInEmail ? "내 계정 이메일로 인증번호를 보내 드려요." : "가입한 이메일로 인증번호를 보내 드려요."}</p>
         </header>
-        <PasswordResetForm key={signedInEmail ?? ""} signedInEmail={signedInEmail} />
+        <PasswordResetForm
+          key={signedInEmail ?? ""}
+          signedInEmail={signedInEmail}
+          completionAction={<Link className={styles.primary} href="/account">계정 설정으로</Link>}
+        />
         {/* 로그인한 상태에서는 로그인으로 가는 안내를 보이지 않는다 (#618) */}
         {!signedInEmail && <p className={styles.switch}>비밀번호가 기억났나요?<Link href="/sign-in">로그인</Link></p>}
       </section>
@@ -52,9 +56,10 @@ function PasswordReset() {
   );
 }
 
-export function PasswordResetForm({ signedInEmail, settings = false }: {
+export function PasswordResetForm({ signedInEmail, className, completionAction }: {
   signedInEmail: string | null;
-  settings?: boolean;
+  className?: string;
+  completionAction?: ReactNode;
 }) {
   const app = useApp();
   const router = useRouter();
@@ -161,12 +166,12 @@ export function PasswordResetForm({ signedInEmail, settings = false }: {
     }
   }
 
-  const formClassName = settings ? `${styles.form} ${styles.settingsReset}` : styles.form;
+  const formClassName = className ? `${styles.form} ${className}` : styles.form;
   if (done) {
     return (
       <div className={formClassName}>
         <p className={styles.previewNotice} role="status">비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.</p>
-        <Link className={styles.primary} href="/account">계정 설정으로</Link>
+        {completionAction}
       </div>
     );
   }
@@ -196,8 +201,7 @@ export function PasswordResetForm({ signedInEmail, settings = false }: {
               <button type="button" className={styles.codeButton} disabled={code.length !== 6 || remaining === 0} onClick={verifyCode}>확인</button>
             </div>
             <p className={styles.emailHelp}>
-              {settings ? verificationHelp.map((sentence) => <span key={sentence}>{sentence}</span>)
-                : verificationHelp.join(" ")}
+              {verificationHelp.map((sentence) => <span key={sentence}>{sentence}{" "}</span>)}
             </p>
             {remaining === 0 && <p className={styles.emailError} role="status">인증번호가 만료됐어요. 다시 받아 주세요.</p>}
           </div>}
@@ -222,24 +226,30 @@ function DemoPasswordReset() {
     <div className={s.standalone}>
       <h1>데모 비밀번호 변경</h1>
       <p>현재 탭에서 가입한 데모 계정만 변경할 수 있어요. 실제 이메일이나 인증 코드는 발송하지 않습니다.</p>
-      <DemoPasswordResetForm />
+      <DemoPasswordResetForm
+        completionAction={<Link href="/sign-in?preview=1" className="button primary">로그인으로</Link>}
+        formFooter={<Link href="/sign-in?preview=1" className="text-link">로그인으로 돌아가기</Link>}
+      />
     </div>
   );
 }
 
-export function DemoPasswordResetForm({ accountEmail }: { accountEmail?: string }) {
+export function DemoPasswordResetForm({ accountEmail, className, completionAction, formFooter }: {
+  accountEmail?: string;
+  className?: string;
+  completionAction?: ReactNode;
+  formFooter?: ReactNode;
+}) {
   const app = useApp();
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
-  const formClassName = accountEmail ? `form-stack ${styles.settingsReset}` : "form-stack";
+  const formClassName = className ? `form-stack ${className}` : "form-stack";
   return (
     <>
       {done ? (
         <>
           <p role="status">이 탭의 데모 비밀번호를 변경했어요.</p>
-          <Link href={accountEmail ? "/account" : "/sign-in?preview=1"} className="button primary">
-            {accountEmail ? "계정 설정으로" : "로그인으로"}
-          </Link>
+          {completionAction}
           <button className="text-link" onClick={() => setDone(false)}>다시 변경하기</button>
         </>
       ) : (
@@ -266,7 +276,7 @@ export function DemoPasswordResetForm({ accountEmail }: { accountEmail?: string 
           <label>비밀번호 확인<input name="confirmation" type="password" required minLength={8} /></label>
           {error && <p className="error" role="alert">{error}</p>}
           <button className="button primary">데모 비밀번호 변경</button>
-          {!accountEmail && <Link href="/sign-in?preview=1" className="text-link">로그인으로 돌아가기</Link>}
+          {formFooter}
         </form>
       )}
     </>

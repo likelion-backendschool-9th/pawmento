@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { useApp } from "@/app/AppProvider";
+import { Icon } from "@/components/Icon";
+import authStyles from "@/features/member/components/AuthScreen.module.css";
 import { DemoPasswordResetForm, PasswordResetForm } from "@/features/member/components/ResetPasswordScreen";
 import { canChangePassword } from "@/features/member/types/account";
 import { SettingsHeading } from "./SettingsHeading";
@@ -16,11 +19,16 @@ export function AccountPasswordScreen() {
   const accountKey = `${account.id}:${account.email}`;
   return (
     <div className={s.accountPage}>
+      <Link href="/account" className={s.back}>
+        <span><Icon name="chevron" size={16} /></span>
+        계정 설정으로
+      </Link>
       <SettingsHeading label="PASSWORD" title="비밀번호 변경" />
       <section className={s.passwordPanel} aria-label="비밀번호 변경 양식">
         {demo && <p>이 탭에서 가입한 데모 계정의 비밀번호를 변경해요.</p>}
-        {demo ? <DemoPasswordResetForm key={accountKey} accountEmail={account.email} />
-          : <PasswordResetForm key={accountKey} signedInEmail={account.email} settings />}
+        {demo
+          ? <DemoPasswordResetForm key={accountKey} accountEmail={account.email} className={s.demoPasswordForm} />
+          : <PasswordResetForm key={accountKey} signedInEmail={account.email} className={authStyles.settingsReset} />}
       </section>
     </div>
   );
