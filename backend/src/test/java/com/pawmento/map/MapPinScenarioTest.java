@@ -222,10 +222,6 @@ class MapPinScenarioTest {
 		Guardian outsider = signUpAndLogin();
 		mockMvc.perform(pins(outsider, pet, AREA)).andExpect(status().isForbidden());
 		mockMvc.perform(pins(me, Long.MAX_VALUE, AREA)).andExpect(status().isNotFound());
-		// 핀 읽기와 기존 산책 시작 권한은 분리한다.
-		mockMvc.perform(post("/api/v1/maps/walks").cookie(other.cookie())
-			.contentType(MediaType.APPLICATION_JSON).content("{\"petId\":" + pet + "}"))
-			.andExpect(status().isForbidden());
 		// 가족에서 나가면 함께 보던 핀도 실제 가족 접근 확인에서 거절된다(#682 리뷰: 지운 #585-S1의 이탈 확인)
 		leave.leave(new LeaveFamilyCommand(other.id(), pet));
 		mockMvc.perform(pins(other, pet, AREA)).andExpect(status().isForbidden());

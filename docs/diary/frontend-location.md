@@ -198,7 +198,7 @@
 | 일기 목록/날짜 목록/상세 | 기존 CheckDiaryPetAccessPort로 현재 가족 접근을 확인한 결과에서 저장 위치를 반환한다. 날짜/달력 집계 규칙은 유지하며 달력 집계에 좌표를 새로 넣지 않는다 |
 | 일기 location 응답 | 작성자의 mode/좌표/장소명/대표 자산 응답은 유지한다. 다른 현재 가족은 mode/좌표/장소명을 읽고 sourceAssetId는 null로 받는다. 내부 consentRevision·동의 이력·원본 EXIF는 노출하지 않는다. 미초기화 위치 null과 NONE/좌표 없는 AUTO를 구분한다 |
 | GET `/maps/pins?petId=…&…` | ListMapPinsService가 조회 전 현재 OWNER/FAMILY 접근을 확인한다. 허용된 petId 안에서 작성자 조건 없이 영역 위치를 조회하고 기존 500개/truncated·안정 정렬·응답 필드를 유지한다 |
-| 지도 접근 포트 | map에 **핀 조회 전용 `CheckMapPinReadAccessPort`를 새로 두고**, 어댑터가 family/pet의 공개 입력 포트로 현재 OWNER/FAMILY 접근을 확인한다. `ListMapPinsService`만 이 읽기 포트를 사용한다. `StartWalkService`가 사용하는 기존 `VerifyPetAccessPort`·`PetAccessAdapter`·소유주 전용 `GetPetUseCase` 연결은 유지한다. 산책 시작 권한을 가족으로 넓히지 않으며 다른 도메인의 JPA 저장소를 직접 조회하지 않는다. (고침 #448: 핀 가족 읽기와 기존 산책 권한 포트 분리 확정) |
+| 지도 접근 포트 | map에 **핀 조회 전용 `CheckMapPinReadAccessPort`를 새로 두고**, 어댑터가 family/pet의 공개 입력 포트로 현재 OWNER/FAMILY 접근을 확인한다. `ListMapPinsService`만 이 읽기 포트를 사용한다. `StartWalkService`가 사용하는 기존 `VerifyPetAccessPort`·`PetAccessAdapter`·소유주 전용 `GetPetUseCase` 연결은 유지한다. 산책 시작 권한을 가족으로 넓히지 않으며 다른 도메인의 JPA 저장소를 직접 조회하지 않는다. (고침 #448: 핀 가족 읽기와 기존 산책 권한 포트 분리 확정) (고침 #1121: 산책 시작은 `PetAccessAdapter`가 `GetAccessiblePetUseCase`로 보호자와 현재 가족을 허용한다. 핀 읽기 포트와는 계속 분리한다) |
 | map 저장소 | LoadMapPinsPort·JPA 영역 쿼리의 createdBy 조건을 제거하고, petId/영역 제한·상한/정렬을 유지한다. 기존 `idx_diary_location_pin_lookup(created_by, pet_id, latitude, longitude)`은 `(pet_id, latitude, longitude)` 인덱스로 교체한다. 적용/검증은 아래 스키마 이관 계획을 따른다. JDBC 구현이나 diary 저장소 역호출은 추가하지 않는다. (고침 #448: 새 조회 조건에 맞는 인덱스 교체 확정) |
 | 변경/후보/철회 | 본인 작성자·원 업로더·version 검사를 유지한다. 가족이 읽을 수 있다는 이유로 후보 API·media preview·타인 일기 PATCH·철회를 허용하지 않는다 |
 
@@ -252,7 +252,7 @@ v2 서버 지원과 프론트 안내 전환도 맞춘다. v2를 서버 지원 �
 
 | 번호 | 방법 | 확인할 결과 |
 | --- | --- | --- |
-| #448-S1 | 테스트 | 현재 OWNER/FAMILY의 가족 일기 위치 공동 조회, 가족 sourceAssetId:null·내부 동의 정보 없음. 타인 수정/후보/철회 권한은 거부 유지. 공개 활성화 시 FAMILY의 핀 읽기 허용과 기존 산책 시작 거부를 각각 확인하고, 기본 비활성에서는 본인 location/핀만 반환하는지 확인 (고침 #448: 별도 읽기 포트의 권한 경계) |
+| #448-S1 | 테스트 | 현재 OWNER/FAMILY의 가족 일기 위치 공동 조회, 가족 sourceAssetId:null·내부 동의 정보 없음. 타인 수정/후보/철회 권한은 거부 유지. 공개 활성화 시 FAMILY의 핀 읽기 허용과 기존 산책 시작 거부를 각각 확인하고, 기본 비활성에서는 본인 location/핀만 반환하는지 확인 (고침 #448: 별도 읽기 포트의 권한 경계) (고침 #1121: 가족의 산책 시작은 거부하지 않고 #1121-S1에서 허용을 확인한다) |
 | #448-S2 | 테스트 | 영역 핀의 같은 petId 전체 작성자 공동 조회·영역/500개/truncated·안정 정렬과 타 아이 미혼입. 비가족·미인증·나간 회원 거부 |
 | #448-S3 | 테스트 | 실제 가족 가입 뒤 과거 MANUAL/v1 AUTO 조회, 나가기 완료 뒤 새 요청 거부, 남은 가족이 나간 작성자의 위치를 계속 조회. 재가입 후 현재 권한 기준 복구 |
 | #448-S4 | 테스트 | v2 신규 발급·v1 신규 거절/기발급 세션 호환·기존 v1 동의/철회 기록 그대로 유지, false/철회 자산 GPS 부활 없음 |

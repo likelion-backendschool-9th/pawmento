@@ -4,15 +4,15 @@ import org.springframework.stereotype.Component;
 
 import com.pawmento.map.application.port.out.VerifyPetAccessPort;
 import com.pawmento.map.domain.exception.GardenPetWalkException;
+import com.pawmento.pet.application.port.in.GetAccessiblePetQuery;
+import com.pawmento.pet.application.port.in.GetAccessiblePetUseCase;
 import com.pawmento.pet.application.port.in.GetPetModeUseCase;
-import com.pawmento.pet.application.port.in.GetPetQuery;
-import com.pawmento.pet.application.port.in.GetPetUseCase;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * 반려동물의 존재와 소유 확인을 pet 도메인에 맡긴다. pet의 입력 포트만 부르고 pet의 도메인·저장소는 쓰지 않는다.
- * 반려동물이 없거나 다른 회원의 것이면 pet이 던지는 예외가 그대로 올라간다(404, 403).
+ * 반려동물의 존재와 접근 확인을 pet 도메인에 맡긴다. pet의 입력 포트만 부르고 pet의 도메인·저장소는 쓰지 않는다.
+ * 보호자와 현재 가족이 산책을 시작한다 (#1121). 반려동물이 없거나 둘 다 아니면 pet이 던지는 예외가 그대로 올라간다(404, 403).
  */
 @Component
 @RequiredArgsConstructor
@@ -20,12 +20,12 @@ class PetAccessAdapter implements VerifyPetAccessPort {
 
 	private static final String GARDEN = "GARDEN";
 
-	private final GetPetUseCase getPetUseCase;
+	private final GetAccessiblePetUseCase getAccessiblePetUseCase;
 	private final GetPetModeUseCase getPetModeUseCase;
 
 	@Override
 	public void requireAccess(Long memberId, Long petId) {
-		getPetUseCase.get(new GetPetQuery(memberId, petId));
+		getAccessiblePetUseCase.get(new GetAccessiblePetQuery(memberId, petId));
 	}
 
 	@Override

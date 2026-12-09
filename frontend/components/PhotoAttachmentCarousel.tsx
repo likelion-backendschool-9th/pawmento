@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { Icon } from "./Icon";
 import { Photo } from "./Photo";
 import { clampSlide } from "../lib/mediaAttachments";
+import { nearestPhotoIndex, photoDragStarted, photoPositionText } from "../lib/photoInteractions";
 import s from "./PhotoAttachmentCarousel.module.css";
 
 export type PhotoSlide = {
@@ -18,9 +19,18 @@ export type PhotoSlide = {
   retryLabel?: string;
 };
 
-type CarouselProps =
-  | { photos: PhotoSlide[]; disabled: boolean; readOnly?: false; onReorder?: (from: string, to: string) => void }
-  | { photos: Pick<PhotoSlide, "id" | "src">[]; readOnly: true };
+type EditableCarouselProps = {
+  photos: PhotoSlide[];
+  disabled: boolean;
+  readOnly?: false;
+  onReorder?: (from: string, to: string) => void;
+};
+type ReadingCarouselProps = {
+  photos: Pick<PhotoSlide, "id" | "src">[];
+  readOnly: true;
+  onPhotoOpen?: (index: number, trigger: HTMLButtonElement) => void;
+};
+type CarouselProps = EditableCarouselProps | ReadingCarouselProps;
 
 type PhotoDrag = {
   pointerId: number;
@@ -36,20 +46,26 @@ type PhotoDrag = {
   frame?: number;
 };
 
-export function AttachmentPhoto({ src, alt, className }: { src: string; alt: string; className: string }) {
+export function AttachmentPhoto({ src, alt, className, draggable }: {
+  src: string; alt: string; className: string; draggable?: boolean;
+}) {
   const [failedSource, setFailedSource] = useState<string>();
   return (
     <span className={`photo ${className}`}>
       {/* 인증 파일은 응답 경로를 브라우저의 이미지 요청에 그대로 쓴다. */}
       {failedSource !== src && (
-        <Image key={src} src={src} overrideSrc={src} alt={alt} fill unoptimized onError={() => setFailedSource(src)} />
+        <Image key={src} src={src} overrideSrc={src} alt={alt} fill unoptimized draggable={draggable} onError={() => setFailedSource(src)} />
       )}
     </span>
   );
 }
 
 export function PhotoAttachmentCarousel(props: CarouselProps) {
-  const { photos } = props;
+  return props.readOnly ? <ReadingPhotoCarousel {...props} /> : <EditablePhotoCarousel {...props} />;
+}
+
+function EditablePhotoCarousel(props: EditableCarouselProps) {
+  const { photos, disabled, onReorder: reorder } = props;
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<PhotoDrag | null>(null);
   const [dragging, setDragging] = useState<{ from: string; to: string } | null>(null);
@@ -57,8 +73,7 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
   const landing = useRef<{ slide: HTMLDivElement; left: number } | null>(null);
   const [position, setPosition] = useState(0);
   const current = clampSlide(position, photos.length);
-  const reorder = props.readOnly ? undefined : props.onReorder;
-  const canReorder = !props.readOnly && !props.disabled && !!reorder && photos.length > 1;
+  const canReorder = !disabled && !!reorder && photos.length > 1;
   const go = useCallback((index: number, behavior?: ScrollBehavior) => {
     const node = track.current;
     const slide = node?.children[index];
@@ -213,12 +228,7 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
           const nearest = slides.reduce((best, slide, index) => Math.abs(slide.offsetLeft - node.scrollLeft) < Math.abs(slides[best].offsetLeft - node.scrollLeft) ? index : best, 0);
           setPosition(nearest);
         }}>
-        {props.readOnly ? props.photos.map((photo, index) => (
-          <div key={photo.id} className={s.slide} role="group" aria-roledescription="슬라이드" aria-label={`${index + 1} / ${photos.length}`}>
-            <AttachmentPhoto src={photo.src} alt={`${index + 1}번째 사진`} className={s.photo} />
-          </div>
-        )) : props.photos.map((photo, index) => {
-          const { disabled } = props;
+        {photos.map((photo, index) => {
           const { moveForward, moveBackward, status, retry } = photo;
           const hasActions = moveForward || moveBackward || retry;
           const hasDetails = hasActions || status;
@@ -263,6 +273,108 @@ export function PhotoAttachmentCarousel(props: CarouselProps) {
       </div> : photos.length > 1 && <div className={s.pagination} aria-label="사진 선택">
         {photos.map((photo, index) => <button key={photo.id} type="button" aria-label={`${index + 1}번째 사진 보기`} aria-current={index === current ? "true" : undefined} onClick={() => go(index)}><span /></button>)}
       </div>}
+    </section>
+  );
+}
+
+function nearestReadingSlide(track: HTMLDivElement) {
+  const offsets = Array.from(track.children, (slide) => slide instanceof HTMLElement ? slide.offsetLeft : 0);
+  return nearestPhotoIndex(offsets, track.scrollLeft);
+}
+
+function ReadingPhotoCarousel({ photos, onPhotoOpen }: ReadingCarouselProps) {
+  const gesture = useRef<{ pointerId: number; x: number; scrollLeft: number; dragging: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const [position, setPosition] = useState(0);
+  const current = clampSlide(position, photos.length);
+
+  function go(track: HTMLDivElement, index: number) {
+    const slide = track.children[index];
+    if (!(slide instanceof HTMLElement)) return;
+    track.scrollTo({ left: slide.offsetLeft, behavior: "instant" });
+    setPosition(index);
+  }
+
+  function pointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick.current = false;
+    if (photos.length < 2 || event.pointerType !== "mouse") return;
+    gesture.current = {
+      pointerId: event.pointerId, x: event.clientX, scrollLeft: event.currentTarget.scrollLeft, dragging: false,
+    };
+  }
+
+  function pointerMove(event: PointerEvent<HTMLDivElement>) {
+    const active = gesture.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    const distance = event.clientX - active.x;
+    const track = event.currentTarget;
+    if (!active.dragging) {
+      if (!photoDragStarted(distance)) return;
+      active.dragging = true;
+      suppressClick.current = true;
+      track.setPointerCapture(event.pointerId);
+      track.dataset.dragging = "true";
+    }
+    track.scrollTo({ left: active.scrollLeft - distance, behavior: "instant" });
+  }
+
+  function pointerEnd(event: PointerEvent<HTMLDivElement>) {
+    const active = gesture.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    gesture.current = null;
+    if (!active.dragging) return;
+    const track = event.currentTarget;
+    const target = nearestReadingSlide(track);
+    delete track.dataset.dragging;
+    go(track, target);
+  }
+
+  return (
+    <section className={s.readingCarousel} aria-label="첨부한 사진" aria-roledescription="캐러셀">
+      <div className={`${s.track} ${s.readingTrack}`} tabIndex={0} role="group" aria-label="사진 목록"
+        onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
+        onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
+        onPointerLeave={(event) => { if (!gesture.current?.dragging) pointerEnd(event); }}
+        onClickCapture={(event) => {
+          if (event.detail > 0 && suppressClick.current) {
+            event.stopPropagation();
+            suppressClick.current = false;
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const index = clampSlide(current + (event.key === "ArrowLeft" ? -1 : 1), photos.length);
+          if (current === index) return;
+          const track = event.currentTarget;
+          go(track, index);
+          if (event.target !== track) {
+            track.children[index]?.querySelector("button")?.focus({ preventScroll: true });
+          }
+        }}
+        onScroll={(event) => {
+          if (!gesture.current?.dragging) setPosition(nearestReadingSlide(event.currentTarget));
+        }}>
+        {photos.map((photo, index) => {
+          const alt = `${index + 1}번째 사진`;
+          const image = <AttachmentPhoto src={photo.src} alt={alt} className={s.photo} draggable={false} />;
+          return (
+            <div key={photo.id} className={s.slide} role="group" aria-roledescription="슬라이드"
+              aria-label={photoPositionText(index, photos.length)}>
+              {onPhotoOpen ? (
+                <button type="button" className={s.enlarge} aria-label={`${alt} 크게 보기`}
+                  aria-haspopup="dialog" tabIndex={current === index ? 0 : -1}
+                  onClick={(event) => onPhotoOpen(index, event.currentTarget)}>{image}</button>
+              ) : image}
+            </div>
+          );
+        })}
+      </div>
+      {photos.length > 1 && <div className={s.readingPagination} aria-hidden="true">
+        {photos.map((photo, index) => <span key={photo.id} data-current={index === current} />)}
+      </div>}
+      <span className="visually-hidden" role="status">{photoPositionText(current, photos.length)}</span>
     </section>
   );
 }
