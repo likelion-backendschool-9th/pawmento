@@ -244,11 +244,6 @@
    - 파일: 백엔드 `community/application/port/in/PostResult.java`, `community/application/service/GetPostService.java`, 댓글 응답(`CommentResult`·`CommentResponse`), 작성자 조회 포트(`LoadPostAuthorsPort`·`PostAuthorAdapter`), `community/adapter/in/web/PostResponse.java`, 기존 글 시나리오 테스트. 프론트 `features/community/api/postApi.ts`, `components/PostDetail.tsx`·`PostDetail.module.css`, `ServerPostComments.tsx`, 작성자 프로필 공통 컴포넌트(새 파일)
    - 확인: 백엔드는 바꾼 테스트 클래스만 원격 Docker에서, 프론트는 `cd frontend && npm run lint && npx tsc --noEmit`과 바꾼 테스트 파일
 
-## 브랜치·커밋
-
-- 계획: `docs/#1091-community-post-design-plan`, `Docs: 커뮤니티 글 상세·작성·수정·신고 디자인 계획 (#1091)`
-- 구현: 서브 이슈 번호로 브랜치를 만든다(`feature/#1092-…` 등). 커밋은 `Feat: … (#1092)` 형식이다.
-
 ## 정한 것
 
 - 작성자 프로필 사진은 회원 프로필 사진([#1096](https://github.com/likelion-backendschool-9th/pawmento/issues/1096))을 쓴다. #1096이 끝나면 글 상세와 댓글 응답에 작성자 사진 주소를 더한다. 그 전에는 #1096이 필요 없는 단계부터 한다.
