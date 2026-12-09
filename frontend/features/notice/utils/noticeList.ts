@@ -2,7 +2,7 @@ import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
 import type { MemberNotice, MemberNoticeSlice } from "../api/noticeApi.ts";
 
 // 회원 공지 목록 한 화면의 상태 (#1065-R7). loaded는 첫 묶음을 한 번이라도 받았는지다.
-// nextCursor가 있으면 "더 보기"를 보인다
+// nextCursor가 있으면 목록 끝에 도달했을 때 다음 묶음을 읽을 수 있다.
 export type NoticeList = {
   items: MemberNotice[];
   nextCursor: string | null;
@@ -24,7 +24,7 @@ export function appendNotices(previous: MemberNotice[], incoming: MemberNotice[]
 type List = (cursor: string | null, signal?: AbortSignal) => Promise<MemberNoticeSlice>;
 type Update = (change: (previous: NoticeList) => NoticeList) => void;
 
-// 첫 묶음과 "더 보기"를 같은 세대 번호로 읽는다. 화면을 떠나거나 새로 읽기 시작하면 늦게 온 응답은 버린다.
+// 첫 묶음과 다음 묶음의 요청을 세대 번호로 구분한다. 화면을 떠나거나 새로 읽기 시작하면 늦게 온 응답은 버린다.
 // 실패하면 목록은 그대로 두고 문구를 보인다. 다시 시도는 실패한 요청을 같은 커서로 다시 보낸다 (#1065-S6)
 export class NoticeListLoader {
   private generation = 0;

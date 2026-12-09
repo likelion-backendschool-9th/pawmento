@@ -70,7 +70,7 @@ test("#1065-S1 회원 공지를 첫 묶음으로 읽어 관리자 ID 없이 다�
   }
 });
 
-test("#1065-S6 \"더 보기\"는 받은 커서로 다음 묶음을 이어 붙이고 겹친 공지는 한 번만 보인다. 실패하면 목록을 두고 다시 시도가 같은 커서로 읽는다", async () => {
+test("#1065-S6 받은 커서로 다음 묶음을 이어 붙이고 겹친 공지는 한 번만 보인다. 실패하면 목록을 두고 다시 시도가 같은 커서로 읽는다 (고침 #1065: 목록 끝에서 자동으로 다음 묶음 조회)", async () => {
   const first: MemberNoticeSlice = {
     items: [1, 2].map((id) => ({ noticeId: String(id), title: `공지 ${id}`, body: "", createdAt: "2026-12-09T00:00:00Z", updatedAt: null })),
     nextCursor: "a+b/c",
