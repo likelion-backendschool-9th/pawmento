@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useId, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { today, formatDate } from "@/lib/date";
@@ -29,8 +30,11 @@ function MonthPicker({ month, latestMonth, onChange }: {
           setYearInput(String(year));
           dialog.current?.showModal();
         }}>
-        <span aria-live="polite">{year}년 {shownMonth}월</span>
-        <Icon name="down" size={14} />
+        <span className={calendarStyles.monthTitle} aria-live="polite">
+          <span className={calendarStyles.monthYear}>{year}년</span>{" "}
+          <span className={calendarStyles.monthName}>{shownMonth}<span>월</span></span>
+        </span>
+        <span className={calendarStyles.monthChevron} aria-hidden="true"><Icon name="down" size={14} /></span>
       </button>
       <dialog ref={dialog} className={calendarStyles.monthDialog} aria-labelledby={titleId}>
         <header className={calendarStyles.dialogHeading}>
@@ -108,6 +112,9 @@ export function CalendarView({
   return (
     <div className={calendarStyles.calendar}>
       <div className={calendarStyles.header}>
+        <span className={calendarStyles.monthArt} aria-hidden="true">
+          <Image src="/images/postcards/demo-park.png" alt="" fill sizes="(max-width: 480px) 66vw, 300px" />
+        </span>
         <span className={calendarStyles.pawTrail} aria-hidden="true">
           <Icon name="paw" size={15} />
           <Icon name="paw" size={18} />
