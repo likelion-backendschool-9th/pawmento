@@ -35,6 +35,7 @@ import { createPostApi } from "../features/community/api/postApi.ts";
 import { createCommentApi } from "../features/community/api/commentApi.ts";
 import { createReportApi } from "../features/report/api/reportApi.ts";
 import { createInquiryApi } from "../features/inquiry/api/inquiryApi.ts";
+import { createAdminNoticeApi } from "../features/notice/api/adminNoticeApi.ts";
 import { createNoticeApi } from "../features/notice/api/noticeApi.ts";
 import { createAdminReportApi } from "../features/admin/api/adminReportApi.ts";
 import { createAdminMetricsApi } from "../features/admin/api/adminMetricsApi.ts";
@@ -145,6 +146,8 @@ export function createDependencies() {
     adminMembers: createAdminMemberApi(http),
     // 관리자 문의 목록·상세·답변(#956). 서버 세션의 /admin/inquiries에서만 부른다
     adminInquiries: createAdminInquiryApi(http),
+    // 관리자 공지 목록·쓰기·고치기·지우기(#1065). 서버 세션의 /admin/notices에서만 부른다
+    adminNotices: createAdminNoticeApi(http),
     feedPreview: { visitor: demoFeedVisitor, list: demoCommunityFeed },
     walk: {
       ...createWalkSession(mapSource.walk),
