@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFamilyApi } from "../features/family/api/familyApi.ts";
+import { forgetInviteCode, recallInviteCode, rememberInviteCode } from "../features/family/utils/inviteCodeMemory.ts";
 import { createApiClient } from "../lib/http/apiClient.ts";
 
 type Call = { url: string; method?: string; body?: unknown };
@@ -243,3 +244,43 @@ test("#133-S24 관리 목록 [가족]에서 반올림된 반려동물 id로 들�
   ]);
 });
 
+test("#1079-S2 소유주가 만든 초대 코드를 계정·반려동물별로 기억하고, 만료되거나 깨진 값과 막힌 저장소는 기억이 없는 것으로 본다", () => {
+  const saved = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value); },
+    removeItem: (key: string) => { saved.delete(key); },
+  };
+  const now = Date.parse("2026-12-09T07:00:00Z");
+  const code = { code: "K7Q2M9XA", expiresAt: "2026-12-09T07:10:00Z" };
+
+  rememberInviteCode(store, "1", "10", code);
+  assert.deepEqual(recallInviteCode(store, "1", "10", now), code, "같은 계정·반려동물이면 다시 들어와도 같은 코드");
+  assert.equal(recallInviteCode(store, "2", "10", now), null, "다른 계정은 기억을 보지 못함");
+  assert.equal(recallInviteCode(store, "1", "11", now), null, "다른 반려동물도 따로 기억함");
+
+  // 만료 시각 정각부터는 쓰지 않고 지운다
+  assert.equal(recallInviteCode(store, "1", "10", Date.parse(code.expiresAt)), null);
+  assert.equal(saved.size, 0, "만료된 기억은 지움");
+
+  rememberInviteCode(store, "1", "10", code);
+  forgetInviteCode(store, "1", "10");
+  assert.equal(recallInviteCode(store, "1", "10", now), null, "가족을 내보내면 기억도 지움");
+
+  saved.set("pawmento.inviteCode.1.10", "{깨진 값");
+  assert.equal(recallInviteCode(store, "1", "10", now), null);
+  saved.set("pawmento.inviteCode.1.10", JSON.stringify({ code: 123, expiresAt: code.expiresAt }));
+  assert.equal(recallInviteCode(store, "1", "10", now), null);
+  assert.equal(saved.size, 0, "모양이 틀린 값도 지움");
+
+  // 사생활 보호 모드처럼 저장소를 쓸 수 없어도 화면은 깨지지 않는다
+  const blocked = {
+    getItem: () => { throw new Error("blocked"); },
+    setItem: () => { throw new Error("blocked"); },
+    removeItem: () => { throw new Error("blocked"); },
+  };
+  assert.doesNotThrow(() => rememberInviteCode(blocked, "1", "10", code));
+  assert.equal(recallInviteCode(blocked, "1", "10", now), null);
+  assert.doesNotThrow(() => forgetInviteCode(blocked, "1", "10"));
+  assert.equal(recallInviteCode(null, "1", "10", now), null);
+});
