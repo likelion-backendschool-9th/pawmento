@@ -1,6 +1,6 @@
 .dailyHome {
   display: grid;
-  gap: clamp(26px, 7.1cqw, 45px);
+  gap: clamp(22px, 5.5cqw, 40px);
   min-width: 0;
 }
 
@@ -9,7 +9,22 @@
 }
 
 .welcome {
-  padding: 5px 0 0;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: clamp(84px, 22cqw, 124px);
+  padding-block: 8px;
+}
+
+.welcome::before {
+  position: absolute;
+  z-index: -1;
+  inset: -14px 0 -12px 28%;
+  background: url("/images/watercolor-garden.png") 77% 60% / cover no-repeat;
+  mask-image: radial-gradient(ellipse 62% 65% at 65% 48%, #000b 14%, transparent 76%);
+  content: "";
+  pointer-events: none;
 }
 
 .welcomeIdentity {
@@ -19,11 +34,12 @@
 }
 
 .welcomePortrait {
-  width: clamp(48px, 14cqw, 64px);
+  width: clamp(55px, 16cqw, 78px);
   aspect-ratio: 1;
   flex-shrink: 0;
   overflow: hidden;
   border-radius: 50%;
+  box-shadow: 0 3px 12px #544b2b17;
 }
 
 .welcomePortrait > :global(.photo) {
@@ -44,7 +60,7 @@
 
 .welcomeName {
   margin: 0;
-  font-size: clamp(19px, 5.5cqw, 25px);
+  font-size: clamp(21px, 6cqw, 30px);
   line-height: 1.35;
   font-weight: 630;
   letter-spacing: -.025em;
@@ -64,35 +80,40 @@
 }
 
 .galleryHeading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 3px 12px;
-}
-
-.galleryHeading > div {
-  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  text-align: center;
 }
 
 .galleryHeading span {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 2.1cqw, 15px);
   color: #695f4d;
-  font: 500 10px / 1.4 Georgia, serif;
-  letter-spacing: .19em;
+  font: 500 clamp(15px, 4.65cqw, 27px) / 1.3 Georgia, serif;
+  letter-spacing: .145em;
+}
+
+.galleryHeading span::before,
+.galleryHeading span::after {
+  width: clamp(10px, 3.2cqw, 32px);
+  border-top: 1px solid #a69a7c;
+  content: "";
 }
 
 .galleryHeading h2 {
-  margin: 7px 0 0;
+  margin: 0;
   font-family: var(--font-sans);
-  font-size: clamp(18px, 5cqw, 26px);
-  font-weight: 600;
+  font-size: clamp(17px, 4.7cqw, 23px);
+  font-weight: 550;
   letter-spacing: -.02em;
   color: var(--text-primary);
   word-break: keep-all;
 }
 
-.galleryHeading a,
+.exhibitionLink,
 .questionAction,
 .questionHistory {
   display: inline-flex;
@@ -103,15 +124,16 @@
   color: var(--mode-ink);
 }
 
-.galleryHeading a:hover,
+.exhibitionLink:hover,
 .questionAction:hover,
 .questionHistory:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-.galleryHeading a {
-  margin-inline-start: auto;
+.exhibitionLink {
+  justify-self: end;
+  color: #665d49;
 }
 
 .question {
@@ -119,13 +141,15 @@
   gap: 8px;
   justify-items: start;
   min-width: 0;
+  padding: 14px 0 8px clamp(10px, 4cqw, 20px);
+  background: linear-gradient(100deg, #ede7d8c7, transparent 82%);
 }
 
 .question h2 {
   margin: 0;
   font-size: 13px;
   font-weight: 650;
-  color: #59664e;
+  color: #665d49;
 }
 
 .question > p {
@@ -136,10 +160,20 @@
 }
 
 .questionText {
+  position: relative;
   max-width: 37ch;
+  padding-inline-start: 26px;
   font-size: clamp(18px, 4.7cqw, 23px);
   font-weight: 550;
   color: var(--text-primary);
+}
+
+.questionText span {
+  position: absolute;
+  top: -5px;
+  left: -1px;
+  color: #9a8662;
+  font: 36px / 1 Georgia, serif;
 }
 
 .answerPreview {
@@ -169,31 +203,35 @@
 }
 
 .gallery {
+  display: grid;
   min-width: 0;
 }
 
 .galleryGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.22fr) repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: clamp(15px, 4cqw, 28px);
-  padding: 12px 5px 12px;
+  padding: 16px 6px 12px;
 }
 
 .photoPrint {
-  --tilt: -.9deg;
+  --tilt: -1.25deg;
   min-width: 0;
-  padding: clamp(7px, 2cqw, 12px) clamp(7px, 2cqw, 12px) 13px;
+  padding: clamp(8px, 2.15cqw, 13px) clamp(8px, 2.15cqw, 13px) 15px;
   background: #fffefa;
-  box-shadow: 0 4px 10px #554b3018;
+  box-shadow: 1px 6px 13px #554b3024;
   transform: rotate(var(--tilt));
 }
 
 .photoPrint:nth-child(2) {
   --tilt: .85deg;
+  margin-top: clamp(9px, 3.2cqw, 18px);
 }
 
 .photoPrint:nth-child(3) {
   --tilt: -.4deg;
+  margin-top: clamp(4px, 1.5cqw, 10px);
 }
 
 .photoPrint:focus-visible {
@@ -233,6 +271,8 @@
   margin: 9px 2px 4px;
   color: var(--text-muted);
   font-size: 10px;
+  font-family: Georgia, serif;
+  letter-spacing: .035em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -244,9 +284,9 @@
 
 @container app (max-width: 540px) {
   .galleryGrid {
-    grid-template-columns: none;
+    grid-template-columns: 58%;
     grid-auto-flow: column;
-    grid-auto-columns: calc((100% - 15px) * .455);
+    grid-auto-columns: 43%;
     gap: 15px;
     overflow-x: auto;
     scrollbar-width: none;

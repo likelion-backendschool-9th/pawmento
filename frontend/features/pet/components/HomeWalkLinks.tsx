@@ -39,6 +39,7 @@ export function HomeWalkLinks({ petId }: { petId: string }) {
         <Link className={styles.start} href={`${base}/walk`}>산책하기 <Icon name="arrow" size={15} /></Link>
         <Link className={styles.history} href={`${base}/walks`}>산책 기록 <Icon name="chevron" size={14} /></Link>
       </div>
+      <span className={styles.illustration} aria-hidden="true" />
     </section>
   );
 }

@@ -1,18 +1,22 @@
 .walk {
   display: grid;
-  gap: 8px;
+  position: relative;
+  isolation: isolate;
+  gap: 10px;
   min-width: 0;
+  padding: 14px 0 8px;
+  border-top: 1px solid #d9d4c3;
 }
 
 .heading h2 {
   margin: 0;
   color: #59664e;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .count {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   color: var(--text-primary);
   font-size: 15px;
   line-height: 1.6;
@@ -35,18 +39,36 @@
 }
 
 .start {
-  color: var(--mode-ink);
-  font-weight: 650;
+  padding-inline: 13px;
+  background: #46563c;
+  color: #fffefa;
+  font-weight: 600;
+}
+
+.start:hover {
+  background: #374830;
 }
 
 .history {
   color: #59664e;
 }
 
-.start:hover,
 .history:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.illustration {
+  position: absolute;
+  z-index: -1;
+  right: 1px;
+  top: 8px;
+  width: clamp(69px, 22cqw, 102px);
+  aspect-ratio: 1;
+  background: url("/images/walk/corgi-watercolor-sprites.webp") 0 0 / 200% 200% no-repeat;
+  opacity: .73;
+  filter: saturate(.68);
+  pointer-events: none;
 }
 
 .start:focus-visible,

@@ -21,7 +21,10 @@ export function HomeQuestionCard({ petId, href, action, children }: {
 
 export function HomeQuestionPreview({ question, answer }: { question: string; answer?: string }) {
   return <>
-    <p className={styles.questionText}>{question || "이전 기록의 질문 정보가 없어요."}</p>
+    <p className={styles.questionText}>
+      <span aria-hidden="true">“</span>
+      {question || "이전 기록의 질문 정보가 없어요."}
+    </p>
     {answer && <p className={styles.answerPreview}>{answer}</p>}
   </>;
 }
