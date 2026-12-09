@@ -40,6 +40,7 @@ import com.pawmento.family.application.port.in.RemoveFamilyMemberCommand;
 import com.pawmento.family.application.port.in.RemoveFamilyMemberUseCase;
 import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
+import com.pawmento.family.application.port.out.DeletePetInviteCodesPort;
 import com.pawmento.family.application.port.out.LoadPetFamilyMemberPort;
 import com.pawmento.family.application.port.out.SavePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.SavePetInviteCodePort;
@@ -82,30 +83,32 @@ class FamilyLeaveScenarioTest {
 	@Autowired
 	private LoadPetFamilyMemberPort families;
 
-	// 초대 코드 저장소 어댑터. 평소엔 진짜를 부르고, 롤백 테스트에서만 발급자 기준 삭제를 실패시킨다
+	// 초대 코드 저장소 어댑터. 평소엔 진짜를 부르고, 롤백 테스트에서만 반려동물의 코드 삭제를 실패시킨다
 	@Autowired
 	private DeletePetInviteCodesByIssuerPort inviteCodes;
 
 	@Test
-	@DisplayName("#133-S10 소유주가 가족을 내보내면 204이고, 내보낸 가족은 목록 403, 그 가족이 만든 코드는 404가 된다. 다른 사람의 코드는 남는다")
+	@DisplayName("#133-S10 [권한] 소유주가 가족을 내보내면 204이고, 내보낸 가족은 목록 403이다. 그 반려동물의 초대 코드는 모두 지워져, 내보낸 가족이 처음 가입한 코드로도 다시 들어올 수 없다")
 	void ownerRemovesFamily() throws Exception {
 		long owner = uniqueMemberId();
 		long family = uniqueMemberId();
 		long pet = pet(owner);
-		joinWithCode(owner, pet, family);
+		// 코드는 써도 남으므로(#1046) 내보낸 가족이 처음 쓴 코드가 아직 유효하다
+		String joinedCode = issue.issue(new IssueInviteCodeCommand(owner, pet)).code();
+		join.join(new JoinFamilyCommand(family, joinedCode));
 		String familyCode = issue.issue(new IssueInviteCodeCommand(family, pet)).code();
-		String ownerCode = issue.issue(new IssueInviteCodeCommand(owner, pet)).code();
 
 		removeCall(owner, family, pet).andExpect(status().isNoContent());
 
 		list(family, pet).andExpect(status().isForbidden());
 		assertThat(memberships(pet, family)).isZero();
-		assertThat(codesBy(pet, family)).isZero();
-		long newcomer = uniqueMemberId();
-		assertThat(failureOf(() -> join.join(new JoinFamilyCommand(newcomer, familyCode))))
+		assertThat(codesBy(pet, owner) + codesBy(pet, family)).isZero();
+		// 내보낸 가족이 남은 코드로 다시 가족이 되지 않는다 (#1059 리뷰)
+		assertThat(failureOf(() -> join.join(new JoinFamilyCommand(family, joinedCode))))
 				.isInstanceOf(InviteCodeNotFoundException.class);
-		join.join(new JoinFamilyCommand(newcomer, ownerCode));
-		assertThat(memberships(pet, newcomer)).isEqualTo(1);
+		assertThat(failureOf(() -> join.join(new JoinFamilyCommand(uniqueMemberId(), familyCode))))
+				.isInstanceOf(InviteCodeNotFoundException.class);
+		assertThat(memberships(pet, family)).isZero();
 	}
 
 	@Test
@@ -304,7 +307,7 @@ class FamilyLeaveScenarioTest {
 		saveFamily(pet, family);
 		issue.issue(new IssueInviteCodeCommand(family, pet));
 		Mockito.doThrow(new RuntimeException("테스트용 코드 삭제 실패"))
-				.when(inviteCodes).deleteByIssuer(eq(pet), eq(family));
+				.when((DeletePetInviteCodesPort) inviteCodes).deleteAllForPet(eq(pet));
 
 		assertThatThrownBy(() -> remove.remove(new RemoveFamilyMemberCommand(owner, pet, family)))
 				.hasStackTraceContaining("테스트용 코드 삭제 실패");

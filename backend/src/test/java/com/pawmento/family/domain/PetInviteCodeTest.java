@@ -25,5 +25,11 @@ class PetInviteCodeTest {
 		assertThat(code.isUsableAt(expiresAt.minusNanos(1))).isTrue();
 		assertThat(code.isUsableAt(expiresAt)).isFalse();
 		assertThat(code.isUsableAt(expiresAt.plusSeconds(1))).isFalse();
+
+		// 배포 전에 24시간으로 저장된 코드도 발급 10분 뒤부터는 쓸 수 없다 (#1059 리뷰)
+		PetInviteCode legacy = PetInviteCode.restore(7L, 10L, HASH, 1L, NOW.plus(Duration.ofHours(24)), NOW);
+		assertThat(legacy.isUsableAt(NOW.plus(Duration.ofMinutes(10)).minusNanos(1))).isTrue();
+		assertThat(legacy.isUsableAt(NOW.plus(Duration.ofMinutes(10)))).isFalse();
+		assertThat(legacy.isUsableAt(NOW.plus(Duration.ofHours(1)))).isFalse();
 	}
 }

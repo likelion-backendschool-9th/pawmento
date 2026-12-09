@@ -205,6 +205,16 @@ class FamilyInviteScenarioTest {
 		assertThat(memberships(pet, joiner)).isZero();
 
 		clock.setInstant(NOW);
+		// 배포 전에 24시간으로 만든 코드도 발급 10분 뒤에는 쓸 수 없다 (#1059 리뷰)
+		String legacy = "HXQ7MPT3";
+		Instant legacyIssuedAt = NOW.minus(Duration.ofMinutes(11));
+		jdbc.update("insert into pet_invite_codes (pet_id, code_hash, issuer_member_id, expires_at, created_at)"
+				+ " values (?, ?, ?, ?, ?)", pet, inviteCodes.hash(legacy), owner,
+				Timestamp.from(legacyIssuedAt.plus(Duration.ofHours(24))), Timestamp.from(legacyIssuedAt));
+		joinCall(joiner, legacy)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+		assertThat(memberships(pet, joiner)).isZero();
 		long otherOwner = uniqueMemberId();
 		long family = uniqueMemberId();
 		long otherPet = pet(otherOwner);

@@ -13,6 +13,7 @@ import com.pawmento.family.application.port.in.RemoveFamilyMemberCommand;
 import com.pawmento.family.application.port.in.RemoveFamilyMemberUseCase;
 import com.pawmento.family.application.port.out.DeletePetFamilyMemberPort;
 import com.pawmento.family.application.port.out.DeletePetInviteCodesByIssuerPort;
+import com.pawmento.family.application.port.out.DeletePetInviteCodesPort;
 import com.pawmento.family.application.port.out.LockPetOwnerPort;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,8 @@ public class RemoveFamilyMemberService implements RemoveFamilyMemberUseCase, Lea
     private final DeletePetFamilyMemberPort deletePetFamilyMemberPort;
 
     private final DeletePetInviteCodesByIssuerPort deletePetInviteCodesByIssuerPort;
+
+    private final DeletePetInviteCodesPort deletePetInviteCodesPort;
 
     // 소유주가 가족을 내보낸다
     @Override
@@ -41,7 +44,8 @@ public class RemoveFamilyMemberService implements RemoveFamilyMemberUseCase, Lea
         if (!deletePetFamilyMemberPort.delete(command.petId(), command.targetMemberId())) {
             throw new FamilyMemberNotFoundException();
         }
-        deletePetInviteCodesByIssuerPort.deleteByIssuer(command.petId(), command.targetMemberId());
+        // 초대 코드는 써도 남으므로, 내보낸 회원이 남은 코드로 다시 가족이 되지 않게 이 반려동물의 코드를 모두 지운다 (#1059 리뷰)
+        deletePetInviteCodesPort.deleteAllForPet(command.petId());
     }
 
     // 가족이 스스로 나간다
