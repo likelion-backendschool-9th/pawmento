@@ -19,6 +19,7 @@ import com.pawmento.community.application.port.out.LoadPostBookmarksPort;
 import com.pawmento.community.application.port.out.LoadPostCategoryPort;
 import com.pawmento.community.application.port.out.LoadPostLikesPort;
 import com.pawmento.community.application.port.out.LoadPostPort;
+import com.pawmento.community.application.port.out.LoadPostViewCountsPort;
 import com.pawmento.community.application.port.out.LoadReactedPostsPort;
 import com.pawmento.community.application.port.out.LoadReactedPostsPort.ReactedPost;
 import com.pawmento.community.application.port.out.PostAttachmentsPort;
@@ -42,6 +43,7 @@ public class ListPostsService implements ListPostsUseCase, ListReactedPostsUseCa
 	private final CountPostCommentsPort countPostCommentsPort;
 	private final LoadPostLikesPort loadPostLikesPort;
 	private final LoadPostBookmarksPort loadPostBookmarksPort;
+	private final LoadPostViewCountsPort loadPostViewCountsPort;
 
 	@Override
 	@Transactional(readOnly = true)
@@ -79,11 +81,13 @@ public class ListPostsService implements ListPostsUseCase, ListReactedPostsUseCa
 		List<Long> postIds = page.stream().map(Post::getId).toList();
 		Map<Long, Long> firstAttachments = postAttachmentsPort.findFirstIds(postIds);
 		Map<Long, Long> commentCounts = countPostCommentsPort.countByPostIds(postIds);
+		Map<Long, Long> viewCounts = loadPostViewCountsPort.loadByPostIds(postIds);
 		Map<Long, PostLikeState> likes = loadPostLikesPort.loadByPostIds(postIds, memberId);
 		Map<Long, PostBookmarkState> bookmarks = loadPostBookmarksPort.loadByPostIds(postIds, memberId);
 		return page.stream()
 			.map(post -> PostSummaryResult.from(post, authors.get(post.getAuthorId()),
 					firstAttachments.get(post.getId()), commentCounts.getOrDefault(post.getId(), 0L),
+					viewCounts.getOrDefault(post.getId(), 0L),
 					likes.getOrDefault(post.getId(), PostLikeState.EMPTY),
 					bookmarks.getOrDefault(post.getId(), PostBookmarkState.EMPTY)))
 			.toList();

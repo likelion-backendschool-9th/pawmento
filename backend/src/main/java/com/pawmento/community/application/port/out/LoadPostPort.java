@@ -10,6 +10,9 @@ public interface LoadPostPort {
 
 	Optional<Post> findById(Long postId);
 
+	// 지운 글은 돌려주지 않는다. 글 행의 쓰기 잠금은 트랜잭션이 끝날 때까지 유지한다
+	Optional<Post> findByIdForUpdate(Long postId);
+
 	// 댓글 작성·수정과 좋아요 변경 전에 글 행에 공유 잠금을 건다. 공개 글만 돌려주며 잠금은 트랜잭션이 끝날 때까지 유지한다
 	Optional<Post> findVisibleByIdForInteraction(Long postId);
 

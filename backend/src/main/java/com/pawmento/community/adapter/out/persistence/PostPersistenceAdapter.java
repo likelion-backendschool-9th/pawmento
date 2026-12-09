@@ -136,6 +136,11 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, HidePostPo
 	}
 
 	@Override
+	public Optional<Post> findByIdForUpdate(Long postId) {
+		return postJpaRepository.lockByIdForUpdate(postId).flatMap(this::findById);
+	}
+
+	@Override
 	public Optional<Post> findVisibleByIdForInteraction(Long postId) {
 		return postJpaRepository.lockForInteraction(postId).flatMap(this::findById).filter(post -> !post.isHidden());
 	}
@@ -263,7 +268,7 @@ class PostPersistenceAdapter implements SavePostPort, UpdatePostPort, HidePostPo
 
 	@Override
 	public boolean lock(Long postId) {
-		return postJpaRepository.lockForPurge(postId).isPresent();
+		return postJpaRepository.lockByIdForUpdate(postId).isPresent();
 	}
 
 	@Override
