@@ -6,9 +6,8 @@
   gap: 14px 20px;
   min-width: 0;
   padding: clamp(16px, 4.5cqw, 24px);
-  border: 1px solid var(--mode-border);
   border-radius: 24px;
-  background: linear-gradient(115deg, #edf3e4, #f7f9ef);
+  background: linear-gradient(115deg, #edf3e4, #f2f6ea);
 }
 
 .heading {
@@ -20,7 +19,6 @@
 .illustration {
   flex: 0 0 60px;
   height: 60px;
-  border: 2px solid var(--surface-card);
   border-radius: 21px 21px 18px 21px;
   background: #f8f5de url("/images/walk/corgi-watercolor-sprites.webp") no-repeat 0 0 / 200% 200%;
   box-shadow: 0 3px 8px #64745019;
@@ -55,7 +53,6 @@
   justify-content: center;
   gap: 6px;
   padding: 7px 10px;
-  border: 1px solid transparent;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
@@ -64,7 +61,6 @@
 }
 
 .start {
-  border-color: #ceddc0;
   background: #dceacd;
   color: #304528;
 }
@@ -74,13 +70,12 @@
 }
 
 .history {
-  border-color: #dbe4ce;
   background: #fffefa;
   color: var(--mode-ink);
 }
 
 .history:hover {
-  border-color: var(--brand-primary);
+  background: #e8efdd;
 }
 
 .start:focus-visible,
