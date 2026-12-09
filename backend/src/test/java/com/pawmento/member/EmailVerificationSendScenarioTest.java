@@ -301,10 +301,14 @@ class EmailVerificationSendScenarioTest {
 			}
 			mockMvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON)
 					.content("{\"email\":\"" + malformed + "\",\"password\":\"password123\",\"nickname\":\"보호자\",\"verificationToken\":\"token\"}"))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				// 가짜 토큰도 400이라, 문구까지 봐야 이메일 형식 검사가 거절했는지 안다 (#1050 리뷰)
+				.andExpect(jsonPath("$.message").value("이메일 주소를 확인해 주세요."));
 			assertThat(rows(malformed)).as("이메일=%s", malformed).isZero();
 			assertThat(mailTo(malformed)).as("이메일=%s", malformed).isEmpty();
 		}
+		// 국제화 최상위 도메인(.한국의 영문 표기)은 지금처럼 받는다 (#1050 리뷰)
+		send("qa@example.xn--3e0b707e", "SIGNUP").andExpect(status().isAccepted());
 
 		assertThat(rows(email)).isZero();
 		assertThat(rows("not-an-email")).isZero();

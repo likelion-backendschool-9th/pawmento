@@ -51,6 +51,10 @@ test("#279-S12 보내기는 가입 용도로 이메일을 보내고, 남은 초�
   assert.equal(calls.length, 1, "형식이 틀린 주소로는 요청하지 않음");
   await session.send(" A@B.co ");
   assert.deepEqual(calls[1].body, { email: "a@b.co", purpose: "SIGNUP" });
+  // 국제화 최상위 도메인(.한국과 그 영문 표기)은 그대로 보낸다 (#1050 리뷰)
+  await session.send("qa@example.xn--3e0b707e");
+  await session.send("qa@예시.한국");
+  assert.equal(calls.length, 4);
 });
 
 test("#279-S12 기기 시계가 서버보다 5분 빨라도 남은 시간은 서버가 준 그대로다", async () => {
