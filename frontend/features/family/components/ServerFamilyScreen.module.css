@@ -163,12 +163,14 @@
   background: var(--surface-subtle);
 }
 
-.action:focus-visible {
+.action:focus-visible,
+.inviteTrigger:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.action:disabled {
+.action:disabled,
+.inviteTrigger:disabled {
   opacity: 0.55;
 }
 
@@ -183,38 +185,88 @@
 }
 
 .invite {
-  display: grid;
-  gap: 10px;
+  padding: 0;
 }
 
-.inviteHeading {
+.inviteTrigger,
+.inviteIdentity {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  gap: 12px;
 }
 
-.inviteHeading > h2 {
-  margin: 0;
+.inviteTrigger {
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
   color: var(--text-primary);
-  font-size: 17px;
-  font-weight: 600;
+  font: inherit;
+  text-align: start;
 }
 
-.inviteAction {
+.inviteTrigger:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.inviteTrigger > svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.inviteIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--surface-subtle);
   color: var(--brand-primary);
 }
 
-.invite > p,
-.card > :global([role="alert"]) {
+.inviteText {
+  flex: 1;
+  min-width: 0;
+}
+
+.inviteText > strong,
+.inviteIdentity > h2 {
+  display: block;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.inviteText > small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.inviteBody {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px 16px;
+}
+
+.inviteBody > p,
+.inviteError,
+.card:not(.invite) > :global([role="alert"]) {
   margin: 0;
   font-size: 13px;
   line-height: 1.65;
 }
 
-.invite > p:not(:global(.error)) {
+.inviteBody > p {
   color: var(--text-secondary);
+}
+
+.inviteError {
+  margin: 0 18px 14px;
 }
 
 .card:not(.invite) > :global([role="alert"]) {
@@ -225,11 +277,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 5px 6px 5px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 14px;
-  background: var(--surface-subtle);
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-default);
 }
 
 .codeBox > code {

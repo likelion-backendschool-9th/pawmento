@@ -206,23 +206,13 @@ function FamilyBody({ petId }: { petId: string }) {
           ))}
           {actionError && <p className="error" role="alert">{actionError}</p>}
         </section>
-        <section className={`${s.card} ${s.invite}`} aria-labelledby="family-invite-heading">
-          <div className={s.inviteHeading}>
-            <h2 id="family-invite-heading">가족 초대</h2>
-            {!code && (
-              <button
-                type="button"
-                className={`${s.action} ${s.inviteAction}`}
-                disabled={busy}
-                onClick={() => void issue()}
-              >
-                <Icon name="plus" size={16} />
-                초대 코드 만들기
-              </button>
-            )}
-          </div>
+        <section className={`${s.card} ${s.invite}`} aria-label="가족 초대">
           {code ? (
-            <>
+            <div className={s.inviteBody}>
+              <div className={s.inviteIdentity}>
+                <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
+                <h2>가족 초대</h2>
+              </div>
               <div className={s.codeBox}>
                 <code>{code.code}</code>
                 <button type="button" className={s.action} onClick={() => copy(code.code)}>
@@ -230,16 +220,29 @@ function FamilyBody({ petId }: { petId: string }) {
                   코드 복사
                 </button>
               </div>
+              <p>코드를 받은 가족은 ‘초대 코드로 참여’에서 입력할 수 있어요.</p>
               <p>
                 {dateTime(code.expiresAt)}까지 한 번만 쓸 수 있어요.
                 이 화면을 나가면 코드를 다시 볼 수 없어요.
               </p>
-            </>
+              {notice && <p role="status">{notice}</p>}
+            </div>
           ) : (
-            <p>8자리 코드를 가족에게 보내면 ‘초대 코드로 참여’에서 입력할 수 있어요.</p>
+            <button
+              type="button"
+              className={s.inviteTrigger}
+              disabled={busy}
+              onClick={() => void issue()}
+            >
+              <span className={s.inviteIcon}><Icon name="users" size={20} /></span>
+              <span className={s.inviteText}>
+                <strong>가족 초대</strong>
+                <small>8자리 초대 코드 만들기</small>
+              </span>
+              <Icon name="chevron" size={17} />
+            </button>
           )}
-          {notice && <p role="status">{notice}</p>}
-          {issueError && <p className="error" role="alert">{issueError}</p>}
+          {issueError && <p className={`error ${s.inviteError}`} role="alert">{issueError}</p>}
         </section>
       </div>
       <dialog
