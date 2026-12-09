@@ -67,7 +67,7 @@ class DiaryAccountFamilyLocationScenarioTest {
   }
 
   @Test
-  @DisplayName("#1049-S3 현재 접근 권한이 있는 가족은 합류 전 위치와 핀을 보고, 다른 반려동물의 가족과 탈퇴한 가족은 보지 못한다")
+  @DisplayName("#1049-S3 현재 접근 권한이 있는 가족은 합류 전 위치와 핀을 보고, 다른 반려동물의 가족과 나간 가족은 보지 못한다")
   void currentFamilyAccessControlsHistoricLocations() throws Exception {
     agree();
     long diary = diary("함께 걷던 길");

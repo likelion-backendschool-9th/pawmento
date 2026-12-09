@@ -27,10 +27,10 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.domain.Pageable;
 
-import com.pawmento.global.FamilyLocationReadPolicy;
 import com.pawmento.global.exception.StorageUnavailableException;
 import com.pawmento.map.application.exception.DiaryLocationPersistenceUnavailableException;
 import com.pawmento.map.application.exception.WalkPersistenceUnavailableException;
+import com.pawmento.map.application.port.out.LoadMapFamilyLocationReadPolicyPort.Policy;
 import com.pawmento.map.domain.MapArea;
 import com.pawmento.map.domain.Walk;
 import com.pawmento.map.domain.WalkPoint;
@@ -54,7 +54,7 @@ class MapPersistenceFailureTest {
 			mock(EntityManager.class));
 
 	private final DiaryLocationPersistenceAdapter locationAdapter = new DiaryLocationPersistenceAdapter(locations,
-			mock(EntityManager.class), mock(FamilyLocationReadPolicy.class));
+			mock(EntityManager.class), () -> new Policy(false, 0, null));
 
 	private final DataAccessResourceFailureException dbDown = new DataAccessResourceFailureException(
 			"internal database details");
