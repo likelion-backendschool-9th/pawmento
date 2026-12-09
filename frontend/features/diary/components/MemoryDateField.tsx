@@ -6,9 +6,9 @@ import { today, formatDate } from "@/lib/date";
 import { monthCells, moveMonth, canMoveMemoryMonth, isCalendarDate, swipeMonthDirection } from "../utils/dateSelection";
 import styles from "./MemoryDateField.module.css";
 
-type Props = { value: string; mode: "ACTIVE" | "GARDEN"; onChange: (value: string) => void };
+type Props = { value: string; compact?: boolean; mode: "ACTIVE" | "GARDEN"; onChange: (value: string) => void };
 
-export function MemoryDateField({ value, mode, onChange }: Props) {
+export function MemoryDateField({ value, mode, onChange, compact = false }: Props) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -18,7 +18,7 @@ export function MemoryDateField({ value, mode, onChange }: Props) {
     requestAnimationFrame(() => opener.current?.focus());
   }
   return (
-    <div className={styles.field}>
+    <div className={compact ? `${styles.field} ${styles.compact}` : styles.field}>
       <label htmlFor={id}>기억하고 싶은 날짜</label>
       <button id={id} ref={opener} type="button" className={styles.trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon name="calendar" size={19} />

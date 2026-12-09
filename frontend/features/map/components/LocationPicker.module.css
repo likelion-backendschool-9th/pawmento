@@ -50,3 +50,56 @@
 
 .autoPreview > section { margin-top:0; padding:12px; border-radius:18px; }
 .autoPreview > section > div { aspect-ratio:1.6; }
+
+.field.inlineField {
+  gap: 4px;
+  margin: 0;
+}
+
+.inlineRow,
+.inlineTrigger {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.inlineTrigger,
+.inlineClear {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inlineTrigger {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-white);
+  text-align: start;
+}
+
+.inlineTrigger > svg {
+  flex: none;
+}
+
+.inlineTrigger > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.inlineClear {
+  display: grid;
+  width: 44px;
+  place-items: center;
+  flex: none;
+}
+
+.inlineTrigger:disabled,
+.inlineClear:disabled {
+  cursor: default;
+  opacity: .5;
+}

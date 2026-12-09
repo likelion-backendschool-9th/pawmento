@@ -23,3 +23,74 @@
 .serverFields > label { font-size:var(--editor-label-font-size); color:var(--text-secondary); font-weight:500; }
 .serverFields textarea { width:100%; min-width:0; resize:vertical; border:1px solid var(--border-default); border-radius:16px; padding:14px; background:var(--surface); color:var(--text-primary); font:inherit; font-size:16px; line-height:1.8; }
 .serverFields > small { justify-self:end; font-size:11px; color:var(--text-muted); }
+
+.headingLabel {
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: 1.7px;
+  color: var(--mode-muted, #6f7d62);
+}
+
+.headingTitle {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+}
+
+.writeForm {
+  display: grid;
+  min-width: 0;
+  --editor-label-font-size: 13px;
+  --editor-field-font-size: 16px;
+  margin-block-start: 16px;
+}
+
+.writeForm > section,
+.writeForm .serverFields {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.writeForm .titleField label,
+.writeForm > section > label,
+.writeForm .serverFields > label {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--editor-label-font-size);
+  font-weight: 500;
+}
+
+.writeForm .titleField input {
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  border-block-end: 1px solid var(--mode-border, var(--border-default));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.writeForm textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-card);
+  box-shadow: none;
+  font-size: var(--editor-field-font-size);
+}
+
+.writeForm :is(input, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.writeForm > section > section {
+  margin-block: 0;
+  padding-block: 0;
+  border-block: 0;
+}

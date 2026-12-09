@@ -68,29 +68,17 @@ test("#413-S4 POST 502·504·응답 유실은 결과 불명확으로 분류하�
   for (const [status, failure] of [[400, "invalid"], [401, "unauthorized"], [403, "forbidden"], [404, "missing"], [409, "conflict"]] as const) assert.equal(diaryWriteFailure(new ApiError(status, "ERROR", "error"), "create"), failure);
 });
 
-test("#938-S6 공유 확인값을 저장 요청에 연결하고 명단 변경 오류를 구분한다", async () => {
+test("#938-S3 새 일기는 건별 공유 확인 없이 저장하고, 기존 일기는 공유를 해제할 수 있다 (고침 #233)", async () => {
   const requests: { path: string; body: unknown }[] = [];
-  const preview = { token: "preview-token", recipients: [{ memberId: 12, nickname: "가족", tag: "1234" }] };
   const api = createDiaryWriteApi(createApiClient({ fetch: async (url, init) => {
-    const path = String(url);
-    requests.push({ path, body: JSON.parse(String(init?.body)) });
-    return path.includes("location-share-preview") ? Response.json(preview) : Response.json(record);
+    requests.push({ path: String(url), body: JSON.parse(String(init?.body)) });
+    return Response.json(record);
   } }));
-  const confirmed = await api.sharePreview(record.petId);
-  assert.deepEqual(confirmed, preview);
   const auto = { mode: "AUTO" } as const;
-  const candidate = { sourceAssetId: "81", latitude: 37.5, longitude: 127, placeName: "공원" };
-  await api.create(record.petId, draft, ["81"], auto, confirmed.token ?? undefined, candidate);
-  await api.create(record.petId, draft, ["81"], auto, undefined, candidate);
+  await api.create(record.petId, draft, ["81"], auto);
   await api.edit(record.petId, record.diaryId, 4, draft, undefined, undefined, "");
-  assert.deepEqual(requests.map(r => r.body), [
-    {},
-    { ...draft, attachmentIds: [81], location: auto, locationShareToken: preview.token,
-      locationShareCandidate: { sourceAssetId: 81, latitude: 37.5, longitude: 127 } },
-    { ...draft, attachmentIds: [81], location: auto },
-    { ...draft, version: 4, locationShareToken: "" },
+  assert.deepEqual(requests, [
+    { path: `/api/v1/diaries?petId=${record.petId}`, body: { ...draft, attachmentIds: [81], location: auto } },
+    { path: `/api/v1/diaries/${record.diaryId}?petId=${record.petId}`, body: { ...draft, version: 4, locationShareToken: "" } },
   ]);
-  assert.equal(diaryWriteFailure(
-    new ApiError(409, "DIARY_LOCATION_SHARE_CONFLICT", "가족이 바뀌었어요."), "create",
-  ), "location-share-conflict");
 });
