@@ -1,11 +1,13 @@
 import { ApplicationError } from "../../../lib/application/ApplicationError.ts";
+import { PHOTO_UPLOADING_NOTICE } from "../../../lib/photoInteractions.ts";
 import { mediaFailure, type createMediaUploadApi } from "../../media/api/mediaUploadApi.ts";
 import { FILE_BYTES } from "../../media/utils/photoInput.ts";
 import type { PostAttachment } from "../types/post.ts";
 
 export const MAX_PHOTOS = 5;
 export const PHOTO_LIMIT_NOTICE = "사진은 5장까지 첨부할 수 있어요";
-export const PHOTO_UPLOADING_NOTICE = "사진을 올리는 중이에요";
+export { PHOTO_UPLOADING_NOTICE };
+export const PHOTO_REPLACEMENT_TARGET_MISSING_NOTICE = "교체할 사진이 이미 삭제돼 교체하지 못했어요.";
 const PHOTO_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 type PhotoFile = Readonly<{ name: string; type: string; size: number }>;
@@ -30,6 +32,14 @@ export type PostPhotoList<FileType extends PhotoFile = PhotoFile> = Readonly<{
   photos: readonly PostPhoto<FileType>[];
   deletedPhoto: DeletedPostPhoto<FileType> | null;
 }>;
+
+export function getPostPhotoReplacementTarget<FileType extends PhotoFile>(
+  photos: readonly PostPhoto<FileType>[],
+  key: PostPhotoKey,
+): { target: PostPhoto<FileType>; notices: [] } | { target: null; notices: [string] } {
+  const target = photos.find((photo) => matchesPhoto(photo, key));
+  return target ? { target, notices: [] } : { target: null, notices: [PHOTO_REPLACEMENT_TARGET_MISSING_NOTICE] };
+}
 
 // 사진 준비를 기다리는 동안 목록이 바뀔 수 있어 새로 추가할 항목만 돌려준다.
 export async function selectPostPhotos<FileType extends PhotoFile>(

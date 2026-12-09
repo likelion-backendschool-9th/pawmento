@@ -5,8 +5,10 @@ import {
   nearestPhotoIndex,
   nextPhotoDeletionSequence,
   photoDragStarted,
+  photoFocusIndexAfterRemove,
   photoMovedText,
   photoPositionText,
+  photoUploadAnnouncement,
   shouldShowFullPhotoUndoNotice,
 } from "../lib/photoInteractions.ts";
 import { clampSlide } from "../lib/mediaAttachments.ts";
@@ -55,4 +57,19 @@ test("#1091-S3 삭제 안내가 남은 채 사진이 가득 찬 경우에만 되
   assert.equal(shouldShowFullPhotoUndoNotice({ ...fullWithDeletion, showUndo: false }), false);
   assert.equal(shouldShowFullPhotoUndoNotice({ ...fullWithDeletion, full: false }), false);
   assert.equal(shouldShowFullPhotoUndoNotice({ ...fullWithDeletion, full: false, canUndoRemove: true }), false);
+});
+
+test("#1091-S12 삭제 뒤 같은 자리의 사진, 마지막 사진 또는 사진 추가에 초점을 옮긴다", () => {
+  assert.equal(photoFocusIndexAfterRemove(0, 3), 0);
+  assert.equal(photoFocusIndexAfterRemove(1, 3), 1);
+  assert.equal(photoFocusIndexAfterRemove(3, 3), 2);
+  assert.equal(photoFocusIndexAfterRemove(0, 0), null);
+});
+
+test("#1091-S12 새 사진 여러 장의 업로드 안내를 한 문구로 합친다", () => {
+  assert.equal(photoUploadAnnouncement([]), "");
+  assert.equal(photoUploadAnnouncement(["prepared", "ready"]), "사진을 올리는 중이에요");
+  assert.equal(photoUploadAnnouncement(["uploading", "uploading", "ready"]), "사진을 올리는 중이에요");
+  assert.equal(photoUploadAnnouncement(["ready", "ready"]), "첨부 준비 완료");
+  assert.equal(photoUploadAnnouncement(["ready", "uploading", "failed"]), "");
 });

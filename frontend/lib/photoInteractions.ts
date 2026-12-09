@@ -1,3 +1,6 @@
+export const PHOTO_UPLOADING_NOTICE = "사진을 올리는 중이에요";
+export const PHOTO_UPLOAD_READY_NOTICE = "첨부 준비 완료";
+
 export function photoDragStarted(x: number, y = 0): boolean {
   return Math.hypot(x, y) >= 8;
 }
@@ -51,4 +54,13 @@ export function nextPhotoDeletionSequence({
   hasDeletedPhoto: boolean;
 }): number {
   return hasDeletedPhoto && !photoKeys.includes(removedKey) ? sequence + 1 : sequence;
+}
+
+export function photoFocusIndexAfterRemove(index: number, remainingCount: number): number | null {
+  return remainingCount === 0 ? null : Math.min(index, remainingCount - 1);
+}
+
+export function photoUploadAnnouncement(statuses: readonly ("prepared" | "uploading" | "ready" | "failed")[]): string {
+  if (statuses.length === 0 || statuses.includes("failed")) return "";
+  return statuses.every((status) => status === "ready") ? PHOTO_UPLOAD_READY_NOTICE : PHOTO_UPLOADING_NOTICE;
 }

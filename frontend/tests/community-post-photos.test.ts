@@ -11,6 +11,7 @@ import {
   editPostPhoto,
   getPostPhotoCancellationIds,
   getPostPhotoDraftCancellationIds,
+  getPostPhotoReplacementTarget,
   getPostPhotoSaveState,
   getRepresentativePostPhoto,
   matchesPhoto,
@@ -228,6 +229,28 @@ test("#1091-S12 교체는 같은 자리에 넣고 빠진 새 사진만 즉시 �
   assert.deepEqual(replaced.photos, [other, firstReplacement, secondReplacement]);
   assert.equal(canUndoPostPhotoDeletion(replaced), false);
   assert.equal(undoPostPhotoDeletion(replaced, () => "새-id"), null);
+});
+
+test("#1091-S12 [동시성] 교체 파일을 준비하는 중 대상이 삭제되면 안내하고 새 사진을 적용하지 않는다", async () => {
+  const target = existing("91");
+  const other = existing("92");
+  const list = createPhotoList([target, other]);
+  const notice = "교체할 사진이 이미 삭제돼 교체하지 못했어요.";
+  assert.deepEqual(getPostPhotoReplacementTarget([other], target), { target: null, notices: [notice] });
+  assert.deepEqual(getPostPhotoReplacementTarget(list.photos, target), { target, notices: [] });
+
+  const pendingFile = selected("replacement");
+  const preparation = Promise.withResolvers<typeof pendingFile.file>();
+  const selection = selectPostPhotos([other], [pendingFile], () => preparation.promise);
+  const removed = editPostPhoto(list, target);
+  assert.ok(removed);
+  preparation.resolve(pendingFile.file);
+  const { added } = await selection;
+
+  assert.equal(added[0]?.assetId, null);
+  assert.deepEqual(getPostPhotoReplacementTarget(removed.photos, target), { target: null, notices: [notice] });
+  assert.deepEqual(removed.photos, [other]);
+  assert.equal(undoPostPhotoDeletion(removed, () => "새-id")?.restored, target);
 });
 
 test("#1091-S3 [경계] 삭제 기록에 따라 다섯 장을 채웠을 때의 안내를 구분한다", () => {

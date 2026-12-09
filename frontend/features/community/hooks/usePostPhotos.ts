@@ -9,7 +9,8 @@ import type { PostAttachment } from "../types/post.ts";
 import {
   MAX_PHOTOS, PHOTO_LIMIT_NOTICE, PHOTO_UPLOADING_NOTICE, getPostPhotoDraftCancellationIds, getPostPhotoSaveState,
   cancelPostPhotoAssets, canUndoPostPhotoDeletion, clearDeletedPostPhoto, editPostPhoto, getRepresentativePostPhoto,
-  matchesPhoto, movePostPhoto, movePostPhotoToIndex, selectPostPhotos, undoPostPhotoDeletion, uploadPostPhoto,
+  getPostPhotoReplacementTarget, matchesPhoto, movePostPhoto, movePostPhotoToIndex, selectPostPhotos,
+  undoPostPhotoDeletion, uploadPostPhoto,
   type NewPostPhoto, type PostPhoto, type PostPhotoKey, type PostPhotoList,
 } from "../utils/postPhotos.ts";
 
@@ -127,14 +128,16 @@ export function usePostPhotos() {
     const addition = editor.preparing.then(async () => {
       if (!isCurrentSelection()) return;
       const photos = editor.draft.photos;
-      const target = replaceKey && photos.find((photo) => matchesPhoto(photo, replaceKey));
+      const target = replaceKey && resolveReplacementTarget(editor, replaceKey);
       if (replaceKey && !target) return;
       const result = await selectPostPhotos(target ? photos.filter((photo) => photo !== target) : photos, selected, preparePhoto);
       if (!isCurrentSelection()) return;
 
-      if (target) {
+      if (replaceKey) {
+        const currentTarget = resolveReplacementTarget(editor, replaceKey);
+        if (!currentTarget) return;
         const replacement = result.added[0];
-        if (replacement) applyEdit(editor, target, replacement);
+        if (replacement) applyEdit(editor, currentTarget, replacement);
         else publish(editor, { ...editor.draft, notices: result.notices });
         return;
       }
@@ -151,6 +154,13 @@ export function usePostPhotos() {
     });
     editor.preparing = addition.catch(() => undefined);
     await addition;
+  }
+
+  function resolveReplacementTarget(editor: Editor, key: PostPhotoKey) {
+    const { draft } = editor;
+    const { target, notices } = getPostPhotoReplacementTarget(draft.photos, key);
+    if (!target) publish(editor, { ...draft, notices });
+    return target;
   }
 
   async function retry(photo: NewPostPhoto<File>) {

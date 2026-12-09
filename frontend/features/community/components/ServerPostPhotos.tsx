@@ -3,14 +3,17 @@
 import { useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "@/components/Icon";
 import { AttachmentPhoto } from "@/components/PhotoAttachmentCarousel";
-import { nextPhotoDeletionSequence, photoDragStarted, photoMovedText, shouldShowFullPhotoUndoNotice } from "@/lib/photoInteractions";
+import {
+  nextPhotoDeletionSequence, photoDragStarted, photoFocusIndexAfterRemove, photoMovedText, photoUploadAnnouncement,
+  PHOTO_UPLOAD_READY_NOTICE, PHOTO_UPLOADING_NOTICE, shouldShowFullPhotoUndoNotice,
+} from "@/lib/photoInteractions";
 import type { usePostPhotos } from "../hooks/usePostPhotos";
-import { MAX_PHOTOS, PHOTO_UPLOADING_NOTICE, type PostPhoto } from "../utils/postPhotos";
+import { MAX_PHOTOS, type PostPhoto } from "../utils/postPhotos";
 import s from "./PostEditor.module.css";
 
 type Gesture = { pointerId: number; index: number; x: number; y: number; dragging: boolean };
 type FocusAfterEdit =
-  | { kind: "remove"; key: string; previousCount: number }
+  | { kind: "remove"; key: string; index: number; previousCount: number }
   | { kind: "move"; key: string; destination: number }
   | { kind: "undo"; previousKeys: ReadonlySet<string> };
 
@@ -42,6 +45,7 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
   const sortable = !busy && photos.length > 1;
   const showUndo = hasDeletedPhoto;
   const showFullUndoNotice = shouldShowFullPhotoUndoNotice({ showUndo, full, canUndoRemove });
+  const uploadAnnouncement = photoUploadAnnouncement(photos.flatMap((photo) => photo.kind === "new" ? [photo.status] : []));
 
   if (deletionAnnouncement.pendingKey !== null) {
     const sequence = nextPhotoDeletionSequence({
@@ -59,15 +63,17 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
     focusAfterEdit.current = null;
     let index: number;
     switch (focus.kind) {
-      case "remove":
+      case "remove": {
         if (!canUndoRemove || photos.length !== focus.previousCount - 1 ||
           photos.some((photo) => photoKey(photo) === focus.key)) return;
-        if (photos.length === 0) {
+        const nextIndex = photoFocusIndexAfterRemove(focus.index, photos.length);
+        if (nextIndex === null) {
           addButton.current?.focus();
           return;
         }
-        index = photos.findIndex((photo) => photo === representative);
+        index = nextIndex;
         break;
+      }
       case "move":
         index = photos.findIndex((photo) => photoKey(photo) === focus.key);
         if (index !== focus.destination) return;
@@ -81,7 +87,7 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
       }
     }
     strip.current?.children[index]?.querySelector<HTMLButtonElement>("[data-photo-preview]")?.focus();
-  }, [photos, representative, canUndoRemove, focusRevision]);
+  }, [photos, canUndoRemove, focusRevision]);
 
   useLayoutEffect(() => () => {
     setPositionMessage("");
@@ -166,9 +172,9 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
           const target = replacing.current;
           replacing.current = null;
           if (busy || files.length === 0) return;
-          if (target && photos.some((photo) => photoKey(photo) === photoKey(target))) {
+          if (target) {
             void uploads.replace(target, files[0]);
-          } else if (!target && !full) {
+          } else if (!full) {
             void uploads.add(files);
           }
         }}
@@ -218,16 +224,16 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
                       <button className={s.photoRemove} type="button" aria-label={`${name} 삭제`} disabled={busy}
                         onClick={() => {
                           const key = photoKey(photo);
-                          scheduleFocus({ kind: "remove", key, previousCount: photos.length });
+                          scheduleFocus({ kind: "remove", key, index, previousCount: photos.length });
                           setDeletionAnnouncement((previous) => ({ sequence: previous.sequence, pendingKey: key }));
                           setPositionMessage("");
                           uploads.remove(photo);
                         }}><Icon name="close" size={14} /></button>
                       {!existing && (
                         <div className={s.photoStatus}>
-                          <span role="status" data-failed={photo.status === "failed"}>{
+                          <span role={photo.status === "failed" ? "status" : undefined} data-failed={photo.status === "failed"}>{
                             photo.status === "failed" ? photo.message
-                              : photo.status === "ready" ? "첨부 준비 완료" : PHOTO_UPLOADING_NOTICE
+                              : photo.status === "ready" ? PHOTO_UPLOAD_READY_NOTICE : PHOTO_UPLOADING_NOTICE
                           }</span>
                           {photo.status === "failed" && (
                             <button type="button" disabled={busy} onClick={() => void uploads.retry(photo)}>다시 올리기</button>
@@ -259,10 +265,15 @@ export function ServerPostPhotos({ uploads, busy }: { uploads: ReturnType<typeof
             </div>
           )}
           {uploads.notices.map((notice) => <p key={notice} className={s.notice} role="status">{notice}</p>)}
-          {!saveState.canSave && <p className={s.notice} role="status">{saveState.message}</p>}
+          {!saveState.canSave && (
+            <p className={s.notice} role={saveState.message === PHOTO_UPLOADING_NOTICE ? undefined : "status"}>
+              {saveState.message}
+            </p>
+          )}
         </div>
       )}
       <span className="visually-hidden" role="status">{positionMessage}</span>
+      <span className="visually-hidden" role="status">{uploadAnnouncement}</span>
       <span className="visually-hidden" role="status">
         {showUndo && <span key={deletionAnnouncement.sequence}>사진을 삭제했어요.</span>}
       </span>
