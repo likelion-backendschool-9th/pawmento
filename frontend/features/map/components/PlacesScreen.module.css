@@ -553,6 +553,10 @@
   line-height: 1.5;
 }
 
+.dockNotice {
+  align-self: flex-start;
+}
+
 .boundarySource {
   display: inline-flex;
   align-items: center;

@@ -176,20 +176,22 @@ test("#493-S1 keeps a district representative visible with the smallest center s
   assert.ok(place.y - restoredShift.y + 17 <= 600 - (restoredInset - 18));
 });
 
-test("#368-S2 숫자 원을 누르면 한 번에 묶음이 풀리는 배율로 확대하고, 같은 좌표만 남으면 목록을 연다 (고침 #1007)", () => {
-  const viewport = { width: 400, height: 700 };
-  // 20px 떨어진 두 곳: 한 단계(40px)면 핀이 겹치지 않는다
+test("#368-S2 숫자 원을 누르면 한 번에 묶음이 풀리는 배율로 확대하고, 최대 배율에서도 그대로면 목록을 연다 (고침 #1007)", () => {
+  // 시트·검색창을 뺀 보이는 영역
+  const viewport = { width: 400, height: 400 };
+  // 20px 떨어진 두 곳: 한 단계면 핀(34px)이 겹치지 않는다
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 20, y: 0 }], 15, 21, viewport), 16);
   // 3px 떨어진 두 곳: 한 단계씩이 아니라 네 단계(48px)를 한 번에 확대한다
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 3, y: 0 }], 15, 21, viewport), 19);
-  // 같은 좌표 세 곳과 따로 떨어진 한 곳: 떨어진 곳이 풀리는 배율까지만 확대한다
+  // 같은 좌표 세 곳(44px 묶음)과 따로 떨어진 한 곳: 둘이 갈라지는 배율까지만 확대한다
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 10 }], 15, 21, viewport), 17);
-  // 묶음 전체가 화면에 들어오는 배율을 넘지 않는다(세로 90px → 화면 높이 절반 350px까지 한 단계)
-  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 1, y: 45 }, { x: 0, y: 90 }], 15, 21, viewport), 16);
-  // 최대 배율에 막히면 거기까지만 확대한다
-  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 9, y: 0 }], 18, 20, viewport), 20);
-  // 모두 같은 좌표이거나, 최대 배율에서도 핀이 겹치거나, 이미 최대 배율이면 확대하지 않는다
+  // 묶음 전체가 보이는 영역에 들어오는 배율을 넘지 않는다(세로 90px → 400px 영역에서는 한 단계)
+  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 90 }], 15, 21, viewport), 16);
+  // 최대 배율에서 일부만 갈라지면 최대 배율까지 확대한다
+  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 60, y: 0 }], 18, 20, viewport), 20);
+  // 같은 좌표 두 곳씩이 9px 간격이면 최대 배율(36px)에서도 44px 묶음끼리 겹쳐 한 묶음이라 확대하지 않는다
+  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 0 }], 18, 20, viewport), null);
+  // 모두 같은 좌표이거나, 이미 최대 배율이면 확대하지 않는다
   assert.equal(clusterTargetZoom([{ x: 5, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 5 }], 15, 21, viewport), null);
-  assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 0.5, y: 0 }], 19, 21, viewport), null);
   assert.equal(clusterTargetZoom([{ x: 0, y: 0 }, { x: 20, y: 0 }], 21, 21, viewport), null);
 });

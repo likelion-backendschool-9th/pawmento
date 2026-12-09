@@ -791,6 +791,10 @@ export function PlacesScreen() {
         {/* 지도 아래쪽 묶음: 위쪽에 "내 위치" 버튼, 아래에 가까운 순 목록 시트. 카드가 열려 있으면 카드가 지도 아래를 덮으므로 함께 숨긴다 */}
         {!selected && (
           <div ref={dock} className={searchView || clusterView || sheetSize !== "hidden" ? styles.dock + " " + styles.dockAttached : styles.dock}>
+            {/* 가운데 목록 버튼과 겹치지 않게 예시 장소 안내는 버튼 줄 위에 따로 둔다 */}
+            {reopenShown && mapNotice && !cluster && !searchOpen && (
+              <p className={styles.dataPill + " " + styles.dockNotice}>{mapNotice}</p>
+            )}
             {!searchView && (loadingRegionTransition || (cluster ? clusterSize : sheetSize) !== "full") && (
             <div className={styles.dockRow}>
               {!cluster && !searchOpen && !reopenShown && (sheetSize === "hidden" || loadingRegionTransition) &&
