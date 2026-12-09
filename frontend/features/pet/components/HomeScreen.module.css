@@ -3,14 +3,20 @@
   gap: clamp(20px, 5.5cqw, 30px);
   min-width: 0;
 }
-.galleryHeading {
+.galleryHeading,
+.questionHeading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+}
+
+.galleryHeading {
   margin-bottom: 13px;
 }
-.galleryHeading > div > span {
+
+.sectionEyebrow {
+  display: block;
   font:
     9px Georgia,
     serif;
@@ -24,7 +30,8 @@
   word-break: keep-all;
   color: var(--text-primary);
 }
-.galleryHeading a {
+.galleryHeading a,
+.questionHeading a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -134,6 +141,14 @@
   letter-spacing: -.02em;
 }
 
+.questionHeading h2 {
+  margin-top: 6px;
+}
+
+.questionHeading a {
+  font-size: 11px;
+}
+
 .homeSection > p {
   margin: 0;
   line-height: 1.65;
@@ -170,7 +185,8 @@
 }
 
 .homeActions a:hover,
-.galleryHeading a:hover {
+.galleryHeading a:hover,
+.questionHeading a:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
