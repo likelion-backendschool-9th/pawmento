@@ -1,3 +1,42 @@
+.historyPage,
+.detailPage {
+  --question-background: #f7f4ef;
+  --surface-card: #fffcf8;
+  --surface-subtle: #f1e9df;
+  --border-default: #e3d9ce;
+  --mode-border: var(--border-default);
+  --text-primary: #322b26;
+  --text-secondary: #675d53;
+  --mode-muted: var(--text-secondary);
+  --brand-primary: #76533e;
+  --focus-ring: var(--brand-primary);
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100svh - var(--app-header-height, 56px) - var(--app-nav-height, 60px) - var(--walk-return-space, 0px) - 48px);
+  align-content: start;
+  color: var(--text-primary);
+}
+
+:global([data-mode="GARDEN"]) :is(.historyPage, .detailPage) {
+  --question-background: #f6f2f6;
+  --surface-card: #fffbff;
+  --surface-subtle: #efe7f0;
+  --border-default: #e1d6e3;
+  --text-primary: #382e3a;
+  --text-secondary: #64576a;
+  --brand-primary: #6d4f76;
+}
+
+.historyPage::before,
+.detailPage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -24px -18px;
+  background: var(--question-background);
+  pointer-events: none;
+}
+
 .historyCard {
   --question-padding: 0px;
   display: grid;
@@ -151,12 +190,12 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #f4e6da;
-  color: #927259;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .avatar[data-mine="true"] {
-  background: var(--surface-subtle);
+  background: color-mix(in srgb, var(--brand-primary) 15%, var(--surface-card));
   color: var(--brand-primary);
 }
 .me {
