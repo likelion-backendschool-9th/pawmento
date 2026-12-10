@@ -106,11 +106,6 @@ flowchart LR
 오늘의 질문 한 문장에 답하거나, 마음에 남은 일을 자유롭게 적습니다. 달력에서 날짜를 골라 그날의 일기를 다시 읽을 수 있습니다.
 
 <p align="center">
-  <img src="docs/Frontend/screenshots/questions-desktop.png" width="40%" alt="오늘의 질문과 이전 질문 답변을 보여 주는 화면">
-  <img src="docs/Frontend/screenshots/diary-calendar-desktop.png" width="54.7%" alt="날짜를 골라 반려동물의 일기를 다시 보는 달력 화면">
-</p>
-
-<p align="center">
   <img src="docs/Frontend/gifs/question.gif" width="32%" alt="홈에서 오늘의 질문으로 들어가 답을 쓰고 이전 질문을 보는 모바일 화면">
   <img src="docs/Frontend/gifs/diary-calendar.gif" width="32%" alt="일기 목록에서 일기를 열고 달력에서 날짜를 골라 그날 기록을 보는 모바일 화면">
 </p>
@@ -118,12 +113,6 @@ flowchart LR
 *모바일 화면 · 왼쪽부터 오늘의 질문, 일기와 달력*
 
 #### 추억 지도와 산책 기록
-
-<p align="center">
-  <img src="docs/Frontend/screenshots/map-desktop.png" width="760" alt="보리의 추억 지도에 서울숲과 한강 주변의 기억 핀이 보이고, 산책 길 탭으로 전환할 수 있다">
-</p>
-
-*데스크톱의 추억 지도에 데모용 기억 핀을 표시한 화면입니다.*
 
 - **추억 지도** · 일기에 장소를 직접 표시하거나, 위치 사용에 동의하면 사진에 담긴 위치(GPS)로 장소를 붙여 지도에 핀을 남깁니다. [사진 위치 연동 설계](docs/map/photo-location.md)
 - **산책 기록** · 산책을 시작하고 끝내면 그사이 수집한 GPS 좌표를 경로로 저장합니다. 저장한 경로는 날짜별로 다시 볼 수 있습니다.
@@ -141,11 +130,6 @@ flowchart LR
 #### 기억의 정원에서, 한 장의 엽서로
 
 보호자는 반려동물마다 **함께하는 오늘(ACTIVE)** 과 **기억의 정원(GARDEN)** 모드를 직접 선택합니다. 정원에서는 남겨 둔 기억을 다시 보고, 일기 한 편을 골라 기억 엽서를 만들 수 있습니다.
-
-<p align="center">
-  <img src="docs/Frontend/screenshots/garden-desktop.png" width="48.9%" alt="반려견 보리의 추억을 둘러보는 기억의 정원 화면">
-  <img src="docs/Frontend/screenshots/postcard-scene-desktop.png" width="48%" alt="반려동물의 추억을 수채화풍 이미지로 담은 기억 엽서 화면">
-</p>
 
 <p align="center">
   <img src="docs/Frontend/gifs/memory-garden.gif" width="32%" alt="기억의 정원 안내를 지나 나비를 눌러 남겨 둔 기억 한 조각을 여는 모바일 화면">
