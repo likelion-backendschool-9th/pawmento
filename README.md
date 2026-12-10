@@ -110,6 +110,13 @@ flowchart LR
   <img src="docs/Frontend/screenshots/diary-calendar-desktop.png" width="54.7%" alt="날짜를 골라 반려동물의 일기를 다시 보는 달력 화면">
 </p>
 
+<p align="center">
+  <img src="docs/Frontend/gifs/question.gif" width="32%" alt="홈에서 오늘의 질문으로 들어가 답을 쓰고 이전 질문을 보는 모바일 화면">
+  <img src="docs/Frontend/gifs/diary-calendar.gif" width="32%" alt="일기 목록에서 일기를 열고 달력에서 날짜를 골라 그날 기록을 보는 모바일 화면">
+</p>
+
+*모바일 화면 · 왼쪽부터 오늘의 질문, 일기와 달력*
+
 #### 추억 지도와 산책 기록
 
 <p align="center">
@@ -120,6 +127,14 @@ flowchart LR
 
 - **추억 지도** · 일기에 장소를 직접 표시하거나, 위치 사용에 동의하면 사진에 담긴 위치(GPS)로 장소를 붙여 지도에 핀을 남깁니다. [사진 위치 연동 설계](docs/map/photo-location.md)
 - **산책 기록** · 산책을 시작하고 끝내면 그사이 수집한 GPS 좌표를 경로로 저장합니다. 저장한 경로는 날짜별로 다시 볼 수 있습니다.
+- **정보 지도** · 공공데이터에서 모은 동물병원·미용업소·동물보호센터를 지역별 묶음으로 보여 주고, 핀을 누르면 주소·전화번호와 출처를 봅니다. [정보 지도 설계](docs/map/animal-places.md)
+
+<p align="center">
+  <img src="docs/Frontend/gifs/walk.gif" width="32%" alt="실제로 걸으며 산책 경로와 거리가 쌓이고 마지막에 오늘의 산책 결과가 나오는 모바일 화면">
+  <img src="docs/Frontend/gifs/places-map.gif" width="32%" alt="정보 지도에서 서울과 중구로 들어가 동물병원 핀을 눌러 주소와 전화번호를 보는 모바일 화면">
+</p>
+
+*모바일 화면 · 왼쪽부터 실제로 걸으며 녹화한 산책 기록(40배속), 정보 지도*
 
 지도 화면은 `/pets/[petId]/map`에 있습니다. 로컬에서 네이버 지도 키를 설정하면 실제 지도를 볼 수 있고, 키가 없으면 예시 지도가 표시됩니다. [지도 기능과 로컬 설정](docs/map/README.md)
 
@@ -132,13 +147,32 @@ flowchart LR
   <img src="docs/Frontend/screenshots/postcard-scene-desktop.png" width="48%" alt="반려동물의 추억을 수채화풍 이미지로 담은 기억 엽서 화면">
 </p>
 
+<p align="center">
+  <img src="docs/Frontend/gifs/memory-garden.gif" width="32%" alt="기억의 정원 안내를 지나 나비를 눌러 남겨 둔 기억 한 조각을 여는 모바일 화면">
+  <img src="docs/Frontend/gifs/postcard.gif" width="32%" alt="우체통에서 엽서 보관함을 열고 엽서의 그림 앞면과 편지 뒷면을 보는 모바일 화면">
+</p>
+
+*모바일 화면 · 왼쪽부터 기억의 정원, 기억 엽서*
+
 #### 가족이 함께 쓰는 기록
 
 반려동물 한 마리를 여러 보호자가 함께 기록합니다. 소유주가 초대 코드를 만들면 10분 동안 여러 가족이 같은 코드로 들어올 수 있고, 들어온 가족은 일기와 질문 답변을 함께 쓰고 봅니다. 소유주는 가족 중 한 명에게 반려동물을 넘길 수 있고, 소유주가 탈퇴하면 가장 먼저 가족이 된 회원에게 넘어갑니다. 일기에 남긴 장소는 위치 공유에 동의한 가족에게만 보입니다. [가족](docs/family/README.md)
 
+<p align="center">
+  <img src="docs/Frontend/gifs/family-invite.gif" width="32%" alt="가족 화면에서 초대 코드와 남은 시간을 보고, 받은 사람이 코드로 참여하는 모바일 화면">
+</p>
+
+*모바일 화면 · 만든 초대 코드는 다시 열어도 남은 시간과 함께 보입니다*
+
 #### 커뮤니티와 피드
 
 반려동물이 있는 회원끼리 글과 사진, 댓글로 이야기를 나눕니다. 글에 좋아요와 북마크를 남기고, 불편한 글은 신고합니다. 작성자 이름(`닉네임#태그`)을 누르면 그 회원의 피드로 가서 쓴 글을 모아 보고, 내 피드에서는 내가 좋아요·북마크한 글도 다시 찾습니다. 탈퇴한 작성자의 글은 이름 대신 "탈퇴한 회원"으로 보입니다. [커뮤니티](docs/community/README.md), [피드](docs/mypage/feed.md)
+
+<p align="center">
+  <img src="docs/Frontend/gifs/community.gif" width="32%" alt="커뮤니티 글 목록에서 사진이 있는 글을 열어 보는 모바일 화면">
+</p>
+
+*모바일 화면 · 커뮤니티 글 목록과 글 상세*
 
 #### 계정과 위치정보 보호
 
