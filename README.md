@@ -57,35 +57,6 @@
 
 ## 화면으로 보는 PawMento
 
-### 웹 · 데스크톱
-
-<p align="center">
-  <img src="docs/Frontend/screenshots/daily-desktop.png" width="760" alt="웹 메인 화면에 보리의 최근 사진과 오늘의 질문이 보인다">
-</p>
-
-### 앱 · 모바일 PWA
-
-**함께하는 오늘** · **기억의 정원** · **추억 지도**
-
-<p align="center">
-  <a href="docs/Frontend/screenshots/daily-mobile.png"><img src="docs/Frontend/screenshots/daily-mobile-preview.png" width="30%" alt="모바일 앱의 함께하는 오늘 홈"></a>
-  <a href="docs/Frontend/screenshots/garden-mobile.png"><img src="docs/Frontend/screenshots/garden-mobile-preview.png" width="30%" alt="모바일 앱의 기억의 정원 홈"></a>
-  <a href="docs/Frontend/screenshots/map-mobile.png"><img src="docs/Frontend/screenshots/map-mobile.png" width="30%" alt="모바일 앱의 추억 지도와 하단 탐색 메뉴"></a>
-</p>
-
-### 최근 화면
-
-**시작 공간 고르기** · **기억의 정원** · **추억 지도의 기억 핀** · **산책 결과**
-
-<p align="center">
-  <img src="frontend/tests/screenshots/auth-onboarding/mode-choice.png" width="23%" alt="첫 반려동물을 등록할 때 일상과 기억의 정원 중 시작 공간을 고르는 화면">
-  <img src="frontend/tests/screenshots/mobile-design/garden-butterflies-mobile.png" width="23%" alt="밤하늘과 나비 아래 반려견이 앉아 있는 기억의 정원 홈">
-  <img src="frontend/tests/screenshots/memory-map/pins.png" width="23%" alt="서울숲 주변 지도에 발자국 모양 기억 핀이 찍힌 추억 지도">
-  <img src="frontend/tests/screenshots/walk-result/mobile.png" width="23%" alt="산책 경로와 이동 거리, 이동 시간을 보여 주는 산책 결과 창">
-</p>
-
-*개발 중 화면 검토용으로 찍은 데모 데이터 화면입니다.*
-
 ### 사용 흐름
 
 ```mermaid
@@ -105,12 +76,16 @@ flowchart LR
 
 오늘의 질문 한 문장에 답하거나, 마음에 남은 일을 자유롭게 적습니다. 달력에서 날짜를 골라 그날의 일기를 다시 읽을 수 있습니다.
 
-<p align="center">
-  <img src="docs/Frontend/gifs/question.gif" width="32%" alt="홈에서 오늘의 질문으로 들어가 답을 쓰고 이전 질문을 보는 모바일 화면">
-  <img src="docs/Frontend/gifs/diary-calendar.gif" width="32%" alt="일기 목록에서 일기를 열고 달력에서 날짜를 골라 그날 기록을 보는 모바일 화면">
-</p>
-
-*모바일 화면 · 왼쪽부터 오늘의 질문, 일기와 달력*
+<table align="center">
+  <tr>
+    <th>오늘의 질문</th>
+    <th>일기와 달력</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/Frontend/gifs/question.gif" width="260" alt="홈에서 오늘의 질문으로 들어가 답을 쓰고 이전 질문을 보는 모바일 화면"></td>
+    <td align="center"><img src="docs/Frontend/gifs/diary-calendar.gif" width="260" alt="일기 목록에서 일기를 열고 달력에서 날짜를 골라 그날 기록을 보는 모바일 화면"></td>
+  </tr>
+</table>
 
 #### 추억 지도와 산책 기록
 
@@ -118,12 +93,16 @@ flowchart LR
 - **산책 기록** · 산책을 시작하고 끝내면 그사이 수집한 GPS 좌표를 경로로 저장합니다. 저장한 경로는 날짜별로 다시 볼 수 있습니다.
 - **정보 지도** · 공공데이터에서 모은 동물병원·미용업소·동물보호센터를 지역별 묶음으로 보여 주고, 핀을 누르면 주소·전화번호와 출처를 봅니다. [정보 지도 설계](docs/map/animal-places.md)
 
-<p align="center">
-  <img src="docs/Frontend/gifs/walk.gif" width="32%" alt="실제로 걸으며 산책 경로와 거리가 쌓이고 마지막에 오늘의 산책 결과가 나오는 모바일 화면">
-  <img src="docs/Frontend/gifs/places-map.gif" width="32%" alt="정보 지도에서 서울과 중구로 들어가 동물병원 핀을 눌러 주소와 전화번호를 보는 모바일 화면">
-</p>
-
-*모바일 화면 · 왼쪽부터 실제로 걸으며 녹화한 산책 기록(40배속), 정보 지도*
+<table align="center">
+  <tr>
+    <th>산책 기록 (실제 산책 · 40배속)</th>
+    <th>정보 지도</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/Frontend/gifs/walk.gif" width="260" alt="실제로 걸으며 산책 경로와 거리가 쌓이고 마지막에 오늘의 산책 결과가 나오는 모바일 화면"></td>
+    <td align="center"><img src="docs/Frontend/gifs/places-map.gif" width="260" alt="정보 지도에서 서울과 중구로 들어가 동물병원 핀을 눌러 주소와 전화번호를 보는 모바일 화면"></td>
+  </tr>
+</table>
 
 지도 화면은 `/pets/[petId]/map`에 있습니다. 로컬에서 네이버 지도 키를 설정하면 실제 지도를 볼 수 있고, 키가 없으면 예시 지도가 표시됩니다. [지도 기능과 로컬 설정](docs/map/README.md)
 
@@ -131,32 +110,42 @@ flowchart LR
 
 보호자는 반려동물마다 **함께하는 오늘(ACTIVE)** 과 **기억의 정원(GARDEN)** 모드를 직접 선택합니다. 정원에서는 남겨 둔 기억을 다시 보고, 일기 한 편을 골라 기억 엽서를 만들 수 있습니다.
 
-<p align="center">
-  <img src="docs/Frontend/gifs/memory-garden.gif" width="32%" alt="기억의 정원 안내를 지나 나비를 눌러 남겨 둔 기억 한 조각을 여는 모바일 화면">
-  <img src="docs/Frontend/gifs/postcard.gif" width="32%" alt="우체통에서 엽서 보관함을 열고 엽서의 그림 앞면과 편지 뒷면을 보는 모바일 화면">
-</p>
-
-*모바일 화면 · 왼쪽부터 기억의 정원, 기억 엽서*
+<table align="center">
+  <tr>
+    <th>기억의 정원</th>
+    <th>기억 엽서</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/Frontend/gifs/memory-garden.gif" width="260" alt="기억의 정원 안내를 지나 나비를 눌러 남겨 둔 기억 한 조각을 여는 모바일 화면"></td>
+    <td align="center"><img src="docs/Frontend/gifs/postcard.gif" width="260" alt="우체통에서 엽서 보관함을 열고 엽서의 그림 앞면과 편지 뒷면을 보는 모바일 화면"></td>
+  </tr>
+</table>
 
 #### 가족이 함께 쓰는 기록
 
 반려동물 한 마리를 여러 보호자가 함께 기록합니다. 소유주가 초대 코드를 만들면 10분 동안 여러 가족이 같은 코드로 들어올 수 있고, 들어온 가족은 일기와 질문 답변을 함께 쓰고 봅니다. 소유주는 가족 중 한 명에게 반려동물을 넘길 수 있고, 소유주가 탈퇴하면 가장 먼저 가족이 된 회원에게 넘어갑니다. 일기에 남긴 장소는 위치 공유에 동의한 가족에게만 보입니다. [가족](docs/family/README.md)
 
-<p align="center">
-  <img src="docs/Frontend/gifs/family-invite.gif" width="32%" alt="가족 화면에서 초대 코드와 남은 시간을 보고, 받은 사람이 코드로 참여하는 모바일 화면">
-</p>
-
-*모바일 화면 · 만든 초대 코드는 다시 열어도 남은 시간과 함께 보입니다*
+<table align="center">
+  <tr>
+    <th>가족 초대 코드</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/Frontend/gifs/family-invite.gif" width="260" alt="가족 화면에서 초대 코드와 남은 시간을 보고, 받은 사람이 코드로 참여하는 모바일 화면"></td>
+  </tr>
+</table>
 
 #### 커뮤니티와 피드
 
 반려동물이 있는 회원끼리 글과 사진, 댓글로 이야기를 나눕니다. 글에 좋아요와 북마크를 남기고, 불편한 글은 신고합니다. 작성자 이름(`닉네임#태그`)을 누르면 그 회원의 피드로 가서 쓴 글을 모아 보고, 내 피드에서는 내가 좋아요·북마크한 글도 다시 찾습니다. 탈퇴한 작성자의 글은 이름 대신 "탈퇴한 회원"으로 보입니다. [커뮤니티](docs/community/README.md), [피드](docs/mypage/feed.md)
 
-<p align="center">
-  <img src="docs/Frontend/gifs/community.gif" width="32%" alt="커뮤니티 글 목록에서 사진이 있는 글을 열어 보는 모바일 화면">
-</p>
-
-*모바일 화면 · 커뮤니티 글 목록과 글 상세*
+<table align="center">
+  <tr>
+    <th>커뮤니티 글</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/Frontend/gifs/community.gif" width="260" alt="커뮤니티 글 목록에서 사진이 있는 글을 열어 보는 모바일 화면"></td>
+  </tr>
+</table>
 
 #### 계정과 위치정보 보호
 
@@ -241,9 +230,20 @@ flowchart LR
     Back -.-> Gemini["Google Gemini<br/>엽서 그림"]
     Back -.-> OAuth["Google · 카카오<br/>로그인"]
     Back -.-> Mail["SMTP<br/>인증 메일"]
+
+    classDef client fill:#FFF4E5,stroke:#F59E0B,stroke-width:2px,color:#1F2937
+    classDef gateway fill:#EDE9FE,stroke:#8B5CF6,stroke-width:2px,color:#1F2937
+    classDef app fill:#E0F2FE,stroke:#0284C7,stroke-width:2px,color:#1F2937
+    classDef store fill:#DCFCE7,stroke:#16A34A,stroke-width:2px,color:#1F2937
+    classDef external fill:#F3F4F6,stroke:#9CA3AF,stroke-dasharray:4 3,color:#374151
+    class User client
+    class Nginx gateway
+    class Front,Back app
+    class DB,Files store
+    class Naver,Public,Gemini,OAuth,Mail external
 ```
 
-브라우저는 쿠키(HttpOnly)에 담긴 토큰으로 API를 부릅니다. 점선은 키가 있을 때만 쓰는 외부 서비스입니다. 개발 서버는 GitHub Actions가 만든 이미지를 Docker Compose로 띄웁니다.
+브라우저는 쿠키(HttpOnly)에 담긴 토큰으로 API를 부릅니다. 점선은 키가 있을 때만 쓰는 외부 서비스입니다. 색은 역할을 나타냅니다. 주황은 사용자, 보라는 요청 분기, 파랑은 애플리케이션, 초록은 저장소, 회색은 외부 서비스입니다. 개발 서버는 GitHub Actions가 만든 이미지를 Docker Compose로 띄웁니다.
 
 ### 코드 구조
 
@@ -310,6 +310,7 @@ flowchart LR
 반려동물을 중심으로 일기, 첨부, 지도 핀, 산책, 가족 관계를 보여 줍니다. 선은 코드에서 사용하는 ID 관계와 개수를 나타냅니다.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#FFF4E5", "primaryBorderColor": "#F59E0B", "primaryTextColor": "#1F2937", "lineColor": "#B45309", "attributeBackgroundColorOdd": "#FFFBF5", "attributeBackgroundColorEven": "#FFF4E5"}}}%%
 erDiagram
     member ||--o{ pets : "소유"
     member ||--o{ pet_family_members : "가입"
@@ -372,6 +373,7 @@ erDiagram
 회원이 쓰는 글과 반응, 신고·문의를 보여 줍니다.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#E0F2FE", "primaryBorderColor": "#0284C7", "primaryTextColor": "#1F2937", "lineColor": "#0369A1", "attributeBackgroundColorOdd": "#F5FBFF", "attributeBackgroundColorEven": "#E0F2FE"}}}%%
 erDiagram
     member ||--o{ posts : "작성"
     post_categories ||--o{ posts : "분류"
